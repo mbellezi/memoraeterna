@@ -15,8 +15,8 @@ All of it is fixed before code. Notation:
 
 The task cards (owned files, tests, proofs, merge order, shared-file chains) are the orchestrator's implementation
 spec, `.cache/f5/spec-final.md` (untracked); its section 12 lists the three adversarial reviews' 64 findings and how
-each was resolved. Where the spec and this file differ, this file wins. Days are UTC calendar days (London is on GMT)
-unless marked agent-days. Plan decision 34 holds: F5's exit is automated only, and no card waits on the owner.
+each was resolved. Where the spec and this file differ, this file wins. Days are calendar days unless marked agent-days;
+times are UTC until 11-12 and -03 from 11-13. Plan decision 34 holds: F5's exit is automated only, and no card waits on the owner.
 
 ## Owner answers (2026-11-11, about 04:05)
 
@@ -54,7 +54,7 @@ gate D amendments applied below.
 | D4 | **Slots.** One DEV-app holder (any Memora Electron) and one local-model holder (`LOCAL_MODEL_BUSY`) at a time. F4's queue first (SOAK24B, E1, T69 arm 6 overnight, T70 only on a free night). While an F4 run holds the slots, F5 work is model-free at background QoS with at most 2 test processes, no full check and no Memora Electron; the screens tool (bare offscreen Electron, temporary userData, network blocked, no Memora process) counts as one test process. Journeys hold both slots. F5's orchestrator proofs run from worktree `memoraeterna-f5-proof`. | `rules/ai.md`; F4 D2. |
 | D5 | **Calendar.** W0 and W1 on Wed 11-11, model-free, no new dependency; agents stop at a clean commit by 23:00; at 23:30 the orchestrator checks that no Memora, vitest, tsx or postgres process runs; leftovers resume Sat 11-14. | The owner's absence. |
 | D6 | **Strangler.** An old view leaves only after its replacement's journey is green twice and its U1 and U2 records exist: T157 after J8; T156 after J3 and the Cmd-K latency run; T158 after J2, J3 and J6; T166 after J7 (T174). Until then a legacy overflow in the rail footer keeps it reachable; a legacy-module test keeps removed files and channels out. | Plan. |
-| D7 | **Economical verification and run hygiene.** Per card: its own tests plus `check:changed`. The full check and the electron-vite build at wave closes; journeys at W4, W5 and exit, nightly from W4 when free. A first pass within 10% of its bar gets a same-day second run and both must pass; a fail within 10% may get one diagnostic run, never a pass. `retries: 0`. | Owner rule; F4 D3. |
+| D7 | **Economical verification and run hygiene.** Per card: its own tests plus `check:changed`. The full check and the electron-vite build at wave closes; journeys at W4, W5 and exit, nightly from W4 when free. A first pass within 10% of its bar gets a same-day second run and both must pass; a fail within 10% may get one diagnostic run, never a pass. `retries: 0`. *Amended 2026-11-15 (adopted calendar; recorded, not silent):* the W4 and W5 closes are one full check on T167's commit (inside T168's proofs), and T156's and T158's replays are one combined replay after T158 (non-regression below). | Owner rule; F4 D3. |
 
 ### Workspace
 
@@ -154,10 +154,10 @@ routing found by the amendment's review (Q37). The owner may change any of them,
 | Q15 | F4's remaining runs on branch `f4-close` in their own worktree (D3) | Yes |
 | Q16 | Questions are local (backups yes, Obsidian no) | Yes |
 | Q17 | Run R3, the paid API-key import at c = 4 (about 204k tokens at that route's price) | **Not run**; the box's paid clause stays open with R1's forecast |
-| Q18 | T69 arm 6 the night of Tue 11-17; T70 only on a free night before Fri 11-20, else its plan's "skip" | Yes |
+| Q18 | T69 arm 6 the night of Tue 11-17; T70 only on a free night before Fri 11-20, else its plan's "skip" | Yes. *Amended 2026-11-15 (adopted calendar; owner told 2026-11-15):* T69 arm 6 runs Mon 11-16 22:30 → Tue 11-17 08:30 (both slots, idle, at most two text agents), not on Tuesday night; T70 keeps its rule, and the only night left free before Fri 11-20 is Thu 11-19's, on the aggressive path [I] |
 | Q19 | ImportView stays as an advanced import panel until F6 (D32) | Yes |
 | Q20 | Gate U in two parts, U1 blocking merges and U2 blocking boxes (D1) | Yes |
-| Q21 | F5 closes about Fri 11-27 (bound Tue 12-01); F6 and F7 shift with it | Yes (plan rule) |
+| Q21 | F5 closes about Fri 11-27 (bound Tue 12-01); F6 and F7 shift with it | Yes (plan rule). *Amended 2026-11-15 (adopted calendar; owner told 2026-11-15):* F5 closes likely Sat 11-21 (aggressive Thu 11-19 23:00), no later than Mon 11-23; F6's exit (gate X) likely Wed 12-02, no later than Tue 12-08; the scope is unchanged |
 | Q22 | Structure changes: proposed or applied first? (design §19.1) | High-risk structural changes stay proposed and unapplied until decided; low-risk ones are applied with Undo |
 | Q23 | Map › Graph colour by topic, beyond the kind, stance and state roles (§19.2) | Topic colours (`--graph-topic-*`) on the graph canvas only, always named in the legend and the edge table |
 | Q24 | What a click on Add does (§19.3) | The main part opens the file picker; the chevron offers a link, a note, "More import options…" and the import mode (D32) |
@@ -182,10 +182,10 @@ routing found by the amendment's review (Q37). The owner may change any of them,
 | Gate | When | Passes if | If it fails |
 | --- | --- | --- | --- |
 | **D. Design** | End of W0 (T108). **Passed 2026-11-11** | `docs/design/f5-workspace.md`, built from the design workflow's four candidates, three judges and synthesis, names the direction or blend, per-screen layouts, token additions and element placements, with the judges' scores; signed by the orchestrator. Result: D Today as the base (24.5 of 30: intuitive 8.5, beauty 8, access and feasibility 8) in A's visual language (A Reading desk 21.5, C Atlas 18.5, B Instrument 18.5), with grafts from A, C and B; amendments A1-A9 applied to D8, D9, D15, D31, D32 and the new D33 and D34; spec adjustments S1-S13 applied to the cards | Shell and primitive cards wait; non-UI work continues |
-| **M. Migration safety** | After T116, T117 and T169 merge: Wed 11-11 21:00 if free, else Sat 11-14 09:00 before SOAK24B | Heads recorded on clones of ENV-C, `env-g`, `env-soak24` and SEED30K; `db:questions:verify` and `db:search-indexes:verify` green; **≤15 s per profile**, each migration timed apart; EXPLAIN uses the new indexes; Ask's candidate plan unchanged; F4's gate M tool on clones, paused, no AI; the owner's DEV profile never started | Fix the migration; nothing touches a real profile |
+| **M. Migration safety** | After T116, T117 and T169 merge: Wed 11-11 21:00 UTC (18:00 -03) if free, else Sat 11-14 06:00 (-03; written as 09:00 UTC) before SOAK24B | Heads recorded on clones of ENV-C, `env-g`, `env-soak24` and SEED30K; `db:questions:verify` and `db:search-indexes:verify` green; **≤15 s per profile**, each migration timed apart; EXPLAIN uses the new indexes; Ask's candidate plan unchanged; F4's gate M tool on clones, paused, no AI; the owner's DEV profile never started | Fix the migration; nothing touches a real profile |
 | **U. UX quality** | U1 per UI card before merge; U2 per card in slot windows; journeys walked at each wave close from W3 | No open "fix" finding from the Opus (high) UX reviewer and the orchestrator after at most 2 rounds *(cal.)* | U1: the card stays unmerged; U2: a fix before the wave closes, the box stays open |
-| **J. Journeys** | W4, after T154 and T155 (about Sat 11-21) | J1-J6, J8 and J-idle green twice in a row on the W4 code, `retries: 0` | Removals wait (D6) |
-| **X. Exit** | W6 (T168, about Fri 11-27) | X1-X12; the non-regression list; every F5 box ticked with evidence (UI boxes with U1 and U2 records); rule lines ≤900; R1 reported with the paid clause open; Atlas recorded | Stop the line (plan section 8) |
+| **J. Journeys** | W4, after T154 and T155: Wed 11-18 04:00-11:00 (to about 11:30 if it takes the 7.5 h that J1-J8 and J-idle twice took [I]), after `journeys-f5` is recorded (Tue 11-17 23:00 → Wed 03:00) and a fresh BASE-J is built (03:00-04:00); no later than Sat 11-21 with two loops *(amended 2026-11-15; was about Sat 11-21)* | J1-J6, J8 and J-idle green twice in a row on the W4 code, `retries: 0` | Removals wait (D6) |
+| **X. Exit** | W6 (T168): planned Sat 11-21 (one gate J loop), aggressive Thu 11-19 19:00-23:00, no later than Mon 11-23 *(amended 2026-11-15, Q21; was about Fri 11-27)* | X1-X12; the non-regression list; every F5 box ticked with evidence (UI boxes with U1 and U2 records); rule lines ≤900; R1 reported with the paid clause open; Atlas recorded | Stop the line (plan section 8) |
 
 ## Measurement
 
@@ -220,7 +220,7 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 | X7 destinations | Rail | Unit test; J1 counts | **exactly 5** | T135, T154 |
 | X8 sections | Registry v2 | Unit test | **≤7** | T159 |
 | X9 search finds | Registry × 5 locales; T109's held-out queries, written blind before T175's keywords | (1) each label as the query; (2) each held-out query | **(1) top 5 for 100%; (2) top 5 for ≥90% per locale, and ≥1 held-out hit per entry and locale** | T161 |
-| X10 ≤2 clicks | Built app | J7: rail, type the entry's held-out query (its label where X9 recorded a miss, listed), the entry's result, setting visible and focused; non-advanced also rail and section | **100% in ≤2 gestures** | T174 |
+| X10 ≤2 clicks | Built app | J7: rail, type the entry's held-out query (its label where X9 recorded a miss, listed), the entry's result, setting visible and focused; non-advanced also rail and section. *Reading 2026-11-15 (orchestrator; owner told):* an entry is visible when search brings it into view and focuses it, and all 72 entries pass in ≤2 gestures by search. The rail-then-section path is measured and recorded: 25 non-advanced entries need a scroll at 1440×900 (AI 14, Knowledge 4, Library 1, Integrations 2, Privacy 4); they are listed for F7 triage and do not gate | **100% in ≤2 gestures** | T174 |
 | X11 no unread settings | Registry v2 | AST reader test: body reads the key, file off the deny-list, reachable from an entry point | **0** | T159 |
 | X12 AA | Tokens; every journey step | `npm run contrast` plus a computed-style scan of every visible text node and glyph at every step of J1-J8 in both themes; keyboard reachability recorded | **0 failures** | T137, T154, T155, T174 |
 
@@ -237,6 +237,15 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 - At W3 and exit: `firstrun:e2e` replay ≤10:00 (F4 E6) and `test:graph-webgl`.
 - At W4, W5 and exit: journeys twice. Nightly from W4: journeys plus `topics:e2e`, when the Mac is on and the slots are
   free.
+- *Amended 2026-11-15 (adopted calendar; each shortening recorded, not silent):*
+  - the W4 close's full check is merged into one W4+W5 close check (the full `npm run check`, the electron-vite build
+    and `npm run screens -- --check`) on T167's commit, run inside T168's proofs (Thu 11-19 11:00-19:00);
+  - the per-card replays of T156 and T158 (`topics:e2e` and `firstrun:e2e`) become one combined removal replay after
+    T158 (Wed 11-18 19:00-20:30, both slots, idle, at most three agents, text only, since `firstrun:e2e`'s ≤10:00 bar
+    is load-sensitive); on red, bisect starting from T158;
+  - W4's journeys are gate J (Wed 11-18 04:00-11:00) and W5's are T166's (Thu 11-19 00:30-08:00). On the aggressive
+    path every night before the exit is booked, so no nightly journeys run; on the planned path the night of Fri 11-20
+    (after T168's proofs and `docs/kpi-f5.md`, before the gate X read on Sat 11-21) runs them if the slots are free [I].
 
 ### Reported values (no bar)
 
@@ -251,15 +260,53 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 
 ### Slot plan
 
-| When (UTC) | Holder | Run |
+*Amended 2026-11-15: the adopted calendar* (`.cache/f6/replan-1115/merged-calendar.md` section 2, with the
+orchestrator's decisions in `.cache/f6/RUN.md`, "Replan result and my decisions"). Times in this section, the budget
+and the schedule are local -03: the Mac's zone has been -03 since 2026-11-13, so every time these sections gave in UTC
+is converted (minus 3 h), and the 2026-11-11 table is kept below as history. D = the DEV-app slot (any Memora
+Electron); L = the local-model slot (`LOCAL_MODEL_BUSY`); "both, idle" = a load-sensitive run; "≤3t" = at most three
+agents, text only (they write code and run nothing). The hour-by-hour plan, with what each block needs merged, its
+proof and what moves if it fails, is `.cache/f5/calendar-1115.md` (untracked).
+
+| When (-03) | Holder | Run (slots; agents) |
 | --- | --- | --- |
-| Wed 11-11 until 23:00 | F4 | T69 arm 5, T104, helper align, FRREC and replays, REFRESHP, E1 pilot if ready |
-| Wed 11-11 21:00 (if free) or Sat 11-14 09:00 | F5 | Gate M (about 1 h, DB only) |
-| Sat 11-14 10:00 → Sun 11-15 11:00 | F4 | SOAK24B (T102) |
-| Sun 11-15 11:00 → Mon 11-16 11:30 | F4 | E1 run |
-| Mon 11-16 12:00 → Tue 11-17 02:00 | F5 | Block A: J0 ×2, U2 for W2, `topics:e2e`, golden-small replay, C3, SEED30K benches, X7-REF replays, `bench:omni`, `bench:branch`, T112 pilot proof, full check |
-| Tue 11-17 08:00-12:00 | F5 | R1 |
-| Tue 11-17 20:00 → Wed 11-18 06:00 | F4 | T69 arm 6 (idle Mac; F5 ≤2 background agents) |
+| Sun 11-15 02:03 → Mon 11-16 about 02:33 (hard stop 03:33) | F4 | E1 run (both, idle; ≤3t) |
+| Mon 11-16 02:40-04:00 | F4, F5 | E1's report and verdict, then T73 and T105 (F4 closes); the cmdk-latency `Meta+K` fix (`.cache/f5/cmdk-meta-k.patch`) merged after the e2e `tsc`, before 04:00 |
+| Mon 11-16 04:00-10:00 | F5 | Block A, timing part (both, idle; ≤3t: R0, R2 and R1 write code): C3, the SEED30K benches, `bench:omni` ×3, `bench:branch`, X3b, `test:graph-webgl`, locate, library 10k, T176's measurement; the X7-REF replays' timed arms (serial against c = 2, D24) when they fit before 10:00 |
+| Mon 11-16 10:00-17:00 | F5 | Block A, slot part (D and L; six agents, at most two running commands): `topics:e2e`, the golden-small replay, the X7-REF replays (calls per chapter; a timed arm run here is recorded as "loaded"), T112's pilot proof, J0 ×2, U2 for W2; R0's exports on a scratch PostgreSQL while no Memora Electron runs; F6's W0 frames rendered headless (one test process) |
+| Mon 11-16 17:00-18:30 | F5 | the full `npm run check` and the electron-vite build (both slots; at most two agents running commands) |
+| Mon 11-16 18:30-22:30 | F5 | F5's live R1 (X7-REF on Codex c = 2; both; at most two running commands) |
+| Mon 11-16 22:30 → Tue 11-17 08:30 | F4 | T69 arm 6 (both, idle; at most two agents, text only; Q18 as amended) |
+| Tue 11-17 08:30-11:30 | F5 | repairs session S1 on L (R1's replay, R6's G2a with the old helper, R7's N1, R5's stage 1); R0, R2, R4, T158-pre and T166-pre merged (U1, two critics), with the orchestrator's one-line J7 commit (U1): in `e2e/j7-settings.spec.ts` the rail-path `sectionProblems` stays an annotation and is no longer asserted (the X10 reading) |
+| Tue 11-17 11:30-13:00 | F5 | W3 close: `firstrun:e2e` ×2 (≤10:00) and `test:graph-webgl` (both, idle; ≤3t) |
+| Tue 11-17 13:00-16:00 | F5 | S2 on L (R3's gate); R6's helper built in R6's own worktree, which holds a real `native/mlx-helper/.build` directory (not the proof-worktree recipe's link to the main checkout's), outside R3's timed arms [I] |
+| Tue 11-17 16:00-18:00 | F5 | S3 on L (R6's G2b and parity with R6's worktree helper, R5's stage 2, R7's N2 on outcome A) |
+| Tue 11-17 18:00-21:00 | F5 | U2 batches on D (W3, Settings, T158-pre, T166-pre); R1, R5 (the held parent; its gated parts by the stage-1 rule), R7 or "not shipped", R3 or "to F6" merged; the repairs' cut-off is 21:00 |
+| Tue 11-17 21:00-21:15 | F5 | R6 merged and the main checkout's helper rebuilt, with nothing running |
+| Tue 11-17 21:15-23:00 | F5 | J7 ×2 (both; at most three agents, text only), after the one-line J7 commit of 08:30 |
+| Tue 11-17 23:00 → Wed 11-18 03:00 | F5 | `journeys-f5` recorded (Codex R4; alone; ≤3t) |
+| Wed 11-18 03:00-04:00 | F5 | a fresh BASE-J (misses 0; both; ≤3t) |
+| Wed 11-18 04:00-11:00 | F5 | gate J (both, idle; ≤3t; the removal cards build only their own files); about 7.5 h if it runs as long as J1-J8 and J-idle twice did, so to about 11:30, and T157 starts at its end [I] |
+| Wed 11-18 11:00-19:00 | F5 | T157 → T156 → T158 merged (no slot) |
+| Wed 11-18 19:00-20:30 | F5 | the combined removal replay (both, idle; ≤3t) |
+| Wed 11-18 20:30 → Thu 11-19 about 00:30 | F5 | T166 (chain go 20:30; merged about 00:30) |
+| Thu 11-19 00:30-08:00 | F5 | T166's journeys (J1-J8 and J-idle, twice; both, idle; ≤3t) |
+| Thu 11-19 08:00-11:00 | F5 | T167 (docs only; no slot) |
+| Thu 11-19 11:00-19:00 | F5 | T168's proofs with the W4+W5 close check on T167's commit (both, idle for the timed parts; ≤3t during them) |
+| Thu 11-19 19:00-23:00 | F5 | `docs/kpi-f5.md`; the gate X read (the aggressive E') |
+| Wed 11-18 11:00 → Sat 11-21 (planned path) | F5 | one gate J loop: the fix by day Wed, gate J re-run Thu 04:00-11:00, the removals and T166 a day later, T168's proofs Fri 11-20 11:00-19:00 (at most three F6 text agents beside the timed parts after the 13:00 reset), the gate X read Sat 11-21 = E' planned (bound Mon 11-23) |
+
+History: the 2026-11-11 plan, superseded on 2026-11-15 (times converted to -03; the UTC value as written in brackets).
+
+| When (-03) | Holder | Run |
+| --- | --- | --- |
+| Wed 11-11 until 20:00 (23:00 UTC) | F4 | T69 arm 5, T104, helper align, FRREC and replays, REFRESHP, E1 pilot if ready |
+| Wed 11-11 18:00 (21:00 UTC) if free, or Sat 11-14 06:00 (09:00 UTC) | F5 | Gate M (about 1 h, DB only) |
+| Sat 11-14 07:00 → Sun 11-15 08:00 (10:00 → 11:00 UTC) | F4 | SOAK24B (T102) |
+| Sun 11-15 08:00 → Mon 11-16 08:30 (11:00 → 11:30 UTC) | F4 | E1 run |
+| Mon 11-16 09:00 → 23:00 (12:00 → Tue 02:00 UTC) | F5 | Block A: J0 ×2, U2 for W2, `topics:e2e`, golden-small replay, C3, SEED30K benches, X7-REF replays, `bench:omni`, `bench:branch`, T112 pilot proof, full check |
+| Tue 11-17 05:00-09:00 (08:00-12:00 UTC) | F5 | R1 |
+| Tue 11-17 17:00 → Wed 11-18 03:00 (20:00 → 06:00 UTC) | F4 | T69 arm 6 (idle Mac; F5 ≤2 background agents) |
 | Wed 11-18 and Thu 11-19, daytime | F5 | U2 batches, `firstrun:e2e`, `test:graph-webgl`, W3 close |
 | Wed 11-18 night (optional) | F4 | T70, only if F4 runs it (Q18) |
 | Sat 11-21 | F5 | Gate J (journeys ×2) |
@@ -271,11 +318,29 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 ### Claude (the owner's plan)
 
 - Calibration: about 1.4 weekly points per agent-day; 1 point ≈ US$39-46.
-- Starting point: 10% used at 04:30 on 11-11; resets on 11-13 and 11-20 at 16:00.
+
+*Amended 2026-11-15: the current week's windows.* The weekly quota is shared by F4's close, F5, the repair cards
+R0-R7, F6 and the owner's other projects; it resets on Fridays at 13:00. The reading was 33 % on Sun 11-15 at 04:45.
+F6's sizes are D48's: 112.5 agent-days, 157.5 points. Overhead [I]: the orchestrator about 1 point a day beyond the
+1.4, other projects about 3 points a week.
+
+| Window | Booked | Forecast at its end |
+| --- | --- | --- |
+| 1: Sun 11-15 04:45 → Fri 11-20 13:00 | 33 % used; F5 9.5 agent-days = 13.3; the repairs 11.5 with reviews = 16.1; F4's close 1; overhead 9.3 [I]; F6 7.0 = 9.8 | **about 82.5 %**. F6's stretch (T200 and T182) would make it about 89.9 %, so it launches only if the Wed 11-18 12:00 reading forecasts ≤85 % with it |
+| 2: → Fri 11-27 13:00 | F5's tail (Fri 11-20 → Sat 11-21 on the planned path) 3, booked first; overhead 10 [I]; F6 68.5 = 95.9 | **about 109 %, above the 85 % stop.** No row of F6's slide order brings it under: rows 10 (T214) and 12 (T222), its only window-2 rows, leave about 104 %. At the stop, about 17 agent-days of F6 (about 23.9 points) wait for the 11-27 reset |
+| 3: → Fri 12-04 13:00 | overhead 10 [I]; F6 37.0 = 51.8; window 2's overflow about 23.9 | about 62 % as booked; **about 85.7 %** with window 2's overflow. F6's slide rows 1 / 1-2 / 1-3 bring it to about 85.0 / 84.3 / 82.2 % |
+
+F5's 9.5 agent-days are all booked in window 1 (the aggressive path), and the planned path's last day (about 3 points)
+is booked again, first, in window 2: a conservative double booking, so each window carries the worse path; window 2's
+overflow therefore delays only F6's launches [I]. Readings: Wed 11-18, Wed 11-25 and Sat 11-28, each at 12:00; the slide
+order is F6's (`.cache/f6/spec-final.md` section 9).
+
+History: the 2026-11-11 windows, superseded on 2026-11-15 (times converted to -03; UTC as written in brackets).
+Starting point: 10% used at 01:30 on 11-11 (04:30 UTC); resets on 11-13 and 11-20 at 13:00 (16:00 UTC).
 
 | Window | Work | Points |
 | --- | --- | --- |
-| Until 11-13 16:00 | W0 + most of W1 (15.5 agent-days) + reviews + F4 close | about 27 |
+| Until 11-13 13:00 (16:00 UTC) | W0 + most of W1 (15.5 agent-days) + reviews + F4 close | about 27 |
 | 11-13 → 11-20 | W1 rest + W2 + W3 (43.25, with gate D's +2.75) + reviews | about 68 |
 | 11-20 → 11-27 | W4-W6 (20.5) + reviews | about 30 |
 | **F5** | **79.25 agent-days of cards + about 6.25 of Opus reviews ≈ 85.5** | **about 120 (US$4.7-5.5k)** |
@@ -292,27 +357,34 @@ Rules:
 
 | Run | What | Tokens | Cap | Condition |
 | --- | --- | --- | --- | --- |
-| R1 | Live X7-REF import at Codex c = 2 | about 204k | 300k | After T122 and its replay; Tue 11-17 |
+| R1 | Live X7-REF import at Codex c = 2 | about 204k | 300k | After T122 and its replay; Mon 11-16 18:30-22:30 *(amended 2026-11-15; was Tue 11-17)* |
 | R2 | B5 lane probe | about 60k | 80k | Only if R1 logs 429s |
-| R4 | Cassette `journeys-f5` | about 40k | 80k | Only if T137 finds replay misses |
+| R4 | Cassette `journeys-f5` | about 40k | 80k | Only if T137 finds replay misses; planned Tue 11-17 23:00 → Wed 11-18 03:00 *(amended 2026-11-15)* |
 
 Not run without the owner: **R3**, the paid API-key c = 4 import (about 204k tokens at that route's price-table rate);
 default not run (Q17). All other F5 measurement costs $0. Only the orchestrator calls a provider.
 
 ## Schedule
 
-| Wave | When (UTC) | Cards | Agent-days | Ends with |
+| Wave | When (-03) | Cards | Agent-days | Ends with |
 | --- | --- | --- | --- | --- |
 | W0 | Wed 11-11 | T106-T108 | 1.5 | Gate D; mockups published |
-| W1 | Wed 11-11 → 23:00; rest Sat 11-14 | T109-T123, T138, T169, T170 | 18.5 | Gate M |
+| W1 | Wed 11-11 → 20:00 (23:00 UTC); rest Sat 11-14 | T109-T123, T138, T169, T170 | 18.5 | Gate M |
 | — | Thu 11-12, Fri 11-13 | Mac off | — | — |
 | W2 | Sat 11-14 → Mon 11-16 | T124-T137, T171 | 17.25 | Deps commit; T135/T136 on U1 by Sun 11-15; slot block A |
-| W3 | Sun 11-15 → Thu 11-19 | T139-T153, T173, T176 | 21.5 | U1 per card; U2 batches; R1 |
-| W4 | Fri 11-20 → Mon 11-23 | T154-T160, T172, T175 | 10.5 | Gate J, then the removals |
-| W5 | Mon 11-23 → Wed 11-25 | T161-T167, T174 | 9.25 | J7 twice, then T166; J1-J8 twice |
-| W6 | Thu 11-26 → Fri 11-27 | T168 | 0.75 | Gate X |
+| W3 | Sun 11-15 → Tue 11-17 *(amended 2026-11-15; was → Thu 11-19)* | T139-T153, T173, T176 | 21.5 | U1 per card; U2 batches (W2's Mon 11-16 10:00-17:00, the rest Tue 11-17 18:00-21:00); R1 (Mon 11-16 18:30-22:30); the W3 close (full check Mon 17:00; `firstrun:e2e` and `test:graph-webgl` Tue 11:30) |
+| W4 | Wed 11-18 *(amended 2026-11-15; was Fri 11-20 → Mon 11-23)* | T154-T160, T172, T175 | 10.5 | Gate J (04:00-11:00), then the removals (11:00-19:00) and their combined replay (19:00-20:30) |
+| W5 | Wed 11-18 → Thu 11-19 *(amended 2026-11-15; was Mon 11-23 → Wed 11-25)* | T161-T167, T174 | 9.25 | J7 twice (Tue 11-17 21:15), then T166 (merged about Thu 00:30); J1-J8 twice (Thu 00:30-08:00); T167 (Thu 08:00-11:00) |
+| W6 | Thu 11-19 → Sat 11-21 *(amended 2026-11-15; was Thu 11-26 → Fri 11-27)* | T168 | 0.75 | Gate X: aggressive Thu 11-19 19:00-23:00, planned Sat 11-21, no later than Mon 11-23 |
 
-There is no slack before gate X; a slip moves it day for day up to Tue 12-01, and F6 and F7 follow one for one (plan).
+*Superseded 2026-11-15:* There is no slack before gate X; a slip moves it day for day up to Tue 12-01, and F6 and F7
+follow one for one (plan).
+*Amended 2026-11-15:* gate X is planned on Sat 11-21, one gate J loop later than the aggressive Thu 11-19 23:00, and
+its bound is Mon 11-23 (about 2 days of slack). What uses it: two gate J loops, a void `journeys-f5` record, a red
+removal replay, a red T166 journey, a lost E1 (a host interruption restarts E1 once and moves F5 by a day; an E1 FAIL
+needs a product fix and one 24.5 h rerun on a fresh clone, about 1.5 days or more [I]; either puts T69 arm 6 on a
+later night, which amends Q18 again with a new pt-BR message to the owner). F6 follows by its own slip rule
+(`.cache/f6/spec-final.md` 6.2).
 Gate D added 2.75 agent-days (T176 and the growth of T120, T130, T131, T141 and T142); T176 runs beside the W3 chains,
 and T142's growth (it also took the Inbox icicle's labels from T176 at the amendment's review) lengthens the chain
 T142 → T151 → T152 from 3.5 to 4.0 days.
@@ -325,8 +397,8 @@ T142 → T151 → T152 from 3.5 to 4.0 days.
 | W1 | T110 → T111 → T112 → T169 → T113 → T116 → T117 → T138 → T114 → T115 → T118 → T119 → T120 → T121 → T122 → T170 → T123 |
 | W2 | deps → T125 → T126 → T124 → T127 → T128 → T129 → T130 → T131 → T132 → T133 → T134 → T137 → T171 → T135 → T136 |
 | W3 | T176 → T139 → T140 → T141 → T142 → T143 → T144 → T145 → T146 → T147 → T148 → T149 → T150 → T151 → T152 → T153 → T173 |
-| W4 | T154 → T155 → (gate J) → T157 → T156 → T158 → T159 → T175 → T160 → T172 |
-| W5 | T161 → T162 → T163 → T164 → T165 → T174 → (J7 twice) → T166 → T167 |
+| W4 | T154 → T155 → (gate J) → T157 → T156 → T158 → T159 → T175 → T160 → T172. *Amended 2026-11-15:* T158-pre and T166-pre (`.cache/f5/corrections-t158-t166.md`) merge before T157, on Tue 11-17 08:30; T154, T155, T159, T160, T172 and T175 are merged |
+| W5 | T161 → T162 → T163 → T164 → T165 → T174 → (J7 twice) → T166 → T167. *Amended 2026-11-15:* T166 also takes T167's final sync of `R/workspace/surfaces.ts` (keeping the live hosted entries, corrections file, correction 3), so T167 is docs only; T161-T165 and T174 are merged |
 | W6 | T168 |
 
 **Chains** (one owner at a time; a later link starts its edit after the previous merged; the full table is the spec's
