@@ -321,19 +321,26 @@ History: the 2026-11-11 plan, superseded on 2026-11-15 (times converted to -03; 
 
 *Amended 2026-11-15: the current week's windows.* The weekly quota is shared by F4's close, F5, the repair cards
 R0-R7, F6 and the owner's other projects; it resets on Fridays at 13:00. The reading was 33 % on Sun 11-15 at 04:45.
-F6's sizes are D48's: 112.5 agent-days, 157.5 points. Overhead [I]: the orchestrator about 1 point a day beyond the
-1.4, other projects about 3 points a week.
+Overhead [I]: the orchestrator about 1 point a day beyond the 1.4, other projects about 3 points a week.
+
+*Amended again 2026-11-15 12:50 -03: the owner raised the launch stop to 95 %* ("Pode subit para 95% o limite"; it
+was 85 %) and added one composer action to F6. F6's sizes are now 112.75 agent-days, 157.85 points (D48's 112.5 and
+157.5, plus 0.25 agent-days). F6 answered with a new launch order for window 2: the held set H (7.5 agent-days) and
+T194b (2.5) wait for the Fri 11-27 reset. The reading at 17:58 on Sun 11-15 was 44 %.
 
 | Window | Booked | Forecast at its end |
 | --- | --- | --- |
-| 1: Sun 11-15 04:45 → Fri 11-20 13:00 | 33 % used; F5 9.5 agent-days = 13.3; the repairs 11.5 with reviews = 16.1; F4's close 1; overhead 9.3 [I]; F6 7.0 = 9.8 | **about 82.5 %**. F6's stretch (T200 and T182) would make it about 89.9 %, so it launches only if the Wed 11-18 12:00 reading forecasts ≤85 % with it |
-| 2: → Fri 11-27 13:00 | F5's tail (Fri 11-20 → Sat 11-21 on the planned path) 3, booked first; overhead 10 [I]; F6 68.5 = 95.9 | **about 109 %, above the 85 % stop.** No row of F6's slide order brings it under: rows 10 (T214) and 12 (T222), its only window-2 rows, leave about 104 %. At the stop, about 17 agent-days of F6 (about 23.9 points) wait for the 11-27 reset |
-| 3: → Fri 12-04 13:00 | overhead 10 [I]; F6 37.0 = 51.8; window 2's overflow about 23.9 | about 62 % as booked; **about 85.7 %** with window 2's overflow. F6's slide rows 1 / 1-2 / 1-3 bring it to about 85.0 / 84.3 / 82.2 % |
+| 1: Sun 11-15 04:45 → Fri 11-20 13:00 | 33 % used; F5 9.5 agent-days = 13.3; the repairs 11.5 with reviews = 16.1; F4's close 1; overhead 9.3 [I]; F6 7.0 = 9.8 | **about 82.5 %**. The room up to the 95 % stop is spent only after the Wed 11-18 12:00 reading confirms the calibration [I], in this order: T197 (2.45 points), T194a written as text (2.1), T238 and T196 (1.75). F6's stretch (T200 and T182, 7.35 points) stays out |
+| 2: → Fri 11-27 13:00 | F5's tail (Fri 11-20 → Sat 11-21 on the planned path) 3, booked first; overhead 10 [I]; F6 58.75 = 82.25 | **about 95.25 % as booked; about 93.9 % without F6's conditional T203 part a**, the likely case [I], 1.1 points under the stop. A card that overruns moves to the 11-27 reset |
+| 3: → Fri 12-04 13:00 | overhead 10 [I]; F6 47.0 = 65.8 | **about 75.8 %** as booked (80.0 with F6's reserve); about 72.3 % with F6's slide rows 1-3 taken (76.5 with the reserve) |
 
 F5's 9.5 agent-days are all booked in window 1 (the aggressive path), and the planned path's last day (about 3 points)
 is booked again, first, in window 2: a conservative double booking, so each window carries the worse path; window 2's
 overflow therefore delays only F6's launches [I]. Readings: Wed 11-18, Wed 11-25 and Sat 11-28, each at 12:00; the slide
-order is F6's (`.cache/f6/spec-final.md` section 9).
+order is F6's (`.cache/f6/spec-final.md` section 9). The sum 7.0 + 58.75 + 47.0 = 112.75 checks.
+
+The same day's first forecast, under the 85 % stop (superseded at 12:50): window 2 about 109 % with F6 at 68.5
+agent-days, so about 17 agent-days waited for the 11-27 reset; window 3 about 85.7 % with that overflow.
 
 History: the 2026-11-11 windows, superseded on 2026-11-15 (times converted to -03; UTC as written in brackets).
 Starting point: 10% used at 01:30 on 11-11 (04:30 UTC); resets on 11-13 and 11-20 at 13:00 (16:00 UTC).
@@ -346,9 +353,11 @@ Starting point: 10% used at 01:30 on 11-11 (04:30 UTC); resets on 11-13 and 11-2
 | **F5** | **79.25 agent-days of cards + about 6.25 of Opus reviews ≈ 85.5** | **about 120 (US$4.7-5.5k)** |
 
 Rules:
-- Launches stop at 85% weekly.
-- No 5-hour window passes 85% (about 6 concurrent agents *(cal.)*, shared with the F4 close).
-- Above 90%: one or two Sonnet agents only.
+- Launches stop at 95% weekly (the owner, 2026-11-15 12:50 -03; 85% until then).
+- No 5-hour window passes 85% (about 6 concurrent agents *(cal.)*, shared with the F4 close). The owner's answer was
+  about the weekly stop, so this rule stands [I].
+- Above 90%: at most two agents at once, so a launch cannot pass the stop by more than its own size [I]. The rule of
+  2026-11-11 said "one or two Sonnet agents only"; with launches allowed up to 95%, the model follows the card.
 - Any limit with less than 1% left pauses everything until the owner resumes.
 - Drop order: second U1 rounds, then nightly journeys, then the Atlas spike moves a window. Gates and boxes are never
   dropped; F5 slips instead.
