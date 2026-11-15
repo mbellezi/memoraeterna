@@ -1203,7 +1203,7 @@
       }
     },
     "soak7-e1": {
-      "description": "F4 D38b (owner decision 2026-11-11): the dedicated E1 contention run. A fresh APFS clone of env-soak7-tail2's end state (env-soak7-e1) with autonomy Off written into its stored controls before the first start, from the pinned worktree memoraeterna-f4-e1 at tag f4-e1-start, Hybrid routes, Decisions off, autonomy Off for the whole run (never lifted; the driver refuses a start that is not Off), the power reading pinned idle by the driver. 24 h of plan time after a 30 min warm-up: an edit wave every 14.382 min (31.4 + k x 14.382, none after 1465.5 = 1470 - B with B 4.5: 100 waves) edits every current note once through KnowledgeService.reviewNote with the head marker [e1 r<wave>], so MATCH decides each note again on the local ranker (relations pool, scope root:<rootId>) and its root's link job runs again; waves alternate root-ordered (even) and interleaved (odd); one 30 min ranker-invalid window at 727.236 (1 min after wave 48's drain; covers waves 49 and 50, settled before wave 51); four MLX kills 2.0 min into waves 23, 40, 65 and 90 (364.186, 608.68, 968.23, 1327.78); GGUF aborts every 700 min (armed at 717 and 1417, firing in waves 48 and 97). No import, Ask, explanation, topic open, re-import, typing fault, burst or injection. E1 reads the floor on scoped exposure over [warm-up end, +24 h). Codex expected 0 (Off), harness cap 50,000 by reservation. Cadence 14.382 and the figures derived from it (until, window start, kill minutes) are provisional until soak7-e1-pilot freezes them by D38b's rule.",
+      "description": "F4 D38b (owner decision 2026-11-11): the dedicated E1 contention run. A fresh APFS clone of env-soak7-tail2's end state (env-soak7-e1) with autonomy Off written into its stored controls before the first start, from the pinned worktree memoraeterna-f4-e1 at tag f4-e1-start, Hybrid routes, Decisions off, autonomy Off for the whole run (never lifted; the driver refuses a start that is not Off), the power reading pinned idle by the driver. 24 h of plan time after a 30 min warm-up: an edit wave every 14.382 min (31.4 + k x 14.382, none after 1461 = 1470 - B with B 9: 100 waves) edits every current note once through KnowledgeService.reviewNote with the head marker [e1 r<wave>], so MATCH decides each note again on the local ranker (relations pool, scope root:<rootId>) and its root's link job runs again; waves alternate root-ordered (even) and interleaved (odd); one 30 min ranker-invalid window at 731.736 (1 min after wave 48's drain; covers waves 49 and 50, settled before wave 51); four MLX kills 2.0 min into waves 23, 40, 65 and 90 (364.186, 608.68, 968.23, 1327.78); GGUF aborts every 700 min (armed at 717 and 1417, firing in waves 48 and 97). No import, Ask, explanation, topic open, re-import, typing fault, burst or injection. E1 reads the floor on scoped exposure over [warm-up end, +24 h). Codex expected 0 (Off), harness cap 50,000 by reservation. Cadence 14.382 and the figures derived from it (until, window start, kill minutes) were frozen on 2026-11-15 from the pilot soak7-e1-pilot-20261115T0202 by D38b's fallback rule (B 9 min, P 198, Q 198; the calibration's 13.382 fails the window invariant).",
       "seed": 20261114,
       "durationHours": 24.5,
       "warmupMinutes": 30,
@@ -1220,7 +1220,7 @@
         "editWave": {
           "everyMinutes": 14.382,
           "offsetMinutes": 31.4,
-          "untilMinutes": 1465.5,
+          "untilMinutes": 1461,
           "notes": 1000,
           "order": "alternate"
         },
@@ -1254,9 +1254,9 @@
         },
         "windows": [
           {
-            "id": "e1-w727-ranker-invalid",
+            "id": "e1-w731-ranker-invalid",
             "kind": "ranker_invalid",
-            "startMinute": 727.236,
+            "startMinute": 731.736,
             "durationMinutes": 30,
             "settleMinutes": 2
           }
