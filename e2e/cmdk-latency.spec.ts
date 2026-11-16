@@ -145,6 +145,8 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       join(evidence, "report.json"),
       `${JSON.stringify({ bar: { p95Ms: p95BarMs }, profile, queries: queries.length, report }, null, 2)}\n`
     );
+    // The raw marks and the typed queries, so a slow key can be traced to its query, send and paint.
+    await writeFile(join(evidence, "marks.json"), `${JSON.stringify({ queries, marks })}\n`);
     // One look at the palette with results, in both themes, for the record.
     await pressShortcut(session, "Meta+K");
     await expect(palette).toBeVisible();
