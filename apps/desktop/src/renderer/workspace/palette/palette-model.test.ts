@@ -78,6 +78,19 @@ describe("the prefix", () => {
     expect(omniParamsFor(parsePaletteQuery("? why"))).toBeNull();
     expect(omniParamsFor(parsePaletteQuery("  "))).toBeNull();
   });
+
+  it("asks nothing under two characters, in every mode, counting code points after the prefix", () => {
+    const sent = (raw: string) => omniParamsFor(parsePaletteQuery(raw));
+    for (const raw of ["", "c", " c ", "# ", "# c", "#c", "@ c", "> c", "? c", "😀", "# 😀"])
+      expect(sent(raw), JSON.stringify(raw)).toBeNull();
+    expect(sent("ca")).toMatchObject({ query: "ca", mode: "quick" });
+    expect(sent("# ca")).toMatchObject({ query: "ca", kinds: ["topic"] });
+    expect(sent("@ ca")).toMatchObject({ query: "ca", kinds: ["entity"] });
+    // One character outside the BMP is two UTF-16 units but one character; two of them are sent.
+    expect(sent("😀😀")).toMatchObject({ query: "😀😀" });
+    expect(sent("> ca")).toBeNull();
+    expect(sent("? ca")).toBeNull();
+  });
 });
 
 describe("the groups", () => {
@@ -150,13 +163,48 @@ describe("the groups", () => {
     expect(view.empty).toBe(false);
   });
 
-  it("adds the recents that hold a single typed character", () => {
-    const view = build("k", [item("note", 2, "Kefir")]);
-    expect(view.groups.map((group) => group.id).slice(0, 2)).toEqual(["recent", "best"]);
-    // Two characters: the recents are gone.
-    expect(build("ke", [item("note", 2, "Kefir")]).groups.map((group) => group.id)).not.toContain(
-      "recent"
-    );
+  it("lists the recents and pins that hold a single typed character, and searches from two", () => {
+    const view = build("k");
+    expect(view.groups.map((group) => group.id)).toEqual(["recent", "do"]);
+    expect(view.rows.map((row) => row.id)).toEqual([`recent:${recents[1]?.address}`, "ask"]);
+    // Two characters: the search's answer, and the recents are gone.
+    expect(build("ke", [item("note", 2, "Kefir")]).groups.map((group) => group.id)).toEqual([
+      "best",
+      "do"
+    ]);
+  });
+
+  it("keeps the empty box's groups and order for one character: pins too, and asks nothing else", () => {
+    // "t" is only in the pinned "Fermentation"; an accent or a capital is the same letter.
+    expect(build("t").groups.map((group) => group.id)).toEqual(["pinned", "do"]);
+    expect(build("T").groups.map((group) => group.id)).toEqual(["pinned", "do"]);
+    expect(build("Í").groups.map((group) => group.id)).toEqual(["recent", "pinned", "do"]);
+    // "e" is in both: the recent first, then the pinned, as in the empty box.
+    expect(build("e").rows.map((row) => row.id)).toEqual([
+      `recent:${recents[1]?.address}`,
+      `recent:${recents[0]?.address}`,
+      "ask"
+    ]);
+    // The commands are found from two characters on ("t" would match "Switch theme").
+    expect(build("t").rows.some((row) => row.type === "action")).toBe(false);
+  });
+
+  it("keeps the whole list for one character no title holds, and never says nothing was found", () => {
+    for (const settled of [true, false]) {
+      const view = build("z", [], settled);
+      expect(view.groups.map((group) => group.id)).toEqual(["recent", "pinned", "do"]);
+      expect(view.empty).toBe(false);
+      expect(view.rows.some((row) => row.id === "action:add-source")).toBe(false);
+    }
+    // An answer still on screen from before is not listed under the one-character box.
+    expect(build("f", [item("note", 3)]).rows.some((row) => row.type === "result")).toBe(false);
+    // `#` and `@` with one character look as they do empty: nothing listed, nothing "not found".
+    for (const raw of ["# f", "@ f", "# "]) {
+      const view = build(raw, [item("topic", 1)]);
+      expect(view.rows, raw).toEqual([]);
+      expect(view.empty, raw).toBe(false);
+    }
+    expect(build("# fe", []).empty).toBe(true);
   });
 
   it("lists every command for '>' and the question for '?'", () => {
@@ -262,6 +310,12 @@ describe("the keys", () => {
     expect(searchAllEffect(parsePaletteQuery("> theme"))).toBeNull();
     expect(searchAllEffect(parsePaletteQuery("? why"))).toBeNull();
     expect(searchAllEffect(parsePaletteQuery("   "))).toBeNull();
+    // A one-character box searches nothing, as the empty box: Shift-Enter does nothing either.
+    expect(searchAllEffect(parsePaletteQuery("p"))).toBeNull();
+    expect(searchAllEffect(parsePaletteQuery("@ p"))).toBeNull();
+    expect(searchAllEffect(parsePaletteQuery("pH"))).toMatchObject({
+      address: "memora://search?q=pH"
+    });
   });
 });
 

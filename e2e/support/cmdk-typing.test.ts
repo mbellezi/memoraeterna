@@ -129,6 +129,30 @@ describe("analyzeKeyPositions", () => {
     expect(report.firstRequestRoundTrip).toEqual({ count: 0, p50: null, p95: null, max: null });
   });
 
+  it("times a first key answered by the palette's own list, with no request and no round trip", () => {
+    // Spec 3.4 D12: one character asks nothing; the recents list is painted for that key (no
+    // `tookMs`), and the second key's request is the query's first.
+    const local = (at: number, seq: number): MarkEntry => ({
+      name: "omni:paint",
+      startTime: at,
+      detail: { seq, tookMs: null }
+    });
+    const report = analyzeKeyPositions([
+      key(100, 1, ""),
+      local(108, 1),
+      key(180, 2, "B"),
+      send(182, 2),
+      paint(210, 2),
+      key(260, 3, "Bu"),
+      send(262, 3),
+      paint(275, 3)
+    ]);
+    expect(report.first).toEqual({ count: 1, p50: 8, p95: 8, max: 8 });
+    expect(report.second).toEqual({ count: 1, p50: 30, p95: 30, max: 30 });
+    expect(report.later).toEqual({ count: 1, p50: 15, p95: 15, max: 15 });
+    expect(report.firstRequestRoundTrip).toEqual({ count: 0, p50: null, p95: null, max: null });
+  });
+
   it("counts positions in code points and rounds to a tenth of a millisecond", () => {
     const report = analyzeKeyPositions([
       key(0, 1, "𝒜"),

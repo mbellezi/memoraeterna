@@ -64,9 +64,28 @@ export function modeKinds(mode: PaletteMode): ObjectKind[] | undefined {
   return undefined;
 }
 
-/** What to ask `search.omni`, or null when the box asks nothing of it (empty, `>` or `?`). */
+/**
+ * The fewest characters `search.omni` is asked for (spec 3.4 D12): a shorter box is answered from
+ * the recents and pins, client-side. One letter would match nearly every note's text.
+ */
+export const omniMinLength = 2;
+
+/**
+ * The box's search text (after the prefix) has fewer than `omniMinLength` characters, counted in
+ * code points: "# c" is one character, and so is one character outside the BMP.
+ */
+export function isShortQuery(parsed: ParsedQuery): boolean {
+  return [...parsed.text].length < omniMinLength;
+}
+
+/** The mode searches the library (everything, `#` or `@`), as against `>` and `?`. */
+export function searchesLibrary(mode: PaletteMode): boolean {
+  return mode === "all" || mode === "topics" || mode === "entities";
+}
+
+/** What to ask `search.omni`, or null when the box asks nothing of it (under 2 characters, `>`, `?`). */
 export function omniParamsFor(parsed: ParsedQuery): OmniParams | null {
-  if (parsed.text === "" || parsed.mode === "actions" || parsed.mode === "ask") return null;
+  if (!searchesLibrary(parsed.mode) || isShortQuery(parsed)) return null;
   const kinds = modeKinds(parsed.mode);
   return {
     query: parsed.text.slice(0, omniQueryMax),
@@ -187,7 +206,7 @@ const group = (id: GroupId, rows: PaletteRow[], count = rows.length): PaletteGro
 /** How many recents the empty box lists. */
 export const recentLimit = 5;
 
-/** The recents and pins whose title holds the typed character, for a one-character box. */
+/** The recents and pins whose title holds the typed character (all of them for no character). */
 function recentsFor(recents: readonly RecentEntry[], text: string): RecentEntry[] {
   const folded = foldText(text);
   return recents.filter((entry) => folded === "" || foldText(entry.title).includes(folded));
@@ -214,25 +233,28 @@ export function buildPalette(input: BuildInput): PaletteView {
   } else if (parsed.mode === "ask") {
     if (parsed.text !== "") groups.push(group("do", [askRow(parsed.text)]));
   } else if (parsed.mode === "topics" || parsed.mode === "entities") {
+    // Under two characters nothing is asked, so nothing is listed: the box looks as it does empty.
     const id = parsed.mode === "topics" ? "topic" : "entity";
-    if (items.length > 0) groups.push(group(id, items.map(resultRow)));
-  } else if (parsed.text === "") {
-    // The empty box: where the person was, what they pinned, and a few things to do.
-    const pinned = recents.filter((entry) => entry.pinned);
-    const recent = recents.filter((entry) => !entry.pinned).slice(0, recentLimit);
+    if (!isShortQuery(parsed) && items.length > 0) groups.push(group(id, items.map(resultRow)));
+  } else if (isShortQuery(parsed)) {
+    // The empty box, and a one-character box, which asks nothing of `search.omni` (spec 3.4 D12):
+    // where the person was and what they pinned, in that order. One character narrows them to the
+    // titles that hold it; when none does, the whole list stays.
+    const near = recentsFor(recents, parsed.text);
+    const listed = near.length > 0 ? near : recents;
+    const pinned = listed.filter((entry) => entry.pinned);
+    const recent = listed.filter((entry) => !entry.pinned).slice(0, recentLimit);
     if (recent.length > 0) groups.push(group("recent", recent.map(recentRow)));
     if (pinned.length > 0) groups.push(group("pinned", pinned.map(recentRow)));
-    const suggested = commands.filter((command) => command.suggested);
-    if (suggested.length > 0) groups.push(group("do", suggested.map(actionRow)));
-  } else {
-    // A one-character box also offers the recents and pins that hold the character.
-    if (foldText(parsed.text).length <= 1) {
-      const near = recentsFor(recents, parsed.text);
-      const pinned = near.filter((entry) => entry.pinned);
-      const recent = near.filter((entry) => !entry.pinned).slice(0, recentLimit);
-      if (recent.length > 0) groups.push(group("recent", recent.map(recentRow)));
-      if (pinned.length > 0) groups.push(group("pinned", pinned.map(recentRow)));
+    if (parsed.text === "") {
+      // And a few things to do.
+      const suggested = commands.filter((command) => command.suggested);
+      if (suggested.length > 0) groups.push(group("do", suggested.map(actionRow)));
+    } else {
+      // The commands are found from two characters on; asking takes any text.
+      groups.push(group("do", [askRow(parsed.text)]));
     }
+  } else {
     const [best, ...rest] = items;
     if (best) groups.push(group("best", [resultRow(best)]));
     for (const id of groupOrder) {
@@ -243,7 +265,7 @@ export function buildPalette(input: BuildInput): PaletteView {
       groups.push({ ...group(id, shown, own.length), moreKinds: kinds });
     }
     const doing: PaletteRow[] = [askRow(parsed.text)];
-    const found = parsed.text.length >= 2 ? matchCommands(commands, parsed.text) : [];
+    const found = matchCommands(commands, parsed.text);
     doing.push(...found.slice(0, actionLimit).map(actionRow));
     // Nothing found: the way forward is to ask, or to add something that could hold the answer.
     const empty = settled && items.length === 0;
@@ -255,8 +277,9 @@ export function buildPalette(input: BuildInput): PaletteView {
   }
 
   const rows = groups.flatMap((entry) => entry.rows);
-  const searches = parsed.mode === "all" || parsed.mode === "topics" || parsed.mode === "entities";
-  return { groups, rows, empty: searches && parsed.text !== "" && settled && items.length === 0 };
+  // "Nothing found" only for a search that was made.
+  const searched = searchesLibrary(parsed.mode) && !isShortQuery(parsed);
+  return { groups, rows, empty: searched && settled && items.length === 0 };
 }
 
 /** The id of the row selected after the rows changed: the one that was, when it is still there. */
@@ -356,9 +379,12 @@ export function searchEffect(text: string, kinds?: readonly ObjectKind[]): Palet
   return { type: "open", address, replace: false };
 }
 
-/** ⇧↵: the results panel for the box, narrowed to the kind its prefix names; null where it has no meaning. */
+/**
+ * ⇧↵: the results panel for the box, narrowed to the kind its prefix names; null where it has no
+ * meaning (`>`, `?`, and a box under two characters, which searches nothing, as the empty box).
+ */
 export function searchAllEffect(parsed: ParsedQuery): PaletteEffect | null {
-  if (parsed.mode === "actions" || parsed.mode === "ask") return null;
+  if (!searchesLibrary(parsed.mode) || isShortQuery(parsed)) return null;
   return searchEffect(parsed.text, modeKinds(parsed.mode));
 }
 

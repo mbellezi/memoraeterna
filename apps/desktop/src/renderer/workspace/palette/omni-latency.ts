@@ -37,11 +37,17 @@ export interface OmniLatencyReport {
   latency: Spread;
   /** `omni:send` minus `omni:key`, for the keys whose own query was sent. */
   queueWait: Spread;
-  /** `tookMs` of every painted answer: the service's own time, with no queue and no render. */
+  /**
+   * `tookMs` of every painted request's answer: the service's own time, with no queue and no render.
+   * A paint of the palette's own list (a box under two characters) has none and is not counted.
+   */
   service: Spread;
   /** Keys whose own query was sent. */
   sent: number;
-  /** The share of keys whose query was never sent (0 to 1; 0 when there are no keys). */
+  /**
+   * The share of keys whose query was never sent (0 to 1; 0 when there are no keys). A key that
+   * leaves the box under two characters sends nothing by design and counts here.
+   */
   neverSentShare: number;
 }
 

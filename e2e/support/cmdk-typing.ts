@@ -96,7 +96,11 @@ export interface KeyPositionReport {
   second: Spread;
   /** Every later key. */
   later: Spread;
-  /** From the first key's own request leaving to the next send or paint: what that request cost. */
+  /**
+   * From the first key's own request leaving to the next send or paint: what that request cost.
+   * Since the palette sends nothing under two characters (spec 3.4 D12), the first key has no
+   * request and this is empty (count 0); its key is answered by the paint of the recents list.
+   */
   firstRequestRoundTrip: Spread;
 }
 

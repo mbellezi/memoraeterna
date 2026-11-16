@@ -31,7 +31,7 @@ import { fadeOut, popSurface } from "../../components/ui/popover";
 import { LoadingState, Skeleton, skeletonDelayMs } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { markKey } from "../../lib/omni-marks";
-import { useOmni } from "../../lib/use-omni";
+import { useLocalAnswerMark, useOmni } from "../../lib/use-omni";
 import { useOverflowLevel } from "../../lib/use-overflow-level";
 import { PlaceText, useObjectPreview } from "../ObjectLink";
 import { countKey, kindWordKeys, placeOf, previewCounts, titleOf } from "../ObjectLinkModel";
@@ -50,6 +50,7 @@ import {
   reconcileSelection,
   recentLimit,
   searchAllEffect,
+  searchesLibrary,
   withPrefix,
   type GroupId,
   type PaletteEffect,
@@ -64,7 +65,8 @@ import { useResolved } from "./use-resolved";
  * Cmd-K (design record §11, D13, spec 3.5): cmdk inside a modal Radix dialog. The scrim covers the
  * window, focus goes to the input and comes back on Esc. The box takes a prefix (`>` actions, `?`
  * ask, `#` topics, `@` entities) and otherwise searches everything through `search.omni` in quick
- * mode, one request at a time (`useOmni`). Rows are grouped (best result, topics, notes, sources
+ * mode, one request at a time (`useOmni`), from two characters on: an empty or one-character box
+ * lists the recents and pins (spec 3.4 D12). Rows are grouped (best result, topics, notes, sources
  * and entities, questions, then "Fazer"), matches are underlined wherever they occur, and the
  * highlighted row's object shows in the pane at the right.
  *
@@ -476,18 +478,22 @@ function PreviewPane({
 
 /**
  * The keys under the list. They name only what the highlighted row can do: on the ask row Enter
- * asks, and "todos os resultados" and "espiar" appear only when there are results to open or peek.
+ * asks, "espiar" appears only when there are rows to peek, and "todos os resultados" only when the
+ * box also holds a search (the empty box and a one-character box search nothing).
  */
 function FootKeys({
   t,
   count,
   askRow,
-  hasResults
+  hasResults,
+  searchAll
 }: {
   t: Translator;
   count: ReactNode;
   askRow: boolean;
   hasResults: boolean;
+  /** ⇧↵ opens a results panel: the box holds a search (two characters or more, not `>` or `?`). */
+  searchAll: boolean;
 }) {
   const labels = [
     t("palette.foot.choose"),
@@ -525,7 +531,7 @@ function FootKeys({
     ...(level === 0 ? [choose] : []),
     enter,
     here,
-    ...(hasResults ? [all] : []),
+    ...(hasResults && searchAll ? [all] : []),
     ...(hasResults && !askRow ? [peek] : [])
   ];
   return (
@@ -578,6 +584,8 @@ export function Palette({
   const parsed = parsePaletteQuery(raw);
   const params = omniParamsFor(parsed);
   const omni = useOmni(params, { instrument: true });
+  // Under two characters the box asks nothing: its list is the answer the latency marks time.
+  useLocalAnswerMark(true, params === null && searchesLibrary(parsed.mode), raw);
   const history = useRecents(readRecentsFrom);
 
   // An answer to another mode's question (the box changed from everything to `#`) is not shown.
@@ -646,11 +654,10 @@ export function Palette({
   // While a query is typed in the everything, topics or entities mode the list region keeps one
   // height and the preview column keeps its place in every state, so the dialog does not change
   // shape between loading, nothing found, a failure and the results.
-  const stable =
-    parsed.text !== "" &&
-    (parsed.mode === "all" || parsed.mode === "topics" || parsed.mode === "entities");
+  // A one-character box takes this height too, so the second key does not resize the dialog.
+  const stable = parsed.text !== "" && searchesLibrary(parsed.mode);
   const objectRows = view.rows.some((row) => row.type === "result" || row.type === "recent");
-  const showPane = parsed.mode === "all" || parsed.mode === "topics" || parsed.mode === "entities";
+  const showPane = searchesLibrary(parsed.mode);
   const paneAddress =
     activeRow && (activeRow.type === "result" || activeRow.type === "recent")
       ? activeRow.address
@@ -794,7 +801,13 @@ export function Palette({
             />
           ) : null}
         </div>
-        <FootKeys t={t} count={count} askRow={activeRow?.type === "ask"} hasResults={objectRows} />
+        <FootKeys
+          t={t}
+          count={count}
+          askRow={activeRow?.type === "ask"}
+          hasResults={objectRows}
+          searchAll={searchAllEffect(parsed) !== null}
+        />
       </Command>
     </div>
   );

@@ -78,6 +78,21 @@ describe("the Cmd-K latency analysis", () => {
     expect(report.service).toMatchObject({ count: 2, p50: 12, max: 20 });
   });
 
+  it("resolves a key answered by the palette's own list, and counts no service time for it", () => {
+    // A one-character box asks nothing (spec 3.4 D12): its paint has no send and `tookMs` null.
+    const report = analyzeOmniLatency([
+      key(1, 0),
+      { name: "omni:paint", startTime: 9, detail: { seq: 1, tookMs: null } },
+      key(2, 80),
+      send(2, 81),
+      paint(2, 110, 25)
+    ]);
+    expect(report.latencies).toEqual([9, 30]);
+    expect(report).toMatchObject({ keys: 2, resolved: 2, unresolved: 0, sent: 1 });
+    expect(report.neverSentShare).toBe(0.5);
+    expect(report.service).toMatchObject({ count: 1, p50: 25, max: 25 });
+  });
+
   it("ignores marks it does not know and details it cannot read", () => {
     const report = analyzeOmniLatency([
       { name: "other", startTime: 1, detail: { seq: 1 } },

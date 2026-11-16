@@ -280,3 +280,29 @@ export function useOmni(
 
   return { ...snapshot, retry: () => controller.retry() };
 }
+
+/**
+ * The latency mark of a key the screen answers by itself (Cmd-K, spec 3.5): a key that leaves the
+ * box asking nothing of `search.omni` (under two characters, spec 3.4 D12) is answered by the list
+ * the palette builds from the recents and pins. With `answered` true, a key that changed `box`
+ * writes `omni:paint` with that key's `seq` and no `tookMs` (no service was asked) on the frame
+ * after the commit that shows the list: the rule `useOmni` follows for a request's answer. A
+ * commit before that frame cancels it, as a newer answer cancels an older paint. The mount is no
+ * key, and a change of the box with no key since the last one (a chip) writes nothing.
+ */
+export function useLocalAnswerMark(instrument: boolean, answered: boolean, box: string): void {
+  const handled = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!instrument) return undefined;
+    const seq = latestKeySeq();
+    const first = handled.current === null;
+    if (first || seq === handled.current) {
+      handled.current = seq;
+      return undefined;
+    }
+    handled.current = seq;
+    if (!answered) return undefined;
+    const frame = requestAnimationFrame(() => markPaint(seq, null));
+    return () => cancelAnimationFrame(frame);
+  }, [instrument, answered, box]);
+}

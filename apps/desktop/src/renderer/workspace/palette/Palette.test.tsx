@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { resetOmniMarks } from "../../lib/omni-marks";
 import { quickLookTarget } from "../QuickLookModel";
 import { createPreviewBatcher } from "../preview-batcher";
 import { defaultWorkspace } from "../state";
@@ -63,6 +64,56 @@ function highlightedAddress(): string | null {
 }
 
 const root = () => dom.document.querySelector("[cmdk-root]") as HTMLElement;
+const groupIds = () =>
+  [...dom.document.querySelectorAll("[data-palette-group]")].map((group) =>
+    group.getAttribute("data-palette-group")
+  );
+const paletteState = () =>
+  dom.document.querySelector("[data-surface=palette]")?.getAttribute("data-state");
+
+/** A new page whose `search.omni` records what it was asked (and finds nothing). */
+async function fresh(): Promise<string[]> {
+  await dom.dispose();
+  dom = createTestDom();
+  const asked: string[] = [];
+  (dom.window as unknown as { app: unknown }).app = {
+    search: {
+      omni: (input: { query: string }) => {
+        asked.push(input.query);
+        return Promise.resolve(omniFixture(true)(input as never));
+      }
+    },
+    objects: { resolveMany: (input: never) => Promise.resolve(resolveManyFixture()(input)) },
+    viewHistory: { list: () => Promise.resolve(recentFixture(false)()) },
+    onAppEvent: () => () => undefined
+  };
+  return asked;
+}
+
+/**
+ * One key in the box the way React hears it: its keydown (which writes `omni:key`) and the box's new
+ * value. The DOM here (`linkedom`) has no input events React's change plugin accepts, so both go
+ * through the handlers React holds for the input.
+ */
+async function typeKey(key: string, value: string) {
+  const input = dom.document.querySelector("[cmdk-input]") as HTMLElement;
+  const name = Object.keys(input).find((candidate) => candidate.startsWith("__reactProps$"))!;
+  const props = (input as unknown as Record<string, Record<string, (event: unknown) => void>>)[
+    name
+  ]!;
+  await dom.act(() => {
+    props.onKeyDown?.({
+      key,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      nativeEvent: { timeStamp: performance.now(), isComposing: false },
+      preventDefault: () => undefined
+    });
+    props.onChange?.({ target: { value } });
+  });
+}
 
 describe("Cmd-K", () => {
   it("lists the groups with 'mostrar mais' and the foot of the design record", async () => {
@@ -205,6 +256,127 @@ describe("Cmd-K", () => {
     expect(pane().trim()).not.toBe("");
   });
 
+  it("answers a one-character box from the recents and pins, and asks search.omni nothing", async () => {
+    // "z" is in no title: the empty box's whole list stays; "f" narrows it; `#` lists nothing.
+    const cases: Array<[string, string[]]> = [
+      ["z", ["recent", "pinned", "do"]],
+      ["f", ["recent", "pinned", "do"]],
+      ["# z", []],
+      ["😀", ["recent", "pinned", "do"]]
+    ];
+    for (const [query, groups] of cases) {
+      const asked = await fresh();
+      const { effects } = await open(query);
+      expect(asked, query).toEqual([]);
+      expect(groupIds(), query).toEqual(groups);
+      expect(paletteState(), query).toBe("success");
+      expect(dom.document.querySelector("[data-palette-skeleton]"), query).toBeNull();
+      expect(dom.document.querySelector("[role=alert]"), query).toBeNull();
+      expect(dom.document.body.textContent, query).not.toContain("Nada com");
+      const foot = dom.document.querySelector("[aria-label=Atalhos]")?.textContent ?? "";
+      expect(foot, query).not.toMatch(/resultados? ·/u);
+      // Shift-Enter has no results panel to open for one character (as for the empty box), so the
+      // foot does not offer it, and the key does nothing.
+      expect(foot, query).not.toContain("todos os resultados");
+      dom.key(root(), "Enter", { shiftKey: true });
+      expect(effects, query).toEqual([]);
+    }
+    // "f" holds only some titles: the list is narrowed to them.
+    await fresh();
+    await open("f");
+    const titles = [...dom.document.querySelectorAll("[data-palette-row=recent]")].map(
+      (row) => row.querySelector("[title]")?.getAttribute("title") ?? ""
+    );
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.every((title) => /f/iu.test(title))).toBe(true);
+    await fresh();
+    await open("z");
+    expect(dom.document.querySelectorAll("[data-palette-row=recent]").length).toBeGreaterThan(
+      titles.length
+    );
+  });
+
+  it("marks the paint of a key it answers itself, and drops an answer that comes back too late", async () => {
+    performance.clearMarks();
+    resetOmniMarks();
+    const pending: Array<{ query: string; resolve: () => void }> = [];
+    (dom.window as unknown as { app: { search: { omni: unknown } } }).app.search.omni = (
+      input: never
+    ) =>
+      new Promise((resolve) =>
+        pending.push({
+          query: (input as { query: string }).query,
+          resolve: () => resolve(omniFixture(false)(input))
+        })
+      );
+    await open("");
+    const marks = (name: string) =>
+      performance
+        .getEntriesByName(name, "mark")
+        .map((mark) => (mark as PerformanceMark).detail as { seq: number; tookMs?: unknown });
+    // Opening the palette is no key: no paint.
+    expect(marks("omni:paint")).toEqual([]);
+
+    await typeKey("f", "f");
+    await settle();
+    // One character: no request; the list is the answer, painted with this key's seq and no service time.
+    expect(pending).toEqual([]);
+    expect(marks("omni:send")).toEqual([]);
+    expect(marks("omni:paint")).toEqual([{ seq: 1, tookMs: null }]);
+
+    await typeKey("e", "fe");
+    expect(pending.map((call) => call.query)).toEqual(["fe"]);
+    expect(marks("omni:send").map((mark) => mark.seq)).toEqual([2]);
+
+    // Backspace to one character while "fe" is in flight: the list, at once, and its own paint.
+    await typeKey("Backspace", "f");
+    await settle();
+    expect(marks("omni:paint")).toEqual([
+      { seq: 1, tookMs: null },
+      { seq: 3, tookMs: null }
+    ]);
+    expect(groupIds()).toEqual(["recent", "pinned", "do"]);
+    // The answer to "fe" returns: it is dropped, nothing is painted for it and nothing else is asked.
+    pending[0]?.resolve();
+    await settle();
+    expect(dom.document.querySelector("[data-palette-row=result]")).toBeNull();
+    expect(groupIds()).toEqual(["recent", "pinned", "do"]);
+    expect(paletteState()).toBe("success");
+    expect(marks("omni:paint").map((mark) => mark.seq)).toEqual([1, 3]);
+    expect(pending).toHaveLength(1);
+
+    // Deleting the last character: the empty box's list, painted for that key too.
+    await typeKey("Backspace", "");
+    await settle();
+    expect(marks("omni:paint").map((mark) => mark.seq)).toEqual([1, 3, 4]);
+    expect(groupIds()).toEqual(["recent", "pinned", "do"]);
+    expect(pending).toHaveLength(1);
+
+    // Two characters again: a request, and its paint carries the service's time.
+    await typeKey("f", "f");
+    await typeKey("e", "fe");
+    expect(pending.map((call) => call.query)).toEqual(["fe", "fe"]);
+    pending[1]?.resolve();
+    await settle();
+    expect(marks("omni:paint").at(-1)).toEqual({ seq: 6, tookMs: 14 });
+    expect(dom.document.querySelector("[data-palette-row=result]")).not.toBeNull();
+    performance.clearMarks();
+  });
+
+  it("writes no paint for a key the next key overtakes before its frame", async () => {
+    performance.clearMarks();
+    resetOmniMarks();
+    await open("");
+    // Two keys in one frame: only the second one's list reaches the screen.
+    await typeKey("z", "z");
+    await typeKey("Backspace", "");
+    await settle();
+    const seqs = performance
+      .getEntriesByName("omni:paint", "mark")
+      .map((mark) => ((mark as PerformanceMark).detail as { seq: number }).seq);
+    expect(seqs).toEqual([2]);
+    performance.clearMarks();
+  });
   it("says a search failed in place and keeps the actions", async () => {
     (dom.window as unknown as { app: { search: { omni: unknown } } }).app.search.omni = () =>
       Promise.reject(new Error("no"));
