@@ -197,7 +197,7 @@ merges and removes most judge re-asks, about 3 % if R3 does not merge.
 
 ## Plan boxes
 
-| Box | State at this commit | Evidence |
+| Box | State | Evidence |
 | --- | --- | --- |
 | T69 | done, with a note | five arms at 562 items each (`.cache/f4/bench/`; `docs/spikes/local-writer-benchmark.md`, `b2c6762c`); arm 6 cancelled by the owner on 2026-11-15, the Hybrid preset kept (decision 26) |
 | T70 | done: not run | cancelled by the owner on 2026-11-15 with T69's arm 6; no worktree, build or record was made |
@@ -216,10 +216,11 @@ merges and removes most judge re-asks, about 3 % if R3 does not merge.
 | T102 | done, bar not met and accepted | C4 above; the causes go to the F5 repair cards R1-R7 |
 | T103 | done (E1 reads PASS) | E6 above (FRREC's own two replays on `87064711`; the later F4 commits change no product code: `scripts/soak`, `scripts/bench` and docs) |
 | T104 | done, with a note | E7 above; Activity, Inbox, the Map icicle and onboarding were not captured in F4: rebuilt in F5 and captured there: F5's U1 captures (`.cache/f5/screens/20261112-043609/`: Activity, Inbox, the Map icicle) and J1's onboarding walk (`.cache/f4/out/T104/j1-20261112T174356Z-j1a6c/`, cloned from J1's agent worktree) |
+| T105 | done | this record and the close below |
 
 Gate X asks for every F4 box ticked (`docs/f4-decisions.md` gate row X). The owner cancelled T69's arm 6 and T70 on
-2026-11-15 and released the test models, so every F4 box but T105 is ticked in this commit (T101 and
-T103 with E1's PASS), and T105 follows the close below (`.cache/f4/close/t105-draft/OWNER-ANSWERS-1115.md`;
+2026-11-15 and released the test models, so every F4 box but T105 was ticked in commit `b461481d` (T101 and
+T103 with E1's PASS), and T105 with the close below (`.cache/f4/close/t105-draft/OWNER-ANSWERS-1115.md`;
 `docs/f4-decisions.md`, amendment of 2026-11-16).
 
 ## What F4 leaves open
@@ -246,26 +247,56 @@ tokens of the three stall probes outside the ledger. E1 pilot 0; E1 run 8,715 co
 block; three canceled requests without a count); SOAK24B 0 (Local preset).
 Decisions API: the Q12 probe, US$0.0019.
 
-## Close (T105, open: Mon 2026-11-16 after 18:30 -03, else Tue 11-17)
+## Close (T105, Mon 2026-11-16 03:58 -03)
 
-Written for the commit of Mon 2026-11-16 02:40-04:00 with E1's block filled; F4 does not exit with it. Gate X also
-needs the non-regression list green and E1 reported to the owner. The last run the non-regression reading uses is
-F5's full check and build, Mon 11-16 17:00-18:30 -03, so T105, the plan's phase line and the tag `f4-final` follow on
-Mon 2026-11-16 after 18:30 when those runs are green (E1's PASS is reported and accepted); else on Tue 2026-11-17, or
-when the red item is read (the orchestrator's decision of 2026-11-15 19:26 -03,
-`.cache/f4/close/t105-draft/ORCHESTRATOR-DECISIONS.md` O10;
-`docs/f4-decisions.md`, amendment of 2026-11-16). Nothing in F5 or F6 waits for it.
+Gate X holds at this commit: E1-E7 and C1-C4 as recorded above (C2 by D21's registered fallback, C4's repairs line
+not met and accepted by the owner), every F4 box ticked, the soak-subject diff proven, the non-regression list green
+(one item void), and E1 read and accepted by the owner. The close came on the night of 2026-11-16, not after 18:30:
+the owner's Mac is plugged in and continuous only at night on working days (his words of about 02:45 -03), so the
+runs this record waited for (the full check, the build, the two SEED30K timings and the golden replay) ran from
+03:21 -03 instead of by day.
 
 | Check | Result |
 | --- | --- |
 | Soak-subject diff (D1) | 10 product files since `f4-soak-start-r3` (configuration above), each a defect fix with its test; D1's proof is SOAK24B and the E1 run on `87064711` |
-| Full check | refactoring `669ad263` (every F4 close fix up to CODEXSTALLFIX cherry-picked), 2026-11-11 21:32-21:34Z (the log; RUN.md's entry is headed 21:39Z): 816 files, 9,721 tests, typecheck, format, lint, ratchet and contrast passed; electron-vite build passed (`.cache/f5/logs/w2-check-1111c.log`, `.cache/f5/logs/w2-build-1111c.log`). `f4-close`'s later commits change no product file (`1ef00552`: `scripts/soak/plan.json` only), so this check is read for gate X (non-regression reading below) |
-| Non-regression list (`docs/f4-decisions.md` "Non-regression and reported values") | Read on `refactoring` at or after `669ad263` (the first head with every close fix and a green full check), or on `f4-close` at or after `87064711` (amendment of 2026-11-16). Green at this commit: the full check and the electron-vite build on `669ad263`; FRREC's replays on `87064711` (the `e2e-plos-f4` successor for the first run); ranker parity (T99's revalidation; no helper rebuild since `20153469`). Void: the 200-link page (≤2 IPC calls per cycle): the surface and its test were removed in F3 (`66133a40`); last green F1a (`docs/kpi-f1a.md` line 89). The other items: open until T105, in a table T105 adds at the end of this section from the map `.cache/f4/close/t105-draft/NONREG.md` (per item its run, head, date and file, or "not re-run" with the reason and the last green run) |
 | The owner's reading of E1 at gate X (D38b) | E1's result sent to the owner in pt-BR with D38b's sentence on 2026-11-16 at 02:40 -03 (the E1 block above). The 180 s host sleep inside the day was put to him as a question at about 02:53 -03; his words by dialog, 02:54 -03: "Aceitar como aprovado (Recomendado)" |
-| Boxes | T69, T70, T73, T76, T83-T85, T87, T88, T90-T92, T99, T102 and T104 ticked in `docs/plan.md` in this commit; T101 and T103 with E1's PASS (Plan boxes above); T105: open until T105 |
-| Closing commit and tag | open until T105: the closing commit on `f4-close`, cherry-picked to `refactoring`, and tag `f4-final` at `f4-close`'s last commit (`docs/f5-decisions.md` D3). `1ef00552` is cherry-picked to `refactoring` in the same sitting as this commit |
+| Boxes | every F4 box is ticked in `docs/plan.md`: T69-T104 in commit `b461481d`, T105 and the phase line in this commit |
+| Closing commit and tag | this commit on `refactoring`, where the record and the plan live; tag `f4-final` on `f4-close`'s last commit `04ed4c61` (`87064711`, F4's last product commit, plus the frozen E1 plan and the report reader's fix; both cherry-picked to `refactoring` as `4ff6660d` and `e2974445`; `docs/f5-decisions.md` D3). A new tag; no tag moved |
 
-What T105 still adds:
-- the non-regression table from `.cache/f4/close/t105-draft/NONREG.md`, at the end of this section (per item its run,
-  head, date and file, or "not re-run" or "void" with the reason and the last green run);
-- the closing commit, its cherry-pick to `refactoring`, the plan's phase line and the tag `f4-final`.
+Non-regression list (`docs/f4-decisions.md` "Non-regression and reported values", read by the amendment of
+2026-11-16: green on `refactoring` at or after `669ad263`, or on `f4-close` at or after `87064711`). Every run below
+is of 2026-11-16, -03; the map with each item's history is `.cache/f4/close/t105-draft/NONREG.md`.
+
+| Item | Bar | Run, head and file | Result |
+| --- | --- | --- | --- |
+| Full check | exit 0 | `npm run check` on `refactoring` `b461481d`, 03:25-03:28 (`.cache/f5/night-1116a/W1.log`): 936 test files, 11,420 tests, typecheck, format, lint, ratchet, contrast | green (also green on `669ad263`, 2026-11-11) |
+| Build | exit 0 | `npm run build` on `b461481d`, 03:28, the desktop's electron-vite build and the sandbox-preload check included (`W2.log`) | green |
+| `phase4:e2e` | passes | `f4-close` `04ed4c61`, 02:37-02:38 (`.cache/f4/out/NONREG/phase4-e2e.log`) | green; its first reading on F4 code |
+| `topics:e2e --synthetic` | passes | `f4-close`, 02:36-02:37 (`topics-e2e-synthetic.log`) | green |
+| `db:seed:verify` and the six stage verifiers | exit 0 each | `f4-close`, 02:40 (`db-*-verify.log`): the baseline seed with 66 migrations; gardener, budget, changes, legacy-drop, ask-text, divergence-findings | green |
+| `db:topics:verify` | passes | `f4-close`, 02:36 (`db-topics-verify.log`) | green |
+| The first-run replay: 0 misses | E6 PASSED | FRREC's two replays on `87064711` (E6 above); the literal `e2e-plos-f4` replay on `f4-close`, 02:38-02:40: 725 calls served, 0 misses, 72 notes and 14 topics as recorded, digest `a57ace868e605dd0` (E6REC's) | green |
+| The golden-small replay: G1 digests unchanged | the four pinned digests | `refactoring` `b4040c0d`, 03:54-03:56, `run-golden.sh` TAG `F5N1116b` (`.cache/f5/night-1116a/S2b.log`): G1 PASS; chunks 197, notes 160, summaries 26, entities 484, each digest equal to the baseline's; 0 misses, 0 live tokens | green, after an instrument fix (note below) |
+| `notes.page` and `objects.locate` p95 on SEED30K | ≤5 ms; ≤50 ms | `f4-close` `04ed4c61`, 03:40-03:42, fresh seeds (`.cache/f4/out/NONREG/s4-note-page-f4close.log`, `s4-locate-f4close.log`): 3.81 ms and 0.79 ms; on `refactoring` `b461481d`: 3.65 ms and 0.79 ms | green |
+| Ask during an import: 0 timeouts | the priority and deadline tests | in the full check above | green |
+| An explanation's second open: 0 calls | the explanation service tests | in the full check above | green |
+| The topic tree untouched by the cut | 0 roots moved | read from the two replays above (same notes, topics and digests as recorded) | green |
+| Ranker parity after any helper rebuild | parity on every profile | no helper rebuild since `20153469` (T99's 522 of 522, 2026-10-24) | stands |
+| The 200-link page: ≤2 IPC calls per cycle | — | the surface and its test were removed in F3 (`66133a40`); last green F1a (`docs/kpi-f1a.md` line 89) | void |
+
+Notes on these runs:
+
+1. **The golden replay's first run was red by its instrument** (03:23, TAG `F5N1116`): a DEV cassette replay asked
+   for a live Codex OAuth refresh before the cassette could answer, the golden profile's stored sign-in (saved
+   2026-10-14) was refused, and all 30 remote calls failed before the lookup; the chunks digest differed only because
+   the root headers were built without the failed summaries. The order of that code is unchanged since F3 and before
+   (a diagnosis and an adversarial check, `.cache/f5/night-1116a/s2-diagnosis.md`); no F4 commit caused it. The fix,
+   `2d0b724a` on `refactoring` (a replay outside a packaged build never refreshes the sign-in; record mode, runs
+   without a cassette and packaged builds are unchanged; reviewed), is F5-line code; the rerun on it is the reading
+   above. Its warnings are F3's own pattern on this profile: the ranker is not validated there, so note matching
+   waited for a decider and was not exercised (52 local reranking calls failed), which G1's bars do not include.
+2. **`objects.locate` on `refactoring`:** the timing is the bar and passes. The bench's own verdict reads FAIL at
+   `b461481d` on a plan check of the topic kind that F5's `861afa7b` added, and its `--profile` form timed out in its
+   own sampling query: both are F5 findings with cards launched on 2026-11-16
+   (`.cache/f5/night-1116a/triage.md`), not part of this bar. On `f4-close` the bench reads PASS with no sequential
+   scan in the sampled plans.

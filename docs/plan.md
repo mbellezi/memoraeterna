@@ -1,7 +1,7 @@
 # Memora Eterna 2.0 refactoring plan
 
-**Current phase: F4 (authorized by the owner on 2026-10-23; F3 closed on 2026-10-20); F5 started 2026-11-11
-beside F4's close (`docs/f5-decisions.md` D3). Sequence: F4 → F5 → F6 →
+**Current phase: F5 (started 2026-11-11 beside F4's close, `docs/f5-decisions.md` D3; F4 closed on
+2026-11-16). Sequence: F4 → F5 → F6 →
 F7; the owner tests only in F7, the complete app after legacy removal (decision 34).** Branch: `refactoring`
 (from tag `pre-strangler`). This document holds the target architecture and the roadmap. Durable invariants live
 in `RULES.md` and `rules/`; numbers here are starting points unless marked measured.
@@ -843,7 +843,7 @@ Wave 4 (after the soak; C4 and E6):
       `.cache/f4/out/T104/j1-20261112T174356Z-j1a6c/`: onboarding's walk).
 
 Wave 5 (exit):
-- [ ] T105 Exit measurement (`docs/kpi-f4.md`) and phase close.
+- [x] T105 Exit measurement (`docs/kpi-f4.md`) and phase close.
 
 Exit (E1-E7, and the carried bars C1-C4, as defined in `docs/f4-decisions.md`): 7-day soak (start by week 17)
 with injected writer rejections, timeouts and a mid-run cap: 0 tasks blocked by another, quarantine ≤1%, ≥95%

@@ -363,6 +363,12 @@ over the text below where they differ.
     aprovado (Recomendado)". E1 reads PASS by D38b with these facts recorded. For later runs: a measured run records
     `pmset -g log`'s sleep lines in its report, a status reading that fails is a line in the watch log, and the run's
     window is not used [I: three harness points for an F5 card].
+  - **F4 closed (T105, 2026-11-16 03:58 -03; amends the re-dating above).** The close did not wait for Monday 18:30: the
+    owner's Mac is on and plugged in continuously only at night on working days (his words of 2026-11-16 about 02:45
+    -03: "Só posso deixar direto na tomada à noite"), so the full check, the build, the SEED30K timings and the
+    golden replay ran from 03:21 -03 and gate X was read when they were green (`docs/kpi-f4.md`, "Close"). The golden
+    replay's first run was red by its instrument (a replay asked for a live Codex sign-in refresh; fixed in
+    `2d0b724a`, F5-line code) and green on the rerun. Tag `f4-final` is on `f4-close`'s last commit `04ed4c61`.
 
 ## Decisions
 
