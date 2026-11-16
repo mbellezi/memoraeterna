@@ -40,7 +40,7 @@ where it and this file differ, this file wins. Days are UTC calendar days unless
   off** from Thu 11-12 00:01 to Sat 11-14 (London): nothing detached runs at 00:01, so T102 (SOAK24B, 25 h) and the
   E1 run (24.5 h) start on Saturday (section "Close plan (2026-11-11)").
 
-## Amendments after the start (2026-10-23 to 11-11)
+## Amendments after the start (2026-10-23 to 11-16)
 
 Recorded in the orchestrator's run log as they happened. Each amends the decision, bar or line it names and wins
 over the text below where they differ.
@@ -293,6 +293,76 @@ over the text below where they differ.
   `job-failure.ts`, `job-supervisor.ts`, `blockers.ts`; both `aiConfigRepository.ts`; `native` unchanged). Each fixes
   a defect, so beside their tests D1's proof is the runs on the final code: SOAK24B (the Local re-run) and the E1 run
   both run with them.
+- *Amended 2026-11-16 (close; the owner's answers of 2026-11-15 and the orchestrator's decisions of 2026-11-15 18:42
+  -03, amended 19:26, `.cache/f4/close/t105-draft/OWNER-ANSWERS-1115.md` and `ORCHESTRATOR-DECISIONS.md` O1-O4 and
+  O9-O11; recorded with the commit of `docs/kpi-f4.md`):*
+  - **C4's repairs line (owner, 2026-11-15 00:44 -03; amends bar C4 and C4's owner path).** SOAK24B
+    (`soak24b-20261114T0148`, code `87064711`, MLX Qwen3.5-9B 4-bit under the mask) counted 58 repairs in 1,511
+    non-injected structured calls, 3.84 % against 2 %: not close (decision 32), so no remote check. To the three options
+    sent on 11-14 at 22:51 -03 the owner answered "Opção 1, pode seguir": the line is recorded as not met at 2 %,
+    accepted with its causes, with no 25 h re-run. The causes go to the F5 repair cards R0-R7
+    (`.cache/f5/repairs/cards.md`; R0 is their shared replay tooling), each proven by a replay on recorded inputs.
+    The cards all stay (owner, 2026-11-15 about 19:07 -03: "Manter todas (Recomendado)").
+  - **The models (owner, 2026-11-15 about 19:03 -03; amends plan decision 26's open adoption and the reading of plan
+    box T73).** Asked about the 12B, 35B and 26B test models kept on 10-26, the owner answered: "Pode apagá-los.
+    Vamos conservar o modelo híbrido de embeding local e Codex Luna como LLM". Recorded at plan decision 26: the owner
+    keeps the Hybrid preset as it is (local embedding and ranker, Codex gpt-5.6-luna as the LLM); no benchmarked local
+    writer is adopted; the benchmark ends at five arms, T70 is not run, the test models are deleted. A model,
+    quantization or runtime change still needs the owner. [I] The orchestrator reads the kept repair cards (owner,
+    about 19:07, "Manter todas (Recomendado)") as the Local preset staying a product mode. T73 moves
+    `.cache/models/gemma-4-12b-it-4bit-mlx` (with its side files), `qwen3.6-35b-a3b-4bit-mlx`,
+    `gemma-4-26b-a4b-it-4bit-mlx` and the REFRESHP clone `.cache/f4/scratch/runs/REFRESHP` to `~/.Trash` on Mon
+    11-16 after E1's verdict, and ticks then.
+  - **T69's arm 6 and T70 cancelled (owner, 2026-11-15 about 19:07 -03; amends plan boxes T69 and T70, the row
+    "Sat 11-14 onward" of "Close plan (2026-11-11)" and `docs/f5-decisions.md` Q18).** Asked whether, with Hybrid
+    kept, he still wanted the sixth local model (Gemma 31B, an 18 GB download and 10 h on Monday night) and the
+    runtime-upgrade test, the owner answered "Cancelar os dois (Recomendado)". Nothing is downloaded; T69 ticks with
+    five arms at 562 items each and T70 ticks as not run, both on Monday; the benchmark record's "Pending" section
+    says so; the night of Mon 11-16 22:30 → Tue 08:30 is free.
+  - **D38b's build as run (orchestrator, 2026-11-14 22:57 and 11-15 01:45 -03; amends D38b's "Build and base" and the
+    soak-subject diff of "Close fixes merged 2026-11-11").** The tag `f4-e1-start` was set on `f4-close`'s last product
+    commit `87064711` (CODEXSTALLFIX, after KGPROV, ROUTEDVERIFY, PLANFREEZE and the E1 harness), not on `refactoring`
+    at `6af2a6dd`. The pilot ran on it; the main run `soak7-e1-20261115T0503` ran at `1ef00552`, which is `87064711`
+    plus the plan the pilot froze (`scripts/soak/plan.json` only), passed to the launcher by `--commit`; the tag did
+    not move. The soak-subject diff from `f4-soak-start-r3` to `1ef00552` (`apps/desktop/src/main`, `packages` and
+    `native`, less tests, test fixtures, `services/dev` and `services/firstrun-e2e`) is 10 files, +228/−45: the 8
+    above plus CODEXSTALLFIX's `openai-codex.ts` and `remote-execution.ts`. D1's proof is unchanged: SOAK24B and the
+    E1 run both ran on `87064711`.
+  - **The non-regression list at gate X (orchestrator's reading [I]; amends gate X's "the non-regression list green"
+    and section "Non-regression and reported values").** F4's product code ships only as part of `refactoring`
+    (every close fix is cherry-picked there, `docs/f5-decisions.md` D3); `f4-close` keeps the soak subject free of F5
+    merges, which matters to SOAK24B and E1. An item is green for gate X when it ran green on `refactoring` at or
+    after `669ad263` (the first head with every close fix and a green full check; `1ef00552` changes no product file)
+    or on `f4-close` at `87064711` or later; the record names, per item, the run, its head, its date and its file. An
+    item no such run covers is mapped to an F5 run that covers it (name and slot), or run model-free on `f4-close` on
+    Mon 2026-11-16 02:40-03:50 -03 (shortest first, at most 60 minutes in all; what would pass 03:50 moves to Mon
+    22:30 → Tue 11-17 08:30), or recorded "not re-run" with the reason and the last green run; a tool that F5 removed
+    or replaced is said so. An item red on `refactoring` is a finding for F5's line and holds F4's exit only if
+    `git log` shows the cause in an F4 commit. The 200-link page (≤2 IPC calls per cycle) is void: the surface and
+    its test were removed in F3 (`66133a40`); last green F1a (`docs/kpi-f1a.md` line 89); no new test is written for
+    F4.
+  - **T105 and gate X re-dated (orchestrator; amends gate X's "registered as about 11-06" and the row "After the
+    runs" of "Close plan (2026-11-11)").** F4 does not exit in the sitting of Mon 2026-11-16 02:40-04:00 -03, which
+    keeps E1's report and verdict and T73; its commit holds `docs/kpi-f4.md` with its "Close" section open and every
+    F4 box but T101 and T103 (ticked by E1's verdict) and T105. Gate X then needs the non-regression reading above,
+    whose last run is F5's full check and build (Mon 11-16 17:00-18:30 -03), and E1 reported to the owner. E1's
+    result goes to the owner on Monday in pt-BR with D38b's sentence: on a PASS the record says it was reported and
+    adds his words if he answers before the close, which does not wait for them (decision 34); on "not exercised" or
+    FAIL it is a question to him and F4's exit waits (D38b). T105, the plan's phase line and the tag `f4-final`: Mon
+    2026-11-16 after 18:30 when those runs are green and E1 is PASS and reported; else Tue 2026-11-17, or when the
+    red item is read. Nothing in F5 or F6 waits for it.
+  - **E1's dedicated day as run (owner, 2026-11-16 02:54 -03; amends the reading of D38's host-interruption sentence
+    for D38b's run).** `soak7-e1-20261115T0503` reached its duration with 0 events, scoped exposure 269 lane-minutes
+    and 1,435 of 1,440 samples. Three facts stand beside it (`docs/kpi-f4.md`, the E1 block's notes): the Mac slept
+    for 180 s inside the plan day (clamshell sleep on battery, 2026-11-15 18:36:28 -03); someone used the run's window
+    for about 4 minutes (five interactive Codex requests, 18:06-18:10 -03); the watchdog read no stop check after
+    19:09 -03, because the report reader overflowed (fixed after the run in `04ed4c61`). D38 says a host interruption
+    (sleep, power, OS update) restarts a soak; D38b names it only for a run that ended early and gives the day its
+    own rule (at least 1,426 of 1,440 samples). The orchestrator read D38b as this run's rule [I] and asked the
+    owner, with a 24.5 h rerun on a weekend and "inconclusive" as the other options; he answered "Aceitar como
+    aprovado (Recomendado)". E1 reads PASS by D38b with these facts recorded. For later runs: a measured run records
+    `pmset -g log`'s sleep lines in its report, a status reading that fails is a line in the watch log, and the run's
+    window is not used [I: three harness points for an F5 card].
 
 ## Decisions
 

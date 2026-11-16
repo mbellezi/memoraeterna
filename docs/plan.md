@@ -117,7 +117,10 @@ concurrency and automatic correction.
     The local-model benchmark of decision 25 and any runtime-upgrade spike are measured and recorded only (a
     document, no catalog, default or preset change, no merge); the owner decides on them after F7, with the
     trial's findings (decision 34; the trial runs on today's models and runtimes). Hardware detection may ship,
-    but its model suggestions stay informative or off until then.
+    but its model suggestions stay informative or off until then. Owner decision (2026-11-15): the owner keeps the
+    Hybrid preset as it is (local embedding and ranker, Codex gpt-5.6-luna as the LLM); no benchmarked local writer
+    is adopted; the benchmark ends at five arms, T70 is not run, the test models are deleted. A model, quantization
+    or runtime change still needs the owner.
 27. **A book's catalog header always carries its summary** (2026-10-18): a hierarchy root's catalog header
     chunk includes the root's AI summary whatever the order its jobs ran in. When the summary is written or
     changes after the header was built, the header chunk is rebuilt, re-embedded and its knowledge graph
@@ -772,13 +775,17 @@ Wave 0 (folded into wave 1's start when F4 began on 2026-10-23):
 
 Wave 1 (W0 spill, foundations, the five migrations; T87, T88 and T99 start; gate M at the end):
 - [x] T68 Settings inventory (decision 24, `docs/settings-inventory.md`): reader, default, fate; the dead ones marked.
-- [ ] T69 Prompt-replay harness and the record-only local-writer benchmark (decisions 25, 26).
-- [ ] T70 Runtime-upgrade spike (mlx-swift-lm 3.32.3, node-llama-cpp 3.22.2), record only.
+- [x] T69 Prompt-replay harness and the record-only local-writer benchmark (decisions 25, 26): five arms at 562
+      items each, in `docs/spikes/local-writer-benchmark.md`; arm 6 cancelled by the owner on 2026-11-15, the
+      Hybrid preset kept (decision 26).
+- [x] T70 Runtime-upgrade spike (mlx-swift-lm 3.32.3, node-llama-cpp 3.22.2), record only: not run: cancelled by the
+      owner on 2026-11-15 with T69's arm 6; no worktree, build or record was made.
 - [x] T71 $0 pre-checks: the two-neighbour replay and the merged-entity statistic (C1's baseline).
-- [ ] T73 Delete the test models and the benchmark transients.
+- [x] T73 Delete the test models and the benchmark transients: the 12B, 35B and 26B test models and the REFRESHP
+      clone moved to `~/.Trash` on 2026-11-16 (owner, 11-15); no 31B was downloaded.
 - [x] T74 Gardener task state, scope exclusion, outcome cache and quarantine (migration 0060).
 - [x] T75 Background policy: controls, gates, blockers, duty cycle, power signals.
-- [ ] T76 RemoteBudget and the price table (migration 0061); the Decisions ledger probe (Q12).
+- [x] T76 RemoteBudget and the price table (migration 0061); the Decisions ledger probe (Q12).
 - [x] T77 Change-set read model, risk, retention and the changes IPC (migration 0062).
 - [x] T78 Drop the legacy tables, their fence and guards (migration 0063, after T82's backups).
 - [x] T79 Ask stored text vectors and the candidates measurement (migration 0064; C3).
@@ -787,20 +794,27 @@ Wave 1 (W0 spill, foundations, the five migrations; T87, T88 and T99 start; gate
 - [x] T82 Gate M (the orchestrator): heads, backups, rehearsal, migration times.
 
 Wave 2 (tasks, status, harnesses; C1 and C2; gate S at the end):
-- [ ] T83 MATCH on note edits and accepts.
-- [ ] T84 REFRESH: additive overview patches with Divergences and versions; explanation backfill.
-- [ ] T85 AUDIT extensions: duplicates, broken links, stale embeddings, rolling re-placement, theme drift.
+- [x] T83 MATCH on note edits and accepts.
+- [x] T84 REFRESH: additive overview patches with Divergences and versions; explanation backfill: REFRESHP REVIEW
+      after its round 3 (orchestrator, 11-13): 14 patches over 8 of the 10 chosen topics (the other 2 declined
+      evidence about another work), 6 Divergences, 20 backfill explanations; the overview support check not run.
+- [x] T85 AUDIT extensions: duplicates, broken links, stale embeddings, rolling re-placement, theme drift.
 - [x] T86 Status service and sentence.
-- [ ] T87 Entity identity grouped per source and raw-batch checkpoints (C1, X7 ≤40).
-- [ ] T88 Batched source judge and two neighbours (C2): C2 missed its microbenchmark (LIB2 10 of 27 accepted, bar
+- [x] T87 Entity identity grouped per source and raw-batch checkpoints (C1, X7 ≤40): 36.82 and 36.36 calls per
+      chapter (X7G, X7G2); M 66 and 64 against 58 is outside ±5%: accepted by the owner (10-24, M = 64 against
+      58), X7G's 66 read under it by the orchestrator.
+- [x] T88 Batched source judge and two neighbours (C2): C2 missed its microbenchmark (LIB2 10 of 27 accepted, bar
       ≥12), so D21's registered fallback applies (one neighbour), and the source judge returns to `perPair`
       (orchestrator, 10-24); S1 and X3 at two neighbours not run.
 - [x] T89 The 7-day soak harness (real Codex writer knob, token cap, zero-token faults, ground truth).
-- [ ] T90 First-run Hybrid e2e harness and the live clean-install record (E6).
-- [ ] T91 Gate S, 5 h pre-soak with calibration (the orchestrator).
+- [x] T90 First-run Hybrid e2e harness and the live clean-install record (E6).
+- [x] T91 Gate S, 5 h pre-soak with calibration (the orchestrator): r3 (10-26) REVIEW with 0 FAIL, accepted with
+      its reasons; four earlier gate runs failed or were void. The golden-small G1 replay and the other pre-gate-S
+      checks have no file; read at gate X's non-regression list (`docs/kpi-f4.md`, Close).
 
 The soak (from 2026-10-28):
-- [ ] T92 The 7-day Hybrid soak with the real Codex writer under a token cap (the orchestrator).
+- [x] T92 The 7-day Hybrid soak with the real Codex writer under a token cap (the orchestrator): three segments,
+      125.47 h of 168 h (D38a), REVIEW with 0 FAIL; the coverage accepted by the owner (11-11), E1 read with D38b.
 
 Wave 3 (merges before gate S, owner 2026-10-24; T99 before the soak only if its proofs pass first):
 - [x] T93 Activity pill and drawer.
@@ -809,15 +823,24 @@ Wave 3 (merges before gate S, owner 2026-10-24; T99 before the soak only if its 
 - [x] T96 Three-step onboarding.
 - [x] T97 Hardware probe and tier table (decision 25).
 - [x] T98 Settings › Knowledge and the cut; matching to Advanced › Matching (Q4).
-- [ ] T99 JSON-constrained decoding in the MLX helper (decision 31a).
+- [x] T99 JSON-constrained decoding in the MLX helper (decision 31a).
 - [x] T100 Rules, stack and docs sync.
 
 Wave 4 (after the soak; C4 and E6):
-- [ ] T101 Soak report and failure audit (E1-E5).
-- [ ] T102 Decoder model proof and the Local 24 h re-run (C4; decision 32's remote check if close).
-- [ ] T103 First-run e2e gate on final code (E6).
-- [ ] T104 DEV proofs, screenshots and the settings count (E7), with the DEV app on a scratch clone (data root
-      overridden, autonomy Off; decision 34).
+- [x] T101 Soak report and failure audit (E1-E5): one latent defect (the KG provenance FK, fixed by KGPROV) and no
+      other product failure; E1 read with D38b (the owner reads it at gate X): 0 events in the soak's 125.47 h plus
+      the dedicated day `soak7-e1-20261115T0503` with 0 events and scoped exposure 269 lane-minutes (floor 120).
+- [x] T102 Decoder model proof and the Local 24 h re-run (C4; decision 32's remote check if close): SOAK24B
+      repairs 58 of 1,511 = 3.84 % (bar 2 %; not close, so no remote check), accepted by the owner with its causes
+      (11-15); the causes go to the F5 repair cards R1-R7.
+- [x] T103 First-run e2e gate on final code (E6): FRREC's own two replays count (f4-close 87064711; the later F4
+      commits change no product code: `scripts/soak`, `scripts/bench` and docs): 7:33 and 7:33 with D, against
+      10:00.
+- [x] T104 DEV proofs, screenshots and the settings count (E7), with the DEV app on a scratch clone (data root
+      overridden, autonomy Off; decision 34): E7 met: 6 by both counts (bar ≤6); the nine Settings scopes in light
+      and dark. Activity, Inbox, the Map icicle and onboarding were not captured in F4; rebuilt in F5 and captured
+      there (`.cache/f5/screens/20261112-043609/`: Activity, Inbox, the Map icicle; J1's run
+      `.cache/f4/out/T104/j1-20261112T174356Z-j1a6c/`: onboarding's walk).
 
 Wave 5 (exit):
 - [ ] T105 Exit measurement (`docs/kpi-f4.md`) and phase close.

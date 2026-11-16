@@ -39,7 +39,8 @@ Sampling is on, so a second run of the same arm would not give the same answers.
 
 The 12B arm shows as `custom` in the tables because it ran as `--arm custom` with its model directory given; its
 label, "Gemma 4 12B it 4-bit (MG12)", is in the "Runs" table. The 26B and 12B Gemma arms use the same sampling
-parameters. A sixth arm is pending (below). All arms are 4-bit builds.
+parameters. A sixth arm (Gemma 4 31B QAT) was cancelled by the owner on 2026-11-15 (below). All arms are 4-bit
+builds.
 
 ## How the runs went
 
@@ -307,15 +308,18 @@ Means over the items with a usable local answer and a readable recorded one; eac
 
 ## Pending
 
-- **Arm 6, Gemma 4 31B QAT: not run.** The owner approved the download on 2026-10-25: the MLX 4-bit QAT build
-  `bambocher/gemma-4-31B-it-qat-mlx` @ `dd353c98`, mixed precision. It is scheduled after the 24 h soak and the E1 run,
-  in free slots (`f4-decisions.md`, slot plan; `RUN.md`). Its column is left out of the tables until it has run. When
-  it has, add its run folder as a sixth argument and regenerate; the prose above needs a line for it.
+Nothing: the benchmark ended at five arms.
+
+- **Arm 6, Gemma 4 31B QAT: cancelled by the owner on 2026-11-15, not run.** The MLX 4-bit QAT build
+  `bambocher/gemma-4-31B-it-qat-mlx` @ `dd353c98` (download approved on 2026-10-25) was dropped together with T70,
+  because the Hybrid preset stays as it is (decision 26 records it as local embedding and ranker, Codex
+  gpt-5.6-luna as the LLM). The owner's words: "Vamos conservar o modelo híbrido de embeding local e Codex Luna
+  como LLM". Nothing was downloaded, and the tables keep their five arms.
 - **T70, the runtime-upgrade spike** (mlx-swift-lm 3.32.3 and node-llama-cpp 3.22.2, with and without guided
-  decoding), is not run. It is record only and is dropped if no night is free (`f4-decisions.md`, slot plan). Its
-  results will get their own record.
-- **T73** deletes the test models and the benchmark transients after the benchmark. Until then the run folders under
-  `.cache/f4/bench/` are the source of the tables.
+  decoding): cancelled with arm 6 on 2026-11-15; not run, and no record follows.
+- **T73** moves the downloaded test models (the 12B, 35B and 26B folders) to the Trash after E1's verdict. The run
+  folders under `.cache/f4/bench/` stay; they are the source of the tables.
+- **No model is adopted** (decision 26, with the owner's decision of 2026-11-15 recorded there in `plan.md`).
 
 ## What this record does not decide
 

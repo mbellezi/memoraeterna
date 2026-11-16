@@ -37,8 +37,8 @@ binding decision records of F2, F3 and F4. The measurements are dated, not rules
 - [spikes/hardware-tiers-and-models.md](spikes/hardware-tiers-and-models.md) — hardware tiers (Apple Silicon and Windows), recommended local
   and cheap cloud models per tier, the detection design and the benchmark plan (decision 25; research of 2026-10-18).
 - [spikes/local-writer-benchmark.md](spikes/local-writer-benchmark.md) — F4 T69, record only (decision 26): five
-  local writers replayed on the recorded golden prompts; validity, repairs, speed, memory and yield, with the caveats
-  and what is still pending.
+  local writers replayed on the recorded golden prompts; validity, repairs, speed, memory and yield, with the caveats;
+  a sixth arm was cancelled by the owner on 2026-11-15, and nothing is pending.
 - [spikes/f1a-matching-latency.md](spikes/f1a-matching-latency.md) — where note-matching time goes on
   the golden library and the ranked fixes behind decision 16.
 - [spikes/source-relations-plan.md](spikes/source-relations-plan.md) — source matching cost, what the
@@ -65,6 +65,8 @@ binding decision records of F2, F3 and F4. The measurements are dated, not rules
   the golden runner, the F3 and F4 soaks, relation re-match, Decisions and probe runs, and the F4 writer benchmark.
 - [f4-decisions.md](f4-decisions.md) — the binding F4 decisions (D1-D38), owner answers Q1-Q13 and the later owner
   decisions, gates M, S and X, the exit and carried bars (E1-E7, C1-C4), the 7-day soak plan and the budget.
+- [kpi-f4.md](kpi-f4.md) — F4 measurements: gate X (E1-E7, C1-C4), the 7-day soak, the E1 day, the Local
+  24 h re-run and the close.
 - [f5-decisions.md](f5-decisions.md) — the binding F5 decisions (D1-D32), the owner answers of 2026-11-11, the gates
   D, M, U, J and X, the exit bars X1-X12, the slot plan and the budget.
 - [design/f5-workspace.md](design/f5-workspace.md) — the binding F5 workspace design (gate D): layout, tokens,
