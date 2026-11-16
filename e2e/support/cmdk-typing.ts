@@ -60,7 +60,8 @@ function keyMarks(ordered: readonly MarkEntry[]): KeyMark[] {
  * sends the trimmed text and sends nothing when it did not change, so a space typed after a word has
  * no request and no paint of its own: it would be "answered" by the paint of the next key, one pause
  * of 80 ms later, and read as a slow key. A key is one of them when the next key finds the box with
- * the same trimmed text as it did. The last key of a query is never one (nothing follows it in the
+ * a different box value with the same trimmed text: only whitespace was added. A key after which the
+ * box is unchanged (the box lost the key) is not idle: it stays measured. The last key of a query is never one (nothing follows it in the
  * marks, or an empty box follows, which is the next query), and the journey's queries never end in
  * a space.
  */
@@ -74,10 +75,13 @@ export function withoutIdleKeys(marks: readonly MarkEntry[]): {
   for (let index = 0; index + 1 < keys.length; index += 1) {
     const now = detailOf(keys[index]!).query;
     const next = detailOf(keys[index + 1]!).query;
+    // The box changed but the search did not: only whitespace was added. A key after which the box
+    // is unchanged (a key the box lost) is NOT idle: it stays measured and reads as slow.
     if (
       typeof now === "string" &&
       typeof next === "string" &&
       next !== "" &&
+      next !== now &&
       now.trim() === next.trim()
     )
       idle.add(keys[index]!);

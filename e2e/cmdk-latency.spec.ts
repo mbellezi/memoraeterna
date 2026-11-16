@@ -2,16 +2,17 @@
 // same query set as `npm run bench:omni` (seed 20261111, 50 titles per kind, prefixes of 2-12
 // characters) is typed into the palette of the built app one keystroke per character, the first
 // character and the spaces included, with 80 ms after each keystroke (`cmdkKeystrokes`; the bench
-// sends each query whole, not key by key). The app writes `omni:key`, `omni:send` and `omni:paint` marks (`lib/omni-marks.ts`); this
-// spec reads them with `page.evaluate` after each query, clears them (the app bounds them at 2,000),
-// and hands them to `analyzeOmniLatency`: a key's latency is the first paint of its own query or a
-// later one, minus the key's time stamp. The bar is p95 <= 100 ms; the queue wait, the share of keys
-// whose query was never sent and the service's own time (`tookMs`, the "SQL" half of the split the
-// X3(a) note asks for) are reported, and the whole report is written beside the run's evidence.
-// The gated figure is every key of every query. A space typed after a word leaves the search as it was,
-// so the palette sends nothing for it and its "answer" would be the paint of the next key, 80 ms
-// later: those keys are left out of the figure and counted (`idleKeys`, `withoutIdleKeys`). Beside
-// the gate, `byKeyPosition` reports the first key, the second key and the later keys of a query
+// sends each query whole, not key by key). The app writes `omni:key`, `omni:send` and `omni:paint`
+// marks (`lib/omni-marks.ts`); this spec reads them with `page.evaluate` after each query, clears
+// them (the app bounds them at 2,000), and hands them to `analyzeOmniLatency`: a key's latency is
+// the first paint of its own query or a later one, minus the key's time stamp. The bar is p95 <=
+// 100 ms; the queue wait, the share of keys whose query was never sent and the service's own time
+// (`tookMs`, the "SQL" half of the split the X3(a) note asks for) are reported, and the whole
+// report is written beside the run's evidence. The gated figure is every key of every query. A key
+// that only adds whitespace to the box (a space after a word) leaves the search as it was, so the
+// palette sends nothing for it and its "answer" would be the paint of the next key, 80 ms later:
+// those keys are left out of the figure and counted (`idleKeys`, `withoutIdleKeys`). Beside the
+// gate, `byKeyPosition` reports the first key, the second key and the later keys of a query
 // apart (`analyzeKeyPositions`); it gates nothing.
 //
 // Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f5/scratch/`, closed, no
@@ -185,7 +186,7 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       },
       {
         type: "p95 by key position",
-        description: `first key ${byKeyPosition.first.p95} ms (${byKeyPosition.first.count}), second key ${byKeyPosition.second.p95} ms (${byKeyPosition.second.count}), later keys ${byKeyPosition.later.p95} ms (${byKeyPosition.later.count}); reported, not gated; ${judged.idleKeys} space keys left out`
+        description: `first key ${byKeyPosition.first.p95} ms (${byKeyPosition.first.count}), second key ${byKeyPosition.second.p95} ms (${byKeyPosition.second.count}), later keys ${byKeyPosition.later.p95} ms (${byKeyPosition.later.count}); reported, not gated; ${judged.idleKeys} whitespace-only keys left out`
       },
       {
         type: "service",

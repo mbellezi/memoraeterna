@@ -68,6 +68,16 @@ describe("withoutIdleKeys", () => {
     expect(withoutIdleKeys(marks)).toEqual({ marks, idleKeys: 0 });
   });
 
+  it("keeps a key after which the box is unchanged (the box lost the key)", () => {
+    const marks = [key(0, 1, ""), key(80, 2, "a"), key(160, 3, "a")];
+    expect(withoutIdleKeys(marks)).toEqual({ marks, idleKeys: 0 });
+  });
+
+  it("keeps the key of a one-character query followed by the next query's empty box", () => {
+    const marks = [key(0, 1, ""), key(1000, 2, "")];
+    expect(withoutIdleKeys(marks)).toEqual({ marks, idleKeys: 0 });
+  });
+
   it("keeps a key that changed the search, a backspace included", () => {
     const marks = [key(0, 1, "ab"), key(80, 2, "a")];
     expect(withoutIdleKeys(marks).idleKeys).toBe(0);
