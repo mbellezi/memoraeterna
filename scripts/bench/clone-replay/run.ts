@@ -22,7 +22,9 @@
  * (`<data-root>/f2/LOCAL_MODEL_BUSY`) is held for the whole run through
  * `scripts/relations/local-model-lock.ts`; without `--wait` the run refuses to start while the lock
  * exists or another local-model process runs (the slot plan decides when a run starts). The run is
- * resumable: a call already in `calls.ndjson` is not sent again.
+ * resumable: a call already in `calls.ndjson` is not sent again, and a resume is refused when the
+ * arm's stored manifest names another input folder, schema (module hash), writer, helper (sha256)
+ * or override.
  */
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -461,6 +463,54 @@ async function sha256File(path: string): Promise<string> {
     .digest("hex");
 }
 
+/** What makes an arm's calls comparable: every call of one `calls.ndjson` was made under it. */
+export interface ArmIdentity {
+  inputs: string;
+  schema: string;
+  /** The schema module's sha256 (null for `product` and `none`). */
+  schemaSha256: string | null;
+  catalog: string;
+  modelDir: string;
+  helperSha256: string;
+  overrides: Record<string, unknown>;
+}
+
+async function readManifest(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refuses to resume an arm whose stored manifest differs from this run's identity (or is missing):
+ * the kept calls were made under another helper, schema, writer, input folder or override.
+ */
+export function assertSameArm(
+  arm: string,
+  stored: Record<string, unknown> | null,
+  identity: ArmIdentity
+): void {
+  // Key order does not matter (`--param a=1 --param b=2` and the reverse are one arm).
+  const canonical = (value: unknown): string =>
+    JSON.stringify(value ?? null, (_key, item: unknown) =>
+      typeof item === "object" && item !== null && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).toSorted(([a], [b]) => a.localeCompare(b)))
+        : item
+    );
+  const differs = stored
+    ? (Object.keys(identity) as Array<keyof ArmIdentity>).filter(
+        (key) => canonical(stored[key]) !== canonical(identity[key])
+      )
+    : ["manifest.json"];
+  if (differs.length > 0)
+    throw new RunRefusal(
+      `The arm "${arm}" already holds calls made under another configuration (${differs.join(", ")} ` +
+        "differ): name a new --arm, or move the old arm's folder aside."
+    );
+}
+
 export interface RunDependencies {
   openWriter(arm: ArmSpec, modelDir: string, helperPath: string): Promise<OpenedWriter>;
   /** Holds the local-model lock while `work` runs (refusing or waiting first, per the options). */
@@ -523,20 +573,29 @@ export async function runReplay(
       ({ request: item, repeat }) => !done.has(callKey(item.id, repeat))
     )
   );
-  const manifest = {
-    arm: options.arm,
+  const identity: ArmIdentity = {
     inputs: options.inputs,
-    requests: requests.length,
-    repeat: options.repeat,
     schema: typeof options.schema === "string" ? options.schema : options.schema.module,
+    schemaSha256:
+      typeof options.schema === "string" ? null : await sha256File(options.schema.module),
     catalog: options.catalog,
     modelDir,
-    helper: options.helper,
     helperSha256: await sha256File(options.helper),
-    overrides: options.overrides,
+    overrides: options.overrides
+  };
+  const manifestPath = join(directory, "manifest.json");
+  // A resumed arm keeps its calls only under the configuration that made them: summary.json totals
+  // every record under one manifest, so a changed helper, schema, writer or override is refused.
+  if (done.size > 0) assertSameArm(options.arm, await readManifest(manifestPath), identity);
+  const manifest = {
+    arm: options.arm,
+    requests: requests.length,
+    repeat: options.repeat,
+    helper: options.helper,
+    ...identity,
     startedAt: new Date().toISOString()
   };
-  await writeFile(join(directory, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   deps.log(`${pending.length} call(s) to send, ${done.size} already done: ${directory}`);
   if (pending.length > 0)
     await deps.withSlot(options, async () => {

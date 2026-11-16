@@ -300,6 +300,91 @@ describe("the clone replay runner", () => {
     expect(summary.helperSha256).toMatch(/^[0-9a-f]{64}$/u);
   });
 
+  it("refuses to resume an arm under another helper, override or schema module", async () => {
+    const inputs = join(root, "inputs-resume");
+    await mkdir(inputs, { recursive: true });
+    await writeJson(join(inputs, "sample-1.json"), sampleRequest());
+    await writeJson(join(inputs, "sample-2.json"), sampleRequest({ id: "sample-2" }));
+    const oldHelper = join(root, "helper-old");
+    const newHelper = join(root, "helper-new");
+    await writeFile(oldHelper, "old binary");
+    await writeFile(newHelper, "new binary");
+    const writer = fakeWriter(() => ({ output: "{}", inputTokens: 1020 }));
+    const deps: RunDependencies = {
+      async openWriter() {
+        return { ...writer, helperSha256: null, capabilities: [], dispose: async () => undefined };
+      },
+      async withSlot<T>(_options: RunOptions, work: () => Promise<T>): Promise<T> {
+        return work();
+      },
+      log: () => undefined
+    };
+    const out = join(root, "out-resume");
+    const options = (...extra: string[]) =>
+      parseRunOptions([inputs, "--arm", "g2b", "--out", out, "--model-dir", root, ...extra], {});
+    // Interrupted after one call under the old helper.
+    await runReplay(options("--helper", oldHelper, "--limit", "1"), deps);
+    expect(writer.sent).toHaveLength(1);
+    await expect(runReplay(options("--helper", newHelper), deps)).rejects.toThrow(
+      /another configuration \(helperSha256 differ\)/u
+    );
+    await expect(
+      runReplay(options("--helper", oldHelper, "--temperature", "0"), deps)
+    ).rejects.toThrow(/overrides differ/u);
+    const schemaModule = join(root, "schema-resume.ts");
+    await writeFile(schemaModule, "export const schemaForContract = () => null;\n");
+    await expect(
+      runReplay(options("--helper", oldHelper, "--schema", schemaModule), deps)
+    ).rejects.toThrow(/schema, schemaSha256 differ/u);
+    expect(writer.sent).toHaveLength(1);
+    // The same configuration resumes and sends only the call still owed.
+    await expect(runReplay(options("--helper", oldHelper), deps)).resolves.toMatchObject({
+      sent: 1,
+      skipped: 1
+    });
+    // Overrides compare by value, not by the order they were given in.
+    const withParams = parseRunOptions(
+      [
+        inputs,
+        "--arm",
+        "params",
+        "--out",
+        out,
+        "--model-dir",
+        root,
+        "--helper",
+        oldHelper,
+        "--param",
+        "topK=20",
+        "--param",
+        "topP=0.8",
+        "--limit",
+        "1"
+      ],
+      {}
+    );
+    await runReplay(withParams, deps);
+    const reordered = parseRunOptions(
+      [
+        inputs,
+        "--arm",
+        "params",
+        "--out",
+        out,
+        "--model-dir",
+        root,
+        "--helper",
+        oldHelper,
+        "--param",
+        "topP=0.8",
+        "--param",
+        "topK=20"
+      ],
+      {}
+    );
+    await expect(runReplay(reordered, deps)).resolves.toMatchObject({ sent: 1, skipped: 1 });
+  });
+
   it("sends only the requests of the groups asked for", async () => {
     const inputs = join(root, "inputs-groups");
     await mkdir(inputs, { recursive: true });
