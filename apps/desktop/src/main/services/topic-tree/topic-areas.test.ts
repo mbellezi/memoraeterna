@@ -145,7 +145,10 @@ describe("the Areas job's calls (SOAK24B repair R1)", () => {
   });
 
   it("says once when the call's grammar is too large and the static one is sent", async () => {
-    const input = groupingInput(5_000, Array.from({ length: 20 }, () => 0));
+    const input = groupingInput(
+      5_000,
+      Array.from({ length: 20 }, () => 0)
+    );
     const { calls, warn, run } = harness(input, ["not json", "still not json"]);
     const result = await run();
     expect(result).toMatchObject({ status: "invalid_output", calls: 2 });

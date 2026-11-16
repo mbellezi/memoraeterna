@@ -5,11 +5,15 @@
  * no vectors: a topic left out joins the smallest Area), one repair call when the product would make it
  * (`describeAreaIssues`, `buildTopicAreasRepairPrompt`), and the answer that needed less repair. The
  * units and pinned Areas are put back from the JSON the prompt shows; a pinned Area's kept children
- * are not in the prompt, so a caller that knows them (a clone export) passes their counts.
+ * are not in the prompt, so a caller that knows them (a clone export) passes their counts: the
+ * registry's preparer reads them from `MEMORA_REPLAY_AREAS_KEPT`, a JSON file of counts by cassette key
+ * (`areas-inputs.ts requests` writes it).
  *
  * `areasSubsetBodies` builds the card's I6/I7 inputs: two 40-topic subsets of one recorded prompt
  * (odd and even aliases, re-aliased T1..T40) through today's prompt builder.
  */
+import { readFileSync } from "node:fs";
+
 import {
   areaUnreadableAnswerLine,
   checkAreaAnswer,
@@ -40,7 +44,8 @@ const firstPromptStart = "Group the numbered topics of a personal knowledge libr
 const repairMarker = "\n\nThe grouping you gave for the topics above was rejected.";
 const pinnedLabel = "\nPinned areas:\n";
 const topicsLabel = "\nTopics:\n";
-const boundsPattern = /Create about (\d+) Areas, never fewer than (\d+) and never more than (\d+),/u;
+const boundsPattern =
+  /Create about (\d+) Areas, never fewer than (\d+) and never more than (\d+),/u;
 
 interface PromptPinned {
   alias: string;
@@ -280,6 +285,7 @@ export function areasItemFromPrompt(
             calls,
             repairReason: reason ?? "none",
             firstIssues: issueCounts(firstCheck),
+            secondIssues: issueCounts(secondCheck),
             firstAreas,
             firstOneTopicAreas:
               firstProposal?.areas.filter((entry) => entry.members.length === 1).length ?? 0,
@@ -301,6 +307,22 @@ export function areasItemFromPrompt(
   };
 }
 
+const keptFiles = new Map<string, Record<string, Record<string, number>>>();
+
+/** The kept-children counts of a cassette key, from the file `MEMORA_REPLAY_AREAS_KEPT` names. */
+export function keptFor(
+  key: string,
+  file: string | undefined = process.env.MEMORA_REPLAY_AREAS_KEPT
+): Record<string, number> {
+  if (!file) return {};
+  let byKey = keptFiles.get(file);
+  if (!byKey) {
+    byKey = JSON.parse(readFileSync(file, "utf8")) as Record<string, Record<string, number>>;
+    keptFiles.set(file, byKey);
+  }
+  return byKey[key] ?? {};
+}
+
 /** The registry's preparer: a recorded first Areas prompt, or a recorded repair (not replayed). */
 export function prepareAreas(
   call: RecordedCall,
@@ -309,7 +331,7 @@ export function prepareAreas(
   if (call.taskType !== "structured-output") return null;
   if (!split.body.startsWith(firstPromptStart)) return null;
   if (split.body.includes(repairMarker)) return { kind: "recorded_repair", contract: "areas" };
-  return areasItemFromPrompt(split.body, split.language);
+  return areasItemFromPrompt(split.body, split.language, { kept: keptFor(call.key) });
 }
 
 /**

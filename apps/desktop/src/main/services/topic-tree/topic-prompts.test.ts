@@ -297,10 +297,7 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     expect((pinned!.properties as Json).alias).toEqual({ type: "string", enum: ["A2"] });
     const none = areasNode(20, [fixedArea("A1", 16)]);
     expect((none.items as Json).anyOf).toBeUndefined();
-    expect(Object.keys((none.items as Json).properties as Json).sort()).toEqual([
-      "members",
-      "new"
-    ]);
+    expect(Object.keys((none.items as Json).properties as Json).sort()).toEqual(["members", "new"]);
   });
 
   it("clamps the item bounds so the grammar can always be satisfied", () => {
