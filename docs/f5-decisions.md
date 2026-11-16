@@ -602,4 +602,5 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   day, P3, `retryUndecided`, no regeneration), asks again under its own run key; a job that carries the flag, or a
   queued job the retry merged into, queues none. A judge that stops answering or changes during the run still fails
   the job. `rules/knowledge.md` (Relations) is rewritten to match. No repair count, prompt, contract, pair key or
-  cassette key moves; the soak report counts the undecided pairs beside the failed jobs.
+  cassette key moves; the soak report counts the undecided pairs beside the failed jobs. Proof: the unit and sidecar
+  tests (no model replay) and a dark pt-BR capture of the jobs notice (`.cache/f5/repairs/R2-replay/`).

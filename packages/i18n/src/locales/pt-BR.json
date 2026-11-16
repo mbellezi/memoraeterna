@@ -3123,7 +3123,7 @@
     "coverage": {
       "linked": "{promoted} relações a partir de conexões entre notas · {judged} de {candidates} fontes mais próximas avaliadas",
       "incomplete": "Análise interrompida após {judged} de {candidates} fontes mais próximas: o orçamento de tokens de entrada se esgotou",
-      "undecided": "{judged} de {candidates} fontes mais próximas avaliadas · sem decisão: {undecided}, com nova avaliação mais tarde"
+      "undecided": "{judged} de {candidates} fontes mais próximas avaliadas · sem decisão: {undecided}, nova tentativa mais tarde"
     }
   },
   "topics": {
