@@ -105,23 +105,40 @@ describe("N1's rule", () => {
     expect(report).toMatchObject({ faithfulCalls: 1, byClass: { chunk_ids: 2, schema: 0 } });
   });
 
-  it("calls a call faithful only if its output tokens equal the soak's too (the card's rule)", () => {
-    // Same input tokens, but the answer differs from the soak's: not the soak's own refusal class.
+  it("reads the calls that reproduce the soak's (input and output tokens) before any other", () => {
     const drifted = { ...wrongId, outputTokensMatch: false };
-    expect(n1Report([drifted, drifted])).toMatchObject({
-      faithfulCalls: 0,
-      inputFaithfulCalls: 2,
-      outcome: "not_reproduced"
-    });
-    const unknown = { ...wrongId, outputTokensMatch: null };
-    expect(n1Report([unknown]).outcome).toBe("not_reproduced");
     // A drifted call does not count beside a reproduced one.
     expect(n1Report([blank, blank, drifted, drifted])).toMatchObject({
       faithfulCalls: 2,
       inputFaithfulCalls: 4,
+      basis: "reproduced",
       byClass: { chunk_ids: 0, schema: 2 },
       outcome: "B"
     });
+  });
+
+  it("reads the calls with the soak's input as new samples when none reproduces it (the soak decoded at 0.7)", () => {
+    const drifted = { ...wrongId, outputTokensMatch: false };
+    const sampled = n1Report([drifted, drifted, { ...blank, outputTokensMatch: null }]);
+    expect(sampled).toMatchObject({
+      faithfulCalls: 0,
+      inputFaithfulCalls: 3,
+      basis: "sampled",
+      byClass: { chunk_ids: 4, schema: 1 },
+      thin: false,
+      outcome: "A"
+    });
+    // A rerun whose input is not the soak's is not read at all.
+    expect(n1Report([{ ...drifted, fidelity: "indicative" }])).toMatchObject({
+      basis: "none",
+      outcome: "not_reproduced"
+    });
+  });
+
+  it("marks a share over fewer than three invalid items as thin", () => {
+    const one = n1Report([read({ notes: [note("A", [ids[0]!]), note("B", ["x"])] })]);
+    expect(one).toMatchObject({ invalidItems: 1, thin: true, outcome: "A" });
+    expect(n1Report([wrongId, blank]).thin).toBe(false);
   });
 });
 

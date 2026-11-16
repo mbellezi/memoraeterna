@@ -4,12 +4,15 @@
  * the product's own item reader (`atomicNoteItems`), so a note is "invalid" exactly as the product
  * would set it aside.
  *
- * N1 (the five soak jobs' first note calls, static grammar, temperature 0): classifies the invalid
- * items of the calls that reproduce the soak's call (input tokens AND output tokens equal the soak
- * row's: the card's faithful). Outcome A (build R7) when "one or more chunk ids are not allowed" is
- * the majority of the invalid items; outcome B (card dropped, recorded as gate work) when other
- * problems dominate; `not_reproduced` when no call reproduces the soak's or none holds an invalid
- * item, which the orchestrator reads before deciding.
+ * N1 (the five soak jobs' first note calls, static grammar, at the soak's own sampling parameters,
+ * repeated): classifies the invalid items of the calls that carry the soak's input. The card
+ * asked for temperature 0 and a rerun that reproduces the soak's call (input AND output tokens equal),
+ * but the soak's notes calls ran at 0.7 (the profile's temperature wins over the note default of 0),
+ * so no rerun reproduces an answer: the report reads a reproduced call when there is one, else the
+ * calls with the soak's input as new samples of the batch (`basis: "sampled"`). Outcome A (build R7)
+ * when "one or more chunk ids are not allowed" is the majority of the invalid items; outcome B (card
+ * dropped, recorded as gate work) when other problems dominate; `not_reproduced` when no call carries
+ * the soak's input or none holds an invalid item, which the orchestrator reads before deciding.
  *
  * N2 (the five batches and 25 random note batches under the batch's own chunk ids): the mechanical
  * bars of the card (no failed job, every kept id in its batch and none cited outside it, notes per
@@ -137,9 +140,17 @@ export interface N1Report {
   faithfulCalls: number;
   /** Calls whose input tokens equal the soak's (R0's `faithful`), whatever their output. */
   inputFaithfulCalls: number;
-  /** Calls whose output token count equals the soak's (temperature 0 reproduces the answer). */
+  /** Calls whose output token count equals the soak's. */
   outputTokensMatchCalls: number;
+  /**
+   * Which calls were read: `reproduced` (the card's rule: input and output tokens equal), else
+   * `sampled` (the soak decoded at temperature 0.7, which no rerun reproduces: the calls that are the
+   * soak's input, each a fresh sample of the same batch), else `none`.
+   */
+  basis: "reproduced" | "sampled" | "none";
   invalidItems: number;
+  /** Fewer than {@link n1MinimumInvalidItems} invalid items: the share is read, not decided, by the script. */
+  thin: boolean;
   byClass: Record<ItemClass, number>;
   /** Share of the invalid items that are `chunk_ids` (null with no invalid item). */
   chunkIdsShare: number | null;
@@ -148,16 +159,25 @@ export interface N1Report {
   outcome: "A" | "B" | "not_reproduced";
 }
 
+/** The invalid items N1 wants before its share is more than a reading (a `thin` report says so). */
+export const n1MinimumInvalidItems = 3;
+
 /**
- * N1's rule over the calls that reproduce the soak's call: the card calls a call faithful only if
- * input AND output token counts equal the soak's. With none such the invalid items of all calls are
- * counted for the orchestrator to read, and the outcome is `not_reproduced`.
+ * N1's rule. The card calls a call faithful only if input AND output token counts equal the soak's,
+ * which holds for a rerun at temperature 0. The soak's own notes calls ran at 0.7 (R0's request
+ * files carry the soak rows' effective parameters; the profile's temperature wins over the note
+ * default of 0), so a rerun is a new sample of the batch and the output never matches by design:
+ * the classification then reads the calls with the soak's input (`sampled`), repeated per batch, and
+ * says so. With no such call, or no invalid item, the outcome is `not_reproduced`.
  */
 export function n1Report(calls: readonly ClassifiedCall[]): N1Report {
   const faithful = calls.filter(
     (call) => call.fidelity === "faithful" && call.outputTokensMatch === true
   );
-  const read = faithful.length > 0 ? faithful : calls;
+  const inputFaithful = calls.filter((call) => call.fidelity === "faithful");
+  const basis: N1Report["basis"] =
+    faithful.length > 0 ? "reproduced" : inputFaithful.length > 0 ? "sampled" : "none";
+  const read = basis === "reproduced" ? faithful : basis === "sampled" ? inputFaithful : calls;
   const byClass: Record<ItemClass, number> = { chunk_ids: 0, schema: 0 };
   const schemaProblems: Record<string, number> = {};
   for (const call of read)
@@ -173,14 +193,16 @@ export function n1Report(calls: readonly ClassifiedCall[]): N1Report {
   return {
     calls: calls.length,
     faithfulCalls: faithful.length,
-    inputFaithfulCalls: calls.filter((call) => call.fidelity === "faithful").length,
+    inputFaithfulCalls: inputFaithful.length,
     outputTokensMatchCalls: calls.filter((call) => call.outputTokensMatch === true).length,
+    basis,
     invalidItems,
+    thin: invalidItems < n1MinimumInvalidItems,
     byClass,
     chunkIdsShare,
     schemaProblems,
     outcome:
-      faithful.length === 0 || chunkIdsShare === null
+      basis === "none" || chunkIdsShare === null
         ? "not_reproduced"
         : chunkIdsShare > 0.5
           ? "A"
@@ -486,8 +508,11 @@ async function main(argv: readonly string[]): Promise<void> {
     const arm = classifyArm(await readNdjson(join(resolve(values.n1), "calls.ndjson")), requests);
     // Only an N1 answer that reproduces the soak's and was read is a baseline to compare with.
     for (const { classified } of arm)
-      if (isBaseline(classified))
-        n1Titles.set(classified.requestId, new Set(classified.keptTitles));
+      if (isBaseline(classified)) {
+        const titles = n1Titles.get(classified.requestId) ?? new Set<string>();
+        for (const title of classified.keptTitles) titles.add(title);
+        n1Titles.set(classified.requestId, titles);
+      }
     report.n1 = {
       ...n1Report(arm.map((entry) => entry.classified)),
       perCall: arm.map((entry) => ({

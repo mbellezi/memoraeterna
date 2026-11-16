@@ -747,4 +747,7 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   aliases `c1..cN`, is a prompt change with re-recorded cassettes, planned after F6's exit runs. Note-yield
   comparisons across this change are marked "grammar narrowed" (KPI). Proof: unit tests and fixture
   `atomic_notes_call` (the Swift grammar tests read it); the replay (N1 from R0's `notes` export, then N2 on 30
-  first calls, non-regression only) is `.cache/f5/repairs/R7-replay/`, its line follows at merge.
+  first calls, non-regression only) is `.cache/f5/repairs/R7-replay/`, its line follows at merge. The card
+  assumed the soak's note calls ran at temperature 0; R0's export shows the soak rows' effective 0.7 (the profile's
+  temperature wins over the note default), so both arms run at the soak's own parameters and N1 reads new samples
+  of the same batches, not a reproduction.

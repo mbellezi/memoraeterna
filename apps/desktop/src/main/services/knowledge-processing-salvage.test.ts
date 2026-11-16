@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  atomicNoteItems,
   atomicNotesCallSchema,
   generateAtomicNoteCandidates,
   generateKnowledgeGraphFromAtomicNotes,
@@ -358,6 +359,24 @@ describe("the note call's grammar names the batch's chunk ids (SOAK24B repair R7
     expect(callContract).toBeDefined();
     expect(outputSchemaForContract(contract)).toEqual(outputSchemaForContract(remote));
     expect(outputSchemaForContract(contract)).toMatchObject({ name: "atomic_notes", strict: true });
+  });
+
+  it("takes every answer the grammar allows as valid notes, and an id outside the batch is what it sets aside", () => {
+    const call = atomicNotesCallSchema(ids)!;
+    const allowed = new Set(ids);
+    const accepted = {
+      notes: [note("One", [ids[0]!]), { ...note("Two", ids), language: "pt-BR" }]
+    };
+    expect(call.safeParse(accepted).success).toBe(true);
+    const read = atomicNoteItems(JSON.stringify(accepted), allowed);
+    expect(read.invalid).toEqual([]);
+    expect(read.valid.map((item) => item.title)).toEqual(["One", "Two"]);
+    // What the grammar now forbids is exactly what the item reader refuses.
+    const outside = { notes: [note("Wrong", ["chunk-9"])] };
+    expect(call.safeParse(outside).success).toBe(false);
+    expect(atomicNoteItems(JSON.stringify(outside), allowed).invalid[0]?.problems).toEqual([
+      "evidenceChunkIds: one or more chunk ids are not allowed"
+    ]);
   });
 
   it("falls back to the static grammar when the enumeration is too large to send", () => {
