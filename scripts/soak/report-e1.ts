@@ -179,7 +179,9 @@ export function e1RunLines(
   const payloads = samples.flatMap((sample) =>
     sample.jobs.flatMap((job) => (typeof job.payloadBytes === "number" ? [job.payloadBytes] : []))
   );
-  const largestPayload = payloads.length > 0 ? Math.max(...payloads) : null;
+  // Folded, never spread: a day of samples carries more payload sizes than one call takes arguments.
+  const largestPayload =
+    payloads.length > 0 ? payloads.reduce((largest, bytes) => Math.max(largest, bytes)) : null;
   const sized = samples.filter((sample) => typeof sample.dbBytes === "number");
   const growth =
     sized.length > 1

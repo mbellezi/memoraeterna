@@ -577,6 +577,20 @@ describe("the dedicated run's reported lines (D38b)", () => {
     expect(fine.value).toContain("mean spacing 60.064 s");
   });
 
+  it("reads the largest payload of a full day of samples (more sizes than one call takes arguments)", () => {
+    // soak7-e1 held 122,419 payload sizes after 18 h, and Math.max(...sizes) overflowed the stack.
+    const done = (index: number, payloadBytes: number) =>
+      job(`d${index}`, "note-embedding", { status: "succeeded", payloadBytes });
+    const day = minutes(0, 1_440, (minuteIndex) => ({
+      jobs: Array.from({ length: 140 }, (_, index) =>
+        done(index, minuteIndex === 700 && index === 7 ? 5 * 1_048_576 : 2_000)
+      )
+    }));
+    const conditions = check(lines(runOf(day)).checks, "e1-conditions");
+    expect(conditions.status).toBe("review");
+    expect(conditions.details).toContain("a job payload of 5.0 MB (> 4 MB)");
+  });
+
   it("adds its lines and the wave ledger to the F4 report of the dedicated run only", () => {
     const context = { injected: new Map(), injectedJobs: new Map() };
     const dedicated = f4Report(runOf(minutes(0, 60)), context)!;
