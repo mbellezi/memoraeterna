@@ -59,11 +59,11 @@ function keyMarks(ordered: readonly MarkEntry[]): KeyMark[] {
  * The marks without those of the keys that changed no search, and how many were dropped. The palette
  * sends the trimmed text and sends nothing when it did not change, so a space typed after a word has
  * no request and no paint of its own: it would be "answered" by the paint of the next key, one pause
- * of 80 ms later, and read as a slow key. A key is one of them when the next key finds the box with
- * a different box value with the same trimmed text: only whitespace was added. A key after which the
- * box is unchanged (the box lost the key) is not idle: it stays measured. The last key of a query is never one (nothing follows it in the
- * marks, or an empty box follows, which is the next query), and the journey's queries never end in
- * a space.
+ * of 80 ms later, and read as a slow key. A key is one of them when the next key finds a different
+ * box value with the same trimmed text: only whitespace was added. A key after which the box is
+ * unchanged (the box lost the key) is not idle: it stays measured. The last key of a query is never
+ * one (nothing follows it in the marks, or an empty box follows, which is the next query), and the
+ * journey's queries never end in a space.
  */
 export function withoutIdleKeys(marks: readonly MarkEntry[]): {
   marks: MarkEntry[];
