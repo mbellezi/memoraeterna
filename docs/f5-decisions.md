@@ -202,11 +202,29 @@ Times are -03. Run folders: `.cache/f5/night-1116a/` (03:21-03:37), `.cache/f5/n
   or timing; the 40.0 bar is read from an `--operations` file built from the run's summary with the local ranker's
   row flagged, F4's accepted method (36.36 on X7G2), because `golden:calls --summary` counts the local ranker as
   generative. The stored Codex sign-in of the clone is compared by hash before and after each arm.
-- **X7-REF, first pass of the c = 2 arm (05:57-06:03, tag `1116T0557`): not read as the bar.** Every scripted check
-  was green (0 misses, 0 live tokens, routes as X7G2, credential unchanged; wall 360.7 s with agents beside it), and
-  chunks, notes, summaries and entities carry X7G2's digests. But `atomicNoteMatching` and `sourceMatching` ended
-  "skipped", no note relation was written (X7G2: 48), and the count is 65 calls = 29.5 per chapter only because that
-  work did not happen. The cause is under diagnosis; the reading waits for it.
+- **X7-REF, the first pass of the c = 2 arm (05:57-06:03, tag `1116T0557`) was void.** Every scripted check was
+  green, but `atomicNoteMatching` and `sourceMatching` ended "skipped", no note relation was written (X7G2: 48) and
+  the count read 65 calls = 29.5 per chapter only because that work did not happen. Cause
+  (`.cache/f5/x7ref/relations-diagnosis.md`, confirmed by a second agent): `env-g-m2b`'s ranker holds its decide
+  validation for the helper build `44d081e0` (F3), the main checkout's helper is `20153469` (T99, since 11-11), and a
+  rank call on another build throws `rankerNotValidated` before the cassette is asked; a golden run never re-validates.
+  The product behaves as designed (the same at `107edad0`); the fault was the replay's set-up, hidden by a harness
+  gap: the golden summary lists a stage skipped for `waiting_for_decider` neither as a failure nor by its reason.
+  Golden-small's replays since 11-11 (F4's non-regression S2, `F5N1116b`) made no note relations for the same reason
+  (`env-g`'s validation names `54c193c0`); G1's four pinned digests do not include relations, so those readings
+  stand, but no replay had exercised note matching at the tip.
+- **X7-REF, both arms, tag `1116T0631` (06:32-07:02): the bar holds.** The X7 worktrees link F3's helper build
+  `44d081e0` (checked by SHA-256 before each arm) [I]; the local ranker's calls are served by the cassette. The
+  reading's checks now include the matching stages' statuses and retries, no failed AI row, the AI rows and the
+  note-relation digests against X7G2. c = 2 at `83f474d7`: 20 of 20 checks, 0 misses, 0 live tokens, **80 generative
+  calls = 36.36 per chapter (bar ≤40.0)**, every output digest equal to X7G2's (chunks 66, notes 62, note relations
+  48, summaries 8, entities 179), wall 456.0 s. Serial at `4504acf7` plus the two guard commits: 20 of 20 checks, the
+  same 80 calls and the same digests, wall 591.0 s. **c = 2 takes 0.77 of the serial wall time** with recorded
+  timing. Both walls were taken with agents working beside the runs (two to five), so the pair is repeated idle on
+  the night of Mon 11-16 for the timing of record; the call count does not depend on load.
+- **A base for the live R1 and the exit reading [I].** R1 runs the local ranker for real, so it needs a base whose
+  ranker is validated on the helper of record: a clone of `env-g-m2b` re-validated by one non-golden DEV start
+  (`env-g-m2c`, F3's M2b pattern), made after R6M settles the helper.
 - **The repairs' build mode** ran 03:47-06:08 (26 agents). R0 is merged (`ea0bcc4e` … `b7dcfc38`) and its exports ran
   at 06:10 in 20 s (`.cache/f5/repairs/replay-inputs/`: areas 2 requests, judge 110, graph 34, notes 32, the naming
   exposure and the persisted-loss reading). T166-pre's build and one of T158-pre's two critics ended on an infrastructure fault and were started
