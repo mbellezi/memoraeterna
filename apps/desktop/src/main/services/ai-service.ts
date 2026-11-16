@@ -3638,13 +3638,17 @@ export class AiService {
    * The adapter of a provider configuration. One instance serves every call until the configuration
    * changes (F3 D38), so a call neither reads the provider rows nor decrypts the credential again,
    * and what the server refused stays remembered by the instance. An OAuth adapter is built again
-   * once its access token is about to expire.
+   * once its access token is about to expire, except in a DEV cassette replay, which never sends it.
    */
   private async createAdapter(providerId: string): Promise<AiModelAdapter> {
     const build = () =>
       this.configCache.adapter(providerId, () => this.buildRemoteAdapter(providerId));
     const built = await build();
-    if (built.expiresAt === undefined || built.expiresAt > Date.now() + oauthRefreshMarginMs)
+    if (
+      built.expiresAt === undefined ||
+      this.replayingCassette() ||
+      built.expiresAt > Date.now() + oauthRefreshMarginMs
+    )
       return built.adapter;
     // Refreshing saves the credential, which moves the generation and drops the cached adapter.
     await this.getOpenAiCodexCredential(built.credentialRef!);
@@ -3749,9 +3753,19 @@ export class AiService {
     return this.options.runtime ? { runtime: this.options.runtime } : {};
   }
 
+  /**
+   * Whether a DEV cassette replays every call: it never reaches the provider (a miss fails the call),
+   * so the stored OAuth token is never sent and is neither refreshed nor checked for expiry. A packaged
+   * build refuses cassettes, and this ignores the mode there too.
+   */
+  private replayingCassette(): boolean {
+    return this.options.cassetteMode === "replay" && !this.options.isPackaged;
+  }
+
   private async getOpenAiCodexCredential(credentialRef: string): Promise<OpenAiCodexCredential> {
     const credential = parseOpenAiCodexCredential(await this.credentialSecret(credentialRef));
-    if (credential.expires > Date.now() + oauthRefreshMarginMs) return credential;
+    if (this.replayingCassette() || credential.expires > Date.now() + oauthRefreshMarginMs)
+      return credential;
     const activeRefresh = this.oauthRefreshes.get(credentialRef);
     if (activeRefresh) return activeRefresh;
     const refresh = (async () => {
