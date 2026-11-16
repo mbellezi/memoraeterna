@@ -227,9 +227,17 @@ describe("the clone replay runner", () => {
     await expect(readRequestFiles(folder)).rejects.toThrow(/bad\.json is not a request file/u);
   });
 
+  it("refuses an export folder without its index.json (a kind that failed half-written)", async () => {
+    const folder = join(root, "inputs-unfinished");
+    await mkdir(folder, { recursive: true });
+    await writeJson(join(folder, "sample-1.json"), sampleRequest());
+    await expect(readRequestFiles(folder)).rejects.toThrow(/no index\.json/u);
+  });
+
   it("runs an arm under the slot, appends every call and resumes without sending a call twice", async () => {
     const inputs = join(root, "inputs-run");
     await mkdir(inputs, { recursive: true });
+    await writeJson(join(inputs, "index.json"), { kind: "graph" });
     await writeJson(join(inputs, "sample-1.json"), sampleRequest());
     await writeJson(join(inputs, "sample-2.json"), sampleRequest({ id: "sample-2" }));
     const helper = join(root, "memora-mlx-helper");
@@ -303,6 +311,7 @@ describe("the clone replay runner", () => {
   it("refuses to resume an arm under another helper, override or schema module", async () => {
     const inputs = join(root, "inputs-resume");
     await mkdir(inputs, { recursive: true });
+    await writeJson(join(inputs, "index.json"), { kind: "graph" });
     await writeJson(join(inputs, "sample-1.json"), sampleRequest());
     await writeJson(join(inputs, "sample-2.json"), sampleRequest({ id: "sample-2" }));
     const oldHelper = join(root, "helper-old");
@@ -388,6 +397,7 @@ describe("the clone replay runner", () => {
   it("sends only the requests of the groups asked for", async () => {
     const inputs = join(root, "inputs-groups");
     await mkdir(inputs, { recursive: true });
+    await writeJson(join(inputs, "index.json"), { kind: "graph" });
     await writeJson(join(inputs, "a.json"), sampleRequest({ id: "a", group: "failed-job" }));
     await writeJson(join(inputs, "b.json"), sampleRequest({ id: "b", group: "control" }));
     const helper = join(root, "helper-groups");

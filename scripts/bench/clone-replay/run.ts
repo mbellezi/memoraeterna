@@ -235,9 +235,18 @@ export async function loadSchemaSource(schema: RunOptions["schema"]): Promise<Cl
   return source as CloneSchemaSource;
 }
 
-/** The request files of a folder (`index.json` and the `*.vectors.json` side files left out). */
+/**
+ * The request files of a folder (`index.json` and the `*.vectors.json` side files left out). An
+ * export writes `index.json` last, so a folder without it is a kind that failed half-written: it is
+ * refused rather than sent in part.
+ */
 export async function readRequestFiles(directory: string): Promise<RequestFile[]> {
-  const names = (await readdir(directory))
+  const entries = await readdir(directory);
+  if (!entries.includes("index.json"))
+    throw new Error(
+      `${directory} has no index.json: its export did not finish. Re-export that kind with --replace.`
+    );
+  const names = entries
     .filter(
       (name) => name.endsWith(".json") && name !== "index.json" && !name.endsWith(".vectors.json")
     )
