@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import panel from "../source.panel.tsx?raw";
 import screen from "../source.screen.tsx?raw";
+import deleteScreen from "../source-delete.screen.tsx?raw";
+import deleteDialog from "./source-delete-dialog.tsx?raw";
+import deletion from "./source-delete.ts?raw";
+import menu from "./source-menu.tsx?raw";
 import pageView from "./SourcePanelView.tsx?raw";
 import noteRows from "./source-note-rows.tsx?raw";
 import tabBodies from "./source-tab-bodies.tsx?raw";
@@ -13,6 +17,10 @@ import strip from "./SourceStrip.tsx?raw";
 const files: Record<string, string> = {
   "source.panel.tsx": panel,
   "source.screen.tsx": screen,
+  "source-delete.screen.tsx": deleteScreen,
+  "source-delete-dialog.tsx": deleteDialog,
+  "source-delete.ts": deletion,
+  "source-menu.tsx": menu,
   "SourcePanelView.tsx": pageView,
   "source-note-rows.tsx": noteRows,
   "source-tab-bodies.tsx": tabBodies,

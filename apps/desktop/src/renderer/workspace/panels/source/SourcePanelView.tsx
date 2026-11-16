@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 import { Eye, Network } from "lucide-react";
 import { parseObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
@@ -15,7 +15,9 @@ import { formatView } from "../../route";
 import { openInMapAddress } from "./open-in-map";
 import { SourceNoteRows } from "./source-note-rows";
 import type { SourceSnapshot } from "./source-controller";
+import { SourceMenu } from "./source-menu";
 import {
+  deleteAvailability,
   metaItems,
   noteRows,
   notesPageSize,
@@ -42,6 +44,8 @@ export interface SourcePanelHandlers {
   onRun: (request: "notes" | "retry") => void;
   /** The places of the notes on screen. */
   want: (noteIds: readonly string[]) => void;
+  /** Opens the confirmation to delete the source; without it the page has no overflow. */
+  onDelete?: () => void;
 }
 
 /**
@@ -128,7 +132,9 @@ export function SourcePanelView({
   current,
   detail,
   snapshot,
-  handlers
+  handlers,
+  deleting,
+  menuRef
 }: {
   t: Translator;
   address: string;
@@ -137,6 +143,10 @@ export function SourcePanelView({
   detail: SourceDetail;
   snapshot: SourceSnapshot;
   handlers: SourcePanelHandlers;
+  /** A deletion is running: "Excluir fonte…" waits. */
+  deleting?: boolean;
+  /** The overflow's trigger, so the panel can return the focus to it. */
+  menuRef?: Ref<HTMLButtonElement>;
 }) {
   const parsed = parseObjectAddress(address);
   const anchor = parsed?.anchor;
@@ -258,9 +268,22 @@ export function SourcePanelView({
   return (
     <SourceGrid>
       <article className="min-w-0 max-w-(--measure)" data-source-page="">
-        <h1 className="m-0 mb-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
-          {detail.title}
-        </h1>
+        <div className="mb-1 flex items-start justify-between gap-2">
+          <h1 className="m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
+            {detail.title}
+          </h1>
+          {handlers.onDelete ? (
+            <SourceMenu
+              t={t}
+              triggerRef={menuRef}
+              availability={deleteAvailability({
+                deleting: deleting === true,
+                starting: action.status === "pending"
+              })}
+              onDelete={handlers.onDelete}
+            />
+          ) : null}
+        </div>
         {detail.subtitle ? (
           <p className="m-0 mb-1 text-sm text-secondary-foreground [text-wrap:pretty]">
             {detail.subtitle}

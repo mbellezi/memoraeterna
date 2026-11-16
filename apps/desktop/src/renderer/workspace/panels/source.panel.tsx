@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from "react";
 import { parseObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -10,6 +18,9 @@ import { recordView } from "../../lib/view-history";
 import type { PanelLoadState } from "../PanelFrame";
 import type { PanelProps } from "../PanelStack";
 import { SourceController, type SourceSnapshot } from "./source/source-controller";
+import { SourceDeletion } from "./source/source-delete";
+import { SourceDeleteDialog } from "./source/source-delete-dialog";
+import { deletePlan } from "./source/source-panel-model";
 import { SourceGrid, SourcePanelView } from "./source/SourcePanelView";
 import { SourceStripSkeleton } from "./source/SourceStrip";
 import { stripModel } from "./source/source-strip-model";
@@ -73,6 +84,7 @@ export function Component({
   onState,
   onPlace,
   onOpen,
+  onClose,
   current
 }: PanelProps) {
   const sourceId = sourceIdOf(address);
@@ -84,6 +96,14 @@ export function Component({
       })
   );
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  // The confirmation to delete the source lives here, not in the page: once the source is gone the
+  // page gives way to "this source is no longer in your library", and the dialog must outlast it.
+  const [deletion] = useState(
+    () => new SourceDeletion({ api: () => window.app, onDeleted: () => undefined })
+  );
+  useEffect(() => deletion.bind(() => onClose?.()), [deletion, onClose]);
+  const deleteState = useSyncExternalStore(deletion.subscribe, deletion.getSnapshot);
+  const menuRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (sourceId) controller.show(sourceId, active);
@@ -104,20 +124,43 @@ export function Component({
     [onPlace, unfinished]
   );
 
+  const detail = snapshot.load.status === "ready" ? snapshot.load.detail : null;
+  const generating = useMemo(
+    () => stripModel(strip, snapshot.readAt).kind === "running",
+    [strip, snapshot.readAt]
+  );
   const want = useCallback((ids: readonly string[]) => controller.want(ids), [controller]);
   const handlers = useMemo(
     () => ({
       onOpen,
       onRetryStrip: () => controller.retryStrip(),
       onRun: (request: "notes" | "retry") => void controller.run(request),
-      want
+      want,
+      onDelete: () => {
+        if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));
+      }
     }),
-    [controller, onOpen, want]
+    [controller, deletion, detail, generating, onOpen, sourceId, want]
   );
 
-  if (reported === "loading") return <PanelLoading t={t} compact={mode === "compact"} />;
+  const withDialog = (page: ReactNode) => (
+    <>
+      {page}
+      <SourceDeleteDialog
+        t={t}
+        snapshot={deleteState}
+        onCancel={() => deletion.cancel()}
+        onConfirm={() => void deletion.proceed()}
+        onAcknowledge={() => deletion.acknowledge()}
+        returnFocus={() => menuRef.current?.focus()}
+      />
+    </>
+  );
+
+  if (reported === "loading")
+    return withDialog(<PanelLoading t={t} compact={mode === "compact"} />);
   if (reported === "error")
-    return (
+    return withDialog(
       <SourceGrid>
         <ErrorState
           t={t}
@@ -130,7 +173,7 @@ export function Component({
       </SourceGrid>
     );
   if (snapshot.load.status !== "ready")
-    return (
+    return withDialog(
       <SourceGrid>
         <EmptyState
           className="max-w-(--measure)"
@@ -145,7 +188,7 @@ export function Component({
         </EmptyState>
       </SourceGrid>
     );
-  return (
+  return withDialog(
     <SourcePanelView
       t={t}
       address={address}
@@ -154,6 +197,8 @@ export function Component({
       detail={snapshot.load.detail}
       snapshot={snapshot}
       handlers={handlers}
+      deleting={deleteState.phase === "deleting"}
+      menuRef={menuRef}
     />
   );
 }

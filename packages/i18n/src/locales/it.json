@@ -2880,7 +2880,9 @@
   },
   "sourcePage": {
     "actions": {
+      "delete": "Elimina fonte…",
       "generateNotes": "Genera le note",
+      "more": "Altre azioni",
       "openInMap": "Apri nella Mappa"
     },
     "connections": {
@@ -2890,6 +2892,42 @@
     },
     "content": "Contenuto",
     "current": "Attuale",
+    "delete": {
+      "busy": "Attendi che l’azione in corso finisca.",
+      "confirm": "Elimina fonte",
+      "deleting": "Eliminazione…",
+      "failed": "Non è stato possibile eliminare la fonte. È ancora nella tua libreria.",
+      "goes": {
+        "connections": "{count} collegamenti tra le sue note e altre note",
+        "connectionsOne": "1 collegamento tra le sue note e altre note",
+        "edited": "tra queste, {count} modificate da te",
+        "editedOne": "tra queste, 1 modificata da te",
+        "files": "Il riassunto, l’indice di ricerca e i file salvati",
+        "heading": "Viene eliminato con essa",
+        "none": "Non sono ancora state create note o collegamenti da essa",
+        "notes": "{count} note create da essa",
+        "notesOne": "1 nota creata da essa",
+        "parts": "{count} parti al suo interno, con le loro note e i loro frammenti",
+        "partsCounting": "Conteggio delle parti al suo interno",
+        "partsOne": "1 parte al suo interno, con le sue note e i suoi frammenti",
+        "partsUnknown": "Le eventuali parti al suo interno, con note e frammenti",
+        "passages": "{count} frammenti del suo testo",
+        "passagesOne": "1 frammento del suo testo",
+        "running": "Le note ancora in creazione si fermano ora"
+      },
+      "intro": "Questo elimina la fonte e ciò che ne è stato ricavato. Non si può annullare.",
+      "stays": {
+        "heading": "Resta",
+        "knowledge": "{count} note scritte a partire dalle tue domande, con le loro prove",
+        "knowledgeOne": "1 nota scritta a partire dalle tue domande, con le sue prove",
+        "others": "Le tue altre fonti, note e argomenti"
+      },
+      "title": "Eliminare “{title}”?",
+      "warned": {
+        "body": "La fonte è stata eliminata, ma alcuni file o copie del grafo non sono stati rimossi.",
+        "title": "Fonte eliminata"
+      }
+    },
     "details": {
       "earlier": "Versioni precedenti"
     },

@@ -83,6 +83,8 @@ export interface PanelProps {
    * in its history is swapped for it, so Back never returns to the retired one. Absent for a root.
    */
   onRedirect?: (address: PanelAddress) => void;
+  /** Closes this panel: for a panel whose object is gone for good (a deleted source). */
+  onClose?: () => void;
   /** For a root in its compact form: the address of the panel it opened (`aria-current`). */
   current?: PanelAddress;
   /**
@@ -721,6 +723,7 @@ export function PanelStack({
               onPlace={(place) => reportPlace(key, place)}
               onOpen={openFrom(index)}
               onRedirect={(to) => dispatch({ type: "redirect", panel: index, to })}
+              onClose={() => dispatch({ type: "close", panel: index })}
               onLeaveGuard={guardSetterFor(key)}
               {...(mode === "compact" && stack.panels[index + 1]
                 ? { current: addressOf(stack.panels[index + 1] as Panel) }
