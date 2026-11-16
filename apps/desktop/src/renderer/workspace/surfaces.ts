@@ -264,6 +264,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings/diagnostics/DiagnosticsGroup.tsx",
     "settings/diagnostics/diagnostics.screen.tsx"
   ),
+  // The question before ChatGPT is disconnected, under its row in Settings > AI (T166-pre).
+  entry(
+    "settings-ai-disconnect",
+    "settings",
+    "settings/sections/ai/CodexDisconnect.tsx",
+    "settings/sections/ai/ai-disconnect.screen.tsx"
+  ),
 
   // Screens that exist today and that the shell hosts: they keep their own components until the
   // cards that move them (T141 note and topic, T142 inbox and shape) land.

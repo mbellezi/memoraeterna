@@ -6453,6 +6453,8 @@
       "action": {
         "addKey": "Ajouter une clé…",
         "addModel": "Ajouter un modèle…",
+        "disconnect": "Déconnecter",
+        "disconnecting": "Déconnexion…",
         "find": "Chercher des modèles",
         "finding": "Recherche…",
         "remove": "Retirer",
@@ -6463,6 +6465,14 @@
         "signInAgain": "Se reconnecter",
         "test": "Tester",
         "testing": "Test en cours…"
+      },
+      "disconnect": {
+        "body": "Memora oublie la connexion à ChatGPT sur ce Mac et retire les modèles ajoutés avec elle. Les profils qui les utilisent perdent leur modèle.",
+        "failed": "Impossible de terminer la déconnexion de ChatGPT. La ligne montre ce qui reste connecté.",
+        "noRoutes": "Aucune tâche ne l’utilise pour l’instant.",
+        "routesLead": "Ces tâches perdent leur modèle jusqu’à ce que vous en choisissiez un autre :",
+        "stays": "Vos notes, vos sources et les autres modèles restent. Vous pouvez vous reconnecter à tout moment.",
+        "title": "Déconnecter ChatGPT ?"
       },
       "form": {
         "address": "Adresse du serveur",

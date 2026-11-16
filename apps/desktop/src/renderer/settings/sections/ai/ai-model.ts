@@ -435,6 +435,41 @@ export function providerView(
   };
 }
 
+export interface CodexDisconnect {
+  /** The saved ChatGPT models: the sign-in they share goes with them. */
+  configIds: string[];
+  /** The jobs whose model is one of them, in the order the section lists the jobs. */
+  routes: Array<{ route: AiClassRouteTarget; modelId: string | null }>;
+}
+
+/**
+ * What disconnecting ChatGPT takes with it, read from the routes the section already has: removing the
+ * saved models unlinks the profiles that use them (the main process does it), so every job whose route
+ * points at one of those profiles is left without a model until another is chosen. Nothing is rerouted
+ * by itself, so no route "falls back": it is told as losing its model.
+ */
+export function codexDisconnect(
+  routes: AiClassRoutes,
+  profiles: readonly AiProfile[],
+  configs: readonly AiProviderConfig[]
+): CodexDisconnect {
+  const configIds = configs
+    .filter((config) => config.provider === "openai-codex")
+    .map((config) => config.id);
+  const goes = new Set(configIds);
+  const lost = (profileId: string | null) => {
+    const providerConfigId = profiles.find((profile) => profile.id === profileId)?.providerConfigId;
+    return providerConfigId ? goes.has(providerConfigId) : false;
+  };
+  return {
+    configIds,
+    routes: routeOrder.flatMap((route) => {
+      const view = routeView(routes, profiles, route);
+      return lost(view.profileId) ? [{ route, modelId: view.modelId }] : [];
+    })
+  };
+}
+
 export type ModelPurpose = "generation" | "embedding" | "reranking";
 
 /** What a configured model is for: its first capability that names a job. */

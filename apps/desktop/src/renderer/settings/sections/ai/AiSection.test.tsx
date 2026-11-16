@@ -16,6 +16,7 @@ import {
   hardwareFixture,
   ids,
   providersFixture,
+  routesEmptyFixture,
   routesFixture,
   tierIds
 } from "./ai-fixtures";
@@ -57,6 +58,7 @@ const ai = (over: Record<string, unknown> = {}) => ({
   "ai.testClassRoute": routesFixture,
   "ai.applyPreset": { applied: true, blocked: [], view: routesFixture },
   "ai.deleteProvider": true,
+  "ai.disconnectOpenAiCodex": undefined,
   "ai.setDecisionsEnabled": { ...decisionsFixture, enabled: true, state: "ready" },
   "ai.saveDecisionsKey": { ...decisionsFixture, keyStored: true },
   "ai.testProvider": true,
@@ -494,6 +496,148 @@ describe("providers and credentials", () => {
     );
     expect(dom.document.body.textContent).not.toContain("AIza-secret-key");
     expect(google.querySelector("form")).toBeNull();
+  });
+});
+
+describe("providers: disconnecting ChatGPT", () => {
+  const codexRow = () => row("ai.provider.openai-codex")!;
+  const panel = () =>
+    codexRow().querySelector<HTMLElement>("[data-surface='settings-ai-disconnect']");
+  const ask = async () => click(byLabel("Disconnect: ", codexRow())!);
+  /** The calls of a library whose ChatGPT models go when they are deleted. */
+  const liveProviders = (before: () => Promise<void> | void = () => undefined) => {
+    let stored = [...providersFixture];
+    return ai({
+      "ai.listProviders": () => stored,
+      "ai.deleteProvider": async (id: string) => {
+        await before();
+        stored = stored.filter((config) => config.id !== id);
+        return true;
+      }
+    });
+  };
+
+  it("offers a quiet Disconnect only on a connected ChatGPT row", async () => {
+    await mount();
+    expect(byLabel("Disconnect: ", codexRow())).toBeDefined();
+    expect(byLabel("Disconnect: ", row("ai.provider.openai-compatible")!)).toBeUndefined();
+    expect(byLabel("Disconnect: ", row("ai.provider.google")!)).toBeUndefined();
+    await mount(ai({ "ai.listProviders": [providersFixture[1]] }));
+    expect(codexRow().textContent).toContain("Not signed in");
+    expect(byLabel("Disconnect: ", codexRow())).toBeUndefined();
+  });
+
+  it("asks first, naming the jobs that lose their model, and calls nothing before the yes", async () => {
+    await mount();
+    await ask();
+    const question = panel()!;
+    expect(question).not.toBeNull();
+    expect(question.getAttribute("data-state")).toBe("success");
+    expect(question.textContent).toContain("Disconnect ChatGPT?");
+    expect(question.textContent).toContain(
+      "These jobs lose their model until you choose another one"
+    );
+    const lines = [...question.querySelectorAll("li")].map((item) => item.textContent);
+    expect(lines).toHaveLength(3);
+    expect(lines.every((line) => line?.includes("gpt-5.6-luna"))).toBe(true);
+    expect(question.textContent).toContain("Your notes, sources and other models stay.");
+    expect(spies["ai.deleteProvider"]).not.toHaveBeenCalled();
+    expect(spies["ai.disconnectOpenAiCodex"]).not.toHaveBeenCalled();
+    // The first question replaces the sign-in button until it is answered.
+    expect(byLabel("Sign in again: ", codexRow())).toBeUndefined();
+  });
+
+  it("says no job uses it when no route points at it", async () => {
+    await mount(ai({ "ai.classRoutes": routesEmptyFixture }));
+    await ask();
+    expect(panel()!.getAttribute("data-state")).toBe("empty");
+    expect(panel()!.textContent).toContain("No job uses it now.");
+    expect(panel()!.querySelector("li")).toBeNull();
+  });
+
+  it("gives Cancel the focus, and Cancel and Escape each close it and return the focus, with nothing called", async () => {
+    const focused: Element[] = [];
+    const prototype = (dom.window as unknown as { HTMLElement: { prototype: object } }).HTMLElement
+      .prototype as { focus?: (this: Element) => void };
+    prototype.focus = function (this: Element) {
+      focused.push(this);
+    };
+    await mount();
+    await ask();
+    expect(focused.at(-1)?.textContent).toBe("Cancel");
+    await click(byText("Cancel", panel()!)!);
+    expect(panel()).toBeNull();
+    expect(focused.at(-1)?.textContent).toBe("Disconnect");
+    expect(focused.at(-1)?.getAttribute("aria-label")).toMatch(/^Disconnect: /u);
+    await ask();
+    let stopped = false;
+    await dom.act(() =>
+      handlers(panel()!).onKeyDown?.({ key: "Escape", stopPropagation: () => (stopped = true) })
+    );
+    expect(stopped).toBe(true);
+    expect(panel()).toBeNull();
+    expect(spies["ai.deleteProvider"]).not.toHaveBeenCalled();
+    expect(spies["ai.disconnectOpenAiCodex"]).not.toHaveBeenCalled();
+  });
+
+  it("removes the ChatGPT models and the sign-in once on the yes, then shows the row as not signed in", async () => {
+    await mount(liveProviders());
+    await ask();
+    await click(byText("Disconnect", panel()!)!);
+    await flush();
+    expect(spies["ai.deleteProvider"]).toHaveBeenCalledTimes(1);
+    expect(spies["ai.deleteProvider"]).toHaveBeenCalledWith(ids.providerCodex);
+    expect(spies["ai.disconnectOpenAiCodex"]).toHaveBeenCalledTimes(1);
+    expect(panel()).toBeNull();
+    expect(codexRow().textContent).toContain("Not signed in");
+    expect(byLabel("Sign in…: ", codexRow())).toBeDefined();
+    expect(byLabel("Disconnect: ", codexRow())).toBeUndefined();
+    // The compatible key's model is not touched.
+    expect(row("ai.provider.openai-compatible")?.textContent).toContain("gpt-6-luna");
+  });
+
+  it("says a failure in place, keeps the question open and lets the person try again", async () => {
+    let fail = true;
+    await mount(
+      liveProviders(() => {
+        if (fail) throw new Error("errors.common.network");
+      })
+    );
+    await ask();
+    await click(byText("Disconnect", panel()!)!);
+    await flush();
+    expect(panel()).not.toBeNull();
+    expect(panel()!.getAttribute("data-state")).toBe("error");
+    expect(panel()!.querySelector("[role='alert']")).not.toBeNull();
+    // One failure, one line: no other provider row repeats it.
+    expect(dom.document.querySelectorAll("[role='alert']")).toHaveLength(1);
+    expect(spies["ai.disconnectOpenAiCodex"]).not.toHaveBeenCalled();
+    fail = false;
+    await click(byText("Disconnect", panel()!)!);
+    await flush();
+    expect(panel()).toBeNull();
+    expect(codexRow().textContent).toContain("Not signed in");
+  });
+
+  it("shows a pending disconnect as busy, with both buttons off, and reads in Portuguese", async () => {
+    await mount(
+      liveProviders(() => new Promise(() => undefined)),
+      ptBR
+    );
+    await click(byLabel("Desconectar: ", codexRow())!);
+    expect(panel()!.textContent).toContain("Desconectar o ChatGPT?");
+    expect(panel()!.textContent).toContain("Estes trabalhos ficam sem modelo");
+    await click(byText("Desconectar", panel()!)!);
+    expect(panel()!.getAttribute("aria-busy")).toBe("true");
+    expect(panel()!.getAttribute("data-state")).toBe("loading");
+    expect(buttons(panel()!).every((button) => button.disabled)).toBe(true);
+    expect(panel()!.textContent).toContain("Desconectando…");
+  });
+
+  it("never draws a credential", async () => {
+    await mount();
+    await ask();
+    expect(codexRow().textContent ?? "").not.toMatch(/eyJ|bearer|access token|refresh/iu);
   });
 });
 

@@ -6453,6 +6453,8 @@
       "action": {
         "addKey": "Añadir clave…",
         "addModel": "Añadir un modelo…",
+        "disconnect": "Desconectar",
+        "disconnecting": "Desconectando…",
         "find": "Buscar modelos",
         "finding": "Buscando…",
         "remove": "Quitar",
@@ -6463,6 +6465,14 @@
         "signInAgain": "Iniciar sesión de nuevo",
         "test": "Probar",
         "testing": "Probando…"
+      },
+      "disconnect": {
+        "body": "Memora olvida el inicio de sesión de ChatGPT en este Mac y quita los modelos añadidos con él. Los perfiles que los usan se quedan sin modelo.",
+        "failed": "No se pudo terminar de desconectar ChatGPT. La fila muestra lo que sigue conectado.",
+        "noRoutes": "Ninguna tarea lo usa ahora.",
+        "routesLead": "Estas tareas se quedan sin modelo hasta que elijas otro:",
+        "stays": "Tus notas, fuentes y los demás modelos se quedan. Puedes iniciar sesión de nuevo cuando quieras.",
+        "title": "¿Desconectar ChatGPT?"
       },
       "form": {
         "address": "Dirección del servidor",

@@ -6453,6 +6453,8 @@
       "action": {
         "addKey": "Adicionar chave…",
         "addModel": "Adicionar um modelo…",
+        "disconnect": "Desconectar",
+        "disconnecting": "Desconectando…",
         "find": "Buscar modelos",
         "finding": "Buscando…",
         "remove": "Remover",
@@ -6463,6 +6465,14 @@
         "signInAgain": "Entrar de novo",
         "test": "Testar",
         "testing": "Testando…"
+      },
+      "disconnect": {
+        "body": "O Memora esquece o login do ChatGPT neste Mac e remove os modelos adicionados com ele. Os perfis que os usam ficam sem modelo.",
+        "failed": "Não foi possível terminar de desconectar o ChatGPT. A linha mostra o que continua conectado.",
+        "noRoutes": "Nenhum trabalho o usa agora.",
+        "routesLead": "Estes trabalhos ficam sem modelo até você escolher outro:",
+        "stays": "Suas notas, fontes e os outros modelos continuam. Você pode entrar de novo quando quiser.",
+        "title": "Desconectar o ChatGPT?"
       },
       "form": {
         "address": "Endereço do servidor",

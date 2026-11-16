@@ -6453,6 +6453,8 @@
       "action": {
         "addKey": "Aggiungi chiave…",
         "addModel": "Aggiungi un modello…",
+        "disconnect": "Disconnetti",
+        "disconnecting": "Disconnessione…",
         "find": "Cerca modelli",
         "finding": "Ricerca…",
         "remove": "Rimuovi",
@@ -6463,6 +6465,14 @@
         "signInAgain": "Accedi di nuovo",
         "test": "Prova",
         "testing": "Prova in corso…"
+      },
+      "disconnect": {
+        "body": "Memora dimentica l’accesso a ChatGPT su questo Mac e rimuove i modelli aggiunti con esso. I profili che li usano restano senza modello.",
+        "failed": "Non è stato possibile completare la disconnessione da ChatGPT. La riga mostra ciò che è ancora connesso.",
+        "noRoutes": "Nessun lavoro lo usa ora.",
+        "routesLead": "Questi lavori restano senza modello finché non ne scegli un altro:",
+        "stays": "Le tue note, le fonti e gli altri modelli restano. Puoi accedere di nuovo quando vuoi.",
+        "title": "Disconnettere ChatGPT?"
       },
       "form": {
         "address": "Indirizzo del server",

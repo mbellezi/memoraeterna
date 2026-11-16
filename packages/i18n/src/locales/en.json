@@ -6453,6 +6453,8 @@
       "action": {
         "addKey": "Add key…",
         "addModel": "Add a model…",
+        "disconnect": "Disconnect",
+        "disconnecting": "Disconnecting…",
         "find": "Find models",
         "finding": "Finding…",
         "remove": "Remove",
@@ -6463,6 +6465,14 @@
         "signInAgain": "Sign in again",
         "test": "Test",
         "testing": "Testing…"
+      },
+      "disconnect": {
+        "body": "Memora forgets the ChatGPT sign-in on this Mac and removes the models added with it. Profiles that use them lose their model.",
+        "failed": "Could not finish disconnecting ChatGPT. The row shows what is still connected.",
+        "noRoutes": "No job uses it now.",
+        "routesLead": "These jobs lose their model until you choose another one:",
+        "stays": "Your notes, sources and other models stay. You can sign in again at any time.",
+        "title": "Disconnect ChatGPT?"
       },
       "form": {
         "address": "Server address",

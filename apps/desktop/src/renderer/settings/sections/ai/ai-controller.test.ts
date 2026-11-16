@@ -44,7 +44,8 @@ function fake(over: Record<string, unknown> = {}) {
       } satisfies AiApplyPresetResult),
       testClassRoute: answer("ai.testClassRoute", routesFixture),
       setClassRoute: answer("ai.setClassRoute", routesFixture),
-      deleteProvider: answer("ai.deleteProvider", true)
+      deleteProvider: answer("ai.deleteProvider", true),
+      disconnectOpenAiCodex: answer("ai.disconnectOpenAiCodex", undefined)
     },
     hardware: { profile: answer("hardware.profile", hardwareFixture("apple-32")) },
     localModels: {
@@ -286,6 +287,47 @@ describe("writes of the pages", () => {
     expect(controller.getSnapshot().core.status).toBe("ready");
     await controller.mutate("models", async () => undefined);
     expect(controller.getSnapshot().notices.models).toBeUndefined();
+  });
+});
+
+describe("disconnecting ChatGPT", () => {
+  it("removes the saved ChatGPT models, then the unsaved sign-in once, reads again and refreshes the markers", async () => {
+    const { controller, raw, refresh, calls } = await started();
+    const before = raw.ai.classRoutes.mock.calls.length;
+    expect(await controller.disconnectCodex()).toBe(true);
+    // Only the ChatGPT model goes; the key's model stays.
+    expect(raw.ai.deleteProvider.mock.calls).toEqual([[ids.providerCodex]]);
+    expect(raw.ai.disconnectOpenAiCodex).toHaveBeenCalledTimes(1);
+    expect(calls.lastIndexOf("ai.deleteProvider")).toBeLessThan(
+      calls.lastIndexOf("ai.disconnectOpenAiCodex")
+    );
+    expect(raw.ai.classRoutes.mock.calls.length).toBe(before + 1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().notices.disconnect).toBeUndefined();
+  });
+
+  it("says the failure in its own area, reads again so what is left shows, and keeps the sign-in", async () => {
+    const { controller, raw, refresh } = await started({
+      "ai.deleteProvider": () => {
+        throw new Error("errors.common.network");
+      }
+    });
+    const before = raw.ai.listProviders.mock.calls.length;
+    expect(await controller.disconnectCodex()).toBe(false);
+    expect(controller.getSnapshot().notices.disconnect).toBe("errors.common.network");
+    expect(controller.getSnapshot().notices.providers).toBeUndefined();
+    expect(raw.ai.disconnectOpenAiCodex).not.toHaveBeenCalled();
+    expect(raw.ai.listProviders.mock.calls.length).toBe(before + 1);
+    expect(refresh).not.toHaveBeenCalled();
+    const plain = await started({
+      "ai.deleteProvider": () => {
+        throw new Error("boom");
+      }
+    });
+    await plain.controller.disconnectCodex();
+    expect(plain.controller.getSnapshot().notices.disconnect).toBe(
+      "settingsAi.providers.disconnect.failed"
+    );
   });
 });
 
