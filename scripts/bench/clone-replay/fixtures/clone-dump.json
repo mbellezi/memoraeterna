@@ -1,0 +1,117 @@
+{
+  "description": "A small synthetic dump of the rows the clone exports read (no real library content): one source with four chunks, one with a '<' in its text, naming change-sets and their rename events, and stored texts.",
+  "contentLanguage": "pt-BR",
+  "source": {
+    "id": "6a1d2c3e-0000-4000-8000-000000000001",
+    "title": "Hipertensão na atenção primária",
+    "language": "pt-BR"
+  },
+  "documentId": "6a1d2c3e-0000-4000-8000-0000000000d1",
+  "chunks": [
+    {
+      "id": "6a1d2c3e-0000-4000-8000-0000000000c1",
+      "chunkIndex": 0,
+      "content": "A pressão arterial é medida em milímetros de mercúrio. A medida correta pede repouso de cinco minutos e braçadeira do tamanho certo para o braço."
+    },
+    {
+      "id": "6a1d2c3e-0000-4000-8000-0000000000c2",
+      "chunkIndex": 1,
+      "content": "O alvo de tratamento para a maioria dos adultos é PAS < 130 e PAD < 80, ajustado à idade e às doenças associadas."
+    },
+    {
+      "id": "6a1d2c3e-0000-4000-8000-0000000000c3",
+      "chunkIndex": 2,
+      "content": "Mudanças de estilo de vida reduzem a pressão: menos sal, atividade física regular, peso adequado e consumo moderado de álcool."
+    },
+    {
+      "id": "6a1d2c3e-0000-4000-8000-0000000000c4",
+      "chunkIndex": 3,
+      "content": "Quando a meta não é alcançada em três meses, um anti-hipertensivo de primeira linha é iniciado e revisto na consulta seguinte."
+    }
+  ],
+  "naming": {
+    "changeSets": [
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000001",
+        "jobId": "8c000000-0000-4000-8000-000000000001",
+        "createdAt": "2026-11-14T10:00:00.000Z"
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000002",
+        "jobId": "8c000000-0000-4000-8000-000000000001",
+        "createdAt": "2026-11-14T10:00:05.000Z"
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000003",
+        "jobId": null,
+        "createdAt": "2026-11-14T11:00:00.000Z"
+      }
+    ],
+    "renames": [
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000001",
+        "seq": 0,
+        "topicId": "9d000000-0000-4000-8000-0000000000a1",
+        "before": { "title": null, "nameState": "unnamed" }
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000001",
+        "seq": 1,
+        "topicId": "9d000000-0000-4000-8000-0000000000a2",
+        "before": { "title": null, "nameState": "unnamed" }
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000001",
+        "seq": 2,
+        "topicId": "9d000000-0000-4000-8000-0000000000a3",
+        "before": { "title": null, "nameState": "unnamed" }
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000002",
+        "seq": 0,
+        "topicId": "9d000000-0000-4000-8000-0000000000f1",
+        "before": { "title": "Pressão arterial", "nameState": "named" }
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000002",
+        "seq": 1,
+        "topicId": "9d000000-0000-4000-8000-0000000000f2",
+        "before": { "title": null, "nameState": "unnamed" }
+      },
+      {
+        "changeSetId": "7b000000-0000-4000-8000-000000000003",
+        "seq": 0,
+        "topicId": "9d000000-0000-4000-8000-0000000000b1",
+        "before": { "title": null, "nameState": "unnamed" }
+      }
+    ],
+    "parents": [
+      ["9d000000-0000-4000-8000-0000000000a1", "9d000000-0000-4000-8000-0000000000f1"],
+      ["9d000000-0000-4000-8000-0000000000a2", "9d000000-0000-4000-8000-0000000000f1"],
+      ["9d000000-0000-4000-8000-0000000000a3", "9d000000-0000-4000-8000-0000000000f2"],
+      ["9d000000-0000-4000-8000-0000000000f1", "9d000000-0000-4000-8000-0000000000e0"],
+      ["9d000000-0000-4000-8000-0000000000f2", "9d000000-0000-4000-8000-0000000000e0"],
+      ["9d000000-0000-4000-8000-0000000000b1", "9d000000-0000-4000-8000-0000000000f1"]
+    ]
+  },
+  "storedTexts": [
+    {
+      "table": "atomic_notes",
+      "id": "ae000000-0000-4000-8000-000000000001",
+      "field": "body_markdown",
+      "text": "O alvo para a maioria dos adultos é PAS< 130 e PAD < 80."
+    },
+    {
+      "table": "source_summaries",
+      "id": "ae000000-0000-4000-8000-000000000002",
+      "field": "summary",
+      "text": "Resumo sem perda: PAS < 130 aparece com o espaço."
+    },
+    {
+      "table": "entities",
+      "id": "ae000000-0000-4000-8000-000000000003",
+      "field": "canonical_name",
+      "text": "x< y"
+    }
+  ]
+}
