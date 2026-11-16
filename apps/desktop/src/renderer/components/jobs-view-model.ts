@@ -167,16 +167,21 @@ export function listActivityJobs(card: JobCardModel): JobRecord[] {
 export interface SourceRelationCoverageNotice {
   /** Neutral lines state how far matching went; only a warning reports work that could not finish. */
   tone: "neutral" | "warning";
-  messageKey: "sourceRelations.coverage.linked" | "sourceRelations.coverage.incomplete";
-  values: { promoted: number; judged: number; candidates: number };
+  messageKey:
+    | "sourceRelations.coverage.linked"
+    | "sourceRelations.coverage.incomplete"
+    | "sourceRelations.coverage.undecided";
+  /** `undecided` only on the undecided notice. */
+  values: { promoted: number; judged: number; candidates: number; undecided?: number };
 }
 
 /**
  * What the source-matching stage checkpoint says (design E, F3 D27): the relations promoted from
- * note connections and the 0-2 nearest sources judged, read neutrally; an exhausted input budget (a
- * pair that could not be completed) is the only warning. A run its link job completed (F3 D24)
- * keeps the coverage under its discovery summary. Checkpoints written before coverage was
- * recorded, and a source that linked nothing and judged nothing, show nothing.
+ * note connections and the 0-2 nearest sources judged, read neutrally. Work that could not finish
+ * is a warning: first an exhausted input budget, then pairs the judge left undecided after its
+ * repair (R2), which a later run asks again. A run its link job completed (F3 D24) keeps the
+ * coverage under its discovery summary. Checkpoints written before coverage was recorded, and a
+ * source that linked nothing and judged nothing, show nothing.
  */
 export function sourceRelationCoverageNotice(
   checkpoint: unknown
@@ -199,6 +204,13 @@ export function sourceRelationCoverageNotice(
   const values = { promoted, judged, candidates };
   if (parsed.data.budgetExhausted)
     return { tone: "warning", messageKey: "sourceRelations.coverage.incomplete", values };
+  const undecided = parsed.data.undecidedPairs ?? 0;
+  if (undecided > 0)
+    return {
+      tone: "warning",
+      messageKey: "sourceRelations.coverage.undecided",
+      values: { ...values, undecided }
+    };
   if (promoted > 0 || candidates > 0)
     return { tone: "neutral", messageKey: "sourceRelations.coverage.linked", values };
   return null;

@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  soakEventSchema,
   soakFiles,
   sourceJudgeOperation,
   type ExchangeRecord,
+  type JobDoneRecord,
   type JobFailureEvent,
   type SoakEvent,
   type SoakMeta,
@@ -1438,6 +1440,46 @@ describe("failed jobs", () => {
       })
     );
     expect(failureCheck(recorded).value).not.toContain("job counts");
+  });
+
+  it("counts the link jobs that completed with undecided judge pairs beside the failed jobs, as information (R2)", () => {
+    const done = (id: string, undecidedPairs?: number): JobDoneRecord => ({
+      type: "job_done",
+      id,
+      jobType: "relation-link",
+      lane: "light",
+      status: "succeeded",
+      outcome: "done",
+      scopeKey: null,
+      subjectKey: null,
+      attempts: 1,
+      createdAt: at(100 * minute),
+      finishedAt: at(101 * minute),
+      quarantinedAt: null,
+      resultStatus: null,
+      ...(undecidedPairs ? { undecidedPairs } : {})
+    });
+    // The record reads with the count and without it (records written before it).
+    for (const record of [done("link-1", 2), done("link-2")])
+      expect(soakEventSchema.parse(record)).toEqual(record);
+    const report = analyzeRun(
+      goodRun({ events: [done("link-undecided-1", 2), done("link-clean-2")] })
+    );
+    const check = failureCheck(report);
+    // Not a failure: the bar is unchanged and the check passes, with the count beside the jobs.
+    expect(check.status).toBe("pass");
+    expect(check.value).toContain(
+      "0 non-injected failed job(s) (beside them 1 link job(s) completed with 2 undecided source pair(s))"
+    );
+    expect(check.data).toEqual({ undecidedJobs: 1, undecidedPairs: 2 });
+    expect(check.details.join(" ")).toContain(
+      "completed job link-und relation-link (light) at 2026-10-20T09:41:00.000Z with 2 undecided source pair(s)"
+    );
+    expect(report.failureAudit).toEqual([]);
+    // A run without any says nothing of them.
+    const clean = failureCheck(analyzeRun(goodRun()));
+    expect(clean.value).not.toContain("undecided");
+    expect(clean.data).toEqual({ undecidedJobs: 0, undecidedPairs: 0 });
   });
 });
 

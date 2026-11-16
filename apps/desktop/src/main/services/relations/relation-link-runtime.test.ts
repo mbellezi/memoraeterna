@@ -9,7 +9,13 @@ import {
   setRelationLinkRuntime
 } from "./link-runtime.js";
 import { localDay, nextLocalDay } from "./relation-call-budget.js";
-import { decidedNotesOf, isInteractiveRun, StoredDecidedNoteSchema } from "./relation-link.js";
+import {
+  decidedNotesOf,
+  isInteractiveRun,
+  isUndecidedRetryLink,
+  StoredDecidedNoteSchema,
+  undecidedPairsOf
+} from "./relation-link.js";
 import type { DecidedNote } from "./relation-matcher.js";
 import { RelationsChangedEmitter } from "./relations-changed.js";
 
@@ -187,6 +193,19 @@ describe("what a run hands its link job", () => {
   it("links an interactive import at P1", () => {
     expect(isInteractiveRun({ trigger: "interactive_import" })).toBe(true);
     expect(isInteractiveRun({ trigger: "library_action" })).toBe(false);
+  });
+
+  it("reads the pairs a discovery pass left undecided, and runs their retry at P3 only with no parked run (R2)", () => {
+    const coverage = { judgedPairs: 1, candidatePairs: 2, budgetExhausted: false };
+    expect(undecidedPairsOf({ coverage: { ...coverage, undecidedPairs: 2 } })).toBe(2);
+    // Coverage written before the count, none at all, or one that does not parse: none undecided.
+    for (const result of [{ coverage }, {}, { coverage: { undecidedPairs: 2 } }])
+      expect(undecidedPairsOf(result)).toBe(0);
+    const retry = { payload: { rootId: "r", retryUndecided: true } };
+    expect(isUndecidedRetryLink(retry, [])).toBe(true);
+    // A retry merged into a job an import parked for keeps that import's priority.
+    expect(isUndecidedRetryLink(retry, [{}])).toBe(false);
+    expect(isUndecidedRetryLink({ payload: { rootId: "r", discover: true } }, [])).toBe(false);
   });
 
   it("counts calls per local calendar day", () => {

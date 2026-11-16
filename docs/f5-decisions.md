@@ -589,3 +589,17 @@ card merges after it (D3).
 - Adopting any benchmarked model, quantization or runtime: after F7, decision 26.
 - Recalibration from real labels: F7.
 - Upgrading the owner's DEV profile: never on refactoring code unless the owner asks.
+
+## Repairs of SOAK24B (cards R0-R7)
+
+The owner accepted SOAK24B's repairs line with its causes on 2026-11-15 and asked for each cause to be fixed in a card
+of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merge order.
+
+- **R2, an undecided judge pair** *(2026-11-16)*: a source pair the judge cannot decide after its repair no longer
+  fails its relation-link job (SOAK24B's 2 failed link jobs). The pair is undecided: nothing is committed for it, its
+  run state keeps its two attempts with its key out of `completed`, the coverage counts it (`undecidedPairs`, never
+  `budgetExhausted`) and the jobs view warns with its count. One retry, through the daily cap's path (the next local
+  day, P3, `retryUndecided`, no regeneration), asks again under its own run key; a job that carries the flag, or a
+  queued job the retry merged into, queues none. A judge that stops answering or changes during the run still fails
+  the job. `rules/knowledge.md` (Relations) is rewritten to match. No repair count, prompt, contract, pair key or
+  cassette key moves; the soak report counts the undecided pairs beside the failed jobs.

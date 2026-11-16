@@ -9,7 +9,8 @@
 //   3. persists them in one transaction: one `link` run, one event per change (D14);
 //   4. pushes `relationsChanged` for the notes it changed;
 //   5. promotes (T53) and discovers the root's source relations (at the daily cap, the root's
-//      link job is queued again for the next local day to discover them, D26);
+//      link job is queued again for the next local day to discover them, D26; source pairs the
+//      judge left undecided are asked again once, by a link job queued for the next local day, R2);
 //   6. completes the parked runs: a run completes when its link job does.
 // A failing link job never holds back another root's: each root has its own job, and a failure
 // ends only the runs it was linking, which stay retryable.
@@ -44,6 +45,7 @@ import {
   NoteRelationWriteTypeSchema,
   relationsConfig as defaultRelationsConfig,
   renderRelationPairText,
+  SourceRelationCoverageSchema,
   type BudgetClass,
   type RelationsConfig
 } from "@app/domain";
@@ -184,6 +186,17 @@ export function isBacklogLink(job: Pick<JobRecord, "payload">, runs: readonly un
 }
 
 /**
+ * A link job queued only to ask again about the source pairs an earlier link job of its root left
+ * undecided (R2) and no import parked for: background work at P3, like an accepted backlog's.
+ */
+export function isUndecidedRetryLink(
+  job: Pick<JobRecord, "payload">,
+  runs: readonly unknown[]
+): boolean {
+  return job.payload.retryUndecided === true && runs.length === 0;
+}
+
+/**
  * Who a link job spends for (F4 D14): the imports whose runs parked for it (`user`, counted and
  * never refused); a job with no parked run (a re-match's carried notes, a discovery the daily cap
  * deferred) is background work, metered and refused at the remote caps.
@@ -199,6 +212,12 @@ export function linkJobBudgetClass(runs: readonly unknown[]): BudgetClass {
  */
 export function requestsSourceDiscovery(run: Pick<IngestionRunRecord, "effectiveStages">): boolean {
   return run.effectiveStages.length === 0 || run.effectiveStages.includes("sourceMatching");
+}
+
+/** The source pairs a discovery pass left undecided (R2), from its coverage; 0 without one. */
+export function undecidedPairsOf(result: Readonly<Record<string, unknown>>): number {
+  const coverage = SourceRelationCoverageSchema.safeParse(result.coverage);
+  return coverage.success ? (coverage.data.undecidedPairs ?? 0) : 0;
 }
 
 // --- the steps the knowledge service provides -----------------------------------------------------
@@ -261,7 +280,9 @@ export interface RelationLinkDeps {
  * request: it may have read its runs already, so a new job is queued beside it). The link job of an
  * interactive import is claimed before background ones (D30: `jobs.priority` 1). `discovery` asks
  * the job to discover the root's source relations even with no parked run, from `notBefore` on:
- * discovery the daily cap deferred (D26).
+ * discovery the daily cap deferred (D26), or the one retry of the pairs a link job left undecided
+ * (R2, `retryUndecided`: behind every ordinary job, and a job that carries it queues no retry). A
+ * queued job a request merges into takes its flags.
  */
 export async function enqueueRelationLink(
   db: Queryable,
@@ -269,13 +290,17 @@ export async function enqueueRelationLink(
     rootId: string;
     batchId?: string | null;
     interactive?: boolean;
-    discovery?: { regenerate: boolean; notBefore: Date };
+    discovery?: { regenerate: boolean; notBefore: Date; retryUndecided?: boolean };
     /** An accepted backlog's discovery (F4 Q4): behind every ordinary job, at P3. */
     backlog?: boolean;
   }
 ): Promise<JobRecord> {
   const discovery = input.discovery
-    ? { discover: true, ...(input.discovery.regenerate ? { regenerate: true } : {}) }
+    ? {
+        discover: true,
+        ...(input.discovery.regenerate ? { regenerate: true } : {}),
+        ...(input.discovery.retryUndecided ? { retryUndecided: true } : {})
+      }
     : null;
   const delayMs = input.discovery
     ? Math.max(0, input.discovery.notBefore.getTime() - Date.now())
@@ -292,17 +317,20 @@ export async function enqueueRelationLink(
       ...(input.backlog ? { backlog: true } : {}),
       ...discovery
     },
-    priority: input.interactive ? 1 : input.backlog ? -1 : 0,
+    priority: input.interactive ? 1 : input.backlog || input.discovery?.retryUndecided ? -1 : 0,
     debounce: delayMs > 0 ? { delayMs, maxDelayMs: delayMs } : immediateJobDebounce,
     maxAttempts: 3
   });
   if (
     !discovery ||
     created ||
-    (job.payload.discover === true && (!discovery.regenerate || job.payload.regenerate === true))
+    (job.payload.discover === true &&
+      (!discovery.regenerate || job.payload.regenerate === true) &&
+      (!discovery.retryUndecided || job.payload.retryUndecided === true))
   )
     return job;
-  // A queued job keeps its payload when a request merges into it: it is told to discover too.
+  // A queued job keeps its payload when a request merges into it: it is told to discover too, and
+  // a retry of undecided pairs makes it that retry, so it queues none of its own (R2).
   const patched = await db.query<{ payload: JsonObject }>(
     `update jobs set payload = payload || $2::jsonb, updated_at = now()
      where id = $1 and status = 'queued' returning payload`,
@@ -681,7 +709,11 @@ export class RelationLinker {
     const runs = await runRepository.listLinkingRuns(rootId);
     const runtime = this.runtime();
     const interactive = runs.some(isInteractiveRun);
-    const priority: AiPriorityInput = interactive ? "P1" : isBacklogLink(job, runs) ? "P3" : "P2";
+    const priority: AiPriorityInput = interactive
+      ? "P1"
+      : isBacklogLink(job, runs) || isUndecidedRetryLink(job, runs)
+        ? "P3"
+        : "P2";
     const budgetClass = linkJobBudgetClass(runs);
     const roots = new Map<string, string>();
     // Drain mode types each run's pairs by themselves, in decide order: a prompt never depends on
@@ -1154,7 +1186,7 @@ export class RelationLinker {
     return { counts, changedNoteIds, typedSourceItemIds };
   }
 
-  /** Step 5's discovery, or why it waits (D26, 3.11). */
+  /** Step 5's discovery, or why it waits (D26, 3.11), and the retry of its undecided pairs (R2). */
   private async discover(input: {
     job: JobRecord;
     rootId: string;
@@ -1183,16 +1215,23 @@ export class RelationLinker {
     )
       return deferred("records_pending");
     const backlog = isBacklogLink(input.job, input.runs);
-    const priority: AiPriorityInput = input.interactive ? "P1" : backlog ? "P3" : "P2";
+    const priority: AiPriorityInput = input.interactive
+      ? "P1"
+      : backlog || isUndecidedRetryLink(input.job, input.runs)
+        ? "P3"
+        : "P2";
     const regenerate =
       input.job.payload.regenerate === true ||
       input.runs.some((run) => run.previousArtifactPolicy === "regenerate_selected");
-    // At the cap discovery waits for the next local day, when the count starts again (D26).
+    // This job is the one retry of pairs a link job left undecided (R2): it queues no other.
+    const retryUndecided = input.job.payload.retryUndecided === true;
+    // At the cap discovery waits for the next local day, when the count starts again (D26); a
+    // retry of undecided pairs stays that retry.
     const waitForNextDay = async () => {
       const notBefore = nextLocalDay(new Date());
       await enqueueRelationLink(pool, {
         rootId: input.rootId,
-        discovery: { regenerate, notBefore },
+        discovery: { regenerate, notBefore, ...(retryUndecided ? { retryUndecided } : {}) },
         ...(backlog ? { backlog } : {})
       });
       return {
@@ -1201,8 +1240,9 @@ export class RelationLinker {
     };
     if (!input.interactive && !input.runtime.drain && (await this.deps.budget.capped()))
       return waitForNextDay();
+    let result: Record<string, unknown>;
     try {
-      const result = await this.deps.steps.discoverSourceRelations(
+      result = await this.deps.steps.discoverSourceRelations(
         {
           rootId: input.rootId,
           runKey: `${relationLinkJobType}:${input.job.id}`,
@@ -1222,12 +1262,31 @@ export class RelationLinker {
         },
         input.signal
       );
-      return { summary: { status: "completed", ...(result as JsonObject) } };
     } catch (error) {
       if (error instanceof Error && error.message === relationDailyCapError)
         return waitForNextDay();
       throw error;
     }
+    // Pairs the judge could not decide after its repair leave the job complete, with their count
+    // in the coverage (R2). One retry asks again the next local day, under its own run key, at the
+    // daily cap's pace; it is no regeneration, so the pairs this job decided keep their decisions.
+    const undecided = undecidedPairsOf(result);
+    let undecidedRetryAfter: string | null = null;
+    if (undecided > 0 && !retryUndecided) {
+      const notBefore = nextLocalDay(new Date());
+      await enqueueRelationLink(pool, {
+        rootId: input.rootId,
+        discovery: { regenerate: false, notBefore, retryUndecided: true }
+      });
+      undecidedRetryAfter = notBefore.toISOString();
+    }
+    return {
+      summary: {
+        status: "completed",
+        ...(result as JsonObject),
+        ...(undecidedRetryAfter ? { undecidedRetryAfter } : {})
+      }
+    };
   }
 
   /**

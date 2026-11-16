@@ -43,6 +43,7 @@ import {
   taskRunRecordSchema,
   type ActionRecord,
   type ExchangeRecord,
+  type JobDoneRecord,
   type JobFailureEvent,
   type LocalFaultRecord,
   type SoakEvent,
@@ -178,6 +179,11 @@ const jobFailuresOf = (events: readonly SoakEvent[]) =>
   events.filter((event): event is JobFailureEvent => event.type === "job_failure");
 const actionsOf = (events: readonly SoakEvent[]) =>
   events.filter((event): event is ActionRecord => event.type === "action");
+/** The link jobs that completed with source pairs their judge left undecided (R2). */
+export const undecidedJudgeJobs = (events: readonly SoakEvent[]) =>
+  events.filter(
+    (event): event is JobDoneRecord => event.type === "job_done" && (event.undecidedPairs ?? 0) > 0
+  );
 
 /** The marker an injected error carries in the audit (soak-local-faults.ts). */
 const injectedMarker = "soak-injected";
@@ -1236,6 +1242,10 @@ function failureAudit(run: LoadedRun, injected: Map<string, string>, seed: numbe
   const explained = injectedJobFailures(run, injected);
   const jobs = jobFailuresOf(run.events).filter((job) => !explained.has(job.id));
   const actions = unexplainedActionFailures(run);
+  // Link jobs that completed with judge pairs left undecided (R2) used to fail: they are no
+  // failure, but they are counted and listed beside the failed jobs, never dropped silently.
+  const undecided = undecidedJudgeJobs(run.events);
+  const undecidedPairs = undecided.reduce((sum, job) => sum + (job.undecidedPairs ?? 0), 0);
   // Failed jobs the samples count that no record explains (a run that did not record them, or a
   // collector that missed one): a person reads the jobs table for them.
   const samples = run.samples.toSorted((a, b) => toMs(a.at) - toMs(b.at));
@@ -1295,7 +1305,8 @@ function failureAudit(run: LoadedRun, injected: Map<string, string>, seed: numbe
       title: "Failure handling",
       bar: "every non-injected failure (call, job or driver action) classified correctly (audited sample of 50); every wedged event explained",
       status: total === 0 ? "pass" : "review",
-      value: `${calls.length} non-injected failed call(s), ${jobs.length} non-injected failed job(s)${unrecorded > 0 ? `, ${unrecorded} more failed job(s) in the job counts with no record` : ""}, ${actions.length} failed driver action(s) with no injected fault; ${rows.length} in the audited sample, ${unclassified} unclassified by the error text${refusedCount > 0 ? `; ${refusedCount} call(s) a window refused by design set apart` : ""}`,
+      value: `${calls.length} non-injected failed call(s), ${jobs.length} non-injected failed job(s)${undecided.length > 0 ? ` (beside them ${undecided.length} link job(s) completed with ${undecidedPairs} undecided source pair(s))` : ""}${unrecorded > 0 ? `, ${unrecorded} more failed job(s) in the job counts with no record` : ""}, ${actions.length} failed driver action(s) with no injected fault; ${rows.length} in the audited sample, ${unclassified} unclassified by the error text${refusedCount > 0 ? `; ${refusedCount} call(s) a window refused by design set apart` : ""}`,
+      data: { undecidedJobs: undecided.length, undecidedPairs },
       details: [
         "The classification column is a first reading of the error text; a person confirms each row (T64r) and explains every wedged event.",
         ...(refusedCount > 0
@@ -1317,6 +1328,15 @@ function failureAudit(run: LoadedRun, injected: Map<string, string>, seed: numbe
             (job) =>
               `failed job ${job.id.slice(0, 8)} ${job.jobType} (${job.lane}) at ${job.at} after ${job.attempts} attempt(s): ${job.error ?? "no error kept"}`
           ),
+        ...undecided
+          .slice(0, 12)
+          .map(
+            (job) =>
+              `completed job ${job.id.slice(0, 8)} ${job.jobType} (${job.lane}) at ${job.finishedAt ?? job.createdAt} with ${job.undecidedPairs} undecided source pair(s): a later run asks them again (R2)`
+          ),
+        ...(undecided.length > 12
+          ? [`${undecided.length - 12} more completed link job(s) with undecided source pairs.`]
+          : []),
         ...(explained.size > 0
           ? [`${explained.size} failed job(s) left out as explained by an injected fault.`]
           : []),

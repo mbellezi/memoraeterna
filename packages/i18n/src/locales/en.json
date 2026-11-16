@@ -3122,7 +3122,8 @@
     "next": "Next",
     "coverage": {
       "linked": "{promoted} relationships from note connections · {judged} of {candidates} nearest sources judged",
-      "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted"
+      "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted",
+      "undecided": "{judged} of {candidates} nearest sources judged · left undecided: {undecided}, to be judged again later"
     }
   },
   "topics": {

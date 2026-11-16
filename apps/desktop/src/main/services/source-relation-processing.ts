@@ -132,7 +132,10 @@ const stateSchema = z.object({
   inputTokens: z.number().nonnegative(),
   persistedCount: z.number().nonnegative(),
   attempts: z.record(z.string(), z.number()),
-  /** True only when a pair could not be completed (`coverage.budgetExhausted`). */
+  /**
+   * True only when a pair could not be completed: the input budget stopped it
+   * (`coverage.budgetExhausted`) or its answers decided nothing (`coverage.undecidedPairs`).
+   */
   partial: z.boolean(),
   /** Written when the root finishes. */
   coverage: SourceRelationCoverageSchema.optional(),
@@ -756,11 +759,14 @@ export function combineSourceRelationCoverage(
 ): SourceRelationCoverage | undefined {
   const known = parts.filter((part): part is SourceRelationCoverage => part !== undefined);
   if (known.length !== parts.length) return undefined;
+  const undecidedPairs = known.reduce((sum, part) => sum + (part.undecidedPairs ?? 0), 0);
   return {
     judgedPairs: known.reduce((sum, part) => sum + part.judgedPairs, 0),
     candidatePairs: known.reduce((sum, part) => sum + part.candidatePairs, 0),
     budgetExhausted: known.some((part) => part.budgetExhausted),
-    promoted: known.reduce((sum, part) => sum + (part.promoted ?? 0), 0)
+    promoted: known.reduce((sum, part) => sum + (part.promoted ?? 0), 0),
+    // Absent when no pair was left undecided, as in each root's coverage.
+    ...(undecidedPairs > 0 ? { undecidedPairs } : {})
   };
 }
 
@@ -854,6 +860,9 @@ export type SourceMatchingResult = {
  * then discovery and the judging of each selected pair once. Promotion is committed before any
  * call, so a judge that fails leaves it in place; a resumed run judges the pairs it planned, also
  * under another judge. With no judge routed nothing that needs one is planned and the run fails.
+ * A pair whose answers decide nothing after the repair stays undecided (R2): the run completes,
+ * partial, with the pair counted in `coverage.undecidedPairs`; it is asked no more in this run,
+ * under any of its roots, and a later run (another run key) asks again.
  */
 export async function matchSources(options: MatchSourcesOptions): Promise<SourceMatchingResult> {
   const { pool, ai, signal } = options,
@@ -922,6 +931,8 @@ export async function matchSources(options: MatchSourcesOptions): Promise<Source
     discoveryDeferred = 0,
     discoveryWithoutVector = 0;
   const coverages: Array<SourceRelationCoverage | undefined> = [];
+  // The pair keys this run left undecided: the other root of such a pair does not ask again (R2).
+  const undecidedInRun = new Set<string>();
   const plans: Array<{
     root: string;
     state: RootState;
@@ -1062,6 +1073,12 @@ export async function matchSources(options: MatchSourcesOptions): Promise<Source
           await report();
           continue;
         }
+        if (undecidedInRun.has(key)) {
+          // Left undecided under the pair's other root in this run: counted, not asked again (R2).
+          state.partial = true;
+          coverage.undecidedPairs = (coverage.undecidedPairs ?? 0) + 1;
+          continue;
+        }
         pending.push({ candidate, key });
       }
       // The undecided pairs are judged together, one call for the root (D21), under the in-flight
@@ -1117,9 +1134,16 @@ export async function matchSources(options: MatchSourcesOptions): Promise<Source
           if (state.discovery)
             state.discovery.roots = state.discovery.roots.filter((id) => id !== candidate);
         } else if (outcome === "budget") {
-          // Only a pair the input budget left incomplete is a failure to cover.
+          // A pair the input budget left incomplete is a failure to cover.
           state.partial = true;
           coverage.budgetExhausted = true;
+        } else if (outcome === "undecided") {
+          // Asked twice and decided nothing (R2): no decision is committed and its key stays out of
+          // `completed` with its two attempts, so this run state never asks it again. The root is
+          // partial, never budget-exhausted, and a later run (another run key) asks again.
+          state.partial = true;
+          coverage.undecidedPairs = (coverage.undecidedPairs ?? 0) + 1;
+          undecidedInRun.add(key);
         } else if (outcome === "judged") {
           coverage.judgedPairs++;
           done++;
@@ -1330,7 +1354,7 @@ export async function askSourceJudge(input: {
   return { answers, stopped, parses };
 }
 
-type RootPairOutcome = "judged" | "no_evidence" | "budget";
+type RootPairOutcome = "judged" | "no_evidence" | "budget" | "undecided";
 type JudgeExecution = NonNullable<Awaited<ReturnType<AiService["runDefaultTask"]>>>;
 
 /**
@@ -1338,9 +1362,12 @@ type JudgeExecution = NonNullable<Awaited<ReturnType<AiService["runDefaultTask"]
  * each pair's uncited note relations as hypotheses and its evidence passages, the union in one v6
  * prompt, at most one repair for the pairs left open, then one decision per pair committed with that
  * pair's raw items (`perPair`: F3's v5 call for each pair). `no_evidence`: fewer than two passages;
- * `budget`: the input budget stopped it before an answer. A pair whose answers keep nothing valid and
- * never settle fails the root visibly, after the others commit. An attempt counts once its call has
- * answered: a call that crashed, was cancelled or failed before its answer spends no pair's attempt.
+ * `budget`: the input budget stopped it before an answer; `undecided` (R2): its answers kept
+ * nothing valid and never settled, or this run state had already spent both its attempts: nothing
+ * is committed for it, its attempts stay in the run state and its key out of `completed`, and the
+ * others commit as usual. An attempt counts once its call has answered: a call that crashed, was
+ * cancelled or failed before its answer spends no pair's attempt. A judge that stops answering or
+ * changes during the run still fails the root visibly.
  */
 async function judgeRoot(input: {
   ai: Pick<AiService, "runDefaultTask">;
@@ -1378,15 +1405,15 @@ async function judgeRoot(input: {
     if (context) pairs.push({ ...pair, context });
     else outcomes.set(pair.key, "no_evidence");
   }
-  // A pair already asked about twice in this run state is not asked again: it fails.
+  // A pair already asked about twice in this run state is not asked again: it stays undecided.
   const failed = pairs.filter((pair) => (state.attempts[pair.key] ?? 0) >= 2).map((p) => p.key);
   const asked = pairs.filter((pair) => !failed.includes(pair.key));
   const executions: Array<{ execution: JudgeExecution; pairs: number }> = [];
   const allowance = sourceDecisionAllowance(settings);
   /** Commits a pair once its answer is final: one decision with that pair's own raw items. */
   const settle = async (pair: SourceJudgePair, answer: SourceJudgeAnswer) => {
-    // Answers that keep nothing valid and never settle fail the pair visibly: committing them would
-    // cache "no relation" for a pair the decider did not decide.
+    // Answers that keep nothing valid and never settle leave the pair undecided: committing them
+    // would cache "no relation" for a pair the decider did not decide.
     if (!answer.items.length && !answer.clean) {
       failed.push(pair.key);
       return;
@@ -1501,6 +1528,6 @@ async function judgeRoot(input: {
     }
   });
   for (const key of result.stopped) outcomes.set(key, "budget");
-  if (failed.length) throw new Error("errors.sourceRelations.invalidOutput");
+  for (const key of failed) outcomes.set(key, "undecided");
   return outcomes;
 }

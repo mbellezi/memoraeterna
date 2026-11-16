@@ -31,9 +31,10 @@ export const defaultSourceRelationSettings: SourceRelationSettings =
 /**
  * How far source matching got for a work, stored in the stage checkpoint metadata (design E, F3
  * D27): the relations its note connections promoted with no call, the nearest sources discovery
- * selected and how many of them the judge decided. Only `budgetExhausted` means a pair could not be
- * completed. Checkpoints written before design E also hold the shortlist's cap flags; they are read
- * and ignored.
+ * selected and how many of them the judge decided. A pair is left incomplete only when the input
+ * budget stopped it (`budgetExhausted`) or when its answers decided nothing after the repair
+ * (`undecidedPairs`). Checkpoints written before design E also hold the shortlist's cap flags; they
+ * are read and ignored.
  */
 export const SourceRelationCoverageSchema = z.object({
   judgedPairs: z.number().int().nonnegative(),
@@ -41,7 +42,12 @@ export const SourceRelationCoverageSchema = z.object({
   /** A pair could not be completed because the input token budget was exhausted. */
   budgetExhausted: z.boolean(),
   /** Source relations promoted or refreshed from note relations; absent before design E. */
-  promoted: z.number().int().nonnegative().optional()
+  promoted: z.number().int().nonnegative().optional(),
+  /**
+   * Pairs the judge could not decide after its repair (R2): nothing was committed for them, and a
+   * later run asks again. Absent when there were none, and before it was recorded.
+   */
+  undecidedPairs: z.number().int().nonnegative().optional()
 });
 export type SourceRelationCoverage = z.infer<typeof SourceRelationCoverageSchema>;
 

@@ -3122,7 +3122,8 @@
     "next": "Suivante",
     "coverage": {
       "linked": "{promoted} relations issues des liens entre notes · {judged} sources les plus proches évaluées sur {candidates}",
-      "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé"
+      "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
+      "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
     }
   },
   "topics": {

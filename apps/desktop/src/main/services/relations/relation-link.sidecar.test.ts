@@ -697,6 +697,111 @@ describe.skipIf(!sidecarInstalled)("the link job on a real PostgreSQL database",
     ]);
   });
 
+  it("completes with the source pairs the judge left undecided and asks again once, the next local day (R2)", async () => {
+    const a = await seedSource("Undecided root");
+    const n1 = await seedNote(a, "Undecided one");
+    const n2 = await seedNote(a, "Undecided two");
+    const { run: linking } = await park(a.sourceId, a.sourceId, [decided(n1, [{ with: n2 }])]);
+    const coverage = { judgedPairs: 1, candidatePairs: 2, budgetExhausted: false, promoted: 0 };
+    const undecided = async () => ({
+      persistedCount: 0,
+      partial: true,
+      coverage: { ...coverage, undecidedPairs: 1 }
+    });
+    const first = linker({ discover: undecided });
+    const result = await first.instance.link(await claim(a.sourceId), signal());
+    const retryAfter = nextLocalDay(new Date());
+    // The job and its parked run complete; the summary carries the count and the retry.
+    expect(result.discovery).toEqual({
+      status: "completed",
+      persistedCount: 0,
+      partial: true,
+      coverage: { ...coverage, undecidedPairs: 1 },
+      undecidedRetryAfter: retryAfter.toISOString()
+    });
+    expect(result.completedRuns).toBe(1);
+    const after = await createIngestionRunRepository(pool!).findById(linking.id);
+    expect(after).toMatchObject({ status: "succeeded", currentStage: "completed" });
+    // The jobs view reads the warning from the run's discovery summary.
+    expect(after!.stagesCheckpoint.sourceMatching).toMatchObject({
+      status: "completed",
+      metadata: { discovery: { coverage: { undecidedPairs: 1 } } }
+    });
+    // Exactly one retry, through the daily cap's path: due the next local day, behind every
+    // ordinary job, no regeneration.
+    const waiting = await pool!.query<{
+      payload: unknown;
+      priority: number;
+      due: boolean;
+      runAfter: Date;
+    }>(
+      `select payload, priority, run_after <= now() as due, run_after as "runAfter" from jobs
+       where type = 'relation-link' and status = 'queued'`
+    );
+    expect(waiting.rows).toEqual([
+      {
+        payload: {
+          rootId: a.sourceId,
+          sourceItemId: a.sourceId,
+          discover: true,
+          retryUndecided: true
+        },
+        priority: -1,
+        due: false,
+        runAfter: expect.any(Date)
+      }
+    ]);
+    expect(Math.abs(waiting.rows[0]!.runAfter.getTime() - retryAfter.getTime())).toBeLessThan(
+      5_000
+    );
+
+    // Next day: the retry discovers under its own run key at P3; still undecided, it queues none.
+    await pool!.query(`update jobs set run_after = now() where type = 'relation-link'`);
+    const retry = linker({ discover: undecided });
+    const retried = await retry.instance.link(await claim(a.sourceId), signal());
+    expect(retry.discovered).toEqual([
+      expect.objectContaining({ rootId: a.sourceId, regenerate: false, priority: "P3" })
+    ]);
+    expect(retry.discovered[0]!.runKey).not.toBe(first.discovered[0]!.runKey);
+    expect(retried).toMatchObject({ runs: 0, priority: "P3", discovery: { status: "completed" } });
+    expect(retried.discovery).not.toHaveProperty("undecidedRetryAfter");
+    const queued = async () =>
+      (
+        await pool!.query<{ payload: Record<string, unknown> }>(
+          `select payload from jobs where type = 'relation-link' and status = 'queued'`
+        )
+      ).rows;
+    expect(await queued()).toEqual([]);
+
+    // A retry that merges into a link job already queued for the root makes that job the retry:
+    // it is told to discover, stays due, and queues none of its own when pairs stay undecided.
+    await park(a.sourceId, a.sourceId, []);
+    const running = await claim(a.sourceId);
+    await enqueueRelationLink(pool!, { rootId: a.sourceId });
+    await linker({ discover: undecided }).instance.link(running, signal());
+    const merged = await pool!.query<{ payload: Record<string, unknown>; due: boolean }>(
+      `select payload, run_after <= now() as due from jobs
+       where type = 'relation-link' and status = 'queued'`
+    );
+    expect(merged.rows).toEqual([
+      {
+        payload: expect.objectContaining({ discover: true, retryUndecided: true }),
+        due: true
+      }
+    ]);
+    const absorbed = linker({ discover: undecided });
+    await absorbed.instance.link(await claim(a.sourceId), signal());
+    expect(absorbed.discovered).toHaveLength(1);
+    expect(await queued()).toEqual([]);
+
+    // A pass that left nothing undecided queues no retry.
+    await park(a.sourceId, a.sourceId, []);
+    const decidedAll = linker({ discover: async () => ({ persistedCount: 0, coverage }) });
+    const settled = await decidedAll.instance.link(await claim(a.sourceId), signal());
+    expect(settled.discovery).not.toHaveProperty("undecidedRetryAfter");
+    expect(await queued()).toEqual([]);
+  });
+
   it("tells drain mode when relation work is still to run, but not work queued for a later day", async () => {
     const types = ["relation-link", "relation-retype"];
     const a = await seedSource("Omega");
@@ -902,25 +1007,30 @@ describe.skipIf(!sidecarInstalled)("the link job on a real PostgreSQL database",
     const n1 = await seedNote(a, "Nu one");
     const n2 = await seedNote(a, "Nu two");
     const { run: linking } = await park(a.sourceId, a.sourceId, [decided(n1, [{ with: n2 }])]);
+    // A hard error of the judge still fails the job (an undecided pair no longer does, R2).
     const failing = linker({
       discover: async () => {
-        throw new Error("errors.sourceRelations.invalidOutput");
+        throw new Error("errors.sourceRelations.configurationChanged");
       }
     });
     const job = await claim(a.sourceId);
     await expect(failing.instance.link(job, signal())).rejects.toThrow(
-      "errors.sourceRelations.invalidOutput"
+      "errors.sourceRelations.configurationChanged"
     );
     // The relations were committed before discovery (each step commits before the next).
     expect(await relations()).toHaveLength(1);
     // A run that parks after the job was claimed has its own link job.
     await pool!.query(`select pg_sleep(0.01)`);
     const { run: later } = await park(a.sourceId, a.sourceId, []);
-    await failing.instance.linkEnded(job, new Error("errors.sourceRelations.invalidOutput"), false);
+    await failing.instance.linkEnded(
+      job,
+      new Error("errors.sourceRelations.configurationChanged"),
+      false
+    );
     const runs = createIngestionRunRepository(pool!);
     expect(await runs.findById(linking.id)).toMatchObject({
       status: "failed",
-      error: "errors.sourceRelations.invalidOutput"
+      error: "errors.sourceRelations.configurationChanged"
     });
     expect((await runs.findById(later.id))!.status).toBe("running");
   });

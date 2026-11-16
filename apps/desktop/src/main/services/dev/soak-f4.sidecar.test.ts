@@ -288,7 +288,8 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
        values ('topic-name', 'succeeded', 'light', '{}'::jsonb, 1, 'tree:t:names', 'tree:t', 'done',
                now(), now() - interval '5 minutes', '{"status":"named"}'::jsonb),
               ('relation-link', 'succeeded', 'light', '{}'::jsonb, 1, null, null, null, now(),
-               now() - interval '9 minutes', '{"status":"judged"}'::jsonb),
+               now() - interval '9 minutes',
+               '{"status":"judged","discovery":{"status":"completed","coverage":{"undecidedPairs":2}}}'::jsonb),
               ('topic-audit', 'failed', 'light', '{}'::jsonb, 3, null, 'tree:t', null, now(),
                now() - interval '2 minutes', null),
               ('topic-place', 'queued', 'light', '{}'::jsonb, 0, null, null, null, null, now(), null)`
@@ -306,6 +307,9 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
     for (const job of done) jobDoneSchema.parse(job);
     expect(done.find((job) => job.jobType === "topic-audit")?.quarantinedAt).not.toBeNull();
     expect(done.map((job) => job.cancelCause)).toEqual([null, null, null]);
+    // A link job's undecided judge pairs (R2) ride along; a job with none carries no field.
+    expect(done.find((job) => job.jobType === "relation-link")?.undecidedPairs).toBe(2);
+    expect(done.find((job) => job.jobType === "topic-name")).not.toHaveProperty("undecidedPairs");
     expect(await readFinishedJobs(pool, Date.now() + 60_000)).toEqual([]);
 
     // Why a job was canceled (E3 counts a supersession only): merged, its source gone, or asked.

@@ -3122,7 +3122,8 @@
     "next": "Siguiente",
     "coverage": {
       "linked": "{promoted} relaciones desde conexiones de notas · {judged} de {candidates} fuentes más cercanas evaluadas",
-      "incomplete": "Análisis detenido tras {judged} de {candidates} fuentes más cercanas: se agotó el presupuesto de tokens de entrada"
+      "incomplete": "Análisis detenido tras {judged} de {candidates} fuentes más cercanas: se agotó el presupuesto de tokens de entrada",
+      "undecided": "{judged} de {candidates} fuentes más cercanas evaluadas · sin decisión: {undecided}, con nueva evaluación más tarde"
     }
   },
   "topics": {

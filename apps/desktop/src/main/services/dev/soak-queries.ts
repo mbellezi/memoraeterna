@@ -343,6 +343,7 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       createdAt: Date;
       finishedAt: Date | null;
       quarantinedAt: Date | null;
+      undecidedPairs: number | null;
     }
   >(
     `select id::text as id, type as "jobType", lane, status::text as status, outcome,
@@ -350,6 +351,9 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
             created_at as "createdAt", finished_at as "finishedAt",
             quarantined_at as "quarantinedAt", left(result ->> 'status', 60) as "resultStatus",
             input_fingerprint as "inputFingerprint",
+            case when jsonb_typeof(result #> '{discovery,coverage,undecidedPairs}') = 'number'
+                 then (result #>> '{discovery,coverage,undecidedPairs}')::numeric::int
+            end as "undecidedPairs",
             case when status <> 'canceled' then null
                  when result ? 'mergedInto' then 'merged'
                  when payload ? 'sourceItemId' and not exists (
@@ -362,13 +366,15 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       order by coalesce(finished_at, updated_at), id limit 2000`,
     [new Date(sinceMs)]
   );
-  return result.rows.map((row) => ({
+  return result.rows.map(({ undecidedPairs, ...row }) => ({
     ...row,
     type: "job_done" as const,
     status: row.status as JobDoneRecord["status"],
     createdAt: row.createdAt.toISOString(),
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
-    quarantinedAt: row.quarantinedAt ? row.quarantinedAt.toISOString() : null
+    quarantinedAt: row.quarantinedAt ? row.quarantinedAt.toISOString() : null,
+    // A link job's undecided judge pairs (R2), from its discovery's coverage; absent when none.
+    ...(undecidedPairs ? { undecidedPairs } : {})
   }));
 }
 

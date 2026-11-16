@@ -1091,8 +1091,9 @@ try {
           transient: true,
           status: 500
         });
+      // A hard judge error still fails its link job; an undecided pair no longer does (R2).
       if (input.rootId === x5.failing && x5.fault === "f")
-        throw new Error("errors.sourceRelations.invalidOutput");
+        throw new Error("errors.sourceRelations.configurationChanged");
       x5.discovered.push(input.rootId);
       return { persistedCount: 0 };
     },
@@ -1419,7 +1420,7 @@ try {
   siblingsOnTime(control, linkFailure);
   if (
     linkFailure.records[1]!.status !== "failed" ||
-    linkFailure.records[1]!.error !== "errors.sourceRelations.invalidOutput" ||
+    linkFailure.records[1]!.error !== "errors.sourceRelations.configurationChanged" ||
     (await stageStatus(linkFailure.records[1]!.id, "sourceMatching")) !== "failed" ||
     !canManuallyRetryJob(linkFailure.jobs[1]!, linkFailure.records[1]!)
   )

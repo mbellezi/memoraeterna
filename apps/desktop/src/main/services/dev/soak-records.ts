@@ -231,7 +231,13 @@ const jobDoneRecord = z
      * queued duplicate (`result.mergedInto`, D7), `source_deleted` (its source is gone), else
      * `requested`. Null on the other statuses; absent in records written before it.
      */
-    cancelCause: z.enum(["merged", "source_deleted", "requested"]).nullable().optional()
+    cancelCause: z.enum(["merged", "source_deleted", "requested"]).nullable().optional(),
+    /**
+     * The source pairs a `relation-link` job's judge left undecided after its repair (R2): the job
+     * completed with a warning where it used to fail. Absent when there were none, on other jobs
+     * and in records written before it.
+     */
+    undecidedPairs: z.number().int().positive().optional()
   })
   .strict();
 

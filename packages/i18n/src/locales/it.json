@@ -3122,7 +3122,8 @@
     "next": "Successiva",
     "coverage": {
       "linked": "{promoted} relazioni dalle connessioni tra note · {judged} di {candidates} fonti più vicine valutate",
-      "incomplete": "Analisi interrotta dopo {judged} di {candidates} fonti più vicine: il budget di token in ingresso è esaurito"
+      "incomplete": "Analisi interrotta dopo {judged} di {candidates} fonti più vicine: il budget di token in ingresso è esaurito",
+      "undecided": "{judged} di {candidates} fonti più vicine valutate · senza decisione: {undecided}, da rivalutare più tardi"
     }
   },
   "topics": {

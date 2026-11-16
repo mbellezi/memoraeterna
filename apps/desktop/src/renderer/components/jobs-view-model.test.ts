@@ -198,6 +198,33 @@ describe("jobs view model", () => {
       });
     });
 
+    it("warns that pairs the judge left undecided are asked again, after a budget warning (R2)", () => {
+      // A link job's coverage with one pair left undecided: undecided, not "incomplete: budget".
+      expect(
+        sourceRelationCoverageNotice({
+          status: "completed",
+          metadata: {
+            linkJobId: "job",
+            discovery: { status: "completed", coverage: { ...coverage, undecidedPairs: 1 } }
+          }
+        })
+      ).toEqual({
+        tone: "warning",
+        messageKey: "sourceRelations.coverage.undecided",
+        values: { promoted: 3, judged: 1, candidates: 2, undecided: 1 }
+      });
+      // The budget warning comes first when both happened.
+      expect(
+        sourceRelationCoverageNotice(checkpoint({ budgetExhausted: true, undecidedPairs: 1 }))
+      ).toMatchObject({ messageKey: "sourceRelations.coverage.incomplete" });
+      // No pair left undecided reads as before, and a coverage without the field still parses.
+      expect(sourceRelationCoverageNotice(checkpoint({ undecidedPairs: 0 }))).toMatchObject({
+        tone: "neutral",
+        messageKey: "sourceRelations.coverage.linked"
+      });
+      expect(sourceRelationCoverageNotice(checkpoint({ undecidedPairs: -1 }))).toBeNull();
+    });
+
     it("reads a checkpoint written by the shortlist, ignoring its cap flags", () => {
       expect(
         sourceRelationCoverageNotice({
@@ -272,7 +299,12 @@ describe("jobs view model", () => {
           missingKeyBehavior: "throw"
         });
         for (const count of ["1", "2"]) expect(incomplete).toContain(count);
-        for (const text of [linked, incomplete]) expect(text).not.toContain("{");
+        const undecided = translate("sourceRelations.coverage.undecided", {
+          values: { promoted: 7, judged: 1, candidates: 3, undecided: 2 },
+          missingKeyBehavior: "throw"
+        });
+        for (const count of ["1", "3", "2"]) expect(undecided).toContain(count);
+        for (const text of [linked, incomplete, undecided]) expect(text).not.toContain("{");
       }
     });
   });

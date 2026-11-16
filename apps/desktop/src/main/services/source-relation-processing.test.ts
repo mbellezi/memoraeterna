@@ -866,10 +866,24 @@ describe("source matching by design E (D27)", () => {
     expect(ai).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ persistedCount: 1, completed: 1, total: 1 });
   });
-  it("does not silently degrade to generic links after invalid output", async () => {
+  it("does not silently degrade to generic links after invalid output: the pair stays undecided (R2)", async () => {
     const ai = vi.fn().mockResolvedValue(execution("invalid"));
-    await expect(run(ai)).rejects.toThrow("errors.sourceRelations.invalidOutput");
+    const result = await run(ai);
     expect(ai).toHaveBeenCalledTimes(2);
+    expect(mocks.repository.commitDecision).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      completed: 0,
+      total: 1,
+      partial: true,
+      coverage: { judgedPairs: 0, candidatePairs: 1, budgetExhausted: false, undecidedPairs: 1 }
+    });
+  });
+
+  it("still fails the run when the judge stops answering or changes during it", async () => {
+    // No execution: the route lost its model mid-run (the route change is the test below).
+    await expect(run(vi.fn().mockResolvedValue(null), "no-model")).rejects.toThrow(
+      "errors.ai.noCompatibleModel"
+    );
     expect(mocks.repository.commitDecision).not.toHaveBeenCalled();
   });
   it("keeps the valid items of the first answer when one repair cannot fix the rest", async () => {
@@ -1136,7 +1150,7 @@ describe("source matching by design E (D27)", () => {
       });
     });
 
-    it("re-asks every pair when the answer has no envelope, and fails only the pair left undecided", async () => {
+    it("re-asks every pair when the answer has no envelope, and leaves only the pair left open undecided", async () => {
       twoPartners();
       const ai = vi
         .fn()
@@ -1144,9 +1158,12 @@ describe("source matching by design E (D27)", () => {
         .mockResolvedValueOnce(
           execution({ relations: [item(), ["s1", "s9", "supports", 90, 90, ["c1"], ["c9"]]] })
         );
-      await expect(run(ai, "run", undefined, batched)).rejects.toThrow(
-        "errors.sourceRelations.invalidOutput"
-      );
+      expect(await run(ai, "run", undefined, batched)).toMatchObject({
+        completed: 1,
+        total: 2,
+        partial: true,
+        coverage: { judgedPairs: 1, candidatePairs: 2, budgetExhausted: false, undecidedPairs: 1 }
+      });
       expect(ai).toHaveBeenCalledTimes(2);
       expect(ai.mock.calls[1]![1]).toContain('[["w1","w2"],["w1","w3"]]');
       // B has a valid item; C has none and an unreadable item that may have been its own.
@@ -1231,6 +1248,85 @@ describe("source matching by design E (D27)", () => {
       });
       expect(ai).toHaveBeenCalledTimes(3);
       expect(ai.mock.calls[2]![2]).toMatchObject({ attempt: 1, isRepair: true });
+    });
+
+    it("leaves one pair of three undecided after two bad answers, commits the other two, and asks it again only under a new run key (R2)", async () => {
+      threePartners();
+      // F3's per-pair judge, shipped: B's call, C's call and its repair, then D's call.
+      const ai = vi
+        .fn()
+        .mockResolvedValueOnce(execution({ relations: [item()] }))
+        .mockResolvedValueOnce(execution("invalid"))
+        .mockResolvedValueOnce(execution("invalid"))
+        .mockResolvedValueOnce(execution({ relations: [item()] }));
+      expect(await run(ai, "undecided")).toMatchObject({
+        completed: 2,
+        total: 3,
+        persistedCount: 2,
+        partial: true,
+        coverage: { judgedPairs: 2, candidatePairs: 3, budgetExhausted: false, undecidedPairs: 1 }
+      });
+      expect(ai).toHaveBeenCalledTimes(4);
+      expect(ai.mock.calls[2]![2]).toMatchObject({ attempt: 1, isRepair: true });
+      expect(mocks.repository.commitDecision!.mock.calls.map((call) => call[2])).toEqual([
+        "root-B",
+        "root-D"
+      ]);
+      // No decision row for C's key; its two attempts stay in the run state, its key not completed.
+      const state = states.get("undecided:root-A") as {
+        pairs: string[];
+        completed: string[];
+        attempts: Record<string, number>;
+        finished: boolean;
+      };
+      const open = state.pairs.filter((key) => !state.completed.includes(key));
+      expect(open).toHaveLength(1);
+      expect(state.attempts[open[0]!]).toBe(2);
+      expect(decisions.has(open[0]!)).toBe(false);
+      expect(state.finished).toBe(true);
+
+      // A run state resumed with C at two attempts makes no call: C is undecided again.
+      states.set("undecided-resumed:root-A", { ...structuredClone(state), finished: false });
+      expect(await run(ai, "undecided-resumed")).toMatchObject({
+        completed: 2,
+        total: 3,
+        partial: true,
+        coverage: { judgedPairs: 2, budgetExhausted: false, undecidedPairs: 1 }
+      });
+      expect(ai).toHaveBeenCalledTimes(4);
+
+      // A later run (another run key) plans again, reuses B's and D's decisions and asks C again.
+      ai.mockResolvedValueOnce(execution({ relations: [item()] }));
+      const later = await run(ai, "undecided-later");
+      expect(later).toMatchObject({ completed: 3, total: 3, partial: false, persistedCount: 1 });
+      expect(later.coverage).not.toHaveProperty("undecidedPairs");
+      expect(ai).toHaveBeenCalledTimes(5);
+      expect(ai.mock.calls[4]![1]).toContain('"title":"C"');
+      expect(ai.mock.calls[4]![2]).toMatchObject({ attempt: 0, isRepair: false });
+      expect(mocks.repository.commitDecision!.mock.calls.map((call) => call[2])).toEqual([
+        "root-B",
+        "root-D",
+        "root-C"
+      ]);
+      expect(decisions.has(open[0]!)).toBe(true);
+    });
+
+    it("asks a pair one root of a run left undecided no more under the run's other root (R2)", async () => {
+      mocks.repository.roots!.mockResolvedValue(["root-A", "root-B"]);
+      mocks.repository.planDiscovery!.mockImplementation(async ({ rootId }: { rootId: string }) =>
+        plan([rootId === "root-A" ? "root-B" : "root-A"])
+      );
+      const ai = vi.fn().mockResolvedValue(execution("invalid"));
+      expect(await run(ai, "mutual")).toMatchObject({
+        completed: 0,
+        total: 2,
+        rootCount: 2,
+        partial: true,
+        // The pair counts under each of its roots, as a decided one does.
+        coverage: { judgedPairs: 0, candidatePairs: 2, budgetExhausted: false, undecidedPairs: 2 }
+      });
+      expect(ai).toHaveBeenCalledTimes(2);
+      expect(mocks.repository.commitDecision).not.toHaveBeenCalled();
     });
 
     it("ships F3's per-pair judge (C2 missed): one v5 call a pair with F3's own prompt", async () => {
