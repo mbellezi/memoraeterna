@@ -76,7 +76,11 @@
         "changeSetId": "7b000000-0000-4000-8000-000000000002",
         "seq": 1,
         "topicId": "9d000000-0000-4000-8000-0000000000f2",
-        "before": { "title": null, "nameState": "unnamed" }
+        "before": {
+          "title": "pressão meta tratamento",
+          "nameState": "provisional",
+          "nameSource": "tfidf"
+        }
       },
       {
         "changeSetId": "7b000000-0000-4000-8000-000000000003",

@@ -81,7 +81,13 @@ describe("request files", () => {
     await prepareExportFolder(folder, false);
     await writeFile(join(folder, "a.json"), "{}\n");
     await expect(prepareExportFolder(folder, false)).rejects.toThrow(/frozen once written/u);
-    await expect(prepareExportFolder(folder, true)).resolves.toBeUndefined();
+    // --replace moves the old export whole to the Trash: no stale request file stays beside the new.
+    const trash = join(directory, "trash");
+    const moved = await prepareExportFolder(folder, true, trash);
+    expect(moved).toMatch(/[/\\]trash[/\\]frozen-replaced-\d{8}T\d{9}Z$/u);
+    expect(await readdir(folder)).toEqual([]);
+    expect(await readdir(moved!)).toEqual(["a.json"]);
+    await expect(prepareExportFolder(folder, true, trash)).resolves.toBeNull();
   });
 
   it("writes valid request files and refuses a duplicate id", async () => {

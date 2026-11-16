@@ -231,7 +231,9 @@ describe("the clone exports on a fixture dump", () => {
     ).not.toBe(key);
   });
 
-  it("counts children named in the same job as their already-named parent", () => {
+  it("counts children named in the same job as their already-named parent, not a provisional one", () => {
+    // f2 carries a TF-IDF draft before the job renames it: the product never holds a provisional
+    // title (topic-naming.ts sets parentHeldTitle only for a named parent), so a3 is not a case.
     const jobs = namingExposure(
       dump.naming.changeSets,
       dump.naming.renames,

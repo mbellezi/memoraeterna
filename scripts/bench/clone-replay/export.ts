@@ -148,7 +148,8 @@ Kinds: ${exportKinds.join(", ")}
   --clone <dir>             Kept clone folder (default <data-root>/f4/scratch/${defaultCloneName}); only read
   --data-root <dir>         The main checkout's .cache (default ./.cache)
   --out <dir>               Export root (default <data-root>/f5/repairs/replay-inputs)
-  --replace                 Write over an export folder that already holds files (frozen otherwise)
+  --replace                 Move a kind's folder that already holds files to ~/.Trash, then write it anew
+                            (frozen otherwise; a failed kind is reported and the later kinds still run)
   --legacy-graph <file|head> The soak's graph builder module (default ${defaultLegacyGraphModule})
   --seed <n>                Seed of the random controls and note batches (default 20261115)
   --content-language <code> When the clone's settings hold none
@@ -1386,16 +1387,22 @@ export interface NamingExposureJob {
   cases: Array<{ child: string; parent: string }>;
 }
 
-const titleOf = (payload: unknown): string | null => {
-  if (typeof payload !== "object" || payload === null) return null;
-  const title = (payload as Record<string, unknown>).title;
-  return typeof title === "string" && title.length > 0 ? title : null;
+/**
+ * Whether a rename's `before` payload (`TopicRenamePayloadSchema`) is a name the product holds: a
+ * title with `nameState: "named"`. A provisional title (a TF-IDF draft, a merged topic's old name)
+ * is never shown nor held (`parentHeldTitle` in topic-naming.ts).
+ */
+const heldName = (payload: unknown): boolean => {
+  if (typeof payload !== "object" || payload === null) return false;
+  const { title, nameState } = payload as Record<string, unknown>;
+  return nameState === "named" && typeof title === "string" && title.length > 0;
 };
 
 /**
  * Per naming job, the children named in the same job as their parent (R5's exposure, information
  * only): a child's call shows its parent as held (`parent: null`) when the parent is named later in
- * the same job and already had a name. Parents are read from the tree at soak end.
+ * the same job and already had a name (`nameState: "named"`). Parents are read from the tree at soak
+ * end.
  */
 export function namingExposure(
   changeSets: readonly NamingChangeSet[],
@@ -1445,7 +1452,7 @@ export function namingExposure(
       job.parentInJob += 1;
       if (parentAt.index <= at.index) continue;
       job.parentLater += 1;
-      if (titleOf(parentAt.before) !== null) {
+      if (heldName(parentAt.before)) {
         job.heldParent += 1;
         job.cases.push({ child, parent });
       }
@@ -1609,32 +1616,68 @@ export async function writeReadme(out: string): Promise<void> {
   await writeFile(join(out, "README.md"), `${lines.join("\n")}\n`);
 }
 
+export interface ExportFailure {
+  kind: ExportKind;
+  error: string;
+}
+
+/**
+ * Runs the kinds in order on a read-only pool into `<out>/<kind>/` (folders prepared by the
+ * caller), each ending with its `index.json`. A kind that throws is recorded and the later kinds
+ * still run, so one failure never leaves the others unexported; a failed kind writes no index (the
+ * README leaves it out). Returns the failures.
+ */
+export async function runExports(
+  pool: pg.Pool,
+  options: ExportOptions,
+  origin: { clone: string; copy: string | null },
+  log: (message: string) => void = console.info
+): Promise<ExportFailure[]> {
+  const failures: ExportFailure[] = [];
+  for (const kind of options.kinds) {
+    const directory = join(options.out, kind);
+    const started = Date.now();
+    let result: KindResult;
+    try {
+      result = await exporters[kind](pool, options, directory);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push({ kind, error: message });
+      log(`[export] ${kind} FAILED: ${message}`);
+      continue;
+    }
+    const index: ExportIndex = {
+      kind,
+      writtenAt: new Date().toISOString(),
+      clone: origin.clone,
+      copy: origin.copy,
+      requests: result.requests.length,
+      inputHashMatches: result.requests.length > 0 ? hashMatches(result.requests) : null,
+      excluded: result.excluded,
+      facts: result.facts
+    };
+    await writeJson(join(directory, "index.json"), index);
+    log(`[export] ${readmeLine(index)} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  }
+  return failures;
+}
+
 export async function main(argv: readonly string[]): Promise<void> {
   const options = parseExportOptions(argv);
-  for (const kind of options.kinds)
-    await prepareExportFolder(join(options.out, kind), options.replace);
-  await withCloneSession({ dataRoot: options.dataRoot, clone: options.clone }, async (session) => {
-    for (const kind of options.kinds) {
-      const directory = join(options.out, kind);
-      const started = Date.now();
-      const result = await exporters[kind](session.pool, options, directory);
-      const index: ExportIndex = {
-        kind,
-        writtenAt: new Date().toISOString(),
-        clone: session.clone,
-        copy: session.copy,
-        requests: result.requests.length,
-        inputHashMatches: result.requests.length > 0 ? hashMatches(result.requests) : null,
-        excluded: result.excluded,
-        facts: result.facts
-      };
-      await writeJson(join(directory, "index.json"), index);
-      console.info(
-        `[export] ${readmeLine(index)} (${((Date.now() - started) / 1000).toFixed(1)} s)`
-      );
-    }
-  });
+  for (const kind of options.kinds) {
+    const moved = await prepareExportFolder(join(options.out, kind), options.replace);
+    if (moved) console.info(`[export] the old ${kind} export was moved to ${moved}`);
+  }
+  const failures = await withCloneSession(
+    { dataRoot: options.dataRoot, clone: options.clone },
+    (session) => runExports(session.pool, options, { clone: session.clone, copy: session.copy })
+  );
   await writeReadme(options.out);
+  if (failures.length > 0)
+    throw new Error(
+      `${failures.length} kind(s) failed (${failures.map((failure) => `${failure.kind}: ${failure.error}`).join("; ")}). ` +
+        `The others are written. Re-run only these with --replace: ${failures.map((failure) => failure.kind).join(" ")}.`
+    );
 }
 
 if (import.meta.main) {

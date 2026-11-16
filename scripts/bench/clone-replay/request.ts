@@ -9,8 +9,9 @@
  * **indicative** (the rebuild drifted, or the request was never a soak call).
  */
 import { createHash } from "node:crypto";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 
 import { z } from "zod";
 
@@ -185,23 +186,40 @@ export function requestId(...parts: Array<string | number>): string {
     .slice(0, 120);
 }
 
+/** Where `--replace` moves an old export: the user's Trash (nothing is deleted). */
+export const defaultTrash = join(homedir(), ".Trash");
+
 /**
  * Creates an export folder. Inputs are frozen once written: a folder that already holds files is
- * refused unless `replace` is set (the orchestrator moves an old export aside first).
+ * refused unless `replace` is set, which moves the whole old folder to `trash` first (renamed
+ * `<kind>-replaced-<utc>`), so no stale request file of an earlier export is ever sent with the new
+ * ones. Returns where the old folder went, or null.
  */
-export async function prepareExportFolder(directory: string, replace: boolean): Promise<void> {
+export async function prepareExportFolder(
+  directory: string,
+  replace: boolean,
+  trash: string = defaultTrash
+): Promise<string | null> {
   let existing: string[] = [];
   try {
     existing = await readdir(directory);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  if (existing.length > 0 && !replace)
-    throw new Error(
-      `${directory} already holds ${existing.length} file(s): exports are frozen once written ` +
-        "(move the folder aside, or pass --replace to write over it)."
-    );
+  let moved: string | null = null;
+  if (existing.length > 0) {
+    if (!replace)
+      throw new Error(
+        `${directory} already holds ${existing.length} file(s): exports are frozen once written ` +
+          "(move the folder aside, or pass --replace to move it to the Trash first)."
+      );
+    const stamp = new Date().toISOString().replace(/[-:.]/gu, "");
+    moved = join(trash, `${basename(directory)}-replaced-${stamp}`);
+    await mkdir(trash, { recursive: true });
+    await rename(directory, moved);
+  }
   await mkdir(directory, { recursive: true });
+  return moved;
 }
 
 export async function writeJson(path: string, value: unknown): Promise<void> {
