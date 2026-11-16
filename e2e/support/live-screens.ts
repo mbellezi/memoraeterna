@@ -3,7 +3,21 @@
 // opened once (its keys pressed once, its address emitted once) and is captured at each width by
 // resizing that window: a toggle shortcut (Cmd-\, Cmd-Shift-\, focus mode) or a dialog left open
 // (Cmd-K) can never change what a later width or a later surface shows.
+//
+// A surface's `keys` is an ordered list of tokens (`parseKeyToken`):
+//   - a key chord (`Meta+1`, `Meta+Shift+\`, `Tab`): pressed through `pressShortcut`
+//     (`support/shortcuts.ts`), which presses the key on the page and, when the chord is a native
+//     menu accelerator (Cmd-1..5, Cmd-,, Cmd-K, ...), also clicks the menu item that owns it, because
+//     a key Playwright injects never reaches the menu; a chord that is no accelerator is a plain press;
+//   - `wait:<css selector>`: waits (bounded) until the first match is visible;
+//   - `click:<css selector>`: clicks the first match.
+// Nothing else is a token: the schema refuses it before the first launch.
+//
+// The run is a list of independent surfaces: one that never shows fails its own capture and the next
+// one is tried. `buildLiveScreensReport` turns what each surface did into `report.json`.
 import { z } from "zod";
+
+import { isMenuShortcut } from "./shortcuts.js";
 
 /**
  * `base`: a BASE-J clone; `empty`: its empty-library twin (onboarded, no source: the empty states);
@@ -12,15 +26,65 @@ import { z } from "zod";
 export const liveProfiles = ["base", "empty", "first-run"] as const;
 export type LiveProfile = (typeof liveProfiles)[number];
 
+/** How long a `wait:` token waits for its selector and a `click:` token for its target. */
+export const liveTokenTimeoutMs = 60_000;
+
+const keyModifiers = ["ControlOrMeta", "Control", "Meta", "Shift", "Alt"] as const;
+
+/** One step of a surface's `keys`. */
+export type KeyToken =
+  | { kind: "key"; combo: string; menu: boolean }
+  | { kind: "wait"; selector: string }
+  | { kind: "click"; selector: string };
+
+/**
+ * Reads one token of `keys`: `wait:<selector>` or `click:<selector>` (a non-empty selector after the
+ * prefix), or a key chord in Playwright's spelling (zero or more modifiers, then one character or one
+ * key name: `Meta+,`, `Meta+Shift+\`, `Tab`, `ArrowDown`). `menu` says whether the chord is an
+ * accelerator of the native application menu, so the press also goes through the menu (see
+ * `pressShortcut`); the decision is `isMenuShortcut`, the one `pressShortcut` takes itself. Anything
+ * else is null.
+ */
+export function parseKeyToken(token: string): KeyToken | null {
+  for (const kind of ["wait", "click"] as const) {
+    const prefix = `${kind}:`;
+    if (token.startsWith(prefix)) {
+      const selector = token.slice(prefix.length).trim();
+      return selector === "" ? null : { kind, selector };
+    }
+  }
+  let key = token;
+  for (;;) {
+    const modifier = keyModifiers.find(
+      (name) => key.startsWith(`${name}+`) && key.length > name.length + 1
+    );
+    if (!modifier) break;
+    key = key.slice(modifier.length + 1);
+  }
+  const single = [...key].length === 1;
+  if (!single && !/^[A-Za-z][A-Za-z0-9]+$/u.test(key)) return null;
+  return { kind: "key", combo: token, menu: isMenuShortcut(token) };
+}
+
 export const liveScreenSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9-]+$/u),
     profile: z.enum(liveProfiles).default("base"),
+    // Object addresses only (`memora://<kind>/<uuid>[#anchor]`): main hands the address to the
+    // deep-link reader, which refuses a view (`memora://home`, `library?tab=`, `settings/...`). A view
+    // is reached through `keys`.
     address: z
       .string()
       .regex(/^memora:\/\/[a-z]+\/[0-9a-f-]{36}/u)
       .optional(),
-    keys: z.array(z.string().min(1)).default([]),
+    keys: z
+      .array(
+        z.string().refine((token) => parseKeyToken(token) !== null, {
+          message:
+            'a key token is a key chord ("Meta+1", "Tab"), "wait:<css selector>" or "click:<css selector>"'
+        })
+      )
+      .default([]),
     ready: z.string().min(1).optional()
   })
   .strict();
@@ -56,4 +120,130 @@ export function liveScreenSessions(screens: readonly LiveScreen[]): LiveScreenSe
     profileName: `live-${String(position + 1).padStart(2, "0")}-${screen.id}`,
     captures: liveScreenWidths.map((width) => ({ width, index: ++index }))
   }));
+}
+
+/** The first line of an error, trimmed, for a report (a Playwright error carries a long call log). */
+export function reasonOf(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const line = text.split("\n").find((candidate) => candidate.trim() !== "") ?? "unknown error";
+  return line.trim().slice(0, 300);
+}
+
+/** What one width of one surface produced. */
+export interface LiveCaptureResult {
+  width: number;
+  /** False when the surface's frame never showed at this width: nothing was captured. */
+  shown: boolean;
+  /** The PNGs written (light and dark). */
+  screenshots: string[];
+  /** The contrast findings of both themes, each `<id>-<width> <theme>: ...`. */
+  contrastFailures: string[];
+}
+
+/** What one surface did in its session. */
+export interface LiveSurfaceResult {
+  /** True when the frame showed at every width. */
+  opened: boolean;
+  /** Why it did not open (the first failure), null when it did. */
+  reason: string | null;
+  captures: LiveCaptureResult[];
+  /** Screenshots taken of a surface that did not open, to see what the app showed instead. */
+  diagnostics: string[];
+}
+
+export type LiveSurfaceStatus = "ok" | "not-open" | "contrast" | "not-tried";
+
+export interface LiveSurfaceReport extends LiveSurfaceResult {
+  /** 1-based position in the list. */
+  position: number;
+  id: string;
+  profile: LiveProfile;
+  address: string | null;
+  keys: string[];
+  status: LiveSurfaceStatus;
+}
+
+export interface LiveScreensReport {
+  total: number;
+  opened: number;
+  notOpen: number;
+  notTried: number;
+  /** Contrast findings over every capture. */
+  contrastFailures: number;
+  /** True only when every surface opened and no capture has a contrast finding. */
+  ok: boolean;
+  surfaces: LiveSurfaceReport[];
+}
+
+/**
+ * The run's result, one entry per listed surface in list order. `results` is keyed by the 0-based
+ * position of the session; a surface with no result was never tried (its test did not finish).
+ */
+export function buildLiveScreensReport(
+  sessions: readonly LiveScreenSession[],
+  results: ReadonlyMap<number, LiveSurfaceResult>
+): LiveScreensReport {
+  const surfaces = sessions.map((session, position): LiveSurfaceReport => {
+    const result = results.get(position);
+    const base = {
+      position: position + 1,
+      id: session.screen.id,
+      profile: session.screen.profile,
+      address: session.screen.address ?? null,
+      keys: session.screen.keys
+    };
+    if (!result)
+      return {
+        ...base,
+        status: "not-tried",
+        opened: false,
+        reason: "not tried: the surface's test did not finish",
+        captures: [],
+        diagnostics: []
+      };
+    const findings = result.captures.reduce(
+      (sum, capture) => sum + capture.contrastFailures.length,
+      0
+    );
+    const status: LiveSurfaceStatus = !result.opened
+      ? "not-open"
+      : findings > 0
+        ? "contrast"
+        : "ok";
+    return { ...base, ...result, status };
+  });
+  const contrastFailures = surfaces.reduce(
+    (sum, surface) =>
+      sum + surface.captures.reduce((inner, capture) => inner + capture.contrastFailures.length, 0),
+    0
+  );
+  return {
+    total: surfaces.length,
+    opened: surfaces.filter((surface) => surface.opened).length,
+    notOpen: surfaces.filter((surface) => surface.status === "not-open").length,
+    notTried: surfaces.filter((surface) => surface.status === "not-tried").length,
+    contrastFailures,
+    ok: surfaces.every((surface) => surface.status === "ok"),
+    surfaces
+  };
+}
+
+/** The one line printed for a surface. */
+export function liveSurfaceLine(surface: LiveSurfaceReport): string {
+  const label = `${String(surface.position).padStart(2, "0")} ${surface.id} (${surface.profile})`;
+  const pngs = surface.captures.reduce((sum, capture) => sum + capture.screenshots.length, 0);
+  const findings = surface.captures.reduce(
+    (sum, capture) => sum + capture.contrastFailures.length,
+    0
+  );
+  switch (surface.status) {
+    case "ok":
+      return `ok         ${label}: ${pngs} png, no contrast failure`;
+    case "contrast":
+      return `CONTRAST   ${label}: ${pngs} png, ${findings} contrast failure(s)`;
+    case "not-open":
+      return `NOT OPEN   ${label}: ${surface.reason ?? "unknown"} (${pngs} png)`;
+    case "not-tried":
+      return `NOT TRIED  ${label}: ${surface.reason ?? "unknown"}`;
+  }
 }

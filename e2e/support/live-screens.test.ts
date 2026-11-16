@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { liveScreenListSchema, liveScreenSessions } from "./live-screens.js";
+import {
+  buildLiveScreensReport,
+  liveScreenListSchema,
+  liveScreenSessions,
+  liveSurfaceLine,
+  parseKeyToken,
+  reasonOf,
+  type LiveSurfaceResult
+} from "./live-screens.js";
 
 describe("liveScreenSessions", () => {
   it("gives every surface its own session, opened once and captured at 960 then 1440 px", () => {
     // A toggle (the context panel) must not be pressed again at 1440, and a dialog a surface
     // leaves open (the palette) must not cover the next one.
     const screens = liveScreenListSchema.parse([
-      { id: "context-panel", keys: ["Meta+Shift+Backslash"] },
+      { id: "context-panel", keys: ["Meta+Shift+\\"] },
       { id: "palette", keys: ["Meta+K"] },
       { id: "destination-library", profile: "empty", keys: ["Meta+3"] }
     ]);
@@ -45,5 +53,194 @@ describe("liveScreenSessions", () => {
   it("refuses an unknown profile and a malformed address", () => {
     expect(() => liveScreenListSchema.parse([{ id: "x", profile: "fresh" }])).toThrow();
     expect(() => liveScreenListSchema.parse([{ id: "x", address: "memora://note/1" }])).toThrow();
+  });
+});
+
+describe("parseKeyToken", () => {
+  it("sends a native-menu accelerator through the menu and any other chord as a plain press", () => {
+    for (const combo of ["Meta+1", "Meta+5", "Meta+,", "Meta+K", "Meta+Shift+\\", "Meta+\\"])
+      expect(parseKeyToken(combo), combo).toEqual({ kind: "key", combo, menu: true });
+    for (const combo of [
+      "Tab",
+      "Enter",
+      "ArrowDown",
+      "Space",
+      "Meta+f",
+      "Shift+Tab",
+      "?",
+      "Meta+["
+    ])
+      expect(parseKeyToken(combo), combo).toEqual({ kind: "key", combo, menu: false });
+  });
+
+  it("reads wait: and click: with the selector after the prefix, kept whole", () => {
+    expect(parseKeyToken('wait:[data-surface="settings"] input[role="searchbox"]')).toEqual({
+      kind: "wait",
+      selector: '[data-surface="settings"] input[role="searchbox"]'
+    });
+    expect(parseKeyToken('click:[data-section="ai"]')).toEqual({
+      kind: "click",
+      selector: '[data-section="ai"]'
+    });
+    // A selector may itself hold a colon.
+    expect(parseKeyToken("click:button:nth-child(2)")).toEqual({
+      kind: "click",
+      selector: "button:nth-child(2)"
+    });
+  });
+
+  it("refuses an empty selector, an unknown prefix and anything that is no chord", () => {
+    for (const token of [
+      "wait:",
+      "click:",
+      "wait:   ",
+      "hover:.x",
+      "Meta+",
+      "Meta+Shift+",
+      "Meta+nothing here",
+      "a+b",
+      "two words",
+      ".css-selector",
+      ""
+    ])
+      expect(parseKeyToken(token), token).toBeNull();
+  });
+});
+
+describe("the schema's keys", () => {
+  it("accepts chords and both prefixes together", () => {
+    const [screen] = liveScreenListSchema.parse([
+      {
+        id: "settings-ai",
+        keys: ["Meta+,", 'wait:[data-surface="settings"]', 'click:[data-section="ai"]']
+      }
+    ]);
+    expect(screen!.keys).toHaveLength(3);
+  });
+
+  it("refuses a bad token before any launch", () => {
+    expect(() => liveScreenListSchema.parse([{ id: "x", keys: ["Meta+1", "wait:"] }])).toThrow(
+      /key token/u
+    );
+    expect(() => liveScreenListSchema.parse([{ id: "x", keys: ["scroll:down"] }])).toThrow();
+  });
+
+  it("takes object addresses only: a view address is refused", () => {
+    const uuid = "0f1e2d3c-4b5a-4968-8776-655443322110";
+    expect(() =>
+      liveScreenListSchema.parse([{ id: "x", address: `memora://note/${uuid}` }])
+    ).not.toThrow();
+    expect(() =>
+      liveScreenListSchema.parse([{ id: "x", address: `memora://source/${uuid}#passage=${uuid}` }])
+    ).not.toThrow();
+    for (const view of [
+      "memora://home",
+      "memora://library?tab=questions",
+      "memora://map/shape",
+      "memora://settings/ai"
+    ])
+      expect(() => liveScreenListSchema.parse([{ id: "x", address: view }]), view).toThrow();
+  });
+
+  it("takes ready for a surface with no frame of its own (the first-run view)", () => {
+    const [screen] = liveScreenListSchema.parse([
+      { id: "onboarding", profile: "first-run", ready: "main form select" }
+    ]);
+    expect(screen!.ready).toBe("main form select");
+  });
+});
+
+describe("the per-surface report", () => {
+  const sessions = liveScreenSessions(
+    liveScreenListSchema.parse([
+      { id: "shell" },
+      { id: "topic" },
+      { id: "destination-map", keys: ["Meta+5"] },
+      { id: "palette", keys: ["Meta+K"] }
+    ])
+  );
+  const shown = (width: number, findings: string[] = []) => ({
+    width,
+    shown: true,
+    screenshots: [`/e/${width}-light.png`, `/e/${width}-dark.png`],
+    contrastFailures: findings
+  });
+  const ok: LiveSurfaceResult = {
+    opened: true,
+    reason: null,
+    captures: [shown(960), shown(1440)],
+    diagnostics: []
+  };
+
+  it("lists every surface: one that did not open does not hide the ones after it", () => {
+    const results = new Map<number, LiveSurfaceResult>([
+      [0, ok],
+      [
+        1,
+        {
+          opened: false,
+          reason: '960 px: the frame never showed (waited for [data-surface="topic"])',
+          captures: [{ width: 960, shown: false, screenshots: [], contrastFailures: [] }],
+          diagnostics: ["/e/03-topic-960-not-open.png"]
+        }
+      ],
+      [
+        2,
+        {
+          ...ok,
+          captures: [shown(960, ['destination-map-960 dark: "x" 2:1 < 4.5:1']), shown(1440)]
+        }
+      ]
+      // position 3 (palette): its test never finished
+    ]);
+    const report = buildLiveScreensReport(sessions, results);
+    expect(report.surfaces.map((surface) => [surface.id, surface.status])).toEqual([
+      ["shell", "ok"],
+      ["topic", "not-open"],
+      ["destination-map", "contrast"],
+      ["palette", "not-tried"]
+    ]);
+    expect(report).toMatchObject({
+      total: 4,
+      opened: 2,
+      notOpen: 1,
+      notTried: 1,
+      contrastFailures: 1,
+      ok: false
+    });
+    expect(report.surfaces[0]!.captures[0]!.screenshots).toEqual([
+      "/e/960-light.png",
+      "/e/960-dark.png"
+    ]);
+    expect(report.surfaces[2]!.keys).toEqual(["Meta+5"]);
+  });
+
+  it("is ok only when every surface opened and no capture has a contrast failure", () => {
+    const all = new Map<number, LiveSurfaceResult>(sessions.map((_, position) => [position, ok]));
+    expect(buildLiveScreensReport(sessions, all)).toMatchObject({
+      ok: true,
+      opened: 4,
+      contrastFailures: 0
+    });
+  });
+
+  it("prints one line per surface naming its state, id, profile and reason", () => {
+    const report = buildLiveScreensReport(sessions, new Map([[0, ok]]));
+    expect(report.surfaces.map(liveSurfaceLine)).toEqual([
+      "ok         01 shell (base): 4 png, no contrast failure",
+      "NOT TRIED  02 topic (base): not tried: the surface's test did not finish",
+      "NOT TRIED  03 destination-map (base): not tried: the surface's test did not finish",
+      "NOT TRIED  04 palette (base): not tried: the surface's test did not finish"
+    ]);
+  });
+});
+
+describe("reasonOf", () => {
+  it("keeps the first non-empty line of an error, trimmed and bounded", () => {
+    expect(
+      reasonOf(new Error("\n  locator.click: Timeout 60000ms exceeded.\nCall log:\n - waiting"))
+    ).toBe("locator.click: Timeout 60000ms exceeded.");
+    expect(reasonOf("plain")).toBe("plain");
+    expect(reasonOf(new Error("x".repeat(500)))).toHaveLength(300);
   });
 });
