@@ -91,6 +91,7 @@ import {
   buildTopicNameRepairPrompt,
   topicNameOperation,
   topicNamePromptVersion,
+  topicNamingCallContract,
   topicNamingOutputContract
 } from "./topic-prompts.js";
 import type { TopicTriggers } from "./topic-triggers.js";
@@ -126,6 +127,13 @@ export const topicNamingLimits = {
   /** A note title in a prompt is cut here (the idea has `naming.ideaMaxChars`). */
   memberTitleMaxChars: 160
 } as const;
+
+/**
+ * Whether a naming call states its own grammar (`topicNamingCallContract`, SOAK24B repair R5's
+ * N2-shape) on both its first ask and its re-ask. Built and off: it ships only if R5's stage-1
+ * replay finds a shape kind other than `malformed` on a max-tokens stop (`docs/f5-decisions.md`).
+ */
+export const topicNamingCallGrammar = false;
 
 const NamingSummarySchema = z
   .object({
@@ -772,8 +780,9 @@ class NamingRun {
       if (!group) {
         const parent = this.state.topics.get(candidate.parentId);
         // A provisional title (a TF-IDF draft, or a merged topic's old name waiting to be
-        // replaced) is not a name worth showing the model, nor the title of a parent this job
-        // names later; a name never repeats the parent's title either way.
+        // replaced) is not a name worth showing the model. A parent this job names later holds
+        // its title (`parentHeldTitle`): the prompt shows it as the parent all the same (SOAK24B
+        // repair R5; shown as null it read as "no name"). A name never repeats either title.
         const parentName =
           parent && parent.title !== null && parent.nameState === "named" ? parent.title : null;
         const parentLater = this.candidateIds.has(candidate.parentId);
@@ -1040,7 +1049,10 @@ class NamingRun {
       budgetClass: "background",
       contentLanguage: this.contentLanguage,
       promptVersion: topicNamePromptVersion,
-      outputContract: topicNamingOutputContract,
+      // The asked call's own grammar when it ships: the re-ask's covers the retried aliases only.
+      outputContract: topicNamingCallGrammar
+        ? topicNamingCallContract(call, this.contentLanguage, this.config.naming)
+        : topicNamingOutputContract,
       attempt,
       // Attempts after the first re-ask the topics the validation refused: the audit counts them
       // as repairs (D35), like the `*_repair` operations.

@@ -8,10 +8,17 @@ import {
   TopicOverviewOutputSchema,
   TopicOverviewPatchOutputSchema,
   overviewPatchCitedExcerpt,
+  topicLimits,
   topicOverviewLimits,
   type AiOutputContract
 } from "@app/domain";
-import { NamingItemSchema, namingPromptGroups, parseModelJson } from "@app/domain/topic-tree";
+import {
+  NamingItemSchema,
+  namingCallTopics,
+  namingPromptGroups,
+  parseModelJson,
+  statesContentLanguage
+} from "@app/domain/topic-tree";
 import type { NamingCall, TopicNamingConfig } from "@app/domain/topic-tree";
 import { z } from "zod";
 
@@ -135,6 +142,60 @@ export const topicNamingOutputContract: AiOutputContract = {
     topics: z.array(NamingItemSchema.extend({ aliases: z.array(z.string()) }))
   })
 };
+/** The language codes the naming prompt lists for `language` ("one of en, pt-BR, es, fr, it"). */
+const namingLanguageCodes = ["en", "pt-BR", "es", "fr", "it"] as const;
+
+/**
+ * The `language` a naming answer states for a content language: the code the prompt lists for it
+ * (`pt` and `pt-BR` both give `pt-BR`), else the content language as configured. Either one is a
+ * value the validator's `statesContentLanguage` accepts.
+ */
+export function topicNamingLanguageCode(contentLanguage: string): string {
+  return (
+    namingLanguageCodes.find((code) => statesContentLanguage(code, contentLanguage)) ??
+    contentLanguage
+  );
+}
+
+/**
+ * The naming contract narrowed to one call (SOAK24B repair R5, N2-shape): a runtime that constrains
+ * decoding is sent a closed tuple with one item per asked alias, in call order, each alias a
+ * literal, `language` the one value the validator accepts, and the aliases list within its bounds.
+ * Title and description stop at the storage limits (120 and 400): runaway guards only, never the
+ * prompt's 80 and 200, because the grammar cuts a string at its bound mid-word and the validator
+ * would keep the cut text. Every other rule (lengths asked, generic or identifier titles, the
+ * parent, siblings, languages mixed) stays with the validator. Contract, name and remote strict
+ * schema are the static ones; a call with no topic keeps them alone.
+ */
+export function topicNamingCallContract(
+  call: NamingCall,
+  contentLanguage: string,
+  config: Pick<TopicNamingConfig, "maxAliases">
+): AiOutputContract {
+  const topics = namingCallTopics(call);
+  if (topics.length === 0) return topicNamingOutputContract;
+  const language = z.literal(topicNamingLanguageCode(contentLanguage));
+  const aliases = z
+    .array(z.string().min(1).max(topicLimits.aliasMaxLength))
+    .max(config.maxAliases)
+    .optional();
+  const items = topics.map((topic) =>
+    z.strictObject({
+      alias: z.literal(topic.alias),
+      title: z.string().min(1).max(topicLimits.titleMaxLength),
+      description: z.string().min(1).max(topicLimits.descriptionMaxLength),
+      aliases,
+      language
+    })
+  );
+  return {
+    ...topicNamingOutputContract,
+    callContract: z.strictObject({
+      topics: z.tuple(items as [(typeof items)[number], ...(typeof items)[number][]])
+    })
+  };
+}
+
 export const topicAreasOutputContract: AiOutputContract = {
   name: "topic_areas",
   contract: TopicAreasOutputSchema

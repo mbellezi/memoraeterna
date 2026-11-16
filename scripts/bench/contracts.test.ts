@@ -538,7 +538,9 @@ describe("the topic names flow", () => {
       titles: { T1: "spaced practice", T2: "test feedback" },
       rejected: 0,
       rejectedBy: {},
-      rejectedFirstBy: {}
+      rejectedFirstBy: {},
+      // What R5's replay report reads (topic-names.test.ts covers it).
+      naming: expect.objectContaining({ topics: 2, heldTopics: 0, atTokenLimit: [null] })
     });
   });
 

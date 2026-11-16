@@ -500,8 +500,8 @@ export interface NamingGroup {
   /** The parent's title, null under the root or under an unnamed parent. */
   parentTitle: string | null;
   /**
-   * The title the parent holds now when the prompt does not show it (the parent is named again
-   * after its children in this job): a name never repeats it either.
+   * The title the parent holds now while this job names it again after its children: the prompt
+   * shows it as the parent (the template reads null as "no name"), and a name never repeats it.
    */
   parentHeldTitle?: string | null;
   /** Titles of siblings not named in this call. */
@@ -639,13 +639,15 @@ function promptNotes(members: readonly NamingMember[]) {
 }
 
 /**
- * What the prompt's `%topics%` shows: groups with their parent, named siblings and topics. A topic
+ * What the prompt's `%topics%` shows: groups with their parent, named siblings and topics. The
+ * parent is its title, or the title it holds while this job names it again (SOAK24B repair R5: a
+ * held title shown as null read as "no name", yet a child repeating it was rejected). A topic
  * shows its size and its notes; an internal topic its subtopics (title, size and a few notes) and
  * the notes placed on it, if any.
  */
 export function namingPromptGroups(call: NamingCall) {
   return call.groups.map((group) => ({
-    parent: group.parentTitle,
+    parent: group.parentTitle ?? group.parentHeldTitle ?? null,
     named_siblings: group.namedSiblings,
     topics: group.topics.map((topic) => ({
       alias: topic.alias,
@@ -716,8 +718,10 @@ export interface RejectedName {
   /** The title the model proposed, when there was one. */
   title?: string;
   /**
-   * Set on `same_as_parent` when the title repeats only the parent title the prompt did not show
-   * (`parentHeldTitle`: the parent is named later in the job): the model could not have known.
+   * Set on `same_as_parent` when the title repeats only the parent's held title
+   * (`parentHeldTitle`: the parent is named later in the job). The prompt hid that title until
+   * SOAK24B repair R5 and shows it since, so the count now says how often a shown held parent is
+   * still repeated.
    */
   parentHidden?: true;
 }
@@ -829,6 +833,24 @@ export interface NamingValidationContext {
   /** The library's content language (`pt-BR`). */
   contentLanguage: string;
   config: TopicNamingConfig;
+  /**
+   * The longest description accepted, in characters; `namingDescriptionAcceptMax(config)` when
+   * absent. A replay of the naming before SOAK24B repair R5 passes the prompt's own bound.
+   */
+  descriptionAcceptMaxChars?: number;
+}
+
+/**
+ * The longest topic description the validator accepts (SOAK24B repair R5, owner 2026-11-15: "Pode
+ * aceitar descrições de tópico de até 300 caracteres"). The prompt still asks for
+ * `naming.descriptionMaxChars` (200): changing that value would change every rendered naming prompt
+ * and cassette key. A description over the asked length but within this one is kept, not re-asked.
+ */
+export const namingDescriptionAcceptMaxChars = 300;
+
+/** The description bound the validator applies: the accepted one, or the asked one if larger. */
+export function namingDescriptionAcceptMax(config: TopicNamingConfig): number {
+  return Math.max(config.descriptionMaxChars, namingDescriptionAcceptMaxChars);
 }
 
 /** Words that name nothing, in the five content languages (compared folded, whole title only). */
@@ -1054,7 +1076,12 @@ export function validateNamingOutput(
         reject("description_missing", title);
         continue;
       }
-      if (!withinCharacters(description, config.descriptionMaxChars)) {
+      if (
+        !withinCharacters(
+          description,
+          context.descriptionAcceptMaxChars ?? namingDescriptionAcceptMax(config)
+        )
+      ) {
         reject("description_length", title);
         continue;
       }

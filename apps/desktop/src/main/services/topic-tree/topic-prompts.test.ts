@@ -5,7 +5,13 @@ import {
   promptDefinition,
   toGrammarJsonSchema
 } from "@app/domain";
-import { defaultTopicTreeConfig, packNamingCalls } from "@app/domain/topic-tree";
+import {
+  defaultTopicTreeConfig,
+  packNamingCalls,
+  retryCall,
+  statesContentLanguage,
+  validateNamingOutput
+} from "@app/domain/topic-tree";
 import type { NamingCall, NamingMember, UnaliasedTopic } from "@app/domain/topic-tree";
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +26,10 @@ import {
   topicAreasCallContract,
   topicAreasOutputContract,
   topicGateInstruction,
-  topicNamePromptVersion
+  topicNamePromptVersion,
+  topicNamingCallContract,
+  topicNamingLanguageCode,
+  topicNamingOutputContract
 } from "./topic-prompts.js";
 import {
   buildTopicOverviewPatchPrompt,
@@ -86,7 +95,6 @@ describe("the topic naming prompt", () => {
     expect(text).toContain('"named_siblings":["Prática espaçada"]');
     expect(text).toContain('"alias":"T1","size":9,"notes"');
     expect(text).toContain('"alias":"T3","current_title":"Oceanografia","size":9');
-    expect(text).toContain('"parent":null');
     expect(text).toContain(
       '"title":"Recuperação com feedback","idea":"Recuperação com feedback: ideia"'
     );
@@ -95,8 +103,10 @@ describe("the topic naming prompt", () => {
       '{"alias":"T4","size":40,"subtopics":[{"title":"Vulcões","size":25,"notes":[{"title":"Erupções explosivas"'
     );
     expect(text).toContain('{"title":null,"size":15,"notes":[{"title":"Placas tectônicas"');
-    // The title of a parent named after its children is held back from the prompt.
-    expect(text).not.toContain("Ciências da Terra");
+    // The title of a parent named after its children is shown as its parent (SOAK24B repair R5):
+    // the template reads null as a parent with no name.
+    expect(text).toContain('"parent":"Ciências da Terra"');
+    expect(text).not.toContain('"parent":null');
     // The output contract is part of the prompt and names every field.
     for (const field of ["alias", "title", "description", "aliases", "language"]) {
       expect(text).toContain(`"${field}"`);
@@ -164,6 +174,166 @@ describe("the topic naming prompt", () => {
     }
     // The template carries no copy of the limits: they come from configuration.
     expect(definition.fields[0]!.template).not.toMatch(/\b(80|200)\b/u);
+  });
+});
+
+describe("the naming call's own grammar (SOAK24B repair R5, N2-shape)", () => {
+  type Json = Record<string, unknown>;
+  const answerOf = (aliases: readonly string[], extra: Json = {}) => ({
+    topics: aliases.map((alias, index) => ({
+      alias,
+      title: `Assunto ${["um", "dois", "três", "quatro"][index] ?? "outro"} das notas`,
+      description: "Uma frase curta sobre o assunto do tópico e das suas notas.",
+      aliases: ["Outro nome"],
+      language: "pt-BR",
+      ...extra
+    }))
+  });
+  const grammarOf = (contract: ReturnType<typeof topicNamingCallContract>) => {
+    const schema = grammarSchemaForContract(contract)!.schema as Json;
+    const topics = (schema.properties as Json).topics as Json;
+    return { schema, topics, items: topics.prefixItems as Json[] };
+  };
+
+  it("is a closed tuple of the asked aliases, in order, with the storage limits as guards", () => {
+    const contract = topicNamingCallContract(call(0), "pt-BR", config);
+    expect(contract.name).toBe("topic_naming");
+    const { schema, topics, items } = grammarOf(contract);
+    expect(schema.additionalProperties).toBe(false);
+    expect(topics).toMatchObject({ type: "array", minItems: 4, maxItems: 4, items: false });
+    expect(items.map((item) => (item.properties as Json).alias)).toEqual(
+      ["T1", "T2", "T3", "T4"].map((alias) => ({ type: "string", const: alias }))
+    );
+    for (const item of items) {
+      expect(item.additionalProperties).toBe(false);
+      expect([...(item.required as string[])].sort()).toEqual([
+        "alias",
+        "description",
+        "language",
+        "title"
+      ]);
+      const properties = item.properties as Json;
+      expect(properties.title).toEqual({ type: "string", minLength: 1, maxLength: 120 });
+      expect(properties.description).toEqual({ type: "string", minLength: 1, maxLength: 400 });
+      expect(properties.aliases).toEqual({
+        type: "array",
+        maxItems: config.maxAliases,
+        items: { type: "string", minLength: 1, maxLength: 120 }
+      });
+      expect(properties.language).toEqual({ type: "string", const: "pt-BR" });
+    }
+    // Runaway guards, never the prompt's 80 and 200 (a cut string would be kept).
+    expect(JSON.stringify(schema)).not.toMatch(/"maxLength":(80|200)\b/u);
+  });
+
+  it("states the language the validator accepts for each content language", () => {
+    for (const [content, code] of [
+      ["pt-BR", "pt-BR"],
+      ["pt", "pt-BR"],
+      ["pt-PT", "pt-BR"],
+      ["en", "en"],
+      ["en-GB", "en"],
+      ["es", "es"],
+      ["fr", "fr"],
+      ["it", "it"],
+      ["de", "de"]
+    ] as const) {
+      expect(topicNamingLanguageCode(content)).toBe(code);
+      expect(statesContentLanguage(code, content)).toBe(true);
+      const { items } = grammarOf(topicNamingCallContract(call(0), content, config));
+      expect((items[0]!.properties as Json).language).toEqual({ type: "string", const: code });
+    }
+  });
+
+  it("takes what the validator can use and refuses what it would reject for shape", () => {
+    const { callContract } = topicNamingCallContract(call(0), "pt-BR", config);
+    const aliases = ["T1", "T2", "T3", "T4"];
+    const valid = [
+      answerOf(aliases),
+      {
+        topics: answerOf(aliases).topics.map((item) => {
+          const { aliases: left, ...rest } = item;
+          void left;
+          return rest;
+        })
+      }
+    ];
+    for (const answer of valid) {
+      expect(callContract!.safeParse(answer).success).toBe(true);
+      expect(topicNamingOutputContract.contract.safeParse(answer).success).toBe(true);
+      // What the grammar removes never comes back from the validator on an accepted answer.
+      const kinds = validateNamingOutput(answer, call(0), {
+        contentLanguage: "pt-BR",
+        config
+      }).rejected.map((item) => item.reason);
+      for (const kind of ["malformed", "missing", "duplicate_answer", "language_mismatch"])
+        expect(kinds).not.toContain(kind);
+    }
+    const one = answerOf(aliases).topics;
+    const invalid = [
+      { topics: one.slice(0, 3) },
+      { topics: [one[1], one[0], one[2], one[3]] },
+      { topics: [...one, one[3]] },
+      { topics: [{ ...one[0], alias: "T9" }, ...one.slice(1)] },
+      answerOf(aliases, { language: "en" }),
+      answerOf(aliases, { title: "" }),
+      answerOf(aliases, { title: "x".repeat(121) }),
+      answerOf(aliases, { description: "y".repeat(401) }),
+      answerOf(aliases, { aliases: ["a", "b", "c", "d", "e", "f"] }),
+      answerOf(aliases, { note: "a member the contract does not name" }),
+      { topics: one, extra: true }
+    ];
+    for (const answer of invalid) expect(callContract!.safeParse(answer).success).toBe(false);
+  });
+
+  it("covers only the retried aliases on the re-ask, and none for a call with no topic", () => {
+    const first = call(0);
+    const validation = validateNamingOutput(answerOf(["T1", "T3"]), first, {
+      contentLanguage: "pt-BR",
+      config
+    });
+    const retry = retryCall(first, validation)!;
+    const { items } = grammarOf(topicNamingCallContract(retry, "pt-BR", config));
+    expect(items.map((item) => ((item.properties as Json).alias as Json).const)).toEqual([
+      "T2",
+      "T4"
+    ]);
+    expect(topicNamingCallContract({ groups: [] }, "pt-BR", config)).toBe(
+      topicNamingOutputContract
+    );
+  });
+
+  it("fits a full call of 24 topics within the size the emitter sends", () => {
+    const wide = packNamingCalls(
+      [
+        {
+          parentId: uuid(100),
+          parentTitle: "Aprendizagem",
+          namedSiblings: [],
+          topics: Array.from({ length: config.maxTopicsPerCall }, (_, index) =>
+            topic(index + 1, `Nota ${index + 1}`)
+          )
+        }
+      ],
+      config.maxTopicsPerCall
+    )[0]!;
+    const contract = topicNamingCallContract(wide, "pt-BR", config);
+    const narrowed = toGrammarJsonSchema(contract.callContract!, contract.name);
+    expect(narrowed).not.toBeNull();
+    expect(JSON.stringify(narrowed!.schema).length).toBeLessThan(grammarSchemaMaxCharacters);
+    expect(grammarOf(contract).items).toHaveLength(24);
+  });
+
+  it("leaves the remote strict schema and the static grammar as they are", () => {
+    const contract = topicNamingCallContract(call(0), "pt-BR", config);
+    expect(contract.contract).toBe(topicNamingOutputContract.contract);
+    expect(contract.strictContract).toBe(topicNamingOutputContract.strictContract);
+    expect(outputSchemaForContract(contract)).toEqual(
+      outputSchemaForContract(topicNamingOutputContract)
+    );
+    expect(grammarSchemaForContract(topicNamingOutputContract)).toEqual(
+      toGrammarJsonSchema(topicNamingOutputContract.contract, "topic_naming")
+    );
   });
 });
 

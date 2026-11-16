@@ -15,7 +15,7 @@ import {
   relationTypingOutputSchema,
   toGrammarJsonSchema
 } from "@app/domain";
-import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
+import { defaultTopicTreeConfig, packNamingCalls } from "@app/domain/topic-tree";
 import type { z } from "zod";
 
 import {
@@ -26,6 +26,7 @@ import {
 import {
   topicAreasCallContract,
   topicAreasOutputContract,
+  topicNamingCallContract,
   topicNamingOutputContract,
   topicOverviewOutputContract,
   topicOverviewPatchOutputContract
@@ -465,6 +466,53 @@ const fiveNewAreas = [
   newArea(5, topicAliases(17, 20))
 ];
 
+/**
+ * The naming call (SOAK24B repair R5, N2-shape): three topics in two groups of a pt-BR library;
+ * each asked alias once, in order, `language` the one code the validator accepts.
+ */
+const namingCall = (() => {
+  const unaliased = (id: number) => ({
+    topicId: `00000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`,
+    size: 4,
+    members: [],
+    currentTitle: null
+  });
+  const [call] = packNamingCalls(
+    [
+      {
+        parentId: "parent-1",
+        parentTitle: "Aprendizagem",
+        namedSiblings: [],
+        topics: [unaliased(1), unaliased(2)]
+      },
+      {
+        parentId: "parent-2",
+        parentTitle: null,
+        parentHeldTitle: "Ciencias da Terra",
+        namedSiblings: [],
+        topics: [unaliased(3)]
+      }
+    ],
+    defaultTopicTreeConfig.naming.maxTopicsPerCall
+  );
+  const { callContract } = topicNamingCallContract(call!, "pt-BR", defaultTopicTreeConfig.naming);
+  if (!callContract) throw new Error("no call contract");
+  return callContract;
+})();
+const namingItem = (alias: string, title: string, extra: Record<string, unknown> = {}) => ({
+  alias,
+  title,
+  description: "Uma frase sobre o assunto.",
+  aliases: ["Outro nome"],
+  language: "pt-BR",
+  ...extra
+});
+const threeNames = [
+  namingItem("T1", "Pratica de recuperacao"),
+  namingItem("T2", "Atencao seletiva", { aliases: [] }),
+  namingItem("T3", "Oceanografia fisica")
+];
+
 const callGrammarCases: Record<
   string,
   { name: string; contract: z.ZodType; valid: unknown[]; invalid: unknown[] }
@@ -663,6 +711,33 @@ const callGrammarCases: Record<
         ]
       }
     ]
+  },
+  topic_naming_call: {
+    name: "topic_naming",
+    contract: namingCall,
+    valid: [
+      { topics: threeNames },
+      // `aliases` may be left out (the validation reads it as empty).
+      {
+        topics: threeNames.map((item) => {
+          const { aliases, ...rest } = item;
+          void aliases;
+          return rest;
+        })
+      }
+    ],
+    invalid: [
+      // An alias left out, two swapped, one answered twice, one nobody asked, another language,
+      // an empty title, a title past the storage limit, a member the contract does not name.
+      { topics: threeNames.slice(0, 2) },
+      { topics: [threeNames[1], threeNames[0], threeNames[2]] },
+      { topics: [...threeNames, threeNames[2]] },
+      { topics: [namingItem("T9", "Fora"), ...threeNames.slice(1)] },
+      { topics: threeNames.map((item) => ({ ...item, language: "en" })) },
+      { topics: [namingItem("T1", ""), ...threeNames.slice(1)] },
+      { topics: [namingItem("T1", "x".repeat(121)), ...threeNames.slice(1)] },
+      { topics: [{ ...threeNames[0], note: "extra" }, ...threeNames.slice(1)] }
+    ]
   }
 };
 
@@ -703,7 +778,9 @@ describe("the grammar of one call (F4 D24)", () => {
         ? relationTypingOutputSchema()
         : id.startsWith("topic_areas")
           ? topicAreasOutputContract.contract
-          : relationMatchOutputSchema;
+          : id.startsWith("topic_naming")
+            ? topicNamingOutputContract.contract
+            : relationMatchOutputSchema;
       for (const answer of valid) {
         expect(contract.safeParse(answer).success).toBe(true);
         expect(wide.safeParse(answer).success).toBe(true);

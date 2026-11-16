@@ -34,7 +34,7 @@ final class CallGrammarTests: XCTestCase {
         let all = try cases()
         XCTAssertEqual(all.map(\.name), [
             "entity_identity_call", "relation_identity_call_largest", "relation_typing_call",
-            "topic_areas_call", "topic_areas_call_pinned",
+            "topic_areas_call", "topic_areas_call_pinned", "topic_naming_call",
         ])
         for entry in all {
             let grammar = try Grammar.compile(entry.schema)
@@ -168,6 +168,35 @@ final class CallGrammarTests: XCTestCase {
                 return XCTFail("\(why) was written")
             }
         }
+    }
+
+    /// The naming call (SOAK24B repair R5, N2-shape): each asked alias once, in order, and the one
+    /// language code the validator accepts; title and description stop at the storage limits only.
+    func testNamingTakesTheAskedAliasesInOrderAndTheContentLanguage() throws {
+        let schema = try schema("topic_naming_call")
+        let tokens = try SyntheticVocabulary()
+        XCTAssertEqual(try tokens.write(#"{"topics":[{"alias":"T1""#, schema: schema), .incomplete)
+        guard case .refused = try tokens.write(#"{"topics":[{"alias":"T2""#, schema: schema) else {
+            return XCTFail("an alias out of order was written")
+        }
+        let first = #"{"topics":[{"alias":"T1","title":"A","description":"B","language":""#
+        XCTAssertEqual(try tokens.write(first + #"pt-BR""#, schema: schema), .incomplete)
+        guard case .refused = try tokens.write(first + #"en""#, schema: schema) else {
+            return XCTFail("a language the validator rejects was written")
+        }
+        let item = { (alias: String) in
+            #"{"alias":"\#(alias)","title":"A","description":"B","language":"pt-BR"}"#
+        }
+        XCTAssertTrue(try accepts(schema, #"{"topics":[\#(item("T1")),\#(item("T2")),\#(item("T3"))]}"#))
+        XCTAssertFalse(try accepts(schema, #"{"topics":[\#(item("T1")),\#(item("T2"))]}"#))
+        // A title is cut at the storage guard (120), never at the prompt's 80.
+        let long = String(repeating: "a", count: 120)
+        XCTAssertTrue(try accepts(
+            schema,
+            #"{"topics":[{"alias":"T1","title":"\#(long)","description":"B","language":"pt-BR"},\#(item("T2")),\#(item("T3"))]}"#))
+        XCTAssertFalse(try accepts(
+            schema,
+            #"{"topics":[{"alias":"T1","title":"\#(long)a","description":"B","language":"pt-BR"},\#(item("T2")),\#(item("T3"))]}"#))
     }
 
     /// The largest call (the row cap, each row with the settings' largest candidate list) compiles

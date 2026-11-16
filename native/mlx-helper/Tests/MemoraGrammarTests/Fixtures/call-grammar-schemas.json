@@ -3531,5 +3531,429 @@
         ]
       }
     ]
+  },
+  "topic_naming_call": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "topics": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "const": "T1"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "aliases": {
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "language": {
+                  "type": "string",
+                  "const": "pt-BR"
+                }
+              },
+              "required": [
+                "alias",
+                "title",
+                "description",
+                "language"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "const": "T2"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "aliases": {
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "language": {
+                  "type": "string",
+                  "const": "pt-BR"
+                }
+              },
+              "required": [
+                "alias",
+                "title",
+                "description",
+                "language"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "const": "T3"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "aliases": {
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "language": {
+                  "type": "string",
+                  "const": "pt-BR"
+                }
+              },
+              "required": [
+                "alias",
+                "title",
+                "description",
+                "language"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "minItems": 3,
+          "items": false,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "topics"
+      ],
+      "additionalProperties": false
+    },
+    "valid": [
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "language": "pt-BR"
+          }
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T9",
+            "title": "Fora",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "en"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "en"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "en"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      },
+      {
+        "topics": [
+          {
+            "alias": "T1",
+            "title": "Pratica de recuperacao",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR",
+            "note": "extra"
+          },
+          {
+            "alias": "T2",
+            "title": "Atencao seletiva",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [],
+            "language": "pt-BR"
+          },
+          {
+            "alias": "T3",
+            "title": "Oceanografia fisica",
+            "description": "Uma frase sobre o assunto.",
+            "aliases": [
+              "Outro nome"
+            ],
+            "language": "pt-BR"
+          }
+        ]
+      }
+    ]
   }
 }

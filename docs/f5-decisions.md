@@ -690,3 +690,18 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   18.5 % with the grammar against 19.0 % without, 600 paired prompts, one-sided p 0.125): the judge's re-asks are
   domain refusals, which a grammar cannot remove. `grammar: false` stays for the judge; R2 ships alone. Numbers under
   "Night of 2026-11-17".
+- **R5, topic naming: the held parent shown, descriptions to 300 (a D11 amendment)** *(2026-11-16)*: a parent this
+  job names again after its children was shown to them as `parent: null`, which the template defines as "no name",
+  while the validator rejected a child repeating its title (at most 5 of SOAK24B's 18 naming re-asks). The prompt now
+  shows that held title as the parent; template, `topic.name` fingerprint, `topic-name-v2`, validator and repair
+  lines are unchanged, and `sameAsParentHidden` now counts children that repeat a held parent shown to them. Only
+  calls with a held parent move their cassette key (corpus-f2 about 57-64 first calls, which an env-c re-populate
+  pays in record mode; a first run has none, so BASE-J is unaffected; `journeys-f5` records after this merge). D11's description bound: the owner on 2026-11-15, "Pode
+  aceitar descrições de tópico de até 300 caracteres": the validator accepts a description up to
+  `namingDescriptionAcceptMaxChars` (300 characters, or the configured prompt bound if larger) while the prompt still
+  asks for `naming.descriptionMaxChars` (200), so no prompt or cassette key moves; `areas.ts` keeps the asked bound.
+  The naming call's own grammar (`topicNamingCallContract`: a closed tuple of the asked aliases, `language` the code
+  the validator accepts, title and description guarded at the storage limits 120 and 400, never 80 and 200) is built
+  and off (`topicNamingCallGrammar`): it ships only if the stage-1 replay finds a shape kind other than `malformed` on
+  a max-tokens stop (`.cache/f5/repairs/R5-replay/`). Proof: unit, sidecar and `swift test` (fixture
+  `topic_naming_call`); the replay's line follows at merge.
