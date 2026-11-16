@@ -536,7 +536,9 @@ describe("the topic names flow", () => {
     expect(outcome).toMatchObject({ ok: true });
     expect(outcome.digest).toEqual({
       titles: { T1: "spaced practice", T2: "test feedback" },
-      rejected: 0
+      rejected: 0,
+      rejectedBy: {},
+      rejectedFirstBy: {}
     });
   });
 
@@ -578,14 +580,20 @@ describe("the topic names flow", () => {
     expect(calls[1]!.prompt).toContain('"topics":[{"alias":"T2"');
     expect(calls[1]!.prompt).not.toContain('{"alias":"T1","size"');
     expect(outcome).toMatchObject({ ok: true });
+    // The first answer's refusal is kept apart from what stays rejected (R4).
+    expect(outcome.digest).toMatchObject({ rejectedBy: {}, rejectedFirstBy: { title_generic: 1 } });
   });
 
   it("reports names that stay rejected after the allowed repairs", async () => {
     const item = itemOf("structured-output", namesBody());
     const { caller } = scripted(["{}", "{}", "{}"]);
-    expect(await item.run(caller, "recorded")).toMatchObject({
-      ok: false,
-      error: "naming_rejected"
+    const outcome = await item.run(caller, "recorded");
+    expect(outcome).toMatchObject({ ok: false, error: "naming_rejected" });
+    // The digest says why: the kinds that stay rejected, counted.
+    expect(outcome.digest).toMatchObject({
+      rejected: 2,
+      rejectedBy: { malformed: 2 },
+      rejectedFirstBy: { malformed: 2 }
     });
   });
 

@@ -206,6 +206,32 @@ const dropStepRecord = z
   })
   .strict();
 
+const namingKindCounts = z.record(z.string().min(1).max(40), z.number().int().positive());
+
+/**
+ * What a `topic-name` job recorded of the validator's rejections (R4), copied from its result:
+ * counts by rejection kind, the re-asks by group (`shape`, `bounds`, `quality`) and how many of
+ * them came while the job still had a level to name (a held parent was possible). Counts only:
+ * never a proposed title.
+ */
+export const jobNamingSchema = z
+  .object({
+    calls: z.number().int().nonnegative(),
+    asked: z.number().int().nonnegative(),
+    rejectedFirst: namingKindCounts,
+    rejectedFinal: namingKindCounts,
+    sameAsParentHidden: z.number().int().nonnegative(),
+    reasksBy: z
+      .object({
+        shape: z.number().int().nonnegative(),
+        bounds: z.number().int().nonnegative(),
+        quality: z.number().int().nonnegative()
+      })
+      .strict(),
+    reasksWithLaterLevel: z.number().int().nonnegative()
+  })
+  .strict();
+
 /** A job that reached a final state (F4 E3): the collector writes one record per terminal job. */
 const jobDoneRecord = z
   .object({
@@ -237,7 +263,9 @@ const jobDoneRecord = z
      * completed with a warning where it used to fail. Absent when there were none, on other jobs
      * and in records written before it.
      */
-    undecidedPairs: z.number().int().positive().optional()
+    undecidedPairs: z.number().int().positive().optional(),
+    /** A named topic-naming job's rejection counts (R4); absent on other jobs and before it. */
+    naming: jobNamingSchema.optional()
   })
   .strict();
 

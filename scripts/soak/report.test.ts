@@ -542,6 +542,80 @@ describe("repairs", () => {
     expect(check.details).toContain("decide: counted 0 of 0 = 0.00 %; set aside 1 of 2 = 50.00 %");
   });
 
+  it("reports topic naming's rejection kinds beside the bar and leaves the bar as it is (R4)", () => {
+    const structured = Array.from({ length: 100 }, (_, index) =>
+      answer(80 * minute + index * 1_000)
+    );
+    const naming = (id: string, naming?: JobDoneRecord["naming"]): JobDoneRecord => ({
+      type: "job_done",
+      id,
+      jobType: "topic-name",
+      lane: "model",
+      status: "succeeded",
+      outcome: "done",
+      scopeKey: null,
+      subjectKey: null,
+      attempts: 1,
+      createdAt: at(100 * minute),
+      finishedAt: at(101 * minute),
+      quarantinedAt: null,
+      resultStatus: "named",
+      ...(naming ? { naming } : {})
+    });
+    const first = {
+      calls: 4,
+      asked: 20,
+      rejectedFirst: { description_length: 1, same_as_parent: 2 },
+      rejectedFinal: { same_as_parent: 1 },
+      sameAsParentHidden: 1,
+      reasksBy: { shape: 0, bounds: 1, quality: 2 },
+      reasksWithLaterLevel: 2
+    };
+    const second = {
+      calls: 2,
+      asked: 8,
+      rejectedFirst: { malformed: 1 },
+      rejectedFinal: {},
+      sameAsParentHidden: 0,
+      reasksBy: { shape: 1, bounds: 0, quality: 0 },
+      reasksWithLaterLevel: 0
+    };
+    // The record reads with the counts and without them (records written before R4).
+    for (const record of [naming("job-1", first), naming("job-2")])
+      expect(soakEventSchema.parse(record)).toEqual(record);
+    const plain = analyzeRun(goodRun({ rows: structured })).checks.find(
+      (entry) => entry.id === "repairs"
+    )!;
+    const recorded = analyzeRun(
+      goodRun({
+        rows: structured,
+        events: [naming("job-1", first), naming("job-2", second), naming("job-3")]
+      })
+    );
+    const check = recorded.checks.find((entry) => entry.id === "repairs")!;
+    expect(check.details).toContain(
+      "topic naming: 4 re-ask(s) of 6 first call(s): shape 1, bounds 1, quality 2; first-try rejections by kind same_as_parent 2, description_length 1, malformed 1; kept after the repair same_as_parent 1; hidden parent 1 (possible in 2 re-ask(s)) (information)"
+    );
+    expect(check.data).toMatchObject({
+      "naming.jobs": 2,
+      "naming.firstCalls": 6,
+      "naming.reasks": 4,
+      "naming.reasks.shape": 1,
+      "naming.reasks.bounds": 1,
+      "naming.reasks.quality": 2,
+      "naming.hiddenParent": 1,
+      "naming.hiddenParentPossible": 2,
+      "naming.rejectedFirst.same_as_parent": 2,
+      "naming.rejectedFinal.same_as_parent": 1
+    });
+    // The bar is unchanged, and a run without the counts says nothing of them.
+    expect(check.status).toBe(plain.status);
+    expect(check.bar).toBe(plain.bar);
+    expect(check.value).toBe(plain.value);
+    expect(plain.details.join(" ")).not.toContain("topic naming");
+    expect(Object.keys(plain.data ?? {}).some((key) => key.startsWith("naming."))).toBe(false);
+  });
+
   describe("C4's reading A: the source judge's rows in mode none", () => {
     const judge = (offsetMs: number, overrides: Partial<TaskRunRecord> = {}) =>
       row(offsetMs, {

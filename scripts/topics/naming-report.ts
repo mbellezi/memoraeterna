@@ -13,6 +13,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import {
+  NamingRejectionStatsSchema,
+  addNamingRejectionStats,
+  emptyNamingRejectionStats,
   guessLanguage,
   isIdentifierShaped,
   normalizeTopicTitle,
@@ -58,6 +61,16 @@ export interface NamingReport {
     asked: number;
     firstTryAccepted: number;
     repairAccepted: number;
+    /**
+     * What the validator refused (R4), summed over the change-sets that recorded it: the topics
+     * refused by kind before and after the repair, the re-asks by group, the first-try rejections
+     * that repeated a parent title the prompt held back, and the re-asks made while a level was left.
+     */
+    rejectedFirst: Record<string, number>;
+    rejectedFinal: Record<string, number>;
+    sameAsParentHidden: number;
+    reasksBy: { shape: number; bounds: number; quality: number };
+    reasksWithLaterLevel: number;
     /** Topics a first answer named, of the topics put to the model. */
     firstTryValidity: number;
     /** Topics that needed a repair call, of the topics put to the model. */
@@ -111,6 +124,7 @@ export function namingReport(
     firstTryAccepted: 0,
     repairAccepted: 0
   };
+  const rejections = emptyNamingRejectionStats();
   let namedByModel = 0;
   for (const changeSet of document.changeSets.items) {
     if (changeSet.origin !== "naming" || changeSet.status === "dismissed") continue;
@@ -129,6 +143,9 @@ export function namingReport(
       naming[key] += numberOf(summary[key]);
     }
     namedByModel += numberOf(summary.llm);
+    // A change-set written before R4 carries no rejection counts: it adds none.
+    const recorded = NamingRejectionStatsSchema.safeParse(summary);
+    if (recorded.success) addNamingRejectionStats(rejections, recorded.data);
   }
 
   // Sibling titles compared the way I7 compares them.
@@ -190,6 +207,7 @@ export function namingReport(
     unnamedShare: share(byState.unnamed ?? 0, live.length),
     naming: {
       ...naming,
+      ...rejections,
       firstTryValidity: share(naming.firstTryAccepted, naming.asked),
       repairRate: share(naming.asked - naming.firstTryAccepted, naming.asked),
       callsPerNamedTopic: round((naming.calls + naming.repairCalls) / Math.max(1, namedByModel), 3),

@@ -185,6 +185,62 @@ export const undecidedJudgeJobs = (events: readonly SoakEvent[]) =>
     (event): event is JobDoneRecord => event.type === "job_done" && (event.undecidedPairs ?? 0) > 0
   );
 
+/**
+ * Topic naming's validator rejections over the run (R4), summed from the `naming` counts of the
+ * `topic-name` jobs' records: information beside the repairs bar, never part of it. Null when no
+ * record carries them (a run recorded before R4, or a run that named nothing).
+ */
+export function topicNamingRepairs(
+  events: readonly SoakEvent[]
+): { line: string; data: Record<string, number> } | null {
+  const jobs = events.flatMap((event) =>
+    event.type === "job_done" && event.naming !== undefined ? [event.naming] : []
+  );
+  if (jobs.length === 0) return null;
+  const sum = (pick: (job: (typeof jobs)[number]) => number) =>
+    jobs.reduce((total, job) => total + pick(job), 0);
+  const kinds = (pick: (job: (typeof jobs)[number]) => Record<string, number>) => {
+    const counts = new Map<string, number>();
+    for (const job of jobs) {
+      for (const [kind, n] of Object.entries(pick(job)))
+        counts.set(kind, (counts.get(kind) ?? 0) + n);
+    }
+    return counts;
+  };
+  const first = kinds((job) => job.rejectedFirst);
+  const final = kinds((job) => job.rejectedFinal);
+  const shape = sum((job) => job.reasksBy.shape);
+  const bounds = sum((job) => job.reasksBy.bounds);
+  const quality = sum((job) => job.reasksBy.quality);
+  const reasks = shape + bounds + quality;
+  const firstCalls = sum((job) => job.calls);
+  const hidden = sum((job) => job.sameAsParentHidden);
+  const possible = sum((job) => job.reasksWithLaterLevel);
+  const listed = (counts: Map<string, number>) =>
+    counts.size === 0
+      ? "none"
+      : [...counts.entries()]
+          .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+          .map(([kind, n]) => `${kind} ${n}`)
+          .join(", ");
+  return {
+    line: `topic naming: ${reasks} re-ask(s) of ${firstCalls} first call(s): shape ${shape}, bounds ${bounds}, quality ${quality}; first-try rejections by kind ${listed(first)}; kept after the repair ${listed(final)}; hidden parent ${hidden} (possible in ${possible} re-ask(s)) (information)`,
+    data: {
+      "naming.jobs": jobs.length,
+      "naming.firstCalls": firstCalls,
+      "naming.asked": sum((job) => job.asked),
+      "naming.reasks": reasks,
+      "naming.reasks.shape": shape,
+      "naming.reasks.bounds": bounds,
+      "naming.reasks.quality": quality,
+      "naming.hiddenParent": hidden,
+      "naming.hiddenParentPossible": possible,
+      ...Object.fromEntries([...first].map(([kind, n]) => [`naming.rejectedFirst.${kind}`, n])),
+      ...Object.fromEntries([...final].map(([kind, n]) => [`naming.rejectedFinal.${kind}`, n]))
+    }
+  };
+}
+
 /** The marker an injected error carries in the audit (soak-local-faults.ts). */
 const injectedMarker = "soak-injected";
 /** A repair follows an injected malformed answer this soon. */
@@ -452,6 +508,7 @@ function repairsCheck(
   const apartRepairs = apart.filter((row) => row.isRepair);
   const share = (count: number, of: number) => (of === 0 ? 0 : count / of);
   const rate = share(repairs.length, calls.length);
+  const naming = topicNamingRepairs(run.events);
   const classes = [...new Set(all.map((row) => row.workloadClass ?? "?"))].sort();
   const bar = 0.02;
   const status: CheckStatus =
@@ -496,6 +553,7 @@ function repairsCheck(
         return `${workloadClass}: counted ${count(counted)}; set aside ${count(aside)}`;
       }),
       `all structured calls, set-aside ones included: ${count(all)} (information)`,
+      ...(naming ? [naming.line] : []),
       ...(calls.length === 0
         ? [
             "No structured call outside the local MLX writer ran: nothing counts against the bar. A person decides whether that is enough."
@@ -508,6 +566,7 @@ function repairsCheck(
       operationRecorded: operationRecorded ? 1 : 0,
       "judge.calls": judgeRows.length,
       "judge.repairs": judgeRows.filter((row) => row.isRepair).length,
+      ...(naming?.data ?? {}),
       ...Object.fromEntries(
         judgeModels.flatMap((model) => [
           [`judge.model.${model}.calls`, judgeOf(model).length],

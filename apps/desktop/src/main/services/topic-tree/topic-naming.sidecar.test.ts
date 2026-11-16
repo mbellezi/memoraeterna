@@ -41,6 +41,7 @@ import type { StructureEvent, TopicRenamePayload, TopicTreeConfig } from "@app/d
 import { BackgroundBlockedError, gardenerBlocker } from "@app/domain";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { readFinishedJobs } from "../dev/soak-queries.js";
 import { JobSupervisor } from "../job-supervisor.js";
 import { createTopicTreeServices } from "./index.js";
 import type { TopicTreeServices, TopicTreeServicesOptions } from "./index.js";
@@ -1326,6 +1327,136 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
       for (const area of areas) {
         expect(area.subtopics!.map((subtopic) => subtopic.notes?.length)).toEqual([1, 1]);
       }
+    } finally {
+      await w.dispose();
+    }
+  }, 60_000);
+
+  /** The naming change-sets' summaries, oldest first (the leaf level, then the areas). */
+  async function namingSummaries(): Promise<Array<Record<string, unknown>>> {
+    const result = await pool.query<{ summary: Record<string, unknown> }>(
+      `select summary from topic_change_sets where origin = 'naming' order by created_at`
+    );
+    return result.rows.map((row) => row.summary);
+  }
+
+  it("records a too-long description as a bounds re-ask, in the change-set and the job result (R4)", async () => {
+    const w = await world();
+    try {
+      const long = "Reúne as notas sobre marés e a lua e o que elas dizem. "
+        .repeat(5)
+        .slice(0, 230);
+      expect(Array.from(long)).toHaveLength(230);
+      w.setResponder((call, attempt) => ({
+        topics: call.groups.flatMap((group) =>
+          group.topics.map((topic) => {
+            const answer = item(topic);
+            const isTides =
+              !topic.subtopics && notesOf(topic).some((note) => /tide|moon/iu.test(note.title));
+            return attempt === 0 && isTides ? { ...answer, description: long } : answer;
+          })
+        )
+      }));
+      const job = await runNaming(w);
+      const recorded = {
+        rejectedFirst: { description_length: 1 },
+        rejectedFinal: {},
+        sameAsParentHidden: 0,
+        reasksBy: { shape: 0, bounds: 1, quality: 0 },
+        // The leaves were named while the areas still waited: a held parent was possible.
+        reasksWithLaterLevel: 1
+      };
+      expect(job.result).toMatchObject({ llmNamed: 6, repairCalls: 1, ...recorded });
+      const [leaves, areas] = await namingSummaries();
+      expect(leaves).toMatchObject({ repairCalls: 1, ...recorded });
+      expect(areas).toMatchObject({
+        repairCalls: 0,
+        rejectedFirst: {},
+        rejectedFinal: {},
+        reasksBy: { shape: 0, bounds: 0, quality: 0 },
+        reasksWithLaterLevel: 0
+      });
+      // The soak's reader takes the counts from the job result, with the call counts.
+      const done = await readFinishedJobs(pool, 0);
+      expect(done.find((record) => record.id === job.id)?.naming).toEqual({
+        calls: 2,
+        asked: 6,
+        ...recorded
+      });
+    } finally {
+      await w.dispose();
+    }
+  }, 60_000);
+
+  it("records a name in another language as a shape re-ask and stores no proposed title (R4)", async () => {
+    const w = await world();
+    try {
+      w.setResponder((call, attempt) => ({
+        topics: call.groups.flatMap((group) =>
+          group.topics.map((topic) => {
+            const answer = item(topic);
+            const isTides =
+              !topic.subtopics && notesOf(topic).some((note) => /tide|moon/iu.test(note.title));
+            return attempt === 0 && isTides
+              ? { ...answer, title: "Tides and the moon", language: "en" }
+              : answer;
+          })
+        )
+      }));
+      const job = await runNaming(w);
+      expect(job.result).toMatchObject({
+        rejectedFirst: { language_mismatch: 1 },
+        rejectedFinal: {},
+        reasksBy: { shape: 1, bounds: 0, quality: 0 }
+      });
+      // Counts only: no stored summary or job result holds what the model proposed.
+      const stored = JSON.stringify([await namingSummaries(), job.result]);
+      expect(stored).not.toContain("Tides and the moon");
+      expect(stored).toContain("language_mismatch");
+    } finally {
+      await w.dispose();
+    }
+  }, 60_000);
+
+  it("counts a title that repeats the parent the prompt held back as a hidden parent (R4)", async () => {
+    const firstNames = {
+      A: "Behaviorismo e aprendizagem",
+      B: "Oceanografia física",
+      A1: "Testes frequentes",
+      A2: "Privação de sono",
+      B1: "Clima costeiro",
+      B2: "Tábuas de marés"
+    };
+    const w = await world({
+      env: { MEMORA_TOPIC_RENAME_REVISION: "1", MEMORA_TOPIC_AI_DAILY_CAP: "40" }
+    });
+    try {
+      await nameAsFirstRevision(w, firstNames);
+      w.setResponder((call, attempt) => ({
+        topics: call.groups.flatMap((group) =>
+          group.topics.map((topic) => {
+            const answer = item(topic);
+            const isRetrieval =
+              !topic.subtopics && notesOf(topic).some((note) => /recuper/iu.test(note.title));
+            // The leaf's parent is named later in the job, so the prompt shows it as no name.
+            return attempt === 0 && isRetrieval ? { ...answer, title: firstNames.A } : answer;
+          })
+        )
+      }));
+      const job = await runNaming(w);
+      expect(w.calls[0]!.groups.map((group) => group.parent)).toEqual([null, null]);
+      expect(job.result).toMatchObject({
+        llmNamed: 6,
+        repairCalls: 1,
+        rejectedFirst: { same_as_parent: 1 },
+        rejectedFinal: {},
+        sameAsParentHidden: 1,
+        reasksBy: { shape: 0, bounds: 0, quality: 1 },
+        reasksWithLaterLevel: 1
+      });
+      // The first change-set is the one that named the topics under the earlier prompt.
+      const [, leaves] = await namingSummaries();
+      expect(leaves).toMatchObject({ sameAsParentHidden: 1, reasksBy: { quality: 1 } });
     } finally {
       await w.dispose();
     }

@@ -715,6 +715,109 @@ export interface RejectedName {
   reason: NamingRejection;
   /** The title the model proposed, when there was one. */
   title?: string;
+  /**
+   * Set on `same_as_parent` when the title repeats only the parent title the prompt did not show
+   * (`parentHeldTitle`: the parent is named later in the job): the model could not have known.
+   */
+  parentHidden?: true;
+}
+
+/**
+ * The three groups the rejection kinds fall into (R4): `shape` the answer broke the contract,
+ * `bounds` a length limit, `quality` a name the validator judged unfit. Every kind is in exactly one.
+ */
+export const namingRejectionBuckets = ["shape", "bounds", "quality"] as const;
+export type NamingRejectionBucket = (typeof namingRejectionBuckets)[number];
+
+export const namingRejectionBucketOf: Record<NamingRejection, NamingRejectionBucket> = {
+  malformed: "shape",
+  missing: "shape",
+  duplicate_answer: "shape",
+  title_empty: "shape",
+  title_format: "shape",
+  description_missing: "shape",
+  language_mismatch: "shape",
+  title_length: "bounds",
+  description_length: "bounds",
+  same_as_parent: "quality",
+  same_as_child: "quality",
+  duplicate_sibling: "quality",
+  title_generic: "quality",
+  title_identifier: "quality",
+  language_heuristic: "quality"
+};
+
+/** How many topics each rejection kind refused; a kind with none is absent. Counts only. */
+export type NamingRejectionCounts = Partial<Record<NamingRejection, number>>;
+
+export function countNamingRejections(rejected: readonly RejectedName[]): NamingRejectionCounts {
+  const counts: NamingRejectionCounts = {};
+  for (const item of rejected) counts[item.reason] = (counts[item.reason] ?? 0) + 1;
+  return counts;
+}
+
+/**
+ * The group a re-ask belongs to, from the rejections that caused it: `quality` only when every
+ * one is a quality kind, `bounds` when one is a bounds kind and none is a shape kind, else `shape`.
+ */
+export function reaskBucketOf(rejected: readonly RejectedName[]): NamingRejectionBucket {
+  const buckets = new Set(rejected.map((item) => namingRejectionBucketOf[item.reason]));
+  if (buckets.has("shape") || buckets.size === 0) return "shape";
+  return buckets.has("bounds") ? "bounds" : "quality";
+}
+
+const rejectionCountsSchema = z.partialRecord(
+  z.enum(namingRejections),
+  z.number().int().nonnegative()
+);
+
+/**
+ * What a level or a job recorded of the validator's rejections (R4). Counts only: no proposed
+ * title is kept. `reasksWithLaterLevel` counts the re-asks made while the job still had a level
+ * to name, where a held parent could have been the reason.
+ */
+export const NamingRejectionStatsSchema = z.object({
+  rejectedFirst: rejectionCountsSchema,
+  rejectedFinal: rejectionCountsSchema,
+  sameAsParentHidden: z.number().int().nonnegative(),
+  reasksBy: z.object({
+    shape: z.number().int().nonnegative(),
+    bounds: z.number().int().nonnegative(),
+    quality: z.number().int().nonnegative()
+  }),
+  reasksWithLaterLevel: z.number().int().nonnegative()
+});
+export type NamingRejectionStats = z.infer<typeof NamingRejectionStatsSchema>;
+
+export const emptyNamingRejectionStats = (): NamingRejectionStats => ({
+  rejectedFirst: {},
+  rejectedFinal: {},
+  sameAsParentHidden: 0,
+  reasksBy: { shape: 0, bounds: 0, quality: 0 },
+  reasksWithLaterLevel: 0
+});
+
+/** Adds the counts `from` into `into`. */
+export function addNamingRejectionCounts(
+  into: NamingRejectionCounts,
+  from: NamingRejectionCounts
+): void {
+  for (const kind of namingRejections) {
+    const count = from[kind];
+    if (count) into[kind] = (into[kind] ?? 0) + count;
+  }
+}
+
+/** Adds `from` into `into`. */
+export function addNamingRejectionStats(
+  into: NamingRejectionStats,
+  from: NamingRejectionStats
+): void {
+  addNamingRejectionCounts(into.rejectedFirst, from.rejectedFirst);
+  addNamingRejectionCounts(into.rejectedFinal, from.rejectedFinal);
+  into.sameAsParentHidden += from.sameAsParentHidden;
+  for (const bucket of namingRejectionBuckets) into.reasksBy[bucket] += from.reasksBy[bucket];
+  into.reasksWithLaterLevel += from.reasksWithLaterLevel;
 }
 
 export interface NamingValidation {
@@ -881,12 +984,13 @@ export function validateNamingOutput(
   }
   for (const group of call.groups) {
     for (const topic of group.topics) {
-      const reject = (reason: NamingRejection, title?: string) =>
+      const reject = (reason: NamingRejection, title?: string, parentHidden = false) =>
         rejected.push({
           topicId: topic.topicId,
           alias: topic.alias,
           reason,
-          ...(title === undefined ? {} : { title })
+          ...(title === undefined ? {} : { title }),
+          ...(parentHidden ? { parentHidden: true as const } : {})
         });
       const given = answers.get(topic.alias) ?? [];
       if (malformed) {
@@ -928,12 +1032,13 @@ export function validateNamingOutput(
         reject("title_generic", title);
         continue;
       }
-      if (
-        [group.parentTitle, group.parentHeldTitle ?? null].some(
-          (parent) => parent !== null && sameTopicTitle(parent, title)
-        )
-      ) {
-        reject("same_as_parent", title);
+      const sameAsShown = group.parentTitle !== null && sameTopicTitle(group.parentTitle, title);
+      const sameAsHeld =
+        group.parentHeldTitle !== undefined &&
+        group.parentHeldTitle !== null &&
+        sameTopicTitle(group.parentHeldTitle, title);
+      if (sameAsShown || sameAsHeld) {
+        reject("same_as_parent", title, !sameAsShown);
         continue;
       }
       if (topic.childTitles.some((child) => sameTopicTitle(child, title))) {

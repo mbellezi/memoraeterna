@@ -29,10 +29,14 @@ import type { JobRecord, JsonObject, PgPool, TopicNamingRows } from "@app/db";
 import { backgroundBlockerOf, gardenerBlockerKey, topicLimits } from "@app/domain";
 import {
   MembershipSketchSchema,
+  addNamingRejectionCounts,
+  addNamingRejectionStats,
   clipIdea,
   compareStrings,
+  countNamingRejections,
   coveringItems,
   describeRejections,
+  emptyNamingRejectionStats,
   fallbackScope,
   getTopic,
   internalNamingSample,
@@ -46,6 +50,7 @@ import {
   packNamingCalls,
   parseItemKey,
   provisionalNames,
+  reaskBucketOf,
   retryCall,
   subtreeItems,
   validateNamingOutput
@@ -61,6 +66,7 @@ import type {
   NamingCandidate,
   NamingGroup,
   NamingMember,
+  NamingRejectionStats,
   NamingSubtopic,
   NamingValidation,
   RejectedName,
@@ -205,6 +211,8 @@ interface RunCounters {
   capReached: boolean;
   noRoute: boolean;
   changeSets: number;
+  /** What the validator refused, by kind, and the re-asks by group (R4); counts only. */
+  rejections: NamingRejectionStats;
 }
 
 const emptyCounters = (): RunCounters => ({
@@ -227,7 +235,8 @@ const emptyCounters = (): RunCounters => ({
   failedCalls: 0,
   capReached: false,
   noRoute: false,
-  changeSets: 0
+  changeSets: 0,
+  rejections: emptyNamingRejectionStats()
 });
 
 /** What the naming change-set of an LLM-named topic recorded about it. */
@@ -486,9 +495,14 @@ export class TopicNamingService {
       new Set(candidates.map((candidate) => candidate.topicId))
     );
     // Bottom-up: an internal topic is named after its children, from their names.
-    for (const depth of [...levels.keys()].sort((a, b) => b - a)) {
+    const depths = [...levels.keys()].sort((a, b) => b - a);
+    for (const [index, depth] of depths.entries()) {
       if (signal.aborted) throw new Error("topics.errors.canceled");
-      const outcome = await run.nameLevel(levels.get(depth) as NamingCandidate[]);
+      // A level that is not the last leaves its parents to be named later: their titles are held.
+      const outcome = await run.nameLevel(
+        levels.get(depth) as NamingCandidate[],
+        index < depths.length - 1
+      );
       if (outcome === "tree_inactive") return { status: "tree_inactive", treeId };
     }
     if (counters.llmNamed + counters.provisional > 0) {
@@ -502,7 +516,8 @@ export class TopicNamingService {
       `Topic naming ${job.id}: ${counters.llmNamed} named, ${counters.provisional} provisional, ` +
         `${counters.stillUnnamed} unnamed, ${counters.dropped} dropped ` +
         `(${namingDropReasons.map((reason) => `${reason} ${counters.droppedBy[reason]}`).join(", ")}), ` +
-        `${counters.requeued} re-queued, ${counters.calls} calls and ${counters.repairCalls} repairs`
+        `${counters.requeued} re-queued, ${counters.calls} calls and ${counters.repairCalls} repairs; ` +
+        rejectionClause(counters.rejections)
     );
     counters.repeatedDrops.sort(
       (a, b) => b.drops - a.drops || compareStrings(a.topicId, b.topicId)
@@ -536,7 +551,8 @@ export class TopicNamingService {
       outputTokens: counters.outputTokens,
       capReached: counters.capReached,
       noRoute: counters.noRoute,
-      changeSets: counters.changeSets
+      changeSets: counters.changeSets,
+      ...structuredClone(counters.rejections)
     };
   }
 
@@ -648,7 +664,23 @@ interface LevelUsage {
   asked: number;
   firstTryAccepted: number;
   repairAccepted: number;
+  /** The validator's rejections of this level's calls (R4). */
+  rejections: NamingRejectionStats;
   aiTaskRunIds: string[];
+}
+
+/** The log line's clause on the rejections: counts by kind and group, never a title. */
+function rejectionClause(stats: NamingRejectionStats): string {
+  const kinds = (counts: NamingRejectionStats["rejectedFirst"]) =>
+    Object.entries(counts)
+      .map(([kind, count]) => `${kind} ${count}`)
+      .join(", ") || "none";
+  const { shape, bounds, quality } = stats.reasksBy;
+  return (
+    `re-asks shape ${shape}, bounds ${bounds}, quality ${quality}; first-try rejections ${kinds(stats.rejectedFirst)}; ` +
+    `final ${kinds(stats.rejectedFinal)}; hidden parent ${stats.sameAsParentHidden} ` +
+    `(possible in ${stats.reasksWithLaterLevel} re-asks)`
+  );
 }
 
 class NamingRun {
@@ -675,7 +707,8 @@ class NamingRun {
 
   // ----- one level -----
 
-  public async nameLevel(level: NamingCandidate[]): Promise<LevelOutcome> {
+  /** `laterLevel`: the job still has a level to name after this one (its parents are named later). */
+  public async nameLevel(level: NamingCandidate[], laterLevel = false): Promise<LevelOutcome> {
     const naming = this.config.naming;
     const levelStart = {
       calls: this.counters.calls,
@@ -766,12 +799,14 @@ class NamingRun {
     }
 
     const names = new Map<string, AcceptedName>();
+    const rejections = emptyNamingRejectionStats();
     const limit = { maxTopics: naming.maxTopicsPerCall, maxMembers: naming.maxMembersPerCall };
     for (const call of packNamingCalls(groups, limit)) {
       if (this.signal.aborted) throw new Error("topics.errors.canceled");
-      const result = await this.nameCall(call);
+      const result = await this.nameCall(call, rejections, laterLevel);
       for (const name of result.accepted) names.set(name.topicId, name);
     }
+    addNamingRejectionStats(this.counters.rejections, rejections);
 
     // Plan: LLM names first, then the fallback for unnamed topics that got none.
     const plan: PlannedName[] = [];
@@ -812,6 +847,7 @@ class NamingRun {
             asked: used("asked"),
             firstTryAccepted: used("firstTryAccepted"),
             repairAccepted: used("repairAccepted"),
+            rejections,
             aiTaskRunIds: this.counters.aiTaskRunIds.slice(levelStart.runIds)
           });
     if (written.outcome === "tree_inactive") return "tree_inactive";
@@ -924,7 +960,11 @@ class NamingRun {
 
   // ----- one call, and its repair -----
 
-  private async nameCall(call: NamingCall): Promise<NamingValidation> {
+  private async nameCall(
+    call: NamingCall,
+    rejections: NamingRejectionStats,
+    laterLevel: boolean
+  ): Promise<NamingValidation> {
     const topics = namingCallTopics(call);
     const everyoneRejected = (reason: RejectedName["reason"]): NamingValidation => ({
       accepted: [],
@@ -939,6 +979,9 @@ class NamingRun {
     if (first === "unavailable") return everyoneRejected("missing");
     let validation = validateNamingOutput(first.output, call, context);
     this.counters.firstTryAccepted += validation.accepted.length;
+    // The kinds of what the validator refused, counted before the repair (R4): no title is kept.
+    addNamingRejectionCounts(rejections.rejectedFirst, countNamingRejections(validation.rejected));
+    rejections.sameAsParentHidden += validation.rejected.filter((item) => item.parentHidden).length;
 
     for (
       let attempt = 1;
@@ -954,6 +997,8 @@ class NamingRun {
       );
       const again = await this.ask(retry, prompt, attempt);
       if (again === "unavailable") break;
+      rejections.reasksBy[reaskBucketOf(validation.rejected)] += 1;
+      if (laterLevel) rejections.reasksWithLaterLevel += 1;
       const second = validateNamingOutput(again.output, retry, context);
       this.counters.repairAccepted += second.accepted.length;
       validation = {
@@ -961,6 +1006,7 @@ class NamingRun {
         rejected: second.rejected
       };
     }
+    addNamingRejectionCounts(rejections.rejectedFinal, countNamingRejections(validation.rejected));
     return validation;
   }
 
@@ -1171,6 +1217,8 @@ class NamingRun {
           asked: level.asked,
           firstTryAccepted: level.firstTryAccepted,
           repairAccepted: level.repairAccepted,
+          // What the validator refused, by kind and group (R4): counts only, no proposed title.
+          ...level.rejections,
           sketches
         },
         events

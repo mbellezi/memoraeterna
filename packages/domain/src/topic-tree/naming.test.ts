@@ -6,11 +6,15 @@ import { namingWorld } from "./fixtures/naming-world.js";
 import type { WorldNote } from "./fixtures/naming-world.js";
 import { uuidOf } from "./fixtures/placement-world.js";
 import {
+  NamingRejectionStatsSchema,
+  addNamingRejectionStats,
   centralItems,
   cleanNameText,
   clipIdea,
+  countNamingRejections,
   coveringItems,
   describeRejections,
+  emptyNamingRejectionStats,
   internalNamingSample,
   isIdentifierShaped,
   membershipChange,
@@ -20,14 +24,23 @@ import {
   namingCallTopics,
   namingCandidates,
   namingPromptGroups,
+  namingRejectionBucketOf,
+  namingRejections,
   namingTopicWeight,
   packNamingCalls,
   parseModelJson,
+  reaskBucketOf,
   retryCall,
   statesContentLanguage,
   validateNamingOutput
 } from "./naming.js";
-import type { NamingCall, NamingMember, UnaliasedTopic } from "./naming.js";
+import type {
+  NamingCall,
+  NamingMember,
+  NamingRejection,
+  RejectedName,
+  UnaliasedTopic
+} from "./naming.js";
 import { compareContentKeys, itemKey } from "./ids.js";
 import type { ItemKey } from "./ids.js";
 import { createTopicTreeState, getTopic, placementRecord, registerItem } from "./state.js";
@@ -836,6 +849,45 @@ describe("validating the model's answer", () => {
     expect(namingCallTopics(again)[0]!.childTitles).toContain("Condicionamento operante");
   });
 
+  it("marks a same-as-parent rejection `parentHidden` only when the held title alone matched", () => {
+    const held = packNamingCalls(
+      [
+        {
+          ...group(100, null, [unaliased(1, "a"), unaliased(2, "b")]),
+          parentHeldTitle: "Aprendizagem"
+        }
+      ],
+      24
+    )[0]!;
+    const hidden = validateNamingOutput(
+      { topics: [item("T1", "aprendizagem"), item("T2", "Sono")] },
+      held,
+      context
+    );
+    expect(hidden.rejected).toEqual([
+      {
+        topicId: uuidOf(1),
+        alias: "T1",
+        reason: "same_as_parent",
+        title: "aprendizagem",
+        parentHidden: true
+      }
+    ]);
+    // A parent the prompt showed is no hidden parent, and neither is another kind of rejection.
+    const shown = validateNamingOutput(
+      { topics: [item("T1", "MENTE"), item("T2", "Selective attention", { language: "en" })] },
+      call(),
+      context
+    );
+    expect(shown.rejected.map((r) => [r.alias, r.reason])).toEqual([
+      ["T1", "same_as_parent"],
+      ["T2", "language_mismatch"],
+      ["T3", "missing"],
+      ["T4", "missing"]
+    ]);
+    expect(shown.rejected.some((r) => "parentHidden" in r)).toBe(false);
+  });
+
   it("lets the first of two siblings keep a title both proposed", () => {
     const result = validateNamingOutput(
       { topics: [item("T1", "Sono"), item("T2", "SONO"), item("T3", "Emoções")] },
@@ -960,6 +1012,103 @@ describe("validating the model's answer", () => {
     );
     expect(result.rejected).toEqual([]);
     expect(retryCall(call(), result)).toBeNull();
+  });
+});
+
+describe("the rejection kinds recorded (R4)", () => {
+  const buckets = (bucket: string) =>
+    namingRejections.filter((reason) => namingRejectionBucketOf[reason] === bucket).sort();
+
+  it("puts every one of the 15 kinds in exactly one bucket", () => {
+    expect(namingRejections).toHaveLength(15);
+    expect(Object.keys(namingRejectionBucketOf).sort()).toEqual([...namingRejections].sort());
+    expect(buckets("shape")).toEqual(
+      [
+        "malformed",
+        "missing",
+        "duplicate_answer",
+        "title_empty",
+        "title_format",
+        "description_missing",
+        "language_mismatch"
+      ].sort()
+    );
+    expect(buckets("bounds")).toEqual(["description_length", "title_length"]);
+    expect(buckets("quality")).toEqual(
+      [
+        "same_as_parent",
+        "same_as_child",
+        "duplicate_sibling",
+        "title_generic",
+        "title_identifier",
+        "language_heuristic"
+      ].sort()
+    );
+  });
+
+  const rejection = (reason: NamingRejection): RejectedName => ({
+    topicId: uuidOf(1),
+    alias: "T1",
+    reason
+  });
+
+  it("puts a re-ask in quality only when every rejection is quality, in bounds when none is shape", () => {
+    expect(reaskBucketOf([rejection("same_as_parent"), rejection("title_generic")])).toBe(
+      "quality"
+    );
+    expect(reaskBucketOf([rejection("same_as_parent"), rejection("description_length")])).toBe(
+      "bounds"
+    );
+    expect(reaskBucketOf([rejection("title_length")])).toBe("bounds");
+    expect(reaskBucketOf([rejection("description_length"), rejection("missing")])).toBe("shape");
+    expect(reaskBucketOf([rejection("same_as_child"), rejection("malformed")])).toBe("shape");
+    expect(reaskBucketOf([])).toBe("shape");
+  });
+
+  it("counts the rejections by kind and adds the stats of two levels", () => {
+    expect(
+      countNamingRejections([rejection("missing"), rejection("missing"), rejection("title_length")])
+    ).toEqual({ missing: 2, title_length: 1 });
+    const total = emptyNamingRejectionStats();
+    const level = {
+      ...emptyNamingRejectionStats(),
+      rejectedFirst: { missing: 2 },
+      rejectedFinal: { missing: 1 },
+      sameAsParentHidden: 1,
+      reasksBy: { shape: 1, bounds: 0, quality: 2 },
+      reasksWithLaterLevel: 2
+    };
+    addNamingRejectionStats(total, level);
+    addNamingRejectionStats(total, level);
+    expect(total).toEqual({
+      rejectedFirst: { missing: 4 },
+      rejectedFinal: { missing: 2 },
+      sameAsParentHidden: 2,
+      reasksBy: { shape: 2, bounds: 0, quality: 4 },
+      reasksWithLaterLevel: 4
+    });
+    expect(NamingRejectionStatsSchema.safeParse(total).success).toBe(true);
+    expect(
+      NamingRejectionStatsSchema.safeParse({ ...total, rejectedFirst: { unknown_kind: 1 } }).success
+    ).toBe(false);
+  });
+
+  it("leaves the repair prompt's rejection lines unchanged by `parentHidden` (cassette-safe)", () => {
+    const asked = call();
+    for (const reason of namingRejections) {
+      const plain = [{ ...rejection(reason), title: "Sono" }];
+      const marked = [{ ...rejection(reason), title: "Sono", parentHidden: true as const }];
+      expect(describeRejections(marked, asked, "pt-BR")).toBe(
+        describeRejections(plain, asked, "pt-BR")
+      );
+    }
+    expect(
+      describeRejections(
+        [{ ...rejection("same_as_parent"), title: "Mente", parentHidden: true }],
+        asked,
+        "pt-BR"
+      )
+    ).toBe('T1: the title "Mente" repeats the parent title "Mente"');
   });
 });
 

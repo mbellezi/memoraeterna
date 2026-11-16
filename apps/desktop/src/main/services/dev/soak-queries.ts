@@ -1,6 +1,7 @@
 import { shownNoteRelationSql, type PgPool } from "@app/db";
 import { relationsDailyCallsSettingKey } from "@app/domain";
 
+import { jobNamingSchema } from "./soak-records.js";
 import type {
   JobDoneRecord,
   JobFailureRecord,
@@ -344,6 +345,7 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       finishedAt: Date | null;
       quarantinedAt: Date | null;
       undecidedPairs: number | null;
+      naming: unknown;
     }
   >(
     `select id::text as id, type as "jobType", lane, status::text as status, outcome,
@@ -354,6 +356,15 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
             case when jsonb_typeof(result #> '{discovery,coverage,undecidedPairs}') = 'number'
                  then (result #>> '{discovery,coverage,undecidedPairs}')::numeric::int
             end as "undecidedPairs",
+            case when type = 'topic-name' and jsonb_typeof(result -> 'reasksBy') = 'object'
+                 then jsonb_build_object(
+                   'calls', result -> 'calls', 'asked', result -> 'asked',
+                   'rejectedFirst', result -> 'rejectedFirst',
+                   'rejectedFinal', result -> 'rejectedFinal',
+                   'sameAsParentHidden', result -> 'sameAsParentHidden',
+                   'reasksBy', result -> 'reasksBy',
+                   'reasksWithLaterLevel', result -> 'reasksWithLaterLevel')
+            end as naming,
             case when status <> 'canceled' then null
                  when result ? 'mergedInto' then 'merged'
                  when payload ? 'sourceItemId' and not exists (
@@ -366,7 +377,7 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       order by coalesce(finished_at, updated_at), id limit 2000`,
     [new Date(sinceMs)]
   );
-  return result.rows.map(({ undecidedPairs, ...row }) => ({
+  return result.rows.map(({ undecidedPairs, naming, ...row }) => ({
     ...row,
     type: "job_done" as const,
     status: row.status as JobDoneRecord["status"],
@@ -374,7 +385,9 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
     quarantinedAt: row.quarantinedAt ? row.quarantinedAt.toISOString() : null,
     // A link job's undecided judge pairs (R2), from its discovery's coverage; absent when none.
-    ...(undecidedPairs ? { undecidedPairs } : {})
+    ...(undecidedPairs ? { undecidedPairs } : {}),
+    // A topic-naming job's rejection counts (R4); a result that does not read is left out.
+    ...(jobNamingSchema.safeParse(naming).success ? { naming: jobNamingSchema.parse(naming) } : {})
   }));
 }
 

@@ -604,3 +604,15 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   the job. `rules/knowledge.md` (Relations) is rewritten to match. No repair count, prompt, contract, pair key or
   cassette key moves; the soak report counts the undecided pairs beside the failed jobs. Proof: the unit and sidecar
   tests (no model replay) and a dark pt-BR capture of the jobs notice (`.cache/f5/repairs/R2-replay/`).
+- **R4, topic naming records its rejection kinds** *(2026-11-16)*: every one of SOAK24B's 18 naming re-asks was a
+  validator rejection of well-formed JSON and no run kept the kind. A rejection of `same_as_parent` that matched only
+  the title the prompt held back (`parentHeldTitle`, the parent is named later in the job) carries `parentHidden`.
+  The 15 kinds fall into three buckets (shape: malformed, missing, duplicate_answer, title_empty, title_format,
+  description_missing, language_mismatch; bounds: title_length, description_length; quality: same_as_parent,
+  same_as_child, duplicate_sibling, title_generic, title_identifier, language_heuristic). Each level's change-set
+  summary and each job's result keep counts only (no proposed title; no migration): `rejectedFirst` and
+  `rejectedFinal` by kind, `sameAsParentHidden`, `reasksBy` {shape, bounds, quality} and `reasksWithLaterLevel` (the
+  job still had a level to name, so a hidden parent was possible). The soak's `job_done` record, the report's repairs
+  check (one information line and `naming.*` data keys), `naming-report.ts` and the bench digest read them; the
+  repairs bar, the rejection lines of the repair prompt, every prompt, contract and cassette key stay as they were.
+  Proof: the unit and sidecar tests; the data comes from R5's stage 1 (no model run of its own).

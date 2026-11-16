@@ -71,7 +71,12 @@ const document: NamingExport = {
           outputTokens: 400,
           asked: 4,
           firstTryAccepted: 3,
-          repairAccepted: 1
+          repairAccepted: 1,
+          rejectedFirst: { description_length: 1 },
+          rejectedFinal: {},
+          sameAsParentHidden: 0,
+          reasksBy: { shape: 0, bounds: 1, quality: 0 },
+          reasksWithLaterLevel: 1
         }
       },
       { origin: "place", status: "applied", summary: { placed: 10 } },
@@ -104,6 +109,29 @@ describe("the naming report of a topic export", () => {
       repairRate: 0.1667,
       callsPerNamedTopic: 0.6,
       tokensPerNamedTopic: 720
+    });
+  });
+
+  it("sums the rejection kinds the change-sets recorded, and none from one written before them (R4)", () => {
+    expect(report.naming).toMatchObject({
+      rejectedFirst: { description_length: 1 },
+      rejectedFinal: {},
+      sameAsParentHidden: 0,
+      reasksBy: { shape: 0, bounds: 1, quality: 0 },
+      reasksWithLaterLevel: 1
+    });
+    // A document with no counts at all reports zeros.
+    const old = namingReport(
+      {
+        ...document,
+        changeSets: { items: [{ origin: "naming", status: "applied", summary: { calls: 1 } }] }
+      },
+      { contentLanguage: "pt-BR" }
+    );
+    expect(old.naming).toMatchObject({
+      rejectedFirst: {},
+      rejectedFinal: {},
+      reasksBy: { shape: 0, bounds: 0, quality: 0 }
     });
   });
 

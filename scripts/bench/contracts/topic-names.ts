@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import {
+  countNamingRejections,
   defaultTopicTreeConfig,
   describeRejections,
   namingCallTopics,
@@ -108,7 +109,9 @@ function digestOfValidation(validation: NamingValidation): Digest {
         .sort((a, b) => a.alias.localeCompare(b.alias))
         .map((name) => [name.alias, normalizeName(name.title)])
     ),
-    rejected: validation.rejected.length
+    rejected: validation.rejected.length,
+    // The kinds of what stays rejected (R4); counts only, no proposed title.
+    rejectedBy: countNamingRejections(validation.rejected)
   };
 }
 
@@ -194,6 +197,8 @@ export function prepareTopicNames(
         try {
           const first = await ask(namingCall, prompts === "recorded" ? body : current, 0);
           let validation = validateNamingOutput(first.output, namingCall, context);
+          // The kinds the first answer was refused for, kept for the repairs' analysis (R4).
+          const rejectedFirstBy = countNamingRejections(validation.rejected);
           for (
             let attempt = 1;
             attempt <= naming.repairAttempts && validation.rejected.length > 0;
@@ -216,7 +221,7 @@ export function prepareTopicNames(
           return {
             ok: validation.rejected.length === 0,
             error: validation.rejected.length === 0 ? null : "naming_rejected",
-            digest: digestOfValidation(validation),
+            digest: { ...digestOfValidation(validation), rejectedFirstBy },
             salvagedItems: 0
           };
         } catch (error) {
