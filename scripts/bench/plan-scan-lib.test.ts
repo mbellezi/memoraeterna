@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { seqScanRowLimit } from "./omni-bench-lib.js";
-import { executedSeqScans, plannedSeqScans, type ScanPlanNode } from "./plan-scan-lib.js";
+import {
+  executedSeqScans,
+  guardedRowCounts,
+  plannedSeqScans,
+  planRowsLimit,
+  type ScanPlanNode
+} from "./plan-scan-lib.js";
 
 const guarded = new Set(["topic_placements", "atomic_notes", "atomic_note_relations"]);
 
@@ -9,7 +15,6 @@ const seqScan = (table: string, extra: Partial<ScanPlanNode> = {}): ScanPlanNode
   "Node Type": "Seq Scan",
   "Relation Name": table,
   "Actual Loops": 1,
-  "Plan Rows": 1,
   ...extra
 });
 
@@ -98,53 +103,95 @@ describe("executedSeqScans (bench:branch)", () => {
     ).toEqual({ flagged: [], notExecuted: [], smallTable: [] });
   });
 
-  it("treats a table without a row count as empty (small)", () => {
-    expect(executedSeqScans(seqScan("atomic_notes"), guarded, counts({})).smallTable).toEqual([
-      "atomic_notes"
-    ]);
+  it("flags a table without a row count (an unknown size fails closed)", () => {
+    expect(executedSeqScans(seqScan("atomic_notes"), guarded, counts({}))).toEqual({
+      flagged: ["atomic_notes"],
+      notExecuted: [],
+      smallTable: []
+    });
   });
 });
 
 describe("plannedSeqScans (objects.locate backlinks guard)", () => {
-  it("leaves out a seq scan whose estimate is below 1,000 rows (an empty relation)", () => {
-    const plan = join(seqScan("atomic_note_relations", { "Plan Rows": 1 }));
-    expect(plannedSeqScans(plan, guarded)).toEqual({
+  it("leaves out a seq scan of an empty relation", () => {
+    const plan = join(seqScan("atomic_note_relations"));
+    expect(plannedSeqScans(plan, guarded, counts({ atomic_note_relations: 0 }))).toEqual({
       flagged: [],
       smallTable: ["atomic_note_relations"]
     });
   });
 
-  it("leaves out an estimate of 999 and flags 1,000", () => {
-    expect(plannedSeqScans(seqScan("atomic_notes", { "Plan Rows": 999 }), guarded).flagged).toEqual(
-      []
+  it("leaves out a table of 999 rows and flags one of 1,000", () => {
+    const plan = seqScan("atomic_notes");
+    expect(plannedSeqScans(plan, guarded, counts({ atomic_notes: 999 })).flagged).toEqual([]);
+    expect(plannedSeqScans(plan, guarded, counts({ atomic_notes: 1_000 })).flagged).toEqual([
+      "atomic_notes"
+    ]);
+    expect(planRowsLimit).toBe(1_000);
+  });
+
+  it("flags a selective filtered seq scan of a large table (Plan Rows 18 on 33,000 rows)", () => {
+    const plan = seqScan("atomic_note_source_links", { "Plan Rows": 18 });
+    const reading = plannedSeqScans(
+      plan,
+      new Set([...guarded, "atomic_note_source_links"]),
+      counts({ atomic_note_source_links: 32_998 })
     );
-    expect(
-      plannedSeqScans(seqScan("atomic_notes", { "Plan Rows": 1_000 }), guarded).flagged
-    ).toEqual(["atomic_notes"]);
+    expect(reading).toEqual({ flagged: ["atomic_note_source_links"], smallTable: [] });
   });
 
   it("still flags a large seq scan of a guarded relation, at any depth", () => {
     const plan = join({
       "Node Type": "Nested Loop",
-      Plans: [seqScan("atomic_note_relations", { "Plan Rows": 250_000 }), seqScan("settings")]
+      Plans: [seqScan("atomic_note_relations"), seqScan("settings")]
     });
-    expect(plannedSeqScans(plan, guarded)).toEqual({
+    expect(plannedSeqScans(plan, guarded, counts({ atomic_note_relations: 250_000 }))).toEqual({
       flagged: ["atomic_note_relations"],
       smallTable: []
     });
   });
 
-  it("does not read an index scan as a seq scan, however many rows it expects", () => {
+  it("does not read an index scan as a seq scan, however large the table", () => {
     const plan: ScanPlanNode = {
       "Node Type": "Index Scan",
-      "Relation Name": "atomic_note_relations",
-      "Plan Rows": 900_000
+      "Relation Name": "atomic_note_relations"
     };
-    expect(plannedSeqScans(plan, guarded)).toEqual({ flagged: [], smallTable: [] });
+    expect(plannedSeqScans(plan, guarded, counts({ atomic_note_relations: 900_000 }))).toEqual({
+      flagged: [],
+      smallTable: []
+    });
   });
 
-  it("counts a node without a Plan Rows estimate as small", () => {
-    const plan: ScanPlanNode = { "Node Type": "Seq Scan", "Relation Name": "atomic_notes" };
-    expect(plannedSeqScans(plan, guarded).smallTable).toEqual(["atomic_notes"]);
+  it("flags a guarded table without a row count (an unknown size fails closed)", () => {
+    expect(plannedSeqScans(seqScan("atomic_notes"), guarded, counts({}))).toEqual({
+      flagged: ["atomic_notes"],
+      smallTable: []
+    });
+  });
+});
+
+describe("guardedRowCounts", () => {
+  it("reads pg_class once and counts a never-analysed table (-1) exactly", async () => {
+    const calls: string[] = [];
+    const client = {
+      async query(text: string) {
+        calls.push(text);
+        if (text.includes("pg_class"))
+          return {
+            rows: [
+              { name: "a", rows: "5" },
+              { name: "b", rows: "-1" }
+            ]
+          } as never;
+        return { rows: [{ rows: "42" }] } as never;
+      }
+    };
+    expect(await guardedRowCounts(client, ["a", "b", "c"])).toEqual(
+      new Map([
+        ["a", 5],
+        ["b", 42]
+      ])
+    );
+    expect(calls).toHaveLength(2);
   });
 });

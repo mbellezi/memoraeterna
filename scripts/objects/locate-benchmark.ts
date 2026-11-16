@@ -20,7 +20,12 @@ import {
   runMigrations
 } from "@app/db";
 
-import { plannedSeqScans, planRowsLimit } from "../bench/plan-scan-lib.js";
+import {
+  guardedRowCounts,
+  plannedSeqScans,
+  planRowsLimit,
+  type ScanPlanNode
+} from "../bench/plan-scan-lib.js";
 import { resolveConnection } from "../kpi/connection.js";
 import {
   assertScratchProfilePath,
@@ -60,7 +65,8 @@ import { librarySeedSteps, noteRelationSeedSteps, seedTopicTree } from "./synthe
  * a sixth of them anchored to a passage or span, with and without the topics above each object;
  * bar p95 <= 60 ms on both variants, calibrated) and `objects.backlinks` (one page of
  * 50 for sampled sources and notes, reported, with the heaviest objects among them). The backlinks
- * statements are checked for sequential scans of the large tables.
+ * statements are checked for sequential scans of the large tables; a guarded table that holds fewer
+ * than 1,000 rows (pg_class) is left out and listed as small, never judged by the node's row estimate.
  *
  * The time includes the database round trip on loopback and the result validation, and excludes the
  * Electron IPC hop (about a millisecond). Nothing is written to a `--db` database. The run also
@@ -299,8 +305,6 @@ interface PlanNode {
   "Relation Name"?: string;
   "Index Name"?: string;
   "Actual Rows"?: number;
-  /** The planner's row estimate for the node. */
-  "Plan Rows"?: number;
   Plans?: PlanNode[];
 }
 
@@ -362,19 +366,25 @@ const backlinkGuardedRelations = new Set([
 ]);
 
 /**
- * The guarded tables a backlinks plan reads whole, and the ones it scans but the planner expects
- * fewer than 1,000 rows from (an empty or tiny table: the planner's right, not a finding).
+ * The guarded tables a backlinks plan reads whole, and the ones it scans that hold fewer than 1,000
+ * rows (`rowCounts`, from pg_class: an empty or tiny table, the planner's right, not a finding). The
+ * decision is the table's size, not the node's row estimate, which is after its filter.
  */
 async function backlinkSequentialScans(
   client: pg.Pool,
   statement: string,
-  id: string
+  id: string,
+  rowCounts: ReadonlyMap<string, number>
 ): Promise<{ flagged: string[]; smallTable: string[] }> {
-  const result = await client.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>(
+  const result = await client.query<{ "QUERY PLAN": Array<{ Plan: ScanPlanNode }> }>(
     `explain (format json) ${statement}`,
     [id, -1, "1970-01-01T00:00:00.000000Z", "00000000-0000-0000-0000-000000000000", 51]
   );
-  return plannedSeqScans(result.rows[0]!["QUERY PLAN"][0]!.Plan, backlinkGuardedRelations);
+  return plannedSeqScans(
+    result.rows[0]!["QUERY PLAN"][0]!.Plan,
+    backlinkGuardedRelations,
+    rowCounts
+  );
 }
 
 /** The addresses a resolveMany batch draws from; an empty pool gives its share to the notes. */
@@ -730,11 +740,12 @@ try {
   }
   const backlinkScans = new Map<string, number>();
   const backlinkSmallScans = new Map<string, number>();
+  const backlinkRowCounts = await guardedRowCounts(pool, backlinkGuardedRelations);
   for (const kind of ["source", "note"] as const) {
     const statement = objects.statements.backlinks(kind);
     if (!statement) continue;
     for (const sample of backlinkSamples.filter((s) => s.kind === kind).slice(0, 40)) {
-      const scanned = await backlinkSequentialScans(pool, statement, sample.id);
+      const scanned = await backlinkSequentialScans(pool, statement, sample.id, backlinkRowCounts);
       for (const [relations, into] of [
         [scanned.flagged, backlinkScans],
         [scanned.smallTable, backlinkSmallScans]
@@ -846,7 +857,7 @@ try {
         : `Sequential scans in backlinks plans: ${[...backlinkScans].map(([line, n]) => `${line} (${n})`).join(", ")}`) +
         (backlinkSmallScans.size === 0
           ? ""
-          : `; left out as small (the plan expects fewer than ${planRowsLimit.toLocaleString("en-US")} rows): ${[...backlinkSmallScans].map(([line, n]) => `${line} (${n})`).join(", ")}`),
+          : `; left out as small (the table holds fewer than ${planRowsLimit.toLocaleString("en-US")} rows): ${[...backlinkSmallScans].map(([line, n]) => `${line} (${n})`).join(", ")}`),
       "",
       `Overall: ${report.passed ? "PASS" : "FAIL"}`,
       `Slowest call: ${report.slowestPlan.kind}, ${fixed(report.slowestPlan.ms)} ms; scans in its plan:`,

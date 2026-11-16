@@ -33,7 +33,7 @@ import {
 import { resolveConnection } from "../kpi/connection.js";
 import { startProfileServer, type ProfileServer } from "../lib/profile-server.js";
 import { seqScanRowLimit } from "./omni-bench-lib.js";
-import { executedSeqScans, type ScanPlanNode } from "./plan-scan-lib.js";
+import { executedSeqScans, guardedRowCounts, type ScanPlanNode } from "./plan-scan-lib.js";
 
 const usage = `Usage: npm run bench:branch -- (--profile <abs dir> | --db <connection.json | url>) [options]
 
@@ -216,30 +216,6 @@ const guardedRelations = new Set([
   "documents"
 ]);
 
-/**
- * The guarded tables' row counts from pg_class, fetched once; a table never analysed (`reltuples`
- * -1) is counted exactly. A sequential scan of a table below `seqScanRowLimit` rows is the
- * planner's right (the same wording and limit as bench:omni), so only a large table's scan fails.
- */
-async function guardedRowCounts(client: pg.Pool): Promise<Map<string, number>> {
-  const result = await client.query<{ name: string; rows: string }>(
-    `select c.relname as name, c.reltuples::bigint::text as rows from pg_class c
-      where c.relnamespace = 'public'::regnamespace and c.relname = any($1::text[])`,
-    [[...guardedRelations]]
-  );
-  const counts = new Map<string, number>();
-  for (const { name, rows } of result.rows) {
-    if (Number(rows) >= 0) counts.set(name, Number(rows));
-    else {
-      const exact = await client.query<{ rows: string }>(
-        `select count(*)::text as rows from "${name}"`
-      );
-      counts.set(name, Number(exact.rows[0]!.rows));
-    }
-  }
-  return counts;
-}
-
 const planRoot = (plan: unknown): ScanPlanNode => (plan as Array<{ Plan: ScanPlanNode }>)[0]!.Plan;
 
 interface Call {
@@ -352,7 +328,7 @@ try {
   const checked = [median("level 1"), median("level 2"), heaviestSource].filter(
     (scope): scope is Scope => scope !== undefined
   );
-  const rowCounts = await guardedRowCounts(pool);
+  const rowCounts = await guardedRowCounts(pool, guardedRelations);
   const plans: {
     kind: Kind;
     scope: string;
