@@ -188,21 +188,71 @@ describe("deleting the source: what the confirmation counts", () => {
     });
   });
 
-  it("leaves out what the deletion does not remove: rejected, superseded and question notes", () => {
+  it("counts the current notes the source owns and leaves out what the deletion keeps or never lists", () => {
     const plan = deletePlan(
       {
         ...detail,
         atomicNotes: [
           note({ id: uuid(901) }),
           note({ id: uuid(902), status: "rejected" }),
+          // An earlier version goes too, but the page never lists it: it is not a note to name.
           note({ id: uuid(903), supersessionStatus: "superseded" }),
           note({ id: uuid(904), ownership: "knowledge" }),
-          note({ id: uuid(905), humanProtected: true })
+          note({ id: uuid(905), humanProtected: true }),
+          // Owned by another source and only linked to this one: the deletion leaves it alone.
+          note({ id: uuid(906), sourceItemId: uuid(777) })
         ]
       },
       true
     );
     expect(plan).toMatchObject({ notes: 2, editedNotes: 1, keptNotes: 1, generating: true });
+  });
+
+  it("counts only the connections of the notes that go, not the ones of question notes that stay", () => {
+    const owned = note({ id: uuid(911) });
+    const asked = note({ id: uuid(912), ownership: "knowledge" });
+    const other = uuid(913);
+    const relation = (id: number, from: string, to: string) => ({
+      ...detail.relations[0]!,
+      id: uuid(id),
+      sourceAtomicNoteId: from,
+      targetAtomicNoteId: to
+    });
+    const plan = deletePlan(
+      {
+        ...detail,
+        atomicNotes: [owned, asked],
+        relations: [
+          relation(921, owned.id, other),
+          relation(922, other, owned.id),
+          relation(923, asked.id, other),
+          relation(924, other, asked.id),
+          relation(925, asked.id, other)
+        ]
+      },
+      false
+    );
+    expect(plan).toMatchObject({ notes: 1, keptNotes: 1, connections: 2 });
+  });
+
+  it("names no connection when the source owns no note, only a question note with relations", () => {
+    const asked = note({ id: uuid(931), ownership: "knowledge" });
+    const other = uuid(932);
+    const plan = deletePlan(
+      {
+        ...detail,
+        atomicNotes: [asked],
+        relations: [1, 2, 3].map((n) => ({
+          ...detail.relations[0]!,
+          id: uuid(940 + n),
+          sourceAtomicNoteId: asked.id,
+          targetAtomicNoteId: other
+        }))
+      },
+      false
+    );
+    expect(plan).toMatchObject({ notes: 0, connections: 0, keptNotes: 1 });
+    expect(nothingMade(plan, { status: "ready", children: 0 })).toBe(true);
   });
 
   it("is available, or waits for a deletion or a request in flight, with its reason", () => {

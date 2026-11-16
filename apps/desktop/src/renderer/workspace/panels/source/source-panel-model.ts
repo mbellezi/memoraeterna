@@ -254,8 +254,11 @@ export function splitSentence(sentence: string, token: string): [string, string]
 
 /**
  * What the confirmation counts, from the source as the panel read it. The notes are the ones the
- * deletion removes (the source's own, current and not rejected: what the Notes tab lists); a note
- * written from a person's question belongs to the knowledge, not to the source, and stays.
+ * deletion removes that the page lists: the source's own (`sourceItemId` is this source, and not
+ * one written from a person's question, which belongs to the knowledge and stays), current and not
+ * rejected, which is what the Notes tab lists. Earlier versions of a note go with it but the page
+ * never lists them, so they are not named. A connection counts only when one of its ends is a note
+ * that goes: the page also reads the connections of question notes, which stay with them.
  */
 export interface DeletePlan {
   title: string;
@@ -273,9 +276,17 @@ export interface DeletePlan {
 export function deletePlan(detail: SourceDetail, generating: boolean): DeletePlan {
   const owned = detail.atomicNotes.filter(
     (note) =>
+      note.sourceItemId === detail.id &&
       note.ownership !== "knowledge" &&
       note.supersessionStatus === "current" &&
       note.status !== "rejected"
+  );
+  // Every source-owned note of this source goes, earlier versions included: a relation of one of
+  // them goes by cascade, whatever its status.
+  const going = new Set(
+    detail.atomicNotes
+      .filter((note) => note.sourceItemId === detail.id && note.ownership !== "knowledge")
+      .map((note) => note.id)
   );
   return {
     title: detail.title,
@@ -285,7 +296,9 @@ export function deletePlan(detail: SourceDetail, generating: boolean): DeletePla
       (note) => note.ownership === "knowledge" && note.supersessionStatus === "current"
     ).length,
     passages: detail.documents.reduce((total, document) => total + document.chunks.length, 0),
-    connections: detail.relations.length,
+    connections: detail.relations.filter(
+      (relation) => going.has(relation.sourceAtomicNoteId) || going.has(relation.targetAtomicNoteId)
+    ).length,
     generating
   };
 }
