@@ -11,7 +11,8 @@
 // Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f5/scratch/`, closed, no
 // `postmaster.pid`) is cloned into the run. It is required: the bar is stated on ENV-C's library, so a
 // run on a smaller one (BASE-J) would meet it and prove nothing. The source's name is written into
-// the report and the annotations. Run from the proof worktree, in a slot window, with
+// the report and the annotations. The clone's database credential was written by the DEV app and is
+// re-keyed for the journeys' app before launch (`support/rekey.ts`). Run from the proof worktree, in a slot window, with
 // `MEMORA_CMDK_PROFILE=<abs path> npm run journeys -- --grep cmdk-latency`.
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -41,6 +42,7 @@ import {
 import { openProfileDb } from "./support/db.js";
 import { clearMarks, readMarks, type MarkEntry } from "./support/perf.js";
 import { cloneProfile, journeysRun, profileDir } from "./support/profile.js";
+import { rekeyDatabaseCredentials } from "./support/rekey.js";
 import { pressShortcut } from "./support/shortcuts.js";
 
 /** The bar (X3(b)): p95 from a key to the paint of its results, in milliseconds. */
@@ -73,6 +75,10 @@ function profileSource(): string {
 async function openSession(source: string): Promise<MemoraSession> {
   const run = journeysRun();
   const userDataDir = await cloneProfile(source, profileDir(run, "cmdk-latency"), run.repoRoot);
+  // The source was made by the DEV app, whose Keychain key the journeys' app cannot read: its database
+  // credential is re-keyed for this app first (a no-op without a `dev-connection.json`).
+  const rekey = await rekeyDatabaseCredentials(run, userDataDir);
+  test.info().annotations.push({ type: "rekey", description: rekey.message });
   return launchMemora({ run, userDataDir });
 }
 

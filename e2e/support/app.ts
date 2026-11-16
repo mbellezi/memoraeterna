@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { assertLocalModelSeeded, findLocalModelCatalogEntry, LocalModelSeedError } from "@app/ai";
 import { machineRunsMlx, presetCatalogIds } from "@app/domain";
@@ -22,6 +22,7 @@ import {
   themeMismatch,
   type ContrastResult
 } from "./contrast.js";
+import { createAppLogSink, pipeToLog, redactSecrets } from "./app-log.js";
 import { stubOpenDialog } from "./dialog.js";
 import {
   assertJourneysScratchPath,
@@ -245,24 +246,39 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     journey.MEMORA_SOAK_DATA_ROOT = run.scratchDir;
   }
   const env = journeyEnvironment(process.env, { ...journey, ...(options.env ?? {}) });
-  const electronApp = await _electron.launch({
-    executablePath: electronBinary(),
-    args: [main, `--lang=${options.locale ?? defaultLocale}`],
-    cwd: run.repoRoot,
-    env,
-    timeout: options.timeoutMs ?? 120_000
-  });
+  // What the app prints (its database status and errors go to the console) is kept beside the run's
+  // evidence, `<evidence>/<profile name>/app.log`, redacted line by line. The listeners are attached
+  // the moment the launch resolves: a line printed before that is not in the file.
+  const appLog = await createAppLogSink(join(run.evidenceDir, basename(userDataDir), "app.log"));
+  let electronApp: ElectronApplication;
+  try {
+    electronApp = await _electron.launch({
+      executablePath: electronBinary(),
+      args: [main, `--lang=${options.locale ?? defaultLocale}`],
+      cwd: run.repoRoot,
+      env,
+      timeout: options.timeoutMs ?? 120_000
+    });
+  } catch (error) {
+    await appLog.end();
+    throw error;
+  }
+  const child = electronApp.process();
+  pipeToLog({ stdout: child.stdout, stderr: child.stderr }, appLog);
   let closed = false;
   const close = async () => {
     if (closed) return;
     closed = true;
-    // `app.quit()` runs the app's graceful shutdown (services, local runtimes, PostgreSQL).
-    const child = electronApp.process();
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    const exited = new Promise<void>((done) => child.once("exit", () => done()));
-    await electronApp.evaluate(({ app }) => app.quit()).catch(() => undefined);
-    const timer = new Promise<"timeout">((done) => setTimeout(() => done("timeout"), 90_000));
-    if ((await Promise.race([exited, timer])) === "timeout") await electronApp.close();
+    try {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      // `app.quit()` runs the app's graceful shutdown (services, local runtimes, PostgreSQL).
+      const exited = new Promise<void>((done) => child.once("exit", () => done()));
+      await electronApp.evaluate(({ app }) => app.quit()).catch(() => undefined);
+      const timer = new Promise<"timeout">((done) => setTimeout(() => done("timeout"), 90_000));
+      if ((await Promise.race([exited, timer])) === "timeout") await electronApp.close();
+    } finally {
+      await appLog.end();
+    }
   };
   try {
     const page = await electronApp.firstWindow({ timeout: options.timeoutMs ?? 120_000 });
@@ -462,9 +478,15 @@ export async function waitForDatabase(page: Page, timeoutMs: number): Promise<vo
   );
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const status = await invokeApp<{ state: string }>(page, "database.getStatus");
+    const status = await invokeApp<{ state: string; error?: string }>(page, "database.getStatus");
     if (status.state === "ready") return;
-    if (status.state === "failed") throw new Error("The profile's database failed to start");
+    if (status.state === "failed")
+      // `error` is the product's own redacted text (`redactError`); the harness redacts it again.
+      throw new Error(
+        `The profile's database failed to start${
+          status.error ? `: ${redactSecrets(status.error).slice(0, 600)}` : ""
+        }`
+      );
     if (Date.now() >= deadline)
       throw new Error(`The database was not ready within ${timeoutMs / 1000} s`);
     await new Promise((done) => setTimeout(done, 1_000));

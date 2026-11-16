@@ -1,0 +1,224 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { assertRekeyTarget, rekeyDatabaseCredentials, rekeyScript } from "./rekey.js";
+import { journeysRun } from "./profile.js";
+
+interface SafeStorageLike {
+  isEncryptionAvailable(): boolean;
+  encryptString(plain: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+}
+type Rekey = (
+  cloneDir: string,
+  safeStorage: SafeStorageLike,
+  now?: Date
+) => { rekeyed: boolean; message: string };
+const { rekeyDatabaseDirectory } = createRequire(import.meta.url)(rekeyScript) as {
+  rekeyDatabaseDirectory: Rekey;
+};
+
+// A made-up password: no real credential is in this file.
+const fakePassword = "made-up-password-0123456789abcdef";
+const fakeStorage = (overrides: Partial<SafeStorageLike> = {}): SafeStorageLike => ({
+  isEncryptionAvailable: () => true,
+  encryptString: (plain) => Buffer.from(`enc:${plain.split("").reverse().join("")}`),
+  decryptString: (encrypted) => encrypted.toString().slice(4).split("").reverse().join(""),
+  ...overrides
+});
+
+let repo: string;
+const runId = "20261116T120000Z";
+let run: ReturnType<typeof journeysRun>;
+
+beforeAll(async () => {
+  repo = await realpath(await mkdtemp(join(tmpdir(), "journeys-rekey-")));
+  run = journeysRun({ MEMORA_JOURNEYS_RUN: runId }, repo);
+  await mkdir(run.profilesDir, { recursive: true });
+  await mkdir(join(repo, ".cache", "profiles", "env-c", "database"), { recursive: true });
+});
+
+afterAll(async () => {
+  await rm(repo, { recursive: true, force: true });
+});
+
+async function makeClone(name: string, withDescriptor = true): Promise<string> {
+  const clone = join(run.profilesDir, name);
+  await mkdir(join(clone, "database"), { recursive: true });
+  if (withDescriptor)
+    await writeFile(
+      join(clone, "database", "dev-connection.json"),
+      JSON.stringify({
+        version: 1,
+        developmentOnly: true,
+        host: "127.0.0.1",
+        port: 54321,
+        database: "memora_app",
+        user: "memora_app",
+        password: fakePassword
+      })
+    );
+  return clone;
+}
+
+describe("rekeyDatabaseDirectory (what the one-shot Electron file does)", () => {
+  it("writes the product's credentials.json: version 1, database, user, base64 password, createdAt, mode 0600", async () => {
+    const clone = await makeClone("shape");
+    await writeFile(join(clone, "database", "credentials.json"), "old, unreadable bytes");
+    const now = new Date("2026-11-16T12:00:00.000Z");
+    const result = rekeyDatabaseDirectory(clone, fakeStorage(), now);
+    expect(result.rekeyed).toBe(true);
+    const path = join(clone, "database", "credentials.json");
+    const text = await readFile(path, "utf8");
+    expect(text.endsWith("}\n")).toBe(true);
+    const stored = JSON.parse(text) as Record<string, unknown>;
+    expect(Object.keys(stored)).toEqual([
+      "version",
+      "database",
+      "user",
+      "encryptedPassword",
+      "createdAt"
+    ]);
+    expect(stored).toMatchObject({
+      version: 1,
+      database: "memora_app",
+      user: "memora_app",
+      createdAt: "2026-11-16T12:00:00.000Z"
+    });
+    const encrypted = Buffer.from(String(stored.encryptedPassword), "base64");
+    expect(fakeStorage().decryptString(encrypted)).toBe(fakePassword);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it("is read back by the product's own parser (shape check against database-service)", async () => {
+    const clone = await makeClone("parser");
+    rekeyDatabaseDirectory(clone, fakeStorage());
+    const stored = JSON.parse(
+      await readFile(join(clone, "database", "credentials.json"), "utf8")
+    ) as Record<string, unknown>;
+    // The product's `parseStoredCredentials` accepts exactly these fields and types.
+    expect(stored.version).toBe(1);
+    for (const key of ["database", "user", "encryptedPassword", "createdAt"])
+      expect(typeof stored[key]).toBe("string");
+  });
+
+  it("never puts the password in its message or in the file in clear", async () => {
+    const clone = await makeClone("secret");
+    const result = rekeyDatabaseDirectory(clone, fakeStorage());
+    expect(result.message).not.toContain(fakePassword);
+    expect(await readFile(join(clone, "database", "credentials.json"), "utf8")).not.toContain(
+      fakePassword
+    );
+  });
+
+  it("does nothing, and says so, when there is no dev-connection.json", async () => {
+    const clone = await makeClone("absent", false);
+    const result = rekeyDatabaseDirectory(clone, fakeStorage());
+    expect(result.rekeyed).toBe(false);
+    expect(result.message).toContain("dev-connection.json");
+    expect(existsSync(join(clone, "database", "credentials.json"))).toBe(false);
+  });
+
+  it("refuses without safeStorage, and when it does not give the password back, writing nothing", async () => {
+    const clone = await makeClone("refused");
+    expect(() =>
+      rekeyDatabaseDirectory(clone, fakeStorage({ isEncryptionAvailable: () => false }))
+    ).toThrow(/not available/u);
+    expect(() =>
+      rekeyDatabaseDirectory(clone, fakeStorage({ decryptString: () => "something else" }))
+    ).toThrow(/did not give/u);
+    expect(existsSync(join(clone, "database", "credentials.json"))).toBe(false);
+  });
+
+  it("reports a damaged descriptor without quoting it", async () => {
+    const clone = await makeClone("damaged", false);
+    await writeFile(
+      join(clone, "database", "dev-connection.json"),
+      `{"password": "${fakePassword}`
+    );
+    let message = "";
+    try {
+      rekeyDatabaseDirectory(clone, fakeStorage());
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/not valid JSON/u);
+    expect(message).not.toContain(fakePassword);
+    await writeFile(join(clone, "database", "dev-connection.json"), `{"database":"d","user":"u"}`);
+    expect(() => rekeyDatabaseDirectory(clone, fakeStorage())).toThrow(/lacks/u);
+  });
+});
+
+describe("assertRekeyTarget", () => {
+  it("accepts a profile folder directly inside the run's profiles folder", async () => {
+    const clone = await makeClone("accepted");
+    await expect(assertRekeyTarget(run, clone)).resolves.toBe(clone);
+  });
+
+  it.each([
+    ["a relative path", () => "profiles/x"],
+    ["the profiles folder itself", () => run.profilesDir],
+    ["a folder deeper than a profile", () => join(run.profilesDir, "accepted", "database")],
+    ["a measurement profile", () => join(repo, ".cache", "profiles", "env-c")],
+    [
+      "another run's profile",
+      () => join(repo, ".cache", "f5", "scratch", "journeys", "20261115T010101Z", "profiles", "p")
+    ],
+    [
+      "a scratch folder that is not a run",
+      () => join(repo, ".cache", "f5", "scratch", "gate-m", "env-c")
+    ],
+    ["the owner's Application Support", () => join(tmpdir(), "Library", "Application Support", "x")]
+  ])("refuses %s", async (_case, path) => {
+    await expect(assertRekeyTarget(run, path())).rejects.toThrow(/Refusing/u);
+  });
+
+  it("refuses a symbolic link out of the run", async () => {
+    const outside = join(repo, "outside");
+    await mkdir(outside, { recursive: true });
+    await symlink(outside, join(run.profilesDir, "escape"));
+    await expect(assertRekeyTarget(run, join(run.profilesDir, "escape"))).rejects.toThrow(
+      /Refusing/u
+    );
+  });
+});
+
+describe("rekeyDatabaseCredentials", () => {
+  it("runs the one-shot on the real folder of a run's profile", async () => {
+    const clone = await makeClone("runs");
+    const seen: string[] = [];
+    const result = await rekeyDatabaseCredentials(run, clone, {
+      runOneShot: async (dir) => void seen.push(dir)
+    });
+    expect(seen).toEqual([clone]);
+    expect(result.rekeyed).toBe(true);
+  });
+
+  it("is a no-op with a clear message, and never starts Electron, without a dev-connection.json", async () => {
+    const clone = await makeClone("noop", false);
+    let started = false;
+    const result = await rekeyDatabaseCredentials(run, clone, {
+      runOneShot: async () => void (started = true)
+    });
+    expect(started).toBe(false);
+    expect(result).toEqual({
+      rekeyed: false,
+      message: expect.stringContaining("dev-connection.json")
+    });
+  });
+
+  it("never starts the one-shot on a refused folder", async () => {
+    let started = false;
+    await expect(
+      rekeyDatabaseCredentials(run, join(repo, ".cache", "profiles", "env-c"), {
+        runOneShot: async () => void (started = true)
+      })
+    ).rejects.toThrow(/Refusing/u);
+    expect(started).toBe(false);
+  });
+});

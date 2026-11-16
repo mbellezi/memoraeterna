@@ -23,7 +23,8 @@ import {
   journeysWriterConfigId,
   secondSourceKey,
   setTheme,
-  stepFailures
+  stepFailures,
+  waitForDatabase
 } from "./app.js";
 import { readDrawnTheme, settleInPage } from "./contrast.js";
 import { repositoryRoot } from "./profile.js";
@@ -146,6 +147,38 @@ describe("the first-run ranker a journey waits for", () => {
   it("stops the wait with the install's error when it failed", () => {
     expect(() => firstRunRankerState(listed("failed", [], "bad checksum"))).toThrow(
       new RegExp(`${ranker} failed: bad checksum`, "u")
+    );
+  });
+});
+
+describe("waitForDatabase", () => {
+  const pageWith = (status: { state: string; error?: string }) => ({
+    waitForFunction: async () => undefined,
+    evaluate: async () => status
+  });
+
+  it("returns once the database is ready", async () => {
+    await expect(waitForDatabase(pageWith({ state: "ready" }) as never, 1_000)).resolves.toBe(
+      undefined
+    );
+  });
+
+  it("names the reason of a failed start (the product's redacted status.error), never a credential", async () => {
+    const page = pageWith({
+      state: "failed",
+      error:
+        "Error decrypting string. connect postgresql://memora_app:made-up-secret@127.0.0.1:5432/memora_app"
+    });
+    const error = await waitForDatabase(page as never, 1_000).catch((reason: Error) => reason);
+    expect((error as Error).message).toMatch(
+      /^The profile's database failed to start: Error decrypting/u
+    );
+    expect((error as Error).message).not.toContain("made-up-secret");
+  });
+
+  it("still fails with a plain message when the status carries no error", async () => {
+    await expect(waitForDatabase(pageWith({ state: "failed" }) as never, 1_000)).rejects.toThrow(
+      /^The profile's database failed to start$/u
     );
   });
 });
