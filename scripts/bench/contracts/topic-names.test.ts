@@ -216,7 +216,7 @@ describe("R5's held-parent inputs (C)", () => {
       heldParentRejectedFirst: 1,
       heldCases: 1,
       heldCasesRejectedFirst: 1,
-      finalSameAsHeld: 0
+      finalHeldRepeats: 0
     });
     // The re-ask names the held parent in its reason line, and its prompt still shows null.
     expect(run.calls[1]!.prompt).toContain('repeats the parent title "Memory"');
@@ -241,7 +241,24 @@ describe("R5's held-parent inputs (C)", () => {
       heldParentRejectedFirst: 1,
       heldCases: 1,
       heldCasesRejectedFirst: 0,
-      finalSameAsHeld: 0
+      finalHeldRepeats: 0
+    });
+  });
+
+  it("counts a final answer that still repeats its held parent (the validator refuses it)", async () => {
+    const item = itemOf(repairBody(heldLine), {
+      ...held,
+      MEMORA_REPLAY_NAMING_COMPONENTS: "parent"
+    });
+    const run = scripted([
+      { output: answer(nameItem("T1", "Spaced practice"), nameItem("T2", "Memory")) },
+      { output: answer(nameItem("T2", "memory")) }
+    ]);
+    const outcome = await item.run(run.caller, "current");
+    expect(outcome).toMatchObject({ ok: false, error: "naming_rejected" });
+    expect(factsOf(outcome.digest)).toMatchObject({
+      heldCasesRejectedFirst: 1,
+      finalHeldRepeats: 1
     });
   });
 });

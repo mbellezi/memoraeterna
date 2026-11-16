@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyRecordedCall, type PreparedItem } from "./contracts/index.ts";
 import { namingOutputLimit, type NamingFlowFacts } from "./contracts/topic-names.ts";
 import {
+  exposureOf,
   namingAttemptOf,
   pairedLower95,
   parseRunArgument,
@@ -99,7 +100,7 @@ const facts = (extra: Partial<NamingFlowFacts> = {}): NamingFlowFacts => ({
   heldParentRejectedFirst: 0,
   heldCases: 0,
   heldCasesRejectedFirst: 0,
-  finalSameAsHeld: 0,
+  finalHeldRepeats: 0,
   ...extra
 });
 const attempt = (extra: Partial<NamingAttempt> = {}): NamingAttempt => ({
@@ -188,6 +189,7 @@ describe("the naming replay report (R5)", () => {
     ];
     const bars = stageTwoBars(stage1, good, ["bound", "parent"]);
     expect(bars.passed).toEqual({
+      inputsComplete: true,
       forbiddenKinds: true,
       malformedOnlyAtTokenLimit: true,
       guardBoundStrings: true,
@@ -237,6 +239,57 @@ describe("the naming replay report (R5)", () => {
     expect(Object.keys(stageTwoBars(stage1, good, ["parent"]).passed)).not.toContain(
       "lengthKindsA"
     );
+  });
+
+  it("fails stage 2 when an input set is missing or short, never by an empty set", () => {
+    const stage1 = [
+      attempt({ set: "A", run: "/s1/a1", pass: 1, key: "a1" }),
+      attempt({ set: "A", run: "/s1/a2", pass: 2, key: "a1" }),
+      attempt({ set: "B", run: "/s1/b", key: "b1", rejectedFirstBy: { description_length: 4 } }),
+      attempt({ set: "B", run: "/s1/b", key: "b2" }),
+      attempt({ set: "C", run: "/s1/c", key: "c1", facts: facts({ heldCases: 10 }) })
+    ];
+    const full = [
+      attempt({ set: "A", run: "/s2/a1", pass: 1, key: "a1" }),
+      attempt({ set: "A", run: "/s2/a2", pass: 2, key: "a1" }),
+      attempt({ set: "B", run: "/s2/b", key: "b1" }),
+      attempt({ set: "B", run: "/s2/b", key: "b2" }),
+      attempt({ set: "C", run: "/s2/c", key: "c1", facts: facts({ heldCases: 10 }) })
+    ];
+    const complete = stageTwoBars(stage1, full, ["bound", "parent"]);
+    expect(complete.inputs.complete).toBe(true);
+    expect(complete.pass).toBe(true);
+    // Only A's two passes: no B, no C.
+    const onlyA = stageTwoBars(stage1, full.slice(0, 2), ["bound", "parent"]);
+    expect(onlyA.passed).toMatchObject({
+      inputsComplete: false,
+      heldParent: false,
+      descriptionLengthB: false,
+      firstTryShareB: false
+    });
+    expect(onlyA.inputs.missing).toEqual(["B", "C"]);
+    expect(onlyA.pass).toBe(false);
+    // A short of a pass, and B cut by the hard stop.
+    const short = stageTwoBars(stage1, [full[0]!, full[2]!, full[4]!], ["bound", "parent"]);
+    expect(short.passed.inputsComplete).toBe(false);
+    expect(short.inputs.differs).toEqual(["A", "B"]);
+    // No A at all: the per-pass length bar is not met by an empty list.
+    expect(stageTwoBars(stage1, full.slice(2), ["bound"]).passed.lengthKindsA).toBe(false);
+    // A (C) set whose items hold no recorded case measures nothing.
+    const noCases = stageTwoBars(
+      stage1,
+      [...full.slice(0, 4), attempt({ set: "C", run: "/s2/c", key: "c1" })],
+      ["bound", "parent"]
+    );
+    expect(noCases.passed.heldParent).toBe(false);
+  });
+
+  it("carries R0's exposure count as information", () => {
+    expect(exposureOf({ totals: { heldParent: 7, jobsWithHeldParent: 3 }, jobs: [] })).toEqual({
+      heldParent: 7,
+      jobsWithHeldParent: 3
+    });
+    expect(() => exposureOf({ jobs: [] })).toThrow();
   });
 
   it("bounds the paired overlap difference and projects the soak rate (information)", () => {

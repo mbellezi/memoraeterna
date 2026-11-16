@@ -23,7 +23,9 @@
  * first-try topic rejection share at most half of stage 1's; (C) first answers repeat a held parent
  * in at most 10 % of its cases and no final title equals one; final validity 100 % and not below
  * stage 1; the pooled paired `titleOverlap` difference (A)+(B) has its lower 95 % bound at -0.04 or
- * above. Compile p95 and a projected soak re-ask rate are recorded, never gating.
+ * above; and stage 2 holds every set with stage 1's passes and items (a set missing or cut by the
+ * hard stop fails, never passes by an empty count). Compile p95, a projected soak re-ask rate and
+ * R0's `naming-exposure` totals (`--exposure`) are recorded, never gating.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -111,6 +113,20 @@ const kindCount = (counts: NamingRejectionCounts, kind: NamingRejection) => coun
 const totalOf = (counts: NamingRejectionCounts) => sum(Object.values(counts) as number[]);
 const share = (part: number, whole: number) => (whole === 0 ? 0 : part / whole);
 
+/** Per set, the items of each pass, in pass order (a pass with no item counts 0). */
+export function inputsOf(attempts: readonly NamingAttempt[]): Record<NamingSet, number[]> {
+  const passes = { A: [], B: [], C: [] } as Record<NamingSet, number[]>;
+  for (const attempt of attempts) {
+    const list = passes[attempt.set];
+    while (list.length < attempt.pass) list.push(0);
+    list[attempt.pass - 1]! += 1;
+  }
+  return passes;
+}
+
+const missingSets = (inputs: Record<NamingSet, number[]>) =>
+  namingSets.filter((set) => sum(inputs[set]) === 0);
+
 function addCounts(into: NamingRejectionCounts, from: NamingRejectionCounts): void {
   for (const [kind, count] of Object.entries(from) as Array<[NamingRejection, number]>)
     into[kind] = (into[kind] ?? 0) + count;
@@ -165,7 +181,10 @@ export function stageOneRules(attempts: readonly NamingAttempt[]) {
   if (malformedOff > 0) shapeKinds.malformed = malformedOff;
   const languageHeuristicShare = share(kindCount(first.byKind, "language_heuristic"), first.topics);
   const setB = firstTry(attempts.filter((attempt) => attempt.set === "B"));
+  const inputs = inputsOf(attempts);
   return {
+    /** Items per pass of each set; a set with none is missing (the rules then read less). */
+    inputs: { passes: inputs, missing: missingSets(inputs) },
     pooledTopics: first.topics,
     firstTryByKind: first.byKind,
     /** Shape kinds other than a malformed answer on a max-tokens stop (what ships N2-shape). */
@@ -232,7 +251,14 @@ export function stageTwoBars(
   const c2 = bySet(stage2, "C");
   const heldCases = sum(c2.map((attempt) => attempt.facts.heldCases));
   const heldRejected = sum(c2.map((attempt) => attempt.facts.heldCasesRejectedFirst));
-  const finalSameAsHeld = sum(stage2.map((attempt) => attempt.facts.finalSameAsHeld));
+  const finalHeldRepeats = sum(stage2.map((attempt) => attempt.facts.finalHeldRepeats));
+  // Every set with stage 1's passes and items: a set missing or cut short measures nothing.
+  const inputs1 = inputsOf(stage1);
+  const inputs2 = inputsOf(stage2);
+  const missing = missingSets(inputs2);
+  const differs = namingSets.filter(
+    (set) => !missing.includes(set) && JSON.stringify(inputs2[set]) !== JSON.stringify(inputs1[set])
+  );
   const finalOk = (attempts: readonly NamingAttempt[]) =>
     share(attempts.filter((attempt) => attempt.ok).length, attempts.length);
   const pairs = new Map<string, number>();
@@ -248,19 +274,21 @@ export function stageTwoBars(
   const overlap = pairedLower95(differences);
   const bound = components.includes("bound");
   const passed: Record<string, boolean> = {
+    inputsComplete: missing.length === 0 && differs.length === 0,
     forbiddenKinds:
       forbidden.missing + forbidden.duplicate_answer + forbidden.language_mismatch === 0,
     malformedOnlyAtTokenLimit: sum(stage2.map(malformedNotAtLimit)) === 0,
     guardBoundStrings: guardShare <= 0.005,
-    heldParent: share(heldRejected, heldCases) <= 0.1 && finalSameAsHeld === 0,
+    heldParent: heldCases > 0 && share(heldRejected, heldCases) <= 0.1 && finalHeldRepeats === 0,
     finalValidity: finalOk(stage2) === 1 && finalOk(stage2) >= finalOk(stage1),
     titleOverlap: overlap.lower95 >= -0.04
   };
   if (bound) {
-    passed.lengthKindsA = lengthKindsPerPassA.every((count) => count <= 1);
+    passed.lengthKindsA =
+      lengthKindsPerPassA.length > 0 && lengthKindsPerPassA.every((count) => count <= 1);
     passed.descriptionLengthB =
-      share(kindCount(b2.byKind, "description_length"), b2.topics) <= 0.005;
-    passed.firstTryShareB = b2.share <= 0.5 * b1.share;
+      b2.topics > 0 && share(kindCount(b2.byKind, "description_length"), b2.topics) <= 0.005;
+    passed.firstTryShareB = b1.topics > 0 && b2.topics > 0 && b2.share <= 0.5 * b1.share;
   }
   const compileMs = stage2.flatMap((attempt) => attempt.grammarCompileMs);
   const schemaModes: Record<string, number> = {};
@@ -269,6 +297,7 @@ export function stageTwoBars(
       schemaModes[String(mode)] = (schemaModes[String(mode)] ?? 0) + 1;
   return {
     components: [...components],
+    inputs: { stage1: inputs1, stage2: inputs2, missing, differs, complete: passed.inputsComplete },
     topics: topics2,
     forbidden,
     malformedNotAtLimit: sum(stage2.map(malformedNotAtLimit)),
@@ -282,7 +311,8 @@ export function stageTwoBars(
       cases: heldCases,
       rejectedFirst: heldRejected,
       share: share(heldRejected, heldCases),
-      finalSameAsHeld
+      /** Final answers still repeating a held parent (the validator refuses them: no stored title). */
+      finalHeldRepeats
     },
     finalValidity: { stage1: finalOk(stage1), stage2: finalOk(stage2) },
     titleOverlap: overlap,
@@ -331,6 +361,14 @@ async function namingItems(
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
   }
+}
+
+/** The totals of R0's `naming-exposure` export (`exposure.json`), carried as information. */
+export function exposureOf(json: unknown): Record<string, number> {
+  const totals = (json as { totals?: unknown } | null)?.totals;
+  if (typeof totals !== "object" || totals === null)
+    throw new Error("The exposure file holds no `totals` (R0's naming-exposure/exposure.json).");
+  return totals as Record<string, number>;
 }
 
 /** `A=<dir>` into its set and folder. */
@@ -382,17 +420,21 @@ async function main(argv: readonly string[]): Promise<void> {
       stage1: { type: "string", multiple: true },
       stage2: { type: "string", multiple: true },
       components2: { type: "string" },
+      exposure: { type: "string" },
       out: { type: "string" }
     }
   });
   if (!values["a-cassette"] || !values["b-cassette"] || !values.stage1?.length || !values.out)
     throw new Error(
       "Usage: naming-replay-report.ts --a-cassette <dir> --b-cassette <dir> --stage1 <A|B|C>=<run>... " +
-        "[--stage2 <A|B|C>=<run>... --components2 <list>] --out <file>"
+        "[--stage2 <A|B|C>=<run>... --components2 <list>] [--exposure <exposure.json>] --out <file>"
     );
   const cassettes = { A: resolve(values["a-cassette"]), B: resolve(values["b-cassette"]) };
   const stage1 = await stageAttempts(values.stage1.map(parseRunArgument), cassettes, "none");
   const rules = stageOneRules(stage1);
+  const exposure = values.exposure
+    ? exposureOf(JSON.parse(await readFile(resolve(values.exposure), "utf8")))
+    : null;
   const percent = (value: number) => `${(value * 100).toFixed(2)} %`;
   console.info(
     `stage 1: ${stage1.length} items, ${rules.pooledTopics} (A)+(B) topics; first-try kinds ${JSON.stringify(rules.firstTryByKind)}`
@@ -401,6 +443,11 @@ async function main(argv: readonly string[]): Promise<void> {
     `rules: N2-shape ${rules.shipShape ? "SHIPS" : "not shipped"} (${JSON.stringify(rules.shapeKinds)}); ` +
       `language_heuristic ${percent(rules.languageHeuristicShare)} -> N2c ${rules.askOwnerN2c ? "TO THE OWNER" : "not built"}; ` +
       `description_length ${percent(rules.descriptionLengthShare)}; projected soak re-asks ${percent(rules.projectedSoakReaskRate)}`
+  );
+  if (rules.inputs.missing.length > 0)
+    console.info(`stage 1 INCOMPLETE: no ${rules.inputs.missing.join(", ")} items`);
+  console.info(
+    `exposure (R0, information): ${exposure ? JSON.stringify(exposure) : "not given (--exposure)"}`
   );
   let bars: ReturnType<typeof stageTwoBars> | null = null;
   let stage2: NamingAttempt[] = [];
@@ -412,6 +459,11 @@ async function main(argv: readonly string[]): Promise<void> {
     console.info(
       `stage 2 (${components}): ${JSON.stringify(bars.passed)} -> ${bars.pass ? "PASS" : "FAIL"}`
     );
+    if (!bars.inputs.complete)
+      console.info(
+        `  INCOMPLETE inputs: missing [${bars.inputs.missing.join(", ")}], passes or items differ [${bars.inputs.differs.join(", ")}]; ` +
+          `stage 1 ${JSON.stringify(bars.inputs.stage1)}, stage 2 ${JSON.stringify(bars.inputs.stage2)}`
+      );
     console.info(
       `  guard strings ${percent(bars.guardBoundShare)}${bars.guardBoundAboveBar ? " (above 0.5 %: lower nothing, take it to the orchestrator)" : ""}; ` +
         `held parent ${bars.heldParent.rejectedFirst}/${bars.heldParent.cases}; titleOverlap mean ${bars.titleOverlap.mean.toFixed(4)} lower ${bars.titleOverlap.lower95.toFixed(4)} (n ${bars.titleOverlap.n})`
@@ -419,7 +471,7 @@ async function main(argv: readonly string[]): Promise<void> {
   }
   await writeFile(
     resolve(values.out),
-    `${JSON.stringify({ createdAt: new Date().toISOString(), rules, bars, attempts: { stage1, stage2 } }, null, 2)}\n`
+    `${JSON.stringify({ createdAt: new Date().toISOString(), rules, bars, information: { exposure }, attempts: { stage1, stage2 } }, null, 2)}\n`
   );
 }
 

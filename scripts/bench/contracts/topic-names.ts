@@ -22,7 +22,6 @@ import {
   namingCallTopics,
   namingPromptGroups,
   retryCall,
-  sameTopicTitle,
   validateNamingOutput,
   type NamingCall,
   type NamingGroup,
@@ -249,7 +248,9 @@ export function namingOutputLimit(call: NamingCall): number {
  * What R5's replay report reads of one flow, beside the R4 digest: the arm's components, the
  * topics asked and those under a held parent, whether an answer stopped at its token allowance (a
  * `malformed` there is a max-tokens stop), the strings that end at a grammar guard, the first
- * answer's rejections of a held parent's title, and final titles equal to one (never expected).
+ * answer's rejections of a held parent's title, and the last answer's (a title equal to a held
+ * parent is never accepted: the validator refuses it as `same_as_parent`, so a final repeat is a
+ * final rejection, never a stored title).
  */
 export interface NamingFlowFacts {
   components: NamingComponent[];
@@ -262,7 +263,8 @@ export interface NamingFlowFacts {
   /** (C): the topics the recorded re-ask rejected for its held parent, and those the first answer still did. */
   heldCases: number;
   heldCasesRejectedFirst: number;
-  finalSameAsHeld: number;
+  /** Topics the last answer still named after their held parent (left unnamed by the flow). */
+  finalHeldRepeats: number;
 }
 
 function heldTopicsOf(call: NamingCall): number {
@@ -351,16 +353,6 @@ export function prepareTopicNames(
       : topicNamesAnswerContract;
   };
   const limitFor = namingOutputLimit;
-  const sameAsHeld = (validation: NamingValidation, asked: NamingCall) => {
-    const heldOf = new Map<string, string>();
-    for (const group of asked.groups)
-      if (group.parentHeldTitle)
-        for (const topic of group.topics) heldOf.set(topic.topicId, group.parentHeldTitle);
-    return validation.accepted.filter((name) => {
-      const title = heldOf.get(name.topicId);
-      return title !== undefined && sameTopicTitle(title, name.title);
-    }).length;
-  };
   return {
     kind: "item",
     item: {
@@ -396,7 +388,7 @@ export function prepareTopicNames(
           heldParentRejectedFirst: 0,
           heldCases: heldCases.size,
           heldCasesRejectedFirst: 0,
-          finalSameAsHeld: 0
+          finalHeldRepeats: 0
         };
         const answered = (
           asked: NamingCall,
@@ -439,7 +431,7 @@ export function prepareTopicNames(
               rejected: second.rejected
             };
           }
-          facts.finalSameAsHeld = sameAsHeld(validation, namingCall);
+          facts.finalHeldRepeats = validation.rejected.filter((item) => item.parentHidden).length;
           return {
             ok: validation.rejected.length === 0,
             error: validation.rejected.length === 0 ? null : "naming_rejected",
