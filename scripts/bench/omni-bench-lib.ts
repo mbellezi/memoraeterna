@@ -14,6 +14,33 @@ export const expectedQuickP95Ms = 60;
 
 export type { Distribution };
 
+/**
+ * The one-character queries the benchmark also times (OMNI1, 2026-11-16): X3(a)'s set starts at two
+ * characters, while the palette sends the first key alone. A reported row only: it is not in the
+ * query set, the EXPLAIN gate or the expectation, so it gates nothing.
+ */
+export const omniOneCharacterQueries = ["c", "p", "s", "a", "e", "h", "b", "l"] as const;
+
+export interface OneCharacterReport {
+  reported: true;
+  queries: string[];
+  /** Every timed run of every letter. */
+  all: Distribution;
+  byQuery: Record<string, Distribution>;
+}
+
+/** The reported one-character row: each letter's timed runs, warm-up excluded. */
+export function oneCharacterReport(
+  runsMs: ReadonlyMap<string, readonly number[]>
+): OneCharacterReport {
+  return {
+    reported: true,
+    queries: [...runsMs.keys()],
+    all: summarize([...runsMs.values()].flat()),
+    byQuery: Object.fromEntries([...runsMs].map(([query, runs]) => [query, summarize(runs)]))
+  };
+}
+
 export interface TimedQuery {
   query: OmniQuery;
   /** Wall-clock milliseconds of each timed run, warm-up excluded. */

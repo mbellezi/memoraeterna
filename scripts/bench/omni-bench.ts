@@ -23,6 +23,8 @@ import {
   armsInStatement,
   expectedQuickP95Ms,
   latencyReport,
+  omniOneCharacterQueries,
+  oneCharacterReport,
   seqScanRowLimit,
   summarizeExplain,
   type PlanNode,
@@ -46,6 +48,8 @@ import {
  *     result schema; the Electron IPC hop of about a millisecond excluded): one untimed warm-up pass,
  *     then `--runs` timed passes over the whole set; p50 and p95 overall, per kind and per query
  *     length, and the p95 of the per-query medians;
+ *   - times eight one-character quick queries the same way (`omniOneCharacterQueries`), a reported
+ *     row outside the query set: no EXPLAIN gate, no expectation, no exit code;
  *   - runs EXPLAIN on the statement of every query and fails (exit 1) when a plan reads a table of
  *     10,000 rows or more with a sequential scan or an arm does not use its index (the arms and
  *     indexes are those of `objectSearchArms.ts`, which migration 0067 and `db:search-indexes:verify`
@@ -221,6 +225,18 @@ try {
     `quick p50 ${latency.all.p50.toFixed(1)} ms, p95 ${latency.all.p95.toFixed(1)} ms over ` +
       `${latency.all.count} runs (expected <= ${expectedQuickP95Ms} ms, calibrated)`
   );
+  // The reported one-character row, after the set's passes so their figures are as before.
+  for (const letter of omniOneCharacterQueries) await ask(letter);
+  const letterRuns = new Map<string, number[]>(
+    omniOneCharacterQueries.map((letter) => [letter, []])
+  );
+  for (let pass = 0; pass < runs; pass += 1)
+    for (const letter of omniOneCharacterQueries) letterRuns.get(letter)!.push(await ask(letter));
+  const oneCharacter = oneCharacterReport(letterRuns);
+  log(
+    `one character (reported, not gated): p50 ${oneCharacter.all.p50.toFixed(1)} ms, ` +
+      `p95 ${oneCharacter.all.p95.toFixed(1)} ms over ${oneCharacter.all.count} runs`
+  );
 
   // 2. EXPLAIN of every query's statement; ANALYZE for the slowest.
   const plan = async (text: string, values: unknown[], analyze: boolean) => {
@@ -301,6 +317,7 @@ try {
           expectedP95Ms: expectedQuickP95Ms,
           withinExpected: latency.all.p95 <= expectedQuickP95Ms
         },
+        oneCharacterMs: oneCharacter,
         explain: { ...explain, seqScanRowLimit, analyzed },
         querySet: querySet.map(({ kind, id, query }) => ({ kind, id, query }))
       },

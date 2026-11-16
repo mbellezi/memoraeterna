@@ -4,6 +4,8 @@ import {
   analyzePlan,
   armsInStatement,
   latencyReport,
+  omniOneCharacterQueries,
+  oneCharacterReport,
   seqScanRowLimit,
   summarizeExplain,
   type ExplainedArm,
@@ -87,6 +89,27 @@ const notes = [
   bitmap("atomic_notes", "atomic_notes_title_trgm_idx"),
   bitmap("atomic_notes", "atomic_notes_search_tsv_idx")
 ] as const;
+
+describe("oneCharacterReport", () => {
+  it("reports every letter's runs and each letter alone, and is marked reported", () => {
+    const report = oneCharacterReport(
+      new Map([
+        ["c", [60, 50]],
+        ["h", [40, 30]]
+      ])
+    );
+    expect(report.reported).toBe(true);
+    expect(report.queries).toEqual(["c", "h"]);
+    expect(report.all).toMatchObject({ count: 4, p50: 40, max: 60, min: 30 });
+    expect(report.byQuery.c).toMatchObject({ count: 2, p50: 50, max: 60 });
+    expect(report.byQuery.h).toMatchObject({ count: 2, p50: 30, max: 40 });
+  });
+
+  it("times the eight letters of the X3(b) triage, one character each", () => {
+    expect(omniOneCharacterQueries).toEqual(["c", "p", "s", "a", "e", "h", "b", "l"]);
+    expect(omniOneCharacterQueries.every((letter) => [...letter].length === 1)).toBe(true);
+  });
+});
 
 describe("armsInStatement", () => {
   const known: ExplainedArm[] = [
