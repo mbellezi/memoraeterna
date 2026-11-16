@@ -2880,7 +2880,9 @@
   },
   "sourcePage": {
     "actions": {
+      "delete": "Delete source…",
       "generateNotes": "Generate notes",
+      "more": "More actions",
       "openInMap": "Open in Map"
     },
     "connections": {
@@ -2890,6 +2892,42 @@
     },
     "content": "Content",
     "current": "Current",
+    "delete": {
+      "busy": "Wait for the current action to finish.",
+      "confirm": "Delete source",
+      "deleting": "Deleting…",
+      "failed": "The source could not be deleted. It is still in your library.",
+      "goes": {
+        "connections": "{count} connections between its notes and other notes",
+        "connectionsOne": "1 connection between its notes and other notes",
+        "edited": "{count} of them you edited",
+        "editedOne": "1 of them you edited",
+        "files": "Its summary, its search index and its stored files",
+        "heading": "Goes with it",
+        "none": "No notes or connections were made from it yet",
+        "notes": "{count} notes made from it",
+        "notesOne": "1 note made from it",
+        "parts": "{count} parts inside it, with their notes and passages",
+        "partsCounting": "Counting the parts inside it",
+        "partsOne": "1 part inside it, with its notes and passages",
+        "partsUnknown": "Any parts inside it, with their notes and passages",
+        "passages": "{count} passages of its text",
+        "passagesOne": "1 passage of its text",
+        "running": "Notes still being made stop now"
+      },
+      "intro": "This removes the source and what was made from it. It cannot be undone.",
+      "stays": {
+        "heading": "Stays",
+        "knowledge": "{count} notes written from your questions, with their evidence",
+        "knowledgeOne": "1 note written from your questions, with its evidence",
+        "others": "Your other sources, notes and topics"
+      },
+      "title": "Delete “{title}”?",
+      "warned": {
+        "body": "The source was deleted, but some files or graph copies could not be removed.",
+        "title": "Source deleted"
+      }
+    },
     "details": {
       "earlier": "Earlier versions"
     },

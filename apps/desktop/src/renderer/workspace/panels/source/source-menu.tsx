@@ -1,0 +1,76 @@
+import { useRef, type Ref } from "react";
+import { MoreHorizontal, Trash2 } from "lucide-react";
+import type { Translator } from "@app/i18n";
+
+import { Button } from "../../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "../../../components/ui/dropdown-menu";
+import type { DeleteAvailability } from "./source-panel-model";
+
+/**
+ * The page's overflow, beside the title: the actions that are not the page's main business. It holds
+ * "Excluir fonte…" today; editing already lives in Details and "Abrir no mapa" beside the notes. The
+ * item only opens the confirmation (`onDelete`); the dialog is hosted by the panel, so it outlives
+ * this menu. While the item is not available it says why, in words.
+ */
+export function SourceMenu({
+  t,
+  triggerRef,
+  availability,
+  onDelete,
+  portal = true
+}: {
+  t: Translator;
+  /** The trigger, so the panel can give it the focus back when the confirmation closes. */
+  triggerRef?: Ref<HTMLButtonElement> | undefined;
+  availability: DeleteAvailability;
+  onDelete: () => void;
+  /** Tests render the menu in place. */
+  portal?: boolean;
+}) {
+  const chosen = useRef(false);
+  const label = t("sourcePage.actions.more");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={triggerRef}
+          variant="ghost"
+          className="-mr-2 size-8 min-h-0 shrink-0 px-0"
+          aria-label={label}
+          title={label}
+          data-source-menu=""
+        >
+          <MoreHorizontal aria-hidden="true" className="!size-5 text-secondary-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        portal={portal}
+        // A chosen item opens the confirmation, which takes the focus: the menu must not give it
+        // back to its trigger. Closing with Esc, or by clicking away, still does.
+        onCloseAutoFocus={(event) => {
+          if (!chosen.current) return;
+          chosen.current = false;
+          event.preventDefault();
+        }}
+      >
+        <DropdownMenuItem
+          icon={<Trash2 />}
+          disabled={!availability.enabled}
+          {...(availability.enabled ? {} : { description: t("sourcePage.delete.busy") })}
+          onSelect={() => {
+            chosen.current = true;
+            onDelete();
+          }}
+        >
+          {t("sourcePage.actions.delete")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

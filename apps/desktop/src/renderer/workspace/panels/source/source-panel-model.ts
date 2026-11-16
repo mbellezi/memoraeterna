@@ -248,3 +248,159 @@ export function splitSentence(sentence: string, token: string): [string, string]
   const at = sentence.indexOf(token);
   return at < 0 ? null : [sentence.slice(0, at), sentence.slice(at + token.length)];
 }
+
+// ---------------------------------------------------------------------------
+// Deleting the source
+
+/**
+ * What the confirmation counts, from the source as the panel read it. The notes are the ones the
+ * deletion removes (the source's own, current and not rejected: what the Notes tab lists); a note
+ * written from a person's question belongs to the knowledge, not to the source, and stays.
+ */
+export interface DeletePlan {
+  title: string;
+  notes: number;
+  /** Of `notes`, the ones a person edited: they are the person's work and go as well. */
+  editedNotes: number;
+  /** Notes from the person's questions that cite this source and stay, evidence included. */
+  keptNotes: number;
+  passages: number;
+  connections: number;
+  /** A run is making notes right now: the deletion stops it. */
+  generating: boolean;
+}
+
+export function deletePlan(detail: SourceDetail, generating: boolean): DeletePlan {
+  const owned = detail.atomicNotes.filter(
+    (note) =>
+      note.ownership !== "knowledge" &&
+      note.supersessionStatus === "current" &&
+      note.status !== "rejected"
+  );
+  return {
+    title: detail.title,
+    notes: owned.length,
+    editedNotes: owned.filter((note) => note.humanProtected).length,
+    keptNotes: detail.atomicNotes.filter(
+      (note) => note.ownership === "knowledge" && note.supersessionStatus === "current"
+    ).length,
+    passages: detail.documents.reduce((total, document) => total + document.chunks.length, 0),
+    connections: detail.relations.length,
+    generating
+  };
+}
+
+/** The parts inside the source (a book's chapters), counted when the confirmation opens. */
+export type PartsRead =
+  { status: "loading" } | { status: "ready"; children: number } | { status: "error" };
+
+/**
+ * Whether "Excluir fonte…" can be chosen now. A deletion in flight or a request to make notes that
+ * has not been answered yet would race it, so the item waits, with its reason, until they end.
+ */
+export type DeleteAvailability = { enabled: true } | { enabled: false; reason: "busy" };
+
+export function deleteAvailability(input: {
+  deleting: boolean;
+  starting: boolean;
+}): DeleteAvailability {
+  return input.deleting || input.starting ? { enabled: false, reason: "busy" } : { enabled: true };
+}
+
+export interface DeleteLine {
+  id: "notes" | "edited" | "none" | "passages" | "connections" | "parts" | "files" | "running";
+  text: string;
+  /** The parts are still being counted: the line is drawn as a skeleton and read as `text`. */
+  counting?: true;
+}
+
+/** "N notas feitas a partir dela": the one form or the many form, by the count. */
+const counted = (t: Translator, count: number, one: MessageKey, many: MessageKey): string =>
+  t(count === 1 ? one : many, { values: { count } });
+
+/** Nothing was made from the source yet and it has no parts: the "empty" confirmation. */
+export function nothingMade(plan: DeletePlan, parts: PartsRead): boolean {
+  return (
+    plan.notes === 0 && plan.connections === 0 && parts.status === "ready" && parts.children === 0
+  );
+}
+
+/** What goes with the source, one line each, in the order a person would look for it. */
+export function goesLines(plan: DeletePlan, parts: PartsRead, t: Translator): DeleteLine[] {
+  const lines: DeleteLine[] = [];
+  if (nothingMade(plan, parts)) lines.push({ id: "none", text: t("sourcePage.delete.goes.none") });
+  if (plan.notes > 0) {
+    lines.push({
+      id: "notes",
+      text: counted(
+        t,
+        plan.notes,
+        "sourcePage.delete.goes.notesOne",
+        "sourcePage.delete.goes.notes"
+      )
+    });
+    if (plan.editedNotes > 0)
+      lines.push({
+        id: "edited",
+        text: counted(
+          t,
+          plan.editedNotes,
+          "sourcePage.delete.goes.editedOne",
+          "sourcePage.delete.goes.edited"
+        )
+      });
+  }
+  if (plan.passages > 0)
+    lines.push({
+      id: "passages",
+      text: counted(
+        t,
+        plan.passages,
+        "sourcePage.delete.goes.passagesOne",
+        "sourcePage.delete.goes.passages"
+      )
+    });
+  if (plan.connections > 0)
+    lines.push({
+      id: "connections",
+      text: counted(
+        t,
+        plan.connections,
+        "sourcePage.delete.goes.connectionsOne",
+        "sourcePage.delete.goes.connections"
+      )
+    });
+  if (parts.status === "loading")
+    lines.push({ id: "parts", text: t("sourcePage.delete.goes.partsCounting"), counting: true });
+  else if (parts.status === "error")
+    lines.push({ id: "parts", text: t("sourcePage.delete.goes.partsUnknown") });
+  else if (parts.children > 0)
+    lines.push({
+      id: "parts",
+      text: counted(
+        t,
+        parts.children,
+        "sourcePage.delete.goes.partsOne",
+        "sourcePage.delete.goes.parts"
+      )
+    });
+  lines.push({ id: "files", text: t("sourcePage.delete.goes.files") });
+  if (plan.generating) lines.push({ id: "running", text: t("sourcePage.delete.goes.running") });
+  return lines;
+}
+
+/** What stays: the notes written from the person's questions that cite the source, and the rest. */
+export function staysLines(plan: DeletePlan, t: Translator): string[] {
+  const lines: string[] = [];
+  if (plan.keptNotes > 0)
+    lines.push(
+      counted(
+        t,
+        plan.keptNotes,
+        "sourcePage.delete.stays.knowledgeOne",
+        "sourcePage.delete.stays.knowledge"
+      )
+    );
+  lines.push(t("sourcePage.delete.stays.others"));
+  return lines;
+}

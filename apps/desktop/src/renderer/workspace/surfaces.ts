@@ -171,6 +171,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/ask/QuestionPageView.tsx",
     "workspace/panels/question-live.screen.tsx"
   ),
+  // The confirmation before a source is deleted, over the Source panel it opens from (T158-pre).
+  entry(
+    "source-delete",
+    "panel",
+    "workspace/panels/source/source-delete-dialog.tsx",
+    "workspace/panels/source-delete.screen.tsx"
+  ),
   panel("ask"),
   panel("search"),
   panel("import"),
