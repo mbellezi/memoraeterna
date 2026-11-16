@@ -42,6 +42,7 @@ import { markPieces, queryTerms } from "./highlight";
 import {
   activate,
   buildPalette,
+  isShortQuery,
   moreEffect,
   omniParamsFor,
   paletteKey,
@@ -654,8 +655,12 @@ export function Palette({
   // While a query is typed in the everything, topics or entities mode the list region keeps one
   // height and the preview column keeps its place in every state, so the dialog does not change
   // shape between loading, nothing found, a failure and the results.
-  // A one-character box takes this height too, so the second key does not resize the dialog.
-  const stable = parsed.text !== "" && searchesLibrary(parsed.mode);
+  // A one-character box in the everything mode takes this height too, so the second key does not
+  // resize the dialog; in `#` and `@` it lists nothing, so it keeps the look of that mode's empty
+  // box.
+  const stable =
+    searchesLibrary(parsed.mode) &&
+    (parsed.mode === "all" ? parsed.text !== "" : !isShortQuery(parsed));
   const objectRows = view.rows.some((row) => row.type === "result" || row.type === "recent");
   const showPane = searchesLibrary(parsed.mode);
   const paneAddress =

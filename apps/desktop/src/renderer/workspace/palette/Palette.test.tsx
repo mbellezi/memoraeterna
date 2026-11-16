@@ -296,6 +296,57 @@ describe("Cmd-K", () => {
     );
   });
 
+  it("shows a one-character # or @ box exactly as that mode's empty box, and still searches from two", async () => {
+    // What a test can see of the box's shape: the list region's height rule, the preview column,
+    // the groups and texts in the list, the data state, and the foot.
+    const shape = () => {
+      const rule = dom.document.querySelector("[cmdk-list]")?.parentElement?.className ?? "";
+      return {
+        heightRule: rule.includes("min-h-80")
+          ? "fits"
+          : rule.includes(" h-[min(34rem")
+            ? "fixed"
+            : "?",
+        pane: dom.document.querySelector("[data-palette-preview]") !== null,
+        groups: groupIds(),
+        state: paletteState(),
+        list: dom.document.querySelector("[cmdk-list]")?.textContent ?? "",
+        skeleton: dom.document.querySelector("[data-palette-skeleton]") !== null,
+        alert: dom.document.querySelector("[role=alert]") !== null,
+        nothingFound: dom.document.body.textContent?.includes("Nada com") ?? false,
+        foot: dom.document.querySelector("[aria-label=Atalhos]")?.textContent ?? ""
+      };
+    };
+    for (const prefix of ["#", "@"]) {
+      let asked = await fresh();
+      await open(prefix);
+      const empty = shape();
+      expect(empty.heightRule, prefix).toBe("fits");
+      expect(empty.pane, prefix).toBe(false);
+      expect(asked, prefix).toEqual([]);
+      for (const query of [`${prefix} c`, `${prefix}c`, `${prefix} 😀`]) {
+        asked = await fresh();
+        await open(query);
+        expect(shape(), query).toEqual(empty);
+        expect(asked, query).toEqual([]);
+      }
+      // From two characters the box searches, and takes the searching box's fixed height and pane.
+      asked = await fresh();
+      await open(`${prefix} ca`);
+      expect(asked, prefix).toEqual(["ca"]);
+      expect(shape().heightRule, prefix).toBe("fixed");
+      expect(shape().pane, prefix).toBe(true);
+    }
+    // The everything box keeps the fixed height and the pane for one character: it lists recents.
+    await fresh();
+    await open("c");
+    expect(shape().heightRule).toBe("fixed");
+    expect(shape().pane).toBe(true);
+    await fresh();
+    await open("");
+    expect(shape().heightRule).toBe("fits");
+  });
+
   it("marks the paint of a key it answers itself, and drops an answer that comes back too late", async () => {
     performance.clearMarks();
     resetOmniMarks();
