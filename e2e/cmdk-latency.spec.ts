@@ -41,6 +41,7 @@ import {
 import { openProfileDb } from "./support/db.js";
 import { clearMarks, readMarks, type MarkEntry } from "./support/perf.js";
 import { cloneProfile, journeysRun, profileDir } from "./support/profile.js";
+import { pressShortcut } from "./support/shortcuts.js";
 
 /** The bar (X3(b)): p95 from a key to the paint of its results, in milliseconds. */
 export const p95BarMs = 100;
@@ -97,7 +98,8 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
     const marks: MarkEntry[] = [];
     await clearMarks(page, "omni:");
     for (const query of queries) {
-      await page.keyboard.press("Meta+K");
+      // Cmd-K is a menu accelerator: a key injected by Playwright alone never reaches the menu.
+      await pressShortcut(session, "Meta+K");
       await expect(palette).toBeVisible();
       let typed = "";
       for (const prefix of typedPrefixes(query)) {
@@ -138,7 +140,8 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       `${JSON.stringify({ bar: { p95Ms: p95BarMs }, profile, queries: queries.length, report }, null, 2)}\n`
     );
     // One look at the palette with results, in both themes, for the record.
-    await page.keyboard.press("Meta+K");
+    await pressShortcut(session, "Meta+K");
+    await expect(palette).toBeVisible();
     await page.keyboard.type(queries[0]?.query ?? "a");
     await page.waitForTimeout(400);
     await captureStep(session, "cmdk-latency", 1, "palette");
