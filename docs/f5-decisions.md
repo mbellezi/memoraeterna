@@ -220,9 +220,10 @@ Times are -03. Run folders: `.cache/f5/night-1116a/` (03:21-03:37), `.cache/f5/n
   calls = 36.36 per chapter (bar ≤40.0)**, every output digest equal to X7G2's (chunks 66, notes 62, note relations
   48, summaries 8, entities 179), wall 456.0 s. Serial at `4504acf7` plus the two guard commits: 20 of 20 checks, the
   same 80 calls and the same digests, wall 591.0 s. **c = 2 takes 0.77 of the serial wall time** with recorded
-  timing. Both arms held both command slots with about three text agents beside them, the calendar's idle rule, but the
-  load average was 4-8 (an antivirus scan), so the pair is repeated on the night of Mon 11-16 for the timing of
-  record; the call count does not depend on load.
+  timing. Both arms held both command slots with about three text agents beside them, the calendar's idle rule. The pair
+  was run again at 07:13-07:32 on a quieter machine (load average 2-4, tag `1116T0713`): 20 of 20 checks on both
+  arms, 455.9 s and 591.0 s, within 0.1 s of the first pair. The walls are set by the recorded durations, not by
+  load; this is the timing of record for Block A, and the exit reads the c = 2 arm again on its commit.
 - **A base for the live R1 and the exit reading [I].** R1 runs the local ranker for real, so it needs a base whose
   ranker is validated on the helper of record: a clone of `env-g-m2b` re-validated by one non-golden DEV start
   (`env-g-m2c`, F3's M2b pattern), made after R6M settles the helper.
