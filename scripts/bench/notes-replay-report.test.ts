@@ -104,6 +104,25 @@ describe("N1's rule", () => {
     const report = n1Report([wrongId, { ...blank, fidelity: "indicative" }]);
     expect(report).toMatchObject({ faithfulCalls: 1, byClass: { chunk_ids: 2, schema: 0 } });
   });
+
+  it("calls a call faithful only if its output tokens equal the soak's too (the card's rule)", () => {
+    // Same input tokens, but the answer differs from the soak's: not the soak's own refusal class.
+    const drifted = { ...wrongId, outputTokensMatch: false };
+    expect(n1Report([drifted, drifted])).toMatchObject({
+      faithfulCalls: 0,
+      inputFaithfulCalls: 2,
+      outcome: "not_reproduced"
+    });
+    const unknown = { ...wrongId, outputTokensMatch: null };
+    expect(n1Report([unknown]).outcome).toBe("not_reproduced");
+    // A drifted call does not count beside a reproduced one.
+    expect(n1Report([blank, blank, drifted, drifted])).toMatchObject({
+      faithfulCalls: 2,
+      inputFaithfulCalls: 4,
+      byClass: { chunk_ids: 0, schema: 2 },
+      outcome: "B"
+    });
+  });
 });
 
 describe("N2's bars", () => {
@@ -170,8 +189,31 @@ describe("N2's bars", () => {
       basis: "output-tokens",
       replay: 205,
       soak: 200,
-      passed: true
+      withinTolerance: true,
+      passed: false
     });
+  });
+
+  it("is pending, never passed, on the output-tokens stand-in", () => {
+    const calls = [
+      { ...good("a"), outputTokens: 110, soakOutputTokens: 100 },
+      { ...good("b"), outputTokens: 95, soakOutputTokens: 100 }
+    ];
+    expect(n2Bars(calls, { expect: 2 })).toMatchObject({
+      passed: false,
+      verdict: "pending_stored_counts"
+    });
+    // A failed mechanical bar is a failure, whatever the missing counts.
+    const nothing = { ...read({ notes: [note("B", ["x"])] }), requestId: "b" };
+    expect(n2Bars([good("a"), nothing], { expect: 2 }).verdict).toBe("failed");
+    expect(n2Bars(calls, { expect: 2, storedCounts: { a: 2, b: 2 } }).verdict).toBe("passed");
+  });
+
+  it("counts batches that answered no note where the soak stored some", () => {
+    // Pooled counts stay inside 15 % (11 against 10) although one batch lost all its notes.
+    const calls = [good("a", 0), good("b", 11)];
+    const bars = n2Bars(calls, { expect: 2, storedCounts: { a: 2, b: 8 } });
+    expect(bars.notesPerBatch).toMatchObject({ withinTolerance: true, emptyWhereStored: 1 });
   });
 });
 
@@ -183,6 +225,42 @@ describe("the grounding sample", () => {
     });
   });
 
+  it("never labels a note changed when N1 did not answer that batch (random batches)", () => {
+    const requests = new Map([
+      ["soak", request("soak")],
+      ["random", { ...request("random"), group: "random" }]
+    ]);
+    const answerOf = (id: string, titles: string[]) =>
+      call(id, { notes: titles.map((title) => note(title, [ids[0]!])) });
+    const entries = [
+      { call: answerOf("soak", ["S1", "S2"]), titles: ["S1", "S2"] },
+      { call: answerOf("random", ["R1", "R2", "R3"]), titles: ["R1", "R2", "R3"] }
+    ].map(({ call: entry }) => ({
+      call: entry,
+      classified: classifyCall(entry, requests.get(entry.requestId)!)
+    }));
+    // N1 ran the soak batch only, and kept S1 but not S2: S2 is the one note the narrowing changed.
+    const n1 = new Map([["soak", new Set(["S1"])]]);
+    const sample = groundingSample(entries, requests, n1, 10);
+    const label = (title: string) => sample.find((entry) => entry.title === title)?.versusN1;
+    expect(label("S2")).toBe("changed");
+    expect(label("S1")).toBe("same");
+    expect(["R1", "R2", "R3"].map(label)).toEqual(["none", "none", "none"]);
+    // The one changed note comes first, whatever the hash order of the random batch's notes.
+    expect(sample[0]?.title).toBe("S2");
+    expect(sample.map((entry) => entry.versusN1)).toEqual([
+      "changed",
+      "none",
+      "none",
+      "none",
+      "same"
+    ]);
+    const markdown = sampleMarkdown(sample);
+    expect(markdown).toContain("1 changed against N1's answer");
+    expect(markdown).toContain("3 from batches N1 did not run");
+    expect(markdown.match(/, changed\)/gu)).toHaveLength(1);
+  });
+
   it("picks the notes N1 did not keep first, in a fixed order, and writes them with their chunks", () => {
     const answer = call("r1", {
       notes: ["A", "B", "C", "D"].map((title) => note(title, [ids[1]!]))
@@ -192,7 +270,8 @@ describe("the grounding sample", () => {
     const n1 = new Map([["r1", new Set(["A", "B"])]]);
     const sample = groundingSample([{ call: answer, classified }], requests, n1, 3);
     expect(sample).toHaveLength(3);
-    expect(sample.slice(0, 2).every((entry) => entry.changed)).toBe(true);
+    expect(sample.slice(0, 2).every((entry) => entry.versusN1 === "changed")).toBe(true);
+    expect(sample[2]?.versusN1).toBe("same");
     expect(sample.map((entry) => entry.title)).toEqual(
       groundingSample([{ call: answer, classified }], requests, n1, 3).map((entry) => entry.title)
     );

@@ -5,15 +5,17 @@
  * would set it aside.
  *
  * N1 (the five soak jobs' first note calls, static grammar, temperature 0): classifies the invalid
- * items. Outcome A (build R7) when "one or more chunk ids are not allowed" is the majority of the
- * invalid items; outcome B (card dropped, recorded as gate work) when other problems dominate;
- * `not_reproduced` when no call is faithful or none holds an invalid item, which the orchestrator
- * reads before deciding.
+ * items of the calls that reproduce the soak's call (input tokens AND output tokens equal the soak
+ * row's: the card's faithful). Outcome A (build R7) when "one or more chunk ids are not allowed" is
+ * the majority of the invalid items; outcome B (card dropped, recorded as gate work) when other
+ * problems dominate; `not_reproduced` when no call reproduces the soak's or none holds an invalid
+ * item, which the orchestrator reads before deciding.
  *
  * N2 (the five batches and 25 random note batches under the batch's own chunk ids): the mechanical
  * bars of the card (no failed job, every kept id in its batch and none cited outside it, notes per
  * batch within 15 % of the soak's stored counts, every call decoded under the grammar) and a sample of
- * ten notes with their chunk texts for the orchestrator to read for grounding.
+ * ten notes with their chunk texts for the orchestrator to read for grounding. Without the stored
+ * counts the verdict is `pending_stored_counts`, never `passed`.
  *
  *   npx tsx scripts/bench/notes-replay-report.ts --requests <inputs>/notes --n1 <run>/n1-static \
  *     [--n2 <run>/n2-narrowed [--stored-counts counts.json] [--expect 30] [--sample sample.md]] --out report.json
@@ -122,9 +124,19 @@ export function classifyCall(call: NoteCallLite, request: NoteRequestLite): Clas
   };
 }
 
+/** An N1 answer the sample may compare with: it was read and reproduces the soak's call. */
+export const isBaseline = (call: ClassifiedCall): boolean =>
+  call.status !== "error" &&
+  call.status !== "malformed" &&
+  call.fidelity === "faithful" &&
+  call.outputTokensMatch === true;
+
 export interface N1Report {
   calls: number;
+  /** Calls that reproduce the soak's: input tokens (R0's `faithful`) and output tokens both equal. */
   faithfulCalls: number;
+  /** Calls whose input tokens equal the soak's (R0's `faithful`), whatever their output. */
+  inputFaithfulCalls: number;
   /** Calls whose output token count equals the soak's (temperature 0 reproduces the answer). */
   outputTokensMatchCalls: number;
   invalidItems: number;
@@ -136,9 +148,15 @@ export interface N1Report {
   outcome: "A" | "B" | "not_reproduced";
 }
 
-/** N1's rule over the calls that reproduce the soak's input (faithful ones; all, flagged, if none do). */
+/**
+ * N1's rule over the calls that reproduce the soak's call: the card calls a call faithful only if
+ * input AND output token counts equal the soak's. With none such the invalid items of all calls are
+ * counted for the orchestrator to read, and the outcome is `not_reproduced`.
+ */
 export function n1Report(calls: readonly ClassifiedCall[]): N1Report {
-  const faithful = calls.filter((call) => call.fidelity === "faithful");
+  const faithful = calls.filter(
+    (call) => call.fidelity === "faithful" && call.outputTokensMatch === true
+  );
   const read = faithful.length > 0 ? faithful : calls;
   const byClass: Record<ItemClass, number> = { chunk_ids: 0, schema: 0 };
   const schemaProblems: Record<string, number> = {};
@@ -155,6 +173,7 @@ export function n1Report(calls: readonly ClassifiedCall[]): N1Report {
   return {
     calls: calls.length,
     faithfulCalls: faithful.length,
+    inputFaithfulCalls: calls.filter((call) => call.fidelity === "faithful").length,
     outputTokensMatchCalls: calls.filter((call) => call.outputTokensMatch === true).length,
     invalidItems,
     byClass,
@@ -180,6 +199,9 @@ export interface N2Options {
 
 export interface N2Bars {
   passed: boolean;
+  /** `pending_stored_counts`: every other bar holds but the stored counts are missing, so the card's
+   * notes-per-batch bar was not measured; the orchestrator supplies them and reads the report again. */
+  verdict: "passed" | "failed" | "pending_stored_counts";
   inputs: { calls: number; expected: number; distinctRequests: number };
   /** Every call answered with one JSON document and no runtime error. */
   noErrors: boolean;
@@ -197,7 +219,12 @@ export interface N2Bars {
     replay: number;
     soak: number;
     ratio: number | null;
+    /** The card's bar: true only on the stored counts and inside the tolerance. */
     passed: boolean;
+    /** The pooled ratio is inside the tolerance on any basis; on `output-tokens` it is only indicative. */
+    withinTolerance: boolean;
+    /** Calls that kept no note where the soak's stored count is above zero (counted, not gating). */
+    emptyWhereStored: number;
     perCall: Array<{ requestId: string; replay: number; soak: number | null }>;
   };
   invalidByClass: Record<ItemClass, number>;
@@ -237,12 +264,18 @@ export function n2Bars(calls: readonly ClassifiedCall[], options: N2Options): N2
   const replay = basis === "none" ? 0 : calls.reduce((sum, call) => sum + replayOf(call), 0);
   const soak = basis === "none" ? 0 : calls.reduce((sum, call) => sum + soakOf(call), 0);
   const ratio = basis !== "none" && soak > 0 ? replay / soak : null;
+  const withinTolerance = ratio !== null && Math.abs(ratio - 1) <= tolerance;
   const notesPerBatch: N2Bars["notesPerBatch"] = {
     basis,
     replay,
     soak,
     ratio,
-    passed: ratio !== null && Math.abs(ratio - 1) <= tolerance,
+    passed: basis === "stored-counts" && withinTolerance,
+    withinTolerance,
+    emptyWhereStored:
+      basis === "stored-counts"
+        ? calls.filter((call) => call.valid === 0 && (stored?.[call.requestId] ?? 0) > 0).length
+        : 0,
     perCall: calls.map((call) => ({
       requestId: call.requestId,
       replay: replayOf(call),
@@ -258,15 +291,23 @@ export function n2Bars(calls: readonly ClassifiedCall[], options: N2Options): N2
     calls: calls.length,
     passed: calls.length > 0 && grammar === calls.length
   };
+  const otherBarsHold =
+    calls.length === options.expect &&
+    distinct === calls.length &&
+    noErrors &&
+    decodedUnderGrammar.passed &&
+    failedJobs === 0 &&
+    idsInBatch.passed;
+  const verdict: N2Bars["verdict"] = !otherBarsHold
+    ? "failed"
+    : basis !== "stored-counts"
+      ? "pending_stored_counts"
+      : notesPerBatch.passed
+        ? "passed"
+        : "failed";
   return {
-    passed:
-      calls.length === options.expect &&
-      distinct === calls.length &&
-      noErrors &&
-      decodedUnderGrammar.passed &&
-      failedJobs === 0 &&
-      idsInBatch.passed &&
-      notesPerBatch.passed,
+    passed: verdict === "passed",
+    verdict,
     inputs,
     noErrors,
     decodedUnderGrammar,
@@ -302,15 +343,20 @@ export interface SampleNote {
   ideaStatement: string;
   bodyMarkdown: string;
   evidence: Array<{ id: string; text: string }>;
-  /** Not among the kept titles of the same request in N1 (a note the narrowing changed). */
-  changed: boolean;
+  /**
+   * `changed`: the same request's N1 answer did not keep this title (the narrowing changed it);
+   * `same`: N1 kept it; `none`: the request has no N1 answer to compare with (a random batch).
+   */
+  versusN1: "changed" | "same" | "none";
 }
 
 const hashOf = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /**
  * Ten notes for the orchestrator to read against their chunks: the notes N1 did not keep first
- * (changed), then the others, each group in a fixed hash order so the pick is the same on every read.
+ * (`changed`, only for requests N1 answered), then the notes of requests without an N1 answer (`none`:
+ * not compared, so never labelled changed), then those N1 kept too, each group in a fixed hash order
+ * so the pick is the same on every read.
  */
 export function groundingSample(
   calls: ReadonlyArray<{ call: NoteCallLite; classified: ClassifiedCall }>,
@@ -334,25 +380,38 @@ export function groundingSample(
           id,
           text: (texts[id] ?? "").slice(0, 700)
         })),
-        changed: !(n1Titles.get(call.requestId)?.has(note.title) ?? false)
+        versusN1: !n1Titles.has(call.requestId)
+          ? "none"
+          : n1Titles.get(call.requestId)?.has(note.title)
+            ? "same"
+            : "changed"
       });
   }
   const order = (note: SampleNote) => hashOf(`${note.requestId}\u0000${note.title}`);
   const byHash = (left: SampleNote, right: SampleNote) => order(left).localeCompare(order(right));
-  return [
-    ...all.filter((note) => note.changed).toSorted(byHash),
-    ...all.filter((note) => !note.changed).toSorted(byHash)
-  ].slice(0, size);
+  return (["changed", "none", "same"] as const)
+    .flatMap((kind) => all.filter((note) => note.versusN1 === kind).toSorted(byHash))
+    .slice(0, size);
 }
 
+const versusLabel = {
+  changed: ", changed",
+  same: ", kept by N1 too",
+  none: ", no N1 answer"
+} as const;
+
 export function sampleMarkdown(sample: readonly SampleNote[]): string {
+  const count = (kind: SampleNote["versusN1"]) =>
+    sample.filter((note) => note.versusN1 === kind).length;
   return [
     "# R7 N2: notes to read for grounding",
     "",
     "Read each note against its chunk text: does the note say what the chunks support?",
+    `Of these ${sample.length}: ${count("changed")} changed against N1's answer for the same batch, ` +
+      `${count("none")} from batches N1 did not run (not compared), ${count("same")} kept by N1 too.`,
     ...sample.flatMap((note, index) => [
       "",
-      `## ${index + 1}. ${note.title} (${note.requestId}${note.changed ? ", changed" : ""})`,
+      `## ${index + 1}. ${note.title} (${note.requestId}${versusLabel[note.versusN1]})`,
       "",
       `Idea: ${note.ideaStatement}`,
       "",
@@ -425,8 +484,10 @@ async function main(argv: readonly string[]): Promise<void> {
   const n1Titles = new Map<string, Set<string>>();
   if (values.n1) {
     const arm = classifyArm(await readNdjson(join(resolve(values.n1), "calls.ndjson")), requests);
+    // Only an N1 answer that reproduces the soak's and was read is a baseline to compare with.
     for (const { classified } of arm)
-      n1Titles.set(classified.requestId, new Set(classified.keptTitles));
+      if (isBaseline(classified))
+        n1Titles.set(classified.requestId, new Set(classified.keptTitles));
     report.n1 = {
       ...n1Report(arm.map((entry) => entry.classified)),
       perCall: arm.map((entry) => ({
