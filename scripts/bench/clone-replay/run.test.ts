@@ -25,7 +25,10 @@ import {
 } from "./run.ts";
 
 /** A writer that answers from a script and remembers what it was sent. */
-function fakeWriter(answer: (request: AiTaskRequest) => Partial<AiTaskResult> | Error, schema = true) {
+function fakeWriter(
+  answer: (request: AiTaskRequest) => Partial<AiTaskResult> | Error,
+  schema = true
+) {
   const sent: AiTaskRequest[] = [];
   return {
     sent,
@@ -95,7 +98,9 @@ describe("the clone replay runner", () => {
       lock: "/data/.cache/f2/LOCAL_MODEL_BUSY",
       overrides: { topK: 20, temperature: 0, presencePenalty: 0, seed: 1 }
     });
-    expect(parseRunOptions(["/i", "--arm", "U1", "--out", "/o", "--schema", "none"], {}).schema).toBe("none");
+    expect(
+      parseRunOptions(["/i", "--arm", "U1", "--out", "/o", "--schema", "none"], {}).schema
+    ).toBe("none");
     expect(() => parseRunOptions(["/i", "--out", "/o"], {})).toThrow(/--arm/u);
     expect(() => parseRunOptions(["/i", "--arm", "a b", "--out", "/o"], {})).toThrow(/--arm/u);
   });
@@ -116,7 +121,12 @@ describe("the clone replay runner", () => {
     const product = await loadSchemaSource("product");
     const none = await loadSchemaSource("none");
     const graph = sampleRequest();
-    const judge = sampleRequest({ id: "judge-1", kind: "judge", contract: "source_judge", taskType: "reranking" });
+    const judge = sampleRequest({
+      id: "judge-1",
+      kind: "judge",
+      contract: "source_judge",
+      taskType: "reranking"
+    });
     // The graph states a static grammar; the source judge states `grammar: false`, so none (as in the soak).
     expect(product(graph.contract, contractObjects.knowledge_graph, graph)).not.toBeNull();
     expect(product(judge.contract, contractObjects.source_judge, judge)).toBeNull();
@@ -169,7 +179,11 @@ describe("the clone replay runner", () => {
       overrides: {},
       schemaSource: product
     });
-    expect(broken).toMatchObject({ fidelity: "indicative", outputTokensMatch: false, jsonParses: false });
+    expect(broken).toMatchObject({
+      fidelity: "indicative",
+      outputTokensMatch: false,
+      jsonParses: false
+    });
     expect(broken.output).toBe('{"entities":[{"key":"e1","name":"PAS< 60}');
 
     const failing = await replayCall({
@@ -243,7 +257,19 @@ describe("the clone replay runner", () => {
       log: () => undefined
     };
     const options = parseRunOptions(
-      [inputs, "--arm", "new", "--out", join(root, "out"), "--helper", helper, "--model-dir", modelDir, "--repeat", "2"],
+      [
+        inputs,
+        "--arm",
+        "new",
+        "--out",
+        join(root, "out"),
+        "--helper",
+        helper,
+        "--model-dir",
+        modelDir,
+        "--repeat",
+        "2"
+      ],
       {}
     );
     const first = await runReplay(options, deps);
@@ -254,14 +280,18 @@ describe("the clone replay runner", () => {
     expect(writer.sent).toHaveLength(4);
     expect(slots).toBe(1);
     expect(disposed).toBe(1);
-    const lines = (await readFile(join(root, "out", "new", "calls.ndjson"), "utf8")).trim().split("\n");
+    const lines = (await readFile(join(root, "out", "new", "calls.ndjson"), "utf8"))
+      .trim()
+      .split("\n");
     expect(lines.map((line) => (JSON.parse(line) as CallRecord).key)).toEqual([
       "sample-1#0",
       "sample-1#1",
       "sample-2#0",
       "sample-2#1"
     ]);
-    const summary = JSON.parse(await readFile(join(root, "out", "new", "summary.json"), "utf8")) as {
+    const summary = JSON.parse(
+      await readFile(join(root, "out", "new", "summary.json"), "utf8")
+    ) as {
       calls: number;
       faithful: number;
       helperSha256: string;
@@ -288,8 +318,19 @@ describe("the clone replay runner", () => {
       log: () => undefined
     };
     const options = parseRunOptions(
-      [inputs, "--arm", "g", "--out", join(root, "out-groups"), "--helper", helper,
-        "--model-dir", root, "--groups", "failed-job"],
+      [
+        inputs,
+        "--arm",
+        "g",
+        "--out",
+        join(root, "out-groups"),
+        "--helper",
+        helper,
+        "--model-dir",
+        root,
+        "--groups",
+        "failed-job"
+      ],
       {}
     );
     expect(options.groups).toEqual(["failed-job"]);

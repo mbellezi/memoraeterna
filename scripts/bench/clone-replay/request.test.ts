@@ -54,7 +54,10 @@ describe("request files", () => {
   it("finds the uuids of a job payload and refuses a malformed id prefix", () => {
     const a = "67ed0aea-0000-4000-8000-000000000001";
     const b = "d966cac0-0000-4000-8000-000000000002";
-    expect(uuidsIn({ sourceItemId: a, nested: [{ documentId: b }, "x"], other: 3 })).toEqual([a, b]);
+    expect(uuidsIn({ sourceItemId: a, nested: [{ documentId: b }, "x"], other: 3 })).toEqual([
+      a,
+      b
+    ]);
     expect(assertIdPrefix("c232cb5f")).toBe("c232cb5f");
     expect(() => assertIdPrefix("C232'; drop")).toThrow(/Not an id prefix/u);
   });

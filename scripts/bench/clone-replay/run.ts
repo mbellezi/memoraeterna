@@ -44,7 +44,10 @@ import { parseJsonOutput } from "../../../apps/desktop/src/main/services/knowled
 import { sourceJudgeOutputContract } from "../../../apps/desktop/src/main/services/source-relation-processing.js";
 import { topicAreasOutputContract } from "../../../apps/desktop/src/main/services/topic-tree/topic-prompts.js";
 import { otherLocalModelJobs } from "../../spikes/topic-tree/local-model-slot.ts";
-import { waitForModelsOutsideTheLock, withLocalModelLock } from "../../relations/local-model-lock.ts";
+import {
+  waitForModelsOutsideTheLock,
+  withLocalModelLock
+} from "../../relations/local-model-lock.ts";
 import { arms, type ArmSpec } from "../replay-arms.ts";
 import type { WriterHandle } from "../replay-runner.ts";
 import { openRealWriter, type OpenedWriter } from "../writer-replay.ts";
@@ -100,7 +103,10 @@ function coerce(value: string): unknown {
   return value.trim() !== "" && Number.isFinite(number) ? number : value;
 }
 
-export function parseRunOptions(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): RunOptions {
+export function parseRunOptions(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): RunOptions {
   const { positionals, values } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -140,7 +146,8 @@ export function parseRunOptions(argv: readonly string[], env: NodeJS.ProcessEnv 
   const whole = (name: string, value: string | undefined, fallback: number | null) => {
     if (value === undefined) return fallback;
     const parsed = Number(value);
-    if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`--${name} must be a positive whole number.`);
+    if (!Number.isInteger(parsed) || parsed < 1)
+      throw new Error(`--${name} must be a positive whole number.`);
     return parsed;
   };
   const overrides: Record<string, unknown> = {};
@@ -176,9 +183,17 @@ export function parseRunOptions(argv: readonly string[], env: NodeJS.ProcessEnv 
     catalog,
     overrides,
     repeat: whole("repeat", values.repeat, 1) ?? 1,
-    ids: values.ids ? values.ids.split(",").map((id) => id.trim()).filter(Boolean) : null,
+    ids: values.ids
+      ? values.ids
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean)
+      : null,
     groups: values.groups
-      ? values.groups.split(",").map((group) => group.trim()).filter(Boolean)
+      ? values.groups
+          .split(",")
+          .map((group) => group.trim())
+          .filter(Boolean)
       : null,
     limit: whole("limit", values.limit, null),
     owner: values.owner ?? "R0-run",
@@ -221,12 +236,17 @@ export async function loadSchemaSource(schema: RunOptions["schema"]): Promise<Cl
 /** The request files of a folder (`index.json` and the `*.vectors.json` side files left out). */
 export async function readRequestFiles(directory: string): Promise<RequestFile[]> {
   const names = (await readdir(directory))
-    .filter((name) => name.endsWith(".json") && name !== "index.json" && !name.endsWith(".vectors.json"))
+    .filter(
+      (name) => name.endsWith(".json") && name !== "index.json" && !name.endsWith(".vectors.json")
+    )
     .sort();
   const requests: RequestFile[] = [];
   for (const name of names) {
-    const parsed = requestFileSchema.safeParse(JSON.parse(await readFile(join(directory, name), "utf8")));
-    if (!parsed.success) throw new Error(`${name} is not a request file: ${parsed.error.message.slice(0, 300)}`);
+    const parsed = requestFileSchema.safeParse(
+      JSON.parse(await readFile(join(directory, name), "utf8"))
+    );
+    if (!parsed.success)
+      throw new Error(`${name} is not a request file: ${parsed.error.message.slice(0, 300)}`);
     requests.push(parsed.data);
   }
   return requests;
@@ -336,7 +356,9 @@ export async function replayCall(args: {
   const { writer, request, repeat } = args;
   const clock = args.clock ?? (() => performance.now());
   const answer = contractObjects[request.contract];
-  const offered = writer.supportsSchema() ? args.schemaSource(request.contract, answer, request) : null;
+  const offered = writer.supportsSchema()
+    ? args.schemaSource(request.contract, answer, request)
+    : null;
   const sent = adapterRequest(request, args.overrides, offered);
   const started = clock();
   let firstTextAt: number | null = null;
@@ -388,7 +410,9 @@ export async function replayCall(args: {
     outputTokens,
     fidelity: fidelityOf(inputTokens, base.soakInputTokens),
     outputTokensMatch:
-      outputTokens === null || base.soakOutputTokens === null ? null : outputTokens === base.soakOutputTokens,
+      outputTokens === null || base.soakOutputTokens === null
+        ? null
+        : outputTokens === base.soakOutputTokens,
     output,
     jsonParses: parses(() => JSON.parse(output)),
     productParses: parses(() => parseJsonOutput(output)),
@@ -419,7 +443,7 @@ export function summarizeCalls(records: readonly CallRecord[]) {
 }
 
 async function readDone(path: string): Promise<CallRecord[]> {
-  let text = "";
+  let text: string;
   try {
     text = await readFile(path, "utf8");
   } catch {
@@ -432,7 +456,9 @@ async function readDone(path: string): Promise<CallRecord[]> {
 }
 
 async function sha256File(path: string): Promise<string> {
-  return createHash("sha256").update(await readFile(path)).digest("hex");
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex");
 }
 
 export interface RunDependencies {
@@ -454,7 +480,8 @@ export const defaultRunDependencies: RunDependencies = {
       },
       async () => {
         await waitForModelsOutsideTheLock(otherLocalModelJobs, {
-          onWait: (jobs) => console.info(`Waiting for other local-model processes:\n  ${jobs.join("\n  ")}`)
+          onWait: (jobs) =>
+            console.info(`Waiting for other local-model processes:\n  ${jobs.join("\n  ")}`)
         });
         return work();
       }
@@ -526,8 +553,11 @@ export async function runReplay(
           });
           await appendFile(callsPath, `${JSON.stringify(record)}\n`);
           deps.log(
-            `${record.key}: ${record.error ?? `${record.schemaMode} in ${String(record.inputTokens)} (soak ${String(record.soakInputTokens)}) ` +
-              `out ${String(record.outputTokens)}, ${record.fidelity}, json ${record.productParses ? "ok" : "invalid"}`}`
+            `${record.key}: ${
+              record.error ??
+              `${record.schemaMode} in ${String(record.inputTokens)} (soak ${String(record.soakInputTokens)}) ` +
+                `out ${String(record.outputTokens)}, ${record.fidelity}, json ${record.productParses ? "ok" : "invalid"}`
+            }`
           );
         }
       } finally {

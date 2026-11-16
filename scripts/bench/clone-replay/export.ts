@@ -254,13 +254,88 @@ select t.id::text as id, t.job_id::text as "jobId", t.task_type as "taskType", t
      order by started_at limit 1
   ) m on true`;
 
+/** The `where` clauses the exports read soak rows by. */
+export const soakRowWhere = {
+  areasFirstCalls: "m.operation = $1 and coalesce(t.attempt, 0) = 0 and not t.is_repair",
+  byId: "t.id = $1::uuid",
+  byJob: "t.job_id = $1::uuid",
+  graphFirstCalls:
+    "m.operation = any($1::text[]) and coalesce(t.attempt, 0) = 0 and not t.is_repair and t.provider = 'local-mlx'",
+  noteFirstCalls:
+    "m.operation = 'atomic_note_generation' and coalesce(t.attempt, 0) = 0 and not t.is_repair and t.provider = 'local-mlx'"
+} as const;
+
+const soakRowsSql = (where: string) => `${soakRowSql} where ${where} order by t.started_at, t.id`;
+
+/**
+ * Every statement the exports send (the product repositories they call bring their own). Kept in one
+ * place so a test prepares each against the migrated schema: the exports run once, in a short gap.
+ */
+export const exportSql = {
+  soakRows: Object.fromEntries(
+    Object.entries(soakRowWhere).map(([name, where]) => [name, soakRowsSql(where)])
+  ) as Record<keyof typeof soakRowWhere, string>,
+  preferences: "select value from settings where key = 'app.preferences'",
+  idPrefix: (table: "source_items" | "jobs") =>
+    `select id::text as id from ${table} where id::text like $1 limit 2`,
+  sourceItem: "select id::text as id, title, language from source_items where id = $1",
+  documents: `select id::text as id from documents where source_item_id = $1
+        order by (metadata->>'supersededByDocumentId') is not null, created_at desc, id`,
+  documentChunks: `select id::text as id, content, chunk_index as "chunkIndex" from chunks
+          where document_id = $1 order by chunk_index`,
+  sourceTree: `with recursive tree(id) as (
+         select id from source_items where id = any($1::uuid[])
+         union all
+         select s.id from source_items s join tree t on s.parent_source_item_id = t.id
+       ) select distinct id::text as id from tree order by id`,
+  jobPayload: "select payload from jobs where id = $1",
+  payloadSources: `select id::text as id from source_items where id = any($1::uuid[])
+       union select source_item_id::text from documents where id = any($1::uuid[])`,
+  sourcesWithChunks: "select distinct source_item_id::text as id from chunks order by id",
+  judgeDecisions: `select key, source_root_id::text as "rootId", target_root_id::text as "candidateId", metadata
+         from source_matching_decisions
+        where metadata->>'promptVersion' = $1
+        order by created_at, key`,
+  judgeRunState: `select key, state from source_matching_runs
+          where state->'completed' ? $1 or state->'pairs' ? $1
+          order by updated_at desc limit 1`,
+  noteSources: `select distinct created_from_source_item_id::text as id from atomic_notes
+          where ai_task_run_id = any($1::uuid[]) order by id`,
+  namingChangeSets: `select id::text as "changeSetId", job_id::text as "jobId", created_at as "createdAt"
+         from topic_change_sets where origin = 'naming' order by created_at, id`,
+  namingRenames: `select e.change_set_id::text as "changeSetId", e.seq, e.topic_id::text as "topicId", e.before
+         from topic_structure_events e join topic_change_sets cs on cs.id = e.change_set_id
+        where cs.origin = 'naming' and e.op = 'topic.rename' order by cs.created_at, e.seq`,
+  topicParents: `select id::text as id, parent_id::text as "parentId" from topics where id = any($1::uuid[])`,
+  persistedLoss: `select 'atomic_notes' as "table", n.id::text as id, v.field, v.text
+         from atomic_notes n
+        cross join lateral (values ('title', n.title), ('idea_statement', n.idea_statement), ('body_markdown', n.body_markdown)) v(field, text)
+        where n.created_from_source_item_id = any($1::uuid[]) and v.text ~ $2
+       union all
+       select 'source_summaries', s.id::text, 'summary', s.summary
+         from source_summaries s where s.source_item_id = any($1::uuid[]) and s.summary ~ $2
+       union all
+       select 'entities', e.id::text, v.field, v.text
+         from entities e
+        cross join lateral (values ('canonical_name', e.canonical_name), ('description', e.description)) v(field, text)
+        where exists (select 1 from entity_mentions m where m.entity_id = e.id and m.source_item_id = any($1::uuid[]))
+          and v.text ~ $2
+       union all
+       select 'entity_mentions', m.id::text, 'surface_text', m.surface_text
+         from entity_mentions m where m.source_item_id = any($1::uuid[]) and m.surface_text ~ $2
+       union all
+       select 'entity_relations', r.id::text, 'predicate', r.predicate
+         from entity_relations r where r.source_item_id = any($1::uuid[]) and r.predicate ~ $2`,
+  ltChunks:
+    "select content from chunks where source_item_id = any($1::uuid[]) and content like '%<%'"
+} as const;
+
 async function soakRows(
   pool: pg.Pool,
-  where: string,
+  where: keyof typeof soakRowWhere,
   params: unknown[] = []
 ): Promise<SoakDbRow[]> {
-  return (await pool.query<SoakDbRow>(`${soakRowSql} where ${where} order by t.started_at, t.id`, params))
-    .rows;
+  return (await pool.query<SoakDbRow>(exportSql.soakRows[where], params)).rows;
 }
 
 /** First calls of a writer's operations on the local helper, by the sha256 of their input. */
@@ -383,9 +458,7 @@ type SettingsRow = { value: unknown };
 /** The library's content language, as the service reads it (`app.preferences`). */
 async function contentLanguageOf(pool: pg.Pool, override: string | null): Promise<string> {
   if (override) return override;
-  const row = (
-    await pool.query<SettingsRow>("select value from settings where key = 'app.preferences'")
-  ).rows[0];
+  const row = (await pool.query<SettingsRow>(exportSql.preferences)).rows[0];
   const value = (row?.value ?? {}) as Record<string, unknown>;
   const language =
     typeof value.contentLanguage === "string"
@@ -402,13 +475,11 @@ type IdRow = { id: string };
 
 /** Resolves an id prefix to one id of a table; throws when it names none or several. */
 async function resolvePrefix(pool: pg.Pool, table: "source_items" | "jobs", prefix: string) {
-  const rows = (
-    await pool.query<IdRow>(`select id::text as id from ${table} where id::text like $1 limit 2`, [
-      `${prefix}%`
-    ])
-  ).rows;
+  const rows = (await pool.query<IdRow>(exportSql.idPrefix(table), [`${prefix}%`])).rows;
   if (rows.length !== 1)
-    throw new Error(`${table} prefix ${prefix} names ${rows.length === 0 ? "nothing" : "several rows"}.`);
+    throw new Error(
+      `${table} prefix ${prefix} names ${rows.length === 0 ? "nothing" : "several rows"}.`
+    );
   return rows[0]!.id;
 }
 
@@ -424,29 +495,12 @@ export interface SourceDocument {
 
 /** A source item's documents, the current one first, each with its chunks in order (`listByDocument`). */
 async function sourceDocuments(pool: pg.Pool, sourceItemId: string): Promise<SourceDocument[]> {
-  const source = (
-    await pool.query<SourceRow>(
-      "select id::text as id, title, language from source_items where id = $1",
-      [sourceItemId]
-    )
-  ).rows[0];
+  const source = (await pool.query<SourceRow>(exportSql.sourceItem, [sourceItemId])).rows[0];
   if (!source) return [];
-  const documents = (
-    await pool.query<DocumentRow>(
-      `select id::text as id from documents where source_item_id = $1
-        order by (metadata->>'supersededByDocumentId') is not null, created_at desc, id`,
-      [sourceItemId]
-    )
-  ).rows;
+  const documents = (await pool.query<DocumentRow>(exportSql.documents, [sourceItemId])).rows;
   const output: SourceDocument[] = [];
   for (const document of documents) {
-    const chunks = (
-      await pool.query<ChunkRow>(
-        `select id::text as id, content, chunk_index as "chunkIndex" from chunks
-          where document_id = $1 order by chunk_index`,
-        [document.id]
-      )
-    ).rows;
+    const chunks = (await pool.query<ChunkRow>(exportSql.documentChunks, [document.id])).rows;
     if (chunks.length > 0) output.push({ source, documentId: document.id, chunks });
   }
   return output;
@@ -454,42 +508,22 @@ async function sourceDocuments(pool: pg.Pool, sourceItemId: string): Promise<Sou
 
 /** Every source item under these roots (the roots included), in a stable order. */
 async function treeOf(pool: pg.Pool, roots: readonly string[]): Promise<string[]> {
-  return (
-    await pool.query<IdRow>(
-      `with recursive tree(id) as (
-         select id from source_items where id = any($1::uuid[])
-         union all
-         select s.id from source_items s join tree t on s.parent_source_item_id = t.id
-       ) select distinct id::text as id from tree order by id`,
-      [roots]
-    )
-  ).rows.map((row) => row.id);
+  return (await pool.query<IdRow>(exportSql.sourceTree, [roots])).rows.map((row) => row.id);
 }
 
 /** Source items and documents a job's payload names (any uuid in it), as candidate sources. */
 async function payloadSources(pool: pg.Pool, jobId: string | null): Promise<string[]> {
   if (!jobId) return [];
-  const payload = (
-    await pool.query<{ payload: unknown }>("select payload from jobs where id = $1", [jobId])
-  ).rows[0]?.payload;
+  const payload = (await pool.query<{ payload: unknown }>(exportSql.jobPayload, [jobId])).rows[0]
+    ?.payload;
   const ids = uuidsIn(payload);
   if (ids.length === 0) return [];
-  return (
-    await pool.query<IdRow>(
-      `select id::text as id from source_items where id = any($1::uuid[])
-       union select source_item_id::text from documents where id = any($1::uuid[])`,
-      [ids]
-    )
-  ).rows.map((row) => row.id);
+  return (await pool.query<IdRow>(exportSql.payloadSources, [ids])).rows.map((row) => row.id);
 }
 
 /** Every source item with at least one chunk, in id order (the seeded draws shuffle this list). */
 async function sourcesWithChunks(pool: pg.Pool): Promise<string[]> {
-  return (
-    await pool.query<IdRow>(
-      "select distinct source_item_id::text as id from chunks order by id"
-    )
-  ).rows.map((row) => row.id);
+  return (await pool.query<IdRow>(exportSql.sourcesWithChunks)).rows.map((row) => row.id);
 }
 
 // --- areas ---------------------------------------------------------------------------------------
@@ -556,14 +590,7 @@ async function exportAreas(pool: pg.Pool, options: ExportOptions, directory: str
   const cache = await loadTopicTreeCache(pool, treeId, console);
   if (!cache) throw new Error(`The topic tree ${treeId} could not be loaded.`);
   // The last Areas first call of the soak: I1's prompt is compared with its input, never assumed.
-  const last =
-    (
-      await soakRows(
-        pool,
-        "m.operation = $1 and coalesce(t.attempt, 0) = 0 and not t.is_repair",
-        [topicAreasOperation]
-      )
-    ).at(-1) ?? null;
+  const last = (await soakRows(pool, "areasFirstCalls", [topicAreasOperation])).at(-1) ?? null;
   const facts: string[] = [];
   const requests: RequestFile[] = [];
   const variants: Array<{ id: "I1" | "I2"; protect: number }> = [
@@ -585,7 +612,10 @@ async function exportAreas(pool: pg.Pool, options: ExportOptions, directory: str
       topicAreasLimits.outputTokensBase + topicAreasLimits.outputTokensPerTopic * units
     );
     const vectorsFile = `${variant.id.toLowerCase()}.vectors.json`;
-    await writeJson(join(directory, vectorsFile), vectorsJson(areaRepairVectors(cache.state, input)));
+    await writeJson(
+      join(directory, vectorsFile),
+      vectorsJson(areaRepairVectors(cache.state, input))
+    );
     const request = buildRequest({
       kind: "areas",
       id: variant.id.toLowerCase(),
@@ -610,7 +640,9 @@ async function exportAreas(pool: pg.Pool, options: ExportOptions, directory: str
       },
       notes:
         variant.id === "I1"
-          ? ["The tree at soak end; soak links the last Areas first call, matched by input hash only."]
+          ? [
+              "The tree at soak end; soak links the last Areas first call, matched by input hash only."
+            ]
           : [`I1 with its first ${variant.protect} level-1 topics pinned in memory (no write).`]
     });
     requests.push(request);
@@ -734,20 +766,17 @@ type RunStateRow = { key: string; state: Record<string, unknown> };
 async function exportJudge(pool: pg.Pool, options: ExportOptions, directory: string) {
   const language = await contentLanguageOf(pool, options.contentLanguage);
   const repository = createSourceRelationRepository(pool);
-  const judge: RelationsConfig["sourceJudge"] = { ...defaultRelationsConfig.sourceJudge, mode: "perPair" };
+  const judge: RelationsConfig["sourceJudge"] = {
+    ...defaultRelationsConfig.sourceJudge,
+    mode: "perPair"
+  };
   const route = await createAiConfigRepository(pool).getDefaultTask(
     "reranking",
     undefined,
     aiRouteKeys("reranking", { operation: sourceMatchingOperation, workloadClass: "decide" })
   );
   const decisions = (
-    await pool.query<DecisionRow>(
-      `select key, source_root_id::text as "rootId", target_root_id::text as "candidateId", metadata
-         from source_matching_decisions
-        where metadata->>'promptVersion' = $1
-        order by created_at, key`,
-      [sourceJudgePromptVersions.perPair]
-    )
+    await pool.query<DecisionRow>(exportSql.judgeDecisions, [sourceJudgePromptVersions.perPair])
   ).rows;
   const excluded: Record<string, number> = {};
   const exclude = (reason: string) => (excluded[reason] = (excluded[reason] ?? 0) + 1);
@@ -762,14 +791,8 @@ async function exportJudge(pool: pg.Pool, options: ExportOptions, directory: str
       exclude("no_route");
       continue;
     }
-    const runState = (
-      await pool.query<RunStateRow>(
-        `select key, state from source_matching_runs
-          where state->'completed' ? $1 or state->'pairs' ? $1
-          order by updated_at desc limit 1`,
-        [decision.key]
-      )
-    ).rows[0];
+    const runState = (await pool.query<RunStateRow>(exportSql.judgeRunState, [decision.key]))
+      .rows[0];
     if (!runState) {
       exclude("no_run_state");
       continue;
@@ -812,9 +835,7 @@ async function exportJudge(pool: pg.Pool, options: ExportOptions, directory: str
     const runIds = Array.isArray(metadata.aiTaskRunIds)
       ? metadata.aiTaskRunIds.filter((id): id is string => typeof id === "string")
       : [];
-    const first = runIds[0]
-      ? ((await soakRows(pool, "t.id = $1::uuid", [runIds[0]]))[0] ?? null)
-      : null;
+    const first = runIds[0] ? ((await soakRows(pool, "byId", [runIds[0]]))[0] ?? null) : null;
     const { sources, roots } = aliasOrder(request.chunks);
     requests.push(
       buildRequest({
@@ -850,7 +871,9 @@ async function exportJudge(pool: pg.Pool, options: ExportOptions, directory: str
         },
         notes:
           first && (first.attempt ?? 0) > 0
-            ? ["The first stored call is a repair (a resumed pair): the rebuilt prompt has no repair suffix."]
+            ? [
+                "The first stored call is a repair (a resumed pair): the rebuilt prompt has no repair suffix."
+              ]
             : []
       })
     );
@@ -891,7 +914,10 @@ export interface LoadedGraphBuilder {
 
 export async function loadGraphBuilder(path: string | null): Promise<LoadedGraphBuilder> {
   if (path === null)
-    return { build: generateKnowledgeGraphFromAtomicNotes as unknown as GraphBuilder, name: "head" };
+    return {
+      build: generateKnowledgeGraphFromAtomicNotes as unknown as GraphBuilder,
+      name: "head"
+    };
   const module = (await import(pathToFileURL(path).href)) as {
     generateKnowledgeGraphFromAtomicNotes?: unknown;
   };
@@ -941,7 +967,12 @@ export async function captureGraphBatches(
   const captured: CapturedGraphBatch[] = [];
   const run: KnowledgeAiRunner = async (prompt, context) => {
     if (context.attempt === 0)
-      captured.push({ inputKind, operation: context.operation, batchIndex: context.batchIndex, prompt });
+      captured.push({
+        inputKind,
+        operation: context.operation,
+        batchIndex: context.batchIndex,
+        prompt
+      });
     return {
       output: emptyGraphAnswer,
       providerId: "capture",
@@ -987,7 +1018,14 @@ async function graphBatchesOf(
     );
     if (notes.length > 0)
       batches.push(
-        ...(await captureGraphBatches(builder, document.source, notes, "atomic_notes", positions, language))
+        ...(await captureGraphBatches(
+          builder,
+          document.source,
+          notes,
+          "atomic_notes",
+          positions,
+          language
+        ))
       );
   }
   return batches;
@@ -1069,11 +1107,7 @@ async function graphBatchOfRow(
 async function exportGraph(pool: pg.Pool, options: ExportOptions, directory: string) {
   const language = await contentLanguageOf(pool, options.contentLanguage);
   const builder = await loadGraphBuilder(options.legacyGraph);
-  const firstCalls = await soakRows(
-    pool,
-    "m.operation = any($1::text[]) and coalesce(t.attempt, 0) = 0 and not t.is_repair and t.provider = 'local-mlx'",
-    [graphOperations]
-  );
+  const firstCalls = await soakRows(pool, "graphFirstCalls", [graphOperations]);
   const byHash = rowsByInputHash(firstCalls);
   const excluded: Record<string, number> = {};
   const facts: string[] = [`Builder: ${builder.name}.`];
@@ -1090,10 +1124,14 @@ async function exportGraph(pool: pg.Pool, options: ExportOptions, directory: str
   const target = jobRows[1] ?? null;
   if (!target) {
     excluded.graph_job_row_missing = 1;
-    facts.push(`Job ${options.graphJob}: ${jobRows.length} graph first call(s) in the clone, no second one.`);
+    facts.push(
+      `Job ${options.graphJob}: ${jobRows.length} graph first call(s) in the clone, no second one.`
+    );
   } else {
     if (!target.id.startsWith(options.graphRow))
-      facts.push(`Job ${options.graphJob}'s second graph call is ${target.id}, not ${options.graphRow}.`);
+      facts.push(
+        `Job ${options.graphJob}'s second graph call is ${target.id}, not ${options.graphRow}.`
+      );
     const found = await graphBatchOfRow(pool, builder, target, language);
     if (found)
       add(
@@ -1148,7 +1186,11 @@ async function exportGraph(pool: pg.Pool, options: ExportOptions, directory: str
     scanned += 1;
     const document = (await sourceDocuments(pool, sourceId))[0];
     if (!document) continue;
-    if (document.chunks.some((chunk) => chunk.content.includes("<") || chunk.content !== chunk.content.normalize("NFC")))
+    if (
+      document.chunks.some(
+        (chunk) => chunk.content.includes("<") || chunk.content !== chunk.content.normalize("NFC")
+      )
+    )
       continue;
     const batch = (await graphBatchesOf(pool, builder, document, language, false))[0];
     if (!batch) continue;
@@ -1214,10 +1256,7 @@ type NoteSourceRow = { id: string };
 
 async function exportNotes(pool: pg.Pool, options: ExportOptions, directory: string) {
   const language = await contentLanguageOf(pool, options.contentLanguage);
-  const firstCalls = await soakRows(
-    pool,
-    "m.operation = 'atomic_note_generation' and coalesce(t.attempt, 0) = 0 and not t.is_repair and t.provider = 'local-mlx'"
-  );
+  const firstCalls = await soakRows(pool, "noteFirstCalls");
   const byHash = rowsByInputHash(firstCalls);
   const excluded: Record<string, number> = {};
   const facts: string[] = [];
@@ -1237,13 +1276,9 @@ async function exportNotes(pool: pg.Pool, options: ExportOptions, directory: str
       facts.push(`Job ${prefix}: no note first call in the clone.`);
       continue;
     }
-    const jobRunIds = (await soakRows(pool, "t.job_id = $1::uuid", [row.jobId])).map((r) => r.id);
+    const jobRunIds = (await soakRows(pool, "byJob", [row.jobId])).map((r) => r.id);
     const fromNotes = (
-      await pool.query<NoteSourceRow>(
-        `select distinct created_from_source_item_id::text as id from atomic_notes
-          where ai_task_run_id = any($1::uuid[]) order by id`,
-        [jobRunIds]
-      )
+      await pool.query<NoteSourceRow>(exportSql.noteSources, [jobRunIds])
     ).rows.map((r) => r.id);
     const candidates = [...new Set([...fromNotes, ...(await payloadSources(pool, row.jobId))])];
     let chosen: SourceDocument | null = null;
@@ -1265,19 +1300,32 @@ async function exportNotes(pool: pg.Pool, options: ExportOptions, directory: str
       continue;
     }
     add(
-      noteRequest(chosen, "soak-job", row, language,
-        exact ? [] : ["No candidate document hashes to the soak row: the first candidate (indicative)."])
+      noteRequest(
+        chosen,
+        "soak-job",
+        row,
+        language,
+        exact
+          ? []
+          : ["No candidate document hashes to the soak row: the first candidate (indicative)."]
+      )
     );
-    facts.push(`Job ${prefix} (${row.id}, ${String(row.inputTokens)}/${String(row.outputTokens)} tokens): ${exact ? "exact" : "indicative"}.`);
+    facts.push(
+      `Job ${prefix} (${row.id}, ${String(row.inputTokens)}/${String(row.outputTokens)} tokens): ${exact ? "exact" : "indicative"}.`
+    );
   }
 
   // (2) Every note batch of the sources whose text holds "<" (the current document of each item).
   const ltRoots: string[] = [];
-  for (const prefix of options.ltSources) ltRoots.push(await resolvePrefix(pool, "source_items", prefix));
+  for (const prefix of options.ltSources)
+    ltRoots.push(await resolvePrefix(pool, "source_items", prefix));
   const ltTree = await treeOf(pool, ltRoots);
   for (const sourceId of ltTree) {
     const document = (await sourceDocuments(pool, sourceId))[0];
-    if (document) add(noteRequest(document, "lt-source", rowFor(byHash, noteShaOf(document, language)), language));
+    if (document)
+      add(
+        noteRequest(document, "lt-source", rowFor(byHash, noteShaOf(document, language)), language)
+      );
   }
 
   // (3) Seeded note batches, those matched to a soak call first.
@@ -1291,7 +1339,12 @@ async function exportNotes(pool: pg.Pool, options: ExportOptions, directory: str
     scanned += 1;
     const document = (await sourceDocuments(pool, sourceId))[0];
     if (!document) continue;
-    const request = noteRequest(document, "random", rowFor(byHash, noteShaOf(document, language)), language);
+    const request = noteRequest(
+      document,
+      "random",
+      rowFor(byHash, noteShaOf(document, language)),
+      language
+    );
     if (taken.has(request.inputSha256)) continue;
     if (request.soak) matched.push(request);
     else unmatched.push(request);
@@ -1307,7 +1360,11 @@ async function exportNotes(pool: pg.Pool, options: ExportOptions, directory: str
 
 // --- naming exposure -----------------------------------------------------------------------------
 
-export type NamingChangeSet = { changeSetId: string; jobId: string | null; createdAt: Date | string };
+export type NamingChangeSet = {
+  changeSetId: string;
+  jobId: string | null;
+  createdAt: Date | string;
+};
 export type NamingRename = {
   changeSetId: string;
   seq: number;
@@ -1345,8 +1402,12 @@ export function namingExposure(
   renames: readonly NamingRename[],
   parents: ReadonlyMap<string, string | null>
 ): NamingExposureJob[] {
-  const jobOf = new Map(changeSets.map((set) => [set.changeSetId, set.jobId ?? `change-set:${set.changeSetId}`]));
-  const created = new Map(changeSets.map((set) => [set.changeSetId, new Date(set.createdAt).getTime()]));
+  const jobOf = new Map(
+    changeSets.map((set) => [set.changeSetId, set.jobId ?? `change-set:${set.changeSetId}`])
+  );
+  const created = new Map(
+    changeSets.map((set) => [set.changeSetId, new Date(set.createdAt).getTime()])
+  );
   const byJob = new Map<string, NamingRename[]>();
   for (const rename of renames) {
     const job = jobOf.get(rename.changeSetId);
@@ -1365,7 +1426,8 @@ export function namingExposure(
     );
     const firstAt = new Map<string, { index: number; before: unknown }>();
     ordered.forEach((rename, index) => {
-      if (!firstAt.has(rename.topicId!)) firstAt.set(rename.topicId!, { index, before: rename.before });
+      if (!firstAt.has(rename.topicId!))
+        firstAt.set(rename.topicId!, { index, before: rename.before });
     });
     const job: NamingExposureJob = {
       jobId,
@@ -1396,27 +1458,15 @@ export function namingExposure(
 type TopicParentRow = { id: string; parentId: string | null };
 
 async function exportNamingExposure(pool: pg.Pool, _options: ExportOptions, directory: string) {
-  const changeSets = (
-    await pool.query<NamingChangeSet>(
-      `select id::text as "changeSetId", job_id::text as "jobId", created_at as "createdAt"
-         from topic_change_sets where origin = 'naming' order by created_at, id`
-    )
-  ).rows;
-  const renames = (
-    await pool.query<NamingRename>(
-      `select e.change_set_id::text as "changeSetId", e.seq, e.topic_id::text as "topicId", e.before
-         from topic_structure_events e join topic_change_sets cs on cs.id = e.change_set_id
-        where cs.origin = 'naming' and e.op = 'topic.rename' order by cs.created_at, e.seq`
-    )
-  ).rows;
-  const topicIds = [...new Set(renames.flatMap((rename) => (rename.topicId ? [rename.topicId] : [])))];
+  const changeSets = (await pool.query<NamingChangeSet>(exportSql.namingChangeSets)).rows;
+  const renames = (await pool.query<NamingRename>(exportSql.namingRenames)).rows;
+  const topicIds = [
+    ...new Set(renames.flatMap((rename) => (rename.topicId ? [rename.topicId] : [])))
+  ];
   const parents = new Map(
-    (
-      await pool.query<TopicParentRow>(
-        `select id::text as id, parent_id::text as "parentId" from topics where id = any($1::uuid[])`,
-        [topicIds]
-      )
-    ).rows.map((row) => [row.id, row.parentId] as const)
+    (await pool.query<TopicParentRow>(exportSql.topicParents, [topicIds])).rows.map(
+      (row) => [row.id, row.parentId] as const
+    )
   );
   const jobs = namingExposure(changeSets, renames, parents);
   const totals = {
@@ -1484,39 +1534,14 @@ export function lostCharacterHits(
 
 async function exportPersistedLoss(pool: pg.Pool, options: ExportOptions, directory: string) {
   const roots: string[] = [];
-  for (const prefix of options.ltSources) roots.push(await resolvePrefix(pool, "source_items", prefix));
+  for (const prefix of options.ltSources)
+    roots.push(await resolvePrefix(pool, "source_items", prefix));
   const tree = await treeOf(pool, roots);
   const pattern = "\\S< ";
-  const texts = (
-    await pool.query<StoredText>(
-      `select 'atomic_notes' as "table", n.id::text as id, v.field, v.text
-         from atomic_notes n
-        cross join lateral (values ('title', n.title), ('idea_statement', n.idea_statement), ('body_markdown', n.body_markdown)) v(field, text)
-        where n.created_from_source_item_id = any($1::uuid[]) and v.text ~ $2
-       union all
-       select 'source_summaries', s.id::text, 'summary', s.summary
-         from source_summaries s where s.source_item_id = any($1::uuid[]) and s.summary ~ $2
-       union all
-       select 'entities', e.id::text, v.field, v.text
-         from entities e
-        cross join lateral (values ('canonical_name', e.canonical_name), ('description', e.description)) v(field, text)
-        where exists (select 1 from entity_mentions m where m.entity_id = e.id and m.source_item_id = any($1::uuid[]))
-          and v.text ~ $2
-       union all
-       select 'entity_mentions', m.id::text, 'surface_text', m.surface_text
-         from entity_mentions m where m.source_item_id = any($1::uuid[]) and m.surface_text ~ $2
-       union all
-       select 'entity_relations', r.id::text, 'predicate', r.predicate
-         from entity_relations r where r.source_item_id = any($1::uuid[]) and r.predicate ~ $2`,
-      [tree, pattern]
-    )
-  ).rows;
-  const chunkTexts = (
-    await pool.query<{ content: string }>(
-      "select content from chunks where source_item_id = any($1::uuid[]) and content like '%<%'",
-      [tree]
-    )
-  ).rows.map((row) => row.content);
+  const texts = (await pool.query<StoredText>(exportSql.persistedLoss, [tree, pattern])).rows;
+  const chunkTexts = (await pool.query<{ content: string }>(exportSql.ltChunks, [tree])).rows.map(
+    (row) => row.content
+  );
   const hits = lostCharacterHits(texts, chunkTexts);
   const byTable: Record<string, number> = {};
   for (const hit of hits) byTable[hit.table] = (byTable[hit.table] ?? 0) + 1;
@@ -1562,7 +1587,7 @@ export async function writeReadme(out: string): Promise<void> {
     "reports the soak row's input tokens.",
     ""
   ];
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = (await readdir(out, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory())
@@ -1573,7 +1598,9 @@ export async function writeReadme(out: string): Promise<void> {
   }
   for (const name of entries) {
     try {
-      const index = JSON.parse(await readFile(join(out, name, "index.json"), "utf8")) as ExportIndex;
+      const index = JSON.parse(
+        await readFile(join(out, name, "index.json"), "utf8")
+      ) as ExportIndex;
       lines.push(readmeLine(index));
     } catch {
       // A folder with no index is not an export of this kit.
@@ -1584,7 +1611,8 @@ export async function writeReadme(out: string): Promise<void> {
 
 export async function main(argv: readonly string[]): Promise<void> {
   const options = parseExportOptions(argv);
-  for (const kind of options.kinds) await prepareExportFolder(join(options.out, kind), options.replace);
+  for (const kind of options.kinds)
+    await prepareExportFolder(join(options.out, kind), options.replace);
   await withCloneSession({ dataRoot: options.dataRoot, clone: options.clone }, async (session) => {
     for (const kind of options.kinds) {
       const directory = join(options.out, kind);
@@ -1601,7 +1629,9 @@ export async function main(argv: readonly string[]): Promise<void> {
         facts: result.facts
       };
       await writeJson(join(directory, "index.json"), index);
-      console.info(`[export] ${readmeLine(index)} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+      console.info(
+        `[export] ${readmeLine(index)} (${((Date.now() - started) / 1000).toFixed(1)} s)`
+      );
     }
   });
   await writeReadme(options.out);
@@ -1611,7 +1641,9 @@ if (import.meta.main) {
   try {
     await main(process.argv.slice(2));
   } catch (error) {
-    console.error(`[clone-replay export] ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `[clone-replay export] ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exitCode = 1;
   }
 }

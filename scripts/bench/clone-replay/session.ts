@@ -150,7 +150,9 @@ export async function planCopy(
       `${source} is not a clone folder: it needs database/postgres-data and database/dev-connection.json.`
     );
   if (await postmasterAlive(dataDir))
-    throw new SessionRefusal(`A PostgreSQL still runs on ${dataDir}: the clone is never opened live.`);
+    throw new SessionRefusal(
+      `A PostgreSQL still runs on ${dataDir}: the clone is never opened live.`
+    );
   const target = copyTarget(options.dataRoot, options.stamp ?? utcStamp());
   const inside = relative(source, await realpathOfNearestAncestor(target));
   if (inside === "" || (!inside.startsWith("..") && !inside.startsWith(sep)))

@@ -135,7 +135,10 @@ describe("the clone exports on a fixture dump", () => {
     const prompt = batch!.prompt;
     const sha = sha256Hex(composeInput(prompt, dump.contentLanguage));
     const exact = soakRow({ inputHash: sha });
-    const other = soakRow({ id: "11111111-0000-4000-8000-000000000001", inputHash: "0".repeat(64) });
+    const other = soakRow({
+      id: "11111111-0000-4000-8000-000000000001",
+      inputHash: "0".repeat(64)
+    });
     const byHash = rowsByInputHash([other, exact, soakRow({ inputHash: null })]);
     expect(byHash.get(sha)).toEqual([exact]);
     expect(soakLink(exact, sha)?.inputHashMatch).toBe(true);
