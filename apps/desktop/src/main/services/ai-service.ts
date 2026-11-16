@@ -3638,7 +3638,8 @@ export class AiService {
    * The adapter of a provider configuration. One instance serves every call until the configuration
    * changes (F3 D38), so a call neither reads the provider rows nor decrypts the credential again,
    * and what the server refused stays remembered by the instance. An OAuth adapter is built again
-   * once its access token is about to expire, except in a DEV cassette replay, which never sends it.
+   * once its access token is about to expire, except in a DEV cassette replay, whose task executions
+   * never send it.
    */
   private async createAdapter(providerId: string): Promise<AiModelAdapter> {
     const build = () =>
@@ -3754,9 +3755,10 @@ export class AiService {
   }
 
   /**
-   * Whether a DEV cassette replays every call: it never reaches the provider (a miss fails the call),
-   * so the stored OAuth token is never sent and is neither refreshed nor checked for expiry. A packaged
-   * build refuses cassettes, and this ignores the mode there too.
+   * Whether a DEV cassette replays every task execution: `run` never reaches the provider (a miss fails
+   * the call), so the stored OAuth token is neither refreshed nor checked for expiry. Model discovery
+   * and the connection test are not replayed and may still send it. A packaged build refuses cassettes,
+   * and this ignores the mode there too.
    */
   private replayingCassette(): boolean {
     return this.options.cassetteMode === "replay" && !this.options.isPackaged;
