@@ -128,6 +128,82 @@ gate D amendments applied below.
 - **The `similarity_debug_*` tables** are read by the matching evaluation and golden scripts, so they stay; only the
   Debug dashboard's list view leaves.
 
+### Night of 2026-11-16: first readings, instrument fixes and decisions
+
+Times are -03. Run folders: `.cache/f5/night-1116a/` (03:21-03:37), `.cache/f5/night-1116b/` (05:06-05:55) and
+`.cache/f5/x7ref/`. [I] marks the orchestrator's decision.
+
+- **S4, `objects.locate` bench (INSTR, `2bdf04ff`).** The bench's fullest-topic sampling query resolves the active
+  tree once (88 s to 4 ms, the same 13 rows), so `--profile` and `--db` runs finish under the pool's 60 s timeout.
+- **Locate bench, backlinks plan guard (`c18e9b05`).** A sequential scan of a guarded table is flagged when the table
+  holds at least 1,000 rows (`pg_class.reltuples`, read once; an exact count when the table was never analysed); a
+  smaller table is left out and listed in the report line. A table with no count is flagged. The node's `Plan Rows`
+  is never used: it is the estimate after the node's filter. This exempts empty and tiny tables only
+  (`atomic_note_relations` has 0 rows on SEED30K).
+- **`bench:branch`, EXPLAIN verdict (`2bdf04ff`, `c18e9b05`).** A node that never ran (`Actual Loops` 0, with its
+  children) is skipped, and a sequential scan is flagged only on a table of at least 10,000 rows (`seqScanRowLimit`,
+  as `bench:omni`); the plan table prints what was left out as "not executed" or "small table". A large executed scan
+  still fails, and so does a guarded table with no count. D27's `root_source_id` lever is not indicated.
+- **D11 amended (TOPICSCOPE, `e6d5e270`).** `topicScopeSql.ts` reads a topic's placements per subtree topic and its
+  notes per placed note, through their indexes (laterals kept by `OFFSET 0`). Before, an `IN` over the recursive
+  `topic_sub`, whose row estimate is fixed, planned sequential scans of `topic_placements` and `atomic_notes` for
+  every topic (the locate bench flagged all 40 sampled topics). Rows are identical on SEED30K and ENV-C clones (10
+  users, 26 topics, with and without overview citations; Ask's vector read over synthetic chunk embeddings). Every
+  Area, leaf and random topic is equal or faster for every user (leaves 2-5×). **Exception, accepted [I]:** the root
+  (the whole tree) pays one index probe per note: on SEED30K Ask scope 27 → 52 ms, members 19 → 41 ms, vector
+  87 → 112 ms, candidates 164 → 189 ms, omni 180 → 201 ms; on ENV-C's root every user is ≤1.10×. Two other forms
+  (`= any(array(...))` and a run-time gate on subtree size) flipped Ask's contexts plan on Areas (15 → about 190 ms)
+  and were rejected. No gate instrument is changed.
+- **Readings after these fixes (05:10-05:22, `559f0fc3`).** Locate on a SEED30K clone: Overall PASS, p95 0.85 ms
+  (bar 50), no sequential scan of `topic_placements`, `atomic_notes` or `chunks`; `resolveMany` 5.03 and 6.83 ms
+  (bar 60). `bench:branch`: ENV-C root 73.1 ms and ENV-G 4.2 ms (bar 150), EXPLAIN PASS on both.
+- **X3(a), which datasets gate [I].** `bench:omni`'s EXPLAIN gate and p95 bar count on ENV-C and ENV-G. On SEED30K
+  the synthetic titles ("Note n") make a two-character prefix match every note, so the planner's sequential scan of
+  `atomic_notes` and the 129 ms p95 there are reported, not a failure.
+- **D-REKEY (`559f0fc3`).** The journeys harness re-keys the database credential of a profile clone that comes from
+  outside the journeys' own BASE-J (today: the `cmdk-latency` ENV-C clone, made by the DEV app) with the journeys
+  app's own `safeStorage` key, through a one-shot Electron file run on the run's own clone (`e2e/support/rekey.ts`).
+  The bar, the profile and the app are unchanged; no Keychain secret is read. Every journey launch keeps a redacted
+  `app.log` under its evidence folder (`<evidence>/<profile folder>/app.log`), and `waitForDatabase` reports
+  `status.error`.
+- **X3(b), the instrument (`ec2bccf9`, `cafcdcd7`).** The first real readings were red: p95 131.4 and 134.4 ms. The
+  journey typed the first two characters of every query as one burst, 6 ms apart, and the second key queued behind
+  the first key's request (D12: one request in flight). It now types one keystroke per character (spaces included,
+  from the first character) with 80 ms after each, as the bar states. The gate stays p95 ≤100 ms over every measured
+  key, except a key that only added whitespace to the box (a space after a word: the palette sends nothing for it),
+  which is left out of the gated keys and counted (`idleKeys`, 31 in the 150-query set). Accented characters are
+  inserted without a keydown and write no mark, so they are not measured (33 of 942; as before). The report also
+  gives, without gating, the first key, the second key and the later keys apart, and the round trip of the first
+  key's request. `marks.json` keeps the raw marks (`5f5de9d8`).
+- **X3(b), the reading (05:50-05:55, `3aeb1142`, run `20261116T085251Z-x3b`): PASS, p95 73.4 ms** over 878 keys, 0
+  unresolved, `idleKeys` 31, queue wait p95 2.6 ms; first key p50 68.2 / p95 88.8, second 33.3 / 70.7, later
+  15.2 / 27.5. Not within 10 % of the bar (D7). Three keys waited 2.6-3.1 s while the app took no key (cause open,
+  a follow-up).
+- **OMNI1 (`2cf5bb20`).** A one-character quick `search.omni` takes about 55 ms on ENV-C (p95 62): the note
+  full-text arm's prefix (`c:*`) matches about 18,000 notes, each detoasted, ranked by `ts_rank_cd` and checked by
+  `currentNoteSql` before the arm's `LIMIT 20`. No row-identical statement change reaches the longer queries' range
+  (the best, rank first and currentness in rank order, gives p50 35 / p95 44), so the statement is unchanged.
+  `bench:omni` reports eight one-character queries as `oneCharacterMs`; the row is reported, not gated.
+- **X7-REF, how it is run [I]** (`.cache/f5/x7ref-command.md`, checked in `.cache/f5/x7ref-check.md`; script
+  `.cache/f5/x7ref/run.sh`). Cassette `f4-x7g2` (758 entries; `golden-x7-f3` predates T87 and T88 and would miss);
+  the five X7 sources of `scripts/golden/manifest.json`; `MEMORA_GOLDEN_PIN=off`, as the cassette was recorded; "from
+  an empty profile" is the golden reset of a clone of `env-g-m2b`, the base every F4 X7 run used, because the
+  cassette key holds the routes and models; the c = 2 arm runs at the commit under test in its own worktree
+  `memoraeterna-f5-x7c2` (a DEV replay writes `apps/desktop/out`, so it does not share the proof worktree); the
+  serial arm is `4504acf7` plus the two replay-guard commits (`2d0b724a`, `b4040c0d`), which change no request, lane
+  or timing; the 40.0 bar is read from an `--operations` file built from the run's summary with the local ranker's
+  row flagged, F4's accepted method (36.36 on X7G2), because `golden:calls --summary` counts the local ranker as
+  generative. The stored Codex sign-in of the clone is compared by hash before and after each arm.
+- **X7-REF, first pass of the c = 2 arm (05:57-06:03, tag `1116T0557`): not read as the bar.** Every scripted check
+  was green (0 misses, 0 live tokens, routes as X7G2, credential unchanged; wall 360.7 s with agents beside it), and
+  chunks, notes, summaries and entities carry X7G2's digests. But `atomicNoteMatching` and `sourceMatching` ended
+  "skipped", no note relation was written (X7G2: 48), and the count is 65 calls = 29.5 per chapter only because that
+  work did not happen. The cause is under diagnosis; the reading waits for it.
+- **The repairs' build mode** ran 03:47-06:08 (26 agents). R0 is merged (`ea0bcc4e` … `b7dcfc38`) and its exports ran
+  at 06:10 in 20 s (`.cache/f5/repairs/replay-inputs/`: areas 2 requests, judge 110, graph 34, notes 32, the naming
+  exposure and the persisted-loss reading). T166-pre's build and one of T158-pre's two critics ended on an infrastructure fault and were started
+  again at 06:12.
+
 ## Owner questions
 
 Defaults Q4-Q21 were taken on 2026-11-11 while the owner was away; the owner may change them. Q1-Q3 are answered.
