@@ -34,6 +34,7 @@ final class CallGrammarTests: XCTestCase {
         let all = try cases()
         XCTAssertEqual(all.map(\.name), [
             "entity_identity_call", "relation_identity_call_largest", "relation_typing_call",
+            "topic_areas_call", "topic_areas_call_pinned",
         ])
         for entry in all {
             let grammar = try Grammar.compile(entry.schema)
@@ -131,6 +132,29 @@ final class CallGrammarTests: XCTestCase {
             schema,
             #"{"pairs":[{"p":"p3","t":"none","d":"none"},{"p":"p12","t":"none","d":"none"}]}"#))
         XCTAssertFalse(try accepts(schema, #"{"pairs":[{"p":"p7","t":"none","d":"none"}"#))
+    }
+
+    /// The Areas call (SOAK24B repair R1): with no pinned Area an item is a new Area only, and with
+    /// pinned Areas the two branches share one `members` schema, so the union compiles (a union of
+    /// different arrays would not). Members and Area aliases are the call's own.
+    func testAreasTakeOnlyTheCallsOwnAliases() throws {
+        let free = try schema("topic_areas_call")
+        let tokens = try SyntheticVocabulary()
+        XCTAssertNoThrow(try Grammar.compile(try cases().first { $0.name == "topic_areas_call_pinned" }!.schema))
+        // The soak's answers began with an alias entry: refused at the key.
+        guard case .refused = try tokens.write(#"{"areas":[{"alias""#, schema: free) else {
+            return XCTFail("an alias entry with no pinned Area was written")
+        }
+        let newArea = #"{"areas":[{"new":{"title":"A","description":"B"},"members":["#
+        XCTAssertEqual(try tokens.write(newArea + #""T39""#, schema: free), .incomplete)
+        guard case .refused = try tokens.write(newArea + #""T40""#, schema: free) else {
+            return XCTFail("a member that is no topic of the call was written")
+        }
+        let pinned = try schema("topic_areas_call_pinned")
+        XCTAssertEqual(try tokens.write(#"{"areas":[{"alias":"A2""#, schema: pinned), .incomplete)
+        guard case .refused = try tokens.write(#"{"areas":[{"alias":"A3""#, schema: pinned) else {
+            return XCTFail("a pinned Area the call does not have was written")
+        }
     }
 
     /// The largest call (the row cap, each row with the settings' largest candidate list) compiles

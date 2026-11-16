@@ -1,4 +1,10 @@
-import { promptDefinition } from "@app/domain";
+import {
+  grammarSchemaForContract,
+  grammarSchemaMaxCharacters,
+  outputSchemaForContract,
+  promptDefinition,
+  toGrammarJsonSchema
+} from "@app/domain";
 import { defaultTopicTreeConfig, packNamingCalls } from "@app/domain/topic-tree";
 import type { NamingCall, NamingMember, UnaliasedTopic } from "@app/domain/topic-tree";
 import { describe, expect, it } from "vitest";
@@ -11,6 +17,8 @@ import {
   buildTopicNamePrompt,
   buildTopicNameRepairPrompt,
   parseTopicAreasOutput,
+  topicAreasCallContract,
+  topicAreasOutputContract,
   topicGateInstruction,
   topicNamePromptVersion
 } from "./topic-prompts.js";
@@ -219,6 +227,166 @@ describe("the Areas prompt", () => {
     ]);
     expect(definition.fragmentIds).toContain("topic.areas");
     expect(definition.fragmentIds).toContain("shared.output_language");
+  });
+});
+
+describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
+  type Json = Record<string, unknown>;
+  // Areas 7..16, fan-out cap 16.
+  const treeConfig = defaultTopicTreeConfig;
+  const aliases = (from: number, to: number, prefix = "T"): string[] =>
+    Array.from({ length: to - from + 1 }, (_, index) => `${prefix}${from + index}`);
+  const unitsOf = (count: number) => aliases(1, count).map((alias) => ({ alias }));
+  const fixedArea = (alias: string, kept: number) => ({
+    alias,
+    kept: Array.from({ length: kept }, (_, index) => `${alias}-kept-${index}`)
+  });
+  const callOf = (units: number, fixed: ReturnType<typeof fixedArea>[] = []) =>
+    topicAreasCallContract({ units: unitsOf(units), fixed }, treeConfig);
+  /** The `areas` node of the grammar a runtime that constrains decoding is sent. */
+  function areasNode(units: number, fixed: ReturnType<typeof fixedArea>[] = []): Json {
+    const grammar = grammarSchemaForContract(callOf(units, fixed));
+    if (!grammar) throw new Error("no grammar");
+    return ((grammar.schema as Json).properties as Json).areas as Json;
+  }
+  const newArea = (n: number, members: string[]) => ({
+    new: { title: `Área ${n}`, description: "O que ela reúne." },
+    members
+  });
+  /** Seven new Areas over T1..T39 (6, 6, 6, 6, 6, 5 and 4 topics). */
+  const sevenAreas = () => [
+    newArea(1, aliases(1, 6)),
+    newArea(2, aliases(7, 12)),
+    newArea(3, aliases(13, 18)),
+    newArea(4, aliases(19, 24)),
+    newArea(5, aliases(25, 30)),
+    newArea(6, aliases(31, 35)),
+    newArea(7, aliases(36, 39))
+  ];
+
+  it("with no pinned Area: new Areas only, members from the call's aliases, 7 to 16 of them", () => {
+    const areas = areasNode(39);
+    expect(areas).toMatchObject({ type: "array", minItems: 7, maxItems: 16 });
+    const item = areas.items as Json;
+    expect(item.anyOf).toBeUndefined();
+    expect(Object.keys(item.properties as Json).sort()).toEqual(["members", "new"]);
+    expect((item.properties as Json).members).toEqual({
+      type: "array",
+      minItems: 1,
+      maxItems: 16,
+      items: { type: "string", enum: aliases(1, 39) }
+    });
+  });
+
+  it("with pinned Areas: one alias branch naming those with room, one members schema for both", () => {
+    // A1 keeps 15 children (room 1), A2 keeps 3 (room 13).
+    const areas = areasNode(20, [fixedArea("A1", 15), fixedArea("A2", 3)]);
+    // max(7 - 2, ceil((20 - 14) / 16)) = 5; (16 - 2) new Areas + 2 pinned entries = 16.
+    expect(areas).toMatchObject({ minItems: 5, maxItems: 16 });
+    const branches = (areas.items as Json).anyOf as Json[];
+    expect(branches).toHaveLength(2);
+    const [pinned, fresh] = branches.map((branch) => branch.properties as Json) as [Json, Json];
+    expect(pinned.alias).toEqual({ type: "string", enum: ["A1", "A2"] });
+    expect(Object.keys(fresh).sort()).toEqual(["members", "new"]);
+    expect(pinned.members).toEqual(fresh.members);
+  });
+
+  it("gives a full pinned Area no alias value, and no alias branch when none has room", () => {
+    const one = areasNode(20, [fixedArea("A1", 16), fixedArea("A2", 2)]);
+    const [pinned] = (one.items as Json).anyOf as Json[];
+    expect((pinned!.properties as Json).alias).toEqual({ type: "string", enum: ["A2"] });
+    const none = areasNode(20, [fixedArea("A1", 16)]);
+    expect((none.items as Json).anyOf).toBeUndefined();
+    expect(Object.keys((none.items as Json).properties as Json).sort()).toEqual([
+      "members",
+      "new"
+    ]);
+  });
+
+  it("clamps the item bounds so the grammar can always be satisfied", () => {
+    expect(areasNode(5)).toMatchObject({ minItems: 5, maxItems: 16 });
+    expect(areasNode(200)).toMatchObject({ minItems: 13, maxItems: 16 });
+    // More fixed Areas than the band holds, all full: one new Area at most, and at least one.
+    const full = Array.from({ length: 17 }, (_, index) => fixedArea(`A${index + 1}`, 16));
+    expect(areasNode(40, full)).toMatchObject({ minItems: 1, maxItems: 1 });
+    // A grid of unit counts and fixed Areas: 1 <= minItems <= maxItems, minItems <= units.
+    for (const units of [1, 2, 3, 7, 16, 39, 83, 112, 113, 255, 256, 400])
+      for (const fixed of [0, 1, 2, 6, 16, 20])
+        for (const kept of [0, 3, 15, 16]) {
+          const areas = areasNode(
+            units,
+            Array.from({ length: fixed }, (_, index) => fixedArea(`A${index + 1}`, kept))
+          );
+          const label = `${units} units, ${fixed} fixed keeping ${kept}`;
+          expect(areas.minItems as number, label).toBeGreaterThanOrEqual(1);
+          expect(areas.minItems as number, label).toBeLessThanOrEqual(areas.maxItems as number);
+          expect(areas.minItems as number, label).toBeLessThanOrEqual(units);
+        }
+  });
+
+  it("rejects an alias entry with no pinned Area and a member that is no topic of the call", () => {
+    const contract = callOf(39).callContract!;
+    expect(contract.safeParse({ areas: sevenAreas() }).success).toBe(true);
+    // The soak's answers: alias entries naming topics, with no pinned Area to name.
+    expect(contract.safeParse({ areas: [{ alias: "T1", members: ["T1"] }] }).success).toBe(false);
+    const aliasEntry = [{ alias: "T1", members: ["T1"] }, ...sevenAreas().slice(1)];
+    expect(contract.safeParse({ areas: aliasEntry }).success).toBe(false);
+    const unknownTopic = sevenAreas();
+    unknownTopic[6] = newArea(7, [...aliases(36, 39), "T99"]);
+    expect(contract.safeParse({ areas: unknownTopic }).success).toBe(false);
+    // Too few Areas for the band, and an empty Area.
+    expect(contract.safeParse({ areas: sevenAreas().slice(1) }).success).toBe(false);
+    const empty = [...sevenAreas(), newArea(8, [])];
+    expect(contract.safeParse({ areas: empty }).success).toBe(false);
+  });
+
+  it("accepts only answers the static contract and the parser accept too", () => {
+    const pinned = callOf(20, [fixedArea("A1", 15), fixedArea("A2", 3)]).callContract!;
+    const rest = [
+      { alias: "A2", members: aliases(2, 6) },
+      newArea(1, aliases(7, 10)),
+      newArea(2, aliases(11, 14)),
+      newArea(3, aliases(15, 20))
+    ];
+    const free = { areas: sevenAreas() };
+    const withPinned = { areas: [{ alias: "A1", members: ["T1"] }, ...rest] };
+    expect(callOf(39).callContract!.safeParse(free).success).toBe(true);
+    expect(pinned.safeParse(withPinned).success).toBe(true);
+    for (const answer of [free, withPinned]) {
+      expect(TopicAreasOutputSchema.safeParse(answer).success).toBe(true);
+      expect(parseTopicAreasOutput(JSON.stringify(answer))).toEqual(answer);
+    }
+    // A pinned Area that is not one of the call's.
+    const unknownArea = { areas: [{ alias: "A3", members: ["T1"] }, ...rest] };
+    expect(pinned.safeParse(unknownArea).success).toBe(false);
+  });
+
+  it("keeps the static contract's name and remote strict schema; no topic, no call grammar", () => {
+    const contract = callOf(39);
+    expect(contract.name).toBe("topic_areas");
+    expect(contract.contract).toBe(TopicAreasOutputSchema);
+    expect(outputSchemaForContract(contract)).toEqual(
+      outputSchemaForContract(topicAreasOutputContract)
+    );
+    expect(topicAreasCallContract({ units: [], fixed: [] }, treeConfig)).toBe(
+      topicAreasOutputContract
+    );
+  });
+
+  it("falls back to the static grammar when the call's is too large for the emitter", () => {
+    const pinned = Array.from({ length: 20 }, (_, index) => fixedArea(`A${index + 1}`, 0));
+    // One shared members schema: 400 topics and 20 pinned Areas still fit (about 6 KB).
+    const fits = callOf(400, pinned);
+    const fitting = toGrammarJsonSchema(fits.callContract!, fits.name);
+    expect(fitting).not.toBeNull();
+    expect(JSON.stringify(fitting!.schema).length).toBeLessThan(grammarSchemaMaxCharacters);
+    // 5,000 topics write the alias list twice (about 78 KB): over the limit.
+    const large = callOf(5_000, pinned);
+    expect(large.callContract).toBeDefined();
+    expect(toGrammarJsonSchema(large.callContract!, large.name)).toBeNull();
+    expect(grammarSchemaForContract(large)).toEqual(
+      grammarSchemaForContract(topicAreasOutputContract)
+    );
   });
 });
 

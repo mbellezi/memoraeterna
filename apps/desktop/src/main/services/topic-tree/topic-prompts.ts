@@ -139,6 +139,68 @@ export const topicAreasOutputContract: AiOutputContract = {
   name: "topic_areas",
   contract: TopicAreasOutputSchema
 };
+
+/** What the Areas call's own grammar reads of its grouping input (`AreaGroupingInput` fits). */
+export interface TopicAreasCallInput {
+  /** The units the model regroups, by alias (`T1`..). */
+  units: ReadonlyArray<{ alias: string }>;
+  /** The fixed Areas (`A1`..) with the children each keeps. */
+  fixed: ReadonlyArray<{ alias: string; kept: readonly unknown[] }>;
+}
+
+/** The bounds the Areas call's own grammar reads (`TopicTreeConfig` fits). */
+export interface TopicAreasCallConfig {
+  areas: { min: number; max: number };
+  fanOut: { hardMax: number };
+}
+
+/**
+ * The Areas contract narrowed to one call (SOAK24B repair R1): a runtime that constrains decoding is
+ * sent the grammar of this call's own aliases instead of the static one, under which the soak's
+ * answers wrote alias entries with no pinned Area. Every member is one of the call's unit aliases;
+ * an alias entry names only a fixed Area that still has room, and exists only when one does; every
+ * branch shares one `members` schema (the helper's grammar takes no union of different arrays).
+ * The item bounds are always satisfiable: at most the new Areas the band leaves plus one entry per
+ * fixed Area with room, at least what the band and the fan-out cap ask, clamped to `1..min(U, max)`.
+ * Per-Area room (`area-too-large`) and the exact count stay with the validator. The contract, its
+ * name and its remote strict schema are the static ones; a call with no unit keeps them alone.
+ */
+export function topicAreasCallContract(
+  input: TopicAreasCallInput,
+  config: TopicAreasCallConfig
+): AiOutputContract {
+  const unitAliases = input.units.map((unit) => unit.alias);
+  const units = unitAliases.length;
+  if (units === 0) return topicAreasOutputContract;
+  const hardMax = config.fanOut.hardMax;
+  const withRoom = input.fixed.filter((area) => hardMax - area.kept.length > 0);
+  const pinnedRoom = withRoom.reduce((sum, area) => sum + (hardMax - area.kept.length), 0);
+  const members = z.array(z.enum(unitAliases)).min(1).max(hardMax);
+  const newArea = z.strictObject({
+    new: z.strictObject({ title: z.string().min(1), description: z.string().min(1) }),
+    members
+  });
+  const item =
+    withRoom.length > 0
+      ? z.union([
+          z.strictObject({ alias: z.enum(withRoom.map((area) => area.alias)), members }),
+          newArea
+        ])
+      : newArea;
+  const maxItems = Math.max(
+    1,
+    Math.max(config.areas.max - input.fixed.length, 0) + withRoom.length
+  );
+  const wanted = Math.max(
+    config.areas.min - input.fixed.length,
+    Math.ceil((units - pinnedRoom) / hardMax)
+  );
+  const minItems = Math.min(Math.max(wanted, 1), Math.min(units, maxItems));
+  return {
+    ...topicAreasOutputContract,
+    callContract: z.strictObject({ areas: z.array(item).min(minItems).max(maxItems) })
+  };
+}
 export const topicOverviewOutputContract: AiOutputContract = {
   name: "topic_overview",
   contract: TopicOverviewOutputSchema

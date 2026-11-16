@@ -15,6 +15,7 @@ import {
   relationTypingOutputSchema,
   toGrammarJsonSchema
 } from "@app/domain";
+import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 import type { z } from "zod";
 
 import {
@@ -23,6 +24,7 @@ import {
   type RelationMatchRow
 } from "./relation-type-resolution.js";
 import {
+  topicAreasCallContract,
   topicAreasOutputContract,
   topicNamingOutputContract,
   topicOverviewOutputContract,
@@ -407,6 +409,52 @@ const largestCall = Array.from({ length: maxIdentityGroupRows }, (_, row) =>
     )
   )
 );
+/** The Areas call (SOAK24B repair R1): topic aliases `T<from>`..`T<to>`, and a new Area of them. */
+const topicAliases = (from: number, to: number): string[] =>
+  Array.from({ length: to - from + 1 }, (_, index) => `T${from + index}`);
+const newArea = (n: number, members: string[], title = `Area ${n}`) => ({
+  new: { title, description: "What it holds." },
+  members
+});
+const areasCall = (units: number, kept: number[]) => {
+  const { callContract } = topicAreasCallContract(
+    {
+      units: topicAliases(1, units).map((alias) => ({ alias })),
+      fixed: kept.map((count, index) => ({
+        alias: `A${index + 1}`,
+        kept: Array.from({ length: count }, (_, child) => `k${index}-${child}`)
+      }))
+    },
+    defaultTopicTreeConfig
+  );
+  if (!callContract) throw new Error("no call contract");
+  return callContract;
+};
+/** The soak's first Areas job: 39 topics, no pinned Area; seven Areas over them. */
+const sevenAreas = [
+  newArea(1, topicAliases(1, 6)),
+  newArea(2, topicAliases(7, 12)),
+  newArea(3, topicAliases(13, 18)),
+  newArea(4, topicAliases(19, 24)),
+  newArea(5, topicAliases(25, 30)),
+  newArea(6, topicAliases(31, 35)),
+  newArea(7, topicAliases(36, 39))
+];
+/** 20 topics and two pinned Areas: A1 keeps 15 children (room 1), A2 keeps 3 (room 13). */
+const pinnedRest = [
+  { alias: "A2", members: topicAliases(2, 6) },
+  newArea(1, topicAliases(7, 10)),
+  newArea(2, topicAliases(11, 14)),
+  newArea(3, topicAliases(15, 20))
+];
+const fiveNewAreas = [
+  newArea(1, topicAliases(1, 4)),
+  newArea(2, topicAliases(5, 8)),
+  newArea(3, topicAliases(9, 12)),
+  newArea(4, topicAliases(13, 16)),
+  newArea(5, topicAliases(17, 20))
+];
+
 const callGrammarCases: Record<
   string,
   { name: string; contract: z.ZodType; valid: unknown[]; invalid: unknown[] }
@@ -551,6 +599,38 @@ const callGrammarCases: Record<
         ]
       }
     ]
+  },
+  topic_areas_call: {
+    name: "topic_areas",
+    contract: areasCall(39, []),
+    valid: [{ areas: sevenAreas }],
+    invalid: [
+      // An alias entry with no pinned Area (the soak's answers), a member that is no topic of the
+      // call, fewer Areas than the band, an empty title, an empty Area.
+      { areas: [{ alias: "T1", members: ["T1"] }, ...sevenAreas.slice(1)] },
+      { areas: [...sevenAreas.slice(0, 6), newArea(7, [...topicAliases(36, 39), "T99"])] },
+      { areas: sevenAreas.slice(1) },
+      { areas: [newArea(1, topicAliases(1, 6), ""), ...sevenAreas.slice(1)] },
+      { areas: [...sevenAreas, newArea(8, [])] }
+    ]
+  },
+  topic_areas_call_pinned: {
+    name: "topic_areas",
+    contract: areasCall(20, [15, 3]),
+    valid: [{ areas: [{ alias: "A1", members: ["T1"] }, ...pinnedRest] }, { areas: fiveNewAreas }],
+    invalid: [
+      // A pinned Area the call does not have, a topic alias as an Area alias, fewer Areas than the
+      // band and the pinned rooms ask, an entry that is both kinds.
+      { areas: [{ alias: "A3", members: ["T1"] }, ...pinnedRest] },
+      { areas: [{ alias: "T1", members: ["T1"] }, ...pinnedRest] },
+      { areas: fiveNewAreas.slice(0, 4) },
+      {
+        areas: [
+          { alias: "A1", new: { title: "Area", description: "What it holds." }, members: ["T1"] },
+          ...pinnedRest
+        ]
+      }
+    ]
   }
 };
 
@@ -589,7 +669,9 @@ describe("the grammar of one call (F4 D24)", () => {
     (id, { contract, valid, invalid }) => {
       const wide = id.startsWith("relation_typing")
         ? relationTypingOutputSchema()
-        : relationMatchOutputSchema;
+        : id.startsWith("topic_areas")
+          ? topicAreasOutputContract.contract
+          : relationMatchOutputSchema;
       for (const answer of valid) {
         expect(contract.safeParse(answer).success).toBe(true);
         expect(wide.safeParse(answer).success).toBe(true);
