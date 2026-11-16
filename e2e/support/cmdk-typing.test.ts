@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+
+import { analyzeKeyPositions, cmdkKeystrokes, withoutIdleKeys } from "./cmdk-typing.js";
+import type { MarkEntry } from "./perf.js";
+
+const key = (at: number, seq: number, query: string): MarkEntry => ({
+  name: "omni:key",
+  startTime: at,
+  detail: { seq, query }
+});
+const send = (at: number, seq: number): MarkEntry => ({
+  name: "omni:send",
+  startTime: at,
+  detail: { seq, requestId: `r${seq}` }
+});
+const paint = (at: number, seq: number): MarkEntry => ({
+  name: "omni:paint",
+  startTime: at,
+  detail: { seq, tookMs: 5 }
+});
+
+describe("cmdkKeystrokes", () => {
+  it("types every character of a two-character query, the first one included", () => {
+    expect(cmdkKeystrokes("Bu")).toEqual(["B", "u"]);
+  });
+
+  it("types a space as its own key", () => {
+    expect(cmdkKeystrokes("Teoria d")).toEqual(["T", "e", "o", "r", "i", "a", " ", "d"]);
+    expect(cmdkKeystrokes("a b c")).toHaveLength(5);
+  });
+
+  it("goes by code point: a character outside the BMP is one key and a combining mark is its own", () => {
+    expect(cmdkKeystrokes("𝒜𝒷d")).toEqual(["𝒜", "𝒷", "d"]);
+    expect(cmdkKeystrokes("éa")).toEqual(["e", "́", "a"]);
+    expect(cmdkKeystrokes("😀 ok").join("")).toBe("😀 ok");
+    expect(cmdkKeystrokes("😀 ok")).toHaveLength(4);
+  });
+
+  it("gives no key for no query and joins back to the query", () => {
+    expect(cmdkKeystrokes("")).toEqual([]);
+    expect(cmdkKeystrokes("Número compl").join("")).toBe("Número compl");
+  });
+});
+
+describe("withoutIdleKeys", () => {
+  it("drops a space typed after a word, which leaves the search as it was", () => {
+    // Typing "ab c": the third key is the space (the box held "ab" before it and "ab " after), and it
+    // sends nothing; the fourth key, "c", finds the box as "ab ".
+    const marks = [
+      key(0, 1, ""),
+      send(2, 1),
+      key(80, 2, "a"),
+      send(82, 2),
+      key(160, 3, "ab"),
+      key(240, 4, "ab "),
+      send(242, 4)
+    ];
+    const { marks: kept, idleKeys } = withoutIdleKeys(marks);
+    expect(idleKeys).toBe(1);
+    expect(
+      kept.filter((m) => m.name === "omni:key").map((m) => (m.detail as { seq: number }).seq)
+    ).toEqual([1, 2, 4]);
+    expect(kept.filter((m) => m.name !== "omni:key")).toHaveLength(3);
+  });
+
+  it("keeps the last key of a query and the first key of the next one", () => {
+    const marks = [key(0, 1, ""), key(80, 2, "a"), key(1000, 3, ""), key(1080, 4, "b")];
+    expect(withoutIdleKeys(marks)).toEqual({ marks, idleKeys: 0 });
+  });
+
+  it("keeps a key that changed the search, a backspace included", () => {
+    const marks = [key(0, 1, "ab"), key(80, 2, "a")];
+    expect(withoutIdleKeys(marks).idleKeys).toBe(0);
+  });
+});
+
+describe("analyzeKeyPositions", () => {
+  it("splits the latency by the box's length before the key and times the first request", () => {
+    // Query 1 ("Bud"): the one-character request takes 55 ms, so the second key waits for it.
+    // Query 2 ("Ol"): the first key is answered at once, the second a little later.
+    const marks = [
+      key(100, 1, ""),
+      send(104, 1),
+      key(110, 2, "B"),
+      send(160, 2),
+      paint(180, 2),
+      key(190, 3, "Bu"),
+      send(192, 3),
+      paint(200, 3),
+      key(1000, 4, ""),
+      send(1003, 4),
+      paint(1020, 4),
+      key(1080, 5, "O"),
+      send(1082, 5),
+      paint(1090, 5)
+    ];
+    const report = analyzeKeyPositions(marks);
+    expect(report.first).toEqual({ count: 2, p50: 20, p95: 80, max: 80 });
+    expect(report.second).toEqual({ count: 2, p50: 10, p95: 70, max: 70 });
+    expect(report.later).toEqual({ count: 1, p50: 10, p95: 10, max: 10 });
+    expect(report.firstRequestRoundTrip).toEqual({ count: 2, p50: 17, p95: 56, max: 56 });
+  });
+
+  it("is empty for no marks and skips keys that were never painted", () => {
+    const none = { count: 0, p50: null, p95: null, max: null };
+    expect(analyzeKeyPositions([])).toEqual({
+      first: none,
+      second: none,
+      later: none,
+      firstRequestRoundTrip: none
+    });
+    const open = analyzeKeyPositions([key(0, 1, ""), send(2, 1)]);
+    expect(open.first).toEqual(none);
+    expect(open.firstRequestRoundTrip).toEqual(none);
+  });
+
+  it("does not take the next query's marks as the answer to a first request", () => {
+    const report = analyzeKeyPositions([key(0, 1, ""), send(2, 1), key(500, 2, ""), send(503, 2)]);
+    expect(report.firstRequestRoundTrip).toEqual({ count: 0, p50: null, p95: null, max: null });
+  });
+
+  it("counts positions in code points and rounds to a tenth of a millisecond", () => {
+    const report = analyzeKeyPositions([
+      key(0, 1, "𝒜"),
+      paint(12.34, 1),
+      key(100, 2, ""),
+      paint(133.349, 2)
+    ]);
+    expect(report.second.p50).toBe(12.3);
+    expect(report.first.p50).toBe(33.3);
+  });
+});

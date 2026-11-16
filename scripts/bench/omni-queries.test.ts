@@ -131,7 +131,7 @@ describe("prefixes", () => {
     expect(normalizeTitle(" a \t b ")).toBe("a b");
   });
 
-  it("types the query one key at a time from two characters", () => {
+  it("lists the distinct searches the query reaches from two characters", () => {
     expect(
       typedPrefixes({ kind: "note", id: "n", title: "Teoria dos grafos", query: "Teoria d" })
     ).toEqual(["Te", "Teo", "Teor", "Teori", "Teoria", "Teoria d"]);

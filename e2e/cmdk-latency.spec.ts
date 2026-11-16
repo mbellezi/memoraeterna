@@ -1,12 +1,18 @@
 // cmdk-latency (F5 T145, spec 5.2 bar X3(b) and 3.5): Cmd-K on a clone of ENV-C with no import. The
 // same query set as `npm run bench:omni` (seed 20261111, 50 titles per kind, prefixes of 2-12
-// characters, `typedPrefixes`) is typed key by key at 80 ms per key into the palette of the built
-// app. The app writes `omni:key`, `omni:send` and `omni:paint` marks (`lib/omni-marks.ts`); this
+// characters) is typed into the palette of the built app one keystroke per character, the first
+// character and the spaces included, with 80 ms after each keystroke (`cmdkKeystrokes`; the bench
+// sends each query whole, not key by key). The app writes `omni:key`, `omni:send` and `omni:paint` marks (`lib/omni-marks.ts`); this
 // spec reads them with `page.evaluate` after each query, clears them (the app bounds them at 2,000),
 // and hands them to `analyzeOmniLatency`: a key's latency is the first paint of its own query or a
 // later one, minus the key's time stamp. The bar is p95 <= 100 ms; the queue wait, the share of keys
 // whose query was never sent and the service's own time (`tookMs`, the "SQL" half of the split the
 // X3(a) note asks for) are reported, and the whole report is written beside the run's evidence.
+// The gated figure is every key of every query. A space typed after a word leaves the search as it was,
+// so the palette sends nothing for it and its "answer" would be the paint of the next key, 80 ms
+// later: those keys are left out of the figure and counted (`idleKeys`, `withoutIdleKeys`). Beside
+// the gate, `byKeyPosition` reports the first key, the second key and the later keys of a query
+// apart (`analyzeKeyPositions`); it gates nothing.
 //
 // Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f5/scratch/`, closed, no
 // `postmaster.pid`) is cloned into the run. It is required: the bar is stated on ENV-C's library, so a
@@ -28,7 +34,6 @@ import {
   buildQuerySet,
   omniQueriesPerKind,
   omniQuerySeed,
-  typedPrefixes,
   type OmniQueryKind,
   type TitleSample
 } from "../scripts/bench/omni-queries";
@@ -39,6 +44,7 @@ import {
   waitForDatabase,
   type MemoraSession
 } from "./support/app.js";
+import { analyzeKeyPositions, cmdkKeystrokes, withoutIdleKeys } from "./support/cmdk-typing.js";
 import { openProfileDb } from "./support/db.js";
 import { clearMarks, readMarks, type MarkEntry } from "./support/perf.js";
 import { cloneProfile, journeysRun, profileDir } from "./support/profile.js";
@@ -107,11 +113,10 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       // Cmd-K is a menu accelerator: a key injected by Playwright alone never reaches the menu.
       await pressShortcut(session, "Meta+K");
       await expect(palette).toBeVisible();
-      let typed = "";
-      for (const prefix of typedPrefixes(query)) {
-        const next = [...prefix].slice([...typed].length).join("");
-        await page.keyboard.type(next);
-        typed = prefix;
+      // One keystroke per character, from the first to the last, 80 ms after each: the pace the bar
+      // is stated for. (The wait after the last one is the start of the final wait below.)
+      for (const keystroke of cmdkKeystrokes(query.query)) {
+        await page.keyboard.type(keystroke);
         await page.waitForTimeout(keyDelayMs);
       }
       // The last answer reaches the screen: a paint of a request sent at or after the last key. (The
@@ -138,12 +143,25 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       await expect(palette).toHaveCount(0);
     }
 
-    const report: OmniLatencyReport = analyzeOmniLatency(marks);
+    const judged = withoutIdleKeys(marks);
+    const report: OmniLatencyReport = analyzeOmniLatency(judged.marks);
+    const byKeyPosition = analyzeKeyPositions(judged.marks);
     const evidence = join(run.evidenceDir, "cmdk-latency");
     await mkdir(evidence, { recursive: true });
     await writeFile(
       join(evidence, "report.json"),
-      `${JSON.stringify({ bar: { p95Ms: p95BarMs }, profile, queries: queries.length, report }, null, 2)}\n`
+      `${JSON.stringify(
+        {
+          bar: { p95Ms: p95BarMs },
+          profile,
+          queries: queries.length,
+          report,
+          idleKeys: judged.idleKeys,
+          byKeyPosition
+        },
+        null,
+        2
+      )}\n`
     );
     // The raw marks and the typed queries, so a slow key can be traced to its query, send and paint.
     await writeFile(join(evidence, "marks.json"), `${JSON.stringify({ queries, marks })}\n`);
@@ -164,6 +182,10 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       {
         type: "queue wait",
         description: `p95 ${report.queueWait.p95} ms; ${(report.neverSentShare * 100).toFixed(1)}% of keys never sent`
+      },
+      {
+        type: "p95 by key position",
+        description: `first key ${byKeyPosition.first.p95} ms (${byKeyPosition.first.count}), second key ${byKeyPosition.second.p95} ms (${byKeyPosition.second.count}), later keys ${byKeyPosition.later.p95} ms (${byKeyPosition.later.count}); reported, not gated; ${judged.idleKeys} space keys left out`
       },
       {
         type: "service",

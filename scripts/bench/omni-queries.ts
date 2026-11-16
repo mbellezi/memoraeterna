@@ -6,7 +6,7 @@
  *
  * Set: for each kind, `perKind` titles drawn with a seeded generator; each title yields one query, the
  * first `L` characters of the title with `L` drawn in 2..12 (a user stops typing somewhere on the way
- * to the whole title). `typedPrefixes` gives the keystroke-by-keystroke sequence up to that query.
+ * to the whole title). `typedPrefixes` lists the distinct searches that typing the query reaches.
  */
 export const omniQuerySeed = 20261111;
 export const omniQueriesPerKind = 50;
@@ -111,9 +111,11 @@ export function buildQuerySet(
 }
 
 /**
- * The strings a user types to reach the query, one per keystroke: the prefixes of lengths 2 to the
- * query's own (`e2e/cmdk-latency.spec.ts` types these at 80 ms per key). A prefix that ends in a
- * space is the same search as the one before it and is left out.
+ * The distinct searches typing the query reaches once it has two characters: the prefixes of lengths 2
+ * to the query's own, a prefix that ends in a space left out (it is the same search as the one before).
+ * These are search strings, not keystrokes: the first character has no entry here, and a space and the
+ * letter after it are one entry. The Cmd-K journey (`e2e/cmdk-latency.spec.ts`) does not type these; it
+ * types one keystroke per character (`cmdkKeystrokes`, `e2e/support/cmdk-typing.ts`).
  */
 export function typedPrefixes(query: OmniQuery, minLength = omniPrefixLengths.min): string[] {
   const full = [...query.query].length;
