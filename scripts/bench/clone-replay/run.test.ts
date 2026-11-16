@@ -269,4 +269,31 @@ describe("the clone replay runner", () => {
     expect(summary).toMatchObject({ calls: 4, faithful: 4 });
     expect(summary.helperSha256).toMatch(/^[0-9a-f]{64}$/u);
   });
+
+  it("sends only the requests of the groups asked for", async () => {
+    const inputs = join(root, "inputs-groups");
+    await mkdir(inputs, { recursive: true });
+    await writeJson(join(inputs, "a.json"), sampleRequest({ id: "a", group: "failed-job" }));
+    await writeJson(join(inputs, "b.json"), sampleRequest({ id: "b", group: "control" }));
+    const helper = join(root, "helper-groups");
+    await writeFile(helper, "binary");
+    const writer = fakeWriter(() => ({ output: "{}", inputTokens: 1020 }));
+    const deps: RunDependencies = {
+      async openWriter() {
+        return { ...writer, helperSha256: null, capabilities: [], dispose: async () => undefined };
+      },
+      async withSlot<T>(_options: RunOptions, work: () => Promise<T>): Promise<T> {
+        return work();
+      },
+      log: () => undefined
+    };
+    const options = parseRunOptions(
+      [inputs, "--arm", "g", "--out", join(root, "out-groups"), "--helper", helper,
+        "--model-dir", root, "--groups", "failed-job"],
+      {}
+    );
+    expect(options.groups).toEqual(["failed-job"]);
+    await runReplay(options, deps);
+    expect(writer.sent.map((request) => request.input)).toEqual([sampleRequest().input]);
+  });
 });

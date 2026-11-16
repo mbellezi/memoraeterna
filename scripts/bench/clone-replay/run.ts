@@ -8,7 +8,8 @@
  *   npx tsx scripts/bench/clone-replay/run.ts <inputs dir> --arm <name> --out <dir>
  *       [--schema product|none|<module.ts>] [--helper <binary>] [--model-dir <dir>] [--catalog m9b4|m4b]
  *       [--temperature x] [--presence-penalty x] [--seed n] [--param key=value]... [--repeat n]
- *       [--ids a,b] [--limit n] [--owner <task id>] [--lock <file>] [--wait] [--data-root <.cache>]
+ *       [--ids a,b] [--groups a,b] [--limit n] [--owner <task id>] [--lock <file>] [--wait]
+ *       [--data-root <.cache>]
  *
  * `--schema product` (the default) sends the grammar schema the product's MLX adapter derives for the
  * request's contract (`grammarSchemaForContract`): today's static grammar, or none for the source
@@ -68,6 +69,8 @@ export interface RunOptions {
   overrides: Record<string, unknown>;
   repeat: number;
   ids: string[] | null;
+  /** Only requests of these groups (`failed-job`, `lt-source`, `control`, `soak-job`, `random`...). */
+  groups: string[] | null;
   limit: number | null;
   owner: string;
   lock: string;
@@ -84,6 +87,7 @@ export const usage = `Usage: npx tsx scripts/bench/clone-replay/run.ts <inputs d
   --temperature <x>        Override; so do --presence-penalty <x>, --seed <n>, --param key=value
   --repeat <n>             Calls per request (default 1)
   --ids <a,b>              Only these request ids;  --limit <n>  only the first n requests
+  --groups <a,b>           Only these groups (failed-job, lt-source, control, soak-job, random, ...)
   --owner <task id>        Written in the lock file (default R0-run)
   --lock <file>            Lock file (default <data-root>/f2/LOCAL_MODEL_BUSY)
   --wait                   Wait for the lock and for other local-model processes instead of refusing
@@ -113,6 +117,7 @@ export function parseRunOptions(argv: readonly string[], env: NodeJS.ProcessEnv 
       param: { type: "string", multiple: true },
       repeat: { type: "string" },
       ids: { type: "string" },
+      groups: { type: "string" },
       limit: { type: "string" },
       owner: { type: "string" },
       lock: { type: "string" },
@@ -172,6 +177,9 @@ export function parseRunOptions(argv: readonly string[], env: NodeJS.ProcessEnv 
     overrides,
     repeat: whole("repeat", values.repeat, 1) ?? 1,
     ids: values.ids ? values.ids.split(",").map((id) => id.trim()).filter(Boolean) : null,
+    groups: values.groups
+      ? values.groups.split(",").map((group) => group.trim()).filter(Boolean)
+      : null,
     limit: whole("limit", values.limit, null),
     owner: values.owner ?? "R0-run",
     lock: resolve(values.lock ?? join(dataRoot, "f2", "LOCAL_MODEL_BUSY")),
@@ -463,6 +471,10 @@ export async function runReplay(
   if (options.ids) {
     const wanted = new Set(options.ids);
     requests = requests.filter((request) => wanted.has(request.id));
+  }
+  if (options.groups) {
+    const wanted = new Set(options.groups);
+    requests = requests.filter((request) => wanted.has(request.group));
   }
   if (options.limit !== null) requests = requests.slice(0, options.limit);
   if (requests.length === 0) throw new Error(`No request file to send in ${options.inputs}.`);
