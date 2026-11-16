@@ -4,7 +4,7 @@ import type { NoteRelationBand } from "@app/domain";
 
 import type { PgPool } from "../client.js";
 import { currentNoteSql, noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
-import { topicScopeCtes } from "./topicScopeSql.js";
+import { topicSubtreeCte } from "./topicScopeSql.js";
 
 /**
  * Read model of `relations.branch` (F5 D19, Map › Grafo): the note graph of one branch of the
@@ -140,7 +140,7 @@ with recursive follow(id, redirect_to, dead, depth) as (
    where f.dead and f.depth < $2::int
 ),
 live as (select f.id from follow f where not f.dead order by f.depth limit 1),
-${topicScopeCtes("(select id from live)")}
+${topicSubtreeCte("(select id from live)")}
 select t.id, t.parent_id as "parentId", t.title from topic_sub s join topics t on t.id = s.id`;
 
 /**

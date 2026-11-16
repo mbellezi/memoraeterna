@@ -29,16 +29,21 @@ export const topicSubtreeCte = (topic: string): string => `topic_sub as (
  *   rests on (its evidence chunk, source links and retained evidence), and every chunk of a source
  *   placed in the subtree together with the sources below it. A chunk of the same source that no
  *   placed note rests on is not part of the topic.
+ *
+ * The placements are read per topic and the notes per placed note, through their indexes (OFFSET 0
+ * keeps the laterals): an IN over `topic_sub`, whose row estimate is fixed whatever the topic, was
+ * planned as a scan of every placement and every note even for a leaf.
  */
 export const topicScopeCtes = (
   topic: string
 ): string => `${topicSubtreeCte(topic)}, topic_placed as (
-      select p.item_kind, p.note_id, p.source_item_id from topic_placements p
-       where p.topic_id in (select id from topic_sub)
+      select p.item_kind, p.note_id, p.source_item_id from topic_sub s cross join lateral (
+        select q.item_kind, q.note_id, q.source_item_id from topic_placements q where q.topic_id = s.id offset 0) p
     ), topic_note_ids as (
-      select n.id as note_id, n.evidence_chunk_id as chunk_id from atomic_notes n
-       where n.id in (select note_id from topic_placed where item_kind = 'note')
-         and n.status not in ('rejected', 'archived') and n.supersession_status = 'current'
+      select n.id as note_id, n.evidence_chunk_id as chunk_id
+        from (select distinct note_id from topic_placed where item_kind = 'note') placed
+       cross join lateral (select n.id, n.evidence_chunk_id from atomic_notes n where n.id = placed.note_id
+         and n.status not in ('rejected', 'archived') and n.supersession_status = 'current' offset 0) n
     ), topic_sources as (
       select s.id from source_items s
        where s.id in (select source_item_id from topic_placed where item_kind = 'source')

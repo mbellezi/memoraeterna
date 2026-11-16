@@ -463,6 +463,12 @@ describe.skipIf(!sidecarInstalled)("Ask about a topic on a real PostgreSQL datab
       noteIds: [note(1), note(2), note(8)]
     });
     expect(members).toEqual({ chunkIds: [chunk("x0")], noteIds: [note(1)] });
+    // Note 3 is placed twice below the root (primary in B, "also in" A2) and counts once.
+    const rootMembers = await grounding.topicMembers(ids.root, {
+      chunkIds: [],
+      noteIds: [note(3), note(1)]
+    });
+    expect(rootMembers.noteIds).toEqual([note(1), note(3)].toSorted());
     expect(
       await grounding.scope({ sourceIds: [], includeDescendants: false, topicId: ids.a1 })
     ).toEqual([book(1).section]);
