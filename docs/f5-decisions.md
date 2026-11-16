@@ -733,3 +733,18 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   first (the model writes Areas of the floor's size and ends short on the 40-topic input). The orchestrator's
   decision; the owner may revisit it. Follow-up: a floor that covers small inputs, or no second call where it cannot
   help. Prompt, `topic-areas-v1`, the contract's name, the remote strict schema and every cassette key are unchanged.
+- **R7, atomic notes: the note call enumerates its batch's chunk ids** *(2026-11-16; merges only on N1's outcome A
+  and N2 passed, else this line is replaced by "not shipped")*: all 5 of SOAK24B's note repairs were partial-path
+  re-asks that carried the invalid notes and no chunk text, so a wrong chunk id could not be mended (3 returned
+  `{"notes":[]}`). The product note path now states `{ ...atomicNotesStrictOutputContract, callContract }` on the
+  first call and on the partial and the whole re-ask, where `callContract` (`atomicNotesCallSchema`) is the
+  contract's own shape with `evidenceChunkIds` an array of the batch's ids (`z.enum`, at least one): a runtime that
+  constrains decoding can no longer write an id outside the batch; a batch whose enumeration would pass the
+  emitter's size falls back to the static grammar, and a batch with no chunk states none. The pinned path, the
+  remote runtime's strict terms, the validators, the prompts and every cassette key are unchanged (a cassette key
+  does not read the grammar). The notes prompt and output still carry chunk UUIDs, which deviates from
+  `rules/ai.md` (model output never supplies canonical IDs; prompts a function of content); the compliant fix,
+  aliases `c1..cN`, is a prompt change with re-recorded cassettes, planned after F6's exit runs. Note-yield
+  comparisons across this change are marked "grammar narrowed" (KPI). Proof: unit tests and fixture
+  `atomic_notes_call` (the Swift grammar tests read it); the replay (N1 from R0's `notes` export, then N2 on 30
+  first calls, non-regression only) is `.cache/f5/repairs/R7-replay/`, its line follows at merge.

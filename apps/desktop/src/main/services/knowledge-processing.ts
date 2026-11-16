@@ -52,6 +52,28 @@ const atomicNotesStrictOutputContract: AiOutputContract = {
     })
     .strict()
 };
+/**
+ * The note answer narrowed to one batch (SOAK24B repair R7): the contract's own grammar with every
+ * cited chunk one of the batch's ids, which is what a runtime that constrains decoding is sent
+ * instead of "any id-shaped string". It only constrains decoding, never validates: both readers below
+ * take whatever the decoding produced, whole. None for a batch with no chunk (nothing to enumerate).
+ */
+export function atomicNotesCallSchema(chunkIds: Iterable<string>): z.ZodType | null {
+  const [first, ...rest] = new Set(chunkIds);
+  if (first === undefined) return null;
+  const chunkId = z.enum([first, ...rest]);
+  return z
+    .object({
+      notes: z
+        .array(
+          AtomicNoteGenerationCandidateSchema.extend({
+            evidenceChunkIds: z.array(chunkId).min(1)
+          }).strict()
+        )
+        .max(50)
+    })
+    .strict();
+}
 export const emptySummaryTag = "<NO_SUMMARY>";
 export const defaultSummaryMinimumWordCount = 40;
 
@@ -712,7 +734,7 @@ export interface AtomicNoteGenerationOptions {
   pinned?: boolean;
 }
 
-interface AtomicNoteItems {
+export interface AtomicNoteItems {
   valid: AtomicNoteGenerationOutput["notes"];
   invalid: Array<{ raw: unknown; problems: string[] }>;
 }
@@ -722,7 +744,10 @@ interface AtomicNoteItems {
  * batch does not have, is set aside with what was wrong; the others are kept. A malformed answer as a
  * whole (not JSON, no note list) throws.
  */
-function atomicNoteItems(output: unknown, allowedChunkIds: ReadonlySet<string>): AtomicNoteItems {
+export function atomicNoteItems(
+  output: unknown,
+  allowedChunkIds: ReadonlySet<string>
+): AtomicNoteItems {
   const value = normalizeAtomicNoteGenerationOutput(parseJsonOutput(output));
   const notes =
     typeof value === "object" && value !== null && !Array.isArray(value)
@@ -761,10 +786,15 @@ export async function generateAtomicNoteCandidates(
   options: AtomicNoteGenerationOptions = {}
 ): Promise<{ output: AtomicNoteGenerationOutput; execution: KnowledgeAiExecution } | null> {
   const allowedChunkIds = new Set(chunks.map((chunk) => chunk.id));
-  // The pinned path asks as it was recorded; the product path in strict terms on a remote runtime.
+  // The pinned path asks as it was recorded; the product path in strict terms on a remote runtime
+  // and, for a runtime that constrains decoding, with the batch's own chunk ids (R7): the first
+  // call and both re-asks state the same, since a re-ask carries no chunk text to cite from.
+  const callContract = options.pinned ? null : atomicNotesCallSchema(allowedChunkIds);
   const outputContract = options.pinned
     ? atomicNotesOutputContract
-    : atomicNotesStrictOutputContract;
+    : callContract
+      ? { ...atomicNotesStrictOutputContract, callContract }
+      : atomicNotesStrictOutputContract;
   const execution = await run(buildAtomicNoteGenerationPrompt(source, chunks), {
     operation: "atomic_note_generation",
     promptVersion: atomicNotePromptVersion,

@@ -3532,6 +3532,78 @@
       }
     ]
   },
+  "atomic_notes_call": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "notes": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bodyMarkdown": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ideaStatement": {
+                "type": "string",
+                "minLength": 1
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "pt-BR",
+                  "it",
+                  "fr",
+                  "es"
+                ]
+              },
+              "evidenceChunkIds": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "3f2a9c1e-0000-4000-8000-000000000001",
+                    "3f2a9c1e-0000-4000-8000-000000000002",
+                    "3f2a9c1e-0000-4000-8000-000000000003"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "title",
+              "bodyMarkdown",
+              "ideaStatement",
+              "evidenceChunkIds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "valid": [
+          { "notes": [] },
+          { "notes": [{ "title": "One", "bodyMarkdown": "Body of One.", "ideaStatement": "Idea of One.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000001"] },{ "title": "Two", "bodyMarkdown": "Body of Two.", "ideaStatement": "Idea of Two.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000003", "3f2a9c1e-0000-4000-8000-000000000002"], "language": "pt-BR" }] }
+        ],
+    "invalid": [
+          { "notes": [{ "title": "One", "bodyMarkdown": "Body of One.", "ideaStatement": "Idea of One.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000009"] }] },
+          { "notes": [{ "title": "One", "bodyMarkdown": "Body of One.", "ideaStatement": "Idea of One.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000001", "chunk-9"] }] },
+          { "notes": [{ "title": "One", "bodyMarkdown": "Body of One.", "ideaStatement": "Idea of One.", "evidenceChunkIds": [] }] },
+          { "notes": [{ "title": "One", "bodyMarkdown": "Body of One.", "ideaStatement": "Idea of One.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000001"], "note": "extra" }] },
+          { "notes": [{ "title": "One", "ideaStatement": "Idea.", "evidenceChunkIds": ["3f2a9c1e-0000-4000-8000-000000000001"] }] }
+        ]
+  },
   "topic_naming_call": {
     "schema": {
       "type": "object",

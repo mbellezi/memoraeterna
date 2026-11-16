@@ -1,0 +1,214 @@
+import { AtomicNoteGenerationOutputSchema, toGrammarJsonSchema } from "@app/domain";
+import { describe, expect, it } from "vitest";
+
+import { atomicNotesCallSchema } from "../../apps/desktop/src/main/services/knowledge-processing.js";
+import { schemaForContract } from "./grammar-schema-notes-call.ts";
+import {
+  chunkTexts,
+  classifyCall,
+  groundingSample,
+  n1Report,
+  n2Bars,
+  sampleMarkdown,
+  type NoteCallLite,
+  type NoteRequestLite
+} from "./notes-replay-report.ts";
+
+// The note replay's verdicts (SOAK24B repair R7): N1's classification of the invalid items, N2's bars
+// and the grounding sample, on recorded answers (no model).
+
+const ids = ["3f2a9c1e-0000-4000-8000-000000000001", "3f2a9c1e-0000-4000-8000-000000000002"];
+const request = (id: string, chunkIds = ids): NoteRequestLite => ({
+  id,
+  group: "soak-job",
+  prompt: `Intro\n\n${chunkIds.map((chunk, index) => `[${chunk}]\nText of chunk ${index + 1}.`).join("\n\n")}\n\nEnd`,
+  callInputs: { chunkIds }
+});
+const note = (title: string, evidence: string[], extra: Record<string, unknown> = {}) => ({
+  title,
+  bodyMarkdown: `Body of ${title}.`,
+  ideaStatement: `Idea of ${title}.`,
+  evidenceChunkIds: evidence,
+  ...extra
+});
+const call = (
+  requestId: string,
+  answer: unknown,
+  extra: Partial<NoteCallLite> = {}
+): NoteCallLite => ({
+  requestId,
+  group: "soak-job",
+  fidelity: "faithful",
+  outputTokensMatch: true,
+  outputTokens: 100,
+  soakOutputTokens: 100,
+  schemaMode: "grammar",
+  output: typeof answer === "string" ? answer : JSON.stringify(answer),
+  error: null,
+  ...extra
+});
+const read = (answer: unknown, extra: Partial<NoteCallLite> = {}) =>
+  classifyCall(call("r1", answer, extra), request("r1"));
+
+describe("classifyCall", () => {
+  it("reads an answer as the product's first reading does", () => {
+    expect(read({ notes: [note("A", [ids[0]!])] })).toMatchObject({ status: "ok", valid: 1 });
+    expect(read({ notes: [] })).toMatchObject({ status: "ok", valid: 0 });
+    expect(read({ notes: [note("A", [ids[0]!]), note("B", ["x"])] })).toMatchObject({
+      status: "partial",
+      valid: 1
+    });
+    expect(read({ notes: [note("B", ["x"])] })).toMatchObject({ status: "nothing_valid" });
+    expect(read("not json")).toMatchObject({ status: "malformed" });
+    expect(read({}, { error: "boom" })).toMatchObject({ status: "error" });
+  });
+
+  it("separates a wrong chunk id from a note that fails its schema", () => {
+    const answer = read({
+      notes: [
+        note("A", ["x"]),
+        note("   ", [ids[0]!]),
+        note("C", [ids[0]!, "y"], { ideaStatement: " " })
+      ]
+    });
+    expect(answer.invalid.map((item) => item.class)).toEqual(["schema", "schema", "chunk_ids"]);
+    // A note that fails its schema and also cites a foreign id still counts as citing one.
+    expect(answer.invalid.map((item) => item.wrongId)).toEqual([false, true, true]);
+  });
+});
+
+describe("N1's rule", () => {
+  const wrongId = read({ notes: [note("A", [ids[0]!]), note("B", ["x"]), note("C", ["y"])] });
+  const blank = read({ notes: [note("A", [ids[0]!]), note("  ", [ids[0]!])] });
+
+  it("is outcome A when chunk ids are most of the invalid items", () => {
+    expect(n1Report([wrongId, blank])).toMatchObject({
+      invalidItems: 3,
+      byClass: { chunk_ids: 2, schema: 1 },
+      outcome: "A"
+    });
+  });
+
+  it("is outcome B when other problems dominate, and lists them", () => {
+    const report = n1Report([blank, blank, wrongId]);
+    expect(report).toMatchObject({ byClass: { chunk_ids: 2, schema: 2 }, outcome: "B" });
+    expect(Object.keys(report.schemaProblems)).toHaveLength(1);
+  });
+
+  it("is not reproduced with no faithful call or no invalid item", () => {
+    expect(n1Report([{ ...wrongId, fidelity: "indicative" }]).outcome).toBe("not_reproduced");
+    expect(n1Report([read({ notes: [note("A", [ids[0]!])] })]).outcome).toBe("not_reproduced");
+  });
+
+  it("reads only the faithful calls when some are", () => {
+    const report = n1Report([wrongId, { ...blank, fidelity: "indicative" }]);
+    expect(report).toMatchObject({ faithfulCalls: 1, byClass: { chunk_ids: 2, schema: 0 } });
+  });
+});
+
+describe("N2's bars", () => {
+  const good = (id: string, notes = 2) => ({
+    ...read({ notes: Array.from({ length: notes }, (_, index) => note(`N${index}`, [ids[0]!])) }),
+    requestId: id
+  });
+
+  it("passes on clean calls with counts inside the tolerance", () => {
+    const calls = [good("a"), good("b", 3)];
+    const bars = n2Bars(calls, { expect: 2, storedCounts: { a: 2, b: 3 } });
+    expect(bars).toMatchObject({
+      passed: true,
+      failedJobs: 0,
+      idsInBatch: { keptNotes: 5, wrongIdItems: 0, passed: true },
+      notesPerBatch: { basis: "stored-counts", replay: 5, soak: 5, ratio: 1, passed: true }
+    });
+  });
+
+  it("fails on a note citing another batch, even if it would only be set aside", () => {
+    const calls = [
+      good("a"),
+      { ...read({ notes: [note("A", [ids[0]!]), note("B", ["x"])] }), requestId: "b" }
+    ];
+    const bars = n2Bars(calls, { expect: 2, storedCounts: { a: 2, b: 1 } });
+    expect(bars.idsInBatch).toMatchObject({ wrongIdItems: 1, passed: false });
+    expect(bars.passed).toBe(false);
+    expect(bars.partialRepairs).toBe(1);
+  });
+
+  it("fails on a whole-answer re-ask, a malformed answer and a call not decoded under the grammar", () => {
+    const base = { expect: 2, storedCounts: { a: 2, b: 2 } };
+    const nothing = { ...read({ notes: [note("B", ["x"])] }), requestId: "b" };
+    expect(n2Bars([good("a"), nothing], base)).toMatchObject({ failedJobs: 1, passed: false });
+    const malformed = { ...read("{"), requestId: "b" };
+    expect(n2Bars([good("a"), malformed], base)).toMatchObject({ noErrors: false, passed: false });
+    const dropped = { ...good("b"), schemaMode: "none" };
+    expect(n2Bars([good("a"), dropped], base).decodedUnderGrammar).toMatchObject({
+      grammar: 1,
+      passed: false
+    });
+  });
+
+  it("fails when the notes per batch drift past 15 %, or the arm is short or has no basis", () => {
+    const calls = [good("a", 2), good("b", 2)];
+    expect(n2Bars(calls, { expect: 2, storedCounts: { a: 3, b: 3 } }).notesPerBatch.passed).toBe(
+      false
+    );
+    expect(n2Bars(calls, { expect: 2, storedCounts: { a: 2, b: 2 } }).passed).toBe(true);
+    expect(n2Bars(calls, { expect: 30, storedCounts: { a: 2, b: 2 } }).passed).toBe(false);
+    const noBasis = n2Bars(
+      calls.map((entry) => ({ ...entry, outputTokens: null })),
+      { expect: 2 }
+    );
+    expect(noBasis.notesPerBatch).toMatchObject({ basis: "none", ratio: null, passed: false });
+  });
+
+  it("falls back to the output tokens against the soak's when no stored counts are given", () => {
+    const calls = [
+      { ...good("a"), outputTokens: 110, soakOutputTokens: 100 },
+      { ...good("b"), outputTokens: 95, soakOutputTokens: 100 }
+    ];
+    expect(n2Bars(calls, { expect: 2 }).notesPerBatch).toMatchObject({
+      basis: "output-tokens",
+      replay: 205,
+      soak: 200,
+      passed: true
+    });
+  });
+});
+
+describe("the grounding sample", () => {
+  it("cuts the chunk texts out of the prompt by id", () => {
+    expect(chunkTexts(request("r1").prompt, ids)).toEqual({
+      [ids[0]!]: "Text of chunk 1.",
+      [ids[1]!]: "Text of chunk 2.\n\nEnd"
+    });
+  });
+
+  it("picks the notes N1 did not keep first, in a fixed order, and writes them with their chunks", () => {
+    const answer = call("r1", {
+      notes: ["A", "B", "C", "D"].map((title) => note(title, [ids[1]!]))
+    });
+    const requests = new Map([["r1", request("r1")]]);
+    const classified = classifyCall(answer, requests.get("r1")!);
+    const n1 = new Map([["r1", new Set(["A", "B"])]]);
+    const sample = groundingSample([{ call: answer, classified }], requests, n1, 3);
+    expect(sample).toHaveLength(3);
+    expect(sample.slice(0, 2).every((entry) => entry.changed)).toBe(true);
+    expect(sample.map((entry) => entry.title)).toEqual(
+      groundingSample([{ call: answer, classified }], requests, n1, 3).map((entry) => entry.title)
+    );
+    expect(sampleMarkdown(sample)).toContain(`Chunk ${ids[1]}:`);
+  });
+});
+
+describe("the narrowed arm's schema module", () => {
+  const answer = { name: "atomic_notes", contract: AtomicNoteGenerationOutputSchema };
+
+  it("enumerates the request's chunk ids and keeps the static grammar without them", () => {
+    const narrowed = schemaForContract("atomic_notes", answer, request("r1"));
+    expect(JSON.stringify(narrowed?.schema)).toContain(ids[1]!);
+    expect(narrowed).toEqual(toGrammarJsonSchema(atomicNotesCallSchema(ids)!, "atomic_notes"));
+    const wide = schemaForContract("atomic_notes", answer, { callInputs: {} });
+    expect(wide).toEqual(toGrammarJsonSchema(AtomicNoteGenerationOutputSchema, "atomic_notes"));
+    expect(JSON.stringify(wide?.schema)).not.toContain(ids[1]!);
+  });
+});
