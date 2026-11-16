@@ -66,22 +66,35 @@ export function ProviderRow({
   const [working, setWorking] = useState(false);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const disconnectRef = useRef<HTMLButtonElement>(null);
+  // ChatGPT is disconnected from here only while a sign-in is saved; the question is about its models.
+  const view = kind && configs ? providerView(kind, configs) : null;
+  const codex = kind === "openai-codex";
+  const canDisconnect = codex && view !== null && view.configs.length > 0 && routes !== null;
+  const plan =
+    canDisconnect && view && routes ? codexDisconnect(routes, profiles, view.configs) : null;
+  const planned = plan !== null;
   // The question closes: focus goes back to "Disconnect", or, once it is gone, to the way back in.
   const wasAsking = useRef(false);
   useEffect(() => {
     if (wasAsking.current && !asking) (disconnectRef.current ?? primaryRef.current)?.focus();
     wasAsking.current = asking;
   }, [asking]);
+  // The question belongs to its plan: when the sign-in goes another way (its last model removed from
+  // its own line, or a disconnect that failed after the removal committed), it closes, and a later
+  // sign-in does not bring it back; its failure notice goes with it.
+  if (asking && !planned && configs !== null) setAsking(false);
+  const hasNotice = disconnectNotice !== undefined;
+  useEffect(() => {
+    if (codex && !planned && configs !== null && hasNotice) controller.notice("disconnect", null);
+  }, [codex, planned, configs, hasNotice, controller]);
   if (!kind) return null;
-  if (!configs)
+  if (!configs || !view)
     return (
       <SettingRow
         {...row}
         control={waiting ? <Skeleton className="h-8 w-32 rounded-lg" /> : undefined}
       />
     );
-  const view = providerView(kind, configs);
-  const codex = kind === "openai-codex";
   const hasCredential = view.state === "connected" || view.state === "keySaved";
   const primary = codex
     ? hasCredential
@@ -91,9 +104,6 @@ export function ProviderRow({
       ? t("settingsAi.providers.action.replaceKey")
       : t("settingsAi.providers.action.addKey");
 
-  // ChatGPT is disconnected from here only while a sign-in is saved; the question is about its models.
-  const canDisconnect = codex && view.configs.length > 0 && routes !== null;
-  const plan = canDisconnect ? codexDisconnect(routes, profiles, view.configs) : null;
   const questioning = asking && plan !== null;
 
   const disconnect = async () => {

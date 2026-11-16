@@ -639,6 +639,77 @@ describe("providers: disconnecting ChatGPT", () => {
     await ask();
     expect(codexRow().textContent ?? "").not.toMatch(/eyJ|bearer|access token|refresh/iu);
   });
+
+  it("does not reopen by itself after its models went another way and a sign-in came back", async () => {
+    let stored = [...providersFixture];
+    await mount(
+      ai({
+        "ai.listProviders": () => stored,
+        "ai.deleteProvider": async (id: string) => {
+          stored = stored.filter((config) => config.id !== id);
+          return true;
+        }
+      })
+    );
+    await ask();
+    expect(panel()).not.toBeNull();
+    // The only ChatGPT model is removed from its own line while the question is open: its plan is gone.
+    await click(byLabel("Remove: gpt-5.6-luna", codexRow())!);
+    await click(
+      buttons(codexRow()).find(
+        (button) =>
+          button.getAttribute("aria-label") === "Remove: gpt-5.6-luna" &&
+          button.textContent === "Remove"
+      )!
+    );
+    await flush();
+    expect(panel()).toBeNull();
+    expect(codexRow().textContent).toContain("Not signed in");
+    // A sign-in comes back (a model saved), and the section reads the providers again.
+    stored = [...providersFixture];
+    await click(byLabel("Remove: gpt-6-luna", row("ai.provider.openai-compatible")!)!);
+    await click(
+      buttons(row("ai.provider.openai-compatible")!).find(
+        (button) =>
+          button.getAttribute("aria-label") === "Remove: gpt-6-luna" &&
+          button.textContent === "Remove"
+      )!
+    );
+    await flush();
+    expect(byLabel("Disconnect: ", codexRow())).toBeDefined();
+    expect(panel()).toBeNull();
+  });
+
+  it("drops a failure notice with its question when the sign-in is gone", async () => {
+    let stored = [...providersFixture];
+    await mount(
+      ai({
+        "ai.listProviders": () => stored,
+        "ai.deleteProvider": async (id: string) => {
+          stored = stored.filter((config) => config.id !== id);
+          if (id === ids.providerCodex) throw new Error("errors.common.network");
+          return true;
+        }
+      })
+    );
+    await ask();
+    await click(byText("Disconnect", panel()!)!);
+    await flush();
+    // The removal committed, then failed: the section read the list again and the sign-in is gone.
+    expect(panel()).toBeNull();
+    stored = [...providersFixture];
+    await click(byLabel("Remove: gpt-6-luna", row("ai.provider.openai-compatible")!)!);
+    await click(
+      buttons(row("ai.provider.openai-compatible")!).find(
+        (button) =>
+          button.getAttribute("aria-label") === "Remove: gpt-6-luna" &&
+          button.textContent === "Remove"
+      )!
+    );
+    await flush();
+    expect(panel()).toBeNull();
+    expect(codexRow().querySelector("[role='alert']")).toBeNull();
+  });
 });
 
 describe("providers: adding a model and replacing a key", () => {
