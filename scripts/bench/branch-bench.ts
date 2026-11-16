@@ -14,6 +14,8 @@
 // scopes (the median level-1 and level-2 topics and the heaviest source) are checked for sequential
 // scans of the large tables; a failure there is the cue for the `root_source_id` lever (D27). The
 // root's plan is not checked: its scope is every placed note, so reading a table whole is its job.
+// A node that never ran (`Actual Loops` 0) reads nothing and a table under 10,000 rows (pg_class) may be
+// scanned (the limit and wording of bench:omni); the plan table names both as left out.
 // The target holds per scope kind, so the root's few calls are never hidden in the pooled p95.
 // Exit code 1 when a kind's p95 is above `--target-ms` or a checked plan reads a large table whole.
 import { readFile, writeFile } from "node:fs/promises";
@@ -30,6 +32,8 @@ import {
 } from "../../apps/desktop/src/main/services/relations-branch-ipc.js";
 import { resolveConnection } from "../kpi/connection.js";
 import { startProfileServer, type ProfileServer } from "../lib/profile-server.js";
+import { seqScanRowLimit } from "./omni-bench-lib.js";
+import { executedSeqScans, type ScanPlanNode } from "./plan-scan-lib.js";
 
 const usage = `Usage: npm run bench:branch -- (--profile <abs dir> | --db <connection.json | url>) [options]
 
@@ -203,12 +207,6 @@ async function chooseScopes(pool: pg.Pool): Promise<Scope[]> {
   return scopes;
 }
 
-interface PlanNode {
-  "Node Type": string;
-  "Relation Name"?: string;
-  Plans?: PlanNode[];
-}
-
 /** Tables a branch must reach through an index, never by reading them whole. */
 const guardedRelations = new Set([
   "atomic_note_relations",
@@ -218,18 +216,31 @@ const guardedRelations = new Set([
   "documents"
 ]);
 
-function sequentialRelations(node: PlanNode, found: Set<string> = new Set()): Set<string> {
-  if (
-    node["Node Type"].endsWith("Seq Scan") &&
-    node["Relation Name"] &&
-    guardedRelations.has(node["Relation Name"])
-  )
-    found.add(node["Relation Name"]);
-  for (const child of node.Plans ?? []) sequentialRelations(child, found);
-  return found;
+/**
+ * The guarded tables' row counts from pg_class, fetched once; a table never analysed (`reltuples`
+ * -1) is counted exactly. A sequential scan of a table below `seqScanRowLimit` rows is the
+ * planner's right (the same wording and limit as bench:omni), so only a large table's scan fails.
+ */
+async function guardedRowCounts(client: pg.Pool): Promise<Map<string, number>> {
+  const result = await client.query<{ name: string; rows: string }>(
+    `select c.relname as name, c.reltuples::bigint::text as rows from pg_class c
+      where c.relnamespace = 'public'::regnamespace and c.relname = any($1::text[])`,
+    [[...guardedRelations]]
+  );
+  const counts = new Map<string, number>();
+  for (const { name, rows } of result.rows) {
+    if (Number(rows) >= 0) counts.set(name, Number(rows));
+    else {
+      const exact = await client.query<{ rows: string }>(
+        `select count(*)::text as rows from "${name}"`
+      );
+      counts.set(name, Number(exact.rows[0]!.rows));
+    }
+  }
+  return counts;
 }
 
-const planRoot = (plan: unknown): PlanNode => (plan as Array<{ Plan: PlanNode }>)[0]!.Plan;
+const planRoot = (plan: unknown): ScanPlanNode => (plan as Array<{ Plan: ScanPlanNode }>)[0]!.Plan;
 
 interface Call {
   kind: Kind;
@@ -341,7 +352,15 @@ try {
   const checked = [median("level 1"), median("level 2"), heaviestSource].filter(
     (scope): scope is Scope => scope !== undefined
   );
-  const plans: { kind: Kind; scope: string; notes: number; sequential: string[] }[] = [];
+  const rowCounts = await guardedRowCounts(pool);
+  const plans: {
+    kind: Kind;
+    scope: string;
+    notes: number;
+    sequential: string[];
+    notExecuted: string[];
+    smallTable: string[];
+  }[] = [];
   for (const scope of checked) {
     const explained = await repository.explain({
       scope: scope.scope,
@@ -351,15 +370,18 @@ try {
       relationLimit: 2000
     });
     if (!explained) continue;
-    const sequential = new Set([
-      ...sequentialRelations(planRoot(explained.topics)),
-      ...sequentialRelations(planRoot(explained.graph))
-    ]);
+    const readings = [explained.topics, explained.graph].map((plan) =>
+      executedSeqScans(planRoot(plan), guardedRelations, rowCounts)
+    );
+    const union = (field: "flagged" | "notExecuted" | "smallTable") =>
+      [...new Set(readings.flatMap((reading) => reading[field]))].sort();
     plans.push({
       kind: scope.kind,
       scope: Object.values(scope.scope)[0]!,
       notes: scope.notes,
-      sequential: [...sequential].sort()
+      sequential: union("flagged"),
+      notExecuted: union("notExecuted"),
+      smallTable: union("smallTable")
     });
   }
 
@@ -374,6 +396,13 @@ try {
   const latencyPass = measured.every((kind) => byKind[kind].p95 <= targetMs);
   const pass = latencyPass && explainPass;
   exitCode = pass ? 0 : 1;
+  const skippedNote = (plan: { notExecuted: string[]; smallTable: string[] }) => {
+    const parts = [
+      plan.notExecuted.length > 0 ? `not executed: ${plan.notExecuted.join(", ")}` : "",
+      plan.smallTable.length > 0 ? `small table: ${plan.smallTable.join(", ")}` : ""
+    ].filter(Boolean);
+    return parts.length > 0 ? ` (left out, ${parts.join("; ")})` : "";
+  };
   const row = (name: string, s: Stats) =>
     `| ${name} | ${s.count} | ${fixed(s.p50)} | ${fixed(s.p95)} | ${fixed(s.p99)} | ${fixed(s.max)} |`;
   const truncatedShare = calls.filter((call) => call.truncated).length / Math.max(1, calls.length);
@@ -394,11 +423,11 @@ try {
         `(slowest: ${slowest} ${fixed(byKind[slowest].p95)} ms; ` +
         `over: ${measured.filter((kind) => byKind[kind].p95 > targetMs).join(", ") || "none"})`,
       "",
-      "| Plan checked | Notes | Sequential scans of large tables |",
+      `| Plan checked | Notes | Sequential scans of large tables (>= ${seqScanRowLimit.toLocaleString("en-US")} rows) |`,
       "| --- | --- | --- |",
       ...plans.map(
         (plan) =>
-          `| ${plan.kind} ${plan.scope.slice(0, 8)} | ${plan.notes} | ${plan.sequential.join(", ") || "none"} |`
+          `| ${plan.kind} ${plan.scope.slice(0, 8)} | ${plan.notes} | ${plan.sequential.join(", ") || "none"}${skippedNote(plan)} |`
       ),
       `EXPLAIN: ${explainPass ? "PASS" : "FAIL (consider the root_source_id lever, D27)"}`
     ].join("\n")

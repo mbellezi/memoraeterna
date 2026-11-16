@@ -20,6 +20,7 @@ import {
   runMigrations
 } from "@app/db";
 
+import { plannedSeqScans, planRowsLimit } from "../bench/plan-scan-lib.js";
 import { resolveConnection } from "../kpi/connection.js";
 import {
   assertScratchProfilePath,
@@ -239,7 +240,8 @@ async function collectSamples(client: pg.Pool): Promise<Sample[]> {
       `select p.note_id as id from topic_placements p
         where ${active} and p.rank = 0 and p.note_id is not null
           and p.topic_id = (select q.topic_id from topic_placements q
-                              where q.tree_id = p.tree_id and q.rank = 0
+                              where q.tree_id = (select id from topic_trees where status = 'active')
+                                and q.rank = 0
                               group by q.topic_id order by count(*) desc, q.topic_id limit 1)
         limit 20`
     )
@@ -297,6 +299,8 @@ interface PlanNode {
   "Relation Name"?: string;
   "Index Name"?: string;
   "Actual Rows"?: number;
+  /** The planner's row estimate for the node. */
+  "Plan Rows"?: number;
   Plans?: PlanNode[];
 }
 
@@ -357,27 +361,20 @@ const backlinkGuardedRelations = new Set([
   "atomic_note_relations"
 ]);
 
+/**
+ * The guarded tables a backlinks plan reads whole, and the ones it scans but the planner expects
+ * fewer than 1,000 rows from (an empty or tiny table: the planner's right, not a finding).
+ */
 async function backlinkSequentialScans(
   client: pg.Pool,
   statement: string,
   id: string
-): Promise<string[]> {
+): Promise<{ flagged: string[]; smallTable: string[] }> {
   const result = await client.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>(
     `explain (format json) ${statement}`,
     [id, -1, "1970-01-01T00:00:00.000000Z", "00000000-0000-0000-0000-000000000000", 51]
   );
-  const found = new Set<string>();
-  const walk = (node: PlanNode) => {
-    if (
-      node["Node Type"] === "Seq Scan" &&
-      node["Relation Name"] &&
-      backlinkGuardedRelations.has(node["Relation Name"])
-    )
-      found.add(node["Relation Name"]);
-    for (const child of node.Plans ?? []) walk(child);
-  };
-  walk(result.rows[0]!["QUERY PLAN"][0]!.Plan);
-  return [...found];
+  return plannedSeqScans(result.rows[0]!["QUERY PLAN"][0]!.Plan, backlinkGuardedRelations);
 }
 
 /** The addresses a resolveMany batch draws from; an empty pool gives its share to the notes. */
@@ -732,14 +729,20 @@ try {
     }
   }
   const backlinkScans = new Map<string, number>();
+  const backlinkSmallScans = new Map<string, number>();
   for (const kind of ["source", "note"] as const) {
     const statement = objects.statements.backlinks(kind);
     if (!statement) continue;
     for (const sample of backlinkSamples.filter((s) => s.kind === kind).slice(0, 40)) {
-      for (const relation of await backlinkSequentialScans(pool, statement, sample.id)) {
-        const line = `${kind}: ${relation}`;
-        backlinkScans.set(line, (backlinkScans.get(line) ?? 0) + 1);
-      }
+      const scanned = await backlinkSequentialScans(pool, statement, sample.id);
+      for (const [relations, into] of [
+        [scanned.flagged, backlinkScans],
+        [scanned.smallTable, backlinkSmallScans]
+      ] as const)
+        for (const relation of relations) {
+          const line = `${kind}: ${relation}`;
+          into.set(line, (into.get(line) ?? 0) + 1);
+        }
     }
   }
   const backlinkCalls = backlinkTimes.source.length + backlinkTimes.note.length;
@@ -748,7 +751,8 @@ try {
     source: summarize(backlinkTimes.source),
     note: summarize(backlinkTimes.note),
     meanItemsPerPage: backlinkCalls > 0 ? backlinkItems / backlinkCalls : 0,
-    sequentialScans: Object.fromEntries(backlinkScans)
+    sequentialScans: Object.fromEntries(backlinkScans),
+    smallTableScans: Object.fromEntries(backlinkSmallScans)
   };
 
   const report = {
@@ -837,9 +841,12 @@ try {
       "| --- | --- | --- | --- | --- | --- |",
       row("source", backlinks.source),
       row("note", backlinks.note),
-      backlinkScans.size === 0
+      (backlinkScans.size === 0
         ? "No sequential scan of a large table in the sampled backlinks plans"
-        : `Sequential scans in backlinks plans: ${[...backlinkScans].map(([line, n]) => `${line} (${n})`).join(", ")}`,
+        : `Sequential scans in backlinks plans: ${[...backlinkScans].map(([line, n]) => `${line} (${n})`).join(", ")}`) +
+        (backlinkSmallScans.size === 0
+          ? ""
+          : `; left out as small (the plan expects fewer than ${planRowsLimit.toLocaleString("en-US")} rows): ${[...backlinkSmallScans].map(([line, n]) => `${line} (${n})`).join(", ")}`),
       "",
       `Overall: ${report.passed ? "PASS" : "FAIL"}`,
       `Slowest call: ${report.slowestPlan.kind}, ${fixed(report.slowestPlan.ms)} ms; scans in its plan:`,
