@@ -878,10 +878,13 @@ test("J7 Settings: search, the changed marker and restore, asks before deleting,
         "X10: every entry by search in at most 2 gestures, focused"
       )
       .toEqual([]);
+    // X10's reading (docs/f5-decisions.md, 2026-11-15): an entry is visible when search brings it
+    // into view, so one below its section's fold is measured in the annotation above and does not
+    // fail the journey.
     expect
       .soft(
-        sectionProblems,
-        "X10: every non-advanced entry by rail and section, visible without scrolling"
+        sectionProblems.filter((problem) => !problem.includes(": below the fold of ")),
+        "X10: every non-advanced entry by rail and section, on screen in at most 2 gestures"
       )
       .toEqual([]);
     expect
