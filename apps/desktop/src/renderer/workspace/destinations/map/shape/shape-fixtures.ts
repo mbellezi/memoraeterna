@@ -160,6 +160,44 @@ export function sampleShape(overrides: Partial<TopicShape> = {}): TopicShape {
   };
 }
 
+/**
+ * The live library's tree (gate U2): one level of six topics under the root, every name long. The
+ * chart draws it as one column across its width, named "Tópicos", each name whole or cut between
+ * words; the root is "Árvore inteira".
+ */
+export const oneLevelTopics: ReadonlyArray<readonly [title: string, items: number]> = [
+  ["Replicação experimental do esquecimento", 24],
+  ["Procedimentos de aprendizagem e reprodução", 17],
+  ["Dinâmica temporal e serial do esquecimento", 14],
+  ["Desenho experimental da retenção", 14],
+  ["Modelagem matemática do esquecimento", 11],
+  ["Método da economia na memória", 6]
+];
+
+export function oneLevelShape(): TopicShape {
+  const items = oneLevelTopics.reduce((sum, [, count]) => sum + count, 0);
+  return sampleShape({
+    summary: {
+      items,
+      topics: oneLevelTopics.length,
+      meanDepth: 1,
+      reachable: 1,
+      unsortedShare: 0,
+      needsVector: 0,
+      soft: 0,
+      hard: 0
+    },
+    nodes: [
+      shapeNode(1, null, 0, null, items, { directItems: 0, children: oneLevelTopics.length }),
+      ...oneLevelTopics.map(([title, count], index) =>
+        shapeNode(10 + index, 1, 1, title, count, { newThisWeek: index === 0 ? 1 : 0 })
+      )
+    ],
+    warnings: [],
+    changedToday: []
+  });
+}
+
 export function sampleChangeSet(): TopicChangeSet {
   return {
     summary: sampleChange({
