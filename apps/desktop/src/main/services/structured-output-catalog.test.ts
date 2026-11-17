@@ -616,12 +616,20 @@ const callGrammarCases: Record<
     valid: [{ areas: sevenAreas }],
     invalid: [
       // An alias entry with no pinned Area (the soak's answers), a member that is no topic of the
-      // call, fewer Areas than the band, an empty title, an empty Area.
+      // call, fewer Areas than the band, an empty title, an empty Area, a new Area below the
+      // call's floor of floor(39 / 16) = 2 topics (R1c).
       { areas: [{ alias: "T1", members: ["T1"] }, ...sevenAreas.slice(1)] },
       { areas: [...sevenAreas.slice(0, 6), newArea(7, [...topicAliases(36, 39), "T99"])] },
       { areas: sevenAreas.slice(1) },
       { areas: [newArea(1, topicAliases(1, 6), ""), ...sevenAreas.slice(1)] },
-      { areas: [...sevenAreas, newArea(8, [])] }
+      { areas: [...sevenAreas, newArea(8, [])] },
+      {
+        areas: [
+          ...sevenAreas.slice(0, 6),
+          newArea(7, ["T36"]),
+          newArea(8, topicAliases(37, 39))
+        ]
+      }
     ]
   },
   topic_areas_call_pinned: {

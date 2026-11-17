@@ -1904,7 +1904,7 @@
                 "additionalProperties": false
               },
               "members": {
-                "minItems": 1,
+                "minItems": 2,
                 "maxItems": 16,
                 "type": "array",
                 "items": {
@@ -2546,6 +2546,113 @@
               "description": "What it holds."
             },
             "members": []
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 8",
+              "description": "What it holds."
+            },
+            "members": [
+              "T37",
+              "T38",
+              "T39"
+            ]
           }
         ]
       }

@@ -271,16 +271,46 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     const item = areas.items as Json;
     expect(item.anyOf).toBeUndefined();
     expect(Object.keys(item.properties as Json).sort()).toEqual(["members", "new"]);
+    // At least floor(39 / 16) = 2 topics in a new Area (R1c).
     expect((item.properties as Json).members).toEqual({
       type: "array",
-      minItems: 1,
+      minItems: 2,
       maxItems: 16,
       items: { type: "string", enum: aliases(1, 39) }
     });
   });
 
-  /** The JSON schema of a new Area over T1..T`units`, as the emitter sends it. */
-  const newAreaNode = (units: number): Json => ({
+  it("gives a new Area a floor (R1c): the topics past the named rooms over the most", () => {
+    const floorOf = (units: number, fixed: ReturnType<typeof fixedArea>[] = []) => {
+      const areas = areasNode(units, fixed);
+      return ((areas.items as Json).properties as Json).members as Json;
+    };
+    // The replay's 82- and 83-topic inputs: floor(82 / 16) = 5, so 16 Areas place at least 80.
+    expect(floorOf(82)).toMatchObject({ minItems: 5, maxItems: 16 });
+    expect(floorOf(83)).toMatchObject({ minItems: 5 });
+    expect(floorOf(40)).toMatchObject({ minItems: 2 });
+    expect(floorOf(49)).toMatchObject({ minItems: 3 });
+    // Pinned: db7cec31 (rooms 11 + 8): floor((36 - 19) / 14) = 1; with 120 topics,
+    // floor((120 - 19) / 14) = 7. Pinned entries keep 0..room.
+    const db = [fixedArea("A1", 5), fixedArea("A2", 8)];
+    expect(floorOf(36, db)).toMatchObject({ minItems: 1 });
+    expect(floorOf(120, db)).toMatchObject({ minItems: 7 });
+    const pinnedMembers = ((areasNode(120, db).prefixItems as Json[])[0]!.properties as Json)
+      .members as Json;
+    expect(pinnedMembers.minItems).toBeUndefined();
+    // The band's maximum lowers the most and raises the floor: 10 full fixed Areas leave 4 to 6
+    // new Areas for 60 topics, floor(60 / 6) = 10.
+    const tenFull = Array.from({ length: 10 }, (_, index) => fixedArea(`A${index + 1}`, 16));
+    expect(areasNode(60, tenFull)).toMatchObject({ minItems: 4, maxItems: 6 });
+    expect(floorOf(60, tenFull)).toMatchObject({ minItems: 10 });
+    // A decoding aid only: the answer contract and the parser take a shorter Area.
+    const short = { areas: Array.from({ length: 7 }, (_, n) => newArea(n + 1, [`T${n + 1}`])) };
+    expect(callOf(82).callContract!.safeParse(short).success).toBe(false);
+    expect(TopicAreasOutputSchema.safeParse(short).success).toBe(true);
+  });
+
+  /** The JSON schema of a new Area over T1..T`units` with at least `floor` topics. */
+  const newAreaNode = (units: number, floor = 1): Json => ({
     type: "object",
     properties: {
       new: {
@@ -294,7 +324,7 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
       },
       members: {
         type: "array",
-        minItems: 1,
+        minItems: floor,
         maxItems: 16,
         items: { type: "string", enum: aliases(1, units) }
       }
@@ -428,8 +458,20 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
           const feasible = Array.from({ length: units + 1 }, (_, n) => n).filter(
             (n) => fixed + n >= min && fixed + n <= max && units <= room + n * hardMax
           );
+          const items = areas.items as Json;
+          const floor = ((items.properties as Json).members as Json).minItems as number;
+          expect(floor, label).toBeGreaterThanOrEqual(1);
+          expect(floor, label).toBeLessThanOrEqual(hardMax);
           if (feasible.length > 0) {
             expect([least, most], label).toEqual([feasible[0], feasible[feasible.length - 1]]);
+            // R1c: with the floor, every count n in least..most still has an answer with no topic
+            // given twice (n new Areas of floor..hardMax topics, the rest in the rooms): a floor
+            // above 1 is at most the topics past the rooms over the most.
+            expect(most * floor, label).toBeLessThanOrEqual(units);
+            if (floor > 1) {
+              expect(least * floor, label).toBeLessThanOrEqual(units - room);
+              expect(most * floor, label).toBeLessThanOrEqual(units - room);
+            }
           } else {
             infeasible += 1;
             expect(least, label).toBeGreaterThanOrEqual(prefix === 0 ? 1 : 0);

@@ -168,7 +168,9 @@ export interface TopicAreasCallConfig {
  * cannot stand in for the new Areas the band asks for. The new Areas number at least what the band
  * (beside every fixed Area, listed or not) and the fan-out cap ask, counting only the room the
  * model can name, and at most what the band leaves, clamped to the call's unit count; with no such
- * fixed Area the list is new Areas only, at least one. The positions of a tuple are compiled one
+ * fixed Area the list is new Areas only, at least one. A new Area holds at least the topics the
+ * model must place beyond the named rooms divided by that most (R1c), so small Areas cannot use
+ * up the entries before every topic is placed. The positions of a tuple are compiled one
  * by one, so their different `members` bounds are no union of different arrays (which the helper's
  * grammar refuses). The grammar keeps the entry count inside the band; the validator still judges
  * a topic given twice, and the band an answer misses when such a repeat leaves a new Area empty
@@ -191,22 +193,28 @@ export function topicAreasCallContract(
     .map((area) => ({ alias: area.alias, room: hardMax - area.kept.length }))
     .filter((area) => area.room > 0);
   const pinnedRoom = pinned.reduce((sum, area) => sum + area.room, 0);
-  const newArea = z.strictObject({
-    new: z.strictObject({ title: z.string().min(1), description: z.string().min(1) }),
-    members: z.array(unit).min(1).max(hardMax)
-  });
   // New Areas: what the band leaves beside every fixed Area, never more than the units; with no
   // pinned entry the list still holds one, so the grammar can be satisfied whatever the band says.
-  const floor = pinned.length === 0 ? 1 : 0;
-  const most = Math.min(units, Math.max(config.areas.max - input.fixed.length, floor));
+  const oneAtLeast = pinned.length === 0 ? 1 : 0;
+  const most = Math.min(units, Math.max(config.areas.max - input.fixed.length, oneAtLeast));
   const least = Math.min(
     most,
     Math.max(
       config.areas.min - input.fixed.length,
       Math.ceil((units - pinnedRoom) / hardMax),
-      floor
+      oneAtLeast
     )
   );
+  // R1c: a new Area holds at least `membersFloor` topics, so the model cannot spend the band's
+  // entries on Areas of one or two topics before every topic is placed (82 topics: 5, so 16 Areas
+  // at their minimum still place 80). most x floor <= U - R: every entry count the band allows has
+  // an answer with no topic given twice. A decoding aid only: the validator takes a shorter Area.
+  const membersFloor =
+    most === 0 ? 1 : Math.min(hardMax, Math.max(1, Math.floor((units - pinnedRoom) / most)));
+  const newArea = z.strictObject({
+    new: z.strictObject({ title: z.string().min(1), description: z.string().min(1) }),
+    members: z.array(unit).min(membersFloor).max(hardMax)
+  });
   const [first, ...rest] = pinned.map((area) =>
     z.strictObject({
       alias: z.literal(area.alias),

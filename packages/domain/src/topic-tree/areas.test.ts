@@ -936,6 +936,26 @@ describe("Areas: repair on a small hand-made input", () => {
     expect(again.ok && again.proposal.areaCount).toBe(3);
   });
 
+  it("validates a new Area below the call grammar's floor: the floor is no rule (R1c)", () => {
+    // 7 topics and at most 3 Areas: the call grammar asks floor(7 / 3) = 2 topics of a new Area,
+    // but a one-topic Area (a promoted unit) is a valid answer, before and after the code repair.
+    const wide = topicTreeConfigWith({ areas: { min: 2, target: 2, max: 3, minLevel2Topics: 4 } });
+    const answer: AreaProposal = {
+      areas: [
+        area("Eixo x", ["T1", "T2", "T3", "T7"]),
+        area("Eixo y", ["T4", "T5"]),
+        area("Ponto", ["T6"])
+      ]
+    };
+    const result = validateAreaProposal(small, answer, wide);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.proposal.promoted).toEqual(["u6"]);
+    expect(checkAreaAnswer(small, answer, wide, vectors)).toMatchObject({
+      issues: [],
+      callReason: null
+    });
+  });
+
   it("leaves a topic unplaced when no Area has room, and the validation says so", () => {
     const tiny = topicTreeConfigWith({
       fanOut: { min: 2, targetMin: 2, targetMax: 2, max: 2, hardMax: 2, rootTarget: 0 },
