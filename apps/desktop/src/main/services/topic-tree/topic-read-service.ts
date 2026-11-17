@@ -194,12 +194,13 @@ export class TopicReadService {
         suggestedCount: sum.suggestedCount + leaf.suggestedCount
       });
     }
-    const shown = (topic: TopicRelatedTopic) => topic.relationCount + topic.suggestedCount;
+    // Connections rank first, then suggestions: a neighbour the person kept links to leads.
     return [...counts]
       .map(([id, sum]) => ({ id, title: nodes.get(id)?.title ?? null, ...sum }))
       .sort(
         (a, b) =>
-          shown(b) - shown(a) ||
+          b.relationCount - a.relationCount ||
+          b.suggestedCount - a.suggestedCount ||
           (a.title ?? "\uffff").localeCompare(b.title ?? "\uffff") ||
           a.id.localeCompare(b.id)
       )

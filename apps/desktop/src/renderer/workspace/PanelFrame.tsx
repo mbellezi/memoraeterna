@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Pin, X } from "lucide-react";
 import type { ObjectKind } from "@app/domain";
 import type { Translator } from "@app/i18n";
@@ -94,7 +94,6 @@ export function pressFocusesPanel(target: unknown, frame: unknown): boolean {
   return false;
 }
 
-/** A panel as its frame last saw it: whether it was the top, and at which address. */
 /**
  * Whether the page's heading has slid under the sticky ribbon (or the body's top edge when there is
  * no ribbon): its bottom is at or above the ribbon's bottom. No heading, nothing gone.
@@ -106,6 +105,7 @@ export function headingScrolledAway(
   return heading !== null && heading.bottom <= edge.bottom;
 }
 
+/** A panel as its frame last saw it: whether it was the top, and at which address. */
 export interface PanelShown {
   top: boolean;
   address: string;
@@ -170,8 +170,6 @@ export function PanelFrame({
   onScrollEnd,
   children
 }: PanelFrameProps) {
-  const kindId = useId();
-  const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLElement>(null);
   const compact = mode === "compact";
@@ -183,9 +181,14 @@ export function PanelFrame({
   const [scrolled, setScrolled] = useState(false);
   // Once the page's heading has slid under the ribbon, the header names the object beside its kind
   // ("Fonte · Complete streets…"): a page scrolled or landed on a passage still says what is open.
-  // Held with the address it was measured on: another object starts with its heading in view.
-  const [goneAt, setGoneAt] = useState<string | null>(null);
-  const headingGone = goneAt === address;
+  const [headingGone, setHeadingGone] = useState(false);
+  // Another object starts with its own heading in view, even one shown before (A, B, then A again
+  // with no scroll between): the state is reset when the address changes, during the render.
+  const [measuredAt, setMeasuredAt] = useState(address);
+  if (measuredAt !== address) {
+    setMeasuredAt(address);
+    setHeadingGone(false);
+  }
   const ribbonBox = useRef<HTMLDivElement>(null);
 
   // The body's scroll comes back where it was when the panel is shown again.
@@ -221,7 +224,8 @@ export function PanelFrame({
     <section
       ref={frame}
       tabIndex={-1}
-      aria-labelledby={`${kindId} ${titleId}`}
+      // The name is the kind and the title as words: the header's visible "·" is decoration.
+      aria-label={`${kindLabel}: ${title}`}
       data-surface={surface}
       data-state={state}
       data-panel-mode={mode}
@@ -245,19 +249,18 @@ export function PanelFrame({
           {kind ? (
             <ObjectKindGlyph kind={kind} size={16} className={objectKindTextClass[kind]} />
           ) : null}
-          <span id={kindId}>{kindLabel}</span>
-          <span
-            id={titleId}
-            data-header-title={headingGone ? "" : undefined}
-            title={headingGone ? title : undefined}
-            className={
-              headingGone
-                ? "min-w-0 truncate font-normal text-foreground before:text-muted-foreground before:content-['·_']"
-                : "sr-only"
-            }
-          >
-            {title}
-          </span>
+          <span>{kindLabel}</span>
+          {headingGone ? (
+            // The frame's own name carries the title for a screen reader; this is for the eye.
+            <span
+              aria-hidden="true"
+              data-header-title=""
+              title={title}
+              className="min-w-0 truncate font-normal text-foreground before:text-muted-foreground before:content-['·_']"
+            >
+              {title}
+            </span>
+          ) : null}
         </span>
         {top && canBack ? (
           <Tooltip label={t("panelFrame.back")} shortcut="⌘[">
@@ -351,7 +354,7 @@ export function PanelFrame({
               node.querySelector("h1")?.getBoundingClientRect() ?? null,
               (ribbonBox.current ?? node).getBoundingClientRect()
             );
-          setGoneAt(gone ? address : null);
+          setHeadingGone(gone);
         }}
         className={cn(
           // `relative`: an absolutely positioned node of the page (a screen-reader-only label) is

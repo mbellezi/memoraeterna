@@ -183,7 +183,7 @@ function CentralNote({
         <span
           data-note-name
           title={note.title}
-          className="line-clamp-2 text-sm leading-5 font-medium text-foreground [overflow-wrap:anywhere]"
+          className="line-clamp-2 max-w-(--measure) text-sm leading-5 font-medium text-foreground [overflow-wrap:anywhere]"
         >
           {note.title}
         </span>

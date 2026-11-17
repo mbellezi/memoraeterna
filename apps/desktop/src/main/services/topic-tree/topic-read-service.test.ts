@@ -231,6 +231,22 @@ describe("TopicReadService", () => {
       expect(page?.overview).toEqual({ status: "absent", canWrite: false });
     });
 
+    it("ranks neighbours by connections first, then by suggestions", async () => {
+      repository.readAncestry.mockResolvedValue(ancestry());
+      repository.readPage.mockResolvedValue(
+        pageRows({
+          relatedLeaves: [
+            { topicId: id(5), relationCount: 0, suggestedCount: 9 },
+            { topicId: id(8), relationCount: 1, suggestedCount: 0 },
+            { topicId: id(6), relationCount: 1, suggestedCount: 2 }
+          ]
+        })
+      );
+      const service = new TopicReadService({ getPool: () => pool });
+      const page = await service.page({ id: id(4) });
+      expect(page?.relatedTopics.map((topic) => topic.id)).toEqual([id(6), id(8), id(5)]);
+    });
+
     it("lifts to the level of an Area page, keeps a shallower neighbour and caps the list at eight", async () => {
       const wide = ancestry();
       for (let n = 20; n < 40; n += 1) {

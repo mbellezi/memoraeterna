@@ -75,11 +75,25 @@ describe("the panel header once the page's heading has scrolled away", () => {
     expect(headerTitle()).toBeNull();
   });
 
-  it("starts another object with its own heading in view", async () => {
+  it("starts another object with its own heading in view, one shown before too (A, B, A)", async () => {
     await mount();
     await scrollWith(80);
     expect(headerTitle()).not.toBeNull();
     await mount(`memora://source/${uuid(2)}`);
     expect(headerTitle()).toBeNull();
+    // Back to the first object with no scroll between: its heading is in view, the header plain.
+    await mount();
+    expect(headerTitle()).toBeNull();
+  });
+
+  it("names the frame with words, never the header's decorative dot", async () => {
+    await mount();
+    await scrollWith(80);
+    const frame = dom.host.querySelector("section")!;
+    expect(frame.getAttribute("aria-label")).toBe(
+      "Fonte: Complete streets: lessons from two Andean cities"
+    );
+    expect(frame.hasAttribute("aria-labelledby")).toBe(false);
+    expect(headerTitle()?.getAttribute("aria-hidden")).toBe("true");
   });
 });
