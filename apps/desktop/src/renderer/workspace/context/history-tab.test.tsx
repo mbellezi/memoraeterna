@@ -94,7 +94,7 @@ describe("the History tab's four states", () => {
     });
     expect(html).toContain('data-state="success"');
     expect(html).toContain("4 mudanças.");
-    expect(html).toContain("12 itens organizados em tópicos");
+    expect(html).toContain("12\u00a0itens organizados em tópicos");
     expect(html).toContain("Jardineiro");
     expect(html).toContain("Você");
     expect(html).toContain("Espera sua decisão na Caixa de entrada");
@@ -205,7 +205,7 @@ describe("the History tab's reads", () => {
     await mount(true);
     expect(app.changes.forObject).toHaveBeenCalledTimes(1);
     expect(app.changes.forObject).toHaveBeenCalledWith({ kind: "note", id: noteId });
-    expect(dom.host.textContent).toContain("Placed 12 items in topics");
+    expect(dom.host.textContent).toContain("Placed 12\u00a0items in topics");
   });
 
   it("reads again when a change-set changed status, and never on a timer", async () => {
@@ -292,6 +292,6 @@ describe("the History tab's reads", () => {
       entry.textContent?.includes("Retry")
     )!;
     await dom.act(async () => retry.click());
-    expect(dom.host.textContent).toContain("Placed 12 items in topics");
+    expect(dom.host.textContent).toContain("Placed 12\u00a0items in topics");
   });
 });

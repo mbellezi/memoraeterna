@@ -23,10 +23,11 @@ import { pinNotice } from "../topics/ops/topic-ops";
 import { ActivityHost, announcementText } from "./ActivityHost";
 import {
   ActivityPill,
-  needsYouShortText,
+  needsYouText,
   noticeAnnouncement,
   pillLevels,
   showsStatusGlyph,
+  waitingText,
   type PillNotice
 } from "./ActivityPill";
 import { pillView } from "./activity-model";
@@ -116,14 +117,31 @@ describe("the Activity pill", () => {
   it("says the reviews that wait in words, and Home drops the clause", () => {
     const waiting = activitySnapshot({ status: ready(idleStatus), inboxTotal: 3 });
     const html = pill(waiting);
-    expect(html).toContain("3 need you");
-    // The same words are in the button's name, so a screen reader hears them too.
-    expect(html).toMatch(/aria-label="Activity: Your library is up to date\. 3 need you"/u);
+    // The chip is short; the name and the tooltip say the whole sentence: they wait for the person.
+    expect(html).toMatch(/<svg[^>]*>.*?<\/svg>3 decisions<\/span>/u);
+    expect(html).toMatch(
+      /aria-label="Activity: Your library is up to date\. 3 decisions are waiting for you"/u
+    );
+    expect(html).toMatch(/title="[^"]*\. 3 decisions are waiting for you"/u);
+    const paused = renderToString(
+      <ActivityPill
+        t={createTranslator("pt-BR")}
+        view={pillView(
+          createTranslator("pt-BR"),
+          activitySnapshot({ status: ready(pausedStatus), inboxTotal: 235 })
+        )}
+        open={false}
+        drawerId="d"
+        onToggle={vi.fn()}
+      />
+    );
+    expect(paused).toMatch(/aria-label="[^"]*235 decisões esperam por você"/u);
+    expect(paused).toMatch(/title="[^"]*235 decisões esperam por você"/u);
     expect(pill(activitySnapshot({ status: ready(idleStatus), inboxTotal: 1 }))).toContain(
-      "1 needs you"
+      "1 decision"
     );
     expect(pill(activitySnapshot({ status: ready(idleStatus), inboxTotal: 0 }))).not.toContain(
-      "need"
+      "decision"
     );
     const home = renderToString(
       <ActivityPill
@@ -135,31 +153,60 @@ describe("the Activity pill", () => {
         hideNeedsYou
       />
     );
-    expect(home).not.toContain("need you");
+    expect(home).not.toContain("decisions");
   });
 
-  it("steps down in the order of the design: waiting first, then the phrase to its verb, then out, the needs-you clause last", () => {
+  it("steps down in the order of the design: waiting first, then the phrase to its state, then out, the needs-you clause last", () => {
     const rows = pillLevels.map((level) => [level.phrase, level.waiting, level.needsYou]);
     expect(rows).toEqual([
       ["full", true, "full"],
       ["full", false, "full"],
       ["short", false, "full"],
-      ["short", false, "short"],
       ["none", false, "full"],
       ["none", false, "none"]
     ]);
   });
 
+  it("says the decisions in one wording at every width, the noun Home and the Inbox count them in (gate U2)", () => {
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      // The count keeps its noun, and the Inbox header names the same count with the same noun.
+      expect(needsYouText(t, 235), locale).toMatch(/^235\s\S/u);
+      const noun = needsYouText(t, 235).replace(/^235\s/u, "");
+      expect(t("inbox.summary", { values: { count: "235" } }), locale).toContain(noun);
+    }
+    const pt = createTranslator("pt-BR");
+    expect(needsYouText(pt, 1)).toBe("1 decisão");
+    expect(needsYouText(pt, 235)).toBe("235 decisões");
+    expect(needsYouText(pt, 0)).toBe("0 decisões");
+  });
+
+  it("names what waits: tasks, singular or plural, in every locale (gate U2)", () => {
+    const pt = createTranslator("pt-BR");
+    expect(waitingText(pt, 1)).toBe("1 tarefa em espera");
+    expect(waitingText(pt, 2)).toBe("2 tarefas em espera");
+    expect(waitingText(en, 2)).toBe("2 tasks waiting");
+    for (const locale of supportedLanguageCodes)
+      expect(waitingText(createTranslator(locale), 2), locale).toMatch(/^2\s\S+\s\S/u);
+  });
+
+  it("shortens a pause to a state that agrees with every pause phrase: 'Em pausa' in pt-BR", () => {
+    const pt = createTranslator("pt-BR");
+    expect(pt("workspace.status.shortPaused")).toBe("Em pausa");
+    expect(pt("workspace.status.holdCap")).toMatch(/^Em pausa /u);
+    expect(pt("workspace.status.holdPausedBattery")).toMatch(/^Em pausa: /u);
+  });
+
   it("never leaves a bare pause or warning glyph beside the needs-you clause", () => {
-    const none = pillLevels[4];
-    const last = pillLevels[5];
+    const none = pillLevels[3];
+    const last = pillLevels[4];
     expect(showsStatusGlyph("waiting", none, true)).toBe(false);
     expect(showsStatusGlyph("attention", none, true)).toBe(false);
     // The running ring still says something is going on; a pill with nothing else keeps its glyph.
     expect(showsStatusGlyph("working", none, true)).toBe(true);
     expect(showsStatusGlyph("waiting", none, false)).toBe(true);
     expect(showsStatusGlyph("waiting", last, true)).toBe(true);
-    for (const level of pillLevels.slice(0, 4))
+    for (const level of pillLevels.slice(0, 3))
       expect(showsStatusGlyph("waiting", level, true)).toBe(true);
   });
 
@@ -174,13 +221,10 @@ describe("the Activity pill", () => {
       // Each reason has its own words, never the bare "paused".
       expect(new Set(phrases).size, locale).toBe(reasons.length);
       expect(phrases, locale).not.toContain(t("workspace.status.holdPaused"));
-      expect(needsYouShortText(t, 235), locale).toMatch(/^235\s\S/u);
     }
     expect(
       pillView(createTranslator("pt-BR"), activitySnapshot({ status: ready(pausedStatus) })).text
     ).toBe("Organização pausada por você");
-    expect(needsYouShortText(createTranslator("pt-BR"), 1)).toBe("1 decisão");
-    expect(needsYouShortText(createTranslator("pt-BR"), 235)).toBe("235 decisões");
   });
 
   it("draws the waiting clause in the same run as the phrase, with one gap, and keeps its whole sentence in the name", () => {
@@ -201,12 +245,12 @@ describe("the Activity pill", () => {
       />
     );
     expect(html).toContain("Organizing your library<span");
-    expect(html).toContain(" · 2 waiting");
+    expect(html).toContain(" · 2 tasks waiting");
     expect(html).toContain('data-fit="pill"');
     expect(html).toContain('data-fit-level="0"');
     // The journeys read the glyph the pill draws from this attribute.
     expect(html).toContain('data-glyph="working"');
-    expect(html).toContain("2 need you");
+    expect(html).toContain("2 decisions");
   });
 
   it("names the jobs that wait, and drops that clause first at compact width", () => {
@@ -216,8 +260,8 @@ describe("the Activity pill", () => {
       inboxTotal: 2
     });
     const wide = pill(snapshot);
-    expect(wide).toContain("3 waiting");
-    expect(wide).toContain("2 need you");
+    expect(wide).toContain("3 tasks waiting");
+    expect(wide).toContain("2 decisions");
     const compact = renderToString(
       <ActivityPill
         t={en}
@@ -228,8 +272,8 @@ describe("the Activity pill", () => {
         compact
       />
     );
-    expect(compact).not.toContain("3 waiting");
-    expect(compact).toContain("2 need you");
+    expect(compact).not.toContain("3 tasks waiting");
+    expect(compact).toContain("2 decisions");
   });
 
   const noticeOf = (changes: Partial<PillNotice> = {}): PillNotice => ({
@@ -261,7 +305,7 @@ describe("the Activity pill", () => {
     expect(html).toContain("Renamed to Micronutrients.");
     expect(html).toContain("Undo");
     expect(html).toContain('aria-keyshortcuts="U"');
-    expect(html).toContain("2 need you");
+    expect(html).toContain("2 decisions");
   });
 
   it("leaves the announcement to the host's live region, which is in the page before the text", () => {
@@ -294,9 +338,9 @@ describe("the Activity pill", () => {
   });
 
   it("drops the needs-you clause from the notice at compact width, where the slot is 260 px", () => {
-    expect(noticePill(noticeOf(), false)).toContain("2 need you");
+    expect(noticePill(noticeOf(), false)).toContain("2 decisions");
     const compact = noticePill(noticeOf(), true);
-    expect(compact).not.toContain("need you");
+    expect(compact).not.toContain("decisions");
     expect(compact).toContain("Undo");
   });
 
@@ -505,7 +549,7 @@ describe("the Activity drawer", () => {
         ])
       })
     );
-    expect(html).toContain("Placed 12 items in topics");
+    expect(html).toContain("Placed 12\u00a0items in topics");
     expect(html).toContain("Topic overview extended");
     expect(html.match(/>Undo</gu)).toHaveLength(2);
     expect(html).toContain("It cannot be undone now: a later change depends on it.");
@@ -514,11 +558,11 @@ describe("the Activity drawer", () => {
 
   it("puts a change's time on its own muted line under its title, never inside the title", () => {
     const html = drawer(answered({ done: ready([changeSet(1)]) }));
-    expect(html).toContain('<p class="text-sm text-foreground">Placed 12 items in topics</p>');
+    expect(html).toContain('<p class="text-sm text-foreground">Placed 12\u00a0items in topics</p>');
     expect(html).toMatch(
-      /Placed 12 items in topics<\/p><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
+      /Placed 12\u00a0items in topics<\/p><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
     );
-    expect(html).not.toMatch(/Placed 12 items in topics[^<]* · /u);
+    expect(html).not.toMatch(/Placed 12\u00a0items in topics[^<]* · /u);
   });
 
   it("keeps Undo on the title's line, flush with the column's right edge", () => {

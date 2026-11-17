@@ -483,6 +483,15 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
       /<button[^>]*border-accent bg-accent text-accent-foreground[^>]*>Keep/u
     );
     expect(html).toContain("aria-describedby");
+    // The verbs sit side by side, and what each stores is a legend under them at the reading
+    // measure (gate U2): no verb column of its own beside the note cards at 1440 px.
+    const block = /<div class="flex flex-col gap-2 max-w-\(--measure\)">([\s\S]*?)<\/dl>/u.exec(
+      html
+    )?.[1];
+    expect(block).toBeDefined();
+    expect(block).toMatch(/^<div class="flex flex-wrap items-center gap-2"><button/u);
+    expect(block).toMatch(/<dt[^>]*>Keep<\/dt><dd id="[^"]+"[^>]*>The connection stays/u);
+    expect(html).not.toContain("max-w-64");
     // A withdrawn connection comes back when it is kept.
     expect(view(stateOf([item("withdrawn")]))).toContain(
       "The connection comes back and counts as your decision."

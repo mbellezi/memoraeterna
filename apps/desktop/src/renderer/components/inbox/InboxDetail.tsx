@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { Fragment, type Ref } from "react";
 import { Undo2, X } from "lucide-react";
 import { formatObjectAddress, type InboxItem, type InboxObject, type InboxVerb } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
@@ -23,6 +23,10 @@ import { isConnection, keyHint } from "./inbox-keys";
 import { type InboxDiffLoad, type InboxItemAction, type InboxUndo } from "./inbox-state";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
 import { useResolved } from "../../workspace/palette/use-resolved";
+
+/** The ID of the line that says what a verdict's verb stores (the button's description). */
+const verdictLineId = (item: Pick<InboxItem, "kind" | "id">, verb: InboxVerb): string =>
+  `${item.kind}-${item.id}-${verb}`.replace(/[^a-zA-Z0-9-]/gu, "");
 
 /** An object the item names, as a small card that opens it. */
 const objectCardClass = cn(
@@ -183,53 +187,70 @@ export function InboxDetail({
         </section>
       ) : null}
 
-      <div
-        className={cn(
-          "flex flex-wrap gap-2",
-          verdicts ? "items-start gap-x-6 gap-y-3" : "items-center"
-        )}
-      >
-        {item.actions.map((verb) => {
-          const hint = keyHint(item, verb);
-          const lineId = `${item.kind}-${item.id}-${verb}`.replace(/[^a-zA-Z0-9-]/gu, "");
-          const line = consequence[verb];
-          return (
-            <div key={verb} className={cn("flex min-w-0 flex-col gap-1.5", line && "max-w-64")}>
-              <Button
-                type="button"
-                variant={
-                  !verdicts && (verb === "apply" || verb === "retry") ? "primary" : "secondary"
-                }
-                disabled={pending}
-                aria-keyshortcuts={hint?.shortcut}
-                aria-describedby={line ? lineId : undefined}
-                className="self-start"
-                onClick={() => onVerb(verb)}
-              >
-                {pending && action.verb === verb
-                  ? t("inbox.detail.working")
-                  : verbLabel(t, item.kind, verb, item.variant)}
-                {hint ? (
-                  <kbd
-                    aria-hidden="true"
-                    className="ml-1 rounded-sm border border-border-strong px-1 font-sans text-xs font-medium"
+      {/* The verbs side by side at the left, and, for a verdict, what each stores in a legend under
+          them at the reading measure (gate U2): at any width they read as one block, never as a
+          grid of their own beside the cards. */}
+      <div className={cn("flex flex-col gap-2", verdicts && "max-w-(--measure)")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {item.actions.map((verb) => {
+            const hint = keyHint(item, verb);
+            const line = consequence[verb];
+            return (
+              <Fragment key={verb}>
+                <Button
+                  type="button"
+                  variant={
+                    !verdicts && (verb === "apply" || verb === "retry") ? "primary" : "secondary"
+                  }
+                  disabled={pending}
+                  aria-keyshortcuts={hint?.shortcut}
+                  aria-describedby={line ? verdictLineId(item, verb) : undefined}
+                  onClick={() => onVerb(verb)}
+                >
+                  {pending && action.verb === verb
+                    ? t("inbox.detail.working")
+                    : verbLabel(t, item.kind, verb, item.variant)}
+                  {hint ? (
+                    <kbd
+                      aria-hidden="true"
+                      className="ml-1 rounded-sm border border-border-strong px-1 font-sans text-xs font-medium"
+                    >
+                      {hint.label}
+                    </kbd>
+                  ) : null}
+                </Button>
+              </Fragment>
+            );
+          })}
+          {item.kind === "obsidian_conflict" ? (
+            <Button type="button" variant="primary" onClick={onOpenSettings}>
+              {t("inbox.detail.openSettings")}
+            </Button>
+          ) : null}
+        </div>
+        {verdicts ? (
+          <dl
+            data-verdict-lines=""
+            className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
+          >
+            {item.actions.map((verb) => {
+              const line = consequence[verb];
+              if (!line) return null;
+              return (
+                <Fragment key={verb}>
+                  <dt className="font-medium text-secondary-foreground">
+                    {verbLabel(t, item.kind, verb, item.variant)}
+                  </dt>
+                  <dd
+                    id={verdictLineId(item, verb)}
+                    className="m-0 text-muted-foreground [text-wrap:pretty]"
                   >
-                    {hint.label}
-                  </kbd>
-                ) : null}
-              </Button>
-              {line ? (
-                <p id={lineId} className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
-                  {t(line)}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
-        {item.kind === "obsidian_conflict" ? (
-          <Button type="button" variant="primary" onClick={onOpenSettings}>
-            {t("inbox.detail.openSettings")}
-          </Button>
+                    {t(line)}
+                  </dd>
+                </Fragment>
+              );
+            })}
+          </dl>
         ) : null}
       </div>
       {action?.status === "refused" ? (

@@ -133,12 +133,7 @@
         "withdrawn": "Collegamento ritirato"
       },
       "link": "Posta in arrivo",
-      "risk": {
-        "high": "Alto",
-        "low": "Basso",
-        "medium": "Medio"
-      },
-      "sub": "prima il rischio più alto",
+      "sub": "la più rischiosa per prima",
       "title": "Ha bisogno di te"
     },
     "questions": {
@@ -331,7 +326,7 @@
     "summary": "{count} decisioni · la più rischiosa per prima",
     "summaryOne": "1 decisione ti aspetta",
     "title": "Posta in arrivo",
-    "description": "Ciò che richiede il tuo giudizio, il più importante per primo.",
+    "description": "Le decisioni che richiedono il tuo giudizio, la più rischiosa per prima.",
     "badge": "{count} in attesa",
     "states": {
       "loading": "Caricamento della posta in arrivo...",
@@ -911,7 +906,7 @@
       "questionsError": "Non è stato possibile leggere le domande salvate.",
       "questionsFiltered": "Nessuna domanda corrisponde a questo filtro.",
       "questionsKept": "Restano salvate su questo Mac.",
-      "sourcesEmpty": "Ancora nessuna fonte.",
+      "sourcesEmpty": "Ancora nessuna fonte",
       "sourcesEmptyBody": "Aggiungi un file. Memora lo legge, scrive le note e le colloca nell'albero per te.",
       "sourcesEmptyDrop": "Trascina i file qui per iniziare",
       "sourcesEmptyHint": "Da qualsiasi schermata, la scorciatoia è",
@@ -3139,13 +3134,13 @@
   "topics": {
     "changeSets": {
       "place": "{items} negli argomenti",
-      "build": "Albero degli argomenti creato: {topics}, {items}",
-      "rebuild": "Albero degli argomenti ricostruito ({items})",
-      "space": "Albero degli argomenti spostato sul nuovo modello di embedding ({items})",
-      "rebalance": "Argomenti riorganizzati: {operations}, {items}",
-      "proposal": "Riorganizzazione degli argomenti proposta ({items})",
+      "build": "Albero degli argomenti creato · {topics}, {items}",
+      "rebuild": "Albero degli argomenti ricostruito · {items}",
+      "space": "Albero degli argomenti spostato sul nuovo modello di embedding · {items}",
+      "rebalance": "Argomenti riorganizzati · {operations}, {items}",
+      "proposal": "Riorganizzazione degli argomenti proposta · {items}",
       "redirects": "Reindirizzamenti accorciati di {topics}",
-      "naming": "Nomi degli argomenti aggiornati: {topics}",
+      "naming": "Nomi degli argomenti aggiornati · {topics}",
       "humanRename": "Hai rinominato un argomento",
       "humanMove": "Hai spostato un argomento",
       "humanCreate": "Hai creato un argomento",
@@ -3153,7 +3148,7 @@
       "humanUnpin": "Hai rimosso un argomento dai fissati",
       "humanPlace": "Hai messo una nota o una fonte in un argomento",
       "gate": "{items}",
-      "areas": "Aree principali raggruppate di nuovo: {areas}, {topics}",
+      "areas": "Aree principali raggruppate di nuovo · {areas}, {topics}",
       "undo": "Una modifica precedente degli argomenti è stata annullata"
     },
     "navigator": {
@@ -4443,10 +4438,8 @@
       "holdPausedUser": "Organizzazione messa in pausa da te",
       "holdWaiting": "Organizzazione in attesa",
       "idle": "Tutto aggiornato",
-      "needsYouMany": "{count} hanno bisogno di te",
-      "needsYouOne": "{count} ha bisogno di te",
-      "needsYouShortMany": "{count} decisioni",
-      "needsYouShortOne": "{count} decisione",
+      "needsYouMany": "{count} decisioni",
+      "needsYouOne": "{count} decisione",
       "running": "Organizzazione della biblioteca",
       "shortDownload": "Preparazione",
       "shortNoModel": "Senza modello",
@@ -4454,7 +4447,8 @@
       "shortPaused": "In pausa",
       "shortRunning": "Organizzazione",
       "shortWaiting": "In attesa",
-      "waiting": "{count} in attesa"
+      "waiting": "{count} attività in attesa",
+      "waitingOne": "{count} attività in attesa"
     },
     "titleBar": {
       "add": "Aggiungi",
@@ -4981,7 +4975,7 @@
   "palette": {
     "commands": {
       "goExplore": "Vai a Esplora",
-      "goHome": "Vai a Inizio",
+      "goHome": "Vai all’Inizio",
       "goInbox": "Vai a Posta in arrivo",
       "goLibrary": "Vai alla Libreria",
       "goMap": "Vai alla Mappa",
@@ -5815,7 +5809,7 @@
       "descriptionPlain": "Dimensione e salute dell’albero."
     },
     "states": {
-      "empty": "La mappa compare quando ci sono argomenti.",
+      "empty": "La mappa compare quando ci sono argomenti",
       "emptyAdd": "Aggiungi la prima fonte",
       "emptyBody": "Quando la tua prima fonte diventa note, gli argomenti nascono da soli e la mappa li mostra qui.",
       "error": "Non è stato possibile caricare la mappa.",
@@ -5847,6 +5841,8 @@
     "depth": {
       "help": "Quale livello di sottoargomenti raggruppa i punti e colora ogni gruppo",
       "label": "Raggruppa per",
+      "notThatDeep": "Questo ramo non ha argomenti a questo livello",
+      "offHelp": "I livelli in cui questo ramo non ha argomenti sono disattivati",
       "one": "1º livello",
       "three": "3º livello",
       "two": "2º livello"
@@ -5861,7 +5857,7 @@
       "headline": "Ancora nessuna connessione in questo ramo",
       "missing": "Questo ramo non è più nell’albero.",
       "missingBody": "Potrebbe essere stato unito a un altro argomento. Scegli un altro ramo o guarda l’Albero.",
-      "noTopics": "Il grafo compare quando ci sono argomenti.",
+      "noTopics": "Il grafo compare quando ci sono argomenti",
       "noTopicsBody": "Quando la prima fonte diventa note, gli argomenti nascono da soli e il grafo mostra come si collegano le loro note.",
       "tree": "Vedi l’Albero"
     },
@@ -5921,7 +5917,7 @@
     },
     "keyMove": "scegliere",
     "keyOpen": "aprire la prima nota accanto",
-    "keyOpenSecond": "aprire la seconda",
+    "keyOpenSecond": "aprire la seconda nota accanto",
     "link": "Connessione",
     "more": "Mostra altre {count}",
     "notice": {

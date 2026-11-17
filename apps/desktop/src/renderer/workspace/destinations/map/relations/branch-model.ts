@@ -112,15 +112,14 @@ export function topicLabel(t: Translator, title: string): string {
 }
 
 /**
- * Each topic's colour group: its ancestor-or-self at `colourDepth`, or itself when shallower. A
- * topic whose parent is not listed starts at `base` (0 for the scope topic of a branch, 1 for a
- * source, whose list stops below the tree root), the same rule the read model colours by.
+ * Each topic's depth in a branch's list: a topic whose parent is not listed stands at `base` (0 for
+ * the scope topic of a branch, 1 for a source, whose list stops below the tree root), and each
+ * listed parent adds one. The one rule `colourGroups` and `branchLevels` share.
  */
-export function colourGroups(
+function topicDepths(
   topics: readonly { id: string; parentId: string | null }[],
-  colourDepth: number,
   base: number
-): Map<string, string> {
+): (id: string) => number {
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const depths = new Map<string, number>();
   const depthOf = (id: string, guard = 0): number => {
@@ -132,6 +131,21 @@ export function colourGroups(
     depths.set(id, depth);
     return depth;
   };
+  return (id) => depthOf(id);
+}
+
+/**
+ * Each topic's colour group: its ancestor-or-self at `colourDepth`, or itself when shallower. A
+ * topic whose parent is not listed starts at `base` (0 for the scope topic of a branch, 1 for a
+ * source, whose list stops below the tree root), the same rule the read model colours by.
+ */
+export function colourGroups(
+  topics: readonly { id: string; parentId: string | null }[],
+  colourDepth: number,
+  base: number
+): Map<string, string> {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  const depthOf = topicDepths(topics, base);
   const groups = new Map<string, string>();
   const groupOf = (id: string, guard = 0): string => {
     const known = groups.get(id);
@@ -146,6 +160,22 @@ export function colourGroups(
   };
   for (const topic of topics) groupOf(topic.id);
   return groups;
+}
+
+/**
+ * How many grouping levels a branch has: the depth of its deepest topic by the rule `colourGroups`
+ * uses (the scope topic at 0, a source's topics from 1), at least 1. Grouping by a deeper level
+ * colours exactly as this one does, so the lens offers no level beyond it (gate U2: "2º nível" on a
+ * one-level tree promised a change it could not make).
+ */
+export function branchLevels(
+  topics: readonly { id: string; parentId: string | null }[],
+  base: number
+): number {
+  const depthOf = topicDepths(topics, base);
+  let deepest = 1;
+  for (const topic of topics) deepest = Math.max(deepest, depthOf(topic.id));
+  return deepest;
 }
 
 /** The model of an answer; defensive about what the answer should already guarantee. */

@@ -49,6 +49,25 @@ export function connectionPair(t: Translator, item: InboxItem): readonly [string
 }
 
 /**
+ * The words of a connection's lead, "A ↔ B": a real space before the muted arrow and a no-break
+ * space after it, so a long pair breaks before the arrow, which then leads the second note's line.
+ * The Inbox list and Home's "Precisa de você" column both lead a connection with it.
+ */
+export function PairWords({ pair }: { pair: readonly [string, string] }) {
+  return (
+    <>
+      {pair[0]}{" "}
+      <span aria-hidden="true" className="font-normal text-muted-foreground">
+        ↔
+      </span>
+      <span className="sr-only">·</span>
+      {"\u00a0"}
+      {pair[1]}
+    </>
+  );
+}
+
+/**
  * The open items as a listbox with one tab stop: arrows (and `j`, `k`) move the selection, which
  * the detail follows. The list is ordered by risk, so a header with the risk's glyph and word opens
  * each run of items (a screen reader hears the risk in each option instead); an item says its kind
@@ -129,15 +148,7 @@ export function InboxList({
                 </div>
                 {pair ? (
                   <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                    {/* A real space before the arrow and a no-break space after it: a long pair
-                        breaks before the arrow, which then leads the second note's line. */}
-                    {pair[0]}{" "}
-                    <span aria-hidden="true" className="font-normal text-muted-foreground">
-                      ↔
-                    </span>
-                    <span className="sr-only">·</span>
-                    {"\u00a0"}
-                    {pair[1]}
+                    <PairWords pair={pair} />
                   </p>
                 ) : (
                   <>

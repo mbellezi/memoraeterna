@@ -520,22 +520,23 @@ Escuro) and in Cmd-K as "> tema".
    chevron.
 
 **Status slot, normal: the Activity pill.** The pill names the work, never just "ativo":
-- "[ring] **Gerando** 1 fonte · 3 em espera | [solid triangle] 3 precisam de você"
+- "[ring] **Gerando** 1 fonte · 3 tarefas em espera | [solid triangle] 3 decisões" *(amended 2026-11-17, gate U2)*
 - "[ring] Jardineiro conferindo conexões em Teoria musical"
 - "[solid check] Tudo em dia"
-- "Pausado: o Mac está na bateria"
+- "Em pausa: o Mac está na bateria" (at compact width the phrase steps down to "Em pausa") *(amended 2026-11-17, gate U2)*
 
 Rules:
-- The needs-you clause is always in words.
+- The needs-you clause is always in words: "N decisões" at every width, the noun Home and the Inbox count in. The
+  tooltip and accessible name hold the full sentence, "N decisões esperam por você". *(amended 2026-11-17, gate U2)*
 - On Home the needs-you clause is dropped, because the "Precisa de você" column shows it.
 - The tooltip and accessible name hold the full sentence. A pill that names the Jardineiro also explains it once:
   "O Jardineiro é o trabalho em segundo plano do Memora: arruma a árvore e as conexões, sempre com Desfazer."
-- At compact width the "em espera" clause drops first.
+- At compact width the "N tarefas em espera" clause drops first. *(amended 2026-11-17, gate U2)*
 - Click or ↵ opens the drawer, with `aria-expanded`.
 
 **Status slot, after an action (8 s): the undo toast as an extension of the pill.**
 - The pill's left part turns into "✓ Nutrição dividida em Micronutrientes e Padrões alimentares · ↶ Desfazer U". The
-  toast says the verb and the object. The right part keeps "2 precisam de você".
+  toast says the verb and the object. The right part keeps "2 decisões". *(amended 2026-11-17, gate U2)*
 - `role=status`, announced politely.
 - U works while it is shown, unless focus is in a text field. F6 reaches it.
 - It returns to the pill after 8 s or on the next action. The action stays undoable from the object's Histórico and

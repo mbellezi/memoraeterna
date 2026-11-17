@@ -5,7 +5,13 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { changeSetTitle } from "../../../components/activity/change-title";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
-import { itemTitle, kindLabels, objectName } from "../../../components/inbox/inbox-model";
+import { connectionPair, PairWords } from "../../../components/inbox/InboxList";
+import {
+  itemTitle,
+  kindLabels,
+  objectName,
+  riskLabels
+} from "../../../components/inbox/inbox-model";
 import { riskIcon, riskTone } from "../../../components/inbox/inbox-marks";
 import { cn } from "../../../lib/cn";
 import type { HomeInboxRow, HomeQuestion } from "../../../../shared/ipc-home";
@@ -81,12 +87,6 @@ export function Column({
 const rowButton =
   "grid w-full min-w-0 cursor-pointer gap-0.5 border-0 bg-transparent px-0 py-3 text-left hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-const riskWords = {
-  high: "home.need.risk.high",
-  medium: "home.need.risk.medium",
-  low: "home.need.risk.low"
-} as const satisfies Record<HomeInboxRow["risk"], MessageKey>;
-
 // ---------------------------------------------------------------------------
 // Precisa de você
 
@@ -136,15 +136,16 @@ function impactText(t: Translator, item: InboxItem): string | null {
 }
 
 /**
- * The line under a row's title: the kind of decision and what it touches ("Estrutura · 85 notas
+ * The line under a row's lead: the kind of decision and what it touches ("Estrutura · 85 notas
  * com caminho novo", "Contradição · 2 notas"). The titles of the objects it is about (`names`) are
- * their own line above it, since a title alone ("Manter esta conexão?") does not say what about.
+ * their own line above it when the lead is a title that does not say what about; a connection
+ * leads with its two notes (`connectionPair`), so it has no names line.
  */
 export function needMeta(t: Translator, row: HomeInboxRow): { line: string; names: string | null } {
   const item = row.item;
   if (!item) return { line: t(needKindWords[row.kind]), names: null };
   const names =
-    item.objects.length > 0
+    item.objects.length > 0 && connectionPair(t, item) === null
       ? item.objects.map((object) => `“${objectName(t, object)}”`).join(" · ")
       : null;
   const variant =
@@ -186,7 +187,16 @@ export function NeedColumn({
       <ul className="m-0 grid list-none p-0">
         {rows.map((row) => {
           const Icon = riskIcon[row.risk];
-          const title = row.item ? itemTitle(t, row.item) : t(kindLabels[row.kind]);
+          // A connection leads with what differs, its two notes, as the Inbox's row does; any other
+          // decision with its title.
+          const pair = row.item ? connectionPair(t, row.item) : null;
+          const title = pair ? (
+            <PairWords pair={pair} />
+          ) : row.item ? (
+            itemTitle(t, row.item)
+          ) : (
+            t(kindLabels[row.kind])
+          );
           const meta = needMeta(t, row);
           const button = (
             <button
@@ -202,9 +212,12 @@ export function NeedColumn({
                 )}
               >
                 <Icon aria-hidden="true" className="size-3.5" />
-                {t(riskWords[row.risk])}
+                {t(riskLabels[row.risk])}
               </span>
-              <span className="text-sm font-medium text-foreground [text-wrap:pretty]">
+              <span
+                data-need-lead=""
+                className="text-sm font-medium text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]"
+              >
                 {title}
               </span>
               {meta.names ? (

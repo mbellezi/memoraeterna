@@ -67,7 +67,10 @@ const glyphs = {
   }
 } as const satisfies Record<PillGlyph, { render: () => ReactNode }>;
 
-/** "3 need you": the count always in words, never a bare number. */
+/**
+ * "3 decisões": the count always with its noun, never a bare number, and the noun the rest of the
+ * app counts the Inbox in (Home's column, the Inbox header, the rail's name), at every width.
+ */
 export function needsYouText(t: Translator, count: number): string {
   const key = isSingular(t.locale, count)
     ? "workspace.status.needsYouOne"
@@ -75,19 +78,24 @@ export function needsYouText(t: Translator, count: number): string {
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
-/** "3 decisions": the needs-you clause's short form, still a count with its noun. */
-export function needsYouShortText(t: Translator, count: number): string {
+/**
+ * "3 decisões esperam por você": the needs-you count as a whole sentence, for the pill's tooltip and
+ * accessible name and the rail's Inbox item. The chip says "3 decisões" beside a pause, so only the
+ * sentence says the decisions wait for the person (design record §5.2).
+ */
+export function inboxWaitingText(t: Translator, count: number): string {
   const key = isSingular(t.locale, count)
-    ? "workspace.status.needsYouShortOne"
-    : "workspace.status.needsYouShortMany";
+    ? "workspace.rail.inboxWaitingOne"
+    : "workspace.rail.inboxWaitingMany";
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
-/** "3 waiting". */
+/** "3 tarefas em espera": the jobs that wait, named as the drawer names them. */
 export function waitingText(t: Translator, count: number): string {
-  return t("workspace.status.waiting", {
-    values: { count: new Intl.NumberFormat(t.locale).format(count) }
-  });
+  const key = isSingular(t.locale, count)
+    ? "workspace.status.waitingOne"
+    : "workspace.status.waiting";
+  return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
 /** The whole sentence of the pill: what it names, the waiting clause and the needs-you clause. */
@@ -99,30 +107,26 @@ export function pillSentence(
   main: string;
   waiting: string | null;
   needsYou: string | null;
-  needsYouShort: string | null;
 } {
   const needsYou = view.badge > 0 && !options.hideNeedsYou;
   return {
     main: view.text,
     waiting: view.waiting > 0 && !options.compact ? waitingText(t, view.waiting) : null,
-    needsYou: needsYou ? needsYouText(t, view.badge) : null,
-    needsYouShort: needsYou ? needsYouShortText(t, view.badge) : null
+    needsYou: needsYou ? needsYouText(t, view.badge) : null
   };
 }
 
 /**
  * What the pill keeps as its room shrinks, fullest first (design record §5.2, gate D's orchestrator
- * review: no label is cut in the middle of a word). The needs-you clause is the one that survives:
- * the waiting clause goes first, then the phrase shortens to its verb, then the clause to its count
- * and noun ("235 decisões"), so the verb can stay beside it; then the phrase leaves the pill (the
- * tooltip and the accessible name keep the whole sentence), and only a pill with nothing else left
- * drops the clause too.
+ * review: no label is cut in the middle of a word). The needs-you clause is the one that survives,
+ * in one wording at every width ("235 decisões"): the waiting clause goes first, then the phrase
+ * shortens to its state ("Em pausa"), then the phrase leaves the pill (the tooltip and the
+ * accessible name keep the whole sentence), and only a pill with nothing else left drops the clause.
  */
 export const pillLevels = [
   { phrase: "full", waiting: true, needsYou: "full" },
   { phrase: "full", waiting: false, needsYou: "full" },
   { phrase: "short", waiting: false, needsYou: "full" },
-  { phrase: "short", waiting: false, needsYou: "short" },
   { phrase: "none", waiting: false, needsYou: "full" },
   { phrase: "none", waiting: false, needsYou: "none" }
 ] as const;
@@ -186,9 +190,7 @@ export function ActivityPill({
   const needsYou = sentence.needsYou;
   const { box, content, level } = useOverflowLevel<HTMLDivElement, HTMLDivElement>(
     pillLevels.length,
-    [view.text, view.short, sentence.waiting, needsYou, sentence.needsYouShort, view.glyph].join(
-      "|"
-    ),
+    [view.text, view.short, sentence.waiting, needsYou, view.glyph].join("|"),
     compact ? 1 : 0
   );
   const shows = pillLevels[level] ?? pillLevels[0];
@@ -270,6 +272,9 @@ export function ActivityPill({
   // The tooltip and the accessible name hold the whole sentence, the time left and the waiting count.
   const full = [view.full, sentence.waiting].filter(Boolean).join(" · ");
   const name = t("activity.pill.label", { values: { status: full } });
+  // The chip's "235 decisões" read beside "Em pausa" could be the paused work: the name and the
+  // tooltip say the whole sentence, "235 decisões esperam por você".
+  const waitsForYou = needsYou ? inboxWaitingText(t, view.badge) : null;
   return (
     // The room: as wide as the slot, whatever the pill draws; the pill steps down its levels in it.
     <div ref={box} className="flex w-full min-w-0 justify-end">
@@ -282,8 +287,8 @@ export function ActivityPill({
           data-glyph={view.glyph}
           aria-expanded={open}
           aria-controls={open ? drawerId : undefined}
-          aria-label={needsYou ? `${name} ${needsYou}` : name}
-          title={needsYou ? `${full}. ${needsYou}` : full}
+          aria-label={waitsForYou ? `${name} ${waitsForYou}` : name}
+          title={waitsForYou ? `${full}. ${waitsForYou}` : full}
           className={cn(
             shellBase,
             compact || shows.phrase === "none" ? "gap-1.5" : "gap-2",
@@ -308,10 +313,7 @@ export function ActivityPill({
             </span>
           ) : null}
           {needsYou && shows.needsYou !== "none" ? (
-            <NeedsYou
-              text={shows.needsYou === "short" ? (sentence.needsYouShort ?? needsYou) : needsYou}
-              divided={shows.phrase !== "none"}
-            />
+            <NeedsYou text={needsYou} divided={shows.phrase !== "none"} />
           ) : null}
         </button>
       </div>
