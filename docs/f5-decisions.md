@@ -302,6 +302,26 @@ its readings are in `.cache/f5/night-1117/` (untracked), and the hand-over log h
   `check:changed` for the last two merges and the third live capture move to the next night. No setting was changed
   to keep the machine awake; the next night's chain is to read the power log before each item and stop on a sleep.
 
+- **The same day, in a window the owner opened (14:40 → 17:10):** everything the closed lid had cost was run:
+  the full check of the merged head (9,969 of 9,974 tests; one load-sensitive timeout given its own bound, three
+  files formatted), R5's stage 2, R1c's replay and R7's N2 (their decision lines are under "Repairs of SOAK24B";
+  R1, R5 and R7 are merged), and gate U2's captures.
+- **Gate U2, second and third readings.** Second (after the first fix round): destinations 8/8/8 from one critic
+  and 7.5 from the other with two "fix", the panels 7/7.5/7 from both with six. Third (after the second round;
+  the Map's tree view captured for the first time): Settings passes again (8/8/9, 8/8/8); the panels 8/8/7.5 from
+  both with one or two "fix" (the open topic's numbers disagreed by one because the tree added "also in"
+  placements to a row that counts primary ones; relation rows showed a source part's name where the record puts
+  the other note's path); the destinations 7/7.5/7 and 7.5/7/7 with four, three of them on the Map's tree (names
+  cut inside words, items called notes, suggestions counted as connections) and one regression in the Library.
+  A third fix round is merged. The live contrast gate then failed the new risk meter (its unfilled bars read
+  1.5:1): redrawn at 3:1 and proven by a test and a clean fifth capture of the 31 screens. The fourth reading of
+  the critics waits for the weekly quota's reset (Fri 11-20 13:00). More defaults the gate took, for the owner to
+  change in F7 at the latest: connections and suggestions are counted apart everywhere ("N conexões · M
+  sugestões"); the pill reads "N decisões" and "Em pausa"; a leaf of the tree takes a second line only to differ
+  from a sibling, and the open topic folds its leaves into "N itens no painel"; a part of a work is named
+  "<work> › <part>"; the Map says "itens (notas e fontes)"; the Library's comfortable row is 84 px for a
+  two-line title; risk is a three-bar meter beside its word.
+
 ## Owner questions
 
 Defaults Q4-Q21 were taken on 2026-11-11 while the owner was away; the owner may change them. Q1-Q3 are answered.
