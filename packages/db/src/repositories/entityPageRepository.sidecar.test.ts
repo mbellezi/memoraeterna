@@ -77,13 +77,23 @@ describe.skipIf(!sidecarInstalled)("entities.page on a real database", () => {
     name: `Co ${String(index + 1).padStart(2, "0")}`
   }));
   const capNotes = [randomUUID(), randomUUID()];
+  // Sectioned: notes owned by two sections of the book "Sleep book" (a chapter and its sub-section)
+  // and one by the paper: two works, never three sections.
+  const sectioned = { id: randomUUID(), notes: [randomUUID(), randomUUID(), randomUUID()] };
+  const section = { chapter: randomUUID(), part: randomUUID() };
+  const sectionChunk = { chapter: randomUUID(), part: randomUUID() };
 
   async function note(
     id: string,
     title: string,
-    options: { status?: string; superseded?: boolean; source?: "one" | "two" } = {}
+    options: {
+      status?: string;
+      superseded?: boolean;
+      source?: "one" | "two";
+      owner?: { source: string; chunk: string };
+    } = {}
   ) {
-    const source = s[options.source ?? "one"];
+    const source = options.owner?.source ?? s[options.source ?? "one"];
     await pool.query(
       `insert into atomic_notes (id, title, body_markdown, idea_statement, status,
          supersession_status, ownership, created_from_source_item_id, owning_source_item_id,
@@ -97,7 +107,7 @@ describe.skipIf(!sidecarInstalled)("entities.page on a real database", () => {
         options.status ?? "active",
         options.superseded ? "superseded" : "current",
         source,
-        chunk[options.source ?? "one"]
+        options.owner?.chunk ?? chunk[options.source ?? "one"]
       ]
     );
   }
@@ -217,6 +227,38 @@ describe.skipIf(!sidecarInstalled)("entities.page on a real database", () => {
     }
     for (const id of capNotes) await note(id, `Cap note ${id.slice(0, 4)}`);
     for (const id of capNotes) await mention(id, capId);
+    await pool.query(
+      `insert into source_items (id, type, title, language, content_hash, parent_source_item_id)
+       values ($1, 'Book', 'Chapter 2', 'en', 'chapter-2', $3),
+              ($2, 'Book', 'Procedure', 'en', 'procedure', $1)`,
+      [section.chapter, section.part, s.one]
+    );
+    for (const key of ["chapter", "part"] as const) {
+      const document = randomUUID();
+      await pool.query(
+        `insert into documents (id, source_item_id, title, canonical_markdown, content_hash)
+         values ($1, $2, 'Doc', 'seed', $3)`,
+        [document, section[key], `doc-${key}`]
+      );
+      await pool.query(
+        `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+         values ($1, $2, $3, 0, 'Naps restore focus.', $4)`,
+        [sectionChunk[key], document, section[key], `hash-${key}`]
+      );
+    }
+    await pool.query(
+      `insert into entities (id, type, canonical_name, normalized_name, aliases, description, confidence, language)
+       values ($1, 'person', 'Sectioned', 'sectioned', '[]'::jsonb, null, 0.9, 'en')`,
+      [sectioned.id]
+    );
+    await note(sectioned.notes[0]!, "Sectioned chapter", {
+      owner: { source: section.chapter, chunk: sectionChunk.chapter }
+    });
+    await note(sectioned.notes[1]!, "Sectioned part", {
+      owner: { source: section.part, chunk: sectionChunk.part }
+    });
+    await note(sectioned.notes[2]!, "Sectioned paper", { source: "two" });
+    for (const id of sectioned.notes) await mention(id, sectioned.id);
     for (const co of capCo)
       await pool.query(
         `insert into entities (id, type, canonical_name, normalized_name, aliases, description, confidence, language)
@@ -311,6 +353,18 @@ describe.skipIf(!sidecarInstalled)("entities.page on a real database", () => {
     // alpha, beta, delta, unnamedTopic, retiredTopic (source one) and gamma (source two).
     expect(page!.counts).toEqual({ notes: 6, sources: 2 });
     expect((await repository.page({ id: e.ghost }))!.counts).toEqual({ notes: 0, sources: 0 });
+  });
+
+  it("counts and names a note's work, never the section of the book that owns it", async () => {
+    const page = await repository.page({ id: sectioned.id });
+    expect(page!.counts).toEqual({ notes: 3, sources: 2 });
+    expect(
+      page!.mentions.items.map((item) => [item.title, item.sourceId, item.sourceTitle])
+    ).toEqual([
+      ["Sectioned chapter", s.one, "Sleep book"],
+      ["Sectioned paper", s.two, "Memory paper"],
+      ["Sectioned part", s.one, "Sleep book"]
+    ]);
   });
 
   it("lists mentions by topic, the densest first, then the notes not placed", async () => {

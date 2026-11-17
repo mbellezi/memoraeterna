@@ -40,7 +40,7 @@ export interface EntityHeader {
 export interface EntityMention {
   noteId: string;
   title: string;
-  /** The source that owns the note, when it still exists. */
+  /** The work (the library's root item) whose section or self owns the note, when it still exists. */
   sourceId: string | null;
   sourceTitle: string | null;
   /** The live topic the note is primarily placed in; null when it is not placed. */
@@ -171,11 +171,18 @@ const headerSql = `
 select e.id, e.type, e.canonical_name as "canonicalName", e.aliases, e.description, e.language
   from entities e where e.id = $1::uuid`;
 
-/** The current notes that mention the entity, once; the counts and the page both read it. */
+/** How far up a section's parents the walk to its work goes (a work is a few levels deep). */
+const workDepthLimit = 32;
+
+/**
+ * The current notes that mention the entity, once; the counts and the page both read it. A note's
+ * source is its work, the library's root item: a note owned by a section of a book counts and
+ * lists the book, as the Library and Home do, never the section.
+ */
 const mentionsCte = `
-mentions as (
+owned as (
   select n.id as note_id, n.title as note_title,
-         coalesce(n.owning_source_item_id, n.created_from_source_item_id) as source_id,
+         coalesce(n.owning_source_item_id, n.created_from_source_item_id) as owner_id,
          t.id as topic_id, coalesce(t.title, '') as topic_title
     from atomic_note_entity_links l
     join atomic_notes n on n.id = l.atomic_note_id
@@ -183,10 +190,24 @@ mentions as (
      and p.tree_id = (select tree.id from topic_trees tree where tree.status = 'active')
     left join topics t on t.id = p.topic_id and t.retired_at is null
    where l.entity_id = $1::uuid and ${currentNoteSql("n")}
+),
+walk(start_id, id, parent_id, depth) as (
+  select s.id, s.id, s.parent_source_item_id, 0
+    from source_items s where s.id in (select owner_id from owned)
+  union all
+  select walk.start_id, parent.id, parent.parent_source_item_id, walk.depth + 1
+    from walk join source_items parent on parent.id = walk.parent_id
+   where walk.depth < ${workDepthLimit}
+),
+works as (select distinct on (start_id) start_id, id from walk order by start_id, depth desc),
+mentions as (
+  select owned.note_id, owned.note_title, coalesce(works.id, owned.owner_id) as source_id,
+         owned.topic_id, owned.topic_title
+    from owned left join works on works.start_id = owned.owner_id
 )`;
 
 const countsSql = `
-with ${mentionsCte}
+with recursive ${mentionsCte}
 select count(*)::int as notes, count(distinct source_id)::int as sources from mentions`;
 
 /**
@@ -197,7 +218,7 @@ select count(*)::int as notes, count(distinct source_id)::int as sources from me
  * is exact. $6 is the page size plus one, which tells whether another page follows.
  */
 const mentionsSql = `
-with ${mentionsCte},
+with recursive ${mentionsCte},
 keyed as (
   select m.*, count(*) over (partition by m.topic_id)::int as topic_notes from mentions m
 ),
@@ -226,7 +247,7 @@ select o.note_id as "noteId", o.note_title as title, o.source_id as "sourceId", 
 
 /** The entities that share the most current notes with this one. $2 is how many to return. */
 const coMentionsSql = `
-with ${mentionsCte}
+with recursive ${mentionsCte}
 select e.id, e.type, e.canonical_name as "canonicalName", count(*)::int as "sharedNotes"
   from mentions m
   join atomic_note_entity_links other on other.atomic_note_id = m.note_id and other.entity_id <> $1::uuid
