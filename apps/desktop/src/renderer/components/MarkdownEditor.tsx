@@ -267,18 +267,31 @@ export interface MarkdownHighlight {
   start: number;
   end: number;
   id: string;
+  /** A quiet caption at the top of the passage that says why it is marked ("Trecho citado"). */
+  label?: ReactNode;
+}
+
+/** Whether a Markdown text shows anything to read (a lone "<!-- image -->" marker does not). */
+export function markdownHasText(markdown: string): boolean {
+  return parseBlocks(markdown).length > 0;
 }
 
 export function MarkdownPreview({
   markdown,
   emptyLabel,
   reference,
-  highlight
+  highlight,
+  compact = false
 }: {
   markdown: string;
   emptyLabel: string;
   reference?: ((token: string) => ReactNode) | undefined;
   highlight?: MarkdownHighlight | undefined;
+  /**
+   * A small card of a list (the Source page's passages): sans text-sm, and a heading reads as a
+   * semibold line of the same size, never a display heading inside a card.
+   */
+  compact?: boolean;
 }) {
   const blocks = parseBlocks(markdown);
   if (blocks.length === 0) return <p className="text-sm italic text-slate-400">{emptyLabel}</p>;
@@ -291,30 +304,50 @@ export function MarkdownPreview({
   let anchored = false;
   for (let index = 0; index < blocks.length;) {
     if (!cited[index]) {
-      nodes.push(renderBlock(blocks[index]!, index, reference));
+      nodes.push(renderBlock(blocks[index]!, index, reference, compact));
       index += 1;
       continue;
     }
     let last = index;
     while (cited[last + 1]) last += 1;
+    // The passage keeps to the text column (no bleed past a sticky ribbon above it): the selection
+    // tint with the accent bar of the current item (design record 4.1), and room above it so a
+    // landing shows its first line below the ribbon.
     nodes.push(
       <div
         key={`cited-${index}`}
         id={anchored ? undefined : highlight?.id}
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
-        className="-mx-2 grid scroll-my-6 gap-4 rounded-lg bg-accent-soft px-2 py-1 outline-none ring-2 ring-accent"
+        className={cn(
+          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-accent-soft",
+          "py-2 pr-3 pl-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        )}
       >
+        {highlight?.label && !anchored ? (
+          <p
+            data-cited-label=""
+            className="m-0 -mb-2 font-sans text-xs leading-5 font-medium text-secondary-foreground"
+          >
+            {highlight.label}
+          </p>
+        ) : null}
         {blocks
           .slice(index, last + 1)
-          .map((block, offset) => renderBlock(block, index + offset, reference))}
+          .map((block, offset) => renderBlock(block, index + offset, reference, compact))}
       </div>
     );
     anchored = true;
     index = last + 1;
   }
   return (
-    <div className="grid gap-4 font-reading text-reading text-slate-700 dark:text-slate-200">
+    <div
+      className={
+        compact
+          ? "grid gap-2 font-sans text-sm leading-6 text-foreground"
+          : "grid gap-4 font-reading text-reading text-slate-700 dark:text-slate-200"
+      }
+    >
       {nodes}
     </div>
   );
@@ -327,6 +360,7 @@ type MarkdownBlock = (
   | { type: "code"; text: string }
   | { type: "list"; ordered: boolean; items: string[] }
   | { type: "rule" }
+  | { type: "table"; align: TableAlign[]; header: string[]; rows: string[][] }
 ) & {
   /** Offsets of the block in the Markdown source, so a SourceSpan can be located in it. */
   start: number;
@@ -345,6 +379,31 @@ function splitLines(markdown: string): Array<{ text: string; start: number }> {
   return lines;
 }
 
+type TableAlign = "left" | "center" | "right" | null;
+
+/** The cells of one GFM table row: the outer pipes dropped, `\|` kept as a pipe inside a cell. */
+function tableCells(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(/(?<!\\)\|/u).map((cell) => cell.trim().replace(/\\\|/gu, "|"));
+}
+
+/** A GFM delimiter row (`|---|:--:|`): the alignment of each column, or null when it is not one. */
+function tableDelimiter(line: string): TableAlign[] | null {
+  if (!line.includes("-") || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/u.test(line))
+    return null;
+  return tableCells(line).map((cell) =>
+    cell.startsWith(":") && cell.endsWith(":")
+      ? "center"
+      : cell.endsWith(":")
+        ? "right"
+        : cell.startsWith(":")
+          ? "left"
+          : null
+  );
+}
+
 function parseBlocks(markdown: string): MarkdownBlock[] {
   const lines = splitLines(markdown);
   const blocks: MarkdownBlock[] = [];
@@ -353,14 +412,57 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
   let paragraphEnd = 0;
   let code: string[] | null = null;
   let codeStart = 0;
+  /** Inside an HTML comment that spans lines: nothing of it is shown. */
+  let comment = false;
   const flushParagraph = () => {
-    const text = paragraph.join("\n").trim();
+    const text = paragraph
+      .join("\n")
+      .replace(/<!--[\s\S]*?-->/gu, "")
+      .trim();
     if (text) blocks.push({ type: "paragraph", text, start: paragraphStart, end: paragraphEnd });
     paragraph = [];
   };
   for (let index = 0; index < lines.length; index += 1) {
     const { text: line, start } = lines[index] ?? { text: "", start: markdown.length };
     const end = start + line.length;
+    if (comment) {
+      if (line.includes("-->")) comment = false;
+      continue;
+    }
+    // An HTML comment (a converter's "<!-- image -->" marker) is markup, never reading text.
+    if (!code && /^\s*<!--/u.test(line)) {
+      flushParagraph();
+      const rest = line.slice(line.indexOf("<!--") + 4);
+      if (!rest.includes("-->")) comment = true;
+      else if (rest.slice(rest.indexOf("-->") + 3).trim() !== "") {
+        // Text after the comment on the same line still reads.
+        if (paragraph.length === 0) paragraphStart = start;
+        paragraph.push(rest.slice(rest.indexOf("-->") + 3).trim());
+        paragraphEnd = end;
+      }
+      continue;
+    }
+    // A GFM table: a row of cells over a delimiter row, then every following row with a pipe.
+    const align = !code && line.includes("|") ? tableDelimiter(lines[index + 1]?.text ?? "") : null;
+    if (align) {
+      flushParagraph();
+      const header = tableCells(line);
+      const rows: string[][] = [];
+      let last = index + 1;
+      while (lines[last + 1] && lines[last + 1]!.text.includes("|") && lines[last + 1]!.text.trim())
+        rows.push(tableCells(lines[++last]!.text));
+      const lastLine = lines[last]!;
+      blocks.push({
+        type: "table",
+        align,
+        header,
+        rows,
+        start,
+        end: lastLine.start + lastLine.text.length
+      });
+      index = last;
+      continue;
+    }
     if (line.trim().startsWith("```")) {
       if (code) {
         blocks.push({ type: "code", text: code.join("\n"), start: codeStart, end });
@@ -420,10 +522,17 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
 function renderBlock(
   block: MarkdownBlock,
   key: number,
-  reference?: ((token: string) => ReactNode) | undefined
+  reference?: ((token: string) => ReactNode) | undefined,
+  compact = false
 ): ReactNode {
   if (block.type === "heading") {
     const Tag = `h${block.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+    if (compact)
+      return (
+        <Tag key={key} className="m-0 text-sm leading-6 font-semibold text-foreground">
+          {renderInline(block.text, reference)}
+        </Tag>
+      );
     return (
       <Tag
         key={key}
@@ -468,6 +577,57 @@ function renderBlock(
     );
   if (block.type === "rule")
     return <hr key={key} className="border-slate-200 dark:border-slate-800" />;
+  if (block.type === "table") {
+    // A column of numbers with no stated alignment lines its digits up on the right.
+    const numeric = block.header.map(
+      (_, column) =>
+        block.rows.some((row) => (row[column] ?? "") !== "") &&
+        block.rows.every((row) => /^$|^[-+−]?[\d.,]+\s?%?$/u.test(row[column] ?? ""))
+    );
+    const alignClass = (column: number) =>
+      block.align[column] === "center"
+        ? "text-center"
+        : block.align[column] === "right" || (block.align[column] === null && numeric[column])
+          ? "text-right"
+          : "text-left";
+    // A wide table scrolls inside the reading measure; the page never scrolls sideways.
+    return (
+      <div key={key} className="max-w-full overflow-x-auto" data-markdown-table="">
+        <table className="w-max min-w-full border-collapse font-sans text-sm leading-5 tabular-nums">
+          <thead>
+            <tr className="border-b border-border-strong">
+              {block.header.map((cell, column) => (
+                <th
+                  key={column}
+                  scope="col"
+                  className={cn(
+                    "px-2 py-1.5 align-bottom font-semibold text-foreground",
+                    alignClass(column)
+                  )}
+                >
+                  {renderInline(cell, reference)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {block.rows.map((row, rowIndex) => (
+              <tr key={rowIndex} className="border-b border-border last:border-b-0">
+                {block.header.map((_, column) => (
+                  <td
+                    key={column}
+                    className={cn("px-2 py-1 align-top text-foreground", alignClass(column))}
+                  >
+                    {renderInline(row[column] ?? "", reference)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   const Tag = block.ordered ? "ol" : "ul";
   const checklist = !block.ordered && block.items.every((item) => /^\[[ xX]\]\s+/.test(item));
   return (

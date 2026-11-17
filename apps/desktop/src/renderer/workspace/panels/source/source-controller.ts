@@ -1,4 +1,4 @@
-import type { ImportEstimate } from "@app/domain";
+import { objectResolveManyMax, type ImportEstimate } from "@app/domain";
 
 import type { AppEventHandler, AppEventType } from "../../../../shared/app-events";
 import type { DesktopApi, SourceDetail } from "../../../../shared/ipc";
@@ -13,6 +13,7 @@ import {
   type ObjectTarget
 } from "../../../lib/object-events";
 import { isUnsorted, ribbonSegments } from "../../PathRibbon";
+import { noteParts } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
 
 /**
@@ -55,6 +56,8 @@ export interface SourceSnapshot {
   load: SourceLoad;
   strip: StripRead;
   paths: ReadonlyMap<string, NotePath>;
+  /** The titles of the parts the source's notes rest on (a division of a paper), by id. */
+  parts: ReadonlyMap<string, string>;
   cost: CostRead;
   action: RunActionState;
   /** The only source in the library: the strip's hint also introduces the Gardener (A6). */
@@ -71,7 +74,7 @@ export interface SourceSnapshot {
 export type SourceApi = {
   knowledge: Pick<DesktopApi["knowledge"], "getSourceDetail">;
   library: Pick<DesktopApi["library"], "sourceProgress" | "rows">;
-  objects: Pick<DesktopApi["objects"], "locate">;
+  objects: Pick<DesktopApi["objects"], "locate" | "resolveMany">;
   budget: Pick<DesktopApi["budget"], "estimateImport">;
   ingestion: Pick<DesktopApi["ingestion"], "process">;
 };
@@ -95,6 +98,7 @@ const initialSnapshot = (): SourceSnapshot => ({
   load: { status: "loading" },
   strip: { status: "loading" },
   paths: new Map(),
+  parts: new Map(),
   cost: { status: "idle" },
   action: { status: "idle" },
   firstSource: false,
@@ -279,6 +283,7 @@ export class SourceController {
     } else {
       this.update({ load: { status: "ready", detail: detailRead.value }, readAt: this.now() });
       this.recordOpen(detailRead.value);
+      void this.readParts(detailRead.value);
     }
     this.afterRead();
     this.requeueStale();
@@ -513,6 +518,33 @@ export class SourceController {
     const paths = new Map(this.snapshot.paths);
     paths.set(noteId, path);
     this.update({ paths });
+  }
+
+  /**
+   * The titles of the parts the notes rest on, read once each (a part's title is the section of
+   * its notes). A failed read leaves the rows without a section: never a guess.
+   */
+  private async readParts(detail: SourceDetail): Promise<void> {
+    const sourceId = this.sourceId;
+    const known = this.snapshot.parts;
+    const missing = noteParts(detail).filter((id) => !known.has(id));
+    if (missing.length === 0) return;
+    try {
+      const found = new Map(known);
+      for (let from = 0; from < missing.length; from += objectResolveManyMax) {
+        const addresses = missing
+          .slice(from, from + objectResolveManyMax)
+          .map((id) => `memora://source/${id}`);
+        const result = await this.deps.api().objects.resolveMany({ addresses });
+        for (const [address, item] of Object.entries(result.items)) {
+          const id = address.slice("memora://source/".length);
+          if (item.title.trim() !== "") found.set(id, item.title);
+        }
+      }
+      if (this.sourceId === sourceId) this.update({ parts: found });
+    } catch {
+      // The sections are a courtesy: the rows keep their titles and places without them.
+    }
   }
 
   /** One recorded open per showing of the panel (Recentes). */

@@ -160,6 +160,21 @@ export const surfaces: readonly SurfaceEntry[] = [
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),
+  // The Source panel landed on a cited passage (`#passage`): the reader with a table and markers.
+  entry(
+    "source-passage",
+    "panel",
+    "workspace/panels/source-screen-frame.tsx",
+    "workspace/panels/source-passage.screen.tsx"
+  ),
+  // The landing on a passage the text cannot place: the passage list open, at the list's size.
+  // The real panel in the frame of `source-passage`; what is its own is the paper of the fixture.
+  entry(
+    "source-passages",
+    "panel",
+    "workspace/panels/source/source-panel-fixtures.ts",
+    "workspace/panels/source-passages.screen.tsx"
+  ),
   panel("note", true),
   panel("topic", true),
   panel("entity", true),

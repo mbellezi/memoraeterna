@@ -21,6 +21,7 @@ import {
 import { currentNoteSql, shownNoteRelationSql } from "./note-relation-sql.js";
 import { questionCitedNotesSql } from "./questionCitationSql.js";
 import { currentSourceRelationSql } from "./sourceRelationRepository.js";
+import { sourcePartDepthLimit } from "./sourceTreeSql.js";
 import type { Queryable } from "./types.js";
 
 /**
@@ -65,13 +66,24 @@ interface FactRow extends QueryResultRow {
 const key = (kind: ObjectKind, id: string) => `${kind}/${id}`;
 const toAddress = (kind: ObjectKind, id: string) => `memora://${kind}/${id}`;
 
-/** Source: its summary; the subtitle when it has none yet. Counts: current notes and passages. */
+/**
+ * Source: its summary; the subtitle when it has none yet. Counts: current notes and passages of the
+ * source and its parts (`sourceTreeSql.ts`), the numbers the Library row and the strip show.
+ */
 const sourceFactsSql = `
+with recursive parts(root, id, depth) as (
+  select s.id, s.id, 0 from source_items s where s.id = any($1::uuid[])
+  union all
+  select p.root, c.id, p.depth + 1 from parts p join source_items c on c.parent_source_item_id = p.id
+   where p.depth < ${sourcePartDepthLimit}
+)
 select s.id, s.title, coalesce(nullif(left(s.summary, ${rawTextLength}), ''), left(s.subtitle, ${rawTextLength})) as raw,
        s.language, s.updated_at as "updatedAt",
        (select count(*)::int from atomic_notes n
-         where n.created_from_source_item_id = s.id and ${currentNoteSql("n")}) as notes,
-       (select count(*)::int from chunks c where c.source_item_id = s.id) as passages
+         where n.created_from_source_item_id in (select p.id from parts p where p.root = s.id)
+           and ${currentNoteSql("n")}) as notes,
+       (select count(*)::int from chunks c
+         where c.source_item_id in (select p.id from parts p where p.root = s.id)) as passages
   from source_items s where s.id = any($1::uuid[])`;
 
 /** Note: its body (the idea statement when the body is empty). `current` is the endpoint predicate. */

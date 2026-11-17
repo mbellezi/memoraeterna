@@ -16,6 +16,7 @@ import type {
   NoteTextCandidatesInput,
   NoteVectorCandidatesInput
 } from "./noteRetrievalSql.js";
+import { sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
 import { asJsonObject, mapNullableTimestamp, mapTimestamp } from "./sql.js";
 import type { AtomicNoteRecord, AtomicNoteStatus, JsonObject, Queryable } from "./types.js";
 
@@ -230,15 +231,24 @@ export function createAtomicNoteRepository(db: Queryable) {
       return result.rows.map(mapNote);
     },
 
-    async listBySourceItem(sourceItemId: string): Promise<AtomicNoteRecord[]> {
+    /**
+     * The notes made from a source or citing it, discarded ones left out. With `parts`, a book is
+     * read as the tree of its parts, as the Library row and the generation strip count it: the notes
+     * of a paper split into divisions rest on the divisions, not on the paper.
+     */
+    async listBySourceItem(
+      sourceItemId: string,
+      options: { parts?: boolean } = {}
+    ): Promise<AtomicNoteRecord[]> {
       const retained =
         (await db.query("select to_regclass('public.atomic_note_evidence') is not null available"))
           .rows[0]?.available === true;
       const result = await db.query<AtomicNoteRow>(
-        `select ${returning} from atomic_notes
-         where (created_from_source_item_id = $1 or exists(select 1 from atomic_note_source_links l where l.atomic_note_id=atomic_notes.id and l.source_item_id=$1) ${retained ? "or exists(select 1 from atomic_note_evidence e where e.note_id=atomic_notes.id and e.source_id=$1)" : ""}) and status <> 'rejected'
+        `with recursive ${sourceTreeCte("$1", "$2")}
+         select ${returning} from atomic_notes
+         where (created_from_source_item_id in (select id from tree) or exists(select 1 from atomic_note_source_links l where l.atomic_note_id=atomic_notes.id and l.source_item_id in (select id from tree)) ${retained ? "or exists(select 1 from atomic_note_evidence e where e.note_id=atomic_notes.id and e.source_id in (select id from tree))" : ""}) and status <> 'rejected'
          order by created_at`,
-        [sourceItemId]
+        [sourceItemId, options.parts ? sourcePartDepthLimit : 0]
       );
       return result.rows.map(mapNote);
     },

@@ -36,6 +36,8 @@ describe("the strip's form", () => {
 
   it("is done once the run succeeded with notes, and searchable-only when notes are not used", () => {
     expect(stripModel(doneProgress(now), now).kind).toBe("done");
+    // The done line counts what the Conexões tab lists: the applied ones and the suggestions.
+    expect(stripModel(doneProgress(now), now)).toMatchObject({ relations: 1, suggested: 1 });
     const searchOnly = {
       ...doneProgress(now),
       steps: {

@@ -17,6 +17,7 @@ import {
   shownNoteRelationSql,
   type NoteRelationStateLabel
 } from "./note-relation-sql.js";
+import { sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
 import { asJsonObject, mapNullableTimestamp, mapTimestamp } from "./sql.js";
 import type {
   AtomicNoteRelationRecord,
@@ -481,9 +482,13 @@ export function createAtomicNoteRelationRepository(db: Queryable) {
 
     /**
      * Every relation touching a source's notes, with whether it is shown and applied (D9). The
-     * stored endpoints are sorted by ID; `direction` says how the relation reads.
+     * stored endpoints are sorted by ID; `direction` says how the relation reads. With `parts`, the
+     * notes of the source's parts count as its own (`sourceTreeSql.ts`).
      */
-    async listBySourceItem(sourceItemId: string): Promise<
+    async listBySourceItem(
+      sourceItemId: string,
+      options: { parts?: boolean } = {}
+    ): Promise<
       Array<
         AtomicNoteRelationRecord & {
           sourceStatus: string;
@@ -508,7 +513,8 @@ export function createAtomicNoteRelationRepository(db: Queryable) {
           state: NoteRelationStateLabel;
         }
       >(
-        `select ${columns("relation")},
+        `with recursive ${sourceTreeCte("$1", "$2")}
+         select ${columns("relation")},
                 lo_note.status as "sourceStatus", hi_note.status as "targetStatus",
                 lo_note.title as "sourceTitle", hi_note.title as "targetTitle",
                 ${shownNoteRelationSql("relation", ["lo_note", "hi_note"])} as shown,
@@ -517,9 +523,10 @@ export function createAtomicNoteRelationRepository(db: Queryable) {
          from atomic_note_relations relation
          join atomic_notes lo_note on lo_note.id = relation.source_atomic_note_id
          join atomic_notes hi_note on hi_note.id = relation.target_atomic_note_id
-         where lo_note.created_from_source_item_id = $1 or hi_note.created_from_source_item_id = $1
+         where lo_note.created_from_source_item_id in (select id from tree)
+            or hi_note.created_from_source_item_id in (select id from tree)
          order by relation.final_score desc, relation.id`,
-        [sourceItemId]
+        [sourceItemId, options.parts ? sourcePartDepthLimit : 0]
       );
       return result.rows.map((row) => ({
         ...mapRelation(row),

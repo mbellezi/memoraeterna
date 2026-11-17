@@ -7,7 +7,7 @@ import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";
 import type { CostRead, RunActionState } from "./source-controller";
-import { splitSentence } from "./source-panel-model";
+import { connectionCountsLine, splitSentence } from "./source-panel-model";
 import {
   minutesOf,
   rulerLabelsShown,
@@ -337,12 +337,7 @@ export function SourceStrip({
                 : "sourcePage.strip.values.notesDone",
               { values: { count: model.notes } }
             ),
-            t(
-              model.relations === 1
-                ? "sourcePage.strip.values.relationsDoneOne"
-                : "sourcePage.strip.values.relationsDone",
-              { values: { count: model.relations } }
-            )
+            ...connectionCountsLine(t, model.relations, model.suggested)
           ]}
         />
       </section>

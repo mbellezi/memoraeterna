@@ -71,7 +71,9 @@ export interface StripModel {
   /** The blocker key when the work waits for a person. */
   blocker: string | null;
   notes: number;
+  /** The applied connections and the suggestions still to decide, as the Conexões tab counts them. */
   relations: number;
+  suggested: number;
   indexed: number;
   /** A step that gives a note or a connection is still to come, so the notes list expects more. */
   expectsNotes: boolean;
@@ -227,6 +229,7 @@ export function stripModel(
     blocker: null,
     notes: 0,
     relations: 0,
+    suggested: 0,
     indexed: 0,
     expectsNotes: false
   };
@@ -254,6 +257,7 @@ export function stripModel(
     canAsk: steps.chunks.indexed > 0,
     notes: steps.notes.soFar,
     relations: steps.relations.count,
+    suggested: steps.relations.suggested ?? 0,
     indexed: steps.chunks.indexed
   };
   // The precedence of the person's eyes: what only they can fix, then what they chose, then what broke.

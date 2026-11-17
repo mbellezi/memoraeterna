@@ -1,10 +1,10 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, FileText, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { StanceGlyph } from "../../../components/glyphs";
-import { MarkdownPreview } from "../../../components/MarkdownEditor";
+import { MarkdownPreview, markdownHasText } from "../../../components/MarkdownEditor";
 import { SourceRelationsList } from "../../../components/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
 import { TagBadges } from "../../../components/ui/tag-input";
@@ -12,6 +12,7 @@ import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import { useSourceHistory } from "./source-details";
+import { connectionCountsLine, connectionsPageSize, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
 
 /**
@@ -70,14 +71,22 @@ export function ConnectionsTab({
   /** Moves when promoted source relations may have appeared; the list reads again in place. */
   relationsEpoch: number;
 }) {
+  const { applied, suggested } = relationCounts(detail.relations);
+  // A long list pages as the Notes tab does; a relation the address names is always on the page.
+  const anchored = detail.relations.findIndex((relation) => relation.id === relationId);
+  const [shown, setShown] = useState(Math.max(connectionsPageSize, anchored + 1));
+  const total = detail.relations.length;
   return (
     <>
-      <Section title={t("sourcePage.connections.notes")}>
-        {detail.relations.length === 0 ? (
+      <Section
+        title={t("sourcePage.connections.notes")}
+        {...(total > 0 ? { hint: connectionCountsLine(t, applied, suggested).join(" · ") } : {})}
+      >
+        {total === 0 ? (
           <Quiet>{t("sourcePage.connections.notesEmpty")}</Quiet>
         ) : (
           <ol className="m-0 list-none p-0">
-            {detail.relations.map((relation) => {
+            {detail.relations.slice(0, shown).map((relation) => {
               const view = relationTypeView(relation.relationType);
               const explanation = relation.explanation.startsWith("knowledge.")
                 ? t(relation.explanation as MessageKey)
@@ -130,6 +139,17 @@ export function ConnectionsTab({
             })}
           </ol>
         )}
+        {total > shown ? (
+          <Button
+            variant="link"
+            className="mt-2 -ml-3"
+            onClick={() => setShown((count) => count + connectionsPageSize)}
+          >
+            {t("sourcePage.notes.showMore", {
+              values: { count: Math.min(connectionsPageSize, total - shown) }
+            })}
+          </Button>
+        ) : null}
       </Section>
       <Section title={t("sourcePage.connections.sources")}>
         <SourceRelationsList
@@ -147,7 +167,12 @@ export function ConnectionsTab({
 // ---------------------------------------------------------------------------
 // Content
 
-/** The cited passage is scrolled to and focused once the reader is drawn (never animated under reduced motion). */
+/**
+ * The cited passage is scrolled to and focused once the reader is drawn (never animated under
+ * reduced motion). It lands by its start, below the sticky ribbon (its `scroll-margin-top`): a
+ * passage longer than the panel never opens on its middle. A passage that opens a section lands
+ * with its heading, so no half-hidden heading sits under the ribbon above it.
+ */
 function useScrollToCitation(chunkId: string | null, token: string) {
   useEffect(() => {
     if (!chunkId) return undefined;
@@ -156,7 +181,14 @@ function useScrollToCitation(chunkId: string | null, token: string) {
         document.getElementById("cited-passage") ??
         document.getElementById(`passage-chunk-${chunkId}`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      const heading = target?.previousElementSibling;
+      const landing =
+        target && heading instanceof HTMLElement && /^H[1-6]$/u.test(heading.tagName)
+          ? heading
+          : target;
+      if (landing && target && landing !== target)
+        landing.style.scrollMarginTop = getComputedStyle(target).scrollMarginTop;
+      landing?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -210,7 +242,20 @@ export function ContentTab({
               <MarkdownPreview
                 markdown={document.canonicalMarkdown}
                 emptyLabel={t("markdown.emptyPreview")}
-                highlight={range ? { ...range, id: "cited-passage" } : undefined}
+                highlight={
+                  range && cited?.status === "found"
+                    ? {
+                        ...range,
+                        id: "cited-passage",
+                        label: [
+                          t("objects.citation.cited"),
+                          ...(cited.page
+                            ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                            : [])
+                        ].join(" · ")
+                      }
+                    : undefined
+                }
               />
             </div>
             {document.chunks.length > 0 ? (
@@ -229,7 +274,7 @@ export function ContentTab({
                       tabIndex={-1}
                       aria-current={chunk.id === chunkId ? "true" : undefined}
                       className={cn(
-                        "scroll-my-6 rounded-md border p-3 text-sm outline-none",
+                        "scroll-mt-14 scroll-mb-6 rounded-md border p-3 text-sm outline-none",
                         chunk.id === chunkId ? "border-accent bg-surface-selected" : "border-border"
                       )}
                     >
@@ -240,7 +285,19 @@ export function ContentTab({
                           : ""}
                         {chunk.id === chunkId ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
-                      <p className="m-0 font-reading whitespace-pre-wrap">{chunk.content}</p>
+                      {/* A passage is Markdown like the text it comes from: never shown raw, at
+                          the list's size. One that holds only markup says so, never "empty". */}
+                      {markdownHasText(chunk.content) ? (
+                        <MarkdownPreview
+                          compact
+                          markdown={chunk.content}
+                          emptyLabel={t("sourcePage.reader.noText")}
+                        />
+                      ) : (
+                        <p className="m-0 text-sm text-muted-foreground italic">
+                          {t("sourcePage.reader.noText")}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ol>

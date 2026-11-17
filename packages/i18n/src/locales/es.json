@@ -2973,6 +2973,7 @@
     "overview": "Vista general",
     "reader": {
       "empty": "Esta fuente aún no tiene texto.",
+      "noText": "Este fragmento no tiene texto para leer.",
       "passages": "Fragmentos ({count})"
     },
     "stale": "El contenido cambió. Procesa esta fuente para actualizar el resumen.",
@@ -3048,6 +3049,8 @@
         "reading": "leyendo",
         "relationsDone": "{count} conexiones",
         "relationsDoneOne": "1 conexión",
+        "relationsSuggested": "{count} sugerencias",
+        "relationsSuggestedOne": "1 sugerencia",
         "searchable": "{count} con búsqueda",
         "searchableOne": "1 con búsqueda",
         "searching": "buscando",
