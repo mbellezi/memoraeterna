@@ -593,6 +593,10 @@ Rules:
    - when the last word alone does not fit, the end is cut with an ellipsis (the CSS tail ellipsis is the last
      resort).
 
+   A leaf takes a second line only when no one-line form tells it apart from a sibling, and then its two-line
+   forms (the second line keeping the end, "Replicação da curva / clássica…Ebbinghaus") are tried before the other
+   one-line forms. *(amended 2026-11-17, gate U2)*
+
    The mockup's `fitTree` cuts inside words ("Fermentaç…alcoólica", "Microbiologi…ap. 3"). That is a known defect of
    the mockup, and this rule binds (orchestrator review, gate D). The same rule applies to every list label in the
    app: Fixados, Recentes, the Library, Cmd-K, the Inbox and the Map table.
@@ -603,7 +607,8 @@ Rules:
 **Leaves.** Notes and sources are leaves under their topic. Under the topic of the open object the tree shows a
 window, not the list: the open leaf, its two neighbours and "mais 15 notas". When the topic itself is the open
 panel, its leaves fold into one row, "18 notas no painel" (`#topic`). The Topic page is the list; the tree's job is
-position.
+position. The fold row counts items ("18 itens no painel"), because a topic's leaves mix notes and sources, until the
+tree's read gives a notes-only count. *(amended 2026-11-17, gate U2)*
 The open object is highlighted (`--surface-selected`, the 2 px accent bar and `aria-current`), and its ancestors are
 semibold.
 
