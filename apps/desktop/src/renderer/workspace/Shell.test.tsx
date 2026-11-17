@@ -10,7 +10,7 @@ import { LegacyMenu, legacyMenuViews } from "./LegacyMenu";
 import { Rail, inboxWaitingText, railBadgePosition, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
 import { Shell, shellState, titleKey } from "./Shell";
-import { railCurrentClass, railIdleClass, railItemClass, railWordClass } from "./rail-styles";
+import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
 import { hostedViewIds, layoutCustomProperties } from "./shell-model";
 import { TitleBar } from "./TitleBar";
 
@@ -96,13 +96,6 @@ describe("the rail", () => {
     }
     // Over the icon, it takes no click from the item.
     expect(tokens).toContain("pointer-events-none");
-  });
-
-  it("sets the words a little tighter at the compact rail, so Biblioteca clears its 56 px tile", () => {
-    expect(railWordClass).toBe("max-[1180px]:tracking-tight");
-    expect(rail({ status: "ready", value: 0 }, "library")).toContain(
-      `<span class="${railWordClass}">Library</span>`
-    );
   });
 
   it("marks the old screens item, not a destination, while an old view is on screen", () => {

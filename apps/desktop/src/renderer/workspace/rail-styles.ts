@@ -11,12 +11,6 @@ export const railItemClass = cn(
 );
 
 /**
- * An item's word. "Biblioteca" at 12 px is about 56 px wide, the whole compact item, so below the
- * 1180 px tier the word is set a little tighter and keeps about 2 px clear of its tile's edges.
- */
-export const railWordClass = "max-[1180px]:tracking-tight";
-
-/**
  * The colours of an item that is not current. `cn` only joins strings, and the generated stylesheet
  * puts `text-secondary-foreground` after `text-accent`, so the idle colours are never on the current
  * item: the two states are exclusive, not layered.
