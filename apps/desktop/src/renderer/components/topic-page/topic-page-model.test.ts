@@ -100,8 +100,9 @@ describe("counts", () => {
     expect(words(0, 0)).toBe("0 conexões");
     expect(words(3, 1, en)).toBe("3 connections · 1 suggestion");
     for (const language of supportedLanguageCodes)
-      expect(connectionsLabel(createTranslator(language), { relationCount: 2, suggestedCount: 5 }))
-        .not.toMatch(/relaç|relation|relacion|relazion/iu);
+      expect(
+        connectionsLabel(createTranslator(language), { relationCount: 2, suggestedCount: 5 })
+      ).not.toMatch(/relaç|relation|relacion|relazion/iu);
   });
 });
 

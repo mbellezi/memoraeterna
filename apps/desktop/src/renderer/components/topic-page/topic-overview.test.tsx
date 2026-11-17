@@ -383,7 +383,11 @@ describe("the overview section", () => {
     expect(failed).toContain("The notes and subtopics below are still here.");
     expect(failed.match(/<button/gu)).toHaveLength(1);
     // A topic with no subtopics is promised only its notes (gate U2 b, 29/43).
-    const leaf = render({ kind: "failed", messageKey: "topics.overview.errors.invalid" }, pt, false);
+    const leaf = render(
+      { kind: "failed", messageKey: "topics.overview.errors.invalid" },
+      pt,
+      false
+    );
     expect(leaf).toContain("As notas abaixo continuam aqui.");
     expect(leaf).not.toContain("subtópicos");
     expect(

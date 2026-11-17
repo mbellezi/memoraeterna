@@ -225,9 +225,10 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         explanation: "why",
         status: status as "accepted" | "rejected" | "pending_review"
       });
-    // The pending one is banded "suggest" in place: a suggestion, not a connection (D9).
+    // The pending one is banded "suggest" in place (with the source of its decided direction, as
+    // a banded row needs): a suggestion, not a connection (D9).
     await db().query(
-      `update atomic_note_relations set band = 'suggest'
+      `update atomic_note_relations set band = 'suggest', direction_source = 'decider'
         where status = 'pending_review' and $1::uuid in (source_atomic_note_id, target_atomic_note_id)`,
       [note(3)]
     );

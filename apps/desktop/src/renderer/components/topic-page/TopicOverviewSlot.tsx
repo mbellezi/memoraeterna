@@ -177,7 +177,9 @@ function OverviewBody(props: TopicOverviewSectionProps) {
           t={t}
           message={overviewMessage(t, view.messageKey)}
           kept={t(
-            props.subtopics === false ? "topics.overview.errorKeptNotes" : "topics.overview.errorKept"
+            props.subtopics === false
+              ? "topics.overview.errorKeptNotes"
+              : "topics.overview.errorKept"
           )}
           retryLabel={t("shell.actions.retry")}
           onRetry={props.onWrite}

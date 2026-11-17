@@ -246,7 +246,11 @@ describe("TopicReadService", () => {
           relatedLeaves: [
             { topicId: id(7), relationCount: 3, suggestedCount: 0 },
             { topicId: id(3), relationCount: 2, suggestedCount: 0 },
-            ...Array.from({ length: 20 }, (_, k) => ({ topicId: id(20 + k), relationCount: 1, suggestedCount: 0 }))
+            ...Array.from({ length: 20 }, (_, k) => ({
+              topicId: id(20 + k),
+              relationCount: 1,
+              suggestedCount: 0
+            }))
           ]
         })
       );
@@ -280,7 +284,10 @@ describe("TopicReadService", () => {
       await service.page({ id: id(4) });
       expect(repository.readAncestry).toHaveBeenCalledTimes(1);
       repository.readPage.mockResolvedValue(
-        pageRows({ generation: 5, relatedLeaves: [{ topicId: id(5), relationCount: 1, suggestedCount: 0 }] })
+        pageRows({
+          generation: 5,
+          relatedLeaves: [{ topicId: id(5), relationCount: 1, suggestedCount: 0 }]
+        })
       );
       repository.readAncestry.mockResolvedValue(ancestry(5));
       await service.page({ id: id(4) });
