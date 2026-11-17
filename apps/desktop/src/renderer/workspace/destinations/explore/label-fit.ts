@@ -81,11 +81,12 @@ export function fitBesideCount(
   label: string,
   measure: Measure,
   width: number,
-  countRoom: number
+  countRoom: number,
+  siblings: readonly string[] = []
 ): FittedLabel & { countDropped: boolean } {
-  const beside = fitLabel(label, measure, width);
+  const beside = fitDistinct(label, siblings, measure, width);
   if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
-  return { ...fitLabel(label, measure, width + countRoom), countDropped: true };
+  return { ...fitDistinct(label, siblings, measure, width + countRoom), countDropped: true };
 }
 
 /**
@@ -124,11 +125,75 @@ export function fitLines(
   }
   if (line !== "") lines.push(line);
   if (lines.length <= maxLines && used === parts.length) return { lines, cut: false };
-  // Too long: the last allowed line gives up words until it fits with the ellipsis.
+  // Too long: the last allowed line gives up words until it fits with the ellipsis. When not even
+  // its first word fits beside the ellipsis, that line goes and the line above ends the label, so
+  // the ellipsis never pushes a word past the edge, where it would be cut inside ("experime…").
   const kept = lines.slice(0, maxLines);
-  let last = words(kept[kept.length - 1] ?? "");
-  while (last.length > 1 && measure(`${last.join(" ")}${ellipsis}`) > width)
-    last = last.slice(0, -1);
-  kept[kept.length - 1] = `${last.join(" ")}${ellipsis}`;
+  while (kept.length > 0) {
+    let last = words(kept[kept.length - 1] ?? "");
+    while (last.length > 1 && measure(`${last.join(" ")}${ellipsis}`) > width)
+      last = last.slice(0, -1);
+    const ended = `${last.join(" ")}${ellipsis}`;
+    if (measure(ended) <= width || kept.length === 1) {
+      kept[kept.length - 1] = ended;
+      break;
+    }
+    kept.pop();
+  }
   return { lines: kept, cut: true };
+}
+
+/**
+ * A wrapped label beside a count: the count stays while the whole name fits beside it in
+ * `maxLines` lines; otherwise it is dropped (to hover and focus) before any word is left out.
+ */
+export function fitLinesBesideCount(
+  label: string,
+  measure: Measure,
+  width: number,
+  maxLines: number,
+  countRoom: number
+): { lines: string[]; cut: boolean; countDropped: boolean } {
+  const beside = fitLines(label, measure, width, maxLines);
+  if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
+  return { ...fitLines(label, measure, width + countRoom, maxLines), countDropped: true };
+}
+
+const edgeWords = (text: string) => {
+  const parts = words(text.toLocaleLowerCase());
+  return { first: parts[0] ?? "", last: parts[parts.length - 1] ?? "" };
+};
+
+/**
+ * The label fitted so that it never reads the same as a sibling's (design record 5.3, step 4: the
+ * end is kept because it tells rows apart, and when it does not, the head must). Siblings can only
+ * be drawn alike when they share their first or their last word, so only those are fitted to
+ * compare; a label whose fitted form equals one of theirs is drawn by its head words instead
+ * ("Modelagem matemática…" in place of a third "…esquecimento"), as many as fit.
+ */
+export function fitDistinct(
+  label: string,
+  siblings: readonly string[],
+  measure: Measure,
+  width: number
+): FittedLabel {
+  const own = fitLabel(label, measure, width);
+  if (!own.cut || siblings.length === 0) return own;
+  const whole = words(label).join(" ");
+  const edges = edgeWords(whole);
+  const taken = new Set<string>();
+  for (const sibling of siblings) {
+    const other = words(sibling).join(" ");
+    if (other === whole) continue;
+    const theirs = edgeWords(other);
+    if (theirs.first !== edges.first && theirs.last !== edges.last) continue;
+    taken.add(fitLabel(other, measure, width).text);
+  }
+  if (!taken.has(own.text)) return own;
+  const parts = words(whole);
+  for (let head = parts.length - 1; head >= 1; head -= 1) {
+    const text = `${parts.slice(0, head).join(" ")}${ellipsis}`;
+    if (measure(text) <= width && !taken.has(text)) return { text, cut: true };
+  }
+  return own;
 }
