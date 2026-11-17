@@ -61,6 +61,7 @@ import {
   type RecentEntry
 } from "./palette-model";
 import { useResolved } from "./use-resolved";
+import { isSingular } from "../../lib/plural";
 
 /**
  * Cmd-K (design record §11, D13, spec 3.5): cmdk inside a modal Radix dialog. The scrim covers the
@@ -423,7 +424,7 @@ function PreviewPane({
     const kind = item.kind;
     const place = placeOf(item);
     const counts = previewCounts(item).map((entry) =>
-      t(countKey(entry), { values: { count: entry.count } })
+      t(countKey(entry, t.locale), { values: { count: entry.count } })
     );
     return (
       <div aria-busy={preview.current ? undefined : true} className="grid min-w-0 gap-3">
@@ -675,7 +676,7 @@ export function Palette({
   const total = settled && params !== null ? omni.items.length : null;
   const count =
     total !== null && total > 0 && relevant && omni.tookMs !== null
-      ? t(total === 1 ? "palette.foot.resultsOne" : "palette.foot.resultsMany", {
+      ? t(isSingular(t.locale, total) ? "palette.foot.resultsOne" : "palette.foot.resultsMany", {
           values: { count: total, ms: omni.tookMs }
         })
       : null;

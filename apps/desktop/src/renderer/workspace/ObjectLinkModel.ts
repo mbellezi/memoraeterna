@@ -7,6 +7,8 @@ import {
 } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
+import { isSingular } from "../lib/plural";
+
 /**
  * What an object link, its hover card and quick-look say about an object, as plain functions over
  * `objects.resolveMany`'s answer (design record §10): the counts that suit the kind, the place
@@ -62,9 +64,10 @@ export function previewCounts(item: Pick<ObjectResolved, "kind" | "counts">): Pr
   }
 }
 
-/** The message key of one count (`one` for exactly 1, else `other`). */
-export function countKey(entry: PreviewCount): MessageKey {
-  return `preview.counts.${entry.name}.${entry.count === 1 ? "one" : "other"}` as MessageKey;
+/** The message key of one count (`one` or `other` by the locale's rule, `isSingular`). */
+export function countKey(entry: PreviewCount, locale = "en"): MessageKey {
+  const form = isSingular(locale, entry.count) ? "one" : "other";
+  return `preview.counts.${entry.name}.${form}` as MessageKey;
 }
 
 /** The topics above an object, root first; an untitled one is `""` and the caller words it. */

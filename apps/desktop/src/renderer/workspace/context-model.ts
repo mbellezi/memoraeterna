@@ -13,6 +13,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { isSingular } from "../lib/plural";
 import { relationTypeView, stances, type Stance } from "../lib/relation-stance";
 import { contextTabIds, type ContextTabId, type WorkspaceState } from "./state";
 
@@ -150,13 +151,9 @@ const nouns = {
 } as const satisfies Record<string, readonly [MessageKey, MessageKey]>;
 export type CountNoun = keyof typeof nouns;
 
-/**
- * The plural form of `count`: the locale's rule, except that Portuguese writes zero with the plural
- * ("0 conexões", as the rest of the app does), where CLDR files 0 under "one".
- */
+/** The plural form of `count`: the app's one rule (`isSingular`, "0 conexões" in Portuguese). */
 export function countForm(locale: string, count: number): "one" | "other" {
-  if (count === 0 && locale.startsWith("pt")) return "other";
-  return new Intl.PluralRules(locale).select(count) === "one" ? "one" : "other";
+  return isSingular(locale, count) ? "one" : "other";
 }
 
 /** "5 conexões": the number is bound to its noun by a no-break space, in the locale's plural. */

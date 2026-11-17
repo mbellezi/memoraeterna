@@ -48,6 +48,7 @@ import {
   relationsViewReducer,
   type RelationsView
 } from "./relations-view";
+import { isSingular } from "../../lib/plural";
 
 const pill =
   "inline-flex h-5 items-center rounded-full border border-border px-2 text-xs font-medium text-secondary-foreground";
@@ -476,7 +477,7 @@ function RelationSummary({ t, relations }: { t: Translator; relations: NotePageR
           ))}
         {suggestions > 0 ? (
           <li className={cn(chip, "border-dashed border-border-strong text-secondary-foreground")}>
-            {t(suggestions === 1 ? "explore.note.suggestionsOne" : "explore.note.suggestionsMany", {
+            {t(isSingular(t.locale, suggestions) ? "explore.note.suggestionsOne" : "explore.note.suggestionsMany", {
               values: { count: suggestions }
             })}
           </li>

@@ -13,6 +13,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { dateTime } from "../../lib/date-format";
 import { relationTypeView } from "../../lib/relation-stance";
 import { confidenceKey } from "../../workspace/context-model";
 import type { NavigationDirection } from "../../lib/window-navigation";
@@ -86,16 +87,9 @@ export function evidenceSummary(evidence: NotePage["evidence"]): {
   };
 }
 
-/** "12 de nov., 01:26": the year only when it is not the current one. */
+/** "12 nov, 01:26", the app's one date (`dateTime`): the year only when it is not the current one. */
 export function formatNoteDate(iso: string, locale: string, now: number = Date.now()): string {
-  const date = new Date(iso);
-  const thisYear = date.getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat(
-    locale,
-    thisYear
-      ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }
-      : { dateStyle: "medium", timeStyle: "short" }
-  ).format(date);
+  return dateTime(locale, new Date(iso), new Date(now));
 }
 
 /** The provenance sentence under the idea statement: who wrote the note, from what, and when. */

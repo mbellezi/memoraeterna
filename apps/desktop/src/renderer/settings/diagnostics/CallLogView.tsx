@@ -18,6 +18,7 @@ import {
 import { WhenCell } from "./WhenCell";
 import { PruneDialog } from "./PruneDialog";
 import type { CallLogState } from "./use-call-log";
+import { isSingular } from "../../lib/plural";
 
 const headClass = "py-2 pr-3 text-left text-xs font-semibold text-secondary-foreground";
 const cellClass = "py-2 pr-3 align-top text-sm text-foreground";
@@ -119,7 +120,9 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
         {chips}
         <p className="m-0 text-xs text-secondary-foreground" aria-live="polite">
           {t(
-            totals.count === 1 ? "diagnostics.callLog.countOne" : "diagnostics.callLog.countMany",
+            isSingular(t.locale, totals.count)
+              ? "diagnostics.callLog.countOne"
+              : "diagnostics.callLog.countMany",
             {
               values: { count: total }
             }
@@ -232,7 +235,7 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
         </Button>
         {deleted !== null ? (
           <p role="status" className="m-0 text-xs text-secondary-foreground">
-            {t(deleted === 1 ? "diagnostics.prune.deletedOne" : "diagnostics.prune.deletedMany", {
+            {t(isSingular(t.locale, deleted) ? "diagnostics.prune.deletedOne" : "diagnostics.prune.deletedMany", {
               values: { count: new Intl.NumberFormat(t.locale).format(deleted) }
             })}
           </p>

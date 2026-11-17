@@ -10,6 +10,7 @@ import {
   type SectionIcon,
   type SettingsSectionId
 } from "./settings-model";
+import { isSingular } from "../lib/plural";
 
 const icons: Record<SectionIcon, ComponentType<{ className?: string; "aria-hidden"?: "true" }>> = {
   sliders: SlidersHorizontal,
@@ -98,7 +99,9 @@ export function SectionNav({ t, current, onSelect, changed, hits }: SectionNavPr
                       "[box-shadow:inset_0_0_0_1px_var(--border-strong)]"
                     )}
                     aria-label={t(
-                      hitCount === 1 ? "settingsShell.navHitsOne" : "settingsShell.navHitsMany",
+                      isSingular(t.locale, hitCount)
+                        ? "settingsShell.navHitsOne"
+                        : "settingsShell.navHitsMany",
                       { values: { count: hitCount } }
                     )}
                   >
@@ -108,7 +111,7 @@ export function SectionNav({ t, current, onSelect, changed, hits }: SectionNavPr
                   <span
                     className="absolute right-2 top-2 inline-flex items-center gap-1 text-xs leading-5 text-secondary-foreground tabular-nums"
                     aria-label={t(
-                      changedCount === 1
+                      isSingular(t.locale, changedCount)
                         ? "settingsShell.navChangedOne"
                         : "settingsShell.navChangedMany",
                       { values: { count: changedCount } }

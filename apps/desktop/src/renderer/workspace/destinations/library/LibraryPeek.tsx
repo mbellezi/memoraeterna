@@ -16,6 +16,7 @@ import { SkeletonLines } from "../../../components/ui/skeleton";
 import type { ObjectState } from "../../../lib/object-events";
 import type { PanelLoadState } from "../../PanelFrame";
 import { PathRibbon, type RibbonPlace } from "../../PathRibbon";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * Quick-look in the Library (D15, A4; design record §10.2): Space or Cmd-Y on a row opens a
@@ -55,7 +56,7 @@ export function peekCounts(t: Translator, counts: ObjectSummary["counts"]): stri
   const part = (value: number | undefined, one: Parameters<Translator>[0], many: typeof one) =>
     value === undefined
       ? null
-      : t(value === 1 ? one : many, {
+      : t(isSingular(t.locale, value) ? one : many, {
           values: { count: new Intl.NumberFormat(t.locale).format(value) }
         });
   return [

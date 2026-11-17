@@ -149,7 +149,7 @@ function SheetObject({
   const title = titleOf(item, t(kindWordKeys[kind]));
   const empty = surfaceState(state) === "empty";
   const meta = [
-    ...counts.map((entry) => t(countKey(entry), { values: { count: entry.count } })),
+    ...counts.map((entry) => t(countKey(entry, t.locale), { values: { count: entry.count } })),
     ...(updated ? [t("preview.quickLook.updated", { values: { date: updated } })] : [])
   ];
   return (

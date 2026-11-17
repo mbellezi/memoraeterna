@@ -11,6 +11,7 @@ import { requestSettingsTarget } from "../../settings-target";
 import { objectKindChanged, useSectionRead } from "../general/use-section-read";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { questionCount } from "./privacy-model";
+import { isSingular } from "../../../lib/plural";
 
 /** "1 item", "3 items": the one or many key that a count asks for. */
 const plural = (
@@ -22,7 +23,7 @@ const plural = (
     many: Parameters<Translator>[0];
   }
 ): string =>
-  t(count === 0 && keys.none ? keys.none : count === 1 ? keys.one : keys.many, {
+  t(count === 0 && keys.none ? keys.none : isSingular(t.locale, count) ? keys.one : keys.many, {
     values: { count: count.toLocaleString(t.locale) }
   });
 

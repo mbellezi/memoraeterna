@@ -13,6 +13,7 @@ import {
   type BookLookupMode,
   type ObsidianSyncMode
 } from "../../../components/settings/merged-controls";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * What Settings › Integrations shows, as pure functions (F5 T164, the Settings v2 mockup): the words
@@ -127,15 +128,20 @@ export function syncLine(
 }
 
 export const reviewText = (t: Translator, count: number): string =>
-  t(count === 1 ? "settingsIntegrations.sync.reviewOne" : "settingsIntegrations.sync.reviewMany", {
-    values: { count }
-  });
+  t(
+    isSingular(t.locale, count)
+      ? "settingsIntegrations.sync.reviewOne"
+      : "settingsIntegrations.sync.reviewMany",
+    {
+      values: { count }
+    }
+  );
 
 export const sourcesText = (t: Translator, count: number): string =>
   count === 0
     ? t("settingsIntegrations.scope.all")
     : t(
-        count === 1
+        isSingular(t.locale, count)
           ? "settingsIntegrations.scope.countOne"
           : "settingsIntegrations.scope.countMany",
         {

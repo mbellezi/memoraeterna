@@ -373,6 +373,10 @@ describe("loading, empty and error", () => {
     // The same words as Home's first-run button: one action, one name.
     expect(html).toContain("Add your first source");
     expect(html).toContain("Drop files here to start");
+    for (const locale of ["en", "pt-BR", "es", "it", "fr"] as const) {
+      const t = createTranslator(locale);
+      expect(t("libraryTable.actions.addFirst")).toBe(t("home.firstRun.add"));
+    }
   });
 
   it("keeps the filter and the chips under an error, dimmed and inert", () => {

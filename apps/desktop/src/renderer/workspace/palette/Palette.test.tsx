@@ -34,7 +34,17 @@ afterEach(async () => {
   await dom.dispose();
 });
 
-const settle = () => dom.act(() => new Promise<void>((done) => setTimeout(done, 20)));
+/**
+ * Lets the work in flight commit (an answer that resolved, its render), then waits for the frame the
+ * code asks for after that commit (`omni:paint` is written in it). The test DOM's frame is a 16 ms
+ * timer, and one asked for later fires later, so the frame this asks for, after the commit, runs
+ * after the code's: a loaded machine slows both and changes nothing. A fixed sleep did not hold
+ * there: a render that took longer than the sleep's slack asked for its frame too late.
+ */
+const settle = async () => {
+  await dom.act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  await dom.act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+};
 
 async function open(initialQuery: string) {
   const effects: PaletteEffect[] = [];

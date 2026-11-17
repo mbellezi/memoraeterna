@@ -786,7 +786,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Aggiungi la prima fonte",
+      "addFirst": "Aggiungi la prima fonte",
       "generate": "Genera note",
       "generateFor": "Genera note per {title}"
     },
@@ -4501,6 +4501,7 @@
       "unsorted": "Senza posizione",
       "untitled": "Argomento senza nome"
     },
+    "rootKind": "Destinazione",
     "stackLabel": "Pannelli aperti",
     "untitled": "Senza titolo"
   },

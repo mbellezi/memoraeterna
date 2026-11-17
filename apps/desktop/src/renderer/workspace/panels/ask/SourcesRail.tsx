@@ -14,6 +14,7 @@ import {
   type UncitedPassage
 } from "./answer-model";
 import type { ReadNotCited, ReadSummary } from "./ask-session";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The sources of an answer (design record §6.4, §10.3): "Evidência desta resposta", a numbered list
@@ -316,16 +317,16 @@ export function SourcesRail({
   const around = read?.sources ?? citedObjectCount(sources);
   const counts = read
     ? `${t(
-        passages === 1 ? "askPanel.sources.readPassagesOne" : "askPanel.sources.readPassagesMany",
+        isSingular(t.locale, passages) ? "askPanel.sources.readPassagesOne" : "askPanel.sources.readPassagesMany",
         {
           values: { count: passages }
         }
-      )} ${t(around === 1 ? "askPanel.sources.readFromOne" : "askPanel.sources.readFromMany", {
+      )} ${t(isSingular(t.locale, around) ? "askPanel.sources.readFromOne" : "askPanel.sources.readFromMany", {
         values: { count: around }
       })}`
-    : `${t(passages === 1 ? "askPanel.sources.passagesOne" : "askPanel.sources.passagesMany", {
+    : `${t(isSingular(t.locale, passages) ? "askPanel.sources.passagesOne" : "askPanel.sources.passagesMany", {
         values: { count: passages }
-      })} · ${t(around === 1 ? "askPanel.band.sourcesOne" : "askPanel.band.sourcesMany", {
+      })} · ${t(isSingular(t.locale, around) ? "askPanel.band.sourcesOne" : "askPanel.band.sourcesMany", {
         values: { count: around }
       })}`;
   // Only what the answer does not cite: a passage a citation points at is not listed here.

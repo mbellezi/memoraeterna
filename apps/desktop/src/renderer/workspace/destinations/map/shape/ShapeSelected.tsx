@@ -8,6 +8,7 @@ import { countLabel } from "../../../../components/topic-page/topic-page-model";
 import { HealthMark } from "./health-marks";
 import { growthDays } from "./shape-growth";
 import type { PanelModel } from "./shape-model";
+import { isSingular } from "../../../../lib/plural";
 
 export interface ShapeSelectedProps {
   t: Translator;
@@ -30,7 +31,7 @@ export function selectedLine(t: Translator, model: PanelModel): string {
     );
   if (model.growth !== null)
     parts.push(
-      t(model.growth === 1 ? "map.selected.growthOne" : "map.selected.growth", {
+      t(isSingular(t.locale, model.growth) ? "map.selected.growthOne" : "map.selected.growth", {
         values: { growth: model.growthText, days: number.format(growthDays) }
       })
     );

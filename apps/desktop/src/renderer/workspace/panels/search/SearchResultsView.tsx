@@ -18,6 +18,7 @@ import { useResolved } from "../../palette/use-resolved";
 import { formatView } from "../../route";
 import { useAddSource } from "../../workspace-bridge";
 import { degradedNotice, isPassage, searchLimit, toggleKind, type SearchAsk } from "./search-model";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The search results panel (design record §11; spec 3.5): everything the library holds for a
@@ -341,9 +342,14 @@ export function SearchResultsView({
   const count =
     items.length >= searchLimit
       ? t("palette.results.countFirst", { values: { count: items.length } })
-      : t(items.length === 1 ? "palette.results.countOne" : "palette.results.countMany", {
-          values: { count: items.length }
-        });
+      : t(
+          isSingular(t.locale, items.length)
+            ? "palette.results.countOne"
+            : "palette.results.countMany",
+          {
+            values: { count: items.length }
+          }
+        );
   const degraded = degradedNotice(omni.degraded);
   const notice =
     degraded === "fts"

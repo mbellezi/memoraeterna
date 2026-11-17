@@ -1,7 +1,8 @@
 /**
  * When the U key undoes the notice that follows a change (docs F2 T26): from anywhere in the
- * window, but never while the person is typing, never from inside a dialog (it has the window) and
- * never with a modifier. Duck-typed so it is tested without a DOM.
+ * window, but never while the person is typing, never from inside a dialog (it has the window),
+ * never from an open menu (its typeahead takes the letters) and never with a modifier.
+ * Duck-typed so it is tested without a DOM.
  */
 
 /** What the rule reads of an event target; a DOM element has all of it. */
@@ -24,6 +25,7 @@ export interface UndoKeyEvent {
 
 const typingTags = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+const menuSelector = '[role="menu"], [role="menubar"]';
 
 /** True when a key press is being typed into something, where single keys are text. */
 export function isTypingTarget(target: KeyTarget | EventTarget | null): boolean {
@@ -44,5 +46,7 @@ export function isUndoKey(event: UndoKeyEvent): boolean {
   if (event.key.toLowerCase() !== "u") return false;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
   if (event.defaultPrevented || event.repeat) return false;
-  return !isTypingTarget(event.target) && !isInsideDialog(event.target);
+  if (isTypingTarget(event.target) || isInsideDialog(event.target)) return false;
+  const element = event.target as KeyTarget | null;
+  return !(element && typeof element.closest === "function" && element.closest(menuSelector));
 }

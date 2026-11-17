@@ -6,8 +6,9 @@ import { Kbd } from "../../../components/ui/kbd";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import type { AnswerStage } from "./answer-model";
-import { shortDate } from "../../destinations/home/home-model";
+import { shortDate } from "../../../lib/date-format";
 import { MetaClauses } from "./MetaClauses";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The status band of the Question page (design record §6.4): one line for the stage the Ask is in,
@@ -41,7 +42,7 @@ const plural = (
   count: number,
   one: Parameters<Translator>[0],
   many: Parameters<Translator>[0]
-) => t(count === 1 ? one : many, { values: { count } });
+) => t(isSingular(t.locale, count) ? one : many, { values: { count } });
 
 /**
  * The day an answer was written, as the person's language says it without its filler words:

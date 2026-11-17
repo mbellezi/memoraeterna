@@ -14,6 +14,7 @@ import {
   type PruneScope,
   type PruneUnit
 } from "./prune-model";
+import { isSingular } from "../../lib/plural";
 
 /** How long the form rests after a keystroke before the records are counted again. */
 const countDelayMs = 250;
@@ -177,7 +178,7 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
                   : stage.kind === "nothing"
                     ? t("diagnostics.prune.nothing")
                     : t(
-                        stage.count === 1
+                        isSingular(t.locale, stage.count)
                           ? "diagnostics.prune.previewOne"
                           : "diagnostics.prune.previewMany",
                         { values: { count, date } }
