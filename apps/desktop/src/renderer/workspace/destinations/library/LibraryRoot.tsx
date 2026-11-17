@@ -503,8 +503,9 @@ export function LibraryView(props: LibraryViewProps) {
         count={bare ? "" : count}
         density={density}
         onDensity={onDensity}
-        // Rows (or their skeleton) for the density to act on: an empty or failed list has none.
-        showDensity={state === "success" || state === "loading"}
+        // Hidden only where no rows can come: the Library with nothing in it, or a failed read. A
+        // filter that matches nothing keeps it, so the header never jumps while one types.
+        showDensity={!bare && state !== "error"}
       />
       <div id={panelId} role="tabpanel" className="flex min-h-0 flex-1 flex-col">
         {bare ? null : (

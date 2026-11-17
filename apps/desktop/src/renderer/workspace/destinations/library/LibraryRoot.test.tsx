@@ -355,6 +355,15 @@ describe("loading, empty and error", () => {
     expect(html).not.toContain("Comfortable");
   });
 
+  it("keeps the density toggle while a filter matches nothing, so the header never jumps as one types", () => {
+    const html = render({
+      query: { text: "zzz" },
+      sources: data(ready<LibraryRow, LibraryFacets>([], { total: 0, facets }))
+    });
+    expect(html).toContain("searchbox");
+    expect(html).toContain("Comfortable");
+  });
+
   it("offers the empty library's one action, the shell's Add, as the drop zone's primary button", () => {
     const empty = ready<LibraryRow, LibraryFacets>([], { total: 0, facets });
     const without = render({ sources: data(empty) });
