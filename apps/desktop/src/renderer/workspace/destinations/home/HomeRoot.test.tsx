@@ -252,10 +252,46 @@ describe("the parts of the day's page", () => {
     const suggestion = base.digest.inbox.top.find((row) => row.kind === "suggestion")!;
     const lead = { ...base.digest, inbox: { total: 1, top: [suggestion] } };
     const brief = text(view(pt, ready({ ...base, digest: lead })));
+    // The decision in words, not two titles joined by a dot (gate U2).
     expect(brief).toContain(
-      "1 decisão espera por você: “A acidez inibe patógenos · Fermentação conserva alimentos”."
+      "1 decisão espera por você: se mantém a conexão entre “A acidez inibe patógenos” e “Fermentação conserva alimentos”."
     );
     expect(brief).not.toContain("“Manter esta conexão?”");
+    expect(brief).not.toContain("patógenos · Fermentação");
+    const many = { ...base.digest, inbox: { total: 235, top: [suggestion] } };
+    expect(text(view(pt, ready({ ...base, digest: many })))).toContain(
+      "235 decisões esperam por você, entre elas se mantém a conexão entre “A acidez inibe patógenos” e"
+    );
+  });
+
+  it("never promises Desfazer for every change of the Jardineiro: some rows say it cannot be undone now", () => {
+    const words = text(view(pt, ready(data())));
+    expect(words).toContain("O Jardineiro fez 9 mudanças; revise o que quiser.");
+    expect(words).not.toContain("desfaça o que quiser");
+  });
+
+  it("names the notes of each arrival with its noun, never a bare number (gate U2)", () => {
+    const html = view(pt, ready(data()));
+    const counts = [...html.matchAll(/data-arrived-notes=""[^>]*>([^<]*)</gu)].map((match) =>
+      (match[1] ?? "").replace(/ /gu, " ")
+    );
+    expect(counts.length).toBeGreaterThan(0);
+    for (const count of counts) expect(count).toMatch(/^\d+ notas?$/u);
+  });
+
+  it("keeps the brief band's two columns before there is a trail: a quiet card points to Explore", () => {
+    const base = data();
+    const noTrail = { ...base, digest: { ...base.digest, continue: [] } };
+    const go = vi.fn();
+    const html = view(pt, ready(noTrail), 1440, { go });
+    const words = text(html);
+    expect(html).toContain('data-resume="empty"');
+    expect(words).toContain("Continuar de onde parou");
+    expect(words).toContain("Nada aberto em Explorar ainda.");
+    expect(words).toContain("Ir para Explorar");
+    expect(html).toContain("minmax(0,7fr)_minmax(0,5fr)");
+    // Retomar stays the only primary button: this one is secondary.
+    expect(html.match(/border-accent bg-accent/gu) ?? []).toHaveLength(0);
   });
 
   it("names the topic a question was asked in", () => {
@@ -363,6 +399,12 @@ describe("first run", () => {
     expect(html).toContain("border-dashed");
     expect(html.match(/border-accent bg-accent/gu)).toHaveLength(1);
     expect(words).not.toContain("Continuar de onde parou");
+  });
+
+  it("says its dashed frame takes a drop, and sits centred in Home's column (gate U2)", () => {
+    const html = view(pt, ready(data({ firstRun: true })), 1440, { addSource: vi.fn() });
+    expect(text(html)).toContain("Solte arquivos aqui, ou escolha um no seu Mac:");
+    expect(html).toMatch(/data-first-run="" class="mx-auto [^"]*max-w-3xl/u);
   });
 });
 

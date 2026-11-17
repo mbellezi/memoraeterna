@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { uuid } from "../../../components/inbox/inbox-fixtures";
 import { defaultWorkspace, initialState, reduce } from "../../state";
 import { destinationRoots } from "../../destinations";
-import { homeDigest } from "./home-fixtures";
+import { homeDigest, liveShape } from "./home-fixtures";
 import {
   arrivalRows,
   briefingClauses,
@@ -11,6 +11,8 @@ import {
   dateLine,
   dayDistance,
   foldCrumbs,
+  foldShape,
+  segmentMinWidth,
   greetingPart,
   homeMode,
   isResumeKey,
@@ -282,6 +284,55 @@ describe("the Shape strip", () => {
     // The roots' own violations are the floor.
     expect(tooBigTopics({ ...base, outOfBounds: 0 })).toBe(1);
     expect(tooBigTopics({ ...deep, outOfBounds: 0 })).toBe(0);
+  });
+
+  describe("folding the smallest roots when their labels would run past two lines", () => {
+    const labels = {
+      segment: (segment: { title: string | null; notes: number }) =>
+        `${segment.title ?? ""} ${segment.notes}`,
+      more: (count: number, notes: number) => `mais ${count} tópicos · ${notes} notas`
+    };
+    const floor = (list: readonly { title: string | null; notes: number }[]) =>
+      list.reduce((sum, segment) => sum + segmentMinWidth(labels.segment(segment)), 0);
+    const segments = shapeSegments(liveShape);
+
+    it("keeps every root of a strip wide enough to hold them on two lines", () => {
+      expect(floor(segments)).toBeLessThan(1600);
+      expect(foldShape(segments, 1600, labels)).toEqual({ segments, more: null });
+      // Not laid out yet (no width): nothing folds.
+      expect(foldShape(segments, null, labels).more).toBeNull();
+    });
+
+    it("folds the live tree's smallest roots at 960 and at 1440, keeping the order", () => {
+      // The strip's width in Home's column: 816 px in a 960 window, 1040 in a 1440 one.
+      for (const room of [816, 1040]) {
+        const { segments: kept, more } = foldShape(segments, room, labels);
+        expect(more, String(room)).not.toBeNull();
+        expect(more!.count).toBeGreaterThanOrEqual(2);
+        expect(kept.length + more!.count).toBe(segments.length);
+        expect(more!.notes + kept.reduce((sum, segment) => sum + segment.notes, 0)).toBe(85);
+        // What stays fits: the kept floors, the "more" cell and the gaps.
+        const moreFloor = segmentMinWidth(labels.more(more!.count, more!.notes));
+        expect(floor(kept) + moreFloor + 2 * kept.length, String(room)).toBeLessThanOrEqual(room);
+        // The smallest go first and the strip keeps the tree's order.
+        expect(more!.titles).toContain("Método da economia na memória");
+        expect(kept.map((segment) => segment.title)).toEqual(
+          segments
+            .map((segment) => segment.title)
+            .filter((title) => kept.some((k) => k.title === title))
+        );
+      }
+      expect(foldShape(segments, 816, labels).segments.length).toBeLessThan(
+        foldShape(segments, 1040, labels).segments.length
+      );
+    });
+
+    it("never makes a cell narrower than its longest word", () => {
+      const word = "esquecimento";
+      expect(segmentMinWidth(`${word} 11`)).toBeGreaterThan(word.length * 6.9);
+      // Two lines of "Modelagem matemática do esquecimento 11": about half its width, not a word a line.
+      expect(segmentMinWidth("Modelagem matemática do esquecimento 11")).toBeGreaterThan(150);
+    });
   });
 
   it("splits evenly when no root has notes", () => {

@@ -6,7 +6,7 @@ import { layoutCustomProperties } from "../../shell-model";
 import { defaultWorkspace } from "../../state";
 import { AddSourceContext, WorkspaceBridgeContext } from "../../workspace-bridge";
 import type { ScreenModule } from "../../surfaces";
-import { homeDigest, ids } from "./home-fixtures";
+import { homeDigest, ids, liveShape } from "./home-fixtures";
 import { HomeRoot } from "./HomeRoot";
 
 /** Home fills the content area of the window: the rail's width stands empty beside it. */
@@ -39,7 +39,8 @@ const progress = {
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "home.digest": () => homeDigest(Date.now()),
+    // The live capture's tree (gate U2): six long pt-BR roots, the strip's hardest case at 960 px.
+    "home.digest": () => ({ ...homeDigest(Date.now()), shape: liveShape }),
     "library.rows": processing,
     "library.sourceProgress": progress,
     "objects.resolveMany": ({ addresses }: { addresses: string[] }) => ({

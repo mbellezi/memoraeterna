@@ -408,8 +408,12 @@ export function ArrivedColumn({
                 </span>
                 <span className="grid content-start justify-items-end text-xs text-muted-foreground">
                   {row.notes !== null ? (
-                    <span className="text-sm font-semibold tabular-nums text-foreground">
-                      {row.notes}
+                    // Every number with its noun (design record §2): "12 notas", never a bare "12".
+                    <span
+                      data-arrived-notes=""
+                      className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground"
+                    >
+                      {countText(t, "notes", row.notes)}
                     </span>
                   ) : null}
                   <span className="whitespace-nowrap">{whenText(t, row.createdAt, readAt)}</span>

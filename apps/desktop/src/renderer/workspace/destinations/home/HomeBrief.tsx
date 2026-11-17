@@ -155,6 +155,25 @@ function clauseText(t: Translator, clause: BriefingClause, actions: BriefActions
         )
       });
     case "decisions": {
+      const decisions = (
+        <InlineLink onClick={actions.openInbox}>
+          {countText(t, "decisions", clause.count)}
+        </InlineLink>
+      );
+      const link = clause.top ? suggestionEnds(t, clause.top) : null;
+      if (link !== null)
+        return slotted(
+          t(
+            pluralKey(
+              t.locale,
+              clause.count,
+              "home.briefing.decisionsLinkOne",
+              "home.briefing.decisionsLinkOther"
+            ),
+            { values: { ...slotValues("decisions"), from: link[0], to: link[1] } }
+          ),
+          { decisions }
+        );
       const title = clause.top ? briefTitle(t, clause.top) : null;
       const key =
         title === null
@@ -174,23 +193,24 @@ function clauseText(t: Translator, clause: BriefingClause, actions: BriefActions
         t(key, {
           values: { ...slotValues("decisions"), ...(title === null ? {} : { title }) }
         }),
-        {
-          decisions: (
-            <InlineLink onClick={actions.openInbox}>
-              {countText(t, "decisions", clause.count)}
-            </InlineLink>
-          )
-        }
+        { decisions }
       );
     }
   }
 }
 
 /**
- * What the briefing quotes of the decision it names: its title, except for a suggested connection,
- * whose title ("Manter esta conexão?") is the same for every one: the two notes it joins say more.
- * The sentence puts its own quotes around it.
+ * The two notes a suggested connection joins, when the briefing names it: its title ("Manter esta
+ * conexão?") is the same for every one, so the sentence says the decision in words ("se mantém a
+ * conexão entre “A” e “B”") instead of quoting two titles joined by a dot. Null for anything else.
  */
+function suggestionEnds(t: Translator, item: InboxItem): readonly [string, string] | null {
+  if (item.kind !== "suggestion" || item.objects.length !== 2) return null;
+  const [from, to] = item.objects;
+  return [objectName(t, from!), objectName(t, to!)];
+}
+
+/** What the briefing quotes of any other decision: its title, or the notes a suggestion names. */
 function briefTitle(t: Translator, item: InboxItem): string {
   if (item.kind === "suggestion" && item.objects.length > 0)
     return item.objects.map((object) => objectName(t, object)).join(" · ");
@@ -354,8 +374,40 @@ export function ResumeCard({
   );
 }
 
+/**
+ * The Retomar card's place before there is a trail (nothing opened in Explore yet): the same card,
+ * quiet, saying what will be here and the way to Explore, so the brief band keeps its two columns
+ * and never leaves an empty half. Its button is secondary: Retomar stays the only primary one.
+ */
+export function ResumeEmptyCard({
+  t,
+  onExplore
+}: {
+  t: Translator;
+  onExplore?: (() => void) | undefined;
+}) {
+  return (
+    <section
+      aria-labelledby="home-resume-title"
+      data-resume="empty"
+      className="grid min-w-0 content-start justify-items-start gap-3 rounded-xl border border-border bg-surface p-5"
+    >
+      <h3 id="home-resume-title" className="m-0 text-base font-semibold text-foreground">
+        {t("home.resume.title")}
+      </h3>
+      <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
+        {t("home.resume.emptyBody")}
+      </p>
+      <Button variant="secondary" onClick={onExplore} disabled={!onExplore}>
+        {t("home.resume.explore")}
+      </Button>
+    </section>
+  );
+}
+
 /** The address Home's counts open. */
 export const homeAddresses = {
+  explore: formatView({ view: "explore" }),
   library: formatView({ view: "library" }),
   inbox: formatView({ view: "inbox" }),
   map: formatView({ view: "map", lens: "shape" })
