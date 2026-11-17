@@ -533,7 +533,8 @@ describe("note page repository", () => {
       relationLimit: 20,
       contentLanguage: "en"
     }))!;
-    for (const group of [none.relations, none.withdrawn, none.earlierVersions])
+    expect(none.relations).toEqual({ items: [], total: 0, suggested: 0 });
+    for (const group of [none.withdrawn, none.earlierVersions])
       expect(group).toEqual({ items: [], total: 0 });
   });
 

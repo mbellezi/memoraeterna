@@ -263,7 +263,12 @@ export type NotePageRelation = z.infer<typeof NotePageRelationSchema>;
 export const NotePageRelationsSchema = z
   .object({
     items: z.array(NotePageRelationSchema).max(notePageLimits.relationPageMax),
-    total: z.number().int().nonnegative()
+    total: z.number().int().nonnegative(),
+    /**
+     * The shown group only: how many of `total` are suggestions, so a page that lists some of them
+     * still counts the connections exactly (total minus this), never the suggestions not yet read.
+     */
+    suggested: z.number().int().nonnegative().optional()
   })
   .strict();
 export type NotePageRelations = z.infer<typeof NotePageRelationsSchema>;

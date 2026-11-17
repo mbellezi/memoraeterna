@@ -631,6 +631,38 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
     });
   });
 
+  it("counts a suggestion between two notes of the topic once, though both ends see it (gate U2 b review, 5)", async () => {
+    // Notes 1 and 2 are both central notes of Alpha one: the suggestion is listed from each end.
+    const written = await createAtomicNoteRelationRepository(db()).upsertDecided({
+      subjectAtomicNoteId: note(1),
+      objectAtomicNoteId: note(2),
+      relationType: "supports",
+      band: null,
+      finalScore: 0.5,
+      explanation: "why",
+      status: "pending_review"
+    });
+    try {
+      await db().query(
+        `update atomic_note_relations set band = 'suggest', direction_source = 'decider' where id = $1`,
+        [written.relation.id]
+      );
+      const page = await reader().readPage({ id: ids.a1, noteLimit: 6 });
+      // Each note counts it as its own suggestion...
+      const suggested = new Map(
+        page?.centralNotes.map((entry) => [entry.id, entry.suggestedCount])
+      );
+      expect([suggested.get(note(1)), suggested.get(note(2))]).toEqual([1, 1]);
+      // ...the topic counts it once, beside note 3's: two suggestions, and no stance gained.
+      expect(page?.relationSuggestions).toBe(2);
+      expect(page?.relationStances.supports).toBe(1);
+      // Inside the topic, it makes no neighbour.
+      expect(page?.relatedLeaves.map((leaf) => leaf.topicId)).not.toContain(ids.a1);
+    } finally {
+      await db().query("delete from atomic_note_relations where id = $1", [written.relation.id]);
+    }
+  });
+
   it("reads the page of an internal topic: the best note of each child, then its own", async () => {
     const page = await reader().readPage({ id: ids.a, noteLimit: 6 });
     expect(page?.counts).toEqual({ notes: 8, sources: 2, subtopics: 2 });

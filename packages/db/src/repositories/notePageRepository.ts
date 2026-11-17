@@ -121,7 +121,8 @@ interface SelfFacts {
 }
 
 interface RelationsRow extends QueryResultRow {
-  totals: Record<NoteRelationGroup, number | string>;
+  /** Each group's total, and `suggested`: the shown group's suggestions. */
+  totals: Record<NoteRelationGroup | "suggested", number | string>;
   self: SelfFacts | null;
   items: RelationItem[];
 }
@@ -283,6 +284,7 @@ page as (
      and ranked.ord <= $3::int + case when ranked.grp = 'shown' then $2::int else $6::int end
 )
 select (select jsonb_build_object('shown', count(*) filter (where rel.grp = 'shown'),
+                                  'suggested', count(*) filter (where rel.grp = 'shown' and rel.state = 'suggested'),
                                   'withdrawn', count(*) filter (where rel.grp = 'withdrawn'),
                                   'earlier', count(*) filter (where rel.grp = 'earlier'))
           from rel) as totals,
@@ -478,12 +480,15 @@ function mapGroup(
   writer: RelationExplanationWriter | null | undefined
 ): NotePageRelations {
   const self = row?.self ?? null;
-  return {
+  const page: NotePageRelations = {
     total: Number(row?.totals?.[group] ?? 0),
     items: (row?.items ?? [])
       .filter((item) => item.group === group)
       .map((item) => mapRelation(item, self, language, writer))
   };
+  // The shown group says how many of its total are suggestions (the connections are the rest).
+  if (group === "shown") page.suggested = Number(row?.totals?.suggested ?? 0);
+  return page;
 }
 
 /**
