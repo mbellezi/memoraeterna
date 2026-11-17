@@ -161,6 +161,26 @@ describe("the groups", () => {
     expect(view.groups.map((group) => group.id)).toEqual(["recent", "pinned", "do"]);
     expect(view.groups[2]?.rows.every((row) => row.type === "action")).toBe(true);
     expect(view.empty).toBe(false);
+    // With a history, the three suggestions: add, the Map and the theme.
+    expect(view.groups[2]?.rows.map((row) => row.id)).toEqual([
+      "action:add-source",
+      "action:go-map",
+      "action:theme"
+    ]);
+  });
+
+  it("offers the five destinations in rail order to an empty box with no history yet (gate U2)", () => {
+    const view = build("", [], true, { recents: [] });
+    expect(view.groups.map((group) => group.id)).toEqual(["do"]);
+    expect(view.rows.map((row) => row.id)).toEqual([
+      "action:add-source",
+      "action:go-home",
+      "action:go-explore",
+      "action:go-library",
+      "action:go-inbox",
+      "action:go-map",
+      "action:theme"
+    ]);
   });
 
   it("lists the recents and pins that hold a single typed character, and searches from two", () => {

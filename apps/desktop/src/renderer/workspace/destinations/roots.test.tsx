@@ -66,16 +66,23 @@ describe("a root reports its own surface and state", () => {
     expect(html).toContain("<h1");
   });
 
-  it("draws the Map root with its two views, Árvore first, and the graph of one branch", () => {
+  it("draws the Map root with its two views, Árvore first, landing on the tree (gate U2)", () => {
     const html = renderToString(<MapRoot {...props} address={destinationRoots.map} />);
     expect(html).toContain('data-surface="destination-map"');
     expect(html).toContain('role="tablist"');
     expect(html).toContain(">Tree<");
     expect(html).toContain(">Graph<");
-    // The default address names the relations view: the Grafo lens, which loads once shown.
+    // The default address names the tree (design record 7.5 #map), which loads once shown.
+    expect(html).not.toContain('data-surface="map-relations"');
+    expect(html).toContain('data-state="loading"');
+  });
+
+  it("draws the graph of one branch from an address that names it", () => {
+    const html = renderToString(
+      <MapRoot {...props} address={formatView({ view: "map", lens: "relations" })} />
+    );
     expect(html).toContain('data-surface="map-relations"');
     expect(html).toContain("Connections between the notes of a branch");
-    expect(html).toContain('data-state="loading"');
   });
 
   it("opens the tree view from an address that names it", () => {
@@ -118,8 +125,8 @@ describe("a root reports its own surface and state", () => {
     expect(
       readMapAddress(formatView({ view: "map", lens: "shape", scope: { kind: "topic", id } }))
     ).toEqual({ lens: "shape", scope: `memora://topic/${id}` });
-    expect(readMapAddress(destinationRoots.map)).toEqual({ lens: "relations", scope: null });
-    expect(readMapAddress(destinationRoots.inbox)).toEqual({ lens: "relations", scope: null });
+    expect(readMapAddress(destinationRoots.map)).toEqual({ lens: "shape", scope: null });
+    expect(readMapAddress(destinationRoots.inbox)).toEqual({ lens: "shape", scope: null });
   });
 });
 

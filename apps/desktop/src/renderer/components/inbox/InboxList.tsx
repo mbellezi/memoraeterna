@@ -6,8 +6,9 @@ import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import type { InboxItemAction } from "./inbox-state";
 import { keyOf } from "./inbox-state";
+import { isConnection } from "./inbox-keys";
 import { kindIcon, RiskMark } from "./inbox-marks";
-import { ageText, itemSubject, itemTitle, kindWords, riskLabels } from "./inbox-model";
+import { ageText, itemSubject, itemTitle, kindWords, objectName, riskLabels } from "./inbox-model";
 
 export interface InboxListProps {
   t: Translator;
@@ -29,11 +30,31 @@ export interface InboxListProps {
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
 
 /**
+ * The selected row (design record §7.4): a raised sheet (`--shadow-sheet`) with the selected tint
+ * and the accent bar; the full inset ring is the list's keyboard focus only (§4.8).
+ */
+const selectedRowClass = cn(
+  "relative bg-surface-selected [box-shadow:inset_3px_0_0_0_var(--accent),var(--shadow-sheet)]",
+  "group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-accent"
+);
+
+/**
+ * The two notes a verdict on a connection joins, or null for any other item. Every such item asks
+ * the same question ("Keep this connection?"), so a row leads with what differs: the pair.
+ */
+export function connectionPair(t: Translator, item: InboxItem): readonly [string, string] | null {
+  const [first, second] = item.objects;
+  if (!isConnection(item) || !first || !second) return null;
+  return [objectName(t, first), objectName(t, second)];
+}
+
+/**
  * The open items as a listbox with one tab stop: arrows (and `j`, `k`) move the selection, which
  * the detail follows. The list is ordered by risk, so a header with the risk's glyph and word opens
  * each run of items (a screen reader hears the risk in each option instead); an item says its kind
- * and how long ago it arose, its title and what it is about. Nothing here is an ID. The keyboard
- * ring is drawn inside the selected row, so no parent can clip it.
+ * and how long ago it arose, its title and what it is about (a connection leads with its two notes
+ * instead). Nothing here is an ID. The selected row is a raised sheet with the accent bar; the
+ * keyboard ring is drawn inside it, so no parent can clip it.
  */
 export function InboxList({
   t,
@@ -71,6 +92,7 @@ export function InboxList({
           const Icon = kindIcon[item.kind];
           const pending = actions[key]?.status === "pending";
           const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
+          const pair = connectionPair(t, item);
           return (
             <Fragment key={key}>
               {firstOfRisk ? (
@@ -91,9 +113,7 @@ export function InboxList({
                 onClick={() => onSelect(key)}
                 className={cn(
                   "flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2.5 last:border-b-0",
-                  selected
-                    ? "bg-accent-soft [box-shadow:inset_3px_0_0_0_var(--accent)] group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-accent"
-                    : "hover:bg-surface-hover",
+                  selected ? selectedRowClass : "hover:bg-surface-hover",
                   pending && "opacity-60"
                 )}
               >
@@ -107,12 +127,28 @@ export function InboxList({
                     {ageText(t, item.at, now)}
                   </span>
                 </div>
-                <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                  {itemTitle(t, item)}
-                </p>
-                <p className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
-                  {itemSubject(t, item)}
-                </p>
+                {pair ? (
+                  <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                    {/* A real space before the arrow and a no-break space after it: a long pair
+                        breaks before the arrow, which then leads the second note's line. */}
+                    {pair[0]}{" "}
+                    <span aria-hidden="true" className="font-normal text-muted-foreground">
+                      ↔
+                    </span>
+                    <span className="sr-only">·</span>
+                    {"\u00a0"}
+                    {pair[1]}
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                      {itemTitle(t, item)}
+                    </p>
+                    <p className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
+                      {itemSubject(t, item)}
+                    </p>
+                  </>
+                )}
               </li>
             </Fragment>
           );

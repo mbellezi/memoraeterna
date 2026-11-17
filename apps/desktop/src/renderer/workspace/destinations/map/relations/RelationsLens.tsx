@@ -44,6 +44,7 @@ import { RelationsCanvas, type BranchLayoutFactory } from "./RelationsCanvas";
 import { superNodeRatio } from "./branch-sigma";
 import { BranchNotices, DisplayToggle, type RelationsDisplay } from "./lens-controls";
 import { RelationsAside, relationsBlockHeight } from "./RelationsTable";
+import { MapEmpty } from "../shape/ShapeView";
 
 export const surfaceId = "map-relations";
 
@@ -312,7 +313,13 @@ export function RelationsLens({
       </span>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="m-0 text-sm text-secondary-foreground">{t("mapRelations.description")}</p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* With no topic there is nothing to group, show or pick: the controls wait for a tree. */}
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-3 gap-y-2",
+            load.status === "noTopics" && "hidden"
+          )}
+        >
           <div className="flex items-center gap-2">
             <span className="text-xs text-secondary-foreground" aria-hidden="true">
               {t(depthLabelKey)}
@@ -366,9 +373,11 @@ export function RelationsLens({
         />
       ) : null}
       {load.status === "noTopics" ? (
-        <EmptyState headline={t("mapRelations.empty.noTopics")} className="max-w-xl">
-          {t("mapRelations.empty.noTopicsBody")}
-        </EmptyState>
+        <MapEmpty
+          t={t}
+          headline={t("mapRelations.empty.noTopics")}
+          body={t("mapRelations.empty.noTopicsBody")}
+        />
       ) : null}
       {load.status === "missing" ? (
         <EmptyState

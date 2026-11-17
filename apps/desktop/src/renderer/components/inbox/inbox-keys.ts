@@ -44,6 +44,11 @@ const activatable = 'button, a[href], summary, [role="button"], [role="tab"], [r
 const listSelector = '[role="listbox"]';
 /** The icicle diff of the detail (T95): its keys are its own. */
 const icicleSelector = "[data-icicle-diff]";
+/**
+ * An open menu (the Tipo and Risco filters): its typeahead takes the letters and it ignores
+ * Backspace, and its keys bubble through the portal to the Inbox, so none of them is the Inbox's.
+ */
+const menuSelector = '[role="menu"], [role="menubar"]';
 
 function closest(target: KeyTarget | EventTarget | null, selector: string): boolean {
   const element = target as KeyTarget | null;
@@ -71,6 +76,11 @@ export function isConnection(item: Pick<InboxItem, "kind" | "variant">): boolean
     item.kind === "withdrawn" ||
     (item.kind === "contradiction" && item.variant !== "divergence")
   );
+}
+
+/** Whether `a` keeps what the item proposes (its button reads "Keep"): a connection or a finding. */
+export function keepsOnApply(item: Pick<InboxItem, "kind" | "variant">): boolean {
+  return item.kind === "contradiction" || isConnection(item);
 }
 
 /**
@@ -145,7 +155,13 @@ export function keyRows(
     { keys: ["Enter"], label: "inbox.keys.open", short: "inbox.keys.short.open" }
   ];
   if (offered("apply"))
-    rows.push({ keys: ["A"], label: "inbox.keys.apply", short: "inbox.keys.short.apply" });
+    rows.push({
+      keys: ["A"],
+      label: "inbox.keys.apply",
+      // The bar says the word of the button A presses: "manter" on a connection, "aplicar" elsewhere.
+      short:
+        item !== null && keepsOnApply(item) ? "inbox.keys.short.keep" : "inbox.keys.short.apply"
+    });
   if (offered("remove"))
     rows.push({ keys: ["⌫"], label: "inbox.keys.remove", short: "inbox.keys.short.remove" });
   if (offered("dismiss"))
@@ -192,6 +208,7 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (event.defaultPrevented) return null;
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   if (isTypingTarget(event.target) || isInsideDialog(event.target)) return null;
+  if (closest(event.target, menuSelector)) return null;
   const { key } = event;
   // Inside the icicles the arrows, Home, End, Enter and Space move and select; a letter there is
   // not the Inbox's either. Escape still goes back to the list, and `?` shows the keys.

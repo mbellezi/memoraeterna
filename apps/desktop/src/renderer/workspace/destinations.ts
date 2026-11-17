@@ -13,13 +13,16 @@ export function isDestinationId(value: unknown): value is DestinationId {
   return typeof value === "string" && (destinationIds as readonly string[]).includes(value);
 }
 
-/** The root surface each destination's stack starts from. Map opens on the Relations lens. */
+/**
+ * The root surface each destination's stack starts from. Map opens on the tree ("Árvore", the size
+ * and health of the whole tree, design record §7.5 `#map`); "Grafo" is one tab away.
+ */
 export const destinationRoots: Readonly<Record<DestinationId, string>> = {
   home: formatView({ view: "home" }),
   explore: formatView({ view: "explore" }),
   library: formatView({ view: "library" }),
   inbox: formatView({ view: "inbox" }),
-  map: formatView({ view: "map", lens: "relations" })
+  map: formatView({ view: "map", lens: "shape" })
 };
 
 /**

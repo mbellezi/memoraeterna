@@ -172,6 +172,10 @@ export function formatWhen(iso: string, now: Date, t: Translator): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / dayMs);
   if (days === 0) return t("topics.page.when.today", { values: { time } });
   if (days === 1) return t("topics.page.when.yesterday", { values: { time } });
+  // This year's dates leave the year out ("12 de nov., 01:27"); an older one keeps it.
+  // The time is the same short form as "Hoje, 13:41".
+  if (at.getFullYear() === now.getFullYear())
+    return `${new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short" }).format(at)}, ${time}`;
   return new Intl.DateTimeFormat(t.locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
 }
 

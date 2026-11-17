@@ -22,10 +22,13 @@ export const surfaceId = "destination-map";
 /** The root as the previous panel of a stack: its table alone, reported as a surface of its own. */
 export const compactSurfaceId = "destination-map-compact";
 
-/** The lens and the topic the person came from (the "aqui" marker), read from the root's address. */
+/**
+ * The lens and the topic the person came from (the "aqui" marker), read from the root's address; an
+ * address that names no Map view lands on the tree, the Map's first tab.
+ */
 export function readMapAddress(address: string): { lens: MapLens; scope: string | null } {
   const view = parseViewAddress(address);
-  if (view?.view !== "map") return { lens: "relations", scope: null };
+  if (view?.view !== "map") return { lens: "shape", scope: null };
   return {
     lens: view.lens,
     scope: view.scope ? formatObjectAddress({ kind: view.scope.kind, id: view.scope.id }) : null

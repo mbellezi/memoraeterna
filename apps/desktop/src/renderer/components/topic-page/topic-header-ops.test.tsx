@@ -160,6 +160,6 @@ describe("the banner after a change by the person", () => {
       new Date(topicFixtureAt),
       en
     );
-    expect(text).toMatch(/^Changed by you\./);
+    expect(text).toMatch(/^Changed by you · /);
   });
 });

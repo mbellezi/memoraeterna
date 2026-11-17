@@ -35,7 +35,8 @@ const active = topic(6, "Mobilidade ativa");
 const music = topic(7, "Teoria musical");
 const rhythm = topic(8, "Ritmo");
 const harmony = topic(9, "Harmonia");
-const history = topic(10, "História da ciência");
+// A long area name, as the first library gives (gate U2): the bar must not cut it with room to spare.
+const history = topic(10, "Replicação experimental do esquecimento");
 const conserv = topic(11, "Conservação de alimentos");
 const nutrition = topic(12, "Nutrição");
 const diets = topic(13, "Dietas");

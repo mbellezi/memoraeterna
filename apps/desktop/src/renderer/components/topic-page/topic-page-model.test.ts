@@ -190,7 +190,10 @@ describe("the banner of the last change", () => {
   it("names the day: today, yesterday or the date", () => {
     expect(formatWhen(local(15, 13, 41).toISOString(), now, en)).toMatch(/^Today, 1:41\sPM$/);
     expect(formatWhen(local(14, 23, 59).toISOString(), now, en)).toMatch(/^Yesterday, 11:59\sPM$/);
-    expect(formatWhen(local(10, 9, 5).toISOString(), now, en)).toMatch(/Oct 10, 2026/);
+    // A date of this year leaves the year out (gate U2: "12 de nov. de 2026, 01:27: os tópicos…").
+    expect(formatWhen(local(10, 9, 5).toISOString(), now, en)).toMatch(/^Oct 10, 9:05\sAM$/);
+    expect(formatWhen(local(10, 9, 5).toISOString(), now, pt)).toBe("10 de out., 09:05");
+    expect(formatWhen(new Date(2025, 9, 10, 9, 5).toISOString(), now, en)).toMatch(/Oct 10, 2025/);
     expect(formatWhen(local(15, 13, 41).toISOString(), now, pt)).toBe("Hoje, 13:41");
     expect(formatWhen(local(14, 8, 2).toISOString(), now, pt)).toBe("Ontem, 08:02");
   });
@@ -205,27 +208,27 @@ describe("the banner of the last change", () => {
       undo: "available" as const
     });
     expect(changeBannerText(change("topics.changeSets.place", { items: 2 }), now, pt)).toBe(
-      "Organizado automaticamente. Hoje, 13:41: 2 itens foram colocados."
+      "2 itens colocados automaticamente · Hoje, 13:41"
     );
     expect(changeBannerText(change("topics.changeSets.place", { items: 1 }), now, pt)).toBe(
-      "Organizado automaticamente. Hoje, 13:41: 1 item foi colocado."
+      "1 item colocado automaticamente · Hoje, 13:41"
     );
     expect(changeBannerText(change("topics.changeSets.place"), now, pt)).toBe(
-      "Organizado automaticamente. Hoje, 13:41: novos itens foram colocados."
+      "Novos itens colocados automaticamente · Hoje, 13:41"
     );
     expect(changeBannerText(change("topics.changeSets.place", { items: 0 }), now, en)).toContain(
-      "new items were placed"
+      "New items placed automatically"
     );
     for (const origin of ["build", "gate", "rebalance", "audit", "naming", "areas", "rebuild"]) {
       expect(changeBannerText(change(`topics.changeSets.${origin}`), now, en), origin).toMatch(
-        /^Organized automatically\. Today, .+: .+\.$/
+        /^[A-Z].+ automatically.* · Today, [^:]+:\d\d\s?PM$/
       );
     }
     expect(changeBannerText(change("topics.changeSets.human"), now, en)).toMatch(
-      /^Changed by you\. Today, /
+      /^Changed by you · Today, /
     );
     expect(changeBannerText(change("topics.changeSets.undo"), now, en)).toMatch(
-      /^Change undone\. Today, /
+      /^Change undone · Today, /
     );
   });
 
@@ -245,7 +248,7 @@ describe("the banner of the last change", () => {
       now,
       en
     );
-    expect(text).toMatch(/^Organized automatically\. Today, /);
+    expect(text).toMatch(/^Organized automatically · Today, /);
     expect(text).not.toContain("topics.changeSets");
     expect(text).not.toContain("{");
   });

@@ -513,6 +513,7 @@
         "dismiss": "descartar",
         "edit": "editar",
         "help": "atajos",
+        "keep": "conservar",
         "move": "navegar",
         "open": "abrir",
         "remove": "quitar",
@@ -785,7 +786,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Elegir archivo",
+      "chooseFile": "Añadir la primera fuente",
       "generate": "Generar notas",
       "generateFor": "Generar notas de {title}"
     },
@@ -3211,6 +3212,7 @@
       "reembedFailed": "No se pudieron rehacer los embeddings de la biblioteca. Inténtalo de nuevo."
     },
     "overview": {
+      "errorKept": "Las notas y los subtemas de abajo siguen aquí.",
       "title": "Visión general",
       "hint": "escrita por IA a partir de {used} de {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
@@ -3244,10 +3246,10 @@
         "canceled": "Se canceló la escritura."
       },
       "errors": {
-        "invalid": "No se pudo contrastar la respuesta del modelo con las notas. Inténtalo de nuevo.",
+        "invalid": "No se pudo contrastar la respuesta del modelo con las notas.",
         "tooLarge": "Las notas de este tema son demasiado largas para escribir una visión general.",
-        "failed": "No se pudo escribir la visión general. Inténtalo de nuevo.",
-        "timeout": "Escribir la visión general tardó demasiado. Inténtalo de nuevo."
+        "failed": "No se pudo escribir la visión general.",
+        "timeout": "Escribir la visión general tardó demasiado."
       }
     },
     "page": {
@@ -3297,19 +3299,19 @@
         "blocked": "No se puede deshacer ahora: un cambio posterior depende de él.",
         "failed": "No se pudo deshacer el cambio. Inténtalo de nuevo.",
         "changes": {
-          "build": "Organizado automáticamente. {when}: los temas se crearon a partir de tus notas.",
-          "place": "Organizado automáticamente. {when}: se colocaron elementos nuevos.",
-          "placeOne": "Organizado automáticamente. {when}: se colocó 1 elemento.",
-          "placeMany": "Organizado automáticamente. {when}: se colocaron {count} elementos.",
-          "gate": "Organizado automáticamente. {when}: se colocó un elemento dudoso.",
-          "rebalance": "Organizado automáticamente. {when}: la estructura se reequilibró.",
-          "audit": "Organizado automáticamente. {when}: se acortaron las redirecciones de temas antiguos.",
-          "naming": "Organizado automáticamente. {when}: los temas recibieron un nombre.",
-          "areas": "Organizado automáticamente. {when}: las áreas se reagruparon.",
-          "rebuild": "Organizado automáticamente. {when}: los temas se rehicieron.",
-          "human": "Cambiado por ti. {when}.",
-          "undo": "Cambio deshecho. {when}.",
-          "other": "Organizado automáticamente. {when}."
+          "build": "Temas creados automáticamente a partir de tus notas · {when}",
+          "place": "Elementos nuevos colocados automáticamente · {when}",
+          "placeOne": "1 elemento colocado automáticamente · {when}",
+          "placeMany": "{count} elementos colocados automáticamente · {when}",
+          "gate": "Un elemento dudoso colocado automáticamente · {when}",
+          "rebalance": "Estructura reequilibrada automáticamente · {when}",
+          "audit": "Redirecciones de temas antiguos acortadas automáticamente · {when}",
+          "naming": "Los temas recibieron un nombre automáticamente · {when}",
+          "areas": "Áreas reagrupadas automáticamente · {when}",
+          "rebuild": "Temas rehechos automáticamente · {when}",
+          "human": "Cambiado por ti · {when}",
+          "undo": "Cambio deshecho · {when}",
+          "other": "Organizado automáticamente · {when}"
         }
       },
       "map": {
@@ -3319,7 +3321,7 @@
         "moreSubtopics": "Otros {count} subtemas están en el árbol de temas.",
         "moreSubtopicsOne": "Otro subtema está en el árbol de temas.",
         "notes": "Notas centrales",
-        "notesHint": "por centralidad en el tema",
+        "notesHint": "las más conectadas con las demás",
         "writtenByYou": "Escrita por ti",
         "noRelations": "Sin relaciones",
         "movedFrom": "Movida aquí desde {topic}",
@@ -4994,6 +4996,7 @@
       "peek": "echar un vistazo",
       "resultsMany": "{count} resultados · {ms} ms",
       "resultsOne": "{count} resultado · {ms} ms",
+      "run": "ejecutar",
       "shortAll": "todos",
       "shortBeside": "al lado",
       "shortHere": "este panel"
@@ -5810,7 +5813,7 @@
     },
     "states": {
       "empty": "El mapa aparece cuando haya temas.",
-      "emptyAdd": "Añadir una fuente",
+      "emptyAdd": "Añadir la primera fuente",
       "emptyBody": "Cuando tu primera fuente se convierta en notas, los temas nacen solos y el mapa los muestra aquí.",
       "error": "No se pudo cargar el mapa.",
       "errorKept": "Tus fuentes y notas siguen intactas."

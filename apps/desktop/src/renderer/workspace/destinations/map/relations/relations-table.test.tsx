@@ -89,6 +89,27 @@ describe("the relations table", () => {
     expect(html).toContain("abrir a primeira nota ao lado");
     expect(html).toContain("Fora do ramo");
   });
+
+  it("keeps each keycap with its words, so a wrap never strands one (gate U2)", () => {
+    const html = renderToString(
+      <RelationsAside
+        t={pt}
+        model={built(pt)}
+        selected={null}
+        onSelect={noop}
+        onOpenNote={noop}
+        onChoose={noop}
+      />
+    );
+    const units = [...html.matchAll(/<span data-key-unit="" class="([^"]*)">(.*?)<\/span>/gu)];
+    expect(units).toHaveLength(3);
+    for (const [, classes] of units) expect(classes).toContain("whitespace-nowrap");
+    expect(units[2]![2]).toContain("⇧↵");
+    expect(units[2]![2]).toContain("abrir a segunda");
+    // No separator between the units: a wrapped line would end on it.
+    const line = html.slice(html.indexOf("data-key-unit"), html.indexOf("abrir a segunda"));
+    expect(line).not.toContain(">·<");
+  });
 });
 
 describe("the lens controls", () => {

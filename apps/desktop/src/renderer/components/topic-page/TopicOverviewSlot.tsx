@@ -5,6 +5,7 @@ import type { TopicOverviewCitation, TopicOverviewState } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../ui/button";
+import { ErrorState } from "../ui/error-state";
 import { TopicOverviewController } from "./topic-overview-controller";
 import {
   citationLabel,
@@ -165,14 +166,16 @@ function OverviewBody(props: TopicOverviewSectionProps) {
         </div>
       );
     case "failed":
+      // One sentence for what failed, one muted line for what is kept, one retry (design record
+      // §5.12): the sentence never asks to retry, the button does.
       return (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-foreground">{overviewMessage(t, view.messageKey)}</p>
-          <Button type="button" onClick={props.onWrite}>
-            <RefreshCw aria-hidden="true" />
-            {t("shell.actions.retry")}
-          </Button>
-        </div>
+        <ErrorState
+          t={t}
+          message={overviewMessage(t, view.messageKey)}
+          kept={t("topics.overview.errorKept")}
+          retryLabel={t("shell.actions.retry")}
+          onRetry={props.onWrite}
+        />
       );
     case "ready":
       return <ReadyOverviewView {...props} overview={view.overview} noticeKey={view.noticeKey} />;

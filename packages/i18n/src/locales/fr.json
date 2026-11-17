@@ -513,6 +513,7 @@
         "dismiss": "écarter",
         "edit": "modifier",
         "help": "raccourcis",
+        "keep": "conserver",
         "move": "naviguer",
         "open": "ouvrir",
         "remove": "retirer",
@@ -785,7 +786,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Choisir un fichier",
+      "chooseFile": "Ajouter votre première source",
       "generate": "Générer des notes",
       "generateFor": "Générer des notes pour {title}"
     },
@@ -3211,6 +3212,7 @@
       "reembedFailed": "Impossible de refaire les embeddings de la bibliothèque. Réessayez."
     },
     "overview": {
+      "errorKept": "Les notes et les sous-sujets ci-dessous sont toujours là.",
       "title": "Vue d'ensemble",
       "hint": "rédigée par l'IA à partir de {used} notes sur {total}",
       "hintOne": "rédigée par l'IA à partir d'une note",
@@ -3244,10 +3246,10 @@
         "canceled": "La rédaction a été annulée."
       },
       "errors": {
-        "invalid": "La réponse du modèle n'a pas pu être vérifiée par rapport aux notes. Réessayez.",
+        "invalid": "La réponse du modèle n'a pas pu être vérifiée par rapport aux notes.",
         "tooLarge": "Les notes de ce sujet sont trop longues pour en rédiger une vue d'ensemble.",
-        "failed": "La vue d'ensemble n'a pas pu être rédigée. Réessayez.",
-        "timeout": "La rédaction de la vue d'ensemble a pris trop de temps. Réessayez."
+        "failed": "La vue d'ensemble n'a pas pu être rédigée.",
+        "timeout": "La rédaction de la vue d'ensemble a pris trop de temps."
       }
     },
     "page": {
@@ -3297,19 +3299,19 @@
         "blocked": "Impossible de l’annuler maintenant : une modification ultérieure en dépend.",
         "failed": "La modification n’a pas pu être annulée. Réessayez.",
         "changes": {
-          "build": "Organisé automatiquement. {when} : les sujets ont été créés à partir de vos notes.",
-          "place": "Organisé automatiquement. {when} : de nouveaux éléments ont été placés.",
-          "placeOne": "Organisé automatiquement. {when} : 1 élément a été placé.",
-          "placeMany": "Organisé automatiquement. {when} : {count} éléments ont été placés.",
-          "gate": "Organisé automatiquement. {when} : un élément incertain a été placé.",
-          "rebalance": "Organisé automatiquement. {when} : la structure a été rééquilibrée.",
-          "audit": "Organisé automatiquement. {when} : les redirections d'anciens sujets ont été raccourcies.",
-          "naming": "Organisé automatiquement. {when} : les sujets ont reçu un nom.",
-          "areas": "Organisé automatiquement. {when} : les domaines ont été regroupés de nouveau.",
-          "rebuild": "Organisé automatiquement. {when} : les sujets ont été reconstruits.",
-          "human": "Modifié par vous. {when}.",
-          "undo": "Modification annulée. {when}.",
-          "other": "Organisé automatiquement. {when}."
+          "build": "Sujets créés automatiquement à partir de vos notes · {when}",
+          "place": "Nouveaux éléments placés automatiquement · {when}",
+          "placeOne": "1 élément placé automatiquement · {when}",
+          "placeMany": "{count} éléments placés automatiquement · {when}",
+          "gate": "Un élément incertain placé automatiquement · {when}",
+          "rebalance": "Structure rééquilibrée automatiquement · {when}",
+          "audit": "Redirections d'anciens sujets raccourcies automatiquement · {when}",
+          "naming": "Les sujets ont reçu un nom automatiquement · {when}",
+          "areas": "Domaines regroupés automatiquement · {when}",
+          "rebuild": "Sujets reconstruits automatiquement · {when}",
+          "human": "Modifié par vous · {when}",
+          "undo": "Modification annulée · {when}",
+          "other": "Organisé automatiquement · {when}"
         }
       },
       "map": {
@@ -3319,7 +3321,7 @@
         "moreSubtopics": "{count} autres sous-sujets sont dans l’arbre des sujets.",
         "moreSubtopicsOne": "1 autre sous-sujet est dans l’arbre des sujets.",
         "notes": "Notes centrales",
-        "notesHint": "par centralité dans le sujet",
+        "notesHint": "les plus liées aux autres",
         "writtenByYou": "Écrite par vous",
         "noRelations": "Aucune relation",
         "movedFrom": "Déplacée ici depuis {topic}",
@@ -4994,6 +4996,7 @@
       "peek": "aperçu",
       "resultsMany": "{count} résultats · {ms} ms",
       "resultsOne": "{count} résultat · {ms} ms",
+      "run": "exécuter",
       "shortAll": "tous",
       "shortBeside": "à côté",
       "shortHere": "ce panneau"
@@ -5810,7 +5813,7 @@
     },
     "states": {
       "empty": "La carte apparaît quand il y a des sujets.",
-      "emptyAdd": "Ajouter une source",
+      "emptyAdd": "Ajouter votre première source",
       "emptyBody": "Quand votre première source devient des notes, les sujets naissent d’eux-mêmes et la carte les montre ici.",
       "error": "La carte n’a pas pu être chargée.",
       "errorKept": "Vos sources et vos notes sont intactes."

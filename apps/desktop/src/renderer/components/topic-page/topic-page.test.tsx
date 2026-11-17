@@ -133,6 +133,27 @@ describe("Topic page header", () => {
     expect(html).toContain("Also called: Ebbinghaus curve, memory decay");
   });
 
+  it("never ends a wrapped meta line on a separator: each dot travels with the part after it (gate U2)", () => {
+    const html = render(ready());
+    const meta = [
+      ...html.matchAll(/<span data-meta-part="" class="([^"]*)">(.*?)<\/span><\/span>/gu)
+    ];
+    expect(meta.length).toBeGreaterThanOrEqual(3);
+    // The first part has no dot; every later part opens with its own.
+    expect(meta[0]![2]).not.toContain("·");
+    for (const part of meta.slice(1))
+      expect(part[2]).toMatch(/^<span aria-hidden="true"[^>]*>·<\/span>/u);
+    // The other names are a line of their own, never a part of the dotted meta.
+    for (const part of meta) expect(part[2]).not.toContain("Also called");
+  });
+
+  it("sets the description as a summary, in reading type at the reading measure", () => {
+    const html = render(ready());
+    expect(html).toMatch(
+      /<p lang="[^"]*" class="max-w-\(--measure\) font-reading text-reading[^"]*">How retention falls/u
+    );
+  });
+
   it("marks a topic that needs attention with a word as well as a colour", () => {
     const page = topicPage();
     const html = render(ready({ ...page, topic: { ...page.topic, health: "attention" } }));
@@ -171,7 +192,7 @@ describe("Topic page header", () => {
     // The only path entry is the page itself: a breadcrumb that repeats the heading is left out.
     expect(root).not.toContain("<nav");
     expect(root).not.toContain("Also called");
-    expect(root).not.toContain("Organized automatically");
+    expect(root).not.toContain("automatically · ");
   });
 
   it("explains a redirect from a topic that was merged", () => {
@@ -184,7 +205,8 @@ describe("Topic page header", () => {
 describe("Topic page change banner", () => {
   it("says what was organized automatically and offers Undo", () => {
     const html = render(ready());
-    expect(text(html)).toMatch(/Organized automatically\. Today, .+: 2 items were placed\./);
+    // What happened first, then when: no "Organized automatically. <date>: …" with two colons.
+    expect(text(html)).toMatch(/2 items placed automatically · Today, \d/);
     expect(html).toMatch(/<button[^>]*>.*Undo<\/button>/);
   });
 
@@ -203,7 +225,7 @@ describe("Topic page change banner", () => {
     const unavailable = render(
       ready({ ...page, lastChange: { ...page.lastChange!, undo: "unavailable" } })
     );
-    expect(unavailable).toContain("Organized automatically");
+    expect(unavailable).toContain("placed automatically");
     expect(unavailable).not.toMatch(/>Undo</);
     expect(unavailable).not.toContain("a later change depends on it");
   });
@@ -216,7 +238,7 @@ describe("Topic page change banner", () => {
   });
 
   it("shows no banner for a topic nothing touched", () => {
-    expect(render(ready(topicPage({ lastChange: null })))).not.toContain("Organized automatically");
+    expect(render(ready(topicPage({ lastChange: null })))).not.toContain("automatically · ");
   });
 });
 
@@ -246,7 +268,7 @@ describe("Topic page map of content", () => {
 
   it("lists the central notes in order with source, relations and who wrote them", () => {
     const html = render(ready());
-    expect(text(html)).toContain("by centrality in the topic");
+    expect(text(html)).toContain("the most connected to the others");
     const first = html.indexOf("Retention drops quickly");
     const second = html.indexOf("Ebbinghaus measured memory");
     const third = html.indexOf("Each spaced review");
@@ -273,9 +295,22 @@ describe("Topic page map of content", () => {
     expect(html).toContain("Only a title");
   });
 
-  it("says where a note was moved here from", () => {
+  it("says where a note was moved here from, only when that topic has a name (gate U2)", () => {
     const page = topicPage();
     const html = render(
+      ready({
+        ...page,
+        centralNotes: [
+          {
+            ...page.centralNotes[0]!,
+            movedFrom: { id: topicFixtureId(40), title: "Sleep", at: "2026-10-14T10:00:00.000Z" }
+          }
+        ]
+      })
+    );
+    expect(html).toContain("Moved here from Sleep");
+    // An unnamed origin says nothing a reader can use: the line stays out.
+    const unnamed = render(
       ready({
         ...page,
         centralNotes: [
@@ -286,7 +321,7 @@ describe("Topic page map of content", () => {
         ]
       })
     );
-    expect(html).toContain("Moved here from Unnamed topic");
+    expect(unnamed).not.toContain("Moved here from");
   });
 
   it("offers the whole list when the map shows only some of the notes", () => {

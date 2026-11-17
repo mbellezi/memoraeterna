@@ -1,10 +1,17 @@
 import { useId, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { Keyboard } from "lucide-react";
+import { ChevronDown, Inbox, Keyboard } from "lucide-react";
 import type { ChangeSetRisk, InboxKind, InboxObject, InboxVerb } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from "../ui/dropdown-menu";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";
 import { InboxDetail, UndoBanner } from "./InboxDetail";
@@ -76,8 +83,8 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
   const filtered = state.filter.kind !== null || state.filter.risk !== null;
   // Nothing waits and no filter is set, or the read failed: nothing to filter and no key to press.
   const idle = (empty && !filtered) || state.load.status === "error";
-  // Many kinds make a second row of chips: past five they fold into the "Tipo" select at any width.
-  // While the counts are read the control is the select too (disabled), so it keeps its shape.
+  // Many kinds make a second row of chips: past five they fold into the "Tipo" menu at any width.
+  // While the counts are read the control is the menu too (disabled), so it keeps its shape.
   const kindsAsSelect = offeredKinds.length > 5 || loading;
   if (props.compact)
     return (
@@ -170,7 +177,7 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
 
       {idle ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          {/* The kinds are chips from 1180 px; below it one "Tipo" select holds them, so the bar is one row. */}
+          {/* The kinds are chips from 1180 px; below it one "Tipo" menu holds them, so the bar is one row. */}
           <div
             role="group"
             aria-label={t("inbox.filters.label")}
@@ -201,49 +208,38 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
               );
             })}
           </div>
-          <label
-            className={cn(
-              "flex items-center gap-2 text-xs text-secondary-foreground",
-              !kindsAsSelect && "min-[1180px]:hidden"
-            )}
-          >
-            {t("inbox.filters.kind")}
-            <select
-              value={state.filter.kind ?? ""}
-              disabled={loading}
-              onChange={(event) =>
-                props.onFilter({ kind: (event.target.value || null) as InboxKind | null })
-              }
-              className={selectClass}
-            >
-              <option value="">
-                {optionText(t("inbox.filters.all"), counts?.total ?? null, t.locale)}
-              </option>
-              {offeredKinds.map((kind) => (
-                <option key={kind} value={kind}>
-                  {optionText(t(kindLabels[kind]), counts?.byKind[kind] ?? 0, t.locale)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ml-auto flex items-center gap-2 text-xs text-secondary-foreground">
-            {t("inbox.filters.risk.label")}
-            <select
-              value={state.filter.risk ?? ""}
-              disabled={loading}
-              onChange={(event) =>
-                props.onFilter({ risk: (event.target.value || null) as ChangeSetRisk | null })
-              }
-              className={selectClass}
-            >
-              <option value="">{t("inbox.filters.risk.any")}</option>
-              {riskFilters.map((risk) => (
-                <option key={risk} value={risk}>
-                  {t(riskLabels[risk])}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterMenu
+            t={t}
+            label={t("inbox.filters.kind")}
+            className={cn(!kindsAsSelect && "min-[1180px]:hidden")}
+            disabled={loading}
+            value={state.filter.kind ?? ""}
+            options={[
+              { value: "", label: t("inbox.filters.all"), count: counts?.total ?? null },
+              ...offeredKinds.map((kind) => ({
+                value: kind,
+                label: t(kindLabels[kind]),
+                count: counts?.byKind[kind] ?? 0
+              }))
+            ]}
+            onChange={(value) => props.onFilter({ kind: (value || null) as InboxKind | null })}
+          />
+          <FilterMenu
+            t={t}
+            label={t("inbox.filters.risk.label")}
+            className="ml-auto"
+            disabled={loading}
+            value={state.filter.risk ?? ""}
+            options={[
+              { value: "", label: t("inbox.filters.risk.any"), count: null },
+              ...riskFilters.map((risk) => ({
+                value: risk,
+                label: t(riskLabels[risk]),
+                count: null
+              }))
+            ]}
+            onChange={(value) => props.onFilter({ risk: (value || null) as ChangeSetRisk | null })}
+          />
         </div>
       )}
 
@@ -273,12 +269,19 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
         />
       ) : empty ? (
         <div role="status" className="self-start">
-          <EmptyState
-            className="max-w-xl"
-            headline={filtered ? t("inbox.states.emptyFiltered") : t("inbox.states.empty.title")}
-          >
-            {filtered ? null : t("inbox.states.empty.body")}
-          </EmptyState>
+          {filtered ? (
+            <EmptyState className="max-w-xl" headline={t("inbox.states.emptyFiltered")} />
+          ) : (
+            // The destination is empty as a whole: the page form its siblings use (Library, Map).
+            <EmptyState
+              variant="page"
+              className="max-w-xl bg-surface"
+              icon={<Inbox />}
+              headline={t("inbox.states.empty.title")}
+            >
+              {t("inbox.states.empty.body")}
+            </EmptyState>
+          )}
         </div>
       ) : (
         <div
@@ -331,12 +334,75 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
   );
 }
 
-const selectClass =
-  "min-h-[34px] rounded-lg border border-border-strong bg-surface px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+interface FilterOption {
+  value: string;
+  label: string;
+  /** Items of this kind; null where the option counts nothing (the risks). */
+  count: number | null;
+}
 
-/** "Conexões sugeridas (2)": a select option cannot hold a styled count. */
-const optionText = (label: string, count: number | null, locale: string): string =>
-  count === null ? label : `${label} (${new Intl.NumberFormat(locale).format(count)})`;
+/**
+ * A filter that folds its choices into the app's own menu ("Tipo: Tudo 235 ⌄"): the same chevron,
+ * ring and surface as the rest of the chrome at every width, never the system's select. The chosen
+ * option is a radio item, and the trigger names the filter and its current choice.
+ */
+function FilterMenu({
+  t,
+  label,
+  value,
+  options,
+  disabled,
+  className,
+  onChange
+}: {
+  t: Translator;
+  label: string;
+  value: string;
+  options: readonly FilterOption[];
+  disabled: boolean;
+  className?: string | false | undefined;
+  onChange: (value: string) => void;
+}) {
+  const chosen = options.find((option) => option.value === value) ?? options[0]!;
+  const count = (option: FilterOption) =>
+    option.count === null ? null : new Intl.NumberFormat(t.locale).format(option.count);
+  return (
+    <div className={cn("flex items-center gap-2 text-xs text-secondary-foreground", className)}>
+      <span aria-hidden="true">{label}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={disabled}
+            aria-label={`${label}: ${chosen.label}`}
+            data-filter-menu=""
+          >
+            <span className="whitespace-nowrap">{chosen.label}</span>
+            {count(chosen) === null ? null : (
+              <span className="tabular-nums text-muted-foreground">{count(chosen)}</span>
+            )}
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-48">
+          <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+            {options.map((option) => (
+              <DropdownMenuRadioItem key={option.value || "all"} value={option.value}>
+                <span className="flex items-baseline justify-between gap-4">
+                  {option.label}
+                  {count(option) === null ? null : (
+                    <span className="tabular-nums text-muted-foreground">{count(option)}</span>
+                  )}
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
 
 function FilterChip({
   t,

@@ -34,6 +34,11 @@ export interface PaletteCommand {
   shortcut?: string;
   /** Offered with an empty query, among the suggestions. */
   suggested?: true;
+  /**
+   * Offered with an empty query while nothing was opened or pinned yet: a first box then shows
+   * where one can go (the five destinations with their ⌘1-⌘5) instead of three rows and a blank.
+   */
+  whenNew?: true;
   /** Whether it makes sense in this state; absent means always. */
   available?: (state: WorkspaceState) => boolean;
   run(state: WorkspaceState, actions: PaletteActions): void;
@@ -53,6 +58,7 @@ const goCommand = (destination: DestinationId, index: number): PaletteCommand =>
   keywords: ["go", "open", "destination", destination],
   shortcut: `⌘${index + 1}`,
   ...(destination === "map" ? { suggested: true as const } : {}),
+  whenNew: true,
   run: (_state, actions) => actions.go(destination)
 });
 
@@ -151,6 +157,8 @@ export interface ResolvedCommand {
   label: string;
   shortcut?: string;
   suggested: boolean;
+  /** Suggested too while there are no recents and no pins. */
+  whenNew: boolean;
   /** The folded text a query is matched against: the label and the keywords. */
   haystack: string;
 }
@@ -170,6 +178,7 @@ export function resolveCommands(
         label,
         ...(command.shortcut ? { shortcut: command.shortcut } : {}),
         suggested: command.suggested === true,
+        whenNew: command.whenNew === true,
         haystack: foldText(`${label} ${command.keywords.join(" ")}`)
       };
     });

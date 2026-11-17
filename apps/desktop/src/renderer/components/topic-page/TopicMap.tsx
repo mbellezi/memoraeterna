@@ -190,7 +190,9 @@ function CentralNote({
           <span>{relationsLabel(t, note.relationCount)}</span>
           <Provenance t={t} provenance={note.provenance} />
         </span>
-        {note.movedFrom ? (
+        {/* Where a note came from says something only when that topic has a name: "moved here
+            from Unnamed topic" under every note of a rebuilt tree is noise. */}
+        {note.movedFrom?.title ? (
           <span className="text-xs text-muted-foreground">
             {t("topics.page.map.movedFrom", {
               values: {

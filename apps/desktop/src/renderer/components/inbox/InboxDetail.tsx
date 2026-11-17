@@ -1,9 +1,9 @@
 import type { Ref } from "react";
 import { Undo2, X } from "lucide-react";
-import type { InboxItem, InboxObject, InboxVerb } from "@app/domain";
+import { formatObjectAddress, type InboxItem, type InboxObject, type InboxVerb } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph } from "../glyphs";
+import { ObjectKindGlyph, StanceGlyph } from "../glyphs";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { InboxDiff } from "./InboxDiff";
@@ -21,11 +21,19 @@ import {
 } from "./inbox-model";
 import { isConnection, keyHint } from "./inbox-keys";
 import { type InboxDiffLoad, type InboxItemAction, type InboxUndo } from "./inbox-state";
-import { relationTypeView } from "../../lib/relation-stance";
+import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
+import { useResolved } from "../../workspace/palette/use-resolved";
 
 /** An object the item names, as a small card that opens it. */
 const objectCardClass = cn(
   "flex w-full min-w-0 items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2",
+  "text-left text-sm font-medium text-foreground hover:bg-soft",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+);
+
+/** A note of a connection: a taller card with what the note says (its own classes, never merged). */
+const noteCardClass = cn(
+  "flex h-full w-full min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-surface px-3 py-3",
   "text-left text-sm font-medium text-foreground hover:bg-soft",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 );
@@ -75,9 +83,19 @@ export function InboxDetail({
   const Icon = kindIcon[item.kind];
   const hint = itemHint(t, item);
   const pending = action?.status === "pending";
-  // A suggestion's sentence already names the relation, so its own line would say it twice.
+  // A connection between two notes shows both notes as cards, with the relation between them
+  // (design record §7.4), so the verdict can be judged by what each note says.
+  const pairType =
+    isConnection(item) &&
+    item.objects.length === 2 &&
+    item.objects.every((object) => object.kind === "note")
+      ? typeof item.params.relationType === "string"
+        ? item.params.relationType
+        : "related"
+      : null;
+  // A suggestion's sentence, or the pair's cards, already name the relation: no line of its own.
   const relationType =
-    item.kind !== "suggestion" && typeof item.params.relationType === "string"
+    item.kind !== "suggestion" && pairType === null && typeof item.params.relationType === "string"
       ? item.params.relationType
       : null;
   // A verdict on a connection offers keep and remove: neither is filled, because a verdict has no
@@ -132,27 +150,36 @@ export function InboxDetail({
           <h3 className="text-xs font-semibold text-secondary-foreground">
             {t("inbox.detail.involves")}
           </h3>
-          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
-            {item.objects.map((object) => {
-              const name = objectName(t, object);
-              return (
-                <li key={`${object.kind}:${object.id}`} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-label={t("inbox.detail.open", { values: { name } })}
-                    onClick={() => onOpenObject(object)}
-                    className={objectCardClass}
-                  >
-                    <ObjectKindGlyph
-                      kind={object.kind}
-                      className="mt-0.5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {pairType !== null ? (
+            <NotePair
+              t={t}
+              objects={[item.objects[0]!, item.objects[1]!]}
+              relationType={pairType}
+              onOpenObject={onOpenObject}
+            />
+          ) : (
+            <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+              {item.objects.map((object) => {
+                const name = objectName(t, object);
+                return (
+                  <li key={`${object.kind}:${object.id}`} className="min-w-0">
+                    <button
+                      type="button"
+                      aria-label={t("inbox.detail.open", { values: { name } })}
+                      onClick={() => onOpenObject(object)}
+                      className={objectCardClass}
+                    >
+                      <ObjectKindGlyph
+                        kind={object.kind}
+                        className="mt-0.5 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       ) : null}
 
@@ -220,6 +247,72 @@ export function InboxDetail({
         />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Two notes a connection joins, side by side with the relation's glyph and word between them: each
+ * card gives the note's title, what it says (its preview, in reading type) and where it sits, and
+ * opens the note. What the read cannot give stays out; the title alone is never wrong.
+ */
+function NotePair({
+  t,
+  objects,
+  relationType,
+  onOpenObject
+}: {
+  t: Translator;
+  objects: readonly [InboxObject, InboxObject];
+  relationType: string;
+  onOpenObject: (object: InboxObject) => void;
+}) {
+  const addresses = objects.map((object) =>
+    formatObjectAddress({ kind: object.kind, id: object.id })
+  );
+  const resolved = useResolved(addresses);
+  const relation = relationTypeView(relationType);
+  const card = (object: InboxObject, address: string) => {
+    const name = objectName(t, object);
+    const read = resolved.get(address);
+    const place = read?.path?.at(-1)?.title ?? null;
+    return (
+      <button
+        type="button"
+        aria-label={t("inbox.detail.open", { values: { name } })}
+        onClick={() => onOpenObject(object)}
+        className={noteCardClass}
+      >
+        <span className="flex min-w-0 items-start gap-2">
+          <ObjectKindGlyph kind={object.kind} className="mt-0.5 shrink-0 text-object-note" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+        </span>
+        {read?.preview ? (
+          <span className="line-clamp-3 font-reading text-sm font-normal text-secondary-foreground [overflow-wrap:anywhere]">
+            {read.preview}
+          </span>
+        ) : null}
+        {place ? (
+          <span className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
+            {place}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+  return (
+    <div className="grid items-stretch gap-2 min-[1180px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      {card(objects[0], addresses[0]!)}
+      <p
+        className={cn(
+          "m-0 inline-flex items-center gap-1.5 self-center justify-self-center text-xs font-medium",
+          stanceTextClass[relation.stance]
+        )}
+      >
+        <StanceGlyph stance={relation.stance} size={14} />
+        {t(relation.wordKey)}
+      </p>
+      {card(objects[1], addresses[1]!)}
+    </div>
   );
 }
 

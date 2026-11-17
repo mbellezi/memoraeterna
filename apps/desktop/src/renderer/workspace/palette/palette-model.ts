@@ -247,8 +247,11 @@ export function buildPalette(input: BuildInput): PaletteView {
     if (recent.length > 0) groups.push(group("recent", recent.map(recentRow)));
     if (pinned.length > 0) groups.push(group("pinned", pinned.map(recentRow)));
     if (parsed.text === "") {
-      // And a few things to do.
-      const suggested = commands.filter((command) => command.suggested);
+      // And a few things to do; with no history yet, also where one can go.
+      const fresh = recents.length === 0;
+      const suggested = commands.filter(
+        (command) => command.suggested || (fresh && command.whenNew)
+      );
       if (suggested.length > 0) groups.push(group("do", suggested.map(actionRow)));
     } else {
       // The commands are found from two characters on; asking takes any text.

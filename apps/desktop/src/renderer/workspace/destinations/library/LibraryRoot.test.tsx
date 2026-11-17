@@ -183,6 +183,27 @@ describe("the table in success", () => {
     expect(html).toContain("Nutrition");
   });
 
+  it("lets an area chip take its natural width, cut only when the bar itself runs out (gate U2)", () => {
+    const long = "Replicação experimental do esquecimento";
+    const html = render({
+      sources: data(
+        ready<LibraryRow, LibraryFacets>([row(1)], {
+          facets: {
+            ...facets,
+            territories: [{ topic: { id: id(120), title: long }, count: 1 }]
+          },
+          total: 1
+        })
+      )
+    });
+    const chip = html.slice(html.lastIndexOf("<button", html.indexOf(`title="${long}"`)));
+    const classes = /class="([^"]*)"/u.exec(chip)?.[1] ?? "";
+    // No fixed cap (it cut "…do e…" at 1440 with the row empty): the chip may grow to the bar.
+    expect(classes).not.toMatch(/max-w-\d/u);
+    expect(classes).toContain("max-w-full");
+    expect(chip).toContain(long);
+  });
+
   it("has the keys of the table on the foot", () => {
     expect(html).toContain("choose");
     expect(html).toContain("peek");
@@ -330,15 +351,27 @@ describe("loading, empty and error", () => {
     expect(html).not.toContain("searchbox");
     expect(html).not.toContain("By area:");
     expect(html).not.toContain("0 sources");
+    // No table, so no density to choose (gate U2): the toggle would control nothing visible.
+    expect(html).not.toContain("Comfortable");
+  });
+
+  it("keeps the density toggle while a filter matches nothing, so the header never jumps as one types", () => {
+    const html = render({
+      query: { text: "zzz" },
+      sources: data(ready<LibraryRow, LibraryFacets>([], { total: 0, facets }))
+    });
+    expect(html).toContain("searchbox");
+    expect(html).toContain("Comfortable");
   });
 
   it("offers the empty library's one action, the shell's Add, as the drop zone's primary button", () => {
     const empty = ready<LibraryRow, LibraryFacets>([], { total: 0, facets });
     const without = render({ sources: data(empty) });
     expect(without).toContain("Drop files here to start");
-    expect(without).not.toContain("Choose a file");
+    expect(without).not.toContain("Add your first source");
     const html = render({ sources: data(empty), onAdd: noop });
-    expect(html).toContain("Choose a file");
+    // The same words as Home's first-run button: one action, one name.
+    expect(html).toContain("Add your first source");
     expect(html).toContain("Drop files here to start");
   });
 
