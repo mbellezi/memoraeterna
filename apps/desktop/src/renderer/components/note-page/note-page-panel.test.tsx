@@ -185,6 +185,29 @@ describe("the Note page in a panel (design record 6.3)", () => {
     ).replaceAll("<!-- -->", "");
     expect(html).toMatch(/0\sconexões · 3\ssugestões/u);
     expect(html).not.toMatch(/0\sconexão\b/u);
+    // Docked (gate U2, 11-17, finding 24): the chips are the count, the heading says it no more.
+    const docked = renderToString(
+      <NotePageView
+        {...viewProps(
+          { status: "ready", page: notePage({ relations: { total: 3, items } }) },
+          { embedded: true, relationsView: "summary" },
+          createTranslator("pt-BR")
+        )}
+      />
+    ).replaceAll("<!-- -->", "");
+    expect(docked.match(/3\ssugestões/gu)).toHaveLength(1);
+    expect(docked).not.toMatch(/0\sconexões/u);
+  });
+
+  it("heads Evidência and Conexões at one size, as two sections of one page (finding 59)", () => {
+    const html = render({ status: "ready", page: notePage() });
+    const heading = (word: string) => {
+      const at = html.indexOf(`>${word}</h2>`);
+      return html.slice(html.lastIndexOf("<h2", at), at);
+    };
+    const size = (classes: string) => classes.match(/text-(?:sm|base|lg|xl)/u)?.[0];
+    expect(size(heading("Evidence"))).toBe("text-sm");
+    expect(size(heading("Connections"))).toBe(size(heading("Evidence")));
   });
 
   it("teaches an empty Conexões: the record's sentence, the six stances and one next step", () => {

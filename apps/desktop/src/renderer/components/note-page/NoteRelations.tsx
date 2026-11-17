@@ -690,11 +690,15 @@ export function NoteRelations({
           id={headingId}
           ref={shownHeading}
           tabIndex={-1}
-          className={cn("text-lg font-semibold", focusRing)}
+          // In a panel, Conexões is a section of the page as Evidência is: one heading size for
+          // both (NoteEvidence's quiet form, gate U2, 11-17).
+          className={cn(embedded ? "text-sm font-semibold" : "text-lg font-semibold", focusRing)}
         >
           {t(embedded ? "explore.note.connections" : "notePage.relations.title")}
         </h2>
-        {relations.total > 0 ? (
+        {/* Docked, the summary's chips are the count (design record 5.6) and the context panel
+            beside says it in words: the heading says it no third time (gate U2, 11-17). */}
+        {relations.total > 0 && !summary ? (
           <span className="text-sm text-muted-foreground tabular-nums">
             {embedded
               ? // The context panel's own count: connections and suggestions apart.
