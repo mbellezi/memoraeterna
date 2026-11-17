@@ -115,8 +115,12 @@ export function TopicNavTree({
       return new Map(current).set(key, lines);
     });
   }, []);
+  // A leaf takes a second line when one cannot tell it apart from its siblings: it says so too.
   const placed = useMemo(
-    () => rowTops(rows, (row) => (wraps(row) ? (drawnLines.get(row.key) ?? 1) : 1)),
+    () =>
+      rowTops(rows, (row) =>
+        wraps(row) || row.type === "leaf" ? (drawnLines.get(row.key) ?? 1) : 1
+      ),
     [rows, wraps, drawnLines]
   );
 

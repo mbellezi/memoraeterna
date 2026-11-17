@@ -48,11 +48,21 @@ export function fitLabel(label: string, measure: Measure, width: number): Fitted
     tailCount += 1;
   const tail = parts.slice(parts.length - tailCount).join(" ");
 
-  // Whole head words, as many as fit beside the ellipsis and the tail.
+  // Whole head words, as many as fit beside the ellipsis and the tail; the room left beside them
+  // takes more tail words ("Número de…por intervalo", not "Número de…intervalo" and empty room).
   const headRoom = parts.length - tailCount;
   for (let head = headRoom; head >= 1; head -= 1) {
     const text = `${parts.slice(0, head).join(" ")}${ellipsis}${tail}`;
-    if (measure(text) <= width) return { text, cut: true };
+    if (measure(text) > width) continue;
+    let best = text;
+    for (let count = tailCount + 1; head + count < parts.length; count += 1) {
+      const kept = parts.slice(parts.length - count);
+      const longer = `${parts.slice(0, head).join(" ")}${ellipsis}${kept.join(" ")}`;
+      if (measure(longer) > width) break;
+      // A tail that would start on a thin word ("…de Ebbinghaus") waits for the word before it.
+      if (!thinWord(kept[0] ?? "")) best = longer;
+    }
+    return { text: best, cut: true };
   }
   // No head word fits beside the tail: the tail alone, with a leading ellipsis, then fewer tail
   // words, as long as what is left still tells the label apart (a lone "on" or "3" does not).
@@ -98,7 +108,13 @@ export function fitLines(
   label: string,
   measure: Measure,
   width: number,
-  maxLines: number
+  maxLines: number,
+  /**
+   * The last line keeps the label's end as a one-line row does (head words…tail words), instead of
+   * ending after its last whole word: a topic's name that does not fit in its two lines keeps the
+   * words that tell it apart ("Procedimentos de / aprendizagem…reprodução").
+   */
+  keepEnd = false
 ): { lines: string[]; cut: boolean } {
   const parts = words(label);
   if (width <= 0 || parts.length === 0 || maxLines < 1)
@@ -125,6 +141,13 @@ export function fitLines(
   }
   if (line !== "") lines.push(line);
   if (lines.length <= maxLines && used === parts.length) return { lines, cut: false };
+  if (keepEnd) {
+    const before = lines.slice(0, maxLines - 1);
+    const placed = before.reduce((count, line) => count + words(line).length, 0);
+    const last = fitLabel(parts.slice(placed).join(" "), measure, width);
+    if (last.cut && measure(last.text) <= width)
+      return { lines: [...before, last.text], cut: true };
+  }
   // Too long: the last allowed line gives up words until it fits with the ellipsis. When not even
   // its first word fits beside the ellipsis, that line goes and the line above ends the label, so
   // the ellipsis never pushes a word past the edge, where it would be cut inside ("experime…").
@@ -152,48 +175,143 @@ export function fitLinesBesideCount(
   measure: Measure,
   width: number,
   maxLines: number,
-  countRoom: number
+  countRoom: number,
+  keepEnd = false
 ): { lines: string[]; cut: boolean; countDropped: boolean } {
-  const beside = fitLines(label, measure, width, maxLines);
+  const beside = fitLines(label, measure, width, maxLines, keepEnd);
   if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
-  return { ...fitLines(label, measure, width + countRoom, maxLines), countDropped: true };
+  return { ...fitLines(label, measure, width + countRoom, maxLines, keepEnd), countDropped: true };
 }
 
-const edgeWords = (text: string) => {
-  const parts = words(text.toLocaleLowerCase());
-  return { first: parts[0] ?? "", last: parts[parts.length - 1] ?? "" };
-};
+/**
+ * Whether a drawn form could stand for `label`: the same words, or its first words, an ellipsis
+ * and its last words with at least one word left out. A form that could stand for two siblings
+ * does not tell them apart, even when the other one happens to be drawn otherwise.
+ */
+export function couldRead(text: string, label: string): boolean {
+  const all = words(label.toLocaleLowerCase());
+  const lower = text.toLocaleLowerCase();
+  const at = lower.indexOf(ellipsis);
+  if (at < 0) return words(lower).join(" ") === all.join(" ");
+  const head = words(lower.slice(0, at));
+  const tail = words(lower.slice(at + ellipsis.length));
+  if (head.length + tail.length >= all.length) return false;
+  return (
+    head.every((word, index) => all[index] === word) &&
+    tail.every((word, index) => all[all.length - tail.length + index] === word)
+  );
+}
 
 /**
- * The label fitted so that it never reads the same as a sibling's (design record 5.3, step 4: the
- * end is kept because it tells rows apart, and when it does not, the head must). Siblings can only
- * be drawn alike when they share their first or their last word, so only those are fitted to
- * compare; a label whose fitted form equals one of theirs is drawn by its head words instead
- * ("Modelagem matemática…" in place of a third "…esquecimento"), as many as fit.
+ * Every one-line form of the label that fits, in the order a row prefers them: the plain fit
+ * first, then whole head words with whole tail words (most head words first, then most tail
+ * words), then the tail alone, then the head alone.
  */
+function oneLineForms(label: string, measure: Measure, width: number): string[] {
+  const plain = fitLabel(label, measure, width);
+  if (!plain.cut) return [plain.text];
+  const parts = words(label);
+  const forms: string[] = [];
+  const add = (text: string) => {
+    if (!forms.includes(text) && measure(text) <= width) forms.push(text);
+  };
+  add(plain.text);
+  for (let head = parts.length - 2; head >= 1; head -= 1) {
+    const start = parts.slice(0, head).join(" ");
+    const fitting: string[] = [];
+    for (let tail = 1; head + tail < parts.length; tail += 1) {
+      const text = `${start}${ellipsis}${parts.slice(parts.length - tail).join(" ")}`;
+      if (measure(text) > width) break;
+      fitting.push(text);
+    }
+    for (const text of fitting.reverse()) add(text);
+  }
+  for (let tail = parts.length - 1; tail >= 1; tail -= 1) {
+    const kept = parts.slice(parts.length - tail);
+    if (tail === 1 && thinWord(kept[0] ?? "")) continue;
+    add(`${ellipsis}${kept.join(" ")}`);
+  }
+  for (let head = parts.length - 1; head >= 1; head -= 1)
+    add(`${parts.slice(0, head).join(" ")}${ellipsis}`);
+  return forms;
+}
+
+/**
+ * The two-line forms of a label: the first line as many whole words as fit, the second the rest
+ * in each of its one-line forms (so it keeps the end: "Replicação da curva / clássica…Ebbinghaus").
+ */
+function twoLineForms(label: string, measure: Measure, width: number): string[][] {
+  const parts = words(label);
+  let first = 0;
+  while (first < parts.length && measure(parts.slice(0, first + 1).join(" ")) <= width) first += 1;
+  if (first === 0 || first >= parts.length) return [];
+  const line = parts.slice(0, first).join(" ");
+  return oneLineForms(parts.slice(first).join(" "), measure, width).map((rest) => [line, rest]);
+}
+
+/** Two lines read as one form, to compare with the siblings' titles. */
+const asOne = (lines: readonly string[]) =>
+  lines.reduce(
+    (text, line) =>
+      text === "" ? line : line.startsWith(ellipsis) ? `${text}${line}` : `${text} ${line}`,
+    ""
+  );
+
+/**
+ * The label fitted among the labels of the rows beside it, so that it never reads the same as one
+ * of theirs (design record 5.3, step 4: the distinguishing end is kept). The plain fit is kept
+ * when no sibling's title could be drawn the same; otherwise the row takes the first form that
+ * stands for its own title only: on two lines when it has them (`maxLines`), then another one-line
+ * form. Each row decides from the titles alone, so rows of different widths agree and two of them
+ * never end on the same text ("Replicação da curva…" twice, gate U2 11-17). When no form tells it
+ * apart, the plain fit is the last resort.
+ */
+export function fitAmong(
+  label: string,
+  siblings: readonly string[],
+  measure: Measure,
+  width: number,
+  maxLines = 1
+): { lines: string[]; cut: boolean } {
+  const whole = words(label).join(" ");
+  const plain = fitLabel(whole, measure, width);
+  if (!plain.cut) return { lines: [plain.text], cut: false };
+  const others = siblings
+    .map((other) => words(other).join(" "))
+    .filter((other) => other !== "" && other !== whole);
+  const alone = (text: string) => others.every((other) => !couldRead(text, other));
+  if (alone(plain.text)) return { lines: [plain.text], cut: true };
+  if (maxLines >= 2)
+    for (const lines of twoLineForms(whole, measure, width)) {
+      const text = asOne(lines);
+      if (alone(text)) return { lines, cut: text !== whole };
+    }
+  for (const text of oneLineForms(whole, measure, width))
+    if (alone(text)) return { lines: [text], cut: true };
+  return { lines: [plain.text], cut: true };
+}
+
+/** {@link fitAmong} beside a count, which is dropped before any word is left out. */
+export function fitAmongBesideCount(
+  label: string,
+  siblings: readonly string[],
+  measure: Measure,
+  width: number,
+  countRoom: number,
+  maxLines = 1
+): { lines: string[]; cut: boolean; countDropped: boolean } {
+  const beside = fitAmong(label, siblings, measure, width, maxLines);
+  if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
+  return { ...fitAmong(label, siblings, measure, width + countRoom, maxLines), countDropped: true };
+}
+
+/** The label on one line among its siblings: {@link fitAmong} with one line. */
 export function fitDistinct(
   label: string,
   siblings: readonly string[],
   measure: Measure,
   width: number
 ): FittedLabel {
-  const own = fitLabel(label, measure, width);
-  if (!own.cut || siblings.length === 0) return own;
-  const whole = words(label).join(" ");
-  const edges = edgeWords(whole);
-  const taken = new Set<string>();
-  for (const sibling of siblings) {
-    const other = words(sibling).join(" ");
-    if (other === whole) continue;
-    const theirs = edgeWords(other);
-    if (theirs.first !== edges.first && theirs.last !== edges.last) continue;
-    taken.add(fitLabel(other, measure, width).text);
-  }
-  if (!taken.has(own.text)) return own;
-  const parts = words(whole);
-  for (let head = parts.length - 1; head >= 1; head -= 1) {
-    const text = `${parts.slice(0, head).join(" ")}${ellipsis}`;
-    if (measure(text) <= width && !taken.has(text)) return { text, cut: true };
-  }
-  return own;
+  const { lines, cut } = fitAmong(label, siblings, measure, width, 1);
+  return { text: lines[0] ?? "", cut };
 }
