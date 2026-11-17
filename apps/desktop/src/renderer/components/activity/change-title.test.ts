@@ -7,11 +7,13 @@ import {
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { describe, expect, it } from "vitest";
 
-import { changeSetTitle } from "./change-title";
+import { changeSetHeadline, changeSetTitle } from "./change-title";
 
 const en = createTranslator("en");
+/** The words of a title, its no-break spaces read as spaces (their own test checks them). */
+const plain = (text: string) => text.replace(/\u00a0/gu, " ");
 const title = (titleKey: string, titleParams: ChangeSetSummary["titleParams"] = {}) =>
-  changeSetTitle(en, { titleKey, titleParams });
+  plain(changeSetTitle(en, { titleKey, titleParams }));
 
 describe("the sentence of a change-set", () => {
   it("fills the stored parameters, numbers in the interface locale", () => {
@@ -30,10 +32,12 @@ describe("the sentence of a change-set", () => {
   it("says each count with its noun in the singular or the plural, by the locale's rule", () => {
     const pt = createTranslator("pt-BR");
     const rebalance = (operations: number, items: number) =>
-      changeSetTitle(pt, {
-        titleKey: "topics.changeSets.rebalance",
-        titleParams: { operations, items }
-      });
+      plain(
+        changeSetTitle(pt, {
+          titleKey: "topics.changeSets.rebalance",
+          titleParams: { operations, items }
+        })
+      );
     expect(rebalance(1, 42)).toBe("Tópicos reorganizados · 1 alteração, 42 itens movidos");
     expect(rebalance(4, 1)).toBe("Tópicos reorganizados · 4 alterações, 1 item movido");
     // Brazilian Portuguese says a zero count in the plural, though CLDR puts 0 in pt's "one".
@@ -42,10 +46,12 @@ describe("the sentence of a change-set", () => {
       "Reorganized topics · 1 change, 1 item moved"
     );
     expect(
-      changeSetTitle(pt, {
-        titleKey: "changes.titles.relationSuggested",
-        titleParams: { n: 1, source: "Ebbinghaus" }
-      })
+      plain(
+        changeSetTitle(pt, {
+          titleKey: "changes.titles.relationSuggested",
+          titleParams: { n: 1, source: "Ebbinghaus" }
+        })
+      )
     ).toBe("1 conexão sugerida para “Ebbinghaus”");
   });
 
@@ -84,7 +90,7 @@ describe("the sentence of a change-set", () => {
   it("words every Jardineiro title in one pattern, what happened · its counts, each with its noun (gate U2)", () => {
     const pt = createTranslator("pt-BR");
     const of = (titleKey: string, titleParams: ChangeSetSummary["titleParams"]) =>
-      changeSetTitle(pt, { titleKey, titleParams });
+      plain(changeSetTitle(pt, { titleKey, titleParams }));
     expect(of("topics.changeSets.rebuild", { items: 86 })).toBe(
       "Árvore de tópicos reconstruída · 86 itens movidos"
     );
@@ -109,10 +115,43 @@ describe("the sentence of a change-set", () => {
       for (const titleKey of patterned) {
         const text = changeSetTitle(t, { titleKey, titleParams: params });
         // No colon, no parentheses: the counts follow the middle dot, and no number stands bare.
-        expect(text, `${locale} ${titleKey}`).toMatch(/^[^:()]+ · \d/u);
+        expect(plain(text), `${locale} ${titleKey}`).toMatch(/^[^:()]+ · \d/u);
         expect(text, `${locale} ${titleKey}`).not.toMatch(/\d$/u);
       }
     }
+  });
+
+  it("never ends a line on a lone dot or a count away from its noun (gate U2)", () => {
+    const pt = createTranslator("pt-BR");
+    const text = changeSetTitle(pt, {
+      titleKey: "topics.changeSets.rebalance",
+      titleParams: { operations: 3, items: 22 }
+    });
+    // A break may come before the dot, never after it; a count holds its noun.
+    expect(text).toBe("Tópicos reorganizados ·\u00a03\u00a0alterações, 22\u00a0itens movidos");
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      const rebuilt = changeSetTitle(t, {
+        titleKey: "topics.changeSets.rebuild",
+        titleParams: { items: 1234 }
+      });
+      expect(rebuilt, locale).not.toMatch(/ · /u);
+      expect(rebuilt, locale).toMatch(/ ·\u00a0/u);
+      expect(rebuilt, locale).not.toMatch(/\d /u);
+    }
+  });
+
+  it("gives running prose a title without its counts: the part before the separator", () => {
+    const pt = createTranslator("pt-BR");
+    expect(
+      changeSetHeadline(pt, { titleKey: "topics.changeSets.proposal", titleParams: { items: 85 } })
+    ).toBe("Reorganização de tópicos proposta");
+    // A title with no separator is whole.
+    expect(
+      plain(
+        changeSetHeadline(pt, { titleKey: "topics.changeSets.place", titleParams: { items: 12 } })
+      )
+    ).toBe("12 itens organizados em tópicos");
   });
 
   it("keeps a stored name as it is", () => {

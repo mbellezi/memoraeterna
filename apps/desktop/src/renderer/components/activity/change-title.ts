@@ -85,6 +85,15 @@ const countedParams: Partial<
   "changes.titles.relationSuggested": { n: "suggestedConnections" }
 };
 
+const nbsp = "\u00a0";
+/** The pattern's separator, " · " in every locale's titles. */
+const separator = " · ";
+/**
+ * The separator as drawn: a break may come before the dot, never after it, so a wrapped title's
+ * second line starts "· 42 itens movidos" and no line ends on a lone "·".
+ */
+const keptSeparator = ` ·${nbsp}`;
+
 /** The parameters a message names, as `{name}` tokens. */
 const parameterTokens = /\{([A-Za-z0-9_.-]+)\}/gu;
 
@@ -110,7 +119,10 @@ export function changeSetTitle(
       if (noun === undefined) values[name] = count;
       else {
         const [one, other] = countPhrases[noun];
-        values[name] = t(isSingular(t.locale, value) ? one : other, { values: { count } });
+        // The count never ends a line away from its noun: "22 itens", never "22 / itens".
+        values[name] = t(isSingular(t.locale, value) ? one : other, {
+          values: { count }
+        }).replace(`${count} `, `${count}${nbsp}`);
       }
     } else if (typeof value === "string") values[name] = value;
   }
@@ -118,5 +130,20 @@ export function changeSetTitle(
   // A title whose parameters were not all stored would show a bare `{name}`: it reads as a plain change.
   const needed = [...t(key).matchAll(parameterTokens)].map((match) => match[1]!);
   if (needed.some((name) => !Object.hasOwn(values, name))) return t(fallback);
-  return t(key, { values });
+  return t(key, { values }).replaceAll(separator, keptSeparator);
+}
+
+/**
+ * A title without its counts ("Reorganização de tópicos proposta"), for running prose such as Home's
+ * briefing, where "· 85 itens" inside a quote reads as a slip: the part before the separator of
+ * the "what happened · counts" pattern, or the whole title when it has none.
+ */
+export function changeSetHeadline(
+  t: Translator,
+  change: Pick<ChangeSetSummary, "titleKey" | "titleParams">,
+  fallback: MessageKey = "activity.done.unknownChange"
+): string {
+  const title = changeSetTitle(t, change, fallback);
+  const at = title.indexOf(keptSeparator);
+  return at > 0 ? title.slice(0, at) : title;
 }

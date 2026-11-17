@@ -213,7 +213,7 @@ describe("a change-set's title", () => {
 
   it("looks the stored key up in the closed table and fills its parameters", () => {
     expect(itemTitle(en, review("topics.changeSets.place", { items: 12 }))).toBe(
-      "Placed 12 items in topics"
+      "Placed 12\u00a0items in topics"
     );
     expect(itemTitle(en, review("changes.titles.overview.patch"))).toBe("Topic overview extended");
     expect(

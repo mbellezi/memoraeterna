@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import type { InboxItem } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { changeSetHeadline } from "../../../components/activity/change-title";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
 import { itemTitle, objectName } from "../../../components/inbox/inbox-model";
 import { Button } from "../../../components/ui/button";
@@ -214,6 +215,10 @@ function suggestionEnds(t: Translator, item: InboxItem): readonly [string, strin
 function briefTitle(t: Translator, item: InboxItem): string {
   if (item.kind === "suggestion" && item.objects.length > 0)
     return item.objects.map((object) => objectName(t, object)).join(" · ");
+  // Inside a quote in running prose a proposal's title drops its counts ("· 85 itens"): the
+  // sentence names the decision, and its column row says the counts.
+  if (item.kind === "review" && item.changeSet)
+    return changeSetHeadline(t, item.changeSet, "inbox.items.review.title");
   return itemTitle(t, item);
 }
 

@@ -268,6 +268,17 @@ describe("the parts of the day's page", () => {
     expect(words).toContain("Conexão sugerida · 2 notas");
   });
 
+  it("quotes a proposal in the briefing by what it does, without the counts its row carries (gate U2)", () => {
+    const html = view(pt, ready(data()));
+    const paragraph =
+      /<p aria-label="O que mudou enquanto você esteve fora"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1];
+    const brief = text(paragraph ?? "");
+    expect(brief).toContain("entre elas “Reorganização de tópicos proposta”.");
+    expect(brief).not.toContain("85 itens");
+    // The column's row keeps the whole title, counts included.
+    expect(text(html)).toContain("Reorganização de tópicos proposta · 85 itens");
+  });
+
   it("quotes the two notes of a suggestion in the briefing, not the question every suggestion asks", () => {
     const base = data();
     const suggestion = base.digest.inbox.top.find((row) => row.kind === "suggestion")!;

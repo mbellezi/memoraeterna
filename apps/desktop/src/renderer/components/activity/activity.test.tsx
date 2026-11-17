@@ -117,9 +117,26 @@ describe("the Activity pill", () => {
   it("says the reviews that wait in words, and Home drops the clause", () => {
     const waiting = activitySnapshot({ status: ready(idleStatus), inboxTotal: 3 });
     const html = pill(waiting);
-    expect(html).toContain("3 decisions");
-    // The same words are in the button's name, so a screen reader hears them too.
-    expect(html).toMatch(/aria-label="Activity: Your library is up to date\. 3 decisions"/u);
+    // The chip is short; the name and the tooltip say the whole sentence: they wait for the person.
+    expect(html).toMatch(/<svg[^>]*>.*?<\/svg>3 decisions<\/span>/u);
+    expect(html).toMatch(
+      /aria-label="Activity: Your library is up to date\. 3 decisions are waiting for you"/u
+    );
+    expect(html).toMatch(/title="[^"]*\. 3 decisions are waiting for you"/u);
+    const paused = renderToString(
+      <ActivityPill
+        t={createTranslator("pt-BR")}
+        view={pillView(
+          createTranslator("pt-BR"),
+          activitySnapshot({ status: ready(pausedStatus), inboxTotal: 235 })
+        )}
+        open={false}
+        drawerId="d"
+        onToggle={vi.fn()}
+      />
+    );
+    expect(paused).toMatch(/aria-label="[^"]*235 decisões esperam por você"/u);
+    expect(paused).toMatch(/title="[^"]*235 decisões esperam por você"/u);
     expect(pill(activitySnapshot({ status: ready(idleStatus), inboxTotal: 1 }))).toContain(
       "1 decision"
     );
@@ -532,7 +549,7 @@ describe("the Activity drawer", () => {
         ])
       })
     );
-    expect(html).toContain("Placed 12 items in topics");
+    expect(html).toContain("Placed 12\u00a0items in topics");
     expect(html).toContain("Topic overview extended");
     expect(html.match(/>Undo</gu)).toHaveLength(2);
     expect(html).toContain("It cannot be undone now: a later change depends on it.");
@@ -541,11 +558,11 @@ describe("the Activity drawer", () => {
 
   it("puts a change's time on its own muted line under its title, never inside the title", () => {
     const html = drawer(answered({ done: ready([changeSet(1)]) }));
-    expect(html).toContain('<p class="text-sm text-foreground">Placed 12 items in topics</p>');
+    expect(html).toContain('<p class="text-sm text-foreground">Placed 12\u00a0items in topics</p>');
     expect(html).toMatch(
-      /Placed 12 items in topics<\/p><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
+      /Placed 12\u00a0items in topics<\/p><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
     );
-    expect(html).not.toMatch(/Placed 12 items in topics[^<]* · /u);
+    expect(html).not.toMatch(/Placed 12\u00a0items in topics[^<]* · /u);
   });
 
   it("keeps Undo on the title's line, flush with the column's right edge", () => {
