@@ -5,6 +5,7 @@ import { createTranslator, type Translator } from "@app/i18n";
 import type { LibraryRow } from "../../../../shared/ipc-library";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import { LibraryPeek, peekFrameState } from "./LibraryPeek";
+import { PlaceCell } from "./library-cells";
 import { initialPagedState, type PagedState } from "./paged-list";
 import {
   LibraryView,
@@ -184,6 +185,31 @@ describe("the table in success", () => {
     expect(html).toContain("likely:");
     expect(html).toContain("border-dashed");
     expect(html).toContain("No place");
+  });
+
+  it("wraps a long place between its words, never holding a whole name on one line (gate U2)", () => {
+    // A name held whole by `nowrap` runs past a narrow column, and the two-line clamp slices its
+    // last letter ("…do esquecimentc"): only the glyph, the separator and the first word are bound.
+    const long = "Replicação experimental do esquecimento";
+    const cell = renderToString(
+      <PlaceCell
+        t={pt}
+        row={row(9, {
+          place: {
+            path: [
+              { id: id(101), title: "Memória" },
+              { id: id(102), title: long }
+            ],
+            tentative: false
+          }
+        })}
+      />
+    );
+    // The bound lead ends after the first word; the rest of the name is free to wrap.
+    expect(cell).toMatch(/<span data-place-lead="" class="whitespace-nowrap">.*?Replicação<\/span><\/span><span(?: class="")?> experimental do esquecimento<\/span>/u);
+    expect(cell).not.toMatch(/>Replicação experimental/u);
+    // The whole path is on hover.
+    expect(cell).toContain(`title="Memória › ${long}"`);
   });
 
   it("has the state chips with their counts and the territory bar that adds up", () => {
