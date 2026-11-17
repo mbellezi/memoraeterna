@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { uuid } from "../../../components/inbox/inbox-fixtures";
 import { defaultWorkspace, initialState, reduce } from "../../state";
 import { destinationRoots } from "../../destinations";
-import { homeDigest } from "./home-fixtures";
+import { homeDigest, liveShape } from "./home-fixtures";
 import {
   arrivalRows,
   briefingClauses,
@@ -11,6 +11,10 @@ import {
   dateLine,
   dayDistance,
   foldCrumbs,
+  foldShape,
+  segmentFloor,
+  segmentMinWidth,
+  shapeLabelMetrics,
   greetingPart,
   homeMode,
   isResumeKey,
@@ -187,8 +191,12 @@ describe("words of time", () => {
   it("picks One or Other by the locale's rule", () => {
     expect(pluralForm("en", 1)).toBe("One");
     expect(pluralForm("en", 0)).toBe("Other");
-    expect(pluralForm("pt-BR", 0)).toBe("One");
+    expect(pluralForm("pt-BR", 1)).toBe("One");
     expect(pluralForm("fr", 1)).toBe("One");
+    // French says "0 note"; Brazilian Portuguese says "0 notas", although CLDR puts 0 in pt's "one".
+    expect(pluralForm("fr", 0)).toBe("One");
+    expect(pluralForm("pt-BR", 0)).toBe("Other");
+    expect(pluralForm("pt-BR", 2)).toBe("Other");
   });
 });
 
@@ -282,6 +290,102 @@ describe("the Shape strip", () => {
     // The roots' own violations are the floor.
     expect(tooBigTopics({ ...base, outOfBounds: 0 })).toBe(1);
     expect(tooBigTopics({ ...deep, outOfBounds: 0 })).toBe(0);
+  });
+
+  describe("folding the roots whose share of the strip cannot hold their label", () => {
+    const labels = {
+      title: (segment: { title: string | null }) => segment.title ?? "",
+      more: (count: number, notes: number) => `mais ${count} tópicos · ${notes} notas`
+    };
+    const segments = shapeSegments(liveShape);
+    const { gapPx } = shapeLabelMetrics;
+
+    /** The width flex gives each cell: the "more" cell at least its floor, the roots by their share. */
+    const drawn = (folded: ReturnType<typeof foldShape>, room: number) => {
+      const cells = folded.segments.length + (folded.more ? 1 : 0);
+      const available = room - gapPx * (cells - 1);
+      const total = segments.reduce((sum, segment) => sum + segment.notes, 0);
+      const more = folded.more
+        ? Math.max(
+            segmentMinWidth(labels.more(folded.more.count, folded.more.notes)),
+            (folded.more.notes / total) * available
+          )
+        : 0;
+      const kept = folded.segments.reduce((sum, segment) => sum + segment.notes, 0);
+      return folded.segments.map((segment) => ({
+        segment,
+        width: (segment.notes / kept) * (available - more)
+      }));
+    };
+
+    it("keeps every root when each one's share of the strip holds its label", () => {
+      expect(foldShape(segments, 2400, labels)).toEqual({ segments, more: null });
+      // Not laid out yet (no width): nothing folds.
+      expect(foldShape(segments, null, labels).more).toBeNull();
+    });
+
+    it("draws the kept roots in proportion to their notes at 960 and at 1440 (design §7.1)", () => {
+      // The strip's width in Home's column: 816 px in a 960 window, 1040 in a 1440 one.
+      for (const room of [816, 1040]) {
+        const folded = foldShape(segments, room, labels);
+        const { segments: kept, more } = folded;
+        expect(more, String(room)).not.toBeNull();
+        expect(more!.count).toBeGreaterThanOrEqual(2);
+        expect(kept.length + more!.count).toBe(segments.length);
+        expect(more!.notes + kept.reduce((sum, segment) => sum + segment.notes, 0)).toBe(85);
+        // Each kept root's share of the room is at least its floor, so no floor decides a width.
+        for (const { segment, width } of drawn(folded, room))
+          expect(width, `${room} ${segment.title}`).toBeGreaterThanOrEqual(
+            segmentFloor(labels.title(segment), segment.notes, segment.tooBig)
+          );
+        // The smallest go first and the strip keeps the tree's order.
+        expect(more!.titles).toContain("Método da economia na memória");
+        expect(kept.map((segment) => segment.title)).toEqual(
+          segments
+            .map((segment) => segment.title)
+            .filter((title) => kept.some((k) => k.title === title))
+        );
+      }
+      // The 23-note root is drawn wider than the 17-note one: the strip is the tree's shape.
+      const [first, second] = drawn(foldShape(segments, 1040, labels), 1040);
+      expect(first!.width).toBeGreaterThan(second!.width);
+      expect(foldShape(segments, 816, labels).segments.length).toBeLessThanOrEqual(
+        foldShape(segments, 1040, labels).segments.length
+      );
+    });
+
+    it("counts a too-big root's warning glyph in its floor", () => {
+      const title = "Replicação experimental do esquecimento";
+      expect(segmentFloor(title, 23, true) - segmentFloor(title, 23, false)).toBe(
+        shapeLabelMetrics.glyphPx
+      );
+      // A 14-note root whose share (about 170 px at 1040) holds its label without the glyph
+      // (a 16-letter word, about 165 px) but not with it: once it is too big it folds.
+      const room = 1040;
+      const third = segments[2]!;
+      const titled = segments.map((segment) =>
+        segment.id === third.id ? { ...segment, title: "Desenho interdisciplinar" } : segment
+      );
+      expect(foldShape(titled, room, labels).segments.map((s) => s.id)).toContain(third.id);
+      const big = titled.map((segment) =>
+        segment.id === third.id ? { ...segment, tooBig: true } : segment
+      );
+      const bigFold = foldShape(big, room, labels);
+      expect(bigFold.segments.map((s) => s.id)).not.toContain(third.id);
+      for (const { segment, width } of drawn(bigFold, room))
+        expect(width, String(segment.title)).toBeGreaterThanOrEqual(
+          segmentFloor(labels.title(segment), segment.notes, segment.tooBig)
+        );
+    });
+
+    it("never makes a cell narrower than its longest word beside its count", () => {
+      const word = "esquecimento";
+      expect(segmentFloor(`Modelagem do ${word}`, 11, false)).toBeGreaterThan(
+        (word.length + 2) * 6.9
+      );
+      // The "more" cell is the app's own words: it holds them on two lines.
+      expect(segmentMinWidth("mais 2 tópicos · 17 notas")).toBeGreaterThan(130);
+    });
   });
 
   it("splits evenly when no root has notes", () => {

@@ -1,8 +1,17 @@
+import { useLayoutEffect, useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
-import { shapeSegments, tooBigTopics, type ShapeSegment } from "./home-model";
+import {
+  foldShape,
+  segmentFloor,
+  segmentMinWidth,
+  shapeSegments,
+  tooBigTopics,
+  type FoldedShape,
+  type ShapeSegment
+} from "./home-model";
 import { countText, pluralKey } from "./home-text";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
@@ -25,7 +34,11 @@ export function ShapeStrip({
   onOpenMap?: (() => void) | undefined;
   onOpenRoot?: ((id: string) => void) | undefined;
 }) {
-  const segments = shapeSegments(shape);
+  const [room, setStrip] = useStripWidth();
+  const folded = foldShape(shapeSegments(shape), room, {
+    title: (segment) => segmentTitle(t, segment),
+    more: (count, notes) => moreLabel(t, count, notes)
+  });
   const tooBig = tooBigTopics(shape);
   const summary = [
     t("home.shape.summary", {
@@ -73,14 +86,43 @@ export function ShapeStrip({
           </button>
         </p>
       </div>
-      <ul className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
-        {segments.map((segment) => (
+      {/* One row once folded, each cell as wide as its share; the wrap only catches a misestimate. */}
+      <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
+        {folded.segments.map((segment) => (
           <Segment key={segment.id} t={t} segment={segment} onOpen={onOpenRoot} />
         ))}
+        {folded.more ? <MoreSegment t={t} more={folded.more} onOpen={onOpenMap} /> : null}
       </ul>
     </section>
   );
 }
+
+const segmentTitle = (t: Translator, segment: ShapeSegment) =>
+  segment.title === null || segment.title === "" ? t("topics.unnamed") : segment.title;
+
+const moreLabel = (t: Translator, count: number, notes: number) =>
+  `${t("home.shape.more", { values: { count: new Intl.NumberFormat(t.locale).format(count) } })} · ${countText(t, "notes", notes)}`;
+
+/** The strip's own width, read when it changes size (no timer); null until it is laid out. */
+function useStripWidth(): [number | null, (node: HTMLUListElement | null) => void] {
+  const [node, setNode] = useState<HTMLUListElement | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = entry ? Math.round(entry.contentRect.width) : 0;
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [width, setNode];
+}
+
+const cellClass = cn(
+  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] bg-soft px-3 py-2 text-left text-sm text-foreground",
+  "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
+);
 
 function Segment({
   t,
@@ -91,18 +133,21 @@ function Segment({
   segment: ShapeSegment;
   onOpen?: ((id: string) => void) | undefined;
 }) {
-  const title =
-    segment.title === null || segment.title === "" ? t("topics.unnamed") : segment.title;
+  const title = segmentTitle(t, segment);
   const notes = countText(t, "notes", segment.notes);
   const label = [title, notes, segment.tooBig ? t("home.shape.rootTooBig") : null]
     .filter((part) => part !== null)
     .join(" · ");
   return (
     <li
-      className="min-w-24"
-      // Width follows the notes: every segment starts from nothing and grows by its count, so
-      // the strip draws the tree's shape; only a label's own width (two lines) is a floor.
-      style={{ flex: `${Math.max(1, segment.notes)} 1 0%` }}
+      data-shape-segment=""
+      // Width follows the notes: every segment starts from nothing and grows by its count, so the
+      // strip draws the tree's shape. The fold keeps only roots whose share is at least this floor,
+      // so the floor guards a misestimate and never decides a width.
+      style={{
+        flex: `${Math.max(1, segment.notes)} 1 0%`,
+        minWidth: segmentFloor(title, segment.notes, segment.tooBig)
+      }}
     >
       <button
         type="button"
@@ -111,15 +156,49 @@ function Segment({
         onClick={onOpen ? () => onOpen(segment.id) : undefined}
         disabled={!onOpen}
         className={cn(
-          "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] bg-soft px-3 py-2 text-left text-sm text-foreground",
-          "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default",
-          segment.tooBig ? "border-warning" : "border-transparent"
+          cellClass,
+          // A hairline frame keeps the cell visible on the light page; too big is the warning one.
+          segment.tooBig ? "border-warning" : "border-border"
         )}
       >
-        {segment.tooBig ? <SolidTriangle className="size-3.5 text-warning" /> : null}
-        <span className="min-w-0 [text-wrap:balance]">
-          {title} <span className="text-muted-foreground">{segment.notes}</span>
-        </span>
+        {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
+        {/* The person's title on at most two lines, ending in an ellipsis when longer; the count whole. */}
+        <span className="line-clamp-2 min-w-0 flex-1 break-normal">{title}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
+      </button>
+    </li>
+  );
+}
+
+/** The smallest roots, folded into one dashed cell that opens the Map ("mais 3 tópicos · 31 notas"). */
+function MoreSegment({
+  t,
+  more,
+  onOpen
+}: {
+  t: Translator;
+  more: NonNullable<FoldedShape["more"]>;
+  onOpen?: (() => void) | undefined;
+}) {
+  const text = moreLabel(t, more.count, more.notes);
+  const names = more.titles.map((title) =>
+    title === null || title === "" ? t("topics.unnamed") : title
+  );
+  const label = `${text}: ${names.join(", ")}`;
+  return (
+    <li
+      data-shape-more=""
+      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: segmentMinWidth(text) }}
+    >
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={onOpen}
+        disabled={!onOpen}
+        className={cn(cellClass, "border-dashed border-border-strong text-secondary-foreground")}
+      >
+        <span className="min-w-0 [text-wrap:balance]">{text}</span>
       </button>
     </li>
   );

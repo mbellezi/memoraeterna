@@ -11,6 +11,7 @@ import {
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
 import { Button } from "../ui/button";
 import { SolidTriangle } from "../ui/solid-glyphs";
 import { LoadingState, SkeletonLines } from "../ui/skeleton";
@@ -79,10 +80,9 @@ export function EmptyLine({ children }: { children: ReactNode }) {
  * holds nothing: the pill counts them, so the section must not say that nothing waits.
  */
 export function WaitingJobsLine({ t, count }: { t: Translator; count: number }) {
-  const key =
-    new Intl.PluralRules(t.locale).select(count) === "one"
-      ? "activity.waiting.jobsOne"
-      : "activity.waiting.jobsMany";
+  const key = isSingular(t.locale, count)
+    ? "activity.waiting.jobsOne"
+    : "activity.waiting.jobsMany";
   return (
     <p className="text-sm text-secondary-foreground">
       {t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } })}

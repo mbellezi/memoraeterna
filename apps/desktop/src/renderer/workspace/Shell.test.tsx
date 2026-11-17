@@ -45,6 +45,30 @@ describe("the rail", () => {
     expect(inboxWaitingText(en, 1)).toBe("1 decision is waiting for you");
   });
 
+  it("sits the badge above the Inbox icon's corner, never over the glyph (gate U2)", () => {
+    // The item's top padding is 8 px and the icon box starts there: a 16 px mark raised by 8 px
+    // ends where the icon begins, so its knockout ring cannot cut the tray's stroke.
+    const badge = /<span aria-hidden="true" class="([^"]*bg-warning[^"]*)"/u.exec(
+      rail({ status: "ready", value: 250 })
+    )?.[1];
+    expect(badge).toBeDefined();
+    expect(badge).toContain("-top-2");
+    expect(badge).toContain("h-4");
+    expect(badge).not.toContain("top-1");
+  });
+
+  it("keeps a three-character badge inside the 56 px compact item, and leaves its clicks to the item below", () => {
+    // Anchored from the item's right, 24 px right of its centre: "99+" (about 30 px) grows leftwards
+    // over the space above the icon and ends 4 px inside the item, clear of the rail's border.
+    const badge = /<span aria-hidden="true" class="([^"]*bg-warning[^"]*)"/u.exec(
+      rail({ status: "ready", value: 250 })
+    )?.[1];
+    expect(badge).toContain("right-[calc(50%-1.5rem)]");
+    expect(badge).not.toMatch(/(^| )left-/u);
+    // The 8 px it rises above the item lie over Biblioteca's hit area: they take no click.
+    expect(badge).toContain("pointer-events-none");
+  });
+
   it("marks the old screens item, not a destination, while an old view is on screen", () => {
     const html = renderToString(
       <Rail

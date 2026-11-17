@@ -1,4 +1,4 @@
-import { FilePlus2, ShieldCheck } from "lucide-react";
+import { FileDown, FilePlus2, ShieldCheck } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
@@ -22,15 +22,15 @@ const promises = [
 /**
  * Home on first run (design record §7.7 `#empty`): what this place is, the one thing to do (add the
  * first source), what happens after and what Memora promises. It teaches; it never looks like a
- * loading screen, and the only filled button on it is the action. The step line and the drop zone's
- * other ways in belong to the Add flow (T150).
+ * loading screen, and the only filled button on it is the action. Its dashed frame says files can
+ * be dropped (the window takes a drop anywhere). The step line and the drop zone's other ways in
+ * (a link, a note) belong to the Add flow (T150). The block is centred in Home's column.
  */
 export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void) | undefined }) {
   return (
-    <div className="grid min-w-0 gap-8">
+    <div data-first-run="" className="mx-auto grid w-full min-w-0 max-w-3xl gap-8">
       <EmptyState
         variant="page"
-        className="max-w-3xl"
         icon={<FilePlus2 aria-hidden="true" />}
         headline={t("home.firstRun.headline")}
         action={
@@ -44,15 +44,23 @@ export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void)
                 key: <Kbd>⌘N</Kbd>
               })}
             </span>
+            {/* What happens after the choice reads after it, on its own line (design record §7.7). */}
+            <p className="m-0 max-w-(--measure) basis-full pt-2 text-sm [text-wrap:pretty]">
+              {t("home.firstRun.next")}
+            </p>
           </>
         }
       >
         <p className="m-0 font-reading text-lg text-foreground [text-wrap:pretty]">
           {t("home.firstRun.lead")}
         </p>
-        <p className="mb-0 mt-3 [text-wrap:pretty]">{t("home.firstRun.next")}</p>
+        {/* The dashed frame is a drop zone, so it says so, right before the way to choose (§7.7). */}
+        <p className="mb-0 mt-4 flex items-center gap-2 font-medium text-foreground">
+          <FileDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {t("home.firstRun.drop")}
+        </p>
       </EmptyState>
-      <div className="grid min-w-0 max-w-3xl gap-8 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
+      <div className="grid min-w-0 gap-8 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
         <section aria-labelledby="home-steps" className="grid min-w-0 content-start gap-3">
           <h3 id="home-steps" className="m-0 text-base font-semibold text-foreground">
             {t("home.firstRun.stepsTitle")}

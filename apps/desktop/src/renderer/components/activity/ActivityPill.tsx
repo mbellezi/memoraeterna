@@ -3,6 +3,7 @@ import { Circle, PauseCircle, Undo2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
 import { useOverflowLevel } from "../../lib/use-overflow-level";
 import { Kbd } from "../ui/kbd";
 import type { PillGlyph, PillView } from "./activity-model";
@@ -68,10 +69,17 @@ const glyphs = {
 
 /** "3 need you": the count always in words, never a bare number. */
 export function needsYouText(t: Translator, count: number): string {
-  const key =
-    new Intl.PluralRules(t.locale).select(count) === "one"
-      ? "workspace.status.needsYouOne"
-      : "workspace.status.needsYouMany";
+  const key = isSingular(t.locale, count)
+    ? "workspace.status.needsYouOne"
+    : "workspace.status.needsYouMany";
+  return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
+}
+
+/** "3 decisions": the needs-you clause's short form, still a count with its noun. */
+export function needsYouShortText(t: Translator, count: number): string {
+  const key = isSingular(t.locale, count)
+    ? "workspace.status.needsYouShortOne"
+    : "workspace.status.needsYouShortMany";
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
@@ -87,28 +95,52 @@ export function pillSentence(
   t: Translator,
   view: PillView,
   options: { hideNeedsYou?: boolean; compact?: boolean } = {}
-): { main: string; waiting: string | null; needsYou: string | null } {
+): {
+  main: string;
+  waiting: string | null;
+  needsYou: string | null;
+  needsYouShort: string | null;
+} {
+  const needsYou = view.badge > 0 && !options.hideNeedsYou;
   return {
     main: view.text,
     waiting: view.waiting > 0 && !options.compact ? waitingText(t, view.waiting) : null,
-    needsYou: view.badge > 0 && !options.hideNeedsYou ? needsYouText(t, view.badge) : null
+    needsYou: needsYou ? needsYouText(t, view.badge) : null,
+    needsYouShort: needsYou ? needsYouShortText(t, view.badge) : null
   };
 }
 
 /**
  * What the pill keeps as its room shrinks, fullest first (design record §5.2, gate D's orchestrator
  * review: no label is cut in the middle of a word). The needs-you clause is the one that survives:
- * the waiting clause goes first, then the phrase shortens to its verb, then it leaves the pill (the
+ * the waiting clause goes first, then the phrase shortens to its verb, then the clause to its count
+ * and noun ("235 decisões"), so the verb can stay beside it; then the phrase leaves the pill (the
  * tooltip and the accessible name keep the whole sentence), and only a pill with nothing else left
  * drops the clause too.
  */
 export const pillLevels = [
-  { phrase: "full", waiting: true, needsYou: true },
-  { phrase: "full", waiting: false, needsYou: true },
-  { phrase: "short", waiting: false, needsYou: true },
-  { phrase: "none", waiting: false, needsYou: true },
-  { phrase: "none", waiting: false, needsYou: false }
+  { phrase: "full", waiting: true, needsYou: "full" },
+  { phrase: "full", waiting: false, needsYou: "full" },
+  { phrase: "short", waiting: false, needsYou: "full" },
+  { phrase: "short", waiting: false, needsYou: "short" },
+  { phrase: "none", waiting: false, needsYou: "full" },
+  { phrase: "none", waiting: false, needsYou: "none" }
 ] as const;
+
+/**
+ * Whether the status glyph is drawn at a level. Without its words a pause or a warning glyph says
+ * nothing (gate U2): beside the needs-you clause only the running ring stays, so the pill never
+ * shows a bare pause mark; a pill with nothing else left keeps its glyph.
+ */
+export function showsStatusGlyph(
+  glyph: PillGlyph,
+  level: (typeof pillLevels)[number],
+  hasNeedsYou: boolean
+): boolean {
+  if (level.phrase !== "none") return true;
+  if (!hasNeedsYou || level.needsYou === "none") return true;
+  return glyph === "working";
+}
 
 const shellBase = "inline-flex h-8 items-center rounded-full border text-sm";
 /** At compact width the pill spends less on padding and gaps, so its phrase stays whole. */
@@ -154,7 +186,9 @@ export function ActivityPill({
   const needsYou = sentence.needsYou;
   const { box, content, level } = useOverflowLevel<HTMLDivElement, HTMLDivElement>(
     pillLevels.length,
-    [view.text, view.short, sentence.waiting, needsYou, view.glyph].join("|"),
+    [view.text, view.short, sentence.waiting, needsYou, sentence.needsYouShort, view.glyph].join(
+      "|"
+    ),
     compact ? 1 : 0
   );
   const shows = pillLevels[level] ?? pillLevels[0];
@@ -261,7 +295,9 @@ export function ActivityPill({
           onClick={onToggle}
           onKeyDown={onKeyDown}
         >
-          {glyphs[view.glyph].render()}
+          {showsStatusGlyph(view.glyph, shows, needsYou !== null)
+            ? glyphs[view.glyph].render()
+            : null}
           {shows.phrase !== "none" ? (
             // Whole words only: the phrase and the waiting clause are one run of text, one gap.
             <span className="whitespace-nowrap font-medium text-foreground">
@@ -271,8 +307,11 @@ export function ActivityPill({
               ) : null}
             </span>
           ) : null}
-          {needsYou && shows.needsYou ? (
-            <NeedsYou text={needsYou} divided={shows.phrase !== "none"} />
+          {needsYou && shows.needsYou !== "none" ? (
+            <NeedsYou
+              text={shows.needsYou === "short" ? (sentence.needsYouShort ?? needsYou) : needsYou}
+              divided={shows.phrase !== "none"}
+            />
           ) : null}
         </button>
       </div>

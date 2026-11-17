@@ -10,6 +10,34 @@ import { item, summary, uuid } from "../../../components/inbox/inbox-fixtures";
  * stay in Portuguese in every language.
  */
 
+/**
+ * The tree of gate U2's live capture (one paper, 85 notes, six roots): long pt-BR names that end in
+ * the same word, the case that ran the strip's labels to four lines at 960 px.
+ */
+export const liveShape: HomeDigest["shape"] = {
+  hasTree: true,
+  notes: 85,
+  topics: 6,
+  depth: 1,
+  violations: { hard: 0, soft: 0 },
+  outOfBounds: 0,
+  arrivalsThisWeek: 1,
+  roots: [
+    ["Replicação experimental do esquecimento", 23],
+    ["Procedimentos de aprendizagem e reprodução", 17],
+    ["Desenho experimental da retenção", 14],
+    ["Dinâmica temporal e serial do esquecimento", 14],
+    ["Modelagem matemática do esquecimento", 11],
+    ["Método da economia na memória", 6]
+  ].map(([title, notes], index) => ({
+    id: uuid(60 + index),
+    title: title as string,
+    notes: notes as number,
+    topics: 1,
+    health: "good" as const
+  }))
+};
+
 /** `hours` before `now`, as the ISO text the digest uses. */
 export const hoursBefore = (now: number, hours: number): string =>
   new Date(now - hours * 3_600_000).toISOString();

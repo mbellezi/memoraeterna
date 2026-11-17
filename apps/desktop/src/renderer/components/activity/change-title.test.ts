@@ -27,6 +27,59 @@ describe("the sentence of a change-set", () => {
     ).toContain("12.345");
   });
 
+  it("says each count with its noun in the singular or the plural, by the locale's rule", () => {
+    const pt = createTranslator("pt-BR");
+    const rebalance = (operations: number, items: number) =>
+      changeSetTitle(pt, {
+        titleKey: "topics.changeSets.rebalance",
+        titleParams: { operations, items }
+      });
+    expect(rebalance(1, 42)).toBe("Tópicos reorganizados: 1 alteração, 42 itens movidos");
+    expect(rebalance(4, 1)).toBe("Tópicos reorganizados: 4 alterações, 1 item movido");
+    // Brazilian Portuguese says a zero count in the plural, though CLDR puts 0 in pt's "one".
+    expect(rebalance(0, 0)).toBe("Tópicos reorganizados: 0 alterações, 0 itens movidos");
+    expect(title("topics.changeSets.rebalance", { operations: 1, items: 1 })).toBe(
+      "Reorganized topics: 1 change, 1 item moved"
+    );
+    expect(
+      changeSetTitle(pt, {
+        titleKey: "changes.titles.relationSuggested",
+        titleParams: { n: 1, source: "Ebbinghaus" }
+      })
+    ).toBe("1 conexão sugerida para “Ebbinghaus”");
+  });
+
+  it("gives every counted title a singular and a plural form in every locale", () => {
+    const counted = {
+      "topics.changeSets.place": ["items"],
+      "topics.changeSets.build": ["topics", "items"],
+      "topics.changeSets.rebuild": ["items"],
+      "topics.changeSets.space": ["items"],
+      "topics.changeSets.rebalance": ["operations", "items"],
+      "topics.changeSets.proposal": ["items"],
+      "topics.changeSets.redirects": ["topics"],
+      "topics.changeSets.gate": ["items"],
+      "topics.changeSets.areas": ["areas", "topics"],
+      "changes.titles.relationSuggested": ["n"]
+    } as const;
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      for (const [titleKey, names] of Object.entries(counted)) {
+        for (const name of names) {
+          const params = (count: number) => ({
+            ...Object.fromEntries(names.map((other) => [other, 7])),
+            source: "S",
+            [name]: count
+          });
+          const one = changeSetTitle(t, { titleKey, titleParams: params(1) });
+          const many = changeSetTitle(t, { titleKey, titleParams: params(7) });
+          // Only the count differs, so a text that differs in more than the digit has its own form.
+          expect(one.replace("1", "7"), `${locale} ${titleKey} ${name}`).not.toBe(many);
+        }
+      }
+    }
+  });
+
   it("keeps a stored name as it is", () => {
     expect(title("changes.titles.relationMatched", { note: "Memory {palace}" })).toBe(
       "Connections checked for “Memory {palace}”"

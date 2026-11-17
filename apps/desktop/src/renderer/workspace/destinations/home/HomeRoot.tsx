@@ -24,6 +24,7 @@ import {
   Greeting,
   Reassurance,
   ResumeCard,
+  ResumeEmptyCard,
   homeAddresses,
   type BriefActions
 } from "./HomeBrief";
@@ -190,12 +191,7 @@ function HomeContent({
 
   return (
     <>
-      <section
-        className={cn(
-          "grid min-w-0 items-start gap-12",
-          trail.length > 0 ? "[grid-template-columns:minmax(0,7fr)_minmax(0,5fr)]" : "grid-cols-1"
-        )}
-      >
+      <section className="grid min-w-0 items-start gap-12 [grid-template-columns:minmax(0,7fr)_minmax(0,5fr)]">
         <div className="grid min-w-0 content-start gap-3">
           <Greeting t={t} data={data} />
           {calm ? (
@@ -209,7 +205,9 @@ function HomeContent({
         </div>
         {trail.length > 0 ? (
           <ResumeCard t={t} trail={trail} readAt={data.readAt} onResume={briefActions.resume} />
-        ) : null}
+        ) : (
+          <ResumeEmptyCard t={t} onExplore={go ? () => go(homeAddresses.explore) : undefined} />
+        )}
       </section>
       {digest.shape.hasTree && digest.shape.roots.length > 0 ? (
         <div className="border-t border-border pt-6">
