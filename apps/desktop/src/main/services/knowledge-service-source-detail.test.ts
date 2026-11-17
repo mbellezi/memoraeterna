@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PgPool } from "@app/db";
+
+import type { AiService } from "./ai-service.js";
+import { KnowledgeService } from "./knowledge-service.js";
+
+// The Source page reads a paper imported in divisions as the tree of its parts (design record 6.2):
+// its notes and its connections live in the divisions, so the page asks the repositories for the
+// parts too. Without it the page said "Notas 0 · Ainda sem notas desta fonte" under "85 notas".
+const mocks = vi.hoisted(() => ({
+  notes: { listBySourceItem: vi.fn() },
+  relations: { listBySourceItem: vi.fn() }
+}));
+vi.mock("@app/db", async (original) => ({
+  ...(await original<typeof import("@app/db")>()),
+  createSourceItemRepository: () => ({
+    findById: async (id: string) => ({
+      id,
+      parentSourceItemId: null,
+      type: "AcademicPaper",
+      title: "Replication and Analysis of Ebbinghaus' Forgetting Curve",
+      subtitle: null,
+      sourceUri: null,
+      language: "en",
+      summary: null,
+      metadata: {},
+      updatedAt: new Date("2026-11-16T12:00:00Z")
+    })
+  }),
+  createDocumentRepository: () => ({
+    listBySourceItem: async () => [],
+    listHistory: async () => []
+  }),
+  createDocumentAssetRepository: () => ({ listBySourceItem: async () => [] }),
+  createAtomicNoteRepository: () => mocks.notes,
+  createAtomicNoteRelationRepository: () => mocks.relations,
+  createSourceSummaryRepository: () => ({ listBySourceItem: async () => [] }),
+  createKnowledgeGraphRepository: () => ({
+    listSourceElements: async () => ({ entities: [], relations: [], sourceConnections: [] })
+  }),
+  createHierarchicalIngestionRepository: () => ({ getBreadcrumbs: async () => new Map() })
+}));
+
+const service = () =>
+  new KnowledgeService({
+    getPool: () => ({}) as PgPool,
+    aiService: {} as AiService,
+    userDataPath: "/tmp/test",
+    getStorageSettings: async () => ({}) as never,
+    getUploadedFilesBasePath: async () => null,
+    getContentLanguage: async () => "pt-BR"
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.notes.listBySourceItem.mockResolvedValue([]);
+  mocks.relations.listBySourceItem.mockResolvedValue([]);
+});
+
+describe("getSourceDetail", () => {
+  it("lists the notes and the connections of the source's parts as its own", async () => {
+    const root = "00000000-0000-4000-8000-000000000001";
+    await service().getSourceDetail(root);
+    expect(mocks.notes.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
+    expect(mocks.relations.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
+  });
+});
