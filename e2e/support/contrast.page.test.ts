@@ -9,8 +9,10 @@ import {
   evaluateSamples,
   readDrawnTheme,
   settleInPage,
+  settleStillInPage,
   type ContrastResult,
-  type ContrastSample
+  type ContrastSample,
+  type StillOutcome
 } from "./contrast.js";
 
 const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -217,5 +219,111 @@ describe.skipIf(!electronAvailable)("a theme switch's colour transition", () => 
     expect(after.unverifiable).toEqual([]);
     expect(after.failures).toEqual([]);
     expect(after.checked).toBe(1);
+  }, 90_000);
+});
+
+describe.skipIf(!electronAvailable)("still colours for a screenshot (setTheme)", () => {
+  // The app's theme switch as the renderer draws it: the media query flips at once, and the root's
+  // class moves later, in a React effect (`useResolvedTheme`); the field's 120 ms colour transition
+  // starts only then. Here the class moves 300 ms after the switch.
+  const lateClass = `<!doctype html><html class="light"><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #10151d; font: 14px sans-serif; }
+    #field { display: block; margin: 8px; padding: 6px;
+      transition: background-color 120ms linear, color 120ms linear; }
+    .light #field { background: #eef2f6; color: #263140; }
+    .dark #field { background: #171e27; color: #e4eaf2; }
+  </style></head><body><span id="field">Pesquisar</span></body></html>`;
+  const settledDark = "rgb(23, 30, 39)";
+  const switchLater = {
+    source: `(() => { setTimeout(() => document.documentElement.classList.replace("light", "dark"), 300);
+      return true; })()`
+  };
+  // `setTheme`'s wait for the drawn theme, in the page: `readDrawnTheme` polled every 16 ms.
+  const waitDrawn = (theme: string) => ({
+    source: `(async () => { const read = ${readDrawnTheme.toString()};
+      const end = performance.now() + 2000;
+      while (read() !== ${JSON.stringify(theme)} && performance.now() < end)
+        await new Promise((done) => setTimeout(done, 16));
+      return read(); })()`
+  });
+  const probe = (id: string) => ({
+    source: `(() => ({
+      background: getComputedStyle(document.getElementById(${JSON.stringify(id)})).backgroundColor,
+      moving: document.getAnimations().filter((animation) => animation.playState === "running").length
+    }))()`
+  });
+  const still = (quietMs: number, timeoutMs: number) =>
+    call(settleStillInPage, { quietMs, timeoutMs });
+
+  it("reads the settled colour when the theme class moves after the scheme change", async () => {
+    const [, drawn, outcome, field, samples] = await runInPage(lateClass, [
+      switchLater,
+      waitDrawn("dark"),
+      still(150, 3000),
+      probe("field"),
+      call(collectInPage, 4000)
+    ]);
+    expect(drawn).toBe("dark");
+    expect(outcome).toMatchObject({ still: true, running: 0 });
+    expect(field).toEqual({ background: settledDark, moving: 0 });
+    const scan = evaluateSamples(samples as ContrastSample[]);
+    expect(scan.unverifiable).toEqual([]);
+    expect(scan.checked).toBe(1);
+  }, 90_000);
+
+  it("is what the old wait missed: settling before the class moved caught a colour that was not the theme's", async () => {
+    // The old `setTheme` settled as soon as the media query flipped: nothing ran yet, so it returned
+    // after two frames (or 250 ms), before the class moved or while its transition ran.
+    const [, , field] = await runInPage(lateClass, [
+      switchLater,
+      call(settleInPage, 2000),
+      probe("field")
+    ]);
+    expect((field as { background: string }).background).not.toBe(settledDark);
+  }, 90_000);
+
+  it("waits for a transition that starts inside the quiet window, after the drawn theme", async () => {
+    // A component that follows the theme in an effect of its own, 60 ms after the class moved.
+    const page = `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
+      body { margin: 0; background: #10151d; font: 14px sans-serif; }
+      #late { margin: 8px; border: 0; background: #ffffff; color: #263140;
+        transition: background-color 120ms linear, color 120ms linear; }
+      #late.followed { background: #202b39; color: #e4eaf2; }
+    </style></head><body><button id="late">Manter</button></body></html>`;
+    const [, outcome, late, samples] = await runInPage(page, [
+      {
+        source: `(() => { setTimeout(() => document.getElementById("late").classList.add("followed"), 60);
+          return true; })()`
+      },
+      still(150, 3000),
+      probe("late"),
+      call(collectInPage, 4000)
+    ]);
+    expect(outcome).toMatchObject({ still: true, running: 0 });
+    expect(late).toEqual({ background: "rgb(32, 43, 57)", moving: 0 });
+    expect(evaluateSamples(samples as ContrastSample[]).unverifiable).toEqual([]);
+  }, 90_000);
+
+  it("ignores an endless spinner, and stops at the deadline with what still runs", async () => {
+    const page = `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
+      @keyframes spin { to { transform: rotate(360deg); } }
+      #ring { width: 16px; height: 16px; border: 2px solid #65d6e8; animation: spin 800ms linear infinite; }
+      #slow { margin: 8px; background: #171e28; color: #e4eaf2; transition: background-color 5000ms linear; }
+    </style></head><body><div id="ring"></div><div id="slow">Desfazer</div></body></html>`;
+    const [quiet, , stopped] = await runInPage(page, [
+      still(150, 3000),
+      {
+        source: `(() => { const el = document.getElementById("slow"); getComputedStyle(el).backgroundColor;
+          el.style.backgroundColor = "#202b39"; getComputedStyle(el).backgroundColor; return true; })()`
+      },
+      still(150, 300)
+    ]);
+    // Only the spinner runs: it is not waited for, so the page is still after the quiet window.
+    expect(quiet).toMatchObject({ still: true, running: 0 });
+    expect((quiet as StillOutcome).waitedMs).toBeLessThan(1_000);
+    // The 5 s transition outlasts a 300 ms deadline: the wait ends there and says so.
+    expect(stopped).toMatchObject({ still: false, running: 1 });
+    expect((stopped as StillOutcome).waitedMs).toBeGreaterThanOrEqual(299);
+    expect((stopped as StillOutcome).waitedMs).toBeLessThan(1_500);
   }, 90_000);
 });

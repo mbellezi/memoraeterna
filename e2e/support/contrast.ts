@@ -607,6 +607,95 @@ export async function settleAnimations(page: Page, timeoutMs = 2_000): Promise<v
   await page.evaluate(settleInPage, timeoutMs);
 }
 
+/** How a wait for still colours ended (see `settleStillInPage`). */
+export interface StillOutcome {
+  /** True when the page held still for the whole quiet window before the deadline. */
+  still: boolean;
+  /** Finite transitions and animations still running when the wait ended (0 when still). */
+  running: number;
+  /** How long the wait took, in milliseconds. */
+  waitedMs: number;
+}
+
+/**
+ * Runs in the page: waits until the colours are still, for a screenshot. `settleInPage` returns as soon
+ * as nothing runs, and a transition that has not started yet does not run: the app moves its theme
+ * class in a React effect after the scheme change, so the 120 ms colour transitions start a frame or
+ * more after the switch and a wait that looked too early saw a still page. This one requires a quiet
+ * window: no finite transition or animation running at any check (each check flushes style, so a
+ * class that just moved has started its transitions) for at least `quietMs` since the wait began and
+ * for two painted frames since the last one ended (or a quarter of a second in a window that draws
+ * none). A transition that starts inside the window is waited for and the frames count again. An
+ * endless spinner or pulse is not counted. At `timeoutMs` it stops and says so (`still: false`).
+ */
+export async function settleStillInPage(options: {
+  quietMs: number;
+  timeoutMs: number;
+}): Promise<StillOutcome> {
+  const running = () =>
+    document.getAnimations().filter((animation) => {
+      const end = animation.effect?.getComputedTiming().endTime;
+      return (
+        (animation.playState === "running" || animation.pending) &&
+        typeof end === "number" &&
+        Number.isFinite(end)
+      );
+    });
+  // One painted frame (true), or 50 ms without one (false).
+  const tick = () =>
+    new Promise<boolean>((done) => {
+      let frame = 0;
+      const timer = setTimeout(() => {
+        cancelAnimationFrame(frame);
+        done(false);
+      }, 50);
+      frame = requestAnimationFrame(() => {
+        clearTimeout(timer);
+        done(true);
+      });
+    });
+  const start = performance.now();
+  const deadline = start + options.timeoutMs;
+  let lastMoving = start;
+  let frames = 0;
+  for (;;) {
+    const now = performance.now();
+    const pending = running();
+    if (pending.length > 0) {
+      if (now >= deadline) return { still: false, running: pending.length, waitedMs: now - start };
+      await Promise.race([
+        Promise.allSettled(pending.map((animation) => animation.finished)),
+        new Promise((done) => setTimeout(done, Math.max(0, deadline - now)))
+      ]);
+      lastMoving = performance.now();
+      frames = 0;
+      continue;
+    }
+    const painted = frames >= 2 || now - lastMoving >= 250;
+    if (painted && now - start >= options.quietMs)
+      return { still: true, running: 0, waitedMs: now - start };
+    if (now >= deadline) return { still: false, running: 0, waitedMs: now - start };
+    if (await tick()) frames += 1;
+  }
+}
+
+/**
+ * The quiet window of `waitForStillColours`: longer than the controls' colour transition
+ * (`--motion-fast`, 120 ms), so a transition that a theme switch starts late still falls inside it.
+ */
+export const stillQuietMs = 150;
+
+/** Waits until the page's colours are still, or the deadline (see `settleStillInPage`). */
+export async function waitForStillColours(
+  page: Page,
+  options: { quietMs?: number; timeoutMs?: number } = {}
+): Promise<StillOutcome> {
+  return page.evaluate(settleStillInPage, {
+    quietMs: options.quietMs ?? stillQuietMs,
+    timeoutMs: options.timeoutMs ?? 3_000
+  });
+}
+
 /**
  * The scan of the page as it is now (the caller sets the theme and waits for it first). The page is
  * settled first, and a colour that is still in transition is listed as unverifiable, never judged.

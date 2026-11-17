@@ -13,6 +13,7 @@ import {
 } from "../../apps/desktop/src/main/services/firstrun-e2e/config.js";
 import {
   assertModelsSeeded,
+  captureStep,
   cassetteMisses,
   fakeRemotePlan,
   firstRunModelIds,
@@ -24,9 +25,17 @@ import {
   secondSourceKey,
   setTheme,
   stepFailures,
-  waitForDatabase
+  waitForDatabase,
+  type MemoraSession
 } from "./app.js";
-import { readDrawnTheme, settleInPage } from "./contrast.js";
+import {
+  collectInPage,
+  readDrawnTheme,
+  settleInPage,
+  settleStillInPage,
+  stillQuietMs,
+  type StillOutcome
+} from "./contrast.js";
 import { repositoryRoot } from "./profile.js";
 
 describe("journeyEnvironment", () => {
@@ -183,30 +192,134 @@ describe("waitForDatabase", () => {
   });
 });
 
-describe("setTheme", () => {
-  const fakeSession = () => {
-    const calls: string[] = [];
-    const session = {
-      electronApp: {
-        evaluate: async (_run: unknown, theme: string) => calls.push(`native ${theme}`)
+// A page for `setTheme` and `captureStep`. `drawnAfter`: how many readings of the drawn theme pass
+// before the page follows the scheme (the renderer moves its class in an effect after the media query
+// flips); Infinity never follows. `still`: how the wait for still colours ends.
+const setThemeFake = (options: { drawnAfter?: number; still?: StillOutcome } = {}) => {
+  const calls: string[] = [];
+  let scheme = "light";
+  let readings = 0;
+  const session = {
+    electronApp: {
+      evaluate: async (_run: unknown, theme: string) => calls.push(`native ${theme}`)
+    },
+    page: {
+      emulateMedia: async (input: { colorScheme: string }) => {
+        scheme = input.colorScheme;
+        readings = 0;
+        calls.push(`emulate ${input.colorScheme}`);
       },
-      page: {
-        emulateMedia: async (options: { colorScheme: string }) =>
-          calls.push(`emulate ${options.colorScheme}`),
-        waitForFunction: async (_check: unknown, dark: boolean) => calls.push(`wait dark=${dark}`),
-        evaluate: async (run: unknown) => calls.push(run === settleInPage ? "settle" : "other")
+      waitForFunction: async (_check: unknown, dark: boolean) => calls.push(`wait dark=${dark}`),
+      screenshot: async () => calls.push("screenshot"),
+      evaluate: async (run: unknown, input: unknown) => {
+        if (run === readDrawnTheme) {
+          readings += 1;
+          const drawn = readings > (options.drawnAfter ?? 0) ? scheme : "dark";
+          calls.push(`drawn ${drawn}`);
+          return drawn;
+        }
+        if (run === settleStillInPage) {
+          calls.push(`still ${JSON.stringify(input)}`);
+          return options.still ?? { still: true, running: 0, waitedMs: 150 };
+        }
+        if (run === settleInPage) return 0;
+        if (run === collectInPage) return [];
+        return undefined;
       }
-    };
-    return { calls, session };
+    }
   };
+  return { calls, session };
+};
+
+describe("setTheme", () => {
+  const fakeSession = setThemeFake;
+  const quiet = `still ${JSON.stringify({ quietMs: stillQuietMs, timeoutMs: 3_000 })}`;
 
   it("emulates the colour scheme on the page, because the native theme alone does not reach a window shown inactive", async () => {
     const { calls, session } = fakeSession();
     await setTheme(session as never, "dark");
-    expect(calls).toEqual(["native dark", "emulate dark", "wait dark=true", "settle"]);
+    expect(calls).toEqual(["native dark", "emulate dark", "wait dark=true", "drawn dark", quiet]);
     calls.length = 0;
     await setTheme(session as never, "light");
     expect(calls.slice(0, 3)).toEqual(["native light", "emulate light", "wait dark=false"]);
+  });
+
+  it("waits for the page to be drawn in the theme, then for still colours, after the media query flips", async () => {
+    // The old switch settled as soon as the query flipped: the class (and the 120 ms transitions it
+    // starts) moved later, so the screenshot caught a colour half way between the themes.
+    const { calls, session } = fakeSession({ drawnAfter: 2 });
+    const result = await setTheme(session as never, "light");
+    expect(calls).toEqual([
+      "native light",
+      "emulate light",
+      "wait dark=false",
+      "drawn dark",
+      "drawn dark",
+      "drawn light",
+      quiet
+    ]);
+    expect(result).toEqual({ drawn: "light", still: true, running: 0, waitedMs: 150 });
+  });
+
+  it("stops waiting for a page that never follows the scheme and says where it is drawn", async () => {
+    const { calls, session } = fakeSession({ drawnAfter: Infinity });
+    const started = Date.now();
+    const result = await setTheme(session as never, "light", { drawnWithinMs: 200 });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(result.drawn).toBe("dark");
+    // The colours are still waited for: the capture of a mismatch is still a clean picture.
+    expect(calls.at(-1)).toBe(quiet);
+  });
+});
+
+describe("captureStep", () => {
+  const sessionIn = async (session: { page: unknown; electronApp: unknown }) => {
+    const evidenceDir = await mkdtemp(join(tmpdir(), "journeys-capture-"));
+    return { ...session, run: { evidenceDir } } as unknown as MemoraSession;
+  };
+
+  it("takes each screenshot only after the page is drawn in its theme and its colours are still", async () => {
+    const { calls, session } = setThemeFake();
+    const memora = await sessionIn(session);
+    try {
+      const record = await captureStep(memora, "spec", 1, "home");
+      const order = calls.filter((call) => /^(emulate|drawn|still|screenshot)/u.test(call));
+      // The last reading of each theme is the scan's (`drawnTheme`), after the screenshot.
+      expect(order).toEqual([
+        "emulate light",
+        "drawn light",
+        expect.stringMatching(/^still /u),
+        "screenshot",
+        "drawn light",
+        "emulate dark",
+        "drawn dark",
+        expect.stringMatching(/^still /u),
+        "screenshot",
+        "drawn dark"
+      ]);
+      expect(record.unsettled).toBeUndefined();
+      expect(stepFailures(record)).toEqual([]);
+    } finally {
+      await rm(memora.run.evidenceDir, { recursive: true, force: true });
+    }
+  });
+
+  it("records a theme whose colours were still moving at the deadline, and still takes its screenshot", async () => {
+    const { calls, session } = setThemeFake({
+      still: { still: false, running: 2, waitedMs: 3_004.4 }
+    });
+    const memora = await sessionIn(session);
+    try {
+      const record = await captureStep(memora, "spec", 2, "map", ["dark"]);
+      expect(calls.filter((call) => call === "screenshot")).toHaveLength(1);
+      expect(record.unsettled).toEqual({
+        dark: "colours still moving after 3004 ms (2 finite transitions or animations running)"
+      });
+      // The X12 verdict is the scan's, as before: a moving colour there is unverifiable, never a pass.
+      expect(stepFailures(record)).toEqual([]);
+    } finally {
+      await rm(memora.run.evidenceDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -226,7 +339,7 @@ describe("followSystemTheme", () => {
         waitForFunction: async () => undefined,
         evaluate: async (run: unknown, input: unknown) => {
           if (run === readDrawnTheme) return follows && saves >= followsFrom ? scheme : "dark";
-          if (run === settleInPage) return 0;
+          if (run === settleStillInPage) return { still: true, running: 0, waitedMs: 0 };
           const call = input as { path?: string; args?: unknown[] };
           if (call?.path) {
             saves += 1;

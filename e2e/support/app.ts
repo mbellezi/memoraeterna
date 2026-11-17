@@ -18,9 +18,10 @@ import { _electron, type ElectronApplication, type Page } from "@playwright/test
 import {
   readDrawnTheme,
   scanContrast,
-  settleAnimations,
   themeMismatch,
-  type ContrastResult
+  waitForStillColours,
+  type ContrastResult,
+  type StillOutcome
 } from "./contrast.js";
 import { createAppLogSink, pipeToLog, redactSecrets } from "./app-log.js";
 import { stubOpenDialog } from "./dialog.js";
@@ -307,12 +308,34 @@ export async function openClone(
 export type Theme = "light" | "dark";
 
 /**
+ * How long `setTheme` waits for the page to be drawn in the theme asked for. A page whose theme setting
+ * is not "system" never moves: the wait ends here and the scan records the mismatch (`themeMismatch`).
+ */
+export const themeDrawnWithinMs = 2_000;
+
+/** Where a theme switch ended: the theme the page is drawn in and whether its colours were still. */
+export interface ThemeSwitch extends StillOutcome {
+  drawn: Theme;
+}
+
+/**
  * Switches the window's theme: the colour scheme is emulated on the page and the native theme follows.
  * `nativeTheme.themeSource` alone is not enough: a window shown inactive (or covered by another app)
  * keeps `prefers-color-scheme: light` in the renderer although `nativeTheme.shouldUseDarkColors` is
  * true, so a "dark" capture would be a light page.
+ *
+ * The media query flips at once, but the page's colours move only when the renderer has followed it:
+ * the app moves the root's theme class in a React effect after the query's change event
+ * (`useResolvedTheme`, renderer `lib/theme.ts`), and the controls' 120 ms colour transitions start on
+ * the style update after that. So the switch waits for the drawn theme (`readDrawnTheme`, at most
+ * `drawnWithinMs`), then for still colours (`waitForStillColours`): a quiet window, never a guessed
+ * delay. Both waits are bounded; the result says where they ended.
  */
-export async function setTheme(session: Pick<MemoraSession, "electronApp" | "page">, theme: Theme) {
+export async function setTheme(
+  session: Pick<MemoraSession, "electronApp" | "page">,
+  theme: Theme,
+  options: { drawnWithinMs?: number } = {}
+): Promise<ThemeSwitch> {
   await session.electronApp.evaluate(({ nativeTheme }, source) => {
     nativeTheme.themeSource = source;
   }, theme);
@@ -322,9 +345,13 @@ export async function setTheme(session: Pick<MemoraSession, "electronApp" | "pag
     theme === "dark",
     { polling: 100 }
   );
-  // The colour transitions that switch started end (an endless spinner or pulse is not waited for),
-  // then two frames paint the last colours: a scan never reads a colour half way between themes.
-  await settleAnimations(session.page);
+  const drawn = await waitForDrawnTheme(
+    session.page,
+    theme,
+    options.drawnWithinMs ?? themeDrawnWithinMs,
+    16
+  );
+  return { drawn, ...(await waitForStillColours(session.page)) };
 }
 
 /**
@@ -347,10 +374,9 @@ export async function followSystemTheme(
 ) {
   await invokeApp(session.page, "settings.updateApp", { themeMode: "system" });
   for (const theme of ["light", "dark"] as const) {
-    await setTheme(session, theme);
     const deadline = Date.now() + timeoutMs;
     const slice = () => Math.max(0, Math.min(askAgainMs, deadline - Date.now()));
-    let drawn = await waitForDrawnTheme(session.page, theme, slice());
+    let { drawn } = await setTheme(session, theme, { drawnWithinMs: slice() });
     while (drawn !== theme && Date.now() < deadline) {
       await invokeApp(session.page, "settings.updateApp", { themeMode: theme });
       await invokeApp(session.page, "settings.updateApp", { themeMode: "system" });
@@ -362,12 +388,17 @@ export async function followSystemTheme(
 }
 
 /** Polls the theme the page is drawn in until it is `wanted` or the time is up; returns the last. */
-async function waitForDrawnTheme(page: Page, wanted: Theme, timeoutMs: number): Promise<Theme> {
+async function waitForDrawnTheme(
+  page: Page,
+  wanted: Theme,
+  timeoutMs: number,
+  pollMs = 100
+): Promise<Theme> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const drawn = await page.evaluate(readDrawnTheme);
     if (drawn === wanted || Date.now() >= deadline) return drawn;
-    await new Promise((done) => setTimeout(done, 100));
+    await new Promise((done) => setTimeout(done, pollMs));
   }
 }
 
@@ -389,6 +420,12 @@ export interface StepRecord {
     Theme,
     Pick<ContrastResult, "checked" | "failures" | "unverifiable" | "drawnTheme">
   >;
+  /**
+   * Only when a theme's colours were still moving at the wait's deadline (`setTheme`), a sentence per
+   * such theme: its screenshot may show a colour between two states. The scan settles again and lists
+   * a colour still in transition as unverifiable.
+   */
+  unsettled?: Partial<Record<Theme, string>>;
 }
 
 /**
@@ -412,8 +449,12 @@ export async function captureStep(
     contrast: {} as StepRecord["contrast"]
   };
   for (const theme of themes) {
-    // setTheme waits for the switch's colour transitions before the screenshot and the scan.
-    await setTheme(session, theme);
+    // setTheme waits for the drawn theme and for still colours before the screenshot and the scan.
+    const settled = await setTheme(session, theme);
+    if (!settled.still)
+      (record.unsettled ??= {})[theme] =
+        `colours still moving after ${Math.round(settled.waitedMs)} ms ` +
+        `(${settled.running} finite transitions or animations running)`;
     const path = join(folder, `${base}-${theme}.png`);
     await session.page.screenshot({ path });
     record.screenshots.push(path);
