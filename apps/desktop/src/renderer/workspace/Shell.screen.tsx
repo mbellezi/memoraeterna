@@ -1,4 +1,4 @@
-import { idleStatus, inboxCounts, runningStatus } from "../components/activity/activity-fixtures";
+import { idleStatus, inboxCounts, pausedStatus } from "../components/activity/activity-fixtures";
 import { id, nodeSummary } from "../components/topics/topic-fixtures";
 import { AddFlow } from "./add/add-flow";
 import { Shell } from "./Shell";
@@ -36,10 +36,12 @@ const tree = {
 };
 
 export const fixtures: ScreenModule["fixtures"] = {
+  // The live base's pill (gate U2): organizing paused by the person, 235 decisions waiting. At 960
+  // px the pill keeps a word for the pause beside "235 decisões", never a bare pause glyph.
   success: {
-    "inbox.counts": inboxCounts(3),
+    "inbox.counts": inboxCounts(235),
     "jobs.list": [{ status: "queued" }, { status: "queued" }, { status: "running" }],
-    "gardener.status": runningStatus,
+    "gardener.status": pausedStatus,
     "topics.tree": tree
   },
   empty: {

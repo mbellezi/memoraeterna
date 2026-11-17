@@ -21,7 +21,14 @@ import { ActivityDrawer } from "./ActivityDrawer";
 import { TopicNoticeCenter } from "../topics/ops/topic-notice-center";
 import { pinNotice } from "../topics/ops/topic-ops";
 import { ActivityHost, announcementText } from "./ActivityHost";
-import { ActivityPill, noticeAnnouncement, pillLevels, type PillNotice } from "./ActivityPill";
+import {
+  ActivityPill,
+  needsYouShortText,
+  noticeAnnouncement,
+  pillLevels,
+  showsStatusGlyph,
+  type PillNotice
+} from "./ActivityPill";
 import { pillView } from "./activity-model";
 
 const en = createTranslator("en");
@@ -74,7 +81,7 @@ describe("the Activity pill", () => {
     expect(html).not.toContain("aria-controls");
     expect(html).toContain('aria-label="Activity: Automatic organizing is paused.');
     // What the pill draws is the short phrase; the sentence is the name and the tooltip.
-    expect(html).toContain(">Organizing paused<");
+    expect(html).toContain(">Organizing paused by you<");
     expect(html).toContain('title="Automatic organizing is paused.');
   });
 
@@ -134,12 +141,46 @@ describe("the Activity pill", () => {
   it("steps down in the order of the design: waiting first, then the phrase to its verb, then out, the needs-you clause last", () => {
     const rows = pillLevels.map((level) => [level.phrase, level.waiting, level.needsYou]);
     expect(rows).toEqual([
-      ["full", true, true],
-      ["full", false, true],
-      ["short", false, true],
-      ["none", false, true],
-      ["none", false, false]
+      ["full", true, "full"],
+      ["full", false, "full"],
+      ["short", false, "full"],
+      ["short", false, "short"],
+      ["none", false, "full"],
+      ["none", false, "none"]
     ]);
+  });
+
+  it("never leaves a bare pause or warning glyph beside the needs-you clause", () => {
+    const none = pillLevels[4];
+    const last = pillLevels[5];
+    expect(showsStatusGlyph("waiting", none, true)).toBe(false);
+    expect(showsStatusGlyph("attention", none, true)).toBe(false);
+    // The running ring still says something is going on; a pill with nothing else keeps its glyph.
+    expect(showsStatusGlyph("working", none, true)).toBe(true);
+    expect(showsStatusGlyph("waiting", none, false)).toBe(true);
+    expect(showsStatusGlyph("waiting", last, true)).toBe(true);
+    for (const level of pillLevels.slice(0, 4))
+      expect(showsStatusGlyph("waiting", level, true)).toBe(true);
+  });
+
+  it("says why it is paused, in every locale, and keeps a count with its noun when it shortens", () => {
+    const reasons = ["user_pause", "autonomy_off", "only_idle_user_active", "only_ac_on_battery"];
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      const phrases = reasons.map(
+        (reason) =>
+          pillView(t, activitySnapshot({ status: ready({ ...pausedStatus, reason }) })).text
+      );
+      // Each reason has its own words, never the bare "paused".
+      expect(new Set(phrases).size, locale).toBe(reasons.length);
+      expect(phrases, locale).not.toContain(t("workspace.status.holdPaused"));
+      expect(needsYouShortText(t, 235), locale).toMatch(/^235\s\S/u);
+    }
+    expect(
+      pillView(createTranslator("pt-BR"), activitySnapshot({ status: ready(pausedStatus) })).text
+    ).toBe("Organização pausada por você");
+    expect(needsYouShortText(createTranslator("pt-BR"), 1)).toBe("1 decisão");
+    expect(needsYouShortText(createTranslator("pt-BR"), 235)).toBe("235 decisões");
   });
 
   it("draws the waiting clause in the same run as the phrase, with one gap, and keeps its whole sentence in the name", () => {

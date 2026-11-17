@@ -1,5 +1,6 @@
 import {
   gardenerBlockerClasses,
+  gardenerBlockerReasons,
   gardenerStatusActionKeys,
   statusSentence,
   type BudgetSnapshot,
@@ -287,6 +288,20 @@ const holdShorts = {
   offline: "workspace.status.shortOffline"
 } as const satisfies Record<(typeof gardenerBlockerClasses)[number], MessageKey>;
 
+/**
+ * A pause says why in the pill itself (design record §5.2, "Pausado: o Mac está na bateria"): who
+ * paused it or what it waits for. The drawer says the whole reason and offers the way to resume.
+ */
+const pausedPhrases = {
+  user_pause: "workspace.status.holdPausedUser",
+  autonomy_off: "workspace.status.holdPausedAutonomy",
+  only_idle_user_active: "workspace.status.holdPausedIdle",
+  only_ac_on_battery: "workspace.status.holdPausedBattery"
+} as const satisfies Record<(typeof gardenerBlockerReasons.paused)[number], MessageKey>;
+
+const isPausedReason = (reason: string): reason is keyof typeof pausedPhrases =>
+  Object.hasOwn(pausedPhrases, reason);
+
 /** The shortest form of the pill's phrase for a status: one word or two, whole. */
 export function pillShortPhrase(t: Translator, status: GardenerStatusSnapshot): string {
   if (status.class !== undefined && (status.state === "blocked" || status.state === "attention"))
@@ -297,8 +312,11 @@ export function pillShortPhrase(t: Translator, status: GardenerStatusSnapshot): 
 /** The pill's own short phrase for a status: the work it names, in a few words. */
 export function pillPhrase(t: Translator, status: GardenerStatusSnapshot): string {
   // A running status can carry a class too (the queue, autonomy off); it is still running.
-  if (status.class !== undefined && (status.state === "blocked" || status.state === "attention"))
+  if (status.class !== undefined && (status.state === "blocked" || status.state === "attention")) {
+    if (status.class === "paused" && status.reason !== undefined && isPausedReason(status.reason))
+      return t(pausedPhrases[status.reason]);
     return t(holdPhrases[status.class]);
+  }
   return t(status.state === "running" ? "workspace.status.running" : "workspace.status.idle");
 }
 
