@@ -147,7 +147,11 @@ export function ConnectionsTab({
 // ---------------------------------------------------------------------------
 // Content
 
-/** The cited passage is scrolled to and focused once the reader is drawn (never animated under reduced motion). */
+/**
+ * The cited passage is scrolled to and focused once the reader is drawn (never animated under
+ * reduced motion). It lands by its start, below the sticky ribbon (its `scroll-margin-top`): a
+ * passage longer than the panel never opens on its middle.
+ */
 function useScrollToCitation(chunkId: string | null, token: string) {
   useEffect(() => {
     if (!chunkId) return undefined;
@@ -156,7 +160,7 @@ function useScrollToCitation(chunkId: string | null, token: string) {
         document.getElementById("cited-passage") ??
         document.getElementById(`passage-chunk-${chunkId}`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -210,7 +214,20 @@ export function ContentTab({
               <MarkdownPreview
                 markdown={document.canonicalMarkdown}
                 emptyLabel={t("markdown.emptyPreview")}
-                highlight={range ? { ...range, id: "cited-passage" } : undefined}
+                highlight={
+                  range && cited?.status === "found"
+                    ? {
+                        ...range,
+                        id: "cited-passage",
+                        label: [
+                          t("objects.citation.cited"),
+                          ...(cited.page
+                            ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                            : [])
+                        ].join(" · ")
+                      }
+                    : undefined
+                }
               />
             </div>
             {document.chunks.length > 0 ? (
@@ -229,7 +246,7 @@ export function ContentTab({
                       tabIndex={-1}
                       aria-current={chunk.id === chunkId ? "true" : undefined}
                       className={cn(
-                        "scroll-my-6 rounded-md border p-3 text-sm outline-none",
+                        "scroll-mt-16 scroll-mb-6 rounded-md border p-3 text-sm outline-none",
                         chunk.id === chunkId ? "border-accent bg-surface-selected" : "border-border"
                       )}
                     >
@@ -240,7 +257,11 @@ export function ContentTab({
                           : ""}
                         {chunk.id === chunkId ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
-                      <p className="m-0 font-reading whitespace-pre-wrap">{chunk.content}</p>
+                      {/* A passage is Markdown like the text it comes from: never shown raw. */}
+                      <MarkdownPreview
+                        markdown={chunk.content}
+                        emptyLabel={t("markdown.emptyPreview")}
+                      />
                     </li>
                   ))}
                 </ol>

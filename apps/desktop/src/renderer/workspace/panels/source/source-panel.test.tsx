@@ -10,6 +10,8 @@ import type { NotePath, SourceSnapshot } from "./source-controller";
 import {
   doneProgress,
   noteIds,
+  paperAddress,
+  paperFixture,
   runningProgress,
   sourceFixture,
   sourceFixtureAddress,
@@ -298,6 +300,31 @@ describe("the tabs", () => {
     expect(passage).toContain("Showing the cited passage");
     expect(passage).toContain('id="cited-passage"');
     expect(passage).toContain("Traffic did not worsen");
+  });
+
+  it("lands on a cited passage of a converted paper: captioned, tables drawn, no markup shown", () => {
+    const paper = paperFixture(now);
+    const html = renderToString(
+      <SourcePanelView
+        t={pt}
+        address={paperAddress}
+        mode="full"
+        detail={paper}
+        snapshot={snapshot({
+          load: { status: "ready", detail: paper },
+          ...stripOf(doneProgress(now))
+        })}
+        handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+      />
+    );
+    expect(html).toMatch(/id="cited-passage"[^>]*><p data-cited-label=""[^>]*>Trecho citado<\/p>/u);
+    expect(html).toContain("<table");
+    expect(html).not.toContain("&lt;!--");
+    expect(html).not.toContain("|---");
+    expect(html).not.toContain("## ");
+    // The passage lands by its start, below the sticky ribbon.
+    expect(tabBodies).toContain('block: "start"');
+    expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-16");
   });
 
   it("opens Content on a span too, and says so when the passage is no longer there", () => {

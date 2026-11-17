@@ -233,6 +233,86 @@ export function doneProgress(now: number = Date.now()): NonNullable<LibrarySourc
   };
 }
 
+/**
+ * A converted paper as the journeys' E6 import stores it (gate U2 read it raw): sections under
+ * `##`, a pipe table, a converter's `<!-- image -->` markers and `doi:` lines. The cited passage
+ * is the long Results passage, far enough down that a landing has to scroll to it.
+ */
+const paperIntro = [
+  "The forgetting curve describes how quickly a list of nonsense syllables is lost after it was learned once. The original study measured it on a single subject over thirty-one days, with the method of savings.",
+  "Replications have been rare, because the procedure is long and tiring. This one keeps the original intervals and the original material as closely as the record allows, and adds a few hours of sleep between two of them.",
+  "One participant learned and relearned seventy lists of thirteen syllables each, under controlled conditions, at a fixed time of the day."
+];
+const paperResults = [
+  "Savings fell quickly in the first hour and slowly after the first day. The original experiment dates from 1880 and the replication was done more than a century later, yet the two curves share many characteristics: a steep fall, a plateau and a small rise after one night of sleep.",
+  "Table 1. Average number of repetitions until once correct.",
+  [
+    "|          |   n | Learning |   SD | Relearning |   SD |",
+    "|----------|-----|----------|------|------------|------|",
+    "| 20 min   |  10 |    30.77 | 2.90 |      16.26 | 2.27 |",
+    "| 1 hour   |  10 |    30.64 | 2.28 |      19.22 | 1.56 |",
+    "| 9 hours  |   9 |    31.07 | 2.08 |      22.48 | 2.67 |",
+    "| 1 day    |  10 |    31.22 | 2.34 |      21.33 | 2.11 |",
+    "| 6 days   |  10 |    31.21 | 3.19 |      25.97 | 3.37 |",
+    "| 31 days  |  10 |    29.44 | 2.26 |      28.23 | 3.48 |"
+  ].join("\n"),
+  "doi:10.0000/example.t001",
+  "<!-- image -->",
+  "Table 2. Time spent learning and relearning each list, with the savings it gave."
+];
+const paperMarkdown = [
+  "# Replication of the forgetting curve",
+  "## Introduction",
+  ...paperIntro,
+  "## Method",
+  "Each list was read aloud at the pace of a metronome until it could be recited once without error. The same list was relearned after one of seven intervals.",
+  "<!-- image -->",
+  "## Results",
+  ...paperResults,
+  "## Discussion",
+  "The curve replicates. The rise after a night of sleep is the one feature the original did not report, and it is the one most worth a second look."
+].join("\n\n");
+const paperPassage = paperResults.join("\n\n");
+export const paperChunkId = uuid(17);
+export const paperAddress = `${sourceFixtureAddress}#passage=${paperChunkId}`;
+
+/** The source of `sourceFixture`, finished, with the converted paper as its text. */
+export function paperFixture(now: number = Date.now()): SourceDetail {
+  const base = sourceFixture(now);
+  const start = paperMarkdown.indexOf(paperPassage);
+  const document = base.documents[0]!;
+  return {
+    ...base,
+    title: "Replication and Analysis of Ebbinghaus' Forgetting Curve",
+    documents: [
+      {
+        ...document,
+        canonicalMarkdown: paperMarkdown,
+        chunks: [
+          {
+            id: uuid(18),
+            content: paperIntro.join("\n\n"),
+            chunkIndex: 0,
+            sourceSpanId: null,
+            startOffset: paperMarkdown.indexOf(paperIntro[0]!),
+            endOffset: paperMarkdown.indexOf(paperIntro[0]!) + paperIntro.join("\n\n").length,
+            page: null
+          },
+          {
+            id: paperChunkId,
+            content: paperPassage,
+            chunkIndex: 11,
+            sourceSpanId: null,
+            startOffset: start,
+            endOffset: start + paperPassage.length,
+            page: null
+          }
+        ]
+      }
+    ]
+  };
+}
+
 const summaryOf = (address: string, empty: boolean): ObjectSummary => ({
   address,
   kind: "source",
@@ -266,10 +346,11 @@ function located(address: string, empty: boolean): ObjectLocateResult {
 /** What a fake `window.app` answers for the Source panel (success or empty). */
 export function sourcePanelFixtures(
   empty: boolean,
-  progress: () => LibrarySourceProgress = runningProgress
+  progress: () => LibrarySourceProgress = runningProgress,
+  detail: () => SourceDetail = sourceFixture
 ) {
   return {
-    "knowledge.getSourceDetail": () => (empty ? null : sourceFixture()),
+    "knowledge.getSourceDetail": () => (empty ? null : detail()),
     "library.sourceProgress": () => (empty ? null : progress()),
     "library.rows": () => ({ rows: [], total: 48 }),
     "budget.estimateImport": () => ({ billing: "local" }),

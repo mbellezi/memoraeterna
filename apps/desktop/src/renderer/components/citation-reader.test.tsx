@@ -251,3 +251,65 @@ describe("note cards", () => {
     expect(bare).not.toContain("ring-accent");
   });
 });
+
+// What a converted paper holds (the journeys' E6 paper, as the reader showed it raw in gate U2):
+// a GFM table, a converter's "<!-- image -->" marker and headings. The reader shows the text, never
+// the markup.
+describe("the Markdown a source reader shows", () => {
+  const paper = [
+    "## Results",
+    "",
+    "Table 1. Average number of repetitions until once correct.",
+    "",
+    "|         |   n | Learning |   SD |",
+    "|---------|-----|----------|------|",
+    "| 20 min  |  10 |    30.77 | 2.90 |",
+    "| 1 hour  |  10 |    30.64 | 2.28 |",
+    "",
+    "doi:10.1371/journal.pone.0120644.t001",
+    "",
+    "<!-- image -->",
+    "",
+    "<!-- a comment",
+    "over two lines -->",
+    "",
+    "Fig 3 using log coordinates. <!-- inline -->"
+  ].join("\n");
+  const html = renderToString(<MarkdownPreview markdown={paper} emptyLabel="empty" />);
+
+  it("draws a pipe table as a table, its numbers lined up on the right", () => {
+    expect(html).toContain("<table");
+    expect(html).toMatch(/<th[^>]*>Learning<\/th>/u);
+    expect(html).toMatch(/<td[^>]*text-right[^>]*>30.77<\/td>/u);
+    expect(html).toMatch(/<td[^>]*text-left[^>]*>20 min<\/td>/u);
+    expect(html).not.toContain("|---");
+    expect(html).not.toMatch(/\|\s*20 min/u);
+    expect(html).toContain("tabular-nums");
+  });
+
+  it("never shows an HTML comment, on its own line, over lines or inside a paragraph", () => {
+    expect(html).not.toContain("&lt;!--");
+    expect(html).not.toContain("image");
+    expect(html).not.toContain("over two lines");
+    expect(html).toContain("Fig 3 using log coordinates.");
+    expect(html).toMatch(/<h2[^>]*>Results<\/h2>/u);
+  });
+
+  it("captions a cited passage when asked, and keeps it in the text column", () => {
+    const start = paper.indexOf("Table 1.");
+    const cited = renderToString(
+      <MarkdownPreview
+        markdown={paper}
+        emptyLabel="empty"
+        highlight={{ start, end: start + 20, id: "cited-passage", label: "Cited passage" }}
+      />
+    );
+    expect(cited).toMatch(
+      /id="cited-passage"[^>]*><p data-cited-label=""[^>]*>Cited passage<\/p>/u
+    );
+    const box = cited.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
+    expect(box).toContain("scroll-mt-16");
+    expect(box).toContain("border-l-2");
+    expect(box).not.toMatch(/-mx-|ring-2/u);
+  });
+});
