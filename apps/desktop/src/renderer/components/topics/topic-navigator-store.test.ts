@@ -526,6 +526,62 @@ describe("following the note open in the top panel", () => {
     await store.follow({ kind: "note", id: deep.id });
     expect(store.getSnapshot().reveal?.key).toBe(`l:t:${A}:note:${deep.id}:primary`);
   });
+
+  /**
+   * Screens 15 and 16 (gate U2, 11-17): a passage link opens a part of a paper (a division), which
+   * the topic does not list; its root source is the topic's leaf.
+   */
+  const paper = sourceLeaf(70, {
+    title: "Replication and Analysis of Ebbinghaus' Forgetting Curve"
+  });
+  const part = id(971);
+  const partLocator = (rootListed: boolean) => async () => ({
+    object: { kind: "source" as const, id: part, title: "The forgetting curve" },
+    primaryPath: [
+      { kind: "topic" as const, id: R, title: "" },
+      { kind: "topic" as const, id: A, title: "Memory" },
+      { kind: "source" as const, id: rootListed ? paper.id : id(972), title: paper.title },
+      { kind: "source" as const, id: part, title: "The forgetting curve" }
+    ],
+    alsoIn: [],
+    citedBy: [],
+    counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 3, children: 0 }
+  });
+  const withPaper = () => {
+    const fake = sample();
+    fake.topics.get(A)!.leaves = [...manyLeaves(8), paper, ...manyLeaves(30).slice(10)];
+    return fake;
+  };
+
+  it("marks the paper a followed part belongs to, in a window of its neighbours", async () => {
+    const fake = withPaper();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: partLocator(true) });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "source", id: part });
+    const snapshot = store.getSnapshot();
+    expect(snapshot.focus).toEqual({ topicId: A, kind: "source", id: paper.id });
+    expect(snapshot.reveal?.key).toBe(`l:t:${A}:source:${paper.id}:primary`);
+    const rows = topicRows(snapshot.branches, snapshot.expanded, null, snapshot.focus);
+    const leaves = rows.filter((row) => row.type === "leaf" && row.parentKey === `t:${A}`);
+    // The window: the paper and its two neighbours, and a row for the rest, not the whole list.
+    expect(leaves).toHaveLength(3);
+    expect(leaves.some((row) => row.type === "leaf" && row.leaf.id === paper.id)).toBe(true);
+    expect(rows.some((row) => row.type === "more" && row.window === true)).toBe(true);
+  });
+
+  it("leaves the topic closed when nothing of the followed source is among its leaves", async () => {
+    const fake = withPaper();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: partLocator(false) });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "source", id: part });
+    const snapshot = store.getSnapshot();
+    expect(snapshot.expanded.has(A)).toBe(false);
+    expect(snapshot.reveal?.key).toBe(`t:${A}`);
+    const rows = topicRows(snapshot.branches, snapshot.expanded, null, snapshot.focus);
+    expect(rows.some((row) => row.type === "leaf" && row.parentKey === `t:${A}`)).toBe(false);
+  });
 });
 
 describe("pinned and recent items", () => {

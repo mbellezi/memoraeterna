@@ -67,6 +67,24 @@ export function placedTopicOf(located: ObjectLocateResult | null): string | null
   return at > 0 ? (located.primaryPath[at]?.id ?? null) : null;
 }
 
+/**
+ * The leaves that can stand for a followed object in its topic's list, the object itself first. A
+ * source that is a part of another (a division of a paper: its sections, a passage's chunk) is
+ * placed by its root source (`objects.locate`'s source chain after the topic), and the tree lists
+ * the root: so the part, then each source above it, nearest first.
+ */
+export function leafCandidates(
+  leaf: FollowedLeaf,
+  located: ObjectLocateResult | null
+): FollowedLeaf[] {
+  const candidates: FollowedLeaf[] = [leaf];
+  if (leaf.kind !== "source" || !located) return candidates;
+  const chain = located.primaryPath.filter((entry) => entry.kind === "source");
+  for (const entry of chain.reverse())
+    if (entry.id !== leaf.id) candidates.push({ kind: "source", id: entry.id });
+  return candidates;
+}
+
 export interface PlacesState {
   phase: "loading" | "ready" | "error";
   pinned: PlaceEntry[];
@@ -298,12 +316,13 @@ export class TopicNavigatorStore {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
     }
-    let topicId: string | null;
+    let located: ObjectLocateResult | null;
     try {
-      topicId = placedTopicOf(await locate({ address: formatObjectAddress(leaf) }));
+      located = await locate({ address: formatObjectAddress(leaf) });
     } catch {
-      topicId = null;
+      located = null;
     }
+    const topicId = placedTopicOf(located);
     if (token !== this.followToken) return;
     const resolvedId = topicId === null ? null : await this.openPathTo(topicId);
     if (token !== this.followToken) return;
@@ -311,20 +330,38 @@ export class TopicNavigatorStore {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
     }
+    const wasOpen = this.snap.expanded.has(resolvedId);
     this.update({ focus: { topicId: resolvedId, kind: leaf.kind, id: leaf.id } });
     this.expand(resolvedId);
-    const listed = await this.listLeaf(resolvedId, leaf);
+    const listed = await this.listLeaf(resolvedId, leafCandidates(leaf, located));
     if (token !== this.followToken) return;
-    const key = listed ? leafRowKey(resolvedId, listed) : topicKey(resolvedId);
-    this.update({ reveal: { key, token: (this.revealToken += 1) } });
+    if (listed) {
+      // The row that stands for the object: itself, or the source it is a part of.
+      this.update({
+        focus: { topicId: resolvedId, kind: listed.kind, id: listed.id },
+        reveal: { key: leafRowKey(resolvedId, listed), token: (this.revealToken += 1) }
+      });
+      return;
+    }
+    // Not among the topic's leaves: the topic is shown where it is, not opened on a list of leaves
+    // in which nothing is marked (gate U2, 11-17).
+    if (!wasOpen) this.collapse(resolvedId);
+    this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 
-  /** Reads a topic's leaves, a page at a time, until the leaf is among them; its row's leaf. */
-  private async listLeaf(topicId: string, leaf: FollowedLeaf) {
-    const find = () =>
-      this.snap.branches
-        .get(topicId)
-        ?.data?.items.find((item) => item.kind === leaf.kind && item.id === leaf.id) ?? null;
+  /**
+   * Reads a topic's leaves, a page at a time, until one of the candidates is among them; the
+   * listed leaf of the first candidate found, the deepest first.
+   */
+  private async listLeaf(topicId: string, candidates: readonly FollowedLeaf[]) {
+    const find = () => {
+      const items = this.snap.branches.get(topicId)?.data?.items ?? [];
+      for (const candidate of candidates) {
+        const item = items.find((leaf) => leaf.kind === candidate.kind && leaf.id === candidate.id);
+        if (item) return item;
+      }
+      return null;
+    };
     for (let page = 0; page < revealPages; page += 1) {
       await this.loads.get(topicId);
       const data = this.snap.branches.get(topicId)?.data;
