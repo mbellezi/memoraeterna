@@ -44,6 +44,11 @@ const activatable = 'button, a[href], summary, [role="button"], [role="tab"], [r
 const listSelector = '[role="listbox"]';
 /** The icicle diff of the detail (T95): its keys are its own. */
 const icicleSelector = "[data-icicle-diff]";
+/**
+ * An open menu (the Tipo and Risco filters): its typeahead takes the letters and it ignores
+ * Backspace, and its keys bubble through the portal to the Inbox, so none of them is the Inbox's.
+ */
+const menuSelector = '[role="menu"], [role="menubar"]';
 
 function closest(target: KeyTarget | EventTarget | null, selector: string): boolean {
   const element = target as KeyTarget | null;
@@ -203,6 +208,7 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (event.defaultPrevented) return null;
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   if (isTypingTarget(event.target) || isInsideDialog(event.target)) return null;
+  if (closest(event.target, menuSelector)) return null;
   const { key } = event;
   // Inside the icicles the arrows, Home, End, Enter and Space move and select; a letter there is
   // not the Inbox's either. Escape still goes back to the list, and `?` shows the keys.

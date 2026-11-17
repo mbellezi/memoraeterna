@@ -107,6 +107,12 @@ describe("the Inbox keys", () => {
       expect(inboxCommand(press(key, { target: inDialog })), key).toBeNull();
   });
 
+  it("never fires inside an open menu, whose typeahead has the letters (a filter menu)", () => {
+    const inMenu = target({ inside: ['[role="menu"]'] });
+    for (const key of ["a", "Backspace", "x", "u", "j", "k", "e", "r", "?", "Escape", "Enter"])
+      expect(inboxCommand(press(key, { target: inMenu })), key).toBeNull();
+  });
+
   it("leaves a key with a platform or editing modifier alone", () => {
     for (const modifier of ["metaKey", "ctrlKey", "altKey"] as const)
       for (const key of ["j", "a", "x", "e", "r", "u", "Backspace", "Enter", "?"])
