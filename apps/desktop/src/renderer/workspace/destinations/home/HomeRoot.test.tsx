@@ -217,15 +217,20 @@ describe("the parts of the day's page", () => {
       "Perguntas recentes"
     ])
       expect(words).toContain(title);
-    expect(words).toContain("4 decisões · maior risco primeiro");
+    // The Inbox's own words for its order (gate U2): one order, one phrase.
+    expect(words).toContain("4 decisões · a mais arriscada primeiro");
+    expect(words).toContain(
+      pt("inbox.summary", { values: { count: "4" } })
+    );
     expect(words).toContain("9 mudanças desde a sua última visita");
     expect(words).toContain("3 fontes · 30 notas");
   });
 
   it("shows the decisions by risk, the Jardineiro's rows with Desfazer, and the arrivals with their paths", () => {
-    expect(words).toContain("Alto");
-    expect(words).toContain("Médio");
-    expect(words).toContain("Baixo");
+    // The risk says what it measures, in the Inbox's words (gate U2): never a bare "Médio".
+    expect(words).toContain("Risco alto");
+    expect(words).toContain("Risco médio");
+    expect(words).toContain("Risco baixo");
     expect(words).toContain("Desfazer");
     expect(words).toContain("Não dá para desfazer agora");
     expect(words).toContain("gerando notas");
@@ -239,13 +244,28 @@ describe("the parts of the day's page", () => {
     expect(words).toContain("Contradição · 2 notas");
     expect(words).toContain("Duplicata · 2 notas");
     expect(words).not.toContain("Contradições ·");
-    // Every suggestion reads "Manter esta conexão?": the two notes it joins tell them apart.
-    expect(words).toContain("Manter esta conexão?");
-    expect(words).toContain("“A acidez inibe patógenos” · “Fermentação conserva alimentos”");
-    expect(words).toContain(
-      "“Gordura saturada eleva o LDL (2014)” · “Gordura saturada e coração (2020)”"
-    );
+    // A title that does not say what about keeps the names line under it.
     expect(words).toContain("“Nutrição”");
+    expect(words).toContain("“Kefir de água” · “Kefir de água em casa”");
+  });
+
+  it("leads a connection with its two notes, as the Inbox row does, not the question every one asks (gate U2)", () => {
+    const html = view(pt, ready(data()));
+    // The lead is the row's second line, after the risk: "Risco médio" then "A ↔ B".
+    expect(words).toContain(
+      "Risco médio A acidez inibe patógenos ↔ · Fermentação conserva alimentos Conexão sugerida"
+    );
+    expect(words).toContain(
+      "Risco médio Gordura saturada eleva o LDL (2014) ↔ · Gordura saturada e coração (2020) Contradição"
+    );
+    // The arrow is muted and breaks before itself only: a no-break space after it.
+    expect(html).toContain("A acidez inibe patógenos <span aria-hidden=\"true\"");
+    expect(html.match(/data-need-lead=""/gu)).toHaveLength(4);
+    expect(words).not.toContain("Manter esta conexão?");
+    // The pair is the lead, so its quoted names line is not repeated under it.
+    expect(words).not.toContain("“A acidez inibe patógenos” · “Fermentação conserva alimentos”");
+    // The kind and the impact stay as the meta line.
+    expect(words).toContain("Conexão sugerida · 2 notas");
   });
 
   it("quotes the two notes of a suggestion in the briefing, not the question every suggestion asks", () => {
