@@ -13,6 +13,7 @@ import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
+import { dateTime } from "../../../lib/date-format";
 import { connectionsPageSize, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
 
@@ -438,7 +439,7 @@ export function DetailsTab({
                   disabled={history.loading}
                   onClick={() => history.open(item.id)}
                 >
-                  {new Date(item.createdAt).toLocaleString(t.locale)}
+                  {dateTime(t.locale, new Date(item.createdAt), new Date())}
                   {item.isCurrent ? ` · ${t("sourcePage.current")}` : ""}
                 </Button>
               </li>

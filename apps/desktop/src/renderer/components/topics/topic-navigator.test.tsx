@@ -218,12 +218,17 @@ describe("the navigator's states", () => {
     const branches = new Map(snapshot.branches);
     branches.set(A, {
       ...a,
-      data: { ...a.data!, moreItems: 2 },
+      data: { ...a.data!, items: a.data!.items.slice(1), moreItems: 2 },
       moreItems: "error"
     });
     expect(view({ ...snapshot, branches })).toContain("Could not load more. Retry");
-    branches.set(A, { ...a, data: { ...a.data!, moreItems: 2 }, moreItems: "idle" });
-    expect(view({ ...snapshot, branches })).toContain("2 more");
+    branches.set(A, {
+      ...a,
+      data: { ...a.data!, items: a.data!.items.slice(1), moreItems: 2 },
+      moreItems: "idle"
+    });
+    // One of Memory's own two leaves is not listed yet: "1 more" (the "also in" one is no count).
+    expect(view({ ...snapshot, branches })).toContain("1 more");
   });
 
   it("says when a note or source could not be opened and when places could not be loaded", async () => {
@@ -380,9 +385,11 @@ describe("the topic tree", () => {
     // Screen 11 (gate U2, 11-17): the open topic showed no fold row (design record 5.3).
     const snapshot = await loaded({ expand: [A] });
     const open = view(snapshot, { selectedTopicId: A }, "pt-BR");
-    expect(open).toContain("3 itens no painel");
+    // Memory's own two leaves; Note 3 is only "also in" Memory, and Decay models counts its own
+    // (gate U2, 11-17: the fold row counted the "also in" note, one more than the row).
+    expect(open).toContain("2 itens no painel");
     expect(open).not.toContain("Note 3");
-    expect(view(snapshot, { selectedTopicId: A }, "en")).toContain("3 items in the panel");
+    expect(view(snapshot, { selectedTopicId: A }, "en")).toContain("2 items in the panel");
     // Its subtopics stay: the tree's job is position.
     expect(open).toContain("Decay models");
     // Any other open topic leaves Memory's leaves listed.

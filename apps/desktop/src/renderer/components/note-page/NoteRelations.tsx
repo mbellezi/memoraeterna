@@ -13,14 +13,16 @@ import {
   routesToInbox,
   type NotePageEvidence,
   type NotePageRelation,
-  type NotePageRelations
+  type NotePageRelations,
+  type ObjectResolved
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { useContextLink } from "../../workspace/context-dock";
 import { connectionsDetail } from "../../workspace/context-model";
-import { StanceLegend } from "../../workspace/context/context-parts";
+import { PathLine, StanceLegend } from "../../workspace/context/context-parts";
+import { useResolved } from "../../workspace/context/context-reads";
 import { relationTypeView } from "../../lib/relation-stance";
 import { EgoGraph } from "../graph/EgoGraph";
 import { ObjectKindGlyph } from "../glyphs";
@@ -204,13 +206,16 @@ function RelationRow({
   onOpenNote,
   onRetryExplanation,
   onReview,
-  embedded
+  embedded,
+  path
 }: {
   t: Translator;
   thisId: string;
   thisPrimary: NotePageEvidence | null;
   relation: NotePageRelation;
   embedded: boolean;
+  /** In a panel: the topics above the other note, root first (empty while they are read). */
+  path: readonly string[];
   open: boolean;
   explanation: ExplanationState | null;
   review: ReviewState | null;
@@ -287,8 +292,13 @@ function RelationRow({
               {embedded ? other.title : other.ideaStatement}
             </span>
           </span>
+          {embedded ? (
+            // Where the other note sits (design record 6.3, 10.1), as the context panel's row says
+            // it: the topic glyph and its crumbs. A part of a source is not where a note goes.
+            <PathLine titles={path} label={t("contextPanel.locate.label")} />
+          ) : null}
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="max-w-full truncate">{other.sourceTitle}</span>
+            {embedded ? null : <span className="max-w-full truncate">{other.sourceTitle}</span>}
             {other.authorship === "edited" ? (
               <span className={pill}>{t("notePage.badge.yours")}</span>
             ) : null}
@@ -402,6 +412,8 @@ function RelationRow({
 
 interface ListProps {
   embedded: boolean;
+  /** In a panel: the other notes read with their paths, by address. */
+  paths: ReadonlyMap<string, ObjectResolved>;
   t: Translator;
   thisId: string;
   thisPrimary: NotePageEvidence | null;
@@ -413,6 +425,11 @@ interface ListProps {
   onRetryExplanation: (relationId: string) => void;
   onReview: (relationId: string, verdict: "keep" | "remove", direction?: ReviewDirection) => void;
 }
+
+const noteAddress = (id: string) => formatObjectAddress({ kind: "note", id });
+
+const pathTitles = (t: Translator, resolved: ObjectResolved | undefined): string[] =>
+  (resolved?.path ?? []).map((ref) => ref.title || t("panelFrame.ribbon.untitled"));
 
 function RelationList({
   relations,
@@ -429,6 +446,7 @@ function RelationList({
           thisId={props.thisId}
           thisPrimary={props.thisPrimary}
           relation={relation}
+          path={pathTitles(props.t, props.paths.get(noteAddress(relation.other.id)))}
           open={props.openCard === relation.id}
           explanation={props.explanations[relation.id] ?? null}
           review={props.reviews[relation.id] ?? null}
@@ -608,8 +626,19 @@ export function NoteRelations({
   const summary = listView === "summary" && relations.total > 0;
   const tabs = graph !== undefined && relations.total > 0 && !summary && !embedded;
   const drawing = drawsGraph({ tabs, state: { view, graphUnavailable } });
+  // In a panel each row says where the other note sits; the summary and the graph draw no rows.
+  const rows = embedded && !summary && !drawing;
+  const paths = useResolved(
+    rows
+      ? [...relations.items, ...withdrawn.items, ...earlierVersions.items].map((relation) =>
+          noteAddress(relation.other.id)
+        )
+      : [],
+    { active: rows, path: true }
+  );
   const list: ListProps = {
     embedded,
+    paths,
     t,
     thisId,
     thisPrimary,
@@ -661,11 +690,15 @@ export function NoteRelations({
           id={headingId}
           ref={shownHeading}
           tabIndex={-1}
-          className={cn("text-lg font-semibold", focusRing)}
+          // In a panel, Conexões is a section of the page as Evidência is: one heading size for
+          // both (NoteEvidence's quiet form, gate U2, 11-17).
+          className={cn(embedded ? "text-sm font-semibold" : "text-lg font-semibold", focusRing)}
         >
           {t(embedded ? "explore.note.connections" : "notePage.relations.title")}
         </h2>
-        {relations.total > 0 ? (
+        {/* Docked, the summary's chips are the count (design record 5.6) and the context panel
+            beside says it in words: the heading says it no third time (gate U2, 11-17). */}
+        {relations.total > 0 && !summary ? (
           <span className="text-sm text-muted-foreground tabular-nums">
             {embedded
               ? // The context panel's own count: connections and suggestions apart.

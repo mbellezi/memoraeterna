@@ -33,7 +33,8 @@ import {
   tabRow,
   tabShortcut,
   tabSlots,
-  type FocusedObject
+  type FocusedObject,
+  type StripCount
 } from "./context-model";
 import type { ContextTabProps } from "./context/context-parts";
 import { useLocate } from "./context/context-reads";
@@ -391,7 +392,7 @@ function ContextBody({
   registry: readonly ContextTabModule[];
   active: boolean;
   onState: (state: PanelLoadState) => void;
-  onCount: (count: number | null) => void;
+  onCount: (count: StripCount) => void;
   onTab: (tab: ContextTabId) => void;
   onOpen: ContextTabProps["onOpen"];
   onLink: ContextTabProps["onLink"];
@@ -453,7 +454,7 @@ export function ContextPanel({
   const [reported, setReported] = useState<{
     key: string;
     state: PanelLoadState;
-    count: number | null;
+    count: StripCount;
   }>({ key: "", state: "loading", count: null });
   const onState = useCallback(
     (state: PanelLoadState) =>
@@ -465,7 +466,7 @@ export function ContextPanel({
     [key]
   );
   const onCount = useCallback(
-    (count: number | null) =>
+    (count: StripCount) =>
       setReported((current) =>
         current.key === key && current.count === count
           ? current
@@ -523,7 +524,10 @@ export function ContextPanel({
       className={cn(
         "flex min-h-0 flex-col",
         overlay
-          ? "absolute inset-y-0 right-full z-20 w-(--ctx-w) bg-surface [box-shadow:var(--shadow-pop)]"
+          ? // The pop, and a shadow cast over the top panel's right edge (design record 5.6): in
+            // dark the pop's downward shadow does not show on a vertical edge, and the page's
+            // words looked cut rather than covered.
+            "absolute inset-y-0 right-full z-20 w-(--ctx-w) bg-surface [box-shadow:var(--shadow-pop),var(--shadow-edge-left)]"
           : "h-full w-(--ctx-w) flex-none border-l border-border bg-background"
       )}
     >

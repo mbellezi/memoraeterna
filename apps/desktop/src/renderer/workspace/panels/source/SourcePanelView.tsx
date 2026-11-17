@@ -24,8 +24,10 @@ import {
   passageOf,
   splitSentence,
   tabForAnchor,
+  workTitleOf,
   type SourceTab
 } from "./source-panel-model";
+import { headerContextAttribute } from "../../PanelFrame";
 import { ConnectionsTab, ContentTab, DetailsTab, Quiet, Section } from "./source-tab-bodies";
 import { SourceTabRow } from "./source-tab-row";
 import { MetaLine, SourceStrip, SourceStripError, SourceStripSkeleton } from "./SourceStrip";
@@ -262,7 +264,10 @@ export function SourcePanelView({
   return (
     <SourceGrid>
       <article className="min-w-0 max-w-(--measure)" data-source-page="">
-        <h1 className="m-0 mb-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
+        <h1
+          {...{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
+          className="m-0 mb-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]"
+        >
           {detail.title}
         </h1>
         {detail.subtitle ? (

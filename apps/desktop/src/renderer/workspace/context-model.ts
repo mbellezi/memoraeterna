@@ -13,7 +13,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { connectionCountWords, countedWords } from "../lib/connection-words";
+import { connectionCountWords, countedWords, suggestionWords } from "../lib/connection-words";
 import { isSingular } from "../lib/plural";
 import { relationTypeView, stances, type Stance } from "../lib/relation-stance";
 import { contextTabIds, type ContextTabId, type WorkspaceState } from "./state";
@@ -687,8 +687,30 @@ export function pathCrumbs(titles: readonly string[]): { folded: boolean; titles
   return { folded: true, titles: titles.slice(-2) };
 }
 
+/**
+ * A tab's number for the strip: a count, or words when a bare number would mislead (a note with no
+ * connection but suggestions says "19 sugestões", never "19", which reads as connections).
+ */
+export type StripCount = number | string | null;
+
+/**
+ * The strip's count for a note (design record 5.6 "Contexto · Conexões · 5"): its connections;
+ * with none but suggestions, the suggestions in words ("19 sugestões"), so the folded panel says
+ * there is something to open without a bare number that reads as connections (gate U2, 11-17).
+ */
+export function noteStripCount(
+  t: Translator,
+  page: ConnectionPage & { items: readonly Pick<NotePageRelation, "state">[] }
+): StripCount {
+  const connections = connectionTotal(page.items, page);
+  if (connections > 0) return connections;
+  const suggestions = suggestionTotal(page.items, page);
+  return suggestions > 0 ? suggestionWords(t, suggestions) : 0;
+}
+
 /** What the strip says top to bottom, as parts: "Contexto", the tab and, when known, a count. */
-export function stripParts(tabName: string, count: number | null): string[] {
+export function stripParts(tabName: string, count: StripCount): string[] {
   // A zero says nothing the empty tab does not say better.
+  if (typeof count === "string") return count.trim() === "" ? [tabName] : [tabName, count];
   return count === null || count === 0 ? [tabName] : [tabName, String(count)];
 }

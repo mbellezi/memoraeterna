@@ -9,7 +9,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { LoadingState, Skeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
-import { pathCrumbs } from "../context-model";
+import { pathCrumbs, type StripCount } from "../context-model";
 import type { PanelLoadState } from "../PanelFrame";
 import type { Paged, Read } from "./context-reads";
 
@@ -33,7 +33,7 @@ export interface ContextTabProps {
   /** The tab's own load state; its frame writes it as `data-state`. */
   onState?: (state: PanelLoadState) => void;
   /** A number for the strip ("Contexto · Conexões · 5"), or null while it is not known. */
-  onCount?: (count: number | null) => void;
+  onCount?: (count: StripCount) => void;
   /** Opens an address beside the focused panel, or in it (Option-click). */
   onOpen: (address: string, options?: { replace?: boolean }) => void;
   /** Switches the panel to another tab ("Ver como lista"). */
@@ -67,8 +67,8 @@ export function useReportedState(
 
 /** Tells the host the strip's number, whenever it changes. */
 export function useReportedCount(
-  count: number | null,
-  onCount: ((count: number | null) => void) | undefined
+  count: StripCount,
+  onCount: ((count: StripCount) => void) | undefined
 ): void {
   useEffect(() => {
     onCount?.(count);

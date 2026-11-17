@@ -14,6 +14,7 @@ import { isSilentRefresh, type LoadOutcome } from "../../lib/hidden-view";
 import { relationTypeView, type Stance } from "../../lib/relation-stance";
 import type { OpenedObject } from "../../lib/view-history";
 import { connectionCountWords } from "../../lib/connection-words";
+import { dateTime, timeOfDay } from "../../lib/date-format";
 
 /**
  * The decisions of the Topic page that need no renderer: what it calls things, how it counts,
@@ -176,15 +177,13 @@ const startOfDay = (date: Date) =>
 export function formatWhen(iso: string, now: Date, t: Translator): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
-  const time = new Intl.DateTimeFormat(t.locale, { timeStyle: "short" }).format(at);
+  const time = timeOfDay(t.locale, at);
   const days = Math.round((startOfDay(now) - startOfDay(at)) / dayMs);
   if (days === 0) return t("topics.page.when.today", { values: { time } });
   if (days === 1) return t("topics.page.when.yesterday", { values: { time } });
-  // This year's dates leave the year out ("12 de nov., 01:27"); an older one keeps it.
-  // The time is the same short form as "Hoje, 13:41".
-  if (at.getFullYear() === now.getFullYear())
-    return `${new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short" }).format(at)}, ${time}`;
-  return new Intl.DateTimeFormat(t.locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
+  // The app's one date ("12 nov, 01:27"; the year only for another year), as the note and Home
+  // write it (gate U2, 11-17: the banner said "12 de nov., 01:27").
+  return dateTime(t.locale, at, now);
 }
 
 /**

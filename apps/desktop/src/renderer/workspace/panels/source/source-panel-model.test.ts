@@ -13,8 +13,10 @@ import {
   passageOf,
   relationCounts,
   sectionWords,
+  sourceListName,
   splitSentence,
-  tabForAnchor
+  tabForAnchor,
+  workTitleOf
 } from "./source-panel-model";
 
 const en = createTranslator("en");
@@ -37,6 +39,30 @@ describe("the connections a source counts", () => {
     expect(tab.count).toBe("1");
     expect(nbsp(tab.aside)).toBe("1 sugestão");
     expect(connectionsTabCount(en, [applied!])).toEqual({ count: "1" });
+  });
+});
+
+describe("the name of a part of a source", () => {
+  // Gate U2, 11-17 (findings 22, 58): landed on a passage of a part, the header and Recentes said
+  // "The forgetting curve" while the tree marked the paper.
+  const paper = { id: uuid(1), title: "Replication and Analysis of Ebbinghaus' Forgetting Curve" };
+  const part = {
+    title: "The forgetting curve",
+    parentSourceItemId: paper.id,
+    breadcrumbs: [paper, { id: uuid(2), title: "The forgetting curve" }]
+  };
+
+  it("names a part with its work, the source the tree marks", () => {
+    expect(workTitleOf(part)).toBe(paper.title);
+    expect(sourceListName(part)).toBe(`${paper.title} › The forgetting curve`);
+  });
+
+  it("names a whole work by its own title", () => {
+    const whole = { title: paper.title, parentSourceItemId: null, breadcrumbs: [paper] };
+    expect(workTitleOf(whole)).toBeNull();
+    expect(sourceListName(whole)).toBe(paper.title);
+    // A part whose ancestors were not read keeps its own name.
+    expect(sourceListName({ ...part, breadcrumbs: part.breadcrumbs.slice(1) })).toBe(part.title);
   });
 });
 
@@ -173,7 +199,11 @@ describe("the meta line", () => {
     const at = (day: number) => new Date(2026, 10, day, 9, 12).toISOString();
     expect(addedWords(at(12), now, "pt-BR", pt)).toMatch(/^adicionada hoje, 09:12$/u);
     expect(addedWords(at(11), now, "pt-BR", pt)).toMatch(/^adicionada ontem, 09:12$/u);
-    expect(addedWords(at(3), now, "pt-BR", pt)).toMatch(/^adicionada em 3 de nov/u);
+    // The app's one date, as the note and the topic write it (gate U2, 11-17: "12 de nov.").
+    expect(addedWords(at(3), now, "pt-BR", pt)).toMatch(/^adicionada em 3\snov$/u);
+    expect(addedWords(new Date(2025, 10, 3, 9, 12).toISOString(), now, "pt-BR", pt)).toMatch(
+      /^adicionada em 3\snov\s2025$/u
+    );
   });
 
   it("names authors with a list and 'et al.' from the fourth", () => {

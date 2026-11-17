@@ -216,21 +216,26 @@ const leafWindowSize = 3;
 
 /**
  * The leaves a branch draws. Under the topic of the open object the tree shows a window, not the
- * list (design record 5.3): the open leaf, its two neighbours, and "more" for the rest.
+ * list (design record 5.3): the open leaf, its two neighbours, and "more" for the rest. The window
+ * is cut from the topic's own (primary) leaves, the set its row counts (`directItems`), so the
+ * window's rows plus `hidden` always make that count; a note placed here only as "also in" is
+ * listed under its own topic. Without the open leaf here the branch lists every leaf it read.
  */
 export function leafWindow(
   items: readonly TopicItemLeaf[],
   parentId: string | null,
-  focus: LeafFocus | null
+  focus: LeafFocus | null,
+  directItems: number
 ): { items: readonly TopicItemLeaf[]; hidden: number; windowed: boolean } {
+  const own = items.filter((leaf) => leaf.role === "primary");
   const at =
     focus !== null && focus.topicId === parentId
-      ? items.findIndex((leaf) => leaf.kind === focus.kind && leaf.id === focus.id)
+      ? own.findIndex((leaf) => leaf.kind === focus.kind && leaf.id === focus.id)
       : -1;
   if (at < 0) return { items, hidden: 0, windowed: false };
-  const start = Math.max(0, Math.min(at - 1, items.length - leafWindowSize));
-  const shown = items.slice(start, start + leafWindowSize);
-  return { items: shown, hidden: items.length - shown.length, windowed: true };
+  const start = Math.max(0, Math.min(at - 1, own.length - leafWindowSize));
+  const shown = own.slice(start, start + leafWindowSize);
+  return { items: shown, hidden: Math.max(0, directItems - shown.length), windowed: true };
 }
 
 /** Outline rows of one parent's children: subtopics, then its leaves, each group with its "more". */
@@ -247,6 +252,8 @@ function branchRows(
     focus: LeafFocus | null;
     /** The topic open in the top panel: its leaves fold into one row. */
     openTopicId?: string | null;
+    /** The summary the parent's own row draws (its count); the branch's `parent` when none. */
+    node?: TopicNodeSummary;
   }
 ): void {
   const branchKey = branchKeyOf(parentId);
@@ -291,22 +298,27 @@ function branchRows(
         }
       });
     }
-    const folded = data.items.length + data.moreItems;
-    if (options.leaves && parentId !== null && parentId === options.openTopicId && folded > 0) {
+    // The leaves the parent's row counts: its primary placements (`directItems`; a topic's row
+    // counts them plus its subtopics' rows, so fold or window + subtopic rows = the row's count).
+    // The branch's leaves also list notes placed here only as "also in", which no count holds.
+    const own = (options.node ?? data.parent).directItems;
+    if (options.leaves && parentId !== null && parentId === options.openTopicId) {
       // The open topic's page is the list; the tree's job is position (design record 5.3).
-      drafts.push({
-        row: {
-          ...base(moreKey(owner, "items")),
-          type: "more",
-          what: "items",
-          parentId,
-          remaining: folded,
-          state: "idle",
-          inPanel: true
-        }
-      });
+      if (own > 0) {
+        drafts.push({
+          row: {
+            ...base(moreKey(owner, "items")),
+            type: "more",
+            what: "items",
+            parentId,
+            remaining: own,
+            state: "idle",
+            inPanel: true
+          }
+        });
+      }
     } else if (options.leaves) {
-      const shown = leafWindow(data.items, parentId, options.focus);
+      const shown = leafWindow(data.items, parentId, options.focus, own);
       for (const leaf of shown.items) {
         drafts.push({
           row: {
@@ -317,7 +329,16 @@ function branchRows(
           }
         });
       }
-      const remaining = shown.hidden + data.moreItems;
+      // The plain list's "mais N" counts the topic's own leaves not listed yet, so the rows it
+      // lists of them plus N make the row's count; an "also in" row keeps its mark and is counted
+      // under its own topic. The read lists the primary leaves first: once they are all listed,
+      // nothing of the row's count is left to read.
+      const primaries = shown.items.filter((leaf) => leaf.role === "primary").length;
+      const remaining = shown.windowed
+        ? shown.hidden
+        : data.moreItems > 0
+          ? Math.max(0, own - primaries)
+          : 0;
       if (remaining > 0) {
         drafts.push({
           row: {
@@ -342,7 +363,8 @@ function branchRows(
         leaves: true,
         waiting: true,
         focus: options.focus,
-        openTopicId: options.openTopicId ?? null
+        openTopicId: options.openTopicId ?? null,
+        node: draft.node
       });
     }
   });

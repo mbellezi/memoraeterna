@@ -136,6 +136,8 @@ describe("Note page header", () => {
     expect(html).toContain("Written by <strong");
     expect(html).toContain("from 1 passage of A fictional memory study");
     expect(html).toContain("If you edit it, the note becomes yours");
+    // The meta ends on its date with no stop; the hint follows as a sentence of its own.
+    expect(html.replaceAll("<!-- -->", "")).toMatch(/\d{2}:\d{2}\s?(?:[AP]M)?\. If you edit it/u);
   });
 
   it("says when a note was reviewed and offers only Edit", () => {

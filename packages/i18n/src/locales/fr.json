@@ -3315,7 +3315,7 @@
         "moreSubtopics": "{count} autres sous-sujets sont dans l’arbre des sujets.",
         "moreSubtopicsOne": "1 autre sous-sujet est dans l’arbre des sujets.",
         "notes": "Notes centrales",
-        "notesHint": "les plus liées aux autres",
+        "notesHint": "celles qui représentent le mieux le sujet",
         "writtenByYou": "Écrite par vous",
         "movedFrom": "Déplacée ici depuis {topic}",
         "seeAll": "Voir les {count} notes",
@@ -4136,13 +4136,13 @@
     },
     "provenance": {
       "ai": "l’IA",
-      "onePassage": "Rédigée par {model} à partir d’un passage de {source} · {date}.",
-      "passages": "Rédigée par {model} à partir de {count} passages de {source} · {date}.",
-      "passagesOfSources": "Rédigée par {model} à partir de {count} passages de {sourceCount} sources · {date}.",
-      "noEvidence": "Rédigée par {model} · {date}.",
+      "onePassage": "Rédigée par {model} à partir d’un passage de {source} · {date}",
+      "passages": "Rédigée par {model} à partir de {count} passages de {source} · {date}",
+      "passagesOfSources": "Rédigée par {model} à partir de {count} passages de {sourceCount} sources · {date}",
+      "noEvidence": "Rédigée par {model} · {date}",
       "editHint": "Si vous la modifiez, la note devient la vôtre et est protégée des modifications automatiques.",
-      "edited": "Générée par {model} · modifiée par vous le {date}.",
-      "evolution": "Créée par {model} lors d’une évolution de notes que vous avez relue · {date}."
+      "edited": "Générée par {model} · modifiée par vous le {date}",
+      "evolution": "Créée par {model} lors d’une évolution de notes que vous avez relue · {date}"
     },
     "body": {
       "title": "Texte de la note"

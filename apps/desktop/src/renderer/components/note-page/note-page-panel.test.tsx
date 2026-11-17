@@ -144,6 +144,8 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(html).toMatch(/Written by <span[^>]*>AI<\/span>/u);
     expect(html).toContain("not reviewed by you yet");
     expect(html).not.toContain("active since creation");
+    // A meta line ends on its date, with no full stop (gate U2, 11-17: "12 nov, 01:26.").
+    expect(html).toMatch(/Written by <span[^>]*>AI<\/span>[^<]*\d{2}:\d{2}\s?(?:[AP]M)?</u);
   });
 
   it("names a related note by its title, and binds its stance phrase so no short word stands alone", () => {
@@ -185,6 +187,29 @@ describe("the Note page in a panel (design record 6.3)", () => {
     ).replaceAll("<!-- -->", "");
     expect(html).toMatch(/0\sconexões · 3\ssugestões/u);
     expect(html).not.toMatch(/0\sconexão\b/u);
+    // Docked (gate U2, 11-17, finding 24): the chips are the count, the heading says it no more.
+    const docked = renderToString(
+      <NotePageView
+        {...viewProps(
+          { status: "ready", page: notePage({ relations: { total: 3, items } }) },
+          { embedded: true, relationsView: "summary" },
+          createTranslator("pt-BR")
+        )}
+      />
+    ).replaceAll("<!-- -->", "");
+    expect(docked.match(/3\ssugestões/gu)).toHaveLength(1);
+    expect(docked).not.toMatch(/0\sconexões/u);
+  });
+
+  it("heads Evidência and Conexões at one size, as two sections of one page (finding 59)", () => {
+    const html = render({ status: "ready", page: notePage() });
+    const heading = (word: string) => {
+      const at = html.indexOf(`>${word}</h2>`);
+      return html.slice(html.lastIndexOf("<h2", at), at);
+    };
+    const size = (classes: string) => classes.match(/text-(?:sm|base|lg|xl)/u)?.[0];
+    expect(size(heading("Evidence"))).toBe("text-sm");
+    expect(size(heading("Connections"))).toBe(size(heading("Evidence")));
   });
 
   it("teaches an empty Conexões: the record's sentence, the six stances and one next step", () => {

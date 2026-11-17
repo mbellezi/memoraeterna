@@ -437,7 +437,13 @@ describe("the F5 token additions (T124, design record 4.10)", () => {
   });
 
   it("gives the thread, the scrim and the shadows a dark value, in .dark and in the system fallback", () => {
-    for (const name of ["--thread", "--scrim", "--shadow-sheet", "--shadow-pop"]) {
+    for (const name of [
+      "--thread",
+      "--scrim",
+      "--shadow-sheet",
+      "--shadow-pop",
+      "--shadow-edge-left"
+    ]) {
       expect(darkBlock.get(name), `${name} in .dark`).toBeDefined();
       expect(darkBlock.get(name), `${name} differs from light`).not.toBe(rootTokens.get(name));
       expect(systemBlock?.get(name), `${name} in the system fallback`).toBe(darkBlock.get(name));

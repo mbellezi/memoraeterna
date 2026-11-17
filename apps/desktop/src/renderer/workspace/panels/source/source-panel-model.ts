@@ -3,6 +3,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { connectionCountParts } from "../../../lib/connection-words";
+import { shortDate, timeOfDay } from "../../../lib/date-format";
 import type { PassageAnchor } from "../../../lib/object-navigation";
 
 /**
@@ -20,6 +21,27 @@ export const notesPageSize = 30;
 
 /** The Conexões tab lists this many relations, then "Mostrar mais", as the Notes tab does. */
 export const connectionsPageSize = 30;
+
+/**
+ * The work a part of a source belongs to (a paper imported in divisions): the root of its
+ * breadcrumbs (root first, the source itself last). Null for a source that is a whole work. The
+ * tree lists the work, so the header and Recentes name a part with it (gate U2, 11-17).
+ */
+export function workTitleOf(
+  detail: Pick<SourceDetail, "breadcrumbs" | "parentSourceItemId">
+): string | null {
+  if (detail.parentSourceItemId === null || detail.breadcrumbs.length < 2) return null;
+  const work = detail.breadcrumbs[0]!.title.trim();
+  return work === "" ? null : work;
+}
+
+/** A source as a list names it: a part follows its work ("<work> › <part>"). */
+export function sourceListName(
+  detail: Pick<SourceDetail, "breadcrumbs" | "parentSourceItemId" | "title">
+): string {
+  const work = workTitleOf(detail);
+  return work ? `${work} › ${detail.title}` : detail.title;
+}
 
 /** The relations the Conexões tab lists, split as its heading counts them: a kept one is applied. */
 export function relationCounts(relations: SourceDetail["relations"]): {
@@ -262,11 +284,12 @@ const sameLocalDay = (left: number, right: number) =>
 /** "adicionada hoje, 09:12", "adicionada ontem, 18:40" or "adicionada em 3 nov". */
 export function addedWords(iso: string, now: number, locale: string, t: Translator): string {
   const when = Date.parse(iso);
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(when);
+  const time = timeOfDay(locale, new Date(when));
   if (sameLocalDay(when, now)) return t("sourcePage.meta.addedToday", { values: { time } });
   if (sameLocalDay(when, now - 24 * 3_600_000))
     return t("sourcePage.meta.addedYesterday", { values: { time } });
-  const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(when);
+  // The app's one date ("12 nov"; the year only for another year), as the note and the topic say it.
+  const date = shortDate(locale, new Date(when), new Date(now));
   return t("sourcePage.meta.addedOn", { values: { date } });
 }
 

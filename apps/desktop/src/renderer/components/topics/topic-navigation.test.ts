@@ -47,7 +47,7 @@ const areaA = nodeSummary({
   parentId: id(1),
   title: "Memory",
   items: 30,
-  directItems: 2,
+  directItems: 6,
   children: 2
 });
 const areaB = nodeSummary({ id: id(3), parentId: id(1), title: "Literature", items: 7 });
@@ -366,9 +366,11 @@ describe("the open row and its ancestors", () => {
 
 describe("the tree that follows an open note", () => {
   const items = [1, 2, 3, 4, 5].map((n) => noteLeaf(n));
+  // Memory holds 23 leaves of its own (5 read, 18 not) and Decay's 9.
+  const memory = { ...areaA, directItems: 23, items: 23 + sub.items, children: 1 };
   const focused = branches([
-    [rootBranchKey, branch(root, [areaA, areaB])],
-    [areaA.id, branch(areaA, [sub], { items, moreItems: 18 })]
+    [rootBranchKey, branch(root, [memory, areaB])],
+    [areaA.id, branch(memory, [sub], { items, moreItems: 18 })]
   ]);
   const focus = { topicId: areaA.id, kind: "note" as const, id: items[3]!.id };
 
@@ -400,6 +402,96 @@ describe("the tree that follows an open note", () => {
     const key = leafRowKey(areaA.id, items[3]!);
     expect(rows.some((row) => row.key === key)).toBe(true);
     expect([...openPathKeys(rows, null, focus)]).toEqual([key, `t:${areaA.id}`]);
+  });
+});
+
+describe("the open topic's numbers", () => {
+  // Gate U2, 11-17 (findings 21, 54): a topic of 23 notes and 1 source, with one more note placed
+  // there only as "also in". Its row said 24, its fold row "25 itens no painel", and the window
+  // under an open note 3 rows plus "mais 22 no tópico".
+  const own = [...Array.from({ length: 23 }, (_, n) => noteLeaf(n + 1)), sourceLeaf(30)];
+  const alsoHere = noteLeaf(40, { role: "secondary" });
+  const topic = nodeSummary({
+    id: id(6),
+    parentId: id(1),
+    title: "Replication",
+    items: 24,
+    directItems: 24
+  });
+  const rowCount = (rows: NavRow[], topicId: string) => {
+    const row = rows.find((entry) => entry.key === `t:${topicId}`);
+    return row?.type === "topic" ? row.node.items : null;
+  };
+  const tree = (items: readonly (typeof own)[number][], moreItems: number) =>
+    branches([
+      [rootBranchKey, branch(root, [topic, areaB])],
+      [topic.id, branch(topic, [], { items: [...items], moreItems })]
+    ]);
+  // Every leaf read, and only the first page read: the numbers are the same.
+  const reads = [tree([...own, alsoHere], 0), tree(own.slice(0, 12), 13)];
+
+  it("gives the window's rows plus 'mais N no tópico' the row's count", () => {
+    for (const read of reads) {
+      const focus = { topicId: topic.id, kind: "note" as const, id: own[10]!.id };
+      const rows = topicRows(read, new Set([topic.id]), null, focus);
+      const leaves = rows.filter((row) => row.type === "leaf");
+      const more = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
+      expect(more).toMatchObject({ window: true, remaining: 21 });
+      expect(leaves.length + more.remaining!).toBe(rowCount(rows, topic.id));
+      expect(leaves.some((row) => row.type === "leaf" && row.leaf.role === "secondary")).toBe(
+        false
+      );
+    }
+  });
+
+  it("gives the fold row 'N itens no painel' the row's count", () => {
+    for (const read of reads) {
+      const rows = topicRows(read, new Set([topic.id]), null, null, topic.id);
+      const fold = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
+      expect(fold).toMatchObject({ inPanel: true, remaining: 24 });
+      expect(fold.remaining).toBe(rowCount(rows, topic.id));
+      expect(rows.some((row) => row.type === "leaf")).toBe(false);
+    }
+    // A topic with subtopics: its fold row and its subtopics' rows make its count.
+    const memory = { ...areaA, directItems: 21, items: 21 + sub.items, children: 1 };
+    const rows = topicRows(
+      branches([
+        [rootBranchKey, branch(root, [memory])],
+        [memory.id, branch(memory, [sub], { items: [noteLeaf(1), alsoHere], moreItems: 21 })]
+      ]),
+      new Set([memory.id]),
+      null,
+      null,
+      memory.id
+    );
+    const fold = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
+    expect(fold.remaining! + (rowCount(rows, sub.id) ?? 0)).toBe(rowCount(rows, memory.id));
+  });
+
+  it("gives the plain list's own rows plus 'mais N' the row's count; 'also in' rows apart", () => {
+    // Review of U2H-WORK: an expanded topic that is not the open one listed 12 rows and "mais 13"
+    // under a row of 24 (the 13 counted the "also in" note).
+    const plain = [
+      ...reads,
+      // Every own leaf read, the "also in" one not yet: nothing of the row's count is left.
+      tree(own, 1)
+    ];
+    for (const read of plain) {
+      const rows = topicRows(read, new Set([topic.id]));
+      const leaves = rows.filter((row) => row.type === "leaf");
+      const listed = leaves.filter((row) => row.type === "leaf" && row.leaf.role === "primary");
+      const more = rows.find((row) => row.type === "more") as
+        Extract<NavRow, { type: "more" }> | undefined;
+      expect(more?.window).toBeUndefined();
+      expect(listed.length + (more?.remaining ?? 0)).toBe(rowCount(rows, topic.id));
+    }
+    // The first page: 12 rows and "mais 12".
+    const first = topicRows(reads[1]!, new Set([topic.id]));
+    expect(first.find((row) => row.type === "more")).toMatchObject({ remaining: 12 });
+    // All read: the "also in" row is listed with its role, counted by no number.
+    const all = topicRows(reads[0]!, new Set([topic.id]));
+    expect(all.filter((row) => row.type === "leaf")).toHaveLength(25);
+    expect(all.some((row) => row.type === "more")).toBe(false);
   });
 });
 

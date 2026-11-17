@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { TopicPage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { connectionCountWords } from "../../lib/connection-words";
 import { countText } from "../../workspace/context-model";
 import { ObjectKindGlyph } from "../glyphs";
 import { RelationStanceLabel } from "../RelationStanceLabel";
@@ -83,7 +84,11 @@ export function TopicSideColumn({ t, page, active, actions }: TopicSideColumnPro
           </ul>
           {page.relationSuggestions > 0 ? (
             <p data-stance-suggestions className="m-0 py-1.5 text-sm text-muted-foreground">
-              {countText(t, "suggestions", page.relationSuggestions)}
+              {/* With no stance row, the line says the connections too ("0 conexões · 108
+                  sugestões"), as every other surface counts them (gate U2, 11-17). */}
+              {stances.length === 0
+                ? connectionCountWords(t, 0, page.relationSuggestions)
+                : countText(t, "suggestions", page.relationSuggestions)}
             </p>
           ) : null}
         </section>

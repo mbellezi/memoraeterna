@@ -10,6 +10,7 @@ import {
   connectionMeta,
   connectionsDetail,
   overlayFocusSelectors,
+  noteStripCount,
   stripParts,
   suggestionRouting,
   connectionRow,
@@ -513,6 +514,25 @@ describe("the strip's words", () => {
     expect(stripParts("Conexões", 5)).toEqual(["Conexões", "5"]);
     expect(stripParts("Conexões", 0)).toEqual(["Conexões"]);
     expect(stripParts("Conexões", null)).toEqual(["Conexões"]);
+  });
+
+  it("gives a note with no connection but suggestions the suggestions in words (gate U2, 63)", () => {
+    const t = createTranslator("pt-BR");
+    const plain = (count: ReturnType<typeof noteStripCount>) =>
+      typeof count === "string" ? count.replace(/\u00a0/gu, " ") : count;
+    const suggested = { state: "suggested" as const };
+    const kept = { state: "applied" as const };
+    // The read says 19 of its 19 are suggestions: no bare "19", which would read as connections.
+    const page = { items: [suggested], hasMore: true, total: 19, suggested: 19 };
+    expect(plain(noteStripCount(t, page))).toBe("19 sugestões");
+    expect(stripParts("Conexões", noteStripCount(t, page)).map((part) => plain(part))).toEqual([
+      "Conexões",
+      "19 sugestões"
+    ]);
+    // With connections the strip says the record's bare number.
+    expect(noteStripCount(t, { items: [kept, suggested], hasMore: false, total: 2 })).toBe(1);
+    // Nothing at all: a zero, which the strip leaves out.
+    expect(noteStripCount(t, { items: [], hasMore: false, total: 0 })).toBe(0);
   });
 
   it("opens the overlay on Perguntar's field, any other tab on the tab (gate U2 b, 47)", () => {
