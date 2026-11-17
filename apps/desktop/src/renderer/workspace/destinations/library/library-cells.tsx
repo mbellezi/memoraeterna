@@ -30,15 +30,28 @@ export interface CellState {
   focused: boolean;
 }
 
-/** One line that ends in "…" when it does not fit; the whole text shows in a tooltip on hover and focus. */
+/** The text runs past its lines (or, for one unbroken word, past its width). */
+const overflows = (element: HTMLElement) =>
+  element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1;
+
+/**
+ * At most `lines` lines that wrap between words and end in "…" after a whole word when the text
+ * does not fit (gate U2: `truncate` cut inside a word); the whole text shows in a tooltip on hover
+ * and focus.
+ */
 export function TruncatedText({
   text,
   focused,
-  className
+  className,
+  lines = 1,
+  marker
 }: {
   text: string;
   focused: boolean;
   className?: string;
+  lines?: 1 | 2;
+  /** A data attribute naming the text, for the tests. */
+  marker?: string;
 }) {
   const node = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
@@ -46,10 +59,18 @@ export function TruncatedText({
   // Measured when the row takes focus; a hover measures at the moment it opens.
   useLayoutEffect(() => {
     const element = node.current;
-    if (element && focused) setCut(element.scrollWidth > element.clientWidth + 1);
+    if (element && focused) setCut(overflows(element));
   }, [focused, text]);
   const tooltip = (
-    <span ref={node} className={cn("block min-w-0 truncate", className)}>
+    <span
+      ref={node}
+      {...(marker ? { [`data-${marker}`]: "" } : {})}
+      className={cn(
+        "block min-w-0 [overflow-wrap:normal]",
+        lines === 2 ? "line-clamp-2" : "line-clamp-1",
+        className
+      )}
+    >
       {text}
     </span>
   );
@@ -60,7 +81,7 @@ export function TruncatedText({
       open={hover || (focused && cut)}
       onOpenChange={(open) => {
         const element = node.current;
-        setHover(open && element !== null && element.scrollWidth > element.clientWidth + 1);
+        setHover(open && element !== null && overflows(element));
       }}
     >
       {tooltip}
@@ -89,15 +110,20 @@ const toneWord: Readonly<Record<StatusTone, string>> = {
   idle: "text-foreground"
 };
 
-/** The title cell of a source: glyph, title, then the type and the authors. */
+/**
+ * The title cell of a source: glyph, title, then the type and the authors. The title takes two lines
+ * in the comfortable density and one in the compact one, cut only after a whole word.
+ */
 export function SourceTitleCell({
   t,
   row,
-  cell
+  cell,
+  lines = 1
 }: {
   t: Translator;
   row: LibraryRow;
   cell: CellState;
+  lines?: 1 | 2;
 }) {
   const title = row.title.trim() === "" ? t("panelFrame.untitled") : row.title;
   return (
@@ -110,6 +136,8 @@ export function SourceTitleCell({
       <div className="min-w-0">
         <TruncatedText
           text={title}
+          lines={lines}
+          marker="source-title"
           focused={cell.focused}
           className="text-sm leading-5 font-medium text-foreground"
         />

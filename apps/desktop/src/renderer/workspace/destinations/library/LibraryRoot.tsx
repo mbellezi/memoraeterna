@@ -599,7 +599,14 @@ export function LibraryView(props: LibraryViewProps) {
               renderCell={(column, row, cell) => {
                 switch (column.id) {
                   case "title":
-                    return <SourceTitleCell t={t} row={row} cell={cell} />;
+                    return (
+                      <SourceTitleCell
+                        t={t}
+                        row={row}
+                        cell={cell}
+                        lines={density === "comfortable" ? 2 : 1}
+                      />
+                    );
                   case "place":
                     return <PlaceCell t={t} row={row} />;
                   case "notes":

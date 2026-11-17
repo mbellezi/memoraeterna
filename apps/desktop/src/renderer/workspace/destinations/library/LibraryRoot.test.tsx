@@ -5,7 +5,7 @@ import { createTranslator, type Translator } from "@app/i18n";
 import type { LibraryRow } from "../../../../shared/ipc-library";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import { LibraryPeek, peekFrameState } from "./LibraryPeek";
-import { PlaceCell } from "./library-cells";
+import { PlaceCell, SourceTitleCell } from "./library-cells";
 import { initialPagedState, type PagedState } from "./paged-list";
 import {
   LibraryView,
@@ -15,7 +15,7 @@ import {
   tableGutter,
   type LibraryViewProps
 } from "./LibraryRoot";
-import type { LibraryFacets } from "./library-model";
+import { rowHeights, type LibraryFacets } from "./library-model";
 import * as panel from "./library.panel";
 import { destinationRoots } from "../../destinations";
 import { matchPanel, panelRegistry } from "../../PanelStack";
@@ -212,6 +212,31 @@ describe("the table in success", () => {
     expect(cell).not.toMatch(/>Replicação experimental/u);
     // The whole path is on hover.
     expect(cell).toContain(`title="Memória › ${long}"`);
+  });
+
+  it("cuts a long source title only after a whole word: two lines when comfortable, one when compact (gate U2)", () => {
+    // `truncate` sliced the title inside a word ("…de duas cidades andi…", "Ebbinghaus' Fo…").
+    const long = row(9, { title: "Ruas completas: lições de duas cidades andinas e seus bairros" });
+    const comfortable = renderToString(
+      <SourceTitleCell t={pt} row={long} cell={{ focused: false }} lines={2} />
+    );
+    const compact = renderToString(
+      <SourceTitleCell t={pt} row={long} cell={{ focused: false }} lines={1} />
+    );
+    for (const [html, clamp] of [
+      [comfortable, "line-clamp-2"],
+      [compact, "line-clamp-1"]
+    ] as const) {
+      const tag = /<span[^>]*data-source-title=""[^>]*>/u.exec(html)?.[0] ?? "";
+      const title = /class="([^"]*)"/u.exec(tag)?.[1];
+      expect(title).toBeDefined();
+      expect(title).toContain(clamp);
+      expect(title).toContain("[overflow-wrap:normal]");
+      expect(title).not.toMatch(/\btruncate\b/u);
+    }
+    // The comfortable row is tall enough for two title lines and the meta line under them.
+    // §4.4: 12 px above and below two title lines and the meta line.
+    expect(rowHeights.comfortable).toBe(12 + 2 * 20 + 20 + 12);
   });
 
   it("has the state chips with their counts and the territory bar that adds up", () => {
