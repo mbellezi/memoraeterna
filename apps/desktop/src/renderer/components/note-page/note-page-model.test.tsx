@@ -168,6 +168,20 @@ describe("evidence", () => {
     expect(evidenceQuote("#memory matters")).toBe("#memory matters");
   });
 
+  it("keeps a quote's shape: paragraphs apart, a list item per line, a table row's cells apart", () => {
+    expect(evidenceQuote("First **finding**.\nStill the first.\n\nSecond finding.")).toBe(
+      "First finding. Still the first.\n\nSecond finding."
+    );
+    expect(evidenceQuote("Steps:\n- learn the list\n- relearn it after 20 min")).toBe(
+      "Steps:\nlearn the list\nrelearn it after 20 min"
+    );
+    expect(
+      evidenceQuote(
+        "| | n | Learning |\n|---|---:|---:|\n| 20 min | 10 | 30.77 |\n| 1 hour | 10 | 30.64 |"
+      )
+    ).toBe("n · Learning\n20 min · 10 · 30.77\n1 hour · 10 · 30.64");
+  });
+
   it("opens current passages only", () => {
     expect(evidenceLinkState({ current: true, sourceAvailable: true })).toBe("open");
     expect(evidenceLinkState({ current: false, sourceAvailable: true })).toBe("earlierVersion");

@@ -239,7 +239,7 @@ export function RelationEvidenceCard({
               </span>
               <p
                 lang={passage.language ?? undefined}
-                className="font-reading text-base line-clamp-4"
+                className="font-reading text-base whitespace-pre-line line-clamp-4"
               >
                 {evidenceQuote(passage.excerpt)}
               </p>

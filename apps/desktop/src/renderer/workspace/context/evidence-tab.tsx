@@ -93,7 +93,7 @@ export function EvidenceRow({
             <span className="block h-3 w-11/12 rounded-sm bg-soft" aria-hidden="true" />
           </span>
         ) : quote.trim() === "" ? null : (
-          <q className="line-clamp-3 block font-reading text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
+          <q className="line-clamp-3 block font-reading whitespace-pre-line text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
             {quote}
           </q>
         )}

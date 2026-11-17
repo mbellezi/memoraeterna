@@ -64,7 +64,7 @@ function EvidenceFigure({
             lang={item.language ?? undefined}
             className="m-0 font-reading text-sm leading-6 text-foreground italic"
           >
-            <div ref={quote} className={expanded ? "" : "line-clamp-6"}>
+            <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
               {words}
             </div>
           </blockquote>
@@ -159,7 +159,7 @@ function EvidenceFigure({
           className="rounded-md bg-soft px-3 py-2 font-reading text-reading leading-6"
         >
           {/* The clamp sits inside the padding, so no part of a hidden line shows. */}
-          <div ref={quote} className={expanded ? "" : "line-clamp-6"}>
+          <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
             {words}
           </div>
         </blockquote>

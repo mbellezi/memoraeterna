@@ -259,7 +259,7 @@ describe("the Note page in a panel (design record 6.3)", () => {
     const html = render({ status: "ready", page });
     expect(html).not.toContain("##");
     expect(html).not.toContain("&lt;!--");
-    expect(html).toContain(">We present a successful replication.</div>");
+    expect(html).toMatch(/whitespace-pre-line[^"]*">We present a successful replication.<\/div>/u);
     // One quote for two passages: the heading-only one keeps its numeral and its locator.
     expect(html.match(/<blockquote/gu)).toHaveLength(1);
     expect(html).toContain('<span class="[overflow-wrap:anywhere]">Method</span>');
