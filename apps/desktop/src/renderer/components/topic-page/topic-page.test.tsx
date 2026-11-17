@@ -268,7 +268,10 @@ describe("Topic page map of content", () => {
 
   it("lists the central notes with source, connections apart from suggestions and who wrote them", () => {
     const html = render(ready());
-    expect(text(html)).toContain("the most connected to the others");
+    // The list is ordered by how close each note is to the topic's centre (its centrality), not by
+    // its connections: the hint says that (gate U2, 11-17: "as mais ligadas" over "0 conexões").
+    expect(text(html)).toContain("the ones that best represent the topic");
+    expect(text(html)).not.toContain("most connected");
     const first = html.indexOf("Retention drops quickly");
     const second = html.indexOf("Ebbinghaus measured memory");
     const third = html.indexOf("Each spaced review");
@@ -462,7 +465,8 @@ describe("Topic page side column", () => {
       )
     );
     expect(html).toContain("Connections of this topic&#x27;s notes");
-    expect(html).toMatch(/data-stance-suggestions[^>]*>108\ssuggestions</u);
+    // With no connection, the line says so too, as every surface counts them (gate U2, 11-17).
+    expect(html).toMatch(/data-stance-suggestions[^>]*>0\sconnections · 108\ssuggestions</u);
     expect(html).not.toContain("supports");
   });
 });

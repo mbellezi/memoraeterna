@@ -3315,7 +3315,7 @@
         "moreSubtopics": "Otros {count} subtemas están en el árbol de temas.",
         "moreSubtopicsOne": "Otro subtema está en el árbol de temas.",
         "notes": "Notas centrales",
-        "notesHint": "las más conectadas con las demás",
+        "notesHint": "las que mejor representan el tema",
         "writtenByYou": "Escrita por ti",
         "movedFrom": "Movida aquí desde {topic}",
         "seeAll": "Ver las {count} notas",

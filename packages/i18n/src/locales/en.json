@@ -3315,7 +3315,7 @@
         "moreSubtopics": "{count} more subtopics are in the topic tree.",
         "moreSubtopicsOne": "1 more subtopic is in the topic tree.",
         "notes": "Central notes",
-        "notesHint": "the most connected to the others",
+        "notesHint": "the ones that best represent the topic",
         "writtenByYou": "Written by you",
         "movedFrom": "Moved here from {topic}",
         "seeAll": "See all {count} notes",

@@ -3315,7 +3315,7 @@
         "moreSubtopics": "Mais {count} subtópicos estão na árvore de tópicos.",
         "moreSubtopicsOne": "Mais 1 subtópico está na árvore de tópicos.",
         "notes": "Notas centrais",
-        "notesHint": "as mais ligadas às outras",
+        "notesHint": "as que melhor representam o tópico",
         "writtenByYou": "Escrita por você",
         "movedFrom": "Movida para cá de {topic}",
         "seeAll": "Ver as {count} notas",

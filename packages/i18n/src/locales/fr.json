@@ -3315,7 +3315,7 @@
         "moreSubtopics": "{count} autres sous-sujets sont dans l’arbre des sujets.",
         "moreSubtopicsOne": "1 autre sous-sujet est dans l’arbre des sujets.",
         "notes": "Notes centrales",
-        "notesHint": "les plus liées aux autres",
+        "notesHint": "celles qui représentent le mieux le sujet",
         "writtenByYou": "Écrite par vous",
         "movedFrom": "Déplacée ici depuis {topic}",
         "seeAll": "Voir les {count} notes",
