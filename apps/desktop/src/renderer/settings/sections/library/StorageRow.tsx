@@ -5,6 +5,7 @@ import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { RegistryRow } from "../../SettingRow";
 import { useSettings } from "../../settings-context";
 import { objectKindChanged, useSectionRead } from "../general/use-section-read";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * Where the data is kept: the local database (with how many sources it holds) and the stored files,
@@ -44,7 +45,7 @@ export function StorageRow({ entry }: { entry: SettingEntryV2 }) {
               total === null
                 ? null
                 : t(
-                    total === 1
+                    isSingular(t.locale, total)
                       ? "settingsLibrary.storage.sourcesOne"
                       : "settingsLibrary.storage.sourcesMany",
                     { values: { count: total } }

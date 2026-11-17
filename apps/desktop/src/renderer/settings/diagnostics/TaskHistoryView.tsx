@@ -11,6 +11,7 @@ import { WhenCell } from "./WhenCell";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { taskRowsOf, type RunOutcome } from "./task-history-model";
 import type { TaskHistoryState } from "./use-call-log";
+import { isSingular } from "../../lib/plural";
 
 const headClass = "py-2 pr-3 text-left text-xs font-semibold text-secondary-foreground";
 const cellClass = "py-2 pr-3 align-top text-sm text-foreground";
@@ -86,7 +87,7 @@ export function TaskHistoryView({ t, state }: { t: Translator; state: TaskHistor
     <div className="grid gap-3">
       <p className="m-0 text-xs text-secondary-foreground" aria-live="polite">
         {t(
-          rows.length === 1
+          isSingular(t.locale, rows.length)
             ? "diagnostics.taskHistory.countOne"
             : "diagnostics.taskHistory.countMany",
           {

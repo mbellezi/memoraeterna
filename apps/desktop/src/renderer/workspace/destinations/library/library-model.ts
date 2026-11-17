@@ -11,6 +11,7 @@ import type {
 import type { QuestionListItemView, QuestionsListInput } from "../../../../shared/ipc-questions";
 import type { LibraryQuery } from "../../route";
 import type { Density } from "../../state";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The Library table's pure model (design record §7.3; spec T149): what a query asks of
@@ -372,9 +373,14 @@ export function scopeLabel(
   if (scope.kind === "sources") {
     // "2 fontes escolhidas", so it is never read as a count of citations or of the library's sources.
     const count = scope.sourceIds.length;
-    return t(count === 1 ? "libraryTable.scope.sourcesOne" : "libraryTable.scope.sourcesMany", {
-      values: { count }
-    });
+    return t(
+      isSingular(t.locale, count)
+        ? "libraryTable.scope.sourcesOne"
+        : "libraryTable.scope.sourcesMany",
+      {
+        values: { count }
+      }
+    );
   }
   const title = titles.get(scope.topicId);
   if (title === null) return t("libraryTable.scope.topicGone");

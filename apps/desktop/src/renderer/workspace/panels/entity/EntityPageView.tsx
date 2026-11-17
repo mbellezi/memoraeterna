@@ -22,6 +22,7 @@ import {
   type EntityLoad,
   type MentionGroup
 } from "./entity-model";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The Entity page (design record §6.5): the name and kind of the entity, what it is called
@@ -60,7 +61,7 @@ const plural = (
   count: number,
   one: Parameters<Translator>[0],
   many: Parameters<Translator>[0]
-) => t(count === 1 ? one : many, { values: { count } });
+) => t(isSingular(t.locale, count) ? one : many, { values: { count } });
 
 export function EntityPageView(props: EntityPageViewProps) {
   const { t, load, mode } = props;

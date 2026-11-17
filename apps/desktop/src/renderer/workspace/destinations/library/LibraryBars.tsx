@@ -19,6 +19,7 @@ import {
   type ResolvedSort,
   type StateChip
 } from "./library-model";
+import { isSingular } from "../../../lib/plural";
 
 /**
  * The parts around the table (design record §7.3): the header (title, tabs, count, density), the
@@ -30,14 +31,14 @@ const number = (t: Translator, value: number) => new Intl.NumberFormat(t.locale)
 
 /** "48 fontes", with its noun in the singular for one. */
 export function sourcesCount(t: Translator, count: number): string {
-  const one = count === 1;
+  const one = isSingular(t.locale, count);
   return t(one ? "libraryTable.count.sourcesOne" : "libraryTable.count.sourcesMany", {
     values: { count: number(t, count) }
   });
 }
 
 export function questionsCount(t: Translator, count: number): string {
-  const one = count === 1;
+  const one = isSingular(t.locale, count);
   return t(one ? "libraryTable.count.questionsOne" : "libraryTable.count.questionsMany", {
     values: { count: number(t, count) }
   });
@@ -371,7 +372,7 @@ export function TerritoryBar({
               {number(t, unplaced.count)}
             </b>
             {t(
-              unplaced.count === 1
+              isSingular(t.locale, unplaced.count)
                 ? "libraryTable.territory.sourceOne"
                 : "libraryTable.territory.sourceMany"
             )}

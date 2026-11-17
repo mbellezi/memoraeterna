@@ -295,7 +295,7 @@ export function ObjectCard({
             {counts.map((entry, index) => (
               <span key={entry.name}>
                 {index > 0 ? <span aria-hidden="true"> · </span> : null}
-                {t(countKey(entry), { values: { count: entry.count } })}
+                {t(countKey(entry, t.locale), { values: { count: entry.count } })}
               </span>
             ))}
           </p>

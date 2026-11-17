@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { LoadingState, Skeleton } from "../components/ui/skeleton";
 import { cn } from "../lib/cn";
+import { isSingular } from "../lib/plural";
 import type { NavigatorTree, Read } from "./shell-stores";
 
 export interface NavigatorHostProps {
@@ -216,7 +217,7 @@ function TreeList({
       {value.unsorted > 0 ? (
         <p className="mx-2 mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
           {t(
-            new Intl.PluralRules(t.locale).select(value.unsorted) === "one"
+            isSingular(t.locale, value.unsorted)
               ? "workspace.navigator.unsortedOne"
               : "workspace.navigator.unsortedMany",
             { values: { count: count(t, value.unsorted) } }

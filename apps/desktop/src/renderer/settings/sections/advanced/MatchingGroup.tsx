@@ -38,6 +38,7 @@ import {
   type PresetEdit
 } from "./matching-model";
 import type { AppSettingsState } from "./use-app-settings";
+import { isSingular } from "../../../lib/plural";
 
 /** The preset selector's DOM id: focus goes back to it when the calibrated values are restored. */
 const presetSelectId = "matching-preset";
@@ -88,7 +89,7 @@ function CalibrationNotice({
         <span>
           <b className="font-semibold">
             {t(
-              differences.length === 1
+              isSingular(t.locale, differences.length)
                 ? "settingsAdvanced.matching.differsOne"
                 : "settingsAdvanced.matching.differsMany",
               { values: { count: differences.length } }

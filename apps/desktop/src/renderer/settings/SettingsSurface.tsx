@@ -41,6 +41,7 @@ import { settingsStoreOf, type SettingsStore } from "./settings-store";
 import { useSettingsTarget } from "./settings-target";
 import { sectionRegistry, type SectionRegistry } from "./sections-registry";
 import { SettingsResults, SettingsSearchField } from "./SettingsSearch";
+import { isSingular } from "../lib/plural";
 
 /** How long a row a link or a result took the person to stays lit. */
 export const highlightMs = 2000;
@@ -451,7 +452,7 @@ function SectionSummary({
   const askCount = restorable.length;
 
   const plural = (n: number, one: MessageKey, many: MessageKey) =>
-    t(n === 1 ? one : many, { values: { count: n } });
+    t(isSingular(t.locale, n) ? one : many, { values: { count: n } });
   const sentence = `${plural(
     count,
     "settingsShell.section.changedOne",
