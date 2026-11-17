@@ -33,8 +33,8 @@ final class CallGrammarTests: XCTestCase {
     func testEveryCallSchemaCompiles() throws {
         let all = try cases()
         XCTAssertEqual(all.map(\.name), [
-            "entity_identity_call", "relation_identity_call_largest", "relation_typing_call",
-            "topic_areas_call", "topic_areas_call_pinned", "topic_naming_call",
+            "atomic_notes_call", "entity_identity_call", "relation_identity_call_largest",
+            "relation_typing_call", "topic_areas_call", "topic_areas_call_pinned", "topic_naming_call",
         ])
         for entry in all {
             let grammar = try Grammar.compile(entry.schema)
@@ -197,6 +197,18 @@ final class CallGrammarTests: XCTestCase {
         XCTAssertFalse(try accepts(
             schema,
             #"{"topics":[{"alias":"T1","title":"\#(long)a","description":"B","language":"pt-BR"},\#(item("T2")),\#(item("T3"))]}"#))
+    }
+
+    /// The note call (SOAK24B repair R7): a note cites chunks of its own batch only; an id-shaped
+    /// string that is not one of them is refused (a note with no chunk is in the fixture's invalid answers).
+    func testNotesCiteOnlyTheBatchsChunks() throws {
+        let schema = try schema("atomic_notes_call")
+        let tokens = try SyntheticVocabulary()
+        let head = #"{"notes":[{"title":"A","bodyMarkdown":"B","ideaStatement":"C","evidenceChunkIds":["#
+        XCTAssertEqual(try tokens.write(head + #""3f2a9c1e-0000-4000-8000-000000000003""#, schema: schema), .incomplete)
+        guard case .refused = try tokens.write(head + #""3f2a9c1e-0000-4000-8000-000000000009""#, schema: schema) else {
+            return XCTFail("a chunk id that is not the batch's was written")
+        }
     }
 
     /// The largest call (the row cap, each row with the settings' largest candidate list) compiles

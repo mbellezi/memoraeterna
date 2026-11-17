@@ -218,15 +218,20 @@ describe("what a local runtime is sent stays as it was", () => {
       toGrammarJsonSchema(topicNamingOutputContract.contract, "topic_naming")
     );
     const grammar = toGrammarJsonSchema(AtomicNoteGenerationOutputSchema, "atomic_notes");
-    for (const pinned of [false, true])
-      expect(
-        routedOutputSchema({
-          contract: (await statedNotesContract(pinned)).contract,
-          taskType: "atomic-note-generation",
-          local: true,
-          adapter: mlx
-        })
-      ).toEqual(grammar);
+    const routed = async (pinned: boolean) =>
+      routedOutputSchema({
+        contract: (await statedNotesContract(pinned)).contract,
+        taskType: "atomic-note-generation",
+        local: true,
+        adapter: mlx
+      });
+    // The pinned path asks as it was recorded; the product path narrows only `evidenceChunkIds` to
+    // the batch's own ids (SOAK24B repair R7), the rest of the grammar is the contract's.
+    expect(await routed(true)).toEqual(grammar);
+    const narrowed = await routed(false);
+    expect(narrowed).not.toEqual(grammar);
+    expect(JSON.stringify(narrowed)).toContain('"enum":["chunk-1","chunk-2"]');
+    expect(narrowed).toMatchObject({ name: "atomic_notes", strict: false });
   });
 
   it("the Ask and the judge send a local runtime no grammar, as before; a remote one their strict schema", () => {

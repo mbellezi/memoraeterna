@@ -18,6 +18,7 @@ import {
 import { defaultTopicTreeConfig, packNamingCalls } from "@app/domain/topic-tree";
 import type { z } from "zod";
 
+import { atomicNotesCallSchema } from "./knowledge-processing.js";
 import {
   relationMatchCallSchema,
   relationMatchOutputSchema,
@@ -513,6 +514,18 @@ const threeNames = [
   namingItem("T3", "Oceanografia fisica")
 ];
 
+/** The note call (SOAK24B repair R7): a batch of three chunks; each note cites chunks of the batch. */
+const noteChunks = [1, 2, 3].map(
+  (id) => `3f2a9c1e-0000-4000-8000-${id.toString().padStart(12, "0")}`
+);
+const noteItem = (title: string, evidence: string[], extra: Record<string, unknown> = {}) => ({
+  title,
+  bodyMarkdown: `Body of ${title}.`,
+  ideaStatement: `Idea of ${title}.`,
+  evidenceChunkIds: evidence,
+  ...extra
+});
+
 const callGrammarCases: Record<
   string,
   { name: string; contract: z.ZodType; valid: unknown[]; invalid: unknown[] }
@@ -708,6 +721,28 @@ const callGrammarCases: Record<
       }
     ]
   },
+  atomic_notes_call: {
+    name: "atomic_notes",
+    contract: atomicNotesCallSchema(noteChunks)!,
+    valid: [
+      { notes: [] },
+      {
+        notes: [
+          noteItem("One", [noteChunks[0]!]),
+          noteItem("Two", [noteChunks[2]!, noteChunks[1]!], { language: "pt-BR" })
+        ]
+      }
+    ],
+    invalid: [
+      // A chunk that is not the batch's (an id-shaped one included), no chunk at all, a member the
+      // contract does not name, a note with no body.
+      { notes: [noteItem("One", ["3f2a9c1e-0000-4000-8000-000000000009"])] },
+      { notes: [noteItem("One", [noteChunks[0]!, "chunk-9"])] },
+      { notes: [noteItem("One", [])] },
+      { notes: [noteItem("One", [noteChunks[0]!], { note: "extra" })] },
+      { notes: [{ title: "One", ideaStatement: "Idea.", evidenceChunkIds: [noteChunks[0]!] }] }
+    ]
+  },
   topic_naming_call: {
     name: "topic_naming",
     contract: namingCall,
@@ -770,13 +805,15 @@ describe("the grammar of one call (F4 D24)", () => {
   it.each(Object.entries(callGrammarCases))(
     "%s: the samples are what Zod says they are, and the static contract takes the valid ones",
     (id, { contract, valid, invalid }) => {
-      const wide = id.startsWith("relation_typing")
-        ? relationTypingOutputSchema()
-        : id.startsWith("topic_areas")
-          ? topicAreasOutputContract.contract
-          : id.startsWith("topic_naming")
-            ? topicNamingOutputContract.contract
-            : relationMatchOutputSchema;
+      const wide = id.startsWith("atomic_notes")
+        ? AtomicNoteGenerationOutputSchema
+        : id.startsWith("relation_typing")
+          ? relationTypingOutputSchema()
+          : id.startsWith("topic_areas")
+            ? topicAreasOutputContract.contract
+            : id.startsWith("topic_naming")
+              ? topicNamingOutputContract.contract
+              : relationMatchOutputSchema;
       for (const answer of valid) {
         expect(contract.safeParse(answer).success).toBe(true);
         expect(wide.safeParse(answer).success).toBe(true);

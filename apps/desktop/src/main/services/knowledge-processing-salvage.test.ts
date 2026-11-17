@@ -1,6 +1,15 @@
+import {
+  AtomicNoteGenerationOutputSchema,
+  grammarSchemaForContract,
+  outputSchemaForContract,
+  toGrammarJsonSchema,
+  type AiOutputContract
+} from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  atomicNoteItems,
+  atomicNotesCallSchema,
   generateAtomicNoteCandidates,
   generateKnowledgeGraphFromAtomicNotes,
   type KnowledgeAiExecution
@@ -283,5 +292,108 @@ describe("atomic notes with item-level repair (F3 D35)", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]?.[0]).toContain("Body of Fine.");
     expect(result?.output.notes.map((item) => item.title)).toEqual(["Fine", "Mended"]);
+  });
+});
+
+describe("the note call's grammar names the batch's chunk ids (SOAK24B repair R7)", () => {
+  const ids = ["3f2a9c1e-0000-4000-8000-000000000001", "3f2a9c1e-0000-4000-8000-000000000002"];
+  const chunks = ids.map((id, index) => ({ id, content: `Evidence ${index + 1}.` }));
+  const note = (title: string, evidence: string[]) => ({
+    title,
+    bodyMarkdown: `Body of ${title}.`,
+    ideaStatement: `Idea of ${title}.`,
+    evidenceChunkIds: evidence
+  });
+  const stated = (run: ReturnType<typeof vi.fn>, call: number) =>
+    (run.mock.calls[call]?.[1] as { outputContract: AiOutputContract }).outputContract;
+
+  it("states the batch's own ids on the first call, and the enumeration is exactly them", async () => {
+    const run = answers(JSON.stringify({ notes: [note("One", [ids[0]!])] }));
+    await generateAtomicNoteCandidates(source, chunks, run);
+    const call = stated(run, 0).callContract!;
+    expect(call).toBeDefined();
+    expect(call.safeParse({ notes: [note("A", ids)] }).success).toBe(true);
+    for (const wrong of [["chunk-9"], [ids[0]!, "3f2a9c1e-0000-4000-8000-000000000003"], []])
+      expect(call.safeParse({ notes: [note("A", wrong)] }).success).toBe(false);
+    const grammar = JSON.stringify(toGrammarJsonSchema(call, "atomic_notes")!.schema);
+    for (const id of ids) expect(grammar).toContain(id);
+    expect(grammar).not.toContain("chunk-9");
+  });
+
+  it("states the same grammar on the partial re-ask and on the whole re-ask", async () => {
+    const partial = answers(
+      JSON.stringify({ notes: [note("Fine", [ids[0]!]), note("Wrong", ["chunk-9"])] }),
+      JSON.stringify({ notes: [note("Mended", [ids[1]!])] })
+    );
+    await generateAtomicNoteCandidates(source, chunks, partial);
+    const whole = answers(
+      JSON.stringify({ notes: [note("Wrong", ["chunk-9"])] }),
+      JSON.stringify({ notes: [note("Mended", [ids[1]!])] })
+    );
+    const result = await generateAtomicNoteCandidates(source, chunks, whole);
+    expect(result?.output.notes.map((item) => item.title)).toEqual(["Mended"]);
+    for (const run of [partial, whole]) {
+      expect(run.mock.calls[1]?.[1]).toMatchObject({ operation: "atomic_note_repair" });
+      const [first, repair] = [stated(run, 0), stated(run, 1)];
+      expect(repair.callContract).toBeDefined();
+      expect(toGrammarJsonSchema(repair.callContract!, "atomic_notes")).toEqual(
+        toGrammarJsonSchema(first.callContract!, "atomic_notes")
+      );
+    }
+  });
+
+  it("leaves the pinned path as it was recorded, with no call contract", async () => {
+    const run = answers(JSON.stringify({ notes: [note("One", [ids[0]!])] }));
+    await generateAtomicNoteCandidates(source, chunks, run, { pinned: true });
+    const pinned = stated(run, 0);
+    expect(pinned.callContract).toBeUndefined();
+    expect(pinned.strictContract).toBeUndefined();
+  });
+
+  it("changes nothing a remote runtime is sent, and takes an answer the grammar allows", async () => {
+    const run = answers(JSON.stringify({ notes: [note("One", [ids[0]!, ids[1]!])] }));
+    const result = await generateAtomicNoteCandidates(source, chunks, run);
+    expect(result?.output.notes).toHaveLength(1);
+    const contract = stated(run, 0);
+    const { callContract, ...remote } = contract;
+    expect(callContract).toBeDefined();
+    expect(outputSchemaForContract(contract)).toEqual(outputSchemaForContract(remote));
+    expect(outputSchemaForContract(contract)).toMatchObject({ name: "atomic_notes", strict: true });
+  });
+
+  it("takes every answer the grammar allows as valid notes, and an id outside the batch is what it sets aside", () => {
+    const call = atomicNotesCallSchema(ids)!;
+    const allowed = new Set(ids);
+    const accepted = {
+      notes: [note("One", [ids[0]!]), { ...note("Two", ids), language: "pt-BR" }]
+    };
+    expect(call.safeParse(accepted).success).toBe(true);
+    const read = atomicNoteItems(JSON.stringify(accepted), allowed);
+    expect(read.invalid).toEqual([]);
+    expect(read.valid.map((item) => item.title)).toEqual(["One", "Two"]);
+    // What the grammar now forbids is exactly what the item reader refuses.
+    const outside = { notes: [note("Wrong", ["chunk-9"])] };
+    expect(call.safeParse(outside).success).toBe(false);
+    expect(atomicNoteItems(JSON.stringify(outside), allowed).invalid[0]?.problems).toEqual([
+      "evidenceChunkIds: one or more chunk ids are not allowed"
+    ]);
+  });
+
+  it("falls back to the static grammar when the enumeration is too large to send", () => {
+    const many = Array.from({ length: 3000 }, (_, index) => `chunk-${index}-${"x".repeat(20)}`);
+    const callContract = atomicNotesCallSchema(many)!;
+    expect(toGrammarJsonSchema(callContract, "atomic_notes")).toBeNull();
+    const contract = { name: "atomic_notes", contract: AtomicNoteGenerationOutputSchema };
+    expect(grammarSchemaForContract({ ...contract, callContract })).toEqual(
+      grammarSchemaForContract(contract)
+    );
+  });
+
+  it("states no call grammar for a batch with no chunk, and repeats no id twice", () => {
+    expect(atomicNotesCallSchema([])).toBeNull();
+    const twice = atomicNotesCallSchema([ids[0]!, ids[0]!, ids[1]!])!;
+    expect(
+      JSON.stringify(toGrammarJsonSchema(twice, "atomic_notes")!.schema).split(ids[0]!)
+    ).toHaveLength(2);
   });
 });
