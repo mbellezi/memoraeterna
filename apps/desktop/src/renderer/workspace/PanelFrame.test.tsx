@@ -107,6 +107,22 @@ describe("the panel frame", () => {
     expect(html).not.toContain("data-focus-ring");
   });
 
+  it("draws the ring as a solid outline over the frame's outline-none (Tailwind's own CSS)", async () => {
+    // The class string is not the proof: compile the frame's classes and read the rule a marked,
+    // keyboard-focused frame gets. `outline-none` sets the style to none and `outline-2` keeps the
+    // style it finds, so the ring must set a solid style itself.
+    const { compile } = await import("tailwindcss");
+    const classes = /<section[^>]*class="([^"]*)"/u.exec(frame())?.[1]?.split(/\s+/u) ?? [];
+    expect(classes).toContain("outline-none");
+    const compiler = await compile("@theme { --color-accent: #000; } @tailwind utilities;");
+    const css = compiler.build(classes);
+    const ringed = [...css.matchAll(/&\[data-focus-ring\]\s*\{\s*&:focus-visible\s*\{([^}]*)\}/gu)]
+      .map((match) => match[1] ?? "")
+      .join(";");
+    expect(ringed).toContain("outline-width: 2px");
+    expect(ringed).toMatch(/(^|[;\s])outline-style:\s*solid/u);
+  });
+
   it("shows only the kind and close on the previous panel, at its compact size", () => {
     const html = frame({ mode: "compact", top: false, canBack: true }, pt);
     expect(html).toContain('data-panel-mode="compact"');

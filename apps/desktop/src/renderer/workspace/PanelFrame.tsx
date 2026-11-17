@@ -112,11 +112,13 @@ export function ringsOnFocus(previous: PanelShown | null, next: PanelShown): boo
 /**
  * The panel's focus ring (design record 4.8: 2 px accent, inset): only on keyboard focus
  * (`:focus-visible`) of a frame that `ringsOnFocus` marked, as an outline, so the top panel's
- * sheet shadow stays.
+ * sheet shadow stays. The frame's base `outline-none` sets the outline style to none, and
+ * `outline-2` keeps whatever style is set: the ring names its style (`outline-solid`) or it never
+ * draws.
  */
 export const panelFocusRing = cn(
-  "data-[focus-ring]:focus-visible:outline-2 data-[focus-ring]:focus-visible:outline-offset-[-2px]",
-  "data-[focus-ring]:focus-visible:outline-accent"
+  "data-[focus-ring]:focus-visible:outline-2 data-[focus-ring]:focus-visible:outline-solid",
+  "data-[focus-ring]:focus-visible:outline-offset-[-2px] data-[focus-ring]:focus-visible:outline-accent"
 );
 
 const iconButtonBase = cn(
