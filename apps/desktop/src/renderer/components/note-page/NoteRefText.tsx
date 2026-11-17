@@ -2,12 +2,13 @@ import type { Translator } from "@app/i18n";
 
 import { noteRefSegments } from "./note-page-model";
 
-const ideaLength = 80;
+const nameLength = 80;
 
 /**
  * Model-written text with canonical `<note-ref id="..." />` tags, as safe React nodes: this note
- * reads "this note", the other note reads as its quoted idea, and any other reference stays inert
- * text. A raw tag or an ID is never shown.
+ * reads "this note", the other note reads as its quoted name (the one the card's sentence uses: its
+ * title in a panel, its idea elsewhere), and any other reference stays inert text. A raw tag or an
+ * ID is never shown.
  */
 export function NoteRefText({
   text,
@@ -17,13 +18,13 @@ export function NoteRefText({
 }: {
   text: string;
   thisId: string;
-  other: { id: string; ideaStatement: string };
+  other: { id: string; name: string };
   t: Translator;
 }) {
-  const idea =
-    other.ideaStatement.length > ideaLength
-      ? `${other.ideaStatement.slice(0, ideaLength - 1).trimEnd()}…`
-      : other.ideaStatement;
+  const name =
+    other.name.length > nameLength
+      ? `${other.name.slice(0, nameLength - 1).trimEnd()}…`
+      : other.name;
   const segments = noteRefSegments(text.trimStart(), { thisId, otherId: other.id });
   return (
     <>
@@ -37,7 +38,7 @@ export function NoteRefText({
           </strong>
         ) : segment.ref === "other" ? (
           <strong key={index} className="font-semibold">
-            {t("notePage.card.quoted", { values: { text: idea } })}
+            {t("notePage.card.quoted", { values: { text: name } })}
           </strong>
         ) : (
           <span key={index}>{t("notePage.relations.otherNote")}</span>

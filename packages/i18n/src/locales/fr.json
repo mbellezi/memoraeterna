@@ -4772,6 +4772,7 @@
       "moreRelations": "{count} de plus",
       "suggestionsMany": "{count} suggestions",
       "suggestionsOne": "{count} suggestion",
+      "summaryEmpty": "Pas encore de connexions. Le panneau de contexte, à côté, montre comment relier cette note.",
       "summaryHint": "Chaque connexion, avec sa preuve, est dans le panneau de contexte."
     },
     "root": {

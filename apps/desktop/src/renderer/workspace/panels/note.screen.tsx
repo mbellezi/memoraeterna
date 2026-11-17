@@ -56,7 +56,9 @@ function page(id: string): NotePage {
           ...base.evidence.items[0]!,
           chunkId: fixtureId(43),
           primary: false,
-          sourceTitle: "Preserves and salting in the 19th century",
+          // A sectioned work: its long chapter title wraps in Evidence's 264 px margin.
+          workTitle: "Preserves and salting in the 19th century",
+          sourceTitle: "Salted cabbage, sauerkraut and the cellars that kept them through winter",
           excerpt: "“Salted cabbage crossed the winter in cellars, with no ice and no spoilage.”",
           page: 112
         }

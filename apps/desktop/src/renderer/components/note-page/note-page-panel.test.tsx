@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { ContextDockContext } from "../../workspace/context-dock";
-import { fixtureId, notePage, relationItem, viewProps } from "./note-page-fixtures";
+import { evidenceItem, fixtureId, notePage, relationItem, viewProps } from "./note-page-fixtures";
 import { NotePageView } from "./NotePageView";
 
 const render = (load: Parameters<typeof viewProps>[0], overrides = {}) =>
@@ -189,6 +189,56 @@ describe("the Note page in a panel (design record 6.3)", () => {
       </ContextDockContext.Provider>
     );
     expect(html).toContain("Link to another note");
+  });
+
+  it("quotes the other note by its title in the card's explanation too, as its sentence does", () => {
+    const relation = relationItem({
+      explanation: {
+        text: `<note-ref id="${fixtureId(1)}" /> is spaced like <note-ref id="${fixtureId(61)}" />.`,
+        writtenBy: "writer-x"
+      }
+    });
+    const html = render(
+      { status: "ready", page: notePage({ relations: { total: 1, items: [relation] } }) },
+      { openCard: relation.id }
+    );
+    const card = html.slice(html.indexOf('role="group"')).replace(/<[^>]*>/g, "");
+    expect(card).toContain("is spaced like “Spacing”");
+    expect(card).not.toContain(relation.other.ideaStatement);
+  });
+
+  it("lets a long section title wrap in Evidence while its passage and page marks stay whole", () => {
+    const section =
+      "Limitações e vantagens do desenho de sujeito único na replicação de Ebbinghaus";
+    const page = notePage({
+      evidence: {
+        total: 1,
+        items: [
+          evidenceItem({ workTitle: "Replication of Ebbinghaus", sourceTitle: section, page: 7 })
+        ]
+      }
+    });
+    const html = render({ status: "ready", page });
+    expect(html).toContain(`<span class="[overflow-wrap:anywhere]">${section}</span>`);
+    expect(html).not.toContain(`whitespace-nowrap">${section}`);
+    expect(html).toContain('<span class="whitespace-nowrap">passage 18</span>');
+    expect(html).toContain('<span class="whitespace-nowrap">p. 7</span>');
+  });
+
+  it("only points to the docked context panel from an empty Conexões: it teaches once, beside", () => {
+    const page = notePage({ relations: { total: 0, items: [] } });
+    const html = renderToString(
+      <ContextDockContext.Provider value={{ docked: true, onLink: vi.fn() }}>
+        <NotePageView
+          {...viewProps({ status: "ready", page }, { embedded: true, relationsView: "summary" })}
+        />
+      </ContextDockContext.Provider>
+    ).replaceAll("<!-- -->", "");
+    expect(html).toContain("The context panel beside it shows how to link this note.");
+    // The teaching box, the stance legend and the link are the context panel's, not twice.
+    expect(html).not.toContain("No connections yet. The Gardener");
+    expect(html).not.toContain("border-dashed");
+    expect(html).not.toContain("Link to another note");
   });
 
   it("says a suggestion's confidence and who suggested it in the row's words, in the card", () => {

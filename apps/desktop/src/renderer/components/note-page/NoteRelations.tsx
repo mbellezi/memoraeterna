@@ -698,7 +698,11 @@ export function NoteRelations({
           graphTab={graphTab}
         />
       ) : null}
-      {empty && embedded ? (
+      {empty && embedded && listView === "summary" ? (
+        // Docked, the context panel beside it already teaches the empty Conexões and offers the
+        // link (design record 5.6: never twice side by side): the body only points there.
+        <p className="m-0 text-sm text-muted-foreground">{t("explore.note.summaryEmpty")}</p>
+      ) : empty && embedded ? (
         // Empty that teaches (design record 5.6, 5.12): what will fill it, the one next step, and
         // the six stances a connection can take.
         <div className="flex flex-col">

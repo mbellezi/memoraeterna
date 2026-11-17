@@ -131,16 +131,29 @@ export function provenanceMessage(
 }
 
 /**
- * "Section · passage 3 · p. 7", from the parts that are known; each part is a whole that never
+ * The app's own short marks of where a quote sits ("passage 3 · p. 7"): each is a whole that never
  * breaks. A passage's character offsets are the reader's business, never shown to the person.
  */
-export function evidenceLocatorParts(item: NotePageEvidence, t: Translator): string[] {
-  const parts: string[] = [];
-  if (item.workTitle !== null) parts.push(item.sourceTitle);
+export function evidenceMarks(item: NotePageEvidence, t: Translator): string[] {
+  const marks: string[] = [];
   if (item.chunkIndex !== null)
-    parts.push(t("notePage.evidence.passage", { values: { number: item.chunkIndex + 1 } }));
-  if (item.page !== null) parts.push(t("notePage.evidence.page", { values: { page: item.page } }));
-  return parts;
+    marks.push(t("notePage.evidence.passage", { values: { number: item.chunkIndex + 1 } }));
+  if (item.page !== null) marks.push(t("notePage.evidence.page", { values: { page: item.page } }));
+  return marks;
+}
+
+/**
+ * The section of a sectioned work the quote comes from (the person's own text, which may be long
+ * and wraps), or null when the source is not sectioned (its title is the work's).
+ */
+export function evidenceSection(item: NotePageEvidence): string | null {
+  return item.workTitle !== null ? item.sourceTitle : null;
+}
+
+/** "Section · passage 3 · p. 7", from the parts that are known. */
+export function evidenceLocatorParts(item: NotePageEvidence, t: Translator): string[] {
+  const section = evidenceSection(item);
+  return [...(section === null ? [] : [section]), ...evidenceMarks(item, t)];
 }
 
 export function evidenceLocator(item: NotePageEvidence, t: Translator): string {

@@ -4772,6 +4772,7 @@
       "moreRelations": "{count} más",
       "suggestionsMany": "{count} sugerencias",
       "suggestionsOne": "{count} sugerencia",
+      "summaryEmpty": "Aún sin conexiones. El panel de contexto, al lado, muestra cómo enlazar esta nota.",
       "summaryHint": "Cada conexión, con su evidencia, está en el panel de contexto."
     },
     "root": {

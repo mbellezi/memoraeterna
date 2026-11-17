@@ -4772,6 +4772,7 @@
       "moreRelations": "{count} more",
       "suggestionsMany": "{count} suggestions",
       "suggestionsOne": "{count} suggestion",
+      "summaryEmpty": "No connections yet. The context panel beside it shows how to link this note.",
       "summaryHint": "Each connection, with its evidence, is in the context panel."
     },
     "root": {

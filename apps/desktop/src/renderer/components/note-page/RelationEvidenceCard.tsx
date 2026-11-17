@@ -127,12 +127,13 @@ export function RelationEvidenceCard({
   const word = t(view.wordKey);
   const sentence = relationSentence(relation);
   const strong = (text: string) => <strong className="font-semibold">{text}</strong>;
-  // In a panel the other note is called by its title, as its row and every list call it.
-  const other = strong(
-    t("notePage.card.quoted", {
-      values: { text: embedded ? relation.other.title : relation.other.ideaStatement }
-    })
-  );
+  // In a panel the other note is called by its title, as its row and every list call it; the
+  // explanation below quotes it by the same name.
+  const otherRef = {
+    id: relation.other.id,
+    name: embedded ? relation.other.title : relation.other.ideaStatement
+  };
+  const other = strong(t("notePage.card.quoted", { values: { text: otherRef.name } }));
   const subject = sentence.subject === "this" ? strong(t("notePage.card.thisNoteSubject")) : other;
   const object = sentence.object === "this" ? strong(t("notePage.card.thisNoteObject")) : other;
   const passages = [
@@ -247,12 +248,7 @@ export function RelationEvidenceCard({
       ) : null}
       {content.explanation ? (
         <p className="font-reading text-base text-secondary-foreground">
-          <NoteRefText
-            text={content.explanation.text}
-            thisId={thisId}
-            other={relation.other}
-            t={t}
-          />
+          <NoteRefText text={content.explanation.text} thisId={thisId} other={otherRef} t={t} />
         </p>
       ) : writing ? (
         // Each state has a node of its own: a status region that is added with its text is
@@ -268,7 +264,7 @@ export function RelationEvidenceCard({
           aria-busy="true"
           className="font-reading text-base text-secondary-foreground"
         >
-          <NoteRefText text={explanation.text} thisId={thisId} other={relation.other} t={t} />
+          <NoteRefText text={explanation.text} thisId={thisId} other={otherRef} t={t} />
         </p>
       ) : explanation?.status === "vetoed" ? (
         <p key="vetoed" role="status" className="text-sm text-foreground">

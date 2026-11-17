@@ -5,7 +5,12 @@ import type { Translator } from "@app/i18n";
 
 import { citationTarget, type PassageAnchor } from "../../lib/object-navigation";
 import { ObjectKindGlyph } from "../glyphs";
-import { evidenceLinkState, evidenceLocatorParts } from "./note-page-model";
+import {
+  evidenceLinkState,
+  evidenceLocatorParts,
+  evidenceMarks,
+  evidenceSection
+} from "./note-page-model";
 import { useClampOverflow } from "./use-clamp-overflow";
 
 const linkClass = "inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline";
@@ -32,6 +37,8 @@ function EvidenceFigure({
   const quoteId = useId();
   const state = evidenceLinkState(item);
   const locator = evidenceLocatorParts(item, t);
+  const section = evidenceSection(item);
+  const marks = evidenceMarks(item, t);
   const open = () => {
     const target = citationTarget({
       sourceItemId: item.sourceItemId,
@@ -59,8 +66,16 @@ function EvidenceFigure({
         <figcaption className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span className="min-w-0 basis-full">
             <span className="[overflow-wrap:anywhere]">{item.workTitle ?? item.sourceTitle}</span>
-            {locator.map((part) => (
-              // Each part stays whole: a line breaks only between parts, never inside "trecho 4".
+            {section !== null ? (
+              // The section is the person's own text: it wraps, however long a chapter's title is.
+              <>
+                {" · "}
+                <span className="[overflow-wrap:anywhere]">{section}</span>
+              </>
+            ) : null}
+            {marks.map((part) => (
+              // The app's short marks stay whole: a line breaks between them, never inside
+              // "trecho 4".
               <Fragment key={part}>
                 {" · "}
                 <span className="whitespace-nowrap">{part}</span>
