@@ -567,5 +567,6 @@ describe("seeded change-set sequences (1,000)", () => {
     expect(totals.blockedChecks).toBeGreaterThan(50);
     expect(totals.unblockedChecks).toBeGreaterThan(100);
     expect(totals.changeSets).toBeGreaterThan(4000);
-  });
+    // 1,000 seeded sequences take about 5 s on a loaded machine: the default 5 s timeout failed it there.
+  }, 30_000);
 });
