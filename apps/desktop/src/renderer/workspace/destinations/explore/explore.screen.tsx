@@ -1,6 +1,7 @@
 import { useReducer, type CSSProperties } from "react";
 
 import { historyEntry, id, nodeSummary } from "../../../components/topics/topic-fixtures";
+import { NavigatorHost } from "../../NavigatorHost";
 import { screenTranslator } from "../../screen-locale";
 import { layoutCustomProperties } from "../../shell-model";
 import { defaultWorkspace, reduce, type WorkspaceAction, type WorkspaceState } from "../../state";
@@ -14,25 +15,26 @@ export const surface = "destination-explore";
 
 const t = screenTranslator();
 const noop = () => undefined;
+/** The host's own top-level read: unused here, Explore's navigator is drawn in its place. */
+const hostTree = { status: "loading" as const, retry: noop };
 
 const area = (n: number, title: string, items: number, children: number) =>
   nodeSummary({ id: id(n), title, items, children, directItems: 2, position: n });
 
+/**
+ * The areas of the test library the live captures read (gate U2, 11-17): three of the six names end
+ * in "do esquecimento", so a fit that keeps only the end would draw three rows alike.
+ */
 const tree = {
   generation: 4,
-  parent: nodeSummary({ id: id(1), title: null, items: 412, children: 6 }),
+  parent: nodeSummary({ id: id(1), title: null, items: 86, children: 6 }),
   nodes: [
-    area(2, "Life sciences", 128, 3),
-    area(3, "Nutrition", 96, 4),
-    area(4, "Urban planning", 84, 2),
-    area(5, "Music theory", 70, 3),
-    area(
-      6,
-      "History of science and of the scientific method in Europe, from the Renaissance on",
-      34,
-      1
-    ),
-    area(7, "Physiology", 12, 0)
+    area(2, "Modelagem matemática do esquecimento", 11, 3),
+    area(3, "Método da economia na memória", 6, 0),
+    area(4, "Dinâmica temporal e serial do esquecimento", 14, 0),
+    area(5, "Procedimentos de aprendizagem e reprodução", 17, 0),
+    area(6, "Desenho experimental da retenção", 14, 0),
+    area(7, "Replicação experimental do esquecimento", 24, 0)
   ],
   items: [],
   moreItems: 0,
@@ -40,14 +42,14 @@ const tree = {
   nextCursor: null
 };
 
-/** One branch below "Life sciences": topics with long names, and a note and a source as leaves. */
+/** One branch below the first area: subtopics that also end alike. */
 const lifeSciences = {
   generation: 4,
   parent: tree.nodes[0]!,
   nodes: [
-    area(20, "Microbiologia dos alimentos fermentados e de conservas", 54, 2),
-    area(21, "Fermentação lática", 18, 0),
-    area(22, "Imunologia", 22, 0)
+    area(20, "Curvas exponenciais do esquecimento", 5, 0),
+    area(21, "Leis de potência do esquecimento", 4, 0),
+    area(22, "Ajuste de parâmetros", 2, 0)
   ],
   items: [],
   moreItems: 0,
@@ -66,7 +68,7 @@ const treeFor = ({ parentId }: { parentId?: string | null }) => {
   return node ? { ...lifeSciences, parent: node, nodes: [] } : tree;
 };
 
-/** `topics.path`: a topic at the top level or one below "Life sciences". */
+/** `topics.path`: a topic at the top level or one below the first area. */
 const pathFor = ({ id: topicId }: { id: string }) => {
   const node = nodesById.get(topicId);
   if (!node) return null;
@@ -75,33 +77,33 @@ const pathFor = ({ id: topicId }: { id: string }) => {
     resolvedId: topicId,
     redirectedFrom: null,
     path: [
-      ...(below ? [{ id: id(2), title: "Life sciences" }] : []),
+      ...(below ? [{ id: id(2), title: tree.nodes[0]!.title }] : []),
       { id: topicId, title: node.title }
     ]
   };
 };
 
-/** The view history: "Life sciences" pinned, and a note opened last. */
+/** The view history: the first area pinned, and a note opened last. */
 const history = [
   historyEntry({
     address: `memora://topic/${id(2)}`,
     kind: "topic",
     id: id(2),
-    title: "Life sciences",
+    title: "Modelagem matemática do esquecimento",
     pinned: true
   }),
   historyEntry({
     address: `memora://note/${id(30)}`,
     kind: "note",
     id: id(30),
-    title: "Temperature controls the final acidity of a ferment",
+    title: "A curva do esquecimento de Ebbinghaus foi replicada com resultados semelhantes",
     parentAddress: `memora://source/${id(31)}`
   })
 ];
 
 const status = {
   phase: "active" as const,
-  counts: { items: 412, placed: 407, pending: 0, needsGate: 0 }
+  counts: { items: 86, placed: 81, pending: 0, needsGate: 0 }
 };
 
 export const fixtures: ScreenModule["fixtures"] = {
@@ -112,13 +114,15 @@ export const fixtures: ScreenModule["fixtures"] = {
     "topics.status": status,
     "viewHistory.list": history
   },
-  // An empty library: no topic and no item.
+  // An empty library: no topic and no item. The engine, with no tree, says it waits for embeddings
+  // (as it does on a fresh profile); the navigator must not repeat that as notes being prepared.
   empty: {
     "topics.tree": null,
     "topics.notes": { items: [], nextCursor: null },
     "topics.path": null,
     "topics.status": {
       phase: "active",
+      blocked: "waiting_for_embeddings",
       counts: { items: 0, placed: 0, pending: 0, needsGate: 0 }
     },
     "viewHistory.list": []
@@ -132,7 +136,7 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 /**
  * Explore as the shell draws it with nothing open: its navigator and the root beside it. No row is
- * the open one, because no panel is (the long area name shows clamped on two lines in the tree).
+ * the open one, because no panel is; every area shows its name on up to two lines in the tree.
  */
 function Explore() {
   const width = useViewportWidth();
@@ -147,14 +151,10 @@ function Explore() {
         className="flex h-full bg-background"
         style={layoutCustomProperties(width) as CSSProperties}
       >
-        <aside
-          aria-label={t("workspace.navigator.label")}
-          className="flex h-full w-(--nav-w) shrink-0 flex-col border-r border-border bg-background"
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto py-3 pr-2 pl-3">
-            <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} rootShown />
-          </div>
-        </aside>
+        {/* The shell's own column, so the names get the width they get live (gate U2). */}
+        <NavigatorHost t={t} tree={hostTree}>
+          <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} rootShown />
+        </NavigatorHost>
         <div className="min-w-0 flex-1">
           <Component
             t={t}

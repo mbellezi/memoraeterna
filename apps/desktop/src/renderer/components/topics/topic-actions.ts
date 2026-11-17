@@ -54,6 +54,8 @@ export function activateRow(row: NavRow, deps: RowActionDeps): void {
       }
       return;
     case "more":
+      // The window around an open note: the rest of the list is the topic's page.
+      if (row.window && row.parentId !== null) return deps.onOpenTopic(row.parentId);
       void (row.what === "topics"
         ? deps.store.loadMoreTopics(row.parentId)
         : deps.store.loadMoreItems(row.parentId));

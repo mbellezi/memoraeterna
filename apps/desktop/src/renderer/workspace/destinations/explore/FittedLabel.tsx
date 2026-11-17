@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { cn } from "../../../lib/cn";
-import { fitBesideCount, fitLabel, fitLines, type Measure } from "./label-fit";
+import { fitBesideCount, fitLabel, fitLinesBesideCount, type Measure } from "./label-fit";
 
 /**
  * A list label that never ends inside a word (design record 5.3): it is cut at word boundaries,
@@ -9,9 +9,10 @@ import { fitBesideCount, fitLabel, fitLines, type Measure } from "./label-fit";
  * of 3,000 topics draws a window, so it fits a window). The widths of strings are measured once per
  * font and kept; the labels are fitted again when the row is resized, when the fonts finish
  * loading and when the theme changes. The full text stays in the row's accessible name and the
- * caller gives the tooltip. The CSS tail ellipsis is the last resort for a single long word. A row
- * that must show its name (the open row and its ancestors) uses {@link WrappedLabel}: whole words
- * on at most two lines.
+ * caller gives the tooltip. The CSS tail ellipsis is the last resort for a single long word. Given
+ * its siblings' labels, a label is never drawn the same as one of theirs. A row that must show its
+ * name (a topic, the open row and its ancestors) uses {@link WrappedLabel}: whole words on at most
+ * two lines.
  */
 
 // ---------------------------------------------------------------------------
@@ -126,20 +127,22 @@ export function fitBeside(
   font: string,
   size: number,
   width: number,
-  countRoom: number
+  countRoom: number,
+  siblings: readonly string[] = []
 ) {
-  return fitBesideCount(text, measureFor(font, size), width, countRoom);
+  return fitBesideCount(text, measureFor(font, size), width, countRoom, siblings);
 }
 
-/** The label wrapped into at most `maxLines` lines of `width` for a font. */
+/** The label wrapped into at most `maxLines` lines of `width` for a font, beside a count. */
 export function wrapInto(
   text: string,
   font: string,
   size: number,
   width: number,
-  maxLines: number
+  maxLines: number,
+  countRoom = 0
 ) {
-  return fitLines(text, measureFor(font, size), width, maxLines);
+  return fitLinesBesideCount(text, measureFor(font, size), width, maxLines, countRoom);
 }
 
 /** The width a box gives its text, followed without a timer. */
@@ -168,9 +171,19 @@ export interface FittedLabelProps {
    */
   countRoom?: number;
   onDropCount?: ((dropped: boolean) => void) | undefined;
+  /** The labels of the rows beside it in the same list: it is never drawn the same as theirs. */
+  siblings?: readonly string[] | undefined;
 }
 
-export function FittedLabel({ text, className, countRoom = 0, onDropCount }: FittedLabelProps) {
+const noSiblings: readonly string[] = [];
+
+export function FittedLabel({
+  text,
+  className,
+  countRoom = 0,
+  onDropCount,
+  siblings = noSiblings
+}: FittedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [shown, setShown] = useState(text);
@@ -183,11 +196,11 @@ export function FittedLabel({ text, className, countRoom = 0, onDropCount }: Fit
     const { font, size } = fontOf(node);
     // The width beside the count, whether or not the count is in the flow just now.
     const beside = dropped ? width - countRoom : width;
-    const fitted = fitBeside(text, font, size, beside, countRoom);
+    const fitted = fitBeside(text, font, size, beside, countRoom, siblings);
     setShown((current) => (current === fitted.text ? current : fitted.text));
     setDropped(fitted.countDropped);
     // The epoch is read so a change of fonts or theme fits the label again.
-  }, [text, width, stamp, countRoom, dropped]);
+  }, [text, width, stamp, countRoom, dropped, siblings]);
 
   useLayoutEffect(() => {
     onDropCount?.(dropped);
@@ -212,34 +225,56 @@ export interface WrappedLabelProps {
   maxLines?: number;
   /** Told how many lines are drawn, so the row can be as tall as its name. */
   onLines?: ((lines: number) => void) | undefined;
+  /**
+   * The row's count sits beside the label and takes this many px; when the name does not fit
+   * beside it in `maxLines` lines, the count is dropped first (told through `onDropCount`).
+   */
+  countRoom?: number;
+  onDropCount?: ((dropped: boolean) => void) | undefined;
 }
 
 /**
- * A label that is never cut by its width: whole words on at most `maxLines` lines (the open row of
- * the navigator and its ancestors, which must show their name). A word longer than a line sits on
- * a line of its own and is cut by that line's tail ellipsis, the last resort.
+ * A label that is never cut by its width: whole words on at most `maxLines` lines (the topics of
+ * the navigator, the open row and its ancestors, which must show their name). A word longer than a
+ * line sits on a line of its own and is cut by that line's tail ellipsis, the last resort.
  */
-export function WrappedLabel({ text, className, maxLines = 2, onLines }: WrappedLabelProps) {
+export function WrappedLabel({
+  text,
+  className,
+  maxLines = 2,
+  onLines,
+  countRoom = 0,
+  onDropCount
+}: WrappedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [lines, setLines] = useState<readonly string[]>([text]);
+  const [dropped, setDropped] = useState(false);
   const width = useBoxWidth(box);
 
   useLayoutEffect(() => {
     const node = box.current;
     if (!node) return;
     const { font, size } = fontOf(node);
-    const wrapped = wrapInto(text, font, size, width, maxLines).lines;
+    // The width beside the count, whether or not the count is in the flow just now.
+    const beside = dropped ? width - countRoom : width;
+    const fitted = wrapInto(text, font, size, beside, maxLines, countRoom);
+    const wrapped = fitted.lines;
     setLines((current) =>
       current.length === wrapped.length && current.every((line, at) => line === wrapped[at])
         ? current
         : wrapped
     );
-  }, [text, width, stamp, maxLines]);
+    setDropped(fitted.countDropped);
+  }, [text, width, stamp, maxLines, countRoom, dropped]);
 
   useLayoutEffect(() => {
     onLines?.(lines.length);
   }, [lines, onLines]);
+
+  useLayoutEffect(() => {
+    onDropCount?.(dropped);
+  }, [dropped, onDropCount]);
 
   return (
     <span

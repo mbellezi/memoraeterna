@@ -3163,6 +3163,7 @@
       "preparing": "Tu árbol de temas se está preparando.",
       "empty": "Todavía no hay nada organizado. Los temas aparecen aquí a medida que se colocan las notas creadas a partir de tus fuentes.",
       "moreTopics": "Mostrar más temas",
+      "moreInTopic": "{count} más en el tema",
       "moreItems": "{count} más",
       "moreFailed": "No se pudo cargar más. Reintentar",
       "itemCount": "Elementos: {count}",

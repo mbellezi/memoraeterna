@@ -4,12 +4,15 @@ import { TopicNavRow } from "./TopicNavRow";
 import { actionRowOf, type NavRowOps } from "./ops/nav-ops";
 import { useRowWindow } from "./row-window";
 import {
+  isFocusedLeaf,
   navOverscan,
   navigationAction,
   openPathKeys,
   rovingKey,
   rowTops,
+  viewportByTops,
   windowIndexes,
+  type LeafFocus,
   type NavRow
 } from "./topic-navigation";
 
@@ -22,6 +25,13 @@ export interface NavTreeProps {
   windowed?: boolean;
   /** The topic that is open. */
   selectedTopicId: string | null;
+  /** The note or source that is open, which the tree follows; marked like an open topic. */
+  selectedLeaf?: Pick<LeafFocus, "kind" | "id"> | null;
+  /**
+   * The open object is marked in this list (the tree). Pinned and Recents list it plainly, so the
+   * navigator marks one row, not two.
+   */
+  marksOpen?: boolean;
   /** Compact windows: a row's count shows on hover, focus and the open row only. */
   quietCounts?: boolean;
   /** Place rows (Pinned, Recents) show their whole name on up to two lines (a list that is not windowed). */
@@ -36,10 +46,26 @@ export interface NavTreeProps {
   ops?: NavRowOps | undefined;
 }
 
-const isSelected = (row: NavRow, selectedTopicId: string | null) =>
-  selectedTopicId !== null &&
-  ((row.type === "topic" && row.node.id === selectedTopicId) ||
-    (row.type === "place" && row.place.kind === "topic" && row.place.id === selectedTopicId));
+const isSelected = (
+  row: NavRow,
+  selectedTopicId: string | null,
+  selectedLeaf: Pick<LeafFocus, "kind" | "id"> | null
+) =>
+  (selectedTopicId !== null && row.type === "topic" && row.node.id === selectedTopicId) ||
+  isFocusedLeaf(row, selectedLeaf);
+
+/** The names of the leaves under each parent, so a cut name never reads like a sibling's. */
+function leafSiblings(rows: readonly NavRow[]): ReadonlyMap<string, readonly string[]> {
+  const groups = new Map<string, string[]>();
+  for (const row of rows) {
+    if (row.type !== "leaf" || row.leaf.title === "") continue;
+    const parent = row.parentKey ?? "";
+    const group = groups.get(parent);
+    if (group) group.push(row.leaf.title);
+    else groups.set(parent, [row.leaf.title]);
+  }
+  return groups;
+}
 
 /**
  * An ARIA tree with one tab stop: arrows, Home and End move, Right and Left open, close and enter or
@@ -52,6 +78,8 @@ export function TopicNavTree({
   labelledBy,
   windowed = false,
   selectedTopicId,
+  selectedLeaf = null,
+  marksOpen = true,
   quietCounts = false,
   wrapPlaces = false,
   scrollTo = null,
@@ -68,9 +96,18 @@ export function TopicNavTree({
     return (value: number) => numbers.format(value);
   }, [t.locale]);
 
-  // The open row and its ancestors show their whole name on up to two lines, so they can be taller
-  // than the others; the list places every row by what the rows above it drew.
-  const wrapKeys = useMemo(() => openPathKeys(rows, selectedTopicId), [rows, selectedTopicId]);
+  // Topics, the open row and its ancestors show their whole name on up to two lines, so they can be
+  // taller than the others; the list places every row by what the rows above it drew.
+  const openPath = useMemo(
+    () => (marksOpen ? openPathKeys(rows, selectedTopicId, selectedLeaf) : new Set<string>()),
+    [marksOpen, rows, selectedTopicId, selectedLeaf]
+  );
+  const wraps = useCallback(
+    (row: NavRow) =>
+      row.type === "topic" || openPath.has(row.key) || (wrapPlaces && row.type === "place"),
+    [openPath, wrapPlaces]
+  );
+  const siblings = useMemo(() => leafSiblings(rows), [rows]);
   const [drawnLines, setDrawnLines] = useState<ReadonlyMap<string, number>>(new Map());
   const onLines = useCallback((key: string, lines: number) => {
     setDrawnLines((current) => {
@@ -79,17 +116,19 @@ export function TopicNavTree({
     });
   }, []);
   const placed = useMemo(
-    () => rowTops(rows, (row) => (wrapKeys.has(row.key) ? (drawnLines.get(row.key) ?? 1) : 1)),
-    [rows, wrapKeys, drawnLines]
+    () => rowTops(rows, (row) => (wraps(row) ? (drawnLines.get(row.key) ?? 1) : 1)),
+    [rows, wraps, drawnLines]
   );
 
   const indexOfStop = stop === null ? -1 : rows.findIndex((row) => row.key === stop);
   const indexes = useMemo(
     () =>
       windowed
-        ? windowIndexes(rows.length, viewport, navOverscan, [indexOfStop])
+        ? windowIndexes(rows.length, viewportByTops(placed.tops, viewport), navOverscan, [
+            indexOfStop
+          ])
         : rows.map((_, index) => index),
-    [windowed, rows, viewport, indexOfStop]
+    [windowed, rows, placed, viewport, indexOfStop]
   );
 
   // Focus follows the keyboard once the row it names is drawn (a windowed row may not be yet).
@@ -157,9 +196,11 @@ export function TopicNavTree({
             row={row}
             format={format}
             tabStop={row.key === stop}
-            selected={isSelected(row, selectedTopicId)}
-            wrap={wrapKeys.has(row.key) || (wrapPlaces && row.type === "place")}
+            selected={marksOpen && isSelected(row, selectedTopicId, selectedLeaf)}
+            onPath={openPath.has(row.key)}
+            wrap={wraps(row)}
             onLines={onLines}
+            siblings={row.type === "leaf" ? siblings.get(row.parentKey ?? "") : undefined}
             quietCounts={quietCounts}
             style={
               windowed

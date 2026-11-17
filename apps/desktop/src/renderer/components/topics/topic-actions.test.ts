@@ -196,6 +196,10 @@ describe("the rows that continue or retry", () => {
     expect(calls.loadMoreTopics).toHaveBeenCalledWith(area.id);
     activateRow(more("items", null), value);
     expect(calls.loadMoreItems).toHaveBeenCalledWith(null);
+    // Under an open note the leaves are a window: the rest is the topic's page, which opens.
+    activateRow({ ...more("items", area.id), window: true } as NavRow, value);
+    expect(calls.onOpenTopic).toHaveBeenCalledWith(area.id);
+    expect(calls.loadMoreItems).toHaveBeenCalledTimes(1);
   });
 
   it("read a failed branch again, and leave a loading one alone", () => {

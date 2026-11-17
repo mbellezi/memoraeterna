@@ -134,7 +134,8 @@ describe("the navigator with the human operations", () => {
         places: { phase: "ready", pinned: [], recents: [] },
         status: null,
         reembed: "idle",
-        reveal: null
+        reveal: null,
+        focus: null
       },
       ops({ onCreateTop: null })
     );

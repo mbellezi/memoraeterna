@@ -1,12 +1,15 @@
-import type {
-  TopicNotes,
-  TopicNotesInput,
-  TopicPath,
-  TopicReembedInput,
-  TopicReembedResult,
-  TopicTree,
-  TopicsChangedEvent,
-  TopicsStatus
+import {
+  formatObjectAddress,
+  type ObjectLocateInput,
+  type ObjectLocateResult,
+  type TopicNotes,
+  type TopicNotesInput,
+  type TopicPath,
+  type TopicReembedInput,
+  type TopicReembedResult,
+  type TopicTree,
+  type TopicsChangedEvent,
+  type TopicsStatus
 } from "@app/domain";
 import { subscribeAppEvent, type AppEventApi } from "../../lib/app-events";
 import {
@@ -17,6 +20,7 @@ import {
   emptyBranch,
   hasChange,
   isStaleCursor,
+  leafRowKey,
   mergeChange,
   navLimits,
   noChange,
@@ -28,6 +32,7 @@ import {
   visibleBranchKeys,
   withItemsPage,
   type Branch,
+  type LeafFocus,
   type PendingChange,
   type PlaceEntry
 } from "./topic-navigation";
@@ -39,6 +44,27 @@ export interface NavigatorApi extends PlacesApi {
   notes(input: TopicNotesInput): Promise<TopicNotes | null>;
   status(): Promise<TopicsStatus>;
   reembed(input: TopicReembedInput): Promise<TopicReembedResult>;
+  /** Where an object is (`objects.locate`); absent, the tree follows topics only. */
+  locate?(input: ObjectLocateInput): Promise<ObjectLocateResult | null>;
+}
+
+/** A note or source the tree can follow. */
+export interface FollowedLeaf {
+  kind: LeafFocus["kind"];
+  id: string;
+}
+
+/**
+ * The topic a located object is placed in: the deepest topic of its primary path. The path's first
+ * topic is the tree's root, so an object placed only there (one that waits for a place) has none.
+ */
+export function placedTopicOf(located: ObjectLocateResult | null): string | null {
+  if (!located) return null;
+  let at = -1;
+  located.primaryPath.forEach((entry, index) => {
+    if (entry.kind === "topic") at = index;
+  });
+  return at > 0 ? (located.primaryPath[at]?.id ?? null) : null;
 }
 
 export interface PlacesState {
@@ -56,6 +82,8 @@ export interface NavigatorSnapshot {
   reembed: ReembedState;
   /** A row to scroll into view; `token` changes for every request, even for the same row. */
   reveal: { key: string; token: number } | null;
+  /** The note or source open in the top panel and the topic it is placed in: the tree follows it. */
+  focus: LeafFocus | null;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -77,7 +105,8 @@ export class TopicNavigatorStore {
     places: { phase: "loading", pinned: [], recents: [] },
     status: null,
     reembed: "idle",
-    reveal: null
+    reveal: null,
+    focus: null
   };
   private readonly listeners = new Set<() => void>();
   private readonly counters = new Map<string, number>();
@@ -92,6 +121,7 @@ export class TopicNavigatorStore {
   private placesRequest = 0;
   private statusRequest = 0;
   private revealToken = 0;
+  private followToken = 0;
 
   constructor(private readonly api: NavigatorApi) {}
 
@@ -250,26 +280,87 @@ export class TopicNavigatorStore {
    * quietly when the topic is gone or sits beyond the pages looked through.
    */
   async reveal(topicId: string): Promise<void> {
-    if (!this.started) return;
+    const resolvedId = await this.openPathTo(topicId);
+    if (resolvedId === null) return;
+    this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
+  }
+
+  /**
+   * The tree follows the note or source open in the top panel (design record 5.3): it finds the
+   * topic the object is placed in, opens the path to it and the topic itself, reads its leaves until
+   * the object is among them, and asks the view to scroll to its row. The rows draw a window around
+   * it (`focus`). Null, or an object placed nowhere yet, follows nothing.
+   */
+  async follow(leaf: FollowedLeaf | null): Promise<void> {
+    const token = (this.followToken += 1);
+    const locate = this.api.locate;
+    if (leaf === null || !this.started || !locate) {
+      if (this.snap.focus !== null) this.update({ focus: null });
+      return;
+    }
+    let topicId: string | null;
+    try {
+      topicId = placedTopicOf(await locate({ address: formatObjectAddress(leaf) }));
+    } catch {
+      topicId = null;
+    }
+    if (token !== this.followToken) return;
+    const resolvedId = topicId === null ? null : await this.openPathTo(topicId);
+    if (token !== this.followToken) return;
+    if (resolvedId === null) {
+      if (this.snap.focus !== null) this.update({ focus: null });
+      return;
+    }
+    this.update({ focus: { topicId: resolvedId, kind: leaf.kind, id: leaf.id } });
+    this.expand(resolvedId);
+    const listed = await this.listLeaf(resolvedId, leaf);
+    if (token !== this.followToken) return;
+    const key = listed ? leafRowKey(resolvedId, listed) : topicKey(resolvedId);
+    this.update({ reveal: { key, token: (this.revealToken += 1) } });
+  }
+
+  /** Reads a topic's leaves, a page at a time, until the leaf is among them; its row's leaf. */
+  private async listLeaf(topicId: string, leaf: FollowedLeaf) {
+    const find = () =>
+      this.snap.branches
+        .get(topicId)
+        ?.data?.items.find((item) => item.kind === leaf.kind && item.id === leaf.id) ?? null;
+    for (let page = 0; page < revealPages; page += 1) {
+      await this.loads.get(topicId);
+      const data = this.snap.branches.get(topicId)?.data;
+      if (!data) return null;
+      const found = find();
+      if (found || data.moreItems <= 0) return found;
+      await this.loadMoreItems(topicId);
+    }
+    return find();
+  }
+
+  /**
+   * Opens the path to a topic so its row exists. Gives up quietly (null) when the topic is gone or
+   * sits beyond the pages looked through; otherwise the live topic's ID.
+   */
+  private async openPathTo(topicId: string): Promise<string | null> {
+    if (!this.started) return null;
     let path: TopicPath | null;
     try {
       path = await this.api.path({ id: topicId });
     } catch {
-      return;
+      return null;
     }
-    if (!path) return;
+    if (!path) return null;
     await this.loads.get(rootBranchKey);
     const rootId =
       this.snap.branches.get(rootBranchKey)?.data?.parent.id ?? path.path[0]?.id ?? null;
     let parentKey = rootBranchKey;
     for (const id of [...ancestorsToOpen(path.path, rootId), path.resolvedId]) {
-      if (!(await this.ensureListed(parentKey, id))) return;
+      if (!(await this.ensureListed(parentKey, id))) return null;
       if (id === path.resolvedId) break;
       this.expand(id);
       await this.loads.get(id);
       parentKey = id;
     }
-    this.update({ reveal: { key: topicKey(path.resolvedId), token: (this.revealToken += 1) } });
+    return path.resolvedId;
   }
 
   // -------------------------------------------------------------------------

@@ -3163,6 +3163,7 @@
       "preparing": "Your topic tree is being prepared.",
       "empty": "Nothing is organized yet. Topics appear here as the notes made from your sources are placed.",
       "moreTopics": "Show more topics",
+      "moreInTopic": "{count} more in this topic",
       "moreItems": "{count} more",
       "moreFailed": "Could not load more. Retry",
       "itemCount": "Items: {count}",

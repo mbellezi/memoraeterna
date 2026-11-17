@@ -3163,6 +3163,7 @@
       "preparing": "L’albero degli argomenti è in preparazione.",
       "empty": "Non c’è ancora nulla di organizzato. Gli argomenti compaiono qui man mano che le note create dalle tue fonti vengono collocate.",
       "moreTopics": "Mostra altri argomenti",
+      "moreInTopic": "altri {count} nell’argomento",
       "moreItems": "altri {count}",
       "moreFailed": "Impossibile caricare altro. Riprova",
       "itemCount": "Elementi: {count}",

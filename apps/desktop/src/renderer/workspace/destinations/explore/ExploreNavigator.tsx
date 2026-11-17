@@ -3,6 +3,7 @@ import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { TopicNavigator } from "../../../components/topics/TopicNavigator";
+import type { FollowedLeaf } from "../../../components/topics/topic-navigator-store";
 import { tierFor } from "../../layout-config";
 import { useViewportWidth } from "../../use-workspace";
 import type { WorkspaceAction, WorkspaceState } from "../../state";
@@ -10,17 +11,34 @@ import type { WorkspaceAction, WorkspaceState } from "../../state";
 /**
  * Explore's navigator (design record 5.3): the topic tree hosted in the navigator column. A click
  * on a topic, a note or a source opens it beside the focused panel of Explore's stack and never
- * leaves Explore; the tree follows the top panel when it is a topic; "Show only this branch"
+ * leaves Explore; the tree follows the top panel: a topic, or the topic a note or source is placed
+ * in, with that leaf marked among its neighbours; "Show only this branch"
  * hoists the tree to a topic, and the breadcrumb at its top brings the whole tree back.
  */
 
-/** The topic the top panel of Explore shows, which the tree follows; null for another kind. */
-export function followedTopic(workspace: WorkspaceState): string | null {
+/** The object the top panel of Explore shows, as its address parses; null with no panel. */
+function topObject(workspace: WorkspaceState) {
   const stack = workspace.stacks.explore;
   const panel = stack.panels[stack.focus];
   const address = panel?.history[panel.index];
-  const parsed = address ? parseObjectAddress(address) : null;
+  return address ? parseObjectAddress(address) : null;
+}
+
+/** The topic the top panel of Explore shows, which the tree follows; null for another kind. */
+export function followedTopic(workspace: WorkspaceState): string | null {
+  const parsed = topObject(workspace);
   return parsed?.kind === "topic" ? parsed.id : null;
+}
+
+/**
+ * The note or source the top panel shows, which the tree follows to its topic (design record 5.3).
+ * Entities and questions are not leaves of the tree, so they leave it as it is.
+ */
+export function followedLeaf(workspace: WorkspaceState): FollowedLeaf | null {
+  const parsed = topObject(workspace);
+  return parsed?.kind === "note" || parsed?.kind === "source"
+    ? { kind: parsed.kind, id: parsed.id }
+    : null;
 }
 
 /** The hoist the "Show only this branch" command applies: the topic in the top panel, else none. */
@@ -52,6 +70,7 @@ export function ExploreNavigator({ t, workspace, dispatch, rootShown }: ExploreN
       t={t}
       active
       selectedTopicId={followedTopic(workspace)}
+      followed={followedLeaf(workspace)}
       quietCounts={compact}
       // With no panel open Explore's root is on screen, and it carries the retry of a failed read.
       retryBeside={rootShown ?? workspace.stacks.explore.panels.length === 0}

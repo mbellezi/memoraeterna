@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { ellipsis, fitBesideCount, fitLabel, fitLines, type Measure } from "./label-fit";
+import {
+  ellipsis,
+  fitBesideCount,
+  fitDistinct,
+  fitLabel,
+  fitLines,
+  fitLinesBesideCount,
+  type Measure
+} from "./label-fit";
 
 /** One px per character: the rules do not depend on the font, only on the widths. */
 const chars: Measure = (text) => [...text].length;
@@ -110,9 +118,78 @@ describe("wrapping a label that must show its name", () => {
       expect(original.has(word), word).toBe(true);
   });
 
+  it("never lets the ellipsis push the last word past the edge (no 'experime…')", () => {
+    // "experimental…" is one character wider than the line: the label ends after "Replicação".
+    const { lines, cut } = fitLines("Replicação experimental do esquecimento", chars, 12, 2);
+    expect(cut).toBe(true);
+    expect(lines).toEqual([`Replicação${ellipsis}`]);
+    // From the width of the first word and the ellipsis: below it the caller's CSS cuts, the last resort.
+    for (let width = 11; width <= 40; width += 1)
+      for (const line of fitLines("Replicação experimental do esquecimento", chars, width, 2).lines)
+        expect(chars(line), `@${width}: ${line}`).toBeLessThanOrEqual(width);
+  });
+
   it("keeps a word longer than a line whole, on its own line", () => {
     const { lines } = fitLines("Anticonstitucionalissimamente rápido", chars, 10, 2);
     expect(lines[0]).toBe("Anticonstitucionalissimamente");
+  });
+});
+
+/** The six areas of the test library: three end in "do esquecimento" (gate U2, 11-17). */
+const areas = [
+  "Modelagem matemática do esquecimento",
+  "Método da economia na memória",
+  "Dinâmica temporal e serial do esquecimento",
+  "Procedimentos de aprendizagem e reprodução",
+  "Desenho experimental da retenção",
+  "Replicação experimental do esquecimento"
+];
+/** About the 13 px interface font: 7 px a character. */
+const px: Measure = (text) => [...text].length * 7;
+
+describe("siblings that end alike", () => {
+  it("are never drawn the same: the head tells them apart when the tail cannot", () => {
+    // Before the guard, three rows read "…esquecimento" at this width.
+    expect(
+      areas.filter((title) => fitLabel(title, px, 100).text.endsWith("…esquecimento"))
+    ).toHaveLength(3);
+    expect(new Set(areas.map((title) => fitLabel(title, px, 100).text)).size).toBeLessThan(6);
+    for (let width = 60; width <= 280; width += 4) {
+      const drawn = areas.map((title) => fitDistinct(title, areas, px, width).text);
+      expect(new Set(drawn).size, `@${width}: ${drawn.join(" | ")}`).toBe(areas.length);
+    }
+    expect(fitDistinct(areas[0]!, areas, px, 100).text).toBe(`Modelagem${ellipsis}`);
+  });
+
+  it("leave a label that does not collide as the plain fit has it", () => {
+    expect(fitDistinct(areas[1]!, areas, px, 130)).toEqual(fitLabel(areas[1]!, px, 130));
+    expect(fitDistinct("Imunologia", areas, px, 200)).toEqual({ text: "Imunologia", cut: false });
+  });
+
+  it("wrap on two lines in the navigator's widths, so no two topics read alike", () => {
+    // The name's room in a row of the 224 px (compact) and 272 px navigators.
+    for (const width of [140, 188]) {
+      const drawn = areas.map((title) => fitLines(title, px, width, 2));
+      expect(new Set(drawn.map((label) => label.lines.join(" "))).size, `@${width}`).toBe(6);
+      for (const line of drawn.flatMap((label) => label.lines))
+        expect(px(line), `@${width}: ${line}`).toBeLessThanOrEqual(width);
+    }
+    // In the wide navigator every one of them shows whole.
+    expect(areas.every((title) => !fitLines(title, px, 188, 2).cut)).toBe(true);
+  });
+
+  it("drop a count before a word of a wrapped name is left out", () => {
+    const title = "Procedimentos de aprendizagem e reprodução";
+    expect(fitLines(title, px, 140, 2).cut).toBe(true);
+    expect(fitLinesBesideCount(title, px, 140, 2, 0).countDropped).toBe(false);
+    const beside = fitLinesBesideCount(title, px, 160, 2, 28);
+    expect(beside.cut).toBe(false);
+    expect(beside.countDropped).toBe(true);
+    expect(fitLinesBesideCount("Imunologia", px, 140, 2, 28)).toEqual({
+      lines: ["Imunologia"],
+      cut: false,
+      countDropped: false
+    });
   });
 });
 

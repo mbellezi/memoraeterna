@@ -3163,6 +3163,7 @@
       "preparing": "Votre arbre de sujets est en préparation.",
       "empty": "Rien n’est encore organisé. Les sujets apparaissent ici à mesure que les notes créées à partir de vos sources sont placées.",
       "moreTopics": "Afficher plus de sujets",
+      "moreInTopic": "{count} de plus dans le sujet",
       "moreItems": "{count} de plus",
       "moreFailed": "Impossible d’en charger plus. Réessayer",
       "itemCount": "Éléments : {count}",

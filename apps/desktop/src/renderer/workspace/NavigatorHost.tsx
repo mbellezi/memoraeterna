@@ -52,7 +52,9 @@ export function NavigatorHost({
       data-region="navigator"
       className="flex h-full w-(--nav-w) shrink-0 flex-col border-r border-border bg-background"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pl-3 pr-2 [scrollbar-gutter:stable]">
+      {/* No stable gutter: with classic scroll bars it kept about 16 px empty beside a short tree
+          and cut topic names at 960 (gate U2). A long tree's thin bar takes its room when it shows. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pl-3 pr-2 [scrollbar-width:thin]">
         {children ?? <TreeList t={t} tree={tree} onOpenTopic={onOpenTopic} compact={compact} />}
       </div>
     </aside>

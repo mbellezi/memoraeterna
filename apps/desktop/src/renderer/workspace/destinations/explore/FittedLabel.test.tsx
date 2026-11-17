@@ -4,7 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import type { NavRowOps } from "../../../components/topics/ops/nav-ops";
 import { TopicNavTree } from "../../../components/topics/TopicNavTree";
-import { id, nodeSummary } from "../../../components/topics/topic-fixtures";
+import { id, nodeSummary, noteLeaf } from "../../../components/topics/topic-fixtures";
 import {
   branchDataFromTree,
   emptyBranch,
@@ -14,7 +14,8 @@ import {
   windowIndexes
 } from "../../../components/topics/topic-navigation";
 import { cachedMeasure, FittedLabel, fitInto, labelFitStats, WrappedLabel } from "./FittedLabel";
-import { fitLabel } from "./label-fit";
+import { countRoomFor } from "../../../components/topics/TopicNavRow";
+import { fitDistinct, fitLabel, fitLinesBesideCount } from "./label-fit";
 
 const tree = (count: number) => {
   const nodes = Array.from({ length: count }, (_, index) =>
@@ -87,7 +88,8 @@ describe("a tree of about 3,000 topics", () => {
         onActivate={() => undefined}
       />
     );
-    const fitted = html.match(/data-fit-label=""/gu)?.length ?? 0;
+    // Topics wrap their names on up to two lines.
+    const fitted = html.match(/data-wrap-label=""/gu)?.length ?? 0;
     // A screenful and its overscan: the first window, never the 3,000 rows.
     expect(fitted).toBeGreaterThan(0);
     expect(fitted).toBeLessThanOrEqual(60);
@@ -119,9 +121,44 @@ describe("the cost of fitting a tree of about 3,000 topics", () => {
   });
 });
 
-describe("the open row and its ancestors", () => {
-  it("draw their whole name on up to two lines, the others are cut at word boundaries", () => {
-    const rows = topicRows(tree(5), new Set());
+/** A topic with three notes as leaves, opened under the root of `tree(2)`. */
+function withLeaves() {
+  const branches = new Map(tree(2));
+  const topicId = id(10);
+  const root = branches.get(rootBranchKey)!.data!;
+  branches.set(
+    rootBranchKey,
+    emptyBranch("ready", {
+      ...root,
+      nodes: root.nodes.map((node) => (node.id === topicId ? { ...node, directItems: 3 } : node))
+    })
+  );
+  const leaves = [
+    "A curva do esquecimento replicada por Ebbinghaus",
+    "A replicação testa a generalidade da curva de Ebbinghaus",
+    "O método da economia mede a retenção"
+  ].map((title, n) => noteLeaf(n, { title }));
+  branches.set(
+    topicId,
+    emptyBranch(
+      "ready",
+      branchDataFromTree({
+        generation: 1,
+        parent: nodeSummary({ id: topicId, title: "Replicação", items: 3, children: 0 }),
+        nodes: [],
+        items: leaves,
+        moreItems: 0,
+        unsorted: 0,
+        nextCursor: null
+      })
+    )
+  );
+  return { rows: topicRows(branches, new Set([topicId])), leaves, topicId };
+}
+
+describe("the topics, the open row and its ancestors", () => {
+  it("draw every topic's whole name on up to two lines; leaves are cut at word boundaries", () => {
+    const { rows } = withLeaves();
     const html = renderToString(
       <TopicNavTree
         t={createTranslator("pt-BR")}
@@ -133,11 +170,85 @@ describe("the open row and its ancestors", () => {
         onActivate={() => undefined}
       />
     );
-    expect(html.match(/data-wrap-label=""/gu)).toHaveLength(1);
-    expect(html.match(/data-fit-label=""/gu)).toHaveLength(4);
+    // Two topics wrap (design record 5.3, step 3); the three notes are fitted on one line.
+    expect(html.match(/data-wrap-label=""/gu)).toHaveLength(2);
+    expect(html.match(/data-fit-label=""/gu)).toHaveLength(3);
     expect(html).toContain(
       '<span class="sr-only">Microbiologia dos alimentos fermentados, capítulo 1</span>'
     );
+  });
+
+  it("mark the open note like an open topic, and set its topic semibold", () => {
+    const { rows, leaves, topicId } = withLeaves();
+    const html = renderToString(
+      <TopicNavTree
+        t={createTranslator("pt-BR")}
+        rows={rows}
+        labelledBy="x"
+        selectedTopicId={null}
+        selectedLeaf={{ kind: "note", id: leaves[1]!.id }}
+        onToggle={() => undefined}
+        onActivate={() => undefined}
+      />
+    );
+    const row = (key: string) =>
+      new RegExp(`<div[^>]*data-nav-key="${key}"[^>]*>`, "u").exec(html)?.[0] ?? "";
+    const open = row(`l:t:${topicId}:note:${leaves[1]!.id}:primary`);
+    expect(open).toContain('aria-current="true"');
+    expect(open).toContain("bg-accent-soft");
+    // The open note's name wraps instead of being cut, like the open topic's.
+    expect(html.match(/data-wrap-label=""/gu)).toHaveLength(3);
+    // Its topic, the ancestor, is semibold without the fill; the other notes are plain.
+    const parent = row(`t:${topicId}`);
+    expect(parent).toContain("font-semibold");
+    expect(parent).not.toContain("aria-current");
+    expect(row(`l:t:${topicId}:note:${leaves[0]!.id}:primary`)).not.toContain("font-semibold");
+  });
+
+  it("pass each leaf its siblings, so a cut name never reads like theirs", () => {
+    const { rows, leaves } = withLeaves();
+    const measure = cachedMeasure((text) => [...text].length * 7);
+    const drawn = leaves.map((leaf) =>
+      fitDistinct(
+        leaf.title,
+        leaves.map((other) => other.title),
+        measure,
+        110
+      )
+    );
+    expect(new Set(drawn.map((label) => label.text)).size).toBe(leaves.length);
+    // Without the guard two of them end on the same tail alone.
+    const plain = leaves.map((leaf) => fitLabel(leaf.title, measure, 110).text);
+    expect(new Set(plain).size).toBeLessThan(leaves.length);
+    expect(rows.filter((row) => row.type === "leaf")).toHaveLength(3);
+  });
+
+  it("give the actions button no width while it is hidden: it is drawn over the row's end", () => {
+    const rows = topicRows(tree(1), new Set());
+    const ops: NavRowOps = {
+      renamingKey: null,
+      invalid: false,
+      busy: false,
+      pinnedItems: new Set(),
+      onStartRename: () => undefined,
+      onCommitRename: () => undefined,
+      onCancelRename: () => undefined,
+      onOpenMenu: () => undefined
+    };
+    const html = renderToString(
+      <TopicNavTree
+        t={createTranslator("pt-BR")}
+        rows={rows}
+        labelledBy="x"
+        selectedTopicId={null}
+        ops={ops}
+        onToggle={() => undefined}
+        onActivate={() => undefined}
+      />
+    );
+    const button = /<button[^>]*aria-haspopup="menu"[^>]*>/u.exec(html)?.[0] ?? "";
+    expect(button).toContain("absolute top-1 right-1");
+    expect(button).not.toContain("shrink-0");
   });
 
   it("show their count in the compact tier, the other rows only on hover and focus", () => {
@@ -155,7 +266,7 @@ describe("the open row and its ancestors", () => {
         />
       );
     const onDemand = (html: string) =>
-      html.match(/pointer-events-none absolute inset-y-\[3px\]/gu)?.length ?? 0;
+      html.match(/pointer-events-none absolute top-\[3px\]/gu)?.length ?? 0;
     // Three rows, one open: the open row keeps its count in the row, the two others show theirs on demand.
     expect(onDemand(draw(true))).toBe(2);
     expect(onDemand(draw(false))).toBe(0);
@@ -191,6 +302,22 @@ describe("the open row and its ancestors", () => {
     expect(draw(true)).toContain("right-8");
     expect(draw(true)).not.toContain("right-2 ");
     expect(draw(false)).not.toContain("right-8");
+  });
+
+  it("give the open topic's count back to its name before a word of it is left out", () => {
+    const format = (value: number) => String(value);
+    // The open row in the compact tier keeps its count in the row only while its name fits.
+    expect(countRoomFor(24, format, { quiet: false })).toBeGreaterThan(0);
+    expect(countRoomFor(24, format, { quiet: true })).toBe(0);
+    expect(countRoomFor(null, format, { quiet: false })).toBe(0);
+    // Live 960 (gate U2, 11-17): beside its count "Replicação / experimental…" was cut; with the
+    // count's room back the whole name fits on two lines (design record 5.3, step 3).
+    const measure = cachedMeasure((text) => [...text].length * 6);
+    const room = countRoomFor(24, format, { quiet: false });
+    const name = "Replicação experimental do esquecimento";
+    const fitted = fitLinesBesideCount(name, measure, 140 - room, 2, room);
+    expect(fitted).toMatchObject({ cut: false, countDropped: true });
+    expect(fitted.lines).toEqual(["Replicação experimental", "do esquecimento"]);
   });
 
   it("wrap whole words: the rendered label keeps the full text", () => {

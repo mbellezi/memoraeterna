@@ -12,8 +12,15 @@ import {
   type FakeTopic
 } from "./topic-fixtures";
 import { TopicNavigatorView, type TopicNavigatorViewProps } from "./TopicNavigator";
+import { TopicNavRow } from "./TopicNavRow";
 import { TopicNavigatorStore, type NavigatorSnapshot } from "./topic-navigator-store";
-import { branchDataFromTree, emptyBranch, rootBranchKey, unsortedKey } from "./topic-navigation";
+import {
+  branchDataFromTree,
+  emptyBranch,
+  rootBranchKey,
+  unsortedKey,
+  type NavRow
+} from "./topic-navigation";
 
 const R = id(1);
 const A = id(2);
@@ -53,6 +60,7 @@ const blank = (overrides: Partial<NavigatorSnapshot> = {}): NavigatorSnapshot =>
   status: null,
   reembed: "idle",
   reveal: null,
+  focus: null,
   ...overrides
 });
 
@@ -165,6 +173,22 @@ describe("the navigator's states", () => {
     expect(building).toContain("Your topic tree is being prepared.");
   });
 
+  it("says nothing false in an empty library: no line that notes are being prepared", async () => {
+    // What `topics.status` answers on a profile where nothing was imported (gate U2, 11-17).
+    const nothing = {
+      phase: "active" as const,
+      blocked: "waiting_for_embeddings" as const,
+      counts: { items: 0, placed: 0, pending: 0, needsGate: 0 }
+    };
+    const empty = blank({ branches: new Map([[rootBranchKey, emptyBranch("ready")]]) });
+    const pt = view({ ...empty, status: nothing }, { onAsk: undefined }, "pt-BR");
+    expect(pt).toContain("Os tópicos nascem sozinhos.");
+    expect(pt).not.toContain("As notas ainda estão sendo preparadas");
+    // A library with a tree still says what the engine waits for.
+    const waiting = view({ ...(await loaded()), status: nothing }, {}, "pt-BR");
+    expect(waiting).toContain("As notas ainda estão sendo preparadas");
+  });
+
   it("shows the tree, with the count of everything in it, once loaded", async () => {
     const html = view(await loaded());
     expect(html).toContain("Explore");
@@ -260,6 +284,17 @@ describe("the topic tree", () => {
     expect(view(await loaded())).not.toContain('aria-selected="true"');
   });
 
+  it("marks the open topic in the tree only: Recentes lists it plainly", async () => {
+    const fake = sample();
+    fake.history = [
+      historyEntry({ address: `memora://topic/${A}`, kind: "topic", id: A, title: "Memory" })
+    ];
+    const html = view(await loaded({ fake }), { selectedTopicId: A });
+    expect(html).toContain('<h3 id="topic-nav-recents"');
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(html.match(/bg-accent-soft font-semibold/g)).toHaveLength(1);
+  });
+
   it("offers the Unsorted group with the count of what waits, closed and open", async () => {
     const closed = view(await loaded());
     expect(closed).toContain("Unsorted");
@@ -306,6 +341,39 @@ describe("the topic tree", () => {
     expect(items(html)).toBeLessThan(80);
     expect(html).toContain("Topic 0");
     expect(html).not.toContain("Topic 4999");
+  });
+
+  it("names what the window's 'more' row opens: the rest is in the topic, not more rows", () => {
+    const base = { level: 2, parentKey: `t:${A}`, posInSet: 4, setSize: 4 };
+    const more = (window: boolean): NavRow => ({
+      ...base,
+      key: `m:${A}:items`,
+      type: "more",
+      what: "items",
+      parentId: A,
+      remaining: 21,
+      state: "idle",
+      ...(window ? { window: true } : {})
+    });
+    const draw = (row: NavRow, language: LanguageCode) =>
+      renderToString(
+        <TopicNavRow
+          t={createTranslator(language)}
+          row={row}
+          format={(value) => String(value)}
+          tabStop={false}
+          selected={false}
+          onToggle={noop}
+          onActivate={noop}
+          onFocusRow={noop}
+          onKeyDown={noop}
+        />
+      );
+    // Under an open note (design record 5.3): the row opens the topic page, and its number has a noun.
+    expect(draw(more(true), "pt-BR")).toContain("mais 21 no tópico");
+    expect(draw(more(true), "en")).toContain("21 more in this topic");
+    // The plain row reads more rows into the tree, as before.
+    expect(draw(more(false), "pt-BR")).toContain("mais 21<");
   });
 
   it("offers Collapse all only while something is open", async () => {
