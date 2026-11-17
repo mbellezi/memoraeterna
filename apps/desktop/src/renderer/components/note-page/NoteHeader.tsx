@@ -159,7 +159,9 @@ export function NoteHeader({
             </strong>
           )
         })}
-        {showEditHint && !embedded ? ` ${t("notePage.provenance.editHint")}` : null}
+        {/* The meta line ends on its date with no stop: the hint, a sentence of its own, follows
+            after one (gate U2, 11-17). */}
+        {showEditHint && !embedded ? `. ${t("notePage.provenance.editHint")}` : null}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {state.kind === "ai" ? (
