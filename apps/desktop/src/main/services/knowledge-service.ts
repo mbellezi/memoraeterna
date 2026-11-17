@@ -461,8 +461,15 @@ export class KnowledgeService {
         };
       })
     );
-    const notes = await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId);
-    const relations = await createAtomicNoteRelationRepository(pool).listBySourceItem(sourceItemId);
+    // A book, or a paper split into divisions, keeps its notes in its parts: the page lists them as
+    // the source's own, the number its Library row and its strip count (design record 6.2).
+    const notes = await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId, {
+      parts: true
+    });
+    const relations = await createAtomicNoteRelationRepository(pool).listBySourceItem(
+      sourceItemId,
+      { parts: true }
+    );
     const summaries = await createSourceSummaryRepository(pool).listBySourceItem(sourceItemId);
     const graph = await createKnowledgeGraphRepository(pool).listSourceElements(sourceItemId);
     return {

@@ -17,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
+import { createAtomicNoteRelationRepository } from "./atomicNoteRelationRepository.js";
+import { createAtomicNoteRepository } from "./atomicNoteRepository.js";
 import { shownNoteRelationSql } from "./note-relation-sql.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { createQuestionRepository } from "./questionRepository.js";
@@ -895,6 +897,65 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
       await pool.query(
         `update chunks set content = 'Naps restore focus in the afternoon.' where id = $1`,
         [w.c1]
+      );
+    });
+  });
+
+  // A paper imported in divisions (the E6 paper of the journeys: 1 root, 17 divisions, 85 notes)
+  // keeps its passages and notes in the divisions. The Home row, the Library peek and the Source
+  // page read the root: they must count and list what its strip and its Library row count.
+  describe("a source read as the tree of its parts", () => {
+    const book = {
+      root: randomUUID(),
+      part: randomUUID(),
+      subpart: randomUUID(),
+      document: randomUUID(),
+      subDocument: randomUUID(),
+      chunk: randomUUID(),
+      subChunk: randomUUID(),
+      noteA: randomUUID(),
+      noteB: randomUUID(),
+      noteC: randomUUID()
+    };
+
+    beforeAll(async () => {
+      await source(book.root, "Replication and Analysis of Ebbinghaus' Forgetting Curve");
+      await source(book.part, "The forgetting curve", { parent: book.root });
+      await source(book.subpart, "Results", { parent: book.part });
+      await document(book.document, book.part);
+      await document(book.subDocument, book.subpart);
+      await chunk(book.chunk, book.document, book.part, 0, "Savings fall with the interval.");
+      await chunk(book.subChunk, book.subDocument, book.subpart, 0, "Table 1 shows the savings.");
+      await note(book.noteA, "Savings fall", "Body.", book.part, book.chunk);
+      await note(book.noteB, "Table of savings", "Body.", book.subpart, book.subChunk);
+      await note(book.noteC, "Old savings", "Body.", book.part, book.chunk, { superseded: true });
+      await relate(book.noteA, book.noteB, "applied");
+    });
+
+    it("counts the notes and passages of its parts on the root's summary", async () => {
+      expect(await resolve1({ kind: "source", id: book.root })).toMatchObject({
+        counts: { notes: 2, passages: 2 }
+      });
+      // A part still counts only itself and its own parts.
+      expect(await resolve1({ kind: "source", id: book.subpart })).toMatchObject({
+        counts: { notes: 1, passages: 1 }
+      });
+    });
+
+    it("lists the notes and relations of its parts as the root's own when asked", async () => {
+      const notes = createAtomicNoteRepository(pool);
+      const relations = createAtomicNoteRelationRepository(pool);
+      expect(
+        (await notes.listBySourceItem(book.root, { parts: true })).map((row) => row.id).sort()
+      ).toEqual([book.noteA, book.noteB, book.noteC].sort());
+      expect(
+        (await relations.listBySourceItem(book.root, { parts: true })).map((row) => row.id)
+      ).toHaveLength(1);
+      // Without `parts` the old reading stays: the root alone has none.
+      expect(await notes.listBySourceItem(book.root)).toEqual([]);
+      expect(await relations.listBySourceItem(book.root)).toEqual([]);
+      expect((await notes.listBySourceItem(book.part)).map((row) => row.id).sort()).toEqual(
+        [book.noteA, book.noteC].sort()
       );
     });
   });
