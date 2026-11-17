@@ -57,11 +57,6 @@ export function areaFacts(t: Translator, area: { items: number; children: number
   return parts;
 }
 
-/** The areas as cards read them: the largest first, as the Map orders them; ties keep the tree's order. */
-export function areasBySize<Area extends { items: number }>(areas: readonly Area[]): Area[] {
-  return [...areas].sort((a, b) => b.items - a.items);
-}
-
 function Keys({ t }: { t: Translator }) {
   const rows: [string, string][] = [
     ["↵", t("explore.root.keyOpen")],
@@ -109,7 +104,12 @@ function Nothing({ t }: { t: Translator }) {
   );
 }
 
-function Areas({
+/**
+ * The areas as cards, in the tree's own order: the navigator beside lists the same topics, and two
+ * lists of the same names in two orders make the eye hunt (gate U2, 11-17). The Map sorts by size
+ * (design record 7.5); the tree and these cards keep the order the tree gives.
+ */
+export function Areas({
   t,
   tree,
   onOpen
@@ -127,12 +127,13 @@ function Areas({
         >
           {t("explore.root.areasTitle")}
         </h2>
-        <p className="m-0 text-sm leading-6 text-secondary-foreground [text-wrap:pretty]">
+        {/* Balanced: two lines of like length, never a last line of two words ("do outro."). */}
+        <p className="m-0 text-sm leading-6 text-secondary-foreground [text-wrap:balance]">
           {t("explore.root.areasLead")}
         </p>
       </header>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3 p-0">
-        {areasBySize(tree.topics).map((area) => {
+        {tree.topics.map((area) => {
           const name = area.title ?? t("topics.navigator.unnamed");
           return (
             <li key={area.id} className="min-w-0">

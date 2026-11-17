@@ -13,6 +13,7 @@ import {
 import type { TopicHealth, TopicItemLeaf } from "@app/domain";
 import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
 import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
 import { ObjectKindGlyph, objectKindTextClass } from "../glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
@@ -202,8 +203,10 @@ export function TopicNavRow({
   const expandable = isExpandableRow(row);
   const title = rowTitle(t, row);
   const actionRow = ops ? actionRowOf(row) : null;
-  // A topic always shows its name on up to two lines (design record 5.3, step 3).
+  // A topic always shows its name on up to two lines (design record 5.3, step 3); a leaf takes a
+  // second line when one cannot tell it apart from its siblings, so its row is laid out for two.
   const wraps = wrap || row.type === "topic";
+  const tall = wraps || row.type === "leaf";
   return (
     <div
       role="treeitem"
@@ -227,7 +230,7 @@ export function TopicNavRow({
       className={cn(
         "group/row relative flex gap-1 rounded-md pr-1.5 text-sm",
         // A name on two lines keeps the chevron, the glyph and the count on its first line.
-        wraps ? "min-h-7 items-start py-1" : "h-7 items-center",
+        tall ? "min-h-7 items-start py-1" : "h-7 items-center",
         // One declaration for the ring: two utilities for `outline-style` would be decided by the
         // stylesheet's order, and the ring would not show.
         "focus-visible:[outline-offset:-2px] focus-visible:[outline:2px_solid_var(--accent)]",
@@ -256,6 +259,7 @@ export function TopicNavRow({
         format={format}
         ops={ops}
         wrap={wraps}
+        tall={tall}
         onLines={onLines}
         siblings={siblings}
         quietCount={quietCounts && !selected}
@@ -316,18 +320,24 @@ function NameLabel({
   text,
   unnamed,
   wrap,
+  keepEnd = false,
   onLines,
   countRoom,
   onDropCount,
-  siblings
+  siblings,
+  maxLines = 1
 }: {
   text: string;
   unnamed: boolean;
   wrap: boolean;
+  /** A wrapped name that does not fit keeps its end on its last line (a topic's). */
+  keepEnd?: boolean;
   onLines: ((lines: number) => void) | undefined;
   countRoom: number;
   onDropCount: (dropped: boolean) => void;
   siblings?: readonly string[] | undefined;
+  /** Lines a fitted name may take to be told apart from its siblings (a leaf's: two). */
+  maxLines?: number;
 }) {
   const className = unnamed ? "italic text-muted-foreground" : undefined;
   return wrap ? (
@@ -336,6 +346,7 @@ function NameLabel({
       onLines={onLines}
       countRoom={countRoom}
       onDropCount={onDropCount}
+      keepEnd={keepEnd}
       {...(className ? { className } : {})}
     />
   ) : (
@@ -344,6 +355,8 @@ function NameLabel({
       countRoom={countRoom}
       onDropCount={onDropCount}
       siblings={siblings}
+      maxLines={maxLines}
+      onLines={maxLines > 1 ? onLines : undefined}
       {...(className ? { className } : {})}
     />
   );
@@ -369,6 +382,7 @@ function RowContent({
   format,
   ops,
   wrap,
+  tall,
   onLines,
   siblings,
   quietCount,
@@ -379,6 +393,8 @@ function RowContent({
   format: (value: number) => string;
   ops?: NavRowOps | undefined;
   wrap: boolean;
+  /** The row is laid out for a name on two lines: the glyph sits on the first. */
+  tall: boolean;
   onLines: ((key: string, lines: number) => void) | undefined;
   siblings: readonly string[] | undefined;
   quietCount: boolean;
@@ -391,7 +407,7 @@ function RowContent({
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
   const glyphClass = (kind: keyof typeof objectKindTextClass) =>
-    cn("shrink-0", objectKindTextClass[kind], wrap && "mt-[3px]");
+    cn("shrink-0", objectKindTextClass[kind], tall && "mt-[3px]");
   switch (row.type) {
     case "topic": {
       const { node } = row;
@@ -413,6 +429,7 @@ function RowContent({
               text={node.title ?? t("topics.navigator.unnamed")}
               unnamed={node.title === null}
               wrap={wrap}
+              keepEnd
               onLines={reportLines}
               countRoom={roomFor(node.items)}
               onDropCount={setCountDropped}
@@ -456,6 +473,7 @@ function RowContent({
             )}
             onDropCount={setCountDropped}
             siblings={siblings}
+            maxLines={2}
           />
           {leaf.role === "secondary" ? (
             <Mark label={t("topics.navigator.marks.alsoHere")} className="text-muted-foreground">
@@ -523,6 +541,20 @@ function RowContent({
     case "more": {
       const failed = row.state === "error";
       const busy = row.state === "loading";
+      // The open topic's leaves are in its panel: the row says where they are, in a quiet voice.
+      if (row.inPanel) {
+        const remaining = row.remaining ?? 0;
+        return (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {t(
+              isSingular(t.locale, remaining)
+                ? "topics.navigator.inPanelOne"
+                : "topics.navigator.inPanel",
+              { values: { count: format(remaining) } }
+            )}
+          </span>
+        );
+      }
       // The window under an open object opens the topic page: its copy says where the rest is.
       const moreKey = row.window ? "topics.navigator.moreInTopic" : "topics.navigator.moreItems";
       return (

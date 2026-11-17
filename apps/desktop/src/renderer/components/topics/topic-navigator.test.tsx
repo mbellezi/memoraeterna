@@ -376,6 +376,35 @@ describe("the topic tree", () => {
     expect(draw(more(false), "pt-BR")).toContain("mais 21<");
   });
 
+  it("folds the open topic's leaves into one row that says they are in its panel", async () => {
+    // Screen 11 (gate U2, 11-17): the open topic showed no fold row (design record 5.3).
+    const snapshot = await loaded({ expand: [A] });
+    const open = view(snapshot, { selectedTopicId: A }, "pt-BR");
+    expect(open).toContain("3 itens no painel");
+    expect(open).not.toContain("Note 3");
+    expect(view(snapshot, { selectedTopicId: A }, "en")).toContain("3 items in the panel");
+    // Its subtopics stay: the tree's job is position.
+    expect(open).toContain("Decay models");
+    // Any other open topic leaves Memory's leaves listed.
+    const other = view(snapshot, { selectedTopicId: C }, "pt-BR");
+    expect(other).toContain("Note 3");
+    expect(other).not.toContain("no painel");
+  });
+
+  it("opens the open topic's branch when it is revealed, as a click on its row does", async () => {
+    const store = new TopicNavigatorStore(sample().api);
+    store.setActive(true);
+    await settle();
+    await store.reveal(A, { open: true });
+    await settle();
+    expect(store.getSnapshot().expanded.has(A)).toBe(true);
+    const plain = new TopicNavigatorStore(sample().api);
+    plain.setActive(true);
+    await settle();
+    await plain.reveal(A);
+    expect(plain.getSnapshot().expanded.has(A)).toBe(false);
+  });
+
   it("offers Collapse all only while something is open", async () => {
     const closed = view(await loaded());
     expect(closed).toMatch(/aria-label="Collapse all"[^>]*disabled/);
@@ -413,6 +442,25 @@ describe("pinned and recent items", () => {
     const none = view(await loaded());
     expect(none).not.toContain("topic-nav-pinned");
     expect(none).not.toContain("topic-nav-recents");
+  });
+
+  it("teaches how to pin in Explore while nothing is pinned, in a full library too", async () => {
+    // Screens 28 and 29 (gate U2, 11-17): only the empty library said how to pin.
+    const full = view(await loaded(), { onAsk: undefined }, "pt-BR");
+    expect(full).toContain('<h3 id="topic-nav-pinned"');
+    expect(full).toContain("Fixe o que você abre sempre");
+    const fake = sample();
+    fake.history = [
+      historyEntry({
+        address: `memora://source/${id(8)}`,
+        id: id(8),
+        title: "A book",
+        pinned: true
+      })
+    ];
+    const pinned = view(await loaded({ fake }), { onAsk: undefined }, "pt-BR");
+    expect(pinned).toContain("A book");
+    expect(pinned).not.toContain("Fixe o que você abre sempre");
   });
 });
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  couldRead,
   ellipsis,
+  fitAmong,
   fitBesideCount,
   fitDistinct,
   fitLabel,
@@ -190,6 +192,118 @@ describe("siblings that end alike", () => {
       cut: false,
       countDropped: false
     });
+  });
+});
+
+/**
+ * The leaves of "Replicação experimental do esquecimento" in the live test library (gate U2's second
+ * reading, 11-17), in the tree's order: four of them start "Replicação d…" and seven end on
+ * "Ebbinghaus".
+ */
+const leaves = [
+  "Replication and Analysis of Ebbinghaus' Forgetting Curve",
+  "Replicação da curva do esquecimento de Ebbinghaus",
+  "Replicação da curva clássica do esquecimento de Ebbinghaus",
+  "Objetivo da replicação do experimento de Ebbinghaus",
+  "Replicação da curva do esquecimento",
+  "A medida de 24 horas foi replicada",
+  "Objetivo e duração da replicação",
+  "Robustez da curva clássica do esquecimento",
+  "Diferenças metodológicas em replicações anteriores",
+  "Limitação da generalização do estudo de Ebbinghaus",
+  "As curvas clássicas mostram um possível impulso após um ou dois dias",
+  "Variação do horário das sessões",
+  "Diferenças nos cronogramas experimentais",
+  "Padrões metodológicos de Ebbinghaus",
+  "Correção dos intervalos atribuídos a Ebbinghaus",
+  "O tamanho do aumento varia entre indivíduos",
+  "Replicação do estudo de Ebbinghaus sobre o esquecimento",
+  "Número de replicações por intervalo",
+  "Função das replicações de estudos clássicos"
+];
+/** About the 13 px interface font as the live captures draw it: 6.5 px a character. */
+const live: Measure = (text) => [...text].length * 6.5;
+/** A leaf name's room at 960 px (the compact navigator) and at 1440 px. */
+const leafWidths = [136, 192];
+
+describe("leaves under the open object's topic", () => {
+  it("cannot be told apart on one line at 960, so a leaf takes a second line", () => {
+    // The window of screen 13 (the source open, its two neighbours): no one-line form of either
+    // "Replicação da curva…" title holds the words that differ, so one line draws them alike.
+    const window = leaves.slice(0, 3);
+    const one = window.slice(1).map((title) => fitDistinct(title, window, live, 136).text);
+    expect(one[0]).toBe(one[1]);
+    const two = window.slice(1).map((title) => fitAmong(title, window, live, 136, 2).lines);
+    expect(two[0]).not.toEqual(two[1]);
+  });
+
+  it("never draw two siblings alike, in the window or in the whole list", () => {
+    for (const width of leafWidths)
+      for (const group of [leaves.slice(0, 3), leaves.slice(1, 4), leaves]) {
+        const drawn = group.map((title) => fitAmong(title, group, live, width, 2));
+        const texts = drawn.map((label) => label.lines.join(" "));
+        expect(new Set(texts).size, `@${width}: ${texts.join(" | ")}`).toBe(group.length);
+        drawn.forEach((label, index) => {
+          for (const line of label.lines)
+            expect(live(line), `@${width}: ${line}`).toBeLessThanOrEqual(width);
+          // Each drawn form could stand for its own title only.
+          const joined = label.lines.reduce(
+            (text, line) =>
+              text === "" ? line : line.startsWith(ellipsis) ? text + line : `${text} ${line}`,
+            ""
+          );
+          const readAs = group.filter((title) => couldRead(joined, title));
+          expect(readAs, `@${width}: ${joined}`).toEqual([group[index]]);
+        });
+      }
+  });
+
+  it("keep one line when it tells the leaf apart, and keep the distinguishing end on a second", () => {
+    const window = leaves.slice(0, 3);
+    // "Replicação da curva…" fits both; the second line keeps the words that differ.
+    expect(fitAmong(leaves[2]!, window, live, 136, 2).lines).toEqual([
+      "Replicação da curva",
+      `clássica${ellipsis}Ebbinghaus`
+    ]);
+    expect(fitAmong(leaves[1]!, window, live, 136, 2).lines).toEqual([
+      "Replicação da curva",
+      // Not "do…de Ebbinghaus": a tail never starts on a thin word to fill the room.
+      `do${ellipsis}Ebbinghaus`
+    ]);
+    // A leaf no sibling could be read as keeps the plain one-line fit.
+    expect(fitAmong(leaves[17]!, leaves, live, 192, 2)).toEqual({
+      lines: [fitLabel(leaves[17]!, live, 192).text],
+      cut: true
+    });
+  });
+
+  it("fill the room left beside the head with tail words", () => {
+    // 'Número de…intervalo' left about 60 px empty at 1440 (screen 10).
+    expect(fitLabel("Número de replicações por intervalo", live, 192).text).toBe(
+      `Número de${ellipsis}por intervalo`
+    );
+  });
+});
+
+describe("a topic that does not fit in its two lines", () => {
+  it("keeps its end on the second line: 'aprendizagem…reprodução', not 'aprendizagem e…'", () => {
+    const title = "Procedimentos de aprendizagem e reprodução";
+    expect(fitLines(title, live, 150, 2).lines).toEqual([
+      "Procedimentos de",
+      `aprendizagem e${ellipsis}`
+    ]);
+    expect(fitLines(title, live, 150, 2, true)).toEqual({
+      lines: ["Procedimentos de", `aprendizagem${ellipsis}reprodução`],
+      cut: true
+    });
+    // A name that fits is left as it is.
+    expect(fitLines(title, live, 200, 2, true)).toEqual(fitLines(title, live, 200, 2));
+    // No second line starts on "…": where no head word fits beside the end, the line ends after a
+    // whole word (the pinned area of the Explore screen at 960 read "Modelagem / …esquecimento").
+    expect(fitLines("Modelagem matemática do esquecimento", live, 120, 2, true).lines).toEqual([
+      "Modelagem",
+      `matemática do${ellipsis}`
+    ]);
   });
 });
 

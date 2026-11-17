@@ -20,6 +20,8 @@ export interface RowActionDeps {
   startExpand: (topicId: string) => void;
   /** The last failure to open something is no longer news. */
   clearOpenFailure: () => void;
+  /** Moves focus into the open panel (the fold row's "N itens no painel" leads there). */
+  focusOpenPanel: () => void;
 }
 
 /** The chevron and the arrow keys: opens or closes a branch. Other rows have none. */
@@ -54,6 +56,8 @@ export function activateRow(row: NavRow, deps: RowActionDeps): void {
       }
       return;
     case "more":
+      // The open topic's leaves are in its panel: Enter or a click goes there, as the row says.
+      if (row.inPanel) return deps.focusOpenPanel();
       // The window around an open note: the rest of the list is the topic's page.
       if (row.window && row.parentId !== null) return deps.onOpenTopic(row.parentId);
       void (row.what === "topics"

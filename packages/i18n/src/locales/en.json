@@ -3176,6 +3176,8 @@
       "moreInTopic": "{count} more in this topic",
       "moreItems": "{count} more",
       "moreFailed": "Could not load more. Retry",
+      "inPanel": "{count} items in the panel",
+      "inPanelOne": "{count} item in the panel",
       "itemCount": "Items: {count}",
       "noteCount": "Notes: {count}",
       "openFailed": "That item could not be opened.",

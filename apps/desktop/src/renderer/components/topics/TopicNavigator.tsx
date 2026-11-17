@@ -169,8 +169,8 @@ export function TopicNavigatorView({
   const { branches, expanded, places, focus } = snapshot;
   const hoistId = hoist?.id ?? null;
   const topics = useMemo(
-    () => topicRows(branches, expanded, hoistId, focus),
-    [branches, expanded, hoistId, focus]
+    () => topicRows(branches, expanded, hoistId, focus, selectedTopicId),
+    [branches, expanded, hoistId, focus, selectedTopicId]
   );
   const unsorted = useMemo(
     () => (hoistId === null ? unsortedRows(branches, expanded) : []),
@@ -278,7 +278,9 @@ export function TopicNavigatorView({
         <Section id={ids.pinned} title={t("topics.navigator.pinned")}>
           <TopicNavTree {...places2} rows={pinned} labelledBy={ids.pinned} />
         </Section>
-      ) : state === "empty" && hoistId === null && onAsk === undefined ? (
+      ) : places.phase === "ready" && hoistId === null && onAsk === undefined ? (
+        // Nothing pinned yet, in an empty library or a full one: Fixados says how to pin (design
+        // record 5.3, the navigator's anatomy).
         <Section id={ids.pinned} title={t("topics.navigator.pinned")}>
           <p className="m-0 px-2 text-xs leading-5 text-muted-foreground [text-wrap:pretty]">
             {t("explore.navigator.pinHint")}
@@ -485,9 +487,10 @@ export function TopicNavigator({
     if (active && hoistId) store.expand(hoistId);
   }, [store, active, hoistId]);
 
-  // An open topic (a link, a pin, a recent entry) is made visible in the tree.
+  // An open topic (a link, a pin, a recent entry) is made visible in the tree and opened, as a click
+  // on its row opens it: its subtopics show, and its leaves fold into "N itens no painel".
   useEffect(() => {
-    if (active && selectedTopicId) void store.reveal(selectedTopicId);
+    if (active && selectedTopicId) void store.reveal(selectedTopicId, { open: true });
   }, [store, active, selectedTopicId]);
 
   // An open note or source is followed: its topic opens and its row is marked among its neighbours.
@@ -549,7 +552,10 @@ export function TopicNavigator({
         /* Measuring is a convenience; the navigator works without it. */
       }
     },
-    clearOpenFailure: () => setOpenFailed(false)
+    clearOpenFailure: () => setOpenFailed(false),
+    // The open topic is the top panel of the stack beside the tree (PanelFrame marks it).
+    focusOpenPanel: () =>
+      document.querySelector<HTMLElement>("[data-panel-top]")?.focus({ preventScroll: true })
   };
 
   const { controller } = topicOps;

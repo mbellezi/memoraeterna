@@ -15,7 +15,7 @@ import {
 } from "../../../components/topics/topic-navigation";
 import { cachedMeasure, FittedLabel, fitInto, labelFitStats, WrappedLabel } from "./FittedLabel";
 import { countRoomFor } from "../../../components/topics/TopicNavRow";
-import { fitDistinct, fitLabel, fitLinesBesideCount } from "./label-fit";
+import { fitAmong, fitDistinct, fitLabel, fitLinesBesideCount } from "./label-fit";
 
 const tree = (count: number) => {
   const nodes = Array.from({ length: count }, (_, index) =>
@@ -221,6 +221,40 @@ describe("the topics, the open row and its ancestors", () => {
     const plain = leaves.map((leaf) => fitLabel(leaf.title, measure, 110).text);
     expect(new Set(plain).size).toBeLessThan(leaves.length);
     expect(rows.filter((row) => row.type === "leaf")).toHaveLength(3);
+  });
+
+  it("lay a leaf out for a second line, which it takes when one cannot tell it from a sibling", () => {
+    const { rows, leaves, topicId } = withLeaves();
+    const html = renderToString(
+      <TopicNavTree
+        t={createTranslator("pt-BR")}
+        rows={rows}
+        labelledBy="x"
+        selectedTopicId={null}
+        onToggle={() => undefined}
+        onActivate={() => undefined}
+      />
+    );
+    const leafRow =
+      new RegExp(
+        `<div[^>]*data-nav-key="l:t:${topicId}:note:${leaves[0]!.id}:primary"[^>]*>`,
+        "u"
+      ).exec(html)?.[0] ?? "";
+    // As tall as one line (28 px) until the label says it drew two; never a fixed 28 px box.
+    expect(leafRow).toContain("min-h-7 items-start py-1");
+    expect(leafRow).not.toContain("h-7 items-center");
+    // The two live titles of screen 13 that one line drew alike at 960 (gate U2, 11-17).
+    const window = [
+      "Replication and Analysis of Ebbinghaus' Forgetting Curve",
+      "Replicação da curva do esquecimento de Ebbinghaus",
+      "Replicação da curva clássica do esquecimento de Ebbinghaus"
+    ];
+    const measure = cachedMeasure((text) => [...text].length * 6.5);
+    const drawn = window.map((title) => fitAmong(title, window, measure, 136, 2).lines.join(" / "));
+    expect(drawn.slice(1)).toEqual([
+      "Replicação da curva / do…Ebbinghaus",
+      "Replicação da curva / clássica…Ebbinghaus"
+    ]);
   });
 
   it("give the actions button no width while it is hidden: it is drawn over the row's end", () => {

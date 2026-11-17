@@ -67,6 +67,24 @@ export function placedTopicOf(located: ObjectLocateResult | null): string | null
   return at > 0 ? (located.primaryPath[at]?.id ?? null) : null;
 }
 
+/**
+ * The leaves that can stand for a followed object in its topic's list, the object itself first. A
+ * source that is a part of another (a division of a paper: its sections, a passage's chunk) is
+ * placed by its root source (`objects.locate`'s source chain after the topic), and the tree lists
+ * the root: so the part, then each source above it, nearest first.
+ */
+export function leafCandidates(
+  leaf: FollowedLeaf,
+  located: ObjectLocateResult | null
+): FollowedLeaf[] {
+  const candidates: FollowedLeaf[] = [leaf];
+  if (leaf.kind !== "source" || !located) return candidates;
+  const chain = located.primaryPath.filter((entry) => entry.kind === "source");
+  for (const entry of chain.reverse())
+    if (entry.id !== leaf.id) candidates.push({ kind: "source", id: entry.id });
+  return candidates;
+}
+
 export interface PlacesState {
   phase: "loading" | "ready" | "error";
   pinned: PlaceEntry[];
@@ -122,6 +140,15 @@ export class TopicNavigatorStore {
   private statusRequest = 0;
   private revealToken = 0;
   private followToken = 0;
+  /**
+   * Topics a follow opened, not the person: only these may a follow close again, whichever follow
+   * opened them (a later one may land while an earlier one still reads the leaves).
+   */
+  private readonly followOpened = new Set<string>();
+  /** The topic open in the top panel, as `reveal(…, { open })` last opened it. */
+  private openTopic: string | null = null;
+  /** The person closed the open topic's branch: it is not opened again while it stays the open one. */
+  private openHeldClosed = false;
 
   constructor(private readonly api: NavigatorApi) {}
 
@@ -173,17 +200,18 @@ export class TopicNavigatorStore {
   // -------------------------------------------------------------------------
   // The tree
 
+  /** The person opens a branch (a click, the arrow keys, a hoist): no follow closes it again. */
   expand(key: string) {
-    if (this.snap.expanded.has(key)) return;
-    this.update({ expanded: new Set([...this.snap.expanded, key]) });
-    if (key !== unsortedKey) this.loadMissing();
+    this.followOpened.delete(key);
+    if (key === this.openTopic) this.openHeldClosed = false;
+    this.open(key);
   }
 
+  /** The person closes a branch: the open topic's stays closed while it is the open one. */
   collapse(key: string) {
-    if (!this.snap.expanded.has(key)) return;
-    const expanded = new Set(this.snap.expanded);
-    expanded.delete(key);
-    this.update({ expanded });
+    this.followOpened.delete(key);
+    if (key === this.openTopic) this.openHeldClosed = true;
+    this.close(key);
   }
 
   toggle(key: string) {
@@ -192,8 +220,25 @@ export class TopicNavigatorStore {
   }
 
   collapseAll() {
+    this.followOpened.clear();
+    if (this.openTopic !== null && this.snap.expanded.has(this.openTopic))
+      this.openHeldClosed = true;
     if (this.snap.expanded.size === 0) return;
     this.update({ expanded: new Set() });
+  }
+
+  /** Opens a branch for the navigator itself (a reveal, a follow), not for the person. */
+  private open(key: string) {
+    if (this.snap.expanded.has(key)) return;
+    this.update({ expanded: new Set([...this.snap.expanded, key]) });
+    if (key !== unsortedKey) this.loadMissing();
+  }
+
+  private close(key: string) {
+    if (!this.snap.expanded.has(key)) return;
+    const expanded = new Set(this.snap.expanded);
+    expanded.delete(key);
+    this.update({ expanded });
   }
 
   /** Reads a branch again after it failed. */
@@ -279,9 +324,18 @@ export class TopicNavigatorStore {
    * Opens the path to a topic so its row exists, then asks the view to scroll to it. Gives up
    * quietly when the topic is gone or sits beyond the pages looked through.
    */
-  async reveal(topicId: string): Promise<void> {
+  async reveal(topicId: string, options: { open?: boolean } = {}): Promise<void> {
     const resolvedId = await this.openPathTo(topicId);
     if (resolvedId === null) return;
+    // The open topic's own branch opens too, as a click on its row opens it, unless the person
+    // closed it while it was already the open one (the navigator shown again does not undo that).
+    if (options.open) {
+      if (resolvedId !== this.openTopic) {
+        this.openTopic = resolvedId;
+        this.openHeldClosed = false;
+      }
+      if (!this.openHeldClosed) this.open(resolvedId);
+    }
     this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 
@@ -298,12 +352,13 @@ export class TopicNavigatorStore {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
     }
-    let topicId: string | null;
+    let located: ObjectLocateResult | null;
     try {
-      topicId = placedTopicOf(await locate({ address: formatObjectAddress(leaf) }));
+      located = await locate({ address: formatObjectAddress(leaf) });
     } catch {
-      topicId = null;
+      located = null;
     }
+    const topicId = placedTopicOf(located);
     if (token !== this.followToken) return;
     const resolvedId = topicId === null ? null : await this.openPathTo(topicId);
     if (token !== this.followToken) return;
@@ -312,19 +367,40 @@ export class TopicNavigatorStore {
       return;
     }
     this.update({ focus: { topicId: resolvedId, kind: leaf.kind, id: leaf.id } });
-    this.expand(resolvedId);
-    const listed = await this.listLeaf(resolvedId, leaf);
+    if (!this.snap.expanded.has(resolvedId)) {
+      this.followOpened.add(resolvedId);
+      this.open(resolvedId);
+    }
+    const listed = await this.listLeaf(resolvedId, leafCandidates(leaf, located));
     if (token !== this.followToken) return;
-    const key = listed ? leafRowKey(resolvedId, listed) : topicKey(resolvedId);
-    this.update({ reveal: { key, token: (this.revealToken += 1) } });
+    if (listed) {
+      // The row that stands for the object: itself, or the source it is a part of.
+      this.update({
+        focus: { topicId: resolvedId, kind: listed.kind, id: listed.id },
+        reveal: { key: leafRowKey(resolvedId, listed), token: (this.revealToken += 1) }
+      });
+      return;
+    }
+    // Not among the topic's leaves: the topic is shown where it is, not opened on a list of leaves
+    // in which nothing is marked (gate U2, 11-17).
+    // Only a branch a follow opened is closed: never one the person opened meanwhile.
+    if (this.followOpened.delete(resolvedId)) this.close(resolvedId);
+    this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 
-  /** Reads a topic's leaves, a page at a time, until the leaf is among them; its row's leaf. */
-  private async listLeaf(topicId: string, leaf: FollowedLeaf) {
-    const find = () =>
-      this.snap.branches
-        .get(topicId)
-        ?.data?.items.find((item) => item.kind === leaf.kind && item.id === leaf.id) ?? null;
+  /**
+   * Reads a topic's leaves, a page at a time, until one of the candidates is among them; the
+   * listed leaf of the first candidate found, the deepest first.
+   */
+  private async listLeaf(topicId: string, candidates: readonly FollowedLeaf[]) {
+    const find = () => {
+      const items = this.snap.branches.get(topicId)?.data?.items ?? [];
+      for (const candidate of candidates) {
+        const item = items.find((leaf) => leaf.kind === candidate.kind && leaf.id === candidate.id);
+        if (item) return item;
+      }
+      return null;
+    };
     for (let page = 0; page < revealPages; page += 1) {
       await this.loads.get(topicId);
       const data = this.snap.branches.get(topicId)?.data;
@@ -356,7 +432,7 @@ export class TopicNavigatorStore {
     for (const id of [...ancestorsToOpen(path.path, rootId), path.resolvedId]) {
       if (!(await this.ensureListed(parentKey, id))) return null;
       if (id === path.resolvedId) break;
-      this.expand(id);
+      this.open(id);
       await this.loads.get(id);
       parentKey = id;
     }
