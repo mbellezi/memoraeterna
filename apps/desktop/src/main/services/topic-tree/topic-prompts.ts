@@ -155,15 +155,20 @@ export interface TopicAreasCallConfig {
 }
 
 /**
- * The Areas contract narrowed to one call (SOAK24B repair R1): a runtime that constrains decoding is
- * sent the grammar of this call's own aliases instead of the static one, under which the soak's
- * answers wrote alias entries with no pinned Area. Every member is one of the call's unit aliases;
- * an alias entry names only a fixed Area that still has room, and exists only when one does; every
- * branch shares one `members` schema (the helper's grammar takes no union of different arrays).
- * The item bounds are always satisfiable: at most the new Areas the band leaves plus one entry per
- * fixed Area with room, at least what the band and the fan-out cap ask, clamped to `1..min(U, max)`.
- * Per-Area room (`area-too-large`) and the exact count stay with the validator. The contract, its
- * name and its remote strict schema are the static ones; a call with no unit keeps them alone.
+ * The Areas contract narrowed to one call (SOAK24B repairs R1, R1b): a runtime that constrains
+ * decoding is sent the grammar of this call's own aliases instead of the static one, under which
+ * the soak's answers wrote alias entries with no pinned Area. Every member is one of the call's
+ * unit aliases. With a fixed Area that still has room the list is a tuple: first one entry per
+ * such Area, in alias order, each written once with that alias as a constant and at most its room
+ * in members (none is fine: it then only keeps its children), then the new Areas. So a pinned Area
+ * cannot be repeated (`duplicate-area`) and repeats cannot stand in for the new Areas the band asks
+ * for. The new Areas number at least what the band and the fan-out cap ask beyond the fixed Areas
+ * and at most what the band leaves, clamped to the call's unit count; with no fixed Area with room
+ * the list is new Areas only, at least one. The positions of a tuple are compiled one by one, so
+ * their different `members` bounds are no union of different arrays (which the helper's grammar
+ * refuses). The exact count, a topic given twice and a band no answer can meet stay with the
+ * validator. The contract, its name and its remote strict schema are the static ones; a call with
+ * no unit keeps them alone.
  */
 export function topicAreasCallContract(
   input: TopicAreasCallInput,
@@ -173,33 +178,39 @@ export function topicAreasCallContract(
   const units = unitAliases.length;
   if (units === 0) return topicAreasOutputContract;
   const hardMax = config.fanOut.hardMax;
-  const withRoom = input.fixed.filter((area) => hardMax - area.kept.length > 0);
-  const pinnedRoom = withRoom.reduce((sum, area) => sum + (hardMax - area.kept.length), 0);
-  const members = z.array(z.enum(unitAliases)).min(1).max(hardMax);
+  const unit = z.enum(unitAliases);
+  const pinned = input.fixed
+    .map((area) => ({ alias: area.alias, room: hardMax - area.kept.length }))
+    .filter((area) => area.room > 0);
+  const pinnedRoom = pinned.reduce((sum, area) => sum + area.room, 0);
   const newArea = z.strictObject({
     new: z.strictObject({ title: z.string().min(1), description: z.string().min(1) }),
-    members
+    members: z.array(unit).min(1).max(hardMax)
   });
-  const item =
-    withRoom.length > 0
-      ? z.union([
-          z.strictObject({ alias: z.enum(withRoom.map((area) => area.alias)), members }),
-          newArea
-        ])
-      : newArea;
-  const maxItems = Math.max(
-    1,
-    Math.max(config.areas.max - input.fixed.length, 0) + withRoom.length
+  // New Areas: what the band leaves beside every fixed Area, never more than the units; with no
+  // pinned entry the list still holds one, so the grammar can be satisfied whatever the band says.
+  const floor = pinned.length === 0 ? 1 : 0;
+  const most = Math.min(units, Math.max(config.areas.max - input.fixed.length, floor));
+  const least = Math.min(
+    most,
+    Math.max(
+      config.areas.min - input.fixed.length,
+      Math.ceil((units - pinnedRoom) / hardMax),
+      floor
+    )
   );
-  const wanted = Math.max(
-    config.areas.min - input.fixed.length,
-    Math.ceil((units - pinnedRoom) / hardMax)
+  const [first, ...rest] = pinned.map((area) =>
+    z.strictObject({
+      alias: z.literal(area.alias),
+      members: z.array(unit).max(Math.min(area.room, units))
+    })
   );
-  const minItems = Math.min(Math.max(wanted, 1), Math.min(units, maxItems));
-  return {
-    ...topicAreasOutputContract,
-    callContract: z.strictObject({ areas: z.array(item).min(minItems).max(maxItems) })
-  };
+  const areas = first
+    ? z
+        .tuple([first, ...rest], newArea)
+        .check(z.minLength(pinned.length + least), z.maxLength(pinned.length + most))
+    : z.array(newArea).min(least).max(most);
+  return { ...topicAreasOutputContract, callContract: z.strictObject({ areas }) };
 }
 export const topicOverviewOutputContract: AiOutputContract = {
   name: "topic_overview",

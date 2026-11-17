@@ -155,10 +155,14 @@ describe("the Areas contract of the replay harness", () => {
     const prepared = areasItemFromPrompt(body, "pt-BR", { kept: { A1: 16, A2: 3 } });
     if (prepared.kind !== "item") throw new Error(prepared.kind);
     const grammar = grammarSchemaForContract(prepared.item.answerContract!)!.schema as Json;
-    const items = ((grammar.properties as Json).areas as Json).items as Json;
-    const [pinned] = items.anyOf as Json[];
-    // A1 is full: only A2 may be named.
-    expect((pinned!.properties as Json).alias).toEqual({ type: "string", enum: ["A2"] });
+    const areas = (grammar.properties as Json).areas as Json;
+    // A1 is full: only A2 has an entry, first, with its room of 13 topics.
+    const [pinned, ...others] = areas.prefixItems as Json[];
+    expect(others).toEqual([]);
+    expect((pinned!.properties as Json).alias).toEqual({ type: "string", const: "A2" });
+    expect((pinned!.properties as Json).members).toMatchObject({ maxItems: 13 });
+    // Two fixed Areas: 5 to 14 new Areas after A2's entry.
+    expect(areas).toMatchObject({ minItems: 6, maxItems: 15 });
   });
 
   it("builds two 40-topic subsets, odd and even aliases, re-aliased from T1", () => {

@@ -440,12 +440,21 @@ const sevenAreas = [
   newArea(6, topicAliases(31, 35)),
   newArea(7, topicAliases(36, 39))
 ];
-/** 20 topics and two pinned Areas: A1 keeps 15 children (room 1), A2 keeps 3 (room 13). */
+/**
+ * 20 topics and two pinned Areas: A1 keeps 15 children (room 1), A2 keeps 3 (room 13). The answer
+ * is A1's entry, A2's, then 5 to 14 new Areas (R1b).
+ */
 const pinnedRest = [
   { alias: "A2", members: topicAliases(2, 6) },
-  newArea(1, topicAliases(7, 10)),
-  newArea(2, topicAliases(11, 14)),
-  newArea(3, topicAliases(15, 20))
+  newArea(1, topicAliases(7, 9)),
+  newArea(2, topicAliases(10, 12)),
+  newArea(3, topicAliases(13, 15)),
+  newArea(4, topicAliases(16, 18)),
+  newArea(5, topicAliases(19, 20))
+];
+const emptyPinned = [
+  { alias: "A1", members: [] },
+  { alias: "A2", members: [] }
 ];
 const fiveNewAreas = [
   newArea(1, topicAliases(1, 4)),
@@ -617,17 +626,31 @@ const callGrammarCases: Record<
   topic_areas_call_pinned: {
     name: "topic_areas",
     contract: areasCall(20, [15, 3]),
-    valid: [{ areas: [{ alias: "A1", members: ["T1"] }, ...pinnedRest] }, { areas: fiveNewAreas }],
+    valid: [
+      { areas: [{ alias: "A1", members: ["T1"] }, ...pinnedRest] },
+      { areas: [...emptyPinned, ...fiveNewAreas] }
+    ],
     invalid: [
-      // A pinned Area the call does not have, a topic alias as an Area alias, fewer Areas than the
-      // band and the pinned rooms ask, an entry that is both kinds.
+      // A pinned Area the call does not have, a topic alias as an Area alias, fewer new Areas than
+      // the band leaves, an entry that is both kinds, no pinned entry, a pinned Area repeated (the
+      // replay's db7cec31 answers), the pinned entries out of alias order, more than A1's room.
       { areas: [{ alias: "A3", members: ["T1"] }, ...pinnedRest] },
       { areas: [{ alias: "T1", members: ["T1"] }, ...pinnedRest] },
-      { areas: fiveNewAreas.slice(0, 4) },
+      { areas: [...emptyPinned, ...fiveNewAreas.slice(0, 4)] },
       {
         areas: [
           { alias: "A1", new: { title: "Area", description: "What it holds." }, members: ["T1"] },
           ...pinnedRest
+        ]
+      },
+      { areas: fiveNewAreas },
+      { areas: [...emptyPinned, { alias: "A1", members: ["T1"] }, ...fiveNewAreas.slice(1)] },
+      { areas: [emptyPinned[1], emptyPinned[0], ...fiveNewAreas] },
+      {
+        areas: [
+          { alias: "A1", members: ["T1", "T2"] },
+          { alias: "A2", members: topicAliases(3, 6) },
+          ...pinnedRest.slice(1)
         ]
       }
     ]

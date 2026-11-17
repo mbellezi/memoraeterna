@@ -13,7 +13,8 @@
 // regroup of a tree whose level-2 topics changed meanwhile is dropped). The call is background
 // work under D34's daily cap, audited with the participating sources, and never made in a
 // deterministic golden run (G1). Both calls state the call's own contract (`topicAreasCallContract`),
-// so a local model writes only this tree's aliases (SOAK24B repair R1).
+// so a local model writes only this tree's aliases, each pinned Area with room once and first, and
+// the new Areas the band asks for (SOAK24B repairs R1, R1b).
 //
 // An incomplete or malformed answer is repaired before it is judged (`areas.ts`): code first (a
 // topic left out joins the Area with the nearest members, a topic named twice stays in the nearest,

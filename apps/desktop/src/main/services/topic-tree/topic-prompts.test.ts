@@ -278,46 +278,116 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     });
   });
 
-  it("with pinned Areas: one alias branch naming those with room, one members schema for both", () => {
-    // A1 keeps 15 children (room 1), A2 keeps 3 (room 13).
-    const areas = areasNode(20, [fixedArea("A1", 15), fixedArea("A2", 3)]);
-    // max(7 - 2, ceil((20 - 14) / 16)) = 5; (16 - 2) new Areas + 2 pinned entries = 16.
-    expect(areas).toMatchObject({ minItems: 5, maxItems: 16 });
-    const branches = (areas.items as Json).anyOf as Json[];
-    expect(branches).toHaveLength(2);
-    const [pinned, fresh] = branches.map((branch) => branch.properties as Json) as [Json, Json];
-    expect(pinned.alias).toEqual({ type: "string", enum: ["A1", "A2"] });
-    expect(Object.keys(fresh).sort()).toEqual(["members", "new"]);
-    expect(pinned.members).toEqual(fresh.members);
+  /** The JSON schema of a new Area over T1..T`units`, as the emitter sends it. */
+  const newAreaNode = (units: number): Json => ({
+    type: "object",
+    properties: {
+      new: {
+        type: "object",
+        properties: {
+          title: { type: "string", minLength: 1 },
+          description: { type: "string", minLength: 1 }
+        },
+        required: ["title", "description"],
+        additionalProperties: false
+      },
+      members: {
+        type: "array",
+        minItems: 1,
+        maxItems: 16,
+        items: { type: "string", enum: aliases(1, units) }
+      }
+    },
+    required: ["new", "members"],
+    additionalProperties: false
+  });
+  /** The JSON schema of the entry of pinned Area `alias`, at most `room` members. */
+  const pinnedNode = (alias: string, room: number, units: number): Json => ({
+    type: "object",
+    properties: {
+      alias: { type: "string", const: alias },
+      members: { type: "array", maxItems: room, items: { type: "string", enum: aliases(1, units) } }
+    },
+    required: ["alias", "members"],
+    additionalProperties: false
   });
 
-  it("gives a full pinned Area no alias value, and no alias branch when none has room", () => {
+  it("with pinned Areas (replay db7cec31): each pinned entry once, first, then new Areas", () => {
+    // 36 topics; A1 keeps 5 children (room 11), A2 keeps 8 (room 8); band 7..16.
+    const areas = areasNode(36, [fixedArea("A1", 5), fixedArea("A2", 8)]);
+    // New Areas: max(7 - 2, ceil((36 - 19) / 16)) = 5 .. min(16 - 2, 36) = 14; plus the 2 entries.
+    expect(areas).toEqual({
+      type: "array",
+      prefixItems: [pinnedNode("A1", 11, 36), pinnedNode("A2", 8, 36)],
+      items: newAreaNode(36),
+      minItems: 7,
+      maxItems: 16
+    });
+    const contract = callOf(36, [fixedArea("A1", 5), fixedArea("A2", 8)]).callContract!;
+    const fresh = (from: number) => [1, 2, 3, 4, 5].map((n) => newArea(n, [`T${from + n}`]));
+    const head = [
+      { alias: "A1", members: aliases(1, 11) },
+      { alias: "A2", members: [] }
+    ];
+    // A pinned Area with no new topic, and the band's five new Areas.
+    expect(contract.safeParse({ areas: [...head, ...fresh(11)] }).success).toBe(true);
+    // The replay's failures: a pinned Area repeated, no new Area; a pinned entry after a new one;
+    // fewer new Areas than the band leaves; more topics than a pinned Area's room.
+    const repeats = ["A1", "A2", "A1", "A1", "A1", "A1", "A1"].map((alias, n) => ({
+      alias,
+      members: [`T${n + 1}`]
+    }));
+    expect(contract.safeParse({ areas: repeats }).success).toBe(false);
+    const late = [head[0], ...fresh(11), head[1]];
+    expect(contract.safeParse({ areas: late }).success).toBe(false);
+    expect(contract.safeParse({ areas: [...head, ...fresh(11).slice(1)] }).success).toBe(false);
+    const over = [{ alias: "A1", members: aliases(1, 12) }, head[1], ...fresh(12)];
+    expect(contract.safeParse({ areas: over }).success).toBe(false);
+  });
+
+  it("leaves a full pinned Area out of the tuple, and no tuple when none has room", () => {
     const one = areasNode(20, [fixedArea("A1", 16), fixedArea("A2", 2)]);
-    const [pinned] = (one.items as Json).anyOf as Json[];
-    expect((pinned!.properties as Json).alias).toEqual({ type: "string", enum: ["A2"] });
+    // A1 counts towards the band (max(7 - 2, ...) = 5 .. 14 new Areas) but takes no entry.
+    expect(one).toMatchObject({ minItems: 6, maxItems: 15 });
+    expect(one.prefixItems).toEqual([pinnedNode("A2", 14, 20)]);
     const none = areasNode(20, [fixedArea("A1", 16)]);
-    expect((none.items as Json).anyOf).toBeUndefined();
-    expect(Object.keys((none.items as Json).properties as Json).sort()).toEqual(["members", "new"]);
+    expect(none.prefixItems).toBeUndefined();
+    expect(none).toEqual({ type: "array", items: newAreaNode(20), minItems: 6, maxItems: 15 });
   });
 
   it("clamps the item bounds so the grammar can always be satisfied", () => {
-    expect(areasNode(5)).toMatchObject({ minItems: 5, maxItems: 16 });
+    expect(areasNode(5)).toMatchObject({ minItems: 5, maxItems: 5 });
     expect(areasNode(200)).toMatchObject({ minItems: 13, maxItems: 16 });
-    // More fixed Areas than the band holds, all full: one new Area at most, and at least one.
+    // More fixed Areas than the band holds, all full: exactly one new Area.
     const full = Array.from({ length: 17 }, (_, index) => fixedArea(`A${index + 1}`, 16));
     expect(areasNode(40, full)).toMatchObject({ minItems: 1, maxItems: 1 });
-    // A grid of unit counts and fixed Areas: 1 <= minItems <= maxItems, minItems <= units.
+    // As many pinned Areas as the band's maximum, with room: the pinned entries alone.
+    const sixteen = Array.from({ length: 16 }, (_, index) => fixedArea(`A${index + 1}`, 3));
+    expect(areasNode(40, sixteen)).toMatchObject({ minItems: 16, maxItems: 16 });
+    // One pinned Area with room for every topic and 6 full ones: no new Area is needed.
+    const full6 = Array.from({ length: 6 }, (_, index) => fixedArea(`A${index + 2}`, 16));
+    const room = [fixedArea("A1", 0), ...full6];
+    expect(areasNode(10, room)).toMatchObject({ minItems: 1, maxItems: 10 });
+    // A grid of unit counts and fixed Areas: the pinned entries, then new Areas between the bounds,
+    // each with at least one distinct topic. Every call grammar fits the emitter.
     for (const units of [1, 2, 3, 7, 16, 39, 83, 112, 113, 255, 256, 400])
       for (const fixed of [0, 1, 2, 6, 16, 20])
         for (const kept of [0, 3, 15, 16]) {
-          const areas = areasNode(
+          const label = `${units} units, ${fixed} fixed keeping ${kept}`;
+          const call = callOf(
             units,
             Array.from({ length: fixed }, (_, index) => fixedArea(`A${index + 1}`, kept))
           );
-          const label = `${units} units, ${fixed} fixed keeping ${kept}`;
-          expect(areas.minItems as number, label).toBeGreaterThanOrEqual(1);
-          expect(areas.minItems as number, label).toBeLessThanOrEqual(areas.maxItems as number);
-          expect(areas.minItems as number, label).toBeLessThanOrEqual(units);
+          const grammar = toGrammarJsonSchema(call.callContract!, call.name);
+          expect(grammar, label).not.toBeNull();
+          const areas = ((grammar!.schema as Json).properties as Json).areas as Json;
+          const prefix = ((areas.prefixItems as Json[] | undefined) ?? []).length;
+          expect(prefix, label).toBe(kept < 16 ? fixed : 0);
+          const least = (areas.minItems as number) - prefix;
+          const most = (areas.maxItems as number) - prefix;
+          expect(least, label).toBeGreaterThanOrEqual(prefix === 0 ? 1 : 0);
+          expect(least, label).toBeLessThanOrEqual(most);
+          expect(most, label).toBeLessThanOrEqual(units);
         }
   });
 
@@ -338,12 +408,15 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
   });
 
   it("accepts only answers the static contract and the parser accept too", () => {
+    // A1 keeps 15 children (room 1), A2 keeps 3 (room 13): the two entries, then 5 to 14 new Areas.
     const pinned = callOf(20, [fixedArea("A1", 15), fixedArea("A2", 3)]).callContract!;
     const rest = [
       { alias: "A2", members: aliases(2, 6) },
-      newArea(1, aliases(7, 10)),
-      newArea(2, aliases(11, 14)),
-      newArea(3, aliases(15, 20))
+      newArea(1, aliases(7, 9)),
+      newArea(2, aliases(10, 12)),
+      newArea(3, aliases(13, 15)),
+      newArea(4, aliases(16, 18)),
+      newArea(5, aliases(19, 20))
     ];
     const free = { areas: sevenAreas() };
     const withPinned = { areas: [{ alias: "A1", members: ["T1"] }, ...rest] };
@@ -371,13 +444,14 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
   });
 
   it("falls back to the static grammar when the call's is too large for the emitter", () => {
+    // Each pinned entry writes the alias list once more: 400 topics and 20 pinned Areas with room
+    // (21 lists) still fit.
     const pinned = Array.from({ length: 20 }, (_, index) => fixedArea(`A${index + 1}`, 0));
-    // One shared members schema: 400 topics and 20 pinned Areas still fit (about 6 KB).
     const fits = callOf(400, pinned);
     const fitting = toGrammarJsonSchema(fits.callContract!, fits.name);
     expect(fitting).not.toBeNull();
     expect(JSON.stringify(fitting!.schema).length).toBeLessThan(grammarSchemaMaxCharacters);
-    // 5,000 topics write the alias list twice (about 78 KB): over the limit.
+    // 5,000 topics: 21 alias lists of about 39 KB each, far over the limit.
     const large = callOf(5_000, pinned);
     expect(large.callContract).toBeDefined();
     expect(toGrammarJsonSchema(large.callContract!, large.name)).toBeNull();

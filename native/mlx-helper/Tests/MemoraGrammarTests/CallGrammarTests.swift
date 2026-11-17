@@ -134,9 +134,9 @@ final class CallGrammarTests: XCTestCase {
         XCTAssertFalse(try accepts(schema, #"{"pairs":[{"p":"p7","t":"none","d":"none"}"#))
     }
 
-    /// The Areas call (SOAK24B repair R1): with no pinned Area an item is a new Area only, and with
-    /// pinned Areas the two branches share one `members` schema, so the union compiles (a union of
-    /// different arrays would not). Members and Area aliases are the call's own.
+    /// The Areas call (SOAK24B repairs R1, R1b): with no pinned Area an item is a new Area only; with
+    /// pinned Areas the list is a tuple, each pinned Area with room once, first, in alias order, with
+    /// at most its room in members, then the new Areas. Members and Area aliases are the call's own.
     func testAreasTakeOnlyTheCallsOwnAliases() throws {
         let free = try schema("topic_areas_call")
         let tokens = try SyntheticVocabulary()
@@ -150,10 +150,23 @@ final class CallGrammarTests: XCTestCase {
         guard case .refused = try tokens.write(newArea + #""T40""#, schema: free) else {
             return XCTFail("a member that is no topic of the call was written")
         }
+        // A1 (room 1) first, then A2 (room 13), then new Areas only.
         let pinned = try schema("topic_areas_call_pinned")
-        XCTAssertEqual(try tokens.write(#"{"areas":[{"alias":"A2""#, schema: pinned), .incomplete)
-        guard case .refused = try tokens.write(#"{"areas":[{"alias":"A3""#, schema: pinned) else {
-            return XCTFail("a pinned Area the call does not have was written")
+        let first = #"{"areas":[{"alias":"A1","members":["T1"]},"#
+        XCTAssertEqual(try tokens.write(first + #"{"alias":"A2""#, schema: pinned), .incomplete)
+        let both = first + #"{"alias":"A2","members":[]},"#
+        XCTAssertEqual(try tokens.write(both + #"{"new""#, schema: pinned), .incomplete)
+        for (written, why) in [
+            (#"{"areas":[{"alias":"A2""#, "A2 before A1"),
+            (#"{"areas":[{"alias":"A3""#, "a pinned Area the call does not have"),
+            (#"{"areas":[{"new""#, "a new Area before the pinned entries"),
+            (#"{"areas":[{"alias":"A1","members":["T1","#, "more topics than A1's room"),
+            (first + #"{"alias":"A1""#, "A1 twice"),
+            (both + #"{"alias""#, "a pinned entry after the pinned ones"),
+        ] {
+            guard case .refused = try tokens.write(written, schema: pinned) else {
+                return XCTFail("\(why) was written")
+            }
         }
     }
 
