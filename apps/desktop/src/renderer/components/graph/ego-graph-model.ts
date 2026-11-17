@@ -33,7 +33,9 @@ export function countsText(t: Translator, notes: number, relations: number): str
     values: { count: notes }
   });
   const relationWords = t(
-    isSingular(t.locale, relations) ? "notePage.graph.connectionsOne" : "notePage.graph.connectionsMany",
+    isSingular(t.locale, relations)
+      ? "notePage.graph.connectionsOne"
+      : "notePage.graph.connectionsMany",
     { values: { count: relations } }
   );
   return `${noteWords} · ${relationWords}`;

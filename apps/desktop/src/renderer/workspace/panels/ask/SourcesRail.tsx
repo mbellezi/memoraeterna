@@ -317,18 +317,33 @@ export function SourcesRail({
   const around = read?.sources ?? citedObjectCount(sources);
   const counts = read
     ? `${t(
-        isSingular(t.locale, passages) ? "askPanel.sources.readPassagesOne" : "askPanel.sources.readPassagesMany",
+        isSingular(t.locale, passages)
+          ? "askPanel.sources.readPassagesOne"
+          : "askPanel.sources.readPassagesMany",
         {
           values: { count: passages }
         }
-      )} ${t(isSingular(t.locale, around) ? "askPanel.sources.readFromOne" : "askPanel.sources.readFromMany", {
-        values: { count: around }
-      })}`
-    : `${t(isSingular(t.locale, passages) ? "askPanel.sources.passagesOne" : "askPanel.sources.passagesMany", {
-        values: { count: passages }
-      })} · ${t(isSingular(t.locale, around) ? "askPanel.band.sourcesOne" : "askPanel.band.sourcesMany", {
-        values: { count: around }
-      })}`;
+      )} ${t(
+        isSingular(t.locale, around)
+          ? "askPanel.sources.readFromOne"
+          : "askPanel.sources.readFromMany",
+        {
+          values: { count: around }
+        }
+      )}`
+    : `${t(
+        isSingular(t.locale, passages)
+          ? "askPanel.sources.passagesOne"
+          : "askPanel.sources.passagesMany",
+        {
+          values: { count: passages }
+        }
+      )} · ${t(
+        isSingular(t.locale, around) ? "askPanel.band.sourcesOne" : "askPanel.band.sourcesMany",
+        {
+          values: { count: around }
+        }
+      )}`;
   // Only what the answer does not cite: a passage a citation points at is not listed here.
   const notCited: UncitedPassage<ReadNotCited>[] = read
     ? uncitedPassages(sources, read.notCited)
