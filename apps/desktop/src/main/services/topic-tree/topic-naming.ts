@@ -133,7 +133,7 @@ export const topicNamingLimits = {
  * N2-shape) on both its first ask and its re-ask. Built and off: it ships only if R5's stage-1
  * replay finds a shape kind other than `malformed` on a max-tokens stop (`docs/f5-decisions.md`).
  */
-export const topicNamingCallGrammar = false;
+export const topicNamingCallGrammar = true;
 
 const NamingSummarySchema = z
   .object({
