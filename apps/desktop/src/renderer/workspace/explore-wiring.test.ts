@@ -7,7 +7,7 @@ import {
   viewHistoryRecordInputSchema
 } from "../../shared/view-history";
 
-import { followedTopic, hoistAction } from "./destinations/explore/ExploreNavigator";
+import { followedLeaf, followedTopic, hoistAction } from "./destinations/explore/ExploreNavigator";
 import {
   historyAddressOf,
   isPinKey,
@@ -36,6 +36,18 @@ describe("the tree follows the top panel", () => {
     expect(followedTopic(explore(`memora://note/${uuid(21)}`, `memora://topic/${uuid(4)}`))).toBe(
       uuid(4)
     );
+  });
+
+  it("follows a note or a source to its topic, and not an entity (not a leaf of the tree)", () => {
+    expect(followedLeaf(explore())).toBeNull();
+    expect(followedLeaf(explore(`memora://topic/${uuid(4)}`, `memora://note/${uuid(21)}`))).toEqual(
+      { kind: "note", id: uuid(21) }
+    );
+    expect(followedLeaf(explore(`memora://source/${uuid(11)}`))).toEqual({
+      kind: "source",
+      id: uuid(11)
+    });
+    expect(followedLeaf(explore(`memora://entity/${uuid(31)}`))).toBeNull();
   });
 
   it("hoists only to a topic that is the top panel", () => {

@@ -19,8 +19,8 @@ import { InlineTitleEditor } from "./ops/InlineTitleEditor";
 import { actionRowOf, actionsLabelKey, itemIdentity, type NavRowOps } from "./ops/nav-ops";
 import { isExpandableRow, type NavRow, type PlaceEntry } from "./topic-navigation";
 
-/** Indent per outline level, and the first level's inset (the 4 px grid). */
-const levelIndent = 16;
+/** Indent per outline level (`--ind`, design record 5.3), and the first level's inset. */
+const levelIndent = 12;
 const baseInset = 4;
 
 export interface NavRowProps {
@@ -30,14 +30,18 @@ export interface NavRowProps {
   format: (value: number) => string;
   /** The one row of the tree that is in the tab order. */
   tabStop: boolean;
-  /** The topic that is open. */
+  /** The object that is open: a topic, or the note or source the tree follows. */
   selected: boolean;
+  /** An ancestor of the open object: its name is set semibold (design record 5.3). */
+  onPath?: boolean;
   /**
-   * The row shows its whole name on up to two lines (the open row and its ancestors), and tells the
-   * list how many it drew so the list can place the rows below it.
+   * The row shows its whole name on up to two lines (a topic, the open row and its ancestors), and
+   * tells the list how many it drew so the list can place the rows below it.
    */
   wrap?: boolean;
   onLines?: ((key: string, lines: number) => void) | undefined;
+  /** The names of the rows beside it under the same parent: a cut name never reads like theirs. */
+  siblings?: readonly string[] | undefined;
   /**
    * Compact windows (960-1179 px): a count shows on hover and focus, and on the open row, so the
    * name has the width.
@@ -64,7 +68,8 @@ function Mark({
   children: ReactNode;
 }) {
   return (
-    <span title={label} className={cn("inline-flex shrink-0 items-center", className)}>
+    // As tall as a line of the name, so it sits on the first line of a name that wraps.
+    <span title={label} className={cn("inline-flex h-5 shrink-0 items-center", className)}>
       {children}
       <span className="sr-only">{label}</span>
     </span>
@@ -116,11 +121,15 @@ function Count({
           "min-w-5 text-right text-xs tabular-nums text-muted-foreground",
           onDemand
             ? cn(
-                // Inside the 2 px focus ring (3 px from the top and the bottom), so the ring stays whole.
-                "pointer-events-none absolute inset-y-[3px] flex items-center rounded-sm bg-soft pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                // Inside the 2 px focus ring, on the first line, so the ring stays whole.
+                "pointer-events-none absolute top-[3px] flex h-[22px] items-center rounded-sm bg-soft pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
                 menuRoom ? "right-8" : "right-2"
               )
-            : "shrink-0"
+            : cn(
+                "shrink-0 leading-5",
+                // The actions button takes the count's place while the row is hovered or focused.
+                menuRoom && "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
+              )
         )}
       >
         {format(value)}
@@ -137,7 +146,8 @@ function Chevron({ row, onToggle }: { row: NavRow; onToggle: (row: NavRow) => vo
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground",
+        // 16 wide (design record 5.3) and as tall as a line of the name.
+        "flex h-5 w-4 shrink-0 items-center justify-center rounded text-muted-foreground",
         expandable && "hover:bg-surface-hover"
       )}
       onClick={
@@ -176,8 +186,10 @@ export function TopicNavRow({
   format,
   tabStop,
   selected,
+  onPath = false,
   wrap = false,
   onLines,
+  siblings,
   quietCounts = false,
   style,
   ops,
@@ -189,6 +201,8 @@ export function TopicNavRow({
   const expandable = isExpandableRow(row);
   const title = rowTitle(t, row);
   const actionRow = ops ? actionRowOf(row) : null;
+  // A topic always shows its name on up to two lines (design record 5.3, step 3).
+  const wraps = wrap || row.type === "topic";
   return (
     <div
       role="treeitem"
@@ -198,21 +212,25 @@ export function TopicNavRow({
       aria-posinset={row.posInSet}
       aria-setsize={row.setSize}
       aria-expanded={expandable ? row.expanded : undefined}
-      aria-selected={row.type === "topic" || row.type === "place" ? selected : undefined}
+      aria-selected={
+        row.type === "topic" || row.type === "place" || row.type === "leaf" ? selected : undefined
+      }
       aria-current={selected ? "true" : undefined}
       aria-busy={row.type === "status" && row.state === "loading" ? true : undefined}
       title={title?.tooltip}
       style={{ ...style, paddingLeft: baseInset + (row.level - 1) * levelIndent }}
       className={cn(
-        "group/row relative flex items-center gap-1 rounded-md pr-2 text-sm",
-        wrap ? "min-h-7 py-1" : "h-7",
+        "group/row relative flex gap-1 rounded-md pr-2 text-sm",
+        // A name on two lines keeps the chevron, the glyph and the count on its first line.
+        wraps ? "min-h-7 items-start py-1" : "h-7 items-center",
         // One declaration for the ring: two utilities for `outline-style` would be decided by the
         // stylesheet's order, and the ring would not show.
         "focus-visible:[outline-offset:-2px] focus-visible:[outline:2px_solid_var(--accent)]",
-        // The open row: the soft accent fill and the 2 px accent bar (design record 5.3).
+        // The open row: the soft accent fill and the 2 px accent bar (design record 5.3); its
+        // ancestors are semibold.
         selected
           ? "bg-accent-soft font-semibold text-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']"
-          : "text-foreground hover:bg-soft"
+          : cn("text-foreground hover:bg-soft", onPath && "font-semibold")
       )}
       onClick={() => onActivate(row)}
       onFocus={() => onFocusRow(row.key)}
@@ -232,8 +250,9 @@ export function TopicNavRow({
         row={row}
         format={format}
         ops={ops}
-        wrap={wrap}
+        wrap={wraps}
         onLines={onLines}
+        siblings={siblings}
         quietCount={quietCounts && !selected}
         open={selected}
         menuRoom={Boolean(ops && actionRow)}
@@ -246,7 +265,9 @@ export function TopicNavRow({
           title={t(actionsLabelKey(actionRow))}
           aria-haspopup="menu"
           className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0",
+            // Drawn over the row's end on hover and focus: hidden, it takes no width from the name.
+            "absolute top-1 right-1 flex size-5 items-center justify-center rounded text-muted-foreground opacity-0",
+            selected ? "bg-accent-soft" : "bg-soft",
             "hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100",
             "group-focus-within/row:opacity-100 group-hover/row:opacity-100"
           )}
@@ -283,9 +304,9 @@ function rowTitle(t: Translator, row: NavRow): { tooltip: string } | null {
 }
 
 /**
- * A topic's name: cut at word boundaries by its width, or, on the open row and its ancestors,
- * whole on up to two lines. The two never share a node, so a row that becomes open is fitted again
- * in the weight it is drawn in.
+ * A row's name: whole on up to two lines (a topic, the open row and its ancestors, the places), or
+ * cut at word boundaries by its width, never reading like a sibling's. The two never share a node,
+ * so a row that starts to wrap is fitted again in the weight it is drawn in.
  */
 function NameLabel({
   text,
@@ -293,7 +314,8 @@ function NameLabel({
   wrap,
   onLines,
   countRoom,
-  onDropCount
+  onDropCount,
+  siblings
 }: {
   text: string;
   unnamed: boolean;
@@ -301,15 +323,23 @@ function NameLabel({
   onLines: ((lines: number) => void) | undefined;
   countRoom: number;
   onDropCount: (dropped: boolean) => void;
+  siblings?: readonly string[] | undefined;
 }) {
   const className = unnamed ? "italic text-muted-foreground" : undefined;
   return wrap ? (
-    <WrappedLabel text={text} onLines={onLines} {...(className ? { className } : {})} />
+    <WrappedLabel
+      text={text}
+      onLines={onLines}
+      countRoom={countRoom}
+      onDropCount={onDropCount}
+      {...(className ? { className } : {})}
+    />
   ) : (
     <FittedLabel
       text={text}
       countRoom={countRoom}
       onDropCount={onDropCount}
+      siblings={siblings}
       {...(className ? { className } : {})}
     />
   );
@@ -322,6 +352,7 @@ function RowContent({
   ops,
   wrap,
   onLines,
+  siblings,
   quietCount,
   open,
   menuRoom
@@ -332,6 +363,7 @@ function RowContent({
   ops?: NavRowOps | undefined;
   wrap: boolean;
   onLines: ((key: string, lines: number) => void) | undefined;
+  siblings: readonly string[] | undefined;
   quietCount: boolean;
   /** The open row keeps its count in the row; any other drops it before a word of its name is cut. */
   open: boolean;
@@ -344,12 +376,15 @@ function RowContent({
   const onDemand = quietCount || (countDropped && !open);
   const key = row.key;
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
+  // A 14 px glyph sits on the first 20 px line of a name that wraps.
+  const glyphClass = (kind: keyof typeof objectKindTextClass) =>
+    cn("shrink-0", objectKindTextClass[kind], wrap && "mt-[3px]");
   switch (row.type) {
     case "topic": {
       const { node } = row;
       return (
         <>
-          <ObjectKindGlyph kind="topic" className={objectKindTextClass.topic} />
+          <ObjectKindGlyph kind="topic" className={glyphClass("topic")} />
           <span className="sr-only">{t("topics.navigator.kinds.topic")}: </span>
           {ops?.renamingKey === row.key ? (
             <InlineTitleEditor
@@ -396,14 +431,18 @@ function RowContent({
       const { leaf } = row;
       return (
         <>
-          <ObjectKindGlyph kind={leaf.kind} className={objectKindTextClass[leaf.kind]} />
+          <ObjectKindGlyph kind={leaf.kind} className={glyphClass(leaf.kind)} />
           <span className="sr-only">{t(`topics.navigator.kinds.${leaf.kind}`)}: </span>
-          <FittedLabel
+          <NameLabel
             text={leafLabel(t, leaf)}
+            unnamed={false}
+            wrap={wrap}
+            onLines={reportLines}
             countRoom={roomFor(
               leaf.kind === "source" && leaf.noteCount > 0 ? leaf.noteCount : null
             )}
             onDropCount={setCountDropped}
+            siblings={siblings}
           />
           {leaf.role === "secondary" ? (
             <Mark label={t("topics.navigator.marks.alsoHere")} className="text-muted-foreground">
@@ -446,7 +485,7 @@ function RowContent({
       const { place } = row;
       return (
         <>
-          <ObjectKindGlyph kind={place.kind} className={objectKindTextClass[place.kind]} />
+          <ObjectKindGlyph kind={place.kind} className={glyphClass(place.kind)} />
           <span className="sr-only">{t(`topics.navigator.kinds.${place.kind}`)}: </span>
           <NameLabel
             text={place.title ?? t("topics.navigator.unnamed")}

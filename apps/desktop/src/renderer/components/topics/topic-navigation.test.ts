@@ -5,10 +5,10 @@ import {
   branchDataFromTree,
   emptyBranch,
   isExpandableRow,
+  leafRowKey,
   mergeChange,
   navigationAction,
   navLineHeight,
-  navMaxWrapped,
   navOverscan,
   navRowHeight,
   noChange,
@@ -23,6 +23,7 @@ import {
   unreadOpenTopics,
   unsortedKey,
   unsortedRows,
+  viewportByTops,
   viewportRows,
   visibleBranchKeys,
   windowIndexes,
@@ -346,8 +347,59 @@ describe("the open row and its ancestors", () => {
     expect(rowTops(rows, () => 0).height).toBe(plain.height);
   });
 
-  it("are taller by less than the overscan, so the window still draws every row in view", () => {
-    expect(navMaxWrapped * navLineHeight).toBeLessThanOrEqual(navOverscan * navRowHeight);
+  it("are found by their tops, so a tree of two-line topics draws every row in view", () => {
+    // 200 topics on two lines each: 48 px a row, far from the 28 px the window counts in.
+    const tall = Array.from({ length: 200 }, (_, index) => index * (navRowHeight + navLineHeight));
+    // The viewport from 2,800 to 3,360 px, as the row window reports it (28 px steps).
+    const view = viewportByTops(tall, { first: 100, end: 120 });
+    expect(view.first).toBe(Math.floor(2800 / 48));
+    expect(view.end).toBe(Math.ceil(3360 / 48));
+    const drawn = windowIndexes(tall.length, view, navOverscan);
+    for (let top = 2800; top < 3360; top += 8) {
+      const index = Math.floor(top / (navRowHeight + navLineHeight));
+      expect(drawn, `row at ${top}px`).toContain(index);
+    }
+    expect(viewportByTops([], { first: 0, end: 40 })).toEqual({ first: 0, end: 0 });
+    expect(viewportByTops([0, 28, 56], { first: 0, end: 40 })).toEqual({ first: 0, end: 3 });
+  });
+});
+
+describe("the tree that follows an open note", () => {
+  const items = [1, 2, 3, 4, 5].map((n) => noteLeaf(n));
+  const focused = branches([
+    [rootBranchKey, branch(root, [areaA, areaB])],
+    [areaA.id, branch(areaA, [sub], { items, moreItems: 18 })]
+  ]);
+  const focus = { topicId: areaA.id, kind: "note" as const, id: items[3]!.id };
+
+  it("draws a window under its topic: the open leaf, its two neighbours and 'more'", () => {
+    const rows = topicRows(focused, new Set([areaA.id]), null, focus);
+    const leaves = rows.filter((row) => row.type === "leaf");
+    expect(leaves.map((row) => row.type === "leaf" && row.leaf.id)).toEqual([
+      items[2]!.id,
+      items[3]!.id,
+      items[4]!.id
+    ]);
+    const more = rows.find((row) => row.type === "more");
+    // Two peeked leaves left out and the 18 never read: the topic's page lists them.
+    expect(more).toMatchObject({ what: "items", remaining: 20, window: true, parentId: areaA.id });
+    // Without an open leaf the branch shows its peek, and "more" reads the next page.
+    const plain = topicRows(focused, new Set([areaA.id]));
+    expect(plain.filter((row) => row.type === "leaf")).toHaveLength(5);
+    expect(plain.find((row) => row.type === "more")).not.toHaveProperty("window");
+  });
+
+  it("keeps the first leaf's window at three rows", () => {
+    const first = { ...focus, id: items[0]!.id };
+    const rows = topicRows(focused, new Set([areaA.id]), null, first);
+    expect(rows.filter((row) => row.type === "leaf")).toHaveLength(3);
+  });
+
+  it("sets the open leaf and every ancestor apart, by its key", () => {
+    const rows = topicRows(focused, new Set([areaA.id]), null, focus);
+    const key = leafRowKey(areaA.id, items[3]!);
+    expect(rows.some((row) => row.key === key)).toBe(true);
+    expect([...openPathKeys(rows, null, focus)]).toEqual([key, `t:${areaA.id}`]);
   });
 });
 

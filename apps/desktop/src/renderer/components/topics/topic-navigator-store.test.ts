@@ -455,6 +455,79 @@ describe("revealing a topic", () => {
   });
 });
 
+describe("following the note open in the top panel", () => {
+  /** `objects.locate` for a note placed under Memory › Replications, or a note placed nowhere. */
+  const locator = (placed: boolean) => async () => ({
+    object: { kind: "note" as const, id: noteLeaf(61).id, title: "Note 61" },
+    primaryPath: [
+      { kind: "topic" as const, id: R, title: "" },
+      ...(placed
+        ? [
+            { kind: "topic" as const, id: A, title: "Memory" },
+            { kind: "topic" as const, id: A2, title: "Replications" }
+          ]
+        : []),
+      { kind: "source" as const, id: id(900), title: "A source" },
+      { kind: "note" as const, id: noteLeaf(61).id, title: "Note 61" }
+    ],
+    alsoIn: [],
+    citedBy: [],
+    counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 1, children: 0 }
+  });
+
+  it("opens the topic the note is placed in, lists the note and scrolls to its row", async () => {
+    const fake = sample();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: locator(true) });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "note", id: noteLeaf(61).id });
+    const snapshot = store.getSnapshot();
+    expect(snapshot.focus).toEqual({ topicId: A2, kind: "note", id: noteLeaf(61).id });
+    expect(snapshot.expanded.has(A)).toBe(true);
+    expect(snapshot.expanded.has(A2)).toBe(true);
+    expect(snapshot.reveal?.key).toBe(`l:t:${A2}:note:${noteLeaf(61).id}:primary`);
+    // The row exists in the tree the view draws.
+    const rows = topicRows(snapshot.branches, snapshot.expanded, null, snapshot.focus);
+    expect(rows.some((row) => row.key === snapshot.reveal?.key)).toBe(true);
+  });
+
+  it("follows nothing for a note that waits for a place, or when the panel shows no note", async () => {
+    const fake = sample();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: locator(false) });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "note", id: noteLeaf(61).id });
+    expect(store.getSnapshot().focus).toBeNull();
+    expect(store.getSnapshot().reveal).toBeNull();
+    const placed = new TopicNavigatorStore({ ...fake.api, locate: locator(true) });
+    placed.setActive(true);
+    await settle();
+    await placed.follow({ kind: "note", id: noteLeaf(61).id });
+    await placed.follow(null);
+    expect(placed.getSnapshot().focus).toBeNull();
+  });
+
+  it("reads a long topic's leaves until the note is among them", async () => {
+    const fake = sample();
+    const deep = noteLeaf(7);
+    const store = new TopicNavigatorStore({
+      ...fake.api,
+      locate: async () => ({
+        ...(await locator(true)()),
+        primaryPath: [
+          { kind: "topic", id: R, title: "" },
+          { kind: "topic", id: A, title: "Memory" },
+          { kind: "note", id: deep.id, title: deep.title }
+        ]
+      })
+    });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "note", id: deep.id });
+    expect(store.getSnapshot().reveal?.key).toBe(`l:t:${A}:note:${deep.id}:primary`);
+  });
+});
+
 describe("pinned and recent items", () => {
   it("lists pins and recents, resolving topics to live ones and dropping the ones that are gone", async () => {
     const gone = id(4040);

@@ -53,6 +53,7 @@ const blank = (overrides: Partial<NavigatorSnapshot> = {}): NavigatorSnapshot =>
   status: null,
   reembed: "idle",
   reveal: null,
+  focus: null,
   ...overrides
 });
 
@@ -165,6 +166,22 @@ describe("the navigator's states", () => {
     expect(building).toContain("Your topic tree is being prepared.");
   });
 
+  it("says nothing false in an empty library: no line that notes are being prepared", async () => {
+    // What `topics.status` answers on a profile where nothing was imported (gate U2, 11-17).
+    const nothing = {
+      phase: "active" as const,
+      blocked: "waiting_for_embeddings" as const,
+      counts: { items: 0, placed: 0, pending: 0, needsGate: 0 }
+    };
+    const empty = blank({ branches: new Map([[rootBranchKey, emptyBranch("ready")]]) });
+    const pt = view({ ...empty, status: nothing }, { onAsk: undefined }, "pt-BR");
+    expect(pt).toContain("Os tópicos nascem sozinhos.");
+    expect(pt).not.toContain("As notas ainda estão sendo preparadas");
+    // A library with a tree still says what the engine waits for.
+    const waiting = view({ ...(await loaded()), status: nothing }, {}, "pt-BR");
+    expect(waiting).toContain("As notas ainda estão sendo preparadas");
+  });
+
   it("shows the tree, with the count of everything in it, once loaded", async () => {
     const html = view(await loaded());
     expect(html).toContain("Explore");
@@ -258,6 +275,17 @@ describe("the topic tree", () => {
     expect(html).toContain('aria-current="true"');
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(view(await loaded())).not.toContain('aria-selected="true"');
+  });
+
+  it("marks the open topic in the tree only: Recentes lists it plainly", async () => {
+    const fake = sample();
+    fake.history = [
+      historyEntry({ address: `memora://topic/${A}`, kind: "topic", id: A, title: "Memory" })
+    ];
+    const html = view(await loaded({ fake }), { selectedTopicId: A });
+    expect(html).toContain('<h3 id="topic-nav-recents"');
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(html.match(/bg-accent-soft font-semibold/g)).toHaveLength(1);
   });
 
   it("offers the Unsorted group with the count of what waits, closed and open", async () => {

@@ -32,6 +32,7 @@ import { TopicStatusLine } from "./TopicStatusLine";
 import {
   followNavigatorEvents,
   TopicNavigatorStore,
+  type FollowedLeaf,
   type NavigatorApi,
   type NavigatorSnapshot
 } from "./topic-navigator-store";
@@ -165,11 +166,11 @@ export function TopicNavigatorView({
   quietCounts = false,
   retryBeside = false
 }: TopicNavigatorViewProps) {
-  const { branches, expanded, places } = snapshot;
+  const { branches, expanded, places, focus } = snapshot;
   const hoistId = hoist?.id ?? null;
   const topics = useMemo(
-    () => topicRows(branches, expanded, hoistId),
-    [branches, expanded, hoistId]
+    () => topicRows(branches, expanded, hoistId, focus),
+    [branches, expanded, hoistId, focus]
   );
   const unsorted = useMemo(
     () => (hoistId === null ? unsortedRows(branches, expanded) : []),
@@ -177,7 +178,6 @@ export function TopicNavigatorView({
   );
   const pinned = useMemo(() => placeRows(places.pinned, "pinned"), [places.pinned]);
   const recents = useMemo(() => placeRows(places.recents, "recents"), [places.recents]);
-  const lines = useMemo(() => statusLines(snapshot.status), [snapshot.status]);
   const root = branches.get(hoistId === null ? rootBranchKey : hoistId);
   // A library that holds nothing and builds nothing has no tree to prepare: it is empty.
   const emptyLibrary =
@@ -186,12 +186,28 @@ export function TopicNavigatorView({
     snapshot.status.counts.items === 0;
   const state =
     hoistId === null ? rootState(root, emptyLibrary) : root?.data ? "tree" : rootState(root);
+  // Nothing was added yet: the empty box says what comes and the root beside offers the first
+  // source, so no line above it says that notes are being prepared.
+  const quiet = state === "empty";
+  const lines = useMemo(
+    () => (quiet ? [] : statusLines(snapshot.status)),
+    [quiet, snapshot.status]
+  );
   const total = root?.data?.parent.items;
   const format = (value: number) => new Intl.NumberFormat(t.locale).format(value);
   // Pinned and Recents are short lists that are not windowed: their rows show the whole name on up
   // to two lines, so "…ferment" never stands for a note.
-  const place = { t, selectedTopicId, onToggle, onActivate, ops: ops?.rows, quietCounts };
-  const places2 = { ...place, wrapPlaces: true };
+  const place = {
+    t,
+    selectedTopicId,
+    selectedLeaf: focus,
+    onToggle,
+    onActivate,
+    ops: ops?.rows,
+    quietCounts
+  };
+  // The open object is marked in the tree only; Pinned and Recents list it plainly.
+  const places2 = { ...place, wrapPlaces: true, marksOpen: false };
   // The tree failed and Pinned and Recents are still here: one failure is said once.
   const treeFailed = state === "error";
   const collapse =
@@ -382,6 +398,11 @@ export interface TopicNavigatorProps {
   /** Whether the Wiki is the view on screen. A hidden navigator reads nothing. */
   active: boolean;
   selectedTopicId: string | null;
+  /**
+   * The note or source open in the reading surface: the tree opens the topic it is placed in, shows
+   * it among its neighbours and marks it (design record 5.3). Absent, the tree follows topics only.
+   */
+  followed?: FollowedLeaf | null | undefined;
   onOpenTopic: (id: string) => void;
   /** Opens a source in the Library; with a note ID, on that note. */
   onOpenSource: (sourceItemId: string, atomicNoteId?: string) => void;
@@ -404,7 +425,8 @@ function desktopApi(): NavigatorApi {
     path: (input) => window.app.topics.path(input),
     status: () => window.app.topics.status(),
     reembed: (input) => window.app.topics.reembed(input),
-    history: (input) => window.app.viewHistory.list(input)
+    history: (input) => window.app.viewHistory.list(input),
+    locate: (input) => window.app.objects.locate(input)
   };
 }
 
@@ -421,6 +443,7 @@ export function TopicNavigator({
   t,
   active,
   selectedTopicId,
+  followed = null,
   onOpenTopic,
   onOpenSource,
   onAsk,
@@ -465,6 +488,16 @@ export function TopicNavigator({
   useEffect(() => {
     if (active && selectedTopicId) void store.reveal(selectedTopicId);
   }, [store, active, selectedTopicId]);
+
+  // An open note or source is followed: its topic opens and its row is marked among its neighbours.
+  const followedKind = followed?.kind ?? null;
+  const followedId = followed?.id ?? null;
+  useEffect(() => {
+    if (!active) return;
+    void store.follow(
+      followedKind !== null && followedId !== null ? { kind: followedKind, id: followedId } : null
+    );
+  }, [store, active, followedKind, followedId]);
 
   // The interaction ends at the first paint that shows the rows the expansion made.
   useEffect(() => {

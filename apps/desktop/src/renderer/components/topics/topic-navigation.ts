@@ -158,6 +158,11 @@ export interface MoreRow extends RowBase {
   parentId: string | null;
   remaining: number | null;
   state: MoreState;
+  /**
+   * The leaves are a window around the open leaf (design record 5.3): the rest is on the topic's
+   * page, which this row opens, instead of reading more into the tree.
+   */
+  window?: boolean;
 }
 export interface StatusRow extends RowBase {
   type: "status";
@@ -184,6 +189,45 @@ export const topicExpandable = (node: TopicNodeSummary) =>
 
 type Draft = { row: NavRow; node?: TopicNodeSummary };
 
+/** The note or source open in the top panel, and the topic that holds it: the tree follows it. */
+export interface LeafFocus {
+  topicId: string;
+  kind: "note" | "source";
+  id: string;
+}
+
+/** The key of a leaf's row under a topic. */
+export const leafRowKey = (
+  topicId: string,
+  leaf: Pick<TopicItemLeaf, "kind" | "id" | "role">
+): string => `l:${topicKey(topicId)}:${leaf.kind}:${leaf.id}:${leaf.role}`;
+
+/** A leaf row stands for this note or source. */
+export const isFocusedLeaf = (row: NavRow, focus: Pick<LeafFocus, "kind" | "id"> | null) =>
+  focus !== null && row.type === "leaf" && row.leaf.kind === focus.kind && row.leaf.id === focus.id;
+
+/** Leaves the window around the open leaf draws: the open one and its two neighbours. */
+const leafWindowSize = 3;
+
+/**
+ * The leaves a branch draws. Under the topic of the open object the tree shows a window, not the
+ * list (design record 5.3): the open leaf, its two neighbours, and "more" for the rest.
+ */
+export function leafWindow(
+  items: readonly TopicItemLeaf[],
+  parentId: string | null,
+  focus: LeafFocus | null
+): { items: readonly TopicItemLeaf[]; hidden: number; windowed: boolean } {
+  const at =
+    focus !== null && focus.topicId === parentId
+      ? items.findIndex((leaf) => leaf.kind === focus.kind && leaf.id === focus.id)
+      : -1;
+  if (at < 0) return { items, hidden: 0, windowed: false };
+  const start = Math.max(0, Math.min(at - 1, items.length - leafWindowSize));
+  const shown = items.slice(start, start + leafWindowSize);
+  return { items: shown, hidden: items.length - shown.length, windowed: true };
+}
+
 /** Outline rows of one parent's children: subtopics, then its leaves, each group with its "more". */
 function branchRows(
   branches: ReadonlyMap<string, Branch>,
@@ -192,7 +236,7 @@ function branchRows(
   parentKey: string | null,
   level: number,
   out: NavRow[],
-  options: { leaves: boolean; waiting: boolean }
+  options: { leaves: boolean; waiting: boolean; focus: LeafFocus | null }
 ): void {
   const branchKey = branchKeyOf(parentId);
   const branch = branches.get(branchKey);
@@ -237,7 +281,8 @@ function branchRows(
       });
     }
     if (options.leaves) {
-      for (const leaf of data.items) {
+      const shown = leafWindow(data.items, parentId, options.focus);
+      for (const leaf of shown.items) {
         drafts.push({
           row: {
             ...base(`l:${owner}:${leaf.kind}:${leaf.id}:${leaf.role}`),
@@ -247,15 +292,17 @@ function branchRows(
           }
         });
       }
-      if (data.moreItems > 0) {
+      const remaining = shown.hidden + data.moreItems;
+      if (remaining > 0) {
         drafts.push({
           row: {
             ...base(moreKey(owner, "items")),
             type: "more",
             what: "items",
             parentId,
-            remaining: data.moreItems,
-            state: branch?.moreItems ?? "idle"
+            remaining,
+            state: shown.windowed ? "idle" : (branch?.moreItems ?? "idle"),
+            ...(shown.windowed ? { window: true } : {})
           }
         });
       }
@@ -268,7 +315,8 @@ function branchRows(
     if (draft.node && draft.row.type === "topic" && draft.row.expanded) {
       branchRows(branches, expanded, draft.node.id, draft.row.key, level + 1, out, {
         leaves: true,
-        waiting: true
+        waiting: true,
+        focus: options.focus
       });
     }
   });
@@ -277,20 +325,22 @@ function branchRows(
 /**
  * The Topics tree: the root's children as the top level, open topics showing their branch. A
  * hoisted tree (`hoistId`, "Show only this branch") starts at that topic: its subtopics and its
- * own leaves are the top level.
+ * own leaves are the top level. `focus` is the note or source open in the top panel: its topic
+ * draws a window of leaves around it.
  */
 export function topicRows(
   branches: ReadonlyMap<string, Branch>,
   expanded: ReadonlySet<string>,
-  hoistId: string | null = null
+  hoistId: string | null = null,
+  focus: LeafFocus | null = null
 ): NavRow[] {
   const out: NavRow[] = [];
   if (hoistId !== null) {
-    branchRows(branches, expanded, hoistId, null, 1, out, { leaves: true, waiting: true });
+    branchRows(branches, expanded, hoistId, null, 1, out, { leaves: true, waiting: true, focus });
     return out;
   }
   if (!branches.get(rootBranchKey)?.data) return out;
-  branchRows(branches, expanded, null, null, 1, out, { leaves: false, waiting: false });
+  branchRows(branches, expanded, null, null, 1, out, { leaves: false, waiting: false, focus });
   return out;
 }
 
@@ -456,28 +506,32 @@ export function viewportRows(top: number, height: number, count: number): RowVie
   return { first, end };
 }
 
-/** A line of a row's name that wraps (the open row and its ancestors). */
+/** A line of a row's name that wraps (a topic, the open row and its ancestors). */
 export const navLineHeight = 20;
 /** Rows drawn beyond the ones in view, so a fast scroll does not show blanks. */
 export const navOverscan = 10;
-/** The most rows that can wrap at once: the open row and its ancestors (the tree is 7 deep). */
-export const navMaxWrapped = 9;
 
 /**
- * The rows that must show their whole name: the open topic and every ancestor of it in the list
- * (the nearest earlier row of each lower level), never cut by a width (design record 5.3). A row
- * that is not a topic cannot be open, so a list without the open topic has none.
+ * The rows that must show their whole name: the open object (a topic, or the note or source the
+ * tree follows) and every ancestor of it in the list (the nearest earlier row of each lower level),
+ * never cut by a width and set semibold (design record 5.3). A list without the open object has
+ * none.
  */
 export function openPathKeys(
   rows: readonly NavRow[],
-  selectedTopicId: string | null
+  selectedTopicId: string | null,
+  selectedLeaf: Pick<LeafFocus, "kind" | "id"> | null = null
 ): ReadonlySet<string> {
   const keys = new Set<string>();
-  if (selectedTopicId === null) return keys;
+  if (selectedTopicId === null && selectedLeaf === null) return keys;
   rows.forEach((row, index) => {
     const open =
-      (row.type === "topic" && row.node.id === selectedTopicId) ||
-      (row.type === "place" && row.place.kind === "topic" && row.place.id === selectedTopicId);
+      (selectedTopicId !== null &&
+        ((row.type === "topic" && row.node.id === selectedTopicId) ||
+          (row.type === "place" &&
+            row.place.kind === "topic" &&
+            row.place.id === selectedTopicId))) ||
+      isFocusedLeaf(row, selectedLeaf);
     if (!open) return;
     keys.add(row.key);
     let level = row.level;
@@ -495,8 +549,8 @@ export function openPathKeys(
 /**
  * Where each row of a windowed list sits, and the list's height: a row is `navRowHeight` tall plus
  * one `navLineHeight` for every extra line its name wraps to (`lines` is the line count of the rows
- * that wrap; any other row has one). The window still counts rows by `navRowHeight`, which puts a
- * row at most `navMaxWrapped * navLineHeight` px early, and the overscan covers that.
+ * that wrap; any other row has one). Topics wrap, so the window finds its rows by these tops
+ * ({@link viewportByTops}); a row not drawn yet counts as one line until it says otherwise.
  */
 export function rowTops(
   rows: readonly NavRow[],
@@ -509,6 +563,28 @@ export function rowTops(
     top += navRowHeight + (Math.max(1, lines(row)) - 1) * navLineHeight;
   }
   return { tops, height: top };
+}
+
+/**
+ * The rows of a list whose rows differ in height (`tops` from {@link rowTops}) that lie in a
+ * viewport counted in `navRowHeight` steps of pixels (what the row window reports): the first row
+ * that reaches into it and the one after the last that starts in it.
+ */
+export function viewportByTops(tops: readonly number[], viewport: RowViewport): RowViewport {
+  const top = viewport.first * navRowHeight;
+  const bottom = viewport.end * navRowHeight;
+  // The last row that starts at or above the top, then the first that starts at or below the bottom.
+  let low = 0;
+  let high = tops.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((tops[middle] ?? 0) <= top) low = middle + 1;
+    else high = middle;
+  }
+  const first = Math.max(0, low - 1);
+  let end = first;
+  while (end < tops.length && (tops[end] ?? 0) < bottom) end += 1;
+  return { first: Math.min(first, tops.length), end: Math.max(end, Math.min(first, tops.length)) };
 }
 
 /**
