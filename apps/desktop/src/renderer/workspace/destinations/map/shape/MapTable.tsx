@@ -3,7 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../lib/cn";
-import { WrappedLabel } from "../../explore/FittedLabel";
+import { NameLines } from "../../fitted-lines";
 import { HealthMark, mapHealthKeys } from "./health-marks";
 import { tablePageSize, type TableRow } from "./shape-model";
 
@@ -156,7 +156,7 @@ export function MapTable({
                     {inert ? (
                       <span className="flex w-full min-w-0 font-medium text-secondary-foreground">
                         <span className="flex min-w-0 flex-1" title={row.name}>
-                          <WrappedLabel text={row.name} keepEnd maxLines={2} />
+                          <NameLines name={row.name} />
                         </span>
                       </span>
                     ) : (
@@ -172,7 +172,7 @@ export function MapTable({
                         className="flex w-full min-w-0 rounded-sm text-left font-medium text-foreground hover:underline focus-visible:outline-none"
                       >
                         {/* Whole words on two lines, then head… / tail (§5.3 rule 4); the marker is never cut. */}
-                        <WrappedLabel text={row.name} keepEnd maxLines={2} />
+                        <NameLines name={row.name} />
                         {here ? (
                           <span className="shrink-0 whitespace-pre font-semibold text-accent">{` · ${t("map.chart.here")} ↳`}</span>
                         ) : null}

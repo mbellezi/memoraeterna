@@ -190,7 +190,7 @@ export function oneLevelShape(): TopicShape {
     nodes: [
       shapeNode(1, null, 0, null, items, { directItems: 0, children: oneLevelTopics.length }),
       ...oneLevelTopics.map(([title, count], index) =>
-        shapeNode(10 + index, 1, 1, title, count, { newThisWeek: index === 0 ? 1 : 0 })
+        shapeNode(100 + index, 1, 1, title, count, { newThisWeek: index === 0 ? 1 : 0 })
       )
     ],
     warnings: [],

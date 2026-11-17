@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
+import { cn } from "../../lib/cn";
+import { fitLines } from "./explore/label-fit";
+
 /**
  * Text fitted to the box it is drawn in, for the destinations' labels that the CSS clamp would cut
  * inside a word or end on a dangling word (design record §5.3 rule 4, gate U2). The caller says how
@@ -106,4 +109,45 @@ export function dropFunctionWordEnd(line: string, continues = false): string {
     if (!functionWords.has(word!.toLocaleLowerCase())) return current;
     current = `${before ?? ""}…${after}`;
   }
+}
+
+/**
+ * A topic's name in at most two lines of whole words, the last keeping the name's end where it can
+ * (head words…tail words, the navigator's rule, design record §5.3 rule 4), and never ending on a
+ * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). Null with no width.
+ */
+export function nameLines(name: string, measure: Measure, width: number): string[] | null {
+  if (width <= 0) return null;
+  const { lines, cut } = fitLines(name, measure, width, 2, true);
+  return cut ? lines.map((line, at) => dropFunctionWordEnd(line, at > 0)) : lines;
+}
+
+/**
+ * {@link nameLines} drawn in its box (flex-1; the box takes its width from its container). The plain
+ * two-line clamp shows the name until the box is laid out; the whole name is always read out.
+ */
+export function NameLines({ name, className }: { name: string; className?: string }) {
+  const { box, lines } = useFittedLines(name, (measure, width) => nameLines(name, measure, width));
+  return (
+    <span
+      ref={box}
+      data-name-lines=""
+      className={cn("min-w-0 flex-1", lines === null && "line-clamp-2 break-normal", className)}
+    >
+      {lines === null ? (
+        name
+      ) : (
+        <>
+          <span aria-hidden="true">
+            {lines.map((line, at) => (
+              <span key={at} className="block overflow-hidden text-ellipsis whitespace-nowrap">
+                {line}
+              </span>
+            ))}
+          </span>
+          <span className="sr-only">{name}</span>
+        </>
+      )}
+    </span>
+  );
 }

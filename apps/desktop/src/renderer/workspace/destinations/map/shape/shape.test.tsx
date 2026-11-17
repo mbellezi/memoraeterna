@@ -522,7 +522,7 @@ describe("loading, empty and error states", () => {
     for (const inner of marked) {
       // The title wraps between words on two lines and keeps its head (§5.3 rule 4, the
       // navigator's rule for topics: never "…language" alone); "here" and its arrow keep their room.
-      expect(inner).toContain("data-wrap-label");
+      expect(inner).toContain("data-name-lines");
       expect(inner).not.toContain("data-fit-label");
       const marker = [...inner.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)]
         .map((match) => ({ classes: match[1]!, text: match[2]! }))

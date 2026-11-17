@@ -13,8 +13,7 @@ import {
   type ShapeSegment
 } from "./home-model";
 import { countText, pluralKey } from "./home-text";
-import { fitLines } from "../explore/label-fit";
-import { dropFunctionWordEnd, useFittedLines, type Measure } from "../fitted-lines";
+import { NameLines, nameLines } from "../fitted-lines";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
 const nbsp = "\u00a0";
@@ -126,41 +125,8 @@ const cellClass = cn(
   "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
 
-/**
- * A root's name in its cell: whole words on at most two lines, the last keeping the name's end
- * (head words…tail words, the navigator's rule, design record §5.3 rule 4), and never ending on a
- * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). The plain clamp
- * shows it until the cell is laid out.
- */
-export function segmentLines(title: string, measure: Measure, width: number): string[] | null {
-  if (width <= 0) return null;
-  const { lines, cut } = fitLines(title, measure, width, 2, true);
-  return cut ? lines.map((line, at) => dropFunctionWordEnd(line, at > 0)) : lines;
-}
-
-function SegmentTitle({ title }: { title: string }) {
-  const { box, lines } = useFittedLines(title, (measure, width) =>
-    segmentLines(title, measure, width)
-  );
-  return (
-    <span ref={box} className={cn("min-w-0 flex-1", lines === null && "line-clamp-2 break-normal")}>
-      {lines === null ? (
-        title
-      ) : (
-        <>
-          <span aria-hidden="true">
-            {lines.map((line, at) => (
-              <span key={at} className="block overflow-hidden text-ellipsis whitespace-nowrap">
-                {line}
-              </span>
-            ))}
-          </span>
-          <span className="sr-only">{title}</span>
-        </>
-      )}
-    </span>
-  );
-}
+/** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
+export const segmentLines = nameLines;
 
 function Segment({
   t,
@@ -201,7 +167,7 @@ function Segment({
       >
         {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
         {/* The person's title on at most two lines, cut only between words; the count whole. */}
-        <SegmentTitle title={title} />
+        <NameLines name={title} />
         <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
       </button>
     </li>

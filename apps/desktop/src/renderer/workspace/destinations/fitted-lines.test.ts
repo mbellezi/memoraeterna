@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { dropFunctionWordEnd } from "./fitted-lines";
+import { dropFunctionWordEnd, nameLines } from "./fitted-lines";
 import { segmentLines } from "./home/HomeShape";
+import { oneLevelTopics } from "./map/shape/shape-fixtures";
 
 const measure = (text: string) => text.length * 7;
 
@@ -29,18 +30,15 @@ describe("a cut label's end (gate U2)", () => {
     expect(fitted.at(-1)).not.toMatch(/^(e|de|do|da)…/u);
   });
 
-  it("draws Home's strip names on two lines of whole words, keeping the end and no dangling word", () => {
-    const names = [
-      "Procedimentos de aprendizagem e reprodução",
-      "Dinâmica temporal e serial do esquecimento",
-      "Desenho experimental da retenção"
-    ];
+  it("draws a topic's name (Home's strip, the Map's table) on two lines of whole words, keeping the end and no dangling word", () => {
+    // The Map's table drew "Replicação / experimental do…" and "Procedimentos de / aprendizagem e…".
+    const names = oneLevelTopics.map(([name]) => name);
     for (const name of names)
-      for (const width of [70, 100, 140, 400]) {
-        const lines = segmentLines(name, measure, width)!;
+      for (const width of [70, 100, 120, 140, 160, 400]) {
+        const lines = nameLines(name, measure, width)!;
         expect(lines.length, `${name} at ${width}`).toBeLessThanOrEqual(2);
         const last = lines.at(-1)!;
-        expect(last, `${name} at ${width}`).not.toMatch(/\s(e|de|do|da)…/u);
+        expect(last, `${name} at ${width}`).not.toMatch(/(^|\s)(e|de|do|da)…/u);
         for (const word of lines
           .join(" ")
           .split(/[\s…]+/u)
