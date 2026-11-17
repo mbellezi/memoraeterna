@@ -3176,6 +3176,8 @@
       "moreInTopic": "{count} de plus dans le sujet",
       "moreItems": "{count} de plus",
       "moreFailed": "Impossible d’en charger plus. Réessayer",
+      "inPanel": "{count} éléments dans le panneau",
+      "inPanelOne": "{count} élément dans le panneau",
       "itemCount": "Éléments : {count}",
       "noteCount": "Notes : {count}",
       "openFailed": "Impossible d’ouvrir cet élément.",

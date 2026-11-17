@@ -163,6 +163,11 @@ export interface MoreRow extends RowBase {
    * page, which this row opens, instead of reading more into the tree.
    */
   window?: boolean;
+  /**
+   * The topic is the open panel: its leaves fold into this one row, "18 itens no painel" (design
+   * record 5.3); the panel is the list, so the row reads more of nothing.
+   */
+  inPanel?: boolean;
 }
 export interface StatusRow extends RowBase {
   type: "status";
@@ -236,7 +241,13 @@ function branchRows(
   parentKey: string | null,
   level: number,
   out: NavRow[],
-  options: { leaves: boolean; waiting: boolean; focus: LeafFocus | null }
+  options: {
+    leaves: boolean;
+    waiting: boolean;
+    focus: LeafFocus | null;
+    /** The topic open in the top panel: its leaves fold into one row. */
+    openTopicId?: string | null;
+  }
 ): void {
   const branchKey = branchKeyOf(parentId);
   const branch = branches.get(branchKey);
@@ -280,7 +291,21 @@ function branchRows(
         }
       });
     }
-    if (options.leaves) {
+    const folded = data.items.length + data.moreItems;
+    if (options.leaves && parentId !== null && parentId === options.openTopicId && folded > 0) {
+      // The open topic's page is the list; the tree's job is position (design record 5.3).
+      drafts.push({
+        row: {
+          ...base(moreKey(owner, "items")),
+          type: "more",
+          what: "items",
+          parentId,
+          remaining: folded,
+          state: "idle",
+          inPanel: true
+        }
+      });
+    } else if (options.leaves) {
       const shown = leafWindow(data.items, parentId, options.focus);
       for (const leaf of shown.items) {
         drafts.push({
@@ -316,7 +341,8 @@ function branchRows(
       branchRows(branches, expanded, draft.node.id, draft.row.key, level + 1, out, {
         leaves: true,
         waiting: true,
-        focus: options.focus
+        focus: options.focus,
+        openTopicId: options.openTopicId ?? null
       });
     }
   });
@@ -326,21 +352,33 @@ function branchRows(
  * The Topics tree: the root's children as the top level, open topics showing their branch. A
  * hoisted tree (`hoistId`, "Show only this branch") starts at that topic: its subtopics and its
  * own leaves are the top level. `focus` is the note or source open in the top panel: its topic
- * draws a window of leaves around it.
+ * draws a window of leaves around it. `openTopicId` is the topic open in the top panel: its leaves
+ * fold into one row.
  */
 export function topicRows(
   branches: ReadonlyMap<string, Branch>,
   expanded: ReadonlySet<string>,
   hoistId: string | null = null,
-  focus: LeafFocus | null = null
+  focus: LeafFocus | null = null,
+  openTopicId: string | null = null
 ): NavRow[] {
   const out: NavRow[] = [];
   if (hoistId !== null) {
-    branchRows(branches, expanded, hoistId, null, 1, out, { leaves: true, waiting: true, focus });
+    branchRows(branches, expanded, hoistId, null, 1, out, {
+      leaves: true,
+      waiting: true,
+      focus,
+      openTopicId
+    });
     return out;
   }
   if (!branches.get(rootBranchKey)?.data) return out;
-  branchRows(branches, expanded, null, null, 1, out, { leaves: false, waiting: false, focus });
+  branchRows(branches, expanded, null, null, 1, out, {
+    leaves: false,
+    waiting: false,
+    focus,
+    openTopicId
+  });
   return out;
 }
 

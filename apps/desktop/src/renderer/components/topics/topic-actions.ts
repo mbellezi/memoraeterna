@@ -54,6 +54,8 @@ export function activateRow(row: NavRow, deps: RowActionDeps): void {
       }
       return;
     case "more":
+      // The open topic's leaves are in its panel already: the row only says so.
+      if (row.inPanel) return;
       // The window around an open note: the rest of the list is the topic's page.
       if (row.window && row.parentId !== null) return deps.onOpenTopic(row.parentId);
       void (row.what === "topics"

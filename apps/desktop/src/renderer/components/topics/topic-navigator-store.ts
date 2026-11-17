@@ -297,9 +297,11 @@ export class TopicNavigatorStore {
    * Opens the path to a topic so its row exists, then asks the view to scroll to it. Gives up
    * quietly when the topic is gone or sits beyond the pages looked through.
    */
-  async reveal(topicId: string): Promise<void> {
+  async reveal(topicId: string, options: { open?: boolean } = {}): Promise<void> {
     const resolvedId = await this.openPathTo(topicId);
     if (resolvedId === null) return;
+    // The open topic's own branch opens too, as a click on its row opens it.
+    if (options.open) this.expand(resolvedId);
     this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 

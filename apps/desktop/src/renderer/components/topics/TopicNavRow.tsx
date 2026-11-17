@@ -13,6 +13,7 @@ import {
 import type { TopicHealth, TopicItemLeaf } from "@app/domain";
 import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
 import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
 import { ObjectKindGlyph, objectKindTextClass } from "../glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
@@ -540,6 +541,20 @@ function RowContent({
     case "more": {
       const failed = row.state === "error";
       const busy = row.state === "loading";
+      // The open topic's leaves are in its panel: the row says where they are, in a quiet voice.
+      if (row.inPanel) {
+        const remaining = row.remaining ?? 0;
+        return (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {t(
+              isSingular(t.locale, remaining)
+                ? "topics.navigator.inPanelOne"
+                : "topics.navigator.inPanel",
+              { values: { count: format(remaining) } }
+            )}
+          </span>
+        );
+      }
       // The window under an open object opens the topic page: its copy says where the rest is.
       const moreKey = row.window ? "topics.navigator.moreInTopic" : "topics.navigator.moreItems";
       return (

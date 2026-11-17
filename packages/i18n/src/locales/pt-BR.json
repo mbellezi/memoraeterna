@@ -3176,6 +3176,8 @@
       "moreInTopic": "mais {count} no tópico",
       "moreItems": "mais {count}",
       "moreFailed": "Não foi possível carregar mais. Tentar novamente",
+      "inPanel": "{count} itens no painel",
+      "inPanelOne": "{count} item no painel",
       "itemCount": "Itens: {count}",
       "noteCount": "Notas: {count}",
       "openFailed": "Não foi possível abrir esse item.",

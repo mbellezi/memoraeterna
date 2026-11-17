@@ -3176,6 +3176,8 @@
       "moreInTopic": "altri {count} nell’argomento",
       "moreItems": "altri {count}",
       "moreFailed": "Impossibile caricare altro. Riprova",
+      "inPanel": "{count} elementi nel pannello",
+      "inPanelOne": "{count} elemento nel pannello",
       "itemCount": "Elementi: {count}",
       "noteCount": "Note: {count}",
       "openFailed": "Non è stato possibile aprire quell’elemento.",
