@@ -518,8 +518,10 @@ describe("loading, empty and error states", () => {
     const marked = rows.filter((inner) => inner.includes("here ↳"));
     expect(marked.length).toBeGreaterThan(0);
     for (const inner of marked) {
-      // The title is fitted between words (§5.3 rule 4); "here" and its arrow keep their room.
-      expect(inner).toContain("data-fit-label");
+      // The title wraps between words on two lines and keeps its head (§5.3 rule 4, the
+      // navigator's rule for topics: never "…language" alone); "here" and its arrow keep their room.
+      expect(inner).toContain("data-wrap-label");
+      expect(inner).not.toContain("data-fit-label");
       const marker = [...inner.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)]
         .map((match) => ({ classes: match[1]!, text: match[2]! }))
         .find((span) => span.text.includes("here"));

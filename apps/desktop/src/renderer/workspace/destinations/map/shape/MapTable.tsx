@@ -3,7 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../lib/cn";
-import { FittedLabel } from "../../explore/FittedLabel";
+import { WrappedLabel } from "../../explore/FittedLabel";
 import { HealthMark, mapHealthKeys } from "./health-marks";
 import { tablePageSize, type TableRow } from "./shape-model";
 
@@ -51,7 +51,7 @@ const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whites
  * (the selected row is the selected block). Columns: Tópico, health (a 28 px glyph column
  * beside the name: a topic that needs attention carries its glyph, and every row says its health
  * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px), so a name keeps as much of the narrow column as it
- * can; a name that does not fit is cut between words (head…tail) and shows whole on hover. The rows are one
+ * can; a name wraps on two lines of whole words, then keeps its end (head… / tail), and shows whole on hover. The rows are one
  * tab stop (the selected row), and the arrows move between them.
  */
 export function MapTable({
@@ -156,7 +156,7 @@ export function MapTable({
                     {inert ? (
                       <span className="flex w-full min-w-0 font-medium text-secondary-foreground">
                         <span className="flex min-w-0 flex-1" title={row.name}>
-                          <FittedLabel text={row.name} />
+                          <WrappedLabel text={row.name} keepEnd maxLines={2} />
                         </span>
                       </span>
                     ) : (
@@ -171,8 +171,8 @@ export function MapTable({
                         onClick={() => onSelect(row.key)}
                         className="flex w-full min-w-0 rounded-sm text-left font-medium text-foreground hover:underline focus-visible:outline-none"
                       >
-                        {/* The name is cut only between words (§5.3 rule 4); the marker never is. */}
-                        <FittedLabel text={row.name} />
+                        {/* Whole words on two lines, then head… / tail (§5.3 rule 4); the marker is never cut. */}
+                        <WrappedLabel text={row.name} keepEnd maxLines={2} />
                         {here ? (
                           <span className="shrink-0 whitespace-pre font-semibold text-accent">{` · ${t("map.chart.here")} ↳`}</span>
                         ) : null}
