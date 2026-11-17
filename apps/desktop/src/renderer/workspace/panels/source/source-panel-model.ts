@@ -54,6 +54,19 @@ export function connectionCountsLine(t: Translator, applied: number, suggested: 
   return line;
 }
 
+/**
+ * The Conexões tab's own count: the kept connections, with the suggestions after it in words
+ * ("Conexões 0 · 235 sugestões"), so the tab never reads a suggestion as a connection.
+ */
+export function connectionsTabCount(
+  t: Translator,
+  relations: SourceDetail["relations"]
+): { count: number; aside?: string } {
+  const { applied, suggested } = relationCounts(relations);
+  const aside = connectionCountsLine(t, applied, suggested)[1];
+  return aside === undefined ? { count: applied } : { count: applied, aside };
+}
+
 /** A note that arrived this recently, while the source is still being made, is "agora mesmo". */
 export const freshNoteMs = 2 * 60_000;
 

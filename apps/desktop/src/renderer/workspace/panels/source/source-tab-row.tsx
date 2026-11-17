@@ -12,6 +12,8 @@ export interface TabItem<T extends string> {
   label: string;
   /** A count after the label ("Notas 18"); absent for tabs that hold no list. */
   count?: number;
+  /** Words after the count that count something else ("· 235 sugestões"), never added to it. */
+  aside?: string;
 }
 
 export function SourceTabRow<T extends string>({
@@ -88,6 +90,11 @@ export function SourceTabRow<T extends string>({
                   )}
                 >
                   {item.count}
+                </span>
+              ) : null}
+              {item.aside ? (
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  · {item.aside}
                 </span>
               ) : null}
             </button>

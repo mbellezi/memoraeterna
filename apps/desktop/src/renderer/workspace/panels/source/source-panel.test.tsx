@@ -309,11 +309,15 @@ describe("the tabs", () => {
       t: pt,
       address: `${sourceFixtureAddress}#relation=${detail.relations[0]?.id}`
     });
-    // Once in the strip's done line, once over the tab's list; the tab's own count is their sum.
+    // Once in the strip's done line, once over the tab's list; the tab counts the kept connection
+    // and says the suggestion apart in words, never their sum (gate U2 b, 22/36).
     expect(html).toContain(">1 conexão</span>");
     expect(html).toContain(">1 sugestão</span>");
     expect(html).toContain("1 conexão · 1 sugestão");
-    expect(html).toMatch(/data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>2<\/span>/u);
+    expect(html).toMatch(
+      /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1<\/span><span[^>]*>· (?:<!-- -->)?1 sugestão<\/span>/u
+    );
+    expect(html).not.toMatch(/data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>2</u);
   });
 
   it("pages a long Conexões list as the Notes tab does, keeping the named relation on the page", () => {

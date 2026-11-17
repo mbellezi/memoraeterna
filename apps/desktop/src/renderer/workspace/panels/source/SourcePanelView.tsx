@@ -16,6 +16,7 @@ import { openInMapAddress } from "./open-in-map";
 import { SourceNoteRows } from "./source-note-rows";
 import type { SourceSnapshot } from "./source-controller";
 import {
+  connectionsTabCount,
   metaItems,
   noteRows,
   notesPageSize,
@@ -300,7 +301,7 @@ export function SourcePanelView({
             {
               id: "connections",
               label: t("sourcePage.tabs.connections"),
-              count: detail.relations.length
+              ...connectionsTabCount(t, detail.relations)
             },
             { id: "content", label: t("sourcePage.content") },
             { id: "details", label: t("sourcePage.tabs.details") }
