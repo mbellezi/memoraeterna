@@ -143,10 +143,7 @@ function SegmentTitle({ title }: { title: string }) {
     segmentLines(title, measure, width)
   );
   return (
-    <span
-      ref={box}
-      className={cn("min-w-0 flex-1", lines === null && "line-clamp-2 break-normal")}
-    >
+    <span ref={box} className={cn("min-w-0 flex-1", lines === null && "line-clamp-2 break-normal")}>
       {lines === null ? (
         title
       ) : (

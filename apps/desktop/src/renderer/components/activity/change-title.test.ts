@@ -148,12 +148,14 @@ describe("the sentence of a change-set", () => {
       titleParams: { operations: 1, items: 42 }
     });
     expect(parts.headline).toBe("Tópicos reorganizados");
-    expect(parts.counts).toBe("1 alteração, 42 itens movidos");
+    expect(parts.counts).toBe("1\u00a0alteração, 42\u00a0itens movidos");
     expect(parts.counts!.startsWith("·")).toBe(false);
     expect(
       plain(
-        changeSetTitleParts(pt, { titleKey: "topics.changeSets.rebuild", titleParams: { items: 86 } })
-          .counts!
+        changeSetTitleParts(pt, {
+          titleKey: "topics.changeSets.rebuild",
+          titleParams: { items: 86 }
+        }).counts!
       )
     ).toBe("86 itens movidos");
     // A title with no separator has no counts line.
@@ -166,7 +168,7 @@ describe("the sentence of a change-set", () => {
       const t = createTranslator(locale);
       const change = { titleKey: "topics.changeSets.rebuild", titleParams: { items: 3 } };
       const { headline, counts } = changeSetTitleParts(t, change);
-      expect(`${headline} · ${counts}`, locale).toBe(changeSetTitle(t, change));
+      expect(`${headline} ·\u00a0${counts}`, locale).toBe(changeSetTitle(t, change));
     }
   });
 

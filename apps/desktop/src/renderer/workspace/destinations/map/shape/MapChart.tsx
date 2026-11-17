@@ -439,9 +439,7 @@ function Block({
                 </span>
               ))}
             </span>
-            {HealthIcon ? (
-              <HealthIcon className={toneClass[shapeHealth[health].tone]} />
-            ) : null}
+            {HealthIcon ? <HealthIcon className={toneClass[shapeHealth[health].tone]} /> : null}
             {hereBeside ? (
               <span className="shrink-0 font-semibold text-accent">{`${t("map.chart.here")} ↳`}</span>
             ) : null}

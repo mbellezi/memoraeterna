@@ -14,7 +14,8 @@ export type Measure = (text: string) => number;
 export function canvasMeasure(font: string, size = 14): Measure {
   let context: CanvasRenderingContext2D | null = null;
   try {
-    context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    context =
+      typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   } catch {
     context = null;
   }
@@ -39,7 +40,10 @@ export function useFittedLines(
   const box = useRef<HTMLSpanElement>(null);
   const [lines, setLines] = useState<string[] | null>(null);
   const fitRef = useRef(fit);
-  fitRef.current = fit;
+  // The latest fit, for the observer's next run (written after render, never during it).
+  useLayoutEffect(() => {
+    fitRef.current = fit;
+  });
   useLayoutEffect(() => {
     const node = box.current;
     if (!node || typeof ResizeObserver === "undefined") return undefined;
@@ -76,11 +80,14 @@ export function useFittedLines(
  */
 const functionWords = new Set(
   [
-    "e", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "o", "a", "os", "as", "ao",
-    "um", "uma", "por", "para", "com", "y", "del", "la", "el", "en", "los", "las", "con", "et",
-    "du", "des", "le", "les", "au", "aux", "di", "il", "lo", "gli", "per", "and", "of", "the",
-    "in", "on", "to", "an", "for", "with"
-  ].map((word) => word.toLocaleLowerCase())
+    "e de do da dos das em no na nos nas o a os as ao um uma por para com", // pt
+    "y del la el en los las con", // es
+    "et du des le les au aux", // fr
+    "di il lo gli per", // it
+    "and of the in on to an for with" // en
+  ]
+    .join(" ")
+    .split(" ")
 );
 
 /**

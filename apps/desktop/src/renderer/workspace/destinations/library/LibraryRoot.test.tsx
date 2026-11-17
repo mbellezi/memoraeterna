@@ -206,7 +206,9 @@ describe("the table in success", () => {
       />
     );
     // The bound lead ends after the first word; the rest of the name is free to wrap.
-    expect(cell).toMatch(/<span data-place-lead="" class="whitespace-nowrap">.*?Replicação<\/span><\/span><span(?: class="")?> experimental do esquecimento<\/span>/u);
+    expect(cell).toMatch(
+      /<span data-place-lead="" class="whitespace-nowrap">.*?Replicação<\/span><\/span><span(?: class="")?> experimental do esquecimento<\/span>/u
+    );
     expect(cell).not.toMatch(/>Replicação experimental/u);
     // The whole path is on hover.
     expect(cell).toContain(`title="Memória › ${long}"`);

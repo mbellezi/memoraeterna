@@ -196,7 +196,9 @@ describe("the lists around the table", () => {
     expect(links[0]!.second).not.toBe("");
     // A group the canvas does not draw has no line.
     const answer = sampleBranch();
-    answer.superEdges = [{ a: branchId("topic:gone"), b: branchTopics.lactic, weight: 9, suggested: 0 }];
+    answer.superEdges = [
+      { a: branchId("topic:gone"), b: branchTopics.lactic, weight: 9, suggested: 0 }
+    ];
     expect(groupLinks(model(answer))).toEqual([]);
   });
 

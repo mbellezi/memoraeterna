@@ -13,7 +13,7 @@ const scope = { kind: "topic", id: branchTopics.fermentation } as const;
 const built = (t = en, answer = sampleBranch()) =>
   buildBranchModel(answer, { scope, colourDepth: 1, t });
 const noop = () => undefined;
-const nbsp = " ";
+const nbsp = "\u00a0";
 
 const table = (props: Partial<Parameters<typeof RelationsTable>[0]> = {}, t = en) =>
   renderToString(

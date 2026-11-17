@@ -377,7 +377,9 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
   it("counts the relations leaving the branch per the other note's topic, its suggestions apart", async () => {
     const read = await branch.read(request({ topicId: topic.a }));
     // n1-u1 (not placed) and n1-r1 (Unsorted) have no outside topic.
-    expect(read!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 3, suggestedCount: 1 }]);
+    expect(read!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 3, suggestedCount: 1 }
+    ]);
     expectSelfContained(read);
   });
 
@@ -416,10 +418,14 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     // The degree stays the degree inside the whole branch, not among the drawn notes.
     expect(few!.nodes[0]!.degree).toBe(5);
     // Outside counts only the drawn notes' relations: n1-m1 (n2 and n5 are not drawn).
-    expect(few!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }]);
+    expect(few!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }
+    ]);
     // A relation to a scope note that is not drawn is not "outside".
     const one = await branch.read(request({ topicId: topic.a }, { noteLimit: 1 }));
-    expect(one!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }]);
+    expect(one!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }
+    ]);
 
     const perTopic = await branch.read(request({ topicId: topic.a }, { perTopicLimit: 2 }));
     expect(nodeKeys(perTopic)).toEqual(["n1", "n3", "n6", "n5", "n8", "n7"]);
@@ -471,7 +477,9 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     );
     // Another source's notes in Zeta, Eta and Gamma are in topics this read draws, so only Deep is
     // outside: a topic is never both a colour group and an outside pill.
-    expect(read!.outside).toEqual([{ topicId: topic.a1x, title: "Deep", edgeCount: 1, suggestedCount: 0 }]);
+    expect(read!.outside).toEqual([
+      { topicId: topic.a1x, title: "Deep", edgeCount: 1, suggestedCount: 0 }
+    ]);
     const [a, b] = topic.a < topic.b ? [topic.a, topic.b] : [topic.b, topic.a];
     expect(read!.superEdges).toEqual([{ a, b, weight: 2, suggested: 0 }]);
     expect(read!.truncated).toBe(false);

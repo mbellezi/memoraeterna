@@ -158,9 +158,7 @@ export const RelationsBranchResultSchema = z
      * Shown relations between two colour groups of the scope (`a` < `b`), the heaviest first;
      * `suggested` of the `weight` are suggestions.
      */
-    superEdges: z.array(
-      z.object({ a: uuid, b: uuid, weight: count, suggested: count }).strict()
-    ),
+    superEdges: z.array(z.object({ a: uuid, b: uuid, weight: count, suggested: count }).strict()),
     /** A note of the scope or a relation among the nodes was left out by a limit. */
     truncated: z.boolean()
   })

@@ -641,7 +641,11 @@ describe("the Inbox after gate U2", () => {
 describe("the risk glyph (gate U2)", () => {
   it("is the record's 3 / 2 / 1 bar meter beside its word, never a warning triangle", () => {
     const t = createTranslator("pt-BR");
-    for (const [risk, bars] of [["high", 3], ["medium", 2], ["low", 1]] as const) {
+    for (const [risk, bars] of [
+      ["high", 3],
+      ["medium", 2],
+      ["low", 1]
+    ] as const) {
       const html = renderToString(<RiskMark t={t} risk={risk} />);
       expect(html).toContain(`data-risk-bars="${bars}"`);
       expect(html).not.toContain("lucide");

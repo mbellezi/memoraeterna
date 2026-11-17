@@ -54,7 +54,15 @@ const edge = (
   band: "apply" | "suggest" | null = "apply"
 ) => {
   const [low, high] = a < b ? [a, b] : [b, a];
-  return { id: branchId(`edge:${name}`), a: low, b: high, type, stance, band, suggested: band === "suggest" };
+  return {
+    id: branchId(`edge:${name}`),
+    a: low,
+    b: high,
+    type,
+    stance,
+    band,
+    suggested: band === "suggest"
+  };
 };
 
 /** The branch as `relations.branch` answers it for Fermentação at colour depth 1. */
@@ -103,7 +111,14 @@ export function sampleBranch(
       edge("pasteur-hours", n.pasteur.id, n.hours.id, "related", "related", null),
       edge("acid-kefir", n.acid.id, n.kefir.id, "contrasts", "contradicts", "suggest")
     ],
-    outside: [{ topicId: branchTopics.history, title: "História da ciência", edgeCount: 2, suggestedCount: 0 }],
+    outside: [
+      {
+        topicId: branchTopics.history,
+        title: "História da ciência",
+        edgeCount: 2,
+        suggestedCount: 0
+      }
+    ],
     superEdges: [
       {
         a:
@@ -215,11 +230,36 @@ export function largeBranch(overrides: Partial<RelationsBranchResult> = {}): Rel
     nodes,
     edges,
     outside: [
-      { topicId: branchTopics.history, title: "História da ciência", edgeCount: 7, suggestedCount: 3 },
-      { topicId: branchId("topic:nutrition"), title: "Nutrição e saúde intestinal", edgeCount: 5, suggestedCount: 0 },
-      { topicId: branchId("topic:preservation"), title: "Conservação de alimentos", edgeCount: 3, suggestedCount: 0 },
-      { topicId: branchId("topic:cooking"), title: "Técnicas de cozinha", edgeCount: 2, suggestedCount: 0 },
-      { topicId: branchId("topic:microbes"), title: "Microbiologia", edgeCount: 1, suggestedCount: 0 }
+      {
+        topicId: branchTopics.history,
+        title: "História da ciência",
+        edgeCount: 7,
+        suggestedCount: 3
+      },
+      {
+        topicId: branchId("topic:nutrition"),
+        title: "Nutrição e saúde intestinal",
+        edgeCount: 5,
+        suggestedCount: 0
+      },
+      {
+        topicId: branchId("topic:preservation"),
+        title: "Conservação de alimentos",
+        edgeCount: 3,
+        suggestedCount: 0
+      },
+      {
+        topicId: branchId("topic:cooking"),
+        title: "Técnicas de cozinha",
+        edgeCount: 2,
+        suggestedCount: 0
+      },
+      {
+        topicId: branchId("topic:microbes"),
+        title: "Microbiologia",
+        edgeCount: 1,
+        suggestedCount: 0
+      }
     ],
     superEdges: [
       { ...ordered(branchTopics.alcoholic, branchTopics.lactic), weight: 6, suggested: 2 },

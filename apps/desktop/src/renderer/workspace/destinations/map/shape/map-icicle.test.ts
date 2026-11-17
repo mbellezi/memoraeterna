@@ -4,13 +4,7 @@ import { createTranslator } from "@app/i18n";
 import { fitMapLabel } from "./icicle-fit";
 import { buildIcicle, topicCellKey } from "./icicle-layout";
 import { mapColumnNames, mapNameLines } from "./MapChart";
-import {
-  drawnTrail,
-  mapBoxes,
-  mapColumnShares,
-  mapColumnSharesFor,
-  mapLevels
-} from "./map-icicle";
+import { drawnTrail, mapBoxes, mapColumnShares, mapColumnSharesFor, mapLevels } from "./map-icicle";
 import { bigNodes, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
 
 const key = (n: number) => topicCellKey(shapeId(n));

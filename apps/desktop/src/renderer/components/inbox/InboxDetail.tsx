@@ -280,9 +280,7 @@ export function InboxDetail({
  * its width is known it is the plain clamp; the whole text stays for a screen reader.
  */
 function Excerpt({ text }: { text: string }) {
-  const { box, lines } = useFittedLines(text, (measure, width) =>
-    fitExcerpt(text, measure, width)
-  );
+  const { box, lines } = useFittedLines(text, (measure, width) => fitExcerpt(text, measure, width));
   return (
     <span
       ref={box}

@@ -30,7 +30,10 @@ describe("a cut label's end (gate U2)", () => {
         expect(lines.length, `${name} at ${width}`).toBeLessThanOrEqual(2);
         const last = lines.at(-1)!;
         expect(last, `${name} at ${width}`).not.toMatch(/\s(e|de|do|da)…/u);
-        for (const word of lines.join(" ").split(/[\s…]+/u).filter(Boolean))
+        for (const word of lines
+          .join(" ")
+          .split(/[\s…]+/u)
+          .filter(Boolean))
           expect(name.split(" "), `${name} at ${width}: ${lines.join(" / ")}`).toContain(word);
       }
     expect(segmentLines("Desenho experimental da retenção", measure, 400)).toEqual([
