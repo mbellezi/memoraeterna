@@ -213,6 +213,14 @@ describe("the U key", () => {
     expect(isInsideDialog({ tagName: "DIV" })).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
   });
+
+  it("leaves the letter to a focused menu item, whose typeahead takes it", () => {
+    const inMenu = {
+      tagName: "DIV",
+      closest: (selector: string) => (selector.includes('[role="menu"]') ? {} : null)
+    };
+    expect(isUndoKey(press({ target: inMenu }))).toBe(false);
+  });
 });
 
 describe("what a notice offers", () => {
