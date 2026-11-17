@@ -3,6 +3,7 @@ import { Columns3, House, Inbox, LayoutDashboard, Library, SlidersHorizontal } f
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../lib/cn";
+import { isSingular } from "../lib/plural";
 import type { LegacyViewId } from "../../shared/app-menu";
 import { SolidTriangle } from "../components/ui/solid-glyphs";
 import { Tooltip } from "../components/ui/tooltip";
@@ -46,10 +47,9 @@ export const railBadgeCap = 99;
 
 /** What the rail says about the Inbox count in a sentence, in the interface language. */
 export function inboxWaitingText(t: Translator, count: number): string {
-  const key =
-    new Intl.PluralRules(t.locale).select(count) === "one"
-      ? "workspace.rail.inboxWaitingOne"
-      : "workspace.rail.inboxWaitingMany";
+  const key = isSingular(t.locale, count)
+    ? "workspace.rail.inboxWaitingOne"
+    : "workspace.rail.inboxWaitingMany";
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
@@ -158,7 +158,10 @@ export function Rail({
 function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactNode {
   // Above the icon's top-right corner, not on it (gate U2): the item's 8 px top padding holds the
   // 16 px mark, so its bottom edge meets the icon box and the knockout never cuts the glyph's stroke.
-  const position = "absolute left-[calc(50%+2px)] -top-2";
+  // Its right edge sits 24 px right of the centre (4 px inside the 56 px compact item), so a wider
+  // count ("99+") grows leftwards over the icon's top and never reaches the rail's border. The 8 px
+  // it rises above the item lie over the item above: they take no click.
+  const position = "pointer-events-none absolute right-[calc(50%-1.5rem)] -top-2";
   // A 2 px ring in the desk colour cuts the mark out of the icon under it (the mockup's .badge).
   const knockout = "[box-shadow:0_0_0_2px_var(--surface-canvas)]";
   if (inbox.status === "loading")
