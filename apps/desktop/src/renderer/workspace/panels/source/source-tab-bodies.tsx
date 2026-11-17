@@ -150,7 +150,8 @@ export function ConnectionsTab({
 /**
  * The cited passage is scrolled to and focused once the reader is drawn (never animated under
  * reduced motion). It lands by its start, below the sticky ribbon (its `scroll-margin-top`): a
- * passage longer than the panel never opens on its middle.
+ * passage longer than the panel never opens on its middle. A passage that opens a section lands
+ * with its heading, so no half-hidden heading sits under the ribbon above it.
  */
 function useScrollToCitation(chunkId: string | null, token: string) {
   useEffect(() => {
@@ -160,7 +161,14 @@ function useScrollToCitation(chunkId: string | null, token: string) {
         document.getElementById("cited-passage") ??
         document.getElementById(`passage-chunk-${chunkId}`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      target?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      const heading = target?.previousElementSibling;
+      const landing =
+        target && heading instanceof HTMLElement && /^H[1-6]$/u.test(heading.tagName)
+          ? heading
+          : target;
+      if (landing && target && landing !== target)
+        landing.style.scrollMarginTop = getComputedStyle(target).scrollMarginTop;
+      landing?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -246,7 +254,7 @@ export function ContentTab({
                       tabIndex={-1}
                       aria-current={chunk.id === chunkId ? "true" : undefined}
                       className={cn(
-                        "scroll-mt-16 scroll-mb-6 rounded-md border p-3 text-sm outline-none",
+                        "scroll-mt-14 scroll-mb-6 rounded-md border p-3 text-sm outline-none",
                         chunk.id === chunkId ? "border-accent bg-surface-selected" : "border-border"
                       )}
                     >

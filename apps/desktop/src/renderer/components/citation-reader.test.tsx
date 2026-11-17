@@ -308,7 +308,7 @@ describe("the Markdown a source reader shows", () => {
       /id="cited-passage"[^>]*><p data-cited-label=""[^>]*>Cited passage<\/p>/u
     );
     const box = cited.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
-    expect(box).toContain("scroll-mt-16");
+    expect(box).toContain("scroll-mt-14");
     expect(box).toContain("border-l-2");
     expect(box).not.toMatch(/-mx-|ring-2/u);
   });

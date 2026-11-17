@@ -324,7 +324,7 @@ describe("the tabs", () => {
     expect(html).not.toContain("## ");
     // The passage lands by its start, below the sticky ribbon.
     expect(tabBodies).toContain('block: "start"');
-    expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-16");
+    expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-14");
   });
 
   it("opens Content on a span too, and says so when the passage is no longer there", () => {
