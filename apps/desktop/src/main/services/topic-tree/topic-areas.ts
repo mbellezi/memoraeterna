@@ -12,7 +12,9 @@
 // one turn, the call follows, and the result is checked against the tree in a second turn (a
 // regroup of a tree whose level-2 topics changed meanwhile is dropped). The call is background
 // work under D34's daily cap, audited with the participating sources, and never made in a
-// deterministic golden run (G1).
+// deterministic golden run (G1). Both calls state the call's own contract (`topicAreasCallContract`),
+// so a local model writes only this tree's aliases, each pinned Area with room once and first, and
+// the new Areas the band asks for (SOAK24B repairs R1, R1b).
 //
 // An incomplete or malformed answer is repaired before it is judged (`areas.ts`): code first (a
 // topic left out joins the Area with the nearest members, a topic named twice stays in the nearest,
@@ -31,7 +33,8 @@ import {
   topicStatsWrites
 } from "@app/db";
 import type { JobRecord, JsonObject, PgPool } from "@app/db";
-import { isBackgroundBlocked } from "@app/domain";
+import { isBackgroundBlocked, toGrammarJsonSchema } from "@app/domain";
+import type { AiOutputContract } from "@app/domain";
 import {
   areaGroupingInput,
   areaGroupingSignature,
@@ -76,8 +79,8 @@ import {
   buildTopicAreasPrompt,
   buildTopicAreasRepairPrompt,
   parseTopicAreasOutput,
+  topicAreasCallContract,
   topicAreasOperation,
-  topicAreasOutputContract,
   topicAreasPromptVersion
 } from "./topic-prompts.js";
 import type { TopicTreeService } from "./topic-tree-service.js";
@@ -97,10 +100,11 @@ export const topicAreasLimits = {
 } as const;
 
 /**
- * The revision of the answer repair a job result records. A build whose last grouping was judged
- * `invalid` (or unreadable) before the repair existed is asked about once more by `requestIfNeeded`.
+ * The revision of how a job obtains its answer, which a job result records: the code repair (1),
+ * then the call's own grammar (2, SOAK24B repair R1). A build whose last grouping was judged
+ * `invalid` (or unreadable) at an older revision is asked about once more by `requestIfNeeded`.
  */
-export const topicAreasRepairRevision = 1;
+export const topicAreasRepairRevision = 2;
 
 /** Outcomes that the repair can turn into a grouping: a result of an older revision is not final. */
 const repairableStatuses: ReadonlySet<string> = new Set(["invalid", "invalid_output"]);
@@ -471,9 +475,18 @@ export class TopicAreasService {
    * of the required shape. Of the answers that validate, the one that needed less repair is used.
    */
   private async ask(prepared: Prepared, job: JobRecord, signal: AbortSignal): Promise<Asked> {
-    const first = await this.call(prepared, prepared.prompt, 0, job, signal);
-    if (first.kind === "stopped") return { kind: "done", result: first.result };
     const { input, config, vectors } = prepared;
+    // Both attempts state the call's own grammar (R1); one too large for the emitter falls back to
+    // the static grammar on a runtime that constrains decoding, which is worth one line.
+    const contract = topicAreasCallContract(input, config);
+    if (contract.callContract && !toGrammarJsonSchema(contract.callContract, contract.name)) {
+      this.options.logger?.warn(
+        `Topic Areas ${job.id}: the call's grammar is too large for ${prepared.units} topics; ` +
+          "a local model is sent the static grammar"
+      );
+    }
+    const first = await this.call(prepared, contract, prepared.prompt, 0, job, signal);
+    if (first.kind === "stopped") return { kind: "done", result: first.result };
     const firstCheck =
       first.kind === "answer" ? checkAreaAnswer(input, first.proposal, config, vectors) : null;
     const reason = firstCheck === null ? "unreadable" : firstCheck.callReason;
@@ -488,6 +501,7 @@ export class TopicAreasService {
           : areaUnreadableAnswerLine;
       second = await this.call(
         prepared,
+        contract,
         buildTopicAreasRepairPrompt(prepared.prompt, prepared.contentLanguage, problems),
         1,
         job,
@@ -552,9 +566,13 @@ export class TopicAreasService {
     };
   }
 
-  /** One structured-output call and its parse; `attempt` 0 is the grouping, 1 its repair. */
+  /**
+   * One structured-output call and its parse; `attempt` 0 is the grouping, 1 its repair. `contract`
+   * is the call's own (`topicAreasCallContract`), the same on both attempts.
+   */
   private async call(
     prepared: Prepared,
+    contract: AiOutputContract,
     prompt: string,
     attempt: number,
     job: JobRecord,
@@ -575,7 +593,7 @@ export class TopicAreasService {
       budgetClass: "background",
       contentLanguage: prepared.contentLanguage,
       promptVersion: topicAreasPromptVersion,
-      outputContract: topicAreasOutputContract,
+      outputContract: contract,
       attempt,
       // Attempt 1 is the repair of the grouping: the audit counts it (D35).
       isRepair: attempt > 0,

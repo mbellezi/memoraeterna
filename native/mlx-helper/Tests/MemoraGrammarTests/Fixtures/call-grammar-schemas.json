@@ -1873,5 +1873,1663 @@
         ]
       }
     ]
+  },
+  "topic_areas_call": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "areas": {
+          "minItems": 7,
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "new": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "title",
+                  "description"
+                ],
+                "additionalProperties": false
+              },
+              "members": {
+                "minItems": 2,
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "T1",
+                    "T2",
+                    "T3",
+                    "T4",
+                    "T5",
+                    "T6",
+                    "T7",
+                    "T8",
+                    "T9",
+                    "T10",
+                    "T11",
+                    "T12",
+                    "T13",
+                    "T14",
+                    "T15",
+                    "T16",
+                    "T17",
+                    "T18",
+                    "T19",
+                    "T20",
+                    "T21",
+                    "T22",
+                    "T23",
+                    "T24",
+                    "T25",
+                    "T26",
+                    "T27",
+                    "T28",
+                    "T29",
+                    "T30",
+                    "T31",
+                    "T32",
+                    "T33",
+                    "T34",
+                    "T35",
+                    "T36",
+                    "T37",
+                    "T38",
+                    "T39"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "new",
+              "members"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "areas"
+      ],
+      "additionalProperties": false
+    },
+    "valid": [
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39"
+            ]
+          }
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "areas": [
+          {
+            "alias": "T1",
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39",
+              "T99"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36",
+              "T37",
+              "T38",
+              "T39"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 8",
+              "description": "What it holds."
+            },
+            "members": []
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20",
+              "T21",
+              "T22",
+              "T23",
+              "T24"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T25",
+              "T26",
+              "T27",
+              "T28",
+              "T29",
+              "T30"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 6",
+              "description": "What it holds."
+            },
+            "members": [
+              "T31",
+              "T32",
+              "T33",
+              "T34",
+              "T35"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 7",
+              "description": "What it holds."
+            },
+            "members": [
+              "T36"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 8",
+              "description": "What it holds."
+            },
+            "members": [
+              "T37",
+              "T38",
+              "T39"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "topic_areas_call_pinned": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "areas": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "const": "A1"
+                },
+                "members": {
+                  "maxItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "T1",
+                      "T2",
+                      "T3",
+                      "T4",
+                      "T5",
+                      "T6",
+                      "T7",
+                      "T8",
+                      "T9",
+                      "T10",
+                      "T11",
+                      "T12",
+                      "T13",
+                      "T14",
+                      "T15",
+                      "T16",
+                      "T17",
+                      "T18",
+                      "T19",
+                      "T20"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "alias",
+                "members"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "const": "A2"
+                },
+                "members": {
+                  "maxItems": 13,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "T1",
+                      "T2",
+                      "T3",
+                      "T4",
+                      "T5",
+                      "T6",
+                      "T7",
+                      "T8",
+                      "T9",
+                      "T10",
+                      "T11",
+                      "T12",
+                      "T13",
+                      "T14",
+                      "T15",
+                      "T16",
+                      "T17",
+                      "T18",
+                      "T19",
+                      "T20"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "alias",
+                "members"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "new": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "title",
+                  "description"
+                ],
+                "additionalProperties": false
+              },
+              "members": {
+                "minItems": 1,
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "T1",
+                    "T2",
+                    "T3",
+                    "T4",
+                    "T5",
+                    "T6",
+                    "T7",
+                    "T8",
+                    "T9",
+                    "T10",
+                    "T11",
+                    "T12",
+                    "T13",
+                    "T14",
+                    "T15",
+                    "T16",
+                    "T17",
+                    "T18",
+                    "T19",
+                    "T20"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "new",
+              "members"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 7,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "areas"
+      ],
+      "additionalProperties": false
+    },
+    "valid": [
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "alias": "A2",
+            "members": [
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "members": []
+          },
+          {
+            "alias": "A2",
+            "members": []
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T17",
+              "T18",
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "areas": [
+          {
+            "alias": "A3",
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "alias": "A2",
+            "members": [
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "T1",
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "alias": "A2",
+            "members": [
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "members": []
+          },
+          {
+            "alias": "A2",
+            "members": []
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "new": {
+              "title": "Area",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "alias": "A2",
+            "members": [
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T17",
+              "T18",
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "members": []
+          },
+          {
+            "alias": "A2",
+            "members": []
+          },
+          {
+            "alias": "A1",
+            "members": [
+              "T1"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T17",
+              "T18",
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A2",
+            "members": []
+          },
+          {
+            "alias": "A1",
+            "members": []
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T1",
+              "T2",
+              "T3",
+              "T4"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T9",
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15",
+              "T16"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T17",
+              "T18",
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      },
+      {
+        "areas": [
+          {
+            "alias": "A1",
+            "members": [
+              "T1",
+              "T2"
+            ]
+          },
+          {
+            "alias": "A2",
+            "members": [
+              "T3",
+              "T4",
+              "T5",
+              "T6"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 1",
+              "description": "What it holds."
+            },
+            "members": [
+              "T7",
+              "T8",
+              "T9"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 2",
+              "description": "What it holds."
+            },
+            "members": [
+              "T10",
+              "T11",
+              "T12"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 3",
+              "description": "What it holds."
+            },
+            "members": [
+              "T13",
+              "T14",
+              "T15"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 4",
+              "description": "What it holds."
+            },
+            "members": [
+              "T16",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "new": {
+              "title": "Area 5",
+              "description": "What it holds."
+            },
+            "members": [
+              "T19",
+              "T20"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

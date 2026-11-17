@@ -3,6 +3,7 @@
  * writer call, rebuilds it so the product's flow can run on a local model.
  */
 import { splitLanguagePrefix, type RecordedCall } from "../replay-cassette.ts";
+import { prepareAreas } from "./areas.ts";
 import { prepareConfirmation } from "./confirmation.ts";
 import { prepareGraph } from "./graph.ts";
 import { prepareNotes } from "./notes.ts";
@@ -29,7 +30,8 @@ const preparers: readonly Preparer[] = [
   prepareSummary,
   prepareOverview,
   prepareTopicNames,
-  prepareTyping
+  prepareTyping,
+  prepareAreas
 ];
 
 /** The task types a writer's contract can have; the others are never read in full. */

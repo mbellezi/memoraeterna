@@ -58,7 +58,7 @@ describe("parsing options", () => {
       warmup: true,
       sampleIntervalMs: 1_000
     });
-    expect(options.contracts).toHaveLength(7);
+    expect(options.contracts).toHaveLength(8);
   });
 
   it("reads a run's options", () => {

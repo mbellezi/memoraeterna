@@ -884,6 +884,78 @@ describe("Areas: repair on a small hand-made input", () => {
     expect(validateAreaProposal(withPinned, repaired.proposal, wide).ok).toBe(true);
   });
 
+  it("accepts a pinned Area named with no topic, as the call grammar writes it (R1b)", () => {
+    const wide = topicTreeConfigWith({ areas: { min: 2, target: 2, max: 3, minLevel2Topics: 4 } });
+    const withPinned: AreaGroupingInput = {
+      ...small,
+      fixed: [
+        {
+          alias: "A1",
+          topicId: "pinned",
+          title: "Fixo",
+          description: null,
+          kept: ["k1", "k2"],
+          reason: "protected"
+        }
+      ]
+    };
+    const answer: AreaProposal = {
+      areas: [
+        { alias: "A1", members: [] },
+        area("Eixo x", ["T1", "T2", "T3", "T7"]),
+        area("Eixo y", ["T4", "T5", "T6"])
+      ]
+    };
+    // Valid as it is: the pinned Area keeps its children and receives nothing; it still counts.
+    const result = validateAreaProposal(withPinned, answer, wide);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.proposal.areaCount).toBe(3);
+    expect(result.proposal.groups[0]).toEqual({
+      fixedId: "pinned",
+      units: [],
+      title: null,
+      description: null
+    });
+    expect(checkAreaAnswer(withPinned, answer, wide, vectors)).toMatchObject({
+      issues: [],
+      proposal: answer,
+      callReason: null
+    });
+    // The code repair leaves the empty pinned entry out of its answer (a pinned Area always
+    // exists), counts no change, and the result validates the same.
+    const repaired = repairAreaProposal(withPinned, answer, wide, vectors);
+    expect(repaired.proposal.areas).toEqual(answer.areas.slice(1));
+    expect(repaired.report).toEqual({
+      placed: 0,
+      deduplicated: 0,
+      unknownTopics: 0,
+      mergedAreas: 0,
+      droppedAreas: 0
+    });
+    const again = validateAreaProposal(withPinned, repaired.proposal, wide);
+    expect(again.ok && again.proposal.areaCount).toBe(3);
+  });
+
+  it("validates a new Area below the call grammar's floor: the floor is no rule (R1c)", () => {
+    // 7 topics and at most 3 Areas: the call grammar asks floor(7 / 3) = 2 topics of a new Area,
+    // but a one-topic Area (a promoted unit) is a valid answer, before and after the code repair.
+    const wide = topicTreeConfigWith({ areas: { min: 2, target: 2, max: 3, minLevel2Topics: 4 } });
+    const answer: AreaProposal = {
+      areas: [
+        area("Eixo x", ["T1", "T2", "T3", "T7"]),
+        area("Eixo y", ["T4", "T5"]),
+        area("Ponto", ["T6"])
+      ]
+    };
+    const result = validateAreaProposal(small, answer, wide);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.proposal.promoted).toEqual(["u6"]);
+    expect(checkAreaAnswer(small, answer, wide, vectors)).toMatchObject({
+      issues: [],
+      callReason: null
+    });
+  });
+
   it("leaves a topic unplaced when no Area has room, and the validation says so", () => {
     const tiny = topicTreeConfigWith({
       fanOut: { min: 2, targetMin: 2, targetMax: 2, max: 2, hardMax: 2, rootTarget: 0 },

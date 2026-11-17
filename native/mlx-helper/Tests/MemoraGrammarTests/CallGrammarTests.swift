@@ -34,6 +34,7 @@ final class CallGrammarTests: XCTestCase {
         let all = try cases()
         XCTAssertEqual(all.map(\.name), [
             "entity_identity_call", "relation_identity_call_largest", "relation_typing_call",
+            "topic_areas_call", "topic_areas_call_pinned",
         ])
         for entry in all {
             let grammar = try Grammar.compile(entry.schema)
@@ -131,6 +132,42 @@ final class CallGrammarTests: XCTestCase {
             schema,
             #"{"pairs":[{"p":"p3","t":"none","d":"none"},{"p":"p12","t":"none","d":"none"}]}"#))
         XCTAssertFalse(try accepts(schema, #"{"pairs":[{"p":"p7","t":"none","d":"none"}"#))
+    }
+
+    /// The Areas call (SOAK24B repairs R1, R1b): with no pinned Area an item is a new Area only; with
+    /// pinned Areas the list is a tuple, each pinned Area with room once, first, in alias order, with
+    /// at most its room in members, then the new Areas. Members and Area aliases are the call's own.
+    func testAreasTakeOnlyTheCallsOwnAliases() throws {
+        let free = try schema("topic_areas_call")
+        let tokens = try SyntheticVocabulary()
+        XCTAssertNoThrow(try Grammar.compile(try cases().first { $0.name == "topic_areas_call_pinned" }!.schema))
+        // The soak's answers began with an alias entry: refused at the key.
+        guard case .refused = try tokens.write(#"{"areas":[{"alias""#, schema: free) else {
+            return XCTFail("an alias entry with no pinned Area was written")
+        }
+        let newArea = #"{"areas":[{"new":{"title":"A","description":"B"},"members":["#
+        XCTAssertEqual(try tokens.write(newArea + #""T39""#, schema: free), .incomplete)
+        guard case .refused = try tokens.write(newArea + #""T40""#, schema: free) else {
+            return XCTFail("a member that is no topic of the call was written")
+        }
+        // A1 (room 1) first, then A2 (room 13), then new Areas only.
+        let pinned = try schema("topic_areas_call_pinned")
+        let first = #"{"areas":[{"alias":"A1","members":["T1"]},"#
+        XCTAssertEqual(try tokens.write(first + #"{"alias":"A2""#, schema: pinned), .incomplete)
+        let both = first + #"{"alias":"A2","members":[]},"#
+        XCTAssertEqual(try tokens.write(both + #"{"new""#, schema: pinned), .incomplete)
+        for (written, why) in [
+            (#"{"areas":[{"alias":"A2""#, "A2 before A1"),
+            (#"{"areas":[{"alias":"A3""#, "a pinned Area the call does not have"),
+            (#"{"areas":[{"new""#, "a new Area before the pinned entries"),
+            (#"{"areas":[{"alias":"A1","members":["T1","#, "more topics than A1's room"),
+            (first + #"{"alias":"A1""#, "A1 twice"),
+            (both + #"{"alias""#, "a pinned entry after the pinned ones"),
+        ] {
+            guard case .refused = try tokens.write(written, schema: pinned) else {
+                return XCTFail("\(why) was written")
+            }
+        }
     }
 
     /// The largest call (the row cap, each row with the settings' largest candidate list) compiles

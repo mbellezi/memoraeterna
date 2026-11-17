@@ -1,8 +1,8 @@
 /**
  * What a contract of the prompt-replay harness (F4 T69) is: one kind of generative call the product
- * makes (summary, notes, graph, confirmation, topic names, overview, typing), how a recorded prompt of
- * it is taken apart and put back together, and how the product's own validation and repair run on a
- * local writer's answer.
+ * makes (summary, notes, graph, confirmation, topic names, overview, typing, topic Areas), how a
+ * recorded prompt of it is taken apart and put back together, and how the product's own validation
+ * and repair run on a local writer's answer.
  */
 import type { AiOutputContract, AiOutputSchema } from "@app/domain";
 
@@ -13,7 +13,8 @@ export const contractIds = [
   "confirmation",
   "topic-names",
   "overview",
-  "typing"
+  "typing",
+  "areas"
 ] as const;
 export type ContractId = (typeof contractIds)[number];
 

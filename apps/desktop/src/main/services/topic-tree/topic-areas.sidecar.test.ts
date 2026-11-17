@@ -648,7 +648,7 @@ describe.skipIf(!sidecarAvailable)("topic Areas on the PostgreSQL sidecar", () =
         calls: 2,
         inputTokens: 1800,
         outputTokens: 600,
-        repairRevision: 1
+        repairRevision: 2
       });
       expect(invalid.result?.issues).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: "area-count" })])
@@ -706,7 +706,7 @@ describe.skipIf(!sidecarAvailable)("topic Areas on the PostgreSQL sidecar", () =
     try {
       w.setAnswer((prompt) => trueGrouping(prompt, new Set([prompt.topics[3]!.alias])));
       const job = await runAreas(w);
-      expect(job.result).toMatchObject({ status: "applied", calls: 1, repairRevision: 1 });
+      expect(job.result).toMatchObject({ status: "applied", calls: 1, repairRevision: 2 });
       expect(job.result?.repair).toMatchObject({
         repaired: 1,
         how: "deterministic",
@@ -891,7 +891,7 @@ describe.skipIf(!sidecarAvailable)("topic Areas on the PostgreSQL sidecar", () =
     }
   }, 60_000);
 
-  it("asks again, once, about a build judged invalid before the repair existed", async () => {
+  it("asks again, once, about a build judged invalid at an older revision of the repair", async () => {
     const w = await world();
     try {
       w.setAnswer((prompt) => ({
@@ -903,7 +903,7 @@ describe.skipIf(!sidecarAvailable)("topic Areas on the PostgreSQL sidecar", () =
         ]
       }));
       const invalid = await runAreas(w);
-      expect(invalid.result).toMatchObject({ status: "invalid", repairRevision: 1 });
+      expect(invalid.result).toMatchObject({ status: "invalid", repairRevision: 2 });
       const queued = async () =>
         (await pool.query("select 1 from jobs where type = 'topic-areas' and status = 'queued'"))
           .rowCount;
@@ -915,11 +915,18 @@ describe.skipIf(!sidecarAvailable)("topic Areas on the PostgreSQL sidecar", () =
       expect(await createJobRepository(pool).findById(invalid.id)).toMatchObject({
         status: "failed",
         attempts: 3,
-        result: { status: "invalid", repairRevision: 1 }
+        result: { status: "invalid", repairRevision: 2 }
       });
-      // Judged by the repair: final for this build.
+      // Judged with the call's own grammar (revision 2): final for this build.
       await w.services.areas!.requestIfNeeded(w.treeId);
       expect(await queued()).toBe(0);
+      // Revision 1 judged it under the static grammar (SOAK24B's two jobs): asked once more.
+      await pool.query(
+        `update jobs set result = jsonb_set(result, '{repairRevision}', '1') where type = 'topic-areas'`
+      );
+      await w.services.areas!.requestIfNeeded(w.treeId);
+      expect(await queued()).toBe(1);
+      await pool.query("delete from jobs where type = 'topic-areas' and status = 'queued'");
       // The same result without a revision came from the code before the repair.
       await pool.query(
         `update jobs set result = result - 'repairRevision' where type = 'topic-areas'`

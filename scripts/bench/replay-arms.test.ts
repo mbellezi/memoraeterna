@@ -103,6 +103,7 @@ describe("the workload class a caller states", () => {
     expect(workloadClassOf({ contract: "topic-names" })).toBe("write-fast");
     expect(workloadClassOf({ contract: "overview" })).toBe("write-fast");
     expect(workloadClassOf({ contract: "typing" })).toBe("write-fast");
+    expect(workloadClassOf({ contract: "areas" })).toBe("write-fast");
     expect(workloadClassOf({ contract: "confirmation" })).toBe("write-quality");
     expect(workloadClassOf({ contract: "graph" })).toBeUndefined();
     expect(workloadClassOf({ contract: "notes" })).toBeUndefined();
