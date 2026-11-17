@@ -259,7 +259,6 @@ export function TopicNavRow({
         onLines={onLines}
         siblings={siblings}
         quietCount={quietCounts && !selected}
-        open={selected}
         menuRoom={Boolean(ops && actionRow)}
       />
       {ops && actionRow ? (
@@ -350,6 +349,20 @@ function NameLabel({
   );
 }
 
+/**
+ * The room a count takes beside a name: its digits and the gap before it; none for a count drawn on
+ * demand. The open row keeps its count in the row too, but only while its whole name fits beside it
+ * on two lines (design record 5.3, step 3 over step 2): otherwise the count goes to hover and focus,
+ * and the open panel says it.
+ */
+export function countRoomFor(
+  value: number | null,
+  format: (value: number) => string,
+  { quiet }: { quiet: boolean }
+): number {
+  return quiet || value === null ? 0 : 4 + Math.max(20, format(value).length * 7);
+}
+
 function RowContent({
   t,
   row,
@@ -359,7 +372,6 @@ function RowContent({
   onLines,
   siblings,
   quietCount,
-  open,
   menuRoom
 }: {
   t: Translator;
@@ -370,15 +382,11 @@ function RowContent({
   onLines: ((key: string, lines: number) => void) | undefined;
   siblings: readonly string[] | undefined;
   quietCount: boolean;
-  /** The open row keeps its count in the row; any other drops it before a word of its name is cut. */
-  open: boolean;
   menuRoom: boolean;
 }) {
   const [countDropped, setCountDropped] = useState(false);
-  // The room a count takes beside a name: its digits and the gap before it.
-  const roomFor = (value: number | null) =>
-    open || quietCount || value === null ? 0 : 4 + Math.max(20, format(value).length * 7);
-  const onDemand = quietCount || (countDropped && !open);
+  const roomFor = (value: number | null) => countRoomFor(value, format, { quiet: quietCount });
+  const onDemand = quietCount || countDropped;
   const key = row.key;
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
@@ -515,6 +523,8 @@ function RowContent({
     case "more": {
       const failed = row.state === "error";
       const busy = row.state === "loading";
+      // The window under an open object opens the topic page: its copy says where the rest is.
+      const moreKey = row.window ? "topics.navigator.moreInTopic" : "topics.navigator.moreItems";
       return (
         <span
           className={cn("min-w-0 flex-1 truncate text-xs", failed ? "text-danger" : "text-accent")}
@@ -525,9 +535,7 @@ function RowContent({
               ? t("topics.navigator.moreFailed")
               : row.what === "topics"
                 ? t("topics.navigator.moreTopics")
-                : t("topics.navigator.moreItems", {
-                    values: { count: format(row.remaining ?? 0) }
-                  })}
+                : t(moreKey, { values: { count: format(row.remaining ?? 0) } })}
         </span>
       );
     }

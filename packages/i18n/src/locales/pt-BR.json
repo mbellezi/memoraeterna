@@ -3163,6 +3163,7 @@
       "preparing": "Sua árvore de tópicos está sendo preparada.",
       "empty": "Nada foi organizado ainda. Os tópicos aparecem aqui conforme as notas criadas a partir das suas fontes são colocadas.",
       "moreTopics": "Mostrar mais tópicos",
+      "moreInTopic": "mais {count} no tópico",
       "moreItems": "mais {count}",
       "moreFailed": "Não foi possível carregar mais. Tentar novamente",
       "itemCount": "Itens: {count}",

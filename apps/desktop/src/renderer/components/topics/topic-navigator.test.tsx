@@ -12,8 +12,15 @@ import {
   type FakeTopic
 } from "./topic-fixtures";
 import { TopicNavigatorView, type TopicNavigatorViewProps } from "./TopicNavigator";
+import { TopicNavRow } from "./TopicNavRow";
 import { TopicNavigatorStore, type NavigatorSnapshot } from "./topic-navigator-store";
-import { branchDataFromTree, emptyBranch, rootBranchKey, unsortedKey } from "./topic-navigation";
+import {
+  branchDataFromTree,
+  emptyBranch,
+  rootBranchKey,
+  unsortedKey,
+  type NavRow
+} from "./topic-navigation";
 
 const R = id(1);
 const A = id(2);
@@ -334,6 +341,39 @@ describe("the topic tree", () => {
     expect(items(html)).toBeLessThan(80);
     expect(html).toContain("Topic 0");
     expect(html).not.toContain("Topic 4999");
+  });
+
+  it("names what the window's 'more' row opens: the rest is in the topic, not more rows", () => {
+    const base = { level: 2, parentKey: `t:${A}`, posInSet: 4, setSize: 4 };
+    const more = (window: boolean): NavRow => ({
+      ...base,
+      key: `m:${A}:items`,
+      type: "more",
+      what: "items",
+      parentId: A,
+      remaining: 21,
+      state: "idle",
+      ...(window ? { window: true } : {})
+    });
+    const draw = (row: NavRow, language: LanguageCode) =>
+      renderToString(
+        <TopicNavRow
+          t={createTranslator(language)}
+          row={row}
+          format={(value) => String(value)}
+          tabStop={false}
+          selected={false}
+          onToggle={noop}
+          onActivate={noop}
+          onFocusRow={noop}
+          onKeyDown={noop}
+        />
+      );
+    // Under an open note (design record 5.3): the row opens the topic page, and its number has a noun.
+    expect(draw(more(true), "pt-BR")).toContain("mais 21 no tópico");
+    expect(draw(more(true), "en")).toContain("21 more in this topic");
+    // The plain row reads more rows into the tree, as before.
+    expect(draw(more(false), "pt-BR")).toContain("mais 21<");
   });
 
   it("offers Collapse all only while something is open", async () => {

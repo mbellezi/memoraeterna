@@ -14,7 +14,8 @@ import {
   windowIndexes
 } from "../../../components/topics/topic-navigation";
 import { cachedMeasure, FittedLabel, fitInto, labelFitStats, WrappedLabel } from "./FittedLabel";
-import { fitDistinct, fitLabel } from "./label-fit";
+import { countRoomFor } from "../../../components/topics/TopicNavRow";
+import { fitDistinct, fitLabel, fitLinesBesideCount } from "./label-fit";
 
 const tree = (count: number) => {
   const nodes = Array.from({ length: count }, (_, index) =>
@@ -301,6 +302,22 @@ describe("the topics, the open row and its ancestors", () => {
     expect(draw(true)).toContain("right-8");
     expect(draw(true)).not.toContain("right-2 ");
     expect(draw(false)).not.toContain("right-8");
+  });
+
+  it("give the open topic's count back to its name before a word of it is left out", () => {
+    const format = (value: number) => String(value);
+    // The open row in the compact tier keeps its count in the row only while its name fits.
+    expect(countRoomFor(24, format, { quiet: false })).toBeGreaterThan(0);
+    expect(countRoomFor(24, format, { quiet: true })).toBe(0);
+    expect(countRoomFor(null, format, { quiet: false })).toBe(0);
+    // Live 960 (gate U2, 11-17): beside its count "Replicação / experimental…" was cut; with the
+    // count's room back the whole name fits on two lines (design record 5.3, step 3).
+    const measure = cachedMeasure((text) => [...text].length * 6);
+    const room = countRoomFor(24, format, { quiet: false });
+    const name = "Replicação experimental do esquecimento";
+    const fitted = fitLinesBesideCount(name, measure, 140 - room, 2, room);
+    expect(fitted).toMatchObject({ cut: false, countDropped: true });
+    expect(fitted.lines).toEqual(["Replicação experimental", "do esquecimento"]);
   });
 
   it("wrap whole words: the rendered label keeps the full text", () => {
