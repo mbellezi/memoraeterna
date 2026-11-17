@@ -78,6 +78,18 @@ export function needsYouText(t: Translator, count: number): string {
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
+/**
+ * "3 decisões esperam por você": the needs-you count as a whole sentence, for the pill's tooltip and
+ * accessible name and the rail's Inbox item. The chip says "3 decisões" beside a pause, so only the
+ * sentence says the decisions wait for the person (design record §5.2).
+ */
+export function inboxWaitingText(t: Translator, count: number): string {
+  const key = isSingular(t.locale, count)
+    ? "workspace.rail.inboxWaitingOne"
+    : "workspace.rail.inboxWaitingMany";
+  return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
+}
+
 /** "3 tarefas em espera": the jobs that wait, named as the drawer names them. */
 export function waitingText(t: Translator, count: number): string {
   const key = isSingular(t.locale, count)
@@ -260,6 +272,9 @@ export function ActivityPill({
   // The tooltip and the accessible name hold the whole sentence, the time left and the waiting count.
   const full = [view.full, sentence.waiting].filter(Boolean).join(" · ");
   const name = t("activity.pill.label", { values: { status: full } });
+  // The chip's "235 decisões" read beside "Em pausa" could be the paused work: the name and the
+  // tooltip say the whole sentence, "235 decisões esperam por você".
+  const waitsForYou = needsYou ? inboxWaitingText(t, view.badge) : null;
   return (
     // The room: as wide as the slot, whatever the pill draws; the pill steps down its levels in it.
     <div ref={box} className="flex w-full min-w-0 justify-end">
@@ -272,8 +287,8 @@ export function ActivityPill({
           data-glyph={view.glyph}
           aria-expanded={open}
           aria-controls={open ? drawerId : undefined}
-          aria-label={needsYou ? `${name} ${needsYou}` : name}
-          title={needsYou ? `${full}. ${needsYou}` : full}
+          aria-label={waitsForYou ? `${name} ${waitsForYou}` : name}
+          title={waitsForYou ? `${full}. ${waitsForYou}` : full}
           className={cn(
             shellBase,
             compact || shows.phrase === "none" ? "gap-1.5" : "gap-2",

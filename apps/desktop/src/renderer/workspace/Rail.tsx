@@ -3,13 +3,13 @@ import { Columns3, House, Inbox, LayoutDashboard, Library, SlidersHorizontal } f
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../lib/cn";
-import { isSingular } from "../lib/plural";
+import { inboxWaitingText } from "../components/activity/ActivityPill";
 import type { LegacyViewId } from "../../shared/app-menu";
 import { SolidTriangle } from "../components/ui/solid-glyphs";
 import { Tooltip } from "../components/ui/tooltip";
 import type { DestinationId, WorkspacePlace } from "./destinations";
 import { LegacyMenu } from "./LegacyMenu";
-import { railCurrentClass, railIdleClass, railItemClass, railWordClass } from "./rail-styles";
+import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
 import { railDestinations } from "./shell-model";
 import type { Read } from "./shell-stores";
 import { useInboxCount } from "./use-shell-data";
@@ -45,13 +45,8 @@ const fullNames = {
 /** The most the badge counts to; above it reads "99+". */
 export const railBadgeCap = 99;
 
-/** What the rail says about the Inbox count in a sentence, in the interface language. */
-export function inboxWaitingText(t: Translator, count: number): string {
-  const key = isSingular(t.locale, count)
-    ? "workspace.rail.inboxWaitingOne"
-    : "workspace.rail.inboxWaitingMany";
-  return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
-}
+/** What the rail says about the Inbox count in a sentence: the pill's tooltip says the same. */
+export { inboxWaitingText };
 
 /** The rail's state, for the frame: what the Inbox count read says. */
 export function railState(inbox: Read<number>): "loading" | "empty" | "error" | "success" {
@@ -130,7 +125,7 @@ export function Rail({
                 <Glyph aria-hidden="true" className="size-5" />
                 {isInbox ? <InboxMark t={t} inbox={inbox} /> : null}
               </span>
-              <span className={railWordClass}>{t(railWords[destination])}</span>
+              <span>{t(railWords[destination])}</span>
             </button>
           </Tooltip>
         );
@@ -150,7 +145,7 @@ export function Rail({
           onClick={() => onGo("settings")}
         >
           <SlidersHorizontal aria-hidden="true" className="size-5" />
-          <span className={railWordClass}>{t("workspace.rail.settings")}</span>
+          <span>{t("workspace.rail.settings")}</span>
         </button>
       </Tooltip>
     </nav>
