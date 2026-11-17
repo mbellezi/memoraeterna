@@ -94,6 +94,31 @@ export function pressFocusesPanel(target: unknown, frame: unknown): boolean {
   return false;
 }
 
+/** A panel as its frame last saw it: whether it was the top, and at which address. */
+export interface PanelShown {
+  top: boolean;
+  address: string;
+}
+
+/**
+ * Whether the frame that takes focus as the top draws its ring: only when the same panel, at the
+ * same address, was shown and not the top before (focus moved to it from another panel). A panel
+ * that opens, or whose address changed, takes focus quietly: its raised sheet already marks it.
+ */
+export function ringsOnFocus(previous: PanelShown | null, next: PanelShown): boolean {
+  return previous !== null && !previous.top && next.top && previous.address === next.address;
+}
+
+/**
+ * The panel's focus ring (design record 4.8: 2 px accent, inset): only on keyboard focus
+ * (`:focus-visible`) of a frame that `ringsOnFocus` marked, as an outline, so the top panel's
+ * sheet shadow stays.
+ */
+export const panelFocusRing = cn(
+  "data-[focus-ring]:focus-visible:outline-2 data-[focus-ring]:focus-visible:outline-offset-[-2px]",
+  "data-[focus-ring]:focus-visible:outline-accent"
+);
+
 const iconButtonBase = cn(
   "inline-grid size-7 shrink-0 place-items-center rounded-md transition-colors",
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
@@ -160,11 +185,17 @@ export function PanelFrame({
     return () => node.removeEventListener("scrollend", end);
   }, [onScrollEnd]);
 
-  // The top panel holds keyboard focus when it becomes the top.
+  // The top panel holds keyboard focus when it becomes the top. Its frame is ringed only when the
+  // person moved there from another panel (Ctrl-Tab), never when it opened.
+  const shown = useRef<PanelShown | null>(null);
   useEffect(() => {
+    const previous = shown.current;
+    shown.current = { top, address };
     if (!top || !active) return;
     const node = frame.current;
-    if (node && !node.contains(document.activeElement)) node.focus({ preventScroll: true });
+    if (!node || node.contains(document.activeElement)) return;
+    node.toggleAttribute("data-focus-ring", ringsOnFocus(previous, { top, address }));
+    node.focus({ preventScroll: true });
   }, [top, active, address]);
 
   return (
@@ -186,7 +217,7 @@ export function PanelFrame({
       }
       className={cn(
         "flex h-full min-h-0 w-full min-w-0 flex-col bg-surface outline-none",
-        "focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
+        panelFocusRing,
         top ? "relative z-[1] shadow-[var(--shadow-sheet)]" : "border-r border-border"
       )}
     >
