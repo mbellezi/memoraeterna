@@ -15,6 +15,7 @@ import type {
   HomeQuestion,
   HomeShape
 } from "../../../../shared/ipc-home";
+import { shortDate, timeOfDay } from "../../../lib/date-format";
 import { isSingular } from "../../../lib/plural";
 import { reduce, type PanelAddress, type WorkspaceAction, type WorkspaceState } from "../../state";
 
@@ -121,18 +122,6 @@ export function dayDistance(at: Date, now: Date): number {
   return Math.round((start(now).getTime() - start(at).getTime()) / 86_400_000);
 }
 
-/**
- * The day and month as the person's language says them without filler words or points: "3 nov" for
- * pt-BR, "Nov 3" for English. The one short date of the app (Home, Histórico, Perguntar).
- */
-export function shortDate(locale: string, at: Date): string {
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
-    .formatToParts(at)
-    .filter((part) => part.type === "day" || part.type === "month")
-    .map((part) => part.value.replace(/\.$/u, ""))
-    .join("\u00a0");
-}
-
 export interface WhenParts {
   /** Null for today: the time stands alone ("09:12"). */
   day: string | null;
@@ -144,13 +133,13 @@ export interface WhenParts {
  * (`numeric: "auto"` gives yesterday and the day before), the time of day always.
  */
 export function whenParts(locale: string, at: Date, now: Date): WhenParts {
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
+  const time = timeOfDay(locale, at);
   const distance = dayDistance(at, now);
   if (distance <= 0) return { day: null, time };
   const day =
     distance <= 2
       ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-distance, "day")
-      : shortDate(locale, at);
+      : shortDate(locale, at, now);
   return { day, time };
 }
 
