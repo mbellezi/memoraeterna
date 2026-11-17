@@ -135,7 +135,7 @@ const cellClass = cn(
 export function segmentLines(title: string, measure: Measure, width: number): string[] | null {
   if (width <= 0) return null;
   const { lines, cut } = fitLines(title, measure, width, 2, true);
-  return cut ? lines.map(dropFunctionWordEnd) : lines;
+  return cut ? lines.map((line, at) => dropFunctionWordEnd(line, at > 0)) : lines;
 }
 
 function SegmentTitle({ title }: { title: string }) {

@@ -16,6 +16,17 @@ describe("a cut label's end (gate U2)", () => {
     // A line whose only word is one, and a line with no ellipsis, stay as they are.
     expect(dropFunctionWordEnd("do…")).toBe("do…");
     expect(dropFunctionWordEnd("Dinâmica temporal e")).toBe("Dinâmica temporal e");
+    // A second line that starts on one (the capture's "Dinâmica temporal / e…esquecimento").
+    expect(dropFunctionWordEnd("e…esquecimento", true)).toBe("…esquecimento");
+    expect(dropFunctionWordEnd("e…esquecimento")).toBe("e…esquecimento");
+  });
+
+  it("never starts the second line of a cut name on a function word before its ellipsis", () => {
+    const lines = ["Dinâmica temporal", "e…esquecimento"];
+    const width = 17 * 7;
+    const measured = (text: string) => (lines.includes(text) ? width : measure(text));
+    const fitted = segmentLines("Dinâmica temporal e serial do esquecimento", measured, width)!;
+    expect(fitted.at(-1)).not.toMatch(/^(e|de|do|da)…/u);
   });
 
   it("draws Home's strip names on two lines of whole words, keeping the end and no dangling word", () => {

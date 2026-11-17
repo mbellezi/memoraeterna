@@ -93,15 +93,17 @@ const functionWords = new Set(
 /**
  * A cut line never ends on a function word before its ellipsis: the word goes and the ellipsis
  * follows the word before it ("Procedimentos de aprendizagem…", not "…aprendizagem e…"). A line
- * whose only word before the ellipsis is one keeps it.
+ * whose only word before the ellipsis is one keeps it, unless it `continues` a line above, whose
+ * last word then comes before the ellipsis ("Dinâmica temporal" / "…esquecimento").
  */
-export function dropFunctionWordEnd(line: string): string {
+export function dropFunctionWordEnd(line: string, continues = false): string {
   let current = line;
   for (;;) {
-    const match = /^(.*\S)\s+(\S+)…(.*)$/u.exec(current);
+    const match = /^(?:(.*\S)\s+)?(\S+)…(.*)$/u.exec(current);
     if (!match) return current;
     const [, before, word, after] = match;
+    if (before === undefined && !continues) return current;
     if (!functionWords.has(word!.toLocaleLowerCase())) return current;
-    current = `${before}…${after}`;
+    current = `${before ?? ""}…${after}`;
   }
 }
