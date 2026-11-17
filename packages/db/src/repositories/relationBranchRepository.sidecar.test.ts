@@ -532,4 +532,18 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     expectSelfContained(read);
     expect(read!.outside).toEqual([]);
   });
+
+  it("counts a suggestion between two colour groups apart, inside the super-edge's weight", async () => {
+    // From the root at depth 1 the areas are the groups: A to B holds n1-m1 and n2-m1 (applied)
+    // and n5-m2 (a suggestion); A to the root holds n1-r1 (gate U2: suggestions said apart).
+    const read = await branch.read(request({ topicId: rootId }));
+    const pair = (x: string, y: string) => (x < y ? { a: x, b: y } : { a: y, b: x });
+    expect(read!.superEdges).toEqual(
+      expect.arrayContaining([
+        { ...pair(topic.a, topic.b), weight: 3, suggested: 1 },
+        { ...pair(topic.a, rootId), weight: 1, suggested: 0 }
+      ])
+    );
+    expect(read!.superEdges.some((edge) => edge.suggested > 0)).toBe(true);
+  });
 });
