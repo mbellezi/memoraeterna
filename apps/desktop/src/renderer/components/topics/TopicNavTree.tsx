@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Translator } from "@app/i18n";
+import { internSiblings } from "../../workspace/destinations/explore/label-fit";
 import { TopicNavRow } from "./TopicNavRow";
 import { actionRowOf, type NavRowOps } from "./ops/nav-ops";
 import { useRowWindow } from "./row-window";
@@ -54,7 +55,11 @@ const isSelected = (
   (selectedTopicId !== null && row.type === "topic" && row.node.id === selectedTopicId) ||
   isFocusedLeaf(row, selectedLeaf);
 
-/** The names of the leaves under each parent, so a cut name never reads like a sibling's. */
+/**
+ * The names of the leaves under each parent, so a cut name never reads like a sibling's. Each group
+ * is one array per content (`internSiblings`): rows drawn again with the same titles keep their
+ * siblings, so no label is fitted again.
+ */
 function leafSiblings(rows: readonly NavRow[]): ReadonlyMap<string, readonly string[]> {
   const groups = new Map<string, string[]>();
   for (const row of rows) {
@@ -64,7 +69,7 @@ function leafSiblings(rows: readonly NavRow[]): ReadonlyMap<string, readonly str
     if (group) group.push(row.leaf.title);
     else groups.set(parent, [row.leaf.title]);
   }
-  return groups;
+  return new Map([...groups].map(([parent, titles]) => [parent, internSiblings(titles)] as const));
 }
 
 /**

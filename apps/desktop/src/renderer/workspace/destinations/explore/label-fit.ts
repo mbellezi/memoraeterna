@@ -191,17 +191,68 @@ export function fitLinesBesideCount(
  * does not tell them apart, even when the other one happens to be drawn otherwise.
  */
 export function couldRead(text: string, label: string): boolean {
-  const all = words(label.toLocaleLowerCase());
+  return formReads(formOf(text), words(label.toLocaleLowerCase()));
+}
+
+/** A drawn form split once: the whole words, or the head and tail words around its ellipsis. */
+type Form = { whole: string[] } | { head: string[]; tail: string[] };
+
+function formOf(text: string): Form {
   const lower = text.toLocaleLowerCase();
   const at = lower.indexOf(ellipsis);
-  if (at < 0) return words(lower).join(" ") === all.join(" ");
-  const head = words(lower.slice(0, at));
-  const tail = words(lower.slice(at + ellipsis.length));
+  if (at < 0) return { whole: words(lower) };
+  return { head: words(lower.slice(0, at)), tail: words(lower.slice(at + ellipsis.length)) };
+}
+
+/** Whether a split form could stand for a title given as its lower-case words. */
+function formReads(form: Form, all: readonly string[]): boolean {
+  if ("whole" in form)
+    return form.whole.length === all.length && form.whole.every((word, at) => all[at] === word);
+  const { head, tail } = form;
   if (head.length + tail.length >= all.length) return false;
   return (
     head.every((word, index) => all[index] === word) &&
     tail.every((word, index) => all[all.length - tail.length + index] === word)
   );
+}
+
+/**
+ * A group of siblings' titles, normalised once (whole words, lower-case words) and kept for as long
+ * as the group's array lives: every row of the group, and every form it tries, reads the same.
+ */
+interface SiblingWords {
+  joined: readonly string[];
+  lower: readonly (readonly string[])[];
+}
+const groupWords = new WeakMap<readonly string[], SiblingWords>();
+
+function siblingWords(siblings: readonly string[]): SiblingWords {
+  const known = groupWords.get(siblings);
+  if (known) return known;
+  const made: SiblingWords = {
+    joined: siblings.map((title) => words(title).join(" ")),
+    lower: siblings.map((title) => words(title.toLocaleLowerCase()))
+  };
+  groupWords.set(siblings, made);
+  return made;
+}
+
+const interned = new Map<string, readonly string[]>();
+/** Groups kept by content; beyond this the table starts again (a tree draws a window of groups). */
+const internLimit = 2000;
+
+/**
+ * One array for the same titles in the same order: a list drawn again with equal rows gives each
+ * row the siblings it had, so nothing is normalised or fitted again (review of U2G-NAV).
+ */
+export function internSiblings(titles: readonly string[]): readonly string[] {
+  const key = titles.join("\u0000");
+  const known = interned.get(key);
+  if (known) return known;
+  if (interned.size >= internLimit) interned.clear();
+  const kept = Object.freeze([...titles]);
+  interned.set(key, kept);
+  return kept;
 }
 
 /**
@@ -284,10 +335,14 @@ export function fitAmong(
   const whole = words(label).join(" ");
   const plain = fitLabel(whole, measure, width);
   if (!plain.cut) return { lines: [plain.text], cut: false };
-  const others = siblings
-    .map((other) => words(other).join(" "))
-    .filter((other) => other !== "" && other !== whole);
-  const alone = (text: string) => others.every((other) => !couldRead(text, other));
+  const group = siblingWords(siblings);
+  const others = group.lower.filter(
+    (_, at) => group.joined[at] !== "" && group.joined[at] !== whole
+  );
+  const alone = (text: string) => {
+    const form = formOf(text);
+    return others.every((other) => !formReads(form, other));
+  };
   if (alone(plain.text)) return { lines: [plain.text], cut: true };
   if (maxLines >= 2)
     for (const lines of twoLineForms(whole, measure, width)) {

@@ -63,7 +63,7 @@ function subscribe(listener: () => void): () => void {
 const snapshot = () => epoch;
 
 /** Counts how many strings were measured, for the test of the 3,000-topic window. */
-export const labelFitStats = { measured: 0 };
+export const labelFitStats = { measured: 0, fitted: 0 };
 
 let canvas: CanvasRenderingContext2D | null | undefined;
 function context(): CanvasRenderingContext2D | null {
@@ -135,8 +135,36 @@ export function fitBeside(
   siblings: readonly string[] = [],
   maxLines = 1
 ) {
-  return fitAmongBesideCount(text, siblings, measureFor(font, size), width, countRoom, maxLines);
+  // A row's form stays while its title, its width, its font and its group's titles stay (the
+  // group is one array per content): a row drawn again is not fitted again.
+  let forGroup = fitted.get(siblings);
+  if (!forGroup) {
+    forGroup = new Map();
+    fitted.set(siblings, forGroup);
+  }
+  const key = [epoch, font, text, width, countRoom, maxLines].join("\u0000");
+  const known = forGroup.get(key);
+  if (known) return known;
+  labelFitStats.fitted += 1;
+  // A window dragged through many widths starts the group's table again rather than grow it.
+  if (forGroup.size >= fittedPerGroup) forGroup.clear();
+  const made = fitAmongBesideCount(
+    text,
+    siblings,
+    measureFor(font, size),
+    width,
+    countRoom,
+    maxLines
+  );
+  forGroup.set(key, made);
+  return made;
 }
+
+const fittedPerGroup = 256;
+const fitted = new WeakMap<
+  readonly string[],
+  Map<string, ReturnType<typeof fitAmongBesideCount>>
+>();
 
 /** The label wrapped into at most `maxLines` lines of `width` for a font, beside a count. */
 export function wrapInto(
