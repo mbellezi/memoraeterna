@@ -82,18 +82,10 @@ describe("the note rows", () => {
     expect(noteRows(detail, now, false)[0]?.address).toBe(`memora://note/${noteIds[0]}`);
   });
 
-  it("leave out a rejected note and one that was replaced", () => {
-    const changed = {
-      ...detail,
-      atomicNotes: detail.atomicNotes.map((note, index) =>
-        index === 0
-          ? { ...note, status: "rejected" as const }
-          : index === 1
-            ? { ...note, supersessionStatus: "superseded" }
-            : note
-      )
-    };
-    expect(noteRows(changed, now, false).map((row) => row.id)).toEqual(noteIds.slice(2));
+  // Main chooses the notes (the current notes made from the tree, the strip's count): the page
+  // restates no part of that rule, so the list is as long as the detail's notes.
+  it("list every note the detail holds, one row each", () => {
+    expect(noteRows(detail, now, false)).toHaveLength(detail.atomicNotes.length);
   });
 
   it("fall back to the page or the passage when the text has fewer than two sections", () => {
@@ -120,16 +112,6 @@ describe("the note rows", () => {
     // A part whose title is not read yet gives no section, never a guess.
     expect(noteRows(detail, now, false)[5]?.section).toBeNull();
     expect(noteParts(detail)).toEqual([sourcePart.id]);
-  });
-
-  it("leave out an archived note, as the strip's count does", () => {
-    const archived = {
-      ...detail,
-      atomicNotes: detail.atomicNotes.map((note, index) =>
-        index === 0 ? { ...note, status: "archived" as const } : note
-      )
-    };
-    expect(noteRows(archived, now, false).map((row) => row.id)).toEqual(noteIds.slice(1));
   });
 
   it("say where a note rests: its section first, in words", () => {

@@ -64,4 +64,36 @@ describe("getSourceDetail", () => {
     expect(mocks.notes.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
     expect(mocks.relations.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
   });
+
+  // The page lists what the strip counts: the current notes made from the tree. A note whose
+  // passage an edit superseded, or a note of another source that only cites a part, is left out.
+  it("lists only the current notes made from the tree, the strip's number", async () => {
+    const note = (id: string, current: boolean, madeFromSource: boolean) => ({
+      id,
+      ownership: "source",
+      supersessionStatus: "current",
+      title: `Note ${id}`,
+      bodyMarkdown: "Body.",
+      ideaStatement: "Idea.",
+      language: "en",
+      status: "active",
+      createdFromSourceItemId: "00000000-0000-4000-8000-000000000002",
+      sourceSpanId: null,
+      evidenceChunkId: "00000000-0000-4000-8000-000000000003",
+      generationModel: "seed",
+      generationPromptVersion: "seed",
+      metadata: {},
+      createdAt: new Date("2026-11-16T12:00:00Z"),
+      updatedAt: new Date("2026-11-16T12:00:00Z"),
+      current,
+      madeFromSource
+    });
+    mocks.notes.listBySourceItem.mockResolvedValue([
+      note("listed", true, true),
+      note("stale", false, true),
+      note("citing", true, false)
+    ]);
+    const detail = await service().getSourceDetail("00000000-0000-4000-8000-000000000001");
+    expect(detail?.atomicNotes.map((row) => row.id)).toEqual(["listed"]);
+  });
 });

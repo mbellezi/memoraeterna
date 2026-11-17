@@ -179,7 +179,9 @@ export function noteParts(detail: SourceDetail): string[] {
 
 /**
  * The source's notes, newest first (the order the design lists them while they arrive): its own
- * and its parts', the notes its strip counts. `parts` names the parts (by id) a note may rest on.
+ * and its parts', the notes its strip counts. Main already chose them (the current notes made from
+ * the source's tree, `listedOnSourcePage`), so every note of the detail is a row and the list's
+ * length is the strip's number. `parts` names the parts (by id) a note may rest on.
  */
 export function noteRows(
   detail: SourceDetail,
@@ -191,12 +193,6 @@ export function noteRows(
     detail.documents.map((document) => [document.id, sectionHeadings(document.canonicalMarkdown)])
   );
   return detail.atomicNotes
-    .filter(
-      (note) =>
-        note.supersessionStatus === "current" &&
-        note.status !== "rejected" &&
-        note.status !== "archived"
-    )
     .map((note) => ({
       id: note.id,
       address: `memora://note/${note.id}`,
