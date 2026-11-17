@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { AddSourceContext } from "../../../workspace-bridge";
-import { branchTopics, sampleBranch } from "./branch-fixtures";
+import { branchId, branchTopics, sampleBranch } from "./branch-fixtures";
 import { RelationsLens, type RelationsLensProps } from "./RelationsLens";
 
 // The Grafo lens in a real DOM: what the header does when the read fails, and what a pick reports.
@@ -125,6 +125,30 @@ describe("the grouping levels a branch has (gate U2)", () => {
     await settle();
     expect(items().map((item) => item.disabled)).toEqual([false, true, true]);
     expect(items()[0]!.pressed).toBe("true");
+  });
+
+  it("says why the deeper levels are off in the group's description, which keyboard and screen readers meet", async () => {
+    branch.mockResolvedValue(sampleBranch({ topics: sampleBranch().topics.slice(0, 1) }));
+    await dom.render(lens());
+    await settle();
+    const described = depthGroup().getAttribute("aria-describedby");
+    const description = dom.document.getElementById(described ?? "")?.textContent ?? "";
+    expect(description).toContain(en("mapRelations.depth.offHelp"));
+    expect(depthGroup().getAttribute("title")).toContain(en("mapRelations.depth.offHelp"));
+  });
+
+  it("says nothing of levels turned off when the branch is as deep as the control", async () => {
+    const deep = sampleBranch();
+    const kefir = deep.topics.find((topic) => topic.id === branchTopics.kefir)!;
+    deep.topics.push({ ...kefir, id: branchId("topic:kefir-water"), parentId: kefir.id });
+    branch.mockResolvedValue(deep);
+    await dom.render(lens());
+    await settle();
+    expect(items().every((item) => !item.disabled)).toBe(true);
+    const described = depthGroup().getAttribute("aria-describedby");
+    expect(dom.document.getElementById(described ?? "")?.textContent ?? "").not.toContain(
+      en("mapRelations.depth.offHelp")
+    );
   });
 });
 

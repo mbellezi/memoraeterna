@@ -325,8 +325,12 @@ export function RelationsLens({
       aria-label={t("map.lens.relations")}
       className="flex min-w-0 flex-col gap-3"
     >
+      {/* The group's description: what the levels do and, when the branch is shallower than the
+          control, why the deeper ones are off. Radix's roving focus skips a disabled level, so its
+          own title is met by the pointer only; this reaches the keyboard and a screen reader. */}
       <span id={helpId} className="sr-only">
         {t(depthHelpKey)}
+        {offeredLevels < depthLevels.length ? `. ${t("mapRelations.depth.offHelp")}` : null}
       </span>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="m-0 text-sm text-secondary-foreground">{t("mapRelations.description")}</p>
@@ -344,7 +348,11 @@ export function RelationsLens({
             <ToggleGroup
               label={t(depthLabelKey)}
               aria-describedby={helpId}
-              title={t(depthHelpKey)}
+              title={
+                offeredLevels < depthLevels.length
+                  ? `${t(depthHelpKey)}. ${t("mapRelations.depth.offHelp")}`
+                  : t(depthHelpKey)
+              }
               disabled={depthRests}
               // A level deeper than the branch would colour as its deepest does: it reads as that.
               value={String(Math.min(depth, offeredLevels)) as "1" | "2" | "3"}

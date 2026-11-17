@@ -5840,6 +5840,7 @@
       "help": "Qual nível de subtópicos agrupa os pontos e dá a cor a cada grupo",
       "label": "Agrupar por",
       "notThatDeep": "Este ramo não tem tópicos neste nível",
+      "offHelp": "Os níveis em que este ramo não tem tópicos ficam desligados",
       "one": "1º nível",
       "three": "3º nível",
       "two": "2º nível"

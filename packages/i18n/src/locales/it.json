@@ -5840,6 +5840,7 @@
       "help": "Quale livello di sottoargomenti raggruppa i punti e colora ogni gruppo",
       "label": "Raggruppa per",
       "notThatDeep": "Questo ramo non ha argomenti a questo livello",
+      "offHelp": "I livelli in cui questo ramo non ha argomenti sono disattivati",
       "one": "1º livello",
       "three": "3º livello",
       "two": "2º livello"

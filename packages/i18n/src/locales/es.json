@@ -5840,6 +5840,7 @@
       "help": "Qué nivel de subtemas agrupa los puntos y da color a cada grupo",
       "label": "Agrupar por",
       "notThatDeep": "Esta rama no tiene temas en este nivel",
+      "offHelp": "Los niveles en los que esta rama no tiene temas quedan desactivados",
       "one": "1.er nivel",
       "three": "3.er nivel",
       "two": "2.º nivel"

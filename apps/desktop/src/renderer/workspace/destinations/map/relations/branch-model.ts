@@ -112,15 +112,14 @@ export function topicLabel(t: Translator, title: string): string {
 }
 
 /**
- * Each topic's colour group: its ancestor-or-self at `colourDepth`, or itself when shallower. A
- * topic whose parent is not listed starts at `base` (0 for the scope topic of a branch, 1 for a
- * source, whose list stops below the tree root), the same rule the read model colours by.
+ * Each topic's depth in a branch's list: a topic whose parent is not listed stands at `base` (0 for
+ * the scope topic of a branch, 1 for a source, whose list stops below the tree root), and each
+ * listed parent adds one. The one rule `colourGroups` and `branchLevels` share.
  */
-export function colourGroups(
+function topicDepths(
   topics: readonly { id: string; parentId: string | null }[],
-  colourDepth: number,
   base: number
-): Map<string, string> {
+): (id: string) => number {
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const depths = new Map<string, number>();
   const depthOf = (id: string, guard = 0): number => {
@@ -132,6 +131,21 @@ export function colourGroups(
     depths.set(id, depth);
     return depth;
   };
+  return (id) => depthOf(id);
+}
+
+/**
+ * Each topic's colour group: its ancestor-or-self at `colourDepth`, or itself when shallower. A
+ * topic whose parent is not listed starts at `base` (0 for the scope topic of a branch, 1 for a
+ * source, whose list stops below the tree root), the same rule the read model colours by.
+ */
+export function colourGroups(
+  topics: readonly { id: string; parentId: string | null }[],
+  colourDepth: number,
+  base: number
+): Map<string, string> {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  const depthOf = topicDepths(topics, base);
   const groups = new Map<string, string>();
   const groupOf = (id: string, guard = 0): string => {
     const known = groups.get(id);
@@ -158,17 +172,7 @@ export function branchLevels(
   topics: readonly { id: string; parentId: string | null }[],
   base: number
 ): number {
-  const byId = new Map(topics.map((topic) => [topic.id, topic]));
-  const depths = new Map<string, number>();
-  const depthOf = (id: string, guard = 0): number => {
-    const known = depths.get(id);
-    if (known !== undefined) return known;
-    const parent = byId.get(id)?.parentId ?? null;
-    const depth =
-      parent !== null && byId.has(parent) && guard < 32 ? depthOf(parent, guard + 1) + 1 : base;
-    depths.set(id, depth);
-    return depth;
-  };
+  const depthOf = topicDepths(topics, base);
   let deepest = 1;
   for (const topic of topics) deepest = Math.max(deepest, depthOf(topic.id));
   return deepest;

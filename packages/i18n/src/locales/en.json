@@ -5840,6 +5840,7 @@
       "help": "Which level of subtopics groups the dots and colours each group",
       "label": "Group by",
       "notThatDeep": "This branch has no topics at this level",
+      "offHelp": "Levels where this branch has no topics are turned off",
       "one": "level 1",
       "three": "level 3",
       "two": "level 2"
