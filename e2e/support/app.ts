@@ -18,6 +18,7 @@ import { _electron, type ElectronApplication, type Page } from "@playwright/test
 import {
   readDrawnTheme,
   scanContrast,
+  settleAnimations,
   themeMismatch,
   waitForStillColours,
   type ContrastResult,
@@ -327,9 +328,15 @@ export interface ThemeSwitch extends StillOutcome {
  * The media query flips at once, but the page's colours move only when the renderer has followed it:
  * the app moves the root's theme class in a React effect after the query's change event
  * (`useResolvedTheme`, renderer `lib/theme.ts`), and the controls' 120 ms colour transitions start on
- * the style update after that. So the switch waits for the drawn theme (`readDrawnTheme`, at most
- * `drawnWithinMs`), then for still colours (`waitForStillColours`): a quiet window, never a guessed
- * delay. Both waits are bounded; the result says where they ended.
+ * the style update after that. So the switch waits three times, each bounded:
+ * 1. for the drawn theme (`readDrawnTheme`, at most `drawnWithinMs`), so the transitions have begun;
+ * 2. for every finite transition or animation running then to end (`settleAnimations`, 2 s), whatever
+ *    it moves: a chevron mid-rotation or a switch thumb mid-slide is not a picture of a state;
+ * 3. for still colours (`waitForStillColours`): a quiet window that catches a colour transition
+ *    starting late, never a guessed delay. It counts only what can move a colour, so a progress bar
+ *    restarting its width on every tick costs at most step 2's bound and writes no false "colours
+ *    still moving".
+ * The result says where the first and the last ended.
  */
 export async function setTheme(
   session: Pick<MemoraSession, "electronApp" | "page">,
@@ -351,6 +358,7 @@ export async function setTheme(
     options.drawnWithinMs ?? themeDrawnWithinMs,
     16
   );
+  await settleAnimations(session.page);
   return { drawn, ...(await waitForStillColours(session.page)) };
 }
 

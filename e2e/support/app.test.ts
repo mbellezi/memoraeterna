@@ -224,7 +224,10 @@ const setThemeFake = (options: { drawnAfter?: number; still?: StillOutcome } = {
           calls.push(`still ${JSON.stringify(input)}`);
           return options.still ?? { still: true, running: 0, waitedMs: 150 };
         }
-        if (run === settleInPage) return 0;
+        if (run === settleInPage) {
+          calls.push(`settle ${String(input)}`);
+          return 0;
+        }
         if (run === collectInPage) return [];
         return undefined;
       }
@@ -240,13 +243,20 @@ describe("setTheme", () => {
   it("emulates the colour scheme on the page, because the native theme alone does not reach a window shown inactive", async () => {
     const { calls, session } = fakeSession();
     await setTheme(session as never, "dark");
-    expect(calls).toEqual(["native dark", "emulate dark", "wait dark=true", "drawn dark", quiet]);
+    expect(calls).toEqual([
+      "native dark",
+      "emulate dark",
+      "wait dark=true",
+      "drawn dark",
+      "settle 2000",
+      quiet
+    ]);
     calls.length = 0;
     await setTheme(session as never, "light");
     expect(calls.slice(0, 3)).toEqual(["native light", "emulate light", "wait dark=false"]);
   });
 
-  it("waits for the page to be drawn in the theme, then for still colours, after the media query flips", async () => {
+  it("waits for the page to be drawn in the theme, then for every finite animation, then for still colours", async () => {
     // The old switch settled as soon as the query flipped: the class (and the 120 ms transitions it
     // starts) moved later, so the screenshot caught a colour half way between the themes.
     const { calls, session } = fakeSession({ drawnAfter: 2 });
@@ -258,6 +268,8 @@ describe("setTheme", () => {
       "drawn dark",
       "drawn dark",
       "drawn light",
+      // Every finite transition or animation running then ends (a chevron, a switch thumb), as before.
+      "settle 2000",
       quiet
     ]);
     expect(result).toEqual({ drawn: "light", still: true, running: 0, waitedMs: 150 });
@@ -285,18 +297,22 @@ describe("captureStep", () => {
     const memora = await sessionIn(session);
     try {
       const record = await captureStep(memora, "spec", 1, "home");
-      const order = calls.filter((call) => /^(emulate|drawn|still|screenshot)/u.test(call));
-      // The last reading of each theme is the scan's (`drawnTheme`), after the screenshot.
+      const order = calls.filter((call) => /^(emulate|drawn|settle|still|screenshot)/u.test(call));
+      // After each screenshot the scan settles again and reads the drawn theme (`drawnTheme`).
       expect(order).toEqual([
         "emulate light",
         "drawn light",
+        "settle 2000",
         expect.stringMatching(/^still /u),
         "screenshot",
+        "settle 2000",
         "drawn light",
         "emulate dark",
         "drawn dark",
+        "settle 2000",
         expect.stringMatching(/^still /u),
         "screenshot",
+        "settle 2000",
         "drawn dark"
       ]);
       expect(record.unsettled).toBeUndefined();

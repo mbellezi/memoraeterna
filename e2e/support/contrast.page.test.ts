@@ -330,6 +330,40 @@ describe.skipIf(!electronAvailable)("still colours for a screenshot (setTheme)",
     expect((colour as StillOutcome).running).toBeGreaterThanOrEqual(1);
   }, 90_000);
 
+  it("ends a transform transition before the screenshot: the composed wait of setTheme", async () => {
+    // A chevron that rotates (`transition-transform`): not a colour, so only the settle in between
+    // waits for it. The waits run in setTheme's order: drawn theme, every finite animation, colours.
+    const page = `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
+      body { margin: 0; background: #10151d; }
+      #chevron { width: 16px; height: 16px; background: #9daabd; transition: transform 400ms linear; }
+    </style></head><body><div id="chevron"></div></body></html>`;
+    const [, drawn, remaining, outcome, chevron] = await runInPage(page, [
+      {
+        source: `(() => { const el = document.getElementById("chevron"); getComputedStyle(el).transform;
+          el.style.transform = "rotate(90deg)"; getComputedStyle(el).transform; return true; })()`
+      },
+      waitDrawn("dark"),
+      call(settleInPage, 2000),
+      still(150, 3000),
+      {
+        source: `(() => ({
+          transform: getComputedStyle(document.getElementById("chevron")).transform,
+          moving: document.getAnimations().filter((animation) => animation.playState === "running").length
+        }))()`
+      }
+    ]);
+    expect(drawn).toBe("dark");
+    expect(remaining).toBe(0);
+    expect(outcome).toMatchObject({ still: true, running: 0 });
+    // rotate(90deg) as Chromium computes it, rounded: the end of the transition, nothing moving.
+    const values = /^matrix\((.*)\)$/u
+      .exec((chevron as { transform: string }).transform)?.[1]
+      ?.split(",")
+      .map((value) => Math.round(Number(value)) + 0);
+    expect(values).toEqual([0, 1, -1, 0, 0, 0]);
+    expect((chevron as { moving: number }).moving).toBe(0);
+  }, 90_000);
+
   it("ignores an endless spinner, and stops at the deadline with what still runs", async () => {
     const page = `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
       @keyframes spin { to { transform: rotate(360deg); } }
