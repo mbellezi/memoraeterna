@@ -3,6 +3,7 @@ import { Circle, PauseCircle, Undo2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
 import { useOverflowLevel } from "../../lib/use-overflow-level";
 import { Kbd } from "../ui/kbd";
 import type { PillGlyph, PillView } from "./activity-model";
@@ -68,19 +69,17 @@ const glyphs = {
 
 /** "3 need you": the count always in words, never a bare number. */
 export function needsYouText(t: Translator, count: number): string {
-  const key =
-    new Intl.PluralRules(t.locale).select(count) === "one"
-      ? "workspace.status.needsYouOne"
-      : "workspace.status.needsYouMany";
+  const key = isSingular(t.locale, count)
+    ? "workspace.status.needsYouOne"
+    : "workspace.status.needsYouMany";
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
 /** "3 decisions": the needs-you clause's short form, still a count with its noun. */
 export function needsYouShortText(t: Translator, count: number): string {
-  const key =
-    new Intl.PluralRules(t.locale).select(count) === "one"
-      ? "workspace.status.needsYouShortOne"
-      : "workspace.status.needsYouShortMany";
+  const key = isSingular(t.locale, count)
+    ? "workspace.status.needsYouShortOne"
+    : "workspace.status.needsYouShortMany";
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 

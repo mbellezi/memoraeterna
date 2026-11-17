@@ -1,6 +1,8 @@
 import type { ChangeSetSummary } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { isSingular } from "../../lib/plural";
+
 /**
  * The titles a change-set can carry, as the stores write them (`titleKey` is stored text, so it is
  * looked up in this closed table and never used as a key itself). Every entry is a typed message
@@ -98,7 +100,6 @@ export function changeSetTitle(
 ): string {
   if (!isTitleKey(change.titleKey)) return t(fallback);
   const numbers = new Intl.NumberFormat(t.locale);
-  const plurals = new Intl.PluralRules(t.locale);
   const counted = countedParams[change.titleKey] ?? {};
   const values: Record<string, string | number> = {};
   for (const [name, value] of Object.entries(change.titleParams)) {
@@ -108,7 +109,7 @@ export function changeSetTitle(
       if (noun === undefined) values[name] = count;
       else {
         const [one, other] = countPhrases[noun];
-        values[name] = t(plurals.select(value) === "one" ? one : other, { values: { count } });
+        values[name] = t(isSingular(t.locale, value) ? one : other, { values: { count } });
       }
     } else if (typeof value === "string") values[name] = value;
   }

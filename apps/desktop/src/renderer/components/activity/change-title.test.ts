@@ -36,6 +36,8 @@ describe("the sentence of a change-set", () => {
       });
     expect(rebalance(1, 42)).toBe("Tópicos reorganizados: 1 alteração, 42 itens movidos");
     expect(rebalance(4, 1)).toBe("Tópicos reorganizados: 4 alterações, 1 item movido");
+    // Brazilian Portuguese says a zero count in the plural, though CLDR puts 0 in pt's "one".
+    expect(rebalance(0, 0)).toBe("Tópicos reorganizados: 0 alterações, 0 itens movidos");
     expect(title("topics.changeSets.rebalance", { operations: 1, items: 1 })).toBe(
       "Reorganized topics: 1 change, 1 item moved"
     );
