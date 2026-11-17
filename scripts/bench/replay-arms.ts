@@ -125,6 +125,7 @@ export function workloadClassOf(call: Pick<ReplayCall, "contract">) {
     case "topic-names":
     case "overview":
     case "typing":
+    case "areas":
       return "write-fast" as const;
     case "confirmation":
       return "write-quality" as const;

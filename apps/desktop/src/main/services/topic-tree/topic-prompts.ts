@@ -8,10 +8,17 @@ import {
   TopicOverviewOutputSchema,
   TopicOverviewPatchOutputSchema,
   overviewPatchCitedExcerpt,
+  topicLimits,
   topicOverviewLimits,
   type AiOutputContract
 } from "@app/domain";
-import { NamingItemSchema, namingPromptGroups, parseModelJson } from "@app/domain/topic-tree";
+import {
+  NamingItemSchema,
+  namingCallTopics,
+  namingPromptGroups,
+  parseModelJson,
+  statesContentLanguage
+} from "@app/domain/topic-tree";
 import type { NamingCall, TopicNamingConfig } from "@app/domain/topic-tree";
 import { z } from "zod";
 
@@ -135,10 +142,168 @@ export const topicNamingOutputContract: AiOutputContract = {
     topics: z.array(NamingItemSchema.extend({ aliases: z.array(z.string()) }))
   })
 };
+/** The language codes the naming prompt lists for `language` ("one of en, pt-BR, es, fr, it"). */
+const namingLanguageCodes = ["en", "pt-BR", "es", "fr", "it"] as const;
+
+/**
+ * The `language` a naming answer states for a content language: the code the prompt lists for it
+ * (`pt` and `pt-BR` both give `pt-BR`), else the content language as configured. Either one is a
+ * value the validator's `statesContentLanguage` accepts.
+ */
+export function topicNamingLanguageCode(contentLanguage: string): string {
+  return (
+    namingLanguageCodes.find((code) => statesContentLanguage(code, contentLanguage)) ??
+    contentLanguage
+  );
+}
+
+/**
+ * The naming contract narrowed to one call (SOAK24B repair R5, N2-shape): a runtime that constrains
+ * decoding is sent a closed tuple with one item per asked alias, in call order, each alias a
+ * literal, `language` the one value the validator accepts, and the aliases list within its bounds.
+ * Title and description stop at the storage limits (120 and 400): runaway guards only, never the
+ * prompt's 80 and 200, because the grammar cuts a string at its bound mid-word and the validator
+ * would keep the cut text. Every other rule (lengths asked, generic or identifier titles, the
+ * parent, siblings, languages mixed) stays with the validator. Contract, name and remote strict
+ * schema are the static ones; a call with no topic keeps them alone.
+ */
+export function topicNamingCallContract(
+  call: NamingCall,
+  contentLanguage: string,
+  config: Pick<TopicNamingConfig, "maxAliases">
+): AiOutputContract {
+  const topics = namingCallTopics(call);
+  if (topics.length === 0) return topicNamingOutputContract;
+  const language = z.literal(topicNamingLanguageCode(contentLanguage));
+  const aliases = z
+    .array(z.string().min(1).max(topicLimits.aliasMaxLength))
+    .max(config.maxAliases)
+    .optional();
+  const items = topics.map((topic) =>
+    z.strictObject({
+      alias: z.literal(topic.alias),
+      title: z.string().min(1).max(topicLimits.titleMaxLength),
+      description: z.string().min(1).max(topicLimits.descriptionMaxLength),
+      aliases,
+      language
+    })
+  );
+  return {
+    ...topicNamingOutputContract,
+    callContract: z.strictObject({
+      topics: z.tuple(items as [(typeof items)[number], ...(typeof items)[number][]])
+    })
+  };
+}
+
 export const topicAreasOutputContract: AiOutputContract = {
   name: "topic_areas",
   contract: TopicAreasOutputSchema
 };
+
+/** What the Areas call's own grammar reads of its grouping input (`AreaGroupingInput` fits). */
+export interface TopicAreasCallInput {
+  /** The units the model regroups, by alias (`T1`..). */
+  units: ReadonlyArray<{ alias: string }>;
+  /**
+   * The fixed Areas (`A1`..) with the children each keeps. One with no title is not in the prompt
+   * (`TopicAreasService` lists only titled ones), so the model cannot name it.
+   */
+  fixed: ReadonlyArray<{ alias: string; title: string | null; kept: readonly unknown[] }>;
+}
+
+/** The bounds the Areas call's own grammar reads (`TopicTreeConfig` fits). */
+export interface TopicAreasCallConfig {
+  areas: { min: number; max: number };
+  fanOut: { hardMax: number };
+}
+
+/**
+ * The Areas contract narrowed to one call (SOAK24B repairs R1, R1b): a runtime that constrains
+ * decoding is sent the grammar of this call's own aliases instead of the static one, under which
+ * the soak's answers wrote alias entries with no pinned Area. Every member is one of the call's
+ * unit aliases. With a fixed Area that the prompt lists (it has a title) and that still has room,
+ * the list is a tuple: first one entry per such Area, in alias order, each written once with that
+ * alias as a constant and at most its room in members (none is fine: it then only keeps its
+ * children), then the new Areas. So a pinned Area cannot be repeated (`duplicate-area`) and repeats
+ * cannot stand in for the new Areas the band asks for. The new Areas number at least what the band
+ * (beside every fixed Area, listed or not) and the fan-out cap ask, counting only the room the
+ * model can name, and at most what the band leaves, clamped to the call's unit count; with no such
+ * fixed Area the list is new Areas only, at least one. A new Area holds at least a floor of topics
+ * (R1c: the topics over the most, and the topics past the named rooms over the least), so small
+ * Areas cannot use up the entries before every topic is placed. The positions of a tuple are
+ * compiled one by one, so their different `members` bounds are no union of different arrays
+ * (which the helper's grammar refuses). The grammar keeps the entry count inside the band; the
+ * validator still judges a topic given twice, and the band an answer misses when such a repeat leaves a new Area empty
+ * (or when no answer can meet it). The contract, its name and its remote strict schema are the
+ * static ones; a call with no unit keeps them alone.
+ */
+export function topicAreasCallContract(
+  input: TopicAreasCallInput,
+  config: TopicAreasCallConfig
+): AiOutputContract {
+  const unitAliases = input.units.map((unit) => unit.alias);
+  const units = unitAliases.length;
+  if (units === 0) return topicAreasOutputContract;
+  const hardMax = config.fanOut.hardMax;
+  const unit = z.enum(unitAliases);
+  // A fixed Area with no title is not in the prompt: no entry for it, and its room is not counted
+  // where the model must place every topic (the code repair may still put a missing topic there).
+  const pinned = input.fixed
+    .filter((area) => area.title !== null)
+    .map((area) => ({ alias: area.alias, room: hardMax - area.kept.length }))
+    .filter((area) => area.room > 0);
+  const pinnedRoom = pinned.reduce((sum, area) => sum + area.room, 0);
+  // New Areas: what the band leaves beside every fixed Area, never more than the units; with no
+  // pinned entry the list still holds one, so the grammar can be satisfied whatever the band says.
+  const oneAtLeast = pinned.length === 0 ? 1 : 0;
+  const most = Math.min(units, Math.max(config.areas.max - input.fixed.length, oneAtLeast));
+  const least = Math.min(
+    most,
+    Math.max(
+      config.areas.min - input.fixed.length,
+      Math.ceil((units - pinnedRoom) / hardMax),
+      oneAtLeast
+    )
+  );
+  // R1c: a new Area holds at least `membersFloor` topics, so the model cannot spend the band's
+  // entries on Areas of one or two topics before every topic is placed (82 topics: 5, so 16 Areas
+  // at their minimum still place 80). The model must write `least` new Areas: least x floor <=
+  // U - R keeps those possible without a repeated topic even when every pinned room is filled
+  // first. Beyond `least` it may close the list, and an Area made only of repeats is dropped by the
+  // code repair with the count still inside the band. most x floor <= U keeps a full-length answer
+  // possible when the pinned Areas take nothing. A decoding aid only: the validator takes a
+  // shorter Area.
+  const membersFloor =
+    most === 0
+      ? 1
+      : Math.min(
+          hardMax,
+          Math.max(
+            1,
+            Math.min(
+              Math.floor(units / most),
+              Math.floor((units - pinnedRoom) / Math.max(least, 1))
+            )
+          )
+        );
+  const newArea = z.strictObject({
+    new: z.strictObject({ title: z.string().min(1), description: z.string().min(1) }),
+    members: z.array(unit).min(membersFloor).max(hardMax)
+  });
+  const [first, ...rest] = pinned.map((area) =>
+    z.strictObject({
+      alias: z.literal(area.alias),
+      members: z.array(unit).max(Math.min(area.room, units))
+    })
+  );
+  const areas = first
+    ? z
+        .tuple([first, ...rest], newArea)
+        .check(z.minLength(pinned.length + least), z.maxLength(pinned.length + most))
+    : z.array(newArea).min(least).max(most);
+  return { ...topicAreasOutputContract, callContract: z.strictObject({ areas }) };
+}
 export const topicOverviewOutputContract: AiOutputContract = {
   name: "topic_overview",
   contract: TopicOverviewOutputSchema

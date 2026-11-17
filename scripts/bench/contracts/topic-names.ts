@@ -3,6 +3,16 @@
  * the tree, so this is its `nameCall` loop over its own pure functions: `validateNamingOutput`,
  * `retryCall`, `describeRejections` and `buildTopicNameRepairPrompt`, with the rejected topics asked
  * again up to `naming.repairAttempts` times. The call is put back from the JSON the prompt shows.
+ *
+ * SOAK24B repair R5's arms choose its components by environment (as R1's replay reads its pinned
+ * rooms), so `writer-replay.ts` stays as it is:
+ * - `MEMORA_REPLAY_NAMING_COMPONENTS`: a comma list of `parent` (a held parent title is shown),
+ *   `bound` (descriptions accepted up to 300 characters) and `shape` (the call's own grammar, read by
+ *   `grammar-schema-per-call.ts`), or `none` for the naming before R5 (the N1-only arm). Unset, the
+ *   product's own: `parent` and `bound`, with `shape` when `topicNamingCallGrammar` ships it.
+ * - `MEMORA_REPLAY_NAMING_HELD_PARENT=1`: the (C) inputs. Only the recorded re-asks whose reason line
+ *   names a parent the first prompt showed as null are read, each as a first call over the topics
+ *   it re-asks, with that parent's title held (`parentHeldTitle`); every first prompt is set aside.
  */
 import { z } from "zod";
 import {
@@ -17,21 +27,103 @@ import {
   type NamingGroup,
   type NamingMember,
   type NamingTopic,
-  type NamingValidation
+  type NamingValidation,
+  type NamingValidationContext
 } from "@app/domain/topic-tree";
+import { topicLimits, type AiOutputContract } from "@app/domain";
 
 import { topicNameOperation } from "../../../apps/desktop/src/main/services/ai-task-parameters.js";
 import {
   buildTopicNamePrompt,
-  buildTopicNameRepairPrompt
+  buildTopicNameRepairPrompt,
+  topicNamingCallContract
 } from "../../../apps/desktop/src/main/services/topic-tree/topic-prompts.js";
-import { topicNamingLimits } from "../../../apps/desktop/src/main/services/topic-tree/topic-naming.js";
+import {
+  topicNamingCallGrammar,
+  topicNamingLimits
+} from "../../../apps/desktop/src/main/services/topic-tree/topic-naming.js";
 import { errorCode, normalizeName, share, wordOverlap } from "./text.ts";
 import type { Digest, FlowOutcome, Prepared, ReplayCaller, YieldMetrics } from "./types.ts";
 import { syntheticId, type RecordedCall } from "../replay-cassette.ts";
 
 const firstPromptStart = "Name the numbered topics of a personal knowledge library";
 const repairMarker = "\n\nThe answer you gave for the topics above was rejected.";
+
+/** The parts of SOAK24B repair R5 a replay arm turns on. */
+export const namingComponents = ["bound", "parent", "shape"] as const;
+export type NamingComponent = (typeof namingComponents)[number];
+
+/** The components an arm names (`MEMORA_REPLAY_NAMING_COMPONENTS`), sorted; see the file comment. */
+export function namingComponentsOf(
+  value: string | undefined = process.env.MEMORA_REPLAY_NAMING_COMPONENTS
+): NamingComponent[] {
+  const text = value?.trim() ?? "";
+  if (text === "")
+    return topicNamingCallGrammar ? ["bound", "parent", "shape"] : ["bound", "parent"];
+  if (text === "none") return [];
+  const names = [...new Set(text.split(",").map((name) => name.trim()))].sort();
+  for (const name of names)
+    if (!(namingComponents as readonly string[]).includes(name))
+      throw new Error(
+        `MEMORA_REPLAY_NAMING_COMPONENTS: unknown "${name}" (known: ${namingComponents.join(", ")}, none).`
+      );
+  return names as NamingComponent[];
+}
+
+/** Whether the run reads the (C) inputs (`MEMORA_REPLAY_NAMING_HELD_PARENT=1`). */
+export function heldParentInputs(
+  value: string | undefined = process.env.MEMORA_REPLAY_NAMING_HELD_PARENT
+): boolean {
+  return value?.trim() === "1";
+}
+
+/** The call as the naming before R5 showed it: a held parent title left out of the prompt. */
+export function withoutHeldParents(call: NamingCall): NamingCall {
+  return {
+    groups: call.groups.map((group) => {
+      const shown = { ...group };
+      delete shown.parentHeldTitle;
+      return shown;
+    })
+  };
+}
+
+/**
+ * The held parents a recorded re-ask names: `alias -> parent title` from its reason lines of the
+ * form `T3: the title "…" repeats the parent title "…"` (`describeRejections`).
+ */
+export function heldParentsNamed(repairText: string): Map<string, string> {
+  const named = new Map<string, string>();
+  for (const line of repairText.split("\n")) {
+    const match = /^(T\d+): the title ".*" repeats the parent title "(.*)"$/u.exec(line);
+    if (match) named.set(match[1]!, match[2]!);
+  }
+  return named;
+}
+
+/** Strings of an answer that end at a grammar guard (the storage limits), read leniently. */
+export function guardBoundStrings(output: string): number {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return 0;
+  }
+  const topics = (parsed as { topics?: unknown }).topics;
+  if (!Array.isArray(topics)) return 0;
+  let hits = 0;
+  for (const item of topics) {
+    if (typeof item !== "object" || item === null) continue;
+    const { title, description, aliases } = item as Record<string, unknown>;
+    if (typeof title === "string" && title.length >= topicLimits.titleMaxLength) hits += 1;
+    if (typeof description === "string" && description.length >= topicLimits.descriptionMaxLength)
+      hits += 1;
+    if (Array.isArray(aliases))
+      for (const alias of aliases)
+        if (typeof alias === "string" && alias.length >= topicLimits.aliasMaxLength) hits += 1;
+  }
+  return hits;
+}
 
 const answerShape = z.object({
   topics: z.array(
@@ -73,12 +165,22 @@ function members(notes: readonly PromptNote[] | undefined, seed: string): Naming
   }));
 }
 
-/** The call a `topics` block shows: its groups, topics, subtopics and the notes of each. */
-export function namingCallOf(groups: readonly PromptGroup[]): NamingCall {
+/**
+ * The call a `topics` block shows: its groups, topics, subtopics and the notes of each. `heldTitles`
+ * gives, by group index, the title a parent shown as null held (R5's (C) inputs): the group keeps
+ * `parentTitle: null` and gets `parentHeldTitle`, as the service builds a parent named later.
+ */
+export function namingCallOf(
+  groups: readonly PromptGroup[],
+  heldTitles: ReadonlyMap<number, string> = new Map()
+): NamingCall {
   return {
     groups: groups.map((group, groupIndex): NamingGroup => ({
       parentId: syntheticId(300_000 + groupIndex),
       parentTitle: group.parent,
+      ...(group.parent === null && heldTitles.has(groupIndex)
+        ? { parentHeldTitle: heldTitles.get(groupIndex)! }
+        : {}),
       namedSiblings: [...group.named_siblings],
       topics: group.topics.map((topic): NamingTopic => {
         const subtopics = (topic.subtopics ?? []).map((subtopic, index) => ({
@@ -134,14 +236,66 @@ function compare(local: Digest, recorded: Digest): YieldMetrics {
   };
 }
 
+/** A naming call's output allowance, as the service sets it. */
+export function namingOutputLimit(call: NamingCall): number {
+  return (
+    topicNamingLimits.outputTokensBase +
+    topicNamingLimits.outputTokensPerTopic * namingCallTopics(call).length
+  );
+}
+
+/**
+ * What R5's replay report reads of one flow, beside the R4 digest: the arm's components, the
+ * topics asked and those under a held parent, whether an answer stopped at its token allowance (a
+ * `malformed` there is a max-tokens stop), the strings that end at a grammar guard, the first
+ * answer's rejections of a held parent's title, and the last answer's (a title equal to a held
+ * parent is never accepted: the validator refuses it as `same_as_parent`, so a final repeat is a
+ * final rejection, never a stored title).
+ */
+export interface NamingFlowFacts {
+  components: NamingComponent[];
+  topics: number;
+  heldTopics: number;
+  /** Per answer, in order: its output tokens reached the call's allowance (null: not reported). */
+  atTokenLimit: Array<boolean | null>;
+  guardBoundStrings: number;
+  heldParentRejectedFirst: number;
+  /** (C): the topics the recorded re-ask rejected for its held parent, and those the first answer still did. */
+  heldCases: number;
+  heldCasesRejectedFirst: number;
+  /** Topics the last answer still named after their held parent (left unnamed by the flow). */
+  finalHeldRepeats: number;
+}
+
+function heldTopicsOf(call: NamingCall): number {
+  return call.groups.reduce(
+    (sum, group) => sum + (group.parentHeldTitle ? group.topics.length : 0),
+    0
+  );
+}
+
 export function prepareTopicNames(
   call: RecordedCall,
   split: { language: string; body: string }
 ): Prepared | null {
   if (call.taskType !== "structured-output") return null;
-  const { body, language } = split;
+  const { language } = split;
+  let body = split.body;
   if (!body.startsWith(firstPromptStart)) return null;
-  if (body.includes(repairMarker)) return { kind: "recorded_repair", contract: "topic-names" };
+  const heldMode = heldParentInputs();
+  const repairAt = body.indexOf(repairMarker);
+  let held = new Map<string, string>();
+  if (heldMode) {
+    // (C): a recorded re-ask is read as a first call over the topics it re-asks.
+    if (repairAt < 0)
+      return {
+        kind: "unreconstructable",
+        contract: "topic-names",
+        reason: "not_a_held_parent_reask"
+      };
+    held = heldParentsNamed(body.slice(repairAt + 2));
+    body = body.slice(0, repairAt);
+  } else if (repairAt >= 0) return { kind: "recorded_repair", contract: "topic-names" };
   const topicsAt = body.lastIndexOf("\nTopics:\n");
   if (topicsAt < 0)
     return { kind: "unreconstructable", contract: "topic-names", reason: "no_topics_block" };
@@ -154,20 +308,51 @@ export function prepareTopicNames(
   }
   if (!Array.isArray(groups) || groups.length === 0)
     return { kind: "unreconstructable", contract: "topic-names", reason: "topics_not_parsed" };
+  const heldTitles = new Map<number, string>();
+  const heldCases = new Set<string>();
+  if (heldMode) {
+    groups.forEach((group, index) => {
+      if (group.parent !== null) return;
+      const title = group.topics.map((topic) => held.get(topic.alias)).find((name) => name);
+      if (!title) return;
+      heldTitles.set(index, title);
+      for (const topic of group.topics)
+        if (held.get(topic.alias) === title) heldCases.add(topic.alias);
+    });
+    if (heldTitles.size === 0)
+      return { kind: "unreconstructable", contract: "topic-names", reason: "no_held_parent" };
+  }
   const naming = defaultTopicTreeConfig.naming;
   const promptInput = { contentLanguage: language, config: naming };
-  const namingCall = namingCallOf(groups);
-  if (JSON.stringify(namingPromptGroups(namingCall)) !== JSON.stringify(groups))
+  const components = namingComponentsOf();
+  const namingCall = namingCallOf(groups, heldTitles);
+  // The recording showed every held parent as null (the naming before R5).
+  if (JSON.stringify(namingPromptGroups(withoutHeldParents(namingCall))) !== JSON.stringify(groups))
     return {
       kind: "unreconstructable",
       contract: "topic-names",
       reason: "inputs_differ_when_rebuilt"
     };
-  const current = buildTopicNamePrompt(namingCall, promptInput);
-  const context = { contentLanguage: language, config: naming };
-  const limitFor = (call: NamingCall) =>
-    topicNamingLimits.outputTokensBase +
-    topicNamingLimits.outputTokensPerTopic * namingCallTopics(call).length;
+  // What a prompt shows of a call under this arm: a held parent only with `parent`.
+  const shown = (asked: NamingCall) =>
+    components.includes("parent") ? asked : withoutHeldParents(asked);
+  const current = buildTopicNamePrompt(shown(namingCall), promptInput);
+  const context: NamingValidationContext = {
+    contentLanguage: language,
+    config: naming,
+    ...(components.includes("bound")
+      ? {}
+      : { descriptionAcceptMaxChars: naming.descriptionMaxChars })
+  };
+  const answerContractFor = (asked: NamingCall): AiOutputContract => {
+    const narrowed = components.includes("shape")
+      ? topicNamingCallContract(asked, language, naming).callContract
+      : undefined;
+    return narrowed
+      ? { ...topicNamesAnswerContract, callContract: narrowed }
+      : topicNamesAnswerContract;
+  };
+  const limitFor = namingOutputLimit;
   return {
     kind: "item",
     item: {
@@ -192,13 +377,39 @@ export function prepareTopicNames(
             attempt,
             isRepair: attempt > 0,
             maxOutputTokens: limitFor(asked),
-            answerContract: topicNamesAnswerContract
+            answerContract: answerContractFor(asked)
           });
+        const facts: NamingFlowFacts = {
+          components,
+          topics: namingCallTopics(namingCall).length,
+          heldTopics: heldTopicsOf(namingCall),
+          atTokenLimit: [],
+          guardBoundStrings: 0,
+          heldParentRejectedFirst: 0,
+          heldCases: heldCases.size,
+          heldCasesRejectedFirst: 0,
+          finalHeldRepeats: 0
+        };
+        const answered = (
+          asked: NamingCall,
+          result: { output: string; outputTokens?: number | undefined }
+        ) => {
+          facts.atTokenLimit.push(
+            typeof result.outputTokens === "number" ? result.outputTokens >= limitFor(asked) : null
+          );
+          facts.guardBoundStrings += guardBoundStrings(result.output);
+        };
         try {
           const first = await ask(namingCall, prompts === "recorded" ? body : current, 0);
+          answered(namingCall, first);
           let validation = validateNamingOutput(first.output, namingCall, context);
           // The kinds the first answer was refused for, kept for the repairs' analysis (R4).
           const rejectedFirstBy = countNamingRejections(validation.rejected);
+          const heldRejected = validation.rejected.filter((item) => item.parentHidden);
+          facts.heldParentRejectedFirst = heldRejected.length;
+          facts.heldCasesRejectedFirst = heldRejected.filter((item) =>
+            heldCases.has(item.alias)
+          ).length;
           for (
             let attempt = 1;
             attempt <= naming.repairAttempts && validation.rejected.length > 0;
@@ -206,22 +417,25 @@ export function prepareTopicNames(
           ) {
             const retry = retryCall(namingCall, validation);
             if (!retry) break;
+            // The reason lines name a held parent as the service's do; the prompt shows it per arm.
             const prompt = buildTopicNameRepairPrompt(
-              retry,
+              shown(retry),
               promptInput,
               describeRejections(validation.rejected, retry, language)
             );
             const again = await ask(retry, prompt, attempt);
+            answered(retry, again);
             const second = validateNamingOutput(again.output, retry, context);
             validation = {
               accepted: [...validation.accepted, ...second.accepted],
               rejected: second.rejected
             };
           }
+          facts.finalHeldRepeats = validation.rejected.filter((item) => item.parentHidden).length;
           return {
             ok: validation.rejected.length === 0,
             error: validation.rejected.length === 0 ? null : "naming_rejected",
-            digest: { ...digestOfValidation(validation), rejectedFirstBy },
+            digest: { ...digestOfValidation(validation), rejectedFirstBy, naming: facts },
             salvagedItems: 0
           };
         } catch (error) {

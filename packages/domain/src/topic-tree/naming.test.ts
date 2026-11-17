@@ -23,6 +23,8 @@ import {
   membershipSketchSize,
   namingCallTopics,
   namingCandidates,
+  namingDescriptionAcceptMax,
+  namingDescriptionAcceptMaxChars,
   namingPromptGroups,
   namingRejectionBucketOf,
   namingRejections,
@@ -661,7 +663,8 @@ describe("the batches of a naming call", () => {
     const shown = namingPromptGroups(call);
     expect(JSON.parse(JSON.stringify(shown))).toEqual([
       {
-        parent: null,
+        // The title the parent holds while this job names it again is shown (SOAK24B repair R5).
+        parent: "Antiga mente",
         named_siblings: [],
         topics: [
           {
@@ -680,8 +683,28 @@ describe("the batches of a naming call", () => {
         ]
       }
     ]);
-    // The parent's held title is never shown.
-    expect(JSON.stringify(shown)).not.toContain("Antiga mente");
+  });
+
+  it("shows a held parent title as the parent, and null only with no title (SOAK24B repair R5)", () => {
+    const [held, top, shownParent] = packNamingCalls(
+      [
+        { ...group(100, null, [unaliased(1, "a")]), parentHeldTitle: "Aprendizagem" },
+        group(101, null, [unaliased(2, "b")]),
+        { ...group(102, "Mente", [unaliased(3, "c")]), parentHeldTitle: null }
+      ],
+      1
+    );
+    expect(namingPromptGroups(held!)[0]!.parent).toBe("Aprendizagem");
+    // A group under the root or an unnamed parent still shows null, as the template says.
+    expect(namingPromptGroups(top!)[0]!.parent).toBeNull();
+    expect(namingPromptGroups(shownParent!)[0]!.parent).toBe("Mente");
+    // The validator and the repair lines are unchanged: a child repeating the held title is
+    // rejected, and its line names the parent as before.
+    const rejected = validateNamingOutput({ topics: [item("T1", "APRENDIZAGEM")] }, held!, context);
+    expect(rejected.rejected).toMatchObject([{ reason: "same_as_parent", parentHidden: true }]);
+    expect(describeRejections(rejected.rejected, held!, "Brazilian Portuguese")).toBe(
+      'T1: the title "APRENDIZAGEM" repeats the parent title "Aprendizagem"'
+    );
   });
 
   it("cuts an idea at the limit with an ellipsis and leaves a short one alone", () => {
@@ -946,7 +969,7 @@ describe("validating the model's answer", () => {
       {
         topics: [
           item("T1", "x".repeat(config.naming.titleMaxChars + 1)),
-          item("T2", "Sono", { description: "y".repeat(config.naming.descriptionMaxChars + 1) }),
+          item("T2", "Sono", { description: "y".repeat(namingDescriptionAcceptMaxChars + 1) }),
           item("T3", "Emoções", { description: "  " }),
           item("T4", "Cosmologia")
         ]
@@ -960,6 +983,38 @@ describe("validating the model's answer", () => {
       T2: "description_length",
       T3: "description_missing"
     });
+  });
+
+  it("accepts a description up to 300 characters while the prompt asks for 200 (SOAK24B repair R5)", () => {
+    expect(config.naming.descriptionMaxChars).toBe(200);
+    expect(namingDescriptionAcceptMaxChars).toBe(300);
+    const words = (n: number) =>
+      "Reúne as notas sobre o sono e o descanso e o que eles fazem pela memória. "
+        .repeat(8)
+        .slice(0, n - 1) + ".";
+    expect(Array.from(words(250))).toHaveLength(250);
+    const answer = (description: string) => ({
+      topics: [item("T1", "Sono", { description }), item("T4", "Cosmologia")]
+    });
+    const reasons = (description: string, extra: Partial<typeof context> = {}) =>
+      validateNamingOutput(answer(description), call(), { ...context, ...extra }).rejected.map(
+        (r) => [r.alias, r.reason]
+      );
+    // 201 and 250 were rejected before; 300 is the last accepted, 301 is rejected.
+    expect(reasons(words(201))).toEqual([
+      ["T2", "missing"],
+      ["T3", "missing"]
+    ]);
+    expect(reasons(words(250))).toEqual(reasons(words(300)));
+    expect(reasons(words(301))).toContainEqual(["T1", "description_length"]);
+    // A replay of the naming before R5 passes the prompt's bound and gets the old answer.
+    expect(reasons(words(201), { descriptionAcceptMaxChars: 200 })).toContainEqual([
+      "T1",
+      "description_length"
+    ]);
+    // A configured prompt bound above 300 is accepted up to itself.
+    expect(namingDescriptionAcceptMax({ ...config.naming, descriptionMaxChars: 350 })).toBe(350);
+    expect(namingDescriptionAcceptMax(config.naming)).toBe(300);
   });
 
   it("reads a JSON string with a code fence, and treats anything else as malformed", () => {

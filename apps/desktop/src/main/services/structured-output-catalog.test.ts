@@ -15,6 +15,7 @@ import {
   relationTypingOutputSchema,
   toGrammarJsonSchema
 } from "@app/domain";
+import { defaultTopicTreeConfig, packNamingCalls } from "@app/domain/topic-tree";
 import type { z } from "zod";
 
 import {
@@ -23,7 +24,9 @@ import {
   type RelationMatchRow
 } from "./relation-type-resolution.js";
 import {
+  topicAreasCallContract,
   topicAreasOutputContract,
+  topicNamingCallContract,
   topicNamingOutputContract,
   topicOverviewOutputContract,
   topicOverviewPatchOutputContract
@@ -407,6 +410,109 @@ const largestCall = Array.from({ length: maxIdentityGroupRows }, (_, row) =>
     )
   )
 );
+/** The Areas call (SOAK24B repair R1): topic aliases `T<from>`..`T<to>`, and a new Area of them. */
+const topicAliases = (from: number, to: number): string[] =>
+  Array.from({ length: to - from + 1 }, (_, index) => `T${from + index}`);
+const newArea = (n: number, members: string[], title = `Area ${n}`) => ({
+  new: { title, description: "What it holds." },
+  members
+});
+const areasCall = (units: number, kept: number[]) => {
+  const { callContract } = topicAreasCallContract(
+    {
+      units: topicAliases(1, units).map((alias) => ({ alias })),
+      fixed: kept.map((count, index) => ({
+        alias: `A${index + 1}`,
+        title: `Pinned ${index + 1}`,
+        kept: Array.from({ length: count }, (_, child) => `k${index}-${child}`)
+      }))
+    },
+    defaultTopicTreeConfig
+  );
+  if (!callContract) throw new Error("no call contract");
+  return callContract;
+};
+/** The soak's first Areas job: 39 topics, no pinned Area; seven Areas over them. */
+const sevenAreas = [
+  newArea(1, topicAliases(1, 6)),
+  newArea(2, topicAliases(7, 12)),
+  newArea(3, topicAliases(13, 18)),
+  newArea(4, topicAliases(19, 24)),
+  newArea(5, topicAliases(25, 30)),
+  newArea(6, topicAliases(31, 35)),
+  newArea(7, topicAliases(36, 39))
+];
+/**
+ * 20 topics and two pinned Areas: A1 keeps 15 children (room 1), A2 keeps 3 (room 13). The answer
+ * is A1's entry, A2's, then 5 to 14 new Areas (R1b).
+ */
+const pinnedRest = [
+  { alias: "A2", members: topicAliases(2, 6) },
+  newArea(1, topicAliases(7, 9)),
+  newArea(2, topicAliases(10, 12)),
+  newArea(3, topicAliases(13, 15)),
+  newArea(4, topicAliases(16, 18)),
+  newArea(5, topicAliases(19, 20))
+];
+const emptyPinned = [
+  { alias: "A1", members: [] },
+  { alias: "A2", members: [] }
+];
+const fiveNewAreas = [
+  newArea(1, topicAliases(1, 4)),
+  newArea(2, topicAliases(5, 8)),
+  newArea(3, topicAliases(9, 12)),
+  newArea(4, topicAliases(13, 16)),
+  newArea(5, topicAliases(17, 20))
+];
+
+/**
+ * The naming call (SOAK24B repair R5, N2-shape): three topics in two groups of a pt-BR library;
+ * each asked alias once, in order, `language` the one code the validator accepts.
+ */
+const namingCall = (() => {
+  const unaliased = (id: number) => ({
+    topicId: `00000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`,
+    size: 4,
+    members: [],
+    currentTitle: null
+  });
+  const [call] = packNamingCalls(
+    [
+      {
+        parentId: "parent-1",
+        parentTitle: "Aprendizagem",
+        namedSiblings: [],
+        topics: [unaliased(1), unaliased(2)]
+      },
+      {
+        parentId: "parent-2",
+        parentTitle: null,
+        parentHeldTitle: "Ciencias da Terra",
+        namedSiblings: [],
+        topics: [unaliased(3)]
+      }
+    ],
+    defaultTopicTreeConfig.naming.maxTopicsPerCall
+  );
+  const { callContract } = topicNamingCallContract(call!, "pt-BR", defaultTopicTreeConfig.naming);
+  if (!callContract) throw new Error("no call contract");
+  return callContract;
+})();
+const namingItem = (alias: string, title: string, extra: Record<string, unknown> = {}) => ({
+  alias,
+  title,
+  description: "Uma frase sobre o assunto.",
+  aliases: ["Outro nome"],
+  language: "pt-BR",
+  ...extra
+});
+const threeNames = [
+  namingItem("T1", "Pratica de recuperacao"),
+  namingItem("T2", "Atencao seletiva", { aliases: [] }),
+  namingItem("T3", "Oceanografia fisica")
+];
+
 const callGrammarCases: Record<
   string,
   { name: string; contract: z.ZodType; valid: unknown[]; invalid: unknown[] }
@@ -551,6 +657,83 @@ const callGrammarCases: Record<
         ]
       }
     ]
+  },
+  topic_areas_call: {
+    name: "topic_areas",
+    contract: areasCall(39, []),
+    valid: [{ areas: sevenAreas }],
+    invalid: [
+      // An alias entry with no pinned Area (the soak's answers), a member that is no topic of the
+      // call, fewer Areas than the band, an empty title, an empty Area, a new Area below the
+      // call's floor of floor(39 / 16) = 2 topics (R1c).
+      { areas: [{ alias: "T1", members: ["T1"] }, ...sevenAreas.slice(1)] },
+      { areas: [...sevenAreas.slice(0, 6), newArea(7, [...topicAliases(36, 39), "T99"])] },
+      { areas: sevenAreas.slice(1) },
+      { areas: [newArea(1, topicAliases(1, 6), ""), ...sevenAreas.slice(1)] },
+      { areas: [...sevenAreas, newArea(8, [])] },
+      {
+        areas: [...sevenAreas.slice(0, 6), newArea(7, ["T36"]), newArea(8, topicAliases(37, 39))]
+      }
+    ]
+  },
+  topic_areas_call_pinned: {
+    name: "topic_areas",
+    contract: areasCall(20, [15, 3]),
+    valid: [
+      { areas: [{ alias: "A1", members: ["T1"] }, ...pinnedRest] },
+      { areas: [...emptyPinned, ...fiveNewAreas] }
+    ],
+    invalid: [
+      // A pinned Area the call does not have, a topic alias as an Area alias, fewer new Areas than
+      // the band leaves, an entry that is both kinds, no pinned entry, a pinned Area repeated (the
+      // replay's db7cec31 answers), the pinned entries out of alias order, more than A1's room.
+      { areas: [{ alias: "A3", members: ["T1"] }, ...pinnedRest] },
+      { areas: [{ alias: "T1", members: ["T1"] }, ...pinnedRest] },
+      { areas: [...emptyPinned, ...fiveNewAreas.slice(0, 4)] },
+      {
+        areas: [
+          { alias: "A1", new: { title: "Area", description: "What it holds." }, members: ["T1"] },
+          ...pinnedRest
+        ]
+      },
+      { areas: fiveNewAreas },
+      { areas: [...emptyPinned, { alias: "A1", members: ["T1"] }, ...fiveNewAreas.slice(1)] },
+      { areas: [emptyPinned[1], emptyPinned[0], ...fiveNewAreas] },
+      {
+        areas: [
+          { alias: "A1", members: ["T1", "T2"] },
+          { alias: "A2", members: topicAliases(3, 6) },
+          ...pinnedRest.slice(1)
+        ]
+      }
+    ]
+  },
+  topic_naming_call: {
+    name: "topic_naming",
+    contract: namingCall,
+    valid: [
+      { topics: threeNames },
+      // `aliases` may be left out (the validation reads it as empty).
+      {
+        topics: threeNames.map((item) => {
+          const { aliases, ...rest } = item;
+          void aliases;
+          return rest;
+        })
+      }
+    ],
+    invalid: [
+      // An alias left out, two swapped, one answered twice, one nobody asked, another language,
+      // an empty title, a title past the storage limit, a member the contract does not name.
+      { topics: threeNames.slice(0, 2) },
+      { topics: [threeNames[1], threeNames[0], threeNames[2]] },
+      { topics: [...threeNames, threeNames[2]] },
+      { topics: [namingItem("T9", "Fora"), ...threeNames.slice(1)] },
+      { topics: threeNames.map((item) => ({ ...item, language: "en" })) },
+      { topics: [namingItem("T1", ""), ...threeNames.slice(1)] },
+      { topics: [namingItem("T1", "x".repeat(121)), ...threeNames.slice(1)] },
+      { topics: [{ ...threeNames[0], note: "extra" }, ...threeNames.slice(1)] }
+    ]
   }
 };
 
@@ -589,7 +772,11 @@ describe("the grammar of one call (F4 D24)", () => {
     (id, { contract, valid, invalid }) => {
       const wide = id.startsWith("relation_typing")
         ? relationTypingOutputSchema()
-        : relationMatchOutputSchema;
+        : id.startsWith("topic_areas")
+          ? topicAreasOutputContract.contract
+          : id.startsWith("topic_naming")
+            ? topicNamingOutputContract.contract
+            : relationMatchOutputSchema;
       for (const answer of valid) {
         expect(contract.safeParse(answer).success).toBe(true);
         expect(wide.safeParse(answer).success).toBe(true);

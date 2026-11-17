@@ -38,7 +38,12 @@ import {
   topicTreeConfigWith
 } from "@app/domain/topic-tree";
 import type { StructureEvent, TopicRenamePayload, TopicTreeConfig } from "@app/domain/topic-tree";
-import { BackgroundBlockedError, gardenerBlocker } from "@app/domain";
+import {
+  BackgroundBlockedError,
+  gardenerBlocker,
+  grammarSchemaForContract,
+  type AiOutputContract
+} from "@app/domain";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readFinishedJobs } from "../dev/soak-queries.js";
@@ -47,7 +52,8 @@ import { createTopicTreeServices } from "./index.js";
 import type { TopicTreeServices, TopicTreeServicesOptions } from "./index.js";
 import { ItemVectorStore, loadTopicTreeCache } from "./topic-cache.js";
 import { topicLabelHash } from "./topic-labels.js";
-import { topicNamingLimits } from "./topic-naming.js";
+import { topicNamingCallGrammar, topicNamingLimits } from "./topic-naming.js";
+import { topicNamingOutputContract } from "./topic-prompts.js";
 import { treeSpace } from "./topic-space.js";
 import { immediateDebounce } from "./topic-triggers.js";
 
@@ -1343,10 +1349,11 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
   it("records a too-long description as a bounds re-ask, in the change-set and the job result (R4)", async () => {
     const w = await world();
     try {
+      // Over the 300 characters accepted since SOAK24B repair R5 (the prompt still asks for 200).
       const long = "Reúne as notas sobre marés e a lua e o que elas dizem. "
-        .repeat(5)
-        .slice(0, 230);
-      expect(Array.from(long)).toHaveLength(230);
+        .repeat(7)
+        .slice(0, 320);
+      expect(Array.from(long)).toHaveLength(320);
       w.setResponder((call, attempt) => ({
         topics: call.groups.flatMap((group) =>
           group.topics.map((topic) => {
@@ -1383,6 +1390,53 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
         asked: 6,
         ...recorded
       });
+      // Both attempts state the naming contract, and the call's own grammar exactly when it
+      // ships (R5's N2-shape): the re-ask's covers the retried aliases only.
+      const naming = w.calls.filter((call) => call.context.operation === "topic_name");
+      // The leaves, their re-ask, then the areas.
+      expect(naming.map((call) => Number(call.context.attempt ?? 0))).toEqual([0, 1, 0]);
+      for (const call of naming) {
+        const stated = call.context.outputContract as AiOutputContract;
+        expect(stated.name).toBe("topic_naming");
+        expect(stated.contract).toBe(topicNamingOutputContract.contract);
+        expect(stated.strictContract).toBe(topicNamingOutputContract.strictContract);
+        expect(stated.callContract !== undefined).toBe(topicNamingCallGrammar);
+        if (!stated.callContract) continue;
+        const schema = grammarSchemaForContract(stated)!.schema as {
+          properties: {
+            topics: { prefixItems: Array<{ properties: { alias: { const: string } } }> };
+          };
+        };
+        expect(
+          schema.properties.topics.prefixItems.map((item) => item.properties.alias.const)
+        ).toEqual(call.groups.flatMap((group) => group.topics.map((topic) => topic.alias)));
+      }
+    } finally {
+      await w.dispose();
+    }
+  }, 60_000);
+
+  it("keeps a description over the 200 asked but within the 300 accepted, with no re-ask (R5)", async () => {
+    const w = await world();
+    try {
+      const long = "Reúne as notas sobre marés e a lua e o que elas dizem. "
+        .repeat(5)
+        .slice(0, 250);
+      expect(Array.from(long)).toHaveLength(250);
+      w.setResponder((call) => ({
+        topics: call.groups.flatMap((group) =>
+          group.topics.map((topic) => {
+            const answer = item(topic);
+            const isTides =
+              !topic.subtopics && notesOf(topic).some((note) => /tide|moon/iu.test(note.title));
+            return isTides ? { ...answer, description: long } : answer;
+          })
+        )
+      }));
+      const job = await runNaming(w);
+      expect(job.result).toMatchObject({ llmNamed: 6, repairCalls: 0, rejectedFirst: {} });
+      // The prompt still asks for 200 characters: no prompt or cassette key moves.
+      expect(w.calls[0]!.input).toContain("at most 200 characters");
     } finally {
       await w.dispose();
     }
@@ -1418,7 +1472,7 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
     }
   }, 60_000);
 
-  it("counts a title that repeats the parent the prompt held back as a hidden parent (R4)", async () => {
+  it("shows a held parent title and counts a child that still repeats it (R4, R5)", async () => {
     const firstNames = {
       A: "Behaviorismo e aprendizagem",
       B: "Oceanografia física",
@@ -1438,13 +1492,18 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
             const answer = item(topic);
             const isRetrieval =
               !topic.subtopics && notesOf(topic).some((note) => /recuper/iu.test(note.title));
-            // The leaf's parent is named later in the job, so the prompt shows it as no name.
+            // The leaf's parent is named later in the job and holds its title.
             return attempt === 0 && isRetrieval ? { ...answer, title: firstNames.A } : answer;
           })
         )
       }));
       const job = await runNaming(w);
-      expect(w.calls[0]!.groups.map((group) => group.parent)).toEqual([null, null]);
+      // SOAK24B repair R5: the held titles are shown as the parents (they were shown as null,
+      // which the template reads as "no name"); the areas' own call shows none.
+      expect(w.calls[0]!.groups.map((group) => group.parent).sort()).toEqual(
+        [firstNames.A, firstNames.B].sort()
+      );
+      expect(w.calls.at(-1)!.groups.map((group) => group.parent)).toEqual([null]);
       expect(job.result).toMatchObject({
         llmNamed: 6,
         repairCalls: 1,
@@ -1549,12 +1608,13 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
         calls: 2,
         capReached: false
       });
-      // Named from scratch, bottom-up: no title to keep, and the leaves never see their parents'
-      // old titles (the parents are named after them).
+      // Named from scratch, bottom-up: no title to keep. The leaves see their parents' titles as
+      // held (the parents are named after them; SOAK24B repair R5), which they must not repeat.
       const asked = w.calls.flatMap((call) => call.groups.flatMap((group) => group.topics));
       expect(asked.every((topic) => topic.current_title === undefined)).toBe(true);
-      expect(w.calls[0]!.input).not.toContain("Behaviorismo e aprendizagem");
-      expect(w.calls[0]!.groups.map((group) => group.parent)).toEqual([null, null]);
+      expect(w.calls[0]!.groups.map((group) => group.parent).sort()).toEqual(
+        [firstNames.A, firstNames.B].sort()
+      );
       const named = await rows(w);
       expect(named.A1).toMatchObject({ title: "Minha prática", source: "human" });
       expect(named.A2?.title).toBe("Sono e memória");
