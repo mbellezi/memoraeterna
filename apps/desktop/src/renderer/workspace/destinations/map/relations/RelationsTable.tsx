@@ -298,15 +298,21 @@ export function RelationsAside({
           onOpenNote={onOpenNote}
           alone={alone}
         />
-        <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-          <Kbd>↑↓</Kbd>
-          {t("mapRelationsTable.keyMove")}
-          <span aria-hidden="true">·</span>
-          <Kbd>↵</Kbd>
-          {t("mapRelationsTable.keyOpen")}
-          <span aria-hidden="true">·</span>
-          <Kbd>⇧↵</Kbd>
-          {t("mapRelationsTable.keyOpenSecond")}
+        {/* Each key and its words are one unit, spaced like the other key bars (no dots, so a wrap
+            never leaves one hanging): a line breaks between the units, never inside one. */}
+        <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Kbd>↑↓</Kbd>
+            {t("mapRelationsTable.keyMove")}
+          </span>
+          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Kbd>↵</Kbd>
+            {t("mapRelationsTable.keyOpen")}
+          </span>
+          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Kbd>⇧↵</Kbd>
+            {t("mapRelationsTable.keyOpenSecond")}
+          </span>
         </p>
       </div>
       <div className="flex min-w-0 flex-col gap-4">

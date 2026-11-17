@@ -5,7 +5,7 @@ import { createTranslator } from "@app/i18n";
 
 import type { PanelProps } from "../../PanelStack";
 import { formatView } from "../../route";
-import { MapRoot } from "./MapRoot";
+import { MapRoot, readMapAddress } from "./MapRoot";
 import { branchTopics, sampleBranch } from "./relations/branch-fixtures";
 
 // Without WebGL the Grafo is its table alone: the branch picks are plain buttons.
@@ -70,5 +70,12 @@ describe("the Grafo's picked branch lives in the Map's address", () => {
         options: { replace: true }
       }
     ]);
+  });
+});
+
+describe("where the Map lands (gate U2)", () => {
+  it("reads an address with no Map view as the tree, the first tab, never the denser graph", () => {
+    expect(readMapAddress(formatView({ view: "home" })).lens).toBe("shape");
+    expect(readMapAddress(formatView({ view: "map", lens: "relations" })).lens).toBe("relations");
   });
 });

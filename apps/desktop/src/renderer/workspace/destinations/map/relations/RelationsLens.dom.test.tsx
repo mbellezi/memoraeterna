@@ -3,6 +3,7 @@ import { createTestDom, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { AddSourceContext } from "../../../workspace-bridge";
 import { branchTopics, sampleBranch } from "./branch-fixtures";
 import { RelationsLens, type RelationsLensProps } from "./RelationsLens";
 
@@ -96,6 +97,28 @@ describe("the Grafo header when the read fails (the way out stays open)", () => 
     await settle();
     expect(chip()?.disabled ?? false).toBe(false);
     expect(depthRests()).toBe(false);
+  });
+});
+
+describe("the Grafo with no topic yet (gate U2)", () => {
+  it("hides the controls that have nothing to act on and offers the first source instead", async () => {
+    const added: string[] = [];
+    await dom.render(
+      <AddSourceContext.Provider value={() => void added.push("add")}>
+        {lens({ scope: null, frame: { surface: "map-relations", display: "both" } })}
+      </AddSourceContext.Provider>
+    );
+    await settle();
+    expect(dom.document.querySelector("[data-state=empty]")).not.toBeNull();
+    // Grouping, the view switch and the branch chip wait for a tree: none is shown.
+    expect(depthGroup().closest(".hidden")).not.toBeNull();
+    expect(chip()!.closest(".hidden")).not.toBeNull();
+    const add = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === en("map.states.emptyAdd")
+    );
+    expect(add).toBeTruthy();
+    await dom.act(() => void add!.click());
+    expect(added).toEqual(["add"]);
   });
 });
 

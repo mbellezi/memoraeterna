@@ -21,7 +21,8 @@ describe("destinations", () => {
   it("each start from a root view address of their own", () => {
     for (const destination of destinationIds)
       expect(parseViewAddress(destinationRoots[destination])?.view).toBe(destination);
-    expect(destinationRoots.map).toBe("memora://map/relations");
+    // The Map lands on its tree, the first tab (design record §7.5 `#map`), not on the denser graph.
+    expect(destinationRoots.map).toBe("memora://map/shape");
   });
 
   it("show the navigator by default in Explore only (design record §20.1 row 30)", () => {

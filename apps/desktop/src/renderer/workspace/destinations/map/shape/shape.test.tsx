@@ -575,7 +575,10 @@ describe("a block's outline and its label (T142 UX round 1)", () => {
   it("offers the app's Add in the empty Map and names the next step", () => {
     const html = view(snapshot({ load: { status: "missing" } }));
     expect(html).toContain("border-dashed");
-    expect(html).toContain("Add a source");
+    // One action, one name, wherever the first source is asked for (Home, Library, Map).
+    expect(html).toContain("Add your first source");
+    // The Map is empty as a whole: the page form of its siblings, a serif headline under an icon.
+    expect(html).toContain("font-reading text-2xl");
   });
 
   it("words a topic's health as attention, never as a size, and keeps the table's glyph column", () => {

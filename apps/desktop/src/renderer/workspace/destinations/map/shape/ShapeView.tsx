@@ -1,5 +1,5 @@
 import { Fragment, useMemo, type CSSProperties, type KeyboardEvent } from "react";
-import { Table2, LayoutPanelLeft } from "lucide-react";
+import { LayoutDashboard, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { TopicShape } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -238,13 +238,27 @@ function Loading({ t, compact = false }: { t: Translator; compact?: boolean }) {
   );
 }
 
-/** No topics yet: what the Map is for and the one thing to do, add a source (the app's own Add). */
-function MapEmpty({ t }: { t: Translator }) {
+/**
+ * No topics yet: what the Map is for and the one thing to do, add a source (the app's own Add). The
+ * Map is empty as a whole, so this is the page form its siblings use (Library, Inbox); the Grafo
+ * tab says the same in its own words (`headline` and `body`).
+ */
+export function MapEmpty({
+  t,
+  headline = t("map.states.empty"),
+  body = t("map.states.emptyBody")
+}: {
+  t: Translator;
+  headline?: string;
+  body?: string;
+}) {
   const addSource = useAddSource();
   return (
     <EmptyState
-      headline={t("map.states.empty")}
-      className="max-w-xl"
+      variant="page"
+      icon={<LayoutDashboard />}
+      headline={headline}
+      className="max-w-xl bg-surface"
       action={
         <Button
           type="button"
@@ -256,7 +270,7 @@ function MapEmpty({ t }: { t: Translator }) {
         </Button>
       }
     >
-      {t("map.states.emptyBody")}
+      {body}
     </EmptyState>
   );
 }
