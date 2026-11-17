@@ -73,6 +73,11 @@ export function isConnection(item: Pick<InboxItem, "kind" | "variant">): boolean
   );
 }
 
+/** Whether `a` keeps what the item proposes (its button reads "Keep"): a connection or a finding. */
+export function keepsOnApply(item: Pick<InboxItem, "kind" | "variant">): boolean {
+  return item.kind === "contradiction" || isConnection(item);
+}
+
 /**
  * Whether the structure writer lets a proposal's names be edited before it is applied. It does
  * not: `topics.review` and `changes.review` take only the verdict (checked in T142, the [I] of D34),
@@ -145,7 +150,12 @@ export function keyRows(
     { keys: ["Enter"], label: "inbox.keys.open", short: "inbox.keys.short.open" }
   ];
   if (offered("apply"))
-    rows.push({ keys: ["A"], label: "inbox.keys.apply", short: "inbox.keys.short.apply" });
+    rows.push({
+      keys: ["A"],
+      label: "inbox.keys.apply",
+      // The bar says the word of the button A presses: "manter" on a connection, "aplicar" elsewhere.
+      short: item !== null && keepsOnApply(item) ? "inbox.keys.short.keep" : "inbox.keys.short.apply"
+    });
   if (offered("remove"))
     rows.push({ keys: ["⌫"], label: "inbox.keys.remove", short: "inbox.keys.short.remove" });
   if (offered("dismiss"))

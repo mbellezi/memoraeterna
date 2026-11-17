@@ -507,6 +507,7 @@
         "dismiss": "dispensar",
         "edit": "editar",
         "help": "atalhos",
+        "keep": "manter",
         "move": "navegar",
         "open": "abrir",
         "remove": "remover",
@@ -779,7 +780,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Escolher arquivo",
+      "chooseFile": "Adicionar a primeira fonte",
       "generate": "Gerar notas",
       "generateFor": "Gerar notas de {title}"
     },
@@ -3201,6 +3202,7 @@
       "reembedFailed": "Não foi possível refazer os embeddings da biblioteca. Tente novamente."
     },
     "overview": {
+      "errorKept": "As notas e os subtópicos abaixo continuam aqui.",
       "title": "Visão geral",
       "hint": "escrita por IA a partir de {used} de {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
@@ -3234,10 +3236,10 @@
         "canceled": "A escrita foi cancelada."
       },
       "errors": {
-        "invalid": "Não foi possível conferir a resposta do modelo com as notas. Tente de novo.",
+        "invalid": "Não foi possível conferir a resposta do modelo com as notas.",
         "tooLarge": "As notas deste tópico são longas demais para escrever uma visão geral.",
-        "failed": "Não foi possível escrever a visão geral. Tente de novo.",
-        "timeout": "A escrita da visão geral demorou demais. Tente de novo."
+        "failed": "Não foi possível escrever a visão geral.",
+        "timeout": "A escrita da visão geral demorou demais."
       }
     },
     "page": {
@@ -3287,19 +3289,19 @@
         "blocked": "Não dá para desfazer agora: uma mudança posterior depende dela.",
         "failed": "Não foi possível desfazer a mudança. Tente novamente.",
         "changes": {
-          "build": "Organizado automaticamente. {when}: os tópicos foram criados a partir das suas notas.",
-          "place": "Organizado automaticamente. {when}: novos itens foram colocados.",
-          "placeOne": "Organizado automaticamente. {when}: 1 item foi colocado.",
-          "placeMany": "Organizado automaticamente. {when}: {count} itens foram colocados.",
-          "gate": "Organizado automaticamente. {when}: um item incerto foi colocado.",
-          "rebalance": "Organizado automaticamente. {when}: a estrutura foi reequilibrada.",
-          "audit": "Organizado automaticamente. {when}: redirecionamentos de tópicos antigos foram encurtados.",
-          "naming": "Organizado automaticamente. {when}: os tópicos receberam nomes.",
-          "areas": "Organizado automaticamente. {when}: as áreas foram reagrupadas.",
-          "rebuild": "Organizado automaticamente. {when}: os tópicos foram refeitos.",
-          "human": "Alterado por você. {when}.",
-          "undo": "Mudança desfeita. {when}.",
-          "other": "Organizado automaticamente. {when}."
+          "build": "Tópicos criados automaticamente a partir das suas notas · {when}",
+          "place": "Novos itens colocados automaticamente · {when}",
+          "placeOne": "1 item colocado automaticamente · {when}",
+          "placeMany": "{count} itens colocados automaticamente · {when}",
+          "gate": "Um item incerto colocado automaticamente · {when}",
+          "rebalance": "Estrutura reequilibrada automaticamente · {when}",
+          "audit": "Redirecionamentos de tópicos antigos encurtados automaticamente · {when}",
+          "naming": "Os tópicos receberam nomes automaticamente · {when}",
+          "areas": "Áreas reagrupadas automaticamente · {when}",
+          "rebuild": "Tópicos refeitos automaticamente · {when}",
+          "human": "Alterado por você · {when}",
+          "undo": "Mudança desfeita · {when}",
+          "other": "Organizado automaticamente · {when}"
         }
       },
       "map": {
@@ -3309,7 +3311,7 @@
         "moreSubtopics": "Mais {count} subtópicos estão na árvore de tópicos.",
         "moreSubtopicsOne": "Mais 1 subtópico está na árvore de tópicos.",
         "notes": "Notas centrais",
-        "notesHint": "por centralidade no tópico",
+        "notesHint": "as mais ligadas às outras",
         "writtenByYou": "Escrita por você",
         "noRelations": "Sem relações",
         "movedFrom": "Movida para cá de {topic}",
@@ -4949,6 +4951,7 @@
       "peek": "espiar",
       "resultsMany": "{count} resultados · {ms} ms",
       "resultsOne": "{count} resultado · {ms} ms",
+      "run": "executar",
       "shortAll": "todos",
       "shortBeside": "ao lado",
       "shortHere": "neste painel"
@@ -5765,7 +5768,7 @@
     },
     "states": {
       "empty": "O mapa aparece quando houver tópicos.",
-      "emptyAdd": "Adicionar fonte",
+      "emptyAdd": "Adicionar a primeira fonte",
       "emptyBody": "Quando a primeira fonte virar notas, os tópicos nascem sozinhos e o mapa os mostra aqui.",
       "error": "Não foi possível carregar o mapa.",
       "errorKept": "Suas fontes e notas continuam intactas."

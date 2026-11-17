@@ -493,7 +493,7 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
     expect(review).toMatch(/<button[^>]*border-accent bg-accent[^>]*>Apply/u);
   });
 
-  it("states the count in the subtitle and folds the kinds into one select below 1180 px", () => {
+  it("states the count in the subtitle and folds the kinds into one menu below 1180 px", () => {
     const html = view(stateOf(mixed));
     expect(html).toContain("5 decisions · riskiest first");
     expect(html).toContain("min-[1180px]:hidden");
@@ -501,7 +501,7 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
     expect(view(stateOf([item("review")]))).toContain("1 decision waits for you");
   });
 
-  it("folds the kinds into the select at any width when too many would fill a second row of chips", () => {
+  it("folds the kinds into the menu at any width when too many would fill a second row of chips", () => {
     const html = view(stateOf(everyKind));
     expect(html).not.toContain("min-[1180px]:hidden");
     expect(html).toContain("Type");
@@ -520,13 +520,11 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
     expect(html).toContain("grid-cols-[var(--inbox-list-w)_minmax(0,1fr)]");
   });
 
-  it("keeps the type control a select and the key bar to the always-valid keys while loading", () => {
+  it("keeps the type control a menu and the key bar to the always-valid keys while loading", () => {
     const html = view(initialInboxState(), { keyBar: true });
     // The same control as once the items arrive, at every width, disabled until then.
     expect(html).toContain("gap-2 hidden");
-    expect(html).toMatch(
-      /<select[^>]*disabled=""[^>]*><option value="" selected="">All<\/option>/u
-    );
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Type: All"/u);
     expect(html).not.toContain("text-secondary-foreground min-[1180px]:hidden");
     for (const word of ["dismiss", "remove", "accept", "retry"])
       expect(html).not.toContain(`>${word}<`);
@@ -538,5 +536,87 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
     expect(html).toContain("border-dashed");
     expect(html).toContain("Nothing needs you");
     expect(html).toContain("The Gardener asks here when a change is risky.");
+  });
+});
+
+describe("the Inbox after gate U2", () => {
+  const pairs = [
+    item("suggestion", {
+      id: uuid(301),
+      objects: [
+        { kind: "note", id: uuid(311), title: "Evolução do uso da medida de economia" },
+        { kind: "note", id: uuid(312), title: "Questões investigadas pela nova replicação" }
+      ]
+    }),
+    item("suggestion", {
+      id: uuid(302),
+      objects: [
+        { kind: "note", id: uuid(313), title: "Objetivo da replicação do experimento de Ebbinghaus" },
+        { kind: "note", id: uuid(312), title: "Questões investigadas pela nova replicação" }
+      ]
+    })
+  ];
+  const listOf = (html: string) =>
+    html.slice(html.indexOf('role="listbox"'), html.indexOf("</ul>"));
+
+  it("leads each connection row with its two notes, not the question every row shares", () => {
+    const html = view(stateOf(pairs), {}, "pt-BR");
+    const list = listOf(html);
+    expect(list).not.toContain("Manter esta conexão?");
+    expect(list).toMatch(
+      /font-medium[^>]*>Evolução do uso da medida de economia(<!-- -->)? <span[^>]*>↔<\/span>/u
+    );
+    expect(list).toContain("Objetivo da replicação do experimento de Ebbinghaus");
+    // The detail still asks the question.
+    expect(html.slice(html.indexOf("</ul>"))).toContain("Manter esta conexão?");
+  });
+
+  it("words the bar's A as the button it presses: keep on a connection, apply on a proposal", () => {
+    const keep = view(stateOf(pairs), { keyBar: true }, "pt-BR");
+    expect(keep).toContain(">manter<");
+    expect(keep).not.toContain(">aplicar<");
+    const apply = view(stateOf([item("review")]), { keyBar: true }, "pt-BR");
+    expect(apply).toContain(">aplicar<");
+    expect(apply).not.toContain(">manter<");
+  });
+
+  it("shows a connection's notes as two cards with the relation between them", () => {
+    const html = view(stateOf(pairs), {}, "pt-BR");
+    const detail = html.slice(html.indexOf(">Envolve<"));
+    const first = detail.indexOf("Evolução do uso da medida de economia");
+    const second = detail.indexOf("Questões investigadas pela nova replicação");
+    expect(first).toBeGreaterThan(-1);
+    expect(second).toBeGreaterThan(first);
+    // The relation's glyph and word sit between the two cards.
+    const between = detail.slice(first, second);
+    expect(between).toContain("<svg");
+    expect(between).toContain(">apoia<");
+  });
+
+  it("marks the selected row as a raised sheet with the accent bar, the ring only for the keyboard", () => {
+    const html = view(stateOf(pairs));
+    const selected = /<li[^>]*aria-selected="true"[^>]*class="([^"]*)"/u.exec(html)?.[1] ?? "";
+    expect(selected).toContain("var(--shadow-sheet)");
+    expect(selected).toContain("inset_3px_0_0_0_var(--accent)");
+    expect(selected).toContain("bg-surface-selected");
+    // The full ring is the list's keyboard focus only, never the selection's look.
+    expect(selected).not.toMatch(/(^| )outline-2/u);
+    expect(selected).toContain("group-focus-visible:outline-2");
+  });
+
+  it("filters with the app's own menus at every width, never a system select", () => {
+    for (const items of [pairs, everyKind]) {
+      const html = view(stateOf(items));
+      expect(html).not.toContain("<select");
+      expect(html).toContain('aria-label="Risk: Any risk"');
+      expect(html).toContain('aria-label="Type: All"');
+    }
+  });
+
+  it("is empty in the page form of its siblings: an icon and a serif headline", () => {
+    const html = view(stateOf([]), {}, "pt-BR");
+    expect(html).toContain("Nada precisa de você");
+    expect(html).toContain("font-reading text-2xl");
+    expect(html).toContain("lucide-inbox");
   });
 });

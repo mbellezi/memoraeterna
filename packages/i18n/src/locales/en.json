@@ -507,6 +507,7 @@
         "dismiss": "dismiss",
         "edit": "edit",
         "help": "shortcuts",
+        "keep": "keep",
         "move": "navigate",
         "open": "open",
         "remove": "remove",
@@ -779,7 +780,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Choose a file",
+      "chooseFile": "Add your first source",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
@@ -3201,6 +3202,7 @@
       "reembedFailed": "The library could not be re-embedded. Try again."
     },
     "overview": {
+      "errorKept": "The notes and subtopics below are still here.",
       "title": "Overview",
       "hint": "written by AI from {used} of {total} notes",
       "hintOne": "written by AI from 1 note",
@@ -3234,10 +3236,10 @@
         "canceled": "Writing was canceled."
       },
       "errors": {
-        "invalid": "The model's answer could not be checked against the notes. Try again.",
+        "invalid": "The model's answer could not be checked against the notes.",
         "tooLarge": "This topic's notes are too long to write an overview from.",
-        "failed": "The overview could not be written. Try again.",
-        "timeout": "Writing the overview took too long. Try again."
+        "failed": "The overview could not be written.",
+        "timeout": "Writing the overview took too long."
       }
     },
     "page": {
@@ -3287,19 +3289,19 @@
         "blocked": "It cannot be undone now: a later change depends on it.",
         "failed": "The change could not be undone. Try again.",
         "changes": {
-          "build": "Organized automatically. {when}: topics were built from your notes.",
-          "place": "Organized automatically. {when}: new items were placed.",
-          "placeOne": "Organized automatically. {when}: 1 item was placed.",
-          "placeMany": "Organized automatically. {when}: {count} items were placed.",
-          "gate": "Organized automatically. {when}: an uncertain item was placed.",
-          "rebalance": "Organized automatically. {when}: the structure was rebalanced.",
-          "audit": "Organized automatically. {when}: old topic redirects were shortened.",
-          "naming": "Organized automatically. {when}: topics were named.",
-          "areas": "Organized automatically. {when}: areas were regrouped.",
-          "rebuild": "Organized automatically. {when}: topics were rebuilt.",
-          "human": "Changed by you. {when}.",
-          "undo": "Change undone. {when}.",
-          "other": "Organized automatically. {when}."
+          "build": "Topics created automatically from your notes · {when}",
+          "place": "New items placed automatically · {when}",
+          "placeOne": "1 item placed automatically · {when}",
+          "placeMany": "{count} items placed automatically · {when}",
+          "gate": "An uncertain item placed automatically · {when}",
+          "rebalance": "Structure rebalanced automatically · {when}",
+          "audit": "Old topic redirects shortened automatically · {when}",
+          "naming": "Topics named automatically · {when}",
+          "areas": "Areas regrouped automatically · {when}",
+          "rebuild": "Topics rebuilt automatically · {when}",
+          "human": "Changed by you · {when}",
+          "undo": "Change undone · {when}",
+          "other": "Organized automatically · {when}"
         }
       },
       "map": {
@@ -3309,7 +3311,7 @@
         "moreSubtopics": "{count} more subtopics are in the topic tree.",
         "moreSubtopicsOne": "1 more subtopic is in the topic tree.",
         "notes": "Central notes",
-        "notesHint": "by centrality in the topic",
+        "notesHint": "the most connected to the others",
         "writtenByYou": "Written by you",
         "noRelations": "No relations",
         "movedFrom": "Moved here from {topic}",
@@ -4949,6 +4951,7 @@
       "peek": "peek",
       "resultsMany": "{count} results · {ms} ms",
       "resultsOne": "{count} result · {ms} ms",
+      "run": "run",
       "shortAll": "all",
       "shortBeside": "beside",
       "shortHere": "this panel"
@@ -5765,7 +5768,7 @@
     },
     "states": {
       "empty": "The map appears when there are topics.",
-      "emptyAdd": "Add a source",
+      "emptyAdd": "Add your first source",
       "emptyBody": "When your first source becomes notes, topics are born on their own and the map shows them here.",
       "error": "The map could not be loaded.",
       "errorKept": "Your sources and notes are untouched."

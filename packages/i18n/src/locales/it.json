@@ -507,6 +507,7 @@
         "dismiss": "scarta",
         "edit": "modifica",
         "help": "scorciatoie",
+        "keep": "mantieni",
         "move": "naviga",
         "open": "apri",
         "remove": "rimuovi",
@@ -779,7 +780,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Scegli un file",
+      "chooseFile": "Aggiungi la prima fonte",
       "generate": "Genera note",
       "generateFor": "Genera note per {title}"
     },
@@ -3201,6 +3202,7 @@
       "reembedFailed": "Non è stato possibile rifare gli embedding della libreria. Riprova."
     },
     "overview": {
+      "errorKept": "Le note e i sottoargomenti qui sotto sono ancora qui.",
       "title": "Panoramica",
       "hint": "scritta dall'IA a partire da {used} note su {total}",
       "hintOne": "scritta dall'IA a partire da 1 nota",
@@ -3234,10 +3236,10 @@
         "canceled": "La scrittura è stata annullata."
       },
       "errors": {
-        "invalid": "Non è stato possibile verificare la risposta del modello con le note. Riprova.",
+        "invalid": "Non è stato possibile verificare la risposta del modello con le note.",
         "tooLarge": "Le note di questo argomento sono troppo lunghe per scriverne una panoramica.",
-        "failed": "Non è stato possibile scrivere la panoramica. Riprova.",
-        "timeout": "La scrittura della panoramica ha richiesto troppo tempo. Riprova."
+        "failed": "Non è stato possibile scrivere la panoramica.",
+        "timeout": "La scrittura della panoramica ha richiesto troppo tempo."
       }
     },
     "page": {
@@ -3287,19 +3289,19 @@
         "blocked": "Non si può annullare ora: una modifica successiva ne dipende.",
         "failed": "Non è stato possibile annullare la modifica. Riprova.",
         "changes": {
-          "build": "Organizzato automaticamente. {when}: gli argomenti sono stati creati dalle tue note.",
-          "place": "Organizzato automaticamente. {when}: sono stati inseriti nuovi elementi.",
-          "placeOne": "Organizzato automaticamente. {when}: è stato inserito 1 elemento.",
-          "placeMany": "Organizzato automaticamente. {when}: sono stati inseriti {count} elementi.",
-          "gate": "Organizzato automaticamente. {when}: è stato inserito un elemento incerto.",
-          "rebalance": "Organizzato automaticamente. {when}: la struttura è stata riequilibrata.",
-          "audit": "Organizzato automaticamente. {when}: i reindirizzamenti di vecchi argomenti sono stati accorciati.",
-          "naming": "Organizzato automaticamente. {when}: gli argomenti hanno ricevuto un nome.",
-          "areas": "Organizzato automaticamente. {when}: le aree sono state raggruppate di nuovo.",
-          "rebuild": "Organizzato automaticamente. {when}: gli argomenti sono stati ricostruiti.",
-          "human": "Modificato da te. {when}.",
-          "undo": "Modifica annullata. {when}.",
-          "other": "Organizzato automaticamente. {when}."
+          "build": "Argomenti creati automaticamente dalle tue note · {when}",
+          "place": "Nuovi elementi inseriti automaticamente · {when}",
+          "placeOne": "1 elemento inserito automaticamente · {when}",
+          "placeMany": "{count} elementi inseriti automaticamente · {when}",
+          "gate": "Un elemento incerto inserito automaticamente · {when}",
+          "rebalance": "Struttura riequilibrata automaticamente · {when}",
+          "audit": "Reindirizzamenti di vecchi argomenti accorciati automaticamente · {when}",
+          "naming": "Gli argomenti hanno ricevuto un nome automaticamente · {when}",
+          "areas": "Aree raggruppate di nuovo automaticamente · {when}",
+          "rebuild": "Argomenti ricostruiti automaticamente · {when}",
+          "human": "Modificato da te · {when}",
+          "undo": "Modifica annullata · {when}",
+          "other": "Organizzato automaticamente · {when}"
         }
       },
       "map": {
@@ -3309,7 +3311,7 @@
         "moreSubtopics": "Altri {count} sottoargomenti sono nell'albero degli argomenti.",
         "moreSubtopicsOne": "Un altro sottoargomento è nell'albero degli argomenti.",
         "notes": "Note centrali",
-        "notesHint": "per centralità nell'argomento",
+        "notesHint": "le più collegate alle altre",
         "writtenByYou": "Scritta da te",
         "noRelations": "Nessuna relazione",
         "movedFrom": "Spostata qui da {topic}",
@@ -4949,6 +4951,7 @@
       "peek": "anteprima",
       "resultsMany": "{count} risultati · {ms} ms",
       "resultsOne": "{count} risultato · {ms} ms",
+      "run": "eseguire",
       "shortAll": "tutti",
       "shortBeside": "accanto",
       "shortHere": "questo pannello"
@@ -5765,7 +5768,7 @@
     },
     "states": {
       "empty": "La mappa compare quando ci sono argomenti.",
-      "emptyAdd": "Aggiungi una fonte",
+      "emptyAdd": "Aggiungi la prima fonte",
       "emptyBody": "Quando la tua prima fonte diventa note, gli argomenti nascono da soli e la mappa li mostra qui.",
       "error": "Non è stato possibile caricare la mappa.",
       "errorKept": "Le tue fonti e le tue note sono intatte."
