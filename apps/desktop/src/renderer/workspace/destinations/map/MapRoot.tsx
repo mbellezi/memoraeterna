@@ -21,6 +21,8 @@ import { panelDomId, tabDomId, ViewSwitch } from "./shape/ViewSwitch";
 export const surfaceId = "destination-map";
 /** The root as the previous panel of a stack: its table alone, reported as a surface of its own. */
 export const compactSurfaceId = "destination-map-compact";
+/** The screens tool's one-level tree (the live library's shape), reported as a surface of its own. */
+export const oneLevelSurfaceId = "destination-map-one-level";
 
 /**
  * The lens and the topic the person came from (the "aqui" marker), read from the root's address; an
@@ -56,7 +58,19 @@ function useTitle(address: string | null): string | null {
   return read?.address === address ? read.title : null;
 }
 
-export function MapRoot({ t, address, mode, active, onState, onOpen, current }: PanelProps) {
+export function MapRoot({
+  t,
+  address,
+  mode,
+  active,
+  onState,
+  onOpen,
+  current,
+  surface = surfaceId
+}: PanelProps & {
+  /** The surface the root reports in its full form; only the screens tool names another. */
+  surface?: string;
+}) {
   const { lens, scope } = readMapAddress(address);
   const originTopic = scope !== null && parseObjectAddress(scope)?.kind === "topic" ? scope : null;
   const originTitle = useTitle(originTopic);
@@ -88,7 +102,7 @@ export function MapRoot({ t, address, mode, active, onState, onOpen, current }: 
 
   return (
     <section
-      data-surface={compact ? compactSurfaceId : surfaceId}
+      data-surface={compact ? compactSurfaceId : surface}
       data-state={state}
       aria-label={t("map.title")}
       className={`flex h-full min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain py-5 ${

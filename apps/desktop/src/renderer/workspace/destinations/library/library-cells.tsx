@@ -30,15 +30,28 @@ export interface CellState {
   focused: boolean;
 }
 
-/** One line that ends in "…" when it does not fit; the whole text shows in a tooltip on hover and focus. */
+/** The text runs past its lines (or, for one unbroken word, past its width). */
+const overflows = (element: HTMLElement) =>
+  element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1;
+
+/**
+ * At most `lines` lines that wrap between words and end in "…" after a whole word when the text
+ * does not fit (gate U2: `truncate` cut inside a word); the whole text shows in a tooltip on hover
+ * and focus.
+ */
 export function TruncatedText({
   text,
   focused,
-  className
+  className,
+  lines = 1,
+  marker
 }: {
   text: string;
   focused: boolean;
   className?: string;
+  lines?: 1 | 2;
+  /** A data attribute naming the text, for the tests. */
+  marker?: string;
 }) {
   const node = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
@@ -46,10 +59,18 @@ export function TruncatedText({
   // Measured when the row takes focus; a hover measures at the moment it opens.
   useLayoutEffect(() => {
     const element = node.current;
-    if (element && focused) setCut(element.scrollWidth > element.clientWidth + 1);
+    if (element && focused) setCut(overflows(element));
   }, [focused, text]);
   const tooltip = (
-    <span ref={node} className={cn("block min-w-0 truncate", className)}>
+    <span
+      ref={node}
+      {...(marker ? { [`data-${marker}`]: "" } : {})}
+      className={cn(
+        "block min-w-0 [overflow-wrap:normal]",
+        lines === 2 ? "line-clamp-2" : "line-clamp-1",
+        className
+      )}
+    >
       {text}
     </span>
   );
@@ -60,7 +81,7 @@ export function TruncatedText({
       open={hover || (focused && cut)}
       onOpenChange={(open) => {
         const element = node.current;
-        setHover(open && element !== null && element.scrollWidth > element.clientWidth + 1);
+        setHover(open && element !== null && overflows(element));
       }}
     >
       {tooltip}
@@ -89,15 +110,20 @@ const toneWord: Readonly<Record<StatusTone, string>> = {
   idle: "text-foreground"
 };
 
-/** The title cell of a source: glyph, title, then the type and the authors. */
+/**
+ * The title cell of a source: glyph, title, then the type and the authors. The title takes two lines
+ * in the comfortable density and one in the compact one, cut only after a whole word.
+ */
 export function SourceTitleCell({
   t,
   row,
-  cell
+  cell,
+  lines = 1
 }: {
   t: Translator;
   row: LibraryRow;
   cell: CellState;
+  lines?: 1 | 2;
 }) {
   const title = row.title.trim() === "" ? t("panelFrame.untitled") : row.title;
   return (
@@ -110,6 +136,8 @@ export function SourceTitleCell({
       <div className="min-w-0">
         <TruncatedText
           text={title}
+          lines={lines}
+          marker="source-title"
           focused={cell.focused}
           className="text-sm leading-5 font-medium text-foreground"
         />
@@ -132,10 +160,10 @@ export function PlaceCell({ t, row }: { t: Translator; row: LibraryRow }) {
       </span>
     );
   const tentative = place.kind === "tentative";
-  // One inline flow that wraps only between crumbs, at most two lines (the row's height): the
-  // first crumb keeps its glyph and the "…" before it, and a separator travels with the crumb it
-  // introduces, so a wrapped second line starts "› Mobilidade ativa" and no line ends on a lone
-  // "›" or "…".
+  // One inline flow of at most two lines (the row's height). A crumb's name wraps between its words,
+  // so one long name takes the second line instead of running past the column's edge, where the
+  // clamp would slice a letter (gate U2); only the glyph, the "…" and a separator stay bound to the
+  // first word after them, so no line ends on a lone "›" or "…" and no glyph stands alone.
   const separator = (
     <>
       <span aria-hidden="true" className="text-muted-foreground">
@@ -143,47 +171,52 @@ export function PlaceCell({ t, row }: { t: Translator; row: LibraryRow }) {
       </span>{" "}
     </>
   );
+  const titles = place.crumbs.map((crumb) =>
+    crumb.title === "" ? t("panelFrame.ribbon.untitled") : crumb.title
+  );
+  const whole = `${place.deeper ? "… › " : ""}${titles.join(" › ")}`;
   return (
     <span
-      title={tentative ? t("libraryTable.place.tentativeHint") : undefined}
-      className="line-clamp-2 min-w-0 text-sm leading-5 text-secondary-foreground"
+      title={tentative ? `${whole}\n${t("libraryTable.place.tentativeHint")}` : whole}
+      className="line-clamp-2 min-w-0 text-sm leading-5 [overflow-wrap:normal] text-secondary-foreground"
     >
       {tentative ? (
         <span className="mr-1 text-xs whitespace-nowrap text-muted-foreground">
           {t("libraryTable.place.tentative")}
         </span>
       ) : null}
-      {place.crumbs.map((crumb, index) => (
-        <Fragment key={crumb.id}>
-          {index > 0 ? " " : null}
-          <span className="whitespace-nowrap">
-            {index > 0 ? separator : null}
-            {index === 0 ? (
-              <>
-                <ObjectKindGlyph
-                  kind="topic"
-                  size={12}
-                  className={cn("mr-1 inline-block align-[-1px]", objectKindTextClass.topic)}
-                />
-                {place.deeper ? (
-                  <>
-                    <span aria-hidden="true">…</span>
-                    {separator}
-                  </>
-                ) : null}
-              </>
-            ) : null}
-            <span
-              className={cn(
-                tentative && "border-b border-dashed border-border-strong",
-                crumb.title === "" && "italic"
-              )}
-            >
-              {crumb.title === "" ? t("panelFrame.ribbon.untitled") : crumb.title}
+      {place.crumbs.map((crumb, index) => {
+        const nameClass = cn(
+          tentative && "border-b border-dashed border-border-strong",
+          crumb.title === "" && "italic"
+        );
+        const [first = "", ...rest] = (titles[index] ?? "").split(" ");
+        return (
+          <Fragment key={crumb.id}>
+            {index > 0 ? " " : null}
+            <span data-place-lead="" className="whitespace-nowrap">
+              {index > 0 ? separator : null}
+              {index === 0 ? (
+                <>
+                  <ObjectKindGlyph
+                    kind="topic"
+                    size={12}
+                    className={cn("mr-1 inline-block align-[-1px]", objectKindTextClass.topic)}
+                  />
+                  {place.deeper ? (
+                    <>
+                      <span aria-hidden="true">…</span>
+                      {separator}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+              <span className={nameClass}>{first}</span>
             </span>
-          </span>
-        </Fragment>
-      ))}
+            {rest.length > 0 ? <span className={nameClass}>{` ${rest.join(" ")}`}</span> : null}
+          </Fragment>
+        );
+      })}
     </span>
   );
 }

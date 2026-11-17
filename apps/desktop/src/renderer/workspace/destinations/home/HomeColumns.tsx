@@ -3,7 +3,7 @@ import { Undo2 } from "lucide-react";
 import type { ChangeSetSummary, InboxItem, InboxKind } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { changeSetTitle } from "../../../components/activity/change-title";
+import { ChangeSetTitle } from "../../../components/activity/ChangeSetTitle";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
 import { connectionPair, PairWords } from "../../../components/inbox/InboxList";
 import {
@@ -12,7 +12,7 @@ import {
   objectName,
   riskLabels
 } from "../../../components/inbox/inbox-model";
-import { riskIcon, riskTone } from "../../../components/inbox/inbox-marks";
+import { RiskMeter, riskTone } from "../../../components/inbox/inbox-marks";
 import { cn } from "../../../lib/cn";
 import type { HomeInboxRow, HomeQuestion } from "../../../../shared/ipc-home";
 import { foldCrumbs, questionScope, type ArrivalRow, type HomeArea } from "./home-model";
@@ -186,7 +186,6 @@ export function NeedColumn({
     >
       <ul className="m-0 grid list-none p-0">
         {rows.map((row) => {
-          const Icon = riskIcon[row.risk];
           // A connection leads with what differs, its two notes, as the Inbox's row does; any other
           // decision with its title.
           const pair = row.item ? connectionPair(t, row.item) : null;
@@ -211,7 +210,7 @@ export function NeedColumn({
                   riskTone[row.risk]
                 )}
               >
-                <Icon aria-hidden="true" className="size-3.5" />
+                <RiskMeter risk={row.risk} />
                 {t(riskLabels[row.risk])}
               </span>
               <span
@@ -297,9 +296,7 @@ export function GardenerColumn({
                   proposal ? "border border-border-strong bg-background" : "bg-muted-foreground"
                 )}
               />
-              <p className="m-0 min-w-0 text-sm text-foreground [text-wrap:pretty]">
-                {changeSetTitle(t, change)}
-              </p>
+              <ChangeSetTitle t={t} change={change} />
               <div
                 className={cn(
                   "grid content-start justify-items-end gap-0.5 text-xs text-muted-foreground",

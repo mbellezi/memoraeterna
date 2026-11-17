@@ -78,7 +78,7 @@
       "add": "Adicionar a primeira fonte",
       "drop": "Solte arquivos aqui, ou escolha um no seu Mac:",
       "headline": "Pronto para a primeira fonte",
-      "hint": "Depois, {key} faz o mesmo de qualquer tela.",
+      "hint": "De qualquer tela, {key} faz o mesmo.",
       "lead": "Um PDF, um artigo, um vídeo ou uma nota sua. Em poucos minutos, cada fonte vira notas curtas, cada uma com lugar numa árvore de tópicos que se organiza sozinha.",
       "next": "Depois de escolher, você vai direto para a fonte em Explorar e vê as notas chegando.",
       "promiseLocal": "Os arquivos ficam no seu Mac. Com um modelo na nuvem, só trechos vão para lá, e só quando a tarefa pede.",
@@ -908,8 +908,6 @@
       "questionsKept": "Elas continuam guardadas neste Mac.",
       "sourcesEmpty": "Nenhuma fonte ainda",
       "sourcesEmptyBody": "Adicione um arquivo. O Memora o lê, escreve as notas e coloca tudo na árvore para você.",
-      "sourcesEmptyDrop": "Solte arquivos aqui para começar",
-      "sourcesEmptyHint": "De qualquer tela, o atalho é",
       "sourcesError": "Não deu para ler a Biblioteca.",
       "sourcesFiltered": "Nenhuma fonte com esse filtro.",
       "sourcesKept": "Suas fontes e notas estão guardadas."
@@ -5755,8 +5753,8 @@
       "label": "Árvore de tópicos. Cada bloco é um botão que seleciona um tópico: as setas movem e Enter amplia.",
       "legend": {
         "attention": "precisa de atenção",
-        "direct": "notas colocadas direto no tópico",
-        "height": "Altura = notas",
+        "direct": "itens colocados direto no tópico",
+        "height": "Altura = itens (notas e fontes)",
         "here": "aqui = contém onde você estava",
         "selected": "selecionado"
       },
@@ -5794,10 +5792,11 @@
       "headline": "O grafo das conexões chega em breve"
     },
     "selected": {
-      "growth": "{growth} notas em {days} dias",
-      "growthOne": "{growth} nota em {days} dias",
+      "growth": "{growth} itens em {days} dias",
+      "growthOne": "{growth} item em {days} dias",
       "subtopics": "{count} subtópicos diretos",
-      "subtopicsOne": "1 subtópico direto"
+      "subtopicsOne": "1 subtópico direto",
+      "wholeTree": "Árvore inteira"
     },
     "shape": {
       "description": "Tamanho e saúde da árvore: {notes} em {topics}",
@@ -5814,7 +5813,7 @@
       "caption": "Os mesmos números do gráfico, uma linha por tópico",
       "growth": "7 dias",
       "health": "Saúde",
-      "notes": "Notas",
+      "notes": "Itens",
       "topic": "Tópico"
     },
     "title": "Mapa",
@@ -5896,8 +5895,6 @@
   },
   "mapRelationsTable": {
     "caption": "As mesmas conexões do grafo, uma linha por conexão",
-    "count": "{count} conexões",
-    "countOne": "1 conexão",
     "errorMessage": "Não foi possível carregar as conexões deste ramo.",
     "from": "De",
     "groupBy": "Agrupar por",

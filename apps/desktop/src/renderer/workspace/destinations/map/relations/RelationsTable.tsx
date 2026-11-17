@@ -10,6 +10,7 @@ import {
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
+import { connectionCountWords } from "../../../../lib/connection-words";
 import { RelationStanceLabel } from "../../../../components/RelationStanceLabel";
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
@@ -130,6 +131,8 @@ export function RelationsTable({
   };
 
   const count = rows.length;
+  // Connections and suggestions are said apart, never as one sum (gate U2, `connection-words`).
+  const suggested = rows.filter((row) => row.suggested).length;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div
@@ -187,9 +190,7 @@ export function RelationsTable({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-secondary-foreground">
         <span className="tabular-nums">
-          {count === 1
-            ? t("mapRelationsTable.countOne")
-            : t("mapRelationsTable.count", { values: { count } })}
+          {connectionCountWords(t, count - suggested, suggested)}
         </span>
         {count > shown ? (
           <Button

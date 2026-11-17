@@ -3,6 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../lib/cn";
+import { NameLines } from "../../fitted-lines";
 import { HealthMark, mapHealthKeys } from "./health-marks";
 import { tablePageSize, type TableRow } from "./shape-model";
 
@@ -36,8 +37,12 @@ const selectedBar = "bg-surface-selected [box-shadow:inset_2px_0_0_0_var(--accen
 const selectedFocusRing =
   "has-[:focus-visible]:[box-shadow:inset_2px_0_0_0_var(--accent),inset_0_0_0_2px_var(--accent)]";
 
-/** The indent of a row by level: 20, 28, 36, 44 px, and 44 below (design record §7.5). */
-export const rowIndent = (level: number): number => 20 + 8 * Math.min(Math.max(level - 1, 0), 3);
+/**
+ * The indent of a row by its depth below the table's first row (the root of what the chart shows):
+ * 20, 28, 36, 44 px, and 44 below (design record §7.5). So the root's children sit under it, never
+ * beside it as one more sibling (gate U2).
+ */
+export const rowIndent = (depth: number): number => 20 + 8 * Math.min(Math.max(depth, 0), 3);
 
 const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whitespace-nowrap";
 
@@ -46,7 +51,7 @@ const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whites
  * (the selected row is the selected block). Columns: Tópico, health (a 28 px glyph column
  * beside the name: a topic that needs attention carries its glyph, and every row says its health
  * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px), so a name keeps as much of the narrow column as it
- * can; a name that does not fit ends in a tail ellipsis and shows whole on hover. The rows are one
+ * can; a name wraps on two lines of whole words, then keeps its end (head… / tail), and shows whole on hover. The rows are one
  * tab stop (the selected row), and the arrows move between them.
  */
 export function MapTable({
@@ -60,6 +65,7 @@ export function MapTable({
 }: MapTableProps) {
   const [limit, setLimit] = useState(tablePageSize);
   const shown = rows.slice(0, limit);
+  const topLevel = rows.reduce((top, row) => Math.min(top, row.level), Number.POSITIVE_INFINITY);
   const number = new Intl.NumberFormat(t.locale);
   // One tab stop for the whole list: the row the person is on, else the selected, else the open one.
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -145,12 +151,12 @@ export function MapTable({
                   <th
                     scope="row"
                     className="px-2 py-1 text-left font-normal"
-                    style={{ paddingInlineStart: rowIndent(row.level) }}
+                    style={{ paddingInlineStart: rowIndent(row.level - topLevel) }}
                   >
                     {inert ? (
                       <span className="flex w-full min-w-0 font-medium text-secondary-foreground">
-                        <span className="min-w-0 truncate" title={row.name}>
-                          {row.name}
+                        <span className="flex min-w-0 flex-1" title={row.name}>
+                          <NameLines name={row.name} />
                         </span>
                       </span>
                     ) : (
@@ -165,8 +171,8 @@ export function MapTable({
                         onClick={() => onSelect(row.key)}
                         className="flex w-full min-w-0 rounded-sm text-left font-medium text-foreground hover:underline focus-visible:outline-none"
                       >
-                        {/* Only the title takes the tail ellipsis; the app's own marker is never cut. */}
-                        <span className="min-w-0 truncate">{row.name}</span>
+                        {/* Whole words on two lines, then head… / tail (§5.3 rule 4); the marker is never cut. */}
+                        <NameLines name={row.name} />
                         {here ? (
                           <span className="shrink-0 whitespace-pre font-semibold text-accent">{` · ${t("map.chart.here")} ↳`}</span>
                         ) : null}

@@ -81,14 +81,17 @@ const tableHeads = (html: string): string[] =>
 describe("the Shape view", () => {
   it("says what the Map shows in one line, then the chart, the selected topic and its table", () => {
     const html = view(snapshot());
-    expect(html).toContain("Size and health of the tree: 161 notes in 17 topics");
+    // The tree counts items (notes and sources), and says so (gate U2: never "notes" for items).
+    expect(html).toContain("Size and health of the tree: 161 items in 17 topics");
     expect(html).toContain('aria-label="Display"');
     expect(html).toContain("Chart and table");
     expect(html).toContain("Table only");
     expect(html).toContain("Areas");
     expect(html).toContain("Subtopics");
     expect(html).toContain("The same numbers as a table");
-    expect(html).toContain("Height = notes");
+    // An item is a note or a source placed in a topic: Home counts notes alone (gate U2).
+    expect(html).toContain("Height = items (notes and sources)");
+    expect(view(snapshot(), {}, "pt-BR")).toContain("Altura = itens (notas e fontes)");
     // The chart is never shown without its table, and no summary of statistics stands in for it.
     expect(html).toContain("<caption");
     expect(html).not.toContain("Average depth");
@@ -110,7 +113,9 @@ describe("the Shape view", () => {
     const html = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
     expect(html).toContain("inset 0 0 0 2px var(--state-warning)");
     expect(html).toContain("inset 0 0 0 2px var(--accent)");
-    expect(html).toContain('class="lucide lucide-triangle-alert');
+    // The record's solid state glyph, never an outline icon (gate U2).
+    expect(html).toContain('class="size-4 shrink-0 text-warning"');
+    expect(html).not.toContain("lucide-triangle-alert");
     // The chart's selected block and its row in the table are the same topic.
     expect(html.match(/data-cell="[^"]*"[^>]*aria-pressed="true"/g)).toHaveLength(1);
     expect(
@@ -132,7 +137,7 @@ describe("the Shape view", () => {
       nodes: sampleNodes().map((node) => ({ ...node, health: "good" as const }))
     });
     expect(view(snapshot({ load: { status: "ready", shape: healthy } }))).toMatch(
-      /<h2[^>]*>Topics<\/h2>/
+      /<h2[^>]*>Whole tree<\/h2>/
     );
   });
 
@@ -163,8 +168,8 @@ describe("the Shape view", () => {
   it("describes the selected topic in one line with its growth over seven days", () => {
     const html = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
     expect(html).toMatch(/<h2[^>]*>Forgetting curve<\/h2>/);
-    expect(html).toContain("Topics › Memory and learning");
-    expect(html).toContain("26 notes · 2 direct subtopics · +8 notes in\u00a07\u00a0days");
+    expect(html).toContain("Whole tree › Memory and learning");
+    expect(html).toContain("26 items · 2 direct subtopics · +8 items in\u00a07\u00a0days");
     // The size words of the Map, short enough for its table: "Balanced" here, "balanced" in a cell.
     expect(html).toContain("Balanced");
     expect(html).toContain("Open topic");
@@ -178,15 +183,18 @@ describe("the Shape view", () => {
         selectedKey: topicCellKey(shapeId(sample.forgetting))
       })
     );
-    expect(html).toContain("26 notes · 2 direct subtopics</p>");
+    expect(html).toContain("26 items · 2 direct subtopics</p>");
     expect(html).not.toContain("in 7 days");
   });
 
   it("offers no branch zoom for the root, a leaf or Unsorted", () => {
-    for (const n of [sample.root, sample.decay]) {
-      const html = view(snapshot({ selectedKey: topicCellKey(shapeId(n)) }));
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(<svg.*?<\/svg>)?Zoom into this branch/);
-    }
+    const leaf = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.decay)) }));
+    expect(leaf).toMatch(/<button[^>]*disabled=""[^>]*>(<svg.*?<\/svg>)?Zoom into this branch/);
+    // The whole tree is no topic: it is named as the whole tree and offers neither action (gate U2).
+    const root = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.root)) }));
+    expect(root).toMatch(/<h2[^>]*>Whole tree<\/h2>/);
+    expect(root).not.toContain("Open topic");
+    expect(root).not.toContain("Zoom into this branch");
     const unsorted = view(snapshot({ selectedKey: unsortedCellKey }));
     expect(unsorted).not.toContain("Zoom into this branch");
     expect(unsorted).not.toContain("Open topic");
@@ -512,11 +520,13 @@ describe("loading, empty and error states", () => {
     const marked = rows.filter((inner) => inner.includes("here ↳"));
     expect(marked.length).toBeGreaterThan(0);
     for (const inner of marked) {
-      const [name, marker] = [...inner.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)].map(
-        (match) => ({ classes: match[1]!, text: match[2]! })
-      );
-      // Only the title takes the tail ellipsis; "here" and its arrow keep their room.
-      expect(name!.classes).toContain("truncate");
+      // The title wraps between words on two lines and keeps its head (§5.3 rule 4, the
+      // navigator's rule for topics: never "…language" alone); "here" and its arrow keep their room.
+      expect(inner).toContain("data-name-lines");
+      expect(inner).not.toContain("data-fit-label");
+      const marker = [...inner.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)]
+        .map((match) => ({ classes: match[1]!, text: match[2]! }))
+        .find((span) => span.text.includes("here"));
       expect(marker!.text).toBe(" · here ↳");
       expect(marker!.classes).toContain("shrink-0");
       expect(marker!.classes).not.toContain("truncate");

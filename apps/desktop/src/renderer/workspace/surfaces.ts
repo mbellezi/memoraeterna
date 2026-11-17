@@ -144,6 +144,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/destinations/map/shape/MapTable.tsx",
     "workspace/destinations/map/map-compact.screen.tsx"
   ),
+  // The Map › Árvore of a tree with one level (the live library's shape): one full-width column.
+  // The real root on the fixture's tree; what is its own is the tree of the fixture.
+  entry(
+    "destination-map-one-level",
+    "destination",
+    "workspace/destinations/map/shape/shape-fixtures.ts",
+    "workspace/destinations/map/map-one-level.screen.tsx"
+  ),
   entry(
     "map-relations",
     "destination",

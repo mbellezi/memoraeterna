@@ -13,6 +13,7 @@ import {
   type InboxState
 } from "./inbox-state";
 import { InboxView, type InboxViewProps } from "./InboxView";
+import { RiskMark } from "./inbox-marks";
 
 const noop = () => undefined;
 const now = Date.UTC(2026, 9, 24, 8, 0, 0);
@@ -634,5 +635,21 @@ describe("the Inbox after gate U2", () => {
     expect(html).toContain("Nada precisa de você");
     expect(html).toContain("font-reading text-2xl");
     expect(html).toContain("lucide-inbox");
+  });
+});
+
+describe("the risk glyph (gate U2)", () => {
+  it("is the record's 3 / 2 / 1 bar meter beside its word, never a warning triangle", () => {
+    const t = createTranslator("pt-BR");
+    for (const [risk, bars] of [
+      ["high", 3],
+      ["medium", 2],
+      ["low", 1]
+    ] as const) {
+      const html = renderToString(<RiskMark t={t} risk={risk} />);
+      expect(html).toContain(`data-risk-bars="${bars}"`);
+      expect(html).not.toContain("lucide");
+    }
+    expect(renderToString(<RiskMark t={t} risk="medium" />)).toContain("Risco médio");
   });
 });

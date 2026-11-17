@@ -82,7 +82,8 @@ describe("the page of rows", () => {
             branchNotes.acid.id < branchNotes.hours.id ? branchNotes.hours.id : branchNotes.acid.id,
           type: "supports",
           stance: "supports" as const,
-          band: "apply" as const
+          band: "apply" as const,
+          suggested: false
         }))
       })
     ),
@@ -195,17 +196,19 @@ describe("the lists around the table", () => {
     expect(links[0]!.second).not.toBe("");
     // A group the canvas does not draw has no line.
     const answer = sampleBranch();
-    answer.superEdges = [{ a: branchId("topic:gone"), b: branchTopics.lactic, weight: 9 }];
+    answer.superEdges = [
+      { a: branchId("topic:gone"), b: branchTopics.lactic, weight: 9, suggested: 0 }
+    ];
     expect(groupLinks(model(answer))).toEqual([]);
   });
 
   it("lists the topics outside the branch, the most connected first, and drops an empty count", () => {
     const answer = sampleBranch({
       outside: [
-        { topicId: branchId("topic:a"), title: "A", edgeCount: 1 },
-        { topicId: branchId("topic:b"), title: "B", edgeCount: 5 },
-        { topicId: branchId("topic:c"), title: "C", edgeCount: 0 },
-        { topicId: branchId("topic:d"), title: "", edgeCount: 1 }
+        { topicId: branchId("topic:a"), title: "A", edgeCount: 1, suggestedCount: 0 },
+        { topicId: branchId("topic:b"), title: "B", edgeCount: 5, suggestedCount: 0 },
+        { topicId: branchId("topic:c"), title: "C", edgeCount: 0, suggestedCount: 0 },
+        { topicId: branchId("topic:d"), title: "", edgeCount: 1, suggestedCount: 0 }
       ]
     });
     const titles = outsideTopics(model(answer)).map((topic) => topic.title);
@@ -218,7 +221,8 @@ describe("what the read left out", () => {
     Array.from({ length: count }, (_, index) => ({
       topicId: branchId(`topic:o${index}`),
       title: `T${index}`,
-      edgeCount: 1
+      edgeCount: 1,
+      suggestedCount: 0
     }));
 
   it("says nothing for a complete read", () => {
@@ -241,7 +245,8 @@ describe("what the read left out", () => {
         superEdges: Array.from({ length: branchListCaps.superEdges }, (_, index) => ({
           a: branchTopics.lactic,
           b: branchId(`topic:s${index}`),
-          weight: 1
+          weight: 1,
+          suggested: 0
         }))
       })
     );

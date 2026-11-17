@@ -90,7 +90,7 @@ function WarningItem({
   const pending = action?.status === "pending";
   return (
     <li className="flex gap-2.5 border-t border-border py-2.5">
-      <Icon className={`mt-0.5 size-4 shrink-0 ${toneClass[warning.tone]}`} aria-hidden="true" />
+      <Icon className={`mt-0.5 ${toneClass[warning.tone]}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {warning.subject ? (
           warning.subject.cellKey !== null ? (

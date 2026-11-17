@@ -78,7 +78,7 @@
       "add": "Ajouter votre première source",
       "drop": "Déposez des fichiers ici, ou choisissez-en un sur votre Mac :",
       "headline": "Prêt pour votre première source",
-      "hint": "Ensuite, {key} fait la même chose depuis n’importe quel écran.",
+      "hint": "Depuis n’importe quel écran, {key} fait la même chose.",
       "lead": "Un PDF, un article, une vidéo ou une note de vous. En quelques minutes, chaque source devient des notes courtes, chacune avec sa place dans un arbre de sujets qui s’organise tout seul.",
       "next": "Une fois votre choix fait, vous allez directement à la source dans Explorer et voyez arriver les notes.",
       "promiseLocal": "Vos fichiers restent sur votre Mac. Avec un modèle dans le cloud, seuls des extraits sont envoyés, et seulement quand la tâche le demande.",
@@ -908,8 +908,6 @@
       "questionsKept": "Elles restent enregistrées sur ce Mac.",
       "sourcesEmpty": "Aucune source pour l'instant",
       "sourcesEmptyBody": "Ajoutez un fichier. Memora le lit, rédige les notes et les place dans l'arbre pour vous.",
-      "sourcesEmptyDrop": "Déposez des fichiers ici pour commencer",
-      "sourcesEmptyHint": "Depuis n'importe quel écran, le raccourci est",
       "sourcesError": "Impossible de lire la bibliothèque.",
       "sourcesFiltered": "Aucune source ne correspond à ce filtre.",
       "sourcesKept": "Vos sources et vos notes sont conservées."
@@ -5755,8 +5753,8 @@
       "label": "Arbre des sujets. Chaque bloc est un bouton qui sélectionne un sujet : les flèches déplacent et Entrée agrandit.",
       "legend": {
         "attention": "demande de l’attention",
-        "direct": "notes placées directement dans le sujet",
-        "height": "Hauteur = notes",
+        "direct": "éléments placés directement dans le sujet",
+        "height": "Hauteur = éléments (notes et sources)",
         "here": "ici = contient où vous étiez",
         "selected": "sélectionné"
       },
@@ -5794,10 +5792,11 @@
       "headline": "Le graphe des connexions arrive bientôt"
     },
     "selected": {
-      "growth": "{growth} notes en {days} jours",
-      "growthOne": "{growth} note en {days} jours",
+      "growth": "{growth} éléments en {days} jours",
+      "growthOne": "{growth} élément en {days} jours",
       "subtopics": "{count} sous-sujets directs",
-      "subtopicsOne": "1 sous-sujet direct"
+      "subtopicsOne": "1 sous-sujet direct",
+      "wholeTree": "Arbre entier"
     },
     "shape": {
       "description": "Taille et santé de l’arbre : {notes} dans {topics}",
@@ -5814,7 +5813,7 @@
       "caption": "Les mêmes chiffres que le graphique, une ligne par sujet",
       "growth": "7 jours",
       "health": "Santé",
-      "notes": "Notes",
+      "notes": "Éléments",
       "topic": "Sujet"
     },
     "title": "Carte",
@@ -5896,8 +5895,6 @@
   },
   "mapRelationsTable": {
     "caption": "Les mêmes connexions que le graphe, une ligne par connexion",
-    "count": "{count} connexions",
-    "countOne": "1 connexion",
     "errorMessage": "Les connexions de cette branche n’ont pas pu être chargées.",
     "from": "De",
     "groupBy": "Grouper par",

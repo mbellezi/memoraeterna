@@ -13,6 +13,7 @@ import {
   type ShapeSegment
 } from "./home-model";
 import { countText, pluralKey } from "./home-text";
+import { NameLines, nameLines } from "../fitted-lines";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
 const nbsp = "\u00a0";
@@ -124,6 +125,9 @@ const cellClass = cn(
   "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
 
+/** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
+export const segmentLines = nameLines;
+
 function Segment({
   t,
   segment,
@@ -162,8 +166,8 @@ function Segment({
         )}
       >
         {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
-        {/* The person's title on at most two lines, ending in an ellipsis when longer; the count whole. */}
-        <span className="line-clamp-2 min-w-0 flex-1 break-normal">{title}</span>
+        {/* The person's title on at most two lines, cut only between words; the count whole. */}
+        <NameLines name={title} />
         <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
       </button>
     </li>

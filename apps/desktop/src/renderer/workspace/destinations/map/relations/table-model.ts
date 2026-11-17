@@ -153,6 +153,8 @@ export interface GroupLink {
   first: string;
   second: string;
   weight: number;
+  /** How many of `weight` are suggestions. */
+  suggested: number;
 }
 
 /** The group-to-group lines, heaviest first: the table's twin of the canvas's group view. */
@@ -164,7 +166,8 @@ export function groupLinks(model: BranchModel): GroupLink[] {
       key: `${edge.a}|${edge.b}`,
       first: titles.get(edge.a) ?? "",
       second: titles.get(edge.b) ?? "",
-      weight: edge.weight
+      weight: edge.weight,
+      suggested: Math.min(edge.suggested, edge.weight)
     }))
     .sort(
       (left, right) =>

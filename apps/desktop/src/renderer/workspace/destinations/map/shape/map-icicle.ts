@@ -6,7 +6,9 @@ import { mapMergeBelow, mapMergedMinHeight } from "./icicle-fit";
  * left to right (Áreas | Tópicos | Subtópicos), a block's height is the notes it holds and its
  * label is horizontal. Columns are 25%, 37.5% and 37.5% of the width, so the deeper labels get
  * more room. The chart shows three levels below the root of the read; the table lists every one,
- * to the tree's depth cap, and a block with levels under it zooms in to show them.
+ * to the tree's depth cap, and a block with levels under it zooms in to show them. A tree with
+ * fewer levels draws only the columns it fills (gate U2): one level takes the whole width, two
+ * share it 40/60 (the same 25 : 37.5 ratio), so no column stands empty and the names get the room.
  *
  * Pure geometry in pixels: sorted siblings (the layout is built with `sortBySize`), runs of blocks
  * shorter than 18 px merged into one dashed block, and the keys an arrow can reach.
@@ -14,6 +16,21 @@ import { mapMergeBelow, mapMergedMinHeight } from "./icicle-fit";
 
 export const mapColumnShares = [0.25, 0.375, 0.375] as const;
 export const mapColumnCount = mapColumnShares.length;
+
+/** The column widths of a chart that draws `levels` levels (1 to 3). */
+export function mapColumnSharesFor(levels: number): readonly number[] {
+  if (levels <= 1) return [1];
+  if (levels === 2) return [0.4, 0.6];
+  return mapColumnShares;
+}
+
+/** How many levels the chart draws: the deepest block below the root of the read, at most three. */
+export function mapLevels(layout: IcicleLayout): number {
+  let deepest = 1;
+  for (const cell of layout.cells)
+    if (cell.kind !== "rest" && cell.row > deepest) deepest = cell.row;
+  return Math.min(deepest, mapColumnCount);
+}
 /** Blocks are 2 px apart: each one is inset by half of it. */
 export const mapGap = 2;
 
@@ -43,17 +60,20 @@ export interface MapBoxes {
   reachable: ReadonlySet<string>;
   /** Selectable topics under the third level: only the table and a zoom show them. */
   deeper: number;
+  /** The width of each drawn column, as a share of the chart's (one per level drawn). */
+  shares: readonly number[];
 }
 
-const columnOffsets = mapColumnShares.map((_, index) =>
-  mapColumnShares.slice(0, index).reduce((sum, share) => sum + share, 0)
-);
+const offsetsOf = (shares: readonly number[]): number[] =>
+  shares.map((_, index) => shares.slice(0, index).reduce((sum, share) => sum + share, 0));
 
 export function mapBoxes(
   layout: IcicleLayout,
   size: { widthPx: number; heightPx: number }
 ): MapBoxes {
   const { widthPx, heightPx } = size;
+  const shares = mapColumnSharesFor(mapLevels(layout));
+  const columnOffsets = offsetsOf(shares);
   const groups = new Map<string, IcicleCell[]>();
   let deeper = 0;
   for (const cell of layout.cells) {
@@ -78,7 +98,7 @@ export function mapBoxes(
       members: [],
       column,
       x: columnOffsets[column]! * widthPx,
-      w: mapColumnShares[column]! * widthPx,
+      w: shares[column]! * widthPx,
       y: cell.x0 * heightPx,
       h: cellSpan(cell) * heightPx,
       items: cell.value
@@ -101,7 +121,7 @@ export function mapBoxes(
           members: run,
           column,
           x: columnOffsets[column]! * widthPx,
-          w: mapColumnShares[column]! * widthPx,
+          w: shares[column]! * widthPx,
           y: top,
           h: Math.max(mapMergedMinHeight, last.x1 * heightPx - top),
           items: run.reduce((sum, cell) => sum + cell.value, 0)
@@ -126,7 +146,7 @@ export function mapBoxes(
     }
     flush();
   }
-  return { boxes, reachable, deeper };
+  return { boxes, reachable, deeper, shares };
 }
 
 /** The ancestors of a cell that the chart draws (the cell included), for the "aqui" marker. */

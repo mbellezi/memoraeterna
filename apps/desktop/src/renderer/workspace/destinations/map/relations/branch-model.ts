@@ -58,6 +58,8 @@ export interface BranchSuperEdge {
   a: string;
   b: string;
   weight: number;
+  /** How many of `weight` are suggestions: the rest are connections (said apart, gate U2). */
+  suggested: number;
 }
 
 /** A topic outside the scope that the drawn notes connect to, and how many relations reach it. */
@@ -65,6 +67,8 @@ export interface BranchOutside {
   topicId: string;
   title: string;
   edgeCount: number;
+  /** How many of `edgeCount` are suggestions: the rest are connections (said apart, gate U2). */
+  suggestedCount: number;
 }
 
 /**
@@ -223,7 +227,7 @@ export function buildBranchModel(
       b: edge.b,
       type: edge.type,
       stance: edge.stance,
-      suggested: edge.band === "suggest"
+      suggested: edge.suggested
     });
   }
 
@@ -278,7 +282,8 @@ export function buildBranchModel(
       .map((entry) => ({
         topicId: entry.topicId,
         title: topicLabel(t, entry.title),
-        edgeCount: entry.edgeCount
+        edgeCount: entry.edgeCount,
+        suggestedCount: Math.min(entry.suggestedCount, entry.edgeCount)
       })),
     outsideCapped: answer.outside.length >= branchListCaps.outside,
     superEdgesCapped: answer.superEdges.length >= branchListCaps.superEdges

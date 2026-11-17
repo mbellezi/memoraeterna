@@ -7,7 +7,7 @@ import type { WorkspacePlace } from "./destinations";
 import { AddMenu } from "./add/AddMenu";
 import { AddFlow } from "./add/add-flow";
 import { LegacyMenu, legacyMenuViews } from "./LegacyMenu";
-import { Rail, inboxWaitingText, railBadgePosition, railState } from "./Rail";
+import { Rail, inboxWaitingText, railBadgePositions, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
 import { Shell, shellState, titleKey } from "./Shell";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
@@ -48,8 +48,12 @@ describe("the rail", () => {
   it("anchors the badge in the Inbox icon's box, which sits inside the Inbox item", () => {
     const html = rail({ status: "ready", value: 250 });
     const badge = /<span aria-hidden="true" class="([^"]*bg-warning[^"]*)"/u.exec(html)?.[1];
-    expect(badge).toContain(railBadgePosition);
+    expect(badge).toContain(railBadgePositions.capped);
     expect(badge).toContain("h-4");
+    const short = rail({ status: "ready", value: 3 });
+    expect(/<span aria-hidden="true" class="([^"]*bg-warning[^"]*)"/u.exec(short)?.[1]).toContain(
+      railBadgePositions.short
+    );
     // The mark is the icon box's child: the box is the positioned ancestor, not the item.
     expect(html).toMatch(
       /<span class="relative inline-flex"><svg[^>]*lucide-inbox[^]*?<\/svg><span aria-hidden="true" class="[^"]*bg-warning/u
@@ -59,43 +63,52 @@ describe("the rail", () => {
   it("keeps the badge inside its own item at both rails: clear of the item above, the label, the edges (gate U2)", () => {
     // The box the classes give, in px of the item: the icon box is 20 px, centred, under the item's
     // top padding; the label starts 4 px under the icon. A badge is 16 px tall; one digit is 16 px
-    // wide, "99+" about 31 px (measured in the live capture).
+    // wide, two about 23 px with 4 px sides, "99+" about 26 px with its 2 px sides (31 px with 4).
     const spacing = (token: string): number => {
-      const match = /^(-?)(top|bottom)-(\d+(?:\.\d+)?)$/u.exec(token);
+      const match = /^(-?)(top|bottom|left|right)-(\d+(?:\.\d+)?)$/u.exec(token);
       if (!match) throw new Error(`not a spacing token: ${token}`);
       return (match[1] === "-" ? -1 : 1) * Number(match[3]) * 4;
     };
-    const tokens = railBadgePosition.split(" ");
-    const topToken = tokens.find((token) => /^-?top-/u.test(token));
-    const shift = /^-translate-x-\[(\d+)%\]$/u.exec(
-      tokens.find((token) => token.startsWith("-translate-x-")) ?? ""
-    );
-    expect(tokens).toContain("left-full");
-    expect(topToken).toBeDefined();
-    expect(shift).not.toBeNull();
     const padTop = Number(/\bpy-(\d+)\b/u.exec(railItemClass)?.[1]) * 4;
     const icon = 20;
     const labelTop = padTop + icon + 4;
-    for (const itemWidth of [56, 60]) {
-      const iconRight = (itemWidth + icon) / 2;
-      for (const badgeWidth of [16, 24, 31]) {
-        const top = padTop + spacing(topToken!);
-        const left = iconRight - (badgeWidth * Number(shift![1])) / 100;
-        const box = { top, bottom: top + 16, left, right: left + badgeWidth };
-        const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
-        // Never above the item's top edge (the item above, Biblioteca's tile), with its 2 px ring.
-        expect(box.top, where).toBeGreaterThanOrEqual(2);
-        // Inside the item's sides with its ring, so never on the rail's border.
-        expect(box.left, where).toBeGreaterThanOrEqual(2);
-        expect(box.right, where).toBeLessThanOrEqual(itemWidth - 2);
-        // On the icon's corner (it overlaps the icon box), and clear of the label under it.
-        expect(box.right, where).toBeGreaterThan(iconRight);
-        expect(box.bottom, where).toBeGreaterThan(padTop);
-        expect(box.bottom + 2, where).toBeLessThanOrEqual(labelTop - 4);
-      }
+    const cases = [
+      { position: railBadgePositions.short, widths: [16, 23] },
+      { position: railBadgePositions.capped, widths: [26] }
+    ];
+    for (const { position, widths } of cases) {
+      const tokens = position.split(" ");
+      const topToken = tokens.find((token) => /^-?top-/u.test(token));
+      const leftToken = tokens.find((token) => /^-?left-/u.test(token));
+      const rightToken = tokens.find((token) => /^-?right-/u.test(token));
+      expect(topToken).toBeDefined();
+      expect(leftToken ?? rightToken).toBeDefined();
+      // Over the icon, it takes no click from the item.
+      expect(tokens).toContain("pointer-events-none");
+      for (const itemWidth of [56, 60])
+        for (const badgeWidth of widths) {
+          const iconLeft = (itemWidth - icon) / 2;
+          const iconRight = iconLeft + icon;
+          const top = padTop + spacing(topToken!);
+          const left = leftToken
+            ? iconLeft + spacing(leftToken)
+            : iconRight - spacing(rightToken!) - badgeWidth;
+          const box = { top, bottom: top + 16, left, right: left + badgeWidth };
+          const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
+          // Never above the item's top edge (the item above, Biblioteca's tile), with its 2 px ring.
+          expect(box.top, where).toBeGreaterThanOrEqual(2);
+          // Inside the item's sides with its ring, so never on the rail's border.
+          expect(box.left, where).toBeGreaterThanOrEqual(2);
+          expect(box.right, where).toBeLessThanOrEqual(itemWidth - 2);
+          // On the icon's corner, clear of the label under it.
+          expect(box.right, where).toBeGreaterThan(iconRight);
+          expect(box.bottom, where).toBeGreaterThan(padTop);
+          expect(box.bottom + 2, where).toBeLessThanOrEqual(labelTop - 4);
+          // It leaves the glyph readable: it covers at most half of the icon's width
+          // (gate U2: the second round's "99+" hid all but the tray's bottom line).
+          expect(iconRight - Math.max(iconLeft, box.left), where).toBeLessThanOrEqual(icon / 2);
+        }
     }
-    // Over the icon, it takes no click from the item.
-    expect(tokens).toContain("pointer-events-none");
   });
 
   it("marks the old screens item, not a destination, while an old view is on screen", () => {

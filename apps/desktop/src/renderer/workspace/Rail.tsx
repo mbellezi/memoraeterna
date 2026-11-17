@@ -155,16 +155,20 @@ export function Rail({
 /**
  * Where the Inbox's mark sits, relative to the 20 px icon box (the mockup's `.badge`, on the icon's
  * top-right corner): its top 6 px above the icon's top, so 2 px inside the item's 8 px top padding
- * and never over the item above; its left edge on the icon's right edge, moved back by 55 % of its
- * own width, so "3" covers the corner and "99+" (about 31 px) grows leftwards over the icon's top and
- * still ends 4 px inside the 56 px compact item. `Shell.test.tsx` checks the box at both rails.
+ * and never over the item above. A count of one or two digits starts 12 px into the icon, 2 px right
+ * of its centre (the mockup's `left: 32px` in a 60 px item), so it covers only the corner. "99+" is
+ * too wide to start there in the 56 px compact item: it ends 16 px right of the icon (2 px inside
+ * the item with its ring) and takes 2 px of side padding instead of 4, so it covers at most half of
+ * the icon's top and the tray stays readable (gate U2). `Shell.test.tsx` checks both boxes.
  */
-export const railBadgePosition =
-  "pointer-events-none absolute -top-1.5 left-full -translate-x-[55%]";
+export const railBadgePositions = {
+  short: "pointer-events-none absolute -top-1.5 left-3",
+  capped: "pointer-events-none absolute -top-1.5 -right-4"
+} as const;
 
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */
 function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactNode {
-  const position = railBadgePosition;
+  const position = railBadgePositions.short;
   // A 2 px ring in the desk colour cuts the mark out of the icon under it (the mockup's .badge).
   const knockout = "[box-shadow:0_0_0_2px_var(--surface-canvas)]";
   if (inbox.status === "loading")
@@ -190,13 +194,14 @@ function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactN
       </span>
     );
   if (inbox.value === 0) return null;
-  const text = inbox.value > railBadgeCap ? `${railBadgeCap}+` : String(inbox.value);
+  const capped = inbox.value > railBadgeCap;
+  const text = capped ? `${railBadgeCap}+` : String(inbox.value);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        position,
-        "h-4 min-w-4 rounded-full bg-warning px-1 text-center text-xs font-bold leading-4 tabular-nums text-surface",
+        capped ? cn(railBadgePositions.capped, "px-0.5") : cn(position, "px-1"),
+        "h-4 min-w-4 rounded-full bg-warning text-center text-xs font-bold leading-4 tabular-nums text-surface",
         knockout
       )}
     >

@@ -5,6 +5,7 @@ import { createTranslator, type Translator } from "@app/i18n";
 import type { LibraryRow } from "../../../../shared/ipc-library";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import { LibraryPeek, peekFrameState } from "./LibraryPeek";
+import { PlaceCell, SourceTitleCell } from "./library-cells";
 import { initialPagedState, type PagedState } from "./paged-list";
 import {
   LibraryView,
@@ -14,7 +15,7 @@ import {
   tableGutter,
   type LibraryViewProps
 } from "./LibraryRoot";
-import type { LibraryFacets } from "./library-model";
+import { rowHeights, type LibraryFacets } from "./library-model";
 import * as panel from "./library.panel";
 import { destinationRoots } from "../../destinations";
 import { matchPanel, panelRegistry } from "../../PanelStack";
@@ -184,6 +185,58 @@ describe("the table in success", () => {
     expect(html).toContain("likely:");
     expect(html).toContain("border-dashed");
     expect(html).toContain("No place");
+  });
+
+  it("wraps a long place between its words, never holding a whole name on one line (gate U2)", () => {
+    // A name held whole by `nowrap` runs past a narrow column, and the two-line clamp slices its
+    // last letter ("…do esquecimentc"): only the glyph, the separator and the first word are bound.
+    const long = "Replicação experimental do esquecimento";
+    const cell = renderToString(
+      <PlaceCell
+        t={pt}
+        row={row(9, {
+          place: {
+            path: [
+              { id: id(101), title: "Memória" },
+              { id: id(102), title: long }
+            ],
+            tentative: false
+          }
+        })}
+      />
+    );
+    // The bound lead ends after the first word; the rest of the name is free to wrap.
+    expect(cell).toMatch(
+      /<span data-place-lead="" class="whitespace-nowrap">.*?Replicação<\/span><\/span><span(?: class="")?> experimental do esquecimento<\/span>/u
+    );
+    expect(cell).not.toMatch(/>Replicação experimental/u);
+    // The whole path is on hover.
+    expect(cell).toContain(`title="Memória › ${long}"`);
+  });
+
+  it("cuts a long source title only after a whole word: two lines when comfortable, one when compact (gate U2)", () => {
+    // `truncate` sliced the title inside a word ("…de duas cidades andi…", "Ebbinghaus' Fo…").
+    const long = row(9, { title: "Ruas completas: lições de duas cidades andinas e seus bairros" });
+    const comfortable = renderToString(
+      <SourceTitleCell t={pt} row={long} cell={{ focused: false }} lines={2} />
+    );
+    const compact = renderToString(
+      <SourceTitleCell t={pt} row={long} cell={{ focused: false }} lines={1} />
+    );
+    for (const [html, clamp] of [
+      [comfortable, "line-clamp-2"],
+      [compact, "line-clamp-1"]
+    ] as const) {
+      const tag = /<span[^>]*data-source-title=""[^>]*>/u.exec(html)?.[0] ?? "";
+      const title = /class="([^"]*)"/u.exec(tag)?.[1];
+      expect(title).toBeDefined();
+      expect(title).toContain(clamp);
+      expect(title).toContain("[overflow-wrap:normal]");
+      expect(title).not.toMatch(/\btruncate\b/u);
+    }
+    // The comfortable row is tall enough for two title lines and the meta line under them.
+    // §4.4: 12 px above and below two title lines and the meta line.
+    expect(rowHeights.comfortable).toBe(12 + 2 * 20 + 20 + 12);
   });
 
   it("has the state chips with their counts and the territory bar that adds up", () => {
@@ -379,12 +432,14 @@ describe("loading, empty and error", () => {
   it("offers the empty library's one action, the shell's Add, as the drop zone's primary button", () => {
     const empty = ready<LibraryRow, LibraryFacets>([], { total: 0, facets });
     const without = render({ sources: data(empty) });
-    expect(without).toContain("Drop files here to start");
+    expect(without).toContain("Drop files here, or choose one from your Mac:");
     expect(without).not.toContain("Add your first source");
     const html = render({ sources: data(empty), onAdd: noop });
     // The same words as Home's first-run button: one action, one name.
     expect(html).toContain("Add your first source");
-    expect(html).toContain("Drop files here to start");
+    // The drop line and the ⌘N hint are Home's first-run words too (gate U2).
+    expect(html).toContain("Drop files here, or choose one from your Mac:");
+    expect(html).toContain("From any screen, ");
     for (const locale of ["en", "pt-BR", "es", "it", "fr"] as const) {
       const t = createTranslator(locale);
       expect(t("libraryTable.actions.addFirst")).toBe(t("home.firstRun.add"));

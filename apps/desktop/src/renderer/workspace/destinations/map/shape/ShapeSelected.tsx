@@ -22,7 +22,7 @@ export interface ShapeSelectedProps {
 /** "96 notas · 7 subtópicos diretos · +2 notas em 7 dias": what the selected block holds. */
 export function selectedLine(t: Translator, model: PanelModel): string {
   const number = new Intl.NumberFormat(t.locale);
-  const parts = [countLabel(t, "notes", model.items)];
+  const parts = [countLabel(t, "items", model.items)];
   if (model.subtopics > 0)
     parts.push(
       model.subtopics === 1
@@ -76,7 +76,8 @@ export function ShapeSelected({
         <p className="m-0 text-sm text-secondary-foreground">
           {t("topics.shape.panel.unsortedNote")}
         </p>
-      ) : (
+      ) : model.wholeTree ? null : (
+        // The whole tree is no topic to open, and the chart already shows all of it (gate U2).
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="primary" onClick={() => onOpenTopic(model.topicId)}>
             {t("topics.shape.panel.open")}

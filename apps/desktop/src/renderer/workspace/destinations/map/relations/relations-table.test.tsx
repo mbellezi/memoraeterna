@@ -13,6 +13,7 @@ const scope = { kind: "topic", id: branchTopics.fermentation } as const;
 const built = (t = en, answer = sampleBranch()) =>
   buildBranchModel(answer, { scope, colourDepth: 1, t });
 const noop = () => undefined;
+const nbsp = "\u00a0";
 
 const table = (props: Partial<Parameters<typeof RelationsTable>[0]> = {}, t = en) =>
   renderToString(
@@ -33,7 +34,9 @@ describe("the relations table", () => {
     expect(html).toContain("As mesmas conexões do grafo, uma linha por conexão");
     for (const word of ["De", "Conexão", "Para"]) expect(html).toContain(`>${word}</th>`);
     expect(html.match(/data-row-id=/g)).toHaveLength(7);
-    expect(html).toContain("7 conexões");
+    // Connections and suggestions apart, never one sum (gate U2): 5 kept or applied, 2 suggested.
+    expect(html).toContain("5\u00a0conexões · 2\u00a0sugestões");
+    expect(html).not.toContain("7\u00a0conexões");
   });
 
   it("wraps a title instead of truncating it, and shows the stance as glyph and word", () => {
@@ -134,8 +137,20 @@ describe("the lens controls", () => {
     const html = renderToString(<OutsideTopics t={pt} model={built(pt)} onChoose={noop} />);
     expect(html).toContain("Fora do ramo");
     expect(html).toContain("História da ciência");
-    expect(html).toContain("2 conexões");
+    expect(html).toContain("2\u00a0conexões");
     expect(html).toContain("Ver o ramo História da ciência");
+    // A topic reached by suggestions says them apart from its connections (gate U2).
+    const suggested = built(
+      pt,
+      sampleBranch({
+        outside: [
+          { topicId: branchTopics.history, title: "História", edgeCount: 28, suggestedCount: 28 }
+        ]
+      })
+    );
+    const apart = renderToString(<OutsideTopics t={pt} model={suggested} onChoose={noop} />);
+    expect(apart).toContain(`0${nbsp}conexões · 28${nbsp}sugestões`);
+    expect(apart).not.toContain(`28${nbsp}conexões`);
     expect(html).not.toContain("mais conectados");
     expect(html).not.toContain("truncate");
     const capped = built(
@@ -144,7 +159,8 @@ describe("the lens controls", () => {
         outside: Array.from({ length: 40 }, (_, index) => ({
           topicId: branchId(`topic:o${index}`),
           title: `Tópico ${index}`,
-          edgeCount: 1
+          edgeCount: 1,
+          suggestedCount: 0
         }))
       })
     );
@@ -165,6 +181,6 @@ describe("the lens controls", () => {
     big.nodes = Array.from({ length: 20 }, () => big.nodes[0]!);
     const html = renderToString(<GroupLinks t={pt} model={big} />);
     expect(html).toContain("Entre os tópicos");
-    expect(html).toContain("2 conexões");
+    expect(html).toContain("2\u00a0conexões");
   });
 });

@@ -24,7 +24,7 @@ import {
   type JobFacts,
   type NeedsYouEntry
 } from "./activity-model";
-import { changeSetTitle } from "./change-title";
+import { ChangeSetTitle } from "./ChangeSetTitle";
 
 /** A section whose read is loading: a busy status region and, after 150 ms, bars in the shape of its text (§5.12). */
 export function LoadingLine({ t, lines = 2 }: { t: Translator; lines?: number }) {
@@ -317,7 +317,7 @@ export function DoneList({
                 wraps on its own words; Undo shares the title's baseline at the end of the first line. */}
             <div className="flex items-baseline justify-between gap-3">
               <div className="grid min-w-0 gap-0.5">
-                <p className="text-sm text-foreground">{changeSetTitle(t, change)}</p>
+                <ChangeSetTitle t={t} change={change} />
                 <p className="text-xs text-muted-foreground">
                   {formatStatusTime(t.locale, new Date(change.at), new Date(now))}
                 </p>

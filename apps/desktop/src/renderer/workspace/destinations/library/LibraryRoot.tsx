@@ -41,6 +41,7 @@ import { LibraryPeek, libraryPeekSurface, peekFrameState } from "./LibraryPeek";
 import type { RibbonPlace } from "../../PathRibbon";
 import { QuestionsTable } from "./LibraryQuestions";
 import { DateCell, NotesCell, PlaceCell, SourceTitleCell, StateCell } from "./library-cells";
+import { slotted, slotValues } from "../home/home-text";
 import {
   isFilterKey,
   isFiltered,
@@ -468,16 +469,17 @@ export function LibraryView(props: LibraryViewProps) {
               {t("libraryTable.actions.addFirst")}
             </Button>
           ) : null}
-          <span className="inline-flex flex-wrap items-center gap-1.5 text-sm text-secondary-foreground">
-            {t("libraryTable.states.sourcesEmptyHint")} <Kbd>⌘N</Kbd>
+          {/* Home's first run and the empty Library teach ⌘N and the drop in the same words (gate U2). */}
+          <span className="text-sm text-secondary-foreground">
+            {slotted(t("home.firstRun.hint", { values: slotValues("key") }), {
+              key: <Kbd>⌘N</Kbd>
+            })}
           </span>
         </>
       }
     >
       <p className="m-0">{t("libraryTable.states.sourcesEmptyBody")}</p>
-      <p className="m-0 mt-3 font-semibold text-foreground">
-        {t("libraryTable.states.sourcesEmptyDrop")}
-      </p>
+      <p className="m-0 mt-3 font-semibold text-foreground">{t("home.firstRun.drop")}</p>
     </EmptyState>
   ) : (
     <EmptyState
@@ -597,7 +599,14 @@ export function LibraryView(props: LibraryViewProps) {
               renderCell={(column, row, cell) => {
                 switch (column.id) {
                   case "title":
-                    return <SourceTitleCell t={t} row={row} cell={cell} />;
+                    return (
+                      <SourceTitleCell
+                        t={t}
+                        row={row}
+                        cell={cell}
+                        lines={density === "comfortable" ? 2 : 1}
+                      />
+                    );
                   case "place":
                     return <PlaceCell t={t} row={row} />;
                   case "notes":

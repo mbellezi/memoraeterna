@@ -320,10 +320,22 @@ export function cellTrail(layout: IcicleLayout, key: string): IcicleCell[] {
 }
 
 /**
- * How much of the topic colour tints a block, by level below the root: deeper rows are paler.
- * The words carry the meaning; a test checks text contrast on every one of these mixes.
+ * A block's fill by level below the root: a surface of the tokens mixed onto `--surface-raised`,
+ * so a block reads as a surface in both themes and deeper columns are paler. The topic colour no
+ * longer tints it: amber on the dark surfaces turned olive-grey (gate U2, findings 29 and 45). The
+ * words carry the meaning; `scripts/contrast/map-blocks.test.ts` checks the text on every fill.
  */
-export const fillShares = [18, 11, 6, 3] as const;
+export const mapBlockFills = [
+  { surface: "--surface-hover", share: 100 },
+  { surface: "--surface-soft", share: 100 },
+  { surface: "--surface-soft", share: 50 }
+] as const;
+
+/** The CSS background of a block on `row` (1 = the first column below the root). */
+export function mapBlockFill(row: number): string {
+  const fill = mapBlockFills[Math.min(Math.max(row, 1), mapBlockFills.length) - 1]!;
+  return `color-mix(in srgb, var(${fill.surface}) ${fill.share}%, var(--surface-raised))`;
+}
 
 /** Chart zoom steps as a share of the width of the area: 100% fits the area. */
 export const zoomSteps = [100, 150, 200, 300, 400, 600, 800] as const;

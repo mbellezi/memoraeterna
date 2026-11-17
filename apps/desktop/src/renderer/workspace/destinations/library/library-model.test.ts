@@ -393,10 +393,10 @@ describe("the keys of the table", () => {
 
 describe("the window", () => {
   it("turns the navigator's 28 px units into rows of this table, rounding out", () => {
-    // 28 px units 0-40 are 1120 px: 17.5 rows of 64 px.
+    // 28 px units 0-40 are 1120 px: 13.3 rows of 84 px.
     expect(viewportInRows({ first: 0, end: 40 }, 28, rowHeights.comfortable, 100)).toEqual({
       first: 0,
-      end: 18
+      end: 14
     });
     // 56 px rows are two units each.
     expect(viewportInRows({ first: 10, end: 30 }, 28, rowHeights.compact, 100)).toEqual({
@@ -404,7 +404,7 @@ describe("the window", () => {
       end: 15
     });
     expect(viewportInRows({ first: 0, end: 400 }, 28, 56, 12)).toEqual({ first: 0, end: 12 });
-    expect(rowHeights).toEqual({ comfortable: 64, compact: 56 });
+    expect(rowHeights).toEqual({ comfortable: 84, compact: 56 });
   });
 
   it("asks for the next page near the end, once, and not after a failure", () => {

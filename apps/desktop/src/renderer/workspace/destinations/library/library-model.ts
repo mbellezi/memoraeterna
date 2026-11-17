@@ -34,8 +34,12 @@ export const libraryPaging = {
   refreshDelayMs: 400
 } as const;
 
-/** The row heights of the table by density (design record §4.4: 12 or 8 px of padding) and of a title list. */
-export const rowHeights: Readonly<Record<Density, number>> = { comfortable: 64, compact: 56 };
+/**
+ * The row heights of the table by density (design record §4.4: 12 or 8 px of padding) and of a title
+ * list. A comfortable row holds two title lines and the meta line (84 = 12 + 40 + 20 + 12), so a long
+ * title is never cut inside a word; a compact one holds one title line (gate U2).
+ */
+export const rowHeights: Readonly<Record<Density, number>> = { comfortable: 84, compact: 56 };
 export const titleListRowHeight = 36;
 /** The sticky header row of the table. */
 export const headerHeight = 36;

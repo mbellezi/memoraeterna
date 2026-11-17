@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import { dropFunctionWordEnd, nameLines } from "./fitted-lines";
+import { segmentLines } from "./home/HomeShape";
+import { oneLevelTopics } from "./map/shape/shape-fixtures";
+
+const measure = (text: string) => text.length * 7;
+
+describe("a cut label's end (gate U2)", () => {
+  it("never ends on a function word before its ellipsis", () => {
+    expect(dropFunctionWordEnd("Procedimentos de aprendizagem e…")).toBe(
+      "Procedimentos de aprendizagem…"
+    );
+    expect(dropFunctionWordEnd("serial do…")).toBe("serial…");
+    expect(dropFunctionWordEnd("aprendizagem e…reprodução")).toBe("aprendizagem…reprodução");
+    expect(dropFunctionWordEnd("Desenho experimental da…")).toBe("Desenho experimental…");
+    // A line whose only word is one, and a line with no ellipsis, stay as they are.
+    expect(dropFunctionWordEnd("do…")).toBe("do…");
+    expect(dropFunctionWordEnd("Dinâmica temporal e")).toBe("Dinâmica temporal e");
+    // A second line that starts on one (the capture's "Dinâmica temporal / e…esquecimento").
+    expect(dropFunctionWordEnd("e…esquecimento", true)).toBe("…esquecimento");
+    expect(dropFunctionWordEnd("e…esquecimento")).toBe("e…esquecimento");
+  });
+
+  it("never starts the second line of a cut name on a function word before its ellipsis", () => {
+    const lines = ["Dinâmica temporal", "e…esquecimento"];
+    const width = 17 * 7;
+    const measured = (text: string) => (lines.includes(text) ? width : measure(text));
+    const fitted = segmentLines("Dinâmica temporal e serial do esquecimento", measured, width)!;
+    expect(fitted.at(-1)).not.toMatch(/^(e|de|do|da)…/u);
+  });
+
+  it("draws a topic's name (Home's strip, the Map's table) on two lines of whole words, keeping the end and no dangling word", () => {
+    // The Map's table drew "Replicação / experimental do…" and "Procedimentos de / aprendizagem e…".
+    const names = oneLevelTopics.map(([name]) => name);
+    for (const name of names)
+      for (const width of [70, 100, 120, 140, 160, 400]) {
+        const lines = nameLines(name, measure, width)!;
+        expect(lines.length, `${name} at ${width}`).toBeLessThanOrEqual(2);
+        const last = lines.at(-1)!;
+        expect(last, `${name} at ${width}`).not.toMatch(/(^|\s)(e|de|do|da)…/u);
+        for (const word of lines
+          .join(" ")
+          .split(/[\s…]+/u)
+          .filter(Boolean))
+          expect(name.split(" "), `${name} at ${width}: ${lines.join(" / ")}`).toContain(word);
+      }
+    expect(segmentLines("Desenho experimental da retenção", measure, 400)).toEqual([
+      "Desenho experimental da retenção"
+    ]);
+    expect(segmentLines("Any", measure, 0)).toBeNull();
+  });
+});

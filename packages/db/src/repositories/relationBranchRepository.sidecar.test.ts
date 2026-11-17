@@ -126,7 +126,7 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     );
   }
 
-  type Kind = "applied" | "kept" | "suggested" | "withdrawn" | "removed";
+  type Kind = "applied" | "kept" | "keptSuggestion" | "suggested" | "withdrawn" | "removed";
   async function relate(
     x: keyof typeof n,
     y: keyof typeof n,
@@ -143,9 +143,13 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
         lo,
         hi,
         type,
-        kind === "suggested" ? "suggest" : "apply",
+        kind === "suggested" || kind === "keptSuggestion" ? "suggest" : "apply",
         probability,
-        kind === "removed" ? "rejected" : kind === "kept" ? "accepted" : "pending_review",
+        kind === "removed"
+          ? "rejected"
+          : kind === "kept" || kind === "keptSuggestion"
+            ? "accepted"
+            : "pending_review",
         kind === "withdrawn" ? new Date() : null,
         kind === "withdrawn" ? "explainer" : null
       ]
@@ -277,7 +281,8 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
 
     // Inside A: n1 is the hub. Probabilities give the strength order of the edges.
     await relate("n1", "n2", 0.95);
-    await relate("n1", "n3", 0.9, "kept");
+    // A suggestion the owner kept keeps its band: it is a connection now, not a suggestion.
+    await relate("n1", "n3", 0.9, "keptSuggestion");
     await relate("n1", "n4", 0.85, "applied", "contradicts");
     await relate("n2", "n3", 0.8);
     await relate("n1", "n5", 0.75);
@@ -292,7 +297,8 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     // Leaving A for B1 (Gamma); u1 is not placed, so its relation has no outside topic.
     await relate("n1", "m1", 0.5);
     await relate("n2", "m1", 0.45);
-    await relate("n5", "m2", 0.4);
+    // A suggestion leaving A is counted apart from the connections (gate U2).
+    await relate("n5", "m2", 0.4, "suggested");
     await relate("n1", "u1", 0.35);
     // n1-r1 leaves A for Unsorted, which is no outside topic either.
     await relate("n1", "r1", 0.3);
@@ -357,17 +363,23 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
       "n3-n4"
     ]);
     const suggested = read!.edges.find((edge) => edge.id === relationIds.get("n3-n4"));
-    expect(suggested).toMatchObject({ band: "suggest", type: "same_as" });
+    expect(suggested).toMatchObject({ band: "suggest", type: "same_as", suggested: true });
+    // A kept suggestion keeps its band but is a connection (gate U2: counted apart, never as one).
+    const kept = read!.edges.find((edge) => edge.id === relationIds.get("n1-n3"));
+    expect(kept).toMatchObject({ band: "suggest", suggested: false });
+    expect(read!.edges.filter((edge) => edge.suggested)).toHaveLength(1);
     expect(read!.edges.find((edge) => edge.id === relationIds.get("n1-n4"))!.type).toBe(
       "contradicts"
     );
     expect(read!.truncated).toBe(false);
   });
 
-  it("counts the relations leaving the branch per the other note's topic", async () => {
+  it("counts the relations leaving the branch per the other note's topic, its suggestions apart", async () => {
     const read = await branch.read(request({ topicId: topic.a }));
     // n1-u1 (not placed) and n1-r1 (Unsorted) have no outside topic.
-    expect(read!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 3 }]);
+    expect(read!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 3, suggestedCount: 1 }
+    ]);
     expectSelfContained(read);
   });
 
@@ -379,8 +391,8 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     expect(one!.superEdges).toHaveLength(2);
     expect(one!.superEdges).toEqual(
       expect.arrayContaining([
-        { ...pair(topic.a1, topic.a2), weight: 1 },
-        { ...pair(topic.a, topic.a2), weight: 1 }
+        { ...pair(topic.a1, topic.a2), weight: 1, suggested: 0 },
+        { ...pair(topic.a, topic.a2), weight: 1, suggested: 0 }
       ])
     );
     // Depth 2: Deep 0, then the shallower ones by depth and title: the scope, Eta, Zeta.
@@ -388,7 +400,7 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     expect(colourOf(two)).toEqual({ [topic.a1x]: 0, [topic.a]: 1, [topic.a2]: 2, [topic.a1]: 3 });
     expect(two!.superEdges).toHaveLength(3);
     expect(two!.superEdges).toEqual(
-      expect.arrayContaining([{ ...pair(topic.a1, topic.a1x), weight: 1 }])
+      expect.arrayContaining([{ ...pair(topic.a1, topic.a1x), weight: 1, suggested: 0 }])
     );
   });
 
@@ -406,10 +418,14 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     // The degree stays the degree inside the whole branch, not among the drawn notes.
     expect(few!.nodes[0]!.degree).toBe(5);
     // Outside counts only the drawn notes' relations: n1-m1 (n2 and n5 are not drawn).
-    expect(few!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 1 }]);
+    expect(few!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }
+    ]);
     // A relation to a scope note that is not drawn is not "outside".
     const one = await branch.read(request({ topicId: topic.a }, { noteLimit: 1 }));
-    expect(one!.outside).toEqual([{ topicId: topic.b1, title: "Gamma", edgeCount: 1 }]);
+    expect(one!.outside).toEqual([
+      { topicId: topic.b1, title: "Gamma", edgeCount: 1, suggestedCount: 0 }
+    ]);
 
     const perTopic = await branch.read(request({ topicId: topic.a }, { perTopicLimit: 2 }));
     expect(nodeKeys(perTopic)).toEqual(["n1", "n3", "n6", "n5", "n8", "n7"]);
@@ -461,9 +477,11 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     );
     // Another source's notes in Zeta, Eta and Gamma are in topics this read draws, so only Deep is
     // outside: a topic is never both a colour group and an outside pill.
-    expect(read!.outside).toEqual([{ topicId: topic.a1x, title: "Deep", edgeCount: 1 }]);
+    expect(read!.outside).toEqual([
+      { topicId: topic.a1x, title: "Deep", edgeCount: 1, suggestedCount: 0 }
+    ]);
     const [a, b] = topic.a < topic.b ? [topic.a, topic.b] : [topic.b, topic.a];
-    expect(read!.superEdges).toEqual([{ a, b, weight: 2 }]);
+    expect(read!.superEdges).toEqual([{ a, b, weight: 2, suggested: 0 }]);
     expect(read!.truncated).toBe(false);
 
     const chapter = await branch.read(request({ sourceId: src.s2 }));
@@ -513,5 +531,19 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     expect(read!.topics[0]!.noteCount).toBe(1);
     expectSelfContained(read);
     expect(read!.outside).toEqual([]);
+  });
+
+  it("counts a suggestion between two colour groups apart, inside the super-edge's weight", async () => {
+    // From the root at depth 1 the areas are the groups: A to B holds n1-m1 and n2-m1 (applied)
+    // and n5-m2 (a suggestion); A to the root holds n1-r1 (gate U2: suggestions said apart).
+    const read = await branch.read(request({ topicId: rootId }));
+    const pair = (x: string, y: string) => (x < y ? { a: x, b: y } : { a: y, b: x });
+    expect(read!.superEdges).toEqual(
+      expect.arrayContaining([
+        { ...pair(topic.a, topic.b), weight: 3, suggested: 1 },
+        { ...pair(topic.a, rootId), weight: 1, suggested: 0 }
+      ])
+    );
+    expect(read!.superEdges.some((edge) => edge.suggested > 0)).toBe(true);
   });
 });
