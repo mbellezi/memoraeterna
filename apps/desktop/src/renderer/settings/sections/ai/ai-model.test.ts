@@ -15,6 +15,7 @@ import {
   tierIds
 } from "./ai-fixtures";
 import {
+  codexDisconnect,
   decisionsLine,
   detectedLabel,
   errorKeyOf,
@@ -329,5 +330,40 @@ describe("OpenAI Decisions", () => {
       decisionsLine(en, { ...ready, state: "fallback", fallbackReason: "no_key" }).text
     ).toContain("no OpenAI key is saved");
     expect(decisionsLine(en, { ...ready, fallbackReason: "network" }).tone).toBe("warn");
+  });
+});
+
+describe("disconnecting ChatGPT", () => {
+  it("names the jobs whose model is a ChatGPT model, in the section's order, with the model each had", () => {
+    const plan = codexDisconnect(routesFixture, profilesFixture, providersFixture);
+    expect(plan.configIds).toEqual([ids.providerCodex]);
+    expect(plan.routes).toEqual([
+      { route: "write-fast", modelId: "gpt-5.6-luna" },
+      { route: "answer", modelId: "gpt-5.6-luna" },
+      { route: "judge", modelId: "gpt-5.6-luna" }
+    ]);
+  });
+
+  it("leaves out the jobs on a key or on this Mac, and lists none when no job uses it", () => {
+    const apart = {
+      ...routesFixture,
+      classes: routesFixture.classes.map((entry) =>
+        entry.profileId === ids.profileCodex
+          ? { ...entry, profileId: ids.profileCompat, profileName: "gpt-6-luna" }
+          : entry
+      ),
+      judge: { ...routesFixture.judge, profileId: ids.profileCompat }
+    };
+    expect(codexDisconnect(apart, profilesFixture, providersFixture).routes).toEqual([]);
+    expect(codexDisconnect(routesEmptyFixture, profilesFixture, providersFixture).routes).toEqual(
+      []
+    );
+  });
+
+  it("has nothing to disconnect without a saved ChatGPT model, and never lists a key's models", () => {
+    const keyOnly = providersFixture.filter((config) => config.provider !== "openai-codex");
+    const plan = codexDisconnect(routesFixture, profilesFixture, keyOnly);
+    expect(plan.configIds).toEqual([]);
+    expect(plan.routes).toEqual([]);
   });
 });

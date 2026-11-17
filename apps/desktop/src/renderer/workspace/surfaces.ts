@@ -194,6 +194,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/ask/QuestionPageView.tsx",
     "workspace/panels/question-live.screen.tsx"
   ),
+  // The confirmation before a source is deleted, over the Source panel it opens from (T158-pre).
+  entry(
+    "source-delete",
+    "panel",
+    "workspace/panels/source/source-delete-dialog.tsx",
+    "workspace/panels/source-delete.screen.tsx"
+  ),
   panel("ask"),
   panel("search"),
   panel("import"),
@@ -279,6 +286,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings",
     "settings/diagnostics/DiagnosticsGroup.tsx",
     "settings/diagnostics/diagnostics.screen.tsx"
+  ),
+  // The question before ChatGPT is disconnected, under its row in Settings > AI (T166-pre).
+  entry(
+    "settings-ai-disconnect",
+    "settings",
+    "settings/sections/ai/CodexDisconnect.tsx",
+    "settings/sections/ai/ai-disconnect.screen.tsx"
   ),
 
   // Screens that exist today and that the shell hosts: they keep their own components until the

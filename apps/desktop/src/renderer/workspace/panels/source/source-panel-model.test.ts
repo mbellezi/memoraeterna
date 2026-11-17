@@ -7,14 +7,19 @@ import {
   addedWords,
   connectionsTabCount,
   creatorsText,
+  deleteAvailability,
+  deletePlan,
+  goesLines,
   metaItems,
   noteParts,
   noteRows,
+  nothingMade,
   passageOf,
   relationCounts,
   sectionWords,
   sourceListName,
   splitSentence,
+  staysLines,
   tabForAnchor,
   workTitleOf
 } from "./source-panel-model";
@@ -218,5 +223,190 @@ describe("a sentence around a token", () => {
   it("splits at the token and says nothing when it is missing", () => {
     expect(splitSentence("one {key} two", "{key}")).toEqual(["one ", " two"]);
     expect(splitSentence("none", "{key}")).toBeNull();
+  });
+});
+
+describe("deleting the source: what the confirmation counts", () => {
+  const detail = sourceFixture(now);
+  const note = (over: Record<string, unknown>) => ({ ...detail.atomicNotes[0]!, ...over });
+
+  it("counts the notes the Notes tab lists, the passages of the text and the connections", () => {
+    const plan = deletePlan(detail, false);
+    expect(plan).toEqual({
+      title: detail.title,
+      notes: 7,
+      editedNotes: 0,
+      keptNotes: 0,
+      passages: 4,
+      connections: 2,
+      generating: false
+    });
+  });
+
+  it("counts the current notes the source owns and leaves out what the deletion keeps or never lists", () => {
+    const plan = deletePlan(
+      {
+        ...detail,
+        atomicNotes: [
+          note({ id: uuid(901) }),
+          note({ id: uuid(902), status: "rejected" }),
+          // An earlier version goes too, but the page never lists it: it is not a note to name.
+          note({ id: uuid(903), supersessionStatus: "superseded" }),
+          note({ id: uuid(904), ownership: "knowledge" }),
+          note({ id: uuid(905), humanProtected: true }),
+          // Made from one of its parts (main lists the tree's notes): the part goes with the source.
+          note({ id: uuid(906), sourceItemId: uuid(777) })
+        ]
+      },
+      true
+    );
+    expect(plan).toMatchObject({ notes: 3, editedNotes: 1, keptNotes: 1, generating: true });
+  });
+
+  it("counts only the connections of the notes that go, not the ones of question notes that stay", () => {
+    const owned = note({ id: uuid(911) });
+    const asked = note({ id: uuid(912), ownership: "knowledge" });
+    const other = uuid(913);
+    const relation = (id: number, from: string, to: string) => ({
+      ...detail.relations[0]!,
+      id: uuid(id),
+      sourceAtomicNoteId: from,
+      targetAtomicNoteId: to
+    });
+    const plan = deletePlan(
+      {
+        ...detail,
+        atomicNotes: [owned, asked],
+        relations: [
+          relation(921, owned.id, other),
+          relation(922, other, owned.id),
+          relation(923, asked.id, other),
+          relation(924, other, asked.id),
+          relation(925, asked.id, other)
+        ]
+      },
+      false
+    );
+    expect(plan).toMatchObject({ notes: 1, keptNotes: 1, connections: 2 });
+  });
+
+  it("names no connection when the source owns no note, only a question note with relations", () => {
+    const asked = note({ id: uuid(931), ownership: "knowledge" });
+    const other = uuid(932);
+    const plan = deletePlan(
+      {
+        ...detail,
+        atomicNotes: [asked],
+        relations: [1, 2, 3].map((n) => ({
+          ...detail.relations[0]!,
+          id: uuid(940 + n),
+          sourceAtomicNoteId: asked.id,
+          targetAtomicNoteId: other
+        }))
+      },
+      false
+    );
+    expect(plan).toMatchObject({ notes: 0, connections: 0, keptNotes: 1 });
+    expect(nothingMade(plan, { status: "ready", children: 0 })).toBe(true);
+  });
+
+  it("is available, or waits for a deletion or a request in flight, with its reason", () => {
+    expect(deleteAvailability({ deleting: false, starting: false })).toEqual({ enabled: true });
+    expect(deleteAvailability({ deleting: true, starting: false })).toEqual({
+      enabled: false,
+      reason: "busy"
+    });
+    expect(deleteAvailability({ deleting: false, starting: true })).toEqual({
+      enabled: false,
+      reason: "busy"
+    });
+  });
+
+  it("lists what goes, in words, with the one form for a count of one", () => {
+    const plan = { ...deletePlan(detail, false), editedNotes: 3, passages: 1, connections: 1 };
+    const lines = goesLines(plan, { status: "ready", children: 3 }, en);
+    expect(lines.map((line) => line.id)).toEqual([
+      "notes",
+      "edited",
+      "passages",
+      "connections",
+      "parts",
+      "files"
+    ]);
+    expect(lines.map((line) => line.text)).toEqual([
+      "7 notes made from it",
+      "3 of them you edited",
+      "1 passage of its text",
+      "1 connection between its notes and other notes",
+      "3 parts inside it, with their notes and passages",
+      "Its summary, its search index and its stored files"
+    ]);
+    const one = goesLines(
+      { ...plan, notes: 1, editedNotes: 1 },
+      { status: "ready", children: 1 },
+      en
+    );
+    expect(one[0]?.text).toBe("1 note made from it");
+    expect(one[1]?.text).toBe("1 of them you edited");
+    expect(one.find((line) => line.id === "parts")?.text).toBe(
+      "1 part inside it, with its notes and passages"
+    );
+  });
+
+  it("says nothing was made when there is no note, no connection and no part", () => {
+    const plan = { ...deletePlan(detail, false), notes: 0, editedNotes: 0, connections: 0 };
+    expect(nothingMade(plan, { status: "ready", children: 0 })).toBe(true);
+    expect(nothingMade(plan, { status: "ready", children: 2 })).toBe(false);
+    expect(nothingMade(plan, { status: "loading" })).toBe(false);
+    expect(nothingMade(plan, { status: "error" })).toBe(false);
+    const lines = goesLines(plan, { status: "ready", children: 0 }, en);
+    expect(lines.map((line) => line.id)).toEqual(["none", "passages", "files"]);
+  });
+
+  it("marks the parts line while they are counted, and words it generally when they cannot be", () => {
+    const plan = deletePlan(detail, false);
+    const counting = goesLines(plan, { status: "loading" }, en).find((line) => line.id === "parts");
+    expect(counting).toEqual({
+      id: "parts",
+      text: "Counting the parts inside it",
+      counting: true
+    });
+    const unknown = goesLines(plan, { status: "error" }, en).find((line) => line.id === "parts");
+    expect(unknown?.text).toBe("Any parts inside it, with their notes and passages");
+    expect(unknown?.counting).toBeUndefined();
+  });
+
+  it("adds the line that says a run in progress stops", () => {
+    const plan = deletePlan(detail, true);
+    expect(goesLines(plan, { status: "ready", children: 0 }, en).at(-1)).toEqual({
+      id: "running",
+      text: "Notes still being made stop now"
+    });
+  });
+
+  it("says what stays, with the question notes first when there are any", () => {
+    expect(staysLines(deletePlan(detail, false), en)).toEqual([
+      "Your other sources, notes and topics"
+    ]);
+    expect(staysLines({ ...deletePlan(detail, false), keptNotes: 2 }, en)).toEqual([
+      "2 notes written from your questions, with their evidence",
+      "Your other sources, notes and topics"
+    ]);
+    expect(staysLines({ ...deletePlan(detail, false), keptNotes: 1 }, pt)[0]).toBe(
+      "1 nota escrita a partir das suas perguntas, com a evidência dela"
+    );
+  });
+
+  it("is worded in every locale the app ships", () => {
+    for (const language of ["en", "pt-BR", "es", "fr", "it"]) {
+      const translate = createTranslator(language);
+      const lines = goesLines(
+        { ...deletePlan(detail, true), editedNotes: 1, keptNotes: 1 },
+        { status: "ready", children: 2 },
+        translate
+      );
+      for (const line of lines)
+        expect(line.text, `${language} ${line.id}`).not.toMatch(/sourcePage\./u);
+    }
   });
 });

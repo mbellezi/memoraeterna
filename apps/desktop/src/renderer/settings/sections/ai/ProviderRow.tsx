@@ -1,8 +1,8 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { LogIn } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import type { AiProviderConfig } from "../../../../shared/ipc";
+import type { AiClassRoutes, AiProfile, AiProviderConfig } from "../../../../shared/ipc";
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
@@ -10,6 +10,7 @@ import { InlineAction } from "../../InlineAction";
 import { SettingRow } from "../../SettingRow";
 import type { AiSettingsController } from "./ai-controller";
 import {
+  codexDisconnect,
   errorKeyOf,
   providerOfEntryId,
   providerStateKeys,
@@ -22,6 +23,7 @@ import {
 } from "./ai-model";
 import { AreaNotice, Field, StatusLine, TextField } from "./ai-parts";
 import { useRowProps } from "./ai-rows";
+import { CodexDisconnectAsk } from "./CodexDisconnect";
 
 type Mode = "add" | "replace" | "signIn" | null;
 
@@ -31,36 +33,68 @@ const purposes: readonly ModelPurpose[] = ["generation", "embedding", "reranking
  * One provider and its credential (`ai.provider.<kind>`): whether a key or a sign-in is saved, the
  * way to add or replace it and the models added on it, each with its test and its removal. The key
  * is typed once into a password field and sent to the main process; the renderer never reads it
- * back. Removing a model asks first, in the line, and says what it unlinks.
+ * back. Removing a model asks first, in the line, and says what it unlinks. A connected ChatGPT
+ * sign-in has a quiet "Disconnect" that asks too, naming the jobs that lose their model.
  */
 export function ProviderRow({
   entry,
   configs,
+  routes,
+  profiles,
   waiting,
   controller,
-  notice
+  notice,
+  disconnectNotice
 }: {
   entry: SettingEntryV2;
   /** Null until the providers are read. */
   configs: readonly AiProviderConfig[] | null;
+  /** The routes and profiles the section already read: what a disconnect would leave without a model. */
+  routes: AiClassRoutes | null;
+  profiles: readonly AiProfile[];
   waiting: boolean;
   controller: AiSettingsController;
   notice: string | undefined;
+  /** The failure of the last "Disconnect", told under its question on the ChatGPT row only. */
+  disconnectNotice: string | undefined;
 }) {
   const kind = providerOfEntryId(entry.id);
   const row = useRowProps(entry, { withReset: false });
   const { t } = row;
   const [mode, setMode] = useState<Mode>(null);
+  const [asking, setAsking] = useState(false);
+  const [working, setWorking] = useState(false);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const disconnectRef = useRef<HTMLButtonElement>(null);
+  // ChatGPT is disconnected from here only while a sign-in is saved; the question is about its models.
+  const view = kind && configs ? providerView(kind, configs) : null;
+  const codex = kind === "openai-codex";
+  const canDisconnect = codex && view !== null && view.configs.length > 0 && routes !== null;
+  const plan =
+    canDisconnect && view && routes ? codexDisconnect(routes, profiles, view.configs) : null;
+  const planned = plan !== null;
+  // The question closes: focus goes back to "Disconnect", or, once it is gone, to the way back in.
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (wasAsking.current && !asking) (disconnectRef.current ?? primaryRef.current)?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+  // The question belongs to its plan: when the sign-in goes another way (its last model removed from
+  // its own line, or a disconnect that failed after the removal committed), it closes, and a later
+  // sign-in does not bring it back; its failure notice goes with it.
+  if (asking && !planned && configs !== null) setAsking(false);
+  const hasNotice = disconnectNotice !== undefined;
+  useEffect(() => {
+    if (codex && !planned && configs !== null && hasNotice) controller.notice("disconnect", null);
+  }, [codex, planned, configs, hasNotice, controller]);
   if (!kind) return null;
-  if (!configs)
+  if (!configs || !view)
     return (
       <SettingRow
         {...row}
         control={waiting ? <Skeleton className="h-8 w-32 rounded-lg" /> : undefined}
       />
     );
-  const view = providerView(kind, configs);
-  const codex = kind === "openai-codex";
   const hasCredential = view.state === "connected" || view.state === "keySaved";
   const primary = codex
     ? hasCredential
@@ -70,14 +104,24 @@ export function ProviderRow({
       ? t("settingsAi.providers.action.replaceKey")
       : t("settingsAi.providers.action.addKey");
 
+  const questioning = asking && plan !== null;
+
+  const disconnect = async () => {
+    setWorking(true);
+    const ok = await controller.disconnectCodex();
+    setWorking(false);
+    if (ok) setAsking(false);
+  };
+
   return (
     <SettingRow
       {...row}
-      stack={mode !== null}
+      stack={mode !== null || questioning}
       control={
-        mode === null ? (
+        mode === null && !questioning ? (
           <>
             <Button
+              ref={primaryRef}
               aria-label={`${primary}: ${row.label}`}
               onClick={() =>
                 setMode(
@@ -99,9 +143,37 @@ export function ProviderRow({
       }
       note={
         <div className="grid gap-2">
-          <StatusLine tone={hasCredential ? "ok" : "idle"}>
-            {t(providerStateKeys[view.state])}
-          </StatusLine>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StatusLine tone={hasCredential ? "ok" : "idle"}>
+              {t(providerStateKeys[view.state])}
+            </StatusLine>
+            {plan && mode === null && !questioning ? (
+              <InlineAction
+                ref={disconnectRef}
+                size="xs"
+                aria-label={`${t("settingsAi.providers.action.disconnect")}: ${row.label}`}
+                onClick={() => {
+                  controller.notice("disconnect", null);
+                  setAsking(true);
+                }}
+              >
+                {t("settingsAi.providers.action.disconnect")}
+              </InlineAction>
+            ) : null}
+          </span>
+          {plan && questioning ? (
+            <CodexDisconnectAsk
+              t={t}
+              plan={plan}
+              working={working}
+              problem={disconnectNotice}
+              onConfirm={() => void disconnect()}
+              onCancel={() => {
+                controller.notice("disconnect", null);
+                setAsking(false);
+              }}
+            />
+          ) : null}
           {mode !== null ? (
             <ProviderForm
               t={t}

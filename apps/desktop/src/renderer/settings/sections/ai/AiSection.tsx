@@ -91,9 +91,12 @@ export function AiSection() {
         <ProviderRow
           entry={entry}
           configs={core?.providers ?? null}
+          routes={core?.routes ?? null}
+          profiles={core?.profiles ?? []}
           waiting={waiting}
           controller={controller}
           notice={notice("providers")}
+          disconnectNotice={notice("disconnect")}
         />
       );
     if (entry.id === "ai.thisMac")

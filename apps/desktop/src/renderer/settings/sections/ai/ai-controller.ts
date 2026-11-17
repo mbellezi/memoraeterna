@@ -43,7 +43,14 @@ export interface ModelsData {
 
 /** Where a notice belongs: each area of the section says its own failure. */
 export type AiArea =
-  "setup" | "routes" | "providers" | "models" | "profiles" | "decisions" | "hardware";
+  | "setup"
+  | "routes"
+  | "providers"
+  | "disconnect"
+  | "models"
+  | "profiles"
+  | "decisions"
+  | "hardware";
 
 /** The state of the setup block: nothing, a switch waiting for the yes, applying, or told why not. */
 export type SetupStage =
@@ -286,6 +293,39 @@ export class AiSettingsController {
     ]);
     this.options.refreshMarkers?.();
     return true;
+  }
+
+  /**
+   * Disconnects ChatGPT (`ai.provider.openai-codex`): removes every saved model of the sign-in, which
+   * takes the sign-in with the last of them and unlinks the profiles that used them, then drops a
+   * sign-in that was never saved. The models are the ones shown now, read at the moment of the yes. It
+   * reads again whether it worked or not, so a failure halfway shows what is still connected, and says
+   * the failure in its own area, so it is told once, under the question. Answers whether everything
+   * was removed.
+   */
+  async disconnectCodex(): Promise<boolean> {
+    const core = this.snapshot.core;
+    const ids =
+      core.status === "ready"
+        ? core.value.providers
+            .filter((provider) => provider.provider === "openai-codex")
+            .map((provider) => provider.id)
+        : [];
+    const app = this.api();
+    let failure: { error: unknown } | null = null;
+    try {
+      for (const id of ids) await app.ai.deleteProvider(id);
+      await app.ai.disconnectOpenAiCodex();
+    } catch (error) {
+      failure = { error };
+    }
+    this.notice(
+      "disconnect",
+      failure ? errorKeyOf(failure.error, "settingsAi.providers.disconnect.failed") : null
+    );
+    await Promise.all([this.loadCore(), this.loadDecisions()]);
+    if (!failure) this.options.refreshMarkers?.();
+    return failure === null;
   }
 
   notice(area: AiArea, key: MessageKey | null): void {

@@ -2880,7 +2880,9 @@
   },
   "sourcePage": {
     "actions": {
+      "delete": "Supprimer la source…",
       "generateNotes": "Générer les notes",
+      "more": "Plus d’actions",
       "openInMap": "Ouvrir dans la Carte"
     },
     "connections": {
@@ -2890,6 +2892,42 @@
     },
     "content": "Contenu",
     "current": "Actuel",
+    "delete": {
+      "busy": "Attendez la fin de l’action en cours.",
+      "confirm": "Supprimer la source",
+      "deleting": "Suppression…",
+      "failed": "Impossible de supprimer la source. Elle reste dans votre bibliothèque.",
+      "goes": {
+        "connections": "{count} liens entre ses notes et d’autres notes",
+        "connectionsOne": "1 lien entre ses notes et d’autres notes",
+        "edited": "dont {count} modifiées par vous",
+        "editedOne": "dont 1 modifiée par vous",
+        "files": "Son résumé, son index de recherche et ses fichiers enregistrés",
+        "heading": "Part avec elle",
+        "none": "Aucune note ni aucun lien n’a encore été créé à partir d’elle",
+        "notes": "{count} notes créées à partir d’elle",
+        "notesOne": "1 note créée à partir d’elle",
+        "parts": "{count} parties qu’elle contient, avec leurs notes et segments",
+        "partsCounting": "Comptage des parties qu’elle contient",
+        "partsOne": "1 partie qu’elle contient, avec ses notes et ses segments",
+        "partsUnknown": "Les parties qu’elle contient, avec leurs notes et segments",
+        "passages": "{count} segments de son texte",
+        "passagesOne": "1 segment de son texte",
+        "running": "Les notes en cours de création s’arrêtent maintenant"
+      },
+      "intro": "Cela supprime la source et ce qui en a été tiré. Impossible d’annuler.",
+      "stays": {
+        "heading": "Reste",
+        "knowledge": "{count} notes écrites à partir de vos questions, avec leurs preuves",
+        "knowledgeOne": "1 note écrite à partir de vos questions, avec ses preuves",
+        "others": "Vos autres sources, notes et sujets"
+      },
+      "title": "Supprimer “{title}” ?",
+      "warned": {
+        "body": "La source a été supprimée, mais certains fichiers ou copies du graphe n’ont pas pu être retirés.",
+        "title": "Source supprimée"
+      }
+    },
     "details": {
       "earlier": "Versions précédentes"
     },
@@ -6455,6 +6493,8 @@
       "action": {
         "addKey": "Ajouter une clé…",
         "addModel": "Ajouter un modèle…",
+        "disconnect": "Déconnecter",
+        "disconnecting": "Déconnexion…",
         "find": "Chercher des modèles",
         "finding": "Recherche…",
         "remove": "Retirer",
@@ -6465,6 +6505,14 @@
         "signInAgain": "Se reconnecter",
         "test": "Tester",
         "testing": "Test en cours…"
+      },
+      "disconnect": {
+        "body": "Memora oublie la connexion à ChatGPT sur ce Mac et retire les modèles ajoutés avec elle. Les profils qui les utilisent perdent leur modèle.",
+        "failed": "Impossible de terminer la déconnexion de ChatGPT. La ligne montre ce qui reste connecté.",
+        "noRoutes": "Aucune tâche ne l’utilise pour l’instant.",
+        "routesLead": "Ces tâches perdent leur modèle jusqu’à ce que vous en choisissiez un autre :",
+        "stays": "Vos notes, vos sources et les autres modèles restent. Vous pouvez vous reconnecter à tout moment.",
+        "title": "Déconnecter ChatGPT ?"
       },
       "form": {
         "address": "Adresse du serveur",

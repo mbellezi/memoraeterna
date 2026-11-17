@@ -2880,7 +2880,9 @@
   },
   "sourcePage": {
     "actions": {
+      "delete": "Eliminar fuente…",
       "generateNotes": "Generar notas",
+      "more": "Más acciones",
       "openInMap": "Abrir en el Mapa"
     },
     "connections": {
@@ -2890,6 +2892,42 @@
     },
     "content": "Contenido",
     "current": "Actual",
+    "delete": {
+      "busy": "Espera a que termine la acción actual.",
+      "confirm": "Eliminar fuente",
+      "deleting": "Eliminando…",
+      "failed": "No se pudo eliminar la fuente. Sigue en tu biblioteca.",
+      "goes": {
+        "connections": "{count} conexiones entre sus notas y otras notas",
+        "connectionsOne": "1 conexión entre sus notas y otras notas",
+        "edited": "entre ellas, {count} que editaste",
+        "editedOne": "entre ellas, 1 que editaste",
+        "files": "Su resumen, su índice de búsqueda y sus archivos guardados",
+        "heading": "Se va con ella",
+        "none": "Todavía no hay notas ni conexiones hechas a partir de ella",
+        "notes": "{count} notas hechas a partir de ella",
+        "notesOne": "1 nota hecha a partir de ella",
+        "parts": "{count} partes dentro de ella, con sus notas y fragmentos",
+        "partsCounting": "Contando las partes que contiene",
+        "partsOne": "1 parte dentro de ella, con sus notas y fragmentos",
+        "partsUnknown": "Las partes que contenga, con sus notas y fragmentos",
+        "passages": "{count} fragmentos de su texto",
+        "passagesOne": "1 fragmento de su texto",
+        "running": "Las notas que aún se están haciendo se detienen ahora"
+      },
+      "intro": "Esto elimina la fuente y lo que se hizo a partir de ella. No se puede deshacer.",
+      "stays": {
+        "heading": "Se queda",
+        "knowledge": "{count} notas escritas a partir de tus preguntas, con su evidencia",
+        "knowledgeOne": "1 nota escrita a partir de tus preguntas, con su evidencia",
+        "others": "Tus otras fuentes, notas y temas"
+      },
+      "title": "¿Eliminar “{title}”?",
+      "warned": {
+        "body": "La fuente se eliminó, pero no se pudieron quitar algunos archivos o copias del grafo.",
+        "title": "Fuente eliminada"
+      }
+    },
     "details": {
       "earlier": "Versiones anteriores"
     },
@@ -6455,6 +6493,8 @@
       "action": {
         "addKey": "Añadir clave…",
         "addModel": "Añadir un modelo…",
+        "disconnect": "Desconectar",
+        "disconnecting": "Desconectando…",
         "find": "Buscar modelos",
         "finding": "Buscando…",
         "remove": "Quitar",
@@ -6465,6 +6505,14 @@
         "signInAgain": "Iniciar sesión de nuevo",
         "test": "Probar",
         "testing": "Probando…"
+      },
+      "disconnect": {
+        "body": "Memora olvida el inicio de sesión de ChatGPT en este Mac y quita los modelos añadidos con él. Los perfiles que los usan se quedan sin modelo.",
+        "failed": "No se pudo terminar de desconectar ChatGPT. La fila muestra lo que sigue conectado.",
+        "noRoutes": "Ninguna tarea lo usa ahora.",
+        "routesLead": "Estas tareas se quedan sin modelo hasta que elijas otro:",
+        "stays": "Tus notas, fuentes y los demás modelos se quedan. Puedes iniciar sesión de nuevo cuando quieras.",
+        "title": "¿Desconectar ChatGPT?"
       },
       "form": {
         "address": "Dirección del servidor",

@@ -2880,7 +2880,9 @@
   },
   "sourcePage": {
     "actions": {
+      "delete": "Excluir fonte…",
       "generateNotes": "Gerar notas",
+      "more": "Mais ações",
       "openInMap": "Abrir no Mapa"
     },
     "connections": {
@@ -2890,6 +2892,42 @@
     },
     "content": "Conteúdo",
     "current": "Atual",
+    "delete": {
+      "busy": "Espere a ação atual terminar.",
+      "confirm": "Excluir fonte",
+      "deleting": "Excluindo…",
+      "failed": "Não foi possível excluir a fonte. Ela continua na sua biblioteca.",
+      "goes": {
+        "connections": "{count} conexões entre as notas dela e outras notas",
+        "connectionsOne": "1 conexão entre as notas dela e outras notas",
+        "edited": "entre elas, {count} que você editou",
+        "editedOne": "entre elas, 1 que você editou",
+        "files": "O resumo, o índice de busca e os arquivos guardados",
+        "heading": "Vai junto",
+        "none": "Ainda não há notas nem conexões feitas a partir dela",
+        "notes": "{count} notas feitas a partir dela",
+        "notesOne": "1 nota feita a partir dela",
+        "parts": "{count} partes dentro dela, com as notas e os trechos delas",
+        "partsCounting": "Contando as partes dentro dela",
+        "partsOne": "1 parte dentro dela, com as notas e os trechos dela",
+        "partsUnknown": "As partes dentro dela, se houver, com as notas e os trechos delas",
+        "passages": "{count} trechos do texto dela",
+        "passagesOne": "1 trecho do texto dela",
+        "running": "As notas que ainda estão sendo feitas param agora"
+      },
+      "intro": "Isto remove a fonte e o que foi feito a partir dela. Não dá para desfazer.",
+      "stays": {
+        "heading": "Fica",
+        "knowledge": "{count} notas escritas a partir das suas perguntas, com as evidências delas",
+        "knowledgeOne": "1 nota escrita a partir das suas perguntas, com a evidência dela",
+        "others": "Suas outras fontes, notas e tópicos"
+      },
+      "title": "Excluir “{title}”?",
+      "warned": {
+        "body": "A fonte foi excluída, mas alguns arquivos ou cópias do grafo não puderam ser removidos.",
+        "title": "Fonte excluída"
+      }
+    },
     "details": {
       "earlier": "Versões anteriores"
     },
@@ -6455,6 +6493,8 @@
       "action": {
         "addKey": "Adicionar chave…",
         "addModel": "Adicionar um modelo…",
+        "disconnect": "Desconectar",
+        "disconnecting": "Desconectando…",
         "find": "Buscar modelos",
         "finding": "Buscando…",
         "remove": "Remover",
@@ -6465,6 +6505,14 @@
         "signInAgain": "Entrar de novo",
         "test": "Testar",
         "testing": "Testando…"
+      },
+      "disconnect": {
+        "body": "O Memora esquece o login do ChatGPT neste Mac e remove os modelos adicionados com ele. Os perfis que os usam ficam sem modelo.",
+        "failed": "Não foi possível terminar de desconectar o ChatGPT. A linha mostra o que continua conectado.",
+        "noRoutes": "Nenhum trabalho o usa agora.",
+        "routesLead": "Estes trabalhos ficam sem modelo até você escolher outro:",
+        "stays": "Suas notas, fontes e os outros modelos continuam. Você pode entrar de novo quando quiser.",
+        "title": "Desconectar o ChatGPT?"
       },
       "form": {
         "address": "Endereço do servidor",
