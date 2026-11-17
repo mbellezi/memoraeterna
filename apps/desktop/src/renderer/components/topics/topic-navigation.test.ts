@@ -47,7 +47,7 @@ const areaA = nodeSummary({
   parentId: id(1),
   title: "Memory",
   items: 30,
-  directItems: 2,
+  directItems: 6,
   children: 2
 });
 const areaB = nodeSummary({ id: id(3), parentId: id(1), title: "Literature", items: 7 });
@@ -466,6 +466,32 @@ describe("the open topic's numbers", () => {
     );
     const fold = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
     expect(fold.remaining! + (rowCount(rows, sub.id) ?? 0)).toBe(rowCount(rows, memory.id));
+  });
+
+  it("gives the plain list's own rows plus 'mais N' the row's count; 'also in' rows apart", () => {
+    // Review of U2H-WORK: an expanded topic that is not the open one listed 12 rows and "mais 13"
+    // under a row of 24 (the 13 counted the "also in" note).
+    const plain = [
+      ...reads,
+      // Every own leaf read, the "also in" one not yet: nothing of the row's count is left.
+      tree(own, 1)
+    ];
+    for (const read of plain) {
+      const rows = topicRows(read, new Set([topic.id]));
+      const leaves = rows.filter((row) => row.type === "leaf");
+      const listed = leaves.filter((row) => row.type === "leaf" && row.leaf.role === "primary");
+      const more = rows.find((row) => row.type === "more") as
+        Extract<NavRow, { type: "more" }> | undefined;
+      expect(more?.window).toBeUndefined();
+      expect(listed.length + (more?.remaining ?? 0)).toBe(rowCount(rows, topic.id));
+    }
+    // The first page: 12 rows and "mais 12".
+    const first = topicRows(reads[1]!, new Set([topic.id]));
+    expect(first.find((row) => row.type === "more")).toMatchObject({ remaining: 12 });
+    // All read: the "also in" row is listed with its role, counted by no number.
+    const all = topicRows(reads[0]!, new Set([topic.id]));
+    expect(all.filter((row) => row.type === "leaf")).toHaveLength(25);
+    expect(all.some((row) => row.type === "more")).toBe(false);
   });
 });
 

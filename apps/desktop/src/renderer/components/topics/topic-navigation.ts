@@ -329,7 +329,16 @@ function branchRows(
           }
         });
       }
-      const remaining = shown.windowed ? shown.hidden : data.moreItems;
+      // The plain list's "mais N" counts the topic's own leaves not listed yet, so the rows it
+      // lists of them plus N make the row's count; an "also in" row keeps its mark and is counted
+      // under its own topic. The read lists the primary leaves first: once they are all listed,
+      // nothing of the row's count is left to read.
+      const primaries = shown.items.filter((leaf) => leaf.role === "primary").length;
+      const remaining = shown.windowed
+        ? shown.hidden
+        : data.moreItems > 0
+          ? Math.max(0, own - primaries)
+          : 0;
       if (remaining > 0) {
         drafts.push({
           row: {

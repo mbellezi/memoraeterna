@@ -218,12 +218,17 @@ describe("the navigator's states", () => {
     const branches = new Map(snapshot.branches);
     branches.set(A, {
       ...a,
-      data: { ...a.data!, moreItems: 2 },
+      data: { ...a.data!, items: a.data!.items.slice(1), moreItems: 2 },
       moreItems: "error"
     });
     expect(view({ ...snapshot, branches })).toContain("Could not load more. Retry");
-    branches.set(A, { ...a, data: { ...a.data!, moreItems: 2 }, moreItems: "idle" });
-    expect(view({ ...snapshot, branches })).toContain("2 more");
+    branches.set(A, {
+      ...a,
+      data: { ...a.data!, items: a.data!.items.slice(1), moreItems: 2 },
+      moreItems: "idle"
+    });
+    // One of Memory's own two leaves is not listed yet: "1 more" (the "also in" one is no count).
+    expect(view({ ...snapshot, branches })).toContain("1 more");
   });
 
   it("says when a note or source could not be opened and when places could not be loaded", async () => {
