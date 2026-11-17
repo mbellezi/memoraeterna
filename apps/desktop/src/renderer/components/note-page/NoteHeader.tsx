@@ -164,12 +164,16 @@ export function NoteHeader({
       <div className="flex flex-wrap items-center gap-2">
         {state.kind === "ai" ? (
           <>
-            <AiNoteBadge
-              t={t}
-              status={note.status}
-              humanProtected={note.humanProtected}
-              variant="full"
-            />
+            {/* In a panel the meta already says "Escrita por IA": no chip says it again, and the
+                status and the three actions share one row at 960 (gate U2 b, 28/42). */}
+            {embedded ? null : (
+              <AiNoteBadge
+                t={t}
+                status={note.status}
+                humanProtected={note.humanProtected}
+                variant="full"
+              />
+            )}
             {state.pending ? (
               <span className="text-xs text-muted-foreground">
                 {t("notePage.status.pending_review")}

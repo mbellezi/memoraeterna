@@ -25,6 +25,18 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(prose).toBeGreaterThan(actions);
   });
 
+  it("says AI authorship once: the meta's 'Written by AI', no chip, the status beside the actions", () => {
+    const html = render({ status: "ready", page: notePage() });
+    expect(html).toContain("Written by <span");
+    expect(html).not.toContain("AI generated");
+    // The status and the actions are one row: one flex-wrap line, nothing between them.
+    const status = html.indexOf("not reviewed by you yet");
+    const actions = html.indexOf("Mark as reviewed");
+    expect(status).toBeGreaterThan(-1);
+    expect(html.slice(status, actions)).not.toContain("</header>");
+    expect(html.slice(html.lastIndexOf("<div", status), status)).toContain("flex-wrap");
+  });
+
   it("holds the prose to the reading measure and drops the protection sentence", () => {
     const html = render({ status: "ready", page: notePage() });
     expect(html).toContain("max-w-(--measure)");

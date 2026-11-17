@@ -368,6 +368,12 @@ describe("the tabs", () => {
     // The passage lands by its start, below the sticky ribbon.
     expect(tabBodies).toContain('block: "start"');
     expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-14");
+    // A quiet mark (gate U2 b, 41): the selection tint and the 2 px bar, and no focus ring on the
+    // landing target, which the reader focuses for a screen reader only.
+    const passage = html.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
+    expect(passage).toContain("border-l-2 border-accent bg-surface-selected");
+    expect(passage).toContain("outline-none");
+    expect(passage).not.toMatch(/ring-|focus-visible:outline-2|bg-accent-soft/u);
   });
 
   it("lists passages at the list's size: a heading is a line, a marker-only passage says so", () => {

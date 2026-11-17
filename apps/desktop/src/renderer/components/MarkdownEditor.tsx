@@ -312,7 +312,9 @@ export function MarkdownPreview({
     while (cited[last + 1]) last += 1;
     // The passage keeps to the text column (no bleed past a sticky ribbon above it): the selection
     // tint with the accent bar of the current item (design record 4.1), and room above it so a
-    // landing shows its first line below the ribbon.
+    // landing shows its first line below the ribbon. The landing focuses it for a screen reader;
+    // it is no control (never reached by Tab), so it draws no focus ring: with one, the passage
+    // read as a loud ringed teal block (gate U2 b, 41).
     nodes.push(
       <div
         key={`cited-${index}`}
@@ -320,8 +322,8 @@ export function MarkdownPreview({
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
         className={cn(
-          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-accent-soft",
-          "py-2 pr-3 pl-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-surface-selected",
+          "py-2 pr-3 pl-3 outline-none"
         )}
       >
         {highlight?.label && !anchored ? (
