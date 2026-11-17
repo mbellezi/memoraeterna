@@ -7,7 +7,7 @@ import {
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { describe, expect, it } from "vitest";
 
-import { changeSetHeadline, changeSetTitle } from "./change-title";
+import { changeSetHeadline, changeSetTitle, changeSetTitleParts } from "./change-title";
 
 const en = createTranslator("en");
 /** The words of a title, its no-break spaces read as spaces (their own test checks them). */
@@ -138,6 +138,35 @@ describe("the sentence of a change-set", () => {
       expect(rebuilt, locale).not.toMatch(/ · /u);
       expect(rebuilt, locale).toMatch(/ ·\u00a0/u);
       expect(rebuilt, locale).not.toMatch(/\d /u);
+    }
+  });
+
+  it("splits a thread row's title into its sentence and its counts, so no line starts with '·' (gate U2)", () => {
+    const pt = createTranslator("pt-BR");
+    const parts = changeSetTitleParts(pt, {
+      titleKey: "topics.changeSets.rebalance",
+      titleParams: { operations: 1, items: 42 }
+    });
+    expect(parts.headline).toBe("Tópicos reorganizados");
+    expect(parts.counts).toBe("1 alteração, 42 itens movidos");
+    expect(parts.counts!.startsWith("·")).toBe(false);
+    expect(
+      plain(
+        changeSetTitleParts(pt, { titleKey: "topics.changeSets.rebuild", titleParams: { items: 86 } })
+          .counts!
+      )
+    ).toBe("86 itens movidos");
+    // A title with no separator has no counts line.
+    expect(
+      changeSetTitleParts(pt, { titleKey: "topics.changeSets.place", titleParams: { items: 12 } })
+        .counts
+    ).toBeNull();
+    // The two parts are the one sentence, cut at its separator.
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      const change = { titleKey: "topics.changeSets.rebuild", titleParams: { items: 3 } };
+      const { headline, counts } = changeSetTitleParts(t, change);
+      expect(`${headline} · ${counts}`, locale).toBe(changeSetTitle(t, change));
     }
   });
 

@@ -558,9 +558,9 @@ describe("the Activity drawer", () => {
 
   it("puts a change's time on its own muted line under its title, never inside the title", () => {
     const html = drawer(answered({ done: ready([changeSet(1)]) }));
-    expect(html).toContain('<p class="text-sm text-foreground">Placed 12\u00a0items in topics</p>');
+    expect(html).toContain(">Placed 12\u00a0items in topics</p>");
     expect(html).toMatch(
-      /Placed 12\u00a0items in topics<\/p><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
+      /Placed 12\u00a0items in topics<\/p><\/div><p class="text-xs text-muted-foreground">[^<]+<\/p>/u
     );
     expect(html).not.toMatch(/Placed 12\u00a0items in topics[^<]* · /u);
   });

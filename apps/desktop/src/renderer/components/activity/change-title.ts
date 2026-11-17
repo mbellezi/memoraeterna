@@ -143,7 +143,28 @@ export function changeSetHeadline(
   change: Pick<ChangeSetSummary, "titleKey" | "titleParams">,
   fallback: MessageKey = "activity.done.unknownChange"
 ): string {
+  return changeSetTitleParts(t, change, fallback).headline;
+}
+
+/**
+ * A title as a thread row draws it (design record §5.7: the sentence, then its meta): the headline,
+ * and the counts after the pattern's separator on their own muted line, without the dot ("Tópicos
+ * reorganizados" over "1 alteração, 42 itens movidos"). So a wrapped title never starts a line with
+ * "·" (gate U2). `counts` is null for a title with none; `changeSetTitle` stays the one sentence for
+ * places that need a single string (an accessible name, a quote).
+ */
+export function changeSetTitleParts(
+  t: Translator,
+  change: Pick<ChangeSetSummary, "titleKey" | "titleParams">,
+  fallback: MessageKey = "activity.done.unknownChange"
+): { headline: string; counts: string | null } {
   const title = changeSetTitle(t, change, fallback);
   const at = title.indexOf(keptSeparator);
-  return at > 0 ? title.slice(0, at) : title;
+  if (at <= 0) return { headline: title, counts: null };
+  // Within the meta line a dot stays with the words before it, so a wrap never starts on "·".
+  const counts = title
+    .slice(at + keptSeparator.length)
+    .replaceAll(keptSeparator, `${nbsp}· `)
+    .trim();
+  return { headline: title.slice(0, at), counts: counts === "" ? null : counts };
 }
