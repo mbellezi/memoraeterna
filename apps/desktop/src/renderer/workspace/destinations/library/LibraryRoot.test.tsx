@@ -11,6 +11,7 @@ import {
   libraryState,
   questionColumns,
   sourceColumns,
+  tableGutter,
   type LibraryViewProps
 } from "./LibraryRoot";
 import type { LibraryFacets } from "./library-model";
@@ -150,6 +151,17 @@ describe("the table in success", () => {
     expect(html).toContain("48 sources");
     expect(html).toContain("Comfortable");
     expect(html).toContain("Compact");
+  });
+
+  it("sets the table in its own gutter, so its cells end where the header's controls end (gate U2)", () => {
+    // The header and the bars stand on a 32 px gutter; the grid's rows pad 16 px inside a 16 px one.
+    expect(html).toContain(
+      '<header class="flex flex-none flex-wrap items-center gap-x-5 gap-y-2 px-8'
+    );
+    expect(html).toContain(`<div class="${tableGutter}"><div role="grid"`);
+    expect(tableGutter).toContain("px-4");
+    // The loading rows keep the same gutter, so nothing moves when the page arrives.
+    expect(render({ tab: "questions" })).toContain(`<div class="${tableGutter}">`);
   });
 
   it("has the five columns with the default sort on Added, newest first", () => {
@@ -343,7 +355,7 @@ describe("loading, empty and error", () => {
         })
       )
     });
-    expect(html).toContain("No sources yet.");
+    expect(html).toContain("No sources yet");
     expect(html).toContain("⌘N");
     expect(html).toContain("border-dashed");
     expect(html).not.toContain("Clear filters");

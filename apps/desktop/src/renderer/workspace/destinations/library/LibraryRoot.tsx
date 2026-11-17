@@ -78,6 +78,13 @@ import {
 
 export const librarySurface = "destination-library";
 
+/**
+ * The table's own 16 px gutter (gate U2): with its rows' 16 px padding the cells start and end on
+ * the header's 32 px gutter, and the dividers stop 16 px short of the window on both sides instead
+ * of running to its right edge while the header stops at the gutter.
+ */
+export const tableGutter = "flex min-h-0 flex-1 flex-col px-4";
+
 export interface LibraryRootProps extends PanelProps {
   /**
    * Screens only: opens the sheet on the first row and draws it in place instead of in a portal, so
@@ -563,7 +570,9 @@ export function LibraryView(props: LibraryViewProps) {
         ) : null}
 
         {state === "loading" ? (
-          <TableSkeleton t={t} columns={columns} density={density} />
+          <div className={tableGutter}>
+            <TableSkeleton t={t} columns={columns} density={density} />
+          </div>
         ) : state === "error" ? (
           <div className="px-8 pt-1">
             <ErrorState
@@ -578,49 +587,53 @@ export function LibraryView(props: LibraryViewProps) {
         ) : state === "empty" ? (
           <div className="px-8 pt-1">{emptyBody}</div>
         ) : onSources ? (
-          <LibraryGrid<LibraryRow>
-            {...gridCommon}
-            label={t("libraryTable.tabs.sources")}
-            columns={columns}
-            items={sources.state.items}
-            itemKey={(row) => row.id}
-            renderCell={(column, row, cell) => {
-              switch (column.id) {
-                case "title":
-                  return <SourceTitleCell t={t} row={row} cell={cell} />;
-                case "place":
-                  return <PlaceCell t={t} row={row} />;
-                case "notes":
-                  return <NotesCell count={row.noteCount} />;
-                case "status":
-                  return <StateCell t={t} row={row} onGenerate={() => openRow(row)} />;
-                default:
-                  return <DateCell t={t} iso={row.addedAt} now={now} />;
-              }
-            }}
-            sort={sortedBy}
-            onSort={(id) => onQuery((now_) => toggleSort(now_, id as LibrarySort))}
-            hasMore={sources.state.hasMore}
-            loadingMore={sources.state.loadingMore}
-            moreFailed={sources.state.moreFailed}
-            onMore={sources.more}
-            onRetryMore={sources.retry}
-            stale={sources.state.stale}
-            skeleton={<RowSkeleton />}
-          />
+          <div className={tableGutter}>
+            <LibraryGrid<LibraryRow>
+              {...gridCommon}
+              label={t("libraryTable.tabs.sources")}
+              columns={columns}
+              items={sources.state.items}
+              itemKey={(row) => row.id}
+              renderCell={(column, row, cell) => {
+                switch (column.id) {
+                  case "title":
+                    return <SourceTitleCell t={t} row={row} cell={cell} />;
+                  case "place":
+                    return <PlaceCell t={t} row={row} />;
+                  case "notes":
+                    return <NotesCell count={row.noteCount} />;
+                  case "status":
+                    return <StateCell t={t} row={row} onGenerate={() => openRow(row)} />;
+                  default:
+                    return <DateCell t={t} iso={row.addedAt} now={now} />;
+                }
+              }}
+              sort={sortedBy}
+              onSort={(id) => onQuery((now_) => toggleSort(now_, id as LibrarySort))}
+              hasMore={sources.state.hasMore}
+              loadingMore={sources.state.loadingMore}
+              moreFailed={sources.state.moreFailed}
+              onMore={sources.more}
+              onRetryMore={sources.retry}
+              stale={sources.state.stale}
+              skeleton={<RowSkeleton />}
+            />
+          </div>
         ) : (
-          <QuestionsTable
-            t={t}
-            columns={columns}
-            questions={questions}
-            titles={titles}
-            density={density}
-            selected={selected}
-            now={now}
-            onSelect={onSelect}
-            onPeek={onPeek}
-            onOpen={openRow}
-          />
+          <div className={tableGutter}>
+            <QuestionsTable
+              t={t}
+              columns={columns}
+              questions={questions}
+              titles={titles}
+              density={density}
+              selected={selected}
+              now={now}
+              onSelect={onSelect}
+              onPeek={onPeek}
+              onOpen={openRow}
+            />
+          </div>
         )}
       </div>
       {state === "success" ? (
