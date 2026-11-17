@@ -1,0 +1,265 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  auditByTask,
+  cassetteResponseCounts,
+  recordedSince,
+  scanLogSignals,
+  startLaunchRecord,
+  summarizeRecord,
+  writeRecordSummary,
+  type AuditRow,
+  type LaunchRecord
+} from "./record-summary.js";
+
+let folder: string;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "journeys-record-summary-"));
+});
+afterAll(async () => {
+  await rm(folder, { recursive: true, force: true });
+});
+
+const key = (n: number) => n.toString(16).padStart(64, "0");
+
+/** A cassette entry with `responses` made-up responses (no real prompt or output). */
+async function entry(cassetteDir: string, n: number, taskType: string, responses: number) {
+  const k = key(n);
+  const shard = join(cassetteDir, "entries", k.slice(0, 2));
+  await mkdir(shard, { recursive: true });
+  await writeFile(
+    join(shard, `${k}.json`),
+    JSON.stringify({
+      key: k,
+      taskType,
+      request: { input: "made-up prompt" },
+      responses: Array.from({ length: responses }, () => ({ output: "made-up output" }))
+    })
+  );
+}
+
+const noSignals = {
+  recordMode: 1,
+  cassetteMiss: 0,
+  liveTokenCap: 0,
+  oauthRefresh: 0,
+  cassetteRefused: 0
+};
+
+function launch(overrides: Partial<LaunchRecord> = {}): LaunchRecord {
+  return {
+    profile: "j1",
+    startedAt: "2026-11-17T20:00:00.000Z",
+    endedAt: "2026-11-17T21:00:00.000Z",
+    recordedByTask: {},
+    audit: {},
+    failedJobs: {},
+    repeatedJobs: {},
+    log: { ...noSignals },
+    problems: [],
+    ...overrides
+  };
+}
+
+describe("what a launch added to the take", () => {
+  it("counts the responses each entry gained, per task type, new entries included", async () => {
+    const cassette = join(folder, "take");
+    await entry(cassette, 1, "summarization", 1);
+    await entry(cassette, 2, "embedding", 2);
+    const before = await cassetteResponseCounts(cassette);
+    await entry(cassette, 2, "embedding", 3);
+    await entry(cassette, 3, "structured-output", 2);
+    await writeFile(join(cassette, "entries", key(1).slice(0, 2), "torn.json"), "{");
+    const after = await cassetteResponseCounts(cassette);
+    expect(recordedSince(before, after)).toEqual({ embedding: 1, "structured-output": 2 });
+  });
+
+  it("reads an empty cassette as holding nothing", async () => {
+    expect((await cassetteResponseCounts(join(folder, "none"))).size).toBe(0);
+  });
+});
+
+describe("a launch's AI audit", () => {
+  it("splits served from live calls, counts failures and retries and the live remote tokens", () => {
+    const rows: AuditRow[] = [
+      {
+        taskType: "summarization",
+        runtime: "remote",
+        status: "succeeded",
+        replayed: true,
+        calls: 4,
+        retried: 0,
+        tokens: 900
+      },
+      {
+        taskType: "summarization",
+        runtime: "remote",
+        status: "succeeded",
+        replayed: false,
+        calls: 2,
+        retried: 1,
+        tokens: 300
+      },
+      {
+        taskType: "summarization",
+        runtime: "remote",
+        status: "failed",
+        replayed: false,
+        calls: 1,
+        retried: 0,
+        tokens: 0
+      },
+      {
+        taskType: "embedding",
+        runtime: "local",
+        status: "succeeded",
+        replayed: false,
+        calls: 5,
+        retried: 0,
+        tokens: 50
+      }
+    ];
+    expect(auditByTask(rows)).toEqual({
+      summarization: { served: 4, live: 3, failed: 1, retried: 1, liveTokens: 300 },
+      embedding: { served: 0, live: 5, failed: 0, retried: 0, liveTokens: 0 }
+    });
+  });
+});
+
+describe("the app log's signals", () => {
+  it("counts lines, the record line as its positive control", () => {
+    const text = [
+      "AI cassette: record /x/.cache/f5/scratch/journeys/r/cassettes/journeys-f5",
+      "Database status: ready",
+      "AI cassette miss: no recorded embedding response for key abc",
+      "OpenAI Codex OAuth refresh failed [redacted]"
+    ].join("\n");
+    expect(scanLogSignals(text)).toEqual({
+      recordMode: 1,
+      cassetteMiss: 1,
+      liveTokenCap: 0,
+      oauthRefresh: 1,
+      cassetteRefused: 0
+    });
+  });
+});
+
+describe("the record summary", () => {
+  it("adds the launches up and has nothing to void in a clean take", () => {
+    const summary = summarizeRecord({
+      run: "20261117T200000Z-rec",
+      cassette: "firstrun-hybrid-f4",
+      take: "/run/cassettes/firstrun-hybrid-f4",
+      now: new Date("2026-11-17T23:00:00.000Z"),
+      launches: [
+        launch({
+          profile: "base",
+          recordedByTask: { summarization: 3 },
+          audit: { summarization: { served: 10, live: 3, failed: 0, retried: 1, liveTokens: 1200 } }
+        }),
+        launch({
+          profile: "j2",
+          recordedByTask: { summarization: 2, embedding: 7 },
+          audit: {
+            summarization: { served: 13, live: 2, failed: 0, retried: 0, liveTokens: 800 },
+            embedding: { served: 0, live: 7, failed: 0, retried: 0, liveTokens: 0 }
+          }
+        })
+      ]
+    });
+    expect(summary.totals).toEqual({
+      recordedByTask: { summarization: 5, embedding: 7 },
+      servedByTask: { summarization: 23 },
+      liveByTask: { summarization: 5, embedding: 7 },
+      failedAiCallsByTask: {},
+      retriedAiCallsByTask: { summarization: 1 },
+      liveTokens: 2000,
+      failedJobs: {},
+      repeatedJobs: {}
+    });
+    expect(summary.void).toEqual([]);
+    expect(summary.writtenAt).toBe("2026-11-17T23:00:00.000Z");
+  });
+
+  it("lists every reason to void the take", () => {
+    const summary = summarizeRecord({
+      run: "r",
+      cassette: "c",
+      take: "/t",
+      launches: [
+        launch({
+          audit: {
+            "structured-output": { served: 0, live: 3, failed: 1, retried: 0, liveTokens: 10 }
+          },
+          failedJobs: { "atomic-notes": 1 },
+          repeatedJobs: { "topic-tree": 2 },
+          log: { ...noSignals, recordMode: 0, oauthRefresh: 1 },
+          problems: ["the profile's audit could not be read (Error)"]
+        })
+      ]
+    });
+    const at = "j1 (2026-11-17T20:00:00.000Z)";
+    expect(summary.void).toEqual([
+      `${at}: 1 failed structured-output calls`,
+      `${at}: 1 failed atomic-notes jobs`,
+      `${at}: 2 topic-tree jobs ran more than once`,
+      `${at}: the app log has no "AI cassette: record" line`,
+      `${at}: 1 app log lines of oauthRefresh`,
+      `${at}: the profile's audit could not be read (Error)`
+    ]);
+    expect(summarizeRecord({ run: "r", cassette: "c", take: "/t", launches: [] }).void).toEqual([
+      "no launch left a record"
+    ]);
+  });
+});
+
+describe("a launch record on disk", () => {
+  it("is written per launch, without the profile's database when the app had exited, and folded into record.json", async () => {
+    const scratch = join(folder, "run");
+    const cassette = join(scratch, "cassettes", "c");
+    const logPath = join(folder, "evidence", "j1", "app.log");
+    await mkdir(join(folder, "evidence", "j1"), { recursive: true });
+    await writeFile(logPath, "AI cassette: record from an earlier launch\n");
+    await entry(cassette, 7, "summarization", 1);
+    let tick = 0;
+    const take = await startLaunchRecord({
+      scratchDir: scratch,
+      profile: "j1",
+      cassetteDir: cassette,
+      logPath,
+      now: () => new Date(Date.UTC(2026, 10, 17, 20, 0, tick++))
+    });
+    await entry(cassette, 7, "summarization", 2);
+    await writeFile(
+      logPath,
+      "AI cassette: record from an earlier launch\nDatabase status: ready\n"
+    );
+    const path = await take.finish();
+    const fragment = JSON.parse(await readFile(path, "utf8")) as LaunchRecord;
+    expect(fragment).toMatchObject({
+      profile: "j1",
+      recordedByTask: { summarization: 1 },
+      audit: null,
+      log: { recordMode: 0 },
+      problems: ["the app had exited before its audit was read"]
+    });
+    const summary = await writeRecordSummary({
+      run: "r",
+      scratchDir: scratch,
+      cassette: "c",
+      take: cassette
+    });
+    expect(summary.path).toBe(join(scratch, "record.json"));
+    expect(summary.launches).toHaveLength(1);
+    const written = await readFile(summary.path, "utf8");
+    expect(written).not.toContain("made-up prompt");
+    expect(written).not.toContain("made-up output");
+    expect(summary.void).toContain(
+      `j1 (2026-11-17T20:00:00.000Z): the app log has no "AI cassette: record" line`
+    );
+  });
+});

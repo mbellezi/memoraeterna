@@ -9,12 +9,17 @@
 // X1 is counted by the gesture counter (`support/gestures.ts`) installed in the renderer: from the
 // file choice (the picker returning is no gesture) until a note row whose `[data-path-chip]` is the
 // path of `objects.locate(primary)` is on screen. The bar is 2 or fewer; the count from Cmd-N (which
-// is one gesture more) is reported. Every AI call is served by the cassette `firstrun-hybrid-f4`; a
-// miss fails the journey and names the task types (the orchestrator then records `journeys-f5`, R4).
+// is one gesture more) is reported. Every AI call is served by the run's cassette (`firstrun-hybrid-f4`
+// unless MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey and names the task types
+// (the orchestrator then records `journeys-f5`, R4).
 //
 // The path chip carries the titles of the crumbs (`data-path`), not their addresses, so the chip is
 // compared with the titles of the topics of `objects.locate(primary)`; the ribbon of the Note panel
 // (J3) carries the addresses.
+//
+// In a record run (`support/record.ts`) the waits on AI-bound work grow and the import is carried to
+// its settled library whatever the journey's bars say: once Cmd-N has started it, a failed assertion
+// still waits for the work to settle (in `finally`) before the app quits. A replay runs as before.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -23,17 +28,23 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   captureStep,
   cassetteMisses,
-  defaultCassette,
   followSystemTheme,
   goldenSource,
   invokeApp,
   openClone,
+  runCassetteDir,
   secondSourceKey,
   setContentSize,
   stepFailures,
   waitForDatabase,
   type MemoraSession
 } from "./support/app.js";
+import {
+  journeysCassette,
+  recordMode,
+  recordTestTimeoutMs,
+  recordTimeout
+} from "./support/record.js";
 import { stubOpenDialog } from "./support/dialog.js";
 import {
   countRows,
@@ -143,7 +154,7 @@ async function waitForPlacedRow(
       const misses = await cassetteMisses(cassetteDir);
       throw new Error(
         `the work behind the import failed (${(row?.failed ?? 0) - before.failed} jobs); ` +
-          `${defaultCassette} missed ${misses.total - before.misses} calls ` +
+          `${journeysCassette()} missed ${misses.total - before.misses} calls ` +
           `${JSON.stringify(misses.byTask)} (the newest source as the app stored it: ` +
           `${await newestSourceSummary(db)}): if they are misses, record journeys-f5 (R4)`
       );
@@ -154,14 +165,19 @@ async function waitForPlacedRow(
 }
 
 test("J2 import to tree: Add through Cmd-N pushes the Source at once and its notes show their path (X1)", async () => {
-  test.setTimeout(75 * 60_000);
+  // A record run: longer waits, the import carried to its end (global setup checked its credential).
+  const recording = recordMode();
+  test.setTimeout(recording ? recordTestTimeoutMs : 75 * 60_000);
   const run = journeysRun();
-  const cassetteDir = join(run.scratchDir, "cassettes", defaultCassette);
+  const cassetteDir = runCassetteDir(run);
   const missesBefore = await cassetteMisses(cassetteDir);
   const session = await openClone(run, "j2");
   const { page } = session;
   let db: ProfileDb | null = null;
   let report: Record<string, unknown> = {};
+  // A record run carries the import to its settled library before the app quits.
+  let importStarted = false;
+  let settledTake = false;
   try {
     await waitForDatabase(page, 180_000);
     await setContentSize(session, 1440, 900);
@@ -192,6 +208,7 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     ).toBeVisible({ timeout: 60_000 });
     await resetGestures(page);
     const importedAt = Date.now();
+    importStarted = true;
     await pressShortcut(session, "Meta+N");
 
     // The Source is on screen at once, on Explore, with no confirm step and no toast.
@@ -230,7 +247,7 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
       db,
       cassetteDir,
       { failed: failedBefore, misses: missesBefore.total },
-      30 * 60_000
+      recordTimeout(30 * 60_000, recording)
     );
     const gestures = await readGestures(page);
     const noteAddress = await firstRow.locator("button[data-address]").getAttribute("data-address");
@@ -256,7 +273,8 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     await captureAndCheck(session, 2, "first-note-with-path");
 
     // The work behind it settles; the pill went from running to done.
-    const settled = await waitForSettled(db, { timeoutMs: 60 * 60_000 });
+    settledTake = true;
+    const settled = await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) });
     await expect
       .poll(async () => (await jobs(page)).at(-1)?.active ?? -1, { timeout: 60_000 })
       .toBe(0);
@@ -287,11 +305,20 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     };
     expect(
       missed,
-      `${defaultCassette} missed ${missed} calls for ${secondSourceKey} ` +
+      `${journeysCassette()} missed ${missed} calls for ${secondSourceKey} ` +
         `(${JSON.stringify(missesAfter.byTask)}): record journeys-f5 (R4)`
     ).toBe(0);
     await captureAndCheck(session, 3, "import-done");
   } finally {
+    // A record run whose journey stopped after Cmd-N still lets the import's work settle.
+    if (recording && importStarted && !settledTake && db)
+      await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) }).catch(
+        (error: unknown) => {
+          console.error(
+            `J2 record: the import did not settle (${error instanceof Error ? error.message : String(error)})`
+          );
+        }
+      );
     const evidence = join(run.evidenceDir, "j2");
     await mkdir(evidence, { recursive: true });
     await writeFile(join(evidence, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

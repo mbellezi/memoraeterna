@@ -9,7 +9,8 @@
 // model. The product then leaves exactly what a completed sign-in leaves (the pending credential
 // in the AI service, the model list in the renderer), and `ai.saveProvider` stores the stub in the
 // scratch profile's credential file. Every other request goes through untouched, and the browser
-// hand-off is restored after the call.
+// hand-off is restored after the call. A record run (`record.ts`) answers the token request with the
+// real credential read from its file instead of the stub; nothing else changes.
 import type { ElectronApplication } from "@playwright/test";
 
 /** The DEV Codex credential stub (`M/services/dev/fake-codex-provider.ts`): a fixed dummy, never a token. */
@@ -42,23 +43,29 @@ export interface CodexStandInPlan {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /**
- * The plan for a sign-in that yields `credential` and offers `modelIds`. The access token is
- * JWT-shaped (unsigned) because the product reads the account id from its claims; refresh token,
- * account and expiry are the stub's. No model carries limits, as the first-run harness stores none.
+ * The plan for a sign-in that yields `credential` and offers `modelIds`. Without `accessToken` the
+ * access token is JWT-shaped (unsigned) because the product reads the account id from its claims;
+ * refresh token, account and expiry are the stub's unless `credential` is given. A record run
+ * (`record.ts`) passes the real credential and its access token as it is, so the product keeps what a
+ * real sign-in leaves and its live calls work. No model carries limits, as the first-run harness
+ * stores none.
  */
 export function codexStandInPlan(input: {
   modelIds: readonly string[];
   credential?: { refresh: string; expires: number; accountId: string };
+  accessToken?: string;
   now?: number;
 }): CodexStandInPlan {
   const credential = input.credential ?? devCodexCredential;
   const now = input.now ?? Date.now();
   if (input.modelIds.length === 0) throw new Error("The stand-in sign-in needs a model to offer");
-  const access = [
-    base64url({ alg: "none", typ: "JWT" }),
-    base64url({ "https://api.openai.com/auth": { chatgpt_account_id: credential.accountId } }),
-    "journeys-stand-in"
-  ].join(".");
+  const access =
+    input.accessToken ??
+    [
+      base64url({ alg: "none", typ: "JWT" }),
+      base64url({ "https://api.openai.com/auth": { chatgpt_account_id: credential.accountId } }),
+      "journeys-stand-in"
+    ].join(".");
   return {
     channel: codexConnectChannel,
     authorizeUrl: "https://auth.openai.com/oauth/authorize",
@@ -143,14 +150,20 @@ export function installCodexStandIn(electron: ElectronLike, plan: CodexStandInPl
 }
 
 /**
- * Makes the app's ChatGPT / Codex sign-in complete at once with the DEV credential stub, offering
- * `modelIds`. Only a journey's scratch profile ever runs it (the harness launches no other).
+ * Makes the app's ChatGPT / Codex sign-in complete at once with the DEV credential stub (or, in a
+ * record run, with `credential`, the real one), offering `modelIds`. Only a journey's scratch profile
+ * ever runs it (the harness launches no other). The plan crosses to main as an argument of
+ * `evaluate`; it is never printed.
  */
 export async function stubCodexSignIn(
   electronApp: ElectronApplication,
-  modelIds: readonly string[]
+  modelIds: readonly string[],
+  credential?: { access: string; refresh: string; expires: number; accountId: string }
 ): Promise<void> {
-  const plan = codexStandInPlan({ modelIds });
+  const plan = codexStandInPlan({
+    modelIds,
+    ...(credential ? { credential, accessToken: credential.access } : {})
+  });
   await electronApp.evaluate(
     installCodexStandIn as unknown as (
       electron: typeof import("electron"),

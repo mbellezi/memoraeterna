@@ -17,7 +17,31 @@
 // the slots back.
 //
 // Knobs: MEMORA_JOURNEYS_RUN (run id), MEMORA_JOURNEYS_BUILD=skip (use the existing build),
-// MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base> (clone it instead of building one).
+// MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base> (clone it instead of building one; never a
+// record run's base, which holds a real credential), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
+// `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
+// record knobs below.
+//
+// Recording `journeys-f5` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
+// mode and then runs J1 and J2 on the same take, through the real built app and the real ChatGPT /
+// Codex writer (from the proof worktree, under the slot rules; detach it with os.setsid):
+//
+//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec \
+//   MEMORA_JOURNEYS_RECORD=1 \
+//   MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json \
+//   npm run journeys -- --grep "J1|J2"
+//
+// The credential file is what `export-codex-cred.cjs` writes (mode 600, outside the repository and its
+// worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
+// (default `firstrun-hybrid-f4`); MEMORA_JOURNEYS_BASE_FROM is refused. Every launch records on the
+// run's clone of that cassette; the source is never written. It leaves, under
+// `.cache/f5/scratch/journeys/<run>/`: `cassettes/<name>/`, the take (the calls the source held plus
+// every new one); `record.json`, what each launch served and recorded per task type, the live tokens,
+// failed AI calls, failed or repeated jobs and its `void` list (promote the take only when it is
+// empty); `profiles/` (they hold the real credential, encrypted: never reuse them, delete them after
+// the replay). Promote by hand: `cp -cR <run>/cassettes/<name> .cache/topics/cassettes/journeys-f5`
+// (without `misses/`), then prove it with a replay run on a fresh base:
+// `MEMORA_JOURNEYS_CASSETTE=journeys-f5 npm run journeys -- --grep "J1|J2"`.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -27,7 +51,6 @@ import { dirname, join } from "node:path";
 import {
   assertModelsSeeded,
   cassetteMisses,
-  defaultCassette,
   firstRunModelIds,
   firstRunRankerEnv,
   firstRunRankerState,
@@ -35,10 +58,21 @@ import {
   invokeApp,
   launchMemora,
   modelSeedDir,
+  recordedWriterModel,
+  runCassetteDir,
   waitForDatabase,
   type ListedLocalModel,
   type MemoraSession
 } from "./support/app.js";
+import { devCodexCredential } from "./support/codex-sign-in.js";
+import {
+  journeysCassette,
+  loadRecordRun,
+  recordTimeout,
+  storedCodexCredential,
+  type RecordRun
+} from "./support/record.js";
+import { writeRecordSummary } from "./support/record-summary.js";
 import {
   aiConfigRepositoryOn,
   countRows,
@@ -67,17 +101,6 @@ const codexCapabilities = [
   "atomic-note-generation",
   "requires-network"
 ];
-/**
- * The DEV Codex credential stub (`devCodexCredential`, `M/services/dev/fake-codex-provider.ts`): a
- * fixed dummy, never a token, expiring in 2100 so nothing tries to refresh it. With the cassette in
- * replay no writer call leaves the machine.
- */
-const devCodexCredential = {
-  access: "dev-fake-codex-access-token",
-  refresh: "dev-fake-codex-refresh-token",
-  expires: 4_102_444_800_000,
-  accountId: "dev-fake-codex-account"
-};
 const minutes = (count: number) => count * 60_000;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -94,6 +117,8 @@ export interface BaseJRecord {
   ranker: string;
   counts: { sources: number; notes: number; topics: number; relations: number };
   misses: { total: number; byTask: Record<string, number> };
+  /** Present on a record run's base: its profile holds the real credential, never to be cloned. */
+  recording?: true;
 }
 
 async function until<T>(
@@ -112,30 +137,23 @@ async function until<T>(
   }
 }
 
-/** The recorded writer of the cassette (`firstrun-record.json`): a replay must use the same model. */
-async function recordedWriterModel(run: JourneysRun): Promise<string> {
-  const path = join(
-    run.repoRoot,
-    ".cache",
-    "topics",
-    "cassettes",
-    defaultCassette,
-    "firstrun-record.json"
-  );
-  const record = JSON.parse(await readFile(path, "utf8")) as {
-    writer?: { kind?: string; modelId?: string };
-  };
-  if (record.writer?.kind !== "codex" || !record.writer.modelId)
-    throw new Error(`${defaultCassette} was not recorded with a Codex writer`);
-  return record.writer.modelId;
-}
-
-/** The writer: the stub credential where the sign-in leaves it, then the product's own save calls. */
-async function signInWriter(session: MemoraSession, db: ProfileDb, modelId: string) {
+/**
+ * The writer: the credential where the sign-in leaves it, then the product's own save calls. The DEV
+ * stub in a replay (with the cassette in replay no writer call leaves the machine); in a record run the
+ * real credential (`storedCodexCredential`), which crosses to main only as `evaluate`'s argument and is
+ * stored only encrypted, in the profile's own credential file.
+ */
+async function signInWriter(
+  session: MemoraSession,
+  db: ProfileDb,
+  modelId: string,
+  recordRun: RecordRun | null
+) {
+  const credential = recordRun ? storedCodexCredential(recordRun.credential) : devCodexCredential;
   const encrypted = await session.electronApp.evaluate(({ safeStorage }, secret) => {
     if (!safeStorage.isEncryptionAvailable()) return null;
     return safeStorage.encryptString(secret).toString("base64");
-  }, JSON.stringify(devCodexCredential));
+  }, JSON.stringify(credential));
   if (!encrypted)
     throw new Error("safeStorage is not available: the credential stub cannot be stored");
   const reference = `ai:${randomUUID()}`;
@@ -180,7 +198,12 @@ async function signInWriter(session: MemoraSession, db: ProfileDb, modelId: stri
 }
 
 /** Steps 0-2 of the first run in Hybrid, as the onboarding calls them. */
-async function playFirstRun(session: MemoraSession, db: ProfileDb, writerModel: string) {
+async function playFirstRun(
+  session: MemoraSession,
+  db: ProfileDb,
+  writerModel: string,
+  recordRun: RecordRun | null
+) {
   const { page } = session;
   const embedderCatalogId = firstRunModelIds().embedding;
   const state = await invokeApp<{ show: boolean }>(page, "onboarding.state");
@@ -189,8 +212,10 @@ async function playFirstRun(session: MemoraSession, db: ProfileDb, writerModel: 
   await invokeApp(page, "settings.updateApp", { language: settings.language, contentLanguage });
   await invokeApp(page, "hardware.profile");
   await invokeApp(page, "localModels.list");
-  const providerConfigId = await signInWriter(session, db, writerModel);
-  log("writer signed in with the DEV credential stub");
+  const providerConfigId = await signInWriter(session, db, writerModel, recordRun);
+  log(
+    `writer signed in with ${recordRun ? "the record run's credential" : "the DEV credential stub"}`
+  );
   await invokeApp(page, "localModels.download", {
     catalogId: embedderCatalogId,
     acceptLicense: false
@@ -232,12 +257,22 @@ async function playFirstRun(session: MemoraSession, db: ProfileDb, writerModel: 
   return { providerConfigId, tests, ranker };
 }
 
-async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
+async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promise<BaseJRecord> {
   const base = profileDir(run, "base");
   const recordPath = join(run.scratchDir, "base-j.json");
+  const cassette = journeysCassette();
+  // A record run never gets here with BASE_FROM (`recordPlan` refuses it before the slots).
   const from = process.env.MEMORA_JOURNEYS_BASE_FROM?.trim();
   if (from) {
     // An earlier run's `<run>/profiles/base`; its record and its empty-library twin sit beside it.
+    const earlierRecord = join(dirname(dirname(from)), "base-j.json");
+    if (
+      existsSync(earlierRecord) &&
+      (JSON.parse(await readFile(earlierRecord, "utf8")) as BaseJRecord).recording
+    )
+      throw new Error(
+        `${from} is a record run's base: it holds a real credential and is never cloned`
+      );
     await cloneProfile(from, base, run.repoRoot);
     await cloneProfile(
       join(dirname(from), "base-empty"),
@@ -262,7 +297,7 @@ async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
   try {
     await waitForDatabase(session.page, minutes(3));
     db = await openProfileDb(base);
-    const firstRun = await playFirstRun(session, db, writerModel);
+    const firstRun = await playFirstRun(session, db, writerModel, recordRun);
     // The empty-library twin (live screens' empty states): onboarded, paused, no source. A live
     // cluster is never cloned, so the app quits first and starts again on BASE-J.
     await invokeApp(session.page, "knowledgeControls.update", { paused: true, autonomy: "off" });
@@ -276,7 +311,8 @@ async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
     await invokeApp(session.page, "knowledgeControls.update", { paused: false, autonomy: "auto" });
     await importGoldenSource(session, firstSourceKey);
     log("the PLOS paper is importing");
-    const settled = await waitForSettled(db, { timeoutMs: minutes(60) });
+    // Live calls (a record run) are slower than served ones: the wait grows, never the work.
+    const settled = await waitForSettled(db, { timeoutMs: recordTimeout(minutes(60)) });
     log(`settled (left aside: ${JSON.stringify(settled.setAside)})`);
     const counts = {
       sources: await countRows(db, "source_items"),
@@ -285,7 +321,7 @@ async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
       relations: await countRows(db, "atomic_note_relations")
     };
     await invokeApp(session.page, "knowledgeControls.update", { paused: true, autonomy: "off" });
-    const misses = await cassetteMisses(join(run.scratchDir, "cassettes", defaultCassette));
+    const misses = await cassetteMisses(runCassetteDir(run, cassette));
     const record: BaseJRecord = {
       run: run.id,
       builtAt: new Date().toISOString(),
@@ -294,14 +330,15 @@ async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
       classTests: firstRun.tests,
       ranker: firstRun.ranker,
       counts,
-      misses
+      misses,
+      ...(recordRun ? { recording: true as const } : {})
     };
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
     log(`BASE-J: ${JSON.stringify(counts)}; cassette misses ${misses.total}`);
     if (misses.total > 0)
       throw new Error(
         `BASE-J missed ${misses.total} cassette calls (${JSON.stringify(misses.byTask)}): ` +
-          `${defaultCassette} does not serve the built app's import; record journeys-f5 (R4)`
+          `${cassette} does not serve the built app's import; record journeys-f5 (R4)`
       );
     if (counts.notes === 0 || counts.topics === 0)
       throw new Error(
@@ -314,8 +351,41 @@ async function buildBaseJ(run: JourneysRun): Promise<BaseJRecord> {
   }
 }
 
+/**
+ * A record run's end: `<run>/record.json` from the launches' fragments, and the take's folder, printed
+ * last. It never throws (the slots are given back after it whatever happens).
+ */
+async function finishRecord(run: JourneysRun, recordRun: RecordRun | null): Promise<void> {
+  if (!recordRun) return;
+  const take = runCassetteDir(run, recordRun.plan.cassette);
+  try {
+    const summary = await writeRecordSummary({
+      run: run.id,
+      scratchDir: run.scratchDir,
+      cassette: recordRun.plan.cassette,
+      take
+    });
+    log(
+      `record summary ${summary.path}: ${summary.launches.length} launches, live tokens ` +
+        `${summary.totals.liveTokens}, ${summary.void.length} reasons to void the take`
+    );
+    for (const reason of summary.void) log(`  void: ${reason}`);
+  } catch (error) {
+    log(
+      `the record summary could not be written (${error instanceof Error ? error.message : "unknown"})`
+    );
+  }
+  log(`record take: ${take}`);
+}
+
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const run = journeysRun();
+  // A record run is checked before anything starts: its knobs, then its credential file.
+  const recordRun = await loadRecordRun(run.repoRoot);
+  if (recordRun)
+    log(
+      `record run: ${recordRun.plan.cassette} is recorded on ${runCassetteDir(run, recordRun.plan.cassette)}`
+    );
   await mkdir(run.evidenceDir, { recursive: true });
   const release = await acquireJourneySlots({
     lockPath: busyLockPath(mainCheckoutRoot(run.repoRoot)),
@@ -331,11 +401,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         stdio: "inherit"
       });
     }
-    const record = await buildBaseJ(run);
+    const record = await buildBaseJ(run, recordRun);
     log(`BASE-J ready (${record.counts.notes} notes)`);
   } catch (error) {
+    await finishRecord(run, recordRun);
     await release();
     throw error;
   }
-  return release;
+  return async () => {
+    await finishRecord(run, recordRun);
+    await release();
+  };
 }

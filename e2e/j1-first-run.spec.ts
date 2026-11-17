@@ -11,9 +11,15 @@
 // answered on this machine (the DEV Codex credential stub, the cassette's writer model), so the
 // first-run view's own button signs in and the setup saves the stub in this scratch profile. No model
 // is downloaded (the seed folder is checked first; the ranker comes from it through the DEV install
-// knob) and every AI call is served by the cassette `firstrun-hybrid-f4`; a miss fails the journey.
+// knob) and every AI call is served by the run's cassette (`firstrun-hybrid-f4` unless
+// MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey.
 // The app is made to follow the window's colour scheme before the first scan (dark is the default).
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+//
+// In a record run (`support/record.ts`) the sign-in answers with the real credential, the waits on
+// AI-bound work grow, and the import is carried to its settled library whatever the journey's bars
+// say: once the import has started, a failed assertion still waits for the work to settle (in
+// `finally`) before the knowledge controls are paused and the app quits. A replay runs as before.
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createTranslator, normalizeLanguageCode, type MessageKey } from "@app/i18n";
@@ -23,7 +29,6 @@ import {
   assertModelsSeeded,
   captureStep,
   cassetteMisses,
-  defaultCassette,
   followSystemTheme,
   firstRunRankerEnv,
   firstRunRankerState,
@@ -31,6 +36,8 @@ import {
   invokeApp,
   launchMemora,
   modelSeedDir,
+  recordedWriterModel,
+  runCassetteDir,
   setContentSize,
   stepFailures,
   waitForDatabase,
@@ -39,9 +46,21 @@ import {
 } from "./support/app.js";
 import { stubCodexSignIn } from "./support/codex-sign-in.js";
 import { stubOpenDialog } from "./support/dialog.js";
-import { newestSourceSummary, openProfileDb, type ProfileDb } from "./support/db.js";
+import {
+  newestSourceSummary,
+  openProfileDb,
+  waitForSettled,
+  type ProfileDb
+} from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
-import { emptyProfile, journeysRun, profileDir, type JourneysRun } from "./support/profile.js";
+import { emptyProfile, journeysRun, profileDir } from "./support/profile.js";
+import {
+  journeysCassette,
+  loadRecordRun,
+  recordTestTimeoutMs,
+  recordTimeout,
+  storedCodexCredential
+} from "./support/record.js";
 
 /** The first source of FR2 (as `global-setup.ts`). */
 const firstSourceKey = "plos-one-murre-dros-2015";
@@ -70,24 +89,6 @@ async function until<T>(
 function translatorOf(lang: string | null) {
   const translator = createTranslator(normalizeLanguageCode(lang));
   return (key: MessageKey) => translator(key);
-}
-
-/** The writer the cassette was recorded with: a replay must use the same model. */
-async function recordedWriterModel(run: JourneysRun): Promise<string> {
-  const path = join(
-    run.repoRoot,
-    ".cache",
-    "topics",
-    "cassettes",
-    defaultCassette,
-    "firstrun-record.json"
-  );
-  const record = JSON.parse(await readFile(path, "utf8")) as {
-    writer?: { kind?: string; modelId?: string };
-  };
-  if (record.writer?.kind !== "codex" || !record.writer.modelId)
-    throw new Error(`${defaultCassette} was not recorded with a Codex writer`);
-  return record.writer.modelId;
 }
 
 interface Ref {
@@ -138,7 +139,7 @@ async function waitForPlacedRow(
       const misses = await cassetteMisses(cassetteDir);
       throw new Error(
         `the work behind the import failed (${(row?.failed ?? 0) - before.failed} jobs); ` +
-          `${defaultCassette} missed ${misses.total - before.misses} calls ` +
+          `${journeysCassette()} missed ${misses.total - before.misses} calls ` +
           `${JSON.stringify(misses.byTask)} (the newest source as the app stored it: ` +
           `${await newestSourceSummary(db)}): if they are misses, record journeys-f5 (R4)`
       );
@@ -155,11 +156,14 @@ async function captureAndCheck(session: MemoraSession, index: number, step: stri
 }
 
 test("J1 first run: the three onboarding steps in the first-run view, the first source opens Explore with its Source", async () => {
-  test.setTimeout(75 * 60_000);
   const run = journeysRun();
+  // A record run: the real credential (checked again here), longer waits, the import carried to its end.
+  const recordRun = await loadRecordRun(run.repoRoot);
+  const recording = recordRun !== null;
+  test.setTimeout(recording ? recordTestTimeoutMs : 75 * 60_000);
   // Both first-run models come from the seed folder or the journey stops before it starts anything.
   await assertModelsSeeded(modelSeedDir(run));
-  const cassetteDir = join(run.scratchDir, "cassettes", defaultCassette);
+  const cassetteDir = runCassetteDir(run);
   const missesBefore = await cassetteMisses(cassetteDir);
   const writerModel = await recordedWriterModel(run);
   const userDataDir = await emptyProfile(profileDir(run, "j1"), run.repoRoot);
@@ -174,6 +178,14 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
   const { page } = session;
   let db: ProfileDb | null = null;
   let report: Record<string, unknown> = {};
+  // A record run carries the import to its settled library before it is paused or the app quits.
+  let importStarted = false;
+  let settledTake = false;
+  const settleTake = async () => {
+    if (!recording || !importStarted || settledTake || !db) return;
+    settledTake = true;
+    await waitForSettled(db, { timeoutMs: recordTimeout(minutes(60), recording) });
+  };
   try {
     await waitForDatabase(page, minutes(3));
     lap("databaseReady");
@@ -227,7 +239,11 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     await expect(hybrid).toContainText(t("settings.ai.classes.setup.hybrid"));
     await hybrid.locator("input").check();
     await page.locator('main input[name="onboarding-writer-method"]').first().check();
-    await stubCodexSignIn(session.electronApp, [writerModel]);
+    await stubCodexSignIn(
+      session.electronApp,
+      [writerModel],
+      recordRun ? storedCodexCredential(recordRun.credential) : undefined
+    );
     await named("onboarding.mode.writer.signIn").click();
     await expect(page.getByText(t("onboarding.mode.writer.signedIn"), { exact: true })).toBeVisible(
       {
@@ -242,7 +258,9 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     // The setup runs in the view: the writer, the embedder from the seed folder, the preset, the tests.
     const done = named("onboarding.continue");
     const doneWithProblems = named("onboarding.setup.continueAnyway");
-    await expect(done.or(doneWithProblems)).toBeVisible({ timeout: minutes(30) });
+    await expect(done.or(doneWithProblems)).toBeVisible({
+      timeout: recordTimeout(minutes(30), recording)
+    });
     lap("setupDone");
     const setupHadProblems = await doneWithProblems.isVisible();
     expect
@@ -294,11 +312,12 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       await named("import.actions.continue").click();
     }
     await expect(importButton).toBeEnabled({ timeout: minutes(2) });
+    importStarted = true;
     await importButton.click();
 
     // A6/D9: the first-run view goes, Explore opens with the Source pushed and the navigator beside it.
     const sourcePanel = page.locator('[data-surface="source"][data-panel-top]');
-    await expect(sourcePanel).toBeVisible({ timeout: minutes(5) });
+    await expect(sourcePanel).toBeVisible({ timeout: recordTimeout(minutes(5), recording) });
     lap("sourcePushed");
     await expect(page.locator('[data-surface="shell"]')).toHaveCount(1);
     await expect(
@@ -337,7 +356,7 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       db,
       cassetteDir,
       { failed: failedBefore, misses: missesBefore.total },
-      minutes(30)
+      recordTimeout(minutes(30), recording)
     );
     lap("firstNoteWithPath");
     const noteAddress = await firstRow.locator("button[data-address]").getAttribute("data-address");
@@ -355,10 +374,11 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     await expect(
       navigator.locator(`[role="treeitem"][data-nav-key="t:${topics[0]!.id}"]`),
       "the navigator does not show the new tree"
-    ).toBeVisible({ timeout: 60_000 });
+    ).toBeVisible({ timeout: recordTimeout(60_000, recording) });
     await captureAndCheck(session, 5, "first-note-with-path");
 
     const t1 = mark.firstNoteWithPath!;
+    await settleTake();
     const missesAfter = await cassetteMisses(cassetteDir);
     const missed = missesAfter.total - missesBefore.total;
     await invokeApp(page, "knowledgeControls.update", { paused: true, autonomy: "off" });
@@ -381,9 +401,15 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     );
     expect(
       missed,
-      `${defaultCassette} missed ${missed} calls (${JSON.stringify(missesAfter.byTask)}; the first source as the app stored it: ${await newestSourceSummary(db)}): record journeys-f5 (R4)`
+      `${journeysCassette()} missed ${missed} calls (${JSON.stringify(missesAfter.byTask)}; the first source as the app stored it: ${await newestSourceSummary(db)}): record journeys-f5 (R4)`
     ).toBe(0);
   } finally {
+    // A record run whose journey stopped after the import began still lets the import's work settle.
+    await settleTake().catch((error: unknown) => {
+      console.error(
+        `J1 record: the import did not settle (${error instanceof Error ? error.message : String(error)})`
+      );
+    });
     const evidence = join(run.evidenceDir, "j1");
     await mkdir(evidence, { recursive: true });
     await writeFile(

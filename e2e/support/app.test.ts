@@ -23,6 +23,8 @@ import {
   journeyEnvironment,
   journeysWriterConfigId,
   secondSourceKey,
+  launchKnobs,
+  runCassetteDir,
   setTheme,
   stepFailures,
   unsettledNotes,
@@ -67,6 +69,71 @@ describe("journeyEnvironment", () => {
   it("refuses the knobs a journey never sets", () => {
     expect(() => journeyEnvironment({}, { MEMORA_AI_CASSETTE_LOCAL_MISSES: "live" })).toThrow();
     expect(() => journeyEnvironment({}, { MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE: "1" })).toThrow();
+  });
+
+  it("never hands the record knobs or the credential file's path to the app", () => {
+    const env = journeyEnvironment(
+      {
+        PATH: "/bin",
+        MEMORA_JOURNEYS_RECORD: "1",
+        MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE: "/secure/codex.json",
+        MEMORA_JOURNEYS_CASSETTE: "journeys-f5"
+      },
+      { MEMORA_AI_CASSETTE: "record" }
+    );
+    expect(env).toEqual({ PATH: "/bin", MEMORA_AI_CASSETTE: "record" });
+  });
+});
+
+describe("launchKnobs", () => {
+  const base = {
+    userDataDir: "/repo/.cache/f5/scratch/journeys/r/profiles/j1",
+    repoRoot: "/repo",
+    seedDir: "/repo/.cache/models"
+  };
+  const always = {
+    MEMORA_USER_DATA_DIR: base.userDataDir,
+    MEMORA_WORKSPACE_ROOT: "/repo",
+    MEMORA_IPC_TRACE: "1",
+    MEMORA_DEV_BACKGROUND: "1",
+    MEMORA_LOCAL_MODEL_SEED_DIR: "/repo/.cache/models",
+    NODE_ENV: "production"
+  };
+  const take = "/repo/.cache/f5/scratch/journeys/r/cassettes/journeys-f5";
+
+  it("replays the run's copy of the cassette", () => {
+    expect(
+      launchKnobs({ ...base, cassette: { mode: "replay", dir: take }, fakeRemote: null })
+    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "replay", MEMORA_AI_CASSETTE_DIR: take });
+  });
+
+  it("records on the run's copy in a record launch, with nothing else changed", () => {
+    expect(
+      launchKnobs({ ...base, cassette: { mode: "record", dir: take }, fakeRemote: null })
+    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "record", MEMORA_AI_CASSETTE_DIR: take });
+  });
+
+  it("starts the fake remote on the run folder with no cassette", () => {
+    expect(
+      launchKnobs({
+        ...base,
+        cassette: null,
+        fakeRemote: { plan: fakeRemotePlan, dataRoot: "/repo/.cache/f5/scratch/journeys/r" }
+      })
+    ).toEqual({
+      ...always,
+      MEMORA_FAKE_REMOTE: fakeRemotePlan,
+      MEMORA_SOAK_PROFILE: "journeys",
+      MEMORA_SOAK_DATA_ROOT: "/repo/.cache/f5/scratch/journeys/r"
+    });
+  });
+});
+
+describe("the run's copy of a cassette", () => {
+  it("is <run>/cassettes/<name>, never a path", () => {
+    const run = { scratchDir: "/repo/.cache/f5/scratch/journeys/r" };
+    expect(runCassetteDir(run, "journeys-f5")).toBe(`${run.scratchDir}/cassettes/journeys-f5`);
+    expect(() => runCassetteDir(run, "../journeys-f5")).toThrow(/Not a cassette name/);
   });
 });
 

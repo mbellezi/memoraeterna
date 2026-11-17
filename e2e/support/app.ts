@@ -2,14 +2,15 @@
 // (`apps/desktop/out/main/index.js`, from `npm run build -w @app/desktop`) through Playwright's
 // `_electron.launch`, on one scratch profile, with the IPC trace on, `NODE_ENV=production` and, by
 // default, the AI cassette `firstrun-hybrid-f4` in replay (a call it does not hold fails, never runs
-// live). Local models install only from the DEV seed folder: the product falls back to a download
+// live); MEMORA_JOURNEYS_CASSETTE names another one, and a record run (`record.ts`) launches every
+// profile in record mode on the run's take. Local models install only from the DEV seed folder: the product falls back to a download
 // for a file the seed lacks, so the global setup refuses before the first launch unless the seed
 // holds every pinned file of both first-run models (`assertModelsSeeded`). Every inherited
 // `MEMORA_*` knob is dropped first, so a journey runs only with what it states. Step screenshots are taken in both themes and scanned for contrast (X12).
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { assertLocalModelSeeded, findLocalModelCatalogEntry, LocalModelSeedError } from "@app/ai";
 import { machineRunsMlx, presetCatalogIds } from "@app/domain";
@@ -32,8 +33,17 @@ import {
   profileDir,
   type JourneysRun
 } from "./profile.js";
+import {
+  assertCassetteName,
+  credentialLiterals,
+  journeysCassette,
+  loadRecordRun,
+  recordLaunchRefusal,
+  recordMode
+} from "./record.js";
+import { startLaunchRecord } from "./record-summary.js";
 
-export const defaultCassette = "firstrun-hybrid-f4";
+export { defaultCassette } from "./record.js";
 /** FR2's second source (`defaultSecondSourceKey` of the first-run harness): J0 checks the cassette serves it. */
 export const secondSourceKey = "wikibooks-en-memory-and-language";
 export const defaultLocale = "pt-BR";
@@ -118,7 +128,10 @@ export interface LaunchOptions {
   run: JourneysRun;
   /** An absolute folder inside the run (`profileDir(run, name)`). */
   userDataDir: string;
-  /** The cassette replayed (a folder of `.cache/topics/cassettes/`), or false for none. */
+  /**
+   * The cassette replayed (a folder of `.cache/topics/cassettes/`), or false for none; the run's
+   * (`journeysCassette`) when absent. A record run records it instead and refuses any other.
+   */
   cassette?: string | false;
   /**
    * The DEV fake remote providers for Ask and explanations (`MEMORA_FAKE_REMOTE`, plan
@@ -167,15 +180,56 @@ export function journeyEnvironment(
 }
 
 /**
+ * The knobs a journey launch sets: the profile, the checkout, the IPC trace, the seed folder, the
+ * cassette (replayed, or recorded by a record run, always on the run's copy) and the fake remote.
+ */
+export function launchKnobs(input: {
+  userDataDir: string;
+  repoRoot: string;
+  seedDir: string;
+  cassette: { mode: "replay" | "record"; dir: string } | null;
+  /** The fakes start only on a profile inside `<dataRoot>/profiles/`: the run folder. */
+  fakeRemote: { plan: string; dataRoot: string } | null;
+}): Record<string, string> {
+  const knobs: Record<string, string> = {
+    MEMORA_USER_DATA_DIR: input.userDataDir,
+    MEMORA_WORKSPACE_ROOT: input.repoRoot,
+    MEMORA_IPC_TRACE: "1",
+    MEMORA_DEV_BACKGROUND: "1",
+    MEMORA_LOCAL_MODEL_SEED_DIR: input.seedDir,
+    NODE_ENV: "production"
+  };
+  if (input.cassette) {
+    knobs.MEMORA_AI_CASSETTE = input.cassette.mode;
+    knobs.MEMORA_AI_CASSETTE_DIR = input.cassette.dir;
+  }
+  if (input.fakeRemote) {
+    knobs.MEMORA_FAKE_REMOTE = input.fakeRemote.plan;
+    knobs.MEMORA_SOAK_PROFILE = "journeys";
+    knobs.MEMORA_SOAK_DATA_ROOT = input.fakeRemote.dataRoot;
+  }
+  return knobs;
+}
+
+/** The run's copy of a cassette (`prepareCassette`), the take of a record run. */
+export function runCassetteDir(
+  run: Pick<JourneysRun, "scratchDir">,
+  name: string = journeysCassette()
+): string {
+  return join(run.scratchDir, "cassettes", assertCassetteName(name));
+}
+
+/**
  * The run's copy of a cassette: an APFS clone of `.cache/topics/cassettes/<name>` made once per run
  * under `<run>/cassettes/`, without the source's `misses/`, so the misses a run leaves are its own
- * and the recorded cassette is never written.
+ * and the recorded cassette is never written (a record run appends to this copy only).
  */
 export async function prepareCassette(run: JourneysRun, name: string): Promise<string> {
-  if (!/^[a-z0-9][a-z0-9.-]*$/u.test(name)) throw new Error(`Not a cassette name: ${name}`);
-  const target = join(run.scratchDir, "cassettes", name);
+  const target = runCassetteDir(run, name);
   if (existsSync(target)) return target;
   const source = join(run.repoRoot, ".cache", "topics", "cassettes", name);
+  if (resolve(source) === resolve(target))
+    throw new Error(`The run's copy of ${name} would be its source`);
   if (!existsSync(join(source, "cassette.json"))) throw new Error(`No cassette at ${source}`);
   await cloneProfile(source, target, run.repoRoot);
   await rm(join(target, "misses"), { recursive: true, force: true });
@@ -222,36 +276,67 @@ export async function journeysWriterConfigId(scratchDir: string): Promise<string
 
 export const fakeRemotePlan = join("e2e", "support", "fake-remote-plan.json");
 
+/** The writer the cassette was recorded with (its `firstrun-record.json`): a replay must use the same model. */
+export async function recordedWriterModel(
+  run: Pick<JourneysRun, "repoRoot">,
+  name: string = journeysCassette()
+): Promise<string> {
+  const path = join(
+    run.repoRoot,
+    ".cache",
+    "topics",
+    "cassettes",
+    assertCassetteName(name),
+    "firstrun-record.json"
+  );
+  const record = JSON.parse(await readFile(path, "utf8")) as {
+    writer?: { kind?: string; modelId?: string };
+  };
+  if (record.writer?.kind !== "codex" || !record.writer.modelId)
+    throw new Error(`${name} was not recorded with a Codex writer`);
+  return record.writer.modelId;
+}
+
 export async function launchMemora(options: LaunchOptions): Promise<MemoraSession> {
   const { run } = options;
   const userDataDir = await assertJourneysScratchPath(options.userDataDir, run.repoRoot);
   const main = join(run.repoRoot, builtMain);
   if (!existsSync(main))
     throw new Error(`${builtMain} is missing: run npm run build -w @app/desktop first`);
-  const journey: Record<string, string> = {
-    MEMORA_USER_DATA_DIR: userDataDir,
-    MEMORA_WORKSPACE_ROOT: run.repoRoot,
-    MEMORA_IPC_TRACE: "1",
-    MEMORA_DEV_BACKGROUND: "1",
-    MEMORA_LOCAL_MODEL_SEED_DIR: modelSeedDir(run),
-    NODE_ENV: "production"
-  };
-  const cassette = options.cassette ?? defaultCassette;
-  if (cassette !== false) {
-    journey.MEMORA_AI_CASSETTE = "replay";
-    journey.MEMORA_AI_CASSETTE_DIR = await prepareCassette(run, cassette);
+  const recording = recordMode();
+  const selected = journeysCassette();
+  const cassette = options.cassette ?? selected;
+  const profile = basename(userDataDir);
+  if (recording) {
+    const refusal = recordLaunchRefusal({
+      profile,
+      cassette,
+      selected,
+      fakeRemote: Boolean(options.fakeRemote)
+    });
+    if (refusal) throw new Error(refusal);
   }
-  if (options.fakeRemote) {
-    // The fakes start only on a profile inside `<MEMORA_SOAK_DATA_ROOT>/profiles/`: the run folder.
-    journey.MEMORA_FAKE_REMOTE = fakeRemotePlan;
-    journey.MEMORA_SOAK_PROFILE = "journeys";
-    journey.MEMORA_SOAK_DATA_ROOT = run.scratchDir;
-  }
+  // A record run's credential was checked by global setup; its values are hidden from the app log.
+  const recordRun = recording ? await loadRecordRun(run.repoRoot) : null;
+  const cassetteDir = cassette === false ? null : await prepareCassette(run, cassette);
+  const journey = launchKnobs({
+    userDataDir,
+    repoRoot: run.repoRoot,
+    seedDir: modelSeedDir(run),
+    cassette: cassetteDir ? { mode: recording ? "record" : "replay", dir: cassetteDir } : null,
+    fakeRemote: options.fakeRemote ? { plan: fakeRemotePlan, dataRoot: run.scratchDir } : null
+  });
   const env = journeyEnvironment(process.env, { ...journey, ...(options.env ?? {}) });
   // What the app prints (its database status and errors go to the console) is kept beside the run's
   // evidence, `<evidence>/<profile name>/app.log`, redacted line by line. The listeners are attached
   // the moment the launch resolves: a line printed before that is not in the file.
-  const appLog = await createAppLogSink(join(run.evidenceDir, basename(userDataDir), "app.log"));
+  const logPath = join(run.evidenceDir, profile, "app.log");
+  // A record run reads what this launch adds to its take, its audit and its log (`record-summary.ts`).
+  const take =
+    recording && cassetteDir
+      ? await startLaunchRecord({ scratchDir: run.scratchDir, profile, cassetteDir, logPath })
+      : null;
+  const appLog = await createAppLogSink(logPath, credentialLiterals(recordRun?.credential ?? null));
   let electronApp: ElectronApplication;
   try {
     electronApp = await _electron.launch({
@@ -263,6 +348,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     });
   } catch (error) {
     await appLog.end();
+    await take?.finish();
     throw error;
   }
   const child = electronApp.process();
@@ -273,6 +359,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     closed = true;
     try {
       if (child.exitCode !== null || child.signalCode !== null) return;
+      await take?.readAudit(userDataDir);
       // `app.quit()` runs the app's graceful shutdown (services, local runtimes, PostgreSQL).
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
       await electronApp.evaluate(({ app }) => app.quit()).catch(() => undefined);
@@ -280,6 +367,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
       if ((await Promise.race([exited, timer])) === "timeout") await electronApp.close();
     } finally {
       await appLog.end();
+      await take?.finish();
     }
   };
   try {
