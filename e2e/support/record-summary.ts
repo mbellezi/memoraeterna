@@ -128,6 +128,9 @@ async function jobsSince(db: ProfileDb, condition: string, since: Date) {
   return Object.fromEntries(rows.map((row) => [row.type, row.count]));
 }
 
+/** The launches a complete record run leaves a record of, by profile (`recordProfiles`). */
+export const expectedLaunches: Readonly<Record<string, number>> = { base: 2, j1: 1, j2: 1 };
+
 /** The app log's signals a take is judged on, counted per line (never quoted). */
 const logSignals = {
   recordMode: /AI cassette: record /u,
@@ -283,6 +286,15 @@ export function summarizeRecord(input: {
   };
   const reasons: string[] = [];
   if (input.launches.length === 0) reasons.push("no launch left a record");
+  // A launch that never closed (a test timeout, a dead worker) leaves no record: the base launches
+  // twice (the empty twin, then the import), J1 and J2 once each. The app prints its "AI cassette"
+  // line before the log sink is attached, so that line is no control (its count stays in the record).
+  else
+    for (const [profile, least] of Object.entries(expectedLaunches)) {
+      const seen = input.launches.filter((launch) => launch.profile === profile).length;
+      if (seen < least)
+        reasons.push(`${profile}: ${seen} launches left a record, at least ${least} expected`);
+    }
   for (const launch of input.launches) {
     const at = `${launch.profile} (${launch.startedAt})`;
     for (const [task, count] of Object.entries(launch.recordedByTask))
@@ -303,8 +315,6 @@ export function summarizeRecord(input: {
       add(totals.repeatedJobs, type, count);
       reasons.push(`${at}: ${count} ${type} jobs ran more than once`);
     }
-    if (launch.log.recordMode === 0)
-      reasons.push(`${at}: the app log has no "AI cassette: record" line`);
     for (const signal of [
       "cassetteMiss",
       "liveTokenCap",

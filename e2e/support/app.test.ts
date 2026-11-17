@@ -107,10 +107,15 @@ describe("launchKnobs", () => {
     ).toEqual({ ...always, MEMORA_AI_CASSETTE: "replay", MEMORA_AI_CASSETTE_DIR: take });
   });
 
-  it("records on the run's copy in a record launch, with nothing else changed", () => {
+  it("records on the run's copy in a record launch, with the catalog headers off as in a replay", () => {
     expect(
       launchKnobs({ ...base, cassette: { mode: "record", dir: take }, fakeRemote: null })
-    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "record", MEMORA_AI_CASSETTE_DIR: take });
+    ).toEqual({
+      ...always,
+      MEMORA_AI_CASSETTE: "record",
+      MEMORA_AI_CASSETTE_DIR: take,
+      MEMORA_CATALOG_HEADERS: "off"
+    });
   });
 
   it("starts the fake remote on the run folder with no cassette", () => {

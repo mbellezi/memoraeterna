@@ -156,6 +156,8 @@ describe("the record summary", () => {
       take: "/run/cassettes/firstrun-hybrid-f4",
       now: new Date("2026-11-17T23:00:00.000Z"),
       launches: [
+        launch({ profile: "base" }),
+        launch({ profile: "j1" }),
         launch({
           profile: "base",
           recordedByTask: { summarization: 3 },
@@ -204,10 +206,11 @@ describe("the record summary", () => {
     });
     const at = "j1 (2026-11-17T20:00:00.000Z)";
     expect(summary.void).toEqual([
+      "base: 0 launches left a record, at least 2 expected",
+      "j2: 0 launches left a record, at least 1 expected",
       `${at}: 1 failed structured-output calls`,
       `${at}: 1 failed atomic-notes jobs`,
       `${at}: 2 topic-tree jobs ran more than once`,
-      `${at}: the app log has no "AI cassette: record" line`,
       `${at}: 1 app log lines of oauthRefresh`,
       `${at}: the profile's audit could not be read (Error)`
     ]);
@@ -258,8 +261,9 @@ describe("a launch record on disk", () => {
     const written = await readFile(summary.path, "utf8");
     expect(written).not.toContain("made-up prompt");
     expect(written).not.toContain("made-up output");
+    expect(summary.void).toContain("j2: 0 launches left a record, at least 1 expected");
     expect(summary.void).toContain(
-      `j1 (2026-11-17T20:00:00.000Z): the app log has no "AI cassette: record" line`
+      "j1 (2026-11-17T20:00:00.000Z): the app had exited before its audit was read"
     );
   });
 });

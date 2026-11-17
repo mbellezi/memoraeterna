@@ -202,6 +202,9 @@ export function launchKnobs(input: {
   if (input.cassette) {
     knobs.MEMORA_AI_CASSETTE = input.cassette.mode;
     knobs.MEMORA_AI_CASSETTE_DIR = input.cassette.dir;
+    // A replay never refreshes catalog headers (`catalog-header-policy.ts`, off under `replay` only):
+    // a record must not either, or its library and its later calls differ from the replay's.
+    if (input.cassette.mode === "record") knobs.MEMORA_CATALOG_HEADERS = "off";
   }
   if (input.fakeRemote) {
     knobs.MEMORA_FAKE_REMOTE = input.fakeRemote.plan;
