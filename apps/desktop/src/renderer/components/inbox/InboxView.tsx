@@ -232,7 +232,11 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
             value={state.filter.risk ?? ""}
             options={[
               { value: "", label: t("inbox.filters.risk.any"), count: null },
-              ...riskFilters.map((risk) => ({ value: risk, label: t(riskLabels[risk]), count: null }))
+              ...riskFilters.map((risk) => ({
+                value: risk,
+                label: t(riskLabels[risk]),
+                count: null
+              }))
             ]}
             onChange={(value) => props.onFilter({ risk: (value || null) as ChangeSetRisk | null })}
           />

@@ -551,7 +551,11 @@ describe("the Inbox after gate U2", () => {
     item("suggestion", {
       id: uuid(302),
       objects: [
-        { kind: "note", id: uuid(313), title: "Objetivo da replicação do experimento de Ebbinghaus" },
+        {
+          kind: "note",
+          id: uuid(313),
+          title: "Objetivo da replicação do experimento de Ebbinghaus"
+        },
         { kind: "note", id: uuid(312), title: "Questões investigadas pela nova replicação" }
       ]
     })

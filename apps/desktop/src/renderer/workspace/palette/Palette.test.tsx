@@ -302,11 +302,12 @@ describe("Cmd-K", () => {
     const shape = () => {
       const rule = dom.document.querySelector("[cmdk-list]")?.parentElement?.className ?? "";
       return {
-        heightRule: !rule.includes(" h-[min(34rem") && rule.includes("max-h-[min(34rem")
-          ? "fits"
-          : rule.includes(" h-[min(34rem")
-            ? "fixed"
-            : "?",
+        heightRule:
+          !rule.includes(" h-[min(34rem") && rule.includes("max-h-[min(34rem")
+            ? "fits"
+            : rule.includes(" h-[min(34rem")
+              ? "fixed"
+              : "?",
         pane: dom.document.querySelector("[data-palette-preview]") !== null,
         groups: groupIds(),
         state: paletteState(),

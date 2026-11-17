@@ -250,9 +250,7 @@ describe("the overview's words", () => {
 
   it("reads unknown message keys as a generic failure and finds ours inside errors", () => {
     expect(overviewMessage(en, "topics.overview.reasons.noWriter")).toContain("No writing model");
-    expect(overviewMessage(en, "errors.secret.thing")).toBe(
-      "The overview could not be written."
-    );
+    expect(overviewMessage(en, "errors.secret.thing")).toBe("The overview could not be written.");
     expect(
       overviewErrorKey(new Error("Error invoking remote method: topics.overview.errors.timeout"))
     ).toBe("topics.overview.errors.timeout");

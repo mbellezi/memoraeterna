@@ -135,11 +135,14 @@ describe("Topic page header", () => {
 
   it("never ends a wrapped meta line on a separator: each dot travels with the part after it (gate U2)", () => {
     const html = render(ready());
-    const meta = [...html.matchAll(/<span data-meta-part="" class="([^"]*)">(.*?)<\/span><\/span>/gu)];
+    const meta = [
+      ...html.matchAll(/<span data-meta-part="" class="([^"]*)">(.*?)<\/span><\/span>/gu)
+    ];
     expect(meta.length).toBeGreaterThanOrEqual(3);
     // The first part has no dot; every later part opens with its own.
     expect(meta[0]![2]).not.toContain("·");
-    for (const part of meta.slice(1)) expect(part[2]).toMatch(/^<span aria-hidden="true"[^>]*>·<\/span>/u);
+    for (const part of meta.slice(1))
+      expect(part[2]).toMatch(/^<span aria-hidden="true"[^>]*>·<\/span>/u);
     // The other names are a line of their own, never a part of the dotted meta.
     for (const part of meta) expect(part[2]).not.toContain("Also called");
   });

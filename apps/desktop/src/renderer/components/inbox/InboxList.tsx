@@ -30,13 +30,19 @@ export interface InboxListProps {
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
 
 /**
+ * The selected row (design record §7.4): a raised sheet (`--shadow-sheet`) with the selected tint
+ * and the accent bar; the full inset ring is the list's keyboard focus only (§4.8).
+ */
+const selectedRowClass = cn(
+  "relative bg-surface-selected [box-shadow:inset_3px_0_0_0_var(--accent),var(--shadow-sheet)]",
+  "group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-accent"
+);
+
+/**
  * The two notes a verdict on a connection joins, or null for any other item. Every such item asks
  * the same question ("Keep this connection?"), so a row leads with what differs: the pair.
  */
-export function connectionPair(
-  t: Translator,
-  item: InboxItem
-): readonly [string, string] | null {
+export function connectionPair(t: Translator, item: InboxItem): readonly [string, string] | null {
   const [first, second] = item.objects;
   if (!isConnection(item) || !first || !second) return null;
   return [objectName(t, first), objectName(t, second)];
@@ -107,9 +113,7 @@ export function InboxList({
                 onClick={() => onSelect(key)}
                 className={cn(
                   "flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2.5 last:border-b-0",
-                  selected
-                    ? "relative bg-surface-selected [box-shadow:inset_3px_0_0_0_var(--accent),var(--shadow-sheet)] group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-accent"
-                    : "hover:bg-surface-hover",
+                  selected ? selectedRowClass : "hover:bg-surface-hover",
                   pending && "opacity-60"
                 )}
               >

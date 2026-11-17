@@ -154,7 +154,8 @@ export function keyRows(
       keys: ["A"],
       label: "inbox.keys.apply",
       // The bar says the word of the button A presses: "manter" on a connection, "aplicar" elsewhere.
-      short: item !== null && keepsOnApply(item) ? "inbox.keys.short.keep" : "inbox.keys.short.apply"
+      short:
+        item !== null && keepsOnApply(item) ? "inbox.keys.short.keep" : "inbox.keys.short.apply"
     });
   if (offered("remove"))
     rows.push({ keys: ["⌫"], label: "inbox.keys.remove", short: "inbox.keys.short.remove" });
