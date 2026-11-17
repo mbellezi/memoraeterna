@@ -5754,7 +5754,7 @@
       "legend": {
         "attention": "needs attention",
         "direct": "items placed directly in the topic",
-        "height": "Height = items",
+        "height": "Height = items (notes and sources)",
         "here": "here = holds where you were",
         "selected": "selected"
       },

@@ -89,7 +89,9 @@ describe("the Shape view", () => {
     expect(html).toContain("Areas");
     expect(html).toContain("Subtopics");
     expect(html).toContain("The same numbers as a table");
-    expect(html).toContain("Height = items");
+    // An item is a note or a source placed in a topic: Home counts notes alone (gate U2).
+    expect(html).toContain("Height = items (notes and sources)");
+    expect(view(snapshot(), {}, "pt-BR")).toContain("Altura = itens (notas e fontes)");
     // The chart is never shown without its table, and no summary of statistics stands in for it.
     expect(html).toContain("<caption");
     expect(html).not.toContain("Average depth");

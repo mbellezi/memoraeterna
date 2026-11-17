@@ -5754,7 +5754,7 @@
       "legend": {
         "attention": "necesita atención",
         "direct": "elementos colocados directamente en el tema",
-        "height": "Altura = elementos",
+        "height": "Altura = elementos (notas y fuentes)",
         "here": "aquí = contiene dónde estabas",
         "selected": "seleccionado"
       },
