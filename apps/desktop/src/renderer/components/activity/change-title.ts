@@ -43,6 +43,45 @@ type TitleKey = keyof typeof titleMessages;
 
 const isTitleKey = (value: string): value is TitleKey => Object.hasOwn(titleMessages, value);
 
+/** The count phrases a title puts in its slots: "1 item moved" or "12 items moved", by the plural rule. */
+const countPhrases = {
+  areas: ["changes.counts.areasOne", "changes.counts.areasOther"],
+  items: ["changes.counts.itemsOne", "changes.counts.itemsOther"],
+  movedItems: ["changes.counts.movedItemsOne", "changes.counts.movedItemsOther"],
+  movedTopics: ["changes.counts.movedTopicsOne", "changes.counts.movedTopicsOther"],
+  oldTopics: ["changes.counts.oldTopicsOne", "changes.counts.oldTopicsOther"],
+  operations: ["changes.counts.operationsOne", "changes.counts.operationsOther"],
+  placedItems: ["changes.counts.placedItemsOne", "changes.counts.placedItemsOther"],
+  suggestedConnections: [
+    "changes.counts.suggestedConnectionsOne",
+    "changes.counts.suggestedConnectionsOther"
+  ],
+  topics: ["changes.counts.topicsOne", "changes.counts.topicsOther"],
+  uncertainPlacements: [
+    "changes.counts.uncertainPlacementsOne",
+    "changes.counts.uncertainPlacementsOther"
+  ]
+} as const satisfies Record<string, readonly [MessageKey, MessageKey]>;
+
+/**
+ * The parameters of a title that are counts: each fills its slot with its noun, singular or plural
+ * by the locale's rule ("1 alteração", never "1 alterações"). A title's other numbers stay bare.
+ */
+const countedParams: Partial<
+  Record<TitleKey, Readonly<Record<string, keyof typeof countPhrases>>>
+> = {
+  "topics.changeSets.place": { items: "placedItems" },
+  "topics.changeSets.build": { topics: "topics", items: "items" },
+  "topics.changeSets.rebuild": { items: "movedItems" },
+  "topics.changeSets.space": { items: "movedItems" },
+  "topics.changeSets.rebalance": { operations: "operations", items: "movedItems" },
+  "topics.changeSets.proposal": { items: "items" },
+  "topics.changeSets.redirects": { topics: "oldTopics" },
+  "topics.changeSets.gate": { items: "uncertainPlacements" },
+  "topics.changeSets.areas": { areas: "areas", topics: "movedTopics" },
+  "changes.titles.relationSuggested": { n: "suggestedConnections" }
+};
+
 /** The parameters a message names, as `{name}` tokens. */
 const parameterTokens = /\{([A-Za-z0-9_.-]+)\}/gu;
 
@@ -59,10 +98,19 @@ export function changeSetTitle(
 ): string {
   if (!isTitleKey(change.titleKey)) return t(fallback);
   const numbers = new Intl.NumberFormat(t.locale);
+  const plurals = new Intl.PluralRules(t.locale);
+  const counted = countedParams[change.titleKey] ?? {};
   const values: Record<string, string | number> = {};
   for (const [name, value] of Object.entries(change.titleParams)) {
-    if (typeof value === "number") values[name] = numbers.format(value);
-    else if (typeof value === "string") values[name] = value;
+    if (typeof value === "number") {
+      const noun = Object.hasOwn(counted, name) ? counted[name] : undefined;
+      const count = numbers.format(value);
+      if (noun === undefined) values[name] = count;
+      else {
+        const [one, other] = countPhrases[noun];
+        values[name] = t(plurals.select(value) === "one" ? one : other, { values: { count } });
+      }
+    } else if (typeof value === "string") values[name] = value;
   }
   const key = titleMessages[change.titleKey];
   // A title whose parameters were not all stored would show a bare `{name}`: it reads as a plain change.
