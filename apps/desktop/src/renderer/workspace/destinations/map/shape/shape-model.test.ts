@@ -102,7 +102,7 @@ describe("the selected block", () => {
     expect(model).toMatchObject({
       kind: "topic",
       title: "Forgetting curve",
-      trail: ["Topics", "Memory and learning"],
+      trail: ["Whole tree", "Memory and learning"],
       items: 26,
       level: 2,
       childrenText: "2 + 6 direct",
@@ -112,7 +112,8 @@ describe("the selected block", () => {
       coherenceText: "0.74",
       health: "good",
       mark: null,
-      canZoom: true
+      canZoom: true,
+      wholeTree: false
     });
   });
 
@@ -180,7 +181,7 @@ describe("the table alternative", () => {
           new Map([[shapeId(sample.forgetting), 1]])
         )!
       )
-    ).toContain("+1 note in\u00a07\u00a0days");
+    ).toContain("+1 item in\u00a07\u00a0days");
   });
 
   it("opens the topic of a row beside the previous-panel table, and nothing for the unsorted row", () => {

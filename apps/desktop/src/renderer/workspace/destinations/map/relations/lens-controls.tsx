@@ -3,6 +3,7 @@ import { Info, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
+import { connectionCountWords } from "../../../../lib/connection-words";
 import { ObjectKindGlyph } from "../../../../components/glyphs";
 import { Button } from "../../../../components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
@@ -126,9 +127,7 @@ export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) 
               </span>
             </span>
             <span className="shrink-0 text-xs tabular-nums text-secondary-foreground">
-              {link.weight === 1
-                ? t("mapRelationsTable.countOne")
-                : t("mapRelationsTable.count", { values: { count: link.weight } })}
+              {connectionCountWords(t, link.weight - link.suggested, link.suggested)}
             </span>
           </li>
         ))}
@@ -195,9 +194,11 @@ export function OutsideTopics({
                 {topic.title}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-secondary-foreground">
-                {topic.edgeCount === 1
-                  ? t("mapRelationsTable.countOne")
-                  : t("mapRelationsTable.count", { values: { count: topic.edgeCount } })}
+                {connectionCountWords(
+                  t,
+                  topic.edgeCount - topic.suggestedCount,
+                  topic.suggestedCount
+                )}
               </span>
             </button>
           </li>

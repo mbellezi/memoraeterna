@@ -99,7 +99,8 @@ describe("the branch model", () => {
           b: acid.id,
           type: "related",
           stance: "related",
-          band: null
+          band: null,
+          suggested: false
         },
         {
           id: branchId("edge:outside"),
@@ -107,12 +108,13 @@ describe("the branch model", () => {
           b: branchId("note:not-drawn"),
           type: "supports",
           stance: "supports",
-          band: "apply"
+          band: "apply",
+          suggested: false
         }
       ],
       superEdges: [
         ...answer.superEdges,
-        { a: branchTopics.lactic, b: branchTopics.history, weight: 9 }
+        { a: branchTopics.lactic, b: branchTopics.history, weight: 9, suggested: 0 }
       ]
     });
     expect(built.nodes).toHaveLength(8);

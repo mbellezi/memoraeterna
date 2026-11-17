@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
 
+import { fitMapLabel } from "./icicle-fit";
 import { buildIcicle, topicCellKey } from "./icicle-layout";
-import { drawnTrail, mapBoxes, mapColumnShares } from "./map-icicle";
+import { mapColumnNames, mapNameLines } from "./MapChart";
+import {
+  drawnTrail,
+  mapBoxes,
+  mapColumnShares,
+  mapColumnSharesFor,
+  mapLevels
+} from "./map-icicle";
 import { bigNodes, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
 
 const key = (n: number) => topicCellKey(shapeId(n));
@@ -109,5 +118,69 @@ describe("levels under the third", () => {
     const started = performance.now();
     mapBoxes(layout, size);
     expect(performance.now() - started).toBeLessThan(250);
+  });
+});
+
+describe("a tree with fewer levels than three (gate U2)", () => {
+  // The live library: one level of six topics under the root, every name long.
+  const names = [
+    "Replicação experimental do esquecimento",
+    "Procedimentos de aprendizagem e reprodução",
+    "Desenho experimental da retenção",
+    "Dinâmica temporal e serial do esquecimento",
+    "Modelagem matemática do esquecimento",
+    "Método da economia na memória"
+  ];
+  const sizes = [24, 17, 14, 14, 11, 6];
+  const nodes = [
+    shapeNode(1, null, 0, null, 86, { directItems: 0, children: 6 }),
+    ...names.map((title, index) => shapeNode(10 + index, 1, 1, title, sizes[index]!))
+  ];
+  const layout = buildIcicle(nodes, { wholeTree: true, sortBySize: true });
+
+  it("draws one column across the whole width, not a 25 per cent one beside two empty ones", () => {
+    expect(mapLevels(layout)).toBe(1);
+    const { boxes, shares } = mapBoxes(layout, size);
+    expect(shares).toEqual([1]);
+    for (const box of boxes) {
+      expect(box.x).toBe(0);
+      expect(box.w).toBe(size.widthPx);
+    }
+    expect(mapColumnSharesFor(2)).toEqual([0.4, 0.6]);
+    expect(mapColumnSharesFor(3)).toEqual([0.25, 0.375, 0.375]);
+  });
+
+  it("names its one column by what it holds", () => {
+    const en = createTranslator("en");
+    expect(mapColumnNames(en, 1, true)).toEqual(["Topics"]);
+    expect(mapColumnNames(en, 2, true)).toEqual(["Areas", "Topics"]);
+    expect(mapColumnNames(en, 3, true)).toEqual(["Areas", "Topics", "Subtopics"]);
+    expect(mapColumnNames(en, 2, false)).toEqual([null, null]);
+  });
+
+  it("fits a block's name between words, never inside one, in any room it is given", () => {
+    const measure = (text: string) => text.length * 6.6;
+    const count = "24 itens";
+    for (const widthPx of [80, 130, 200, 540])
+      for (const heightPx of [20, 30, 60, 120])
+        for (const name of names) {
+          const form = fitMapLabel({ widthPx, heightPx, name, count, measure });
+          const lines = mapNameLines({
+            form,
+            name,
+            count,
+            widthPx,
+            heightPx,
+            outlinePx: 0,
+            besidePx: 0,
+            measure
+          });
+          const known = new Set(name.split(" "));
+          for (const line of lines)
+            for (const word of line.split(/[\s…]+/u).filter(Boolean))
+              expect(known, `${name} at ${widthPx}×${heightPx}: "${line}"`).toContain(word);
+          // Room for the whole name: it is drawn whole, on as many lines as it needs.
+          if (heightPx >= 60 && widthPx >= 200) expect(lines.join(" ")).toBe(name);
+        }
   });
 });

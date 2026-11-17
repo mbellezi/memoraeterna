@@ -26,9 +26,9 @@ const read: RelationBranchRead = {
     { id: id(10), title: "Naps", topicId: id(2), degree: 1 },
     { id: id(11), title: "Dreams", topicId: id(2), degree: 1 }
   ],
-  edges: [{ id: id(20), a: id(10), b: id(11), type: "contrasts", band: "suggest" }],
-  outside: [{ topicId: id(3), title: "Memory", edgeCount: 4 }],
-  superEdges: [{ a: id(1), b: id(2), weight: 3 }],
+  edges: [{ id: id(20), a: id(10), b: id(11), type: "contrasts", band: "suggest", suggested: true }],
+  outside: [{ topicId: id(3), title: "Memory", edgeCount: 4, suggestedCount: 1 }],
+  superEdges: [{ a: id(1), b: id(2), weight: 3, suggested: 1 }],
   truncated: false
 };
 

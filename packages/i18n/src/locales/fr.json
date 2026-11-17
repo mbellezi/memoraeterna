@@ -5755,8 +5755,8 @@
       "label": "Arbre des sujets. Chaque bloc est un bouton qui sélectionne un sujet : les flèches déplacent et Entrée agrandit.",
       "legend": {
         "attention": "demande de l’attention",
-        "direct": "notes placées directement dans le sujet",
-        "height": "Hauteur = notes",
+        "direct": "éléments placés directement dans le sujet",
+        "height": "Hauteur = éléments",
         "here": "ici = contient où vous étiez",
         "selected": "sélectionné"
       },
@@ -5794,10 +5794,11 @@
       "headline": "Le graphe des connexions arrive bientôt"
     },
     "selected": {
-      "growth": "{growth} notes en {days} jours",
-      "growthOne": "{growth} note en {days} jours",
+      "growth": "{growth} éléments en {days} jours",
+      "growthOne": "{growth} élément en {days} jours",
       "subtopics": "{count} sous-sujets directs",
-      "subtopicsOne": "1 sous-sujet direct"
+      "subtopicsOne": "1 sous-sujet direct",
+      "wholeTree": "Arbre entier"
     },
     "shape": {
       "description": "Taille et santé de l’arbre : {notes} dans {topics}",
@@ -5814,7 +5815,7 @@
       "caption": "Les mêmes chiffres que le graphique, une ligne par sujet",
       "growth": "7 jours",
       "health": "Santé",
-      "notes": "Notes",
+      "notes": "Éléments",
       "topic": "Sujet"
     },
     "title": "Carte",
@@ -5896,8 +5897,6 @@
   },
   "mapRelationsTable": {
     "caption": "Les mêmes connexions que le graphe, une ligne par connexion",
-    "count": "{count} connexions",
-    "countOne": "1 connexion",
     "errorMessage": "Les connexions de cette branche n’ont pas pu être chargées.",
     "from": "De",
     "groupBy": "Grouper par",

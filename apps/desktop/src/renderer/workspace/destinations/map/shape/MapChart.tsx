@@ -11,10 +11,19 @@ import type { Translator } from "@app/i18n";
 
 import { countLabel } from "../../../../components/topic-page/topic-page-model";
 import { cn } from "../../../../lib/cn";
+import { fitLabel, fitLines } from "../../explore/label-fit";
 import { toneClass, toneIcon } from "./health-marks";
-import { fitMapLabel, mapLabelMinHeight, type MeasureText } from "./icicle-fit";
+import {
+  fitMapLabel,
+  labelPadding,
+  mapLabelMinHeight,
+  mapLineHeight,
+  mapOutlineAir,
+  type MapLabelForm,
+  type MeasureText
+} from "./icicle-fit";
 import { fillShares, moveFocus, type FocusMove, type IcicleLayout } from "./icicle-layout";
-import { mapBoxes, mapColumnShares, mapGap, type MapBox } from "./map-icicle";
+import { mapBoxes, mapGap, type MapBox } from "./map-icicle";
 import { cellLabel, cellName, shapeHealth } from "./shape-model";
 import { useMeasure } from "./use-measure";
 
@@ -22,7 +31,15 @@ import { useMeasure } from "./use-measure";
 export const mapChartHeight = 440;
 /** The width assumed before the chart has been measured (and when it cannot be). */
 const defaultAreaWidth = 560;
-const labelFont = "500 12px Inter, system-ui, sans-serif";
+/** The labels' fonts, in the interface's family (tokens.css), so the canvas measures what is drawn. */
+const labelFamily = '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif';
+const labelFont = `500 12px ${labelFamily}`;
+/** The first column's names are semibold. */
+const areaFont = `600 12px ${labelFamily}`;
+/** A block's name takes at most this many lines. */
+const maxNameLines = 3;
+/** The health glyph (14 px) and the gap after it, beside a name. */
+const glyphRoom = 20;
 
 /** Depth runs left to right, so the vertical arrows move along a column and the horizontal ones between levels. */
 const keyMoves: Partial<Record<string, FocusMove>> = {
@@ -125,18 +142,15 @@ export function MapChart({
     return () => observer.disconnect();
   }, []);
   const measure = useMeasure(labelFont);
+  const measureArea = useMeasure(areaFont);
 
-  const { boxes, reachable, deeper } = useMemo(
+  const { boxes, reachable, deeper, shares } = useMemo(
     () => mapBoxes(layout, { widthPx: areaWidth, heightPx: mapChartHeight }),
     [layout, areaWidth]
   );
   const stop = selectedKey !== null && reachable.has(selectedKey) ? selectedKey : null;
   const firstReachable = stop ?? boxes.find((box) => box.cell && reachable.has(box.id))?.id ?? null;
-  const columnNames = [
-    wholeTree && levelOffset === 0 ? t("map.chart.columns.areas") : null,
-    wholeTree && levelOffset === 0 ? t("map.chart.columns.topics") : null,
-    wholeTree && levelOffset === 0 ? t("map.chart.columns.subtopics") : null
-  ];
+  const columnNames = mapColumnNames(t, shares.length, wholeTree && levelOffset === 0);
   const hidden = boxes.filter((box) => box.kind === "merged").length;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -163,7 +177,7 @@ export function MapChart({
           aria-hidden="true"
           className="mb-1 flex text-xs font-semibold text-secondary-foreground"
         >
-          {mapColumnShares.map((share, column) => (
+          {shares.map((share, column) => (
             <span
               key={column}
               className="min-w-0 truncate px-2"
@@ -198,7 +212,7 @@ export function MapChart({
                 box={box}
                 wholeTree={wholeTree}
                 levelOffset={levelOffset}
-                measure={measure}
+                measure={box.column === 0 ? measureArea : measure}
                 selected={box.id === selectedKey}
                 here={hereKeys.has(box.id)}
                 stop={box.id === firstReachable}
@@ -258,6 +272,54 @@ export function MapChart({
   );
 }
 
+/**
+ * The column headers of the whole tree from its root, one per level drawn: "Tópicos" for a tree of
+ * one level, "Áreas | Tópicos" for two, the record's "Áreas | Tópicos | Subtópicos" for three. A
+ * branch names its levels by number (null).
+ */
+export function mapColumnNames(
+  t: Translator,
+  levels: number,
+  fromRoot: boolean
+): (string | null)[] {
+  if (!fromRoot) return Array.from({ length: levels }, () => null);
+  const names = [
+    t("map.chart.columns.areas"),
+    t("map.chart.columns.topics"),
+    t("map.chart.columns.subtopics")
+  ];
+  return levels <= 1 ? [names[1]!] : names.slice(0, levels);
+}
+
+/**
+ * The lines of a block's name in the room it has (design record §5.3 rule 4): whole words, on as
+ * many lines as the block's height holds above its count (at most three); a name that needs more
+ * keeps its end on the last line ("Replicação experimental / do…esquecimento"), and a one-line
+ * form is cut only between words. A single word wider than the block keeps the CSS tail ellipsis,
+ * the last resort.
+ */
+export function mapNameLines(input: {
+  form: MapLabelForm;
+  name: string;
+  count: string;
+  widthPx: number;
+  heightPx: number;
+  outlinePx: number;
+  /** Room beside the name for the health glyph and the "aqui" mark, in px. */
+  besidePx: number;
+  measure: MeasureText;
+}): string[] {
+  const { form, name, count, widthPx, heightPx, outlinePx, besidePx, measure } = input;
+  if (form === "none") return [];
+  const room = widthPx - labelPadding - besidePx;
+  if (form === "nameCount") return [fitLabel(name, measure, room - measure(count) - 6).text];
+  if (form === "name") return [fitLabel(name, measure, room).text];
+  // Stacked: the count's line and the gap above it come off the height first.
+  const text = heightPx - 2 * outlinePx - mapOutlineAir - mapLineHeight - 2;
+  const lines = Math.min(maxNameLines, Math.max(1, Math.floor(text / mapLineHeight)));
+  return fitLines(name, measure, room, lines, true).lines;
+}
+
 const rect = (box: MapBox): CSSProperties => ({
   left: box.x + mapGap / 2,
   top: box.y + mapGap / 2,
@@ -272,7 +334,7 @@ function WarningGlyph() {
 
 /** A run of small blocks as one dashed block: how many and how many notes; the table lists them. */
 function MergedBlock({ t, box }: { t: Translator; box: MapBox }) {
-  const notes = countLabel(t, "notes", box.items);
+  const notes = countLabel(t, "items", box.items);
   const names = box.members.map((cell) => cellName(t, cell, false)).join(", ");
   const label = t("map.chart.moreTopics", {
     values: { count: new Intl.NumberFormat(t.locale).format(box.members.length), notes }
@@ -318,7 +380,7 @@ function Block({
   const node = cell.node;
   const health = node?.health ?? "good";
   const name = cellName(t, cell, wholeTree);
-  const count = countLabel(t, "notes", cell.value);
+  const count = countLabel(t, "items", cell.value);
   const rings = ringsOf(selected, health, here, box.h - mapGap);
   const form = fitMapLabel({
     widthPx: box.w - mapGap,
@@ -330,6 +392,18 @@ function Block({
   });
   const label = cellLabel(t, cell, wholeTree, levelOffset);
   const HealthIcon = health === "good" ? null : toneIcon[shapeHealth[health].tone];
+  const hereBeside = here && form !== "stacked";
+  const lines = mapNameLines({
+    form,
+    name,
+    count,
+    widthPx: box.w - mapGap,
+    heightPx: box.h - mapGap,
+    outlinePx: rings.outlinePx,
+    besidePx:
+      (HealthIcon ? glyphRoom : 0) + (hereBeside ? measure(`${t("map.chart.here")} ↳`) + 6 : 0),
+    measure
+  });
   return (
     <button
       type="button"
@@ -358,13 +432,12 @@ function Block({
       {form === "none" ? null : (
         <>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              className={cn(
-                "block min-w-0 truncate",
-                cell.row <= 1 ? "font-semibold" : "font-medium"
-              )}
-            >
-              {name}
+            <span className={cn("block min-w-0", cell.row <= 1 ? "font-semibold" : "font-medium")}>
+              {lines.map((line, at) => (
+                <span key={at} className="block overflow-hidden text-ellipsis whitespace-nowrap">
+                  {line}
+                </span>
+              ))}
             </span>
             {HealthIcon ? (
               <HealthIcon
@@ -372,7 +445,7 @@ function Block({
                 aria-hidden="true"
               />
             ) : null}
-            {here && form !== "stacked" ? (
+            {hereBeside ? (
               <span className="shrink-0 font-semibold text-accent">{`${t("map.chart.here")} ↳`}</span>
             ) : null}
           </span>

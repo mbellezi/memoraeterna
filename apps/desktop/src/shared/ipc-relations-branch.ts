@@ -137,7 +137,9 @@ export const RelationsBranchResultSchema = z
             b: uuid,
             type: z.string().min(1),
             stance: RelationBranchStanceSchema,
-            band: NoteRelationBandSchema.nullable()
+            band: NoteRelationBandSchema.nullable(),
+            /** A suggestion still waiting; a kept one keeps its band but is a connection (gate U2). */
+            suggested: z.boolean()
           })
           .strict()
       )
@@ -145,10 +147,20 @@ export const RelationsBranchResultSchema = z
     /**
      * Shown relations from a drawn note to a note outside the scope, per that note's topic, the
      * most first; never a topic of `topics`, the root (Unsorted) or an unplaced note.
+     * `suggestedCount` is how many of the `edgeCount` are suggestions (said apart, gate U2).
      */
-    outside: z.array(z.object({ topicId: uuid, title: z.string(), edgeCount: count }).strict()),
-    /** Shown relations between two colour groups of the scope (`a` < `b`), the heaviest first. */
-    superEdges: z.array(z.object({ a: uuid, b: uuid, weight: count }).strict()),
+    outside: z.array(
+      z
+        .object({ topicId: uuid, title: z.string(), edgeCount: count, suggestedCount: count })
+        .strict()
+    ),
+    /**
+     * Shown relations between two colour groups of the scope (`a` < `b`), the heaviest first;
+     * `suggested` of the `weight` are suggestions.
+     */
+    superEdges: z.array(
+      z.object({ a: uuid, b: uuid, weight: count, suggested: count }).strict()
+    ),
     /** A note of the scope or a relation among the nodes was left out by a limit. */
     truncated: z.boolean()
   })

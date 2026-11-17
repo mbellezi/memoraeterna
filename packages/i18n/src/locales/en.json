@@ -5755,8 +5755,8 @@
       "label": "Topic tree. Each block is a button that selects a topic: arrows move, Enter zooms in.",
       "legend": {
         "attention": "needs attention",
-        "direct": "notes placed directly in the topic",
-        "height": "Height = notes",
+        "direct": "items placed directly in the topic",
+        "height": "Height = items",
         "here": "here = holds where you were",
         "selected": "selected"
       },
@@ -5794,10 +5794,11 @@
       "headline": "The graph of connections is on its way"
     },
     "selected": {
-      "growth": "{growth} notes in {days} days",
-      "growthOne": "{growth} note in {days} days",
+      "growth": "{growth} items in {days} days",
+      "growthOne": "{growth} item in {days} days",
       "subtopics": "{count} direct subtopics",
-      "subtopicsOne": "1 direct subtopic"
+      "subtopicsOne": "1 direct subtopic",
+      "wholeTree": "Whole tree"
     },
     "shape": {
       "description": "Size and health of the tree: {notes} in {topics}",
@@ -5814,7 +5815,7 @@
       "caption": "The same numbers as the chart, one row per topic",
       "growth": "7 days",
       "health": "Health",
-      "notes": "Notes",
+      "notes": "Items",
       "topic": "Topic"
     },
     "title": "Map",
@@ -5896,8 +5897,6 @@
   },
   "mapRelationsTable": {
     "caption": "The same connections as the graph, one row per connection",
-    "count": "{count} connections",
-    "countOne": "1 connection",
     "errorMessage": "The connections of this branch could not be loaded.",
     "from": "From",
     "groupBy": "Group by",

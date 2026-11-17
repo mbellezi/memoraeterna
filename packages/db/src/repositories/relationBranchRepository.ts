@@ -25,7 +25,9 @@ import { topicSubtreeCte } from "./topicScopeSql.js";
  *               drawn notes, so a large branch never reads every relation leaving it. A topic
  *               the answer lists is never outside (in a source scope, another source's note may
  *               sit in a listed topic: that relation is neither an edge nor an outside count),
- *               and neither is the root (Unsorted) nor a note the tree has not placed
+ *               and neither is the root (Unsorted) nor a note the tree has not placed;
+ *               `edgeCount` counts every shown relation, `suggestedCount` the suggested among
+ *               them, so the Map says connections and suggestions apart (gate U2)
  *   superEdges  the shown relations inside the scope between two colour groups, counted per pair
  *               (the strongest `superEdgeMax` pairs): the topic super-nodes of the zoomed-out canvas
  *   truncated   a scope note or a relation among the drawn notes was left out by a limit
@@ -94,6 +96,11 @@ export interface RelationBranchEdge {
   b: string;
   type: string;
   band: NoteRelationBand | null;
+  /**
+   * A suggestion still waiting (`noteRelationStateSql.suggested`): a suggestion the owner kept keeps
+   * its band but is a connection, so the band alone cannot say it (gate U2).
+   */
+  suggested: boolean;
 }
 
 export interface RelationBranchRead {
@@ -101,8 +108,8 @@ export interface RelationBranchRead {
   topics: RelationBranchTopic[];
   nodes: RelationBranchNode[];
   edges: RelationBranchEdge[];
-  outside: { topicId: string; title: string; edgeCount: number }[];
-  superEdges: { a: string; b: string; weight: number }[];
+  outside: { topicId: string; title: string; edgeCount: number; suggestedCount: number }[];
+  superEdges: { a: string; b: string; weight: number; suggested: number }[];
   truncated: boolean;
 }
 
@@ -117,8 +124,8 @@ interface BranchRow extends QueryResultRow {
   topicCounts: { topicId: string; n: number }[];
   nodes: RelationBranchNode[];
   edges: RelationBranchEdge[];
-  outside: { topicId: string; title: string; edgeCount: number }[];
-  superEdges: { a: string; b: string; weight: number }[];
+  outside: { topicId: string; title: string; edgeCount: number; suggestedCount: number }[];
+  superEdges: { a: string; b: string; weight: number; suggested: number }[];
 }
 
 const activeTree = `(select tree.id from topic_trees tree where tree.status = 'active')`;
@@ -234,7 +241,8 @@ outgoing as materialized (
 ),
 internal as materialized (
   select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
-         coalesce(r.relation_type, 'related') as type, r.band, r.probability, r.final_score
+         coalesce(r.relation_type, 'related') as type, r.band, r.probability, r.final_score,
+         ${noteRelationStateSql.suggested("r")} as suggested
     from outgoing r
     join scope_notes a on a.id = r.source_atomic_note_id
     join scope_notes b on b.id = r.target_atomic_note_id
@@ -267,7 +275,7 @@ drawn as (
 -- notes, so a large branch never reads every relation leaving it). NOT IN over the scope notes is
 -- one hashed lookup; a join or NOT EXISTS on the materialized scope was planned as a scan per row.
 outside_rel as (
-  select r.id, op.topic_id
+  select r.id, op.topic_id, ${noteRelationStateSql.suggested("r")} as suggested
     from chosen c
     cross join lateral (
       select r.id, r.status, r.band, r.vetoed_at, r.target_atomic_note_id as other_id
@@ -289,8 +297,10 @@ outside_rel as (
 outside as (
   -- Counted first, then each topic read by its key; OFFSET 0 keeps the lookup per topic (a plain
   -- join was planned as a scan of every topic per row).
-  select g.topic_id, coalesce(t.title, '') as title, g.edge_count
-    from (select topic_id, count(*)::int as edge_count from outside_rel group by topic_id) g
+  select g.topic_id, coalesce(t.title, '') as title, g.edge_count, g.suggested_count
+    from (select topic_id, count(*)::int as edge_count,
+                 count(*) filter (where suggested)::int as suggested_count
+            from outside_rel group by topic_id) g
     cross join lateral (
       select t.title from topics t
        where t.id = g.topic_id and t.retired_at is null and t.role <> 'root' offset 0) t
@@ -302,7 +312,7 @@ colour_group as (
 ),
 super as (
   select least(ga.group_id, gb.group_id) as a, greatest(ga.group_id, gb.group_id) as b,
-         count(*)::int as weight
+         count(*)::int as weight, count(*) filter (where i.suggested)::int as suggested
     from internal i
     join scope_notes na on na.id = i.lo join scope_notes nb on nb.id = i.hi
     join colour_group ga on ga.topic_id = na.topic_id
@@ -321,14 +331,16 @@ select
                                                 'degree', c.degree) order by c.ord)
               from chosen c), '[]'::jsonb) as nodes,
   coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'a', d.lo, 'b', d.hi, 'type', d.type,
-                                                'band', d.band)
+                                                'band', d.band, 'suggested', d.suggested)
                              order by d.probability desc nulls last, d.final_score desc, d.id)
               from drawn d), '[]'::jsonb) as edges,
   coalesce((select jsonb_agg(jsonb_build_object('topicId', o.topic_id, 'title', o.title,
-                                                'edgeCount', o.edge_count)
+                                                'edgeCount', o.edge_count,
+                                                'suggestedCount', o.suggested_count)
                              order by o.edge_count desc, o.title, o.topic_id)
               from outside o), '[]'::jsonb) as outside,
-  coalesce((select jsonb_agg(jsonb_build_object('a', s.a, 'b', s.b, 'weight', s.weight)
+  coalesce((select jsonb_agg(jsonb_build_object('a', s.a, 'b', s.b, 'weight', s.weight,
+                                                'suggested', s.suggested)
                              order by s.weight desc, s.a, s.b)
               from super s), '[]'::jsonb) as "superEdges"`;
 

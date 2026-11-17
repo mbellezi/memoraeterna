@@ -31,8 +31,14 @@ export function nodeName(
     : t("topics.page.unnamed");
 }
 
+/**
+ * A block or row as the Map names it. The root of the whole tree is "Árvore inteira", never
+ * "Tópicos", which reads as the chart's column of that name or as a topic one could open (gate U2).
+ */
 export function cellName(t: Translator, cell: IcicleCell, wholeTree: boolean): string {
   if (cell.kind === "unsorted") return t("topics.navigator.unsorted");
+  if (wholeTree && cell.kind === "topic" && cell.parentKey === null)
+    return t("map.selected.wholeTree");
   return cell.node ? nodeName(t, cell.node, wholeTree) : "";
 }
 
@@ -73,7 +79,7 @@ export function mapDescription(t: Translator, items: number, topics: number): st
       ? t("map.count.topicsOne")
       : t("map.count.topics", { values: { count: number(t, topics) } });
   return t("map.shape.description", {
-    values: { notes: countLabel(t, "notes", items), topics: topicsText }
+    values: { notes: countLabel(t, "items", items), topics: topicsText }
   });
 }
 
@@ -168,6 +174,8 @@ export interface PanelModel {
   mark: string | null;
   /** The chart can start at this topic: it has subtopics and is not what the chart starts at. */
   canZoom: boolean;
+  /** The root of the whole tree: no topic to open and nothing to zoom into. */
+  wholeTree: boolean;
 }
 
 export function panelModel(
@@ -203,7 +211,8 @@ export function panelModel(
       coherenceText: "—",
       health: null,
       mark: null,
-      canZoom: false
+      canZoom: false,
+      wholeTree: false
     };
   }
   return {
@@ -216,7 +225,8 @@ export function panelModel(
     coherenceText: coherenceText(t, node.coherence),
     health: node.health,
     mark: managementMark(t, node.management),
-    canZoom: node.children > 0 && cell.row > 0
+    canZoom: node.children > 0 && cell.row > 0,
+    wholeTree: wholeTree && cell.parentKey === null
   };
 }
 

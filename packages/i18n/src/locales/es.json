@@ -5755,8 +5755,8 @@
       "label": "Árbol de temas. Cada bloque es un botón que selecciona un tema: las flechas se mueven e Intro amplía.",
       "legend": {
         "attention": "necesita atención",
-        "direct": "notas colocadas directamente en el tema",
-        "height": "Altura = notas",
+        "direct": "elementos colocados directamente en el tema",
+        "height": "Altura = elementos",
         "here": "aquí = contiene dónde estabas",
         "selected": "seleccionado"
       },
@@ -5794,10 +5794,11 @@
       "headline": "El grafo de conexiones llegará pronto"
     },
     "selected": {
-      "growth": "{growth} notas en {days} días",
-      "growthOne": "{growth} nota en {days} días",
+      "growth": "{growth} elementos en {days} días",
+      "growthOne": "{growth} elemento en {days} días",
       "subtopics": "{count} subtemas directos",
-      "subtopicsOne": "1 subtema directo"
+      "subtopicsOne": "1 subtema directo",
+      "wholeTree": "Árbol completo"
     },
     "shape": {
       "description": "Tamaño y salud del árbol: {notes} en {topics}",
@@ -5814,7 +5815,7 @@
       "caption": "Los mismos números del gráfico, una fila por tema",
       "growth": "7 días",
       "health": "Salud",
-      "notes": "Notas",
+      "notes": "Elementos",
       "topic": "Tema"
     },
     "title": "Mapa",
@@ -5896,8 +5897,6 @@
   },
   "mapRelationsTable": {
     "caption": "Las mismas conexiones del grafo, una fila por conexión",
-    "count": "{count} conexiones",
-    "countOne": "1 conexión",
     "errorMessage": "No se pudieron cargar las conexiones de esta rama.",
     "from": "De",
     "groupBy": "Agrupar por",

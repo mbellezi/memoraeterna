@@ -5755,8 +5755,8 @@
       "label": "Árvore de tópicos. Cada bloco é um botão que seleciona um tópico: as setas movem e Enter amplia.",
       "legend": {
         "attention": "precisa de atenção",
-        "direct": "notas colocadas direto no tópico",
-        "height": "Altura = notas",
+        "direct": "itens colocados direto no tópico",
+        "height": "Altura = itens",
         "here": "aqui = contém onde você estava",
         "selected": "selecionado"
       },
@@ -5794,10 +5794,11 @@
       "headline": "O grafo das conexões chega em breve"
     },
     "selected": {
-      "growth": "{growth} notas em {days} dias",
-      "growthOne": "{growth} nota em {days} dias",
+      "growth": "{growth} itens em {days} dias",
+      "growthOne": "{growth} item em {days} dias",
       "subtopics": "{count} subtópicos diretos",
-      "subtopicsOne": "1 subtópico direto"
+      "subtopicsOne": "1 subtópico direto",
+      "wholeTree": "Árvore inteira"
     },
     "shape": {
       "description": "Tamanho e saúde da árvore: {notes} em {topics}",
@@ -5814,7 +5815,7 @@
       "caption": "Os mesmos números do gráfico, uma linha por tópico",
       "growth": "7 dias",
       "health": "Saúde",
-      "notes": "Notas",
+      "notes": "Itens",
       "topic": "Tópico"
     },
     "title": "Mapa",
@@ -5896,8 +5897,6 @@
   },
   "mapRelationsTable": {
     "caption": "As mesmas conexões do grafo, uma linha por conexão",
-    "count": "{count} conexões",
-    "countOne": "1 conexão",
     "errorMessage": "Não foi possível carregar as conexões deste ramo.",
     "from": "De",
     "groupBy": "Agrupar por",

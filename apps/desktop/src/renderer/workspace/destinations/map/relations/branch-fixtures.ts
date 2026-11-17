@@ -54,7 +54,7 @@ const edge = (
   band: "apply" | "suggest" | null = "apply"
 ) => {
   const [low, high] = a < b ? [a, b] : [b, a];
-  return { id: branchId(`edge:${name}`), a: low, b: high, type, stance, band };
+  return { id: branchId(`edge:${name}`), a: low, b: high, type, stance, band, suggested: band === "suggest" };
 };
 
 /** The branch as `relations.branch` answers it for Fermentação at colour depth 1. */
@@ -103,7 +103,7 @@ export function sampleBranch(
       edge("pasteur-hours", n.pasteur.id, n.hours.id, "related", "related", null),
       edge("acid-kefir", n.acid.id, n.kefir.id, "contrasts", "contradicts", "suggest")
     ],
-    outside: [{ topicId: branchTopics.history, title: "História da ciência", edgeCount: 2 }],
+    outside: [{ topicId: branchTopics.history, title: "História da ciência", edgeCount: 2, suggestedCount: 0 }],
     superEdges: [
       {
         a:
@@ -114,7 +114,8 @@ export function sampleBranch(
           branchTopics.alcoholic < branchTopics.lactic
             ? branchTopics.lactic
             : branchTopics.alcoholic,
-        weight: 2
+        weight: 2,
+        suggested: 0
       },
       {
         a:
@@ -125,7 +126,8 @@ export function sampleBranch(
           branchTopics.fermentation < branchTopics.lactic
             ? branchTopics.lactic
             : branchTopics.fermentation,
-        weight: 1
+        weight: 1,
+        suggested: 0
       }
     ],
     truncated: false,
@@ -203,7 +205,8 @@ export function largeBranch(overrides: Partial<RelationsBranchResult> = {}): Rel
       b: high,
       type,
       stance,
-      band: index % 7 === 3 ? ("suggest" as const) : ("apply" as const)
+      band: index % 7 === 3 ? ("suggest" as const) : ("apply" as const),
+      suggested: index % 7 === 3
     };
   }).filter((entry) => entry.a !== entry.b);
   const ordered = (a: string, b: string) => (a < b ? { a, b } : { a: b, b: a });
@@ -212,17 +215,17 @@ export function largeBranch(overrides: Partial<RelationsBranchResult> = {}): Rel
     nodes,
     edges,
     outside: [
-      { topicId: branchTopics.history, title: "História da ciência", edgeCount: 7 },
-      { topicId: branchId("topic:nutrition"), title: "Nutrição e saúde intestinal", edgeCount: 5 },
-      { topicId: branchId("topic:preservation"), title: "Conservação de alimentos", edgeCount: 3 },
-      { topicId: branchId("topic:cooking"), title: "Técnicas de cozinha", edgeCount: 2 },
-      { topicId: branchId("topic:microbes"), title: "Microbiologia", edgeCount: 1 }
+      { topicId: branchTopics.history, title: "História da ciência", edgeCount: 7, suggestedCount: 3 },
+      { topicId: branchId("topic:nutrition"), title: "Nutrição e saúde intestinal", edgeCount: 5, suggestedCount: 0 },
+      { topicId: branchId("topic:preservation"), title: "Conservação de alimentos", edgeCount: 3, suggestedCount: 0 },
+      { topicId: branchId("topic:cooking"), title: "Técnicas de cozinha", edgeCount: 2, suggestedCount: 0 },
+      { topicId: branchId("topic:microbes"), title: "Microbiologia", edgeCount: 1, suggestedCount: 0 }
     ],
     superEdges: [
-      { ...ordered(branchTopics.alcoholic, branchTopics.lactic), weight: 6 },
-      { ...ordered(branchTopics.fermentation, branchTopics.lactic), weight: 4 },
-      { ...ordered(branchTopics.fermentation, branchTopics.alcoholic), weight: 3 },
-      { ...ordered(branchTopics.kefir, branchTopics.alcoholic), weight: 1 }
+      { ...ordered(branchTopics.alcoholic, branchTopics.lactic), weight: 6, suggested: 2 },
+      { ...ordered(branchTopics.fermentation, branchTopics.lactic), weight: 4, suggested: 0 },
+      { ...ordered(branchTopics.fermentation, branchTopics.alcoholic), weight: 3, suggested: 0 },
+      { ...ordered(branchTopics.kefir, branchTopics.alcoholic), weight: 1, suggested: 0 }
     ],
     truncated: true,
     ...overrides
