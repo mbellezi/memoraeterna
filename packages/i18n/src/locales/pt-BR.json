@@ -5839,6 +5839,7 @@
     "depth": {
       "help": "Qual nível de subtópicos agrupa os pontos e dá a cor a cada grupo",
       "label": "Agrupar por",
+      "notThatDeep": "Este ramo não tem tópicos neste nível",
       "one": "1º nível",
       "three": "3º nível",
       "two": "2º nível"

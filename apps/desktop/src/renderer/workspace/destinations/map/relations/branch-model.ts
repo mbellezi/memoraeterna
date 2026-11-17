@@ -148,6 +148,32 @@ export function colourGroups(
   return groups;
 }
 
+/**
+ * How many grouping levels a branch has: the depth of its deepest topic by the rule `colourGroups`
+ * uses (the scope topic at 0, a source's topics from 1), at least 1. Grouping by a deeper level
+ * colours exactly as this one does, so the lens offers no level beyond it (gate U2: "2º nível" on a
+ * one-level tree promised a change it could not make).
+ */
+export function branchLevels(
+  topics: readonly { id: string; parentId: string | null }[],
+  base: number
+): number {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  const depths = new Map<string, number>();
+  const depthOf = (id: string, guard = 0): number => {
+    const known = depths.get(id);
+    if (known !== undefined) return known;
+    const parent = byId.get(id)?.parentId ?? null;
+    const depth =
+      parent !== null && byId.has(parent) && guard < 32 ? depthOf(parent, guard + 1) + 1 : base;
+    depths.set(id, depth);
+    return depth;
+  };
+  let deepest = 1;
+  for (const topic of topics) deepest = Math.max(deepest, depthOf(topic.id));
+  return deepest;
+}
+
 /** The model of an answer; defensive about what the answer should already guarantee. */
 export function buildBranchModel(
   answer: RelationsBranchResult,

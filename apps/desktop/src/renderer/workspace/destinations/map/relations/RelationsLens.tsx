@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ListTree } from "lucide-react";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 import { formatObjectAddress } from "@app/domain";
 
 import type { RelationsBranchResult } from "../../../../../shared/ipc-relations-branch";
@@ -26,6 +26,7 @@ import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import type { PanelLoadState } from "../../../PanelFrame";
 import {
+  branchLevels,
   buildBranchModel,
   hasConnections,
   topicLabel,
@@ -49,6 +50,13 @@ import { MapEmpty } from "../shape/ShapeView";
 export const surfaceId = "map-relations";
 
 type ColourDepth = 1 | 2 | 3;
+
+/** The grouping levels the control offers, each with its words. */
+const depthLevels = [
+  [1, "mapRelations.depth.one"],
+  [2, "mapRelations.depth.two"],
+  [3, "mapRelations.depth.three"]
+] as const satisfies readonly (readonly [ColourDepth, MessageKey])[];
 
 type Load =
   | { status: "loading" }
@@ -261,6 +269,15 @@ export function RelationsLens({
   }
   const pending = known?.key === wantedKey ? known : null;
 
+  // The levels the branch on screen has; while another branch is read the last answer's count
+  // stays, so the control does not flicker. Before any answer every level is offered.
+  const readLevels =
+    load.status === "ready"
+      ? branchLevels(load.read.answer.topics, load.read.target.kind === "topic" ? 0 : 1)
+      : null;
+  const [offeredLevels, setOfferedLevels] = useState(3);
+  if (readLevels !== null && readLevels !== offeredLevels) setOfferedLevels(readLevels);
+
   const state = relationsState(load, model);
   useEffect(() => {
     onState?.(state);
@@ -329,15 +346,26 @@ export function RelationsLens({
               aria-describedby={helpId}
               title={t(depthHelpKey)}
               disabled={depthRests}
-              value={String(depth) as "1" | "2" | "3"}
+              // A level deeper than the branch would colour as its deepest does: it reads as that.
+              value={String(Math.min(depth, offeredLevels)) as "1" | "2" | "3"}
               onValueChange={(value) => {
                 setSelected(null);
                 setDepth(Number(value) as ColourDepth);
               }}
             >
-              <ToggleGroupItem value="1">{t("mapRelations.depth.one")}</ToggleGroupItem>
-              <ToggleGroupItem value="2">{t("mapRelations.depth.two")}</ToggleGroupItem>
-              <ToggleGroupItem value="3">{t("mapRelations.depth.three")}</ToggleGroupItem>
+              {depthLevels.map(([level, key]) => {
+                const deeper = level > offeredLevels;
+                return (
+                  <ToggleGroupItem
+                    key={level}
+                    value={String(level)}
+                    disabled={deeper || undefined}
+                    title={deeper ? t("mapRelations.depth.notThatDeep") : undefined}
+                  >
+                    {t(key)}
+                  </ToggleGroupItem>
+                );
+              })}
             </ToggleGroup>
           </div>
           {/* In every state, so the controls keep one layout and the mode stays readable. */}

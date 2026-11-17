@@ -100,6 +100,34 @@ describe("the Grafo header when the read fails (the way out stays open)", () => 
   });
 });
 
+describe("the grouping levels a branch has (gate U2)", () => {
+  const items = () =>
+    [...depthGroup().querySelectorAll("button")].map((item) => ({
+      text: item.textContent,
+      disabled: item.hasAttribute("disabled"),
+      title: item.getAttribute("title"),
+      pressed: item.getAttribute("aria-pressed")
+    }));
+
+  it("offers the levels down to the branch's deepest topic, and no deeper", async () => {
+    // Fermentação (the scope), its two subtopics, and Kefir under one of them: two levels.
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    expect(items().map((item) => item.disabled)).toEqual([false, false, true]);
+    expect(items()[2]!.title).toBe(en("mapRelations.depth.notThatDeep"));
+    expect(items()[1]!.title).toBeNull();
+  });
+
+  it("offers only the first level on a one-level tree, and shows it pressed", async () => {
+    branch.mockResolvedValue(sampleBranch({ topics: sampleBranch().topics.slice(0, 1) }));
+    await dom.render(lens());
+    await settle();
+    expect(items().map((item) => item.disabled)).toEqual([false, true, true]);
+    expect(items()[0]!.pressed).toBe("true");
+  });
+});
+
 describe("the Grafo with no topic yet (gate U2)", () => {
   it("hides the controls that have nothing to act on and offers the first source instead", async () => {
     const added: string[] = [];

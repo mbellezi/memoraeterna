@@ -3,6 +3,7 @@ import { createTranslator } from "@app/i18n";
 
 import { branchId, branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import {
+  branchLevels,
   branchCursorItems,
   branchEdgeDescription,
   branchNodeDescription,
@@ -176,5 +177,18 @@ describe("the keyboard cursor across a re-read", () => {
     expect(after[keptCursor(after, note)!]).toEqual(note);
     expect(keptCursor(after, edge)).toBeNull();
     expect(keptCursor(after, null)).toBeNull();
+  });
+});
+
+describe("the grouping levels of a branch (gate U2)", () => {
+  it("counts down to the deepest topic, the scope at 0 and a source's topics from 1, at least 1", () => {
+    const topics = sampleBranch().topics;
+    // Fermentação (0) › Fermentação lática (1) › Kefir (2).
+    expect(branchLevels(topics, 0)).toBe(2);
+    // The scope topic alone: one level, as on a one-level tree.
+    expect(branchLevels(topics.slice(0, 1), 0)).toBe(1);
+    // A source's root topics stand at 1.
+    expect(branchLevels([{ id: branchTopics.lactic, parentId: null }], 1)).toBe(1);
+    expect(branchLevels([], 0)).toBe(1);
   });
 });

@@ -5839,6 +5839,7 @@
     "depth": {
       "help": "Quel niveau de sous-thèmes regroupe les points et colore chaque groupe",
       "label": "Grouper par",
+      "notThatDeep": "Cette branche n’a pas de thèmes à ce niveau",
       "one": "1er niveau",
       "three": "3e niveau",
       "two": "2e niveau"
