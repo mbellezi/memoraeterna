@@ -251,7 +251,7 @@ describe("the overview's words", () => {
   it("reads unknown message keys as a generic failure and finds ours inside errors", () => {
     expect(overviewMessage(en, "topics.overview.reasons.noWriter")).toContain("No writing model");
     expect(overviewMessage(en, "errors.secret.thing")).toBe(
-      "The overview could not be written. Try again."
+      "The overview could not be written."
     );
     expect(
       overviewErrorKey(new Error("Error invoking remote method: topics.overview.errors.timeout"))
@@ -373,6 +373,11 @@ describe("the overview section", () => {
     const failed = render({ kind: "failed", messageKey: "topics.overview.errors.invalid" });
     expect(failed).toContain('role="alert"');
     expect(failed).toContain(">Retry<");
+    // One sentence for what failed, one for what is kept, one retry: the sentence never repeats
+    // the button (gate U2: "… Tente de novo." beside "Tentar de novo").
+    expect(failed).not.toMatch(/Try again/u);
+    expect(failed).toContain("The notes and subtopics below are still here.");
+    expect(failed.match(/<button/gu)).toHaveLength(1);
     expect(
       render({ kind: "absent", canWrite: false, reasonKey: "topics.overview.reasons.root" })
     ).toBe("");

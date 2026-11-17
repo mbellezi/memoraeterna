@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type RefObject } from "react";
+import { type ReactNode, type RefObject } from "react";
 import {
   ChevronRight,
   CircleCheck,
@@ -117,14 +117,7 @@ export function TopicHeader({
     >
       <HealthIcon className="size-3.5" aria-hidden="true" />
       {t(health.key)}
-    </span>,
-    ...(topic.aliases.length > 0
-      ? [
-          <span key="aliases" lang={lang}>
-            {t("topics.page.aliases", { values: { names: topic.aliases.join(", ") } })}
-          </span>
-        ]
-      : [])
+    </span>
   ];
   return (
     <header className="flex flex-col gap-3">
@@ -191,18 +184,25 @@ export function TopicHeader({
         </div>
         {ops && embeddedMenu ? <TopicMenu t={t} ops={ops} root={root} /> : null}
       </div>
+      {/* Each separator travels with the part after it, so a wrapped line never ends on "·"; the
+          other names are a line of their own, as long as they run. */}
       <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
         {metaParts.map((part, index) => (
-          <Fragment key={index}>
+          <span key={index} data-meta-part="" className="inline-flex items-center gap-x-2">
             {index > 0 ? (
               <span aria-hidden="true" className="text-muted-foreground">
                 ·
               </span>
             ) : null}
             {part}
-          </Fragment>
+          </span>
         ))}
       </p>
+      {topic.aliases.length > 0 ? (
+        <p lang={lang} className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
+          {t("topics.page.aliases", { values: { names: topic.aliases.join(", ") } })}
+        </p>
+      ) : null}
       {ops && !embeddedMenu ? (
         <div
           role="group"
@@ -247,7 +247,10 @@ export function TopicHeader({
         <p className="text-xs text-muted-foreground">{t("topics.page.provisionalName")}</p>
       ) : null}
       {topic.description ? (
-        <p lang={lang} className="text-lg text-secondary-foreground text-pretty">
+        <p
+          lang={lang}
+          className="max-w-(--measure) font-reading text-reading text-secondary-foreground text-pretty"
+        >
           {topic.description}
         </p>
       ) : null}
