@@ -10,7 +10,13 @@ import {
   type SourceControllerDeps,
   type SourceSnapshot
 } from "./source-controller";
-import { doneProgress, noteIds, runningProgress, sourceFixture } from "./source-panel-fixtures";
+import {
+  doneProgress,
+  noteIds,
+  runningProgress,
+  sourceFixture,
+  sourcePart
+} from "./source-panel-fixtures";
 
 const now = Date.UTC(2026, 10, 12, 9, 17, 0);
 const detail = sourceFixture(now);
@@ -37,6 +43,7 @@ interface Harness {
     sourceProgress: ReturnType<typeof vi.fn>;
     rows: ReturnType<typeof vi.fn>;
     locate: ReturnType<typeof vi.fn>;
+    resolveMany: ReturnType<typeof vi.fn>;
     estimateImport: ReturnType<typeof vi.fn>;
     process: ReturnType<typeof vi.fn>;
   };
@@ -53,6 +60,14 @@ function harness(progress: () => LibrarySourceProgress = () => runningProgress(n
     sourceProgress: vi.fn(() => Promise.resolve(progress())),
     rows: vi.fn(() => Promise.resolve({ rows: [], total: 48 })),
     locate: vi.fn(() => Promise.resolve(placed("Urban planning") as ObjectLocateResult | null)),
+    resolveMany: vi.fn(({ addresses }: { addresses: string[] }) =>
+      Promise.resolve({
+        items: Object.fromEntries(
+          addresses.map((address) => [address, { address, title: sourcePart.title }])
+        ),
+        missing: []
+      })
+    ),
     estimateImport: vi.fn(() => Promise.resolve({ billing: "local" as const })),
     process: vi.fn(() => Promise.resolve({}))
   };
@@ -60,7 +75,7 @@ function harness(progress: () => LibrarySourceProgress = () => runningProgress(n
   const sourceApi = {
     knowledge: { getSourceDetail: api.getSourceDetail },
     library: { sourceProgress: api.sourceProgress, rows: api.rows },
-    objects: { locate: api.locate },
+    objects: { locate: api.locate, resolveMany: api.resolveMany },
     budget: { estimateImport: api.estimateImport },
     ingestion: { process: api.process }
   } as unknown as SourceApi;
@@ -174,6 +189,22 @@ describe("following the bus", () => {
     await vi.advanceTimersByTimeAsync(300);
     await settle();
     expect(h.api.getSourceDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the parts the notes rest on once, in one read, and keeps them on a refresh", async () => {
+    const h = harness();
+    h.controller.show(sourceId, true);
+    await settle();
+    expect(h.api.resolveMany).toHaveBeenCalledTimes(1);
+    expect(h.api.resolveMany).toHaveBeenCalledWith({
+      addresses: [`memora://source/${sourcePart.id}`]
+    });
+    expect(h.snapshot().parts.get(sourcePart.id)).toBe(sourcePart.title);
+    h.emit({ type: "object.changed", refs: [{ kind: "source", id: sourceId, change: "updated" }] });
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
+    expect(h.api.getSourceDetail).toHaveBeenCalledTimes(2);
+    expect(h.api.resolveMany).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a change to an object it does not show", async () => {

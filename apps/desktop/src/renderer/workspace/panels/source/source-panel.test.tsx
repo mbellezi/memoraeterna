@@ -12,7 +12,8 @@ import {
   noteIds,
   runningProgress,
   sourceFixture,
-  sourceFixtureAddress
+  sourceFixtureAddress,
+  sourcePart
 } from "./source-panel-fixtures";
 import pageView from "./SourcePanelView.tsx?raw";
 import { SourcePanelView } from "./SourcePanelView";
@@ -35,6 +36,7 @@ function snapshot(overrides: Partial<SourceSnapshot> = {}): SourceSnapshot {
       [noteIds[0] as string, { status: "unplaced" }],
       [noteIds[1] as string, topicChip("Active mobility")]
     ]),
+    parts: new Map([[sourcePart.id, sourcePart.title]]),
     cost: { status: "ready", estimate: { billing: "local" } },
     action: { status: "idle" },
     firstSource: false,
@@ -208,6 +210,14 @@ describe("the notes", () => {
     expect(html.match(/data-quick-look=/gu)?.length).toBe(html.match(/data-address=/gu)?.length);
     expect(html).toContain("section Introduction");
     expect(html).toContain("section Bogotá");
+  });
+
+  it("list the notes of the source's parts on a finished source, the part named as their section", () => {
+    const html = page(snapshot(stripOf(doneProgress(now))), { t: pt });
+    expect(html).not.toContain("Ainda sem notas desta fonte");
+    expect(html).toContain("Fewer car lanes did not increase congestion");
+    expect(html).toContain(`seção ${sourcePart.title}`);
+    expect(html).toContain("Ver as 7 notas");
   });
 
   it("shows only the first six in the Overview, with a way to see all of them", () => {

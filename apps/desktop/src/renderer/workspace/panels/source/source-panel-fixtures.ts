@@ -45,6 +45,15 @@ const noteSpecs = [
 
 export const noteIds = noteSpecs.map((_, index) => uuid(31 + index));
 
+/**
+ * A division of the article: the two oldest notes were made from it, as a paper imported in
+ * divisions keeps its notes (the journeys' E6 paper: 1 root, 17 divisions, 85 notes). Their
+ * passages are in the division's own text, which the source's read does not carry.
+ */
+export const sourcePart = { id: uuid(5), title: "Appendix: street counts" } as const;
+const partNotes = new Set([5, 6]);
+const partChunkIds = [uuid(15), uuid(16)];
+
 const topic = (n: number, title: string): ObjectRef => ({ kind: "topic", id: uuid(n), title });
 const urbanPath = [topic(100, ""), topic(101, "Urban planning"), topic(102, "Active mobility")];
 const transitPath = [...urbanPath, topic(103, "Public transport")];
@@ -123,9 +132,11 @@ export function sourceFixture(now: number = Date.now()): SourceDetail {
       ideaStatement: `${title}.`,
       language: "en",
       status: "active",
-      sourceItemId: uuid(1),
-      sourceSpanId: spanIds[index % spanIds.length],
-      evidenceChunkId: chunkIds[index % chunkIds.length],
+      sourceItemId: partNotes.has(index) ? sourcePart.id : uuid(1),
+      sourceSpanId: partNotes.has(index) ? null : spanIds[index % spanIds.length],
+      evidenceChunkId: partNotes.has(index)
+        ? partChunkIds[index - 5]
+        : chunkIds[index % chunkIds.length],
       generationModel: "local-model",
       generationPromptVersion: "v1",
       humanProtected: false,
@@ -225,7 +236,7 @@ export function doneProgress(now: number = Date.now()): NonNullable<LibrarySourc
 const summaryOf = (address: string, empty: boolean): ObjectSummary => ({
   address,
   kind: "source",
-  title: empty ? "" : sourceFixtureTitle,
+  title: empty ? "" : address.endsWith(sourcePart.id) ? sourcePart.title : sourceFixtureTitle,
   status: "current",
   preview: empty ? "" : (paragraphs[0] ?? ""),
   updatedAt: iso(Date.now())

@@ -150,14 +150,17 @@ export function SourcePanelView({
     setTab(tabForAnchor(anchor));
   }
 
-  const { strip, paths, cost, action, readAt } = snapshot;
+  const { strip, paths, parts, cost, action, readAt } = snapshot;
   const model = useMemo(
     () =>
       strip.status === "ready" ? stripModel(strip.progress, readAt) : stripModel(null, readAt),
     [strip, readAt]
   );
   const generating = model.kind === "running";
-  const rows = useMemo(() => noteRows(detail, readAt, generating), [detail, readAt, generating]);
+  const rows = useMemo(
+    () => noteRows(detail, readAt, generating, parts),
+    [detail, readAt, generating, parts]
+  );
   const expectsMore = strip.status === "loading" ? false : model.expectsNotes && generating;
   const visibleOnTab = tab === "overview" ? overviewNotes : tab === "notes" ? notesShown : 0;
   const wantedIds = useMemo(

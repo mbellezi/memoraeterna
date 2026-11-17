@@ -96,8 +96,14 @@ function sectionHeadings(markdown: string): Heading[] {
 function sectionOf(
   detail: SourceDetail,
   headings: ReadonlyMap<string, Heading[]>,
-  chunkId: string
+  note: SourceDetail["atomicNotes"][number],
+  parts: ReadonlyMap<string, string>
 ): NoteSection | null {
+  const chunkId = note.evidenceChunkId;
+  // A note of a part (a division of a paper, a chapter of a book) rests in the part's own text,
+  // which the source's read does not carry: the part is its section.
+  const part = note.sourceItemId === detail.id ? undefined : parts.get(note.sourceItemId);
+  if (part) return { kind: "heading", title: part };
   for (const document of detail.documents) {
     const chunk = document.chunks.find((candidate) => candidate.id === chunkId);
     if (!chunk) continue;
@@ -123,19 +129,43 @@ export function sectionWords(section: NoteSection, t: Translator): string {
       : t("sourcePage.notes.passage", { values: { index: section.index } });
 }
 
-/** The source's notes, newest first (the order the design lists them while they arrive). */
-export function noteRows(detail: SourceDetail, now: number, generating: boolean): NoteRow[] {
+/** The parts of the source its notes rest on (a note made from a division of a paper). */
+export function noteParts(detail: SourceDetail): string[] {
+  return [
+    ...new Set(
+      detail.atomicNotes
+        .map((note) => note.sourceItemId)
+        .filter((sourceItemId) => sourceItemId !== detail.id)
+    )
+  ];
+}
+
+/**
+ * The source's notes, newest first (the order the design lists them while they arrive): its own
+ * and its parts', the notes its strip counts. `parts` names the parts (by id) a note may rest on.
+ */
+export function noteRows(
+  detail: SourceDetail,
+  now: number,
+  generating: boolean,
+  parts: ReadonlyMap<string, string> = new Map()
+): NoteRow[] {
   const headings = new Map(
     detail.documents.map((document) => [document.id, sectionHeadings(document.canonicalMarkdown)])
   );
   return detail.atomicNotes
-    .filter((note) => note.supersessionStatus === "current" && note.status !== "rejected")
+    .filter(
+      (note) =>
+        note.supersessionStatus === "current" &&
+        note.status !== "rejected" &&
+        note.status !== "archived"
+    )
     .map((note) => ({
       id: note.id,
       address: `memora://note/${note.id}`,
       title: note.title,
       createdAt: note.createdAt,
-      section: sectionOf(detail, headings, note.evidenceChunkId),
+      section: sectionOf(detail, headings, note, parts),
       fresh: generating && now - Date.parse(note.createdAt) <= freshNoteMs
     }))
     .sort(
