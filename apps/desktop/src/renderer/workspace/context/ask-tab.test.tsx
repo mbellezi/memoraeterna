@@ -92,9 +92,18 @@ describe("the Ask tab's four states", () => {
     expect(topic).toContain("Nenhuma pergunta sobre este tópico ainda.");
     const library = view(pt, {
       kind: "entity",
-      scope: { status: "ready", target: target("entity", { kind: "library" }) }
+      scope: { status: "ready", target: target("library", { kind: "library" }) }
     });
     expect(library).toContain("Nenhuma pergunta sobre a biblioteca ainda.");
+    // An entity's tab is headed "Perguntar sobre esta entidade": its empty line says the same
+    // scope, never "a biblioteca" right under it (gate U2 b, 30/47).
+    const entity = view(pt, {
+      kind: "entity",
+      scope: { status: "ready", target: target("entity", { kind: "library" }) }
+    });
+    expect(entity).toContain("Perguntar sobre esta entidade");
+    expect(entity).toContain("Nenhuma pergunta sobre esta entidade ainda.");
+    expect(entity).not.toContain("sobre a biblioteca");
   });
 
   it("success lists the earlier questions, dated, each opening its page", () => {

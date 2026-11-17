@@ -392,8 +392,10 @@ export const TopicCentralNoteSchema = z
     idea: boundedText(topicReadLimits.ideaMax),
     sourceId: uuid.nullable(),
     sourceTitle: boundedText(topicReadLimits.itemTitleMax).nullable(),
-    /** Relations to other current notes that are not rejected. */
+    /** Applied relations (connections) to other current notes; suggestions are `suggestedCount`. */
     relationCount: count,
+    /** Suggested relations to other current notes, which nobody kept yet. */
+    suggestedCount: count,
     provenance: TopicProvenanceSchema,
     /** Cosine to the centroid of the topic that holds the note; null before it was computed. */
     centrality: share.nullable(),
@@ -417,8 +419,9 @@ export const TopicContributingSourceSchema = z
   .strict();
 export type TopicContributingSource = z.infer<typeof TopicContributingSourceSchema>;
 
+/** A neighbouring topic: its connections (applied) and suggestions to the page's notes, apart. */
 export const TopicRelatedTopicSchema = z
-  .object({ id: uuid, title: topicName.nullable(), relationCount: count })
+  .object({ id: uuid, title: topicName.nullable(), relationCount: count, suggestedCount: count })
   .strict();
 export type TopicRelatedTopic = z.infer<typeof TopicRelatedTopicSchema>;
 
@@ -511,7 +514,10 @@ export const TopicOverviewStateSchema = z.discriminatedUnion("status", [
 ]);
 export type TopicOverviewState = z.infer<typeof TopicOverviewStateSchema>;
 
-/** Counts of the relations touching the topic's most central notes, by type (unknown types count as `related`). */
+/**
+ * Counts of the applied relations (connections) touching the topic's most central notes, by type
+ * (unknown types count as `related`); the page's `relationSuggestions` counts the suggested ones.
+ */
 export const TopicRelationStancesSchema = z
   .object({
     supports: count,
@@ -557,6 +563,8 @@ export const TopicPageSchema = z
     sources: z.array(TopicContributingSourceSchema).max(topicReadLimits.sourcesMax),
     relatedTopics: z.array(TopicRelatedTopicSchema).max(topicReadLimits.relatedTopicsMax),
     relationStances: TopicRelationStancesSchema,
+    /** Suggested relations touching the same notes, which `relationStances` leaves out. */
+    relationSuggestions: count,
     lastChange: TopicLastChangeSchema.nullable(),
     overview: TopicOverviewStateSchema
   })

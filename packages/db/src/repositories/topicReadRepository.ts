@@ -29,7 +29,7 @@ import { StructureEventSchema, isRedirectEvent } from "@app/domain/topic-tree";
 import type { StructureEvent } from "@app/domain/topic-tree";
 
 import type { PgPool } from "../client.js";
-import { shownNoteRelationSql } from "./note-relation-sql.js";
+import { noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
 import { mapTimestamp } from "./sql.js";
 import type { Queryable } from "./types.js";
 
@@ -261,20 +261,16 @@ export const topicReadSql = {
              order by q.centrality desc nulls last, q.id limit 1) p
       ) best
      order by best.top, best.centrality desc nulls last, best.pid`,
-  /** $1 note IDs in display order, $2 title and $4 idea length, $3 tree. */
+  /**
+   * $1 note IDs in display order, $2 title and $4 idea length, $3 tree. A note's shown relations
+   * are counted as the note page counts them: applied (its connections) and suggested apart.
+   */
   centralNotes: `select n.id, left(n.title, $2::int) as title, left(n.idea_statement, $4::int) as idea,
          n.created_from_source_item_id as "sourceId", left(src.title, $2::int) as "sourceTitle",
          (coalesce(n.metadata ->> 'humanProtected', '') = 'true'
           or exists (select 1 from atomic_note_review_events ev
                       where ev.atomic_note_id = n.id and ev.action = 'edit')) as human,
-         (select count(*)::int from (
-            select x.target_atomic_note_id as other from atomic_note_relations x
-             where x.source_atomic_note_id = n.id and ${shownNoteRelationSql("x")}
-            union all
-            select x.source_atomic_note_id from atomic_note_relations x
-             where x.target_atomic_note_id = n.id and ${shownNoteRelationSql("x")}) r
-           join atomic_notes o on o.id = r.other and o.status not in ('rejected', 'archived')
-         ) as "relationCount",
+         rc.applied as "relationCount", rc.suggested as "suggestedCount",
          p.centrality, p.moved_from_topic_id as "movedFromId", p.moved_at as "movedAt",
          mt.title as "movedFromTitle"
       from unnest($1::uuid[]) with ordinality as w(id, ord)
@@ -282,13 +278,27 @@ export const topicReadSql = {
       join atomic_notes n on n.id = w.id
       left join source_items src on src.id = n.created_from_source_item_id
       left join topics mt on mt.id = p.moved_from_topic_id
+      cross join lateral (
+        select (count(*) filter (where r.applied))::int as applied,
+               (count(*) filter (where not r.applied))::int as suggested
+          from (
+            select x.target_atomic_note_id as other, ${noteRelationStateSql.applied("x")} as applied
+              from atomic_note_relations x
+             where x.source_atomic_note_id = n.id and ${shownNoteRelationSql("x")}
+            union all
+            select x.source_atomic_note_id, ${noteRelationStateSql.applied("x")}
+              from atomic_note_relations x
+             where x.target_atomic_note_id = n.id and ${shownNoteRelationSql("x")}) r
+          join atomic_notes o on o.id = r.other and o.status not in ('rejected', 'archived')
+      ) rc
      order by w.ord`,
   /**
    * $1 topic IDs, $2 notes read, $3 relations per note, $4 tree, $5 neighbours returned, $6 notes
    * read per topic. Relations of the most central notes (the best few of every topic, then the best
    * of those): the stance counts by type, and the neighbouring topics (the topic that holds the
    * other note) outside the subtree, for the service to lift. Every lookup is a probe by key: the
-   * limits keep the planner from joining whole tables for a large subtree.
+   * limits keep the planner from joining whole tables for a large subtree. `n` counts the applied
+   * relations (connections) and `s` the suggested ones, which the page says apart.
    */
   relations: `with mine as (
       select m.note_id from (
@@ -301,22 +311,23 @@ export const topicReadSql = {
       ) m
       order by m.centrality desc nulls last, m.pid limit $2::int
     ), rel as materialized (
-      select r.id, r.relation_type, r.other
+      select r.id, r.relation_type, r.other, r.applied
         from mine m
         cross join lateral (
           (select x.id, coalesce(x.relation_type, 'related') as relation_type,
-                  x.target_atomic_note_id as other
+                  x.target_atomic_note_id as other, ${noteRelationStateSql.applied("x")} as applied
              from atomic_note_relations x
             where x.source_atomic_note_id = m.note_id and ${shownNoteRelationSql("x")}
             order by x.final_score desc, x.id limit $3::int)
           union all
-          (select x.id, coalesce(x.relation_type, 'related'), x.source_atomic_note_id
+          (select x.id, coalesce(x.relation_type, 'related'), x.source_atomic_note_id,
+                  ${noteRelationStateSql.applied("x")}
              from atomic_note_relations x
             where x.target_atomic_note_id = m.note_id and ${shownNoteRelationSql("x")}
             order by x.final_score desc, x.id limit $3::int)
         ) r
     ), live as materialized (
-      select rel.id, rel.relation_type, rel.other, held.topic_id
+      select rel.id, rel.relation_type, rel.other, rel.applied, held.topic_id
         from rel
         cross join lateral (
           select o.id from atomic_notes o
@@ -325,16 +336,19 @@ export const topicReadSql = {
           select po.topic_id from topic_placements po
            where po.note_id = o.id and po.tree_id = $4 and po.rank = 0 limit 1) held on true
     )
-    select 'stance' as kind, live.relation_type as key, count(distinct live.id)::int as n
+    select 'stance' as kind, live.relation_type as key,
+           (count(distinct live.id) filter (where live.applied))::int as n,
+           (count(distinct live.id) filter (where not live.applied))::int as s
       from live group by live.relation_type
     union all
-    select 'topic', top.topic_id::text, top.n from (
-      select live.topic_id, count(distinct live.id)::int as n
+    select 'topic', top.topic_id::text, top.n, top.s from (
+      select live.topic_id, (count(distinct live.id) filter (where live.applied))::int as n,
+             (count(distinct live.id) filter (where not live.applied))::int as s
         from live
        where live.topic_id is not null
          and live.topic_id not in (select s from unnest($1::uuid[]) as s)
        group by live.topic_id
-       order by n desc, live.topic_id limit $5::int) top`,
+       order by count(distinct live.id) desc, live.topic_id limit $5::int) top`,
   /** $1 tree, $2 topic: the latest applied change-set that referenced the topic. */
   lastChange: `select cs.id, cs.origin, cs.status, cs.title_key as "titleKey", cs.title_params as "titleParams",
          cs.risk, cs.generation::text as generation, coalesce(cs.applied_at, cs.created_at) as at
@@ -942,7 +956,10 @@ const emptyStances = (): TopicRelationStances => ({
 /** A neighbouring topic as the database sees it: the topic that holds the other note. */
 export interface TopicRelatedLeaf {
   topicId: string;
+  /** Applied relations (connections) to notes this topic holds. */
   relationCount: number;
+  /** Suggested relations to notes this topic holds, counted apart. */
+  suggestedCount: number;
 }
 
 /**
@@ -962,6 +979,7 @@ export interface TopicPageRows {
   sources: TopicContributingSource[];
   relatedLeaves: TopicRelatedLeaf[];
   relationStances: TopicRelationStances;
+  relationSuggestions: number;
   lastChange: TopicLastChange | null;
 }
 
@@ -1196,7 +1214,7 @@ export function createTopicReadRepository(pool: PgPool) {
         ).rows;
 
         const relationRows = (
-          await db.query<{ kind: "stance" | "topic"; key: string; n: number }>(
+          await db.query<{ kind: "stance" | "topic"; key: string; n: number; s: number }>(
             topicReadSql.relations,
             [
               subtree,
@@ -1212,14 +1230,16 @@ export function createTopicReadRepository(pool: PgPool) {
           )
         ).rows;
         const relationStances = emptyStances();
+        let relationSuggestions = 0;
         const relatedLeaves: TopicRelatedLeaf[] = [];
         for (const row of relationRows) {
           if (row.kind === "stance") {
             const type =
               row.key in relationStances ? (row.key as keyof TopicRelationStances) : "related";
             relationStances[type] += row.n;
+            relationSuggestions += row.s;
           } else {
-            relatedLeaves.push({ topicId: row.key, relationCount: row.n });
+            relatedLeaves.push({ topicId: row.key, relationCount: row.n, suggestedCount: row.s });
           }
         }
 
@@ -1250,6 +1270,7 @@ export function createTopicReadRepository(pool: PgPool) {
           sources,
           relatedLeaves,
           relationStances,
+          relationSuggestions,
           lastChange
         };
       });
@@ -1536,6 +1557,7 @@ async function readCentralNotes(
       sourceTitle: string | null;
       human: boolean;
       relationCount: number;
+      suggestedCount: number;
       centrality: number | null;
       movedFromId: string | null;
       movedAt: Date | string | null;
@@ -1555,6 +1577,7 @@ async function readCentralNotes(
       sourceId: row.sourceId,
       sourceTitle: row.sourceTitle,
       relationCount: row.relationCount,
+      suggestedCount: row.suggestedCount,
       provenance: row.human ? "human" : "ai",
       centrality: unit(row.centrality)
     };

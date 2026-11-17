@@ -14,6 +14,7 @@ import {
   entityTypeLabel,
   groupMentions,
   hiddenTopicCount,
+  mentionSourcesShown,
   otherNames,
   remainingMentions,
   sourcesArePartial,
@@ -287,6 +288,7 @@ function LoadedPage({
               t={t}
               group={group}
               loadedAll={page.mentions.next === undefined}
+              showSource={mentionSourcesShown(page)}
               open={open}
             />
           ))}
@@ -484,11 +486,14 @@ function MentionGroupView({
   t,
   group,
   loadedAll,
+  showSource,
   open
 }: {
   t: Translator;
   group: MentionGroup;
   loadedAll: boolean;
+  /** False when every mention comes from the one source: the row line would repeat it. */
+  showSource: boolean;
   open: (kind: "note" | "source" | "topic" | "entity", id: string) => (event: MouseEvent) => void;
 }) {
   const label =
@@ -538,7 +543,7 @@ function MentionGroupView({
               />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 [overflow-wrap:anywhere]">{mention.title}</span>
-                {mention.sourceTitle ? (
+                {showSource && mention.sourceTitle ? (
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {mention.sourceTitle}
                   </span>

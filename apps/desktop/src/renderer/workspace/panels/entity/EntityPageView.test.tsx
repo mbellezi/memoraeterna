@@ -68,6 +68,16 @@ describe("the entity page", () => {
     expect(html).toContain("Food microbiology, ch. 3");
   });
 
+  it("names no source on each mention when every mention comes from one (gate U2 b, 31/44)", () => {
+    const one = { ...entityFirstPage, counts: { ...entityFirstPage.counts, sources: 1 } };
+    const html = view({ load: ready(one) });
+    expect(html).toContain("Lactic acid inhibits pathogens by lowering the pH");
+    // The meta says "1 source" and Sources lists it once; no row repeats it under its title.
+    expect(html).toContain("1 source");
+    const rows = html.slice(html.indexOf("11 notes, by topic"), html.indexOf("Show 3 more notes"));
+    expect(rows).not.toContain("Food microbiology, ch. 3");
+  });
+
   it("offers the notes that are not loaded yet, and says when loading them failed", () => {
     expect(view()).toContain("Show 3 more notes");
     expect(view({ load: ready(entityFirstPage, "loading") })).toContain("Loading more mentions");

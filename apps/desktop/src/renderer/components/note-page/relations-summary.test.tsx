@@ -59,7 +59,7 @@ describe("a note's relations beside a docked context panel", () => {
     expect(html).toMatch(/supports<\/span>\s*<span[^>]*>2<\/span>/u);
     expect(html).toMatch(/extends<\/span>\s*<span[^>]*>1<\/span>/u);
     expect(html).not.toMatch(/contradicts<\/span>\s*<span[^>]*>\d/u);
-    expect(html).toContain("4 suggestions");
+    expect(html).toContain("4\u00a0suggestions");
     expect(html).toContain("3 more");
     // No row is listed: the context panel lists them.
     expect(html).not.toContain("data-relation-id");
@@ -68,7 +68,7 @@ describe("a note's relations beside a docked context panel", () => {
   it("read in pt-BR with no English chrome", () => {
     const html = plain(relations("pt-BR", "summary"));
     expect(html).toContain("Cada conexão, com a sua evidência, está no painel de contexto.");
-    expect(html).toContain("4 sugestões");
+    expect(html).toContain("4\u00a0sugestões");
     expect(html).toContain("mais 3");
     expect(html).not.toContain("suggestions");
   });

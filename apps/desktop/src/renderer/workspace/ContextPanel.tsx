@@ -26,6 +26,7 @@ import { cn } from "../lib/cn";
 import { useOverflowLevel } from "../lib/use-overflow-level";
 import {
   resolveTab,
+  overlayFocusSelectors,
   stripParts,
   tabForKey,
   tabLabelKeys,
@@ -494,10 +495,21 @@ export function ContextPanel({
     onOpenChange(false);
     strip.current?.focus();
   };
-  // Opening the overlay puts focus on the selected tab.
+  // Opening the overlay puts focus on the selected tab, or on Perguntar's field. Only the opening
+  // moves focus: a tab chosen while it is open keeps focus on the tab row.
+  const openedTab = useRef(tab);
+  useEffect(() => {
+    openedTab.current = tab;
+  }, [tab]);
   useEffect(() => {
     if (!overlay || !open) return;
-    wrapper.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    for (const selector of overlayFocusSelectors(openedTab.current)) {
+      const target = wrapper.current?.querySelector<HTMLElement>(selector);
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
   }, [overlay, open]);
 
   // The strip shows a number, so the tab behind it reads while the overlay is closed, except the

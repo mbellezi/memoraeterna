@@ -25,6 +25,7 @@ import {
 import { topicFixtureId as id } from "./topic-page-fixtures";
 
 const en = createTranslator("en");
+const pt = createTranslator("pt-BR");
 const noop = () => undefined;
 const plain = (html: string) => html.replaceAll("<!-- -->", "");
 const topicId = id(3);
@@ -82,12 +83,17 @@ function ready(overrides: Partial<ReadyOverview> = {}): ReadyOverview {
 const absent = (canWrite: boolean, reasonKey?: string): TopicOverviewState =>
   reasonKey ? { status: "absent", canWrite, reasonKey } : { status: "absent", canWrite };
 
-function render(view: TopicOverviewSectionProps["view"], t = en): string {
+function render(
+  view: TopicOverviewSectionProps["view"],
+  t = en,
+  subtopics: boolean | undefined = undefined
+): string {
   return plain(
     renderToString(
       <TopicOverviewSection
         t={t}
         view={view}
+        {...(subtopics === undefined ? {} : { subtopics })}
         now={now}
         actions={{ openTopic: noop, openNote: noop, openSource: noop, openAddress: noop }}
         onWrite={noop}
@@ -376,6 +382,14 @@ describe("the overview section", () => {
     expect(failed).not.toMatch(/Try again/u);
     expect(failed).toContain("The notes and subtopics below are still here.");
     expect(failed.match(/<button/gu)).toHaveLength(1);
+    // A topic with no subtopics is promised only its notes (gate U2 b, 29/43).
+    const leaf = render(
+      { kind: "failed", messageKey: "topics.overview.errors.invalid" },
+      pt,
+      false
+    );
+    expect(leaf).toContain("As notas abaixo continuam aqui.");
+    expect(leaf).not.toContain("subtópicos");
     expect(
       render({ kind: "absent", canWrite: false, reasonKey: "topics.overview.reasons.root" })
     ).toBe("");

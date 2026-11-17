@@ -108,6 +108,7 @@ export class TopicReadService {
       sources: rows.sources,
       relatedTopics,
       relationStances: rows.relationStances,
+      relationSuggestions: rows.relationSuggestions,
       lastChange: rows.lastChange,
       overview
     });
@@ -181,18 +182,25 @@ export class TopicReadService {
     const nodes = new Map(ancestry.topics.map((topic) => [topic.id, topic]));
     const level = rows.path.length - 1;
     const excluded = new Set(rows.path.map((entry) => entry.id));
-    const counts = new Map<string, number>();
+    // Connections and suggestions are lifted apart; a neighbour ranks by all it shows.
+    const counts = new Map<string, { relationCount: number; suggestedCount: number }>();
     for (const leaf of rows.relatedLeaves) {
       let node = nodes.get(leaf.topicId);
       while (node && node.depth > level && node.parentId !== null) node = nodes.get(node.parentId);
       if (!node || node.id === ancestry.rootId || excluded.has(node.id)) continue;
-      counts.set(node.id, (counts.get(node.id) ?? 0) + leaf.relationCount);
+      const sum = counts.get(node.id) ?? { relationCount: 0, suggestedCount: 0 };
+      counts.set(node.id, {
+        relationCount: sum.relationCount + leaf.relationCount,
+        suggestedCount: sum.suggestedCount + leaf.suggestedCount
+      });
     }
+    // Connections rank first, then suggestions: a neighbour the person kept links to leads.
     return [...counts]
-      .map(([id, relationCount]) => ({ id, title: nodes.get(id)?.title ?? null, relationCount }))
+      .map(([id, sum]) => ({ id, title: nodes.get(id)?.title ?? null, ...sum }))
       .sort(
         (a, b) =>
           b.relationCount - a.relationCount ||
+          b.suggestedCount - a.suggestedCount ||
           (a.title ?? "\uffff").localeCompare(b.title ?? "\uffff") ||
           a.id.localeCompare(b.id)
       )

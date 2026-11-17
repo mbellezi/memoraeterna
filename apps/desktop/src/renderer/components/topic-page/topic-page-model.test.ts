@@ -15,8 +15,8 @@ import {
   mergeNoteLeaves,
   moreSubtopicsLabel,
   nextAnnouncement,
+  connectionsLabel,
   noteSourceLine,
-  relationsLabel,
   redirectTarget,
   samePageContent,
   stanceRows,
@@ -69,7 +69,7 @@ describe("counts", () => {
   it("uses the singular message for one and the plural for the rest, in every language", () => {
     for (const language of supportedLanguageCodes) {
       const t = createTranslator(language);
-      for (const noun of ["notes", "sources", "subtopics", "items", "relations"] as const) {
+      for (const noun of ["notes", "sources", "subtopics", "items"] as const) {
         const one = countLabel(t, noun, 1);
         const many = countLabel(t, noun, 5);
         expect(one, `${language} ${noun}`).toMatch(/^1\b/);
@@ -92,10 +92,17 @@ describe("counts", () => {
     expect(moreSubtopicsLabel(en, 4)).toBe("4 more subtopics are in the topic tree.");
   });
 
-  it("says that a note without relations has none", () => {
-    expect(relationsLabel(en, 0)).toBe("No relations");
-    expect(relationsLabel(en, 1)).toBe("1 relation");
-    expect(relationsLabel(en, 6)).toBe("6 relations");
+  it("counts connections and suggestions apart in the note page's words (gate U2 b, 23/38)", () => {
+    const words = (relationCount: number, suggestedCount: number, t = pt) =>
+      connectionsLabel(t, { relationCount, suggestedCount }).replace(/\u00a0/gu, " ");
+    expect(words(0, 19)).toBe("0 conexões · 19 sugestões");
+    expect(words(1, 0)).toBe("1 conexão");
+    expect(words(0, 0)).toBe("0 conexões");
+    expect(words(3, 1, en)).toBe("3 connections · 1 suggestion");
+    for (const language of supportedLanguageCodes)
+      expect(
+        connectionsLabel(createTranslator(language), { relationCount: 2, suggestedCount: 5 })
+      ).not.toMatch(/relaç|relation|relacion|relazion/iu);
   });
 });
 

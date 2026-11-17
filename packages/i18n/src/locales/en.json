@@ -3051,8 +3051,6 @@
         "reading": "reading",
         "relationsDone": "{count} connections",
         "relationsDoneOne": "1 connection",
-        "relationsSuggested": "{count} suggestions",
-        "relationsSuggestedOne": "1 suggestion",
         "searchable": "{count} searchable",
         "searchableOne": "1 searchable",
         "searching": "searching",
@@ -3210,6 +3208,7 @@
     },
     "overview": {
       "errorKept": "The notes and subtopics below are still here.",
+      "errorKeptNotes": "The notes below are still here.",
       "title": "Overview",
       "hint": "written by AI from {used} of {total} notes",
       "hintOne": "written by AI from 1 note",
@@ -3270,9 +3269,7 @@
         "subtopics": "{count} subtopics",
         "subtopicsOne": "1 subtopic",
         "items": "{count} items",
-        "itemsOne": "1 item",
-        "relations": "{count} relations",
-        "relationsOne": "1 relation"
+        "itemsOne": "1 item"
       },
       "aliases": "Also called: {names}",
       "ask": {
@@ -3320,7 +3317,6 @@
         "notes": "Central notes",
         "notesHint": "the most connected to the others",
         "writtenByYou": "Written by you",
-        "noRelations": "No relations",
         "movedFrom": "Moved here from {topic}",
         "seeAll": "See all {count} notes",
         "allNotes": "All notes in this topic",
@@ -3330,7 +3326,7 @@
       },
       "side": {
         "related": "Related topics",
-        "stances": "Relations of this topic's notes"
+        "stances": "Connections of this topic's notes"
       }
     },
     "shape": {
@@ -4517,6 +4513,7 @@
         "label": "Open an earlier question"
       },
       "empty": {
+        "entity": "No question about this entity yet. Write one above; each question is kept in Library › Questions, with its answer.",
         "library": "No question about the library yet. Write one above; each question is kept in Library › Questions, with its answer.",
         "source": "No question about this source yet. Write one above; each question is kept in Library › Questions, with its answer.",
         "topic": "No question about this topic yet. Write one above; each question is kept in Library › Questions, with its answer."
@@ -4807,8 +4804,6 @@
       "goneBody": "It may have been merged into another note or removed. Nothing else changed.",
       "goneHeadline": "This note is no longer in your library.",
       "moreRelations": "{count} more",
-      "suggestionsMany": "{count} suggestions",
-      "suggestionsOne": "{count} suggestion",
       "summaryEmpty": "No connections yet. The context panel beside it shows how to link this note.",
       "summaryHint": "Each connection, with its evidence, is in the context panel."
     },

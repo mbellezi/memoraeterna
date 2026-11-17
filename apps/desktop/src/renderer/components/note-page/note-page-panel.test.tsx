@@ -25,6 +25,18 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(prose).toBeGreaterThan(actions);
   });
 
+  it("says AI authorship once: the meta's 'Written by AI', no chip, the status beside the actions", () => {
+    const html = render({ status: "ready", page: notePage() });
+    expect(html).toContain("Written by <span");
+    expect(html).not.toContain("AI generated");
+    // The status and the actions are one row: one flex-wrap line, nothing between them.
+    const status = html.indexOf("not reviewed by you yet");
+    const actions = html.indexOf("Mark as reviewed");
+    expect(status).toBeGreaterThan(-1);
+    expect(html.slice(status, actions)).not.toContain("</header>");
+    expect(html.slice(html.lastIndexOf("<div", status), status)).toContain("flex-wrap");
+  });
+
   it("holds the prose to the reading measure and drops the protection sentence", () => {
     const html = render({ status: "ready", page: notePage() });
     expect(html).toContain("max-w-(--measure)");
@@ -223,6 +235,34 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(html).not.toContain(`whitespace-nowrap">${section}`);
     expect(html).toContain('<span class="whitespace-nowrap">passage 18</span>');
     expect(html).toContain('<span class="whitespace-nowrap">p. 7</span>');
+  });
+
+  it("quotes Evidence without the importer's Markdown; a heading-only passage is named, not quoted", () => {
+    const page = notePage({
+      evidence: {
+        total: 2,
+        items: [
+          evidenceItem({
+            workTitle: "Replication of Ebbinghaus",
+            sourceTitle: "Abstract",
+            excerpt: "## Abstract\n\nWe present a successful replication."
+          }),
+          evidenceItem({
+            chunkId: fixtureId(43),
+            workTitle: "Replication of Ebbinghaus",
+            sourceTitle: "Method",
+            excerpt: "### Method\n<!-- image -->"
+          })
+        ]
+      }
+    });
+    const html = render({ status: "ready", page });
+    expect(html).not.toContain("##");
+    expect(html).not.toContain("&lt;!--");
+    expect(html).toMatch(/whitespace-pre-line[^"]*">We present a successful replication.<\/div>/u);
+    // One quote for two passages: the heading-only one keeps its numeral and its locator.
+    expect(html.match(/<blockquote/gu)).toHaveLength(1);
+    expect(html).toContain('<span class="[overflow-wrap:anywhere]">Method</span>');
   });
 
   it("only points to the docked context panel from an empty Conexões: it teaches once, beside", () => {

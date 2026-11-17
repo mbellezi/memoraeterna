@@ -10,7 +10,11 @@ import {
 import type { Translator } from "@app/i18n";
 
 import { ObjectKindGlyph } from "../../components/glyphs";
-import { evidenceLinkState, provenanceMessage } from "../../components/note-page/note-page-model";
+import {
+  evidenceLinkState,
+  evidenceQuote,
+  provenanceMessage
+} from "../../components/note-page/note-page-model";
 import { cn } from "../../lib/cn";
 import type { QuestionView } from "../../../shared/ipc-questions";
 import {
@@ -89,7 +93,7 @@ export function EvidenceRow({
             <span className="block h-3 w-11/12 rounded-sm bg-soft" aria-hidden="true" />
           </span>
         ) : quote.trim() === "" ? null : (
-          <q className="line-clamp-3 block font-reading text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
+          <q className="line-clamp-3 block font-reading whitespace-pre-line text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
             {quote}
           </q>
         )}
@@ -232,7 +236,7 @@ export function NoteEvidenceView({
                 <li key={item.chunkId}>
                   <EvidenceRow
                     number={index + 1}
-                    quote={item.excerpt}
+                    quote={evidenceQuote(item.excerpt)}
                     meta={noteEvidenceMeta(t, item)}
                     note={
                       link === "earlierVersion"
@@ -569,7 +573,7 @@ export function TopicEvidenceView({
           <li key={citation.n}>
             <EvidenceRow
               number={citation.n}
-              quote={citation.excerpt}
+              quote={evidenceQuote(citation.excerpt)}
               meta={[citation.sourceTitle]}
               note={citation.available ? undefined : t("contextPanel.evidence.earlierVersion")}
               address={

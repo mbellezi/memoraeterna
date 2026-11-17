@@ -3051,8 +3051,6 @@
         "reading": "lettura",
         "relationsDone": "{count} collegamenti",
         "relationsDoneOne": "1 collegamento",
-        "relationsSuggested": "{count} suggerimenti",
-        "relationsSuggestedOne": "1 suggerimento",
         "searchable": "{count} ricercabili",
         "searchableOne": "1 ricercabile",
         "searching": "ricerca",
@@ -3210,6 +3208,7 @@
     },
     "overview": {
       "errorKept": "Le note e i sottoargomenti qui sotto sono ancora qui.",
+      "errorKeptNotes": "Le note qui sotto sono ancora qui.",
       "title": "Panoramica",
       "hint": "scritta dall'IA a partire da {used} note su {total}",
       "hintOne": "scritta dall'IA a partire da 1 nota",
@@ -3270,9 +3269,7 @@
         "subtopics": "{count} sottoargomenti",
         "subtopicsOne": "1 sottoargomento",
         "items": "{count} elementi",
-        "itemsOne": "1 elemento",
-        "relations": "{count} relazioni",
-        "relationsOne": "1 relazione"
+        "itemsOne": "1 elemento"
       },
       "aliases": "Chiamato anche: {names}",
       "ask": {
@@ -3320,7 +3317,6 @@
         "notes": "Note centrali",
         "notesHint": "le più collegate alle altre",
         "writtenByYou": "Scritta da te",
-        "noRelations": "Nessuna relazione",
         "movedFrom": "Spostata qui da {topic}",
         "seeAll": "Vedi tutte le {count} note",
         "allNotes": "Tutte le note di questo argomento",
@@ -3330,7 +3326,7 @@
       },
       "side": {
         "related": "Argomenti collegati",
-        "stances": "Relazioni delle note di questo argomento"
+        "stances": "Connessioni delle note di questo argomento"
       }
     },
     "shape": {
@@ -4517,6 +4513,7 @@
         "label": "Apri una domanda precedente"
       },
       "empty": {
+        "entity": "Ancora nessuna domanda su questa entità. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "library": "Ancora nessuna domanda sulla biblioteca. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "source": "Ancora nessuna domanda su questa fonte. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "topic": "Ancora nessuna domanda su questo argomento. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta."
@@ -4807,8 +4804,6 @@
       "goneBody": "Potrebbe essere stata unita a un’altra nota o rimossa. Nient’altro è cambiato.",
       "goneHeadline": "Questa nota non è più nella tua libreria.",
       "moreRelations": "altre {count}",
-      "suggestionsMany": "{count} suggerimenti",
-      "suggestionsOne": "{count} suggerimento",
       "summaryEmpty": "Ancora nessuna connessione. Il pannello di contesto, accanto, mostra come collegare questa nota.",
       "summaryHint": "Ogni connessione, con la sua evidenza, è nel pannello di contesto."
     },

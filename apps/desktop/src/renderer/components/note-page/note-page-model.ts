@@ -2,6 +2,7 @@ import { Fragment, createElement, type ReactNode } from "react";
 import {
   confidenceBand,
   notePageLimits,
+  plainText,
   relationBandWord,
   type NotePage,
   type NotePageActor,
@@ -152,6 +153,56 @@ export function evidenceLocatorParts(item: NotePageEvidence, t: Translator): str
 
 export function evidenceLocator(item: NotePageEvidence, t: Translator): string {
   return evidenceLocatorParts(item, t).join(" · ");
+}
+
+const leadingMarkup = /^\s*(?:#{1,6}(?:[ \t][^\n]*)?|<!--[\s\S]*?-->)?\s*$/u;
+
+/**
+ * A passage's words as a quote: the importer's Markdown is not the source's text. The heading
+ * lines it opens with name the section, which the locator already says ("Abstract · trecho 1"),
+ * so they go; the rest reads as plain text (markers, comments and links reduced, as a preview
+ * reads) with its shape kept: paragraphs apart by a blank line, a list one item per line, a table
+ * one row per line with its cells apart. The view keeps the line breaks (`whitespace-pre-line`). A
+ * passage that is only a heading or a marker quotes nothing: "".
+ */
+export function evidenceQuote(excerpt: string): string {
+  const lines = excerpt.split("\n");
+  let start = 0;
+  while (start < lines.length && leadingMarkup.test(lines[start]!)) start += 1;
+  return lines
+    .slice(start)
+    .join("\n")
+    .split(/\n[ \t]*\n/u)
+    .map(quoteBlock)
+    .filter((block) => block !== "")
+    .join("\n\n");
+}
+
+const plain = (text: string) => plainText(text, text.length + 1);
+const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/u;
+const tableLine = /^\s*\|/u;
+const tableRule = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/u;
+
+/** One paragraph of a quote: prose runs on; a list or a table keeps a line per item or row. */
+function quoteBlock(block: string): string {
+  const lines = block.split("\n").filter((line) => line.trim() !== "");
+  if (!lines.some((line) => listItem.test(line) || tableLine.test(line))) return plain(block);
+  return lines
+    .map((line) =>
+      tableRule.test(line)
+        ? ""
+        : tableLine.test(line)
+          ? line
+              .trim()
+              .replace(/^\||\|$/gu, "")
+              .split("|")
+              .map(plain)
+              .filter((cell) => cell !== "")
+              .join(" · ")
+          : plain(line)
+    )
+    .filter((line) => line !== "")
+    .join("\n");
 }
 
 /** A passage opens in the reader only when it is current and its source still exists. */

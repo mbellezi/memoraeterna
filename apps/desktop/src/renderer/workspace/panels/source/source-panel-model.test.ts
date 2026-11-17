@@ -5,7 +5,7 @@ import { noteIds, sourceFixture, sourcePart } from "./source-panel-fixtures";
 import {
   addedAt,
   addedWords,
-  connectionCountsLine,
+  connectionsTabCount,
   creatorsText,
   metaItems,
   noteParts,
@@ -30,10 +30,13 @@ describe("the connections a source counts", () => {
     expect(relationCounts([])).toEqual({ applied: 0, suggested: 0 });
   });
 
-  it("says the applied ones, then the suggestions when there are any, in one wording", () => {
-    expect(connectionCountsLine(pt, 0, 107)).toEqual(["0 conexões", "107 sugestões"]);
-    expect(connectionCountsLine(pt, 1, 1)).toEqual(["1 conexão", "1 sugestão"]);
-    expect(connectionCountsLine(en, 12, 0)).toEqual(["12 connections"]);
+  it("gives the tab the kept count and the suggestions in the app's one wording", () => {
+    const [applied, suggested] = sourceFixture(now).relations;
+    const nbsp = (text: string | undefined) => text?.replace(/\u00a0/gu, " ");
+    const tab = connectionsTabCount(pt, [applied!, suggested!]);
+    expect(tab.count).toBe("1");
+    expect(nbsp(tab.aside)).toBe("1 sugestão");
+    expect(connectionsTabCount(en, [applied!])).toEqual({ count: "1" });
   });
 });
 

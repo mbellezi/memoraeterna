@@ -3051,8 +3051,6 @@
         "reading": "lecture",
         "relationsDone": "{count} liens",
         "relationsDoneOne": "1 lien",
-        "relationsSuggested": "{count} liens suggérés",
-        "relationsSuggestedOne": "1 lien suggéré",
         "searchable": "{count} consultables",
         "searchableOne": "1 consultable",
         "searching": "recherche",
@@ -3210,6 +3208,7 @@
     },
     "overview": {
       "errorKept": "Les notes et les sous-sujets ci-dessous sont toujours là.",
+      "errorKeptNotes": "Les notes ci-dessous sont toujours là.",
       "title": "Vue d'ensemble",
       "hint": "rédigée par l'IA à partir de {used} notes sur {total}",
       "hintOne": "rédigée par l'IA à partir d'une note",
@@ -3270,9 +3269,7 @@
         "subtopics": "{count} sous-sujets",
         "subtopicsOne": "1 sous-sujet",
         "items": "{count} éléments",
-        "itemsOne": "1 élément",
-        "relations": "{count} relations",
-        "relationsOne": "1 relation"
+        "itemsOne": "1 élément"
       },
       "aliases": "Aussi appelé : {names}",
       "ask": {
@@ -3320,7 +3317,6 @@
         "notes": "Notes centrales",
         "notesHint": "les plus liées aux autres",
         "writtenByYou": "Écrite par vous",
-        "noRelations": "Aucune relation",
         "movedFrom": "Déplacée ici depuis {topic}",
         "seeAll": "Voir les {count} notes",
         "allNotes": "Toutes les notes de ce sujet",
@@ -3330,7 +3326,7 @@
       },
       "side": {
         "related": "Sujets liés",
-        "stances": "Relations des notes de ce sujet"
+        "stances": "Connexions des notes de ce sujet"
       }
     },
     "shape": {
@@ -4517,6 +4513,7 @@
         "label": "Ouvrir une question précédente"
       },
       "empty": {
+        "entity": "Aucune question sur cette entité pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "library": "Aucune question sur la bibliothèque pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "source": "Aucune question sur cette source pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "topic": "Aucune question sur ce sujet pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse."
@@ -4807,8 +4804,6 @@
       "goneBody": "Elle a peut-être été fusionnée avec une autre note ou supprimée. Rien d’autre n’a changé.",
       "goneHeadline": "Cette note n’est plus dans votre bibliothèque.",
       "moreRelations": "{count} de plus",
-      "suggestionsMany": "{count} suggestions",
-      "suggestionsOne": "{count} suggestion",
       "summaryEmpty": "Pas encore de connexions. Le panneau de contexte, à côté, montre comment relier cette note.",
       "summaryHint": "Chaque connexion, avec sa preuve, est dans le panneau de contexte."
     },

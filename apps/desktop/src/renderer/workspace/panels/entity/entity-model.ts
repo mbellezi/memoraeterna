@@ -86,6 +86,14 @@ export function appendMentions(page: EntityPage, next: EntityPage): EntityPage {
   return { ...page, counts: next.counts, mentions };
 }
 
+/**
+ * Whether a mention row names its source: only when the entity's mentions come from more than one.
+ * With one source every row would repeat the same line, which the meta ("1 fonte") and Fontes say.
+ */
+export function mentionSourcesShown(page: EntityPage): boolean {
+  return page.counts.sources > 1;
+}
+
 /** How many mentions are not loaded yet. */
 export function remainingMentions(page: EntityPage): number {
   return Math.max(0, page.counts.notes - page.mentions.items.length);

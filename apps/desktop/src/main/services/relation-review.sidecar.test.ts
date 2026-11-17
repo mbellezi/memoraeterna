@@ -271,6 +271,56 @@ describe.skipIf(!sidecarInstalled)("the relation review on a real PostgreSQL dat
     expect(await reviewRuns()).toBeGreaterThan(0);
   });
 
+  it("counts the page's suggestions apart, even when they outnumber a page (gate U2 b review, 5)", async () => {
+    // One note with 25 suggestions and 3 applied relations: the first page of 20 holds some of
+    // each, and the totals still say exactly 3 connections (28 shown, 25 of them suggestions).
+    const hub = await seedNote("Hub");
+    const runs = createRelationMatchRunRepository(pool!);
+    const run = await runs.start({ kind: "match" });
+    const relations = createAtomicNoteRelationRepository(pool!);
+    for (let n = 0; n < 28; n += 1) {
+      const other = await seedNote(`Neighbour ${n}`);
+      const [lo, hi] = [hub.id, other.id].sort();
+      await relations.upsert({
+        loAtomicNoteId: lo!,
+        hiAtomicNoteId: hi!,
+        direction: "lo_to_hi",
+        relationType: "supports",
+        band: n < 25 ? "suggest" : "apply",
+        probability: n < 25 ? 0.9 : 0.5,
+        finalScore: 0.6,
+        explanation: "knowledge.relations.explanations.reranked",
+        runId: run.id
+      });
+    }
+    const repository = createNotePageRepository(pool!);
+    const page = (await repository.readPage(hub.id, { relationLimit: 20, contentLanguage: "en" }))!;
+    expect(page.relations.items).toHaveLength(20);
+    // The suggestions rank first here: a count read from the page would see no connection at all.
+    expect(page.relations.items.every((item) => item.state === "suggested")).toBe(true);
+    expect(page.relations.total).toBe(28);
+    expect(page.relations.suggested).toBe(25);
+    expect(page.relations.total - page.relations.suggested!).toBe(3);
+    // A further page carries the same totals.
+    const next = await repository.listRelations(hub.id, {
+      group: "shown",
+      offset: 20,
+      limit: 20,
+      contentLanguage: "en"
+    });
+    expect(next.items.map((item) => item.state).sort()).toEqual([
+      "applied",
+      "applied",
+      "applied",
+      "suggested",
+      "suggested",
+      "suggested",
+      "suggested",
+      "suggested"
+    ]);
+    expect([next.total, next.suggested]).toEqual([28, 25]);
+  });
+
   it("removes a relation: rejected, one removed event, listed nowhere", async () => {
     const { id, pair } = await seedRelation({ band: "suggest" });
     const { service } = build();

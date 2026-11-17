@@ -3051,8 +3051,6 @@
         "reading": "lendo",
         "relationsDone": "{count} conexões",
         "relationsDoneOne": "1 conexão",
-        "relationsSuggested": "{count} sugestões",
-        "relationsSuggestedOne": "1 sugestão",
         "searchable": "{count} buscáveis",
         "searchableOne": "1 buscável",
         "searching": "buscando",
@@ -3210,6 +3208,7 @@
     },
     "overview": {
       "errorKept": "As notas e os subtópicos abaixo continuam aqui.",
+      "errorKeptNotes": "As notas abaixo continuam aqui.",
       "title": "Visão geral",
       "hint": "escrita por IA a partir de {used} de {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
@@ -3270,9 +3269,7 @@
         "subtopics": "{count} subtópicos",
         "subtopicsOne": "1 subtópico",
         "items": "{count} itens",
-        "itemsOne": "1 item",
-        "relations": "{count} relações",
-        "relationsOne": "1 relação"
+        "itemsOne": "1 item"
       },
       "aliases": "Também chamado: {names}",
       "ask": {
@@ -3320,7 +3317,6 @@
         "notes": "Notas centrais",
         "notesHint": "as mais ligadas às outras",
         "writtenByYou": "Escrita por você",
-        "noRelations": "Sem relações",
         "movedFrom": "Movida para cá de {topic}",
         "seeAll": "Ver as {count} notas",
         "allNotes": "Todas as notas deste tópico",
@@ -3330,7 +3326,7 @@
       },
       "side": {
         "related": "Tópicos relacionados",
-        "stances": "Relações das notas deste tópico"
+        "stances": "Conexões das notas deste tópico"
       }
     },
     "shape": {
@@ -4517,6 +4513,7 @@
         "label": "Abrir uma pergunta anterior"
       },
       "empty": {
+        "entity": "Nenhuma pergunta sobre esta entidade ainda. Escreva acima; cada pergunta fica em Biblioteca › Perguntas, com a resposta.",
         "library": "Nenhuma pergunta sobre a biblioteca ainda. Escreva acima; cada pergunta fica em Biblioteca › Perguntas, com a resposta.",
         "source": "Nenhuma pergunta sobre esta fonte ainda. Escreva acima; cada pergunta fica em Biblioteca › Perguntas, com a resposta.",
         "topic": "Nenhuma pergunta sobre este tópico ainda. Escreva acima; cada pergunta fica em Biblioteca › Perguntas, com a resposta."
@@ -4807,8 +4804,6 @@
       "goneBody": "Ela pode ter sido juntada a outra nota ou removida. Mais nada mudou.",
       "goneHeadline": "Esta nota não está mais na sua biblioteca.",
       "moreRelations": "mais {count}",
-      "suggestionsMany": "{count} sugestões",
-      "suggestionsOne": "{count} sugestão",
       "summaryEmpty": "Ainda sem conexões. O painel de contexto, ao lado, mostra como ligar esta nota.",
       "summaryHint": "Cada conexão, com a sua evidência, está no painel de contexto."
     },

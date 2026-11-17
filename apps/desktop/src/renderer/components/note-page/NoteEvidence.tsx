@@ -9,6 +9,7 @@ import {
   evidenceLinkState,
   evidenceLocatorParts,
   evidenceMarks,
+  evidenceQuote,
   evidenceSection
 } from "./note-page-model";
 import { useClampOverflow } from "./use-clamp-overflow";
@@ -39,6 +40,9 @@ function EvidenceFigure({
   const locator = evidenceLocatorParts(item, t);
   const section = evidenceSection(item);
   const marks = evidenceMarks(item, t);
+  // The words the passage says, without the importer's Markdown; a heading-only passage quotes
+  // nothing and is named by its locator alone.
+  const words = evidenceQuote(item.excerpt);
   const open = () => {
     const target = citationTarget({
       sourceItemId: item.sourceItemId,
@@ -54,15 +58,17 @@ function EvidenceFigure({
         <span aria-hidden="true" className="pt-0.5 text-xs text-muted-foreground tabular-nums">
           {number}
         </span>
-        <blockquote
-          id={quoteId}
-          lang={item.language ?? undefined}
-          className="m-0 font-reading text-sm leading-6 text-foreground italic"
-        >
-          <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
-            {item.excerpt}
-          </div>
-        </blockquote>
+        {words === "" ? null : (
+          <blockquote
+            id={quoteId}
+            lang={item.language ?? undefined}
+            className="m-0 font-reading text-sm leading-6 text-foreground italic"
+          >
+            <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
+              {words}
+            </div>
+          </blockquote>
+        )}
         <figcaption className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span className="min-w-0 basis-full">
             <span className="[overflow-wrap:anywhere]">{item.workTitle ?? item.sourceTitle}</span>
@@ -146,16 +152,18 @@ function EvidenceFigure({
           </span>
         )}
       </figcaption>
-      <blockquote
-        id={quoteId}
-        lang={item.language ?? undefined}
-        className="rounded-md bg-soft px-3 py-2 font-reading text-reading leading-6"
-      >
-        {/* The clamp sits inside the padding, so no part of a hidden line shows. */}
-        <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
-          {item.excerpt}
-        </div>
-      </blockquote>
+      {words === "" ? null : (
+        <blockquote
+          id={quoteId}
+          lang={item.language ?? undefined}
+          className="rounded-md bg-soft px-3 py-2 font-reading text-reading leading-6"
+        >
+          {/* The clamp sits inside the padding, so no part of a hidden line shows. */}
+          <div ref={quote} className={`whitespace-pre-line ${expanded ? "" : "line-clamp-6"}`}>
+            {words}
+          </div>
+        </blockquote>
+      )}
       {overflows || expanded ? (
         <button
           type="button"

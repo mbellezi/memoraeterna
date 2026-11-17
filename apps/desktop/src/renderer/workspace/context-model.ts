@@ -13,6 +13,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { connectionCountWords, countedWords } from "../lib/connection-words";
 import { isSingular } from "../lib/plural";
 import { relationTypeView, stances, type Stance } from "../lib/relation-stance";
 import { contextTabIds, type ContextTabId, type WorkspaceState } from "./state";
@@ -133,6 +134,16 @@ export const tabLabelKeys: Readonly<Record<ContextTabId, MessageKey>> = {
   history: "contextPanel.tabs.history"
 };
 
+/**
+ * Where focus goes when the overlay opens (below 1280 px), first match first. Perguntar opens on
+ * its field, the reason the person came (an entity's name is already in it); every other tab, or
+ * Perguntar while its scope is read, opens on the selected tab (gate U2 b, 47).
+ */
+export function overlayFocusSelectors(tab: ContextTabId): string[] {
+  const selected = '[role="tab"][aria-selected="true"]';
+  return tab === "ask" ? ['[role="tabpanel"] textarea', selected] : [selected];
+}
+
 /** The Option-digit that selects a tab (A5): its place in the order. */
 export const tabShortcut = (tab: ContextTabId): string => `⌥${contextTabIds.indexOf(tab) + 1}`;
 
@@ -158,9 +169,7 @@ export function countForm(locale: string, count: number): "one" | "other" {
 
 /** "5 conexões": the number is bound to its noun by a no-break space, in the locale's plural. */
 export function countText(t: Translator, noun: CountNoun, count: number): string {
-  const [one, other] = nouns[noun];
-  const key = countForm(t.locale, count) === "one" ? one : other;
-  return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
+  return countedWords(t, nouns[noun], count);
 }
 
 // ---------------------------------------------------------------------------
@@ -318,18 +327,36 @@ export function connectionCounts(relations: readonly Pick<NotePageRelation, "sta
   return { connections: relations.length - suggestions, suggestions };
 }
 
+/** What a read says of its whole list: its total and, when known, how many are suggestions. */
+export interface ConnectionPage {
+  hasMore: boolean;
+  total: number | null;
+  suggested?: number | null | undefined;
+}
+
 /**
- * How many connections a note has in all, for the heading and the strip alike: the total of the read
- * (which counts the suggestions too) while rows are still to load, else the rows of the list.
+ * How many connections a note has in all, for the heading and the strip alike. When the read says
+ * how many of its total are suggestions, the connections are exactly the rest; otherwise the total
+ * less the suggestions loaded while rows are still to load, else the rows of the list.
  */
 export function connectionTotal(
   relations: readonly Pick<NotePageRelation, "state">[],
-  page: { hasMore: boolean; total: number | null }
+  page: ConnectionPage
 ): number {
   const counts = connectionCounts(relations);
+  if (page.total !== null && page.suggested !== undefined && page.suggested !== null)
+    return Math.max(0, page.total - page.suggested);
   return page.hasMore && page.total !== null
     ? Math.max(page.total - counts.suggestions, counts.connections)
     : counts.connections;
+}
+
+/** How many suggestions a note has in all: the read's count when it says, else the rows loaded. */
+export function suggestionTotal(
+  relations: readonly Pick<NotePageRelation, "state">[],
+  page: ConnectionPage
+): number {
+  return page.suggested ?? connectionCounts(relations).suggestions;
 }
 
 /**
@@ -340,15 +367,13 @@ export function connectionTotal(
 export function connectionsDetail(
   t: Translator,
   relations: readonly Pick<NotePageRelation, "state">[],
-  page: { hasMore: boolean; total: number | null }
+  page: ConnectionPage
 ): string {
-  const { suggestions } = connectionCounts(relations);
-  return [
-    countText(t, "connections", connectionTotal(relations, page)),
-    suggestions > 0 ? countText(t, "suggestions", suggestions) : null
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return connectionCountWords(
+    t,
+    connectionTotal(relations, page),
+    suggestionTotal(relations, page)
+  );
 }
 
 const confidenceKeys: Readonly<Record<RelationConfidenceWord, MessageKey>> = {

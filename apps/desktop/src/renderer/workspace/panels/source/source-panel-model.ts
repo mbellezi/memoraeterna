@@ -2,6 +2,7 @@ import type { ObjectAnchor } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
+import { connectionCountParts } from "../../../lib/connection-words";
 import type { PassageAnchor } from "../../../lib/object-navigation";
 
 /**
@@ -30,28 +31,18 @@ export function relationCounts(relations: SourceDetail["relations"]): {
 }
 
 /**
- * "1 conexão · 107 sugestões" (design record 5.6's "5 conexões · 1 sugestão"): one wording for the
- * strip's done line and the Conexões tab, so the two say the same numbers. No suggestion, no part.
+ * The Conexões tab's own count: the kept connections, with the suggestions after it in the app's
+ * one wording (`connectionCountParts`): "Conexões 0 · 235 sugestões", so the tab never reads a
+ * suggestion as a connection.
  */
-export function connectionCountsLine(t: Translator, applied: number, suggested: number): string[] {
-  const line = [
-    t(
-      applied === 1
-        ? "sourcePage.strip.values.relationsDoneOne"
-        : "sourcePage.strip.values.relationsDone",
-      { values: { count: applied } }
-    )
-  ];
-  if (suggested > 0)
-    line.push(
-      t(
-        suggested === 1
-          ? "sourcePage.strip.values.relationsSuggestedOne"
-          : "sourcePage.strip.values.relationsSuggested",
-        { values: { count: suggested } }
-      )
-    );
-  return line;
+export function connectionsTabCount(
+  t: Translator,
+  relations: SourceDetail["relations"]
+): { count: string; aside?: string } {
+  const { applied, suggested } = relationCounts(relations);
+  const count = new Intl.NumberFormat(t.locale).format(applied);
+  const aside = connectionCountParts(t, applied, suggested)[1];
+  return aside === undefined ? { count } : { count, aside };
 }
 
 /** A note that arrived this recently, while the source is still being made, is "agora mesmo". */

@@ -12,7 +12,7 @@ import {
   registerContextTabs
 } from "./ContextPanel";
 import { NoteConnectionsView } from "./context/connections-tab";
-import { ConnectionsTab } from "./context/connections-tab";
+import { ConnectionsTab, topicConnections } from "./context/connections-tab";
 import { relations as fixtureRelations } from "./context/context-fixtures";
 import {
   EvidenceTab,
@@ -202,9 +202,11 @@ describe("the connections list", () => {
 
   it("asks the suggestion as a question with a quiet tag and a two-line meta", () => {
     const html = connections(paged(fixtureRelations as unknown as NotePageRelation[]));
-    // The other note would support this one: "Apoia esta nota?", then the tag that says it is a suggestion.
+    // The other note would support this one: "Apoia esta nota?"; the tag that says it is a
+    // suggestion leads the meta line, never hanging after the question (gate U2 b, 47).
     expect(html).toContain("Apoia esta nota?");
-    expect(html).toContain("sugestão");
+    expect(html).not.toMatch(/Apoia esta nota\?<span/u);
+    expect(html).toMatch(/>sugestão<[\s\S]*Jardineiro/u);
     // The meta repeats nothing the heading says, and carries the routing words in the same run.
     expect(html).not.toContain("sugestão do Jardineiro");
     expect(html).toContain("Jardineiro");
@@ -217,6 +219,22 @@ describe("the connections list", () => {
     expect(html).toContain("Notes that support this one");
     expect(html).toContain("also in the Inbox");
     expect(html).toContain("Supports this note?");
+  });
+});
+
+describe("a topic's Conexões (gate U2 b review, 4)", () => {
+  it("counts the connections its neighbours carry, not the neighbours, in the heading and the strip", () => {
+    const summary = topicConnections(pt, [
+      { id: uuid(1), title: "A", relationCount: 0, suggestedCount: 3 },
+      { id: uuid(2), title: "B", relationCount: 2, suggestedCount: 1 }
+    ]);
+    expect(summary.detail.replace(/\u00a0/gu, " ")).toBe("2 conexões · 4 sugestões");
+    // The strip takes the connections' sum, never the number of topics listed.
+    expect(summary.count).toBe(2);
+    expect(summary.rows.map((row) => row.meta.join(" · ").replace(/\u00a0/gu, " "))).toEqual([
+      "0 conexões · 3 sugestões",
+      "2 conexões · 1 sugestão"
+    ]);
   });
 });
 

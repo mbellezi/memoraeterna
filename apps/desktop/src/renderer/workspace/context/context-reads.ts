@@ -106,12 +106,16 @@ export function useContextRead<T>(options: {
 export interface PageResult<Item, Cursor> {
   items: Item[];
   total: number | null;
+  /** How many of `total` are suggestions, when the read says (a note's shown relations). */
+  suggested?: number | null;
   next: Cursor | null;
 }
 
 export interface Paged<Item> {
   items: Item[];
   total: number | null;
+  /** How many of `total` are suggestions, when the read says. */
+  suggested?: number | null;
   hasMore: boolean;
   /** Reading a further page: idle, in flight, or failed (the button says so and tries again). */
   more: "idle" | "loading" | "error";
@@ -192,6 +196,7 @@ export function usePagedRead<Item, Cursor>(options: {
           value: {
             items,
             total: baseValue.total,
+            suggested: baseValue.suggested ?? null,
             hasMore: cursor !== null,
             more: mine?.more ?? "idle"
           }

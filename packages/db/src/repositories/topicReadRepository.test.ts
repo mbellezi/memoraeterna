@@ -203,6 +203,7 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         );
       }
     }
+    // Note 3's clarifies relation is a suggestion (band suggest); every other one is applied.
     const relations: Array<[number, number, string, string]> = [
       [1, 6, "supports", "accepted"],
       [1, 8, "contrasts", "accepted"],
@@ -224,6 +225,13 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         explanation: "why",
         status: status as "accepted" | "rejected" | "pending_review"
       });
+    // The pending one is banded "suggest" in place (with the source of its decided direction, as
+    // a banded row needs): a suggestion, not a connection (D9).
+    await db().query(
+      `update atomic_note_relations set band = 'suggest', direction_source = 'decider'
+        where status = 'pending_review' and $1::uuid in (source_atomic_note_id, target_atomic_note_id)`,
+      [note(3)]
+    );
 
     // Tree: the root, three Areas (C is a leaf) and three subtopics.
     const repo = writer();
@@ -566,13 +574,19 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
     });
     expect(page?.path.map((entry) => entry.id)).toEqual([ids.root, ids.a, ids.a1]);
     expect(
-      page?.centralNotes.map((entry) => [entry.id, entry.centrality, entry.relationCount])
+      page?.centralNotes.map((entry) => [
+        entry.id,
+        entry.centrality,
+        entry.relationCount,
+        entry.suggestedCount
+      ])
     ).toEqual([
-      [note(1), expect.closeTo(0.9, 5), 3],
-      [note(2), expect.closeTo(0.8, 5), 1],
-      [note(3), expect.closeTo(0.7, 5), 2],
-      [note(12), expect.closeTo(0.3, 5), 0],
-      [note(4), null, 0]
+      // Connections and suggestions apart, as the note page counts them (gate U2 b, 23/38).
+      [note(1), expect.closeTo(0.9, 5), 3, 0],
+      [note(2), expect.closeTo(0.8, 5), 1, 0],
+      [note(3), expect.closeTo(0.7, 5), 1, 1],
+      [note(12), expect.closeTo(0.3, 5), 0, 0],
+      [note(4), null, 0, 0]
     ]);
     expect(page?.centralNotes[1]).toMatchObject({
       provenance: "human",
@@ -591,28 +605,62 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
       extends: 1,
       similar_to: 0,
       depends_on: 0,
-      clarifies: 1,
+      clarifies: 0,
       mentions: 0,
       related: 1
     });
-    // A pending-review relation still counts as a relation of note 3 (with note 2's, two); the
+    // The suggested clarifies relation of note 3 is counted apart from the stances.
+    expect(page?.relationSuggestions).toBe(1);
+    // The suggestion still makes note 11's topic a neighbour, counted as a suggestion; the
     // rejected relation of note 12 and the one to the rejected note 99 do not count.
     expect(
       page?.relatedLeaves
-        .map((leaf) => [leaf.topicId, leaf.relationCount])
+        .map((leaf) => [leaf.topicId, leaf.relationCount, leaf.suggestedCount])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     ).toEqual(
       [
-        [ids.a2, 1],
-        [ids.b1, 1],
-        [ids.c, 1],
-        [ids.root, 1]
+        [ids.a2, 1, 0],
+        [ids.b1, 1, 0],
+        [ids.c, 1, 0],
+        [ids.root, 0, 1]
       ].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     );
     expect(page?.lastChange).toMatchObject({
       titleKey: "topics.changeSets.build",
       undo: "unavailable"
     });
+  });
+
+  it("counts a suggestion between two notes of the topic once, though both ends see it (gate U2 b review, 5)", async () => {
+    // Notes 1 and 2 are both central notes of Alpha one: the suggestion is listed from each end.
+    const written = await createAtomicNoteRelationRepository(db()).upsertDecided({
+      subjectAtomicNoteId: note(1),
+      objectAtomicNoteId: note(2),
+      relationType: "supports",
+      band: null,
+      finalScore: 0.5,
+      explanation: "why",
+      status: "pending_review"
+    });
+    try {
+      await db().query(
+        `update atomic_note_relations set band = 'suggest', direction_source = 'decider' where id = $1`,
+        [written.relation.id]
+      );
+      const page = await reader().readPage({ id: ids.a1, noteLimit: 6 });
+      // Each note counts it as its own suggestion...
+      const suggested = new Map(
+        page?.centralNotes.map((entry) => [entry.id, entry.suggestedCount])
+      );
+      expect([suggested.get(note(1)), suggested.get(note(2))]).toEqual([1, 1]);
+      // ...the topic counts it once, beside note 3's: two suggestions, and no stance gained.
+      expect(page?.relationSuggestions).toBe(2);
+      expect(page?.relationStances.supports).toBe(1);
+      // Inside the topic, it makes no neighbour.
+      expect(page?.relatedLeaves.map((leaf) => leaf.topicId)).not.toContain(ids.a1);
+    } finally {
+      await db().query("delete from atomic_note_relations where id = $1", [written.relation.id]);
+    }
   });
 
   it("reads the page of an internal topic: the best note of each child, then its own", async () => {
