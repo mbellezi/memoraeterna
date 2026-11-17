@@ -481,6 +481,11 @@ Nothing else is added:
 T124 adds tokens 1-7 and the `--border-strong` value (it holds the first `tokens.css` link). T151 adds token 8 and
 retires the dark-canvas `--graph-*` tokens.
 
+Three shadow tokens were added after gate D: `--shadow-edge-up` (a sticky footer's edge cast upward over the content
+it covers), `--shadow-lift` (the quick-look's lifted sheet, a lit edge in dark) and `--shadow-edge-left` (the context
+overlay's edge cast over the top panel at ≤ 1279, which `--shadow-pop` does not draw on a vertical edge in dark).
+*(amended 2026-11-17, gate U2)*
+
 ## 5. Shell components
 
 Each entry gives anatomy, then states (loading, empty, error, success), then behaviour.
@@ -597,6 +602,10 @@ Rules:
    A leaf takes a second line only when no one-line form tells it apart from a sibling, and then its two-line
    forms (the second line keeping the end, "Replicação da curva / clássica…Ebbinghaus") are tried before the other
    one-line forms. *(amended 2026-11-17, gate U2)*
+
+   A topic too long for its two lines, whose last line cannot hold a head word beside its end, is cut between the
+   lines: "head… / tail" ("Procedimentos… / reprodução"); no line starts on "…", and no word of one or two letters
+   starts the tail or ends the head. *(amended 2026-11-17, gate U2)*
 
    The mockup's `fitTree` cuts inside words ("Fermentaç…alcoólica", "Microbiologi…ap. 3"). That is a known defect of
    the mockup, and this rule binds (orchestrator review, gate D). The same rule applies to every list label in the
@@ -746,7 +755,9 @@ the body shows the **full list**. Relations are therefore never shown twice side
 
 **At ≤ 1279:** a 40 px strip with "Contexto · Conexões · 5" written top to bottom. A click or ⌘⇧\ opens a 304
 overlay with a pop shadow over the top panel's right edge. While it is open, the strip shows the selection inset.
-Esc, the strip or a click outside closes it (`#explore-ctx`).
+Esc, the strip or a click outside closes it (`#explore-ctx`). When a note has no connection but has suggestions, the
+strip's count is in words ("Contexto · Conexões · 19 sugestões"), never a bare number that reads as connections.
+*(amended 2026-11-17, gate U2)*
 
 ### 5.7 Thread
 
