@@ -223,7 +223,8 @@ export function TopicNavigatorView({
       </Button>
     ) : null;
   return (
-    <div className="flex min-h-full flex-col px-1 pb-4">
+    // No side padding of its own: the column's padding is the inset, and the names get the width.
+    <div className="flex min-h-full flex-col pb-4">
       {onAsk ? (
         <header className="flex h-9 items-center gap-1 pl-2">
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">

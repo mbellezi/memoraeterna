@@ -21,6 +21,7 @@ import { isExpandableRow, type NavRow, type PlaceEntry } from "./topic-navigatio
 
 /** Indent per outline level (`--ind`, design record 5.3), and the first level's inset. */
 const levelIndent = 12;
+const compactIndent = 8;
 const baseInset = 4;
 
 export interface NavRowProps {
@@ -218,9 +219,13 @@ export function TopicNavRow({
       aria-current={selected ? "true" : undefined}
       aria-busy={row.type === "status" && row.state === "loading" ? true : undefined}
       title={title?.tooltip}
-      style={{ ...style, paddingLeft: baseInset + (row.level - 1) * levelIndent }}
+      style={{
+        ...style,
+        // The compact tier (its counts are quiet) indents by 8 (design record 4.9).
+        paddingLeft: baseInset + (row.level - 1) * (quietCounts ? compactIndent : levelIndent)
+      }}
       className={cn(
-        "group/row relative flex gap-1 rounded-md pr-2 text-sm",
+        "group/row relative flex gap-1 rounded-md pr-1.5 text-sm",
         // A name on two lines keeps the chevron, the glyph and the count on its first line.
         wraps ? "min-h-7 items-start py-1" : "h-7 items-center",
         // One declaration for the ring: two utilities for `outline-style` would be decided by the
