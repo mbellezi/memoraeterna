@@ -147,10 +147,45 @@ function page(id: string): NotePage {
   };
 }
 
+/** Where the related notes sit (the root left out, as the read does): each row's path line. */
+const otherPaths: Record<string, string[]> = {
+  [fixtureId(65)]: ["Life sciences", "Microbiology", "Fermentation"],
+  [fixtureId(67)]: ["Life sciences", "Microbiology", "Fermentation", "Lactic acid bacteria"],
+  [fixtureId(69)]: ["Nutrition", "Fermented foods"],
+  [fixtureId(71)]: ["History of science", "Food preservation"]
+};
+
+function resolveMany({ addresses }: { addresses: string[] }) {
+  const items = Object.fromEntries(
+    addresses.map((address, index) => {
+      const id = address.slice(-36);
+      const crumbs = otherPaths[id] ?? ["History of science", "Food preservation"];
+      return [
+        address,
+        {
+          address,
+          kind: "note",
+          title: "",
+          status: "current",
+          preview: "",
+          updatedAt: "2026-11-03T10:00:00.000Z",
+          path: crumbs.map((title, at) => ({
+            kind: "topic",
+            id: fixtureId(200 + index * 10 + at),
+            title
+          }))
+        }
+      ];
+    })
+  );
+  return { items, missing: [] };
+}
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "notes.page": ({ noteId }: { noteId: string }) => page(noteId),
     "notes.relations": { items: [], total: 0 },
+    "objects.resolveMany": resolveMany,
     "objects.locate": ({ address }: { address: string }) =>
       located(
         "note",
