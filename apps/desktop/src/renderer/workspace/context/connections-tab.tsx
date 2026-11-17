@@ -19,12 +19,12 @@ import {
   connectionMeta,
   connectionPageSize,
   connectionsDetail,
-  connectionTotal,
   countText,
   groupConnections,
   groupHeadingKey,
   isShownSourceRelation,
   sourceConnectionRow,
+  noteStripCount,
   suggestionRouting,
   suggestionVerdict,
   type ConnectionRow
@@ -442,9 +442,7 @@ function NoteConnections(props: ContextTabProps) {
   const state = listState(paged.read);
   useReportedState(state, onState);
   useReportedCount(
-    paged.read.status === "ready"
-      ? connectionTotal(paged.read.value.items, paged.read.value)
-      : null,
+    paged.read.status === "ready" ? noteStripCount(t, paged.read.value) : null,
     onCount
   );
   return (

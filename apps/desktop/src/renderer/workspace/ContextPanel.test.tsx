@@ -744,6 +744,8 @@ describe("the panel", () => {
     expect(html).toContain('aria-label="Fechar o contexto"');
     expect(html).toContain("right-full");
     expect(html).toContain("inset_2px_0_0_var(--accent)");
+    // Gate U2, 11-17 (finding 23): in dark the overlay had no visible edge over the page.
+    expect(html).toContain("[box-shadow:var(--shadow-pop),var(--shadow-edge-left)]");
   });
 
   it("reads nothing while it is not shown", () => {
