@@ -145,7 +145,9 @@ export function fitLines(
     const before = lines.slice(0, maxLines - 1);
     const placed = before.reduce((count, line) => count + words(line).length, 0);
     const last = fitLabel(parts.slice(placed).join(" "), measure, width);
-    if (last.cut && measure(last.text) <= width)
+    // Only with a head word: a line that starts on "…" ("Modelagem / …esquecimento") gives up the
+    // words beside the line above for an end its siblings may share; it ends after a whole word.
+    if (last.cut && !last.text.startsWith(ellipsis) && measure(last.text) <= width)
       return { lines: [...before, last.text], cut: true };
   }
   // Too long: the last allowed line gives up words until it fits with the ellipsis. When not even
@@ -246,7 +248,13 @@ function twoLineForms(label: string, measure: Measure, width: number): string[][
   while (first < parts.length && measure(parts.slice(0, first + 1).join(" ")) <= width) first += 1;
   if (first === 0 || first >= parts.length) return [];
   const line = parts.slice(0, first).join(" ");
-  return oneLineForms(parts.slice(first).join(" "), measure, width).map((rest) => [line, rest]);
+  // A second line that starts on "…" comes last: it gives up the words beside the first line.
+  const rests = oneLineForms(parts.slice(first).join(" "), measure, width);
+  const ordered = [
+    ...rests.filter((rest) => !rest.startsWith(ellipsis)),
+    ...rests.filter((rest) => rest.startsWith(ellipsis))
+  ];
+  return ordered.map((rest) => [line, rest]);
 }
 
 /** Two lines read as one form, to compare with the siblings' titles. */

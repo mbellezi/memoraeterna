@@ -298,6 +298,12 @@ describe("a topic that does not fit in its two lines", () => {
     });
     // A name that fits is left as it is.
     expect(fitLines(title, live, 200, 2, true)).toEqual(fitLines(title, live, 200, 2));
+    // No second line starts on "…": where no head word fits beside the end, the line ends after a
+    // whole word (the pinned area of the Explore screen at 960 read "Modelagem / …esquecimento").
+    expect(fitLines("Modelagem matemática do esquecimento", live, 120, 2, true).lines).toEqual([
+      "Modelagem",
+      `matemática do${ellipsis}`
+    ]);
   });
 });
 
