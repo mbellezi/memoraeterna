@@ -232,6 +232,76 @@ Times are -03. Run folders: `.cache/f5/night-1116a/` (03:21-03:37), `.cache/f5/n
   exposure and the persisted-loss reading). T166-pre's build and one of T158-pre's two critics ended on an infrastructure fault and were started
   again at 06:12.
 
+### Night of 2026-11-17 (N1 and the hours after it): readings, the repairs' replays and gate U2
+
+Times are the Mac's local time (-03). The night script ran 19:33 → 01:54 from the proof worktree at `d85a27a4`;
+its readings are in `.cache/f5/night-1117/` (untracked), and the hand-over log holds every line.
+
+- **X3(a) at `b4888f87`** (the Cmd-K latency, read before the night): p95 28.2 ms on ENV-C and 2.6 ms on ENV-G
+  against the bar of 100 ms.
+- **W3's close:** `firstrun:e2e` twice in one invocation (1,067 calls, 0 cassette misses, the same library digest,
+  6:10 and 6:06 against 10:00) and `test:graph-webgl` (p95 13 ms over 120 frames) are green. `topics:e2e`: E6 passed
+  (725 calls, 0 misses). J0: the smoke passed and the second-source test is the expected red.
+- **R3, the judge's grammar: gate FAIL, not merged.** The gate ran complete (1,200 calls on the gating arms, then
+  P2, the 4B arm and G0; 0 strict calls; the remote-schema test 13/13). B1, B4, B5', B6', B7 and the 4B bars pass;
+  McNemar fails: re-asks 18.5 % under the grammar against 19.0 % without it over 600 paired prompts (3 prompts
+  re-asked only without it, 0 only with it; one-sided p 0.125). The judge's re-asks are domain refusals
+  (`same_root` 41-48 and `owner` 3-13 per arm of 300), not shape failures (1-3 per arm), and they sit in prompts
+  with three sources (36-39 % re-asked) and four (88-100 %). So `grammar: false` stays for the judge and R2 ships
+  alone. The `same_root` refusals on prompts of three or more sources are a card of their own, not F5's.
+- **R6, the lost `<`:** Outcome 1 is proven with the old helper (3 of 3 faithful replays of the failed batch break
+  at the same character; the controls all parse). The export holds 19 control requests, not the 20 its fact line
+  names. The comparison with the new helper waits for the helper's rebuild.
+- **R7, the notes' evidence ids:** N1 reads outcome A (the static grammar reproduces the defect on the soak's own
+  batches), so N2 runs; the soak's stored counts are written.
+- **R5, naming:** stage 1 is complete (A three passes of 28, B 100, C 57 calls; 2,296 pooled topics). First-try
+  rejections: `language_mismatch` 92, `description_length` 30, `same_as_parent` 8, `title_length` 3,
+  `duplicate_sibling` 2, `language_heuristic` 1. By the stage-1 rule the call grammar ships (N2-shape),
+  `language_heuristic` at 0.04 % means N2c is not built and the owner is not asked, and stage 2 runs with
+  `bound,parent,shape`. Stage 2 holds A's first pass and B's first 59 items; the rest is owed (see the last item).
+- **R1, the Areas call's own grammar.** R1's bars failed on one input: an answer could name a pinned Area twice
+  (58 of 63 usable, 6 invalid repair calls). R1b writes each titled pinned Area with room once, first, in alias
+  order, then the new Areas counted inside the band, with satisfiable bounds (checked against a brute-force
+  feasible range); the one-topic bar counts new Areas only. Its replay: 63 of 63 usable, no failure, no unknown
+  alias, no count issue alone, the grammar on every call, one-topic Areas 7.6 %; only `repairCalls` fails
+  (42 of 63, all `missing-share`): the model writes Areas of 2-5 topics and reaches the entry maximum before
+  it has placed the topics. R1c adds a floor on a new Area's members in the call grammar,
+  `min(hardMax, max(1, min(floor(U / most), floor((U − R) / max(least, 1)))))` (5 on the 82-topic inputs, 2 on
+  the pinned one), with the prompt, the static contract and the validator untouched; it is built and its Swift and
+  TypeScript tests pass; its replay is owed.
+- **The capture instrument took screenshots half way through a theme switch.** The renderer moves the root's theme
+  class in a React effect after the media query's change event, so the controls' 120 ms colour transitions
+  started after the old wait had found nothing running: every "dark" capture of the first run showed light
+  controls, while the contrast scan (which settles again) stayed clean. `setTheme` now waits for the drawn theme,
+  then for every running finite animation (as before), then for a quiet window of colour-bearing transitions;
+  a deadline hit is recorded on the step and shown in the journeys' notes and the live-screens summary, never
+  counted as a contrast failure. The scan itself is unchanged. Two reviewers; proven on two live runs of the 29
+  screens (0 unsettled, the sampled pixel settled on every capture).
+- **Gate U2, first reading** (29 live screens of W2, W3 and Settings, two independent critics per group):
+  Settings passes (8/8/9 and 8/8/8, no "fix"); the workspace panels (5.5/7/6 and 5/6/5) and the destinations
+  (6.5/7/6.5 and 6/6.5/6) do not, and the two critics name the same defects. Behind the pictures were product
+  defects: a source imported in parts kept its notes on the parts while the source page, the Home row and the
+  Library peek counted the root alone; the navigator fitted its labels to less width than the column has and let
+  three siblings read alike; the tree did not follow the open object; a zero took the singular in pt-BR; the
+  context shortcut below 1280 px revealed only the strip; the reader showed raw markdown; the evidence line showed
+  character offsets. Seven fix cards are merged (navigator, note, source, Home, the other destinations, the
+  cross-cutting leftovers, and the source read's SQL after a second, independent SQL review).
+  Defaults taken, which the owner may change in F7 at the latest: a note page's heading is the note's title (the
+  words every list shows) with the idea statement as its lead line; a paused Activity pill names its reason; a
+  folded destination root's spine reads "Destino · <name>"; one short date form ("3 nov, 18:20") for the note page
+  and Home; the source page lists the notes made from the source that are current, and a note of another source
+  that cites it is not listed there (a "cited by" list is a follow-up). Kept as the record has it: "Pronta em N
+  min". Routed to cards of their own: the context panel's default visibility (D8 reads as shown by default,
+  the state starts with it hidden, and the journeys press the shortcut to open it); the Inbox's "Resolvidas hoje"
+  and "Ver resolvidas", which the record has and no card built; a notes-only count in the tree's read; Settings'
+  20 polish items; the graph labels (F6's design track). The navigator's column no longer keeps a stable
+  scrollbar gutter (the record asked for one): with thin scrollbars the gutter was empty space the names needed.
+- **The lid was closed at 04:37.** The power log shows a clamshell sleep and dark wakes of a few minutes about
+  every quarter of an hour after it. Runs of that period are void: R5's stage 2 after B's item 59, the second
+  live capture's last screens, and every agent's `check:changed`. R7's N2, R1c's replay, the rest of R5's stage 2,
+  `check:changed` for the last two merges and the third live capture move to the next night. No setting was changed
+  to keep the machine awake; the next night's chain is to read the power log before each item and stop on a sleep.
+
 ## Owner questions
 
 Defaults Q4-Q21 were taken on 2026-11-11 while the owner was away; the owner may change them. Q1-Q3 are answered.
@@ -616,3 +686,7 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   check (one information line and `naming.*` data keys), `naming-report.ts` and the bench digest read them; the
   repairs bar, the rejection lines of the repair prompt, every prompt, contract and cassette key stay as they were.
   Proof: the unit and sidecar tests; the data comes from R5's stage 1 (no model run of its own).
+- **R3, the judge's grammar** *(2026-11-17)*: not merged. Its gate ran complete and failed on McNemar (re-asks
+  18.5 % with the grammar against 19.0 % without, 600 paired prompts, one-sided p 0.125): the judge's re-asks are
+  domain refusals, which a grammar cannot remove. `grammar: false` stays for the judge; R2 ships alone. Numbers under
+  "Night of 2026-11-17".
