@@ -4,6 +4,7 @@ import {
   buildLiveScreensReport,
   liveScreenListSchema,
   liveScreenSessions,
+  liveScreensSummary,
   liveSurfaceLine,
   parseKeyToken,
   reasonOf,
@@ -232,6 +233,27 @@ describe("the per-surface report", () => {
       "NOT TRIED  03 destination-map (base): not tried: the surface's test did not finish",
       "NOT TRIED  04 palette (base): not tried: the surface's test did not finish"
     ]);
+  });
+
+  it("carries the captures with colours still moving into the report and counts them in the summary only when there are any", () => {
+    const all = new Map<number, LiveSurfaceResult>(sessions.map((_, position) => [position, ok]));
+    const clean = buildLiveScreensReport(sessions, all);
+    expect(clean.unsettledCaptures).toBe(0);
+    expect(liveScreensSummary(clean)).toBe(
+      "live-screens: 4/4 opened, 0 not open, 0 not tried, 0 contrast failure(s): OK"
+    );
+    const sentence =
+      "shell-960 dark: colours still moving after 3002 ms (1 finite transitions or animations running)";
+    all.set(0, { ...ok, captures: [{ ...shown(960), unsettled: [sentence] }, shown(1440)] });
+    const moving = buildLiveScreensReport(sessions, all);
+    // Shown, never a failure: the surface stays ok and so does the run.
+    expect(moving.surfaces[0]).toMatchObject({ status: "ok" });
+    expect(moving.surfaces[0]!.captures[0]!.unsettled).toEqual([sentence]);
+    expect(moving).toMatchObject({ ok: true, unsettledCaptures: 1 });
+    expect(liveScreensSummary(moving)).toBe(
+      "live-screens: 4/4 opened, 0 not open, 0 not tried, 0 contrast failure(s), " +
+        "1 capture(s) with colours still moving: OK"
+    );
   });
 });
 

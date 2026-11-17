@@ -304,6 +304,32 @@ describe.skipIf(!electronAvailable)("still colours for a screenshot (setTheme)",
     expect(evaluateSamples(samples as ContrastSample[]).unverifiable).toEqual([]);
   }, 90_000);
 
+  it("is not held by a progress bar's width transition that restarts on every tick, but is by a colour one", async () => {
+    // ImportView's and JobsView's bars: `transition-[width]` of 500-700 ms, moved on every progress tick.
+    const restarting = (property: string, change: string) =>
+      [
+        `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
+        body { margin: 0; background: #10151d; }
+        #bar { height: 6px; width: 10px; background: #65d6e8; transition: ${property} 500ms linear; }
+      </style></head><body><div id="bar"></div></body></html>`,
+        {
+          source: `(() => { const bar = document.getElementById("bar"); let n = 0;
+          setInterval(() => { n += 1; ${change} }, 100); return true; })()`
+        }
+      ] as const;
+    const [widthPage, widthTicks] = restarting("width", 'bar.style.width = 10 + n * 10 + "px";');
+    const [, width] = await runInPage(widthPage, [widthTicks, still(150, 3000)]);
+    expect(width).toMatchObject({ still: true, running: 0 });
+    expect((width as StillOutcome).waitedMs).toBeLessThan(1_000);
+    const [colourPage, colourTicks] = restarting(
+      "background-color",
+      'bar.style.backgroundColor = n % 2 ? "#202b39" : "#65d6e8";'
+    );
+    const [, colour] = await runInPage(colourPage, [colourTicks, still(150, 600)]);
+    expect(colour).toMatchObject({ still: false });
+    expect((colour as StillOutcome).running).toBeGreaterThanOrEqual(1);
+  }, 90_000);
+
   it("ignores an endless spinner, and stops at the deadline with what still runs", async () => {
     const page = `<!doctype html><html class="dark"><head><meta charset="utf-8"><style>
       @keyframes spin { to { transform: rotate(360deg); } }

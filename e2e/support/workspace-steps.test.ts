@@ -105,4 +105,27 @@ describe("StepLog", () => {
     await steps.step("general-theme-system");
     expect(calls).toEqual(["capture general-theme-system"]);
   });
+
+  it("notes a theme whose colours were still moving at the deadline, without failing the gate", async () => {
+    const { session, followTheme } = fake();
+    const capture = async (_session: unknown, _spec: string, _index: number, step: string) => ({
+      step,
+      screenshots: [],
+      contrast: { light: scan("light"), dark: scan("dark") },
+      ...(step === "import-running"
+        ? {
+            unsettled: {
+              dark: "colours still moving after 3001 ms (1 finite transitions or animations running)"
+            }
+          }
+        : {})
+    });
+    const steps = new StepLog(session as never, "j2", { capture: capture as never, followTheme });
+    await steps.step("library");
+    await steps.step("import-running");
+    expect(steps.recordedNotes()).toEqual([
+      "import-running dark: colours still moving after 3001 ms (1 finite transitions or animations running)"
+    ]);
+    expect(steps.contrastFailures()).toEqual([]);
+  });
 });

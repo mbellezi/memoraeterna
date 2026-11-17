@@ -46,6 +46,7 @@ import {
   launchMemora,
   setContentSize,
   stepFailures,
+  unsettledNotes,
   waitForDatabase,
   type MemoraSession
 } from "./support/app.js";
@@ -53,6 +54,7 @@ import {
   buildLiveScreensReport,
   liveScreenListSchema,
   liveScreenSessions,
+  liveScreensSummary,
   liveSurfaceLine,
   liveTokenTimeoutMs,
   parseKeyToken,
@@ -150,7 +152,8 @@ for (const [position, plan] of sessions.entries()) {
           width: capture.width,
           shown: false,
           screenshots: [] as string[],
-          contrastFailures: [] as string[]
+          contrastFailures: [] as string[],
+          unsettled: [] as string[]
         };
         result.captures.push(entry);
         try {
@@ -180,6 +183,8 @@ for (const [position, plan] of sessions.entries()) {
         );
         entry.screenshots.push(...record.screenshots);
         entry.contrastFailures.push(...stepFailures(record));
+        // A deadline hit of the wait for still colours: in report.json and the summary, not a failure.
+        entry.unsettled.push(...unsettledNotes(record));
       }
       result.opened = reason === null && result.captures.length === plan.captures.length;
       result.reason = reason;
@@ -207,8 +212,5 @@ test.afterAll(async () => {
     `${JSON.stringify({ run: run.id, ...report }, null, 2)}\n`
   );
   for (const surface of report.surfaces) console.log(liveSurfaceLine(surface));
-  console.log(
-    `live-screens: ${report.opened}/${report.total} opened, ${report.notOpen} not open, ` +
-      `${report.notTried} not tried, ${report.contrastFailures} contrast failure(s): ${report.ok ? "OK" : "FAILED"}`
-  );
+  console.log(liveScreensSummary(report));
 });

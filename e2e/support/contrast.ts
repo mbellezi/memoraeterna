@@ -626,19 +626,31 @@ export interface StillOutcome {
  * class that just moved has started its transitions) for at least `quietMs` since the wait began and
  * for two painted frames since the last one ended (or a quarter of a second in a window that draws
  * none). A transition that starts inside the window is waited for and the frames count again. An
- * endless spinner or pulse is not counted. At `timeoutMs` it stops and says so (`still: false`).
+ * endless spinner or pulse is not counted, nor a CSS transition of a property that cannot move a
+ * colour (a progress bar's `width` restarts on every tick). At `timeoutMs` it stops and says so
+ * (`still: false`).
  */
 export async function settleStillInPage(options: {
   quietMs: number;
   timeoutMs: number;
 }): Promise<StillOutcome> {
+  // A CSS transition counts only when its property can move a colour; a CSS animation or a Web
+  // Animation always counts (it may animate anything).
+  const sides = "(-(top|right|bottom|left|block|inline)(-(start|end))?)?";
+  const colourBearing = new RegExp(
+    "^(all|.*color|background|opacity|box-shadow|text-shadow|fill|stroke|filter|" +
+      `(-webkit-)?backdrop-filter|outline|border${sides})$`,
+    "u"
+  );
   const running = () =>
     document.getAnimations().filter((animation) => {
       const end = animation.effect?.getComputedTiming().endTime;
+      const property = (animation as { transitionProperty?: unknown }).transitionProperty;
       return (
         (animation.playState === "running" || animation.pending) &&
         typeof end === "number" &&
-        Number.isFinite(end)
+        Number.isFinite(end) &&
+        (typeof property !== "string" || colourBearing.test(property))
       );
     });
   // One painted frame (true), or 50 ms without one (false).
@@ -663,9 +675,11 @@ export async function settleStillInPage(options: {
     const pending = running();
     if (pending.length > 0) {
       if (now >= deadline) return { still: false, running: pending.length, waitedMs: now - start };
+      // Checked again at least every 50 ms: in a window that draws no frames a transition's
+      // `finished` may not settle when its time is up, while `running()` (which flushes style) sees it.
       await Promise.race([
         Promise.allSettled(pending.map((animation) => animation.finished)),
-        new Promise((done) => setTimeout(done, Math.max(0, deadline - now)))
+        new Promise((done) => setTimeout(done, Math.max(0, Math.min(50, deadline - now))))
       ]);
       lastMoving = performance.now();
       frames = 0;
@@ -680,8 +694,9 @@ export async function settleStillInPage(options: {
 }
 
 /**
- * The quiet window of `waitForStillColours`: longer than the controls' colour transition
- * (`--motion-fast`, 120 ms), so a transition that a theme switch starts late still falls inside it.
+ * The quiet window of `waitForStillColours`: a margin for a transition that starts late (a component
+ * that follows the theme in an effect of its own, after the root's class moved). It is a margin, not
+ * derived from any transition's duration: a transition that starts inside it is waited for in full.
  */
 export const stillQuietMs = 150;
 

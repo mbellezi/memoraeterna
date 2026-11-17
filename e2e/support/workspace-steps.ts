@@ -5,7 +5,13 @@
 // is a data attribute or a role the surface emits, never its copy.
 import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
-import { captureStep, followSystemTheme, stepFailures, type MemoraSession } from "./app.js";
+import {
+  captureStep,
+  followSystemTheme,
+  stepFailures,
+  unsettledNotes,
+  type MemoraSession
+} from "./app.js";
 import { readGestures } from "./gestures.js";
 import { pressShortcut } from "./shortcuts.js";
 
@@ -170,10 +176,17 @@ export class StepLog {
     // Each failure of the step: a scan drawn in the other theme (a "light" scan of a page that stayed
     // dark proves nothing about light) and every contrast finding, per theme.
     this.failures.push(...stepFailures(record));
+    // A theme whose colours were still moving at the wait's deadline: shown as a note, not a failure.
+    for (const text of unsettledNotes(record)) this.note(text);
   }
 
   note(text: string): void {
     this.notes.push(text);
+  }
+
+  /** The notes so far, which `finish` records as annotations. */
+  recordedNotes(): readonly string[] {
+    return this.notes;
   }
 
   /** The contrast failures so far (X12). */

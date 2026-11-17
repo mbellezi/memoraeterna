@@ -25,6 +25,8 @@ import {
   secondSourceKey,
   setTheme,
   stepFailures,
+  unsettledNotes,
+  unsettledSentence,
   waitForDatabase,
   type MemoraSession
 } from "./app.js";
@@ -320,6 +322,25 @@ describe("captureStep", () => {
     } finally {
       await rm(memora.run.evidenceDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the deadline sentences of a capture", () => {
+  it("says the last colours were not painted yet when nothing ran at the deadline", () => {
+    expect(unsettledSentence({ running: 0, waitedMs: 3_000.2 })).toBe(
+      "the last colours were not painted yet after 3000 ms (a transition ended at the deadline and no frame was drawn since)"
+    );
+    expect(unsettledSentence({ running: 3, waitedMs: 2_999.6 })).toBe(
+      "colours still moving after 3000 ms (3 finite transitions or animations running)"
+    );
+  });
+
+  it("names each theme's sentence with its step, light first, and nothing for a still capture", () => {
+    expect(unsettledNotes({ step: "home" })).toEqual([]);
+    expect(unsettledNotes({ step: "home", unsettled: { dark: "d", light: "l" } })).toEqual([
+      "home light: l",
+      "home dark: d"
+    ]);
   });
 });
 

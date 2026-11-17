@@ -138,6 +138,11 @@ export interface LiveCaptureResult {
   screenshots: string[];
   /** The contrast findings of both themes, each `<id>-<width> <theme>: ...`. */
   contrastFailures: string[];
+  /**
+   * The themes whose colours were still moving when the capture's wait reached its deadline, each
+   * `<id>-<width> <theme>: ...` (`unsettledNotes`): shown, never a failure. Absent in older reports.
+   */
+  unsettled?: string[];
 }
 
 /** What one surface did in its session. */
@@ -170,6 +175,8 @@ export interface LiveScreensReport {
   notTried: number;
   /** Contrast findings over every capture. */
   contrastFailures: number;
+  /** Captures (one width of one surface) with a theme whose colours were still moving: not a failure. */
+  unsettledCaptures: number;
   /** True only when every surface opened and no capture has a contrast finding. */
   ok: boolean;
   surfaces: LiveSurfaceReport[];
@@ -223,9 +230,27 @@ export function buildLiveScreensReport(
     notOpen: surfaces.filter((surface) => surface.status === "not-open").length,
     notTried: surfaces.filter((surface) => surface.status === "not-tried").length,
     contrastFailures,
+    unsettledCaptures: surfaces.reduce(
+      (sum, surface) =>
+        sum + surface.captures.filter((capture) => (capture.unsettled?.length ?? 0) > 0).length,
+      0
+    ),
     ok: surfaces.every((surface) => surface.status === "ok"),
     surfaces
   };
+}
+
+/** The run's summary line; the captures with colours still moving are counted only when there are any. */
+export function liveScreensSummary(report: LiveScreensReport): string {
+  const unsettled =
+    report.unsettledCaptures > 0
+      ? `, ${report.unsettledCaptures} capture(s) with colours still moving`
+      : "";
+  return (
+    `live-screens: ${report.opened}/${report.total} opened, ${report.notOpen} not open, ` +
+    `${report.notTried} not tried, ${report.contrastFailures} contrast failure(s)${unsettled}: ` +
+    (report.ok ? "OK" : "FAILED")
+  );
 }
 
 /** The one line printed for a surface. */

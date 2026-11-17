@@ -451,10 +451,7 @@ export async function captureStep(
   for (const theme of themes) {
     // setTheme waits for the drawn theme and for still colours before the screenshot and the scan.
     const settled = await setTheme(session, theme);
-    if (!settled.still)
-      (record.unsettled ??= {})[theme] =
-        `colours still moving after ${Math.round(settled.waitedMs)} ms ` +
-        `(${settled.running} finite transitions or animations running)`;
+    if (!settled.still) (record.unsettled ??= {})[theme] = unsettledSentence(settled);
     const path = join(folder, `${base}-${theme}.png`);
     await session.page.screenshot({ path });
     record.screenshots.push(path);
@@ -462,6 +459,25 @@ export async function captureStep(
   }
   await writeFile(join(folder, `${base}.json`), `${JSON.stringify(record, null, 2)}\n`);
   return record;
+}
+
+/** What `StepRecord.unsettled` says of a theme whose wait for still colours reached its deadline. */
+export function unsettledSentence(outcome: Pick<StillOutcome, "running" | "waitedMs">): string {
+  const waited = Math.round(outcome.waitedMs);
+  return outcome.running > 0
+    ? `colours still moving after ${waited} ms (${outcome.running} finite transitions or animations running)`
+    : `the last colours were not painted yet after ${waited} ms (a transition ended at the deadline and no frame was drawn since)`;
+}
+
+/**
+ * The deadline hits of one captured step, each named `<step> <theme>: ...` like `stepFailures`. They
+ * are not X12 failures (the gate is the scan's); the journeys and the live-screens report show them.
+ */
+export function unsettledNotes(record: Pick<StepRecord, "step" | "unsettled">): string[] {
+  return (["light", "dark"] as const).flatMap((theme) => {
+    const sentence = record.unsettled?.[theme];
+    return sentence === undefined ? [] : [`${record.step} ${theme}: ${sentence}`];
+  });
 }
 
 /**
