@@ -6,7 +6,11 @@ import {
   waitingForDeciderSkipReason
 } from "@app/domain";
 
-import { appliedNoteRelationSql, currentNoteSql } from "./note-relation-sql.js";
+import {
+  appliedNoteRelationSql,
+  currentNoteSql,
+  suggestedNoteRelationSql
+} from "./note-relation-sql.js";
 import { topicPrimarySourcesCte, topicSubtreeCte } from "./topicScopeSql.js";
 import type { Queryable } from "./types.js";
 
@@ -155,7 +159,11 @@ export interface SourceProgress {
     notes: { state: StepState; soFar: number; estimate: number | null };
     placed: { state: StepState; count: number };
     summary: { state: StepState };
-    relations: { state: StepState; count: number };
+    /**
+     * `count` the applied connections, `suggested` the suggestions still to decide: together the
+     * relations the Source page's Conexões tab lists (shown, D9), read over the same tree.
+     */
+    relations: { state: StepState; count: number; suggested: number };
   };
   sections: SourceProgressSection[];
 }
@@ -804,6 +812,7 @@ interface ProgressRow extends QueryResultRow {
   notes: number;
   placed: number;
   connections: number;
+  suggested: number;
   title: string;
   chunkLengths: unknown;
   headings: unknown;
@@ -909,6 +918,10 @@ select exists (select 1 from src) as "hasSource", (select title from src) as tit
          where (r.source_atomic_note_id in (select id from note_rows)
                 or r.target_atomic_note_id in (select id from note_rows))
            and ${appliedNoteRelationSql("r")}) as connections,
+       (select count(*)::int from atomic_note_relations r
+         where (r.source_atomic_note_id in (select id from note_rows)
+                or r.target_atomic_note_id in (select id from note_rows))
+           and ${suggestedNoteRelationSql("r")}) as suggested,
        coalesce((select jsonb_agg(jsonb_build_array(c.chunk_index, length(c.content)) order by c.chunk_index)
                    from chunk_rows c where c.source_item_id = $1::uuid), '[]'::jsonb) as "chunkLengths",
        coalesce((select jsonb_agg(jsonb_build_array(h.chunk_index, h.level, h.title)) from heading_rows h),
@@ -1204,7 +1217,8 @@ export function createLibraryRowsRepository(
         summary: { state: row.hasSummary && summaryState === "pending" ? "done" : summaryState },
         relations: {
           state: stage("atomicNoteMatching", "sourceMatching"),
-          count: Number(row.connections)
+          count: Number(row.connections),
+          suggested: Number(row.suggested)
         }
       };
       const parts = asArray(row.parts).flatMap((entry): RulerPart[] =>

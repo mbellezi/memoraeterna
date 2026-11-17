@@ -548,7 +548,7 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
     expect(progress.steps.notes).toEqual({ state: "running", soFar: 3, estimate: 8 });
     expect(progress.steps.placed).toEqual({ state: "running", count: 0 });
     expect(progress.steps.summary.state).toBe("done");
-    expect(progress.steps.relations).toEqual({ state: "pending", count: 0 });
+    expect(progress.steps.relations).toEqual({ state: "pending", count: 0, suggested: 0 });
     expect(
       progress.sections.map((section) => [section.title, section.notes, section.state])
     ).toEqual([

@@ -271,16 +271,27 @@ export interface MarkdownHighlight {
   label?: ReactNode;
 }
 
+/** Whether a Markdown text shows anything to read (a lone "<!-- image -->" marker does not). */
+export function markdownHasText(markdown: string): boolean {
+  return parseBlocks(markdown).length > 0;
+}
+
 export function MarkdownPreview({
   markdown,
   emptyLabel,
   reference,
-  highlight
+  highlight,
+  compact = false
 }: {
   markdown: string;
   emptyLabel: string;
   reference?: ((token: string) => ReactNode) | undefined;
   highlight?: MarkdownHighlight | undefined;
+  /**
+   * A small card of a list (the Source page's passages): sans text-sm, and a heading reads as a
+   * semibold line of the same size, never a display heading inside a card.
+   */
+  compact?: boolean;
 }) {
   const blocks = parseBlocks(markdown);
   if (blocks.length === 0) return <p className="text-sm italic text-slate-400">{emptyLabel}</p>;
@@ -293,7 +304,7 @@ export function MarkdownPreview({
   let anchored = false;
   for (let index = 0; index < blocks.length;) {
     if (!cited[index]) {
-      nodes.push(renderBlock(blocks[index]!, index, reference));
+      nodes.push(renderBlock(blocks[index]!, index, reference, compact));
       index += 1;
       continue;
     }
@@ -323,14 +334,20 @@ export function MarkdownPreview({
         ) : null}
         {blocks
           .slice(index, last + 1)
-          .map((block, offset) => renderBlock(block, index + offset, reference))}
+          .map((block, offset) => renderBlock(block, index + offset, reference, compact))}
       </div>
     );
     anchored = true;
     index = last + 1;
   }
   return (
-    <div className="grid gap-4 font-reading text-reading text-slate-700 dark:text-slate-200">
+    <div
+      className={
+        compact
+          ? "grid gap-2 font-sans text-sm leading-6 text-foreground"
+          : "grid gap-4 font-reading text-reading text-slate-700 dark:text-slate-200"
+      }
+    >
       {nodes}
     </div>
   );
@@ -505,10 +522,17 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
 function renderBlock(
   block: MarkdownBlock,
   key: number,
-  reference?: ((token: string) => ReactNode) | undefined
+  reference?: ((token: string) => ReactNode) | undefined,
+  compact = false
 ): ReactNode {
   if (block.type === "heading") {
     const Tag = `h${block.level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+    if (compact)
+      return (
+        <Tag key={key} className="m-0 text-sm leading-6 font-semibold text-foreground">
+          {renderInline(block.text, reference)}
+        </Tag>
+      );
     return (
       <Tag
         key={key}

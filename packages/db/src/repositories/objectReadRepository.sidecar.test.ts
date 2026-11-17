@@ -19,6 +19,7 @@ import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import { createAtomicNoteRelationRepository } from "./atomicNoteRelationRepository.js";
 import { createAtomicNoteRepository } from "./atomicNoteRepository.js";
+import { createLibraryRowsRepository } from "./libraryRowsRepository.js";
 import { shownNoteRelationSql } from "./note-relation-sql.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { createQuestionRepository } from "./questionRepository.js";
@@ -957,6 +958,54 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
       expect((await notes.listBySourceItem(book.part)).map((row) => row.id).sort()).toEqual(
         [book.noteA, book.noteC].sort()
       );
+    });
+  });
+
+  // The Source page's strip says "N conexões · M sugestões" over a Conexões tab that lists every
+  // shown relation of the tree: the two must count the same relations (the E6 paper's 107 are
+  // suggestions, so a strip that counted only applied ones said 0 above a list of 107).
+  describe("a source's connections, counted as its page lists them", () => {
+    const paper = {
+      root: randomUUID(),
+      part: randomUUID(),
+      document: randomUUID(),
+      chunk: randomUUID(),
+      x: randomUUID(),
+      y: randomUUID(),
+      z: randomUUID(),
+      old: randomUUID()
+    };
+
+    beforeAll(async () => {
+      await source(paper.root, "Spacing effects in vocabulary learning");
+      await source(paper.part, "Results", { parent: paper.root });
+      await document(paper.document, paper.part);
+      await chunk(paper.chunk, paper.document, paper.part, 0, "Spaced study beats massed study.");
+      await note(paper.x, "Spacing helps", "Body.", paper.part, paper.chunk);
+      await note(paper.y, "Massed study fades", "Body.", paper.part, paper.chunk);
+      await note(paper.z, "Gaps of a day", "Body.", paper.part, paper.chunk);
+      await note(paper.old, "Spacing helped", "Body.", paper.part, paper.chunk, {
+        superseded: true
+      });
+      await relate(paper.x, paper.y, "applied");
+      await relate(paper.y, paper.z, "suggested");
+      await relate(paper.x, paper.z, "withdrawn");
+      await relate(paper.x, paper.old, "applied");
+    });
+
+    it("gives the strip the applied and the suggested relations the Conexões tab lists", async () => {
+      const progress = await createLibraryRowsRepository(pool).sourceProgress(paper.root);
+      const listed = (
+        await createAtomicNoteRelationRepository(pool).listBySourceItem(paper.root, { parts: true })
+      ).filter((relation) => relation.shown);
+      expect(progress?.steps.relations).toMatchObject({ count: 1, suggested: 1 });
+      expect(progress?.steps.relations.count).toBe(
+        listed.filter((relation) => relation.applied).length
+      );
+      expect(progress?.steps.relations.suggested).toBe(
+        listed.filter((relation) => relation.state === "suggested").length
+      );
+      expect(listed).toHaveLength(2);
     });
   });
 });

@@ -167,6 +167,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source-screen-frame.tsx",
     "workspace/panels/source-passage.screen.tsx"
   ),
+  // The landing on a passage the text cannot place: the passage list open, at the list's size.
+  entry(
+    "source-passages",
+    "panel",
+    "workspace/panels/source-screen-frame.tsx",
+    "workspace/panels/source-passages.screen.tsx"
+  ),
   panel("note", true),
   panel("topic", true),
   panel("entity", true),

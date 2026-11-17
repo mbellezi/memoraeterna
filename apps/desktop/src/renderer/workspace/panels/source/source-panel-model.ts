@@ -17,6 +17,43 @@ export type SourceTab = (typeof sourceTabs)[number];
 export const overviewNotes = 6;
 export const notesPageSize = 30;
 
+/** The Conexões tab lists this many relations, then "Mostrar mais", as the Notes tab does. */
+export const connectionsPageSize = 30;
+
+/** The relations the Conexões tab lists, split as its heading counts them: a kept one is applied. */
+export function relationCounts(relations: SourceDetail["relations"]): {
+  applied: number;
+  suggested: number;
+} {
+  const suggested = relations.filter((relation) => relation.state === "suggested").length;
+  return { applied: relations.length - suggested, suggested };
+}
+
+/**
+ * "1 conexão · 107 sugestões" (design record 5.6's "5 conexões · 1 sugestão"): one wording for the
+ * strip's done line and the Conexões tab, so the two say the same numbers. No suggestion, no part.
+ */
+export function connectionCountsLine(t: Translator, applied: number, suggested: number): string[] {
+  const line = [
+    t(
+      applied === 1
+        ? "sourcePage.strip.values.relationsDoneOne"
+        : "sourcePage.strip.values.relationsDone",
+      { values: { count: applied } }
+    )
+  ];
+  if (suggested > 0)
+    line.push(
+      t(
+        suggested === 1
+          ? "sourcePage.strip.values.relationsSuggestedOne"
+          : "sourcePage.strip.values.relationsSuggested",
+        { values: { count: suggested } }
+      )
+    );
+  return line;
+}
+
 /** A note that arrived this recently, while the source is still being made, is "agora mesmo". */
 export const freshNoteMs = 2 * 60_000;
 

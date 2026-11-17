@@ -174,7 +174,14 @@ export const LibrarySourceProgressSchema = z
           .strict(),
         placed: z.object({ state: StepStateSchema, count: z.number().int().min(0) }).strict(),
         summary: z.object({ state: StepStateSchema }).strict(),
-        relations: z.object({ state: StepStateSchema, count: z.number().int().min(0) }).strict()
+        relations: z
+          .object({
+            state: StepStateSchema,
+            count: z.number().int().min(0),
+            // The suggestions still to decide, beside the applied `count` (absent in older fixtures).
+            suggested: z.number().int().min(0).optional()
+          })
+          .strict()
       })
       .strict(),
     /** One segment per section, at most 40, shares adding up to 1. */

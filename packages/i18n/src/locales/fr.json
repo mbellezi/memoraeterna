@@ -2973,6 +2973,7 @@
     "overview": "Vue générale",
     "reader": {
       "empty": "Cette source n’a pas encore de texte.",
+      "noText": "Ce segment n’a pas de texte à lire.",
       "passages": "Segments ({count})"
     },
     "stale": "Le contenu a changé. Traitez cette source pour actualiser le résumé.",
@@ -3048,6 +3049,8 @@
         "reading": "lecture",
         "relationsDone": "{count} liens",
         "relationsDoneOne": "1 lien",
+        "relationsSuggested": "{count} liens suggérés",
+        "relationsSuggestedOne": "1 lien suggéré",
         "searchable": "{count} consultables",
         "searchableOne": "1 consultable",
         "searching": "recherche",

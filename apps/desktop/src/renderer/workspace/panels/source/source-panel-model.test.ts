@@ -5,11 +5,13 @@ import { noteIds, sourceFixture, sourcePart } from "./source-panel-fixtures";
 import {
   addedAt,
   addedWords,
+  connectionCountsLine,
   creatorsText,
   metaItems,
   noteParts,
   noteRows,
   passageOf,
+  relationCounts,
   sectionWords,
   splitSentence,
   tabForAnchor
@@ -19,6 +21,21 @@ const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
 const now = new Date(2026, 10, 12, 9, 30).getTime();
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+describe("the connections a source counts", () => {
+  it("splits the listed relations into applied (a kept one too) and suggested", () => {
+    const [applied, suggested] = sourceFixture(now).relations;
+    const kept = { ...applied!, id: uuid(9), state: "kept" as const };
+    expect(relationCounts([applied!, suggested!, kept])).toEqual({ applied: 2, suggested: 1 });
+    expect(relationCounts([])).toEqual({ applied: 0, suggested: 0 });
+  });
+
+  it("says the applied ones, then the suggestions when there are any, in one wording", () => {
+    expect(connectionCountsLine(pt, 0, 107)).toEqual(["0 conexões", "107 sugestões"]);
+    expect(connectionCountsLine(pt, 1, 1)).toEqual(["1 conexão", "1 sugestão"]);
+    expect(connectionCountsLine(en, 12, 0)).toEqual(["12 connections"]);
+  });
+});
 
 describe("the tab an address opens", () => {
   it("opens Connections for a relation, Content for a passage or a span, the Overview otherwise", () => {

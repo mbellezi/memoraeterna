@@ -1,10 +1,10 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, FileText, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { StanceGlyph } from "../../../components/glyphs";
-import { MarkdownPreview } from "../../../components/MarkdownEditor";
+import { MarkdownPreview, markdownHasText } from "../../../components/MarkdownEditor";
 import { SourceRelationsList } from "../../../components/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
 import { TagBadges } from "../../../components/ui/tag-input";
@@ -12,6 +12,7 @@ import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import { useSourceHistory } from "./source-details";
+import { connectionCountsLine, connectionsPageSize, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
 
 /**
@@ -70,14 +71,22 @@ export function ConnectionsTab({
   /** Moves when promoted source relations may have appeared; the list reads again in place. */
   relationsEpoch: number;
 }) {
+  const { applied, suggested } = relationCounts(detail.relations);
+  // A long list pages as the Notes tab does; a relation the address names is always on the page.
+  const anchored = detail.relations.findIndex((relation) => relation.id === relationId);
+  const [shown, setShown] = useState(Math.max(connectionsPageSize, anchored + 1));
+  const total = detail.relations.length;
   return (
     <>
-      <Section title={t("sourcePage.connections.notes")}>
-        {detail.relations.length === 0 ? (
+      <Section
+        title={t("sourcePage.connections.notes")}
+        {...(total > 0 ? { hint: connectionCountsLine(t, applied, suggested).join(" · ") } : {})}
+      >
+        {total === 0 ? (
           <Quiet>{t("sourcePage.connections.notesEmpty")}</Quiet>
         ) : (
           <ol className="m-0 list-none p-0">
-            {detail.relations.map((relation) => {
+            {detail.relations.slice(0, shown).map((relation) => {
               const view = relationTypeView(relation.relationType);
               const explanation = relation.explanation.startsWith("knowledge.")
                 ? t(relation.explanation as MessageKey)
@@ -130,6 +139,17 @@ export function ConnectionsTab({
             })}
           </ol>
         )}
+        {total > shown ? (
+          <Button
+            variant="link"
+            className="mt-2 -ml-3"
+            onClick={() => setShown((count) => count + connectionsPageSize)}
+          >
+            {t("sourcePage.notes.showMore", {
+              values: { count: Math.min(connectionsPageSize, total - shown) }
+            })}
+          </Button>
+        ) : null}
       </Section>
       <Section title={t("sourcePage.connections.sources")}>
         <SourceRelationsList
@@ -265,11 +285,19 @@ export function ContentTab({
                           : ""}
                         {chunk.id === chunkId ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
-                      {/* A passage is Markdown like the text it comes from: never shown raw. */}
-                      <MarkdownPreview
-                        markdown={chunk.content}
-                        emptyLabel={t("markdown.emptyPreview")}
-                      />
+                      {/* A passage is Markdown like the text it comes from: never shown raw, at
+                          the list's size. One that holds only markup says so, never "empty". */}
+                      {markdownHasText(chunk.content) ? (
+                        <MarkdownPreview
+                          compact
+                          markdown={chunk.content}
+                          emptyLabel={t("sourcePage.reader.noText")}
+                        />
+                      ) : (
+                        <p className="m-0 text-sm text-muted-foreground italic">
+                          {t("sourcePage.reader.noText")}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ol>

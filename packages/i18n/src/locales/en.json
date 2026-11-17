@@ -2973,6 +2973,7 @@
     "overview": "Overview",
     "reader": {
       "empty": "This source has no text yet.",
+      "noText": "This passage has no text to read.",
       "passages": "Passages ({count})"
     },
     "stale": "The content has changed. Process this source to update the summary.",
@@ -3048,6 +3049,8 @@
         "reading": "reading",
         "relationsDone": "{count} connections",
         "relationsDoneOne": "1 connection",
+        "relationsSuggested": "{count} suggestions",
+        "relationsSuggestedOne": "1 suggestion",
         "searchable": "{count} searchable",
         "searchableOne": "1 searchable",
         "searching": "searching",

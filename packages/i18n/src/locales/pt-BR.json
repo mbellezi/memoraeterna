@@ -2973,6 +2973,7 @@
     "overview": "Visão geral",
     "reader": {
       "empty": "Esta fonte ainda não tem texto.",
+      "noText": "Este trecho não tem texto para ler.",
       "passages": "Trechos ({count})"
     },
     "stale": "O conteúdo mudou. Processe esta fonte para atualizar o resumo.",
@@ -3048,6 +3049,8 @@
         "reading": "lendo",
         "relationsDone": "{count} conexões",
         "relationsDoneOne": "1 conexão",
+        "relationsSuggested": "{count} sugestões",
+        "relationsSuggestedOne": "1 sugestão",
         "searchable": "{count} buscáveis",
         "searchableOne": "1 buscável",
         "searching": "buscando",

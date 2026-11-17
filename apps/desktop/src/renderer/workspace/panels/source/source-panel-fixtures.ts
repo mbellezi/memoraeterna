@@ -227,7 +227,8 @@ export function doneProgress(now: number = Date.now()): NonNullable<LibrarySourc
       notes: { state: "done", soFar: 18, estimate: 18 },
       placed: { state: "done", count: 18 },
       summary: { state: "done" },
-      relations: { state: "done", count: 12 }
+      // The fixture's two relations, one applied and one suggested, as the Conexões tab lists them.
+      relations: { state: "done", count: 1, suggested: 1 }
     },
     sections: running.sections.map((section) => ({ ...section, state: "done" as const }))
   };
@@ -282,6 +283,17 @@ const paperMarkdown = [
 const paperPassage = paperResults.join("\n\n");
 export const paperChunkId = uuid(17);
 export const paperAddress = `${sourceFixtureAddress}#passage=${paperChunkId}`;
+/**
+ * A passage the text cannot place (its span has no offsets): the landing opens the passage list
+ * on it. It opens a section with its heading, as most of the E6 paper's passages do, and the
+ * passage after it holds only a converter's image marker.
+ */
+export const paperListedChunkId = uuid(71);
+export const paperListedAddress = `${sourceFixtureAddress}#passage=${paperListedChunkId}`;
+const paperMethod = [
+  "## Method",
+  "Each list was read aloud at the pace of a metronome until it could be recited once without error."
+].join("\n\n");
 
 /** The source of `sourceFixture`, finished, with the converted paper as its text. */
 export function paperFixture(now: number = Date.now()): SourceDetail {
@@ -303,6 +315,24 @@ export function paperFixture(now: number = Date.now()): SourceDetail {
             sourceSpanId: null,
             startOffset: paperMarkdown.indexOf(paperIntro[0]!),
             endOffset: paperMarkdown.indexOf(paperIntro[0]!) + paperIntro.join("\n\n").length,
+            page: null
+          },
+          {
+            id: paperListedChunkId,
+            content: paperMethod,
+            chunkIndex: 4,
+            sourceSpanId: null,
+            startOffset: null,
+            endOffset: null,
+            page: null
+          },
+          {
+            id: uuid(72),
+            content: "<!-- image -->",
+            chunkIndex: 5,
+            sourceSpanId: null,
+            startOffset: null,
+            endOffset: null,
             page: null
           },
           {

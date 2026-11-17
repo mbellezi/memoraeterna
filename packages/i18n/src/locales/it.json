@@ -2973,6 +2973,7 @@
     "overview": "Panoramica",
     "reader": {
       "empty": "Questa fonte non ha ancora testo.",
+      "noText": "Questo frammento non ha testo da leggere.",
       "passages": "Frammenti ({count})"
     },
     "stale": "Il contenuto è cambiato. Elabora questa fonte per aggiornare il riepilogo.",
@@ -3048,6 +3049,8 @@
         "reading": "lettura",
         "relationsDone": "{count} collegamenti",
         "relationsDoneOne": "1 collegamento",
+        "relationsSuggested": "{count} suggerimenti",
+        "relationsSuggestedOne": "1 suggerimento",
         "searchable": "{count} ricercabili",
         "searchableOne": "1 ricercabile",
         "searching": "ricerca",

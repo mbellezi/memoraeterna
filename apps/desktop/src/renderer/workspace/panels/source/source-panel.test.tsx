@@ -12,6 +12,7 @@ import {
   noteIds,
   paperAddress,
   paperFixture,
+  paperListedAddress,
   runningProgress,
   sourceFixture,
   sourceFixtureAddress,
@@ -139,7 +140,8 @@ describe("the live generation strip", () => {
     expect(html).toContain('data-strip="done"');
     expect(html).toMatch(/Ready in 4\u00a0min/u);
     expect(html).toContain("18 notes");
-    expect(html).toContain("12 connections");
+    expect(html).toContain("1 connection");
+    expect(html).toContain("1 suggestion");
     expect(html).not.toContain("Generating knowledge");
   });
 
@@ -302,6 +304,43 @@ describe("the tabs", () => {
     expect(passage).toContain("Traffic did not worsen");
   });
 
+  it("counts the connections in the strip and the Conexões tab with the same numbers", () => {
+    const html = page(snapshot(stripOf(doneProgress(now))), {
+      t: pt,
+      address: `${sourceFixtureAddress}#relation=${detail.relations[0]?.id}`
+    });
+    // Once in the strip's done line, once over the tab's list; the tab's own count is their sum.
+    expect(html).toContain(">1 conexão</span>");
+    expect(html).toContain(">1 sugestão</span>");
+    expect(html).toContain("1 conexão · 1 sugestão");
+    expect(html).toMatch(/data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>2<\/span>/u);
+  });
+
+  it("pages a long Conexões list as the Notes tab does, keeping the named relation on the page", () => {
+    const many = Array.from({ length: 70 }, (_, index) => ({
+      ...detail.relations[1]!,
+      id: `00000000-0000-4000-8000-${String(900 + index).padStart(12, "0")}`
+    }));
+    const long = { ...detail, relations: many };
+    const render = (address: string) =>
+      renderToString(
+        <SourcePanelView
+          t={pt}
+          address={address}
+          mode="full"
+          detail={long}
+          snapshot={snapshot({ load: { status: "ready", detail: long } })}
+          handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+        />
+      );
+    const rows = (html: string) => html.match(/<li class="border-t border-border py-3/gu)?.length;
+    const first = render(`${sourceFixtureAddress}#relation=${many[0]!.id}`);
+    expect(rows(first)).toBe(30);
+    expect(first).toContain("Mostrar mais 30");
+    expect(first).toContain("0 conexões · 70 sugestões");
+    expect(rows(render(`${sourceFixtureAddress}#relation=${many[44]!.id}`))).toBe(45);
+  });
+
   it("lands on a cited passage of a converted paper: captioned, tables drawn, no markup shown", () => {
     const paper = paperFixture(now);
     const html = renderToString(
@@ -325,6 +364,33 @@ describe("the tabs", () => {
     // The passage lands by its start, below the sticky ribbon.
     expect(tabBodies).toContain('block: "start"');
     expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-14");
+  });
+
+  it("lists passages at the list's size: a heading is a line, a marker-only passage says so", () => {
+    const paper = paperFixture(now);
+    const html = renderToString(
+      <SourcePanelView
+        t={pt}
+        address={paperListedAddress}
+        mode="full"
+        detail={paper}
+        snapshot={snapshot({
+          load: { status: "ready", detail: paper },
+          ...stripOf(doneProgress(now))
+        })}
+        handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+      />
+    );
+    const list = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    expect(list).toContain('<details class="mt-6 rounded-lg border border-border" open=""');
+    // "## Method" opens the cited passage: a semibold line of the card's size, never text-2xl.
+    expect(list).toMatch(
+      /<h2 class="m-0 text-sm leading-6 font-semibold text-foreground">Method<\/h2>/u
+    );
+    expect(list).not.toMatch(/text-(?:xl|2xl|3xl)|text-reading/u);
+    expect(list).toContain("Este trecho não tem texto para ler.");
+    expect(list).not.toContain("Comece a escrever");
+    expect(list).not.toContain("&lt;!--");
   });
 
   it("opens Content on a span too, and says so when the passage is no longer there", () => {
