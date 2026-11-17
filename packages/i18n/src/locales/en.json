@@ -133,12 +133,7 @@
         "withdrawn": "Withdrawn connection"
       },
       "link": "Inbox",
-      "risk": {
-        "high": "High",
-        "low": "Low",
-        "medium": "Medium"
-      },
-      "sub": "highest risk first",
+      "sub": "riskiest first",
       "title": "Needs you"
     },
     "questions": {
@@ -331,7 +326,7 @@
     "summary": "{count} decisions · riskiest first",
     "summaryOne": "1 decision waits for you",
     "title": "Inbox",
-    "description": "What needs your judgment, the most important first.",
+    "description": "The decisions that need your judgment, riskiest first.",
     "badge": "{count} waiting",
     "states": {
       "loading": "Loading your Inbox...",
@@ -911,7 +906,7 @@
       "questionsError": "Could not read your saved questions.",
       "questionsFiltered": "No questions match this filter.",
       "questionsKept": "They are still stored on this Mac.",
-      "sourcesEmpty": "No sources yet.",
+      "sourcesEmpty": "No sources yet",
       "sourcesEmptyBody": "Add a file. Memora reads it, writes the notes and places them in the tree for you.",
       "sourcesEmptyDrop": "Drop files here to start",
       "sourcesEmptyHint": "From any screen, the shortcut is",
@@ -3139,13 +3134,13 @@
   "topics": {
     "changeSets": {
       "place": "Placed {items} in topics",
-      "build": "Built the topic tree: {topics}, {items}",
-      "rebuild": "Rebuilt the topic tree ({items})",
-      "space": "Moved the topic tree to the new embedding model ({items})",
-      "rebalance": "Reorganized topics: {operations}, {items}",
-      "proposal": "Proposed topic reorganization ({items})",
+      "build": "Built the topic tree · {topics}, {items}",
+      "rebuild": "Rebuilt the topic tree · {items}",
+      "space": "Moved the topic tree to the new embedding model · {items}",
+      "rebalance": "Reorganized topics · {operations}, {items}",
+      "proposal": "Proposed topic reorganization · {items}",
       "redirects": "Shortened the redirects of {topics}",
-      "naming": "Topic names updated: {topics}",
+      "naming": "Updated topic names · {topics}",
       "humanRename": "You renamed a topic",
       "humanMove": "You moved a topic",
       "humanCreate": "You created a topic",
@@ -3153,7 +3148,7 @@
       "humanUnpin": "You unpinned a topic",
       "humanPlace": "You placed a note or source in a topic",
       "gate": "Checked {items}",
-      "areas": "Regrouped the top areas: {areas}, {topics}",
+      "areas": "Regrouped the top areas · {areas}, {topics}",
       "undo": "Undid an earlier change to the topics"
     },
     "navigator": {
@@ -4441,10 +4436,8 @@
       "holdPausedUser": "Organizing paused by you",
       "holdWaiting": "Organizing is waiting",
       "idle": "All up to date",
-      "needsYouMany": "{count} need you",
-      "needsYouOne": "{count} needs you",
-      "needsYouShortMany": "{count} decisions",
-      "needsYouShortOne": "{count} decision",
+      "needsYouMany": "{count} decisions",
+      "needsYouOne": "{count} decision",
       "running": "Organizing your library",
       "shortDownload": "Getting ready",
       "shortNoModel": "No model",
@@ -4452,7 +4445,8 @@
       "shortPaused": "Paused",
       "shortRunning": "Organizing",
       "shortWaiting": "Waiting",
-      "waiting": "{count} waiting"
+      "waiting": "{count} tasks waiting",
+      "waitingOne": "{count} task waiting"
     },
     "titleBar": {
       "add": "Add",
@@ -5813,7 +5807,7 @@
       "descriptionPlain": "Size and health of the tree."
     },
     "states": {
-      "empty": "The map appears when there are topics.",
+      "empty": "The map appears when there are topics",
       "emptyAdd": "Add your first source",
       "emptyBody": "When your first source becomes notes, topics are born on their own and the map shows them here.",
       "error": "The map could not be loaded.",
@@ -5859,7 +5853,7 @@
       "headline": "No connections in this branch yet",
       "missing": "This branch is no longer in the tree.",
       "missingBody": "It may have been merged into another topic. Pick another branch, or see the Tree.",
-      "noTopics": "The graph appears when there are topics.",
+      "noTopics": "The graph appears when there are topics",
       "noTopicsBody": "When the first source becomes notes, topics are born on their own and the graph shows how their notes connect.",
       "tree": "See the Tree"
     },
@@ -5919,7 +5913,7 @@
     },
     "keyMove": "choose",
     "keyOpen": "open the first note beside",
-    "keyOpenSecond": "open the second",
+    "keyOpenSecond": "open the second note beside",
     "link": "Link",
     "more": "Show {count} more",
     "notice": {

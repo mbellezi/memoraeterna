@@ -133,12 +133,7 @@
         "withdrawn": "Conexión retirada"
       },
       "link": "Bandeja de entrada",
-      "risk": {
-        "high": "Alto",
-        "low": "Bajo",
-        "medium": "Medio"
-      },
-      "sub": "mayor riesgo primero",
+      "sub": "la más arriesgada primero",
       "title": "Te necesita"
     },
     "questions": {
@@ -331,7 +326,7 @@
     "summary": "{count} decisiones · la más arriesgada primero",
     "summaryOne": "1 decisión te espera",
     "title": "Bandeja de entrada",
-    "description": "Lo que necesita tu criterio, lo más importante primero.",
+    "description": "Las decisiones que necesitan tu criterio, la más arriesgada primero.",
     "badge": "{count} en espera",
     "states": {
       "loading": "Cargando tu bandeja de entrada...",
@@ -911,7 +906,7 @@
       "questionsError": "No se pudieron leer las preguntas guardadas.",
       "questionsFiltered": "Ninguna pregunta con ese filtro.",
       "questionsKept": "Siguen guardadas en este Mac.",
-      "sourcesEmpty": "Todavía no hay fuentes.",
+      "sourcesEmpty": "Todavía no hay fuentes",
       "sourcesEmptyBody": "Añade un archivo. Memora lo lee, escribe las notas y las coloca en el árbol por ti.",
       "sourcesEmptyDrop": "Suelta archivos aquí para empezar",
       "sourcesEmptyHint": "Desde cualquier pantalla, el atajo es",
@@ -3139,13 +3134,13 @@
   "topics": {
     "changeSets": {
       "place": "{items} en temas",
-      "build": "Árbol de temas creado: {topics}, {items}",
-      "rebuild": "Árbol de temas reconstruido ({items})",
-      "space": "Árbol de temas trasladado al nuevo modelo de embeddings ({items})",
-      "rebalance": "Temas reorganizados: {operations}, {items}",
-      "proposal": "Reorganización de temas propuesta ({items})",
+      "build": "Árbol de temas creado · {topics}, {items}",
+      "rebuild": "Árbol de temas reconstruido · {items}",
+      "space": "Árbol de temas trasladado al nuevo modelo de embeddings · {items}",
+      "rebalance": "Temas reorganizados · {operations}, {items}",
+      "proposal": "Reorganización de temas propuesta · {items}",
       "redirects": "Redirecciones acortadas de {topics}",
-      "naming": "Nombres de temas actualizados: {topics}",
+      "naming": "Nombres de temas actualizados · {topics}",
       "humanRename": "Renombraste un tema",
       "humanMove": "Moviste un tema",
       "humanCreate": "Creaste un tema",
@@ -3153,7 +3148,7 @@
       "humanUnpin": "Dejaste de fijar un tema",
       "humanPlace": "Colocaste una nota o fuente en un tema",
       "gate": "{items}",
-      "areas": "Áreas principales reagrupadas: {areas}, {topics}",
+      "areas": "Áreas principales reagrupadas · {areas}, {topics}",
       "undo": "Se deshizo un cambio anterior de los temas"
     },
     "navigator": {
@@ -4441,10 +4436,8 @@
       "holdPausedUser": "Organización pausada por ti",
       "holdWaiting": "Organización en espera",
       "idle": "Todo al día",
-      "needsYouMany": "{count} te necesitan",
-      "needsYouOne": "{count} te necesita",
-      "needsYouShortMany": "{count} decisiones",
-      "needsYouShortOne": "{count} decisión",
+      "needsYouMany": "{count} decisiones",
+      "needsYouOne": "{count} decisión",
       "running": "Organizando tu biblioteca",
       "shortDownload": "Preparando",
       "shortNoModel": "Sin modelo",
@@ -4452,7 +4445,8 @@
       "shortPaused": "En pausa",
       "shortRunning": "Organizando",
       "shortWaiting": "En espera",
-      "waiting": "{count} en espera"
+      "waiting": "{count} tareas en espera",
+      "waitingOne": "{count} tarea en espera"
     },
     "titleBar": {
       "add": "Añadir",
@@ -4979,7 +4973,7 @@
   "palette": {
     "commands": {
       "goExplore": "Ir a Explorar",
-      "goHome": "Ir a Inicio",
+      "goHome": "Ir al Inicio",
       "goInbox": "Ir a la Bandeja de entrada",
       "goLibrary": "Ir a la Biblioteca",
       "goMap": "Ir al Mapa",
@@ -5813,7 +5807,7 @@
       "descriptionPlain": "Tamaño y salud del árbol."
     },
     "states": {
-      "empty": "El mapa aparece cuando haya temas.",
+      "empty": "El mapa aparece cuando haya temas",
       "emptyAdd": "Añadir la primera fuente",
       "emptyBody": "Cuando tu primera fuente se convierta en notas, los temas nacen solos y el mapa los muestra aquí.",
       "error": "No se pudo cargar el mapa.",
@@ -5859,7 +5853,7 @@
       "headline": "Aún no hay conexiones en esta rama",
       "missing": "Esta rama ya no está en el árbol.",
       "missingBody": "Puede que se haya unido a otro tema. Elige otra rama o mira el Árbol.",
-      "noTopics": "El grafo aparece cuando haya temas.",
+      "noTopics": "El grafo aparece cuando haya temas",
       "noTopicsBody": "Cuando la primera fuente se convierta en notas, los temas nacen solos y el grafo muestra cómo se enlazan sus notas.",
       "tree": "Ver el Árbol"
     },
@@ -5919,7 +5913,7 @@
     },
     "keyMove": "elegir",
     "keyOpen": "abrir la primera nota al lado",
-    "keyOpenSecond": "abrir la segunda",
+    "keyOpenSecond": "abrir la segunda nota al lado",
     "link": "Conexión",
     "more": "Mostrar {count} más",
     "notice": {

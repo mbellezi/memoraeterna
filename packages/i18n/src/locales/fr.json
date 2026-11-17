@@ -79,7 +79,7 @@
       "drop": "Déposez des fichiers ici, ou choisissez-en un sur votre Mac :",
       "headline": "Prêt pour votre première source",
       "hint": "Ensuite, {key} fait la même chose depuis n’importe quel écran.",
-      "lead": "Un PDF, un article, une vidéo ou une note de vous. En quelques minutes, elle devient des notes courtes, chacune avec sa place dans un arbre de sujets qui s’organise tout seul.",
+      "lead": "Un PDF, un article, une vidéo ou une note de vous. En quelques minutes, chaque source devient des notes courtes, chacune avec sa place dans un arbre de sujets qui s’organise tout seul.",
       "next": "Une fois votre choix fait, vous allez directement à la source dans Explorer et voyez arriver les notes.",
       "promiseLocal": "Vos fichiers restent sur votre Mac. Avec un modèle dans le cloud, seuls des extraits sont envoyés, et seulement quand la tâche le demande.",
       "promiseSetup": "Rien à configurer.",
@@ -133,12 +133,7 @@
         "withdrawn": "Lien retiré"
       },
       "link": "Boîte de réception",
-      "risk": {
-        "high": "Élevé",
-        "low": "Faible",
-        "medium": "Moyen"
-      },
-      "sub": "risque le plus élevé d’abord",
+      "sub": "la plus risquée d’abord",
       "title": "A besoin de vous"
     },
     "questions": {
@@ -331,7 +326,7 @@
     "summary": "{count} décisions · la plus risquée d’abord",
     "summaryOne": "1 décision vous attend",
     "title": "Boîte de réception",
-    "description": "Ce qui demande votre jugement, le plus important d'abord.",
+    "description": "Les décisions qui demandent votre jugement, la plus risquée d’abord.",
     "badge": "{count} en attente",
     "states": {
       "loading": "Chargement de votre boîte de réception...",
@@ -911,7 +906,7 @@
       "questionsError": "Impossible de lire les questions enregistrées.",
       "questionsFiltered": "Aucune question ne correspond à ce filtre.",
       "questionsKept": "Elles restent enregistrées sur ce Mac.",
-      "sourcesEmpty": "Aucune source pour l'instant.",
+      "sourcesEmpty": "Aucune source pour l'instant",
       "sourcesEmptyBody": "Ajoutez un fichier. Memora le lit, rédige les notes et les place dans l'arbre pour vous.",
       "sourcesEmptyDrop": "Déposez des fichiers ici pour commencer",
       "sourcesEmptyHint": "Depuis n'importe quel écran, le raccourci est",
@@ -3139,13 +3134,13 @@
   "topics": {
     "changeSets": {
       "place": "{items} dans les sujets",
-      "build": "Arbre des sujets construit : {topics}, {items}",
-      "rebuild": "Arbre des sujets reconstruit ({items})",
-      "space": "Arbre des sujets transféré vers le nouveau modèle d’embedding ({items})",
-      "rebalance": "Sujets réorganisés : {operations}, {items}",
-      "proposal": "Réorganisation des sujets proposée ({items})",
+      "build": "Arbre des sujets construit · {topics}, {items}",
+      "rebuild": "Arbre des sujets reconstruit · {items}",
+      "space": "Arbre des sujets transféré vers le nouveau modèle d’embedding · {items}",
+      "rebalance": "Sujets réorganisés · {operations}, {items}",
+      "proposal": "Réorganisation des sujets proposée · {items}",
       "redirects": "Redirections raccourcies de {topics}",
-      "naming": "Noms de sujets mis à jour : {topics}",
+      "naming": "Noms de sujets mis à jour · {topics}",
       "humanRename": "Vous avez renommé un sujet",
       "humanMove": "Vous avez déplacé un sujet",
       "humanCreate": "Vous avez créé un sujet",
@@ -3153,7 +3148,7 @@
       "humanUnpin": "Vous avez désépinglé un sujet",
       "humanPlace": "Vous avez placé une note ou une source dans un sujet",
       "gate": "{items}",
-      "areas": "Domaines principaux regroupés : {areas}, {topics}",
+      "areas": "Domaines principaux regroupés · {areas}, {topics}",
       "undo": "Une modification antérieure des sujets a été annulée"
     },
     "navigator": {
@@ -4441,10 +4436,8 @@
       "holdPausedUser": "Classement mis en pause par vous",
       "holdWaiting": "Classement en attente",
       "idle": "Tout est à jour",
-      "needsYouMany": "{count} ont besoin de vous",
-      "needsYouOne": "{count} a besoin de vous",
-      "needsYouShortMany": "{count} décisions",
-      "needsYouShortOne": "{count} décision",
+      "needsYouMany": "{count} décisions",
+      "needsYouOne": "{count} décision",
       "running": "Classement de votre bibliothèque",
       "shortDownload": "Préparation",
       "shortNoModel": "Sans modèle",
@@ -4452,7 +4445,8 @@
       "shortPaused": "En pause",
       "shortRunning": "Classement",
       "shortWaiting": "En attente",
-      "waiting": "{count} en attente"
+      "waiting": "{count} tâches en attente",
+      "waitingOne": "{count} tâche en attente"
     },
     "titleBar": {
       "add": "Ajouter",
@@ -4979,7 +4973,7 @@
   "palette": {
     "commands": {
       "goExplore": "Aller à Explorer",
-      "goHome": "Aller à Accueil",
+      "goHome": "Aller à l’Accueil",
       "goInbox": "Aller à la Boîte de réception",
       "goLibrary": "Aller à la Bibliothèque",
       "goMap": "Aller à la Carte",
@@ -5813,7 +5807,7 @@
       "descriptionPlain": "Taille et santé de l’arbre."
     },
     "states": {
-      "empty": "La carte apparaît quand il y a des sujets.",
+      "empty": "La carte apparaît quand il y a des sujets",
       "emptyAdd": "Ajouter votre première source",
       "emptyBody": "Quand votre première source devient des notes, les sujets naissent d’eux-mêmes et la carte les montre ici.",
       "error": "La carte n’a pas pu être chargée.",
@@ -5859,7 +5853,7 @@
       "headline": "Pas encore de connexions dans cette branche",
       "missing": "Cette branche n’est plus dans l’arbre.",
       "missingBody": "Elle a peut-être été fusionnée avec un autre thème. Choisissez une autre branche ou voyez l’Arbre.",
-      "noTopics": "Le graphe apparaît quand il y a des thèmes.",
+      "noTopics": "Le graphe apparaît quand il y a des thèmes",
       "noTopicsBody": "Quand la première source devient des notes, les thèmes naissent tout seuls et le graphe montre comment leurs notes se relient.",
       "tree": "Voir l’Arbre"
     },
@@ -5919,7 +5913,7 @@
     },
     "keyMove": "choisir",
     "keyOpen": "ouvrir la première note à côté",
-    "keyOpenSecond": "ouvrir la seconde",
+    "keyOpenSecond": "ouvrir la seconde note à côté",
     "link": "Connexion",
     "more": "Afficher {count} de plus",
     "notice": {

@@ -34,12 +34,12 @@ describe("the sentence of a change-set", () => {
         titleKey: "topics.changeSets.rebalance",
         titleParams: { operations, items }
       });
-    expect(rebalance(1, 42)).toBe("Tópicos reorganizados: 1 alteração, 42 itens movidos");
-    expect(rebalance(4, 1)).toBe("Tópicos reorganizados: 4 alterações, 1 item movido");
+    expect(rebalance(1, 42)).toBe("Tópicos reorganizados · 1 alteração, 42 itens movidos");
+    expect(rebalance(4, 1)).toBe("Tópicos reorganizados · 4 alterações, 1 item movido");
     // Brazilian Portuguese says a zero count in the plural, though CLDR puts 0 in pt's "one".
-    expect(rebalance(0, 0)).toBe("Tópicos reorganizados: 0 alterações, 0 itens movidos");
+    expect(rebalance(0, 0)).toBe("Tópicos reorganizados · 0 alterações, 0 itens movidos");
     expect(title("topics.changeSets.rebalance", { operations: 1, items: 1 })).toBe(
-      "Reorganized topics: 1 change, 1 item moved"
+      "Reorganized topics · 1 change, 1 item moved"
     );
     expect(
       changeSetTitle(pt, {
@@ -58,6 +58,7 @@ describe("the sentence of a change-set", () => {
       "topics.changeSets.rebalance": ["operations", "items"],
       "topics.changeSets.proposal": ["items"],
       "topics.changeSets.redirects": ["topics"],
+      "topics.changeSets.naming": ["topics"],
       "topics.changeSets.gate": ["items"],
       "topics.changeSets.areas": ["areas", "topics"],
       "changes.titles.relationSuggested": ["n"]
@@ -80,6 +81,40 @@ describe("the sentence of a change-set", () => {
     }
   });
 
+  it("words every Jardineiro title in one pattern, what happened · its counts, each with its noun (gate U2)", () => {
+    const pt = createTranslator("pt-BR");
+    const of = (titleKey: string, titleParams: ChangeSetSummary["titleParams"]) =>
+      changeSetTitle(pt, { titleKey, titleParams });
+    expect(of("topics.changeSets.rebuild", { items: 86 })).toBe(
+      "Árvore de tópicos reconstruída · 86 itens movidos"
+    );
+    expect(of("topics.changeSets.naming", { topics: 6 })).toBe(
+      "Nomes de tópicos atualizados · 6 tópicos"
+    );
+    expect(of("topics.changeSets.naming", { topics: 1 })).toBe(
+      "Nomes de tópicos atualizados · 1 tópico"
+    );
+    const patterned = [
+      "topics.changeSets.build",
+      "topics.changeSets.rebuild",
+      "topics.changeSets.space",
+      "topics.changeSets.rebalance",
+      "topics.changeSets.proposal",
+      "topics.changeSets.naming",
+      "topics.changeSets.areas"
+    ];
+    const params = { items: 3, topics: 2, operations: 4, areas: 6 };
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      for (const titleKey of patterned) {
+        const text = changeSetTitle(t, { titleKey, titleParams: params });
+        // No colon, no parentheses: the counts follow the middle dot, and no number stands bare.
+        expect(text, `${locale} ${titleKey}`).toMatch(/^[^:()]+ · \d/u);
+        expect(text, `${locale} ${titleKey}`).not.toMatch(/\d$/u);
+      }
+    }
+  });
+
   it("keeps a stored name as it is", () => {
     expect(title("changes.titles.relationMatched", { note: "Memory {palace}" })).toBe(
       "Connections checked for “Memory {palace}”"
@@ -94,7 +129,7 @@ describe("the sentence of a change-set", () => {
 
   it("words the topic engine's area regrouping and its undo, whatever the undone key", () => {
     expect(title("topics.changeSets.areas", { areas: 7, topics: 31 })).toBe(
-      "Regrouped the top areas: 7 areas, 31 topics moved"
+      "Regrouped the top areas · 7 areas, 31 topics moved"
     );
     expect(title("topics.changeSets.undo", { undone: "topics.changeSets.rebalance" })).toBe(
       "Undid an earlier change to the topics"

@@ -79,6 +79,7 @@ const countedParams: Partial<
   "topics.changeSets.rebalance": { operations: "operations", items: "movedItems" },
   "topics.changeSets.proposal": { items: "items" },
   "topics.changeSets.redirects": { topics: "oldTopics" },
+  "topics.changeSets.naming": { topics: "topics" },
   "topics.changeSets.gate": { items: "uncertainPlacements" },
   "topics.changeSets.areas": { areas: "areas", topics: "movedTopics" },
   "changes.titles.relationSuggested": { n: "suggestedConnections" }
