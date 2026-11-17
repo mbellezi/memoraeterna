@@ -5,6 +5,7 @@ import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import {
   foldShape,
+  segmentFloor,
   segmentMinWidth,
   shapeSegments,
   tooBigTopics,
@@ -35,7 +36,7 @@ export function ShapeStrip({
 }) {
   const [room, setStrip] = useStripWidth();
   const folded = foldShape(shapeSegments(shape), room, {
-    segment: (segment) => `${segmentTitle(t, segment)} ${segment.notes}`,
+    title: (segment) => segmentTitle(t, segment),
     more: (count, notes) => moreLabel(t, count, notes)
   });
   const tooBig = tooBigTopics(shape);
@@ -85,7 +86,7 @@ export function ShapeStrip({
           </button>
         </p>
       </div>
-      {/* One row once folded; the wrap only catches a label wider than its estimate. */}
+      {/* One row once folded, each cell as wide as its share; the wrap only catches a misestimate. */}
       <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
         {folded.segments.map((segment) => (
           <Segment key={segment.id} t={t} segment={segment} onOpen={onOpenRoot} />
@@ -141,10 +142,11 @@ function Segment({
     <li
       data-shape-segment=""
       // Width follows the notes: every segment starts from nothing and grows by its count, so the
-      // strip draws the tree's shape; the floor is the width that keeps its label on two lines.
+      // strip draws the tree's shape. The fold keeps only roots whose share is at least this floor,
+      // so the floor guards a misestimate and never decides a width.
       style={{
         flex: `${Math.max(1, segment.notes)} 1 0%`,
-        minWidth: segmentMinWidth(`${title} ${segment.notes}`)
+        minWidth: segmentFloor(title, segment.notes, segment.tooBig)
       }}
     >
       <button
@@ -159,10 +161,10 @@ function Segment({
           segment.tooBig ? "border-warning" : "border-border"
         )}
       >
-        {segment.tooBig ? <SolidTriangle className="size-3.5 text-warning" /> : null}
-        <span className="min-w-0 [text-wrap:balance]">
-          {title} <span className="text-muted-foreground">{segment.notes}</span>
-        </span>
+        {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
+        {/* The person's title on at most two lines, ending in an ellipsis when longer; the count whole. */}
+        <span className="line-clamp-2 min-w-0 flex-1 break-normal">{title}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
       </button>
     </li>
   );

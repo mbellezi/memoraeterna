@@ -15,6 +15,7 @@ import type {
   HomeQuestion,
   HomeShape
 } from "../../../../shared/ipc-home";
+import { isSingular } from "../../../lib/plural";
 import { reduce, type PanelAddress, type WorkspaceAction, type WorkspaceState } from "../../state";
 
 /**
@@ -98,9 +99,9 @@ export function briefingClauses(data: HomeData): BriefingClause[] {
   return clauses;
 }
 
-/** `One` or `Other`: the plural form the message tables carry (the locale's own rule). */
+/** `One` or `Other`: the plural form the message tables carry (the locale's own rule, `isSingular`). */
 export function pluralForm(locale: string, count: number): "One" | "Other" {
-  return new Intl.PluralRules(locale).select(count) === "one" ? "One" : "Other";
+  return isSingular(locale, count) ? "One" : "Other";
 }
 
 export type GreetingPart = "morning" | "afternoon" | "evening";
@@ -269,21 +270,25 @@ export function shapeSegments(shape: HomeShape): ShapeSegment[] {
 
 /**
  * The strip's label metrics at its 14 px text: an average character of Inter with a margin, the
- * cell's side padding and border, and the narrowest cell. Measured on gate U2's captures: "Desenho
- * experimental" (20 characters) holds one line in a 139 px text box, "Procedimentos de" plus
- * "aprendizagem e reprodução 17" (28) did not hold two in 173 px.
+ * cell's side padding and border, the narrowest cell, the gap between cells, the too-big triangle
+ * with its gap (size-3.5 and gap-1.5) and the gap before a root's count. Measured on gate U2's
+ * captures: "Desenho experimental" (20 characters) holds one line in a 139 px text box,
+ * "Procedimentos de" plus "aprendizagem e reprodução 17" (28) did not hold two in 173 px.
  */
 export const shapeLabelMetrics = {
   charPx: 7.1,
   insetPx: 31,
   minPx: 112,
-  gapPx: 2
+  gapPx: 2,
+  glyphPx: 20,
+  countGapPx: 6
 } as const;
 
 /**
- * The narrowest a segment may be with its label ("Nutrição 96") on at most two lines, broken at
- * word boundaries only (design record §7.1, "two-line labels"): the longer line of the best break
- * into two, never narrower than the longest word, plus the cell's padding.
+ * The narrowest the "more" cell may be with its words ("mais 2 tópicos · 17 notas") on at most two
+ * lines, broken at word boundaries only (design record §7.1, "two-line labels"): the longer line of
+ * the best break into two, never narrower than the longest word, plus the cell's padding. They are
+ * the app's own words, so they are never cut.
  */
 export function segmentMinWidth(label: string): number {
   const { charPx, insetPx, minPx } = shapeLabelMetrics;
@@ -297,6 +302,23 @@ export function segmentMinWidth(label: string): number {
   return Math.max(minPx, Math.ceil(line * charPx + insetPx));
 }
 
+/**
+ * The narrowest a root's cell may be. Its width is its share of the notes (design record §7.1), so
+ * its label adapts instead: the title takes at most two lines and ends in an ellipsis when it is
+ * longer (it is the person's own text; the full name is the cell's hover text and screen-reader
+ * name), and the count stays whole beside it. The floor is what keeps that honest: the longest word
+ * of the title on one line next to the count, the triangle of a root that is too big, the padding.
+ */
+export function segmentFloor(title: string, notes: number, tooBig: boolean): number {
+  const { charPx, insetPx, minPx, glyphPx, countGapPx } = shapeLabelMetrics;
+  const word = Math.max(0, ...title.split(/\s+/u).map((part) => part.length));
+  const count = String(notes).length;
+  return Math.max(
+    minPx,
+    Math.ceil((word + count) * charPx + countGapPx + insetPx + (tooBig ? glyphPx : 0))
+  );
+}
+
 /** The segments the strip draws: the roots that fit, and the smallest folded into one "more" cell. */
 export interface FoldedShape {
   segments: ShapeSegment[];
@@ -305,28 +327,39 @@ export interface FoldedShape {
 }
 
 /**
- * The icicle's rule on Home's strip (design record §7.5: small cells merge into one "mais N · X
- * notas" cell): while the segments' narrowest widths do not fit the room, the smallest roots fold
- * into one cell, two at the least (a single small root keeps its own name). `room` is the strip's
- * width in pixels; null (not measured yet, or no layout) folds nothing. `labels` gives the text a
- * cell draws: a root's (its name and count) and the "more" cell's. The order of the roots is kept.
+ * The icicle's rule on Home's strip (design record §7.5: cells too small for their size merge into
+ * one "mais N · X notas" cell). Every cell's width is its share of the notes; a root stays only when
+ * that share of the room is at least its floor (`segmentFloor`), else the smallest roots fold, two
+ * at the least (a single small root keeps its own name), until every kept root holds. The "more"
+ * cell takes its own share or its floor, whichever is wider, and the kept roots share the rest in
+ * proportion, as flex lays them out. `room` is the strip's width in pixels; null (not measured yet,
+ * or no layout) folds nothing. `labels` gives a root's title and the "more" cell's words. The order
+ * of the roots is kept.
  */
 export function foldShape(
   segments: readonly ShapeSegment[],
   room: number | null,
   labels: {
-    segment: (segment: ShapeSegment) => string;
+    title: (segment: ShapeSegment) => string;
     more: (count: number, notes: number) => string;
   }
 ): FoldedShape {
   const all = [...segments];
   if (room === null || all.length < 3) return { segments: all, more: null };
   const { gapPx } = shapeLabelMetrics;
-  const width = (list: readonly ShapeSegment[], extra: number) =>
-    list.reduce((sum, segment) => sum + segmentMinWidth(labels.segment(segment)), 0) +
-    extra +
-    gapPx * Math.max(0, list.length - (extra > 0 ? 0 : 1));
-  if (width(all, 0) <= room) return { segments: all, more: null };
+  const holds = (kept: readonly ShapeSegment[], more: { share: number; floor: number } | null) => {
+    const cells = kept.length + (more ? 1 : 0);
+    const available = room - gapPx * (cells - 1);
+    const moreWidth = more ? Math.max(more.floor, more.share * available) : 0;
+    const keptShare = kept.reduce((sum, segment) => sum + segment.share, 0);
+    if (keptShare <= 0) return false;
+    return kept.every(
+      (segment) =>
+        (segment.share / keptShare) * (available - moreWidth) >=
+        segmentFloor(labels.title(segment), segment.notes, segment.tooBig)
+    );
+  };
+  if (holds(all, null)) return { segments: all, more: null };
   // Smallest first; among equals the later root folds first, so the strip keeps its order.
   const bySize = all
     .map((segment, index) => ({ segment, index }))
@@ -336,8 +369,11 @@ export function foldShape(
     const kept = all.filter((segment) => !out.has(segment.id));
     const gone = all.filter((segment) => out.has(segment.id));
     const notes = gone.reduce((sum, segment) => sum + segment.notes, 0);
-    const moreWidth = segmentMinWidth(labels.more(folded, notes));
-    if (width(kept, moreWidth) <= room || kept.length === 1)
+    const more = {
+      share: gone.reduce((sum, segment) => sum + segment.share, 0),
+      floor: segmentMinWidth(labels.more(folded, notes))
+    };
+    if (holds(kept, more) || kept.length === 1)
       return {
         segments: kept,
         more: { count: folded, notes, titles: gone.map((segment) => segment.title) }
