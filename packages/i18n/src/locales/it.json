@@ -78,7 +78,7 @@
       "add": "Aggiungi la prima fonte",
       "drop": "Trascina qui dei file, oppure scegline uno dal tuo Mac:",
       "headline": "Pronto per la prima fonte",
-      "hint": "Poi, {key} fa lo stesso da qualsiasi schermata.",
+      "hint": "Da qualsiasi schermata, {key} fa lo stesso.",
       "lead": "Un PDF, un articolo, un video o una tua nota. In pochi minuti diventa una serie di note brevi, ciascuna con un posto in un albero di argomenti che si organizza da solo.",
       "next": "Dopo la scelta vai direttamente alla fonte in Esplora e vedi arrivare le note.",
       "promiseLocal": "I tuoi file restano sul Mac. Con un modello nel cloud partono solo brani, e solo quando il compito lo richiede.",
@@ -908,8 +908,6 @@
       "questionsKept": "Restano salvate su questo Mac.",
       "sourcesEmpty": "Ancora nessuna fonte",
       "sourcesEmptyBody": "Aggiungi un file. Memora lo legge, scrive le note e le colloca nell'albero per te.",
-      "sourcesEmptyDrop": "Trascina i file qui per iniziare",
-      "sourcesEmptyHint": "Da qualsiasi schermata, la scorciatoia è",
       "sourcesError": "Non è stato possibile leggere la Biblioteca.",
       "sourcesFiltered": "Nessuna fonte corrisponde a questo filtro.",
       "sourcesKept": "Le tue fonti e le tue note sono al sicuro."

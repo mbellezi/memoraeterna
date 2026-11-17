@@ -78,7 +78,7 @@
       "add": "Ajouter votre première source",
       "drop": "Déposez des fichiers ici, ou choisissez-en un sur votre Mac :",
       "headline": "Prêt pour votre première source",
-      "hint": "Ensuite, {key} fait la même chose depuis n’importe quel écran.",
+      "hint": "Depuis n’importe quel écran, {key} fait la même chose.",
       "lead": "Un PDF, un article, une vidéo ou une note de vous. En quelques minutes, chaque source devient des notes courtes, chacune avec sa place dans un arbre de sujets qui s’organise tout seul.",
       "next": "Une fois votre choix fait, vous allez directement à la source dans Explorer et voyez arriver les notes.",
       "promiseLocal": "Vos fichiers restent sur votre Mac. Avec un modèle dans le cloud, seuls des extraits sont envoyés, et seulement quand la tâche le demande.",
@@ -908,8 +908,6 @@
       "questionsKept": "Elles restent enregistrées sur ce Mac.",
       "sourcesEmpty": "Aucune source pour l'instant",
       "sourcesEmptyBody": "Ajoutez un fichier. Memora le lit, rédige les notes et les place dans l'arbre pour vous.",
-      "sourcesEmptyDrop": "Déposez des fichiers ici pour commencer",
-      "sourcesEmptyHint": "Depuis n'importe quel écran, le raccourci est",
       "sourcesError": "Impossible de lire la bibliothèque.",
       "sourcesFiltered": "Aucune source ne correspond à ce filtre.",
       "sourcesKept": "Vos sources et vos notes sont conservées."

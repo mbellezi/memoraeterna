@@ -6,6 +6,8 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { item, summary, uuid } from "./inbox-fixtures";
 import {
   ageText,
+  excerptEnd,
+  fitExcerpt,
   itemBody,
   itemHint,
   itemSubject,
@@ -294,5 +296,28 @@ describe("verbs and time", () => {
     });
     expect(previousPanelTarget(item("budget", { objects: [] }))).toBeNull();
     expect(previousPanelTarget(undefined)).toBeNull();
+  });
+});
+
+describe("a note card's excerpt (gate U2)", () => {
+  it("ends one way: the ellipsis straight after the last whole word", () => {
+    expect(excerptEnd("Posteriormente,…")).toBe("Posteriormente…");
+    expect(excerptEnd("avaliação da memória …")).toBe("avaliação da memória…");
+    expect(excerptEnd("qual é o…")).toBe("qual é o…");
+    expect(excerptEnd("A whole sentence.")).toBe("A whole sentence.");
+  });
+
+  it("is cut after a whole word in three lines, with the same ending", () => {
+    const measure = (text: string) => text.length * 7;
+    const text =
+      "A medida de economia permaneceu popular por décadas após sua introdução em 1885, mas foi considerada menos confiável do que outros métodos de avaliação da memória, como a evocação.";
+    const lines = fitExcerpt(text, measure, 280)!;
+    expect(lines.length).toBeLessThanOrEqual(3);
+    const last = lines.at(-1)!;
+    expect(last.endsWith("…")).toBe(true);
+    expect(last).not.toMatch(/[\s,.;:]…$/u);
+    for (const word of lines.join(" ").replace("…", "").split(" ")) expect(text).toContain(word);
+    expect(fitExcerpt(text, measure, 0)).toBeNull();
+    expect(fitExcerpt("Short.", measure, 280)).toEqual(["Short."]);
   });
 });

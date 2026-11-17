@@ -405,12 +405,14 @@ describe("loading, empty and error", () => {
   it("offers the empty library's one action, the shell's Add, as the drop zone's primary button", () => {
     const empty = ready<LibraryRow, LibraryFacets>([], { total: 0, facets });
     const without = render({ sources: data(empty) });
-    expect(without).toContain("Drop files here to start");
+    expect(without).toContain("Drop files here, or choose one from your Mac:");
     expect(without).not.toContain("Add your first source");
     const html = render({ sources: data(empty), onAdd: noop });
     // The same words as Home's first-run button: one action, one name.
     expect(html).toContain("Add your first source");
-    expect(html).toContain("Drop files here to start");
+    // The drop line and the ⌘N hint are Home's first-run words too (gate U2).
+    expect(html).toContain("Drop files here, or choose one from your Mac:");
+    expect(html).toContain("From any screen, ");
     for (const locale of ["en", "pt-BR", "es", "it", "fr"] as const) {
       const t = createTranslator(locale);
       expect(t("libraryTable.actions.addFirst")).toBe(t("home.firstRun.add"));

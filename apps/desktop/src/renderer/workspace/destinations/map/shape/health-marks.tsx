@@ -1,8 +1,9 @@
-import { CircleCheck, OctagonAlert, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import type { TopicHealth } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
+import { SolidCheck, SolidTriangle } from "../../../../components/ui/solid-glyphs";
 import type { HealthTone } from "../../../../components/topic-page/topic-page-model";
 import { shapeHealth } from "./shape-model";
 
@@ -19,10 +20,14 @@ export const toneClass: Record<HealthTone, string> = {
   danger: "text-danger"
 };
 
-export const toneIcon: Record<HealthTone, typeof CircleCheck> = {
-  success: CircleCheck,
-  warning: TriangleAlert,
-  danger: OctagonAlert
+/**
+ * The solid state glyphs of the record (§4.1; §7.5 "the solid warning triangle"): an outline icon is
+ * a kind, so a state never wears one (gate U2). The colour and the word tell warning from danger.
+ */
+export const toneIcon: Record<HealthTone, (props: { className?: string }) => ReactNode> = {
+  success: SolidCheck,
+  warning: SolidTriangle,
+  danger: SolidTriangle
 };
 
 /** Health as a glyph and a word, so colour is never the only signal. */
@@ -50,7 +55,7 @@ export function HealthMark({
   if (glyphOnly)
     return (
       <span title={word} className={cn("inline-flex", toneClass[view.tone], className)}>
-        <Icon className="size-3.5" aria-hidden="true" />
+        <Icon />
         <span className="sr-only">{word}</span>
       </span>
     );
@@ -62,7 +67,7 @@ export function HealthMark({
         className
       )}
     >
-      <Icon className="size-3.5" aria-hidden="true" />
+      <Icon />
       {capitalized ? word.charAt(0).toLocaleUpperCase(t.locale) + word.slice(1) : word}
     </span>
   );

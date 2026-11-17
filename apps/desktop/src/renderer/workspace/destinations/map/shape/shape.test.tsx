@@ -111,7 +111,9 @@ describe("the Shape view", () => {
     const html = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
     expect(html).toContain("inset 0 0 0 2px var(--state-warning)");
     expect(html).toContain("inset 0 0 0 2px var(--accent)");
-    expect(html).toContain('class="lucide lucide-triangle-alert');
+    // The record's solid state glyph, never an outline icon (gate U2).
+    expect(html).toContain('class="size-4 shrink-0 text-warning"');
+    expect(html).not.toContain("lucide-triangle-alert");
     // The chart's selected block and its row in the table are the same topic.
     expect(html.match(/data-cell="[^"]*"[^>]*aria-pressed="true"/g)).toHaveLength(1);
     expect(

@@ -38,8 +38,8 @@ const labelFont = `500 12px ${labelFamily}`;
 const areaFont = `600 12px ${labelFamily}`;
 /** A block's name takes at most this many lines. */
 const maxNameLines = 3;
-/** The health glyph (14 px) and the gap after it, beside a name. */
-const glyphRoom = 20;
+/** The health glyph (16 px, solid) and the gap after it, beside a name. */
+const glyphRoom = 22;
 
 /** Depth runs left to right, so the vertical arrows move along a column and the horizontal ones between levels. */
 const keyMoves: Partial<Record<string, FocusMove>> = {
@@ -329,7 +329,7 @@ const rect = (box: MapBox): CSSProperties => ({
 
 function WarningGlyph() {
   const Icon = toneIcon.warning;
-  return <Icon className={cn("size-3.5", toneClass.warning)} aria-hidden="true" />;
+  return <Icon className={toneClass.warning} />;
 }
 
 /** A run of small blocks as one dashed block: how many and how many notes; the table lists them. */
@@ -440,10 +440,7 @@ function Block({
               ))}
             </span>
             {HealthIcon ? (
-              <HealthIcon
-                className={cn("size-3.5 shrink-0", toneClass[shapeHealth[health].tone])}
-                aria-hidden="true"
-              />
+              <HealthIcon className={toneClass[shapeHealth[health].tone]} />
             ) : null}
             {hereBeside ? (
               <span className="shrink-0 font-semibold text-accent">{`${t("map.chart.here")} ↳`}</span>

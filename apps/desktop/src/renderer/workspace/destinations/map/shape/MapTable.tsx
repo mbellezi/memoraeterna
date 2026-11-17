@@ -51,7 +51,7 @@ const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whites
  * (the selected row is the selected block). Columns: Tópico, health (a 28 px glyph column
  * beside the name: a topic that needs attention carries its glyph, and every row says its health
  * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px), so a name keeps as much of the narrow column as it
- * can; a name that does not fit ends in a tail ellipsis and shows whole on hover. The rows are one
+ * can; a name that does not fit is cut between words (head…tail) and shows whole on hover. The rows are one
  * tab stop (the selected row), and the arrows move between them.
  */
 export function MapTable({

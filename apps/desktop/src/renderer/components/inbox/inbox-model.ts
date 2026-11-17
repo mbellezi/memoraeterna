@@ -10,7 +10,35 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { relationTypeView } from "../../lib/relation-stance";
+import { fitLines } from "../../workspace/destinations/explore/label-fit";
 import { changeSetTitle } from "../activity/change-title";
+
+/** The lines a note card's excerpt is drawn on at most. */
+export const excerptLines = 3;
+
+/**
+ * One rule for the end of a cut excerpt (gate U2): the ellipsis comes straight after the last whole
+ * word, with no space and no punctuation before it ("memória…", never "memória …" or
+ * "Posteriormente,…"). A text the read already cut ends the same way.
+ */
+export function excerptEnd(text: string): string {
+  return text.replace(/[\s\p{P}]*…$/u, "…");
+}
+
+/**
+ * An excerpt in at most `excerptLines` lines of `width` px, cut after a whole word with
+ * `excerptEnd`'s ending; null while the width is not known (the CSS clamp shows it meanwhile).
+ */
+export function fitExcerpt(
+  text: string,
+  measure: (text: string) => number,
+  width: number
+): string[] | null {
+  if (width <= 0) return null;
+  const { lines } = fitLines(text, measure, width, excerptLines);
+  const last = lines.length - 1;
+  return lines.map((line, at) => (at === last ? excerptEnd(line) : line));
+}
 
 /**
  * How the Inbox words what the stores hold. Every sentence is a fixed message key chosen from a

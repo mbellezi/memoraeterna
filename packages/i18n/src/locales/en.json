@@ -78,7 +78,7 @@
       "add": "Add your first source",
       "drop": "Drop files here, or choose one from your Mac:",
       "headline": "Ready for your first source",
-      "hint": "Afterwards, {key} does the same from any screen.",
+      "hint": "From any screen, {key} does the same.",
       "lead": "A PDF, an article, a video or a note of your own. In a few minutes it becomes short notes, each with a place in a tree of topics that organizes itself.",
       "next": "After you choose, you go straight to the source in Explore and watch the notes arrive.",
       "promiseLocal": "Your files stay on your Mac. With a cloud model, only excerpts are sent, and only when a task needs them.",
@@ -908,8 +908,6 @@
       "questionsKept": "They are still stored on this Mac.",
       "sourcesEmpty": "No sources yet",
       "sourcesEmptyBody": "Add a file. Memora reads it, writes the notes and places them in the tree for you.",
-      "sourcesEmptyDrop": "Drop files here to start",
-      "sourcesEmptyHint": "From any screen, the shortcut is",
       "sourcesError": "Could not read the Library.",
       "sourcesFiltered": "No sources match this filter.",
       "sourcesKept": "Your sources and notes are safe."

@@ -11,6 +11,8 @@ import { kindIcon, RiskMark } from "./inbox-marks";
 import {
   ageText,
   confidenceText,
+  excerptEnd,
+  fitExcerpt,
   itemBody,
   itemHint,
   itemTitle,
@@ -23,6 +25,7 @@ import { isConnection, keyHint } from "./inbox-keys";
 import { type InboxDiffLoad, type InboxItemAction, type InboxUndo } from "./inbox-state";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
 import { useResolved } from "../../workspace/palette/use-resolved";
+import { useFittedLines } from "../../workspace/destinations/fitted-lines";
 
 /** The ID of the line that says what a verdict's verb stores (the button's description). */
 const verdictLineId = (item: Pick<InboxItem, "kind" | "id">, verb: InboxVerb): string =>
@@ -272,6 +275,41 @@ export function InboxDetail({
 }
 
 /**
+ * A note's excerpt on at most three lines, cut after a whole word with the one ending of
+ * `excerptEnd` (gate U2: the CSS clamp ended "Posteriormente,…" here and "memória …" there). Until
+ * its width is known it is the plain clamp; the whole text stays for a screen reader.
+ */
+function Excerpt({ text }: { text: string }) {
+  const { box, lines } = useFittedLines(text, (measure, width) =>
+    fitExcerpt(text, measure, width)
+  );
+  return (
+    <span
+      ref={box}
+      className={cn(
+        "block font-reading text-sm font-normal text-secondary-foreground",
+        lines === null && "line-clamp-3 [overflow-wrap:anywhere]"
+      )}
+    >
+      {lines === null ? (
+        excerptEnd(text)
+      ) : (
+        <>
+          <span aria-hidden="true">
+            {lines.map((line, at) => (
+              <span key={at} className="block overflow-hidden text-ellipsis whitespace-nowrap">
+                {line}
+              </span>
+            ))}
+          </span>
+          <span className="sr-only">{text}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
  * Two notes a connection joins, side by side with the relation's glyph and word between them: each
  * card gives the note's title, what it says (its preview, in reading type) and where it sits, and
  * opens the note. What the read cannot give stays out; the title alone is never wrong.
@@ -307,11 +345,7 @@ function NotePair({
           <ObjectKindGlyph kind={object.kind} className="mt-0.5 shrink-0 text-object-note" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         </span>
-        {read?.preview ? (
-          <span className="line-clamp-3 font-reading text-sm font-normal text-secondary-foreground [overflow-wrap:anywhere]">
-            {read.preview}
-          </span>
-        ) : null}
+        {read?.preview ? <Excerpt text={read.preview} /> : null}
         {place ? (
           <span className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
             {place}
