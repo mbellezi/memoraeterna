@@ -13,7 +13,7 @@ import {
   type ObjectTarget
 } from "../../../lib/object-events";
 import { isUnsorted, ribbonSegments } from "../../PathRibbon";
-import { noteParts } from "./source-panel-model";
+import { noteParts, sourceListName } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
 
 /**
@@ -551,7 +551,8 @@ export class SourceController {
   private recordOpen(detail: SourceDetail): void {
     if (this.recorded || !this.active) return;
     this.recorded = true;
-    this.deps.record({ kind: "source", id: detail.id, title: detail.title });
+    // A part is listed with its work, the source the tree marks ("<work> › <part>").
+    this.deps.record({ kind: "source", id: detail.id, title: sourceListName(detail) });
   }
 
   private update(patch: Partial<SourceSnapshot>): void {

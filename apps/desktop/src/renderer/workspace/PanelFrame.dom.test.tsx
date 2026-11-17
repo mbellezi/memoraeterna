@@ -20,7 +20,7 @@ afterEach(async () => {
 
 const rect = (bottom: number) => () => ({ bottom }) as DOMRect;
 
-async function mount(address = `memora://source/${uuid(1)}`) {
+async function mount(address = `memora://source/${uuid(1)}`, work?: string) {
   await dom.render(
     <PanelFrame
       t={createTranslator("pt-BR")}
@@ -40,7 +40,7 @@ async function mount(address = `memora://source/${uuid(1)}`) {
       onClose={noop}
       onOpen={noop}
     >
-      <h1>Complete streets: lessons from two Andean cities</h1>
+      <h1 data-header-context={work}>Complete streets: lessons from two Andean cities</h1>
     </PanelFrame>
   );
 }
@@ -84,6 +84,24 @@ describe("the panel header once the page's heading has scrolled away", () => {
     // Back to the first object with no scroll between: its heading is in view, the header plain.
     await mount();
     expect(headerTitle()).toBeNull();
+  });
+
+  it("names a part with its work first, the work cut before the part (gate U2, 11-17)", async () => {
+    await mount(`memora://source/${uuid(3)}`, "Urban mobility in the Andes");
+    await scrollWith(80);
+    const work = headerTitle()?.querySelector("[data-header-context]");
+    expect(work?.textContent).toBe("Urban mobility in the Andes");
+    expect(work?.className).toContain("shrink-[100]");
+    expect(headerTitle()?.textContent).toBe(
+      "Urban mobility in the AndesComplete streets: lessons from two Andean cities"
+    );
+    expect(headerTitle()?.getAttribute("title")).toBe(
+      "Urban mobility in the Andes › Complete streets: lessons from two Andean cities"
+    );
+    // A whole work keeps its own title alone.
+    await mount();
+    await scrollWith(80);
+    expect(headerTitle()?.querySelector("[data-header-context]")).toBeNull();
   });
 
   it("names the frame with words, never the header's decorative dot", async () => {

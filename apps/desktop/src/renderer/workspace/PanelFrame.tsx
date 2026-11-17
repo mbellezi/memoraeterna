@@ -105,6 +105,13 @@ export function headingScrolledAway(
   return heading !== null && heading.bottom <= edge.bottom;
 }
 
+/**
+ * What a page puts on its heading (`data-header-context`) for the header to name the object by
+ * once the heading has scrolled away: the work a part belongs to ("<paper> › <part>"), so the
+ * header names what the tree marks.
+ */
+export const headerContextAttribute = "data-header-context";
+
 /** A panel as its frame last saw it: whether it was the top, and at which address. */
 export interface PanelShown {
   top: boolean;
@@ -182,12 +189,15 @@ export function PanelFrame({
   // Once the page's heading has slid under the ribbon, the header names the object beside its kind
   // ("Fonte · Complete streets…"): a page scrolled or landed on a passage still says what is open.
   const [headingGone, setHeadingGone] = useState(false);
+  // The work the object is a part of, as its heading names it: the header says "<work> › <title>".
+  const [headerContext, setHeaderContext] = useState<string | null>(null);
   // Another object starts with its own heading in view, even one shown before (A, B, then A again
   // with no scroll between): the state is reset when the address changes, during the render.
   const [measuredAt, setMeasuredAt] = useState(address);
   if (measuredAt !== address) {
     setMeasuredAt(address);
     setHeadingGone(false);
+    setHeaderContext(null);
   }
   const ribbonBox = useRef<HTMLDivElement>(null);
 
@@ -250,7 +260,22 @@ export function PanelFrame({
             <ObjectKindGlyph kind={kind} size={16} className={objectKindTextClass[kind]} />
           ) : null}
           <span>{kindLabel}</span>
-          {headingGone ? (
+          {headingGone && headerContext ? (
+            // A part names its work first; a long work's title is cut before the part's.
+            <span
+              aria-hidden="true"
+              data-header-title=""
+              title={`${headerContext} › ${title}`}
+              className="flex min-w-0 font-normal text-foreground before:flex-none before:pr-1 before:text-muted-foreground before:content-['·']"
+            >
+              <span data-header-context="" className="min-w-0 shrink-[100] truncate">
+                {headerContext}
+              </span>
+              <span className="min-w-0 truncate before:px-1 before:text-muted-foreground before:content-['›']">
+                {title}
+              </span>
+            </span>
+          ) : headingGone ? (
             // The frame's own name carries the title for a screen reader; this is for the eye.
             <span
               aria-hidden="true"
@@ -348,13 +373,15 @@ export function PanelFrame({
         onScroll={(event) => {
           const node = event.currentTarget;
           setScrolled(node.scrollTop > 0);
+          const heading = node.querySelector("h1");
           const gone =
             objectPanel &&
             headingScrolledAway(
-              node.querySelector("h1")?.getBoundingClientRect() ?? null,
+              heading?.getBoundingClientRect() ?? null,
               (ribbonBox.current ?? node).getBoundingClientRect()
             );
           setHeadingGone(gone);
+          setHeaderContext(gone ? heading?.getAttribute(headerContextAttribute) || null : null);
         }}
         className={cn(
           // `relative`: an absolutely positioned node of the page (a screen-reader-only label) is
