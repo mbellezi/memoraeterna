@@ -199,7 +199,11 @@ describe("the meta line", () => {
     const at = (day: number) => new Date(2026, 10, day, 9, 12).toISOString();
     expect(addedWords(at(12), now, "pt-BR", pt)).toMatch(/^adicionada hoje, 09:12$/u);
     expect(addedWords(at(11), now, "pt-BR", pt)).toMatch(/^adicionada ontem, 09:12$/u);
-    expect(addedWords(at(3), now, "pt-BR", pt)).toMatch(/^adicionada em 3 de nov/u);
+    // The app's one date, as the note and the topic write it (gate U2, 11-17: "12 de nov.").
+    expect(addedWords(at(3), now, "pt-BR", pt)).toMatch(/^adicionada em 3\snov$/u);
+    expect(addedWords(new Date(2025, 10, 3, 9, 12).toISOString(), now, "pt-BR", pt)).toMatch(
+      /^adicionada em 3\snov\s2025$/u
+    );
   });
 
   it("names authors with a list and 'et al.' from the fourth", () => {

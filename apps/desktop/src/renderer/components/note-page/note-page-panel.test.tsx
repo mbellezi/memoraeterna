@@ -144,6 +144,8 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(html).toMatch(/Written by <span[^>]*>AI<\/span>/u);
     expect(html).toContain("not reviewed by you yet");
     expect(html).not.toContain("active since creation");
+    // A meta line ends on its date, with no full stop (gate U2, 11-17: "12 nov, 01:26.").
+    expect(html).toMatch(/Written by <span[^>]*>AI<\/span>[^<]*\d{2}:\d{2}\s?(?:[AP]M)?</u);
   });
 
   it("names a related note by its title, and binds its stance phrase so no short word stands alone", () => {

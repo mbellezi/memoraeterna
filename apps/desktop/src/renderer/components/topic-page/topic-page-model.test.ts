@@ -195,12 +195,16 @@ describe("the banner of the last change", () => {
   const now = local(15, 18, 0);
 
   it("names the day: today, yesterday or the date", () => {
-    expect(formatWhen(local(15, 13, 41).toISOString(), now, en)).toMatch(/^Today, 1:41\sPM$/);
+    expect(formatWhen(local(15, 13, 41).toISOString(), now, en)).toMatch(/^Today, 01:41\sPM$/);
     expect(formatWhen(local(14, 23, 59).toISOString(), now, en)).toMatch(/^Yesterday, 11:59\sPM$/);
-    // A date of this year leaves the year out (gate U2: "12 de nov. de 2026, 01:27: os tópicos…").
-    expect(formatWhen(local(10, 9, 5).toISOString(), now, en)).toMatch(/^Oct 10, 9:05\sAM$/);
-    expect(formatWhen(local(10, 9, 5).toISOString(), now, pt)).toBe("10 de out., 09:05");
-    expect(formatWhen(new Date(2025, 9, 10, 9, 5).toISOString(), now, en)).toMatch(/Oct 10, 2025/);
+    // A date of this year leaves the year out (gate U2: "12 de nov. de 2026, 01:27: os tópicos…"),
+    // in the app's one form, as the note and Home write it (gate U2, 11-17: "12 de nov., 01:27").
+    // (lib/date-format binds the day to its month with a no-break space.)
+    expect(formatWhen(local(10, 9, 5).toISOString(), now, en)).toMatch(/^Oct\s10, 09:05\sAM$/u);
+    expect(formatWhen(local(10, 9, 5).toISOString(), now, pt)).toMatch(/^10\sout, 09:05$/u);
+    expect(formatWhen(new Date(2025, 9, 10, 9, 5).toISOString(), now, pt)).toMatch(
+      /^10\sout\s2025, 09:05$/u
+    );
     expect(formatWhen(local(15, 13, 41).toISOString(), now, pt)).toBe("Hoje, 13:41");
     expect(formatWhen(local(14, 8, 2).toISOString(), now, pt)).toBe("Ontem, 08:02");
   });

@@ -8,6 +8,7 @@ import { Skeleton } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";
 import type { CostRead, RunActionState } from "./source-controller";
 import { connectionCountParts } from "../../../lib/connection-words";
+import { timeOfDay } from "../../../lib/date-format";
 import { splitSentence } from "./source-panel-model";
 import {
   minutesOf,
@@ -68,9 +69,7 @@ const nbsp = " ";
 export function stripMeta(model: StripModel, cost: CostRead, t: Translator): string[] {
   const items: string[] = [];
   if (model.startedAt) {
-    const time = new Intl.DateTimeFormat(t.locale, { hour: "2-digit", minute: "2-digit" }).format(
-      Date.parse(model.startedAt)
-    );
+    const time = timeOfDay(t.locale, new Date(model.startedAt));
     items.push(t("sourcePage.strip.since", { values: { time } }));
   }
   if (model.remainingMs !== null) {

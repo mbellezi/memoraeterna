@@ -4136,13 +4136,13 @@
     },
     "provenance": {
       "ai": "IA",
-      "onePassage": "Escrita por {model} a partir de 1 fragmento de {source} · {date}.",
-      "passages": "Escrita por {model} a partir de {count} fragmentos de {source} · {date}.",
-      "passagesOfSources": "Escrita por {model} a partir de {count} fragmentos de {sourceCount} fuentes · {date}.",
-      "noEvidence": "Escrita por {model} · {date}.",
+      "onePassage": "Escrita por {model} a partir de 1 fragmento de {source} · {date}",
+      "passages": "Escrita por {model} a partir de {count} fragmentos de {source} · {date}",
+      "passagesOfSources": "Escrita por {model} a partir de {count} fragmentos de {sourceCount} fuentes · {date}",
+      "noEvidence": "Escrita por {model} · {date}",
       "editHint": "Si la editas, la nota pasa a ser tuya y queda protegida de cambios automáticos.",
-      "edited": "Generada por {model} · editada por ti el {date}.",
-      "evolution": "Creada por {model} en una evolución de notas que revisaste · {date}."
+      "edited": "Generada por {model} · editada por ti el {date}",
+      "evolution": "Creada por {model} en una evolución de notas que revisaste · {date}"
     },
     "body": {
       "title": "Texto de la nota"
