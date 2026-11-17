@@ -82,6 +82,50 @@ describe("the stand-in Codex sign-in", () => {
     expect(electron.shell.openExternal).toBe(openBefore);
   });
 
+  it("answers a record run's sign-in with the supplied credential, its access token as it is", async () => {
+    // Made-up values: a JWT-shaped token carrying the made-up account, as a real one does.
+    const accountId = "made-up-account-1234";
+    const access = [
+      Buffer.from(JSON.stringify({ alg: "RS256" })).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: accountId } })
+      ).toString("base64url"),
+      "made-up-signature"
+    ].join(".");
+    const now = Date.now();
+    const supplied = {
+      access,
+      refresh: "made-up-refresh-placeholder",
+      expires: now + 30 * 3_600_000,
+      accountId
+    };
+    const plan = codexStandInPlan({
+      modelIds: ["gpt-writer"],
+      credential: supplied,
+      accessToken: access,
+      now
+    });
+    expect(JSON.parse(plan.tokenBody)).toEqual({
+      access_token: access,
+      refresh_token: supplied.refresh,
+      expires_in: 30 * 3_600
+    });
+    let credential: unknown = null;
+    const electron = fakeElectron((shell) => async () => {
+      credential = await loginOpenAiCodex({
+        openExternal: (url) => shell.openExternal(url),
+        pageText
+      });
+      return null;
+    });
+    installCodexStandIn(electron, plan);
+    await electron.handlers.get(codexConnectChannel)!({});
+    expect(credential).toMatchObject({ access, refresh: supplied.refresh, accountId });
+    expect(Math.abs((credential as { expires: number }).expires - supplied.expires)).toBeLessThan(
+      60_000
+    );
+  });
+
   it("refuses a hand-off to anything but the authorization page", async () => {
     const electron = fakeElectron(
       (shell) => async () => shell.openExternal("https://example.com/")

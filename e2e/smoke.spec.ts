@@ -4,22 +4,22 @@
 // the gesture counter, the performance marks and the IPC trace.
 //
 // J0's second test is the card's [I] check: on another clone, FR2's second source is imported with
-// the default plan and every AI call must come from `firstrun-hybrid-f4`. A miss fails it, names the
-// task types that missed and means the orchestrator records `journeys-f5` (R4).
-import { join } from "node:path";
-
+// the default plan and every AI call must come from the run's cassette (`firstrun-hybrid-f4` unless
+// MEMORA_JOURNEYS_CASSETTE names another). A miss fails it, names the task types that missed and
+// means the orchestrator records `journeys-f5` (R4).
 import { expect, test } from "@playwright/test";
 
 import {
   captureStep,
   cassetteMisses,
-  defaultCassette,
   importGoldenSource,
   invokeApp,
   openClone,
+  runCassetteDir,
   secondSourceKey,
   waitForDatabase
 } from "./support/app.js";
+import { journeysCassette } from "./support/record.js";
 import { countRows, openProfileDb, waitForSettled, type ProfileDb } from "./support/db.js";
 import { installGestureCounter, readGestures } from "./support/gestures.js";
 import { readIpcTrace } from "./support/ipc-trace.js";
@@ -88,7 +88,7 @@ test("J0 second source: firstrun-hybrid-f4 serves FR2's second source on a BASE-
   const run = journeysRun();
   // The run's copy of the cassette: BASE-J left no miss there (the setup fails otherwise), and J0's
   // first test calls no AI, so what this test adds is the second source's.
-  const cassetteDir = join(run.scratchDir, "cassettes", defaultCassette);
+  const cassetteDir = runCassetteDir(run);
   const before = await cassetteMisses(cassetteDir);
   const session = await openClone(run, "j0-second-source");
   let db: ProfileDb | null = null;
@@ -117,7 +117,7 @@ test("J0 second source: firstrun-hybrid-f4 serves FR2's second source on a BASE-
     expect(sourcesAfter, "the second source was not stored").toBeGreaterThan(sourcesBefore);
     expect(
       missed,
-      `${defaultCassette} missed ${missed} calls for ${secondSourceKey} (${JSON.stringify(byTask)}): ` +
+      `${journeysCassette()} missed ${missed} calls for ${secondSourceKey} (${JSON.stringify(byTask)}): ` +
         "record journeys-f5 (R4)"
     ).toBe(0);
   } finally {
