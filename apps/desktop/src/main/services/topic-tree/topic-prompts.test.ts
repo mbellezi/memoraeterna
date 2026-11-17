@@ -280,26 +280,31 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     });
   });
 
-  it("gives a new Area a floor (R1c): the topics past the named rooms over the most", () => {
+  it("gives a new Area a floor (R1c): min(U / most, (U - R) / least)", () => {
     const floorOf = (units: number, fixed: ReturnType<typeof fixedArea>[] = []) => {
       const areas = areasNode(units, fixed);
       return ((areas.items as Json).properties as Json).members as Json;
     };
-    // The replay's 82- and 83-topic inputs: floor(82 / 16) = 5, so 16 Areas place at least 80.
+    // The replay's unpinned inputs: min(82 / 16, 82 / 7) = 5, so 16 Areas place at least 80;
+    // 83 topics 5, 40 topics 2, 49 topics 3.
     expect(floorOf(82)).toMatchObject({ minItems: 5, maxItems: 16 });
     expect(floorOf(83)).toMatchObject({ minItems: 5 });
     expect(floorOf(40)).toMatchObject({ minItems: 2 });
     expect(floorOf(49)).toMatchObject({ minItems: 3 });
-    // Pinned: db7cec31 (rooms 11 + 8): floor((36 - 19) / 14) = 1; with 120 topics,
-    // floor((120 - 19) / 14) = 7. Pinned entries keep 0..room.
+    // Pinned, db7cec31 (rooms 11 + 8, 5..14 new Areas): min(36 / 14, (36 - 19) / 5) = min(2, 3)
+    // = 2. With 120 topics (7..14): min(120 / 14, 101 / 7) = min(8, 14) = 8. Pinned entries keep
+    // 0..room.
     const db = [fixedArea("A1", 5), fixedArea("A2", 8)];
-    expect(floorOf(36, db)).toMatchObject({ minItems: 1 });
-    expect(floorOf(120, db)).toMatchObject({ minItems: 7 });
+    expect(floorOf(36, db)).toMatchObject({ minItems: 2 });
+    expect(floorOf(120, db)).toMatchObject({ minItems: 8 });
+    // Rooms filled first bound it: A1 and A2 with room 16 each, 40 topics, 5..14 new Areas:
+    // min(40 / 14, (40 - 32) / 5) = min(2, 1) = 1.
+    expect(floorOf(40, [fixedArea("A1", 0), fixedArea("A2", 0)])).toMatchObject({ minItems: 1 });
     const pinnedMembers = ((areasNode(120, db).prefixItems as Json[])[0]!.properties as Json)
       .members as Json;
     expect(pinnedMembers.minItems).toBeUndefined();
     // The band's maximum lowers the most and raises the floor: 10 full fixed Areas leave 4 to 6
-    // new Areas for 60 topics, floor(60 / 6) = 10.
+    // new Areas for 60 topics, min(60 / 6, 60 / 4) = 10.
     const tenFull = Array.from({ length: 10 }, (_, index) => fixedArea(`A${index + 1}`, 16));
     expect(areasNode(60, tenFull)).toMatchObject({ minItems: 4, maxItems: 6 });
     expect(floorOf(60, tenFull)).toMatchObject({ minItems: 10 });
@@ -350,12 +355,14 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     expect(areas).toEqual({
       type: "array",
       prefixItems: [pinnedNode("A1", 11, 36), pinnedNode("A2", 8, 36)],
-      items: newAreaNode(36),
+      items: newAreaNode(36, 2),
       minItems: 7,
       maxItems: 16
     });
     const contract = callOf(36, [fixedArea("A1", 5), fixedArea("A2", 8)]).callContract!;
-    const fresh = (from: number) => [1, 2, 3, 4, 5].map((n) => newArea(n, [`T${from + n}`]));
+    // Five new Areas of two topics each (the floor, R1c), from T`from + 1` on.
+    const fresh = (from: number) =>
+      [1, 2, 3, 4, 5].map((n) => newArea(n, [`T${from + 2 * n - 1}`, `T${from + 2 * n}`]));
     const head = [
       { alias: "A1", members: aliases(1, 11) },
       { alias: "A2", members: [] }
@@ -413,7 +420,8 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
       { alias: "A1", members: [] },
       { alias: "A2", members: ["T1"] }
     ];
-    const four = [1, 2, 3, 4].map((n) => newArea(n, [`T${n + 1}`]));
+    // Four new Areas at the floor min(40 / 13, (40 - 26) / 4) = 3 (R1c).
+    const four = [1, 2, 3, 4].map((n) => newArea(n, aliases(3 * n - 1, 3 * n + 1)));
     expect(contract.safeParse({ areas: [...head, ...four] }).success).toBe(false);
     const named = [head[0], { alias: "A3", members: ["T1"] }, ...four];
     expect(contract.safeParse({ areas: named }).success).toBe(true);
@@ -464,14 +472,11 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
           expect(floor, label).toBeLessThanOrEqual(hardMax);
           if (feasible.length > 0) {
             expect([least, most], label).toEqual([feasible[0], feasible[feasible.length - 1]]);
-            // R1c: with the floor, every count n in least..most still has an answer with no topic
-            // given twice (n new Areas of floor..hardMax topics, the rest in the rooms): a floor
-            // above 1 is at most the topics past the rooms over the most.
+            // R1c: the `least` new Areas the grammar forces stay possible without a repeated topic
+            // even when every pinned room is filled first, and a full-length answer is possible
+            // when the pinned Areas take nothing. (A floor of 1 is the grammar's own minimum.)
             expect(most * floor, label).toBeLessThanOrEqual(units);
-            if (floor > 1) {
-              expect(least * floor, label).toBeLessThanOrEqual(units - room);
-              expect(most * floor, label).toBeLessThanOrEqual(units - room);
-            }
+            if (floor > 1) expect(least * floor, label).toBeLessThanOrEqual(units - room);
           } else {
             infeasible += 1;
             expect(least, label).toBeGreaterThanOrEqual(prefix === 0 ? 1 : 0);
