@@ -249,15 +249,15 @@ describe("the host", () => {
     const html = render(4, 1440);
     expect(html).toContain("Note. Reopen");
     // The root reads like any spine (§5.5): its kind word, then its title, and it says it reopens.
-    expect(html).toContain('aria-label="Start page: Explore. Reopen panel"');
-    expect(html).toContain('title="Start page: Explore. Reopen panel"');
-    expect(html).toMatch(/panel-stack__spine-kind">Start page(<!-- -->)? · <\/span>Explore/u);
+    expect(html).toContain('aria-label="Destination: Explore. Reopen panel"');
+    expect(html).toContain('title="Destination: Explore. Reopen panel"');
+    expect(html).toMatch(/panel-stack__spine-kind">Destination(<!-- -->)? · <\/span>Explore/u);
   });
 
   it("leads the root spine with its destination's glyph, and holds a bar where a title is read", () => {
     const html = render(4, 1440);
     const root = html.match(
-      /<button[^>]*aria-label="Start page: Explore\. Reopen panel"[^>]*>(.*?)<\/button>/u
+      /<button[^>]*aria-label="Destination: Explore\. Reopen panel"[^>]*>(.*?)<\/button>/u
     );
     expect(root?.[1]).toContain("<svg");
     // Before `resolveMany` answers, an object spine shows its kind word and a bar, not "Untitled".

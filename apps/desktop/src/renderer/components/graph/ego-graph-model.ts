@@ -3,6 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { relationTypeView, stances, type Stance } from "../../lib/relation-stance";
 import { graphNodeSize } from "./view-model";
+import { isSingular } from "../../lib/plural";
 
 /**
  * The Note page's relation graph as data (F3 D43), built from an `objects.neighborhood` answer with
@@ -27,12 +28,12 @@ export const egoGraphLimits = {
  * joined by a middle dot.
  */
 export function countsText(t: Translator, notes: number, relations: number): string {
-  const one = notes === 1;
+  const one = isSingular(t.locale, notes);
   const noteWords = t(one ? "notePage.graph.notesOne" : "notePage.graph.notesMany", {
     values: { count: notes }
   });
   const relationWords = t(
-    relations === 1 ? "notePage.graph.connectionsOne" : "notePage.graph.connectionsMany",
+    isSingular(t.locale, relations) ? "notePage.graph.connectionsOne" : "notePage.graph.connectionsMany",
     { values: { count: relations } }
   );
   return `${noteWords} · ${relationWords}`;

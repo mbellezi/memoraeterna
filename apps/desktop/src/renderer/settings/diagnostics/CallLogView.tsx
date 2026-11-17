@@ -235,7 +235,7 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
         </Button>
         {deleted !== null ? (
           <p role="status" className="m-0 text-xs text-secondary-foreground">
-            {t(deleted === 1 ? "diagnostics.prune.deletedOne" : "diagnostics.prune.deletedMany", {
+            {t(isSingular(t.locale, deleted) ? "diagnostics.prune.deletedOne" : "diagnostics.prune.deletedMany", {
               values: { count: new Intl.NumberFormat(t.locale).format(deleted) }
             })}
           </p>
