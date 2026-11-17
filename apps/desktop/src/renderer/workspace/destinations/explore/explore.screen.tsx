@@ -1,6 +1,7 @@
 import { useReducer, type CSSProperties } from "react";
 
 import { historyEntry, id, nodeSummary } from "../../../components/topics/topic-fixtures";
+import { NavigatorHost } from "../../NavigatorHost";
 import { screenTranslator } from "../../screen-locale";
 import { layoutCustomProperties } from "../../shell-model";
 import { defaultWorkspace, reduce, type WorkspaceAction, type WorkspaceState } from "../../state";
@@ -14,6 +15,8 @@ export const surface = "destination-explore";
 
 const t = screenTranslator();
 const noop = () => undefined;
+/** The host's own top-level read: unused here, Explore's navigator is drawn in its place. */
+const hostTree = { status: "loading" as const, retry: noop };
 
 const area = (n: number, title: string, items: number, children: number) =>
   nodeSummary({ id: id(n), title, items, children, directItems: 2, position: n });
@@ -148,14 +151,10 @@ function Explore() {
         className="flex h-full bg-background"
         style={layoutCustomProperties(width) as CSSProperties}
       >
-        <aside
-          aria-label={t("workspace.navigator.label")}
-          className="flex h-full w-(--nav-w) shrink-0 flex-col border-r border-border bg-background"
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto py-3 pr-2 pl-3">
-            <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} rootShown />
-          </div>
-        </aside>
+        {/* The shell's own column, so the names get the width they get live (gate U2). */}
+        <NavigatorHost t={t} tree={hostTree}>
+          <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} rootShown />
+        </NavigatorHost>
         <div className="min-w-0 flex-1">
           <Component
             t={t}

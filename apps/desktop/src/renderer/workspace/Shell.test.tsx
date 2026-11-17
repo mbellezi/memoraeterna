@@ -201,6 +201,13 @@ describe("the navigator's states", () => {
     retry
   };
 
+  it("keeps no empty scrollbar gutter beside the names: a short tree gives them the width", () => {
+    // Gate U2 (11-17): a stable gutter kept about 16 px empty at 960 and cut topic names live.
+    const html = host(ready);
+    expect(html).not.toContain("scrollbar-gutter:stable");
+    expect(html).toContain("[scrollbar-width:thin]");
+  });
+
   it("keeps the Tree header in every state, so the column does not jump", () => {
     for (const tree of [
       { status: "loading" as const, retry },
