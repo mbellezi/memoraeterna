@@ -581,6 +581,15 @@ describe("a block's outline and its label (T142 UX round 1)", () => {
     expect(html).toContain("font-reading text-2xl");
   });
 
+  it("keeps the empty Map narrow as the 240 px previous panel: no page headline, a small Add", () => {
+    const html = view(snapshot({ load: { status: "missing" } }), { compact: true });
+    expect(html).toContain("Add your first source");
+    expect(html).toContain("border-dashed");
+    expect(html).not.toContain("font-reading text-2xl");
+    expect(html).not.toContain("p-8");
+    expect(html).not.toContain("<svg");
+  });
+
   it("words a topic's health as attention, never as a size, and keeps the table's glyph column", () => {
     const html = view(snapshot());
     expect(html).not.toContain("too large");

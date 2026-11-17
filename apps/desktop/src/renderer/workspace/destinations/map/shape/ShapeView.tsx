@@ -164,7 +164,7 @@ function CompactShape(props: ShapeViewProps & { shape: TopicShape | null }) {
         onRetry={props.onRetry}
       />
     );
-  if (!shape || !layout || layout.cells.length === 0) return <MapEmpty t={t} />;
+  if (!shape || !layout || layout.cells.length === 0) return <MapEmpty t={t} variant="compact" />;
   const rows = tableRows(t, layout, true, 0, null);
   return (
     <MapTable
@@ -241,28 +241,33 @@ function Loading({ t, compact = false }: { t: Translator; compact?: boolean }) {
 /**
  * No topics yet: what the Map is for and the one thing to do, add a source (the app's own Add). The
  * Map is empty as a whole, so this is the page form its siblings use (Library, Inbox); the Grafo
- * tab says the same in its own words (`headline` and `body`).
+ * tab says the same in its own words (`headline` and `body`). As the 240 px previous panel it is
+ * the narrow-column form, with no icon and a small Add.
  */
 export function MapEmpty({
   t,
   headline = t("map.states.empty"),
-  body = t("map.states.emptyBody")
+  body = t("map.states.emptyBody"),
+  variant = "page"
 }: {
   t: Translator;
   headline?: string;
   body?: string;
+  variant?: "page" | "compact";
 }) {
   const addSource = useAddSource();
+  const page = variant === "page";
   return (
     <EmptyState
-      variant="page"
-      icon={<LayoutDashboard />}
+      variant={variant}
+      icon={page ? <LayoutDashboard /> : undefined}
       headline={headline}
-      className="max-w-xl bg-surface"
+      className={page ? "max-w-xl bg-surface" : "bg-surface"}
       action={
         <Button
           type="button"
           variant="primary"
+          size={page ? "default" : "sm"}
           disabled={!addSource}
           onClick={addSource ?? undefined}
         >
