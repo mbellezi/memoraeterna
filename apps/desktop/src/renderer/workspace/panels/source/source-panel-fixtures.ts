@@ -239,12 +239,19 @@ export function doneProgress(now: number = Date.now()): NonNullable<LibrarySourc
  * is the long Results passage, far enough down that a landing has to scroll to it.
  */
 const paperIntro = [
-  "The forgetting curve describes how quickly a list of nonsense syllables is lost after it was learned once. The original study measured it on a single subject over thirty-one days, with the method of savings.",
-  "Replications have been rare, because the procedure is long and tiring. This one keeps the original intervals and the original material as closely as the record allows, and adds a few hours of sleep between two of them.",
+  "The forgetting curve describes how quickly a list of nonsense syllables is lost after it was " +
+    "learned once. The original study measured it on a single subject over thirty-one days, " +
+    "with the method of savings.",
+  "Replications have been rare, because the procedure is long and tiring. This one keeps the " +
+    "original intervals and the original material as closely as the record allows, and adds a " +
+    "few hours of sleep between two of them.",
   "One participant learned and relearned seventy lists of thirteen syllables each, under controlled conditions, at a fixed time of the day."
 ];
 const paperResults = [
-  "Savings fell quickly in the first hour and slowly after the first day. The original experiment dates from 1880 and the replication was done more than a century later, yet the two curves share many characteristics: a steep fall, a plateau and a small rise after one night of sleep.",
+  "Savings fell quickly in the first hour and slowly after the first day. The original " +
+    "experiment dates from 1880 and the replication was done more than a century later, yet " +
+    "the two curves share many characteristics: a steep fall, a plateau and a small rise after " +
+    "one night of sleep.",
   "Table 1. Average number of repetitions until once correct.",
   [
     "|          |   n | Learning |   SD | Relearning |   SD |",

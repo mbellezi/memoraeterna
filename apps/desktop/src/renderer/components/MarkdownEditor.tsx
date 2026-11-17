@@ -308,7 +308,10 @@ export function MarkdownPreview({
         id={anchored ? undefined : highlight?.id}
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
-        className="grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-accent-soft py-2 pr-3 pl-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className={cn(
+          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-accent-soft",
+          "py-2 pr-3 pl-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        )}
       >
         {highlight?.label && !anchored ? (
           <p
