@@ -95,6 +95,17 @@ export function pressFocusesPanel(target: unknown, frame: unknown): boolean {
 }
 
 /** A panel as its frame last saw it: whether it was the top, and at which address. */
+/**
+ * Whether the page's heading has slid under the sticky ribbon (or the body's top edge when there is
+ * no ribbon): its bottom is at or above the ribbon's bottom. No heading, nothing gone.
+ */
+export function headingScrolledAway(
+  heading: Pick<DOMRect, "bottom"> | null,
+  edge: Pick<DOMRect, "bottom">
+): boolean {
+  return heading !== null && heading.bottom <= edge.bottom;
+}
+
 export interface PanelShown {
   top: boolean;
   address: string;
@@ -170,6 +181,12 @@ export function PanelFrame({
   const ribbon = objectPanel && state !== "error" && state !== "empty";
   // The ribbon draws an edge under it only while content slides beneath it.
   const [scrolled, setScrolled] = useState(false);
+  // Once the page's heading has slid under the ribbon, the header names the object beside its kind
+  // ("Fonte · Complete streets…"): a page scrolled or landed on a passage still says what is open.
+  // Held with the address it was measured on: another object starts with its heading in view.
+  const [goneAt, setGoneAt] = useState<string | null>(null);
+  const headingGone = goneAt === address;
+  const ribbonBox = useRef<HTMLDivElement>(null);
 
   // The body's scroll comes back where it was when the panel is shown again.
   useEffect(() => {
@@ -229,7 +246,16 @@ export function PanelFrame({
             <ObjectKindGlyph kind={kind} size={16} className={objectKindTextClass[kind]} />
           ) : null}
           <span id={kindId}>{kindLabel}</span>
-          <span id={titleId} className="sr-only">
+          <span
+            id={titleId}
+            data-header-title={headingGone ? "" : undefined}
+            title={headingGone ? title : undefined}
+            className={
+              headingGone
+                ? "min-w-0 truncate font-normal text-foreground before:text-muted-foreground before:content-['·_']"
+                : "sr-only"
+            }
+          >
             {title}
           </span>
         </span>
@@ -316,7 +342,17 @@ export function PanelFrame({
       <div
         ref={body}
         data-panel-body=""
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          setScrolled(node.scrollTop > 0);
+          const gone =
+            objectPanel &&
+            headingScrolledAway(
+              node.querySelector("h1")?.getBoundingClientRect() ?? null,
+              (ribbonBox.current ?? node).getBoundingClientRect()
+            );
+          setGoneAt(gone ? address : null);
+        }}
         className={cn(
           // `relative`: an absolutely positioned node of the page (a screen-reader-only label) is
           // held by the body's own scroll area and never lengthens the window.
@@ -329,6 +365,7 @@ export function PanelFrame({
       >
         {ribbon ? (
           <div
+            ref={ribbonBox}
             data-ribbon-stuck={scrolled ? "" : undefined}
             className={cn(
               "sticky top-0 z-[1] -mx-1 bg-surface px-1",
