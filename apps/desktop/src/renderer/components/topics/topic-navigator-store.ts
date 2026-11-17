@@ -140,6 +140,15 @@ export class TopicNavigatorStore {
   private statusRequest = 0;
   private revealToken = 0;
   private followToken = 0;
+  /**
+   * Topics a follow opened, not the person: only these may a follow close again, whichever follow
+   * opened them (a later one may land while an earlier one still reads the leaves).
+   */
+  private readonly followOpened = new Set<string>();
+  /** The topic open in the top panel, as `reveal(…, { open })` last opened it. */
+  private openTopic: string | null = null;
+  /** The person closed the open topic's branch: it is not opened again while it stays the open one. */
+  private openHeldClosed = false;
 
   constructor(private readonly api: NavigatorApi) {}
 
@@ -191,17 +200,18 @@ export class TopicNavigatorStore {
   // -------------------------------------------------------------------------
   // The tree
 
+  /** The person opens a branch (a click, the arrow keys, a hoist): no follow closes it again. */
   expand(key: string) {
-    if (this.snap.expanded.has(key)) return;
-    this.update({ expanded: new Set([...this.snap.expanded, key]) });
-    if (key !== unsortedKey) this.loadMissing();
+    this.followOpened.delete(key);
+    if (key === this.openTopic) this.openHeldClosed = false;
+    this.open(key);
   }
 
+  /** The person closes a branch: the open topic's stays closed while it is the open one. */
   collapse(key: string) {
-    if (!this.snap.expanded.has(key)) return;
-    const expanded = new Set(this.snap.expanded);
-    expanded.delete(key);
-    this.update({ expanded });
+    this.followOpened.delete(key);
+    if (key === this.openTopic) this.openHeldClosed = true;
+    this.close(key);
   }
 
   toggle(key: string) {
@@ -210,8 +220,25 @@ export class TopicNavigatorStore {
   }
 
   collapseAll() {
+    this.followOpened.clear();
+    if (this.openTopic !== null && this.snap.expanded.has(this.openTopic))
+      this.openHeldClosed = true;
     if (this.snap.expanded.size === 0) return;
     this.update({ expanded: new Set() });
+  }
+
+  /** Opens a branch for the navigator itself (a reveal, a follow), not for the person. */
+  private open(key: string) {
+    if (this.snap.expanded.has(key)) return;
+    this.update({ expanded: new Set([...this.snap.expanded, key]) });
+    if (key !== unsortedKey) this.loadMissing();
+  }
+
+  private close(key: string) {
+    if (!this.snap.expanded.has(key)) return;
+    const expanded = new Set(this.snap.expanded);
+    expanded.delete(key);
+    this.update({ expanded });
   }
 
   /** Reads a branch again after it failed. */
@@ -300,8 +327,15 @@ export class TopicNavigatorStore {
   async reveal(topicId: string, options: { open?: boolean } = {}): Promise<void> {
     const resolvedId = await this.openPathTo(topicId);
     if (resolvedId === null) return;
-    // The open topic's own branch opens too, as a click on its row opens it.
-    if (options.open) this.expand(resolvedId);
+    // The open topic's own branch opens too, as a click on its row opens it, unless the person
+    // closed it while it was already the open one (the navigator shown again does not undo that).
+    if (options.open) {
+      if (resolvedId !== this.openTopic) {
+        this.openTopic = resolvedId;
+        this.openHeldClosed = false;
+      }
+      if (!this.openHeldClosed) this.open(resolvedId);
+    }
     this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 
@@ -332,9 +366,11 @@ export class TopicNavigatorStore {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
     }
-    const wasOpen = this.snap.expanded.has(resolvedId);
     this.update({ focus: { topicId: resolvedId, kind: leaf.kind, id: leaf.id } });
-    this.expand(resolvedId);
+    if (!this.snap.expanded.has(resolvedId)) {
+      this.followOpened.add(resolvedId);
+      this.open(resolvedId);
+    }
     const listed = await this.listLeaf(resolvedId, leafCandidates(leaf, located));
     if (token !== this.followToken) return;
     if (listed) {
@@ -347,7 +383,8 @@ export class TopicNavigatorStore {
     }
     // Not among the topic's leaves: the topic is shown where it is, not opened on a list of leaves
     // in which nothing is marked (gate U2, 11-17).
-    if (!wasOpen) this.collapse(resolvedId);
+    // Only a branch a follow opened is closed: never one the person opened meanwhile.
+    if (this.followOpened.delete(resolvedId)) this.close(resolvedId);
     this.update({ reveal: { key: topicKey(resolvedId), token: (this.revealToken += 1) } });
   }
 
@@ -395,7 +432,7 @@ export class TopicNavigatorStore {
     for (const id of [...ancestorsToOpen(path.path, rootId), path.resolvedId]) {
       if (!(await this.ensureListed(parentKey, id))) return null;
       if (id === path.resolvedId) break;
-      this.expand(id);
+      this.open(id);
       await this.loads.get(id);
       parentKey = id;
     }

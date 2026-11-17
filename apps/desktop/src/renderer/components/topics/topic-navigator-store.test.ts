@@ -582,6 +582,64 @@ describe("following the note open in the top panel", () => {
     const rows = topicRows(snapshot.branches, snapshot.expanded, null, snapshot.focus);
     expect(rows.some((row) => row.type === "leaf" && row.parentKey === `t:${A}`)).toBe(false);
   });
+
+  /** Lets the held `tree` answers through. */
+  const release = (fake: FakeTopics) => {
+    const held = fake.hold ?? [];
+    fake.hold = null;
+    for (const answer of held) answer();
+  };
+
+  it("closes the topic a superseded follow opened, when the next follow does not list it either", async () => {
+    const fake = withPaper();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: partLocator(false) });
+    store.setActive(true);
+    await settle();
+    // Passage A opens the topic and waits for its leaves; passage B, another unlisted part of the
+    // same topic, arrives meanwhile and finds the topic open.
+    fake.hold = [];
+    const first = store.follow({ kind: "source", id: part });
+    await settle();
+    expect(store.getSnapshot().expanded.has(A)).toBe(true);
+    const second = store.follow({ kind: "source", id: id(973) });
+    await settle();
+    release(fake);
+    await Promise.all([first, second]);
+    await settle();
+    expect(store.getSnapshot().expanded.has(A)).toBe(false);
+  });
+
+  it("never closes a topic the person opened while a follow read its leaves", async () => {
+    const fake = withPaper();
+    const store = new TopicNavigatorStore({ ...fake.api, locate: partLocator(false) });
+    store.setActive(true);
+    await settle();
+    fake.hold = [];
+    const following = store.follow({ kind: "source", id: part });
+    await settle();
+    // A click on the topic's row (activateRow opens its branch).
+    store.expand(A);
+    release(fake);
+    await following;
+    await settle();
+    expect(store.getSnapshot().expanded.has(A)).toBe(true);
+  });
+
+  it("keeps the open topic's branch closed once the person closed it, while it stays the open one", async () => {
+    const store = new TopicNavigatorStore(sample().api);
+    store.setActive(true);
+    await settle();
+    await store.reveal(A, { open: true });
+    expect(store.getSnapshot().expanded.has(A)).toBe(true);
+    store.toggle(A);
+    // The navigator shown again reveals the same open topic: the branch stays as the person left it.
+    await store.reveal(A, { open: true });
+    expect(store.getSnapshot().expanded.has(A)).toBe(false);
+    // Another topic opened, then this one again: it opens as a newly opened topic does.
+    await store.reveal(B, { open: true });
+    await store.reveal(A, { open: true });
+    expect(store.getSnapshot().expanded.has(A)).toBe(true);
+  });
 });
 
 describe("pinned and recent items", () => {
