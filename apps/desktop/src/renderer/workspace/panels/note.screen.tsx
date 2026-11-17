@@ -28,7 +28,11 @@ function page(id: string): NotePage {
       ...base.note,
       id,
       title,
-      ideaStatement: title,
+      // The title is the name every list calls the note by; the idea statement is a sentence of
+      // its own, as the generator writes them, so the page shows both (heading and lead line).
+      ideaStatement: first
+        ? "Once lactic acid bacteria bring a food's pH below 4.2, most pathogens in it can no longer multiply."
+        : title,
       bodyMarkdown: first
         ? [
             "When lactic acid bacteria consume the sugars of a food, the lactic acid they produce brings the pH down to about 4. ",
@@ -52,14 +56,16 @@ function page(id: string): NotePage {
           ...base.evidence.items[0]!,
           chunkId: fixtureId(43),
           primary: false,
-          sourceTitle: "Preserves and salting in the 19th century",
+          // A sectioned work: its long chapter title wraps in Evidence's 264 px margin.
+          workTitle: "Preserves and salting in the 19th century",
+          sourceTitle: "Salted cabbage, sauerkraut and the cellars that kept them through winter",
           excerpt: "“Salted cabbage crossed the winter in cellars, with no ice and no spoilage.”",
           page: 112
         }
       ]
     },
     relations: {
-      total: 4,
+      total: 5,
       items: [
         relationItem({
           id: fixtureId(60),
@@ -115,6 +121,24 @@ function page(id: string): NotePage {
             title: "Kefir inhibits Salmonella in lab tests",
             ideaStatement: "Kefir inhibits Salmonella in laboratory tests.",
             sourceTitle: "Fermented milks"
+          }
+        }),
+        // A type that reads both ways, suggested: its stance phrase is the longest one in pt-BR
+        // ("está relacionada a esta nota"), and its row says the confidence the card repeats.
+        relationItem({
+          id: fixtureId(70),
+          type: "related",
+          direction: "unknown",
+          state: "suggested",
+          band: "suggest",
+          probability: 0.64,
+          decidedBy: { model: "Qwen/Qwen3-Reranker-0.6B", kind: "local" },
+          other: {
+            ...relationItem().other,
+            id: fixtureId(71),
+            title: "Sauerkraut keeps for weeks outside the fridge",
+            ideaStatement: "Sauerkraut keeps for weeks outside the fridge because of its acidity.",
+            sourceTitle: "Preserves and salting in the 19th century"
           }
         })
       ]

@@ -56,7 +56,6 @@ import { viewHistoryBounds } from "../shared/view-history";
 import * as exploreRoot from "./workspace/destinations/explore/ExploreRoot";
 import { ExploreNavigator, hoistAction } from "./workspace/destinations/explore/ExploreNavigator";
 import { ContextDockContext } from "./workspace/context-dock";
-import { contextMode } from "./workspace/layout-config";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
 import { useAddFlow } from "./workspace/add/use-add-flow";
 import { showImportPanelActions, showSourceActions } from "./workspace/add/add-navigation";
@@ -834,9 +833,7 @@ export function App({
         <LegacyViewsContext.Provider value={legacyViews}>
           <AddSourceContext.Provider value={addSource}>
             {/* A note's body lists its relations in full unless the context panel is docked. */}
-            <ContextDockContext.Provider
-              value={contextHost.present && contextMode(viewportWidth) === "docked"}
-            >
+            <ContextDockContext.Provider value={contextHost.dock}>
               <PanelStack
                 t={t}
                 workspace={workspace}

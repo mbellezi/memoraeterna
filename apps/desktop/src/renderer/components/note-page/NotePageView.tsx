@@ -22,7 +22,13 @@ import {
   type RelationsMore
 } from "./NoteRelations";
 import type { ExplanationState } from "./RelationEvidenceCard";
-import type { NoteDraft, RelationGroup, ReviewDirection, ReviewState } from "./note-page-model";
+import {
+  noteHeading,
+  type NoteDraft,
+  type RelationGroup,
+  type ReviewDirection,
+  type ReviewState
+} from "./note-page-model";
 import type { CardEvent } from "./relation-card-state";
 
 export type NotePageLoad =
@@ -213,9 +219,9 @@ function EmbeddedStates({ t, load, compact, onRetry }: NotePageViewProps) {
 }
 
 /**
- * The previous panel's form (design record 6.1): the idea in the title's place and the first lines
- * of the text, so the trail that led to the next panel stays readable. It has no controls: the
- * panel is made the top again by a click on it.
+ * The previous panel's form (design record 6.1): the note's title, as the full page heads it, and
+ * the first lines of the text, so the trail that led to the next panel stays readable. It has no
+ * controls: the panel is made the top again by a click on it.
  */
 function NoteCompact({ t, page }: { t: Translator; page: NotePage }) {
   const { note } = page;
@@ -225,7 +231,7 @@ function NoteCompact({ t, page }: { t: Translator; page: NotePage }) {
         lang={note.language ?? undefined}
         className="m-0 mb-2 font-reading text-lg leading-snug font-semibold text-foreground [text-wrap:balance]"
       >
-        {note.ideaStatement}
+        {noteHeading(note, true).title}
       </h2>
       <p
         lang={note.language ?? undefined}

@@ -1,7 +1,9 @@
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createTranslator } from "@app/i18n";
 
-import { fixtureId, notePage, relationItem, viewProps } from "./note-page-fixtures";
+import { ContextDockContext } from "../../workspace/context-dock";
+import { evidenceItem, fixtureId, notePage, relationItem, viewProps } from "./note-page-fixtures";
 import { NotePageView } from "./NotePageView";
 
 const render = (load: Parameters<typeof viewProps>[0], overrides = {}) =>
@@ -96,12 +98,171 @@ describe("the Note page in a panel (design record 6.3)", () => {
     });
     const html = render({ status: "ready", page });
     expect(html).toContain(">Connections<");
-    expect(html).toContain("supports this note");
+    expect(html).toContain("supports this note");
     expect(html).toContain("border-dashed");
     expect(html).toContain(">Keep<");
     expect(html).toContain(">Remove<");
     // The graph belongs to the context panel: no List and Graph tabs here.
     expect(html).not.toContain('role="tablist"');
+  });
+
+  it("heads the page with the title the lists show, the idea statement as its lead line", () => {
+    const html = render({ status: "ready", page: notePage() });
+    const heading = /<h1[^>]*>([^<]*)<\/h1>/u.exec(html);
+    expect(heading?.[1]).toBe("Forgetting curve");
+    expect(html.indexOf("Forgetting is fastest right after learning")).toBeGreaterThan(
+      html.indexOf("<h1")
+    );
+    // A title that says the idea itself has no lead line repeating it.
+    const base = notePage().note;
+    const same = render({
+      status: "ready",
+      page: notePage({ note: { ...base, title: base.ideaStatement } })
+    });
+    expect(same).toContain(`>${base.ideaStatement}</h1>`);
+    expect(same).not.toContain(`>${base.ideaStatement}</p>`);
+    // The heading takes focus when the page opens and draws no ring for it.
+    expect(heading?.[0]).toContain("outline-none");
+    expect(heading?.[0]).not.toContain("focus-visible");
+  });
+
+  it("says who wrote it in words and one plain status, never a model's ID", () => {
+    const html = render({ status: "ready", page: notePage() });
+    expect(html).toContain('title="writer-model"');
+    expect(html).toMatch(/Written by <span[^>]*>AI<\/span>/u);
+    expect(html).toContain("not reviewed by you yet");
+    expect(html).not.toContain("active since creation");
+  });
+
+  it("names a related note by its title, and binds its stance phrase so no short word stands alone", () => {
+    const base = notePage();
+    const page = notePage({
+      relations: {
+        total: 1,
+        items: [relationItem({ id: fixtureId(60), type: "related", direction: "unknown" })]
+      }
+    });
+    const pt = renderToString(
+      <NotePageView
+        {...viewProps({ status: "ready", page }, { embedded: true }, createTranslator("pt-BR"))}
+      />
+    ).replaceAll("<!-- -->", "");
+    expect(pt).toContain(">Spacing<");
+    expect(pt).not.toContain(base.relations.items[0]?.other.ideaStatement ?? "never");
+    expect(pt).toContain("está relacionada a esta nota");
+  });
+
+  it("counts connections and suggestions apart, as the context panel does", () => {
+    const other = notePage().relations.items[0]!.other;
+    const items = [60, 62, 64].map((n) =>
+      relationItem({
+        id: fixtureId(n),
+        state: "suggested",
+        probability: 0.7,
+        other: { ...other, id: fixtureId(n + 1) }
+      })
+    );
+    const html = renderToString(
+      <NotePageView
+        {...viewProps(
+          { status: "ready", page: notePage({ relations: { total: 3, items } }) },
+          { embedded: true },
+          createTranslator("pt-BR")
+        )}
+      />
+    ).replaceAll("<!-- -->", "");
+    expect(html).toMatch(/0\sconexões · 3\ssugestões/u);
+    expect(html).not.toMatch(/0\sconexão\b/u);
+  });
+
+  it("teaches an empty Conexões: the record's sentence, the six stances and one next step", () => {
+    const page = notePage({ relations: { total: 0, items: [] } });
+    const quiet = render({ status: "ready", page });
+    expect(quiet).toContain("No connections yet.");
+    expect(quiet).toContain("border-dashed");
+    expect(quiet).not.toContain("No relations to other notes");
+    // With a way to link (the shell's), the empty box offers it.
+    const link = vi.fn();
+    const html = renderToString(
+      <ContextDockContext.Provider value={{ docked: false, onLink: link }}>
+        <NotePageView {...viewProps({ status: "ready", page }, { embedded: true })} />
+      </ContextDockContext.Provider>
+    );
+    expect(html).toContain("Link to another note");
+  });
+
+  it("quotes the other note by its title in the card's explanation too, as its sentence does", () => {
+    const relation = relationItem({
+      explanation: {
+        text: `<note-ref id="${fixtureId(1)}" /> is spaced like <note-ref id="${fixtureId(61)}" />.`,
+        writtenBy: "writer-x"
+      }
+    });
+    const html = render(
+      { status: "ready", page: notePage({ relations: { total: 1, items: [relation] } }) },
+      { openCard: relation.id }
+    );
+    const card = html.slice(html.indexOf('role="group"')).replace(/<[^>]*>/g, "");
+    expect(card).toContain("is spaced like “Spacing”");
+    expect(card).not.toContain(relation.other.ideaStatement);
+  });
+
+  it("lets a long section title wrap in Evidence while its passage and page marks stay whole", () => {
+    const section =
+      "Limitações e vantagens do desenho de sujeito único na replicação de Ebbinghaus";
+    const page = notePage({
+      evidence: {
+        total: 1,
+        items: [
+          evidenceItem({ workTitle: "Replication of Ebbinghaus", sourceTitle: section, page: 7 })
+        ]
+      }
+    });
+    const html = render({ status: "ready", page });
+    expect(html).toContain(`<span class="[overflow-wrap:anywhere]">${section}</span>`);
+    expect(html).not.toContain(`whitespace-nowrap">${section}`);
+    expect(html).toContain('<span class="whitespace-nowrap">passage 18</span>');
+    expect(html).toContain('<span class="whitespace-nowrap">p. 7</span>');
+  });
+
+  it("only points to the docked context panel from an empty Conexões: it teaches once, beside", () => {
+    const page = notePage({ relations: { total: 0, items: [] } });
+    const html = renderToString(
+      <ContextDockContext.Provider value={{ docked: true, onLink: vi.fn() }}>
+        <NotePageView
+          {...viewProps({ status: "ready", page }, { embedded: true, relationsView: "summary" })}
+        />
+      </ContextDockContext.Provider>
+    ).replaceAll("<!-- -->", "");
+    expect(html).toContain("The context panel beside it shows how to link this note.");
+    // The teaching box, the stance legend and the link are the context panel's, not twice.
+    expect(html).not.toContain("No connections yet. The Gardener");
+    expect(html).not.toContain("border-dashed");
+    expect(html).not.toContain("Link to another note");
+  });
+
+  it("says a suggestion's confidence and who suggested it in the row's words, in the card", () => {
+    const relation = relationItem({
+      id: fixtureId(60),
+      state: "suggested",
+      band: "suggest",
+      calibration: "frozen",
+      probability: 0.7,
+      decidedBy: { model: "Qwen/Qwen3-Reranker-0.6B", kind: "local" }
+    });
+    const html = render(
+      { status: "ready", page: notePage({ relations: { total: 1, items: [relation] } }) },
+      { openCard: relation.id }
+    );
+    const card = html.slice(html.indexOf('role="group"')).replace(/<[^>]*>/g, " ");
+    expect(card).toContain("medium confidence");
+    expect(card).not.toContain("Possible");
+    expect(card).not.toContain("Confidence:");
+    expect(card).toMatch(/Suggested\s+local AI, on this computer/u);
+    expect(card).not.toContain("Decided");
+    // The model's ID is the tooltip, never the text.
+    expect(html).toContain('title="Qwen/Qwen3-Reranker-0.6B"');
+    expect(card).not.toContain("Qwen/Qwen3-Reranker-0.6B");
   });
 
   it("says a connection's confidence in the context panel's words (one vocabulary)", () => {

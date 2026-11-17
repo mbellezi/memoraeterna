@@ -10,9 +10,9 @@ import { Kbd } from "../../components/ui/kbd";
 import { cn } from "../../lib/cn";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
 import {
-  connectionCounts,
   connectionMeta,
   connectionPageSize,
+  connectionsDetail,
   connectionTotal,
   countText,
   groupConnections,
@@ -214,15 +214,8 @@ function NoteConnectionsList({
   description: string;
 }) {
   const { groups, suggestions } = groupConnections(paged.items);
-  const counts = connectionCounts(paged.items);
   // Not every row is loaded yet: the total says how many connections there are in all.
-  const connections = connectionTotal(paged.items, paged);
-  const detail = [
-    countText(t, "connections", connections),
-    counts.suggestions > 0 ? countText(t, "suggestions", counts.suggestions) : null
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = connectionsDetail(t, paged.items, paged);
   return (
     <>
       <ContextHeading title={title} description={description} detail={`${detail}.`} />
@@ -340,9 +333,12 @@ function SuggestionBox({
         meta={[...connectionMeta(row), suggestionRouting(row)].map((key) => t(key))}
         onOpen={onOpen}
       />
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      {/* The small buttons keep Keep and Remove on one row in the 304 px overlay, even beside an
+          always-shown scroll bar: a box that stacks them fits only two suggestions on screen. */}
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <Button
           variant="secondary"
+          size="sm"
           aria-label={t("contextPanel.connections.actions.keepLabel", { values: { title } })}
           aria-keyshortcuts="a"
           aria-busy={pending || undefined}
@@ -355,6 +351,7 @@ function SuggestionBox({
         </Button>
         <Button
           variant="ghost"
+          size="sm"
           aria-label={t("contextPanel.connections.actions.removeLabel", { values: { title } })}
           aria-keyshortcuts="Backspace"
           aria-busy={pending || undefined}

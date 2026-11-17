@@ -150,10 +150,19 @@ const nouns = {
 } as const satisfies Record<string, readonly [MessageKey, MessageKey]>;
 export type CountNoun = keyof typeof nouns;
 
+/**
+ * The plural form of `count`: the locale's rule, except that Portuguese writes zero with the plural
+ * ("0 conexões", as the rest of the app does), where CLDR files 0 under "one".
+ */
+export function countForm(locale: string, count: number): "one" | "other" {
+  if (count === 0 && locale.startsWith("pt")) return "other";
+  return new Intl.PluralRules(locale).select(count) === "one" ? "one" : "other";
+}
+
 /** "5 conexões": the number is bound to its noun by a no-break space, in the locale's plural. */
 export function countText(t: Translator, noun: CountNoun, count: number): string {
   const [one, other] = nouns[noun];
-  const key = new Intl.PluralRules(t.locale).select(count) === "one" ? one : other;
+  const key = countForm(t.locale, count) === "one" ? one : other;
   return t(key, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
@@ -324,6 +333,25 @@ export function connectionTotal(
   return page.hasMore && page.total !== null
     ? Math.max(page.total - counts.suggestions, counts.connections)
     : counts.connections;
+}
+
+/**
+ * "0 conexões · 19 sugestões": a note's connections and its suggestions apart, the one count the
+ * context panel's heading and the note body's Conexões both say. Suggestions are named only when
+ * there are some.
+ */
+export function connectionsDetail(
+  t: Translator,
+  relations: readonly Pick<NotePageRelation, "state">[],
+  page: { hasMore: boolean; total: number | null }
+): string {
+  const { suggestions } = connectionCounts(relations);
+  return [
+    countText(t, "connections", connectionTotal(relations, page)),
+    suggestions > 0 ? countText(t, "suggestions", suggestions) : null
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const confidenceKeys: Readonly<Record<RelationConfidenceWord, MessageKey>> = {

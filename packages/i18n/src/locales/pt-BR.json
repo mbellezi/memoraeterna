@@ -4085,6 +4085,7 @@
     "missing": "Esta nota não está mais na biblioteca.",
     "badge": {
       "activeSinceCreation": "ativa desde a criação",
+      "notReviewed": "ainda não revisada por você",
       "reviewOptional": "revisão opcional",
       "reviewedOn": "Revisada em {date}",
       "yours": "Sua nota",
@@ -4130,6 +4131,7 @@
       "withdrawn": "Uma relação foi retirada porque o modelo que escreve as explicações concluiu que as notas não estão relacionadas. Você pode mantê-la ou removê-la em relações retiradas."
     },
     "provenance": {
+      "ai": "IA",
       "onePassage": "Escrita por {model} a partir de 1 trecho de {source} · {date}.",
       "passages": "Escrita por {model} a partir de {count} trechos de {source} · {date}.",
       "passagesOfSources": "Escrita por {model} a partir de {count} trechos de {sourceCount} fontes · {date}.",
@@ -4235,11 +4237,15 @@
       "withdrawn": "Retirada"
     },
     "card": {
+      "actorLocal": "IA local, neste computador",
+      "actorRemote": "IA na nuvem",
+      "actorUnknown": "um modelo de IA",
       "label": "Evidência da relação: {type}",
       "betweenNotes": "relação entre notas",
       "directionConfirmed": "direção confirmada",
       "directionOwner": "direção definida por você",
       "directionDecider": "direção sugerida pelo OpenAI Decisions",
+      "suggested": "Sugeriu",
       "thisNoteSubject": "Esta nota",
       "thisNoteObject": "esta nota",
       "quoted": "“{text}”",
@@ -4278,7 +4284,7 @@
       "explained": "Explicou",
       "kindLocal": "neste computador",
       "kindRemote": "online",
-      "suggestedHint": "Esta relação é uma sugestão. Mantenha-a para torná-la sua ou remova-a.",
+      "suggestedHint": "Esta relação é uma sugestão. Mantenha‑a para torná‑la sua ou remova‑a.",
       "keptNote": "Você manteve esta relação. Ela continua como está.",
       "withdrawnExplainer": "O modelo que escreve as explicações concluiu que estas notas não estão relacionadas, então esta relação está oculta.",
       "withdrawnTyper": "A etapa de tipificação não encontrou uma ligação real entre estas notas, então esta relação está oculta.",
@@ -4767,6 +4773,7 @@
       "moreRelations": "mais {count}",
       "suggestionsMany": "{count} sugestões",
       "suggestionsOne": "{count} sugestão",
+      "summaryEmpty": "Ainda sem conexões. O painel de contexto, ao lado, mostra como ligar esta nota.",
       "summaryHint": "Cada conexão, com a sua evidência, está no painel de contexto."
     },
     "root": {

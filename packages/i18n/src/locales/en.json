@@ -4085,6 +4085,7 @@
     "missing": "This note is no longer in the library.",
     "badge": {
       "activeSinceCreation": "active since creation",
+      "notReviewed": "not reviewed by you yet",
       "reviewOptional": "review optional",
       "reviewedOn": "Reviewed on {date}",
       "yours": "Your note",
@@ -4130,6 +4131,7 @@
       "withdrawn": "A relation was withdrawn because the model that writes explanations found the notes unrelated. You can keep or remove it under withdrawn relations."
     },
     "provenance": {
+      "ai": "AI",
       "onePassage": "Written by {model} from 1 passage of {source} · {date}.",
       "passages": "Written by {model} from {count} passages of {source} · {date}.",
       "passagesOfSources": "Written by {model} from {count} passages of {sourceCount} sources · {date}.",
@@ -4235,11 +4237,15 @@
       "withdrawn": "Withdrawn"
     },
     "card": {
+      "actorLocal": "local AI, on this computer",
+      "actorRemote": "cloud AI",
+      "actorUnknown": "an AI model",
       "label": "Evidence for the relation: {type}",
       "betweenNotes": "relation between notes",
       "directionConfirmed": "direction confirmed",
       "directionOwner": "direction set by you",
       "directionDecider": "direction suggested by OpenAI Decisions",
+      "suggested": "Suggested",
       "thisNoteSubject": "This note",
       "thisNoteObject": "this note",
       "quoted": "“{text}”",
@@ -4767,6 +4773,7 @@
       "moreRelations": "{count} more",
       "suggestionsMany": "{count} suggestions",
       "suggestionsOne": "{count} suggestion",
+      "summaryEmpty": "No connections yet. The context panel beside it shows how to link this note.",
       "summaryHint": "Each connection, with its evidence, is in the context panel."
     },
     "root": {

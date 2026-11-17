@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { createTranslator, type Translator } from "@app/i18n";
 import type { ObjectLocateResult } from "@app/domain";
 
-import { PanelFrame, panelStates, pressFocusesPanel, type PanelFrameProps } from "./PanelFrame";
+import {
+  PanelFrame,
+  panelStates,
+  pressFocusesPanel,
+  ringsOnFocus,
+  type PanelFrameProps
+} from "./PanelFrame";
 import {
   foldMiddle,
   isUnsorted,
@@ -84,6 +90,37 @@ describe("the panel frame", () => {
     expect(history).toContain('aria-label="Voltar neste painel"');
     expect(history).toContain('aria-label="Avançar neste painel"');
     expect(frame({ focusMode: true }, pt)).toContain("Modo foco · Esc sai");
+  });
+
+  it("rings the frame only when focus moved to it from another panel, never when it opened", () => {
+    const at = (top: boolean, address = noteAddress) => ({ top, address });
+    // Opened (mounted), or its address changed: the raised sheet marks it, no ring.
+    expect(ringsOnFocus(null, at(true))).toBe(false);
+    expect(ringsOnFocus(at(true, `memora://note/${uuid(2)}`), at(true))).toBe(false);
+    // The same panel, at the same address, made the top by a move (Ctrl-Tab): ringed.
+    expect(ringsOnFocus(at(false), at(true))).toBe(true);
+    // The ring is an accent outline on keyboard focus of a marked frame only, never a focus
+    // shadow (that would replace the sheet's), and never on the unmarked frame.
+    const html = frame();
+    expect(html).toContain("data-[focus-ring]:focus-visible:outline-accent");
+    expect(html).not.toContain("focus-visible:shadow");
+    expect(html).not.toContain("data-focus-ring");
+  });
+
+  it("draws the ring as a solid outline over the frame's outline-none (Tailwind's own CSS)", async () => {
+    // The class string is not the proof: compile the frame's classes and read the rule a marked,
+    // keyboard-focused frame gets. `outline-none` sets the style to none and `outline-2` keeps the
+    // style it finds, so the ring must set a solid style itself.
+    const { compile } = await import("tailwindcss");
+    const classes = /<section[^>]*class="([^"]*)"/u.exec(frame())?.[1]?.split(/\s+/u) ?? [];
+    expect(classes).toContain("outline-none");
+    const compiler = await compile("@theme { --color-accent: #000; } @tailwind utilities;");
+    const css = compiler.build(classes);
+    const ringed = [...css.matchAll(/&\[data-focus-ring\]\s*\{\s*&:focus-visible\s*\{([^}]*)\}/gu)]
+      .map((match) => match[1] ?? "")
+      .join(";");
+    expect(ringed).toContain("outline-width: 2px");
+    expect(ringed).toMatch(/(^|[;\s])outline-style:\s*solid/u);
   });
 
   it("shows only the kind and close on the previous panel, at its compact size", () => {

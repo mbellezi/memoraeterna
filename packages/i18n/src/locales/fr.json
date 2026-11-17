@@ -4085,6 +4085,7 @@
     "missing": "Cette note n’est plus dans la bibliothèque.",
     "badge": {
       "activeSinceCreation": "active depuis sa création",
+      "notReviewed": "pas encore relue par vous",
       "reviewOptional": "relecture facultative",
       "reviewedOn": "Relue le {date}",
       "yours": "Votre note",
@@ -4130,6 +4131,7 @@
       "withdrawn": "Une relation a été retirée, car le modèle qui rédige les explications a jugé que les notes ne sont pas liées. Vous pouvez la conserver ou la supprimer dans les relations retirées."
     },
     "provenance": {
+      "ai": "l’IA",
       "onePassage": "Rédigée par {model} à partir d’un passage de {source} · {date}.",
       "passages": "Rédigée par {model} à partir de {count} passages de {source} · {date}.",
       "passagesOfSources": "Rédigée par {model} à partir de {count} passages de {sourceCount} sources · {date}.",
@@ -4235,11 +4237,15 @@
       "withdrawn": "Retirée"
     },
     "card": {
+      "actorLocal": "IA locale, sur cet ordinateur",
+      "actorRemote": "IA dans le cloud",
+      "actorUnknown": "un modèle d’IA",
       "label": "Preuves de la relation : {type}",
       "betweenNotes": "relation entre notes",
       "directionConfirmed": "sens confirmé",
       "directionOwner": "sens choisi par vous",
       "directionDecider": "sens suggéré par OpenAI Decisions",
+      "suggested": "A suggéré",
       "thisNoteSubject": "Cette note",
       "thisNoteObject": "cette note",
       "quoted": "« {text} »",
@@ -4767,6 +4773,7 @@
       "moreRelations": "{count} de plus",
       "suggestionsMany": "{count} suggestions",
       "suggestionsOne": "{count} suggestion",
+      "summaryEmpty": "Pas encore de connexions. Le panneau de contexte, à côté, montre comment relier cette note.",
       "summaryHint": "Chaque connexion, avec sa preuve, est dans le panneau de contexte."
     },
     "root": {

@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { NoteRefText } from "./NoteRefText";
 import {
   bandWordKey,
+  relationConfidenceKey,
   initialDirectionChoice,
   interpolateNodes,
   offersReview,
@@ -64,6 +65,13 @@ function stateNoteKey(
 
 const directionChoices: DirectionChoice[] = ["none", "thisToOther", "otherToThis"];
 
+/** Where a step ran, in words (the model's ID is the tooltip). */
+const actorKeys: Record<"local" | "remote" | "unknown", MessageKey> = {
+  local: "notePage.card.actorLocal",
+  remote: "notePage.card.actorRemote",
+  unknown: "notePage.card.actorUnknown"
+};
+
 /**
  * The evidence of a relation, shown beside its row on hover or focus: what the relation says, how
  * confident the matcher was (a word, never a percentage), the two passages, the explanation
@@ -76,6 +84,7 @@ const directionChoices: DirectionChoice[] = ["none", "thisToOther", "otherToThis
  */
 export function RelationEvidenceCard({
   t,
+  embedded = false,
   thisId,
   relation,
   content,
@@ -85,6 +94,8 @@ export function RelationEvidenceCard({
   onReview
 }: {
   t: Translator;
+  /** In a panel of the workspace: the row's confidence words and the steps said in words. */
+  embedded?: boolean;
   thisId: string;
   relation: NotePageRelation;
   content: CardContent;
@@ -116,9 +127,13 @@ export function RelationEvidenceCard({
   const word = t(view.wordKey);
   const sentence = relationSentence(relation);
   const strong = (text: string) => <strong className="font-semibold">{text}</strong>;
-  const other = strong(
-    t("notePage.card.quoted", { values: { text: relation.other.ideaStatement } })
-  );
+  // In a panel the other note is called by its title, as its row and every list call it; the
+  // explanation below quotes it by the same name.
+  const otherRef = {
+    id: relation.other.id,
+    name: embedded ? relation.other.title : relation.other.ideaStatement
+  };
+  const other = strong(t("notePage.card.quoted", { values: { text: otherRef.name } }));
   const subject = sentence.subject === "this" ? strong(t("notePage.card.thisNoteSubject")) : other;
   const object = sentence.object === "this" ? strong(t("notePage.card.thisNoteObject")) : other;
   const passages = [
@@ -136,6 +151,7 @@ export function RelationEvidenceCard({
   const writing = !content.explanation && explanation?.status === "writing";
   const streaming = !content.explanation && explanation?.status === "streaming";
   const bandKey = bandWordKey(relation);
+  const confidence = relationConfidenceKey(relation);
   const stateNote = stateNoteKey(relation, explanation);
   const reviewing = review?.status === "pending";
   const reviewable = offersReview(relation, explanation);
@@ -184,7 +200,13 @@ export function RelationEvidenceCard({
           {t("notePage.card.betweenNotes")}
           {sentence.directionKey ? ` · ${t(sentence.directionKey)}` : null}
         </span>
-        {bandKey ? (
+        {embedded && confidence ? (
+          // In a panel the card says the row's words ("confiança média"), never a second scale.
+          <span className="text-xs text-muted-foreground">
+            {" · "}
+            <strong className="font-semibold text-secondary-foreground">{t(confidence)}</strong>
+          </span>
+        ) : !embedded && bandKey ? (
           <span className="text-xs text-muted-foreground">
             {" · "}
             {interpolateNodes(t("notePage.card.confidence"), {
@@ -226,12 +248,7 @@ export function RelationEvidenceCard({
       ) : null}
       {content.explanation ? (
         <p className="font-reading text-base text-secondary-foreground">
-          <NoteRefText
-            text={content.explanation.text}
-            thisId={thisId}
-            other={relation.other}
-            t={t}
-          />
+          <NoteRefText text={content.explanation.text} thisId={thisId} other={otherRef} t={t} />
         </p>
       ) : writing ? (
         // Each state has a node of its own: a status region that is added with its text is
@@ -247,7 +264,7 @@ export function RelationEvidenceCard({
           aria-busy="true"
           className="font-reading text-base text-secondary-foreground"
         >
-          <NoteRefText text={explanation.text} thisId={thisId} other={relation.other} t={t} />
+          <NoteRefText text={explanation.text} thisId={thisId} other={otherRef} t={t} />
         </p>
       ) : explanation?.status === "vetoed" ? (
         <p key="vetoed" role="status" className="text-sm text-foreground">
@@ -357,24 +374,41 @@ export function RelationEvidenceCard({
       ) : null}
       {content.provenance.length > 0 ? (
         <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border pt-2 text-xs">
-          {content.provenance.map((line) => (
-            <Fragment key={line.role}>
-              <dt className="text-muted-foreground">{t(roleKeys[line.role])}</dt>
-              <dd className="min-w-0 truncate" title={line.actor.model}>
-                {line.actor.model}
-                {line.actor.kind ? (
-                  <span className="text-muted-foreground">
-                    {" · "}
-                    {t(
-                      line.actor.kind === "local"
-                        ? "notePage.card.kindLocal"
-                        : "notePage.card.kindRemote"
-                    )}
-                  </span>
-                ) : null}
-              </dd>
-            </Fragment>
-          ))}
+          {content.provenance.map((line) =>
+            embedded ? (
+              // In a panel the step is said in words: nobody decided a suggestion (the Gardener
+              // suggested it), and a model's ID is no chrome (it is the tooltip).
+              <Fragment key={line.role}>
+                <dt className="text-muted-foreground">
+                  {t(
+                    line.role === "decided" && relation.state === "suggested"
+                      ? "notePage.card.suggested"
+                      : roleKeys[line.role]
+                  )}
+                </dt>
+                <dd className="min-w-0" title={line.actor.model}>
+                  {t(actorKeys[line.actor.kind ?? "unknown"])}
+                </dd>
+              </Fragment>
+            ) : (
+              <Fragment key={line.role}>
+                <dt className="text-muted-foreground">{t(roleKeys[line.role])}</dt>
+                <dd className="min-w-0 truncate" title={line.actor.model}>
+                  {line.actor.model}
+                  {line.actor.kind ? (
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {t(
+                        line.actor.kind === "local"
+                          ? "notePage.card.kindLocal"
+                          : "notePage.card.kindRemote"
+                      )}
+                    </span>
+                  ) : null}
+                </dd>
+              </Fragment>
+            )
+          )}
         </dl>
       ) : null}
     </div>
