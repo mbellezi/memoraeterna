@@ -571,6 +571,9 @@ describe("the Inbox after gate U2", () => {
       /font-medium[^>]*>Evolução do uso da medida de economia(<!-- -->)? <span[^>]*>↔<\/span>/u
     );
     expect(list).toContain("Objetivo da replicação do experimento de Ebbinghaus");
+    // A line breaks before the arrow, never after it: the arrow leads the second note's line.
+    expect(list).toMatch(/↔<\/span><span class="sr-only">·<\/span>(<!-- -->)?\u00a0\S/u);
+    expect(list).not.toMatch(/↔<\/span><span class="sr-only">·<\/span>(<!-- -->)? /u);
     // The detail still asks the question.
     expect(html.slice(html.indexOf("</ul>"))).toContain("Manter esta conexão?");
   });

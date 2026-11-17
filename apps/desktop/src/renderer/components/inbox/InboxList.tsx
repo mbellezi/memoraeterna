@@ -129,12 +129,15 @@ export function InboxList({
                 </div>
                 {pair ? (
                   <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                    {/* Real spaces around the arrow, so a line may break on either side of it. */}
+                    {/* A real space before the arrow and a no-break space after it: a long pair
+                        breaks before the arrow, which then leads the second note's line. */}
                     {pair[0]}{" "}
                     <span aria-hidden="true" className="font-normal text-muted-foreground">
                       ↔
                     </span>
-                    <span className="sr-only">·</span> {pair[1]}
+                    <span className="sr-only">·</span>
+                    {"\u00a0"}
+                    {pair[1]}
                   </p>
                 ) : (
                   <>
