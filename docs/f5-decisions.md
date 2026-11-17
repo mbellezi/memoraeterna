@@ -733,8 +733,8 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   first (the model writes Areas of the floor's size and ends short on the 40-topic input). The orchestrator's
   decision; the owner may revisit it. Follow-up: a floor that covers small inputs, or no second call where it cannot
   help. Prompt, `topic-areas-v1`, the contract's name, the remote strict schema and every cassette key are unchanged.
-- **R7, atomic notes: the note call enumerates its batch's chunk ids** *(2026-11-16; merges only on N1's outcome A
-  and N2 passed, else this line is replaced by "not shipped")*: all 5 of SOAK24B's note repairs were partial-path
+- **R7, atomic notes: the note call enumerates its batch's chunk ids** *(2026-11-16; merged 2026-11-17 on N1's
+  outcome A and N2 passed)*: all 5 of SOAK24B's note repairs were partial-path
   re-asks that carried the invalid notes and no chunk text, so a wrong chunk id could not be mended (3 returned
   `{"notes":[]}`). The product note path now states `{ ...atomicNotesStrictOutputContract, callContract }` on the
   first call and on the partial and the whole re-ask, where `callContract` (`atomicNotesCallSchema`) is the
@@ -751,3 +751,11 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   assumed the soak's note calls ran at temperature 0; R0's export shows the soak rows' effective 0.7 (the profile's
   temperature wins over the note default), so both arms run at the soak's own parameters and N1 reads new samples
   of the same batches, not a reproduction.
+- **R7, note replay** *(2026-11-17)*: N1 (the static grammar on the soak's five failed batches, three samples each
+  at the soak's parameters): 15 input-faithful calls, 4 invalid items, every one of the chunk-id class: outcome A.
+  N2 (the call's own grammar on 30 first calls, 5 of the soak's jobs and 25 random): every call decoded under the
+  grammar, no runtime error, no failed job, no partial repair, 0 of 296 kept notes cite an id outside their batch,
+  and the notes kept are 296 against the soak's 318 stored for the same batches (0.93, inside the +-15 % bar; no
+  batch empty where the soak stored notes). The orchestrator read the grounding sample (10 notes with the start of
+  each chunk): 8 are supported by the text shown, 2 make claims the excerpt does not reach, none contradicts its
+  chunk.
