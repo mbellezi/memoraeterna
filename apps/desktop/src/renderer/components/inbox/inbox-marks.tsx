@@ -15,34 +15,35 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { riskLabels } from "./inbox-model";
+import { riskBars, riskOutline, riskSegments } from "./risk-meter";
 
-/** How many of the meter's three bars a risk fills. */
-export const riskBars: Record<ChangeSetRisk, 1 | 2 | 3> = { high: 3, medium: 2, low: 1 };
+export { riskBars };
 
 /**
  * The record's risk glyph (§5.11): a 3 / 2 / 1 bar meter, always beside its word (Alto / Médio /
- * Baixo), so a risk never wears a warning triangle, which is a state glyph (gate U2). The unfilled
- * bars stay as a faint outline of the scale.
+ * Baixo), so a risk never wears a warning triangle, which is a state glyph (gate U2). Filled bars
+ * are solid and the others their outline, both in the level's tone (`riskSegments`), so every bar
+ * keeps the glyph contrast of 3:1 (X12).
  */
 export function RiskMeter({ risk, className }: { risk: ChangeSetRisk; className?: string }) {
-  const filled = riskBars[risk];
   return (
     <svg
       viewBox="0 0 14 14"
       aria-hidden="true"
-      data-risk-bars={filled}
+      data-risk-bars={riskBars[risk]}
       className={cn("size-3.5 shrink-0", className)}
     >
-      {[0, 1, 2].map((bar) => (
+      {riskSegments(risk).map((segment, bar) => (
         <rect
           key={bar}
-          x={1 + bar * 4.5}
-          y={9 - bar * 3.5}
-          width={3}
-          height={4 + bar * 3.5}
+          x={segment.x}
+          y={segment.y}
+          width={segment.width}
+          height={segment.height}
           rx={0.75}
-          fill="currentColor"
-          fillOpacity={bar < filled ? 1 : 0.25}
+          {...(segment.paint === "fill"
+            ? { fill: "currentColor" }
+            : { fill: "none", stroke: "currentColor", strokeWidth: riskOutline })}
         />
       ))}
     </svg>
