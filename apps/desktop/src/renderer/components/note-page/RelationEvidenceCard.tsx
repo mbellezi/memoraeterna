@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { NoteRefText } from "./NoteRefText";
 import {
   bandWordKey,
+  evidenceQuote,
   relationConfidenceKey,
   initialDirectionChoice,
   interpolateNodes,
@@ -240,7 +241,7 @@ export function RelationEvidenceCard({
                 lang={passage.language ?? undefined}
                 className="font-reading text-base line-clamp-4"
               >
-                {passage.excerpt}
+                {evidenceQuote(passage.excerpt)}
               </p>
             </div>
           ))}

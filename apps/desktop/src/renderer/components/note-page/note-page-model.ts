@@ -2,6 +2,7 @@ import { Fragment, createElement, type ReactNode } from "react";
 import {
   confidenceBand,
   notePageLimits,
+  plainText,
   relationBandWord,
   type NotePage,
   type NotePageActor,
@@ -152,6 +153,22 @@ export function evidenceLocatorParts(item: NotePageEvidence, t: Translator): str
 
 export function evidenceLocator(item: NotePageEvidence, t: Translator): string {
   return evidenceLocatorParts(item, t).join(" · ");
+}
+
+const leadingMarkup = /^\s*(?:#{1,6}(?:[ \t][^\n]*)?|<!--[\s\S]*?-->)?\s*$/u;
+
+/**
+ * A passage's words as a quote: the importer's Markdown is not the source's text. The heading
+ * lines it opens with name the section, which the locator already says ("Abstract · trecho 1"),
+ * so they go; the rest reads as plain text (markers, comments and links reduced, as a preview
+ * reads). A passage that is only a heading or a marker quotes nothing: "".
+ */
+export function evidenceQuote(excerpt: string): string {
+  const lines = excerpt.split("\n");
+  let start = 0;
+  while (start < lines.length && leadingMarkup.test(lines[start]!)) start += 1;
+  const rest = lines.slice(start).join("\n");
+  return rest.trim() === "" ? "" : plainText(rest, rest.length + 1);
 }
 
 /** A passage opens in the reader only when it is current and its source still exists. */

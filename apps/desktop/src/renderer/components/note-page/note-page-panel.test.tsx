@@ -225,6 +225,34 @@ describe("the Note page in a panel (design record 6.3)", () => {
     expect(html).toContain('<span class="whitespace-nowrap">p. 7</span>');
   });
 
+  it("quotes Evidence without the importer's Markdown; a heading-only passage is named, not quoted", () => {
+    const page = notePage({
+      evidence: {
+        total: 2,
+        items: [
+          evidenceItem({
+            workTitle: "Replication of Ebbinghaus",
+            sourceTitle: "Abstract",
+            excerpt: "## Abstract\n\nWe present a successful replication."
+          }),
+          evidenceItem({
+            chunkId: fixtureId(43),
+            workTitle: "Replication of Ebbinghaus",
+            sourceTitle: "Method",
+            excerpt: "### Method\n<!-- image -->"
+          })
+        ]
+      }
+    });
+    const html = render({ status: "ready", page });
+    expect(html).not.toContain("##");
+    expect(html).not.toContain("&lt;!--");
+    expect(html).toContain(">We present a successful replication.</div>");
+    // One quote for two passages: the heading-only one keeps its numeral and its locator.
+    expect(html.match(/<blockquote/gu)).toHaveLength(1);
+    expect(html).toContain('<span class="[overflow-wrap:anywhere]">Method</span>');
+  });
+
   it("only points to the docked context panel from an empty Conexões: it teaches once, beside", () => {
     const page = notePage({ relations: { total: 0, items: [] } });
     const html = renderToString(

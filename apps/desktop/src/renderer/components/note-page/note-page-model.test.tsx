@@ -14,6 +14,7 @@ import {
   evidenceLinkState,
   evidenceLocator,
   evidenceLocatorParts,
+  evidenceQuote,
   evidenceSummary,
   explanationAfter,
   explanationErrorKind,
@@ -150,6 +151,21 @@ describe("evidence", () => {
       "trecho 18",
       "p. 7"
     ]);
+  });
+
+  it("quotes a passage's words, never the importer's Markdown (gate U2 b, 24/39)", () => {
+    // The live capture's first quote opened with "## Abstract" and a blank line.
+    expect(evidenceQuote("## Abstract\n\nWe present a successful replication.")).toBe(
+      "We present a successful replication."
+    );
+    expect(evidenceQuote("<!-- image -->\n### Method\n\nThe **savings** method [1](x).")).toBe(
+      "The savings method 1."
+    );
+    // A heading-only passage quotes nothing: the locator names its section.
+    expect(evidenceQuote("## Abstract")).toBe("");
+    expect(evidenceQuote("## Abstract\n\n<!-- image -->\n")).toBe("");
+    // A hashtag is the passage's own word, not a heading marker.
+    expect(evidenceQuote("#memory matters")).toBe("#memory matters");
   });
 
   it("opens current passages only", () => {
