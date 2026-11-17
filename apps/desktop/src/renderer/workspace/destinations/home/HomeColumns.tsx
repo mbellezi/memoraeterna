@@ -6,7 +6,12 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { changeSetTitle } from "../../../components/activity/change-title";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
 import { connectionPair, PairWords } from "../../../components/inbox/InboxList";
-import { itemTitle, kindLabels, objectName, riskLabels } from "../../../components/inbox/inbox-model";
+import {
+  itemTitle,
+  kindLabels,
+  objectName,
+  riskLabels
+} from "../../../components/inbox/inbox-model";
 import { riskIcon, riskTone } from "../../../components/inbox/inbox-marks";
 import { cn } from "../../../lib/cn";
 import type { HomeInboxRow, HomeQuestion } from "../../../../shared/ipc-home";

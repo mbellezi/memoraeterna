@@ -164,7 +164,8 @@ export function Rail({
  * own width, so "3" covers the corner and "99+" (about 31 px) grows leftwards over the icon's top and
  * still ends 4 px inside the 56 px compact item. `Shell.test.tsx` checks the box at both rails.
  */
-export const railBadgePosition = "pointer-events-none absolute -top-1.5 left-full -translate-x-[55%]";
+export const railBadgePosition =
+  "pointer-events-none absolute -top-1.5 left-full -translate-x-[55%]";
 
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */
 function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactNode {

@@ -105,7 +105,7 @@ describe("the relations table", () => {
     expect(units).toHaveLength(3);
     for (const [, classes] of units) expect(classes).toContain("whitespace-nowrap");
     expect(units[2]![2]).toContain("⇧↵");
-    expect(units[2]![2]).toContain("abrir a segunda");
+    expect(units[2]![2]).toContain("abrir a segunda nota ao lado");
     // No separator between the units: a wrapped line would end on it.
     const line = html.slice(html.indexOf("data-key-unit"), html.indexOf("abrir a segunda"));
     expect(line).not.toContain(">·<");

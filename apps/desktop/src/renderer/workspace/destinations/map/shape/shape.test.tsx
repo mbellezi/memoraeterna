@@ -452,7 +452,7 @@ describe("loading, empty and error states", () => {
 
   it("teaches when there are no topics yet", () => {
     const html = view(snapshot({ load: { status: "missing" } }));
-    expect(html).toContain("The map appears when there are topics.");
+    expect(html).toContain("The map appears when there are topics");
     expect(html).toContain("topics are born on their own");
   });
 
@@ -462,7 +462,7 @@ describe("loading, empty and error states", () => {
       summary: { ...sampleShape().summary, items: 0, topics: 0, unsortedShare: 0 }
     });
     const html = view(snapshot({ load: { status: "ready", shape: empty } }));
-    expect(html).toContain("The map appears when there are topics.");
+    expect(html).toContain("The map appears when there are topics");
     expect(html).not.toContain("data-cell");
   });
 

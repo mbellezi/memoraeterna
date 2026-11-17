@@ -219,9 +219,7 @@ describe("the parts of the day's page", () => {
       expect(words).toContain(title);
     // The Inbox's own words for its order (gate U2): one order, one phrase.
     expect(words).toContain("4 decisões · a mais arriscada primeiro");
-    expect(words).toContain(
-      pt("inbox.summary", { values: { count: "4" } })
-    );
+    expect(words).toContain(pt("inbox.summary", { values: { count: "4" } }));
     expect(words).toContain("9 mudanças desde a sua última visita");
     expect(words).toContain("3 fontes · 30 notas");
   });
@@ -259,7 +257,9 @@ describe("the parts of the day's page", () => {
       "Risco médio Gordura saturada eleva o LDL (2014) ↔ · Gordura saturada e coração (2020) Contradição"
     );
     // The arrow is muted and breaks before itself only: a no-break space after it.
-    expect(html).toContain("A acidez inibe patógenos <span aria-hidden=\"true\"");
+    expect(html).toMatch(
+      /A acidez inibe patógenos(<!-- -->)? <span aria-hidden="true" class="font-normal text-muted-foreground">↔<\/span>/u
+    );
     expect(html.match(/data-need-lead=""/gu)).toHaveLength(4);
     expect(words).not.toContain("Manter esta conexão?");
     // The pair is the lead, so its quoted names line is not repeated under it.

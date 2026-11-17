@@ -465,7 +465,7 @@ describe("the first empty box (gate U2)", () => {
     // Nothing opened or pinned yet: the five destinations with their keys join Add and the theme.
     expect(rows).toHaveLength(7);
     for (const [label, key] of [
-      ["Ir para Início", "⌘1"],
+      ["Ir para o Início", "⌘1"],
       ["Ir para a Biblioteca", "⌘3"],
       ["Ir para o Mapa", "⌘5"]
     ])
