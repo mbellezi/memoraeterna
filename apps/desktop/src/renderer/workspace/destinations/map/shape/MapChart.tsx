@@ -22,7 +22,7 @@ import {
   type MapLabelForm,
   type MeasureText
 } from "./icicle-fit";
-import { fillShares, moveFocus, type FocusMove, type IcicleLayout } from "./icicle-layout";
+import { mapBlockFill, moveFocus, type FocusMove, type IcicleLayout } from "./icicle-layout";
 import { mapBoxes, mapGap, type MapBox } from "./map-icicle";
 import { cellLabel, cellName, shapeHealth } from "./shape-model";
 import { useMeasure } from "./use-measure";
@@ -51,11 +51,9 @@ const keyMoves: Partial<Record<string, FocusMove>> = {
   End: "end"
 };
 
-/** Deeper columns are paler; the colour only tints, the words carry the meaning. */
+/** Deeper columns are paler surfaces; the words carry the meaning. */
 function fillOf(row: number, selected: boolean): string {
-  if (selected) return "var(--surface-selected)";
-  const share = fillShares[Math.min(Math.max(row, 1), fillShares.length) - 1];
-  return `color-mix(in srgb, var(--object-topic) ${share}%, var(--surface-raised))`;
+  return selected ? "var(--surface-selected)" : mapBlockFill(row);
 }
 
 const ringColour: Record<TopicHealth, string | null> = {
