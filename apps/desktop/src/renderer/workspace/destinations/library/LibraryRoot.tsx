@@ -503,6 +503,8 @@ export function LibraryView(props: LibraryViewProps) {
         count={bare ? "" : count}
         density={density}
         onDensity={onDensity}
+        // Rows (or their skeleton) for the density to act on: an empty or failed list has none.
+        showDensity={state === "success" || state === "loading"}
       />
       <div id={panelId} role="tabpanel" className="flex min-h-0 flex-1 flex-col">
         {bare ? null : (

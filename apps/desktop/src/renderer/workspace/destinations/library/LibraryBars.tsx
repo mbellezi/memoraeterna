@@ -122,6 +122,8 @@ export interface LibraryHeaderProps {
   count: string;
   density: Density;
   onDensity: (density: Density) => void;
+  /** The table has rows for the density to act on; without them the toggle stays out. */
+  showDensity: boolean;
 }
 
 export function LibraryHeader({
@@ -131,7 +133,8 @@ export function LibraryHeader({
   panelId,
   count,
   density,
-  onDensity
+  onDensity,
+  showDensity
 }: LibraryHeaderProps) {
   return (
     <header className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2 px-8 pt-5 pb-3">
@@ -139,21 +142,23 @@ export function LibraryHeader({
       <Tabs t={t} tab={tab} onTab={onTab} panelId={panelId} />
       <span className="text-sm text-muted-foreground">{count}</span>
       <span className="flex-1" />
-      <ToggleGroup<Density>
-        label={t("libraryTable.density.label")}
-        value={density}
-        onValueChange={onDensity}
-      >
-        {densities.map((value) => (
-          <ToggleGroupItem key={value} value={value}>
-            {t(
-              value === "comfortable"
-                ? "libraryTable.density.comfortable"
-                : "libraryTable.density.compact"
-            )}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      {showDensity ? (
+        <ToggleGroup<Density>
+          label={t("libraryTable.density.label")}
+          value={density}
+          onValueChange={onDensity}
+        >
+          {densities.map((value) => (
+            <ToggleGroupItem key={value} value={value}>
+              {t(
+                value === "comfortable"
+                  ? "libraryTable.density.comfortable"
+                  : "libraryTable.density.compact"
+              )}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      ) : null}
     </header>
   );
 }
@@ -326,7 +331,7 @@ export function TerritoryBar({
               title={title}
               onClick={() => onTopic(pressed ? undefined : (entry.id ?? undefined))}
               className={cn(
-                "inline-flex h-6 min-w-0 max-w-56 items-center gap-1 rounded-full px-2 text-xs",
+                "inline-flex h-6 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-xs",
                 "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
                 pressed
                   ? "bg-surface-selected text-foreground [box-shadow:inset_0_0_0_1px_var(--accent)]"
