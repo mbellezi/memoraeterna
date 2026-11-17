@@ -303,7 +303,8 @@ describe("a topic that does not fit in its two lines", () => {
     // its head words and the second keeps the end (gate U2, 11-17: "Procedimentos de /
     // aprendizagem e…" lost the word that tells it apart at 960).
     const narrow = fitLines(title, live, 140, 2, true);
-    expect(narrow).toEqual({ lines: [`Procedimentos de${ellipsis}`, "reprodução"], cut: true });
+    // The head does not end on a word of two letters either (review of U2H-WORK: "de…").
+    expect(narrow).toEqual({ lines: [`Procedimentos${ellipsis}`, "reprodução"], cut: true });
     expect(fitLines("Modelagem matemática do esquecimento", live, 120, 2, true).lines).toEqual([
       `Modelagem${ellipsis}`,
       "esquecimento"
@@ -313,6 +314,8 @@ describe("a topic that does not fit in its two lines", () => {
       for (const line of fitLines(title, live, width, 2, true).lines) {
         expect(line.startsWith(ellipsis), `${width}: ${line}`).toBe(false);
         expect([...(line.split(" ")[0] ?? "")].length > 2, `${width}: ${line}`).toBe(true);
+        if (line.endsWith(ellipsis) && line.includes(" "))
+          expect([...(line.slice(0, -1).split(" ").at(-1) ?? "")].length > 2, line).toBe(true);
       }
     }
   });

@@ -102,7 +102,8 @@ export function fitBesideCount(
 /**
  * A wrapped label cut between its lines: the greedy lines but the last, the last of them ending on
  * "…" after its whole head words, then one line of the label's last words (a word of one or two
- * letters never starts it). Null when that leaves no word out, or no end fits.
+ * letters never starts the tail nor ends the head). Null when that leaves no word out, or no end
+ * fits.
  */
 function headThenTail(
   parts: readonly string[],
@@ -115,6 +116,9 @@ function headThenTail(
   const head = greedy.slice(0, maxLines - 1).map((line) => words(line));
   let ending = head[head.length - 1] ?? [];
   while (ending.length > 1 && measure(`${ending.join(" ")}${ellipsis}`) > width)
+    ending = ending.slice(0, -1);
+  // Nor does the head end on one: "Procedimentos…", not "Procedimentos de…".
+  while (ending.length > 1 && [...(ending[ending.length - 1] ?? "")].length <= 2)
     ending = ending.slice(0, -1);
   const ended = `${ending.join(" ")}${ellipsis}`;
   if (ending.length === 0 || measure(ended) > width) return null;
@@ -182,8 +186,9 @@ export function fitLines(
     if (last.cut && !last.text.startsWith(ellipsis) && measure(last.text) <= width)
       return { lines: [...before, last.text], cut: true };
     // No head word fits beside the end on the last line: the cut moves to the line above, which
-    // keeps its head words and ends on "…", and the last line holds the end ("Procedimentos de… /
-    // reprodução", gate U2, 11-17), never a line that starts on "…" or on a word of two letters.
+    // keeps its head words and ends on "…", and the last line holds the end ("Procedimentos… /
+    // reprodução", gate U2, 11-17): no line starts on "…", and no word of two letters starts the
+    // tail or ends the head.
     const split = headThenTail(parts, lines, measure, width, maxLines);
     if (split) return { lines: split, cut: true };
   }
