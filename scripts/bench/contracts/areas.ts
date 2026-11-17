@@ -101,6 +101,12 @@ function promptOf(parts: AreasPromptParts, language: string): string {
 }
 
 /** The grouping input the parts stand for: synthetic IDs, the aliases as shown. */
+/**
+ * The grouping input a recorded prompt shows. Its fixed Areas are the prompt's pinned list, which
+ * holds only titled ones: a product input with an untitled fixed Area (the prompt then skips its
+ * alias, `A1, A3`) counts it in the band and in validation, and the replay cannot. The call grammar
+ * is the same either way except for that band (the product's tuple never names an untitled Area).
+ */
 function groupingInputOf(
   parts: AreasPromptParts,
   kept: Readonly<Record<string, number>>
@@ -279,16 +285,18 @@ export function areasItemFromPrompt(
             const repaired = repairedTopics(candidate.report);
             if (chosen === null || repaired <= repairedTopics(chosen.report)) chosen = candidate;
           }
-          const firstAreas = firstProposal?.areas.length ?? 0;
+          // The one-topic bar reads new Areas only: the call grammar writes every pinned Area with
+          // room on every call (R1b), even with no member, and a pinned Area given one topic is no
+          // one-topic Area.
+          const firstNew = firstProposal?.areas.filter((entry) => "new" in entry) ?? [];
           const digest: Digest = {
             groups: chosen === null ? [] : groupsOf(chosen.proposal),
             calls,
             repairReason: reason ?? "none",
             firstIssues: issueCounts(firstCheck),
             secondIssues: issueCounts(secondCheck),
-            firstAreas,
-            firstOneTopicAreas:
-              firstProposal?.areas.filter((entry) => entry.members.length === 1).length ?? 0,
+            firstAreas: firstNew.length,
+            firstOneTopicAreas: firstNew.filter((entry) => entry.members.length === 1).length,
             firstModelPlacedShare: firstCheck === null ? 0 : 1 - firstCheck.missingShare
           };
           if (chosen === null)

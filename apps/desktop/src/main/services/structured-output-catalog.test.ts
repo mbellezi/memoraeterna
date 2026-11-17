@@ -422,6 +422,7 @@ const areasCall = (units: number, kept: number[]) => {
       units: topicAliases(1, units).map((alias) => ({ alias })),
       fixed: kept.map((count, index) => ({
         alias: `A${index + 1}`,
+        title: `Pinned ${index + 1}`,
         kept: Array.from({ length: count }, (_, child) => `k${index}-${child}`)
       }))
     },

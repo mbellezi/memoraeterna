@@ -117,13 +117,45 @@ describe("the Areas contract of the replay harness", () => {
     const outcome = await item.run(caller, "recorded");
     expect(outcome.ok).toBe(true);
     expect(calls).toHaveLength(2);
+    // Alias entries are no new Areas: the one-topic bar does not read them.
     expect(outcome.digest).toMatchObject({
       calls: 2,
-      firstAreas: 7,
+      firstAreas: 0,
       firstOneTopicAreas: 0,
       firstIssues: { "unknown-area": 7 }
     });
     expect(calls[1]!.prompt).toContain("was rejected");
+  });
+
+  it("counts only new Areas for the one-topic bar, not the grammar's pinned entries", async () => {
+    const body = areasBody(20, [
+      { alias: "A1", title: "Memória" },
+      { alias: "A2", title: "Oceanos" }
+    ]);
+    const prepared = areasItemFromPrompt(body, "pt-BR");
+    if (prepared.kind !== "item") throw new Error(prepared.kind);
+    // Two pinned entries (one empty, one with a single topic) and seven new Areas, two of them with
+    // one topic: 2/7, not 2/9 (nor 3/9).
+    const fresh = (n: number, members: string[]) => ({
+      new: { title: `Área ${n}`, description: "O que ela reúne." },
+      members
+    });
+    const answer = JSON.stringify({
+      areas: [
+        { alias: "A1", members: [] },
+        { alias: "A2", members: ["T20"] },
+        fresh(1, ["T1"]),
+        fresh(2, ["T2"]),
+        fresh(3, aliases(3, 5)),
+        fresh(4, aliases(6, 8)),
+        fresh(5, aliases(9, 11)),
+        fresh(6, aliases(12, 15)),
+        fresh(7, aliases(16, 19))
+      ]
+    });
+    const outcome = await prepared.item.run(scripted([answer]).caller, "current");
+    expect(outcome).toMatchObject({ ok: true });
+    expect(outcome.digest).toMatchObject({ calls: 1, firstAreas: 7, firstOneTopicAreas: 2 });
   });
 
   it("uses a valid first answer as it is, and reports a call that failed", async () => {

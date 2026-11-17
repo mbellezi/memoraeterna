@@ -32,7 +32,9 @@ export interface AreasAttempt {
   repairReason: string;
   firstIssues: Record<string, number>;
   secondIssues: Record<string, number>;
+  /** New-Area entries of the first answer (alias entries, pinned or not, are no new Area). */
   firstAreas: number;
+  /** Those of them with exactly one member. */
   firstOneTopicAreas: number;
   firstModelPlacedShare: number;
   schemaModes: Array<string | null>;
@@ -135,6 +137,7 @@ export interface AreasBars {
   callsNotGrammar: number;
   firstAreas: number;
   firstOneTopicAreas: number;
+  /** One-topic new Areas over the first answers' new Areas (bar: at most 25 %). */
   oneTopicShare: number;
   repairCalls: number;
   repairReasons: Record<string, number>;

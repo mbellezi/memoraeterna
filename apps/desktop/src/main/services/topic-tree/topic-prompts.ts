@@ -144,8 +144,11 @@ export const topicAreasOutputContract: AiOutputContract = {
 export interface TopicAreasCallInput {
   /** The units the model regroups, by alias (`T1`..). */
   units: ReadonlyArray<{ alias: string }>;
-  /** The fixed Areas (`A1`..) with the children each keeps. */
-  fixed: ReadonlyArray<{ alias: string; kept: readonly unknown[] }>;
+  /**
+   * The fixed Areas (`A1`..) with the children each keeps. One with no title is not in the prompt
+   * (`TopicAreasService` lists only titled ones), so the model cannot name it.
+   */
+  fixed: ReadonlyArray<{ alias: string; title: string | null; kept: readonly unknown[] }>;
 }
 
 /** The bounds the Areas call's own grammar reads (`TopicTreeConfig` fits). */
@@ -158,17 +161,19 @@ export interface TopicAreasCallConfig {
  * The Areas contract narrowed to one call (SOAK24B repairs R1, R1b): a runtime that constrains
  * decoding is sent the grammar of this call's own aliases instead of the static one, under which
  * the soak's answers wrote alias entries with no pinned Area. Every member is one of the call's
- * unit aliases. With a fixed Area that still has room the list is a tuple: first one entry per
- * such Area, in alias order, each written once with that alias as a constant and at most its room
- * in members (none is fine: it then only keeps its children), then the new Areas. So a pinned Area
- * cannot be repeated (`duplicate-area`) and repeats cannot stand in for the new Areas the band asks
- * for. The new Areas number at least what the band and the fan-out cap ask beyond the fixed Areas
- * and at most what the band leaves, clamped to the call's unit count; with no fixed Area with room
- * the list is new Areas only, at least one. The positions of a tuple are compiled one by one, so
- * their different `members` bounds are no union of different arrays (which the helper's grammar
- * refuses). The exact count, a topic given twice and a band no answer can meet stay with the
- * validator. The contract, its name and its remote strict schema are the static ones; a call with
- * no unit keeps them alone.
+ * unit aliases. With a fixed Area that the prompt lists (it has a title) and that still has room,
+ * the list is a tuple: first one entry per such Area, in alias order, each written once with that
+ * alias as a constant and at most its room in members (none is fine: it then only keeps its
+ * children), then the new Areas. So a pinned Area cannot be repeated (`duplicate-area`) and repeats
+ * cannot stand in for the new Areas the band asks for. The new Areas number at least what the band
+ * (beside every fixed Area, listed or not) and the fan-out cap ask, counting only the room the
+ * model can name, and at most what the band leaves, clamped to the call's unit count; with no such
+ * fixed Area the list is new Areas only, at least one. The positions of a tuple are compiled one
+ * by one, so their different `members` bounds are no union of different arrays (which the helper's
+ * grammar refuses). The grammar keeps the entry count inside the band; the validator still judges
+ * a topic given twice, and the band an answer misses when such a repeat leaves a new Area empty
+ * (or when no answer can meet it). The contract, its name and its remote strict schema are the
+ * static ones; a call with no unit keeps them alone.
  */
 export function topicAreasCallContract(
   input: TopicAreasCallInput,
@@ -179,7 +184,10 @@ export function topicAreasCallContract(
   if (units === 0) return topicAreasOutputContract;
   const hardMax = config.fanOut.hardMax;
   const unit = z.enum(unitAliases);
+  // A fixed Area with no title is not in the prompt: no entry for it, and its room is not counted
+  // where the model must place every topic (the code repair may still put a missing topic there).
   const pinned = input.fixed
+    .filter((area) => area.title !== null)
     .map((area) => ({ alias: area.alias, room: hardMax - area.kept.length }))
     .filter((area) => area.room > 0);
   const pinnedRoom = pinned.reduce((sum, area) => sum + area.room, 0);

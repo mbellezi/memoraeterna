@@ -237,8 +237,9 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
   const aliases = (from: number, to: number, prefix = "T"): string[] =>
     Array.from({ length: to - from + 1 }, (_, index) => `${prefix}${from + index}`);
   const unitsOf = (count: number) => aliases(1, count).map((alias) => ({ alias }));
-  const fixedArea = (alias: string, kept: number) => ({
+  const fixedArea = (alias: string, kept: number, title: string | null = `Fixa ${alias}`) => ({
     alias,
+    title,
     kept: Array.from({ length: kept }, (_, index) => `${alias}-kept-${index}`)
   });
   const callOf = (units: number, fixed: ReturnType<typeof fixedArea>[] = []) =>
@@ -355,6 +356,39 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     expect(none).toEqual({ type: "array", items: newAreaNode(20), minItems: 6, maxItems: 15 });
   });
 
+  it("gives an untitled fixed Area (not in the prompt) no entry and no usable room", () => {
+    // A2 has no title: the prompt shows A1 and A3 only. 40 topics, band 7..16, every room 13.
+    const fixed = [fixedArea("A1", 3), fixedArea("A2", 3, null), fixedArea("A3", 3)];
+    const areas = areasNode(40, fixed);
+    expect((areas.prefixItems as Json[]).map((entry) => (entry.properties as Json).alias)).toEqual([
+      { type: "string", const: "A1" },
+      { type: "string", const: "A3" }
+    ]);
+    // F = 3 for the band: 4 .. 13 new Areas; A2's room is not the model's to fill.
+    expect(areas).toMatchObject({ minItems: 2 + 4, maxItems: 2 + 13 });
+    // Where the rooms decide (band 4..16, so the band alone asks 1 new Area): 60 topics, the named
+    // rooms (26) leave 34 topics for new Areas (3 of them); counting A2's room would leave 21 (2).
+    const tight = { ...treeConfig, areas: { ...treeConfig.areas, min: 4 } };
+    const node = (input: ReturnType<typeof fixedArea>[]) => {
+      const call = topicAreasCallContract({ units: unitsOf(60), fixed: input }, tight);
+      const schema = toGrammarJsonSchema(call.callContract!, call.name)!.schema as Json;
+      return (schema.properties as Json).areas as Json;
+    };
+    expect(node(fixed)).toMatchObject({ minItems: 2 + 3 });
+    const titled = [fixedArea("A1", 3), fixedArea("A2", 3), fixedArea("A3", 3)];
+    expect(node(titled)).toMatchObject({ minItems: 3 + 2 });
+    // The answer that names A2 is refused.
+    const contract = callOf(40, fixed).callContract!;
+    const head = [
+      { alias: "A1", members: [] },
+      { alias: "A2", members: ["T1"] }
+    ];
+    const four = [1, 2, 3, 4].map((n) => newArea(n, [`T${n + 1}`]));
+    expect(contract.safeParse({ areas: [...head, ...four] }).success).toBe(false);
+    const named = [head[0], { alias: "A3", members: ["T1"] }, ...four];
+    expect(contract.safeParse({ areas: named }).success).toBe(true);
+  });
+
   it("clamps the item bounds so the grammar can always be satisfied", () => {
     expect(areasNode(5)).toMatchObject({ minItems: 5, maxItems: 5 });
     expect(areasNode(200)).toMatchObject({ minItems: 13, maxItems: 16 });
@@ -368,8 +402,13 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
     const full6 = Array.from({ length: 6 }, (_, index) => fixedArea(`A${index + 2}`, 16));
     const room = [fixedArea("A1", 0), ...full6];
     expect(areasNode(10, room)).toMatchObject({ minItems: 1, maxItems: 10 });
-    // A grid of unit counts and fixed Areas: the pinned entries, then new Areas between the bounds,
-    // each with at least one distinct topic. Every call grammar fits the emitter.
+    // A grid of unit counts and fixed Areas: the pinned entries, then exactly the counts of new
+    // Areas some valid answer has (F + n inside the band, every topic placed within the rooms and
+    // n new Areas of at most hardMax, each new Area with a topic of its own), found by trying every
+    // n. When no count works the grammar still has an answer. Every call grammar fits the emitter.
+    const { min, max } = treeConfig.areas;
+    const hardMax = treeConfig.fanOut.hardMax;
+    let infeasible = 0;
     for (const units of [1, 2, 3, 7, 16, 39, 83, 112, 113, 255, 256, 400])
       for (const fixed of [0, 1, 2, 6, 16, 20])
         for (const kept of [0, 3, 15, 16]) {
@@ -385,10 +424,20 @@ describe("the Areas call's own grammar (SOAK24B repair R1)", () => {
           expect(prefix, label).toBe(kept < 16 ? fixed : 0);
           const least = (areas.minItems as number) - prefix;
           const most = (areas.maxItems as number) - prefix;
-          expect(least, label).toBeGreaterThanOrEqual(prefix === 0 ? 1 : 0);
-          expect(least, label).toBeLessThanOrEqual(most);
-          expect(most, label).toBeLessThanOrEqual(units);
+          const room = prefix * (hardMax - kept);
+          const feasible = Array.from({ length: units + 1 }, (_, n) => n).filter(
+            (n) => fixed + n >= min && fixed + n <= max && units <= room + n * hardMax
+          );
+          if (feasible.length > 0) {
+            expect([least, most], label).toEqual([feasible[0], feasible[feasible.length - 1]]);
+          } else {
+            infeasible += 1;
+            expect(least, label).toBeGreaterThanOrEqual(prefix === 0 ? 1 : 0);
+            expect(least, label).toBeLessThanOrEqual(most);
+          }
         }
+    // The band cannot be met with 20 fixed Areas, nor with too few topics for the new Areas.
+    expect(infeasible).toBeGreaterThan(0);
   });
 
   it("rejects an alias entry with no pinned Area and a member that is no topic of the call", () => {
