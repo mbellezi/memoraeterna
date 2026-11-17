@@ -45,6 +45,18 @@ describe("the rail", () => {
     expect(inboxWaitingText(en, 1)).toBe("1 decision is waiting for you");
   });
 
+  it("sits the badge above the Inbox icon's corner, never over the glyph (gate U2)", () => {
+    // The item's top padding is 8 px and the icon box starts there: a 16 px mark raised by 8 px
+    // ends where the icon begins, so its knockout ring cannot cut the tray's stroke.
+    const badge = /<span aria-hidden="true" class="([^"]*bg-warning[^"]*)"/u.exec(
+      rail({ status: "ready", value: 250 })
+    )?.[1];
+    expect(badge).toBeDefined();
+    expect(badge).toContain("-top-2");
+    expect(badge).toContain("h-4");
+    expect(badge).not.toContain("top-1");
+  });
+
   it("marks the old screens item, not a destination, while an old view is on screen", () => {
     const html = renderToString(
       <Rail

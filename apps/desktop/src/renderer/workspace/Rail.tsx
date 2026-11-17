@@ -156,7 +156,9 @@ export function Rail({
 
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */
 function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactNode {
-  const position = "absolute left-8 top-1";
+  // Above the icon's top-right corner, not on it (gate U2): the item's 8 px top padding holds the
+  // 16 px mark, so its bottom edge meets the icon box and the knockout never cuts the glyph's stroke.
+  const position = "absolute left-[calc(50%+2px)] -top-2";
   // A 2 px ring in the desk colour cuts the mark out of the icon under it (the mockup's .badge).
   const knockout = "[box-shadow:0_0_0_2px_var(--surface-canvas)]";
   if (inbox.status === "loading")
@@ -173,11 +175,11 @@ function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactN
         title={t("workspace.rail.inboxFailed")}
         className={cn(
           position,
-          "grid size-5 place-items-center rounded-full bg-background text-warning",
+          "grid size-4 place-items-center rounded-full bg-background text-warning",
           knockout
         )}
       >
-        <SolidTriangle className="size-3.5" />
+        <SolidTriangle className="size-3" />
         <span className="sr-only">{t("workspace.rail.inboxFailed")}</span>
       </span>
     );
@@ -188,7 +190,7 @@ function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactN
       aria-hidden="true"
       className={cn(
         position,
-        "h-5 min-w-5 rounded-full bg-warning px-1 text-center text-xs font-bold leading-5 tabular-nums text-surface",
+        "h-4 min-w-4 rounded-full bg-warning px-1 text-center text-xs font-bold leading-4 tabular-nums text-surface",
         knockout
       )}
     >
