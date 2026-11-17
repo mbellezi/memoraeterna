@@ -139,8 +139,14 @@ describe("change-set copy", () => {
         });
         expect(text, `${locale} ${key}`).not.toMatch(/\{\w+\}/u);
       }
+    // A counted parameter is filled with its count phrase, singular or plural (`changeSetTitle`).
+    const suggested = translate("en", "changes.counts.suggestedConnectionsOther", {
+      values: { count: 3 }
+    });
     expect(
-      translate("en", "changes.titles.relationSuggested", { values: { n: 3, source: "Book" } })
+      translate("en", "changes.titles.relationSuggested", {
+        values: { n: suggested, source: "Book" }
+      })
     ).toBe("3 connections suggested for “Book”");
   });
 });
