@@ -85,8 +85,8 @@ function page(id: string): TopicPage {
       }
     ],
     relatedTopics: [
-      { id: topicFixtureId(20), title: "Salting and curing", relationCount: 8 },
-      { id: topicFixtureId(21), title: "Food safety", relationCount: 3 }
+      { id: topicFixtureId(20), title: "Salting and curing", relationCount: 8, suggestedCount: 2 },
+      { id: topicFixtureId(21), title: "Food safety", relationCount: 0, suggestedCount: 3 }
     ],
     lastChange: null,
     overview: {

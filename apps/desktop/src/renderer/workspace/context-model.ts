@@ -133,6 +133,16 @@ export const tabLabelKeys: Readonly<Record<ContextTabId, MessageKey>> = {
   history: "contextPanel.tabs.history"
 };
 
+/**
+ * Where focus goes when the overlay opens (below 1280 px), first match first. Perguntar opens on
+ * its field, the reason the person came (an entity's name is already in it); every other tab, or
+ * Perguntar while its scope is read, opens on the selected tab (gate U2 b, 47).
+ */
+export function overlayFocusSelectors(tab: ContextTabId): string[] {
+  const selected = '[role="tab"][aria-selected="true"]';
+  return tab === "ask" ? ['[role="tabpanel"] textarea', selected] : [selected];
+}
+
 /** The Option-digit that selects a tab (A5): its place in the order. */
 export const tabShortcut = (tab: ContextTabId): string => `⌥${contextTabIds.indexOf(tab) + 1}`;
 

@@ -3213,6 +3213,7 @@
     },
     "overview": {
       "errorKept": "Las notas y los subtemas de abajo siguen aquí.",
+      "errorKeptNotes": "Las notas de abajo siguen aquí.",
       "title": "Visión general",
       "hint": "escrita por IA a partir de {used} de {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
@@ -4518,6 +4519,7 @@
         "label": "Abrir una pregunta anterior"
       },
       "empty": {
+        "entity": "Aún no hay preguntas sobre esta entidad. Escribe una arriba; cada pregunta queda en Biblioteca › Preguntas, con su respuesta.",
         "library": "Aún no hay preguntas sobre la biblioteca. Escribe una arriba; cada pregunta queda en Biblioteca › Preguntas, con su respuesta.",
         "source": "Aún no hay preguntas sobre esta fuente. Escribe una arriba; cada pregunta queda en Biblioteca › Preguntas, con su respuesta.",
         "topic": "Aún no hay preguntas sobre este tema. Escribe una arriba; cada pregunta queda en Biblioteca › Preguntas, con su respuesta."

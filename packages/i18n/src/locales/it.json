@@ -3213,6 +3213,7 @@
     },
     "overview": {
       "errorKept": "Le note e i sottoargomenti qui sotto sono ancora qui.",
+      "errorKeptNotes": "Le note qui sotto sono ancora qui.",
       "title": "Panoramica",
       "hint": "scritta dall'IA a partire da {used} note su {total}",
       "hintOne": "scritta dall'IA a partire da 1 nota",
@@ -4518,6 +4519,7 @@
         "label": "Apri una domanda precedente"
       },
       "empty": {
+        "entity": "Ancora nessuna domanda su questa entità. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "library": "Ancora nessuna domanda sulla biblioteca. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "source": "Ancora nessuna domanda su questa fonte. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta.",
         "topic": "Ancora nessuna domanda su questo argomento. Scrivine una sopra; ogni domanda resta in Biblioteca › Domande, con la sua risposta."

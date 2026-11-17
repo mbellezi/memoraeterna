@@ -202,9 +202,11 @@ describe("the connections list", () => {
 
   it("asks the suggestion as a question with a quiet tag and a two-line meta", () => {
     const html = connections(paged(fixtureRelations as unknown as NotePageRelation[]));
-    // The other note would support this one: "Apoia esta nota?", then the tag that says it is a suggestion.
+    // The other note would support this one: "Apoia esta nota?"; the tag that says it is a
+    // suggestion leads the meta line, never hanging after the question (gate U2 b, 47).
     expect(html).toContain("Apoia esta nota?");
-    expect(html).toContain("sugestão");
+    expect(html).not.toMatch(/Apoia esta nota\?<span/u);
+    expect(html).toMatch(/>sugestão<[\s\S]*Jardineiro/u);
     // The meta repeats nothing the heading says, and carries the routing words in the same run.
     expect(html).not.toContain("sugestão do Jardineiro");
     expect(html).toContain("Jardineiro");

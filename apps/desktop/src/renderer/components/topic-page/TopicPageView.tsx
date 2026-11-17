@@ -309,7 +309,7 @@ function TopicArticle(props: TopicPageViewProps & { page: TopicPage }) {
       />
       <TopicOverviewSlot
         t={t}
-        topic={{ id: page.topic.id, title }}
+        topic={{ id: page.topic.id, title, subtopics: page.subtopics.length > 0 }}
         overview={page.overview}
         active={props.active}
         actions={props.actions}

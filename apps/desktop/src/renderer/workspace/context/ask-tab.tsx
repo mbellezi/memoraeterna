@@ -77,7 +77,7 @@ const emptyWords = {
   topic: "contextPanel.ask.empty.topic",
   note: "contextPanel.ask.empty.topic",
   noteUnplaced: "contextPanel.ask.empty.library",
-  entity: "contextPanel.ask.empty.library",
+  entity: "contextPanel.ask.empty.entity",
   library: "contextPanel.ask.empty.library"
 } as const satisfies Record<AskVariant, MessageKey>;
 

@@ -470,7 +470,7 @@ describe("Topic page side column", () => {
 describe("Topic page slots", () => {
   it("leaves the overview slot empty for the task that fills it", () => {
     const actions = { openTopic: noop, openNote: noop, openSource: noop, openAddress: noop };
-    const topic = { id: topicFixtureId(3), title: "Forgetting curve" };
+    const topic = { id: topicFixtureId(3), title: "Forgetting curve", subtopics: true };
     expect(
       renderToString(
         <TopicOverviewSlot

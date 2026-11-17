@@ -3213,6 +3213,7 @@
     },
     "overview": {
       "errorKept": "Les notes et les sous-sujets ci-dessous sont toujours là.",
+      "errorKeptNotes": "Les notes ci-dessous sont toujours là.",
       "title": "Vue d'ensemble",
       "hint": "rédigée par l'IA à partir de {used} notes sur {total}",
       "hintOne": "rédigée par l'IA à partir d'une note",
@@ -4518,6 +4519,7 @@
         "label": "Ouvrir une question précédente"
       },
       "empty": {
+        "entity": "Aucune question sur cette entité pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "library": "Aucune question sur la bibliothèque pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "source": "Aucune question sur cette source pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse.",
         "topic": "Aucune question sur ce sujet pour l’instant. Écrivez-en une ci-dessus ; chaque question reste dans Bibliothèque › Questions, avec sa réponse."

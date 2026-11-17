@@ -26,7 +26,8 @@ import type { TopicPageActions } from "./topic-page-model";
 
 export interface TopicOverviewSlotProps {
   t: Translator;
-  topic: { id: string; title: string };
+  /** `subtopics`: whether the topic has any, so a failure promises only what is below. */
+  topic: { id: string; title: string; subtopics: boolean };
   /** What the page read: no overview yet, one being written, one ready or a failure. */
   overview: TopicOverviewState;
   /** False while the host view is hidden: the slot loads nothing and holds nothing open. */
@@ -61,6 +62,7 @@ export function TopicOverviewSlot({ t, topic, overview, active, actions }: Topic
     <TopicOverviewSection
       t={t}
       view={overviewView(overview, local)}
+      subtopics={topic.subtopics}
       now={snapshot.now}
       actions={actions}
       onWrite={() => controller.write(false)}
@@ -73,6 +75,8 @@ export function TopicOverviewSlot({ t, topic, overview, active, actions }: Topic
 export interface TopicOverviewSectionProps {
   t: Translator;
   view: OverviewView;
+  /** Whether subtopics are listed below; a failure's kept line names only what is there. */
+  subtopics?: boolean;
   /** The time "written on open, 2 days ago" is counted from. */
   now: number;
   actions: TopicPageActions;
@@ -172,7 +176,9 @@ function OverviewBody(props: TopicOverviewSectionProps) {
         <ErrorState
           t={t}
           message={overviewMessage(t, view.messageKey)}
-          kept={t("topics.overview.errorKept")}
+          kept={t(
+            props.subtopics === false ? "topics.overview.errorKeptNotes" : "topics.overview.errorKept"
+          )}
           retryLabel={t("shell.actions.retry")}
           onRetry={props.onWrite}
         />

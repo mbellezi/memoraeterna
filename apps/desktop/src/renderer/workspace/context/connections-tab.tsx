@@ -319,18 +319,18 @@ function SuggestionBox({
         <span className="mt-[3px] flex-none">
           <StanceGlyph stance={row.stance} size={16} />
         </span>
-        <span className="min-w-0 [text-wrap:pretty]">
-          {suggestionQuestion(t, row)}
-          <span className="ml-2 text-xs leading-5 font-normal text-muted-foreground">
-            {t("contextPanel.connections.suggestionTag")}
-          </span>
-        </span>
+        <span className="min-w-0 [text-wrap:pretty]">{suggestionQuestion(t, row)}</span>
       </h3>
+      {/* "sugestão" leads the meta line: after the question it hung alone on a wrapped line. */}
       <ContextRow
         t={t}
         object={{ address: row.address, kind: "note", title: row.title }}
         resolved={resolved}
-        meta={[...connectionMeta(row), suggestionRouting(row)].map((key) => t(key))}
+        meta={[
+          "contextPanel.connections.suggestionTag" as const,
+          ...connectionMeta(row),
+          suggestionRouting(row)
+        ].map((key) => t(key))}
         onOpen={onOpen}
       />
       {/* The small buttons keep Keep and Remove on one row in the 304 px overlay, even beside an
@@ -645,7 +645,11 @@ function TopicConnections(props: ContextTabProps) {
     address: formatObjectAddress({ kind: "topic", id: topic.id }),
     kind: "topic",
     title: topic.title ?? "",
-    meta: [countText(t, "connections", topic.relationCount)]
+    // Connections and suggestions apart, as the topic page and the note say them.
+    meta: [
+      countText(t, "connections", topic.relationCount),
+      ...(topic.suggestedCount > 0 ? [countText(t, "suggestions", topic.suggestedCount)] : [])
+    ]
   }));
   const resolved = useResolved(
     rows.map((row) => row.address),

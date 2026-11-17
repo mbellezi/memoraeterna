@@ -8,7 +8,9 @@ import {
   appendRelations,
   connectionCounts,
   connectionMeta,
+  connectionCountWords,
   connectionsDetail,
+  overlayFocusSelectors,
   stripParts,
   suggestionRouting,
   connectionRow,
@@ -511,5 +513,21 @@ describe("the strip's words", () => {
     expect(stripParts("Conexões", 5)).toEqual(["Conexões", "5"]);
     expect(stripParts("Conexões", 0)).toEqual(["Conexões"]);
     expect(stripParts("Conexões", null)).toEqual(["Conexões"]);
+  });
+
+  it("opens the overlay on Perguntar's field, any other tab on the tab (gate U2 b, 47)", () => {
+    expect(overlayFocusSelectors("ask")[0]).toBe('[role="tabpanel"] textarea');
+    expect(overlayFocusSelectors("ask").at(-1)).toBe('[role="tab"][aria-selected="true"]');
+    expect(overlayFocusSelectors("connections")).toEqual(['[role="tab"][aria-selected="true"]']);
+  });
+});
+
+describe("connection words from split counts", () => {
+  it("says connections and suggestions apart, the suggestions only when there are some", () => {
+    const words = (a: number, b: number) =>
+      connectionCountWords(pt, a, b).replace(/\u00a0/gu, " ");
+    expect(words(0, 19)).toBe("0 conexões · 19 sugestões");
+    expect(words(2, 0)).toBe("2 conexões");
+    expect(words(1, 1)).toBe("1 conexão · 1 sugestão");
   });
 });
