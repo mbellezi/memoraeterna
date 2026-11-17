@@ -21,7 +21,7 @@ import {
 import { currentNoteSql, shownNoteRelationSql } from "./note-relation-sql.js";
 import { questionCitedNotesSql } from "./questionCitationSql.js";
 import { currentSourceRelationSql } from "./sourceRelationRepository.js";
-import { sourcePartDepthLimit } from "./sourceTreeSql.js";
+import { currentDocumentSql, sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
 import type { Queryable } from "./types.js";
 
 /**
@@ -68,23 +68,33 @@ const toAddress = (kind: ObjectKind, id: string) => `memora://${kind}/${id}`;
 
 /**
  * Source: its summary; the subtitle when it has none yet. Counts: current notes and passages of the
- * source and its parts (`sourceTreeSql.ts`), the numbers the Library row and the strip show.
+ * source and its parts (`sourceTreeSql.ts`), the numbers the Library row and the strip show: a
+ * passage of a document an edit superseded no longer counts. Each count joins the parts to their
+ * notes and passages once, on the indexes of `created_from_source_item_id` and `source_item_id`.
  */
 const sourceFactsSql = `
-with recursive parts(root, id, depth) as (
-  select s.id, s.id, 0 from source_items s where s.id = any($1::uuid[])
-  union all
-  select p.root, c.id, p.depth + 1 from parts p join source_items c on c.parent_source_item_id = p.id
-   where p.depth < ${sourcePartDepthLimit}
+with recursive ${sourceTreeCte("$1", String(sourcePartDepthLimit), "parts", { roots: true })},
+note_counts as (
+  select p.root, count(*)::int as n
+    from parts p join atomic_notes n on n.created_from_source_item_id = p.id
+   where ${currentNoteSql("n")}
+   group by p.root
+),
+passage_counts as (
+  select p.root, count(*)::int as n
+    from parts p
+    join chunks c on c.source_item_id = p.id
+    join documents d on d.id = c.document_id
+   where ${currentDocumentSql("d")}
+   group by p.root
 )
 select s.id, s.title, coalesce(nullif(left(s.summary, ${rawTextLength}), ''), left(s.subtitle, ${rawTextLength})) as raw,
        s.language, s.updated_at as "updatedAt",
-       (select count(*)::int from atomic_notes n
-         where n.created_from_source_item_id in (select p.id from parts p where p.root = s.id)
-           and ${currentNoteSql("n")}) as notes,
-       (select count(*)::int from chunks c
-         where c.source_item_id in (select p.id from parts p where p.root = s.id)) as passages
-  from source_items s where s.id = any($1::uuid[])`;
+       coalesce(nc.n, 0) as notes, coalesce(pc.n, 0) as passages
+  from source_items s
+  left join note_counts nc on nc.root = s.id
+  left join passage_counts pc on pc.root = s.id
+ where s.id = any($1::uuid[])`;
 
 /** Note: its body (the idea statement when the body is empty). `current` is the endpoint predicate. */
 const noteFactsSql = `

@@ -16,6 +16,7 @@ import type {
   NoteTextCandidatesInput,
   NoteVectorCandidatesInput
 } from "./noteRetrievalSql.js";
+import { currentNoteSql } from "./note-relation-sql.js";
 import { sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
 import { asJsonObject, mapNullableTimestamp, mapTimestamp } from "./sql.js";
 import type { AtomicNoteRecord, AtomicNoteStatus, JsonObject, Queryable } from "./types.js";
@@ -47,6 +48,27 @@ interface AtomicNoteRow extends QueryResultRow {
   createdAt: unknown;
   updatedAt: unknown;
 }
+
+/** A note of a source's list (`listBySourceItem`). */
+export interface SourceNoteRecord extends AtomicNoteRecord {
+  /** Neither discarded nor archived, the current version, its evidence in a current document. */
+  current: boolean;
+  /** Made from the source or one of its parts; false when the note only cites it. */
+  madeFromSource: boolean;
+}
+
+interface SourceNoteRow extends AtomicNoteRow {
+  current: boolean;
+  madeFromSource: boolean;
+}
+
+/**
+ * The notes a source's page lists: the current notes made from the source and its parts, the
+ * notes its strip and its Library row count. A note of another source that cites it is not listed
+ * here (a "cited by" list is a later card).
+ */
+export const listedOnSourcePage = (note: SourceNoteRecord): boolean =>
+  note.current && note.madeFromSource;
 
 export interface AtomicNoteCandidateRecord {
   note: AtomicNoteRecord;
@@ -234,23 +256,32 @@ export function createAtomicNoteRepository(db: Queryable) {
     /**
      * The notes made from a source or citing it, discarded ones left out. With `parts`, a book is
      * read as the tree of its parts, as the Library row and the generation strip count it: the notes
-     * of a paper split into divisions rest on the divisions, not on the paper.
+     * of a paper split into divisions rest on the divisions, not on the paper. Each row says whether
+     * the note is current (`currentNoteSql`, the predicate every count of notes uses) and whether
+     * it was made from the source (or a part) or only cites it; `listedOnSourcePage` keeps the
+     * notes the source's page lists.
      */
     async listBySourceItem(
       sourceItemId: string,
       options: { parts?: boolean } = {}
-    ): Promise<AtomicNoteRecord[]> {
+    ): Promise<SourceNoteRecord[]> {
       const retained =
         (await db.query("select to_regclass('public.atomic_note_evidence') is not null available"))
           .rows[0]?.available === true;
-      const result = await db.query<AtomicNoteRow>(
+      const result = await db.query<SourceNoteRow>(
         `with recursive ${sourceTreeCte("$1", "$2")}
-         select ${returning} from atomic_notes
+         select ${returning}, ${currentNoteSql("atomic_notes")} as current,
+                created_from_source_item_id in (select id from tree) as "madeFromSource"
+         from atomic_notes
          where (created_from_source_item_id in (select id from tree) or exists(select 1 from atomic_note_source_links l where l.atomic_note_id=atomic_notes.id and l.source_item_id in (select id from tree)) ${retained ? "or exists(select 1 from atomic_note_evidence e where e.note_id=atomic_notes.id and e.source_id in (select id from tree))" : ""}) and status <> 'rejected'
          order by created_at`,
         [sourceItemId, options.parts ? sourcePartDepthLimit : 0]
       );
-      return result.rows.map(mapNote);
+      return result.rows.map((row) => ({
+        ...mapNote(row),
+        current: row.current === true,
+        madeFromSource: row.madeFromSource === true
+      }));
     },
 
     async listGraphInputsBySourceItem(sourceItemId: string): Promise<AtomicNoteGraphInputRecord[]> {

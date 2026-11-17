@@ -67,6 +67,7 @@ import {
   createKnowledgeGraphDashboardRepository,
   createSourceItemRepository,
   createSourceSummaryRepository,
+  listedOnSourcePage,
   type AtomicNoteRecord,
   type PgPool,
   type RetrievalFence,
@@ -462,10 +463,12 @@ export class KnowledgeService {
       })
     );
     // A book, or a paper split into divisions, keeps its notes in its parts: the page lists them as
-    // the source's own, the number its Library row and its strip count (design record 6.2).
-    const notes = await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId, {
-      parts: true
-    });
+    // the source's own, the current notes made from the tree, which are exactly what its Library
+    // row and its strip count (design record 6.2). A note of another source that only cites a part
+    // is not listed here.
+    const notes = (
+      await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId, { parts: true })
+    ).filter(listedOnSourcePage);
     const relations = await createAtomicNoteRelationRepository(pool).listBySourceItem(
       sourceItemId,
       { parts: true }

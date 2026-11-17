@@ -18,11 +18,12 @@ import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import { createAtomicNoteRelationRepository } from "./atomicNoteRelationRepository.js";
-import { createAtomicNoteRepository } from "./atomicNoteRepository.js";
+import { createAtomicNoteRepository, listedOnSourcePage } from "./atomicNoteRepository.js";
 import { createLibraryRowsRepository } from "./libraryRowsRepository.js";
 import { shownNoteRelationSql } from "./note-relation-sql.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { createQuestionRepository } from "./questionRepository.js";
+import { createSourceEditingRepository } from "./sourceEditingRepository.js";
 import { createTopicOverviewRepository } from "./topicOverviewRepository.js";
 import { createTopicTreeRepository } from "./topicTreeRepository.js";
 
@@ -1006,6 +1007,155 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
         listed.filter((relation) => relation.state === "suggested").length
       );
       expect(listed).toHaveLength(2);
+    });
+  });
+
+  // The Source page's list, its strip and the objects read layer (Home row, Library peek) must give
+  // the same numbers by construction, not by coincidence: after a part's text is edited (its old
+  // document superseded, its old passages and their notes no longer current), and when a note of
+  // another source cites a part.
+  describe("a source's notes and passages after an edit and beside a citing note", () => {
+    const tree = {
+      root: randomUUID(),
+      edited: randomUUID(),
+      kept: randomUUID(),
+      oldDocument: randomUUID(),
+      keptDocument: randomUUID(),
+      oldA: randomUUID(),
+      oldB: randomUUID(),
+      newChunk: randomUUID(),
+      keptChunk: randomUUID(),
+      staleA: randomUUID(),
+      staleB: randomUUID(),
+      fresh: randomUUID(),
+      keptNote: randomUUID(),
+      other: randomUUID(),
+      otherDocument: randomUUID(),
+      otherChunk: randomUUID(),
+      citing: randomUUID()
+    };
+    const sorted = (ids: string[]) => [...ids].sort();
+    const pageList = async (sourceId: string) =>
+      (await createAtomicNoteRepository(pool).listBySourceItem(sourceId, { parts: true })).filter(
+        listedOnSourcePage
+      );
+
+    beforeAll(async () => {
+      await source(tree.root, "Spaced repetition, a handbook");
+      await source(tree.edited, "Intervals", { parent: tree.root });
+      await source(tree.kept, "Retrieval practice", { parent: tree.root });
+      await document(tree.oldDocument, tree.edited);
+      await document(tree.keptDocument, tree.kept);
+      await chunk(tree.oldA, tree.oldDocument, tree.edited, 0, "Intervals grow after each recall.");
+      await chunk(
+        tree.oldB,
+        tree.oldDocument,
+        tree.edited,
+        1,
+        "A missed recall resets the interval."
+      );
+      await chunk(tree.keptChunk, tree.keptDocument, tree.kept, 0, "Testing beats rereading.");
+      await note(tree.staleA, "Intervals grow", "Body.", tree.edited, tree.oldA);
+      await note(tree.staleB, "A miss resets", "Body.", tree.edited, tree.oldB);
+      await note(tree.keptNote, "Testing beats rereading", "Body.", tree.kept, tree.keptChunk);
+
+      // The person edits the part's text: the old document is superseded by the new one.
+      const { rows } = await pool.query<{ updatedAt: Date }>(
+        `select updated_at as "updatedAt" from source_items where id = $1`,
+        [tree.edited]
+      );
+      await createSourceEditingRepository(pool).save({
+        sourceItemId: tree.edited,
+        expectedUpdatedAt: rows[0]!.updatedAt.toISOString(),
+        title: "Intervals",
+        subtitle: null,
+        language: "en",
+        sourceUri: null,
+        descriptor: {},
+        contentOnly: true,
+        content: {
+          documentId: tree.oldDocument,
+          markdown: "Intervals grow after each successful recall.",
+          hash: "edited-intervals"
+        }
+      });
+      const edited = await pool.query<{ id: string }>(
+        `select id from documents where source_item_id = $1 and id <> $2`,
+        [tree.edited, tree.oldDocument]
+      );
+      await chunk(
+        tree.newChunk,
+        edited.rows[0]!.id,
+        tree.edited,
+        0,
+        "Intervals grow after each successful recall."
+      );
+      await note(tree.fresh, "Intervals grow on success", "Body.", tree.edited, tree.newChunk);
+
+      // A note of another source that cites a part (a link and retained evidence).
+      await source(tree.other, "Memory in the classroom");
+      await document(tree.otherDocument, tree.other);
+      await chunk(tree.otherChunk, tree.otherDocument, tree.other, 0, "Quizzes help pupils.");
+      await note(tree.citing, "Quizzes are retrieval", "Body.", tree.other, tree.otherChunk);
+      await pool.query(
+        `insert into atomic_note_source_links (atomic_note_id, source_item_id, chunk_id) values ($1, $2, $3)`,
+        [tree.citing, tree.kept, tree.keptChunk]
+      );
+      await pool.query(
+        `insert into atomic_note_evidence (note_id, chunk_id, source_id, snapshot) values ($1, $2, $3, '{}'::jsonb)`,
+        [tree.citing, tree.keptChunk, tree.kept]
+      );
+    });
+
+    it("lists, counts on the strip and reads on the object the same notes and passages", async () => {
+      const listed = await pageList(tree.root);
+      const progress = await createLibraryRowsRepository(pool).sourceProgress(tree.root);
+      const read = await resolve1({ kind: "source", id: tree.root });
+
+      expect(sorted(listed.map((row) => row.id))).toEqual(sorted([tree.fresh, tree.keptNote]));
+      expect(progress?.steps.notes.soFar).toBe(2);
+      expect(read).toMatchObject({ counts: { notes: 2, passages: 2 } });
+      expect(progress?.steps.chunks.indexed).toBe(2);
+      // The edited part alone: its new passage and its one current note.
+      expect((await pageList(tree.edited)).map((row) => row.id)).toEqual([tree.fresh]);
+      expect(await resolve1({ kind: "source", id: tree.edited })).toMatchObject({
+        counts: { notes: 1, passages: 1 }
+      });
+    });
+
+    it("leaves a citing note of another source out of the list and every count", async () => {
+      expect((await pageList(tree.root)).map((row) => row.id)).not.toContain(tree.citing);
+      expect((await pageList(tree.kept)).map((row) => row.id)).toEqual([tree.keptNote]);
+      expect(
+        (await createLibraryRowsRepository(pool).sourceProgress(tree.kept))?.steps.notes.soFar
+      ).toBe(1);
+      expect(await resolve1({ kind: "source", id: tree.kept })).toMatchObject({
+        counts: { notes: 1, passages: 1 }
+      });
+      // It still counts for its own source.
+      expect(await resolve1({ kind: "source", id: tree.other })).toMatchObject({
+        counts: { notes: 1, passages: 1 }
+      });
+    });
+
+    it("still hands every row, flagged, to a caller that does not filter", async () => {
+      const notes = createAtomicNoteRepository(pool);
+      const all = await notes.listBySourceItem(tree.root, { parts: true });
+      expect(sorted(all.map((row) => row.id))).toEqual(
+        sorted([tree.staleA, tree.staleB, tree.fresh, tree.keptNote, tree.citing])
+      );
+      const flags = Object.fromEntries(
+        all.map((row) => [row.id, [row.current, row.madeFromSource]])
+      );
+      expect(flags[tree.staleA]).toEqual([false, true]);
+      expect(flags[tree.fresh]).toEqual([true, true]);
+      expect(flags[tree.citing]).toEqual([true, false]);
+      // The default reading (the root alone, unfiltered) is the one the matcher and the Obsidian
+      // projection always had: the cited part returns its own note and the citing one.
+      expect(sorted((await notes.listBySourceItem(tree.kept)).map((row) => row.id))).toEqual(
+        sorted([tree.keptNote, tree.citing])
+      );
+      expect(await notes.listBySourceItem(tree.root)).toEqual([]);
     });
   });
 });
