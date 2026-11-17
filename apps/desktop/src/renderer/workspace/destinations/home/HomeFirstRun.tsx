@@ -44,14 +44,17 @@ export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void)
                 key: <Kbd>⌘N</Kbd>
               })}
             </span>
+            {/* What happens after the choice reads after it, on its own line (design record §7.7). */}
+            <p className="m-0 max-w-(--measure) basis-full pt-2 text-sm [text-wrap:pretty]">
+              {t("home.firstRun.next")}
+            </p>
           </>
         }
       >
         <p className="m-0 font-reading text-lg text-foreground [text-wrap:pretty]">
           {t("home.firstRun.lead")}
         </p>
-        <p className="mb-0 mt-3 [text-wrap:pretty]">{t("home.firstRun.next")}</p>
-        {/* The dashed frame is a drop zone, so it says so (design record §7.7). */}
+        {/* The dashed frame is a drop zone, so it says so, right before the way to choose (§7.7). */}
         <p className="mb-0 mt-4 flex items-center gap-2 font-medium text-foreground">
           <FileDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           {t("home.firstRun.drop")}
