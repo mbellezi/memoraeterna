@@ -130,8 +130,8 @@ export const topicNamingLimits = {
 
 /**
  * Whether a naming call states its own grammar (`topicNamingCallContract`, SOAK24B repair R5's
- * N2-shape) on both its first ask and its re-ask. Built and off: it ships only if R5's stage-1
- * replay finds a shape kind other than `malformed` on a max-tokens stop (`docs/f5-decisions.md`).
+ * N2-shape) on both its first ask and its re-ask. On since R5's stage-1 replay found a shape kind
+ * other than `malformed` on a max-tokens stop, and stage 2 passed its bars (`docs/f5-decisions.md`).
  */
 export const topicNamingCallGrammar = true;
 

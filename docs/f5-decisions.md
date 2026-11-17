@@ -701,7 +701,35 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   `namingDescriptionAcceptMaxChars` (300 characters, or the configured prompt bound if larger) while the prompt still
   asks for `naming.descriptionMaxChars` (200), so no prompt or cassette key moves; `areas.ts` keeps the asked bound.
   The naming call's own grammar (`topicNamingCallContract`: a closed tuple of the asked aliases, `language` the code
-  the validator accepts, title and description guarded at the storage limits 120 and 400, never 80 and 200) is built
-  and off (`topicNamingCallGrammar`): it ships only if the stage-1 replay finds a shape kind other than `malformed` on
-  a max-tokens stop (`.cache/f5/repairs/R5-replay/`). Proof: unit, sidecar and `swift test` (fixture
-  `topic_naming_call`); the replay's line follows at merge.
+  the validator accepts, title and description guarded at the storage limits 120 and 400, never 80 and 200) is on
+  (`topicNamingCallGrammar`), by the stage-1 rule below. Proof: unit, sidecar and `swift test` (fixture
+  `topic_naming_call`).
+- **R5, naming replay** *(2026-11-17)*: stage 1 (the naming before R5; A 3x28, B 100, C 57 calls; 2,296 pooled
+  topics) first-try topic rejections `language_mismatch` 92, `description_length` 30, `same_as_parent` 8,
+  `title_length` 3, `duplicate_sibling` 2, `language_heuristic` 1: a shape kind other than `malformed` exists, so the
+  call states `topicNamingCallContract` on both attempts; `language_heuristic` at 0.04 % of topics, so N2c is not
+  built. Stage 2 (`bound,parent,shape`, the same inputs and seeds): no forbidden kind, `malformed` only at the token
+  limit, guard-bound strings 0.08 %, at most one length rejection per A pass, `description_length` on B within its
+  bar, B's first-try share at most half of stage 1's, title overlap against Codex mean +0.0024 with its lower 95 %
+  bound at -0.0016, final validity 99.59 % against 97.10 %. Two bars miss, both on the held parent (C, 64 cases):
+  first answers still repeat the held title in 17 (26.6 %, bar 10 %; 100 % in the recording) and one final answer
+  does (bar 0; the validator refuses it, so that topic stays unnamed, never a stored title), which is also the one
+  final below 100 %. By the card's rule a held-parent miss on the shipped parts comes to the orchestrator and the
+  parts stay shipped: the held parent is a defect fix and `journeys-f5` records after it. Follow-up: the re-ask's
+  wording for a held parent. Projected soak re-ask rate 8.81 %; R0's exposure: 10 held-parent children in 7 soak jobs
+  (information).
+- **R1, Areas: the call's own grammar** *(2026-11-17)*: both Areas calls state `topicAreasCallContract`: members an
+  enum of the call's unit aliases; each titled fixed Area with room once, first, in alias order, its alias a constant
+  and its members 0 to its room; then the new Areas, counted inside the band with satisfiable bounds, each with at
+  least `min(hardMax, max(1, min(floor(U / most), floor((U - R) / max(least, 1)))))` members (U units, R the titled
+  fixed Areas' room; the floor is a decoding aid the validator does not learn); a grammar too large falls back to the
+  static one with one warning; `topicAreasRepairRevision` 2 asks a build whose last result is `invalid` at revision 1
+  once more. Three replays of the same seven inputs, nine rounds each (63 answers), against a baseline of 3 usable in
+  21 (aliases echoed from the topic rows): R1 58 usable (an answer could name a pinned Area twice), R1b 63 with 42
+  repair calls, **R1c 63 of 63 usable** (exact upper bound of failure 5.7 %), no unknown alias, no count issue alone,
+  the grammar on every call, one-topic Areas 0.0 %, **repair calls 21 of 63, all `missing-share`** (Wilson 22.9-45.6 %).
+  The card's bar for repair calls (at most 3) is missed and recorded as a missed cost target, not waived by a changed
+  threshold: every correctness bar passes, and of those 21 second calls 18 reach 90 % placed and 19 improve on the
+  first (the model writes Areas of the floor's size and ends short on the 40-topic input). The orchestrator's
+  decision; the owner may revisit it. Follow-up: a floor that covers small inputs, or no second call where it cannot
+  help. Prompt, `topic-areas-v1`, the contract's name, the remote strict schema and every cassette key are unchanged.

@@ -129,8 +129,11 @@ describe("the Areas input cassettes", () => {
       if (classified.kind !== "item") throw new Error(classified.kind);
       const grammar = grammarSchemaForContract(classified.item.answerContract!);
       const areas = ((grammar!.schema as Json).properties as Json).areas as Json;
-      const [aliasBranch] = (areas.items as Json).anyOf as Json[];
-      expect((aliasBranch!.properties as Json).alias).toEqual({ type: "string", enum: ["A2"] });
+      // The pinned Areas with room come first, once each (R1b's tuple): A1 is full, so only A2.
+      const pinned = areas.prefixItems as Json[];
+      expect(pinned.map((entry) => (entry.properties as Json).alias)).toEqual([
+        { type: "string", const: "A2" }
+      ]);
     } finally {
       vi.unstubAllEnvs();
     }
