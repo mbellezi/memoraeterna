@@ -11,6 +11,7 @@ import {
   currentNoteSql,
   suggestedNoteRelationSql
 } from "./note-relation-sql.js";
+import { currentDocumentSql, sourcePartDepthLimit } from "./sourceTreeSql.js";
 import { topicPrimarySourcesCte, topicSubtreeCte } from "./topicScopeSql.js";
 import type { Queryable } from "./types.js";
 
@@ -375,7 +376,7 @@ const derivedCtes = (
     union all
     select p.root_id, c.id, p.depth + 1
       from ${name}_parts p join source_items c on c.parent_source_item_id = p.id
-     where p.depth < 6
+     where p.depth < ${sourcePartDepthLimit}
   ),
   ${name}_tree as (
     select s.id as root_id, s.id, 0 as depth from ${subject} s
@@ -544,7 +545,7 @@ tree(root_id, id, depth) as (
     select id, id, 0 from wanted
     union all
     select t.root_id, child.id, t.depth + 1
-      from tree t join source_items child on child.parent_source_item_id = t.id where t.depth < 6
+      from tree t join source_items child on child.parent_source_item_id = t.id where t.depth < ${sourcePartDepthLimit}
 )
 select w.id as "sourceId", best.topic_id as "topicId"
   from wanted w
@@ -851,7 +852,7 @@ tree(id, top_id, depth) as (
   union all
   select c.id, coalesce(t.top_id, c.id), t.depth + 1
     from tree t join source_items c on c.parent_source_item_id = t.id
-   where t.depth < 6),
+   where t.depth < ${sourcePartDepthLimit}),
 member_runs as (
   select t.id, t.top_id, t.depth, run.status, run.current_stage, run.started_at, run.completed_at,
          run.effective_stages, run.created_at,
@@ -869,7 +870,7 @@ member_runs as (
     left join jobs job on job.id = run.job_id),
 docs as (
   select d.id from documents d
-   where d.source_item_id in (select id from tree) and not (d.metadata ? 'supersededByDocumentId')),
+   where d.source_item_id in (select id from tree) and ${currentDocumentSql("d")}),
 chunk_rows as (
   select c.id, c.source_item_id, c.chunk_index, c.content from chunks c
    where c.source_item_id in (select id from tree) and c.document_id in (select id from docs)),
@@ -941,7 +942,7 @@ select exists (select 1 from src) as "hasSource", (select title from src) as tit
 const estimateSql = `with recursive self(id, depth) as (
   select $1::uuid, 0
   union all select c.id, s.depth + 1 from self s join source_items c on c.parent_source_item_id = s.id
-   where s.depth < 6),
+   where s.depth < ${sourcePartDepthLimit}),
 ref as (
   select s.id from source_items s
    where s.id not in (select id from self)
@@ -953,7 +954,7 @@ ref as (
 select (select count(*)::int from ref) as sources,
        (select count(*)::int from chunks c join documents d on d.id = c.document_id
          where c.source_item_id in (select id from ref)
-           and not (d.metadata ? 'supersededByDocumentId')) as chunks,
+           and ${currentDocumentSql("d")}) as chunks,
        (select count(*)::int from atomic_notes n
          where n.created_from_source_item_id in (select id from ref) and ${currentNoteSql("n")}) as notes`;
 
