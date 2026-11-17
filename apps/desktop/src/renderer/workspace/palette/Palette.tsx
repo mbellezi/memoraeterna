@@ -503,6 +503,7 @@ function FootKeys({
     t("palette.foot.all"),
     t("palette.foot.peek"),
     t("palette.foot.ask"),
+    t("palette.foot.run"),
     t("palette.foot.shortBeside"),
     t("palette.foot.shortHere"),
     t("palette.foot.shortAll")
@@ -511,13 +512,16 @@ function FootKeys({
   const { box, content, level } = useOverflowLevel<HTMLDivElement, HTMLDivElement>(3, labels);
   type FootItem = { keys: string[]; label: string };
   const choose: FootItem = { keys: ["↑", "↓"], label: t("palette.foot.choose") };
+  // With only actions listed nothing opens beside or in a panel: ↵ runs the action.
   const enter: FootItem = {
     keys: ["↵"],
     label: askRow
       ? t("palette.foot.ask")
-      : level === 2
-        ? t("palette.foot.shortBeside")
-        : t("palette.foot.beside")
+      : !hasResults
+        ? t("palette.foot.run")
+        : level === 2
+          ? t("palette.foot.shortBeside")
+          : t("palette.foot.beside")
   };
   const here: FootItem = {
     keys: ["⌥↵"],
@@ -531,7 +535,7 @@ function FootKeys({
   const items: FootItem[] = [
     ...(level === 0 ? [choose] : []),
     enter,
-    here,
+    ...(hasResults ? [here] : []),
     ...(hasResults && searchAll ? [all] : []),
     ...(hasResults && !askRow ? [peek] : [])
   ];
@@ -750,9 +754,10 @@ export function Palette({
         <div
           className={cn(
             "flex min-w-0",
+            // A short list (the empty box, a few actions) is as tall as its rows: no blank below.
             stable
               ? "h-[min(34rem,calc(100vh-15rem))] shrink-0"
-              : "min-h-80 max-h-[min(34rem,calc(100vh-15rem))] flex-1"
+              : "max-h-[min(34rem,calc(100vh-15rem))] flex-1"
           )}
         >
           <CommandList

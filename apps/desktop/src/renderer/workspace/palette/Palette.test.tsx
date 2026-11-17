@@ -302,7 +302,7 @@ describe("Cmd-K", () => {
     const shape = () => {
       const rule = dom.document.querySelector("[cmdk-list]")?.parentElement?.className ?? "";
       return {
-        heightRule: rule.includes("min-h-80")
+        heightRule: !rule.includes(" h-[min(34rem") && rule.includes("max-h-[min(34rem")
           ? "fits"
           : rule.includes(" h-[min(34rem")
             ? "fixed"
@@ -439,5 +439,34 @@ describe("Cmd-K", () => {
       "Não foi possível buscar agora."
     );
     expect(dom.document.querySelector("[data-palette-row=ask]")).not.toBeNull();
+  });
+});
+
+describe("the first empty box (gate U2)", () => {
+  it("shows where one can go, as tall as its rows, and a foot for actions", async () => {
+    (dom.window as unknown as { app: { viewHistory: unknown } }).app.viewHistory = {
+      list: () => Promise.resolve(recentFixture(true)())
+    };
+    await open("");
+    const rows = [...dom.document.querySelectorAll("[data-palette-row]")].map(
+      (row) => row.textContent ?? ""
+    );
+    // Nothing opened or pinned yet: the five destinations with their keys join Add and the theme.
+    expect(rows).toHaveLength(7);
+    for (const [label, key] of [
+      ["Ir para Início", "⌘1"],
+      ["Ir para a Biblioteca", "⌘3"],
+      ["Ir para o Mapa", "⌘5"]
+    ])
+      expect(rows.some((row) => row.includes(label!) && row.includes(key!))).toBe(true);
+    // The list region fits its rows: no fixed minimum leaves a blank above the foot.
+    const rule = dom.document.querySelector("[cmdk-list]")?.parentElement?.className ?? "";
+    expect(rule).not.toContain("min-h-");
+    expect(rule).not.toContain(" h-[min(34rem");
+    // Only actions: Enter runs one; nothing opens beside or in this panel.
+    const foot = dom.document.querySelector("[aria-label=Atalhos]")?.textContent ?? "";
+    expect(foot).toContain("executar");
+    expect(foot).not.toContain("abrir ao lado");
+    expect(foot).not.toContain("abrir neste painel");
   });
 });
