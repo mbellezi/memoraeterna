@@ -9,7 +9,7 @@ import { SolidTriangle } from "../components/ui/solid-glyphs";
 import { Tooltip } from "../components/ui/tooltip";
 import type { DestinationId, WorkspacePlace } from "./destinations";
 import { LegacyMenu } from "./LegacyMenu";
-import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
+import { railCurrentClass, railIdleClass, railItemClass, railWordClass } from "./rail-styles";
 import { railDestinations } from "./shell-model";
 import type { Read } from "./shell-stores";
 import { useInboxCount } from "./use-shell-data";
@@ -125,9 +125,12 @@ export function Rail({
                 onGo(destination);
               }}
             >
-              <Glyph aria-hidden="true" className="size-5" />
-              <span>{t(railWords[destination])}</span>
-              {isInbox ? <InboxMark t={t} inbox={inbox} /> : null}
+              {/* The icon box anchors the Inbox's mark on its top-right corner. */}
+              <span className="relative inline-flex">
+                <Glyph aria-hidden="true" className="size-5" />
+                {isInbox ? <InboxMark t={t} inbox={inbox} /> : null}
+              </span>
+              <span className={railWordClass}>{t(railWords[destination])}</span>
             </button>
           </Tooltip>
         );
@@ -147,21 +150,25 @@ export function Rail({
           onClick={() => onGo("settings")}
         >
           <SlidersHorizontal aria-hidden="true" className="size-5" />
-          <span>{t("workspace.rail.settings")}</span>
+          <span className={railWordClass}>{t("workspace.rail.settings")}</span>
         </button>
       </Tooltip>
     </nav>
   );
 }
 
+/**
+ * Where the Inbox's mark sits, relative to the 20 px icon box (the mockup's `.badge`, on the icon's
+ * top-right corner): its top 6 px above the icon's top, so 2 px inside the item's 8 px top padding
+ * and never over the item above; its left edge on the icon's right edge, moved back by 55 % of its
+ * own width, so "3" covers the corner and "99+" (about 31 px) grows leftwards over the icon's top and
+ * still ends 4 px inside the 56 px compact item. `Shell.test.tsx` checks the box at both rails.
+ */
+export const railBadgePosition = "pointer-events-none absolute -top-1.5 left-full -translate-x-[55%]";
+
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */
 function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactNode {
-  // Above the icon's top-right corner, not on it (gate U2): the item's 8 px top padding holds the
-  // 16 px mark, so its bottom edge meets the icon box and the knockout never cuts the glyph's stroke.
-  // Its right edge sits 24 px right of the centre (4 px inside the 56 px compact item), so a wider
-  // count ("99+") grows leftwards over the icon's top and never reaches the rail's border. The 8 px
-  // it rises above the item lie over the item above: they take no click.
-  const position = "pointer-events-none absolute right-[calc(50%-1.5rem)] -top-2";
+  const position = railBadgePosition;
   // A 2 px ring in the desk colour cuts the mark out of the icon under it (the mockup's .badge).
   const knockout = "[box-shadow:0_0_0_2px_var(--surface-canvas)]";
   if (inbox.status === "loading")
