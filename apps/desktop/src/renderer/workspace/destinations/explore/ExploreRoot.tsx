@@ -57,6 +57,11 @@ export function areaFacts(t: Translator, area: { items: number; children: number
   return parts;
 }
 
+/** The areas as cards read them: the largest first, as the Map orders them; ties keep the tree's order. */
+export function areasBySize<Area extends { items: number }>(areas: readonly Area[]): Area[] {
+  return [...areas].sort((a, b) => b.items - a.items);
+}
+
 function Keys({ t }: { t: Translator }) {
   const rows: [string, string][] = [
     ["↵", t("explore.root.keyOpen")],
@@ -127,7 +132,7 @@ function Areas({
         </p>
       </header>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3 p-0">
-        {tree.topics.map((area) => {
+        {areasBySize(tree.topics).map((area) => {
           const name = area.title ?? t("topics.navigator.unnamed");
           return (
             <li key={area.id} className="min-w-0">
