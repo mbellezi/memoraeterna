@@ -458,7 +458,7 @@ export function LibraryView(props: LibraryViewProps) {
         <>
           {onAdd ? (
             <Button variant="primary" onClick={onAdd}>
-              {t("libraryTable.actions.chooseFile")}
+              {t("libraryTable.actions.addFirst")}
             </Button>
           ) : null}
           <span className="inline-flex flex-wrap items-center gap-1.5 text-sm text-secondary-foreground">

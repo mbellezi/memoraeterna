@@ -786,7 +786,7 @@
   },
   "libraryTable": {
     "actions": {
-      "chooseFile": "Add your first source",
+      "addFirst": "Add your first source",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
@@ -4501,6 +4501,7 @@
       "unsorted": "No place",
       "untitled": "Untitled topic"
     },
+    "rootKind": "Start page",
     "stackLabel": "Open panels",
     "untitled": "Untitled"
   },

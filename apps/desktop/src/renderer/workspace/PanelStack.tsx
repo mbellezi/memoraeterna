@@ -523,15 +523,17 @@ export function PanelStack({
     const panel = isRoot ? null : (stack.panels[item.panel] as Panel);
     const address = panel ? addressOf(panel) : stack.root;
     const kind = addressKind(address);
-    const kindWord = isRoot ? rootTitle(destination) : kindWordOf(address);
-    const title = isRoot ? "" : titleOf(address);
+    // A root reads like any spine (§5.5): "Página inicial · Explorar", so it is not taken for a
+    // toggle of the navigator.
+    const kindWord = isRoot ? t("panelFrame.rootKind") : kindWordOf(address);
+    const title = isRoot ? rootTitle(destination) : titleOf(address);
     // An object whose title is not read yet shows a bar after its kind word; one whose read failed
     // says so in its name.
     const pending = !isRoot && kind !== null && title === "" ? titlesStatus : "ready";
     const label =
       pending === "error"
         ? t("panelFrame.reopenSpineUnavailable", { values: { kind: kindWord } })
-        : isRoot || title === ""
+        : title === ""
           ? t("panelFrame.reopenRoot", { values: { title: kindWord } })
           : t(item.side === "right" ? "panelFrame.forwardSpine" : "panelFrame.reopenSpine", {
               values: { kind: kindWord, title }
@@ -557,11 +559,7 @@ export function PanelStack({
           className="panel-stack__spine-text"
           data-pending={pending === "loading" ? "" : undefined}
         >
-          <SpineText
-            kindWord={kindWord}
-            title={isRoot ? "" : title}
-            unavailable={pending === "error"}
-          />
+          <SpineText kindWord={kindWord} title={title} unavailable={pending === "error"} />
         </span>
         {pending === "loading" ? <Skeleton className="h-16 w-3 flex-none" /> : null}
       </button>
