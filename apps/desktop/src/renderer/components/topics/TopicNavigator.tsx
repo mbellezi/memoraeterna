@@ -552,7 +552,10 @@ export function TopicNavigator({
         /* Measuring is a convenience; the navigator works without it. */
       }
     },
-    clearOpenFailure: () => setOpenFailed(false)
+    clearOpenFailure: () => setOpenFailed(false),
+    // The open topic is the top panel of the stack beside the tree (PanelFrame marks it).
+    focusOpenPanel: () =>
+      document.querySelector<HTMLElement>("[data-panel-top]")?.focus({ preventScroll: true })
   };
 
   const { controller } = topicOps;

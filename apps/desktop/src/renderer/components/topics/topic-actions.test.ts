@@ -46,7 +46,8 @@ const deps = (expanded: string[] = []) => {
     onOpenSource: vi.fn(),
     openNote: vi.fn(),
     startExpand: vi.fn(),
-    clearOpenFailure: vi.fn()
+    clearOpenFailure: vi.fn(),
+    focusOpenPanel: vi.fn()
   };
   const value: RowActionDeps = {
     store: {
@@ -61,7 +62,8 @@ const deps = (expanded: string[] = []) => {
     onOpenSource: calls.onOpenSource,
     openNote: calls.openNote,
     startExpand: calls.startExpand,
-    clearOpenFailure: calls.clearOpenFailure
+    clearOpenFailure: calls.clearOpenFailure,
+    focusOpenPanel: calls.focusOpenPanel
   };
   return { value, calls };
 };
@@ -200,6 +202,12 @@ describe("the rows that continue or retry", () => {
     activateRow({ ...more("items", area.id), window: true } as NavRow, value);
     expect(calls.onOpenTopic).toHaveBeenCalledWith(area.id);
     expect(calls.loadMoreItems).toHaveBeenCalledTimes(1);
+    // The open topic's fold row ("N itens no painel"): Enter or a click goes to that panel, and
+    // reads nothing more into the tree.
+    activateRow({ ...more("items", area.id), inPanel: true } as NavRow, value);
+    expect(calls.focusOpenPanel).toHaveBeenCalledTimes(1);
+    expect(calls.loadMoreItems).toHaveBeenCalledTimes(1);
+    expect(calls.onOpenTopic).toHaveBeenCalledTimes(1);
   });
 
   it("read a failed branch again, and leave a loading one alone", () => {
