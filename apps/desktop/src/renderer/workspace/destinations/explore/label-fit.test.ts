@@ -298,12 +298,23 @@ describe("a topic that does not fit in its two lines", () => {
     });
     // A name that fits is left as it is.
     expect(fitLines(title, live, 200, 2, true)).toEqual(fitLines(title, live, 200, 2));
-    // No second line starts on "…": where no head word fits beside the end, the line ends after a
-    // whole word (the pinned area of the Explore screen at 960 read "Modelagem / …esquecimento").
+    // No second line starts on "…" (the pinned area of the Explore screen at 960 read "Modelagem /
+    // …esquecimento"): where no head word fits beside the end, the first line ends on "…" after
+    // its head words and the second keeps the end (gate U2, 11-17: "Procedimentos de /
+    // aprendizagem e…" lost the word that tells it apart at 960).
+    const narrow = fitLines(title, live, 140, 2, true);
+    expect(narrow).toEqual({ lines: [`Procedimentos de${ellipsis}`, "reprodução"], cut: true });
     expect(fitLines("Modelagem matemática do esquecimento", live, 120, 2, true).lines).toEqual([
-      "Modelagem",
-      `matemática do${ellipsis}`
+      `Modelagem${ellipsis}`,
+      "esquecimento"
     ]);
+    // Neither line starts on "…" or on a word of two letters ("e reprodução").
+    for (const width of [100, 120, 140, 160]) {
+      for (const line of fitLines(title, live, width, 2, true).lines) {
+        expect(line.startsWith(ellipsis), `${width}: ${line}`).toBe(false);
+        expect([...(line.split(" ")[0] ?? "")].length > 2, `${width}: ${line}`).toBe(true);
+      }
+    }
   });
 });
 

@@ -100,6 +100,38 @@ export function fitBesideCount(
 }
 
 /**
+ * A wrapped label cut between its lines: the greedy lines but the last, the last of them ending on
+ * "…" after its whole head words, then one line of the label's last words (a word of one or two
+ * letters never starts it). Null when that leaves no word out, or no end fits.
+ */
+function headThenTail(
+  parts: readonly string[],
+  greedy: readonly string[],
+  measure: Measure,
+  width: number,
+  maxLines: number
+): string[] | null {
+  if (maxLines < 2 || greedy.length < maxLines - 1) return null;
+  const head = greedy.slice(0, maxLines - 1).map((line) => words(line));
+  let ending = head[head.length - 1] ?? [];
+  while (ending.length > 1 && measure(`${ending.join(" ")}${ellipsis}`) > width)
+    ending = ending.slice(0, -1);
+  const ended = `${ending.join(" ")}${ellipsis}`;
+  if (ending.length === 0 || measure(ended) > width) return null;
+  const used = head.slice(0, -1).reduce((count, line) => count + line.length, 0) + ending.length;
+  let tail: string[] = [];
+  // At least one word between the head and the tail is left out: that is what "…" says.
+  for (let at = parts.length - 1; at > used; at -= 1) {
+    const next = [parts[at] as string, ...tail];
+    if (measure(next.join(" ")) > width) break;
+    tail = next;
+  }
+  while (tail.length > 1 && [...(tail[0] ?? "")].length <= 2) tail = tail.slice(1);
+  if (tail.length === 0 || [...(tail[0] ?? "")].length <= 2) return null;
+  return [...head.slice(0, -1).map((line) => line.join(" ")), ended, tail.join(" ")];
+}
+
+/**
  * The label in at most `maxLines` lines of `width` px, broken greedily at spaces. When it needs
  * more lines, the last line ends after its last whole word that fits beside an ellipsis. A word
  * longer than a line sits on its own line and is left to the caller's overflow rule.
@@ -149,6 +181,11 @@ export function fitLines(
     // words beside the line above for an end its siblings may share; it ends after a whole word.
     if (last.cut && !last.text.startsWith(ellipsis) && measure(last.text) <= width)
       return { lines: [...before, last.text], cut: true };
+    // No head word fits beside the end on the last line: the cut moves to the line above, which
+    // keeps its head words and ends on "…", and the last line holds the end ("Procedimentos de… /
+    // reprodução", gate U2, 11-17), never a line that starts on "…" or on a word of two letters.
+    const split = headThenTail(parts, lines, measure, width, maxLines);
+    if (split) return { lines: split, cut: true };
   }
   // Too long: the last allowed line gives up words until it fits with the ellipsis. When not even
   // its first word fits beside the ellipsis, that line goes and the line above ends the label, so
