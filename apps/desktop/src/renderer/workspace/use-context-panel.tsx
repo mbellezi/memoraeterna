@@ -1,7 +1,16 @@
-import { useCallback, useState, type Dispatch, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode
+} from "react";
 import type { Translator } from "@app/i18n";
 
 import { ContextPanel } from "./ContextPanel";
+import type { ContextDock } from "./context-dock";
 import { focusedObject } from "./context-model";
 import { contextMode } from "./layout-config";
 import type { KeymapResult } from "./keymap";
@@ -25,6 +34,26 @@ export interface ContextHost {
   present: boolean;
   /** Handles a keymap result that concerns the panel; false means the caller dispatches it. */
   command: (result: KeymapResult) => boolean;
+  /** What the stack's panels read of the panel (`ContextDockContext`): docked, and how to link. */
+  dock: ContextDock;
+}
+
+/**
+ * What ⌘⇧\ does below 1280 px (design record §5.6: "a click or ⌘⇧\ opens a 304 overlay"): it opens
+ * or closes the strip's overlay, and from a hidden panel it shows the strip with its overlay open,
+ * so one press always shows the context. Null where it is not the panel's to handle (docked, where
+ * the caller's toggle shows or hides the panel; no stack on screen; focus mode).
+ */
+export function contextToggle(input: {
+  mode: "docked" | "strip";
+  context: boolean;
+  stackShown: boolean;
+  focusMode: boolean;
+  open: boolean;
+}): { show: boolean; open: boolean } | null {
+  if (input.mode !== "strip" || !input.stackShown || input.focusMode) return null;
+  if (!input.context) return { show: true, open: true };
+  return { show: false, open: !input.open };
 }
 
 export function useContextPanel(options: {
@@ -70,8 +99,16 @@ export function useContextPanel(options: {
 
   const command = (result: KeymapResult): boolean => {
     if (result.type === "toggleContext") {
-      if (mode !== "strip" || !present) return false;
-      setOpen((value) => !value);
+      const next = contextToggle({
+        mode,
+        context: workspace.context,
+        stackShown,
+        focusMode,
+        open
+      });
+      if (!next) return false;
+      if (next.show) dispatch({ type: "toggleContext" });
+      setOpen(next.open);
       return true;
     }
     if (result.type === "contextTab") {
@@ -84,9 +121,23 @@ export function useContextPanel(options: {
     return false;
   };
 
+  // The panels read a stable value: the host's link callback may be a new function each render.
+  const linkRef = useRef(onLink);
+  useEffect(() => {
+    linkRef.current = onLink;
+  });
+  const hasLink = onLink !== undefined;
+  const link = useCallback((address: string) => linkRef.current?.(address), []);
+  const docked = present && mode === "docked";
+  const dock = useMemo<ContextDock>(
+    () => ({ docked, onLink: hasLink ? link : null }),
+    [docked, hasLink, link]
+  );
+
   return {
     present,
     command,
+    dock,
     element: present ? (
       <ContextPanel
         t={t}

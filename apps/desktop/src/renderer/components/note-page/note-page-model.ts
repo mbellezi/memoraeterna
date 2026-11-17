@@ -1,5 +1,6 @@
 import { Fragment, createElement, type ReactNode } from "react";
 import {
+  confidenceBand,
   notePageLimits,
   relationBandWord,
   type NotePage,
@@ -13,6 +14,7 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { relationTypeView } from "../../lib/relation-stance";
+import { confidenceKey } from "../../workspace/context-model";
 import type { NavigationDirection } from "../../lib/window-navigation";
 
 /**
@@ -45,6 +47,21 @@ export function noteHeaderState(
   return { kind: "ai", pending: note.status === "pending_review" };
 }
 
+/**
+ * What the page's heading says. In a panel of the workspace the heading is the note's title, the
+ * name every list (Recentes, Menções, Conexões, the Inbox, the hover cards) calls it by, so the
+ * person sees the row they clicked; the idea statement is the lead line under it, unless it says
+ * the same. The page outside the workspace keeps the idea statement as its heading.
+ */
+export function noteHeading(
+  note: Pick<NotePageNote, "title" | "ideaStatement">,
+  embedded: boolean
+): { title: string; lead: string | null } {
+  if (!embedded) return { title: note.ideaStatement, lead: null };
+  const same = note.title.trim() === note.ideaStatement.trim();
+  return { title: note.title, lead: same ? null : note.ideaStatement };
+}
+
 /** History is read-only: a superseded, discarded or archived note offers no action. */
 export function noteActions(note: Pick<NotePageNote, "status" | "authorship" | "superseded">): {
   markReviewed: boolean;
@@ -69,10 +86,16 @@ export function evidenceSummary(evidence: NotePage["evidence"]): {
   };
 }
 
-export function formatNoteDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso)
-  );
+/** "12 de nov., 01:26": the year only when it is not the current one. */
+export function formatNoteDate(iso: string, locale: string, now: number = Date.now()): string {
+  const date = new Date(iso);
+  const thisYear = date.getFullYear() === new Date(now).getFullYear();
+  return new Intl.DateTimeFormat(
+    locale,
+    thisYear
+      ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }
+      : { dateStyle: "medium", timeStyle: "short" }
+  ).format(date);
 }
 
 /** The provenance sentence under the idea statement: who wrote the note, from what, and when. */
@@ -107,18 +130,21 @@ export function provenanceMessage(
       };
 }
 
-/** "Section · passage 3 · p. 7 · range 412–618", from the parts that are known. */
-export function evidenceLocator(item: NotePageEvidence, t: Translator): string {
+/**
+ * "Section · passage 3 · p. 7", from the parts that are known; each part is a whole that never
+ * breaks. A passage's character offsets are the reader's business, never shown to the person.
+ */
+export function evidenceLocatorParts(item: NotePageEvidence, t: Translator): string[] {
   const parts: string[] = [];
   if (item.workTitle !== null) parts.push(item.sourceTitle);
   if (item.chunkIndex !== null)
     parts.push(t("notePage.evidence.passage", { values: { number: item.chunkIndex + 1 } }));
   if (item.page !== null) parts.push(t("notePage.evidence.page", { values: { page: item.page } }));
-  if (item.range !== null)
-    parts.push(
-      t("notePage.evidence.range", { values: { start: item.range.start, end: item.range.end } })
-    );
-  return parts.join(" · ");
+  return parts;
+}
+
+export function evidenceLocator(item: NotePageEvidence, t: Translator): string {
+  return evidenceLocatorParts(item, t).join(" · ");
 }
 
 /** A passage opens in the reader only when it is current and its source still exists. */
@@ -323,6 +349,20 @@ export function bandWordKey(
 ): MessageKey | null {
   const word = relationBandWord(relation);
   return word === null ? null : (`notePage.band.${word}` as const);
+}
+
+/**
+ * The confidence word a relation's row and card say in a panel, the context panel's (design record
+ * 5.11): a suggestion always has one ("unknown" with no probability), an applied relation only when
+ * a decider calibrated a probability; a kept, withdrawn or legacy one has none.
+ */
+export function relationConfidenceKey(
+  relation: Pick<NotePageRelation, "state" | "probability">
+): MessageKey | null {
+  return relation.state === "suggested" ||
+    (relation.state === "applied" && relation.probability !== null)
+    ? confidenceKey(confidenceBand(relation.probability))
+    : null;
 }
 
 /** The state chip of a relation: the ones the owner has to know about; an applied one has none. */

@@ -24,6 +24,7 @@ import {
 import { GraphTab, NoteGraphView } from "./context/graph-tab";
 import { MentionsView } from "./context/mentions-tab";
 import { MetaLine } from "./context/context-parts";
+import { contextToggle } from "./use-context-panel";
 
 const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
@@ -56,6 +57,34 @@ function connections(
     />
   );
 }
+
+describe("⌘⇧\\ below 1280 px (design record §5.6)", () => {
+  const strip = { mode: "strip" as const, stackShown: true, focusMode: false };
+
+  it("from a hidden panel shows the strip with its overlay open: one press shows the context", () => {
+    expect(contextToggle({ ...strip, context: false, open: false })).toEqual({
+      show: true,
+      open: true
+    });
+  });
+
+  it("opens and closes the overlay of a strip that is on", () => {
+    expect(contextToggle({ ...strip, context: true, open: false })).toEqual({
+      show: false,
+      open: true
+    });
+    expect(contextToggle({ ...strip, context: true, open: true })).toEqual({
+      show: false,
+      open: false
+    });
+  });
+
+  it("leaves the docked panel, focus mode and a covered stack to the workspace's toggle", () => {
+    expect(contextToggle({ ...strip, mode: "docked", context: true, open: false })).toBeNull();
+    expect(contextToggle({ ...strip, focusMode: true, context: false, open: false })).toBeNull();
+    expect(contextToggle({ ...strip, stackShown: false, context: false, open: false })).toBeNull();
+  });
+});
 
 describe("tab registration", () => {
   it("finds the six tabs by file (T143's four, then T173's History and Ask)", () => {

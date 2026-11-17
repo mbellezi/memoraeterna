@@ -7,9 +7,9 @@ import {
   type KeyboardEvent,
   type RefObject
 } from "react";
-import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Link2, RefreshCw, Sparkles } from "lucide-react";
 import {
-  confidenceBand,
+  formatObjectAddress,
   routesToInbox,
   type NotePageEvidence,
   type NotePageRelation,
@@ -18,18 +18,22 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
-import { confidenceKey } from "../../workspace/context-model";
+import { useContextLink } from "../../workspace/context-dock";
+import { connectionsDetail } from "../../workspace/context-model";
+import { StanceLegend } from "../../workspace/context/context-parts";
 import { relationTypeView } from "../../lib/relation-stance";
 import { EgoGraph } from "../graph/EgoGraph";
 import { ObjectKindGlyph } from "../glyphs";
 import { RelationStanceLabel } from "../RelationStanceLabel";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { RelationEvidenceCard, type ExplanationState } from "./RelationEvidenceCard";
 import {
   bandWordKey,
   cardContent,
   interpolateNodes,
   isLinkedOnly,
+  relationConfidenceKey,
   relationSentence,
   relationStateKey,
   type RelationGroup,
@@ -169,16 +173,22 @@ function MetaName({ t, label, name }: { t: Translator; label: MessageKey; name: 
   );
 }
 
+/** Binds every word of one or two letters to the word before it, so "a" or "de" never ends alone. */
+const bindShortWords = (text: string): string => text.replace(/ (\p{L}{1,2})(?= |$)/gu, " $1");
+
 /**
  * The stance as the wide sheet says it (design record 6.3): "supports this note" or "this note
- * extends", the direction a directed relation was given; null when nobody gave it one.
+ * extends", the direction a directed relation was given; a type that reads both ways ends on this
+ * note ("está relacionada a esta nota"). Null when a directed relation was given no direction.
+ * "esta nota" and a short last word are bound, so no word of one or two letters stands alone.
  */
-function stancePhrase(t: Translator, relation: NotePageRelation): string | null {
+export function stancePhrase(t: Translator, relation: NotePageRelation): string | null {
   const sentence = relationSentence(relation);
   if (sentence.key !== "notePage.card.sentence") return null;
   const verb = t(sentence.verbKey);
-  const note = t("notePage.card.thisNoteObject");
-  return sentence.subject === "other" ? `${verb} ${note}` : `${note} ${verb}`;
+  const note = t("notePage.card.thisNoteObject").replaceAll(" ", " ");
+  const endsOnThis = sentence.subject === "other" || !relationTypeView(relation.type).directed;
+  return bindShortWords(endsOnThis ? `${verb} ${note}` : `${note} ${verb}`);
 }
 
 function RelationRow({
@@ -220,12 +230,7 @@ function RelationRow({
   // In a panel the row says what the context panel's Connections list says, in the same words: the
   // Gardener and a confidence word. A suggestion always has a word ("unknown" with no probability);
   // an applied relation has one only when a decider calibrated a probability.
-  const panelConfidence =
-    embedded &&
-    (relation.state === "suggested" ||
-      (relation.state === "applied" && relation.probability !== null))
-      ? confidenceKey(confidenceBand(relation.probability))
-      : null;
+  const panelConfidence = embedded ? relationConfidenceKey(relation) : null;
   // In a panel a suggestion is drawn as one: a dashed outline, and its two answers on the row.
   const suggestion = embedded && relation.state === "suggested";
   const reviewing = review?.status === "pending";
@@ -277,7 +282,8 @@ function RelationRow({
               lang={other.language ?? undefined}
               className="font-reading text-reading leading-6 text-pretty"
             >
-              {other.ideaStatement}
+              {/* In a panel a note is called by its title, as every list and its own page call it. */}
+              {embedded ? other.title : other.ideaStatement}
             </span>
           </span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -379,6 +385,7 @@ function RelationRow({
       {open ? (
         <RelationEvidenceCard
           t={t}
+          embedded={embedded}
           thisId={thisId}
           relation={relation}
           content={cardContent(relation, thisPrimary)}
@@ -435,19 +442,23 @@ function RelationList({
 }
 
 /**
- * The stance summary of the note's relations (design record 5.6, 6.3): one chip per stance with its
- * count, and how many are suggestions, while the context panel beside the page lists each one. It
- * counts the rows read so far and says when there are more.
+ * The stance summary of the note's relations (design record 5.6, 6.3): one chip per stance with the
+ * count of its connections, and the suggestions in a chip of their own (a suggestion is no
+ * connection until it is kept), while the context panel beside the page lists each one. It counts
+ * the rows read so far and says when there are more.
  */
 function RelationSummary({ t, relations }: { t: Translator; relations: NotePageRelations }) {
   const counts = new Map<string, { type: string; order: number; count: number }>();
   let suggestions = 0;
   for (const relation of relations.items) {
+    if (relation.state === "suggested") {
+      suggestions += 1;
+      continue;
+    }
     const view = relationTypeView(relation.type);
     const entry = counts.get(view.stance) ?? { type: relation.type, order: view.order, count: 0 };
     entry.count += 1;
     counts.set(view.stance, entry);
-    if (relation.state === "suggested") suggestions += 1;
   }
   const more = relations.total - relations.items.length;
   const chip =
@@ -590,6 +601,10 @@ export function NoteRelations({
   const withdrawnHeading = useRef<HTMLHeadingElement>(null);
   const earlierHeading = useRef<HTMLHeadingElement>(null);
   const empty = relations.total === 0 && withdrawn.total === 0 && earlierVersions.total === 0;
+  // "Ligar a outra nota" (design record 6.3): in a panel, the action the context panel offers too.
+  const link = useContextLink();
+  const linkAction =
+    embedded && link ? () => link(formatObjectAddress({ kind: "note", id: thisId })) : null;
   // The Graph tab draws the shown relations: with none there is nothing to choose between.
   const summary = listView === "summary" && relations.total > 0;
   const tabs = graph !== undefined && relations.total > 0 && !summary && !embedded;
@@ -652,10 +667,24 @@ export function NoteRelations({
           {t(embedded ? "explore.note.connections" : "notePage.relations.title")}
         </h2>
         {relations.total > 0 ? (
-          <span className="text-sm text-muted-foreground tabular-nums">{relations.total}</span>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {embedded
+              ? // The context panel's own count: connections and suggestions apart.
+                connectionsDetail(t, relations.items, {
+                  hasMore: relations.items.length < relations.total,
+                  total: relations.total
+                })
+              : relations.total}
+          </span>
         ) : null}
         {relations.items.length > 0 && !drawing && !summary ? (
           <span className="text-xs text-muted-foreground">{t("notePage.relations.hint")}</span>
+        ) : null}
+        {linkAction && !empty ? (
+          <Button type="button" variant="link" className="-my-1 ml-auto" onClick={linkAction}>
+            <Link2 aria-hidden="true" />
+            {t("contextPanel.connections.link")}
+          </Button>
         ) : null}
       </div>
       {tabs ? (
@@ -669,7 +698,25 @@ export function NoteRelations({
           graphTab={graphTab}
         />
       ) : null}
-      {empty ? (
+      {empty && embedded ? (
+        // Empty that teaches (design record 5.6, 5.12): what will fill it, the one next step, and
+        // the six stances a connection can take.
+        <div className="flex flex-col">
+          <EmptyState
+            action={
+              linkAction ? (
+                <Button type="button" variant="secondary" onClick={linkAction}>
+                  <Link2 aria-hidden="true" />
+                  {t("contextPanel.connections.link")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {t("contextPanel.connections.empty.note")}
+          </EmptyState>
+          <StanceLegend t={t} />
+        </div>
+      ) : empty ? (
         <p className="text-sm text-muted-foreground">{t("notePage.relations.empty")}</p>
       ) : null}
       <div

@@ -13,6 +13,7 @@ import {
   interpolateNodes,
   noteActions,
   noteHeaderState,
+  noteHeading,
   provenanceMessage,
   type NoteDraft,
   type NoteEditBase
@@ -75,6 +76,7 @@ export function NoteHeader({
   const state = noteHeaderState(note);
   const actions = noteActions(note);
   const provenance = provenanceMessage(page, t.locale);
+  const heading = noteHeading(note, embedded);
   const showEditHint = note.authorship === "ai" && actions.edit;
   const lang = note.language ?? undefined;
   return (
@@ -119,24 +121,39 @@ export function NoteHeader({
           onEscape={onEscapeEdit}
         />
       ) : (
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          lang={lang}
-          className={cn(
-            "m-0 font-reading font-semibold text-pretty tracking-normal text-foreground",
-            embedded ? "text-xl @min-[760px]:text-2xl" : "text-2xl"
-          )}
-        >
-          {note.ideaStatement}
-        </h1>
+        <div className="flex flex-col gap-2">
+          {/* The heading takes focus when the page opens (for a screen reader), and draws no ring
+              for it: nobody moved there with the keyboard, and a heading is no control. */}
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            lang={lang}
+            className={cn(
+              "m-0 font-reading font-semibold text-pretty tracking-normal text-foreground outline-none",
+              embedded ? "text-xl @min-[760px]:text-2xl" : "text-2xl"
+            )}
+          >
+            {heading.title}
+          </h1>
+          {heading.lead ? (
+            <p
+              lang={lang}
+              className="m-0 max-w-(--measure) font-reading text-reading leading-7 text-pretty text-secondary-foreground"
+            >
+              {heading.lead}
+            </p>
+          ) : null}
+        </div>
       )}
       <p className="m-0 max-w-(--measure) text-sm text-muted-foreground">
         {interpolateNodes(t(provenance.key), {
           ...Object.fromEntries(
             Object.entries(provenance.values).map(([name, value]) => [name, String(value)])
           ),
-          model: (
+          // In a panel the writer is "IA", its model's ID the tooltip: an ID is no chrome.
+          model: embedded ? (
+            <span title={note.generationModel}>{t("notePage.provenance.ai")}</span>
+          ) : (
             <strong className="font-semibold text-secondary-foreground">
               {note.generationModel}
             </strong>
@@ -156,6 +173,11 @@ export function NoteHeader({
             {state.pending ? (
               <span className="text-xs text-muted-foreground">
                 {t("notePage.status.pending_review")}
+              </span>
+            ) : embedded ? (
+              // One plain status in a panel: the note is in use, and the person has not read it yet.
+              <span className="text-xs text-muted-foreground">
+                {t("notePage.badge.notReviewed")}
               </span>
             ) : (
               <>

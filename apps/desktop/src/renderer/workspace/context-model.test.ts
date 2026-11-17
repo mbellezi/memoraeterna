@@ -8,6 +8,7 @@ import {
   appendRelations,
   connectionCounts,
   connectionMeta,
+  connectionsDetail,
   stripParts,
   suggestionRouting,
   connectionRow,
@@ -200,6 +201,31 @@ describe("counted nouns", () => {
     expect(countText(pt, "connections", 5)).toBe("5 conexões");
     expect(countText(en, "suggestions", 1)).toBe("1 suggestion");
     expect(countText(en, "passages", 0)).toBe("0 passages");
+  });
+});
+
+describe("counted nouns at zero, and a note's one count", () => {
+  it("write zero with the plural in pt-BR, where CLDR files 0 under 'one'", () => {
+    expect(countText(pt, "connections", 0)).toMatch(/^0\sconexões$/u);
+    expect(countText(pt, "suggestions", 0)).toMatch(/^0\ssugestões$/u);
+    expect(countText(pt, "connections", 1)).toMatch(/^1\sconexão$/u);
+  });
+
+  it("say a note's connections and suggestions apart, the same line in the panel and the body", () => {
+    const suggested = Array.from({ length: 19 }, () => ({ state: "suggested" as const }));
+    expect(connectionsDetail(pt, suggested, { hasMore: false, total: 19 })).toMatch(
+      /^0\sconexões · 19\ssugestões$/u
+    );
+    expect(
+      connectionsDetail(pt, [{ state: "applied" }, { state: "kept" }], {
+        hasMore: false,
+        total: 2
+      })
+    ).toMatch(/^2\sconexões$/u);
+    // Rows still to load count as connections, as the strip's number does.
+    expect(connectionsDetail(en, [{ state: "suggested" }], { hasMore: true, total: 4 })).toMatch(
+      /^3\sconnections · 1\ssuggestion$/u
+    );
   });
 });
 

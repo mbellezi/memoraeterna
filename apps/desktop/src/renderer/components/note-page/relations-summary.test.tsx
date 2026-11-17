@@ -54,9 +54,11 @@ describe("a note's relations beside a docked context panel", () => {
   it("show the stance summary, with the suggestions counted and what is not loaded yet", () => {
     const html = plain(relations("en", "summary"));
     expect(html).toContain("Each connection, with its evidence, is in the context panel.");
-    // One chip per stance with its count: four supports, two extends, one contradicts.
-    expect(html).toMatch(/supports<\/span>\s*<span[^>]*>4<\/span>/u);
-    expect(html).toMatch(/extends<\/span>\s*<span[^>]*>2<\/span>/u);
+    // One chip per stance with the count of its connections, the suggestions apart: a suggestion
+    // is no connection until it is kept (two supports, one extends, no contradicts chip).
+    expect(html).toMatch(/supports<\/span>\s*<span[^>]*>2<\/span>/u);
+    expect(html).toMatch(/extends<\/span>\s*<span[^>]*>1<\/span>/u);
+    expect(html).not.toMatch(/contradicts<\/span>\s*<span[^>]*>\d/u);
     expect(html).toContain("4 suggestions");
     expect(html).toContain("3 more");
     // No row is listed: the context panel lists them.

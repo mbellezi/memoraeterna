@@ -1,11 +1,11 @@
-import { useId, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { NotePage, NotePageEvidence } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { citationTarget, type PassageAnchor } from "../../lib/object-navigation";
 import { ObjectKindGlyph } from "../glyphs";
-import { evidenceLinkState, evidenceLocator } from "./note-page-model";
+import { evidenceLinkState, evidenceLocatorParts } from "./note-page-model";
 import { useClampOverflow } from "./use-clamp-overflow";
 
 const linkClass = "inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline";
@@ -31,7 +31,7 @@ function EvidenceFigure({
   const overflows = useClampOverflow(quote, !expanded);
   const quoteId = useId();
   const state = evidenceLinkState(item);
-  const locator = evidenceLocator(item, t);
+  const locator = evidenceLocatorParts(item, t);
   const open = () => {
     const target = citationTarget({
       sourceItemId: item.sourceItemId,
@@ -57,9 +57,15 @@ function EvidenceFigure({
           </div>
         </blockquote>
         <figcaption className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          <span className="min-w-0 basis-full [overflow-wrap:anywhere]">
-            {item.workTitle ?? item.sourceTitle}
-            {locator ? ` · ${locator}` : ""}
+          <span className="min-w-0 basis-full">
+            <span className="[overflow-wrap:anywhere]">{item.workTitle ?? item.sourceTitle}</span>
+            {locator.map((part) => (
+              // Each part stays whole: a line breaks only between parts, never inside "trecho 4".
+              <Fragment key={part}>
+                {" · "}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ))}
           </span>
           {state === "open" ? (
             <button type="button" className={linkClass} onClick={open}>
@@ -94,7 +100,9 @@ function EvidenceFigure({
       <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <ObjectKindGlyph kind="source" className="text-object-source" />
         <span className="text-sm font-medium">{item.workTitle ?? item.sourceTitle}</span>
-        {locator ? <span className="text-xs text-muted-foreground">{locator}</span> : null}
+        {locator.length > 0 ? (
+          <span className="text-xs text-muted-foreground">{locator.join(" · ")}</span>
+        ) : null}
         <span className="flex-1" />
         {state === "open" ? (
           <button
