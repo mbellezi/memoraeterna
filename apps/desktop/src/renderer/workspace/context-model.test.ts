@@ -8,7 +8,6 @@ import {
   appendRelations,
   connectionCounts,
   connectionMeta,
-  connectionCountWords,
   connectionsDetail,
   overlayFocusSelectors,
   stripParts,
@@ -35,6 +34,7 @@ import {
   tabShortcut,
   tabSlots
 } from "./context-model";
+import { connectionCountWords } from "../lib/connection-words";
 import { defaultWorkspace, contextTabFor } from "./state";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

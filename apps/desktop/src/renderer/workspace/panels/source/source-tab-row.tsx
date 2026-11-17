@@ -10,8 +10,8 @@ import { cn } from "../../../lib/cn";
 export interface TabItem<T extends string> {
   id: T;
   label: string;
-  /** A count after the label ("Notas 18"); absent for tabs that hold no list. */
-  count?: number;
+  /** A count after the label ("Notas 18"), formatted or not; absent for tabs that hold no list. */
+  count?: number | string;
   /** Words after the count that count something else ("· 235 sugestões"), never added to it. */
   aside?: string;
 }

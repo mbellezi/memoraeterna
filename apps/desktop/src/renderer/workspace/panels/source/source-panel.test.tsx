@@ -26,6 +26,7 @@ const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
 const now = new Date(2026, 10, 12, 9, 30).getTime();
 const detail = sourceFixture(now);
+const uuidOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const topicChip = (title: string): NotePath => ({
   status: "placed",
   crumbs: [{ id: "00000000-0000-4000-8000-000000000101", title }]
@@ -140,8 +141,8 @@ describe("the live generation strip", () => {
     expect(html).toContain('data-strip="done"');
     expect(html).toMatch(/Ready in 4\u00a0min/u);
     expect(html).toContain("18 notes");
-    expect(html).toContain("1 connection");
-    expect(html).toContain("1 suggestion");
+    expect(html).toContain("1\u00a0connection");
+    expect(html).toContain("1\u00a0suggestion");
     expect(html).not.toContain("Generating knowledge");
   });
 
@@ -311,13 +312,46 @@ describe("the tabs", () => {
     });
     // Once in the strip's done line, once over the tab's list; the tab counts the kept connection
     // and says the suggestion apart in words, never their sum (gate U2 b, 22/36).
-    expect(html).toContain(">1 conexão</span>");
-    expect(html).toContain(">1 sugestão</span>");
-    expect(html).toContain("1 conexão · 1 sugestão");
+    expect(html).toContain(">1\u00a0conexão</span>");
+    expect(html).toContain(">1\u00a0sugestão</span>");
+    expect(html).toContain("1\u00a0conexão · 1\u00a0sugestão");
     expect(html).toMatch(
-      /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1<\/span><span[^>]*>· (?:<!-- -->)?1 sugestão<\/span>/u
+      /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1<\/span><span[^>]*>· (?:<!-- -->)?1\u00a0sugestão<\/span>/u
     );
     expect(html).not.toMatch(/data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>2</u);
+  });
+
+  it("says the strip's and the tab heading's counts in the app's one wording, at 1,234 too", () => {
+    const done = doneProgress(now);
+    const progress = {
+      ...done,
+      steps: { ...done.steps, relations: { state: "done" as const, count: 1234, suggested: 1234 } }
+    };
+    const [applied, suggested] = detail.relations;
+    const many = {
+      ...detail,
+      relations: [
+        ...Array.from({ length: 1234 }, (_, n) => ({ ...applied!, id: uuidOf(1000 + n) })),
+        ...Array.from({ length: 1234 }, (_, n) => ({ ...suggested!, id: uuidOf(5000 + n) }))
+      ]
+    };
+    const html = renderToString(
+      <SourcePanelView
+        t={pt}
+        address={`${sourceFixtureAddress}#relation=${applied!.id}`}
+        mode="full"
+        detail={many}
+        snapshot={snapshot({ load: { status: "ready", detail: many }, ...stripOf(progress) })}
+        handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+      />
+    ).replace(/\u00a0/gu, " ");
+    // The strip's parts and the tab heading's line, both from connectionCountParts/Words.
+    expect(html).toContain(">1.234 conexões</span>");
+    expect(html).toContain(">1.234 sugestões</span>");
+    expect(html).toContain("1.234 conexões · 1.234 sugestões");
+    expect(html).toMatch(
+      /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1.234<\/span>/u
+    );
   });
 
   it("pages a long Conexões list as the Notes tab does, keeping the named relation on the page", () => {
@@ -341,7 +375,7 @@ describe("the tabs", () => {
     const first = render(`${sourceFixtureAddress}#relation=${many[0]!.id}`);
     expect(rows(first)).toBe(30);
     expect(first).toContain("Mostrar mais 30");
-    expect(first).toContain("0 conexões · 70 sugestões");
+    expect(first).toContain("0\u00a0conexões · 70\u00a0sugestões");
     expect(rows(render(`${sourceFixtureAddress}#relation=${many[44]!.id}`))).toBe(45);
   });
 

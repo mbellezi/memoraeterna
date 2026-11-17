@@ -48,7 +48,7 @@ import {
   relationsViewReducer,
   type RelationsView
 } from "./relations-view";
-import { isSingular } from "../../lib/plural";
+import { suggestionWords } from "../../lib/connection-words";
 
 const pill =
   "inline-flex h-5 items-center rounded-full border border-border px-2 text-xs font-medium text-secondary-foreground";
@@ -477,9 +477,7 @@ function RelationSummary({ t, relations }: { t: Translator; relations: NotePageR
           ))}
         {suggestions > 0 ? (
           <li className={cn(chip, "border-dashed border-border-strong text-secondary-foreground")}>
-            {t(isSingular(t.locale, suggestions) ? "explore.note.suggestionsOne" : "explore.note.suggestionsMany", {
-              values: { count: suggestions }
-            })}
+            {suggestionWords(t, suggestions)}
           </li>
         ) : null}
         {more > 0 ? (
@@ -673,7 +671,8 @@ export function NoteRelations({
               ? // The context panel's own count: connections and suggestions apart.
                 connectionsDetail(t, relations.items, {
                   hasMore: relations.items.length < relations.total,
-                  total: relations.total
+                  total: relations.total,
+                  suggested: relations.suggested ?? null
                 })
               : relations.total}
           </span>

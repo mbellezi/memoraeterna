@@ -12,7 +12,8 @@ import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import { useSourceHistory } from "./source-details";
-import { connectionCountsLine, connectionsPageSize, relationCounts } from "./source-panel-model";
+import { connectionCountWords } from "../../../lib/connection-words";
+import { connectionsPageSize, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
 
 /**
@@ -80,7 +81,7 @@ export function ConnectionsTab({
     <>
       <Section
         title={t("sourcePage.connections.notes")}
-        {...(total > 0 ? { hint: connectionCountsLine(t, applied, suggested).join(" · ") } : {})}
+        {...(total > 0 ? { hint: connectionCountWords(t, applied, suggested) } : {})}
       >
         {total === 0 ? (
           <Quiet>{t("sourcePage.connections.notesEmpty")}</Quiet>

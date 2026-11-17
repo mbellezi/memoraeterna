@@ -3056,8 +3056,6 @@
         "reading": "lettura",
         "relationsDone": "{count} collegamenti",
         "relationsDoneOne": "1 collegamento",
-        "relationsSuggested": "{count} suggerimenti",
-        "relationsSuggestedOne": "1 suggerimento",
         "searchable": "{count} ricercabili",
         "searchableOne": "1 ricercabile",
         "searching": "ricerca",
@@ -4810,8 +4808,6 @@
       "goneBody": "Potrebbe essere stata unita a un’altra nota o rimossa. Nient’altro è cambiato.",
       "goneHeadline": "Questa nota non è più nella tua libreria.",
       "moreRelations": "altre {count}",
-      "suggestionsMany": "{count} suggerimenti",
-      "suggestionsOne": "{count} suggerimento",
       "summaryEmpty": "Ancora nessuna connessione. Il pannello di contesto, accanto, mostra come collegare questa nota.",
       "summaryHint": "Ogni connessione, con la sua evidenza, è nel pannello di contesto."
     },

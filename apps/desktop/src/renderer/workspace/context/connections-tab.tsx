@@ -1,6 +1,11 @@
 import { useState, type KeyboardEvent } from "react";
 import { Check, Delete, Link2, X } from "lucide-react";
-import { formatObjectAddress, type NotePageRelation, type ObjectResolved } from "@app/domain";
+import {
+  formatObjectAddress,
+  type NotePageRelation,
+  type ObjectResolved,
+  type TopicRelatedTopic
+} from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { refreshRelationLimit, relationSentence } from "../../components/note-page/note-page-model";
@@ -8,6 +13,7 @@ import { StanceGlyph } from "../../components/glyphs";
 import { Button } from "../../components/ui/button";
 import { Kbd } from "../../components/ui/kbd";
 import { cn } from "../../lib/cn";
+import { connectionCountParts, connectionCountWords } from "../../lib/connection-words";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
 import {
   connectionMeta,
@@ -390,6 +396,7 @@ function NoteConnections(props: ContextTabProps) {
       return {
         items: page.items,
         total: page.total,
+        suggested: page.suggested ?? null,
         next: page.items.length > 0 && page.items.length < page.total ? page.items.length : null
       };
     },
@@ -481,7 +488,8 @@ function OtherConnectionsView({
   onRetry,
   mapAddress,
   state,
-  partial = false
+  partial = false,
+  detail
 }: {
   t: Translator;
   kind: ContextTabProps["kind"];
@@ -498,13 +506,15 @@ function OtherConnectionsView({
   state: PanelLoadState;
   /** More pages follow: the rows shown are not the whole count, so no total is stated. */
   partial?: boolean;
+  /** What the heading counts, when the rows are not themselves connections (a topic's topics). */
+  detail?: string;
 }) {
   const heading = (
     <ContextHeading
       title={t(`contextPanel.headings.connections.${kind}.title`)}
       description={t(`contextPanel.headings.connections.${kind}.description`)}
       {...(state === "success" && !partial
-        ? { detail: `${countText(t, "connections", rows.length)}.` }
+        ? { detail: `${detail ?? countText(t, "connections", rows.length)}.` }
         : {})}
     />
   );
@@ -629,6 +639,28 @@ function SourceConnections(props: ContextTabProps) {
   );
 }
 
+/**
+ * A topic's Conexões: its neighbouring topics, each with its connections and suggestions apart in
+ * the app's one wording. The rows are topics, not connections, so the heading and the strip count
+ * the connections they carry: the heading says the sums in the same words, the strip the
+ * connections' sum (gate U2 b review, 4).
+ */
+export function topicConnections(
+  t: Translator,
+  related: readonly Pick<TopicRelatedTopic, "id" | "title" | "relationCount" | "suggestedCount">[]
+): { rows: OtherConnection[]; detail: string; count: number } {
+  const rows: OtherConnection[] = related.map((topic) => ({
+    key: topic.id,
+    address: formatObjectAddress({ kind: "topic", id: topic.id }),
+    kind: "topic",
+    title: topic.title ?? "",
+    meta: connectionCountParts(t, topic.relationCount, topic.suggestedCount)
+  }));
+  const count = related.reduce((sum, topic) => sum + topic.relationCount, 0);
+  const suggestions = related.reduce((sum, topic) => sum + topic.suggestedCount, 0);
+  return { rows, detail: connectionCountWords(t, count, suggestions), count };
+}
+
 function TopicConnections(props: ContextTabProps) {
   const { t, id, address, active, onOpen, onState, onCount } = props;
   const { read, retry } = useContextRead({
@@ -640,28 +672,19 @@ function TopicConnections(props: ContextTabProps) {
   const related = read.status === "ready" && read.value ? read.value.relatedTopics : [];
   const empty: Read<{ items: unknown[] }> =
     read.status === "ready" ? { status: "ready", value: { items: related } } : read;
-  const rows: OtherConnection[] = related.map((topic) => ({
-    key: topic.id,
-    address: formatObjectAddress({ kind: "topic", id: topic.id }),
-    kind: "topic",
-    title: topic.title ?? "",
-    // Connections and suggestions apart, as the topic page and the note say them.
-    meta: [
-      countText(t, "connections", topic.relationCount),
-      ...(topic.suggestedCount > 0 ? [countText(t, "suggestions", topic.suggestedCount)] : [])
-    ]
-  }));
+  const { rows, detail, count } = topicConnections(t, related);
   const resolved = useResolved(
     rows.map((row) => row.address),
     { active, path: true }
   );
   const state = listState(empty);
   useReportedState(state, onState);
-  useReportedCount(read.status === "ready" ? rows.length : null, onCount);
+  useReportedCount(read.status === "ready" ? count : null, onCount);
   return (
     <OtherConnectionsView
       t={t}
       kind="topic"
+      detail={detail}
       read={read.status === "ready" && read.value === null ? { status: "error" } : read}
       rows={rows}
       resolved={resolved}

@@ -13,7 +13,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { isSilentRefresh, type LoadOutcome } from "../../lib/hidden-view";
 import { relationTypeView, type Stance } from "../../lib/relation-stance";
 import type { OpenedObject } from "../../lib/view-history";
-import { connectionCountWords } from "../../workspace/context-model";
+import { connectionCountWords } from "../../lib/connection-words";
 
 /**
  * The decisions of the Topic page that need no renderer: what it calls things, how it counts,

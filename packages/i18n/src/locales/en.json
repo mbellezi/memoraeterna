@@ -3056,8 +3056,6 @@
         "reading": "reading",
         "relationsDone": "{count} connections",
         "relationsDoneOne": "1 connection",
-        "relationsSuggested": "{count} suggestions",
-        "relationsSuggestedOne": "1 suggestion",
         "searchable": "{count} searchable",
         "searchableOne": "1 searchable",
         "searching": "searching",
@@ -4810,8 +4808,6 @@
       "goneBody": "It may have been merged into another note or removed. Nothing else changed.",
       "goneHeadline": "This note is no longer in your library.",
       "moreRelations": "{count} more",
-      "suggestionsMany": "{count} suggestions",
-      "suggestionsOne": "{count} suggestion",
       "summaryEmpty": "No connections yet. The context panel beside it shows how to link this note.",
       "summaryHint": "Each connection, with its evidence, is in the context panel."
     },
