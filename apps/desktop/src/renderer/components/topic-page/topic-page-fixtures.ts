@@ -13,6 +13,7 @@ export function centralNote(overrides: Partial<TopicCentralNote> = {}): TopicCen
     sourceId: topicFixtureId(200),
     sourceTitle: "Forgetting curve",
     relationCount: 6,
+    suggestedCount: 0,
     provenance: "ai",
     centrality: 0.91,
     ...overrides
@@ -88,7 +89,8 @@ export function topicPage(overrides: Partial<TopicPage> = {}): TopicPage {
         title: "Savings method",
         idea: "Ebbinghaus measured memory by the time saved when relearning a list.",
         sourceTitle: "Forgetting curve (encyclopedia)",
-        relationCount: 1
+        relationCount: 0,
+        suggestedCount: 19
       }),
       centralNote({
         id: topicFixtureId(102),
@@ -111,8 +113,8 @@ export function topicPage(overrides: Partial<TopicPage> = {}): TopicPage {
       { id: topicFixtureId(201), title: "A replication study", subtitle: null, noteCount: 1 }
     ],
     relatedTopics: [
-      { id: topicFixtureId(20), title: "Spaced repetition", relationCount: 8 },
-      { id: topicFixtureId(21), title: null, relationCount: 1 }
+      { id: topicFixtureId(20), title: "Spaced repetition", relationCount: 8, suggestedCount: 3 },
+      { id: topicFixtureId(21), title: null, relationCount: 1, suggestedCount: 0 }
     ],
     relationStances: {
       supports: 9,
@@ -124,6 +126,7 @@ export function topicPage(overrides: Partial<TopicPage> = {}): TopicPage {
       mentions: 0,
       related: 7
     },
+    relationSuggestions: 12,
     lastChange: {
       changeSetId: topicFixtureId(900),
       titleKey: "topics.changeSets.place",

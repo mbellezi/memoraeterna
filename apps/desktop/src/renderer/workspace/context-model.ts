@@ -343,12 +343,17 @@ export function connectionsDetail(
   page: { hasMore: boolean; total: number | null }
 ): string {
   const { suggestions } = connectionCounts(relations);
-  return [
-    countText(t, "connections", connectionTotal(relations, page)),
-    suggestions > 0 ? countText(t, "suggestions", suggestions) : null
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return connectionCountWords(t, connectionTotal(relations, page), suggestions);
+}
+
+/**
+ * The same words from two counts a read already split (a topic's notes, a neighbouring topic):
+ * "0 conexões · 19 sugestões", suggestions named only when there are some, never one sum.
+ */
+export function connectionCountWords(t: Translator, connections: number, suggestions: number) {
+  const words = [countText(t, "connections", connections)];
+  if (suggestions > 0) words.push(countText(t, "suggestions", suggestions));
+  return words.join(" · ");
 }
 
 const confidenceKeys: Readonly<Record<RelationConfidenceWord, MessageKey>> = {

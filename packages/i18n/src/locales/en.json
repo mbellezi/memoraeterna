@@ -3273,9 +3273,7 @@
         "subtopics": "{count} subtopics",
         "subtopicsOne": "1 subtopic",
         "items": "{count} items",
-        "itemsOne": "1 item",
-        "relations": "{count} relations",
-        "relationsOne": "1 relation"
+        "itemsOne": "1 item"
       },
       "aliases": "Also called: {names}",
       "ask": {
@@ -3323,7 +3321,6 @@
         "notes": "Central notes",
         "notesHint": "the most connected to the others",
         "writtenByYou": "Written by you",
-        "noRelations": "No relations",
         "movedFrom": "Moved here from {topic}",
         "seeAll": "See all {count} notes",
         "allNotes": "All notes in this topic",
@@ -3333,7 +3330,7 @@
       },
       "side": {
         "related": "Related topics",
-        "stances": "Relations of this topic's notes"
+        "stances": "Connections of this topic's notes"
       }
     },
     "shape": {

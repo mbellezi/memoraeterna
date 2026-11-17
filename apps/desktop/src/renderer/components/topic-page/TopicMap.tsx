@@ -10,8 +10,8 @@ import type { NotesListState } from "./topic-page-controller";
 import {
   countLabel,
   moreSubtopicsLabel,
+  connectionsLabel,
   noteSourceLine,
-  relationsLabel,
   topicTitle,
   type TopicPageActions
 } from "./topic-page-model";
@@ -172,14 +172,29 @@ function CentralNote({
   actions: TopicPageActions;
 }) {
   const source = noteSourceLine(t, note);
+  // The note is named by its title, as every list and the note page's heading name it; its idea
+  // statement is the lead line under it, as on the note page (gate U2 b, 26/37).
+  const idea = note.idea.trim() !== "" && note.idea !== note.title ? note.idea : null;
   return (
     <button type="button" className={rowButton} onClick={() => actions.openNote(note.id)}>
-      <ObjectKindGlyph kind="note" className="mt-1.5 text-object-note" />
+      <ObjectKindGlyph kind="note" className="mt-0.5 text-object-note" />
       <span className="sr-only">{t("objects.kinds.note")}: </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="font-reading text-reading leading-6 text-pretty">
-          {note.idea || note.title}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span
+          data-note-name
+          title={note.title}
+          className="line-clamp-2 text-sm leading-5 font-medium text-foreground [overflow-wrap:anywhere]"
+        >
+          {note.title}
         </span>
+        {idea ? (
+          <span
+            data-note-idea
+            className="line-clamp-2 max-w-(--measure) font-reading text-sm leading-6 text-secondary-foreground text-pretty"
+          >
+            {idea}
+          </span>
+        ) : null}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {source ? (
             <>
@@ -187,7 +202,7 @@ function CentralNote({
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          <span>{relationsLabel(t, note.relationCount)}</span>
+          <span>{connectionsLabel(t, note)}</span>
           <Provenance t={t} provenance={note.provenance} />
         </span>
         {/* Where a note came from says something only when that topic has a name: "moved here

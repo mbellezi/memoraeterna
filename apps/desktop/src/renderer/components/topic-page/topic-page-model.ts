@@ -13,6 +13,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { isSilentRefresh, type LoadOutcome } from "../../lib/hidden-view";
 import { relationTypeView, type Stance } from "../../lib/relation-stance";
 import type { OpenedObject } from "../../lib/view-history";
+import { connectionCountWords } from "../../workspace/context-model";
 
 /**
  * The decisions of the Topic page that need no renderer: what it calls things, how it counts,
@@ -56,14 +57,13 @@ export function isRootPage(page: Pick<TopicPage, "topic">): boolean {
   return page.topic.parentId === null;
 }
 
-export type CountNoun = "notes" | "sources" | "subtopics" | "items" | "relations";
+export type CountNoun = "notes" | "sources" | "subtopics" | "items";
 
 const countKeys = {
   notes: ["topics.page.counts.notesOne", "topics.page.counts.notes"],
   sources: ["topics.page.counts.sourcesOne", "topics.page.counts.sources"],
   subtopics: ["topics.page.counts.subtopicsOne", "topics.page.counts.subtopics"],
-  items: ["topics.page.counts.itemsOne", "topics.page.counts.items"],
-  relations: ["topics.page.counts.relationsOne", "topics.page.counts.relations"]
+  items: ["topics.page.counts.itemsOne", "topics.page.counts.items"]
 } as const satisfies Record<CountNoun, readonly [MessageKey, MessageKey]>;
 
 /** "1 note", "23 notes": the singular has its own message, the plural carries the number. */
@@ -100,8 +100,9 @@ export interface StanceRow {
 }
 
 /**
- * The relations of the topic's notes by type: legend order of the stance first, then the larger
- * count. Types without relations are left out.
+ * The connections (applied relations) of the topic's notes by type: legend order of the stance
+ * first, then the larger count. Types without connections are left out; suggestions are counted
+ * apart (`relationSuggestions`), never in a stance.
  */
 export function stanceRows(stances: TopicRelationStances): StanceRow[] {
   return Object.entries(stances)
@@ -127,8 +128,15 @@ export function noteSourceLine(
   return note.provenance === "human" ? t("topics.page.map.writtenByYou") : null;
 }
 
-export function relationsLabel(t: Translator, count: number): string {
-  return count === 0 ? t("topics.page.map.noRelations") : countLabel(t, "relations", count);
+/**
+ * "0 conexões · 19 sugestões": a note's or a neighbouring topic's connections and suggestions in
+ * the note page's words (one count model, design record §5.6; never "relações", §11).
+ */
+export function connectionsLabel(
+  t: Translator,
+  counts: { relationCount: number; suggestedCount: number }
+): string {
+  return connectionCountWords(t, counts.relationCount, counts.suggestedCount);
 }
 
 // ---------------------------------------------------------------------------

@@ -266,7 +266,7 @@ describe("Topic page map of content", () => {
     expect(html).not.toContain(">Subtopics<");
   });
 
-  it("lists the central notes in order with source, relations and who wrote them", () => {
+  it("lists the central notes with source, connections apart from suggestions and who wrote them", () => {
     const html = render(ready());
     expect(text(html)).toContain("the most connected to the others");
     const first = html.indexOf("Retention drops quickly");
@@ -275,13 +275,25 @@ describe("Topic page map of content", () => {
     expect(first).toBeGreaterThan(0);
     expect(second).toBeGreaterThan(first);
     expect(third).toBeGreaterThan(second);
-    expect(text(html)).toContain("6 relations");
-    expect(text(html)).toContain("1 relation");
-    expect(html).toContain("No relations");
+    // The note page's count model and words (gate U2 b, 23/38): never one sum called relations.
+    expect(text(html)).toMatch(/6\sconnections/u);
+    expect(text(html)).toMatch(/0\sconnections · 19\ssuggestions/u);
+    expect(text(html)).not.toMatch(/\brelations?\b/iu);
     expect(html).toContain("Written by you");
     expect(html).toContain(">AI<");
     expect(html).toContain("Your note");
     expect(html).toContain('<span class="sr-only">Note: </span>');
+  });
+
+  it("names each central note by its title, its idea statement the line under it (gate U2 b)", () => {
+    const html = render(ready());
+    const names = [...html.matchAll(/data-note-name="[^"]*"[^>]*>([^<]*)</gu)].map((m) => m[1]);
+    expect(names).toEqual(["Retention falls fast", "Savings method", "Review"]);
+    const ideas = [...html.matchAll(/data-note-idea="[^"]*"[^>]*>([^<]*)</gu)].map((m) => m[1]);
+    expect(ideas[0]).toBe(
+      "Retention drops quickly in the first hours after study and then slows down."
+    );
+    expect(html.indexOf("Retention falls fast")).toBeLessThan(html.indexOf("Retention drops"));
   });
 
   it("falls back to the title when a note has no idea statement", () => {
@@ -400,12 +412,14 @@ describe("Topic page map of content", () => {
 });
 
 describe("Topic page side column", () => {
-  it("lists neighbouring topics with their relation counts and the stances of the notes", () => {
+  it("lists neighbouring topics and the stances of the notes, connections apart from suggestions", () => {
     const html = render(ready());
     expect(html).toContain("Related topics");
     expect(html).toContain("Spaced repetition");
-    expect(text(html)).toContain("8 relations");
-    expect(html).toContain("Relations of this topic&#x27;s notes");
+    expect(text(html)).toMatch(/8\sconnections · 3\ssuggestions/u);
+    expect(text(html)).toMatch(/1\sconnection\b/u);
+    expect(html).toContain("Connections of this topic&#x27;s notes");
+    expect(html).toMatch(/data-stance-suggestions[^>]*>12\ssuggestions</u);
     expect(html).toContain("supports");
     expect(html).toContain("contrasts");
     expect(html).toContain("depends on");
@@ -426,12 +440,30 @@ describe("Topic page side column", () => {
             clarifies: 0,
             mentions: 0,
             related: 0
-          }
+          },
+          relationSuggestions: 0
         })
       )
     );
     expect(html).not.toContain("Related topics");
-    expect(html).not.toContain("Relations of this topic");
+    expect(html).not.toContain("Connections of this topic");
+  });
+
+  it("keeps the section for a topic whose notes have only suggestions, said as suggestions", () => {
+    const stances = topicPage().relationStances;
+    const html = render(
+      ready(
+        topicPage({
+          relationStances: Object.fromEntries(
+            Object.keys(stances).map((key) => [key, 0])
+          ) as typeof stances,
+          relationSuggestions: 108
+        })
+      )
+    );
+    expect(html).toContain("Connections of this topic&#x27;s notes");
+    expect(html).toMatch(/data-stance-suggestions[^>]*>108\ssuggestions</u);
+    expect(html).not.toContain("supports");
   });
 });
 

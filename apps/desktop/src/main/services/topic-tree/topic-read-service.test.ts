@@ -95,6 +95,7 @@ const pageRows = (overrides: Partial<TopicPageRows> = {}): TopicPageRows => ({
     mentions: 0,
     related: 0
   },
+  relationSuggestions: 0,
   lastChange: null,
   ...overrides
 });
@@ -204,17 +205,18 @@ describe("TopicReadService", () => {
         pageRows({
           relatedLeaves: [
             // A sibling at the page's level.
-            { topicId: id(5), relationCount: 2 },
-            // Two leaves under area three count for the level-2 topics they sit in.
-            { topicId: id(6), relationCount: 1 },
-            { topicId: id(7), relationCount: 4 },
-            { topicId: id(8), relationCount: 1 },
+            { topicId: id(5), relationCount: 2, suggestedCount: 0 },
+            // Two leaves under area three count for the level-2 topics they sit in; suggestions
+            // are lifted apart from connections.
+            { topicId: id(6), relationCount: 1, suggestedCount: 0 },
+            { topicId: id(7), relationCount: 4, suggestedCount: 3 },
+            { topicId: id(8), relationCount: 1, suggestedCount: 0 },
             // The page itself, a note directly on an ancestor and the root's own pile.
-            { topicId: id(4), relationCount: 9 },
-            { topicId: id(2), relationCount: 9 },
-            { topicId: id(1), relationCount: 9 },
+            { topicId: id(4), relationCount: 9, suggestedCount: 0 },
+            { topicId: id(2), relationCount: 9, suggestedCount: 0 },
+            { topicId: id(1), relationCount: 9, suggestedCount: 0 },
             // A topic the cache does not know (it was created after the ancestry was read).
-            { topicId: id(77), relationCount: 9 }
+            { topicId: id(77), relationCount: 9, suggestedCount: 0 }
           ]
         })
       );
@@ -222,9 +224,9 @@ describe("TopicReadService", () => {
       const page = await service.page({ id: id(4) });
       expect(page?.relatedTopics).toEqual([
         // Leaf seven lifts to leaf six, which also has its own relations: 4 + 1.
-        { id: id(6), title: "Leaf six", relationCount: 5 },
-        { id: id(5), title: "Leaf five", relationCount: 2 },
-        { id: id(8), title: null, relationCount: 1 }
+        { id: id(6), title: "Leaf six", relationCount: 5, suggestedCount: 3 },
+        { id: id(5), title: "Leaf five", relationCount: 2, suggestedCount: 0 },
+        { id: id(8), title: null, relationCount: 1, suggestedCount: 0 }
       ]);
       expect(page?.overview).toEqual({ status: "absent", canWrite: false });
     });
@@ -242,9 +244,9 @@ describe("TopicReadService", () => {
             { id: id(2), title: "Area two" }
           ],
           relatedLeaves: [
-            { topicId: id(7), relationCount: 3 },
-            { topicId: id(3), relationCount: 2 },
-            ...Array.from({ length: 20 }, (_, k) => ({ topicId: id(20 + k), relationCount: 1 }))
+            { topicId: id(7), relationCount: 3, suggestedCount: 0 },
+            { topicId: id(3), relationCount: 2, suggestedCount: 0 },
+            ...Array.from({ length: 20 }, (_, k) => ({ topicId: id(20 + k), relationCount: 1, suggestedCount: 0 }))
           ]
         })
       );
@@ -252,7 +254,12 @@ describe("TopicReadService", () => {
       const page = await service.page({ id: id(2) });
       expect(page?.relatedTopics).toHaveLength(8);
       // Leaf seven lifts to area three: 3 + 2.
-      expect(page?.relatedTopics[0]).toEqual({ id: id(3), title: "Area three", relationCount: 5 });
+      expect(page?.relatedTopics[0]).toEqual({
+        id: id(3),
+        title: "Area three",
+        relationCount: 5,
+        suggestedCount: 0
+      });
       expect(page?.relatedTopics.slice(1).every((topic) => topic.relationCount === 1)).toBe(true);
       // Equal counts break by title.
       expect(page?.relatedTopics.slice(1).map((topic) => topic.title)).toEqual(
@@ -266,14 +273,14 @@ describe("TopicReadService", () => {
     it("reads the ancestry once per generation and again when the tree moved on", async () => {
       repository.readAncestry.mockResolvedValue(ancestry(4));
       repository.readPage.mockResolvedValue(
-        pageRows({ relatedLeaves: [{ topicId: id(5), relationCount: 1 }] })
+        pageRows({ relatedLeaves: [{ topicId: id(5), relationCount: 1, suggestedCount: 0 }] })
       );
       const service = new TopicReadService({ getPool: () => pool });
       await service.page({ id: id(4) });
       await service.page({ id: id(4) });
       expect(repository.readAncestry).toHaveBeenCalledTimes(1);
       repository.readPage.mockResolvedValue(
-        pageRows({ generation: 5, relatedLeaves: [{ topicId: id(5), relationCount: 1 }] })
+        pageRows({ generation: 5, relatedLeaves: [{ topicId: id(5), relationCount: 1, suggestedCount: 0 }] })
       );
       repository.readAncestry.mockResolvedValue(ancestry(5));
       await service.page({ id: id(4) });

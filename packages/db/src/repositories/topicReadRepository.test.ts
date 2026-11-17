@@ -203,6 +203,7 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         );
       }
     }
+    // Note 3's clarifies relation is a suggestion (band suggest); every other one is applied.
     const relations: Array<[number, number, string, string]> = [
       [1, 6, "supports", "accepted"],
       [1, 8, "contrasts", "accepted"],
@@ -224,6 +225,12 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         explanation: "why",
         status: status as "accepted" | "rejected" | "pending_review"
       });
+    // The pending one is banded "suggest" in place: a suggestion, not a connection (D9).
+    await db().query(
+      `update atomic_note_relations set band = 'suggest'
+        where status = 'pending_review' and $1::uuid in (source_atomic_note_id, target_atomic_note_id)`,
+      [note(3)]
+    );
 
     // Tree: the root, three Areas (C is a leaf) and three subtopics.
     const repo = writer();
@@ -566,13 +573,19 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
     });
     expect(page?.path.map((entry) => entry.id)).toEqual([ids.root, ids.a, ids.a1]);
     expect(
-      page?.centralNotes.map((entry) => [entry.id, entry.centrality, entry.relationCount])
+      page?.centralNotes.map((entry) => [
+        entry.id,
+        entry.centrality,
+        entry.relationCount,
+        entry.suggestedCount
+      ])
     ).toEqual([
-      [note(1), expect.closeTo(0.9, 5), 3],
-      [note(2), expect.closeTo(0.8, 5), 1],
-      [note(3), expect.closeTo(0.7, 5), 2],
-      [note(12), expect.closeTo(0.3, 5), 0],
-      [note(4), null, 0]
+      // Connections and suggestions apart, as the note page counts them (gate U2 b, 23/38).
+      [note(1), expect.closeTo(0.9, 5), 3, 0],
+      [note(2), expect.closeTo(0.8, 5), 1, 0],
+      [note(3), expect.closeTo(0.7, 5), 1, 1],
+      [note(12), expect.closeTo(0.3, 5), 0, 0],
+      [note(4), null, 0, 0]
     ]);
     expect(page?.centralNotes[1]).toMatchObject({
       provenance: "human",
@@ -591,22 +604,24 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
       extends: 1,
       similar_to: 0,
       depends_on: 0,
-      clarifies: 1,
+      clarifies: 0,
       mentions: 0,
       related: 1
     });
-    // A pending-review relation still counts as a relation of note 3 (with note 2's, two); the
+    // The suggested clarifies relation of note 3 is counted apart from the stances.
+    expect(page?.relationSuggestions).toBe(1);
+    // The suggestion still makes note 11's topic a neighbour, counted as a suggestion; the
     // rejected relation of note 12 and the one to the rejected note 99 do not count.
     expect(
       page?.relatedLeaves
-        .map((leaf) => [leaf.topicId, leaf.relationCount])
+        .map((leaf) => [leaf.topicId, leaf.relationCount, leaf.suggestedCount])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     ).toEqual(
       [
-        [ids.a2, 1],
-        [ids.b1, 1],
-        [ids.c, 1],
-        [ids.root, 1]
+        [ids.a2, 1, 0],
+        [ids.b1, 1, 0],
+        [ids.c, 1, 0],
+        [ids.root, 0, 1]
       ].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     );
     expect(page?.lastChange).toMatchObject({

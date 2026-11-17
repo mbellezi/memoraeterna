@@ -236,6 +236,7 @@ describe("topics.page", () => {
         sourceId: id(30),
         sourceTitle: "Make It Stick",
         relationCount: 4,
+        suggestedCount: 2,
         provenance: "human",
         centrality: 0.93,
         movedFrom: { id: id(3), title: null, at }
@@ -243,7 +244,7 @@ describe("topics.page", () => {
     ],
     moreNotes: 22,
     sources: [{ id: id(30), title: "Make It Stick", subtitle: null, noteCount: 9 }],
-    relatedTopics: [{ id: id(4), title: "Sleep", relationCount: 6 }],
+    relatedTopics: [{ id: id(4), title: "Sleep", relationCount: 6, suggestedCount: 1 }],
     relationStances: {
       supports: 4,
       contrasts: 1,
@@ -254,6 +255,7 @@ describe("topics.page", () => {
       mentions: 0,
       related: 3
     },
+    relationSuggestions: 5,
     lastChange: {
       changeSetId: id(40),
       titleKey: "topics.changeSets.place",
