@@ -672,11 +672,7 @@ const callGrammarCases: Record<
       { areas: [newArea(1, topicAliases(1, 6), ""), ...sevenAreas.slice(1)] },
       { areas: [...sevenAreas, newArea(8, [])] },
       {
-        areas: [
-          ...sevenAreas.slice(0, 6),
-          newArea(7, ["T36"]),
-          newArea(8, topicAliases(37, 39))
-        ]
+        areas: [...sevenAreas.slice(0, 6), newArea(7, ["T36"]), newArea(8, topicAliases(37, 39))]
       }
     ]
   },
