@@ -25,7 +25,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createTopicNamingRepository, createTopicTreeRepository } from "@app/db";
-import type { JobRecord, JsonObject, PgPool, TopicNamingRows } from "@app/db";
+import type { JobRecord, JsonObject, PgPool, Queryable, TopicNamingRows } from "@app/db";
 import { backgroundBlockerOf, gardenerBlockerKey, topicLimits } from "@app/domain";
 import {
   MembershipSketchSchema,
@@ -135,6 +135,97 @@ export const topicNamingLimits = {
  */
 export const topicNamingCallGrammar = true;
 
+// ---------------------------------------------------------------------------
+// The naming drain (DEV)
+
+/**
+ * `MEMORA_TOPIC_NAMING_DRAIN=1` (DEV; the journeys set it on every cassette launch, beside
+ * `MEMORA_RELATIONS_DRAIN`): a naming job waits while the tree may still change under an import,
+ * so what it sends is a function of what the import brought, not of how far it had got. The
+ * product names a topic as soon as it exists and names it again once its members drift
+ * (`naming.renameDrift`); a hierarchical source brings its notes section by section, so the
+ * product's first name of a new topic sees however many sections had been placed by then. The
+ * cost to a gate run: a new topic stays unnamed until the import settles, where a person sees a
+ * name some 30 s after the topic appears. A packaged build ignores it.
+ */
+export const topicNamingDrainKnob = "MEMORA_TOPIC_NAMING_DRAIN";
+
+export function readTopicNamingDrainKnob(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean,
+  logger?: Pick<Console, "warn">
+): boolean {
+  if (isPackaged) return false;
+  const value = env[topicNamingDrainKnob]?.trim();
+  if (value && value !== "1") logger?.warn(`${topicNamingDrainKnob}=${value} is not 1; ignored`);
+  return value === "1";
+}
+
+export const topicNamingDrainLimits = {
+  /** A waiting naming job is asked for again this long after it looked. */
+  pollMs: 15_000,
+  /**
+   * The longest one wait lasts: past it the job names whatever the tree holds, so a tree that
+   * keeps changing is still named at least this often. Longer than a journey's import recorded live.
+   */
+  boundMs: 20 * 60_000
+} as const;
+
+/** The topic jobs that change which items a topic holds (naming's own kind aside). */
+export const namingDrainStructureTypes: readonly string[] = [
+  topicJobTypes.place,
+  topicJobTypes.sweep,
+  topicJobTypes.gate,
+  topicJobTypes.rebalance,
+  topicJobTypes.build,
+  topicJobTypes.audit
+];
+
+/**
+ * Whether a tree may still change under an import: an ingestion job (it brings a source's notes)
+ * runs or waits, or a structure job of the tree does, whenever it is due (they are debounced). A
+ * job a blocker set aside waits for its blocker, not for a worker, and holds nothing.
+ */
+export async function treeStillSettling(db: Queryable, treeId: string): Promise<boolean> {
+  const result = await db.query<{ settling: boolean }>(
+    `select exists (
+       select 1 from jobs
+        where (status = 'running' or (status = 'queued' and blocked_class is null))
+          and (type = 'ingestion'
+               or (type = any($2::text[]) and payload->>'treeId' = $1))
+     ) as settling`,
+    [treeId, [...namingDrainStructureTypes]]
+  );
+  return result.rows[0]?.settling === true;
+}
+
+/** How the drain reads a tree, and its bounds. */
+export interface TopicNamingDrain {
+  settling: (treeId: string) => Promise<boolean>;
+  pollMs: number;
+  boundMs: number;
+}
+
+export type NamingDrainStep =
+  { action: "run"; overdue: boolean } | { action: "wait"; since: number };
+
+/**
+ * One look of the drain: a settled tree is named now; a settling one waits from `since` (the first
+ * look of this wait) until `boundMs` has passed, and is then named anyway (`overdue`).
+ */
+export function namingDrainStep(input: {
+  settling: boolean;
+  since: number | undefined;
+  now: number;
+  boundMs: number;
+}): NamingDrainStep {
+  if (!input.settling) return { action: "run", overdue: false };
+  const since = input.since ?? input.now;
+  return input.now - since >= input.boundMs
+    ? { action: "run", overdue: true }
+    : { action: "wait", since };
+}
+
 const NamingSummarySchema = z
   .object({
     sketches: z.record(z.string(), MembershipSketchSchema).optional(),
@@ -162,6 +253,8 @@ export interface TopicNamingOptions {
   logger?: Pick<Console, "info" | "warn" | "error">;
   now?: () => Date;
   newId?: () => string;
+  /** Drain mode (DEV, `MEMORA_TOPIC_NAMING_DRAIN`): naming waits for the tree to settle. */
+  drain?: TopicNamingDrain;
 }
 
 /** One name to write: an LLM name with its description and aliases, or a TF-IDF provisional one. */
@@ -336,6 +429,8 @@ export class TopicNamingService {
   private readonly themeRequests = new Map<string, Set<string>>();
   /** No model route: naming falls back to provisional names until this time. */
   private routeBlockedUntil = 0;
+  /** Drain mode: when the current wait of each tree began. */
+  private readonly drainSince = new Map<string, number>();
 
   public constructor(private readonly options: TopicNamingOptions) {}
 
@@ -438,6 +533,8 @@ export class TopicNamingService {
   public async runName(job: JobRecord, signal: AbortSignal): Promise<JsonObject> {
     const { treeId } = TopicTreePayloadSchema.parse(jobTaskPayload(job.payload));
     if (this.options.aiMode !== "full") return { status: "skipped", reason: "deterministic" };
+    const drained = await this.drainWait(treeId);
+    if (drained) return drained;
     const pool = this.requirePool();
     const repository = createTopicNamingRepository(pool);
 
@@ -562,6 +659,40 @@ export class TopicNamingService {
       changeSets: counters.changeSets,
       ...structuredClone(counters.rejections)
     };
+  }
+
+  /**
+   * Drain mode (DEV): while the tree may still change under an import, the job asks for itself
+   * again `pollMs` later and returns what it waits for; null when it names now. A look that fails
+   * names now: the drain never holds naming on an error.
+   */
+  private async drainWait(treeId: string): Promise<JsonObject | null> {
+    const drain = this.options.drain;
+    if (!drain) return null;
+    const now = this.now().getTime();
+    let settling: boolean;
+    try {
+      settling = await drain.settling(treeId);
+    } catch (error) {
+      this.options.logger?.warn("Topic naming could not tell whether the tree settled", error);
+      settling = false;
+    }
+    const since = this.drainSince.get(treeId);
+    const step = namingDrainStep({ settling, since, now, boundMs: drain.boundMs });
+    if (step.action === "run") {
+      this.drainSince.delete(treeId);
+      if (step.overdue)
+        this.options.logger?.warn(
+          `Topic naming of tree ${treeId}: the tree kept changing for ` +
+            `${Math.round((now - (since ?? now)) / 1000)} s (drain mode); naming what it holds now`
+        );
+      return null;
+    }
+    this.drainSince.set(treeId, step.since);
+    await this.options.triggers.request(topicJobTypes.name, treeId, null, {
+      debounce: { delayMs: drain.pollMs, maxDelayMs: drain.pollMs }
+    });
+    return { status: "deferred", reason: "tree_settling", treeId, waitedMs: now - step.since };
   }
 
   /** Requests the naming job again for re-queued topics; never throws. */
