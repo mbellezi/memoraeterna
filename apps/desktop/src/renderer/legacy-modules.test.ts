@@ -32,14 +32,31 @@ const removedFiles = [
   "renderer/components/SourceConnectionGraph.tsx",
   "renderer/components/SourceConnectionGraph.test.ts",
   "renderer/components/source-connection-labels.ts",
-  "renderer/components/source-connection-labels.test.ts"
+  "renderer/components/source-connection-labels.test.ts",
+  // T156: the Review queue, Search and the old wiki browsers.
+  "renderer/components/ReviewQueueView.tsx",
+  "renderer/components/SearchView.tsx",
+  "renderer/components/search-result-opener.test.ts",
+  "renderer/components/WikiWorkspace.tsx",
+  "renderer/components/wiki-workspace.test.tsx",
+  "renderer/components/WikiNavigationPane.tsx",
+  "renderer/components/wiki-navigation-pane.test.tsx",
+  "renderer/components/WikiThemeTree.tsx",
+  "renderer/components/wiki-theme-tree.test.tsx",
+  "renderer/components/wiki-navigation.ts",
+  "renderer/components/wiki-navigation.test.ts",
+  "main/services/search-service.ts",
+  "main/services/search-service.test.ts"
 ];
 
 /** The removed IPC channels, by their key in `ipcChannels`. */
 const removedChannels = [
   // T157
   "knowledgeGraphDashboardGet",
-  "knowledgeGraphSourceConnectionDetailsGet"
+  "knowledgeGraphSourceConnectionDetailsGet",
+  // T156
+  "searchQuery",
+  "knowledgePendingNotesList"
 ];
 
 /** The removed `DesktopApi` methods and shared schemas. */
@@ -50,7 +67,19 @@ const removedNames = [
   "knowledgeGraphDashboardSchema",
   "knowledgeGraphSourceConnectionDetailsSchema",
   "KnowledgeGraphDashboard",
-  "KnowledgeGraphSourceConnectionDetails"
+  "KnowledgeGraphSourceConnectionDetails",
+  // T156
+  "searchInputSchema",
+  "searchResultsSchema",
+  "pendingAtomicNoteSchema",
+  "PendingAtomicNote",
+  "listPendingNotes",
+  "SearchService",
+  "searchText",
+  "searchNotesText",
+  "defaultSearchViewState",
+  "SearchViewState",
+  "SearchResultCard"
 ];
 
 /** The removed message namespaces (the first segment of a key). */

@@ -100,7 +100,6 @@ import {
   createBackgroundPolicy,
   type BackgroundPolicy
 } from "./services/gardener/background-policy.js";
-import { SearchService } from "./services/search-service.js";
 import { KnowledgeService } from "./services/knowledge-service.js";
 import { ObsidianSyncService } from "./services/obsidian-sync-service.js";
 import { IntegrationGateway } from "./services/integration-gateway.js";
@@ -300,7 +299,6 @@ let gardenerStatus: GardenerStatusService | null = null;
 /** The Inbox (F4 D29, T94): one list of what waits for the owner, and the verbs on it. */
 let inboxService: InboxService | null = null;
 let questionsService: QuestionsService | null = null;
-let searchService: SearchService | null = null;
 let knowledgeService: KnowledgeService | null = null;
 /** F4 D16 (T83): the optional re-match a change of the note decider offers; the Inbox accepts it. */
 let relationMatchBacklog: RelationMatchBacklog | null = null;
@@ -668,11 +666,6 @@ void app.whenReady().then(() => {
     userDataPath: app.getPath("userData"),
     logger: console
   });
-  searchService = new SearchService(
-    () => databaseService?.getPool() ?? null,
-    aiService,
-    async () => (await settingsService!.getApp()).debugMode
-  );
   registerWikiIpc(ipcMain, new WikiService(() => databaseService?.getPool() ?? null));
   registerObjectsIpc(ipcMain, new ObjectsService(() => databaseService?.getPool() ?? null));
   // The W2 read areas (F5 D30, T171): every one reads the open library and writes nothing.
@@ -1015,7 +1008,6 @@ void app.whenReady().then(() => {
     metadataEnrichmentService,
     hierarchicalIngestionService,
     jobSupervisor,
-    searchService,
     aiService,
     knowledgeService,
     integrationGateway,
@@ -1588,7 +1580,6 @@ function shutdownSteps(): ShutdownStep[] {
         localModelService = null;
         backupService = null;
         libraryResetService = null;
-        searchService = null;
         knowledgeService = null;
       }
     },

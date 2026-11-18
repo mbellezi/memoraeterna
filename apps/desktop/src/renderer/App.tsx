@@ -42,7 +42,6 @@ import { useStableCallback } from "./lib/stable-callback";
 import { useDocumentLanguage } from "./lib/document-language";
 import { readRememberedTheme, rememberTheme, useResolvedTheme } from "./lib/theme";
 import type { SettingsScope } from "./components/SettingsView";
-import { defaultSearchViewState, type SearchViewState } from "./components/SearchView";
 import type { LibraryExternalTarget } from "./components/LibraryView";
 import type { OpenableNavigation } from "./components/WhereIsThis";
 import type { ActivityNavigation } from "./components/activity/activity-model";
@@ -83,7 +82,7 @@ import {
  * The old view each place shows until its replacement lands (D6): the old views the shell hosts for
  * a destination, Settings, and the old views the rail's "Old screens" menu opens.
  */
-type ViewId = "wiki" | "library" | "inbox" | "map" | "settings" | LegacyViewId;
+type ViewId = "explore" | "library" | "inbox" | "map" | "settings" | LegacyViewId;
 
 const legacyViews: readonly string[] = legacyViewIds;
 const isLegacyView = (view: string): view is LegacyViewId => legacyViews.includes(view);
@@ -93,15 +92,16 @@ function viewOf(place: WorkspaceState["destination"], legacyView: LegacyViewId |
   if (legacyView !== null) return legacyView;
   if (place === "settings") return "settings";
   const host = legacyHostFor[place];
-  return host === null ? "map" : hostedViewIds[host];
+  if (host === null) return place === "explore" ? "explore" : "map";
+  return hostedViewIds[host];
 }
 
 /** The place an old view that a destination hosts belongs to (for a link that opens it). */
 const placeOfView: Record<
-  "wiki" | "library" | "inbox" | "map" | "settings",
+  "explore" | "library" | "inbox" | "map" | "settings",
   WorkspaceState["destination"]
 > = {
-  wiki: "explore",
+  explore: "explore",
   library: "library",
   inbox: "inbox",
   map: "map",
@@ -197,7 +197,6 @@ export function App({
   const [, setSystemInfo] = useState<SystemInfo | null>(initialSystemInfo);
   const [hasLoadedAppData, setHasLoadedAppData] = useState(Boolean(initialSettings));
   const [isSaving, setIsSaving] = useState(false);
-  const [searchState, setSearchState] = useState<SearchViewState>(defaultSearchViewState);
   const [libraryTarget, setLibraryTarget] = useState<LibraryExternalTarget | null>(null);
   const libraryTargetToken = useRef(0);
   const activeViewRef = useRef(activeView);
@@ -761,11 +760,7 @@ export function App({
     openLibrarySource,
     clearLibraryTarget: () => setLibraryTarget(null),
     openTopic,
-    wikiNotice: null,
-    wikiTopicId: null,
     openWikiObject,
-    closeWikiTopic: () => undefined,
-    openAskSource,
     openConnectionsSettings,
     activeSettingsScope,
     selectSettingsScope,
@@ -775,9 +770,7 @@ export function App({
     setMonitoringCapture,
     pushToast: (message, tone) => pushToast(t(message), tone),
     openImportedSource,
-    searchState,
-    screenScroll,
-    setSearchState
+    screenScroll
   };
 
   return (

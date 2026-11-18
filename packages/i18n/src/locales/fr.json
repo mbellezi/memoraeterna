@@ -750,8 +750,6 @@
       "label": "Navigation principale",
       "library": "Bibliotheque",
       "import": "Ajouter du contenu",
-      "search": "Rechercher",
-      "review": "Reviser les notes",
       "jobs": "Taches",
       "knowledgeGraph": "Graphe de connaissances",
       "settings": "Parametres"
@@ -1753,23 +1751,7 @@
     }
   },
   "search": {
-    "placeholder": "Rechercher des sources et preuves",
-    "action": "Rechercher",
-    "empty": "Aucune preuve correspondante.",
-    "scope": "Rechercher dans",
-    "scopeAll": "Toute la bibliotheque",
-    "page": "Page",
-    "markdownEvidence": "Preuve Markdown",
-    "kinds": {
-      "source": "Source",
-      "subitem": "Section",
-      "atomicNote": "Note atomique",
-      "entity": "Entite du graphe",
-      "relation": "Relation du graphe"
-    },
-    "resultsCount": "{count} résultats",
-    "graphResults": "Graphe de connaissances",
-    "openHint": "Ouvrir dans la bibliothèque"
+    "page": "Page"
   },
   "library": {
     "filterByType": "Filtrer par type de source",
@@ -1859,22 +1841,7 @@
   },
   "knowledge": {
     "review": {
-      "title": "Revision des notes atomiques",
-      "error": "Impossible de charger la file de revision.",
-      "empty": "Aucune note generee par l'IA n'attend une relecture facultative.",
-      "optional": "Ces notes sont deja utilisees. Les relire est facultatif.",
-      "unknownSource": "Source inconnue",
-      "fields": {
-        "title": "Titre",
-        "idea": "Idee principale",
-        "body": "Corps de la note"
-      },
-      "actions": {
-        "approve": "Approuver",
-        "edit": "Modifier",
-        "discard": "Rejeter",
-        "saveEdit": "Enregistrer"
-      }
+      "title": "Revision des notes atomiques"
     },
     "notes": {
       "emptyForSource": "Cette source n'a pas encore de notes atomiques.",
@@ -3290,11 +3257,6 @@
       }
     },
     "shape": {
-      "tabs": {
-        "label": "Vue du wiki",
-        "topic": "Sujet",
-        "map": "Carte"
-      },
       "title": "Carte",
       "lens": {
         "label": "Angle",
@@ -3516,13 +3478,7 @@
       }
     },
     "placeholder": {
-      "title": "Explorez vos sujets",
-      "body": "Choisissez un sujet dans l’arbre pour voir ce que disent vos notes. Tout ce que vous ajoutez est placé dans l’arbre pour vous, et Poser une question répond à partir de vos notes et de vos sources.",
-      "openLibrary": "Ouvrir la Bibliothèque",
-      "ask": "Poser une question",
-      "notice": "Ce lien pointait vers une page de l'ancien wiki, qui n'existe plus.",
-      "topicNotFound": "Ce lien pointait vers un sujet qui n’existe plus. Il a peut-être été supprimé.",
-      "dismiss": "Fermer"
+      "notice": "Ce lien pointait vers une page de l'ancien wiki, qui n'existe plus."
     },
     "unnamed": "Sujet sans nom",
     "errors": {
@@ -3605,30 +3561,14 @@
     }
   },
   "wiki": {
-    "treeWidth": "Largeur de l’arborescence : {width} pixels",
-    "resizeTreeHint": "Faites glisser pour ajuster. Utilisez les flèches gauche/droite, Début ou Fin. Double-cliquez pour rétablir.",
-    "resizeTree": "Ajuster la largeur de l’arborescence du wiki",
     "title": "Wiki",
-    "navigation": "Navigation du wiki",
-    "sources": "Toutes les sources",
-    "pages": "Pages",
     "search": "Rechercher dans ce périmètre…",
-    "empty": "Créez votre première page ou explorez le catalogue des sources.",
-    "save": "Enregistrer la révision",
-    "kinds": {
-      "topic": "Thème",
-      "entity": "Entité",
-      "collection": "Collection",
-      "synthesis": "Synthèse / comparaison"
-    },
     "errors": {
       "cycle": "Ce placement créerait un cycle. Choisissez une autre page parente ou collection.",
       "unavailable": "La base de données n’est pas encore prête."
     },
     "backToWiki": "Retour au second cerveau",
-    "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées.",
-    "loadMore": "Charger plus",
-    "notes": "Notes"
+    "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées."
   },
   "obsidianWiki": {
     "title": "Projection du wiki",

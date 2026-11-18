@@ -4,12 +4,10 @@ import {
   AtomicNoteGenerationOutputSchema,
   AtomicNoteRelationSchema,
   AtomicNoteSchema,
-  AtomicNoteSearchResultSchema,
   AtomicNoteStatusSchema,
   DocumentSchema,
   IngestionRunSchema,
   ObsidianSyncFileSchema,
-  SearchResultSchema,
   SourceItemSchema,
   SourceItemTypes,
   StorageSettingsSchema
@@ -97,25 +95,6 @@ describe("@app/domain schemas", () => {
       "rejected",
       "archived"
     ]);
-    const noteResult = {
-      kind: "atomic_note",
-      noteId: "an_01JABCDEF123456789",
-      sourceItemId: validSourceItem.id,
-      sourceTitle: "Source",
-      sourceType: "StandaloneArticle",
-      title: "Title",
-      ideaStatement: "Idea",
-      excerpt: "Excerpt",
-      textScore: 0.5,
-      vectorScore: 0.5,
-      graphScore: 0,
-      finalScore: 0.5
-    };
-    for (const status of ["active", "pending_review", "approved", "archived"])
-      expect(AtomicNoteSearchResultSchema.parse({ ...noteResult, status }).status).toBe(status);
-    expect(AtomicNoteSearchResultSchema.safeParse({ ...noteResult, status: "draft" }).success).toBe(
-      false
-    );
   });
 
   it("rejects invalid SourceItem type values", () => {
@@ -167,41 +146,6 @@ describe("@app/domain schemas", () => {
         ]
       }).success
     ).toBe(false);
-  });
-
-  it("distinguishes graph entities and relations in search results", () => {
-    const context = {
-      sourceItemId: "00000000-0000-4000-8000-000000000001",
-      sourceTitle: "Source",
-      sourceType: "WebArticle",
-      breadcrumbs: [],
-      excerpt: "Graph evidence",
-      graphScore: 0.9,
-      finalScore: 0.9
-    } as const;
-    expect(
-      SearchResultSchema.parse({
-        ...context,
-        kind: "entity",
-        entityId: "00000000-0000-4000-8000-000000000002",
-        entityType: "Concept",
-        canonicalName: "Knowledge graph",
-        aliases: [],
-        description: null
-      }).kind
-    ).toBe("entity");
-    expect(
-      SearchResultSchema.parse({
-        ...context,
-        kind: "relation",
-        relationId: "00000000-0000-4000-8000-000000000003",
-        subjectEntityId: "00000000-0000-4000-8000-000000000002",
-        subjectName: "Knowledge graph",
-        predicate: "connects",
-        objectEntityId: "00000000-0000-4000-8000-000000000004",
-        objectName: "Source"
-      }).kind
-    ).toBe("relation");
   });
 
   it("rejects storage settings that enable paths without configured roots", () => {

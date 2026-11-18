@@ -24,7 +24,7 @@ export interface LegacyMenuProps {
 
 /**
  * "Old screens": the quiet item above Ajustes that opens a menu of the old views that are still
- * reachable (D6). Each leaves when the card that replaces it lands (T156, T158, T166), and the
+ * reachable (D6). Each leaves when the card that replaces it lands (T158, T166), and the
  * item leaves with the last of them.
  */
 export function LegacyMenu({ t, current, onOpen }: LegacyMenuProps) {

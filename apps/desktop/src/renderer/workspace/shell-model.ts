@@ -26,17 +26,17 @@ export function hasNavigator(place: WorkspacePlace): boolean {
 }
 
 /** The old views a destination can host until the card that replaces its root lands. */
-export type LegacyHost = "wiki" | "library" | "inbox";
+export type LegacyHost = "library" | "inbox";
 
 /**
- * The old view each destination hosts until its replacement lands (D6): Explore the Wiki, the
- * Library its own view and the Inbox its screen; Home has no root before T148 and shows the
- * Library, where the app started before the shell. The Map hosts no old view: it has its own root
- * (null). The cards that replace a root (T141, T142, T148) take its entry out.
+ * The old view each destination hosts until its replacement lands (D6): the Library its own view
+ * and the Inbox its screen; Home has no root before T148 and shows the Library, where the app
+ * started before the shell. Explore and the Map host no old view: each has its own root (null).
+ * The cards that replace a root (T158, T148) take its entry out.
  */
 export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost | null>> = {
   home: "library",
-  explore: "wiki",
+  explore: null,
   library: "library",
   inbox: "inbox",
   map: null
@@ -47,7 +47,6 @@ export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost | null>> =
  * destination hosts is that destination's, never an "Old screens" item (a test pins the two apart).
  */
 export const hostedViewIds = {
-  wiki: "wiki",
   library: "library",
   inbox: "inbox"
 } as const satisfies Record<LegacyHost, string>;
@@ -64,8 +63,6 @@ export const destinationTitleKeys = {
 /** What a legacy view is called in the rail's overflow and in the title bar. */
 export const legacyTitleKeys = {
   import: "shell.navigation.import",
-  search: "shell.navigation.search",
-  review: "shell.navigation.review",
   jobs: "shell.navigation.jobs",
   debug: "debug.title"
 } as const satisfies Record<LegacyViewId, string>;

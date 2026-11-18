@@ -528,19 +528,6 @@ export class KnowledgeService {
     return this.sourceDeletionService.delete(sourceItemId);
   }
 
-  public async listPendingNotes() {
-    const pool = this.requirePool();
-    const notes = await createAtomicNoteRepository(pool).listPending();
-    return await Promise.all(
-      notes.map(async (note) => {
-        const source = await createSourceItemRepository(pool).findById(
-          note.createdFromSourceItemId
-        );
-        return { ...serializeNote(note), sourceTitle: source?.title ?? null };
-      })
-    );
-  }
-
   public async reviewNote(input: {
     expectedUpdatedAt?: string | undefined;
     id: string;

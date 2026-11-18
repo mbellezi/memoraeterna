@@ -4,7 +4,6 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { AiNoteBadge } from "./AiNoteBadge";
 import { AtomicNoteCard } from "./LibraryView";
-import { SearchResultCard } from "./SearchView";
 
 const t = createTranslator("en");
 const escaped = (text: string) => text.replaceAll("'", "&#x27;");
@@ -101,26 +100,5 @@ describe("AI provenance badge on notes", () => {
     );
     expect(edited).toContain("Active");
     expect(edited).not.toContain("ai-note-badge");
-  });
-
-  it("shows in search results for notes", () => {
-    const result = {
-      kind: "atomic_note",
-      noteId,
-      sourceItemId: sourceId,
-      sourceTitle: "Forgetting curve",
-      sourceType: "StandaloneArticle",
-      breadcrumbs: [],
-      title: "Spacing flattens the curve",
-      ideaStatement: "Spacing flattens forgetting.",
-      excerpt: "Reviewing at spaced intervals.",
-      status: "active",
-      textScore: 0.5,
-      vectorScore: 0.5,
-      graphScore: 0,
-      finalScore: 0.5
-    } as unknown as Parameters<typeof SearchResultCard>[0]["result"];
-    const html = renderToString(<SearchResultCard result={result} t={t} />);
-    expect(html).toContain('data-testid="ai-note-badge"');
   });
 });

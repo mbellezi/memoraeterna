@@ -38,7 +38,7 @@ describe("which channels belong to Settings", () => {
       ipcChannels.topicsMutate,
       ipcChannels.objectsLocate,
       ipcChannels.libraryList,
-      ipcChannels.searchQuery,
+      ipcChannels.searchOmni,
       ipcChannels.consultationAsk,
       ipcChannels.monitoringList
     ])

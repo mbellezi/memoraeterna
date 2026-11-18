@@ -18,7 +18,6 @@ import {
   localModelViewSchema,
   storageSettingsSchema
 } from "../../shared/ipc";
-import { SearchResultCard, SearchView } from "./SearchView";
 import {
   breadcrumbChain,
   childrenOf,
@@ -29,7 +28,6 @@ import {
   navigateLibraryHistoryFromMouseButton,
   orderHierarchically
 } from "./LibraryView";
-import { ReviewQueueView } from "./ReviewQueueView";
 import {
   isRankerModel,
   LocalModelDefaults,
@@ -105,8 +103,7 @@ describe("phase 2 renderer views", () => {
     expect(html).toContain('role="progressbar"');
   });
 
-  it("renders search, jobs and AI settings empty states", () => {
-    expect(renderToString(<SearchView t={t} />)).toContain("Search sources and evidence");
+  it("renders jobs and AI settings empty states", () => {
     expect(renderToString(<JobsView t={t} />)).toContain("Your processing workspace is ready");
     const aiSettings = renderToString(<AiSettingsView t={t} />);
     expect(aiSettings).toContain("AI providers and profiles");
@@ -115,32 +112,6 @@ describe("phase 2 renderer views", () => {
     expect(aiSettings).not.toContain("ChatGPT subscription (OAuth)");
     expect(aiSettings).not.toContain("<form");
     expect(aiSettings).not.toContain(">Ready<");
-  });
-
-  it("localizes knowledge-graph entity types in search results", () => {
-    const html = renderToString(
-      <SearchResultCard
-        t={createTranslator("pt-BR")}
-        result={{
-          kind: "entity",
-          entityId: "00000000-0000-4000-8000-000000000001",
-          entityType: "Organization",
-          canonicalName: "OpenAI",
-          aliases: [],
-          description: null,
-          sourceItemId: "00000000-0000-4000-8000-000000000002",
-          sourceTitle: "Fonte",
-          sourceType: "WebArticle",
-          breadcrumbs: [],
-          excerpt: "Evidência",
-          graphScore: 0.9,
-          finalScore: 0.9
-        }}
-      />
-    );
-
-    expect(html).toContain("Organização");
-    expect(html).not.toContain(">Organization<");
   });
 
   it("reports remote model connection test results", async () => {
@@ -848,9 +819,8 @@ describe("phase 2 renderer views", () => {
     expect(html).toContain("gpt-5.6-terra");
   });
 
-  it("renders the phase 3 library and atomic note review empty states", () => {
+  it("renders the phase 3 library empty state", () => {
     expect(renderToString(<LibraryView t={t} />)).toContain("Filter by source type");
-    expect(renderToString(<ReviewQueueView t={t} />)).toContain("Loading");
   });
 
   it("orders parsed sub-elements by their structural position", () => {

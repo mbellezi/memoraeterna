@@ -750,8 +750,6 @@
       "label": "Main navigation",
       "library": "Library",
       "import": "Add content",
-      "search": "Search",
-      "review": "Review notes",
       "jobs": "Jobs",
       "knowledgeGraph": "Knowledge graph",
       "settings": "Settings"
@@ -1753,23 +1751,7 @@
     }
   },
   "search": {
-    "placeholder": "Search sources and evidence",
-    "action": "Search",
-    "empty": "No matching evidence yet.",
-    "scope": "Search within",
-    "scopeAll": "Entire library",
-    "page": "Page",
-    "markdownEvidence": "Markdown evidence",
-    "kinds": {
-      "source": "Source",
-      "subitem": "Section",
-      "atomicNote": "Atomic note",
-      "entity": "Graph entity",
-      "relation": "Graph relation"
-    },
-    "resultsCount": "{count} results",
-    "graphResults": "Knowledge graph",
-    "openHint": "Open in library"
+    "page": "Page"
   },
   "library": {
     "filterByType": "Filter by source type",
@@ -1859,22 +1841,7 @@
   },
   "knowledge": {
     "review": {
-      "title": "Atomic note review",
-      "error": "The review queue could not be loaded.",
-      "empty": "No AI-generated notes are waiting for an optional review.",
-      "optional": "These notes are already in use. Reviewing them is optional.",
-      "unknownSource": "Unknown source",
-      "fields": {
-        "title": "Title",
-        "idea": "Idea statement",
-        "body": "Note body"
-      },
-      "actions": {
-        "approve": "Approve",
-        "edit": "Edit",
-        "discard": "Discard",
-        "saveEdit": "Save edit"
-      }
+      "title": "Atomic note review"
     },
     "notes": {
       "emptyForSource": "This source has no atomic notes yet.",
@@ -3290,11 +3257,6 @@
       }
     },
     "shape": {
-      "tabs": {
-        "label": "Wiki view",
-        "topic": "Topic",
-        "map": "Map"
-      },
       "title": "Map",
       "lens": {
         "label": "Lens",
@@ -3516,13 +3478,7 @@
       }
     },
     "placeholder": {
-      "title": "Explore your topics",
-      "body": "Choose a topic in the tree to see what your notes say about it. Everything you add is placed in the tree for you, and Ask answers from your notes and sources.",
-      "openLibrary": "Open Library",
-      "ask": "Ask",
-      "notice": "That link pointed to a page of the old wiki, which no longer exists.",
-      "topicNotFound": "That link pointed to a topic that no longer exists. It may have been removed.",
-      "dismiss": "Dismiss"
+      "notice": "That link pointed to a page of the old wiki, which no longer exists."
     },
     "unnamed": "Unnamed topic",
     "errors": {
@@ -3605,30 +3561,14 @@
     }
   },
   "wiki": {
-    "treeWidth": "Tree width: {width} pixels",
-    "resizeTreeHint": "Drag to resize. Use Left/Right arrows, Home or End. Double-click to reset.",
-    "resizeTree": "Resize wiki navigation",
     "title": "Wiki",
-    "navigation": "Wiki navigation",
-    "sources": "All sources",
-    "pages": "Pages",
     "search": "Search within this scope…",
-    "empty": "Create your first page or explore the source catalog.",
-    "save": "Save revision",
-    "kinds": {
-      "topic": "Topic",
-      "entity": "Entity",
-      "collection": "Collection",
-      "synthesis": "Synthesis / comparison"
-    },
     "errors": {
       "cycle": "This placement would create a cycle. Choose a different parent or collection.",
       "unavailable": "The database is not ready."
     },
     "backToWiki": "Back to second brain",
-    "needsEvidenceReview": "Review these citations before treating the evidence as verified.",
-    "loadMore": "Load more",
-    "notes": "Notes"
+    "needsEvidenceReview": "Review these citations before treating the evidence as verified."
   },
   "obsidianWiki": {
     "title": "Wiki projection",

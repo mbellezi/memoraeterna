@@ -27,7 +27,7 @@ describe("the five destinations", () => {
     expect(menuDestinationIds).toEqual([...appDestinationIds]);
   });
 
-  it("each hosts an old view until its replacement lands, and Home and the Library may share one", () => {
+  it("each names its old view or none, and Home and the Library may share one", () => {
     expect(Object.keys(legacyHostFor).sort()).toEqual([...railDestinations].sort());
   });
 });

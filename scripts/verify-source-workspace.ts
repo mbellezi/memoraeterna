@@ -17,7 +17,7 @@ import {
   createLibraryRepository,
   createHierarchicalIngestionRepository,
   createIngestionRunRepository,
-  createSearchRepository,
+  createOmniSearchRepository,
   createBibliographicRepository
 } from "../packages/db/src/index.js";
 
@@ -134,7 +134,14 @@ try {
   );
   assert.equal((await createChunkRepository(pool).listByDocument(document.id))[0]?.id, chunkId);
   assert.equal(
-    (await createSearchRepository(pool).searchText({ text: "Original evidence" })).length,
+    (
+      await createOmniSearchRepository(pool).search({
+        query: "Original evidence",
+        mode: "full",
+        kinds: ["source"],
+        limit: 20
+      })
+    ).items.filter((item) => item.address.includes("#passage=")).length,
     0
   );
   const artifacts = await createHierarchicalIngestionRepository(pool).getArtifactState(

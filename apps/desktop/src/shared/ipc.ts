@@ -130,7 +130,6 @@ import {
   GraphEntityTypeSchema,
   MetadataEnrichmentQuerySchema,
   ProcessingPlanRequestSchema,
-  SearchResultSchema,
   SourceDescriptorDraftSchema,
   SourceDescriptorSchema,
   SourceItemTypeSchema,
@@ -282,7 +281,6 @@ export const ipcChannels = {
   jobsRetry: "app:jobs:retry",
   jobsDelete: "app:jobs:delete",
   jobsClearCompletedOrFailed: "app:jobs:clear-completed-or-failed",
-  searchQuery: "app:search:query",
   libraryList: "app:library:list",
   libraryBrowse: "app:library:browse",
   libraryDocumentGet: "app:library:document:get",
@@ -290,7 +288,6 @@ export const ipcChannels = {
   librarySourceDelete: "app:library:source:delete",
   libraryAssetOpen: "app:library:asset:open",
   libraryAssetData: "app:library:asset:data",
-  knowledgePendingNotesList: "app:knowledge:notes:pending:list",
   knowledgeNoteReview: "app:knowledge:notes:review",
   sourceRelationsList: "app:knowledge:source-relations:list",
   sourceRelationsReview: "app:knowledge:source-relations:review",
@@ -1050,12 +1047,6 @@ export const atomicNoteViewSchema = z
   })
   .strict();
 
-export const pendingAtomicNoteSchema = atomicNoteViewSchema
-  .extend({
-    sourceTitle: z.string().nullable()
-  })
-  .strict();
-
 export const sourceRelationsInputSchema = z
   .object({
     relationId: z.string().uuid().optional(),
@@ -1254,18 +1245,6 @@ export const atomicNoteReviewInputSchema = z
       context.addIssue({ code: "custom", message: "Edit requires content.", path: ["action"] });
     }
   });
-
-export const searchInputSchema = z
-  .object({
-    text: z.string().trim().min(1),
-    sourceTypes: z.array(SourceItemTypeSchema).default([]),
-    rootSourceItemId: z.string().uuid().optional(),
-    mode: z.enum(["text", "hybrid"]).default("hybrid"),
-    limit: z.number().int().min(1).max(100).default(20)
-  })
-  .strict();
-
-export const searchResultsSchema = z.array(SearchResultSchema);
 
 export const localEmbeddingLoadStatusSchema = z
   .object({
@@ -1750,14 +1729,11 @@ export type JobsClearResult = z.infer<typeof jobsClearResultSchema>;
 export type JobsDeleteResult = z.infer<typeof jobsDeleteResultSchema>;
 export type LibraryResetResult = z.infer<typeof libraryResetResultSchema>;
 export type SourceDeletionResult = z.infer<typeof sourceDeletionResultSchema>;
-export type SearchInput = z.infer<typeof searchInputSchema>;
-export type SearchResult = z.infer<typeof SearchResultSchema>;
 export type LocalEmbeddingLoadStatus = z.infer<typeof localEmbeddingLoadStatusSchema>;
 export type SimilarityDebugRun = z.infer<typeof similarityDebugRunSchema>;
 export type LibrarySource = z.infer<typeof librarySourceSchema>;
 export type SourceDetail = z.infer<typeof sourceDetailSchema>;
 export type AtomicNoteView = z.infer<typeof atomicNoteViewSchema>;
-export type PendingAtomicNote = z.infer<typeof pendingAtomicNoteSchema>;
 export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
 export type AiProviderConfigInput = z.infer<typeof aiProviderConfigInputSchema>;
 export type AiProviderConfig = z.infer<typeof aiProviderConfigSchema>;
@@ -2098,10 +2074,8 @@ export interface DesktopApi {
     delete: (jobId: string) => Promise<JobsDeleteResult | null>;
     clearCompletedOrFailed: () => Promise<JobsClearResult>;
   };
-  /** `query` is the legacy search; `omni` is the one retriever of Cmd-K and the results panel (F5 D12). */
-  search: SearchApi & {
-    query: (input: SearchInput) => Promise<SearchResult[]>;
-  };
+  /** `omni` is the one retriever of Cmd-K and the results panel (F5 D12). */
+  search: SearchApi;
   /** Home's one read (F5 D9): what arrived, what waits, the last questions and the tree's shape. */
   home: HomeApi;
   /** The Library's table and the generation strip's data (F5 D18, T131). */
@@ -2120,7 +2094,6 @@ export interface DesktopApi {
     deleteSource: (sourceItemId: string) => Promise<SourceDeletionResult>;
     openAsset: (assetId: string) => Promise<boolean>;
     getAssetDataUrl: (assetId: string) => Promise<string | null>;
-    listPendingNotes: () => Promise<PendingAtomicNote[]>;
     reviewNote: (input: AtomicNoteReviewInput) => Promise<AtomicNoteView | null>;
     listSourceRelations: (
       input: z.input<typeof sourceRelationsInputSchema>

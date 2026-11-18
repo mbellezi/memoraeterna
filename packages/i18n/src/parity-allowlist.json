@@ -280,8 +280,6 @@
     "promptCatalogMetadata.categories.relations",
     "prompts.title",
     "prompts.type",
-    "search.kinds.source",
-    "search.kinds.subitem",
     "search.page",
     "settings.ai.classes.classes.embed.name",
     "settings.ai.classes.setup.cloud",
@@ -352,9 +350,6 @@
     "viewHistory.kind.note",
     "viewHistory.kind.question",
     "viewHistory.kind.source",
-    "wiki.kinds.collection",
-    "wiki.notes",
-    "wiki.pages",
     "wiki.title"
   ],
   "it": [

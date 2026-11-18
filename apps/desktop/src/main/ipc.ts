@@ -61,7 +61,6 @@ import {
   containerSourceInputSchema,
   duplicateCheckInputSchema,
   manualIngestionInputSchema,
-  searchInputSchema,
   storageSettingsUpdateSchema,
   integrationPairingInputSchema,
   localModelDownloadInputSchema,
@@ -82,7 +81,6 @@ import { oneConversionAtATime, prepareDroppedFiles } from "./services/import-dro
 import { PrepareDroppedInputSchema } from "../shared/ipc-drop.js";
 import type { JobSupervisor } from "./services/job-supervisor.js";
 import { canDeleteCanceledJob, canManuallyRetryJob } from "./services/job-retry.js";
-import type { SearchService } from "./services/search-service.js";
 import type { KnowledgeService } from "./services/knowledge-service.js";
 import type { IntegrationGateway } from "./services/integration-gateway.js";
 import type { LocalModelService } from "./services/local-model-service.js";
@@ -106,7 +104,6 @@ export function registerIpcHandlers(
   metadataEnrichmentService: MetadataEnrichmentService,
   hierarchicalIngestionService: HierarchicalIngestionService,
   jobSupervisor: JobSupervisor,
-  searchService: SearchService,
   aiService: AiService,
   knowledgeService: KnowledgeService,
   integrationGateway: IntegrationGateway,
@@ -431,10 +428,6 @@ export function registerIpcHandlers(
     deletedCount: await jobSupervisor.clearCompletedOrFailed()
   }));
 
-  ipcMain.handle(ipcChannels.searchQuery, (_event, payload: unknown) =>
-    searchService.search(searchInputSchema.parse(payload))
-  );
-
   ipcMain.handle(ipcChannels.libraryList, (_event, payload: unknown) =>
     knowledgeService.listLibrary(SourceItemTypeSchema.array().parse(payload ?? []))
   );
@@ -455,7 +448,6 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.libraryAssetData, (_event, payload: unknown) =>
     knowledgeService.getAssetDataUrl(z.string().uuid().parse(payload))
   );
-  ipcMain.handle(ipcChannels.knowledgePendingNotesList, () => knowledgeService.listPendingNotes());
   ipcMain.handle(ipcChannels.knowledgeNoteReview, (_event, payload: unknown) =>
     knowledgeService.reviewNote(atomicNoteReviewInputSchema.parse(payload))
   );

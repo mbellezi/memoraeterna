@@ -241,7 +241,7 @@ describe("matching settings v2 migration", () => {
     // Three names also exist as unrelated code: the rank-fusion parameters of search and of the
     // candidate fusion, and the weak-type switch of source relations (a setting that stays).
     const allowed: Record<string, readonly string[]> = {
-      reciprocalRankConstant: ["knowledge-processing.ts", "search-service.ts"],
+      reciprocalRankConstant: ["knowledge-processing.ts"],
       minimumGraphOnlyCandidates: ["knowledge-processing.ts"],
       includeWeakTypes: [
         "golden-source-pairs.ts",

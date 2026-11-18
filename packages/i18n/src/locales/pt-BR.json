@@ -750,8 +750,6 @@
       "label": "Navegação principal",
       "library": "Biblioteca",
       "import": "Adicionar conteúdo",
-      "search": "Buscar",
-      "review": "Revisar notas",
       "jobs": "Tarefas",
       "knowledgeGraph": "Grafo do Conhecimento",
       "settings": "Ajustes"
@@ -1753,23 +1751,7 @@
     }
   },
   "search": {
-    "placeholder": "Buscar fontes e evidências",
-    "action": "Buscar",
-    "empty": "Nenhuma evidência correspondente.",
-    "scope": "Buscar dentro de",
-    "scopeAll": "Biblioteca inteira",
-    "page": "Página",
-    "markdownEvidence": "Evidência no Markdown",
-    "kinds": {
-      "source": "Fonte",
-      "subitem": "Seção",
-      "atomicNote": "Nota atômica",
-      "entity": "Entidade do grafo",
-      "relation": "Relação do grafo"
-    },
-    "resultsCount": "{count} resultados",
-    "graphResults": "Grafo de conhecimento",
-    "openHint": "Abrir na biblioteca"
+    "page": "Página"
   },
   "library": {
     "filterByType": "Filtrar por tipo de fonte",
@@ -1859,22 +1841,7 @@
   },
   "knowledge": {
     "review": {
-      "title": "Revisao de notas atomicas",
-      "error": "Nao foi possivel carregar a fila de revisao.",
-      "empty": "Nenhuma nota gerada por IA aguarda uma revisao opcional.",
-      "optional": "Estas notas ja estao em uso. Revisa-las e opcional.",
-      "unknownSource": "Fonte desconhecida",
-      "fields": {
-        "title": "Titulo",
-        "idea": "Ideia principal",
-        "body": "Corpo da nota"
-      },
-      "actions": {
-        "approve": "Aprovar",
-        "edit": "Editar",
-        "discard": "Descartar",
-        "saveEdit": "Salvar edicao"
-      }
+      "title": "Revisao de notas atomicas"
     },
     "notes": {
       "emptyForSource": "Esta fonte ainda nao possui notas atomicas.",
@@ -3290,11 +3257,6 @@
       }
     },
     "shape": {
-      "tabs": {
-        "label": "Visão da Wiki",
-        "topic": "Tópico",
-        "map": "Mapa"
-      },
       "title": "Mapa",
       "lens": {
         "label": "Lente",
@@ -3516,13 +3478,7 @@
       }
     },
     "placeholder": {
-      "title": "Explore seus tópicos",
-      "body": "Escolha um tópico na árvore para ver o que suas notas dizem sobre ele. Tudo o que você adiciona é colocado na árvore para você, e o botão Perguntar responde com base nas suas notas e fontes.",
-      "openLibrary": "Abrir a Biblioteca",
-      "ask": "Perguntar",
-      "notice": "Esse link apontava para uma página da wiki antiga, que não existe mais.",
-      "topicNotFound": "Esse link apontava para um tópico que não existe mais. Ele pode ter sido removido.",
-      "dismiss": "Dispensar"
+      "notice": "Esse link apontava para uma página da wiki antiga, que não existe mais."
     },
     "unnamed": "Tópico sem nome",
     "errors": {
@@ -3605,30 +3561,14 @@
     }
   },
   "wiki": {
-    "treeWidth": "Largura da árvore: {width} pixels",
-    "resizeTreeHint": "Arraste para ajustar. Use as setas esquerda/direita, Home ou End. Clique duas vezes para restaurar.",
-    "resizeTree": "Ajustar largura da árvore da wiki",
     "title": "Wiki",
-    "navigation": "Navegação da wiki",
-    "sources": "Todas as fontes",
-    "pages": "Páginas",
     "search": "Buscar neste escopo…",
-    "empty": "Crie sua primeira página ou explore o catálogo de fontes.",
-    "save": "Salvar revisão",
-    "kinds": {
-      "topic": "Tema",
-      "entity": "Entidade",
-      "collection": "Coleção",
-      "synthesis": "Síntese / comparação"
-    },
     "errors": {
       "cycle": "Esta posição criaria um ciclo. Escolha outra página superior ou coleção.",
       "unavailable": "A base de dados ainda não está pronta."
     },
     "backToWiki": "Voltar ao segundo cérebro",
-    "needsEvidenceReview": "Revise estas citações antes de considerar as evidências verificadas.",
-    "loadMore": "Carregar mais",
-    "notes": "Notas"
+    "needsEvidenceReview": "Revise estas citações antes de considerar as evidências verificadas."
   },
   "obsidianWiki": {
     "title": "Projeção da wiki",

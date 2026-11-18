@@ -145,7 +145,6 @@ import type {
   ProcessingRequest,
   StructureConfirmInput,
   StructureSaveInput,
-  SearchInput,
   StorageSettingsUpdate,
   IntegrationPairingInput,
   LocalModelDownloadInput,
@@ -218,9 +217,6 @@ import {
   libraryResetResultSchema,
   librarySourceSchema,
   manualIngestionInputSchema,
-  searchInputSchema,
-  searchResultsSchema,
-  pendingAtomicNoteSchema,
   sourceDetailSchema,
   sourceDeletionResultSchema,
   sourceSuggestionSchema,
@@ -891,14 +887,7 @@ const api: DesktopApi = {
       );
     }
   },
-  search: {
-    ...createSearchApi(ipcRenderer),
-    async query(input: SearchInput) {
-      return searchResultsSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.searchQuery, searchInputSchema.parse(input))
-      );
-    }
-  },
+  search: createSearchApi(ipcRenderer),
   home: createHomeApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
   library: createLibraryApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
   entities: createEntitiesApi(ipcRenderer),
@@ -954,11 +943,6 @@ const api: DesktopApi = {
     async getAssetDataUrl(assetId: string) {
       const result = await ipcRenderer.invoke(ipcChannels.libraryAssetData, assetId);
       return typeof result === "string" ? result : null;
-    },
-    async listPendingNotes() {
-      return pendingAtomicNoteSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.knowledgePendingNotesList));
     },
     async reviewNote(input: AtomicNoteReviewInput) {
       const result = await ipcRenderer.invoke(

@@ -8,8 +8,8 @@ import { HostedLegacyView, hostedLegacyView } from "./legacy-views";
 
 /**
  * The legacy root (D6): a destination whose own root has not landed yet shows the old view it
- * hosts (`legacyHostFor`): Explore the Wiki, Home and the Library the Library, the Inbox its
- * screen; the Map hosts none. It lives outside `panels/` so the glob never registers
+ * hosts (`legacyHostFor`): Home and the Library the Library, the Inbox its screen; Explore and
+ * the Map host none. It lives outside `panels/` so the glob never registers
  * it as an object panel; the app adds it to the stack's registry, after the real panels, so a card
  * that brings a destination's root takes that destination first.
  */

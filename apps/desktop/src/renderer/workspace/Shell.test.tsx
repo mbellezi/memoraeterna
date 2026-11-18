@@ -116,7 +116,7 @@ describe("the rail", () => {
       <Rail
         t={en}
         place="explore"
-        legacyView="search"
+        legacyView="import"
         inbox={{ status: "ready", value: 0 }}
         onGo={noop}
         onOpenLegacy={noop}

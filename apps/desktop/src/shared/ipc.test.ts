@@ -14,7 +14,6 @@ import {
 } from "./ipc";
 import {
   manualIngestionInputSchema,
-  searchInputSchema,
   atomicNoteReviewInputSchema,
   sourceDetailSchema,
   atomicNoteViewSchema,
@@ -211,10 +210,6 @@ describe("desktop IPC contracts", () => {
         content: "No"
       })
     ).toThrow();
-    expect(searchInputSchema.parse({ text: "memory" })).toMatchObject({
-      mode: "hybrid",
-      limit: 20
-    });
     expect(
       fileMetadataExtractionResultSchema.parse({
         fileToken: "00000000-0000-4000-8000-000000000001",

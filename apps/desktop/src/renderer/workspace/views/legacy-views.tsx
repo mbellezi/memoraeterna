@@ -15,20 +15,15 @@ import { InboxScreen } from "../../components/inbox/InboxScreen";
 import { JobsView } from "../../components/JobsView";
 import { LibraryView, type LibraryExternalTarget } from "../../components/LibraryView";
 import { MonitoringDashboard } from "../../components/MonitoringDashboard";
-import { ReviewQueueView } from "../../components/ReviewQueueView";
-import { SearchView, type SearchViewState } from "../../components/SearchView";
 import { SettingsScopeMenu, SettingsView, type SettingsScope } from "../../components/SettingsView";
-import type { WikiNoticeKind } from "../../components/topics/WikiPlaceholder";
-import { WikiWorkspace } from "../../components/WikiWorkspace";
 import type { OpenableNavigation } from "../../components/WhereIsThis";
-import type { PassageAnchor } from "../../lib/object-navigation";
 import type { ToastTone } from "../../components/ui/toast";
 import type { LegacyHost } from "../shell-model";
 
 /**
  * Every old view the workspace still shows (D6), in one module, so the cards that retire them
- * (T156, T158, T166) edit this file and not `App.tsx`. The views a destination hosts as its
- * root until its replacement lands (the Wiki in Explore, the Library in Home and the Library, the
+ * (T158, T166) edit this file and not `App.tsx`. The views a destination hosts as its
+ * root until its replacement lands (the Library in Home and the Library, the
  * Inbox screen) render through `HostedLegacyView`, which the
  * legacy panel (`legacy.panel.tsx`) places in the stack; Settings and the "Old screens" render
  * through `LegacyScreen` in place of the stack. Their state stays with the app, which passes it
@@ -42,20 +37,15 @@ export interface LegacyViewsValue {
   settings: StorageSettings;
   isSaving: boolean;
   /** Goes to an old view (or the place that hosts it). */
-  setActiveView: (view: LegacyHostedView | "settings" | LegacyViewId) => void;
+  setActiveView: (view: LegacyHostedView | "explore" | "settings" | LegacyViewId) => void;
   // The Library.
   libraryTarget: LibraryExternalTarget | null;
   consumeLibraryTarget: (token: number) => void;
   openLibrarySource: (target: Omit<LibraryExternalTarget, "token">) => void;
   clearLibraryTarget: () => void;
   openTopic: (topicId: string) => void;
-  // The Wiki.
-  wikiNotice: { token: number; kind: WikiNoticeKind } | null;
-  wikiTopicId: string | null;
-  openWikiObject: (navigation: OpenableNavigation) => void;
-  closeWikiTopic: () => void;
-  openAskSource: (sourceItemId: string, atomicNoteId?: string, passage?: PassageAnchor) => void;
   // The Inbox.
+  openWikiObject: (navigation: OpenableNavigation) => void;
   openConnectionsSettings: () => void;
   // Settings.
   activeSettingsScope: SettingsScope;
@@ -68,10 +58,8 @@ export interface LegacyViewsValue {
     debugFullCapture: boolean;
   }) => Promise<void>;
   pushToast: (message: MessageKey, tone: ToastTone) => void;
-  // Import and search.
+  // Import.
   openImportedSource: (sourceItemId: string, status?: MessageKey) => void;
-  searchState: SearchViewState;
-  setSearchState: (state: SearchViewState) => void;
   /** Where Settings and each old screen were scrolled (`createScreenScroll`). */
   screenScroll: ScreenScroll;
 }
@@ -114,7 +102,7 @@ export function createScreenScroll(): ScreenScroll {
 }
 
 /** The ids of the old views a destination hosts as its root. */
-export type LegacyHostedView = "wiki" | "library" | "inbox";
+export type LegacyHostedView = "library" | "inbox";
 
 export const LegacyViewsContext = createContext<LegacyViewsValue | null>(null);
 
@@ -126,7 +114,6 @@ function useLegacyViews(): LegacyViewsValue {
 
 /** The old view each kind of legacy root shows. */
 export const hostedLegacyView: Readonly<Record<LegacyHost, LegacyHostedView>> = {
-  wiki: "wiki",
   library: "library",
   inbox: "inbox"
 };
@@ -186,29 +173,9 @@ export function HostedLegacyView({ view, active }: { view: LegacyHostedView; act
           onOpenRecent={(target) => legacy.openLibrarySource({ ...target, origin: "recents" })}
           onExitToWiki={() => {
             legacy.clearLibraryTarget();
-            legacy.setActiveView("wiki");
-          }}
-          onExitToSearch={() => {
-            legacy.clearLibraryTarget();
-            legacy.setActiveView("search");
+            legacy.setActiveView("explore");
           }}
           onOpenTopic={legacy.openTopic}
-        />
-      </ScrollArea>
-    );
-  if (view === "wiki")
-    return (
-      <ScrollArea active={active}>
-        <WikiWorkspace
-          t={t}
-          active={active}
-          noticeToken={legacy.wikiNotice?.token ?? null}
-          noticeKind={legacy.wikiNotice?.kind}
-          topicId={legacy.wikiTopicId}
-          onNavigate={legacy.openWikiObject}
-          onCloseTopic={legacy.closeWikiTopic}
-          onOpenLibrary={() => legacy.setActiveView("library")}
-          onOpenSource={legacy.openAskSource}
         />
       </ScrollArea>
     );
@@ -276,22 +243,8 @@ export function LegacyScreen({ view }: { view: "settings" | LegacyViewId }) {
           metadataEnrichmentEnabled={legacy.appSettings.metadataEnrichmentEnabled}
           onSaved={legacy.openImportedSource}
         />
-      ) : view === "search" ? (
-        <SearchView
-          t={t}
-          state={legacy.searchState}
-          onStateChange={legacy.setSearchState}
-          onOpenSource={(sourceItemId, passage) =>
-            legacy.openLibrarySource({ sourceItemId, ...(passage ? { passage } : {}) })
-          }
-          onOpenNote={(sourceItemId, noteId) =>
-            legacy.openLibrarySource({ sourceItemId, atomicNoteId: noteId })
-          }
-        />
       ) : view === "jobs" ? (
         <JobsView t={t} />
-      ) : view === "review" ? (
-        <ReviewQueueView t={t} />
       ) : view === "debug" ? (
         <MonitoringDashboard
           enabled={legacy.appSettings.debugMode}

@@ -3,18 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { MarkdownPreview } from "./MarkdownEditor";
 import libraryShell from "./LibraryView.tsx?raw";
-import reviewQueueView from "./ReviewQueueView.tsx?raw";
-import searchView from "./SearchView.tsx?raw";
 import pageContent from "../workspace/panels/source/source-content.tsx?raw";
 import pageParts from "../workspace/panels/source/source-parts.tsx?raw";
 
 // The Source page's parts moved out of LibraryView into the source panel files (F5 T139).
 const libraryView = [libraryShell, pageParts, pageContent].join("\n");
-const sources: Record<string, string> = {
-  "LibraryView.tsx": libraryView,
-  "SearchView.tsx": searchView,
-  "ReviewQueueView.tsx": reviewQueueView
-};
+const sources: Record<string, string> = { "LibraryView.tsx": libraryView };
 
 describe("reading surfaces use the serif reading token", () => {
   it("renders Markdown previews (source reader, wiki pages, answers) in the reading face", () => {
@@ -32,7 +26,7 @@ describe("reading surfaces use the serif reading token", () => {
     expect(html).not.toContain("font-reading");
   });
 
-  it.each(["LibraryView.tsx", "SearchView.tsx", "ReviewQueueView.tsx"])(
+  it.each(["LibraryView.tsx"])(
     "draws every note idea statement in %s in the reading face",
     (file) => {
       const statements = [

@@ -12,9 +12,9 @@ import {
   createDocumentRepository,
   createEmbeddingRepository,
   createJobRepository,
+  createOmniSearchRepository,
   createIngestionRunRepository,
   createPgPool,
-  createSearchRepository,
   createSourceItemRepository,
   PostgresSidecarManager,
   resolvePostgresSidecarPaths,
@@ -166,8 +166,20 @@ try {
   ) {
     throw new Error("1024-dimension vector search did not return the expected chunk.");
   }
-  const search = await createSearchRepository(pool).searchText({ text: "memoria", limit: 5 });
-  if (search[0]?.chunkId !== chunkId || search[0].page !== 1) {
+  const search = await createOmniSearchRepository(pool).search({
+    query: "memoria",
+    mode: "full",
+    kinds: ["source"],
+    limit: 5
+  });
+  const evidence = await pool.query<{ page: number | null }>(
+    "select sp.page from chunks c join source_spans sp on sp.id = c.source_span_id where c.id = $1",
+    [chunkId]
+  );
+  if (
+    search.items[0]?.address !== `memora://source/${source.id}#passage=${chunkId}` ||
+    evidence.rows[0]?.page !== 1
+  ) {
     throw new Error("Accent-insensitive text search did not preserve evidence.");
   }
 
@@ -302,7 +314,7 @@ try {
         extensions: extensions.rows.map((row) => row.extname),
         verifiedIndexes: indexes.rows.map((row) => row.indexname),
         vectorTopMatch: matches[0]?.chunkId,
-        textTopMatch: search[0]?.chunkId
+        textTopMatch: search.items[0]?.address
       },
       null,
       2

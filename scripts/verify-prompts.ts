@@ -17,6 +17,7 @@ import {
   createAiConfigRepository,
   createIngestionRunRepository,
   createEmbeddingRepository,
+  createOmniSearchRepository,
   createSearchRepository,
   createLibraryRepository,
   createAtomicNoteRepository,
@@ -406,7 +407,16 @@ try {
     };
   assert.equal((await search.searchVector(identity)).length, 0);
   assert.equal((await search.searchNotesVector(identity)).length, 0);
-  assert.ok((await search.searchText({ text: "retrieval" })).length);
+  assert.ok(
+    (
+      await createOmniSearchRepository(pool).search({
+        query: "retrieval",
+        mode: "full",
+        kinds: ["source"],
+        limit: 20
+      })
+    ).items.some((item) => item.address.includes("#passage="))
+  );
   const library = await createLibraryRepository(pool).listSources({
     query: "Synthetic",
     queryEmbedding: vector,

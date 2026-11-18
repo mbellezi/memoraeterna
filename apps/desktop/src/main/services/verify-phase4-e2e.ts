@@ -15,7 +15,7 @@ import {
   createJobRepository,
   createObsidianSyncRepository,
   createPgPool,
-  createSearchRepository,
+  createOmniSearchRepository,
   createSettingsRepository,
   createSourceItemRepository,
   PostgresSidecarManager,
@@ -606,11 +606,13 @@ try {
     editedDocument.sourceItemId,
     editedDocument.canonicalMarkdown
   );
-  const search = await createSearchRepository(pool).searchText({
-    text: "offline obsidian edit",
+  const search = await createOmniSearchRepository(pool).search({
+    query: "offline obsidian edit",
+    mode: "full",
+    kinds: ["source"],
     limit: 5
   });
-  if (search[0]?.sourceItemId !== webSourceId)
+  if (!search.items[0]?.address.startsWith(`memora://source/${webSourceId}`))
     throw new Error("Search did not reflect the Obsidian edit.");
 
   // A desktop edit made while Obsidian still holds an older base is an explicit conflict.
@@ -1747,7 +1749,7 @@ try {
         explicitConflict: conflict.status,
         stablePath: movedRecord.relativePath,
         inferredDeletions: afterDelete.deleted,
-        searchEvidence: search[0]?.excerpt,
+        searchEvidence: search.items[0]?.snippet,
         x5SiblingDelayMs: x5Delays
       },
       null,

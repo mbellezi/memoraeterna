@@ -19,7 +19,7 @@ import {
   type SourceItemType
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
-import type { LibrarySource, SearchResult, SourceDetail } from "../../shared/ipc";
+import type { LibrarySource, SourceDetail } from "../../shared/ipc";
 import { cn } from "../lib/cn";
 import { coverAssetIdFromMetadata } from "../lib/cover-cache";
 import {
@@ -50,7 +50,6 @@ import {
   ProcessingPlanPicker,
   processingPlanReady
 } from "./ProcessingPlanPicker";
-import { SearchResultCard, searchResultId } from "./SearchView";
 import { WhereIsThis, type OpenableNavigation } from "./WhereIsThis";
 import { resolvePassage, type PassageAnchor } from "../lib/object-navigation";
 
@@ -256,7 +255,6 @@ export function LibraryView({
   >(null);
   const [recentFocus, setRecentFocus] = useState<string | null>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
-  const [graphResults, setGraphResults] = useState<SearchResult[]>([]);
   const [stack, setStack] = useState<string[]>([]);
   const [detail, setDetail] = useState<SourceDetail | null>(null);
   const [fromSearch, setFromSearch] = useState(false);
@@ -310,36 +308,21 @@ export function LibraryView({
     }
     try {
       const sourceTypes = currentId || filter === "all" ? [] : [filter];
-      const [result, graphResult] = await Promise.all([
-        window.app.knowledge.browseLibrary({
-          offset,
-          limit: 48,
-          sourceTypes,
-          query: currentId ? "" : query,
-          ...(currentId
-            ? { parentId: currentId }
-            : !query.trim() && filter === "all"
-              ? { parentId: null }
-              : {})
-        }),
-        query.trim() && !currentId
-          ? window.app.search
-              .query({ text: query, sourceTypes, mode: "text", limit: 24 })
-              .then((items) =>
-                items.filter((item) => item.kind === "entity" || item.kind === "relation")
-              )
-              .catch(() => [] as SearchResult[])
-          : Promise.resolve([] as SearchResult[])
-      ]);
+      const result = await window.app.knowledge.browseLibrary({
+        offset,
+        limit: 48,
+        sourceTypes,
+        query: currentId ? "" : query,
+        ...(currentId
+          ? { parentId: currentId }
+          : !query.trim() && filter === "all"
+            ? { parentId: null }
+            : {})
+      });
       if (generation === loadGeneration.current) {
         setSources(result);
-        setGraphResults(graphResult);
         setError(false);
-        listOutcome.current = {
-          key,
-          ok: true,
-          hasData: result.length > 0 || graphResult.length > 0
-        };
+        listOutcome.current = { key, ok: true, hasData: result.length > 0 };
       }
     } catch {
       if (generation === loadGeneration.current) {
@@ -849,7 +832,7 @@ export function LibraryView({
         <StateCard>{t("library.error")}</StateCard>
       ) : loading ? (
         <StateCard>{t("shell.states.loading")}</StateCard>
-      ) : sources.length === 0 && graphResults.length === 0 ? (
+      ) : sources.length === 0 ? (
         <StateCard>{t("library.empty")}</StateCard>
       ) : sources.length > 0 ? (
         <ol className={cn("grid gap-3", layout === "grid" && "sm:grid-cols-2 xl:grid-cols-3")}>
@@ -877,22 +860,6 @@ export function LibraryView({
             </li>
           ))}
         </ol>
-      ) : null}
-      {!loading && graphResults.length > 0 ? (
-        <section className="grid gap-2">
-          <h2 className="text-sm font-semibold">{t("search.graphResults")}</h2>
-          <ol className="grid gap-3">
-            {graphResults.map((result) => (
-              <li key={searchResultId(result)} className="motion-fade-in-up">
-                <SearchResultCard
-                  result={result}
-                  t={t}
-                  onOpen={() => navigateToPath([result.sourceItemId], false)}
-                />
-              </li>
-            ))}
-          </ol>
-        </section>
       ) : null}
       <PageControls
         offset={offset}
