@@ -612,7 +612,9 @@ try {
     kinds: ["source"],
     limit: 5
   });
-  if (!search.items[0]?.address.startsWith(`memora://source/${webSourceId}`))
+  // The edit is in a passage: a source title that matches the words is not the evidence.
+  const topPassage = search.items.find((item) => item.address.includes("#passage="));
+  if (!topPassage?.address.startsWith(`memora://source/${webSourceId}#passage=`))
     throw new Error("Search did not reflect the Obsidian edit.");
 
   // A desktop edit made while Obsidian still holds an older base is an explicit conflict.
@@ -1749,7 +1751,7 @@ try {
         explicitConflict: conflict.status,
         stablePath: movedRecord.relativePath,
         inferredDeletions: afterDelete.deleted,
-        searchEvidence: search.items[0]?.snippet,
+        searchEvidence: topPassage?.snippet,
         x5SiblingDelayMs: x5Delays
       },
       null,

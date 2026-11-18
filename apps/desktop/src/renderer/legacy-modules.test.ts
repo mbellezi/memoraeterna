@@ -45,6 +45,13 @@ const removedFiles = [
   "renderer/components/wiki-theme-tree.test.tsx",
   "renderer/components/wiki-navigation.ts",
   "renderer/components/wiki-navigation.test.ts",
+  "renderer/components/topics/WikiPlaceholder.tsx",
+  "renderer/components/topics/wiki-placeholder.test.tsx",
+  "renderer/components/topics/wiki-topic-history.ts",
+  "renderer/components/topics/wiki-topic-history.test.ts",
+  "renderer/components/topic-shape/wiki-lens.ts",
+  "renderer/workspace/destinations/map/shape/wiki-lens.ts",
+  "renderer/workspace/destinations/map/shape/wiki-lens.test.ts",
   "main/services/search-service.ts",
   "main/services/search-service.test.ts"
 ];

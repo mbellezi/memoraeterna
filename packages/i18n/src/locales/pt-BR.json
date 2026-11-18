@@ -1840,9 +1840,6 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Revisao de notas atomicas"
-    },
     "notes": {
       "emptyForSource": "Esta fonte ainda nao possui notas atomicas.",
       "aiBadge": "IA",
@@ -3592,10 +3589,8 @@
     "proposed": "Versão do aplicativo",
     "recover": "Preservar cópia local e usar versão do aplicativo",
     "recoveryHint": "A recuperação preserva a versão do cofre em .memora-recovery e no histórico antes de gravar a versão do aplicativo. Edições da wiki não são importadas.",
-    "saved": "Escopo salvo",
     "empty": "Nenhuma edição da wiki pendente.",
     "loading": "Carregando projeção…",
-    "sourceIds": "Fontes",
     "queued": "As atualizações da projeção usam a fila de tarefas.",
     "retiredTitle": "Arquivos da wiki antiga",
     "retiredHint": "A wiki antiga foi removida, então seus arquivos saem da projeção. Arquivos sem alterações vão para .memora-recovery/retired-wiki. Os que você editou ficam onde estão até você movê-los.",
@@ -3619,8 +3614,6 @@
       "retired": "Este arquivo da wiki foi retirado. As edições nele não são importadas.",
       "retiredMove": "Não foi possível mover o arquivo com segurança. Feche-o no Obsidian e tente de novo."
     },
-    "historicalPage": "Revisão histórica · somente leitura",
-    "finishDraft": "Salve ou cancele o rascunho para abrir o link do Obsidian.",
     "topicUp": "Acima",
     "topicScope": "Cada tópico com notas ou fontes neste escopo ganha um mapa de conteúdo no cofre.",
     "deliveryRunning": "Atualizando o cofre: {delivered} de {total} arquivos verificados.",

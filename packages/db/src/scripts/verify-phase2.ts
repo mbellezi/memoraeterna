@@ -172,12 +172,15 @@ try {
     kinds: ["source"],
     limit: 5
   });
+  // The source's own title ("Memória permanente") is a hit too and wins the tie: the passage
+  // checked is the first passage hit.
+  const topPassage = search.items.find((item) => item.address.includes("#passage="));
   const evidence = await pool.query<{ page: number | null }>(
     "select sp.page from chunks c join source_spans sp on sp.id = c.source_span_id where c.id = $1",
     [chunkId]
   );
   if (
-    search.items[0]?.address !== `memora://source/${source.id}#passage=${chunkId}` ||
+    topPassage?.address !== `memora://source/${source.id}#passage=${chunkId}` ||
     evidence.rows[0]?.page !== 1
   ) {
     throw new Error("Accent-insensitive text search did not preserve evidence.");
@@ -314,7 +317,7 @@ try {
         extensions: extensions.rows.map((row) => row.extname),
         verifiedIndexes: indexes.rows.map((row) => row.indexname),
         vectorTopMatch: matches[0]?.chunkId,
-        textTopMatch: search.items[0]?.address
+        textTopMatch: topPassage?.address
       },
       null,
       2

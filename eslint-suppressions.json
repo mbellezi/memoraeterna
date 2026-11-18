@@ -274,11 +274,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/components/ReviewQueueView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/components/SourceRelationsList.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -287,11 +282,6 @@
   "apps/desktop/src/renderer/components/StructureReview.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/components/WikiThemeTree.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/components/ui/cover-image.tsx": {

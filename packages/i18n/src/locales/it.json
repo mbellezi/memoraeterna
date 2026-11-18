@@ -1840,9 +1840,6 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Revisione note atomiche"
-    },
     "notes": {
       "emptyForSource": "Questa fonte non ha ancora note atomiche.",
       "aiBadge": "IA",
@@ -3592,10 +3589,8 @@
     "proposed": "Versione dell’applicazione",
     "recover": "Conserva copia locale e usa la versione dell’applicazione",
     "recoveryHint": "Il ripristino conserva la versione locale in .memora-recovery e nella cronologia prima di scrivere la versione dell’applicazione. Le modifiche della wiki non vengono importate.",
-    "saved": "Ambito salvato",
     "empty": "Nessuna modifica in attesa.",
     "loading": "Caricamento proiezione…",
-    "sourceIds": "Fonti",
     "queued": "Gli aggiornamenti usano la coda delle attività.",
     "retiredTitle": "File della vecchia wiki",
     "retiredHint": "La vecchia wiki è stata rimossa, quindi i suoi file escono dalla proiezione. I file non modificati passano in .memora-recovery/retired-wiki. Quelli che hai modificato restano dove sono finché non li sposti.",
@@ -3619,8 +3614,6 @@
       "retired": "Questo file della wiki è stato ritirato. Le sue modifiche non vengono importate.",
       "retiredMove": "Impossibile spostare il file in sicurezza. Chiudilo in Obsidian e riprova."
     },
-    "historicalPage": "Revisione storica · sola lettura",
-    "finishDraft": "Salva o annulla la bozza per aprire il collegamento Obsidian.",
     "topicUp": "Livello superiore",
     "topicScope": "Ogni argomento con note o fonti in questo ambito riceve una mappa dei contenuti nel vault.",
     "deliveryRunning": "Aggiornamento del vault: {delivered} di {total} file verificati.",

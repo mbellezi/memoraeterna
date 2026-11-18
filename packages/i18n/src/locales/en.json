@@ -1840,9 +1840,6 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Atomic note review"
-    },
     "notes": {
       "emptyForSource": "This source has no atomic notes yet.",
       "aiBadge": "AI",
@@ -3592,10 +3589,8 @@
     "proposed": "Application version",
     "recover": "Preserve local copy and use application version",
     "recoveryHint": "Recovery keeps your vault version in .memora-recovery and projection history before writing the application version. Wiki edits are not imported.",
-    "saved": "Scope saved",
     "empty": "No pending wiki edits.",
     "loading": "Loading projection…",
-    "sourceIds": "Sources",
     "queued": "Projection updates run through the job queue.",
     "retiredTitle": "Old wiki files",
     "retiredHint": "The old wiki was removed, so its files leave the vault projection. Unchanged files move to .memora-recovery/retired-wiki. Files you edited stay where they are until you move them.",
@@ -3619,8 +3614,6 @@
       "retired": "This wiki file was retired. Edits to it are not imported.",
       "retiredMove": "The file could not be moved safely. Close it in Obsidian and try again."
     },
-    "historicalPage": "Historical revision · read only",
-    "finishDraft": "Finish or cancel your draft to open the incoming Obsidian link.",
     "topicUp": "Up",
     "topicScope": "Every topic with notes or sources in this scope gets a map of content in the vault.",
     "deliveryRunning": "Updating the vault: {delivered} of {total} files checked.",

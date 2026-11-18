@@ -1840,9 +1840,6 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Revision de notas atomicas"
-    },
     "notes": {
       "emptyForSource": "Esta fuente aun no tiene notas atomicas.",
       "aiBadge": "IA",
@@ -3592,10 +3589,8 @@
     "proposed": "Versión de la aplicación",
     "recover": "Conservar copia local y usar versión de la aplicación",
     "recoveryHint": "La recuperación conserva la versión local en .memora-recovery y en el historial antes de escribir la versión de la aplicación. No se importan ediciones de la wiki.",
-    "saved": "Alcance guardado",
     "empty": "No hay ediciones pendientes.",
     "loading": "Cargando proyección…",
-    "sourceIds": "Fuentes",
     "queued": "Las actualizaciones usan la cola de tareas.",
     "retiredTitle": "Archivos de la wiki antigua",
     "retiredHint": "La wiki antigua se eliminó, así que sus archivos salen de la proyección. Los archivos sin cambios pasan a .memora-recovery/retired-wiki. Los que usted editó se quedan donde están hasta que los mueva.",
@@ -3619,8 +3614,6 @@
       "retired": "Este archivo de la wiki está retirado. Sus ediciones no se importan.",
       "retiredMove": "No se pudo mover el archivo de forma segura. Ciérrelo en Obsidian e inténtelo de nuevo."
     },
-    "historicalPage": "Revisión histórica · solo lectura",
-    "finishDraft": "Guarde o cancele el borrador para abrir el enlace de Obsidian.",
     "topicUp": "Arriba",
     "topicScope": "Cada tema con notas o fuentes en este alcance recibe un mapa de contenido en la bóveda.",
     "deliveryRunning": "Actualizando la bóveda: {delivered} de {total} archivos revisados.",

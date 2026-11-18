@@ -1840,9 +1840,6 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Revision des notes atomiques"
-    },
     "notes": {
       "emptyForSource": "Cette source n'a pas encore de notes atomiques.",
       "aiBadge": "IA",
@@ -3592,10 +3589,8 @@
     "proposed": "Version de l’application",
     "recover": "Conserver la copie locale et utiliser la version de l’application",
     "recoveryHint": "La récupération conserve la version locale dans .memora-recovery et dans l’historique avant d’écrire la version de l’application. Les modifications du wiki ne sont pas importées.",
-    "saved": "Périmètre enregistré",
     "empty": "Aucune modification en attente.",
     "loading": "Chargement de la projection…",
-    "sourceIds": "Sources",
     "queued": "Les mises à jour utilisent la file de tâches.",
     "retiredTitle": "Anciens fichiers du wiki",
     "retiredHint": "L’ancien wiki a été supprimé, ses fichiers quittent donc la projection. Les fichiers inchangés passent dans .memora-recovery/retired-wiki. Ceux que vous avez modifiés restent en place jusqu’à ce que vous les déplaciez.",
@@ -3619,8 +3614,6 @@
       "retired": "Ce fichier du wiki est retiré. Ses modifications ne sont pas importées.",
       "retiredMove": "Impossible de déplacer le fichier en toute sécurité. Fermez-le dans Obsidian et réessayez."
     },
-    "historicalPage": "Version historique · lecture seule",
-    "finishDraft": "Enregistrez ou annulez le brouillon pour ouvrir le lien Obsidian.",
     "topicUp": "Niveau supérieur",
     "topicScope": "Chaque sujet dont des notes ou des sources sont dans ce périmètre reçoit une carte de contenu dans le coffre.",
     "deliveryRunning": "Mise à jour du coffre : {delivered} fichiers vérifiés sur {total}.",
