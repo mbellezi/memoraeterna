@@ -1,8 +1,6 @@
 import {
   createContext,
   useCallback,
-  lazy,
-  Suspense,
   useContext,
   useLayoutEffect,
   useRef,
@@ -11,16 +9,10 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { LegacyViewId } from "../../../shared/app-menu";
-import type {
-  AppSettings,
-  AppSettingsUpdate,
-  KnowledgeGraphDashboardMode,
-  StorageSettings
-} from "../../../shared/ipc";
+import type { AppSettings, AppSettingsUpdate, StorageSettings } from "../../../shared/ipc";
 import { ImportView } from "../../components/ImportView";
 import { InboxScreen } from "../../components/inbox/InboxScreen";
 import { JobsView } from "../../components/JobsView";
-import type { KnowledgeGraphViewState } from "../../components/KnowledgeGraphDashboard";
 import { LibraryView, type LibraryExternalTarget } from "../../components/LibraryView";
 import { MonitoringDashboard } from "../../components/MonitoringDashboard";
 import { ReviewQueueView } from "../../components/ReviewQueueView";
@@ -35,9 +27,9 @@ import type { LegacyHost } from "../shell-model";
 
 /**
  * Every old view the workspace still shows (D6), in one module, so the cards that retire them
- * (T157, T156, T158, T166) edit this file and not `App.tsx`. The views a destination hosts as its
+ * (T156, T158, T166) edit this file and not `App.tsx`. The views a destination hosts as its
  * root until its replacement lands (the Wiki in Explore, the Library in Home and the Library, the
- * Inbox screen, the knowledge graph in the Map) render through `HostedLegacyView`, which the
+ * Inbox screen) render through `HostedLegacyView`, which the
  * legacy panel (`legacy.panel.tsx`) places in the stack; Settings and the "Old screens" render
  * through `LegacyScreen` in place of the stack. Their state stays with the app, which passes it
  * down once through `LegacyViewsContext`.
@@ -65,20 +57,6 @@ export interface LegacyViewsValue {
   openAskSource: (sourceItemId: string, atomicNoteId?: string, passage?: PassageAnchor) => void;
   // The Inbox.
   openConnectionsSettings: () => void;
-  // The knowledge graph.
-  /** The graph's wheel zoom (a preference the app reads and passes down). */
-  graphWheelZoomSensitivity: number;
-  knowledgeGraphMode: KnowledgeGraphDashboardMode;
-  setKnowledgeGraphMode: (mode: KnowledgeGraphDashboardMode) => void;
-  knowledgeGraphViewState: (
-    mode: KnowledgeGraphDashboardMode
-  ) => KnowledgeGraphViewState | undefined;
-  preserveKnowledgeGraphViewState: (
-    mode: KnowledgeGraphDashboardMode,
-    state: KnowledgeGraphViewState
-  ) => void;
-  openGraphSource: (sourceItemId: string) => void;
-  openGraphNote: (sourceItemId: string, atomicNoteId: string) => void;
   // Settings.
   activeSettingsScope: SettingsScope;
   selectSettingsScope: (scope: SettingsScope) => void;
@@ -136,7 +114,7 @@ export function createScreenScroll(): ScreenScroll {
 }
 
 /** The ids of the old views a destination hosts as its root. */
-export type LegacyHostedView = "wiki" | "library" | "inbox" | "knowledgeGraph";
+export type LegacyHostedView = "wiki" | "library" | "inbox";
 
 export const LegacyViewsContext = createContext<LegacyViewsValue | null>(null);
 
@@ -146,17 +124,11 @@ function useLegacyViews(): LegacyViewsValue {
   return value;
 }
 
-const KnowledgeGraphDashboard = lazy(async () => {
-  const module = await import("../../components/KnowledgeGraphDashboard");
-  return { default: module.KnowledgeGraphDashboard };
-});
-
 /** The old view each kind of legacy root shows. */
 export const hostedLegacyView: Readonly<Record<LegacyHost, LegacyHostedView>> = {
   wiki: "wiki",
   library: "library",
-  inbox: "inbox",
-  graph: "knowledgeGraph"
+  inbox: "inbox"
 };
 
 /**
@@ -220,10 +192,6 @@ export function HostedLegacyView({ view, active }: { view: LegacyHostedView; act
             legacy.clearLibraryTarget();
             legacy.setActiveView("search");
           }}
-          onExitToKnowledgeGraph={() => {
-            legacy.clearLibraryTarget();
-            legacy.setActiveView("knowledgeGraph");
-          }}
           onOpenTopic={legacy.openTopic}
         />
       </ScrollArea>
@@ -244,42 +212,14 @@ export function HostedLegacyView({ view, active }: { view: LegacyHostedView; act
         />
       </ScrollArea>
     );
-  if (view === "inbox")
-    return (
-      <ScrollArea active={active}>
-        <InboxScreen
-          t={t}
-          active={active}
-          onNavigate={legacy.openWikiObject}
-          onOpenConnections={legacy.openConnectionsSettings}
-        />
-      </ScrollArea>
-    );
-  // The graph renderer is expensive: it is built only while shown, from its saved view state.
-  if (!active) return null;
   return (
     <ScrollArea active={active}>
-      <Suspense
-        fallback={
-          <div
-            role="status"
-            className="grid h-[calc(100vh-7rem)] place-items-center text-sm text-slate-500"
-          >
-            {t("shell.states.loading")}
-          </div>
-        }
-      >
-        <KnowledgeGraphDashboard
-          t={t}
-          mode={legacy.knowledgeGraphMode}
-          wheelZoomSensitivity={legacy.graphWheelZoomSensitivity}
-          initialViewState={legacy.knowledgeGraphViewState(legacy.knowledgeGraphMode)}
-          onViewStateChange={legacy.preserveKnowledgeGraphViewState}
-          onModeChange={legacy.setKnowledgeGraphMode}
-          onOpenSource={legacy.openGraphSource}
-          onOpenAtomicNote={legacy.openGraphNote}
-        />
-      </Suspense>
+      <InboxScreen
+        t={t}
+        active={active}
+        onNavigate={legacy.openWikiObject}
+        onOpenConnections={legacy.openConnectionsSettings}
+      />
     </ScrollArea>
   );
 }

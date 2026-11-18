@@ -18,9 +18,7 @@ import {
   atomicNoteReviewInputSchema,
   sourceDetailSchema,
   atomicNoteViewSchema,
-  knowledgeGraphDashboardNodeSchema,
   aiProfileTaskInputSchema,
-  knowledgeGraphDashboardEdgeSchema,
   aiProfileCreateSchema,
   aiTaskRouteSchema,
   localModelDownloadInputSchema,
@@ -305,21 +303,6 @@ describe("desktop IPC contracts", () => {
     expect(
       atomicNoteViewSchema.parse({ ...view, status: "active", humanProtected: true }).humanProtected
     ).toBe(true);
-    const node = {
-      id: view.id,
-      kind: "atomic_note",
-      title: "Title",
-      subtitle: null,
-      content: null,
-      sourceItemId: view.sourceItemId,
-      sourceType: null,
-      detailCount: 0,
-      parentSourceItemId: null,
-      childCount: 0
-    };
-    expect(
-      knowledgeGraphDashboardNodeSchema.parse({ ...node, noteStatus: "active" }).noteStatus
-    ).toBe("active");
   });
 
   it("validates phase 5 local model commands and profile selections", () => {
@@ -695,29 +678,6 @@ describe("desktop IPC contracts", () => {
     expect(parse({ band: null, calibration: null, state: "hidden" }).success).toBe(false);
     // A view without the band is the old shape: refused, so a stale main process never shows a percentage.
     expect(parse({}).success).toBe(false);
-  });
-
-  it("lets a graph edge have no confidence: a promoted source relation or a v2 note relation (R4)", () => {
-    const edge = {
-      id: "edge",
-      source: "00000000-0000-4000-8000-000000000001",
-      target: "00000000-0000-4000-8000-000000000002",
-      kind: "source_relation",
-      label: "supports",
-      description: null,
-      weight: 1,
-      details: []
-    };
-    expect(
-      knowledgeGraphDashboardEdgeSchema.parse({ ...edge, confidence: null }).confidence
-    ).toBeNull();
-    expect(knowledgeGraphDashboardEdgeSchema.parse({ ...edge, confidence: 0.4 }).confidence).toBe(
-      0.4
-    );
-    expect(knowledgeGraphDashboardEdgeSchema.safeParse({ ...edge, confidence: 1.2 }).success).toBe(
-      false
-    );
-    expect(knowledgeGraphDashboardEdgeSchema.safeParse(edge).success).toBe(false);
   });
 });
 

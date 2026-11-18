@@ -948,72 +948,6 @@
       "WebArticle": "Artículo web"
     }
   },
-  "knowledgeGraph": {
-    "openSourceEntities": "Abrir grafo de entidades de la fuente",
-    "backToGraph": "Volver al grafo de conocimiento",
-    "layoutError": "No se pudo calcular la disposición del grafo. Inténtalo de nuevo para reanudar la interacción.",
-    "forces": {
-      "title": "Fuerzas del grafo",
-      "repulsion": "Repulsión",
-      "linkStrength": "Atracción de los enlaces",
-      "linkDistance": "Distancia de los enlaces",
-      "centerStrength": "Atracción al centro",
-      "reset": "Restaurar fuerzas predeterminadas"
-    },
-    "viewSelector": "Vista del grafo de conocimiento",
-    "sources": "Fuentes",
-    "atomicNotes": "Notas atómicas",
-    "searchPlaceholder": "Buscar un nodo…",
-    "zoomOut": "Alejar",
-    "zoomIn": "Acercar",
-    "fit": "Ajustar el grafo a la vista",
-    "graphPopup": "Grafo interactivo en la vista emergente de relaciones",
-    "subitems": {
-      "showAll": "Mostrar todos los subelementos",
-      "groupAll": "Agrupar subelementos por fuente",
-      "expand": "Expandir {count} subelementos",
-      "collapse": "Contraer subelementos",
-      "focus": "Abrir grafo de la jerarquía",
-      "closeFocus": "Volver al grafo principal",
-      "focusDescription": "Jerarquía de la fuente y fuentes conectadas directamente"
-    },
-    "relayout": "Reorganizar el grafo",
-    "refresh": "Actualizar el grafo",
-    "canvasLabel": "Grafo de conocimiento interactivo. Arrastra el fondo para desplazarte, los nodos para reposicionarlos y usa la rueda para ampliar.",
-    "error": "No se pudo cargar el grafo de conocimiento.",
-    "empty": "Todavía no hay conocimiento conectado para mostrar en esta vista.",
-    "nodeCount": "{count} nodos",
-    "edgeCount": "{count} relaciones",
-    "truncated": "Mostrando el subconjunto más relevante",
-    "lod": {
-      "overview": "Comunidades",
-      "hubs": "Hubs principales",
-      "detail": "Detalle completo"
-    },
-    "community": "Comunidad",
-    "source": "Fuente",
-    "atomicNote": "Nota atómica",
-    "connections": "Conexiones",
-    "items": "Elementos",
-    "entities": "Entidades",
-    "clickToOpen": "Haz clic para abrir",
-    "clickToExplore": "Haz clic para explorar esta comunidad",
-    "confidence": "{value}% de confianza",
-    "edgeKinds": {
-      "source_connection": "Conexiones entre fuentes",
-      "shared_entity": "Entidades compartidas",
-      "semantic_relation": "Relación semántica",
-      "atomic_note_relation": "Relación entre notas atómicas"
-    },
-    "relationLegend": {
-      "trigger": "Filtros",
-      "title": "Filtros de conexiones",
-      "lines": "Estilo de línea",
-      "keptLine": "Línea continua: relación mantenida o aplicada",
-      "suggestedLine": "Línea discontinua: sugerencia que nadie ha mantenido todavía"
-    },
-    "suggestedEdge": "Sugerencia: nadie ha mantenido todavía esta relación."
-  },
   "database": {
     "errors": {
       "defaultProfileUpgradeRefused": "Esta versión de desarrollo actualizaría tus datos de uso diario de Memora, así que se detuvo antes de cambiar nada. Inícialo con un perfil de pruebas (MEMORA_USER_DATA_DIR) o define MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1 para actualizar este perfil a propósito."
@@ -1901,7 +1835,6 @@
       "originals": "Archivos originales",
       "chunks": "Fragmentos de la fuente",
       "atomicNotes": "Notas atomicas",
-      "knowledgeGraph": "Grafo de conocimiento",
       "relations": "Relaciones entre notas"
     },
     "cards": {
@@ -1957,17 +1890,6 @@
       }
     },
     "graph": {
-      "entities": "Entidades",
-      "entityRelations": "Relaciones entre entidades",
-      "relatedSources": "Fuentes relacionadas",
-      "empty": "Esta fuente aún no tiene entidades en el grafo.",
-      "noRelations": "Esta fuente aún no tiene relaciones entre entidades.",
-      "noEntityRelations": "No hay relaciones para esta entidad.",
-      "noRelatedSources": "No se encontraron conexiones con otras fuentes.",
-      "sharedEntity": "Entidad compartida: {entity}",
-      "expandDetails": "Ampliar detalles",
-      "collapseDetails": "Contraer detalles",
-      "openRelatedSource": "Abrir fuente relacionada",
       "entityTypes": {
         "Person": "Persona",
         "Organization": "Organización",
@@ -3163,7 +3085,9 @@
       "linked": "{promoted} relaciones desde conexiones de notas · {judged} de {candidates} fuentes más cercanas evaluadas",
       "incomplete": "Análisis detenido tras {judged} de {candidates} fuentes más cercanas: se agotó el presupuesto de tokens de entrada",
       "undecided": "{judged} de {candidates} fuentes más cercanas evaluadas · sin decisión: {undecided}, nuevo intento más tarde"
-    }
+    },
+    "edgeSharedEntity": "Entidades compartidas",
+    "edgeSemanticRelation": "Relación semántica"
   },
   "topics": {
     "changeSets": {
@@ -4250,7 +4174,11 @@
       "notesOne": "{count} nota",
       "notesMany": "{count} notas",
       "connectionsOne": "{count} conexión",
-      "connectionsMany": "{count} conexiones"
+      "connectionsMany": "{count} conexiones",
+      "fit": "Ajustar el grafo a la vista",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "layoutError": "No se pudo calcular la disposición del grafo. Inténtalo de nuevo para reanudar la interacción."
     },
     "linkedStance": "relacionadas: {type}",
     "stance": {

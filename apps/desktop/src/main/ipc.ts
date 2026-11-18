@@ -49,10 +49,8 @@ import {
   aiModelDiscoveryInputSchema,
   aiParameterCapabilitiesInputSchema,
   atomicNoteReviewInputSchema,
-  knowledgeGraphDashboardInputSchema,
   sourceRelationsInputSchema,
   sourceRelationReviewSchema,
-  knowledgeGraphSourceConnectionDetailsInputSchema,
   fileImportInputSchema,
   fileImportProgressSchema,
   fileMetadataExtractionInputSchema,
@@ -466,20 +464,6 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(ipcChannels.sourceRelationsReview, (_event, payload: unknown) =>
     knowledgeService.reviewSourceRelation(sourceRelationReviewSchema.parse(payload))
-  );
-  ipcMain.handle(ipcChannels.knowledgeGraphDashboardGet, (_event, payload: unknown) => {
-    const input = knowledgeGraphDashboardInputSchema.parse(payload);
-    return knowledgeService.getGraphDashboard(input.mode, input.sourceView);
-  });
-  ipcMain.handle(
-    ipcChannels.knowledgeGraphSourceConnectionDetailsGet,
-    (_event, payload: unknown) => {
-      const input = knowledgeGraphSourceConnectionDetailsInputSchema.parse(payload);
-      return knowledgeService.getGraphSourceConnectionDetails(
-        input.sourceItemId,
-        input.targetSourceItemId
-      );
-    }
   );
 
   ipcMain.handle(ipcChannels.aiProvidersList, () => aiService.listProviders());

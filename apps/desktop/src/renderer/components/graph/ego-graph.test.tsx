@@ -208,13 +208,13 @@ describe("the relation graph in every interface language", () => {
       ]) {
         for (const reread of ["idle", "failed"] as const) {
           const visible = text(render(load, t, reread));
-          expect(visible, locale).not.toMatch(/notePage\.|knowledgeGraph\.|shell\.|\{[a-z]+\}/u);
+          expect(visible, locale).not.toMatch(/notePage\.|shell\.|\{[a-z]+\}/u);
         }
       }
       // The notice, the omitted-relations line and the lost-context message are written in each language.
       const many = Array.from({ length: 130 }, (_, n) => edge(n + 10, 2, 3, { id: id(500 + n) }));
       const wide = text(render(ready(answer({ edges: [edge(1, 1, 2), ...many] })), t, "failed"));
-      expect(wide, locale).not.toMatch(/notePage\.|knowledgeGraph\.|shell\.|\{[a-z]+\}/u);
+      expect(wide, locale).not.toMatch(/notePage\.|shell\.|\{[a-z]+\}/u);
       for (const key of ["rereadError", "contextLost", "omitted", "label"] as const)
         expect(
           t(`notePage.graph.${key}`, { values: { count: 1, notes: 2, relations: 3 } })

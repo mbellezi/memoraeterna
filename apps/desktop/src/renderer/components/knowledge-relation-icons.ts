@@ -1,4 +1,3 @@
-import type { ReactElement } from "react";
 import {
   AtSign,
   CircleDot,
@@ -10,7 +9,7 @@ import {
   Link2,
   Workflow
 } from "lucide-react";
-import type { IconNode, LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 export const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
@@ -43,29 +42,13 @@ export function atomicRelationColor(type: string | null): string {
   return atomicRelationLegend.find((item) => item.type === type)?.color ?? "#cbd5e1";
 }
 
-export const atomicRelationMarkerRadius = 8.8;
-
-function extractLucideIconNode(icon: LucideIcon): IconNode {
-  const element = (
-    icon as unknown as {
-      render: (props: Record<string, never>, ref: null) => ReactElement<{ iconNode: IconNode }>;
-    }
-  ).render({}, null);
-  return element.props.iconNode;
-}
-
-export function atomicRelationIconNode(type: string | null): IconNode {
-  const icon = atomicRelationLegend.find((item) => item.type === type)?.icon ?? CircleDot;
-  return extractLucideIconNode(icon);
-}
-
 export function atomicRelationIcon(type: string | null): LucideIcon {
   return atomicRelationLegend.find((item) => item.type === type)?.icon ?? CircleDot;
 }
 
 export function formatEdgeLabel(label: string, t: Translator): string {
-  if (label === "shared_entity") return t("knowledgeGraph.edgeKinds.shared_entity");
-  if (label === "semantic_relation") return t("knowledgeGraph.edgeKinds.semantic_relation");
+  if (label === "shared_entity") return t("sourceRelations.edgeSharedEntity");
+  if (label === "semantic_relation") return t("sourceRelations.edgeSemanticRelation");
   const atomicRelationKey = atomicRelationMessageKeys[label];
   if (atomicRelationKey) return t(atomicRelationKey);
   return label.replaceAll("_", " ");

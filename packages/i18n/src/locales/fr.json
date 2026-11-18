@@ -948,72 +948,6 @@
       "WebArticle": "Article web"
     }
   },
-  "knowledgeGraph": {
-    "openSourceEntities": "Ouvrir le graphe des entités de la source",
-    "backToGraph": "Retour au graphe de connaissances",
-    "layoutError": "Impossible de calculer la disposition du graphe. Réessayez pour reprendre l’interaction.",
-    "forces": {
-      "title": "Forces du graphe",
-      "repulsion": "Répulsion",
-      "linkStrength": "Attraction des liens",
-      "linkDistance": "Distance des liens",
-      "centerStrength": "Attraction au centre",
-      "reset": "Rétablir les forces par défaut"
-    },
-    "viewSelector": "Vue du graphe de connaissances",
-    "sources": "Sources",
-    "atomicNotes": "Notes atomiques",
-    "searchPlaceholder": "Rechercher un nœud…",
-    "zoomOut": "Faire un zoom arrière",
-    "zoomIn": "Faire un zoom avant",
-    "fit": "Ajuster le graphe à la vue",
-    "graphPopup": "Graphe interactif dans l’aperçu des relations",
-    "subitems": {
-      "showAll": "Afficher tous les sous-éléments",
-      "groupAll": "Regrouper les sous-éléments par source",
-      "expand": "Développer {count} sous-éléments",
-      "collapse": "Réduire les sous-éléments",
-      "focus": "Ouvrir le graphe de la hiérarchie",
-      "closeFocus": "Revenir au graphe principal",
-      "focusDescription": "Hiérarchie de la source et sources directement connectées"
-    },
-    "relayout": "Réorganiser le graphe",
-    "refresh": "Actualiser le graphe",
-    "canvasLabel": "Graphe de connaissances interactif. Faites glisser l’arrière-plan pour vous déplacer, les nœuds pour les repositionner et utilisez la molette pour zoomer.",
-    "error": "Impossible de charger le graphe de connaissances.",
-    "empty": "Il n’y a pas encore de connaissances connectées à afficher dans cette vue.",
-    "nodeCount": "{count} nœuds",
-    "edgeCount": "{count} relations",
-    "truncated": "Affichage du sous-ensemble le plus pertinent",
-    "lod": {
-      "overview": "Communautés",
-      "hubs": "Principaux hubs",
-      "detail": "Détail complet"
-    },
-    "community": "Communauté",
-    "source": "Source",
-    "atomicNote": "Note atomique",
-    "connections": "Connexions",
-    "items": "Éléments",
-    "entities": "Entités",
-    "clickToOpen": "Cliquer pour ouvrir",
-    "clickToExplore": "Cliquer pour explorer cette communauté",
-    "confidence": "Confiance : {value}%",
-    "edgeKinds": {
-      "source_connection": "Connexions entre sources",
-      "shared_entity": "Entités partagées",
-      "semantic_relation": "Relation sémantique",
-      "atomic_note_relation": "Relation entre notes atomiques"
-    },
-    "relationLegend": {
-      "trigger": "Filtres",
-      "title": "Filtres des connexions",
-      "lines": "Style du trait",
-      "keptLine": "Trait plein : relation conservée ou appliquée",
-      "suggestedLine": "Trait en pointillés : suggestion que personne n’a encore conservée"
-    },
-    "suggestedEdge": "Suggestion : personne n’a encore conservé cette relation."
-  },
   "database": {
     "errors": {
       "defaultProfileUpgradeRefused": "Cette version de développement mettrait à jour vos données Memora de tous les jours, elle s'est donc arrêtée avant de rien modifier. Lancez-la avec un profil de test (MEMORA_USER_DATA_DIR) ou définissez MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1 pour mettre ce profil à jour volontairement."
@@ -1901,7 +1835,6 @@
       "originals": "Fichiers originaux",
       "chunks": "Segments de la source",
       "atomicNotes": "Notes atomiques",
-      "knowledgeGraph": "Graphe de connaissances",
       "relations": "Relations entre notes"
     },
     "cards": {
@@ -1957,17 +1890,6 @@
       }
     },
     "graph": {
-      "entities": "Entités",
-      "entityRelations": "Relations entre entités",
-      "relatedSources": "Sources associées",
-      "empty": "Cette source ne contient encore aucune entité.",
-      "noRelations": "Cette source ne contient encore aucune relation entre entités.",
-      "noEntityRelations": "Aucune relation pour cette entité.",
-      "noRelatedSources": "Aucune connexion avec d’autres sources n’a été trouvée.",
-      "sharedEntity": "Entité partagée : {entity}",
-      "expandDetails": "Développer les détails",
-      "collapseDetails": "Réduire les détails",
-      "openRelatedSource": "Ouvrir la source associée",
       "entityTypes": {
         "Person": "Personne",
         "Organization": "Organisation",
@@ -3163,7 +3085,9 @@
       "linked": "{promoted} relations issues des liens entre notes · {judged} sources les plus proches évaluées sur {candidates}",
       "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
       "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
-    }
+    },
+    "edgeSharedEntity": "Entités partagées",
+    "edgeSemanticRelation": "Relation sémantique"
   },
   "topics": {
     "changeSets": {
@@ -4250,7 +4174,11 @@
       "notesOne": "{count} note",
       "notesMany": "{count} notes",
       "connectionsOne": "{count} connexion",
-      "connectionsMany": "{count} connexions"
+      "connectionsMany": "{count} connexions",
+      "fit": "Ajuster le graphe à la vue",
+      "zoomIn": "Faire un zoom avant",
+      "zoomOut": "Faire un zoom arrière",
+      "layoutError": "Impossible de calculer la disposition du graphe. Réessayez pour reprendre l’interaction."
     },
     "linkedStance": "liées : {type}",
     "stance": {

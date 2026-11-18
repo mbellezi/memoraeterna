@@ -26,20 +26,20 @@ export function hasNavigator(place: WorkspacePlace): boolean {
 }
 
 /** The old views a destination can host until the card that replaces its root lands. */
-export type LegacyHost = "wiki" | "library" | "inbox" | "graph";
+export type LegacyHost = "wiki" | "library" | "inbox";
 
 /**
  * The old view each destination hosts until its replacement lands (D6): Explore the Wiki, the
- * Library its own view, the Inbox its screen and the Map the knowledge graph; Home has no root
- * before T148 and shows the Library, where the app started before the shell. The cards that
- * replace a root (T141, T142, T148, T149) take its entry out.
+ * Library its own view and the Inbox its screen; Home has no root before T148 and shows the
+ * Library, where the app started before the shell. The Map hosts no old view: it has its own root
+ * (null). The cards that replace a root (T141, T142, T148) take its entry out.
  */
-export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost>> = {
+export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost | null>> = {
   home: "library",
   explore: "wiki",
   library: "library",
   inbox: "inbox",
-  map: "graph"
+  map: null
 };
 
 /**
@@ -49,8 +49,7 @@ export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost>> = {
 export const hostedViewIds = {
   wiki: "wiki",
   library: "library",
-  inbox: "inbox",
-  graph: "knowledgeGraph"
+  inbox: "inbox"
 } as const satisfies Record<LegacyHost, string>;
 
 /** What each destination is called in the title bar, the menu and the rail's tooltip. */

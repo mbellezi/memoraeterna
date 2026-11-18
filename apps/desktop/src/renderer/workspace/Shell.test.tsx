@@ -160,8 +160,8 @@ describe("the rail", () => {
 
   it("lists in the old screens menu only the views no destination hosts", () => {
     const hosted: readonly string[] = Object.values(hostedViewIds);
-    // The Map hosts the knowledge graph: it is a destination, never an "Old screens" item.
-    expect(hosted).toContain("knowledgeGraph");
+    // A hosted view is a destination's, never an "Old screens" item; the Map hosts none.
+    expect(hosted).not.toContain("knowledgeGraph");
     expect(legacyViewIds.filter((view) => hosted.includes(view))).toEqual([]);
     expect(legacyMenuViews.filter((view) => hosted.includes(view))).toEqual([]);
     const html = renderToString(<LegacyMenu t={en} current={null} onOpen={noop} />);

@@ -242,7 +242,7 @@ export const settingsRegistry: readonly SettingEntry[] = [
     placement: "advanced",
     scope: "personalization",
     control: "graphWheelZoomSensitivity",
-    reader: `${renderer}/App.tsx`
+    reader: `${renderer}/workspace/destinations/map/relations/RelationsLens.tsx`
   },
   {
     id: "debugMode",
@@ -1406,7 +1406,10 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "map",
     "range",
     { value: 1 },
-    read(rendererApp, "App"),
+    read(
+      "apps/desktop/src/renderer/workspace/destinations/map/relations/RelationsLens.tsx",
+      "useWheelSensitivity"
+    ),
     {
       scope: "personalization"
     }

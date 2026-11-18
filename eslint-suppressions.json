@@ -233,17 +233,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/components/KnowledgeGraphDashboard.tsx": {
-    "react-hooks/refs": {
-      "count": 8
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
-    },
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/components/LibraryView.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 3
@@ -287,14 +276,6 @@
   },
   "apps/desktop/src/renderer/components/ReviewQueueView.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/SourceConnectionGraph.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
       "count": 1
     }
   },

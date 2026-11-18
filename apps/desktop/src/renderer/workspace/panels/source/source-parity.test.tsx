@@ -67,8 +67,4 @@ describe("the Source page markup survives its extraction", () => {
     const html = render({ focusedAtomicNoteId: sourceFixtureIds.note });
     await expect(html).toMatchFileSnapshot("__parity__/notes.golden.txt");
   });
-  it("graph", async () => {
-    const html = render({ focusedSourceRelationId: sourceFixtureIds.relation });
-    await expect(html).toMatchFileSnapshot("__parity__/graph.golden.txt");
-  });
 });

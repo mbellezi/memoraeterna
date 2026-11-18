@@ -292,11 +292,8 @@ export const ipcChannels = {
   libraryAssetData: "app:library:asset:data",
   knowledgePendingNotesList: "app:knowledge:notes:pending:list",
   knowledgeNoteReview: "app:knowledge:notes:review",
-  knowledgeGraphDashboardGet: "app:knowledge:graph-dashboard:get",
   sourceRelationsList: "app:knowledge:source-relations:list",
   sourceRelationsReview: "app:knowledge:source-relations:review",
-  knowledgeGraphSourceConnectionDetailsGet:
-    "app:knowledge:graph-dashboard:source-connection-details:get",
   aiProvidersList: "app:ai:providers:list",
   aiProvidersSave: "app:ai:providers:save",
   aiProvidersDelete: "app:ai:providers:delete",
@@ -1053,84 +1050,6 @@ export const atomicNoteViewSchema = z
   })
   .strict();
 
-export const knowledgeGraphDashboardModeSchema = z.enum(["sources", "atomic_notes"]);
-export const knowledgeGraphDashboardInputSchema = z
-  .object({
-    mode: knowledgeGraphDashboardModeSchema,
-    sourceView: z.enum(["relations", "entities"]).default("relations")
-  })
-  .strict();
-export const knowledgeGraphDashboardNodeSchema = z
-  .object({
-    id: z.string().uuid(),
-    kind: z.enum(["source", "atomic_note"]),
-    title: z.string().min(1),
-    subtitle: z.string().nullable(),
-    content: z.string().max(4_000).nullable(),
-    sourceItemId: z.string().uuid(),
-    sourceType: SourceItemTypeSchema.nullable(),
-    noteStatus: z.enum(["active", "pending_review", "approved", "rejected", "archived"]).nullable(),
-    detailCount: z.number().int().nonnegative(),
-    parentSourceItemId: z.string().uuid().nullable(),
-    childCount: z.number().int().nonnegative()
-  })
-  .strict();
-export const knowledgeGraphDashboardEdgeSchema = z
-  .object({
-    id: z.string().min(1),
-    source: z.string().uuid(),
-    target: z.string().uuid(),
-    kind: z.enum(["shared_entity", "semantic_relation", "atomic_note_relation", "source_relation"]),
-    label: z.string().min(1),
-    description: z.string().nullable(),
-    weight: z.number().positive(),
-    // Null when there is no percentage to show: a source relation promoted from note links, or a
-    // relations v2 note relation (F3 D42, R4).
-    confidence: z.number().min(0).max(1).nullable(),
-    details: z.array(z.string()),
-    /** A source relation nobody kept (decision 29); only source relation edges say so. */
-    suggested: z.boolean().optional()
-  })
-  .strict();
-export const knowledgeGraphDashboardSchema = z
-  .object({
-    mode: knowledgeGraphDashboardModeSchema,
-    sourceView: z.enum(["relations", "entities"]).optional(),
-    nodes: z.array(knowledgeGraphDashboardNodeSchema).max(20_000),
-    edges: z.array(knowledgeGraphDashboardEdgeSchema).max(50_000),
-    truncated: z.boolean()
-  })
-  .strict();
-export const knowledgeGraphSourceConnectionDetailsInputSchema = z
-  .object({
-    sourceItemId: z.string().uuid(),
-    targetSourceItemId: z.string().uuid()
-  })
-  .strict();
-export const knowledgeGraphSourceConnectionDetailsSchema = z
-  .object({
-    sharedEntities: z.array(z.string().min(1)).max(20_000),
-    semanticRelations: z.array(z.string().min(1)).max(20_000),
-    entities: z
-      .array(
-        z.object({ id: z.string().uuid(), label: z.string().min(1), shared: z.boolean() }).strict()
-      )
-      .max(60_000),
-    relations: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            source: z.string().uuid(),
-            target: z.string().uuid(),
-            label: z.string().min(1)
-          })
-          .strict()
-      )
-      .max(20_000)
-  })
-  .strict();
-
 export const pendingAtomicNoteSchema = atomicNoteViewSchema
   .extend({
     sourceTitle: z.string().nullable()
@@ -1838,11 +1757,6 @@ export type SimilarityDebugRun = z.infer<typeof similarityDebugRunSchema>;
 export type LibrarySource = z.infer<typeof librarySourceSchema>;
 export type SourceDetail = z.infer<typeof sourceDetailSchema>;
 export type AtomicNoteView = z.infer<typeof atomicNoteViewSchema>;
-export type KnowledgeGraphDashboardMode = z.infer<typeof knowledgeGraphDashboardModeSchema>;
-export type KnowledgeGraphDashboard = z.infer<typeof knowledgeGraphDashboardSchema>;
-export type KnowledgeGraphSourceConnectionDetails = z.infer<
-  typeof knowledgeGraphSourceConnectionDetailsSchema
->;
 export type PendingAtomicNote = z.infer<typeof pendingAtomicNoteSchema>;
 export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
 export type AiProviderConfigInput = z.infer<typeof aiProviderConfigInputSchema>;
@@ -2208,18 +2122,10 @@ export interface DesktopApi {
     getAssetDataUrl: (assetId: string) => Promise<string | null>;
     listPendingNotes: () => Promise<PendingAtomicNote[]>;
     reviewNote: (input: AtomicNoteReviewInput) => Promise<AtomicNoteView | null>;
-    getGraphDashboard: (
-      mode: KnowledgeGraphDashboardMode,
-      sourceView?: "relations" | "entities"
-    ) => Promise<KnowledgeGraphDashboard>;
     listSourceRelations: (
       input: z.input<typeof sourceRelationsInputSchema>
     ) => Promise<z.infer<typeof sourceRelationsPageSchema>>;
     reviewSourceRelation: (input: z.infer<typeof sourceRelationReviewSchema>) => Promise<boolean>;
-    getGraphSourceConnectionDetails: (
-      sourceItemId: string,
-      targetSourceItemId: string
-    ) => Promise<KnowledgeGraphSourceConnectionDetails>;
   };
   ai: {
     listProviders: () => Promise<AiProviderConfig[]>;

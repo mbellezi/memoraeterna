@@ -64,7 +64,6 @@ import {
   createHierarchicalIngestionRepository,
   createLibraryRepository,
   createKnowledgeGraphRepository,
-  createKnowledgeGraphDashboardRepository,
   createSourceItemRepository,
   createSourceSummaryRepository,
   listedOnSourcePage,
@@ -304,13 +303,6 @@ export class KnowledgeService {
     }));
   }
 
-  public async getGraphDashboard(
-    mode: "sources" | "atomic_notes",
-    sourceView: "relations" | "entities" = "relations"
-  ) {
-    return createKnowledgeGraphDashboardRepository(this.requirePool()).get(mode, sourceView);
-  }
-
   public async listSourceRelations(input: {
     sourceItemId: string;
     targetSourceItemId: string | null;
@@ -393,13 +385,6 @@ export class KnowledgeService {
    */
   public async promoteSourceRelations(rootIds: readonly string[]) {
     return promoteSourceRelations(this.requirePool(), rootIds);
-  }
-
-  public async getGraphSourceConnectionDetails(sourceItemId: string, targetSourceItemId: string) {
-    return createKnowledgeGraphDashboardRepository(this.requirePool()).getSourceConnectionDetails(
-      sourceItemId,
-      targetSourceItemId
-    );
   }
 
   public async listLibrary(sourceTypes: SourceItemType[] = []) {

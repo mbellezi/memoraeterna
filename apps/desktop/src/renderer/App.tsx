@@ -26,7 +26,6 @@ import type {
   AppSettings,
   AppSettingsUpdate,
   DatabaseStatus,
-  KnowledgeGraphDashboardMode,
   StorageSettings,
   SystemInfo
 } from "../shared/ipc";
@@ -49,7 +48,6 @@ import type { OpenableNavigation } from "./components/WhereIsThis";
 import type { ActivityNavigation } from "./components/activity/activity-model";
 import { useFirstRun } from "./components/onboarding/use-first-run";
 import { ToastViewport, useToasts } from "./components/ui/toast";
-import type { KnowledgeGraphViewState } from "./components/KnowledgeGraphDashboard";
 import { useDeepLinks } from "./workspace/destinations/explore/deep-link";
 import { usePins } from "./workspace/pin-object";
 import { viewHistoryBounds } from "../shared/view-history";
@@ -85,7 +83,7 @@ import {
  * The old view each place shows until its replacement lands (D6): the old views the shell hosts for
  * a destination, Settings, and the old views the rail's "Old screens" menu opens.
  */
-type ViewId = "wiki" | "library" | "inbox" | "settings" | "knowledgeGraph" | LegacyViewId;
+type ViewId = "wiki" | "library" | "inbox" | "map" | "settings" | LegacyViewId;
 
 const legacyViews: readonly string[] = legacyViewIds;
 const isLegacyView = (view: string): view is LegacyViewId => legacyViews.includes(view);
@@ -94,19 +92,20 @@ const isLegacyView = (view: string): view is LegacyViewId => legacyViews.include
 function viewOf(place: WorkspaceState["destination"], legacyView: LegacyViewId | null): ViewId {
   if (legacyView !== null) return legacyView;
   if (place === "settings") return "settings";
-  return hostedViewIds[legacyHostFor[place]];
+  const host = legacyHostFor[place];
+  return host === null ? "map" : hostedViewIds[host];
 }
 
 /** The place an old view that a destination hosts belongs to (for a link that opens it). */
 const placeOfView: Record<
-  "wiki" | "library" | "inbox" | "settings" | "knowledgeGraph",
+  "wiki" | "library" | "inbox" | "map" | "settings",
   WorkspaceState["destination"]
 > = {
   wiki: "explore",
   library: "library",
   inbox: "inbox",
-  settings: "settings",
-  knowledgeGraph: "map"
+  map: "map",
+  settings: "settings"
 };
 
 /**
@@ -200,11 +199,6 @@ export function App({
   const [isSaving, setIsSaving] = useState(false);
   const [searchState, setSearchState] = useState<SearchViewState>(defaultSearchViewState);
   const [libraryTarget, setLibraryTarget] = useState<LibraryExternalTarget | null>(null);
-  const [knowledgeGraphMode, setKnowledgeGraphMode] =
-    useState<KnowledgeGraphDashboardMode>("sources");
-  const knowledgeGraphViewStates = useRef<
-    Partial<Record<KnowledgeGraphDashboardMode, KnowledgeGraphViewState>>
-  >({});
   const libraryTargetToken = useRef(0);
   const activeViewRef = useRef(activeView);
   const lastPersistedAppSettings = useRef<AppSettings | null>(initialAppSettings ?? null);
@@ -252,12 +246,6 @@ export function App({
       setSettings(saved);
     }
   });
-  const preserveKnowledgeGraphViewState = useCallback(
-    (mode: KnowledgeGraphDashboardMode, state: KnowledgeGraphViewState) => {
-      knowledgeGraphViewStates.current[mode] = state;
-    },
-    []
-  );
   function openLibrarySource(target: Omit<LibraryExternalTarget, "token">) {
     libraryTargetToken.current += 1;
     setLibraryTarget({ ...target, token: libraryTargetToken.current });
@@ -267,13 +255,6 @@ export function App({
   const consumeLibraryTarget = useStableCallback((token: number) => {
     setLibraryTarget((current) => (current?.token === token ? null : current));
   });
-  // The graph renderer is expensive to rebuild: these keep one identity across App renders.
-  const openGraphSource = useStableCallback((sourceItemId: string) =>
-    openLibrarySource({ sourceItemId, origin: "knowledgeGraph" })
-  );
-  const openGraphNote = useStableCallback((sourceItemId: string, atomicNoteId: string) =>
-    openLibrarySource({ sourceItemId, atomicNoteId, origin: "knowledgeGraph" })
-  );
   // A citation of an answer from Ask in the Wiki opens its source; Back returns to the Wiki.
   const openAskSource = useStableCallback(
     (sourceItemId: string, atomicNoteId?: string, passage?: PassageAnchor) => {
@@ -786,13 +767,6 @@ export function App({
     closeWikiTopic: () => undefined,
     openAskSource,
     openConnectionsSettings,
-    graphWheelZoomSensitivity: appSettings.graphWheelZoomSensitivity,
-    knowledgeGraphMode,
-    setKnowledgeGraphMode,
-    knowledgeGraphViewState: (mode) => knowledgeGraphViewStates.current[mode],
-    preserveKnowledgeGraphViewState,
-    openGraphSource,
-    openGraphNote,
     activeSettingsScope,
     selectSettingsScope,
     updateAppSettings,

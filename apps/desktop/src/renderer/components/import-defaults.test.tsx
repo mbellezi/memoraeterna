@@ -150,9 +150,6 @@ describe("Library processing dialog defaults", () => {
 describe("opening the Library on a source", () => {
   it("returns to the origin view on Back", () => {
     expect(libraryHistoryEntryForOpening("wiki", null)).toEqual({ view: "wiki" });
-    expect(libraryHistoryEntryForOpening("knowledgeGraph", null)).toEqual({
-      view: "knowledgeGraph"
-    });
     expect(libraryHistoryEntryForOpening(undefined, null)).toEqual({ view: "search" });
   });
 

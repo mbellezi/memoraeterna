@@ -53,7 +53,10 @@ interface Source {
 const entryPoints = [
   "apps/desktop/src/main/index.ts",
   "apps/desktop/src/renderer/main.tsx",
-  "apps/desktop/src/preload/index.ts"
+  "apps/desktop/src/preload/index.ts",
+  // The Map's root: the panel stack loads it with `import.meta.glob`, which the import walk does not
+  // follow, and it reads `graphWheelZoomSensitivity`.
+  "apps/desktop/src/renderer/workspace/destinations/map/map.panel.tsx"
 ];
 
 /**

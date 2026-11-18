@@ -85,11 +85,6 @@ export interface GraphZoomBounds {
   maximum: number;
 }
 
-interface Dimensions {
-  width: number;
-  height: number;
-}
-
 interface CapturableWheelEvent {
   preventDefault(): void;
   stopImmediatePropagation(): void;
@@ -187,26 +182,6 @@ export function softenGraphZoomDelta(delta: number, bounds: GraphZoomBounds): nu
   return Math.sign(delta) * Math.min(remaining * 0.65, softenedTravel);
 }
 
-/** Ratio at which the graph's longest visible dimension occupies the requested viewport fraction. */
-export function graphZoomOutRatio(
-  cameraRatio: number,
-  graphSpan: Dimensions,
-  viewport: Dimensions,
-  fixedPadding = 0,
-  viewportFraction = 0.5
-): number {
-  const availableWidth = Math.max(1, viewport.width * viewportFraction - fixedPadding);
-  const availableHeight = Math.max(1, viewport.height * viewportFraction - fixedPadding);
-  const scale = Math.max(graphSpan.width / availableWidth, graphSpan.height / availableHeight);
-  return scale > 0 && Number.isFinite(scale) ? cameraRatio * scale : Math.max(1, cameraRatio);
-}
-
-export function zoomOutCenteringStrength(ratio: number, maximum: number): number {
-  if (!(ratio > 0) || !(maximum > 0)) return 0;
-  const proximity = Math.max(0, Math.min(1, 1 - Math.log(maximum / ratio) / 1.2));
-  return proximity * proximity * (3 - 2 * proximity);
-}
-
 /** The dynamic zoom-out ceiling must never clamp motion in the zoom-in direction. */
 export function boundedGraphWheelRatio(
   ratio: number,
@@ -217,9 +192,6 @@ export function boundedGraphWheelRatio(
   const next = ratio * Math.exp(logarithmicDelta);
   return Math.max(minimum, logarithmicDelta > 0 ? Math.min(zoomOutMaximum, next) : next);
 }
-
-export const graphMutedColor = "#949494";
-export const graphHighlightColor = "#fca5a5";
 
 export function blendGraphColor(from: string, to: string, progress: number, opacity = 1): string {
   const start = Number.parseInt(from.slice(1), 16);

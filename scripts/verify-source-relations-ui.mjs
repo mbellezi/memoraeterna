@@ -8,14 +8,12 @@ import { join, resolve } from "node:path";
 const temporary = mkdtempSync(join(tmpdir(), "memora-source-relations-ui-"));
 app.setPath("userData", join(temporary, "profile"));
 const component = resolve("apps/desktop/src/renderer/components/SourceRelationsList.tsx");
-const graph = resolve("apps/desktop/src/renderer/components/KnowledgeGraphDashboard.tsx");
 const styles = resolve("apps/desktop/src/renderer/styles.css");
 const fixture = `
 import React from "react";
 import {createRoot} from "react-dom/client";
 import {createTranslator} from "@app/i18n";
 import {SourceRelationsList} from ${JSON.stringify(component)};
-import {drawFadingEdgeLabel} from ${JSON.stringify(graph)};
 import ${JSON.stringify(styles)};
 const t=createTranslator("pt-BR");
 let mode="success",version=0,lastOffset=0,openedNote=null;
@@ -62,9 +60,6 @@ export async function verify(){
  mode="empty";render();await waitFor(()=>document.body.textContent.includes("Ainda não há relações qualificadas"));
  mode="error";render();await waitFor(()=>document.querySelector('[role="alert"]'));
  mode="success";render();await waitFor(()=>document.querySelectorAll("article").length===3);
- const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
- ctx.strokeStyle="#475569";ctx.beginPath();ctx.moveTo(25,35);ctx.lineTo(375,35);ctx.stroke();
- drawFadingEdgeLabel(ctx,{label:"relations",kind:"source_connection",labelOpacity:1,sourceRelations:[{kind:"source_relation",relationType:"supports",weight:3},{kind:"source_relation",relationType:"extends",weight:1},{kind:"source_relation",relationType:"contrasts",weight:1}]},{x:25,y:35},{x:375,y:35},{});
  return {cards:cards.length,overlap:false,review:true,pagination:true,empty:true,error:true,noteNavigation:true,promoted:true,suggested:true};
 }
 `;
@@ -122,7 +117,7 @@ async function verify() {
     await window.loadURL(
       "data:text/html;charset=utf-8," +
         encodeURIComponent(
-          `<html class="dark"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0;background:#020617;color:#e2e8f0"><h2 style="padding:20px 24px 0;font-size:18px;font-weight:600">Relações entre ideias</h2><canvas width="400" height="70" style="margin-left:20px"></canvas><div id="root" style="height:730px;overflow:auto;padding:0 12px"></div></body></html>`
+          `<html class="dark"><head><meta charset="utf-8"><style>${css}</style></head><body style="margin:0;background:#020617;color:#e2e8f0"><h2 style="padding:20px 24px 0;font-size:18px;font-weight:600">Relações entre ideias</h2><div id="root" style="height:730px;overflow:auto;padding:0 12px"></div></body></html>`
         )
     );
     const result = await window.webContents.executeJavaScript(

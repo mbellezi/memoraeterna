@@ -19,7 +19,7 @@ const noteA = "00000000-0000-4000-8000-0000000000c1";
 
 const target = (overrides: Partial<LibraryExternalTarget> = {}): LibraryExternalTarget => ({
   sourceItemId: sourceA,
-  origin: "knowledgeGraph",
+  origin: "wiki",
   token: 1,
   ...overrides
 });
@@ -29,7 +29,6 @@ describe("a Library that is hidden", () => {
     for (const entry of [
       { view: "wiki" as const },
       { view: "search" as const },
-      { view: "knowledgeGraph" as const },
       { view: "library" as const, path: [sourceA], fromSearch: true },
       null
     ])
@@ -41,10 +40,6 @@ describe("a Library that is hidden", () => {
     expect(libraryPopStateAction(true, { view: "search" })).toEqual({
       type: "exit",
       view: "search"
-    });
-    expect(libraryPopStateAction(true, { view: "knowledgeGraph" })).toEqual({
-      type: "exit",
-      view: "knowledgeGraph"
     });
     expect(
       libraryPopStateAction(true, { view: "library", path: [sourceA], fromSearch: true })
@@ -77,21 +72,13 @@ describe("what a Library target applies to", () => {
   });
 
   it("labels Back with the origin only for the source that was opened from it", () => {
-    const fromGraph = target();
     expect(
-      libraryBackLabelKey({ stack: [sourceA], openedTarget: fromGraph, fromSearch: false })
-    ).toBe("knowledgeGraph.backToGraph");
-    expect(
-      libraryBackLabelKey({
-        stack: [sourceA],
-        openedTarget: target({ origin: "wiki" }),
-        fromSearch: false
-      })
+      libraryBackLabelKey({ stack: [sourceA], openedTarget: target(), fromSearch: false })
     ).toBe("wiki.backToWiki");
   });
 
   it("does not relabel Back for a source opened later from the list", () => {
-    // The graph opened source A once; the reader later opens B from the Library list.
+    // The Wiki opened source A once; the reader later opens B from the Library list.
     const stale = target({ atomicNoteId: noteA });
     expect(libraryBackLabelKey({ stack: [sourceB], openedTarget: stale, fromSearch: false })).toBe(
       "library.back"
@@ -143,9 +130,7 @@ describe("a note open as a page in the Library history", () => {
   });
 
   it("opens note targets with the same Back as before", () => {
-    expect(libraryHistoryEntryForOpening("knowledgeGraph", null)).toEqual({
-      view: "knowledgeGraph"
-    });
+    expect(libraryHistoryEntryForOpening("wiki", null)).toEqual({ view: "wiki" });
     expect(
       libraryHistoryEntryForOpening("recents", { view: "library", path: [], fromSearch: false })
     ).toBeNull();
@@ -163,18 +148,13 @@ describe("a note open as a page in the Library history", () => {
       stack: [sourceA],
       fromSearch: false
     });
-    expect(noteBackLabelKey(opened("knowledgeGraph"))).toBe("knowledgeGraph.backToGraph");
     expect(noteBackLabelKey(opened("wiki"))).toBe("wiki.backToWiki");
     expect(noteBackLabelKey({ ...opened(), fromSearch: true })).toBe("library.detail.backToSearch");
     expect(noteBackLabelKey(opened("recents"))).toBe("library.back");
     expect(noteBackLabelKey(opened("import"))).toBe("library.back");
     // Another note opened inside the Library (a relation, a card) just goes back.
-    expect(noteBackLabelKey({ ...opened("knowledgeGraph"), openNoteId: sourceB })).toBe(
-      "notePage.back"
-    );
-    expect(noteBackLabelKey({ ...opened("knowledgeGraph"), stack: [sourceB] })).toBe(
-      "notePage.back"
-    );
+    expect(noteBackLabelKey({ ...opened("wiki"), openNoteId: sourceB })).toBe("notePage.back");
+    expect(noteBackLabelKey({ ...opened("wiki"), stack: [sourceB] })).toBe("notePage.back");
     expect(
       noteBackLabelKey({
         openedTarget: null,

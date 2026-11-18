@@ -24,9 +24,6 @@ import {
   childrenOf,
   createLibraryHistoryState,
   expandedCardScrollBlock,
-  groupGraphEntities,
-  groupGraphRelations,
-  groupRelatedSources,
   LibraryView,
   libraryHistoryEntryFromState,
   navigateLibraryHistoryFromMouseButton,
@@ -856,71 +853,6 @@ describe("phase 2 renderer views", () => {
     expect(renderToString(<ReviewQueueView t={t} />)).toContain("Loading");
   });
 
-  it("collapses repeated graph entities, relations, and related sources", () => {
-    expect(
-      groupGraphEntities([
-        {
-          id: "00000000-0000-4000-8000-000000000002",
-          type: "Concept",
-          name: "Memória",
-          confidence: 0.7
-        },
-        {
-          id: "00000000-0000-4000-8000-000000000002",
-          type: "Concept",
-          name: "Memoria",
-          confidence: 0.9
-        }
-      ])
-    ).toEqual([
-      {
-        id: "00000000-0000-4000-8000-000000000002",
-        type: "Concept",
-        name: "Memoria",
-        confidence: 0.9
-      }
-    ]);
-    expect(
-      groupGraphRelations([
-        {
-          id: "00000000-0000-4000-8000-000000000003",
-          subject: "Memory",
-          predicate: "supports",
-          object: "Recall",
-          confidence: 0.6
-        },
-        {
-          id: "00000000-0000-4000-8000-000000000004",
-          subject: "Memory",
-          predicate: "supports",
-          object: "Recall",
-          confidence: 0.8
-        }
-      ])
-    ).toHaveLength(1);
-    const sources = groupRelatedSources([
-      {
-        sourceItemId: "00000000-0000-4000-8000-000000000005",
-        sourceTitle: "Related",
-        entityName: "Memory",
-        relatedEntityName: "Recall",
-        predicate: "supports",
-        confidence: 0.6
-      },
-      {
-        sourceItemId: "00000000-0000-4000-8000-000000000005",
-        sourceTitle: "Related",
-        entityName: "Memory",
-        relatedEntityName: "Recall",
-        predicate: "supports",
-        confidence: 0.9
-      }
-    ]);
-    expect(sources).toHaveLength(1);
-    expect(sources[0]).toMatchObject({ sourceTitle: "Related", confidence: 0.9 });
-    expect(sources[0]?.connections).toHaveLength(1);
-  });
-
   it("orders parsed sub-elements by their structural position", () => {
     const updatedAt = new Date(0).toISOString();
     const source = (input: {
@@ -1062,9 +994,10 @@ describe("phase 2 renderer views", () => {
     expect(libraryHistoryEntryFromState(createLibraryHistoryState({ view: "search" }))).toEqual({
       view: "search"
     });
+    // An entry the old graph view left behind is no longer a view the Library knows.
     expect(
-      libraryHistoryEntryFromState(createLibraryHistoryState({ view: "knowledgeGraph" }))
-    ).toEqual({ view: "knowledgeGraph" });
+      libraryHistoryEntryFromState({ memoraEternaLibrary: { version: 1, view: "knowledgeGraph" } })
+    ).toBeNull();
     expect(
       libraryHistoryEntryFromState({
         memoraEternaLibrary: {
@@ -1141,27 +1074,4 @@ describe("phase 2 renderer views", () => {
     const html = renderToString(<LocalModelsView t={t} />);
     expect(html).toContain('<option value="ranking">Reranking</option>');
   });
-});
-
-it("keeps homonymous canonical entities and their endpoint relations separate", () => {
-  const a = "00000000-0000-4000-8000-000000000001",
-    b = "00000000-0000-4000-8000-000000000002";
-  expect(
-    groupGraphEntities(
-      [a, b].map((id) => ({ id, type: "Person", name: "John Smith", confidence: 0.9 }))
-    )
-  ).toHaveLength(2);
-  expect(
-    groupGraphRelations(
-      [a, b].map((id) => ({
-        id,
-        subjectEntityId: id,
-        objectEntityId: "00000000-0000-4000-8000-000000000003",
-        subject: "John Smith",
-        object: "University",
-        predicate: "works_at",
-        confidence: 0.9
-      }))
-    )
-  ).toHaveLength(2);
 });

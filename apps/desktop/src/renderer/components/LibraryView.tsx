@@ -5,7 +5,6 @@ import {
   Plus,
   List,
   LayoutGrid,
-  ChevronDown,
   ChevronRight,
   Layers,
   Play,
@@ -58,10 +57,9 @@ import { resolvePassage, type PassageAnchor } from "../lib/object-navigation";
 export interface LibraryExternalTarget {
   sourceItemId: string;
   atomicNoteId?: string;
-  sourceRelationId?: string;
   /** The exact passage a citation points at: the reader opens on it, scrolled and highlighted. */
   passage?: PassageAnchor;
-  origin?: "search" | "knowledgeGraph" | "wiki" | "import" | "recents";
+  origin?: "search" | "wiki" | "import" | "recents";
   token: number;
 }
 
@@ -69,7 +67,6 @@ export type LibraryHistoryEntry =
   /** `noteId`: a note is open as a page over the source path. */
   | { view: "library"; path: string[]; fromSearch: boolean; noteId?: string }
   | { view: "search" }
-  | { view: "knowledgeGraph" }
   | { view: "wiki" };
 
 const libraryHistoryKey = "memoraEternaLibrary";
@@ -91,7 +88,7 @@ export function libraryHistoryEntryForOpening(
 /** What a history change means for the Library; a hidden Library never reacts to one. */
 export type LibraryPopStateAction =
   | { type: "ignore" }
-  | { type: "exit"; view: "wiki" | "search" | "knowledgeGraph" }
+  | { type: "exit"; view: "wiki" | "search" }
   | { type: "path"; path: string[]; fromSearch: boolean; noteId: string | null };
 
 export function libraryPopStateAction(
@@ -99,8 +96,7 @@ export function libraryPopStateAction(
   entry: LibraryHistoryEntry | null
 ): LibraryPopStateAction {
   if (!active) return { type: "ignore" };
-  if (entry?.view === "wiki" || entry?.view === "search" || entry?.view === "knowledgeGraph")
-    return { type: "exit", view: entry.view };
+  if (entry?.view === "wiki" || entry?.view === "search") return { type: "exit", view: entry.view };
   return entry?.view === "library"
     ? { type: "path", path: entry.path, fromSearch: entry.fromSearch, noteId: entry.noteId ?? null }
     : { type: "path", path: [], fromSearch: false, noteId: null };
@@ -148,7 +144,6 @@ export function noteBackLabelKey(input: {
     !target.passage &&
     input.stack[0] === target.sourceItemId
   ) {
-    if (target.origin === "knowledgeGraph") return "knowledgeGraph.backToGraph";
     if (target.origin === "wiki") return "wiki.backToWiki";
     if (input.fromSearch) return "library.detail.backToSearch";
     return "library.back";
@@ -165,7 +160,6 @@ export function libraryBackLabelKey(input: {
 }): MessageKey {
   const { stack, fromSearch } = input;
   const opened = stack.length === 1 ? targetOpeningSource(input.openedTarget, stack[0]) : null;
-  if (opened?.origin === "knowledgeGraph") return "knowledgeGraph.backToGraph";
   if (opened?.origin === "wiki") return "wiki.backToWiki";
   if (stack.length === 1 && fromSearch) return "library.detail.backToSearch";
   return "library.back";
@@ -183,7 +177,6 @@ export function libraryHistoryEntryFromState(state: unknown): LibraryHistoryEntr
   if (entry.version !== 1) return null;
   if (entry.view === "wiki") return { view: "wiki" };
   if (entry.view === "search") return { view: "search" };
-  if (entry.view === "knowledgeGraph") return { view: "knowledgeGraph" };
   if (
     entry.view !== "library" ||
     !Array.isArray(entry.path) ||
@@ -221,7 +214,6 @@ export function LibraryView({
   onTargetConsumed,
   onOpenRecent,
   onExitToSearch,
-  onExitToKnowledgeGraph,
   onExitToWiki,
   onOpenTopic
 }: {
@@ -237,7 +229,6 @@ export function LibraryView({
   onOpenRecent?: (target: RecentTarget) => void;
   onExitToWiki?: () => void;
   onExitToSearch?: () => void;
-  onExitToKnowledgeGraph?: () => void;
   /** Opens a topic of the topic tree (a placement or a path segment listed by "Where is this"). */
   onOpenTopic?: (topicId: string) => void;
 }) {
@@ -296,11 +287,9 @@ export function LibraryView({
   const onExitToWikiRef = useRef(onExitToWiki);
   onExitToWikiRef.current = onExitToWiki;
   const onExitToSearchRef = useRef(onExitToSearch);
-  const onExitToKnowledgeGraphRef = useRef(onExitToKnowledgeGraph);
 
   onNavigateRef.current = onNavigate;
   onExitToSearchRef.current = onExitToSearch;
-  onExitToKnowledgeGraphRef.current = onExitToKnowledgeGraph;
 
   const currentId = stack.at(-1) ?? null;
   const listKey = JSON.stringify([query, filter, offset, currentId]);
@@ -398,12 +387,7 @@ export function LibraryView({
         setStack([]);
         setFromSearch(false);
         setOpenNoteId(null);
-        const exit =
-          action.view === "wiki"
-            ? onExitToWikiRef
-            : action.view === "search"
-              ? onExitToSearchRef
-              : onExitToKnowledgeGraphRef;
+        const exit = action.view === "wiki" ? onExitToWikiRef : onExitToSearchRef;
         exit.current?.();
         return;
       }
@@ -426,10 +410,7 @@ export function LibraryView({
     const noteId = target.passage ? null : (target.atomicNoteId ?? null);
     const open = () => {
       const cameFromSearch =
-        target.origin !== "knowledgeGraph" &&
-        target.origin !== "wiki" &&
-        target.origin !== "import" &&
-        target.origin !== "recents";
+        target.origin !== "wiki" && target.origin !== "import" && target.origin !== "recents";
       // Opened from another view while hidden: describe where Back leads before adding the source.
       if (openedWhileHidden) {
         const opening = libraryHistoryEntryForOpening(
@@ -709,7 +690,6 @@ export function LibraryView({
           <SourceDetailView
             key={`${detail.id}:${detailTarget?.token ?? 0}`}
             detail={detail}
-            focusedSourceRelationId={detailTarget?.sourceRelationId}
             focusedAtomicNoteId={focusedNoteId}
             active={surfaceActive}
             metadataEnrichmentEnabled={metadataEnrichmentEnabled}
@@ -1363,7 +1343,6 @@ export function SourceDetailView({
   detail,
   active,
   focusedAtomicNoteId,
-  focusedSourceRelationId,
   allSources,
   backLabel,
   t,
@@ -1387,7 +1366,6 @@ export function SourceDetailView({
   detail: SourceDetail;
   active: boolean;
   focusedAtomicNoteId: string | null;
-  focusedSourceRelationId?: string | undefined;
   /** Opens a note as a page (note cards and source-relation evidence). */
   onOpenNote: (noteId: string) => void;
   onNavigateObject: (navigation: OpenableNavigation) => void;
@@ -1412,13 +1390,7 @@ export function SourceDetailView({
 }) {
   const history = useSourceHistory(detail.id);
   const [tab, setTab] = useState(
-    focusedSourceRelationId
-      ? "graph"
-      : focusedPassage
-        ? "content"
-        : focusedAtomicNoteId
-          ? "notes"
-          : "overview"
+    focusedPassage ? "content" : focusedAtomicNoteId ? "notes" : "overview"
   );
   const [editor, setEditor] = useState<"edit" | "child" | null>(null);
   const [selectedChildren, setSelectedChildren] = useState<string[]>([]);
@@ -1458,9 +1430,6 @@ export function SourceDetailView({
     (total, document) => total + document.chunks.length,
     0
   );
-  const graphRelations = groupGraphRelations(detail.graph.relations);
-  const graphEntities = groupGraphEntities(detail.graph.entities);
-  const relatedSourceGroups = groupRelatedSources(detail.graph.sourceConnections);
 
   useEffect(() => {
     if (!focusedAtomicNoteId) return;
@@ -1570,11 +1539,6 @@ export function SourceDetailView({
             id: "notes",
             label: t("library.sections.atomicNotes"),
             count: detail.atomicNotes.length
-          },
-          {
-            id: "graph",
-            label: t("library.sections.knowledgeGraph"),
-            count: graphEntities.length + graphRelations.length
           },
           {
             id: "relations",
@@ -1700,268 +1664,12 @@ export function SourceDetailView({
           />
         ) : null}
 
-        {tab === "graph" ? (
-          <div className="grid gap-4">
-            <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-              <h3 className="px-3 pt-3 font-semibold">{t("sourceRelations.title")}</h3>
-              <SourceRelationsList
-                sourceItemId={detail.id}
-                {...(focusedSourceRelationId ? { relationId: focusedSourceRelationId } : {})}
-                t={t}
-                onOpenNote={(_sourceItemId, noteId) => onOpenNote(noteId)}
-              />
-            </section>
-            <CollapsibleSection
-              title={t("knowledge.graph.entities")}
-              count={graphEntities.length}
-              defaultOpen
-            >
-              {graphEntities.length === 0 ? (
-                <StateCard>{t("knowledge.graph.empty")}</StateCard>
-              ) : (
-                <ol className="grid gap-2 sm:grid-cols-2">
-                  {graphEntities.map((entity) => (
-                    <li key={entity.id}>
-                      <GraphEntityCard
-                        entity={entity}
-                        relations={graphRelations.filter(
-                          (relation) =>
-                            relation.subjectEntityId === entity.id ||
-                            relation.objectEntityId === entity.id
-                        )}
-                        t={t}
-                      />
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </CollapsibleSection>
-            <CollapsibleSection
-              title={t("knowledge.graph.relatedSources")}
-              count={relatedSourceGroups.length}
-              defaultOpen
-            >
-              {relatedSourceGroups.length === 0 ? (
-                <StateCard>{t("knowledge.graph.noRelatedSources")}</StateCard>
-              ) : (
-                <ol className="grid gap-2">
-                  {relatedSourceGroups.map((source) => (
-                    <li key={source.sourceItemId}>
-                      <RelatedSourceCard
-                        source={source}
-                        t={t}
-                        onOpen={() => onOpenPath([source.sourceItemId])}
-                      />
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </CollapsibleSection>
-          </div>
-        ) : null}
-
         {tab === "relations" ? <SourceRelationsTab detail={detail} t={t} /> : null}
 
         {tab === "metadata" ? <SourceDetails detail={detail} t={t} /> : null}
       </Tabs>
     </section>
   );
-}
-
-type SourceGraphEntity = SourceDetail["graph"]["entities"][number];
-type SourceGraphRelation = SourceDetail["graph"]["relations"][number];
-type SourceGraphConnection = SourceDetail["graph"]["sourceConnections"][number];
-
-interface RelatedSourceGroup {
-  sourceItemId: string;
-  sourceTitle: string;
-  confidence: number;
-  connections: SourceGraphConnection[];
-}
-
-function GraphEntityCard({
-  entity,
-  relations,
-  t
-}: {
-  entity: SourceGraphEntity;
-  relations: SourceGraphRelation[];
-  t: Translator;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const cardRef = useExpandedCardViewport(expanded);
-  return (
-    <article
-      ref={cardRef}
-      className="scroll-my-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950"
-    >
-      <button
-        type="button"
-        className="flex w-full items-start justify-between gap-3 p-3 text-left"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
-      >
-        <strong className="min-w-0 truncate text-sm">{entity.name}</strong>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-            {Math.round(entity.confidence * 100)}%
-          </span>
-          <ChevronDown
-            className={cn("h-4 w-4 text-slate-400 transition-transform", expanded && "rotate-180")}
-            aria-hidden="true"
-          />
-        </span>
-      </button>
-      <div className={cn("section-collapse", expanded && "section-collapse-open")}>
-        <div>
-          <div className="grid gap-2 px-3 pb-3 text-xs text-slate-500 dark:text-slate-400">
-            <p>{t(`knowledge.graph.entityTypes.${entity.type}` as MessageKey)}</p>
-            {relations.length > 0 ? (
-              <ul className="grid gap-1 border-t border-slate-200 pt-2 dark:border-slate-800">
-                {relations.map((relation) => (
-                  <li key={relation.id}>
-                    {relation.subject} — {relation.displayLabel || t("relationLabel.missing")} →{" "}
-                    {relation.object} · {Math.round(relation.confidence * 100)}%
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{t("knowledge.graph.noEntityRelations")}</p>
-            )}
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function RelatedSourceCard({
-  source,
-  t,
-  onOpen
-}: {
-  source: RelatedSourceGroup;
-  t: Translator;
-  onOpen: () => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const cardRef = useExpandedCardViewport(expanded);
-  return (
-    <article
-      ref={cardRef}
-      className="scroll-my-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950"
-    >
-      <div className="flex items-center justify-between gap-3 p-3">
-        <button
-          type="button"
-          className="min-w-0 truncate text-left text-sm font-semibold hover:text-cyan-700 hover:underline dark:hover:text-cyan-300"
-          title={t("knowledge.graph.openRelatedSource")}
-          onClick={onOpen}
-        >
-          {source.sourceTitle}
-        </button>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full bg-cyan-100 px-2 py-1 text-xs font-semibold text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200">
-            {Math.round(source.confidence * 100)}%
-          </span>
-          <button
-            type="button"
-            className="grid h-7 w-7 place-items-center rounded-md hover:bg-slate-200 dark:hover:bg-slate-800"
-            aria-expanded={expanded}
-            aria-label={t(
-              expanded ? "knowledge.graph.collapseDetails" : "knowledge.graph.expandDetails"
-            )}
-            onClick={() => setExpanded((current) => !current)}
-          >
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 text-slate-400 transition-transform",
-                expanded && "rotate-180"
-              )}
-              aria-hidden="true"
-            />
-          </button>
-        </span>
-      </div>
-      <div className={cn("section-collapse", expanded && "section-collapse-open")}>
-        <div>
-          <ul className="grid gap-1 border-t border-slate-200 px-3 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            {source.connections.map((connection, index) => (
-              <li
-                key={`${connection.entityName}:${connection.predicate}:${connection.relatedEntityName}:${index}`}
-              >
-                {connection.predicate === "shared_entity"
-                  ? t("knowledge.graph.sharedEntity", { values: { entity: connection.entityName } })
-                  : `${connection.entityName} — ${connection.displayLabel || t("relationLabel.missing")} → ${connection.relatedEntityName}`}{" "}
-                · {Math.round(connection.confidence * 100)}%
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-export function groupGraphEntities(entities: SourceGraphEntity[]): SourceGraphEntity[] {
-  const grouped = new Map<string, SourceGraphEntity>();
-  for (const entity of entities) {
-    const key = entity.id;
-    const current = grouped.get(key);
-    if (!current || entity.confidence > current.confidence) grouped.set(key, entity);
-  }
-  return [...grouped.values()].toSorted((left, right) => left.name.localeCompare(right.name));
-}
-
-export function groupGraphRelations(relations: SourceGraphRelation[]): SourceGraphRelation[] {
-  const grouped = new Map<string, SourceGraphRelation>();
-  for (const relation of relations) {
-    const key =
-      `${relation.subjectEntityId ?? relation.subject}\0${relation.predicate}\0${relation.objectEntityId ?? relation.object}`.toLocaleLowerCase();
-    const current = grouped.get(key);
-    if (!current || relation.confidence > current.confidence) grouped.set(key, relation);
-  }
-  return [...grouped.values()].toSorted(
-    (left, right) =>
-      left.subject.localeCompare(right.subject) ||
-      left.predicate.localeCompare(right.predicate) ||
-      left.object.localeCompare(right.object)
-  );
-}
-
-export function groupRelatedSources(connections: SourceGraphConnection[]): RelatedSourceGroup[] {
-  const grouped = new Map<string, RelatedSourceGroup>();
-  for (const connection of connections) {
-    const current = grouped.get(connection.sourceItemId) ?? {
-      sourceItemId: connection.sourceItemId,
-      sourceTitle: connection.sourceTitle,
-      confidence: 0,
-      connections: []
-    };
-    const key =
-      `${connection.entityId ?? connection.entityName}\0${connection.predicate}\0${connection.relatedEntityId ?? connection.relatedEntityName}`.toLocaleLowerCase();
-    const existingIndex = current.connections.findIndex(
-      (candidate) =>
-        `${candidate.entityId ?? candidate.entityName}\0${candidate.predicate}\0${candidate.relatedEntityId ?? candidate.relatedEntityName}`.toLocaleLowerCase() ===
-        key
-    );
-    if (existingIndex < 0) current.connections.push(connection);
-    else if (connection.confidence > (current.connections[existingIndex]?.confidence ?? 0))
-      current.connections[existingIndex] = connection;
-    current.confidence = Math.max(current.confidence, connection.confidence);
-    grouped.set(connection.sourceItemId, current);
-  }
-  return [...grouped.values()]
-    .map((source) => ({
-      ...source,
-      connections: source.connections.toSorted(
-        (left, right) =>
-          left.entityName.localeCompare(right.entityName) ||
-          left.predicate.localeCompare(right.predicate) ||
-          left.relatedEntityName.localeCompare(right.relatedEntityName)
-      )
-    }))
-    .toSorted((left, right) => left.sourceTitle.localeCompare(right.sourceTitle));
 }
 
 /**
@@ -2053,7 +1761,6 @@ function detailAsLibrarySource(detail: SourceDetail): LibrarySource {
   };
 }
 
-import { SourceRelationsList } from "./SourceRelationsList";
 import { SourceBreadcrumb, SourceHeader } from "../workspace/panels/source/source-header";
 import { SourceContent } from "../workspace/panels/source/source-content";
 import {
@@ -2070,8 +1777,7 @@ import {
   relationConfidenceLabel,
   SourceTypeBadge,
   StateCard,
-  typeIcons,
-  useExpandedCardViewport
+  typeIcons
 } from "../workspace/panels/source/source-parts";
 import { SourceRelationsTab } from "../workspace/panels/source/source-relations";
 export { AtomicNoteCard, expandedCardScrollBlock, relationConfidenceLabel };

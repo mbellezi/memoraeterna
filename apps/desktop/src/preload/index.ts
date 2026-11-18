@@ -187,13 +187,9 @@ import {
   aiModelListSchema,
   atomicNoteReviewInputSchema,
   atomicNoteViewSchema,
-  knowledgeGraphDashboardInputSchema,
   sourceRelationsInputSchema,
   sourceRelationsPageSchema,
   sourceRelationReviewSchema,
-  knowledgeGraphDashboardSchema,
-  knowledgeGraphSourceConnectionDetailsInputSchema,
-  knowledgeGraphSourceConnectionDetailsSchema,
   databaseStatusSchema,
   ipcChannels,
   fileImportInputSchema,
@@ -988,21 +984,6 @@ const api: DesktopApi = {
             sourceRelationReviewSchema.parse(input)
           )
         );
-    },
-    async getGraphDashboard(mode, sourceView = "relations") {
-      const input = knowledgeGraphDashboardInputSchema.parse({ mode, sourceView });
-      return knowledgeGraphDashboardSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.knowledgeGraphDashboardGet, input)
-      );
-    },
-    async getGraphSourceConnectionDetails(sourceItemId, targetSourceItemId) {
-      const input = knowledgeGraphSourceConnectionDetailsInputSchema.parse({
-        sourceItemId,
-        targetSourceItemId
-      });
-      return knowledgeGraphSourceConnectionDetailsSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.knowledgeGraphSourceConnectionDetailsGet, input)
-      );
     }
   },
   ai: {

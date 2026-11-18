@@ -948,72 +948,6 @@
       "WebArticle": "Web article"
     }
   },
-  "knowledgeGraph": {
-    "openSourceEntities": "Open source entity graph",
-    "backToGraph": "Back to knowledge graph",
-    "layoutError": "The graph layout could not be calculated. Retry to resume interaction.",
-    "forces": {
-      "title": "Graph forces",
-      "repulsion": "Repulsion",
-      "linkStrength": "Link attraction",
-      "linkDistance": "Link distance",
-      "centerStrength": "Center attraction",
-      "reset": "Restore default forces"
-    },
-    "viewSelector": "Knowledge graph view",
-    "sources": "Sources",
-    "atomicNotes": "Atomic notes",
-    "searchPlaceholder": "Find a node…",
-    "zoomOut": "Zoom out",
-    "zoomIn": "Zoom in",
-    "fit": "Fit graph to view",
-    "graphPopup": "Interactive relation popup",
-    "subitems": {
-      "showAll": "Show all subitems",
-      "groupAll": "Group subitems by source",
-      "expand": "Expand {count} subitems",
-      "collapse": "Collapse subitems",
-      "focus": "Open hierarchy graph",
-      "closeFocus": "Back to the main graph",
-      "focusDescription": "Source hierarchy and directly connected sources"
-    },
-    "relayout": "Reorganize graph",
-    "refresh": "Refresh graph",
-    "canvasLabel": "Interactive knowledge graph. Drag the background to pan, drag nodes to reposition them, and scroll to zoom.",
-    "error": "The knowledge graph could not be loaded.",
-    "empty": "There is no connected knowledge to show in this view yet.",
-    "nodeCount": "{count} nodes",
-    "edgeCount": "{count} relations",
-    "truncated": "Showing the most relevant subset",
-    "lod": {
-      "overview": "Communities",
-      "hubs": "Main hubs",
-      "detail": "Full detail"
-    },
-    "community": "Community",
-    "source": "Source",
-    "atomicNote": "Atomic note",
-    "connections": "Connections",
-    "items": "Items",
-    "entities": "Entities",
-    "clickToOpen": "Click to open",
-    "clickToExplore": "Click to explore this community",
-    "confidence": "{value}% confidence",
-    "edgeKinds": {
-      "source_connection": "Connections between sources",
-      "shared_entity": "Shared entities",
-      "semantic_relation": "Semantic relation",
-      "atomic_note_relation": "Atomic-note relation"
-    },
-    "relationLegend": {
-      "trigger": "Filters",
-      "title": "Connection filters",
-      "lines": "Line style",
-      "keptLine": "Solid line: relation kept or applied",
-      "suggestedLine": "Dashed line: suggestion nobody has kept yet"
-    },
-    "suggestedEdge": "Suggestion: nobody has kept this relation yet."
-  },
   "database": {
     "errors": {
       "defaultProfileUpgradeRefused": "This development build would upgrade your everyday Memora data, so it stopped before changing anything. Start it with a scratch profile (MEMORA_USER_DATA_DIR), or set MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1 to upgrade this profile on purpose."
@@ -1901,7 +1835,6 @@
       "originals": "Original files",
       "chunks": "Source chunks",
       "atomicNotes": "Atomic notes",
-      "knowledgeGraph": "Knowledge graph",
       "relations": "Note relations"
     },
     "cards": {
@@ -1957,17 +1890,6 @@
       }
     },
     "graph": {
-      "entities": "Entities",
-      "entityRelations": "Entity relations",
-      "relatedSources": "Related sources",
-      "empty": "This source has no graph entities yet.",
-      "noRelations": "This source has no entity relations yet.",
-      "noEntityRelations": "No relations for this entity.",
-      "noRelatedSources": "No connections to other sources were found.",
-      "sharedEntity": "Shared entity: {entity}",
-      "expandDetails": "Expand details",
-      "collapseDetails": "Collapse details",
-      "openRelatedSource": "Open related source",
       "entityTypes": {
         "Person": "Person",
         "Organization": "Organization",
@@ -3163,7 +3085,9 @@
       "linked": "{promoted} relationships from note connections · {judged} of {candidates} nearest sources judged",
       "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted",
       "undecided": "{judged} of {candidates} nearest sources judged · left undecided: {undecided}, to be judged again later"
-    }
+    },
+    "edgeSharedEntity": "Shared entities",
+    "edgeSemanticRelation": "Semantic relation"
   },
   "topics": {
     "changeSets": {
@@ -4250,7 +4174,11 @@
       "notesOne": "{count} note",
       "notesMany": "{count} notes",
       "connectionsOne": "{count} connection",
-      "connectionsMany": "{count} connections"
+      "connectionsMany": "{count} connections",
+      "fit": "Fit graph to view",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "layoutError": "The graph layout could not be calculated. Retry to resume interaction."
     },
     "linkedStance": "linked: {type}",
     "stance": {

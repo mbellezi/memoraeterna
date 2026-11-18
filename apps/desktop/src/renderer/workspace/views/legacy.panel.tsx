@@ -9,7 +9,7 @@ import { HostedLegacyView, hostedLegacyView } from "./legacy-views";
 /**
  * The legacy root (D6): a destination whose own root has not landed yet shows the old view it
  * hosts (`legacyHostFor`): Explore the Wiki, Home and the Library the Library, the Inbox its
- * screen and the Map the knowledge graph. It lives outside `panels/` so the glob never registers
+ * screen; the Map hosts none. It lives outside `panels/` so the glob never registers
  * it as an object panel; the app adds it to the stack's registry, after the real panels, so a card
  * that brings a destination's root takes that destination first.
  */
@@ -34,7 +34,7 @@ export function title(): string {
 /** Home and the Library share one Library: the old view keeps one history and one target. */
 export function rootKey(address: PanelAddress): string {
   const destination = destinationOf(address);
-  return destination ? `legacy:${legacyHostFor[destination]}` : `legacy:${address}`;
+  return destination ? `legacy:${legacyHostFor[destination] ?? destination}` : `legacy:${address}`;
 }
 
 /** An old view has no compact form: where it would be the previous panel it is a spine. */
@@ -45,6 +45,7 @@ export function Component({ address, active, onState }: PanelProps) {
   useEffect(() => {
     onState("success");
   }, [onState]);
-  if (!destination) return null;
-  return <HostedLegacyView view={hostedLegacyView[legacyHostFor[destination]]} active={active} />;
+  const host = destination ? legacyHostFor[destination] : null;
+  if (!host) return null;
+  return <HostedLegacyView view={hostedLegacyView[host]} active={active} />;
 }
