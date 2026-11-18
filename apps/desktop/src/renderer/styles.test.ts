@@ -22,7 +22,7 @@ const sources = read(
 describe("scrollbars", () => {
   it("are thin on a transparent track with a token thumb, set once for every element", () => {
     const css = stylesheet;
-    const base = css.slice(css.indexOf("@layer base"), css.indexOf("@layer components"));
+    const base = css.slice(css.indexOf("@layer base")).split(/\n\}\n/u)[0] ?? "";
     const universal = /\*\s*\{([^}]*)\}/u.exec(base)?.[1] ?? "";
     expect(universal).toContain("scrollbar-width: thin;");
     expect(universal).toContain("scrollbar-color: var(--border-strong) transparent;");

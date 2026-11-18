@@ -316,7 +316,7 @@ describe("motion tokens", () => {
       ""
     );
     const timings = withoutReduced.match(/\b(?:animation|transition):[^;]+;/gu) ?? [];
-    expect(timings.length).toBeGreaterThanOrEqual(6);
+    expect(timings.length).toBeGreaterThanOrEqual(5);
     for (const timing of timings) expect(timing).toMatch(/var\(--motion-(fast|base|slow)\)/u);
     expect(withoutReduced).not.toMatch(/\b\d+ms\b/u);
   });
@@ -406,10 +406,6 @@ describe("Tailwind bridge", () => {
     const withoutRamp = stylesCss.replace(/@theme \{[\s\S]*?\n\}/u, "");
     expect(withoutRamp).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
     expect(withoutRamp).not.toMatch(/\b(?:rgba?|hsla?|oklch)\(/u);
-  });
-
-  it("draws the old graph's dark island from the theme's surfaces", () => {
-    expect(stylesCss).toMatch(/var\(--surface-soft\) 0%,\s+var\(--surface-canvas\) 62%/u);
   });
 });
 

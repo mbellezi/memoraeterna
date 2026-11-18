@@ -33,7 +33,7 @@ export function expandedCardScrollBlock(
   return card.height <= availableHeight ? "nearest" : "start";
 }
 
-export function useExpandedCardViewport(expanded: boolean) {
+function useExpandedCardViewport(expanded: boolean) {
   const cardRef = useRef<HTMLElement | null>(null);
   const wasExpanded = useRef(expanded);
 

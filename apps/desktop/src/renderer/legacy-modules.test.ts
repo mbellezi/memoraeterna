@@ -13,12 +13,16 @@ const sources = Object.entries(
     { query: "?raw", import: "default", eager: true }
   )
 );
+/**
+ * Every module, as a path under `apps/desktop/src`: the glob names a file of this folder `./x`, not
+ * `../renderer/x`.
+ */
 const everyFile = Object.keys(
   import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/node_modules/**"], {
     query: "?raw",
     import: "default"
   })
-);
+).map((key) => (key.startsWith("./") ? `renderer/${key.slice(2)}` : key.replace(/^\.\.\//u, "")));
 
 /** The removed modules, as paths under `apps/desktop/src`. */
 const removedFiles = [
@@ -59,7 +63,9 @@ const stem = (file: string) => file.replace(/\.(test\.)?tsx?$/u, "");
 
 describe("the removed old views", () => {
   it("have no file left", () => {
-    const present = removedFiles.filter((file) => everyFile.includes(`../${file}`));
+    expect(everyFile).toContain("renderer/App.tsx");
+    expect(everyFile).toContain("main/ipc.ts");
+    const present = removedFiles.filter((file) => everyFile.includes(file));
     expect(present).toEqual([]);
   });
 
@@ -68,7 +74,11 @@ describe("the removed old views", () => {
     const importers: string[] = [];
     for (const [path, text] of sources)
       for (const name of names)
-        if (new RegExp(`from\\s+["'][^"']*/${name}(?:\\.js)?["']`, "u").test(text))
+        if (
+          new RegExp(`(?:from\\s+|import\\s*\\(\\s*)["'][^"']*/${name}(?:\\.js)?["']`, "u").test(
+            text
+          )
+        )
           importers.push(`${path} imports ${name}`);
     expect(importers).toEqual([]);
   });

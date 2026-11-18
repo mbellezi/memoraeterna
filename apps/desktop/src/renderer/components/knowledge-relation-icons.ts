@@ -12,7 +12,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-export const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
+const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
   supports: "knowledge.relations.types.supports",
   contrasts: "knowledge.relations.types.contrasts",
   extends: "knowledge.relations.types.extends",
@@ -27,7 +27,7 @@ export const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
   same_as: "knowledge.relations.types.same_as"
 };
 
-export const atomicRelationLegend = [
+const atomicRelationLegend = [
   { type: "supports", color: "#34d399", icon: Check },
   { type: "contrasts", color: "#fb7185", icon: GitCompareArrows },
   { type: "extends", color: "#60a5fa", icon: GitBranchPlus },

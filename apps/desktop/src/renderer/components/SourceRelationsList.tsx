@@ -189,7 +189,6 @@ export function SourceRelationsList({
         }))
       )
         throw new Error("stale");
-      window.dispatchEvent(new Event("source-relations-updated"));
       setRetry((value) => value + 1);
     } catch {
       setFailed(true);

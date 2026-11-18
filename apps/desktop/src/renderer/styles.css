@@ -154,21 +154,6 @@
   }
 }
 
-@layer components {
-  /*
-   * The old Knowledge Graph screen (removed by F5 T157) is still a dark island: its element carries
-   * `.dark`, so these are the dark theme's surfaces. Every other graph reads the theme.
-   */
-  .graph-surface {
-    color-scheme: dark;
-    background: radial-gradient(
-      circle at center,
-      var(--surface-soft) 0%,
-      var(--surface-canvas) 62%
-    );
-  }
-}
-
 @keyframes fade-in-up {
   from {
     opacity: 0;
@@ -213,17 +198,6 @@
   }
 }
 
-@keyframes graph-tooltip-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(3px) scale(0.99);
-  }
-}
-
 /* Durations are motion tokens, which tokens.css sets to 0ms for prefers-reduced-motion. */
 .motion-fade-in-up {
   animation: fade-in-up var(--motion-slow) ease-out both;
@@ -239,10 +213,6 @@
 
 .motion-graph-tooltip-in {
   animation: graph-tooltip-in var(--motion-fast) ease-out both;
-}
-
-.motion-graph-tooltip-out {
-  animation: graph-tooltip-out var(--motion-fast) ease-in both;
 }
 
 .section-collapse {
@@ -267,8 +237,7 @@
     animation: none;
   }
 
-  .motion-graph-tooltip-in,
-  .motion-graph-tooltip-out {
+  .motion-graph-tooltip-in {
     animation: none;
   }
 
