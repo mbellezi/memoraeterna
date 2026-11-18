@@ -114,12 +114,59 @@ export function dropFunctionWordEnd(line: string, continues = false): string {
 /**
  * A topic's name in at most two lines of whole words, the last keeping the name's end where it can
  * (head words…tail words, the navigator's rule, design record §5.3 rule 4), and never ending on a
- * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). Null with no width.
+ * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). No line starts on
+ * "…": a second line left with only its tail ("Dinâmica temporal" / "…esquecimento") moves the cut
+ * to the end of the line above, which keeps its whole head words, and the tail stays whole on its
+ * own line ("Dinâmica temporal… / esquecimento", the navigator's head-then-tail form, gate U2 11-18).
+ * Null with no width.
  */
 export function nameLines(name: string, measure: Measure, width: number): string[] | null {
   if (width <= 0) return null;
   const { lines, cut } = fitLines(name, measure, width, 2, true);
-  return cut ? lines.map((line, at) => dropFunctionWordEnd(line, at > 0)) : lines;
+  if (!cut) return lines;
+  const ended = lines.map((line, at) => dropFunctionWordEnd(line, at > 0));
+  for (let at = 1; at < ended.length; at += 1) {
+    const tail = ended[at]!;
+    if (!tail.startsWith("…") || tail.slice(1).trim() === "") continue;
+    let head = ended[at - 1]!.split(/\s+/u).filter(Boolean);
+    while (head.length > 1 && measure(`${head.join(" ")}…`) > width) head = head.slice(0, -1);
+    ended[at - 1] = dropFunctionWordEnd(`${head.join(" ")}…`, at - 1 > 0);
+    ended[at] = tail.slice(1).trim();
+  }
+  return ended;
+}
+
+/** What `sourceListName` puts between a part's work and the part ("<work> › <part>"). */
+const partSeparator = " › ";
+
+/**
+ * A part of a work as Recentes lists it, "<work> › <part>" (the panel header's order), in at most
+ * `maxLines` lines: whole when it fits; otherwise the work gives up its last words before "… ›" and
+ * the part's name, the words that tell the row from its work's, stays whole ("Replication and
+ * Analysis… › / The forgetting curve", design record §5.3 rule 4, gate U2 11-18). A part too long
+ * for the lines alone keeps its own end; a label with no part is fitted as before.
+ */
+export function partLines(
+  label: string,
+  measure: Measure,
+  width: number,
+  maxLines: number
+): { lines: string[]; cut: boolean } {
+  const plain = fitLines(label, measure, width, maxLines);
+  const at = label.indexOf(partSeparator);
+  const part = at > 0 ? label.slice(at + partSeparator.length).trim() : "";
+  if (!plain.cut || part === "") return plain;
+  const work = label.slice(0, at).split(/\s+/u).filter(Boolean);
+  let tried = "";
+  for (let keep = work.length - 1; keep >= 1; keep -= 1) {
+    // The work's head never ends on a function word before its ellipsis ("Replication and…").
+    const head = dropFunctionWordEnd(`${work.slice(0, keep).join(" ")}…`);
+    if (head === tried) continue;
+    tried = head;
+    const fitted = fitLines(`${head}${partSeparator}${part}`, measure, width, maxLines);
+    if (!fitted.cut) return { lines: fitted.lines, cut: true };
+  }
+  return { lines: fitLines(part, measure, width, maxLines, true).lines, cut: true };
 }
 
 /**

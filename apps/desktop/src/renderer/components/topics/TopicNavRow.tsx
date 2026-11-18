@@ -321,6 +321,7 @@ function NameLabel({
   unnamed,
   wrap,
   keepEnd = false,
+  keepPart = false,
   onLines,
   countRoom,
   onDropCount,
@@ -332,6 +333,8 @@ function NameLabel({
   wrap: boolean;
   /** A wrapped name that does not fit keeps its end on its last line (a topic's). */
   keepEnd?: boolean;
+  /** A wrapped source place ("<work> › <part>") cuts its work and keeps the part's name whole. */
+  keepPart?: boolean;
   onLines: ((lines: number) => void) | undefined;
   countRoom: number;
   onDropCount: (dropped: boolean) => void;
@@ -347,6 +350,7 @@ function NameLabel({
       countRoom={countRoom}
       onDropCount={onDropCount}
       keepEnd={keepEnd}
+      keepPart={keepPart}
       {...(className ? { className } : {})}
     />
   ) : (
@@ -522,6 +526,7 @@ function RowContent({
             text={place.title ?? t("topics.navigator.unnamed")}
             unnamed={place.title === null}
             wrap={wrap}
+            keepPart={place.kind === "source"}
             onLines={reportLines}
             countRoom={roomFor(place.count)}
             onDropCount={setCountDropped}
