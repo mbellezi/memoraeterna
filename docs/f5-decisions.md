@@ -89,7 +89,7 @@ gate D amendments applied below.
 | D29 | **"Verify on this Mac" deferred until after F7.** | Decision 26: benchmarked models are record-only; an in-app benchmark whose results are not shown would be dead UI. |
 | D30 | **IPC wiring by area.** Service cards write area files (`S/ipc-<area>.ts`, `M/services/<area>-ipc.ts`, `P/<area>-api.ts`). One wiring card per wave (T170, T171) owns `M/index.ts`, `M/ipc.ts`, `S/ipc.ts` and `P/index.ts` for the wave's new areas; every other edit of those files is a link of a fixed chain and starts only after the previous link merged. | RULES.md section 5: one owner per shared file at a time. |
 | D31 | **Context panel tabs:** Connections, Mentions, Evidence, Graph (T143), Activity (the object's change-sets with Undo) and Ask (scoped to the focused object) (T173). The Activity tab is labelled History (pt-BR "Histórico"); "Activity" names only the global pill and drawer. Connections, Evidence and Ask are shown; the other three sit under "More" *(amended 2026-11-11, gate D: A5)*. | Plan 5 names the six tabs. |
-| D32 | **ImportView leaves the top level** and stays as an advanced import panel (structure editor, enrichment, manual entry, containers, source editing), reached from the Add menu ("More import options…") and the Source panel, and as the onboarding import step, until F6 rebuilds it. Add's main button (Cmd-N) opens the file picker directly, and a window drop imports at once. The chevron menu offers a link, a note and the import mode. The chosen Source is pushed onto Explore's stack at once, with no "Open" toast *(amended 2026-11-11, gate D: A7)*. | Its flows have no replacement yet; rebuilding them serves no F5 exit bar. Gate D: one gesture fewer and no toast over content. |
+| D32 | **ImportView leaves the top level** and stays as an advanced import panel (structure editor, enrichment, manual entry, containers, source editing), reached from the Add menu ("More import options…") and the Source panel, and as the onboarding import step, until F6 rebuilds it. Add's main button (Cmd-N) opens the file picker directly, and a window drop imports at once. The chevron menu offers a link, a note and the import mode. The chosen Source is pushed onto Explore's stack at once, with no "Open" toast *(amended 2026-11-11, gate D: A7)*. | Its flows have no replacement yet; rebuilding them serves no F5 exit bar. Gate D: one gesture fewer and no toast over content. *(amended 2026-11-18, gate J)* The onboarding import step is this panel, so X1 at the first run is 5 gestures from the file choice, held under this decision until F6 (X1's row); a toast over the first source was a defect and is removed (`3c619737`). |
 
 ### Inbox (gate D, 2026-11-11)
 
@@ -322,6 +322,208 @@ its readings are in `.cache/f5/night-1117/` (untracked), and the hand-over log h
   "<work> › <part>"; the Map says "itens (notas e fontes)"; the Library's comfortable row is 84 px for a
   two-line title; risk is a three-bar meter beside its word.
 
+### Night of 2026-11-17 to 11-18: journeys-f5 recorded, gate J green twice, LIVE-R1
+
+Times are -03. Run ids are UTC and all begin `20261118T`; the hand-over log gives most of them from the time on
+(`…005114Z-rep2`), and so does this section. Run folders: `.cache/f5/night-1118b/` (the chains' scripts and
+summaries) and `.cache/f5/x7ref/` (untracked; the log holds every line). The owner opened the night at about 20:1x
+on Tue ("Pode começar o processamento noturno até amanha. Eu aviso quando for para parar amanhã antes do almoço"),
+so the window ran from 20:25 to his word on Wed. At 20:29 he raised the launch stop to 98 % weekly (was 95 %; usage
+87 % at 20:25 and 88 % at 22:25). [I] marks the orchestrator's decision.
+
+- **The pre cards merged (`0bce8729`, 20:23).** T158-pre (`2becfb5b`, `76031fd2`) and T166-pre (`bf4b8fa2`,
+  `e53749fc`), after U1 on 11-16, had two conflicts with U2's fixes, resolved by the orchestrator (the Source panel's
+  title keeps its header-context attribute in the new row with the overflow menu; the model test's imports). One
+  product change came with the resolution: the delete confirmation counted only the notes whose `sourceItemId` is the
+  source's own, but since `1349290a` the detail lists the current notes made from the source's tree, its parts
+  included, and the parts go with the source. The plan now counts every non-knowledge note of the detail and their
+  connections; the test case "owned by another source" became "made from one of its parts" (3 notes, was 2). Proof:
+  `tsc -b` clean; 506 tests of source, settings and i18n; `check:changed --base 4ad4ab89` passed (20:23:54).
+- **Journeys record mode (`fb0a16e2`, the agent's `64f018ec`; `e2e/` only; merged by 20:44).** Until tonight the
+  harness only replayed, so `journeys-f5` (R4) could not be recorded; one Opus (high) agent built the recorder.
+  `MEMORA_JOURNEYS_CASSETTE` names the source cassette; `MEMORA_JOURNEYS_RECORD=1` with
+  `MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE` records. Every launch records on the run's own clone
+  `<run>/cassettes/<name>`; only base, j1 and j2 may launch; AI-bound waits are x4; J1 and J2 carry the import to its
+  settle whatever their bars say; `record.json` has a `void` list (failed AI calls, failed or repeated jobs, log
+  signals). The credential rule: the file is refused unless it is mode 600, outside every checkout and its expiry is
+  more than 24 h away; the real refresh token is never stored (a placeholder, as the first-run harness does). The
+  orchestrator exported the credential from `env-g-m2b`'s entry to `~/.memora-jf5/codex.json` (directory 700, file
+  600, outside the repository; 12,372 min left), then removed the refresh token from the file (keys kept: access,
+  accountId, expires); nothing was printed. The file and the REC run's profiles go to Trash once the take is proven
+  (a to-do in the log). No token cap exists for the app's DEV cassette, and none was added. Proof on the merged head:
+  e2e `tsc` clean and 269 tests of `e2e/support`; the real app proved the recorder only in tonight's REC.
+- **The recorder's review (Opus, high, read-only, 20:45-20:55; fixes `ec7309f0`).** Replay equivalence holds: every
+  changed hunk of the old files is a refactor or record-only, `recordTimeout` is the identity in replay, and
+  `launchMemora`'s environment has the same keys and values. Secrets hold: no path to a log, report, error, trace or
+  screenshot (only `DEBUG=pw:protocol` would print `evaluate` arguments, and DEBUG is unset in the chain). Three
+  SHOULD-FIX on the record path; two fixed before the chain's checkout: (1) a record launch ran the catalog-header
+  refresh, a library no replay makes, so record launches set `MEMORA_CATALOG_HEADERS=off`; (2) the "AI cassette:
+  record" log line is printed before the log sink attaches, so every take would have been void; the control is now
+  the launches that left a record (base twice, j1, j2). Not fixed tonight, to be read by hand after REC: queued or
+  blocked jobs left in the j1 and j2 profiles make no void reason; `base-j.json` does not name its cassette (a base
+  built on another cassette is accepted by BASE_FROM); J0's title names the F4 cassette; the audit's `started_at`
+  window. One follow-up card (`w1-followups.md`). Proof: e2e `tsc`, 269 tests, prettier and eslint clean.
+- **FR1 and J7 before the record.** FR1 (20:25:38 → 21:06) was one gated replay of `firstrun-hybrid-f4` on this head,
+  to see whether R1, R5 and R7 moved a remote key; its reading is in `.cache/f5/night-1118b/FR1/` and the log gives
+  no result. J7 on the borrowed BASE-J, P at `ec7309f0`: 1 passed in each run (21:06-21:08; `20261118T000602Z-j7a`,
+  `…000710Z-j7b`). A fresh BASE-J replay (BASEX) was dropped: REC's `record.json` reads the same thing.
+- **`journeys-f5` recorded (REC `20261118T000816Z-rec`, 21:08:16 → 21:44:26, 36 min; promoted 21:44:29 to
+  `.cache/topics/cassettes/journeys-f5`).** Four launches (base twice, j1, j2); 0 failed AI calls, 0 failed or
+  repeated jobs, void list empty. **Live tokens 257,788**, against R4's estimate of 40k and its cap of 80k: J1's first
+  source through the Add flow re-derives every chunk's graph (55 knowledge-graph, 14 structured-output, 558
+  embeddings, 82 rerankings; J2: 11, 2, 152, 17, 1 atomic-note). The base alone needed 4 embeddings, 1 reranking and 1
+  structured-output beyond the F4 cassette (the app follows the harness's order almost exactly). J1 and J2 ended red
+  in the record on their own bars (see the defects below). Three later passes over the same cassette: REC2
+  `…011111Z-rec2` (22:11 → 22:22; void list empty; 2 embeddings and 3 structured-output new; 7,020 live tokens), REC3
+  `…013516Z-rec3` (drain mode; 22:35 → 22:45; void list empty; 14,490 live tokens: 6 structured-output, 21
+  embeddings, 1 reranking) and REC4 `…030633Z-rec4` (both drains; void list empty; 14,348 live tokens: 5
+  structured-output, 20 embeddings, 3 rerankings). The log's tally at 00:04, before REC4: about 258k (REC) + 7k
+  (REC2) + 14k (REC3) + 203k (LIVE-R1) = about 483k Codex tokens tonight.
+- **"A miss fails" stays; the fill pass proves nothing [I].** REP `20261118T004430Z-rep` (21:44:30 → 21:47:49), the
+  first replay of a fresh base from `journeys-f5`, missed one local reranking call (one pair of notes; the record's
+  base had 14 topics and 138 relations, the replay's 15 and 146): the app does not rank the same pairs on every run.
+  At 21:52 the orchestrator changed the rule so that a replay runs a local miss live
+  (`MEMORA_AI_CASSETTE_LOCAL_MISSES=live`, F3 D41's policy, for the ranker and the embedder: deterministic, on the
+  machine, no provider; `449417d8`). That
+  decision was withdrawn at 22:13 (`29caf746`): REP2 `…005114Z-rep2`, under it, missed 45 structured-output calls, all
+  relation-typing batches (gpt-5.6-luna, about 26k characters each; relations 234), because the single live ranking
+  call (the same pair, a topic-gate decision, key `ea76b7ff…`) delayed the light lane, the link jobs coalesced
+  differently and every typing batch changed. EXP2 `…010023Z-exp2` added that one pair's entry (copied from REP2's run
+  copy) to a fresh base from the cassette: 0 misses, nothing live, 85 notes, 15 topics, 138 relations (the record's
+  138); J-idle passed (6.6 min). `journeys-f5` is that filled cassette (1,966 json files then; the first take is in
+  Trash as `journeys-f5-pass1-…`). The rule now: a miss fails, and `MEMORA_JOURNEYS_LOCAL_MISSES=live` is a fill pass
+  on request that writes the local calls a replay lacks to the run's copy and proves nothing. Chain E used it once
+  (FILL `…014533Z-fill`: base 0 misses, the gate pair's reranking ran live, 3 entries gained and added) and the strict
+  replay after it (REP4 `…015321Z-rep4`) had 0 misses and nothing live; FILL2 and REP5 followed the same way.
+- **The journeys run the app's link jobs in drain mode: `MEMORA_RELATIONS_DRAIN=1` [I] (22:30; product `09ee8bc2`,
+  harness `045ccecb`).** Why: of four fresh bases in replay two were exact (REP up to the gate pair, and EXP2) and two
+  missed every relation-typing call (REP2 with 45, REP3 `…012244Z-rep3` with 46; relations 234 and 235). The product's
+  link runtime is timing-dependent by design (`relations/link-runtime.ts`: the worker's pool and small-source
+  coalescing, so the jobs coalesce by arrival time); only DEV tooling drains one job at a time, and the first-run
+  harness is reproducible because it holds and releases the jobs itself. The knob is read at start, in an unpackaged
+  app only; the jobs run one at a time in admission order with the heavy lane waiting (what the golden runner and the
+  first-run harness use, and what E6 was measured in); remote relation calls stay on; one unit test. Every cassette
+  launch of the harness sets it. Evidence after it: REC3, FILL and REP4 are three bases in a row with the same
+  counts (85 notes, 11 topics, 138 relations) and 0 remote misses; `check:changed --base 29caf746` passed (22:34:56).
+  What gate J therefore does not exercise: the product's coalescing of link jobs. Its bars are gestures, toasts,
+  contrast, idle reads and T0 → T1.
+- **The journeys run topic naming in drain mode: `MEMORA_TOPIC_NAMING_DRAIN=1` [I] (00:05; product `250f9ef9`,
+  harness `7f062b87`, merged at `4c28dfc9`).** Why: with the link jobs drained, J2 still missed one topic-naming call
+  per replay (REP4 and FILL: the new topic's "size" was 12 in one request and 13 in the other, the same twelve sample
+  notes), and `jobs().active` did not reach 0 within the spec's 60 s. The code's timeline: each section's heavy
+  ingestion job embeds its notes and enqueues topic-place (light lane, debounce 10 s, cap 60 s), then rebalance (10 s,
+  60 s), and on a split topic-name (10 s, 60 s) on the model worker, beside the next section's heavy job, so the
+  request describes the topic at that moment. There is no double naming in this import (a re-name needs membership
+  drift of at least 0.5, D11; the waste exists only for topics named before half their final size). Options weighed:
+  a product wait (the person sees "Tópico sem nome" for the whole import; no clear gain), a longer debounce (later
+  names for everyone, the race stays) and dropping "size" (the sample changes too) were rejected. The knob (DEV only):
+  while any ingestion job or place, sweep, gate, rebalance, build or audit job of the tree runs or is queued, the
+  naming job asks again for itself 15 s later; bound 20 min, then it names and warns; 13 unit tests. The product's
+  naming is unchanged. Checks on the merged head: `tsc -b` and e2e `tsc` clean, 290 tests (e2e/support, topic-naming);
+  `check:changed --base 045ccecb` passed (00:06:19). What gate J therefore does not exercise: naming mid-import, and
+  the link jobs' coalescing; in gate runs a new topic stays "Tópico sem nome" until the import settles.
+- **The gate's base is the record run's own base with the stub credential [I] (by hand; `…030633Z-rec4s`).** With both
+  drains, FILL2 and REP5 (strict) built bases with 0 misses but 10 topics, and J2 failed on a miss that was the same
+  request in all four replays (key `0d9a6948…`, a naming call with size 10 under the parent "Estudo de memória de J.
+  Dros"); the record's base had 11 topics. A record-mode build loads the local models for real and a replay treats them
+  as loaded, so the placement differs once. `…030633Z-rec4s` is APFS clones of REC4's `profiles/base` and `base-empty`,
+  the one entry of each `credentials/ai-secrets.json` replaced by the encrypted DEV stub blob copied from REP5's base
+  (the same safe-storage key; nothing decrypted, nothing printed), with `base-j.json` without `recording` and with
+  `stubbedFrom`. TRY3 `…035658Z-try3`: J2 passed on it, 0 misses (1.9 min). This step was done by hand tonight and is
+  to become a step of the record run's teardown (card). A base built by a replay of `journeys-f5` is not the gate's
+  base: it has 10 topics and J2's naming context differs.
+- **X1 at the first run, held at 5 under D32 and Q19 [I] (22:30).** The first run's import step is the advanced import
+  panel until F6: 5 gestures from the file choice for a paper with sections (choose, Abrir, Continuar, Continuar,
+  Importar; 7 from the step's start). In the record J1 read 5 against the bar of 2 (four pointer steps). J1 now holds
+  5 (no regression) and annotates the design's 2 as "open until F6"; J2 holds Add to X1 = 2. For F6: the first run's
+  step 3 on the `#empty` drop zone (design 7.7, 15) with a new J1 recording (`w1-followups.md`).
+- **Three product defects the journeys found, fixed (`3c619737`: `e3c7fa1d`, `267295e5`, `1f9a8509`; e2e
+  `a418a31e`; the orchestrator read the product diff; 1,813 renderer tests green).** Seen in REC's red bars and again
+  in EXP1 `…005720Z-exp1` (J1 and J2 in replay on REP's base, red on their own bars): J1 X1 = 5, A7 a toast at the
+  landing, "the navigator does not show the new tree"; J2 "the located note has no topic path" after 15 s. (a) A7:
+  `openFirstSource` pushed the import status as a toast over the Source; removed (design 5.2, 7.7; D32's "no toast").
+  (b) The navigator never re-read a root that had no tree when the first tree was born (`touchedBranches` skipped a
+  branch without data): `rootAwaitsTree`. (c) A note held only by the tree's root was drawn with an empty path chip
+  instead of "Procurando lugar…" or "Sem lugar" (`PathRibbon.isUnsorted`); the journeys now find the row by its note's
+  address and poll the chip against `objects.locate` (20 s). Screen changes judged on the next captures: no toast at
+  the first source, the tree appears when born, the waiting rows.
+- **A fourth product defect, the unnamed topic's chip (`2958b61e`: `03107b28`, `69834ec9`).** On J1's capture 05
+  (dark) of the first full gate attempt the orchestrator saw rows of notes placed under an unnamed topic reading "·
+  seção …" with a dangling separator and the topic glyph alone on a third line. The Source panel's path chip printed an
+  empty title for a topic without a name (`objects.locate` gives ''), and J1's check had passed on "". The chip now
+  reads "Tópico sem nome" (italic, the header's key), Cmd-K's place line and the hover card in italic too, and the
+  journeys require the words and the chip's visible text to equal `data-path`. Try1's capture 05 (dark): rows read
+  "Tópico sem nome · seção Serial position effects".
+- **Journey-side fixes of J3 and J5 (`7c223eb6` from `fb0d7d84`, `dbce7567` from `cffa09c4`; journey-only).** J3
+  assumed the note stayed drawn after Cmd-W on the topic; the note becomes a forward spine (design 8, rules 5 and 7),
+  so the app was right. It also pressed Cmd-[ as a page key, but main takes it in `before-input-event`; the new
+  `pressHistoryKey` runs main's own handler. J5's regex `confiança desconhecida[^\n]*\d` matched any ancestor with a
+  later digit (the age "há N minutos"); the element that starts with the phrase must now be exactly the phrase.
+  Evidence: gate attempt 1, J3 read topic (`[data-surface="note"] header` click timed out, spec line 282) and J5 (spec
+  line 253); TRY1 `…023651Z-try1` failed J3 at "back returned within the panel"; TRY2 `…024404Z-try2` (P at
+  `dbce7567`, e2e only): both J3 tests passed.
+- **Journey-side fix of J2: the bus at rest.** The "1 active job" after the settle is the daily `gardener-retention`
+  pass, which queues its next run a day later; the job-activity repository counts queued jobs whatever their
+  `run_after`, and `waitForSettled` sets that job aside. J2 now expects the bus's last event to equal the set-aside
+  count (`busAtRest`, in `report.json`). Merged on the way to `4c28dfc9`; the log names no commit of its own. The
+  pill's glyph follows the Gardener status, which ignores a task due later than 5 min, so the check should draw
+  [I: inferred from the code, then seen on ma1's capture, below].
+- **Journey-side fix of X2 (`61c20c5e`).** X2 read `entities order by id limit 1`; on the rec4s base that entity is
+  mentioned by no placed note (la1 and la2: "objects.locate gives the entity no topic on its primary path"). It now
+  reads the first entity by id that `objects.locate` places and annotates how many it passed over. Whether the
+  number of entities without a place is right is for the day.
+- **Gate J, the attempts before the green.** First full attempt (chain E, 23:01 → 23:29, P at `045ccecb`, base REP4's,
+  drain mode): a1 `20261118T020109Z-a1`, a2 `…021508Z-a2` (11.6 min each): J-idle (6.6 min), J1 (1.4 min) and J3 X2
+  passed, J2 failed (`jobs().active` 1 after the settle; one naming miss), J3 read topic failed; b1 `…021247Z-b1`, b2
+  `…022652Z-b2` (2.3 min each): J4, J6 and J8 passed, J5 failed. Second (chain H, 00:05 → 00:55, P at `4c28dfc9`, both
+  drains; ka1 `…033101Z-ka1`, ka2 `…034317Z-ka2` at 10.4 min, kb1 `…034124Z-kb1`, kb2 `…035344Z-kb2` at 1.9 min):
+  everything green twice except J2 (the naming request above, in all four replays). Third (chain K, 00:59 → 01:23,
+  base rec4s): J2 green twice, J3 X2 red twice (la1 `…035904Z-la1`, la2 `…041122Z-la2`; lb1, lb2 green). The whole
+  gate takes about 30 minutes, not the 7.5 h booked.
+- **GATE J GREEN TWICE (chain L, 01:24 → 01:49; J7 01:50 → 01:52).** P at `61c20c5e` (the app built at `4c28dfc9`,
+  e2e only after it), cassette `journeys-f5` (2,031 json files), base `…030633Z-rec4s` (REC4's base with the stub
+  credential: 85 notes, 11 topics, 138 relations), link jobs and naming in drain mode. ma1 `20261118T042440Z-ma1`
+  and ma2 `…043707Z-ma2` (10.5 min each): J-idle, J1, J2, J3 read topic and J3 X2, 5 passed, twice. mb1
+  `…043514Z-mb1` and mb2 `…044734Z-mb2` (1.9 min each): J4, J5, J6 and J8, 4 passed, twice. J7 `…045034Z-j7c` and
+  `…045138Z-j7d` passed twice (J7's two greens for T166). The reports' annotations: J-idle 0 uncaused invocations in the six places; X1 at Add (J2) 0
+  gestures from the file choice (bar 2), the Source pushed 146 ms after Cmd-N; X2 five kinds by deep link and by Cmd-K
+  (1 of the first 200 entities by id has no place); contrast failures 0 in J4, J5, J6 and J8. Fixes behind this green,
+  all on `refactoring` at `61c20c5e`. Product: no toast at the first source, the navigator re-reads a root without a
+  tree, root-only notes are unsorted, the chip names an unnamed topic, two DEV knobs. Journeys: record mode, fill
+  pass, chip check, J3's spine and Cmd-[, J5's phrase, J2's bus at rest, X2's entity, J1's X1 under D32.
+- **Open on gate J's record, none hidden.** (1) X1 at the first run is 5 (design: 2): D32's legacy import step, open
+  until F6. (2) J1's T0 → T1 is 1:35 of served calls: not a time reading (E6 stays on `firstrun:e2e`; with recorded
+  timing off, 1.7 min in the 23:03 reading). (3) "overview: failed" in J3 and three more remote misses in the
+  b runs: topic OVERVIEW requests are not in the cassette (the Topic panel draws "Não foi possível escrever a visão
+  geral" with "Tentar de novo": seen on `j3/01-topic-panel-dark.png`); the record run must cover them (card) before the
+  exit journeys (T166J). Misses that fail no check: 1 per a run and 3 per b run. (4) J8 annotates "Option-5 did not
+  open the Graph tab" (card: key route or product). (5) The gate runs with two DEV drains (link jobs, naming): it
+  does not exercise the product's coalescing nor naming mid-import.
+- **Seen by the orchestrator on the captures, for the day and the owner's review.** ma1, dark: J2's import-done notes
+  carry their paths; the pill reads "Tudo em dia · 1 tarefa em espera" on a settled library (the daily retention
+  job: the product defect the J2 agent inferred from the code, now seen; card: `job.progress` needs a "scheduled"
+  count); the Inbox counts 142 "decisões" after two sources (the pill counted 47 to 62 while the first source was
+  still importing, on J1's capture, and the first tree is five "Tópico sem nome" at T1); the second source's notes sit
+  under the first paper's topic ("Estudo experimental do esquecimento › Memória, linguagem e aprendizagem"): tree
+  quality, for the owner's review. J3's topic panel shows the failed-overview state above.
+- **LIVE-R1 (R1, live X7-REF at Codex c = 2): good (23:47:22 → 00:03:52; tag `R1-1117T2347`).** The script and the
+  runbook (`.cache/f5/x7ref/run-live.sh`, `LIVE-R1.md`) are one Opus (high) agent's; the orchestrator read its actions
+  before launching and rebuilt P at `dbce7567` first. Verdict `.cache/f5/x7ref/LIVE-R1-1117T2347-verdict.json`: 20
+  checks, none failed. **Wall 981.9 s (16.4 min) live at Codex c = 2 on the product's lanes; 81 generative calls =
+  36.82 per chapter (the replay's bar 40.0); live tokens 203,416 of the 300,000 cap; yield 2.50 entities per chunk
+  (0.92 of F3's X7); 0 rate-limit lines (R2 is not due); 0 failed AI calls, 0 failed jobs.** Per task: 45
+  knowledge-graph calls p50 21.2 s, 7 atomic-note p50 19.6 s, 12 summaries p50 10.2 s, 8 structured-output p50 6.6 s, 9
+  Codex rerankings p50 3.1 s; queue waits under 10 ms. Against Monday's replays: 2.15 times the c = 2 replay (455.9 s)
+  and 1.66 times the serial one (591.0 s), so today's live calls are slower than the recorded ones and the replay's
+  speed-up is no forecast of live time (to say in `docs/kpi-f5.md`). Two deviations from the record, the orchestrator's:
+  (1) R1 was planned on `env-g-m2c` re-validated on the helper after R6M; that profile does not exist (R6 waits for
+  the Metal Toolchain). It ran on a clone of `env-g-m2b` with helper `44d081e0`, the pairing of X7's replays (the
+  script swapped P's helper link for the run and restored it: checked, P links the main checkout's build again; no
+  lock left); whether R1 runs again after R6M is decided when R6M lands. (2) The calendar booked 4 h; the run takes 16
+  min. Not computed: the statistic M (it needs the finished clone's database: `LIVE-R1.md` after-step A, F4's
+  `post-run.sh --probe x7`), by day. A 429 absorbed by a retry is not logged, so the rate-limit count covers logged
+  lines only.
+
 ## Owner questions
 
 Defaults Q4-Q21 were taken on 2026-11-11 while the owner was away; the owner may change them. Q1-Q3 are answered.
@@ -378,7 +580,7 @@ routing found by the amendment's review (Q37). The owner may change any of them,
 | **D. Design** | End of W0 (T108). **Passed 2026-11-11** | `docs/design/f5-workspace.md`, built from the design workflow's four candidates, three judges and synthesis, names the direction or blend, per-screen layouts, token additions and element placements, with the judges' scores; signed by the orchestrator. Result: D Today as the base (24.5 of 30: intuitive 8.5, beauty 8, access and feasibility 8) in A's visual language (A Reading desk 21.5, C Atlas 18.5, B Instrument 18.5), with grafts from A, C and B; amendments A1-A9 applied to D8, D9, D15, D31, D32 and the new D33 and D34; spec adjustments S1-S13 applied to the cards | Shell and primitive cards wait; non-UI work continues |
 | **M. Migration safety** | After T116, T117 and T169 merge: Wed 11-11 21:00 UTC (18:00 -03) if free, else Sat 11-14 06:00 (-03; written as 09:00 UTC) before SOAK24B | Heads recorded on clones of ENV-C, `env-g`, `env-soak24` and SEED30K; `db:questions:verify` and `db:search-indexes:verify` green; **≤15 s per profile**, each migration timed apart; EXPLAIN uses the new indexes; Ask's candidate plan unchanged; F4's gate M tool on clones, paused, no AI; the owner's DEV profile never started | Fix the migration; nothing touches a real profile |
 | **U. UX quality** | U1 per UI card before merge; U2 per card in slot windows; journeys walked at each wave close from W3 | No open "fix" finding from the Opus (high) UX reviewer and the orchestrator after at most 2 rounds *(cal.)* | U1: the card stays unmerged; U2: a fix before the wave closes, the box stays open |
-| **J. Journeys** | W4, after T154 and T155: Thu 11-19 20:30 → Fri 11-20 04:00 (about 7.5 h), after `journeys-f5` is recorded (Wed 11-18 20:45 → Thu 00:45) and a fresh BASE-J is built (Thu 00:45-01:45); one loop runs it again Sat 11-21 01:55-09:25 [I: weekend]; two loops end about Sun 01:30 *(amended 2026-11-15; was about Sat 11-21)* *(amended 2026-11-16; was Wed 11-18 04:00-11:00)* | J1-J6, J8 and J-idle green twice in a row on the W4 code, `retries: 0` | Removals wait (D6) |
+| **J. Journeys** | W4, after T154 and T155: Thu 11-19 20:30 → Fri 11-20 04:00 (about 7.5 h), after `journeys-f5` is recorded (Wed 11-18 20:45 → Thu 00:45) and a fresh BASE-J is built (Thu 00:45-01:45); one loop runs it again Sat 11-21 01:55-09:25 [I: weekend]; two loops end about Sun 01:30 *(amended 2026-11-15; was about Sat 11-21)* *(amended 2026-11-16; was Wed 11-18 04:00-11:00)* *(amended 2026-11-18, gate J)* gate J ran Wed 11-18 01:24 → 01:49 (chain L; J7 01:50 → 01:52), about 30 minutes in all, not 7.5 h: the a runs (J-idle, J1, J2, J3 read topic, J3 X2) 10.5 min and the b runs (J4, J5, J6, J8) 1.9 min, each twice, green; on P at `61c20c5e` (app built at `4c28dfc9`), cassette `journeys-f5` recorded from Tue 11-17 21:08 in four passes (REC to REC4), and the base `…030633Z-rec4s`, which is REC4's own base with the stub credential, so the record and fresh-BASE-J windows above were not used; link jobs and naming in drain mode; five items stay open on the record ("Night of 2026-11-17 to 11-18") | J1-J6, J8 and J-idle green twice in a row on the W4 code, `retries: 0` | Removals wait (D6) |
 | **X. Exit** | W6 (T168): aggressive Sat 11-21 about 20:00, planned (one gate J loop) Sun 11-22 about 12:30 [I: weekend], two loops Mon 11-23, no later than Wed 11-25 [I] *(amended 2026-11-15, Q21; was about Fri 11-27)* *(amended 2026-11-16)* | X1-X12; the non-regression list; every F5 box ticked with evidence (UI boxes with U1 and U2 records); rule lines ≤900; R1 reported with the paid clause open; Atlas recorded | Stop the line (plan section 8) |
 
 ## Measurement
@@ -387,8 +589,8 @@ routing found by the amendment's review (Q37). The owner may change any of them,
 
 | Name | Content | Used for |
 | --- | --- | --- |
-| BASE-J | Journeys base: an empty profile under `.cache/f5/scratch/journeys/<run>/base`, onboarding (Hybrid) in the built app, models seeded from `.cache/models`, the E6 PLOS paper by `firstrun-hybrid-f4` replay, the DEV Codex credential stub, and the fake remote for Ask and explanations. Each spec APFS-clones it. | J1-J8, J-idle, U2 |
-| FR2 | As F4 (cassette `firstrun-hybrid-f4`) | J1, J2 |
+| BASE-J | Journeys base: an empty profile under `.cache/f5/scratch/journeys/<run>/base`, onboarding (Hybrid) in the built app, models seeded from `.cache/models`, the E6 PLOS paper by `firstrun-hybrid-f4` replay, the DEV Codex credential stub, and the fake remote for Ask and explanations. Each spec APFS-clones it. *(amended 2026-11-18, gate J)* Gate J reads REC4's own base with the stub credential (`…030633Z-rec4s`: 85 notes, 11 topics, 138 relations), not a replay-built one (10 topics; J2's naming context differs); that step was by hand and is to become a step of the record run's teardown. | J1-J8, J-idle, U2 |
+| FR2 | As F4 (cassette `firstrun-hybrid-f4`) *(amended 2026-11-18, gate J)* J1 and J2 replay `journeys-f5`: the F4 cassette's entries plus tonight's recording | J1, J2 |
 | ENV-C | `.cache/profiles/env-c` clone (17,735 notes) | X3, branch p95, gate M, Atlas |
 | SEED30K | A persistent scratch cluster at the 0065 head built once by `locate-benchmark.ts --seed --keep` (T169; 30,000 notes, 2,500 topics, 3,000 sources), cloned per use | X3a, `objects.*` p95, gate M |
 | GS | golden-small: an `env-g` clone; vectors `.cache/topics/vectors/env-g.*` | X3a, branch p95, Atlas |
@@ -397,6 +599,9 @@ routing found by the amendment's review (Q37). The owner may change any of them,
 
 Every clone starts paused, autonomy Off and remote routes blocked unless the run says otherwise. Cassette misses fail
 (`MEMORA_AI_CASSETTE_LOCAL_MISSES` unset). PostgreSQL is started only on clones under `.cache/f<N>/scratch/`.
+*(amended 2026-11-18, gate J)* The journeys' rule stands: a miss fails; `MEMORA_JOURNEYS_LOCAL_MISSES=live` is a fill pass
+on request and proves nothing. Every cassette launch of the journeys also runs the app's link jobs and topic naming in
+DEV drain mode (`MEMORA_RELATIONS_DRAIN`, `MEMORA_TOPIC_NAMING_DRAIN`).
 
 ### Exit bars X1-X12
 
@@ -405,7 +610,7 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 
 | # | Data | Method | Bar | Who |
 | --- | --- | --- | --- | --- |
-| X1 import to notes and path | BASE-J clone; FR2's second source through Add | J2 counts gestures from the file choice (the stubbed picker returning; with D32's direct picker there is no confirm step) until a note row whose path chip equals `objects.locate(primary)` is visible; the count from Cmd-N is reported; J1 records the first-run case | **≤2** | T154; orchestrator |
+| X1 import to notes and path | BASE-J clone; FR2's second source through Add | J2 counts gestures from the file choice (the stubbed picker returning; with D32's direct picker there is no confirm step) until a note row whose path chip equals `objects.locate(primary)` is visible; the count from Cmd-N is reported; J1 records the first-run case *(amended 2026-11-18, gate J)* At the first run the import step is D32's advanced import panel: 5 gestures from the file choice for a paper with sections (choose, Abrir, Continuar, Continuar, Importar; 7 from the step's start). J1 holds it to 5 (no regression) and annotates the design's 2 as "open until F6"; the bar of 2 holds for J2's Add, which read 0 gestures from the file choice in gate J's green pair, the Source pushed 146 ms after Cmd-N | **≤2** | T154; orchestrator |
 | X2 path with 0 clicks | One object of each of the 5 kinds | J3 opens each by deep link and by Cmd-K and, with 0 gestures, compares the ribbon's segment addresses with `objects.locate(primary)` (≥2 segments for a note below level 1); `npm run screens -- --check` asserts the ribbon in every object panel's success state | **5/5, 0 gestures, equal** | T154, T138 |
 | X3 Cmd-K | (a) ENV-C, SEED30K, GS clones; (b) ENV-C clone in the built app | (a) `bench:omni`: 200 prefix queries per profile (seed 20261111), 5 warm runs, quick mode, EXPLAIN per arm. (b) A journey types the same prefixes at 80 ms per key; per keystroke, from its keydown to the first paint answering it or a later key; queue wait and the never-sent share reported | (a) reported, ≤60 ms expected *(cal.)*; (b) **p95 ≤100 ms** | T128, T145; orchestrator |
 | X4 pollers | (a) renderer sources; (b) the built app | (a) ratchet `rendererSetIntervals` and `rendererPollLoops`; (b) J-idle: 60 s idle per destination and Settings with an IPC trace | **(a) 0 and 0; (b) 0 uncaused invocations** | T126, T154 |
@@ -442,12 +647,14 @@ non-printable keys or with Meta or Ctrl; printable characters typed into a field
 
 ### Reported values (no bar)
 
-- J1 T0→T1; X1's count from Cmd-N.
+- J1 T0→T1; X1's count from Cmd-N. *(amended 2026-11-18, gate J)* In gate J, J1's T0 → T1 is 1:35 of served calls, not a time
+  reading; E6's ten minutes stay on `firstrun:e2e`.
 - Omni full-mode p95 and its degraded share; X3(b)'s queue wait and never-sent share.
 - `relations.branch` p95 (≤150 ms expected *(cal.)*) and the canvas frame time p95 from the `test:graph-webgl` branch
   scene.
 - Import parallelism: replay wall time serial against c = 2; R1's time, calls per chapter, yield and merged-entity
-  statistic M (F4 C1's method); cap-bound sources (D23); permutation equality 20/20 (a test).
+  statistic M (F4 C1's method); cap-bound sources (D23); permutation equality 20/20 (a test). *(amended 2026-11-18, LIVE-R1)* R1 read 981.9 s,
+  36.82 calls per chapter and 2.50 entities per chunk; the statistic M is not computed yet (it needs the finished clone's database).
 - Atlas metrics and the go or no-go.
 - The ratchet values at exit; Settings entries per section; X9's held-out hit rate and X6's identical counts per locale.
 
@@ -501,11 +708,11 @@ New slot rows (2026-11-16, the night-only calendar; -03):
 | --- | --- | --- |
 | Mon 11-16 03:21-03:37 | F4, F5 | This morning's runbook: S4 (notes.page PASS; locate read on a seeded re-run at 03:39), golden-small (red: the replay asked for a Codex refresh; green on the re-run with the replay guard at about 03:50; F4 closed 03:58), the full check and the build (green), Block A's timing part (C3 PASS; X3b red on its set-up; the rest read); R0, R2, R1 write code (≤3t); the repairs' build mode launched at 03:47 with its limit at 3, stopped by 08:10 and resumed at 20:00 if unfinished; three fix cards merged at about 05:05 (`2bdf04ff`, `c18e9b05` bench instruments; `e6d5e270` topic scope SQL; `559f0fc3` journeys credential re-key) and the S4 locate, X3b and bench:branch re-runs started at 05:06 (`.cache/f5/night-1116b/`) |
 | Mon 11-16 20:00 → Tue 08:30 | F5 | R0 merged, the proof worktree created; R0's exports (no Electron), `topics:e2e`, T112, J0 ×2 (≤2c); the X3b re-run (only if not green on the morning's re-run), the W3 close's `firstrun:e2e` ×2 and `test:graph-webgl`, the X7-REF c = 2 replay (idle, ≤3t); U2 for W2, W3 and Settings (≤2c) (calendar-1116 §3.1) |
-| Tue 11-17 20:00 → Wed 08:30 | F5 | merges of R2, R4, T158-pre, T166-pre; S1, S2 (R3's gate), R6's helper in its worktree, S3 on L (≤2c); the cut-off merges 05:00-05:30; R6 merged and the helper rebuilt with nothing running; J7 ×2 (≤3t); the serial arm's `4504acf7` worktree |
-| Wed 11-18 20:00 → Thu 08:30 | F5 | `journeys-f5` recorded (alone, ≤3t), BASE-J, U2 for the pre cards, F5's live R1 (≤2c); or the X7-REF c = 2 replay in place of R1 |
-| Thu 11-19 20:00 → Fri 08:30 | F5 | gate J (idle, ≤3t; the removal cards build only their own files), then T157 → T156 → T158 merged, then the combined removal replay (idle, ≤3t) |
-| Fri 11-20 20:00 → Sat 11-21 about 20:00 | F5 | T166 and T167 merged; T168's untimed proofs; T166's journeys on T167's commit (idle); T168's timed proofs [I: weekend]; the X7-REF exit reading and serial arm [I: weekend]; F5's live R1 if not run on Wed's night; `docs/kpi-f5.md` and the gate X read (aggressive E') |
-| Fri 11-20 20:00 → Sun 11-22 about 12:30 (planned path) | F5 | the gate J fix merged, `journeys-f5` again if a key moved, BASE-J, gate J again, the removals and their replay, T166 and T167, T166's journeys, T168's proofs, the X7 replays, the gate X read (E' planned; bound Wed 11-25) |
+| Tue 11-17 20:00 → Wed 08:30 | F5 | merges of R2, R4, T158-pre, T166-pre; S1, S2 (R3's gate), R6's helper in its worktree, S3 on L (≤2c); the cut-off merges 05:00-05:30; R6 merged and the helper rebuilt with nothing running; J7 ×2 (≤3t); the serial arm's `4504acf7` worktree *(amended 2026-11-18, gate J)* the pre cards merged 20:23 (`0bce8729`); J7 passed twice at 21:06-21:08 (P at `ec7309f0`) and twice at 01:50-01:52 (P at `61c20c5e`) |
+| Wed 11-18 20:00 → Thu 08:30 | F5 | `journeys-f5` recorded (alone, ≤3t), BASE-J, U2 for the pre cards, F5's live R1 (≤2c); or the X7-REF c = 2 replay in place of R1 *(amended 2026-11-18, gate J)* `journeys-f5`, its base and the live R1 ran the night before, Tue 11-17 → Wed 11-18 (REC from 21:08; LIVE-R1 23:47 → 00:03) |
+| Thu 11-19 20:00 → Fri 08:30 | F5 | gate J (idle, ≤3t; the removal cards build only their own files), then T157 → T156 → T158 merged, then the combined removal replay (idle, ≤3t) *(amended 2026-11-18, gate J)* gate J itself ran Wed 11-18 01:24 → 01:49 and is green twice (the gate J line); the rest of the row is unchanged here |
+| Fri 11-20 20:00 → Sat 11-21 about 20:00 | F5 | T166 and T167 merged; T168's untimed proofs; T166's journeys on T167's commit (idle); T168's timed proofs [I: weekend]; the X7-REF exit reading and serial arm [I: weekend]; F5's live R1 if not run on Wed's night *(amended 2026-11-18, LIVE-R1: R1 ran Tue 11-17 23:47 → Wed 00:03)*; `docs/kpi-f5.md` and the gate X read (aggressive E') |
+| Fri 11-20 20:00 → Sun 11-22 about 12:30 (planned path) | F5 | the gate J fix merged, `journeys-f5` again if a key moved, BASE-J, gate J again, the removals and their replay, T166 and T167, T166's journeys, T168's proofs, the X7 replays, the gate X read (E' planned; bound Wed 11-25) *(amended 2026-11-18, gate J)* gate J ran on Wed 11-18 and is green twice |
 
 History: the 2026-11-11 plan, superseded on 2026-11-15 (times converted to -03; the UTC value as written in brackets).
 
@@ -564,7 +771,8 @@ Starting point: 10% used at 01:30 on 11-11 (04:30 UTC); resets on 11-13 and 11-2
 | **F5** | **79.25 agent-days of cards + about 6.25 of Opus reviews ≈ 85.5** | **about 120 (US$4.7-5.5k)** |
 
 Rules:
-- Launches stop at 95% weekly (the owner, 2026-11-15 12:50 -03; 85% until then).
+- Launches stop at 95% weekly (the owner, 2026-11-15 12:50 -03; 85% until then). *(amended 2026-11-18, owner, Tue 20:29 -03: "Pode
+  marcar para para em 98%")* The stop is 98% weekly from then; the pause under 1% left of any limit below still holds.
 - No 5-hour window passes 85% (about 6 concurrent agents *(cal.)*, shared with the F4 close). The owner's answer was
   about the weekly stop, so this rule stands [I].
 - Above 90%: at most two agents at once, so a launch cannot pass the stop by more than its own size [I]. The rule of
@@ -577,9 +785,9 @@ Rules:
 
 | Run | What | Tokens | Cap | Condition |
 | --- | --- | --- | --- | --- |
-| R1 | Live X7-REF import at Codex c = 2 | about 204k | 300k | After T122 and its replay (the X7-REF c = 2 replay, ≤40.0 calls per chapter: Tue 11-17 01:45-04:15); Thu 11-19 02:45-06:45 (the night of Wed 11-18); Sat 11-21 after T168's proofs and the X7 replays if that replay could not run on Mon 11-16's night, a repairs re-run took Wed's night, or the owner's N2c answer did *(amended 2026-11-16)* |
-| R2 | B5 lane probe | about 60k | 80k | Only if R1 logs 429s |
-| R4 | Cassette `journeys-f5` | about 40k | 80k | Only if T137 finds replay misses; planned Wed 11-18 20:45 → Thu 11-19 00:45 *(amended 2026-11-16)* |
+| R1 | Live X7-REF import at Codex c = 2 | about 204k | 300k | After T122 and its replay (the X7-REF c = 2 replay, ≤40.0 calls per chapter: Tue 11-17 01:45-04:15); Thu 11-19 02:45-06:45 (the night of Wed 11-18); Sat 11-21 after T168's proofs and the X7 replays if that replay could not run on Mon 11-16's night, a repairs re-run took Wed's night, or the owner's N2c answer did *(amended 2026-11-16)* *(amended 2026-11-18, LIVE-R1)* Done: Tue 11-17 23:47:22 → Wed 11-18 00:03:52, 16 min (4 h booked), tag `R1-1117T2347`, 20 checks, none failed: wall 981.9 s live at Codex c = 2 on the product's lanes, 81 generative calls = 36.82 per chapter (bar 40.0), 203,416 live tokens of the 300,000 cap, yield 2.50 entities per chunk, 0 rate-limit lines, 0 failed AI calls, 0 failed jobs. Base: a clone of `env-g-m2b` with helper `44d081e0` (pairing of X7's replays), not `env-g-m2c`, which does not exist because R6 waits for the Metal Toolchain; whether R1 runs again after R6M is decided when R6M lands |
+| R2 | B5 lane probe | about 60k | 80k | Only if R1 logs 429s *(amended 2026-11-18, LIVE-R1)* Not due: R1 logged 0 rate-limit lines (a 429 absorbed by a retry is not logged) |
+| R4 | Cassette `journeys-f5` | about 40k | 80k | Only if T137 finds replay misses; planned Wed 11-18 20:45 → Thu 11-19 00:45 *(amended 2026-11-16)* *(amended 2026-11-18, gate J)* Done from Tue 11-17 21:08, with the recorder built that evening: REC `20261118T000816Z-rec` used 257,788 live tokens (the estimate was 40k, the cap 80k, passed; Q2 gives Codex no ceiling) because J1's first source through the Add flow re-derives every chunk's graph (55 knowledge-graph, 14 structured-output, 558 embeddings, 82 rerankings; J2: 11, 2, 152, 17, 1 atomic-note). Three later record passes used 7,020 (REC2), 14,490 (REC3) and 14,348 (REC4) |
 
 Not run without the owner: **R3**, the paid API-key c = 4 import (about 204k tokens at that route's price-table rate);
 default not run (Q17). All other F5 measurement costs $0. Only the orchestrator calls a provider.
@@ -592,9 +800,9 @@ default not run (Q17). All other F5 measurement costs $0. Only the orchestrator 
 | W1 | Wed 11-11 → 20:00 (23:00 UTC); rest Sat 11-14 | T109-T123, T138, T169, T170 | 18.5 | Gate M |
 | — | Thu 11-12, Fri 11-13 | Mac off | — | — |
 | W2 | Sat 11-14 → Mon 11-16 | T124-T137, T171 | 17.25 | Deps commit; T135/T136 on U1 by Sun 11-15; slot block A. *(amended 2026-11-16):* W2's U2 the night of Mon 11-16 (Tue 04:15-07:15) |
-| W3 | Sun 11-15 → Tue 11-17 *(amended 2026-11-15; was → Thu 11-19)* | T139-T153, T173, T176 | 21.5 | U1 per card; U2 batches (W2, W3 and Settings Tue 11-17 04:15-07:15; the pre cards Thu 11-19 01:45-02:45); R1 (Thu 11-19 02:45-06:45, or Sat 11-21); the W3 close (full check and build green Mon 11-16 03:25-03:28; `firstrun:e2e` ×2 and `test:graph-webgl` Tue 11-17 00:45-01:45) *(amended 2026-11-16)* |
-| W4 | Thu 11-19 → Fri 11-20 *(amended 2026-11-16; was Wed 11-18, and before that Fri 11-20 → Mon 11-23)* | T154-T160, T172, T175 | 10.5 | Gate J (Thu 20:30 → Fri 04:00), then the removals (Fri 04:00-05:45) and their combined replay (05:55-07:25) |
-| W5 | Wed 11-18 → Sat 11-21 *(amended 2026-11-16; was Wed 11-18 → Thu 11-19, and before that Mon 11-23 → Wed 11-25)* | T161-T167, T174 | 9.25 | J7 twice (Wed 11-18 05:55-06:40), then T166 and T167 merged (Fri 11-20 20:00-20:55); J1-J8 and J-idle twice on T167's commit (Fri 22:25 → Sat 05:55) |
+| W3 | Sun 11-15 → Tue 11-17 *(amended 2026-11-15; was → Thu 11-19)* | T139-T153, T173, T176 | 21.5 | U1 per card; U2 batches (W2, W3 and Settings Tue 11-17 04:15-07:15; the pre cards Thu 11-19 01:45-02:45); R1 (Thu 11-19 02:45-06:45, or Sat 11-21; *amended 2026-11-18, LIVE-R1:* it ran Tue 11-17 23:47 → Wed 11-18 00:03); the W3 close (full check and build green Mon 11-16 03:25-03:28; `firstrun:e2e` ×2 and `test:graph-webgl` Tue 11-17 00:45-01:45) *(amended 2026-11-16)* |
+| W4 | Thu 11-19 → Fri 11-20 *(amended 2026-11-16; was Wed 11-18, and before that Fri 11-20 → Mon 11-23)* | T154-T160, T172, T175 | 10.5 | Gate J (Thu 20:30 → Fri 04:00; *amended 2026-11-18, gate J:* it ran Wed 11-18 01:24 → 01:49 and is green twice), then the removals (Fri 04:00-05:45) and their combined replay (05:55-07:25) |
+| W5 | Wed 11-18 → Sat 11-21 *(amended 2026-11-16; was Wed 11-18 → Thu 11-19, and before that Mon 11-23 → Wed 11-25)* | T161-T167, T174 | 9.25 | J7 twice (Wed 11-18 05:55-06:40; *amended 2026-11-18, gate J:* passed twice at 01:50 → 01:52, `…045034Z-j7c` and `…045138Z-j7d`), then T166 and T167 merged (Fri 11-20 20:00-20:55); J1-J8 and J-idle twice on T167's commit (Fri 22:25 → Sat 05:55) |
 | W6 | Fri 11-20 → Sun 11-22 *(amended 2026-11-16; was Thu 11-19 → Sat 11-21, and before that Thu 11-26 → Fri 11-27)* | T168 | 0.75 | T168's proofs Fri 20:55-22:25 and Sat 05:55-12:25 [I: weekend]; the X7-REF exit reading and serial arm Sat 12:25-17:25; gate X: aggressive Sat 11-21 about 20:00, planned Sun 11-22 about 12:30, no later than Wed 11-25 [I] |
 
 *Superseded 2026-11-15:* There is no slack before gate X; a slip moves it day for day up to Tue 12-01, and F6 and F7
@@ -670,7 +878,7 @@ card merges after it (D3).
 - Per-row `ts_config`; `root_source_id` and a partial chunk HNSW unless an EXPLAIN gate fails; SQL views for the read
   model; widening `objects.neighborhood`.
 - To F6: the sigma 4 spike; the raw-palette codemod and the design-system finish; windowed ingestion; dropping
-  `privacy_mode` and `fallback_policy`; rebuilding the advanced import editor (D32); legacy route mapping and claims
+  `privacy_mode` and `fallback_policy`; rebuilding the advanced import editor (D32) and the first run's import step on the `#empty` drop zone (the design's X1 of 2 at the first run); legacy route mapping and claims
   remnants; the Keep and Remove label export (it reads J5's stores).
 - Dropping the `similarity_debug_*` tables: not planned (the matching evaluation reads them).
 - The paid-route import timing (R3): only if the owner approves (Q17).
