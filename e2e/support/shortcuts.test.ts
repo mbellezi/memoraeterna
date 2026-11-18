@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { acceleratorOf, isMenuShortcut, menuAccelerators } from "./shortcuts.js";
+import { navigationDirectionFromInput } from "../../apps/desktop/src/main/window-navigation.js";
+import { acceleratorOf, historyKeyInput, isMenuShortcut, menuAccelerators } from "./shortcuts.js";
+
+describe("historyKeyInput", () => {
+  it("is the input main's own reader takes as back and forward, on macOS and elsewhere", () => {
+    for (const platform of ["darwin", "linux", "win32"]) {
+      expect(navigationDirectionFromInput(historyKeyInput("Meta+[", platform), platform)).toBe(
+        "back"
+      );
+      expect(navigationDirectionFromInput(historyKeyInput("Meta+]", platform), platform)).toBe(
+        "forward"
+      );
+    }
+  });
+});
 
 describe("acceleratorOf", () => {
   it("spells Playwright's combinations the way Electron's menu does", () => {
