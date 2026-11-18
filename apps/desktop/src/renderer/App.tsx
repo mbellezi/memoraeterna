@@ -336,16 +336,15 @@ export function App({
       pushToast(t(status), status === "import.status.duplicateHandled" ? "info" : "success");
   }
 
-  // The first source of the first run (D9, A6): Explore opens with that Source pushed, and the
-  // outcome of the import is told as a toast.
-  function openFirstSource(sourceItemId: string, status?: MessageKey) {
+  // The first source of the first run (D9, A6): Explore opens with that Source pushed. No toast:
+  // the Source's generation strip tells how the import goes, and a toast never floats over content
+  // (design record 5.2 and 7.7).
+  function openFirstSource(sourceItemId: string) {
     setLegacyView(null);
     dispatch({
       type: "firstSource",
       address: formatObjectAddress({ kind: "source", id: sourceItemId })
     });
-    if (status)
-      pushToast(t(status), status === "import.status.duplicateHandled" ? "info" : "success");
   }
 
   activeViewRef.current = activeView;

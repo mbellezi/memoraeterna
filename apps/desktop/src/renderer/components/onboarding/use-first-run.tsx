@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { createTranslator, type LanguageCode, type MessageKey } from "@app/i18n";
+import { createTranslator, type LanguageCode } from "@app/i18n";
 
 import type { AppSettings, DesktopApi } from "../../../shared/ipc";
 import { onboardingHardwareOf } from "../../../shared/onboarding";
@@ -18,9 +18,10 @@ export interface FirstRunOptions {
   onSettings: (saved: AppSettings) => void;
   /**
    * The first source was chosen (D9, A6): the app goes to Explore with that Source pushed, so the
-   * navigator shows the tree being born, and tells how the import went.
+   * navigator shows the tree being born. Only the source is handed over: its Source panel tells how
+   * the import goes, and no toast floats over it (design record 5.2 and 7.7).
    */
-  onFirstSource: (sourceItemId: string, status?: MessageKey) => void;
+  onFirstSource: (sourceItemId: string) => void;
 }
 
 /**
@@ -84,14 +85,13 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
     [snapshot.languages.language]
   );
   const openedSourceId = snapshot.phase === "done" ? snapshot.openedSourceId : null;
-  const openedStatus = snapshot.openedStatus;
   const opened = useRef<string | null>(null);
   useEffect(() => {
     if (openedSourceId && opened.current !== openedSourceId) {
       opened.current = openedSourceId;
-      onFirstSource(openedSourceId, openedStatus ?? undefined);
+      onFirstSource(openedSourceId);
     }
-  }, [openedSourceId, openedStatus, onFirstSource]);
+  }, [openedSourceId, onFirstSource]);
 
   if (!enabled || snapshot.phase === "off" || snapshot.phase === "done") return null;
   return (
@@ -104,7 +104,7 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
         <ImportView
           t={t}
           metadataEnrichmentEnabled={options.metadataEnrichmentEnabled}
-          onSaved={(sourceItemId, status) => void controller.sourceSaved(sourceItemId, status)}
+          onSaved={(sourceItemId) => void controller.sourceSaved(sourceItemId)}
         />
       }
     />
