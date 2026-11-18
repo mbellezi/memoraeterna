@@ -316,7 +316,8 @@ describe("motion tokens", () => {
       ""
     );
     const timings = withoutReduced.match(/\b(?:animation|transition):[^;]+;/gu) ?? [];
-    expect(timings.length).toBeGreaterThanOrEqual(5);
+    // A floor so the match is never empty: four remain since the old graph's tooltip animation left (T157).
+    expect(timings.length).toBeGreaterThanOrEqual(4);
     for (const timing of timings) expect(timing).toMatch(/var\(--motion-(fast|base|slow)\)/u);
     expect(withoutReduced).not.toMatch(/\b\d+ms\b/u);
   });

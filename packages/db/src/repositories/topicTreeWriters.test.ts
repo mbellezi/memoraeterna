@@ -45,8 +45,12 @@ const drizzleWrite = new RegExp(
   "gu"
 );
 
+// The bench's fixture library (SOAK24B repair R0) seeds a scratch database for the clone-export tests
+// with rows the product never writes that way (a pending naming change set): test data, not a writer.
 const isTest = (file: string): boolean =>
-  /\.(test|spec)\.[cm]?[jt]sx?$/u.test(file) || /(^|\/)__fixtures__\//u.test(file);
+  /\.(test|spec)\.[cm]?[jt]sx?$/u.test(file) ||
+  /(^|\/)__fixtures__\//u.test(file) ||
+  file.startsWith("scripts/bench/clone-replay/fixtures/");
 
 function topicTableWrites(file: string, text: string): string[] {
   const writes: string[] = [];
