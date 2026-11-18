@@ -54,33 +54,12 @@ import {
   type ProfileDb
 } from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
+import { chipAgreesWithLocate } from "./support/path-chip.js";
 import { journeysRun } from "./support/profile.js";
 import { pressShortcut } from "./support/shortcuts.js";
 
 /** The bar of X1: gestures from the file choice to the first note with its path. */
 export const x1Bar = 2;
-
-interface Ref {
-  kind: string;
-  id: string;
-  title: string;
-}
-interface Located {
-  object: Ref;
-  primaryPath: Ref[];
-}
-
-/** The titles of the topics of a located note's primary path, as the chip shows them. */
-export function chipTitles(located: Located): string[] {
-  return located.primaryPath
-    .filter(
-      (ref, index) =>
-        ref.kind === "topic" &&
-        !(ref.kind === located.object.kind && ref.id === located.object.id) &&
-        !(index === 0 && ref.title === "")
-    )
-    .map((ref) => ref.title);
-}
 
 /** The bus recorder: job progress (what the Activity pill reads) with the time of each event. */
 async function recordJobs(page: Page): Promise<void> {
@@ -252,14 +231,12 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     const gestures = await readGestures(page);
     const noteAddress = await firstRow.locator("button[data-address]").getAttribute("data-address");
     expect(noteAddress).toMatch(/^memora:\/\/note\//u);
-    const chip = (await firstRow.locator("[data-path-chip]").getAttribute("data-path")) ?? "";
-    const located = await invokeApp<Located | null>(page, "objects.locate", {
-      address: noteAddress
-    });
-    expect(located, "objects.locate found no note for the row").not.toBeNull();
-    const expected = chipTitles(located!);
-    expect(expected.length, "the located note has no topic path").toBeGreaterThan(0);
-    expect(chip, "the chip differs from objects.locate (primary)").toBe(expected.join(" › "));
+    // The chip names a topic under the root and is the path of objects.locate (primary).
+    const { chip } = await chipAgreesWithLocate(
+      page,
+      noteAddress!,
+      recordTimeout(20_000, recording)
+    );
     const fromFileChoice = gestures.total - 1;
     test.info().annotations.push(
       {
