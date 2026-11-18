@@ -379,9 +379,26 @@ test("J3 path with 0 clicks (X2): each of the five kinds shows the path of objec
     const [source] = await db.query<{ id: string; title: string }>(
       "select id::text as id, title from source_items where title is not null order by id limit 1"
     );
-    const [entity] = await db.query<{ id: string; title: string }>(
-      "select id::text as id, canonical_name as title from entities order by id limit 1"
+    // The entity: the first by id that objects.locate places under a topic (as the note is chosen). An
+    // entity no placed note mentions has no place, and "the first row of the table" is such an entity
+    // in some bases; how many were passed over is reported.
+    const entities = await db.query<{ id: string; title: string }>(
+      "select id::text as id, canonical_name as title from entities order by id limit 200"
     );
+    let unplacedEntities = 0;
+    let entity = entities[0];
+    for (const candidate of entities) {
+      const located = await locate(page, address("entity", candidate.id));
+      if (located && expectedSegments(located).length > 0) {
+        entity = candidate;
+        break;
+      }
+      unplacedEntities += 1;
+    }
+    test.info().annotations.push({
+      type: "X2 entity",
+      description: `${unplacedEntities} of the first ${entities.length} entities by id have no place before the one read`
+    });
     expect(source, "BASE-J holds no source").toBeDefined();
     expect(entity, "BASE-J holds no entity").toBeDefined();
     const topicTitle = (await locate(page, address("topic", topicId)))?.object.title ?? "";
