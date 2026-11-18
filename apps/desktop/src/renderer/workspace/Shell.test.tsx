@@ -2,16 +2,14 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { legacyViewIds } from "../../shared/app-menu";
 import type { WorkspacePlace } from "./destinations";
 import { AddMenu } from "./add/AddMenu";
 import { AddFlow } from "./add/add-flow";
-import { LegacyMenu, legacyMenuViews } from "./LegacyMenu";
 import { Rail, inboxWaitingText, railBadgePositions, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
 import { Shell, shellState, titleKey } from "./Shell";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
-import { layoutCustomProperties, legacyHostFor } from "./shell-model";
+import { layoutCustomProperties } from "./shell-model";
 import { TitleBar } from "./TitleBar";
 
 const en = createTranslator("en");
@@ -25,12 +23,13 @@ const addFlow = new AddFlow({
 });
 
 const rail = (inbox: Parameters<typeof Rail>[0]["inbox"], place: WorkspacePlace = "explore") =>
-  renderToString(<Rail t={en} place={place} inbox={inbox} onGo={noop} onOpenLegacy={noop} />);
+  renderToString(<Rail t={en} place={place} inbox={inbox} onGo={noop} />);
 
 describe("the rail", () => {
-  it("has exactly five destinations plus Settings and the old screens", () => {
+  it("has exactly five destinations plus Settings", () => {
     const html = rail({ status: "ready", value: 0 });
-    expect(html.match(/<button/g)).toHaveLength(7);
+    expect(html.match(/<button/g)).toHaveLength(6);
+    expect(html).not.toContain("Old screens");
     expect(html).toContain('aria-label="Inbox"');
     expect(html).toContain('aria-current="page"');
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
@@ -111,21 +110,6 @@ describe("the rail", () => {
     }
   });
 
-  it("marks the old screens item, not a destination, while an old view is on screen", () => {
-    const html = renderToString(
-      <Rail
-        t={en}
-        place="explore"
-        legacyView="jobs"
-        inbox={{ status: "ready", value: 0 }}
-        onGo={noop}
-        onOpenLegacy={noop}
-      />
-    );
-    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(/aria-label="Old screens that are still available" aria-current="page"/u);
-  });
-
   it("gives the current item the accent colour and never the idle grey beside it", () => {
     // `cn` only joins strings and the stylesheet puts the grey after the accent: one never carries both.
     expect(railItemClass).not.toContain("text-secondary-foreground");
@@ -141,7 +125,7 @@ describe("the rail", () => {
     expect(current[0]?.[1]).not.toContain("text-secondary-foreground");
     expect(
       classes(html).filter((value) => value.includes("text-secondary-foreground"))
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     const settings = rail({ status: "ready", value: 0 }, "settings");
     expect(settings.match(/class="[^"]*text-accent[^"]*"/gu)?.length).toBeGreaterThanOrEqual(1);
     // The bar sits against the rail's edge at every tier: (item - rail) / 2.
@@ -156,16 +140,6 @@ describe("the rail", () => {
     expect(railState({ status: "ready", value: 2 })).toBe("success");
     expect(rail({ status: "loading" })).toContain('role="status" aria-busy="true"');
     expect(rail({ status: "error" })).toContain('role="alert"');
-  });
-
-  it("lists in the old screens menu only the views no destination hosts", () => {
-    const hosted: readonly string[] = Object.values(legacyHostFor).filter((host) => host !== null);
-    // A hosted view is a destination's, never an "Old screens" item.
-    expect(legacyViewIds.filter((view) => hosted.includes(view))).toEqual([]);
-    expect(legacyMenuViews.filter((view) => hosted.includes(view))).toEqual([]);
-    const html = renderToString(<LegacyMenu t={en} current={null} onOpen={noop} />);
-    expect(html).toContain("Old screens that are still available");
-    expect(legacyMenuViews.length).toBeGreaterThan(0);
   });
 });
 
@@ -191,10 +165,9 @@ describe("the title bar", () => {
     expect(html).toContain("min-w-(--omni-min)");
   });
 
-  it("names Settings, an old view or a destination", () => {
-    expect(titleKey("settings", null)).toBe("workspace.rail.settings");
-    expect(titleKey("inbox", null)).toBe("workspace.destinations.inbox");
-    expect(titleKey("explore", "jobs")).toBe("shell.navigation.jobs");
+  it("names Settings or a destination", () => {
+    expect(titleKey("settings")).toBe("workspace.rail.settings");
+    expect(titleKey("inbox")).toBe("workspace.destinations.inbox");
   });
 });
 
@@ -217,7 +190,6 @@ describe("the shell frame", () => {
           place={place}
           navigatorOn
           onGo={vi.fn()}
-          onOpenLegacy={vi.fn()}
           onOpenPalette={vi.fn()}
           addFlow={addFlow}
           onNavigateActivity={vi.fn()}

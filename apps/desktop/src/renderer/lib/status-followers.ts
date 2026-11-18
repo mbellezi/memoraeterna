@@ -126,39 +126,3 @@ export function watchObsidianSync(
     stop();
   };
 }
-
-/** The part of `document` the Monitoring view needs to know whether the window is shown. */
-export interface VisibilityHost {
-  readonly hidden: boolean;
-  addEventListener(type: "visibilitychange", listener: () => void): void;
-  removeEventListener(type: "visibilitychange", listener: () => void): void;
-}
-
-/**
- * Calls `onChanged` when monitoring data changed (`monitoring.changed`, folded to 250 ms by the
- * bus) while `active`. A change that arrives while the window is hidden is not read then: it is
- * read once when the window is shown again (a visibility event, not a timer).
- */
-export function watchMonitoringChanged(
-  api: ApiOf,
-  active: boolean,
-  host: VisibilityHost,
-  onChanged: () => void
-): () => void {
-  if (!active) return () => undefined;
-  let missed = false;
-  const shown = (): void => {
-    if (host.hidden || !missed) return;
-    missed = false;
-    onChanged();
-  };
-  const stop = subscribeAppEvent(true, api, "monitoring.changed", () => {
-    if (host.hidden) missed = true;
-    else onChanged();
-  });
-  host.addEventListener("visibilitychange", shown);
-  return () => {
-    stop();
-    host.removeEventListener("visibilitychange", shown);
-  };
-}

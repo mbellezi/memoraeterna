@@ -4,11 +4,9 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../lib/cn";
 import { inboxWaitingText } from "../components/activity/ActivityPill";
-import type { LegacyViewId } from "../../shared/app-menu";
 import { SolidTriangle } from "../components/ui/solid-glyphs";
 import { Tooltip } from "../components/ui/tooltip";
 import type { DestinationId, WorkspacePlace } from "./destinations";
-import { LegacyMenu } from "./LegacyMenu";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
 import { railDestinations } from "./shell-model";
 import type { Read } from "./shell-stores";
@@ -58,31 +56,20 @@ export function railState(inbox: Read<number>): "loading" | "empty" | "error" | 
 export interface RailProps {
   t: Translator;
   place: WorkspacePlace;
-  /** An old view is on screen: the "Old screens" item is current and no destination is. */
-  legacyView?: LegacyViewId | null;
   /** How many items wait in the Inbox; the badge is the one filled count in the app. */
   inbox: Read<number>;
   onGo: (place: WorkspacePlace) => void;
-  onOpenLegacy: (view: LegacyViewId) => void;
   /** Opening the Inbox after a failed count reads it again. */
   onRetryInbox?: () => void;
 }
 
 /**
- * The rail (design record §5.1): the mark, the five worded destinations, a spacer, the quiet "Old
- * screens" item while old views remain, and Ajustes. It never shows only icons. Its frame reports
+ * The rail (design record §5.1): the mark, the five worded destinations, a spacer and Ajustes. It
+ * never shows only icons. Its frame reports
  * the state of the one thing it reads, the Inbox count: loading, a failed count, none waiting, or
  * a badge; the rail itself is static.
  */
-export function Rail({
-  t,
-  place,
-  legacyView = null,
-  inbox,
-  onGo,
-  onOpenLegacy,
-  onRetryInbox
-}: RailProps) {
+export function Rail({ t, place, inbox, onGo, onRetryInbox }: RailProps) {
   const state = railState(inbox);
   return (
     <nav
@@ -102,7 +89,7 @@ export function Rail({
       </div>
       {railDestinations.map((destination, index) => {
         const Glyph = destinationGlyphs[destination];
-        const current = legacyView === null && place === destination;
+        const current = place === destination;
         const isInbox = destination === "inbox";
         const waiting = isInbox && inbox.status === "ready" ? inbox.value : 0;
         const name = t(fullNames[destination]);
@@ -131,17 +118,13 @@ export function Rail({
         );
       })}
       <div className="flex-1" />
-      <LegacyMenu t={t} current={legacyView} onOpen={onOpenLegacy} />
       <Tooltip label={t("workspace.rail.settings")} shortcut="⌘," side="right">
         <button
           type="button"
           aria-label={t("workspace.rail.settings")}
-          aria-current={legacyView === null && place === "settings" ? "page" : undefined}
+          aria-current={place === "settings" ? "page" : undefined}
           aria-keyshortcuts="Meta+,"
-          className={cn(
-            railItemClass,
-            legacyView === null && place === "settings" ? railCurrentClass : railIdleClass
-          )}
+          className={cn(railItemClass, place === "settings" ? railCurrentClass : railIdleClass)}
           onClick={() => onGo("settings")}
         >
           <SlidersHorizontal aria-hidden="true" className="size-5" />

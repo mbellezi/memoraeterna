@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server";
 import { SourceDescriptorSchema } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 import { childSourceType, ImportView, preserveDescriptorDetails } from "./ImportView";
-import { Tabs } from "./ui/tabs";
 import {
   savedProcessingPresetSchema,
   sourceDetailSchema,
@@ -74,24 +73,5 @@ describe("source workspace", () => {
     const html = renderToString(<ImportView t={createTranslator("en")} editing={detail} />);
     expect(html).toContain("Catalog book");
     expect(html).toContain("Saving preserves earlier content");
-  });
-
-  it("connects the active tab to its panel with one keyboard entry point", () => {
-    const html = renderToString(
-      <Tabs
-        label="Source"
-        value="content"
-        onChange={() => undefined}
-        items={[
-          { id: "overview", label: "Overview" },
-          { id: "content", label: "Content" }
-        ]}
-      >
-        Source content
-      </Tabs>
-    );
-    expect(html).toContain('role="tabpanel"');
-    expect(html).toContain('aria-selected="true" tabindex="0"');
-    expect(html).toContain('aria-selected="false" tabindex="-1"');
   });
 });

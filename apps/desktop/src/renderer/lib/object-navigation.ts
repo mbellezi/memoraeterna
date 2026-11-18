@@ -180,18 +180,3 @@ export function navigationForAddress(address: string): ObjectNavigation {
   if (parsed.kind === "topic") return { type: "topic", topicId: parsed.id };
   return { type: "resolve", address: formatObjectAddress(parsed) };
 }
-
-/** The Library target of a navigation that ends in a source or a note; other navigations have none. */
-export function libraryTargetForNavigation(
-  navigation: ObjectNavigation
-): { sourceItemId: string; atomicNoteId?: string } | null {
-  if (navigation.type === "source") {
-    const sourceItemId = navigation.path.at(-1);
-    return sourceItemId ? { sourceItemId } : null;
-  }
-  if (navigation.type === "note") {
-    const sourceItemId = navigation.path.at(-1);
-    return sourceItemId ? { sourceItemId, atomicNoteId: navigation.noteId } : null;
-  }
-  return null;
-}

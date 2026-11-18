@@ -72,7 +72,53 @@ const removedFiles = [
   "renderer/workspace/panels/source/source-overview.tsx",
   "renderer/workspace/panels/source/source-relations.tsx",
   "renderer/components/AtomicNoteRelationReferenceText.tsx",
-  "renderer/components/AtomicNoteRelationReferenceText.test.tsx"
+  "renderer/components/AtomicNoteRelationReferenceText.test.tsx",
+  // T166: the old Settings, Jobs, Monitoring and Debug screens, the cards only they drew, the
+  // "Old screens" menu and the legacy root of the stack.
+  "renderer/components/AdvancedMatchingSettings.tsx",
+  "renderer/components/AiClassRoutes.test.tsx",
+  "renderer/components/AiClassRoutes.tsx",
+  "renderer/components/AiSettingsView.tsx",
+  "renderer/components/BackupView.test.tsx",
+  "renderer/components/BackupView.tsx",
+  "renderer/components/DebugDashboard.tsx",
+  "renderer/components/DecisionsDecider.test.tsx",
+  "renderer/components/DecisionsDecider.tsx",
+  "renderer/components/IntegrationGatewaySettings.tsx",
+  "renderer/components/JobsView.tsx",
+  "renderer/components/LocalModelsView.tsx",
+  "renderer/components/MatchingPresetControls.tsx",
+  "renderer/components/MatchingPresets.test.tsx",
+  "renderer/components/MatchingResetButton.tsx",
+  "renderer/components/MatchingSlider.test.tsx",
+  "renderer/components/MatchingSlider.tsx",
+  "renderer/components/MonitoringDashboard.test.tsx",
+  "renderer/components/MonitoringDashboard.tsx",
+  "renderer/components/ObsidianLayoutCard.tsx",
+  "renderer/components/ObsidianSyncStatusCard.tsx",
+  "renderer/components/RelationLabelsCard.tsx",
+  "renderer/components/SettingsView.tsx",
+  "renderer/components/TaskHistoryCleanup.tsx",
+  "renderer/components/jobs-view-model.test.ts",
+  "renderer/components/jobs-view-model.ts",
+  "renderer/components/settings-appearance.test.tsx",
+  "renderer/components/settings/AdvancedDisclosure.tsx",
+  "renderer/components/settings/CalibratedValue.tsx",
+  "renderer/components/settings/KnowledgeControls.test.tsx",
+  "renderer/components/settings/KnowledgeControls.tsx",
+  "renderer/components/settings/MatchingSettingsGroup.tsx",
+  "renderer/components/settings/matching-group-model.test.ts",
+  "renderer/components/settings/matching-group-model.ts",
+  "renderer/components/settings/settings-scopes.test.tsx",
+  "renderer/components/task-history-cleanup.test.tsx",
+  "renderer/components/ui/switch.tsx",
+  "renderer/components/ui/tabs.tsx",
+  "renderer/settings/settings-place.test.tsx",
+  "renderer/settings/settings-place.ts",
+  "renderer/workspace/LegacyMenu.tsx",
+  "renderer/workspace/views/legacy-views.test.ts",
+  "renderer/workspace/views/legacy-views.tsx",
+  "renderer/workspace/views/legacy.panel.tsx"
 ];
 
 /** The removed IPC channels, by their key in `ipcChannels`. */
@@ -87,7 +133,16 @@ const removedChannels = [
   "consultationAsk",
   "consultationCancel",
   "libraryList",
-  "libraryBrowse"
+  "libraryBrowse",
+  // T166: nothing reads these any more (jobs.delete, the batches list, the similarity debug list,
+  // the saved provider's model list, the parameter capabilities read and the decisions key removal,
+  // which Settings reaches through its reset).
+  "debugSimilarityRunsList",
+  "ingestionBatchesList",
+  "jobsDelete",
+  "aiModelsList",
+  "aiParameterCapabilitiesGet",
+  "aiDecisionsRemoveKey"
 ];
 
 /** The removed `DesktopApi` methods and shared schemas. */
@@ -128,14 +183,49 @@ const removedNames = [
   "syncModalDialog",
   "groupRecents",
   "applyRecentsFocus",
-  "openedLibraryObjects"
+  "openedLibraryObjects",
+  // T166
+  "listSimilarityRuns",
+  "listBatches",
+  "deleteCanceledHierarchy",
+  "processingBatchSchema",
+  "ProcessingBatch",
+  "jobsDeleteResultSchema",
+  "JobsDeleteResult",
+  "similarityDebugRunSchema",
+  "SimilarityDebugRun",
+  "similarityDebugResultSchema",
+  "libraryTargetForNavigation",
+  "legacyViewIds",
+  "LegacyViewId",
+  "legacyHostFor",
+  "legacyTitleKeys",
+  "LegacyMenu",
+  "LegacyScreen",
+  "LegacyViewsContext",
+  "HostedLegacyView",
+  "createScreenScroll",
+  "useClassicSettings",
+  "newSettingsShown",
+  "SettingsScopeMenu",
+  "onOpenClassic",
+  "onShowStack"
 ];
 
 /** The removed message namespaces (the first segment of a key). */
 const removedNamespaces = [
   // T157
-  "knowledgeGraph"
+  "knowledgeGraph",
+  // T166
+  "debug",
+  "automation"
 ];
+
+/**
+ * Namespaces that left the locales, but whose name the code still uses for something that is not
+ * a message (`monitoring.changed`, `window.app.backup`), so only the locales are checked.
+ */
+const removedLocaleOnlyNamespaces = ["monitoring", "backup"];
 
 const stem = (file: string) => file.replace(/\.(test\.)?tsx?$/u, "");
 
@@ -180,7 +270,9 @@ describe("the removed old views", () => {
 
   it("have no message namespace left in any locale", () => {
     const left = Object.entries(messages).flatMap(([locale, catalog]) =>
-      removedNamespaces.filter((namespace) => namespace in catalog).map((n) => `${locale}:${n}`)
+      [...removedNamespaces, ...removedLocaleOnlyNamespaces]
+        .filter((namespace) => namespace in catalog)
+        .map((n) => `${locale}:${n}`)
     );
     expect(left).toEqual([]);
   });

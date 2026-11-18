@@ -341,7 +341,7 @@ export interface PanelStackProps {
   viewportWidth: number;
   /** What the shell shows beside the stack: the navigator and the context panel. */
   chrome: LayoutChrome;
-  /** The stack is on screen (Settings or an old screen covers it otherwise). */
+  /** The stack is on screen (Settings covers it otherwise). */
   shown?: boolean;
   /** Focus mode (⌘⇧F): the sheet beside spines, its content centred; Esc leaves it. */
   focusMode?: boolean;

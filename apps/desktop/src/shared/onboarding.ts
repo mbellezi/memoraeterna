@@ -63,7 +63,7 @@ export const OnboardingHardwareSchema = z
   .strict();
 export type OnboardingHardware = z.infer<typeof OnboardingHardwareSchema>;
 
-/** What Settings gives a model added for generation (`AiSettingsView`): the capabilities of a writer. */
+/** What a model added for generation gets: the capabilities of a writer. */
 export const writerCapabilities = [
   "text-generation",
   "structured-output",

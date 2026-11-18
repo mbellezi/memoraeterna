@@ -12,7 +12,6 @@ export const fullWindow = true;
 export const surface = "settings";
 
 const t = screenTranslator();
-const noop = () => undefined;
 
 /**
  * What `settings.describe` answers: every entry that stores something, at its default, except the
@@ -76,12 +75,7 @@ function Screen() {
   }, []);
   return (
     <div className="h-screen bg-background text-foreground">
-      <SettingsSurface
-        key={query ?? "waiting"}
-        t={t}
-        initialQuery={query ?? ""}
-        onOpenClassic={noop}
-      />
+      <SettingsSurface key={query ?? "waiting"} t={t} initialQuery={query ?? ""} />
     </div>
   );
 }

@@ -13,25 +13,17 @@ export const appDestinationIds = ["home", "explore", "library", "inbox", "map"] 
 export type AppDestinationId = (typeof appDestinationIds)[number];
 
 /**
- * The old top-level views that no destination hosts. The rail's "Telas antigas" menu and the
- * application menu list exactly these, until the card that removes them (D6) empties the list. The
- * import view is not one of them: it is the import panel and the first-run step (D32).
- */
-export const legacyViewIds = ["jobs", "debug"] as const;
-export type LegacyViewId = (typeof legacyViewIds)[number];
-
-/**
  * The places the renderer can show; the menu and the rail address them by these IDs: a
- * destination, Settings, or a legacy view (Cmd-6..8 are free again).
+ * destination or Settings (Cmd-6..8 are free).
  */
-export const appViewIds = [...appDestinationIds, "settings", ...legacyViewIds] as const;
+export const appViewIds = [...appDestinationIds, "settings"] as const;
 export const appViewIdSchema = z.enum(appViewIds);
 export type AppViewId = z.infer<typeof appViewIdSchema>;
 
 export const appMenuCommandSchema = z.discriminatedUnion("type", [
   /** Closes the topmost dialog or panel; never the window. */
   z.object({ type: z.literal("close-panel") }).strict(),
-  /** `go-to:<destination>`, Settings or a legacy view. */
+  /** `go-to:<destination>` or Settings. */
   z.object({ type: z.literal("go-to"), view: appViewIdSchema }).strict(),
   z.object({ type: z.literal("toggle-navigation") }).strict(),
   z.object({ type: z.literal("toggle-theme") }).strict(),

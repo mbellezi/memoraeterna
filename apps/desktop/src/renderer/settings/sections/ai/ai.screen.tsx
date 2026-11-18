@@ -12,7 +12,6 @@ export const fullWindow = true;
 export const surface = "settings-ai";
 
 const t = screenTranslator();
-const noop = () => undefined;
 
 /**
  * Hybrid on a Mac with Apple silicon and 32 GB: a ChatGPT sign-in and a compatible key saved, the
@@ -46,7 +45,6 @@ function Screen() {
         initialSection="ai"
         initialQuery={query ?? ""}
         sections={{ ai: section }}
-        onOpenClassic={noop}
       />
     </div>
   );

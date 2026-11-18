@@ -15,7 +15,7 @@ import { foldText } from "./highlight";
 
 /** What a command may do; the host (`App.tsx`) supplies the parts that live outside the stack. */
 export interface PaletteActions {
-  /** A place of the rail, through the app's own route (it also clears an old screen). */
+  /** A place of the rail, through the app's own route. */
   go(place: WorkspacePlace): void;
   /** A workspace action for the stack (hoist, toggle the context panel, reopen). */
   dispatch(action: WorkspaceAction): void;

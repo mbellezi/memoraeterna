@@ -982,8 +982,7 @@ describe("the reader of every entry (D17)", () => {
       "apps/desktop/src/shared/ipc.ts",
       "apps/desktop/src/shared/ipc-library.ts",
       "apps/desktop/src/shared/settings-registry.ts",
-      "apps/desktop/src/renderer/settings/SettingRow.tsx",
-      "apps/desktop/src/renderer/components/settings/MatchingSettingsGroup.tsx"
+      "apps/desktop/src/renderer/settings/SettingRow.tsx"
     ])
       expect(denied(file), file).toBe(true);
     for (const file of [

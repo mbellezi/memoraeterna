@@ -1,19 +1,13 @@
 import type { IpcMain, MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { createTranslator, messages, supportedLanguageCodes } from "@app/i18n";
-import {
-  appDestinationIds,
-  appViewIds,
-  legacyViewIds,
-  type AppMenuCommand
-} from "../shared/app-menu.js";
+import { appDestinationIds, appViewIds, type AppMenuCommand } from "../shared/app-menu.js";
 import { ipcChannels } from "../shared/ipc.js";
 import {
   buildApplicationMenuTemplate,
   createApplicationMenuController,
   goDestinations,
-  registerApplicationMenuIpc,
-  viewsOutsideGoMenu
+  registerApplicationMenuIpc
 } from "./application-menu.js";
 
 type Item = MenuItemConstructorOptions;
@@ -166,7 +160,7 @@ describe("application menu", () => {
       // Every view has exactly one entry: Cmd-N is a command of its own, not the old import view.
       expect(opened.get(view) ?? 0, view).toBe(1);
     }
-    expect(viewsOutsideGoMenu).toEqual(["settings", "debug"]);
+    expect([...appViewIds]).toEqual([...appDestinationIds, "settings"]);
     const go = submenu(named(template, "Go"));
     goDestinations.forEach(({ view }, index) => {
       const item = go.find((entry) => entry.accelerator === `CmdOrCtrl+${index + 1}`);
@@ -174,16 +168,9 @@ describe("application menu", () => {
       click(item);
       expect(send).toHaveBeenCalledWith({ type: "go-to", view });
     });
-    // Go lists the five destinations (Cmd-1..5); the old views sit in its Old screens submenu.
+    // Go lists the five destinations (Cmd-1..5) and no submenu of old screens.
     expect(goDestinations.map((entry) => entry.view)).toEqual([...appDestinationIds]);
-    const oldScreens = submenu(go.find((entry) => entry.label === "Old screens"));
-    expect(
-      oldScreens.map((entry) => {
-        send.mockClear();
-        click(entry);
-        return (send.mock.calls[0]?.[0] as { view?: string } | undefined)?.view;
-      })
-    ).toEqual(legacyViewIds.filter((view) => !viewsOutsideGoMenu.includes(view)));
+    expect(go.some((entry) => entry.submenu !== undefined)).toBe(false);
   });
 
   it("carries the workspace accelerators and sends one command for each", () => {

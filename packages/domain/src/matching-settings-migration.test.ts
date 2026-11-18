@@ -248,8 +248,7 @@ describe("matching settings v2 migration", () => {
         "source-relation-processing.ts",
         "source-relations.ts",
         "matching-presets.ts",
-        // Settings › Knowledge › Advanced › Matching (T98): its control, registry row and calibration.
-        "MatchingSettingsGroup.tsx",
+        // The registry row and the calibration of the control (T98).
         "settings-registry.ts",
         "matching-calibration.ts",
         // Settings v2 › Advanced › Matching (F5 T165): the same control's spec in the new section.

@@ -173,13 +173,6 @@
       "errorKept": "Suas fontes e notas continuam como estavam."
     }
   },
-  "automation": {
-    "clearHistory": "Limpar histórico de tarefas",
-    "clearHistoryHint": "Retira das listas as execuções concluídas, com falha ou canceladas. Tarefas ativas, programações, pendências, auditoria e consumo de orçamento são preservados.",
-    "clearingHistory": "Limpando histórico…",
-    "historyCleared": "Histórico de execuções encerradas limpo. Pendências foram preservadas.",
-    "clearHistoryFailed": "Não foi possível concluir a limpeza. Tente novamente."
-  },
   "gardener": {
     "status": {
       "idle": "Sua biblioteca está em dia.",
@@ -634,22 +627,7 @@
       "policy": "A política automática foi pausada, alterada ou não permite esta operação."
     }
   },
-  "entityIdentity": {
-    "threshold": "Limiar de similaridade de identidade das entidades",
-    "hint": "A IA verifica candidatos do mesmo tipo usando nomes e fatos de identificação. Nomes iguais, sozinhos, nunca autorizam uma união. Identidades ambíguas permanecem separadas. Padrão: 0,92 (provisório). Nomes exatos e aliases conhecidos também são verificados. Entidades existentes são reutilizadas quando a identidade é confirmada; duplicações históricas não são unidas em massa."
-  },
-  "relationTypes": {
-    "threshold": "Limiar de similaridade dos tipos de relação",
-    "thresholdHint": "Candidatos acima desta similaridade são verificados em lote pela IA quanto à equivalência exata. Valores maiores recuperam menos candidatos. Não é uma porcentagem de certeza. Padrão: 0,92 (provisório). Usa os perfis de embeddings e de grafo; tipos ainda desconhecidos exigem um modelo de embeddings."
-  },
   "relationLabel": {
-    "title": "Descrições das relações",
-    "description": "Use o perfil de IA do grafo de conhecimento para gerar descrições ausentes ou reescrever todas no idioma de conteúdo selecionado. Os identificadores e as evidências existentes são preservados. Se o perfil usar um modelo remoto, os nomes das relações e suas entidades serão enviados a ele e poderão gerar custos.",
-    "generateMissing": "Gerar descrições ausentes",
-    "regenerate": "Regenerar todas as descrições",
-    "ready": "Nenhum processamento solicitado ainda.",
-    "updated": "Descrições atualizadas",
-    "failed": "O processamento falhou. Verifique o perfil de IA do grafo e tente novamente; as descrições concluídas são preservadas.",
     "missing": "Descrição ainda não gerada"
   },
   "app": {
@@ -699,7 +677,6 @@
   "shell": {
     "navigation": {
       "label": "Navegação principal",
-      "jobs": "Tarefas",
       "knowledgeGraph": "Grafo do Conhecimento",
       "settings": "Ajustes"
     },
@@ -717,8 +694,7 @@
     "states": {
       "ready": "Pronto",
       "loading": "Carregando...",
-      "empty": "Nada por aqui ainda.",
-      "saved": "Salvo."
+      "empty": "Nada por aqui ainda."
     },
     "toasts": {
       "settingsSaved": "Ajustes salvos.",
@@ -1032,114 +1008,9 @@
   },
   "jobs": {
     "title": "Tarefas",
-    "dashboard": {
-      "eyebrow": "Central de processamento",
-      "title": "Cada arquivo, um unico fluxo continuo",
-      "description": "Acompanhe ao vivo da conversao ao grafo de conhecimento, com checkpoints, tentativas e erros reunidos no mesmo lugar."
-    },
-    "summary": {
-      "active": "Ativas agora",
-      "completed": "Concluidas",
-      "attention": "Pedem atencao"
-    },
-    "batch": {
-      "label": "Lote de processamento",
-      "plan": "Plano: {plan}",
-      "custom": "Personalizado",
-      "items": "{completed} de {total} itens"
-    },
-    "filters": {
-      "label": "Filtrar tarefas",
-      "all": "Todas",
-      "active": "Ativas",
-      "completed": "Concluidas",
-      "attention": "Pedem atencao"
-    },
-    "liveUpdates": "Atualizacoes ao vivo conectadas",
-    "streaming": "Processamento do modelo ao vivo",
-    "updatedAt": "Atualizada em {date}",
-    "details": "Atividade do processamento ({count})",
-    "errorCount": "{count} erros",
-    "activity": {
-      "title": "Atividade do processamento",
-      "reasoning": "Raciocinio: {level}",
-      "modelDefault": "Padrao do modelo"
-    },
-    "attemptDetails": {
-      "title": "Detalhes da tentativa",
-      "open": "Abrir detalhes de {type}",
-      "attempt": "Tentativa",
-      "startedAt": "Iniciada em",
-      "jobId": "ID da tarefa",
-      "provider": "Provedor",
-      "model": "Modelo",
-      "failureReason": "Motivo completo da falha",
-      "noFailureReason": "Nenhum motivo de falha foi registrado para esta tentativa."
-    },
-    "errors": {
-      "title": "Historico de erros",
-      "empty": "Nenhum erro registrado neste fluxo.",
-      "unknownEvidence": "O modelo citou uma evidencia fora deste lote. O checkpoint valido foi preservado e o lote sera processado novamente.",
-      "invalidModelOutput": "O modelo retornou um grafo invalido. O checkpoint valido foi preservado para uma nova tentativa."
-    },
-    "loadError": "Nao foi possivel atualizar as tarefas.",
-    "emptyState": {
-      "title": "Sua central de processamento esta pronta",
-      "description": "Importe um arquivo ou adicione conteudo. Toda a jornada de processamento aparecera aqui em um unico card ao vivo."
-    },
-    "filteredEmpty": {
-      "title": "Nenhuma tarefa nesta visualizacao",
-      "description": "Escolha outro filtro para ver os demais fluxos."
-    },
-    "status": {
-      "queued": "Na fila",
-      "running": "Em execucao",
-      "succeeded": "Concluida",
-      "failed": "Falhou",
-      "canceled": "Cancelada",
-      "retrying": "Tentando novamente",
-      "graphIncomplete": "Grafo incompleto"
-    },
-    "statusHints": {
-      "graphIncomplete": "As relações foram associadas sem o grafo de conhecimento. Tentar novamente refaz apenas o grafo."
-    },
-    "types": {
-      "ingestion": "Ingestao",
-      "conversion": "Conversao",
-      "chunking": "Divisao em trechos",
-      "embedding": "Embedding",
-      "noteEmbedding": "Embedding de nota",
-      "summarization": "Resumo",
-      "atomicNoteGeneration": "Geracao de nota atomica",
-      "knowledgeGraphGeneration": "Geracao do grafo de conhecimento",
-      "atomicNoteMatching": "Conexao de notas atomicas",
-      "sourceMatching": "Relações entre fontes",
-      "obsidianSync": "Sincronizacao com Obsidian",
-      "assetStorage": "Armazenamento de assets",
-      "localModelDownload": "Download de modelo local",
-      "topicPlace": "Organização em tópicos",
-      "topicSweep": "Verificação da árvore de tópicos",
-      "topicBuild": "Construção da árvore de tópicos",
-      "topicRebalance": "Reequilíbrio da árvore de tópicos",
-      "topicAudit": "Auditoria da árvore de tópicos",
-      "topicName": "Nomeação de tópicos",
-      "topicAreas": "Áreas de tópicos",
-      "topicLabelEmbed": "Rótulos de tópicos",
-      "topicGate": "Decisão de posicionamento em tópicos",
-      "catalogHeader": "Adicionando resumos às entradas de busca de livros e artigos"
-    },
-    "relations": {
-      "link": "Vinculando relações",
-      "retype": "Tipificando relações",
-      "promote": "Relações entre fontes a partir das notas",
-      "composite": "Preparando livros e artigos para encontrar fontes relacionadas"
-    },
     "progress": {
-      "processingSource": "Processando {title}",
-      "percentComplete": "{percent}% concluido",
-      "sourceRelations": "{completed} de {total} análises de pares concluídas"
+      "processingSource": "Processando {title}"
     },
-    "currentStage": "Etapa atual: {stage}",
     "stages": {
       "organizeKnowledge": "Integrar à Wiki",
       "queued": "Na fila",
@@ -1169,10 +1040,6 @@
     },
     "empty": "Nenhuma tarefa ainda.",
     "actions": {
-      "refresh": "Atualizar tarefas",
-      "delete": "Apagar",
-      "deleteConfirm": "Apagar esta tarefa cancelada e toda a atividade de processamento dela? A fonte importada e o conteudo da biblioteca serao mantidos.",
-      "actionError": "Nao foi possivel concluir a acao da tarefa.",
       "clearCompletedOrFailed": "Limpar concluidas e falhas",
       "clearCompletedOrFailedConfirm": "Remover todas as tarefas concluidas e que falharam?"
     }
@@ -1772,423 +1639,75 @@
   "settings": {
     "title": "Configuracoes",
     "dashboard": {
-      "eyebrow": "Central de controle",
-      "title": "Configure seu espaco de conhecimento",
-      "description": "Gerencie a aparencia, a inteligencia, as integracoes e os dados da Memora Eterna em um unico espaco focado.",
-      "navigation": {
-        "externalServices": "Serviços Externos",
-        "externalServicesDescription": "Catálogos, metadados e chaves de API",
-        "label": "Escopos de configuracao",
-        "overview": "Visao geral",
-        "overviewDescription": "Estado e atalhos",
-        "personalization": "Aparência",
-        "personalizationDescription": "Interface e exibição",
-        "intelligence": "IA e processamento",
-        "intelligenceDescription": "Provedores, perfis e roteamento",
-        "models": "Modelos locais",
-        "modelsDescription": "Catalogo offline e runtimes",
-        "connections": "Conexoes",
-        "connectionsDescription": "Gateway, clientes e Obsidian",
-        "data": "Dados e seguranca",
-        "dataDescription": "Armazenamento, backup e reset",
-        "knowledge": "Conhecimento",
-        "knowledgeDescription": "Organização automática e seus limites"
-      },
       "summary": {
-        "interface": "Interface",
-        "knowledgeMatching": "Preset de matching",
-        "obsidian": "Sincronizacao Obsidian",
-        "uploadCopies": "Arquivos originais"
-      },
-      "states": {
-        "active": "Ativo",
-        "needsSetup": "Requer configuracao",
-        "enabled": "Copias ativadas",
-        "internalOnly": "Somente armazenamento interno"
-      },
-      "overview": {
-        "title": "Seu espaco em um olhar",
-        "description": "Revise os sinais mais importantes e abra somente o escopo necessario. As alteracoes de IA e modelos locais mantem fluxos proprios e focados."
-      },
-      "openScope": "Abrir configuracoes",
-      "appearanceDescription": "Escolha o idioma e o modo visual usados em todo o aplicativo desktop.",
-      "obsidianDescription": "Controle a projecao no vault gerenciado, a sincronizacao e o ciclo de vida dos arquivos.",
-      "storageDescription": "Escolha se os arquivos originais enviados tambem recebem uma copia externa gerenciada.",
-      "uploadCopiesDescription": "Mantenha uma segunda copia gerenciada de cada arquivo original na pasta abaixo.",
-      "dangerZone": "Zona de risco",
-      "syncDescriptions": {
-        "enabled": "Projete fontes e notas gerenciadas no vault configurado.",
-        "paused": "Interrompa temporariamente a sincronizacao sem remover sua configuracao.",
-        "off": "Nada é projetado no vault."
+        "knowledgeMatching": "Preset de matching"
       },
       "autoSaveHint": "As mudancas sao salvas automaticamente."
     },
     "language": {
-      "contentLocale": "Idioma de geração de conteúdo",
-      "contentDescription": "Todo conteúdo gerado usa este idioma, independentemente da interface e do perfil de IA. Identificadores internos permanecem em inglês. Conteúdo existente só muda quando regenerado.",
       "title": "Idioma",
-      "uiLocale": "Idioma da interface",
-      "languages": {
-        "en": "Ingles",
-        "pt-BR": "Portugues (Brasil)",
-        "it": "Italiano",
-        "fr": "Frances",
-        "es": "Espanhol"
-      }
-    },
-    "appearance": {
-      "title": "Aparencia",
-      "themeMode": "Tema",
-      "graphWheelZoomSensitivity": "Sensibilidade do zoom no grafo",
-      "graphWheelZoomSensitivityDescription": "Controla a velocidade do zoom no grafo de conhecimento ao usar o rolete ou o trackpad.",
-      "zoomSensitivitySlower": "Mais lento",
-      "zoomSensitivityFaster": "Mais rapido",
-      "themeModes": {
-        "dark": "Escuro",
-        "light": "Claro",
-        "system": "Sistema"
-      }
+      "uiLocale": "Idioma da interface"
     },
     "storage": {
-      "title": "Armazenamento",
-      "obsidianVaultPath": "Caminho do vault Obsidian",
-      "selectObsidianVault": "Escolher pasta",
-      "obsidianRootFolder": "Pasta gerenciada",
-      "obsidianSyncEnabled": "Sincronizar com Obsidian",
-      "uploadedFilesPath": "Pasta de arquivos enviados",
-      "copyUploadedFilesEnabled": "Manter copias de arquivos enviados",
-      "obsidianSyncModes": {
-        "off": "Desligada",
-        "on": "Ligada",
-        "paused": "Pausada"
-      },
-      "obsidianSyncNeedsVault": "Escolha antes uma pasta de vault para ligar a sincronização."
+      "obsidianVaultPath": "Caminho do vault Obsidian"
     },
     "integrations": {
-      "title": "Integracoes",
-      "authorizedClients": "Clientes autorizados",
-      "gateway": "Gateway local de integracao",
-      "gatewayStatus": "Status do gateway",
-      "clientType": "Tipo de cliente",
-      "displayName": "Nome de exibicao",
-      "createPairing": "Criar pareamento",
-      "pairingToken": "Token de pareamento",
-      "pairingTokenWarning": "Copie este token agora. Ele e exibido apenas uma vez.",
-      "revoke": "Revogar",
-      "noClients": "Nenhum cliente externo esta pareado.",
-      "chromeExtension": "Extensao do Chrome",
-      "obsidianPlugin": "Plugin do Obsidian",
-      "states": {
-        "stopped": "Parado",
-        "starting": "Iniciando",
-        "ready": "Pronto",
-        "failed": "Falhou"
-      }
+      "title": "Integracoes"
     },
     "matching": {
-      "resetDefault": "Restaurar valor recomendado",
-      "presets": {
-        "title": "Preset de matching",
-        "recommended": "Equilibrado — recomendado",
-        "recommendedHint": "Parâmetros validados de matching. Crie ou duplique um preset para editar. Cada reset restaura o valor recomendado.",
-        "customHint": "As alterações são salvas neste preset. Os profiles de IA são gerenciados separadamente.",
-        "previous": "Personalizado",
-        "copy": "cópia",
-        "create": "Criar preset",
-        "duplicate": "Duplicar preset",
-        "rename": "Renomear",
-        "delete": "Apagar preset",
-        "deleteConfirm": "Apagar este preset? Esta ação não pode ser desfeita.",
-        "name": "Nome do preset",
-        "save": "Salvar preset",
-        "cancel": "Cancelar",
-        "invalidName": "Informe um nome com 1 a 100 caracteres.",
-        "limit": "O limite de 50 presets personalizados foi atingido.",
-        "customNamed": "Personalizado: {name}"
-      },
-      "title": "Parâmetros de correspondência",
-      "description": "Ajuste como entidades, tipos de relação e relações entre fontes são combinados. As relações entre notas são decididas automaticamente.",
-      "savedAutomatically": "Este valor é aplicado automaticamente ao ser alterado.",
-      "advanced": {
-        "notes": "Notas atômicas",
-        "canonical": "Identidade de entidades e tipos de relação",
-        "sources": "Evidências das fontes e custo",
-        "maxRerankOutputTokens": "Limite de tokens de saída da IA por nota",
-        "resetCanonical": "Restaurar padrões de identidade",
-        "resetSources": "Restaurar padrões avançados das fontes",
-        "relationTypeCandidateLimit": "Candidatos por tipo de relação",
-        "entityCandidateLimit": "Candidatos por entidade",
-        "confirmationBatchSize": "Identidades por chamada de confirmação",
-        "confirmationMaxCharacters": "Tamanho do lote de confirmação em caracteres",
-        "evidenceChunksPerSource": "Trechos de evidência por fonte do par",
-        "evidenceMaxCharacters": "Caracteres por trecho de evidência",
-        "summaryMaxCharacters": "Caracteres de resumo por fonte",
-        "maxOutputTokens": "Limite de tokens de saída da IA por par de fontes",
-        "hint": "As mudanças valem para os próximos processamentos. Relações existentes são preservadas.",
-        "canonicalHint": "A similaridade apenas recupera candidatos. Reutilizar uma identidade sempre exige confirmação pela IA. Uma identidade individual pode exceder a meta de caracteres e é mantida inteira.",
-        "sourcesHint": "Os limites de evidência equilibram contexto e custo. Os limites de saída também respeitam o perfil selecionado. Preparar resumos e executar outras etapas gera consumo separado."
-      },
-      "groupHint": "As decisões anteriores mantêm os valores com que foram tomadas, e um novo valor vale só para decisões novas. Se algumas anteriores foram tomadas com outros valores, você pode refazê-las pela Caixa de entrada.",
-      "calibration": {
-        "notice": "Estes valores diferem do conjunto calibrado; as relações encontradas com eles não foram medidas.",
-        "restore": "Restaurar os valores calibrados",
-        "calibrated": "Calibrado: {value}",
-        "on": "Ligado",
-        "off": "Desligado",
-        "count": "Valores diferentes: {count}"
-      }
-    },
-    "summarization": {
-      "title": "Geração de resumos",
-      "description": "Evita gastar uma chamada de IA em itens pequenos demais para conter conteúdo útil.",
-      "minimumWordCount": "Mínimo de palavras para gerar resumo",
-      "minimumWordCountHint": "Use 0 para desativar esta heurística de tamanho. Partes estruturais ou apenas referenciais continuam excluídas pelas instruções da IA."
-    },
-    "metadataEnrichment": {
-      "apiKey": "Chave de API do Google Books",
-      "saveKey": "Salvar chave",
-      "removeKey": "Remover chave",
-      "keySaved": "Chave salva com segurança.",
-      "noKey": "Nenhuma chave configurada. As buscas usam acesso sem chave.",
-      "keyError": "Não foi possível acessar ou salvar a chave com segurança. Tente novamente.",
-      "auto": "Automático (Open Library → Google Books)",
-      "providerHint": "Escolha um serviço para livros. Automático tenta Google Books se a Open Library falhar ou não encontrar resultados. Artigos acadêmicos usam Crossref.",
-      "openLibrary": "Open Library",
-      "googleBooks": "Google Books",
-      "title": "Enriquecimento automático de metadados",
-      "description": "Consulta ISBNs, DOIs, títulos e autores na Open Library, Google Books e Crossref. Desative para impedir todas as consultas de metadados.",
-      "off": "Desligado"
-    },
-    "reset": {
-      "title": "Resetar tudo",
-      "description": "Apaga biblioteca, wiki, vetores, grafos, históricos, rotinas, conexões, outras preferências, arquivos gerenciados e downloads temporários. Preserva perfis de LLM e embedding, provedores, parâmetros, rotas e modelos instalados. Backups e arquivos pessoais não são removidos.",
-      "action": "Resetar tudo",
-      "confirmation": "Resetar permanentemente todo o conteúdo, wiki, grafos, rotinas, conexões e outras preferências, incluindo arquivos gerenciados e downloads temporários? Apenas as configurações de LLM/embedding e os modelos instalados serão preservados. Backups e arquivos pessoais permanecem.",
-      "completed": "Reset concluído.",
-      "completedWithWarnings": "Reset concluído, mas alguns arquivos gerenciados não puderam ser removidos.",
-      "failed": "Não foi possível concluir o reset. Verifique as permissões dos arquivos e tente novamente."
+      "savedAutomatically": "Este valor é aplicado automaticamente ao ser alterado."
     },
     "ai": {
-      "title": "Provedores e perfis de IA",
       "provider": "Provedor",
       "google": "Google Gemini",
       "sections": {
-        "providers": "Provedores e modelos",
         "providersDescription": "Credenciais remotas e padroes",
-        "profiles": "Perfis",
         "profilesDescription": "Privacidade, modelo e parametros",
-        "routing": "Cargas de trabalho",
         "routingDescription": "Escolha o modelo de cada carga"
       },
       "openAiCompatible": "Compativel com OpenAI",
       "openAiCodex": "Assinatura ChatGPT (OAuth)",
-      "displayName": "Nome de exibicao",
       "baseUrl": "URL base",
       "model": "Modelo",
       "apiKey": "Chave de API",
       "saveProvider": "Salvar provedor",
-      "test": "Testar",
-      "loadModels": "Carregar modelos",
-      "connectionOk": "Conexao bem-sucedida.",
       "profiles": "Perfis",
-      "profileName": "Nome do perfil",
-      "createProfile": "Criar perfil",
-      "saveProfile": "Salvar perfil",
       "defaultProfile": "Padrao",
       "cloneProfile": "Clonar perfil",
-      "removeProfile": "Remover perfil",
-      "removeProfileConfirmation": "Remover este perfil e seus roteamentos de tarefas? Os modelos baixados serao preservados.",
-      "selectModel": "Selecione um modelo remoto ou local",
-      "remoteModels": "Adicionar modelo remoto",
-      "modelPurpose": "Finalidade do modelo",
-      "saveModel": "Salvar modelo",
-      "embeddingModels": "Modelos remotos de embedding",
-      "keepLocalEmbeddingModelsLoaded": "Manter modelos locais de embedding carregados",
-      "keepLocalEmbeddingModelsLoadedDescription": "Apos o primeiro uso, mantenha o modelo na memoria ate o aplicativo ser fechado para acelerar as proximas buscas.",
-      "generationModels": "Modelos remotos de geracao e reranking",
-      "noModels": "Nenhum modelo configurado.",
-      "saveDefaults": "Salvar padroes",
-      "editModel": "Editar",
-      "saveModelChanges": "Salvar alteracoes",
-      "deleteModel": "Excluir",
-      "deleteModelConfirmation": "Excluir este modelo remoto? Os perfis vinculados serao mantidos, mas precisarao ter outro modelo selecionado.",
-      "noProfiles": "Crie um perfil para configurar as tarefas.",
       "outputLanguage": "Idioma das respostas",
       "selectProfile": "Selecione um perfil",
       "classes": {
-        "title": "Modelos por carga de trabalho",
-        "description": "O Memora agrupa o trabalho de IA em cinco cargas. Escolha uma configuração para definir os modelos de todas, ou escolha cada uma.",
         "setup": {
-          "label": "Configuração",
-          "unset": "Ainda não escolhida",
-          "unsetHint": "Escolha Local, Híbrida ou Nuvem para definir todas as cargas de uma vez, ou Personalizada para escolher cada modelo.",
           "local": "Local",
           "hybrid": "Híbrida",
           "cloud": "Nuvem",
-          "custom": "Personalizada",
           "localHint": "Tudo roda neste Mac: embeddings, ranqueamento e escrita.",
           "hybridHint": "Embeddings e ranqueamento rodam neste Mac; a escrita e as respostas usam seu modelo remoto.",
-          "cloudHint": "A escrita e as respostas usam seu modelo remoto. As relações usam o ranqueador local quando há um instalado, e o juiz generativo caso contrário.",
-          "customHint": "Você escolhe o modelo de cada carga abaixo.",
-          "localUnavailable": "A configuração Local exige um Mac com Apple silicon."
-        },
-        "confirm": {
-          "title": "Aplicar a configuração {setup}?",
-          "body": "Isso substitui os modelos das cinco cargas e do juiz generativo e depois testa uma chamada de cada. Nada é baixado.",
-          "apply": "Aplicar e testar",
-          "cancel": "Cancelar"
-        },
-        "blocked": {
-          "title": "Não foi possível aplicar a configuração {setup}.",
-          "modelMissing": "{name} precisa de {model}, que não está instalado. Instale em Modelos locais e tente de novo.",
-          "noRemoteProfile": "{name} precisa de um modelo remoto. Adicione um em Provedores e modelos e tente de novo.",
-          "localRequiresAppleSilicon": "A configuração Local exige um Mac com Apple silicon."
-        },
-        "status": {
-          "applying": "Aplicando a configuração {setup}…",
-          "testing": "Testando {name}…",
-          "applied": "A configuração {setup} foi aplicada. Cada carga mostra o resultado do teste."
+          "cloudHint": "A escrita e as respostas usam seu modelo remoto. As relações usam o ranqueador local quando há um instalado, e o juiz generativo caso contrário."
         },
         "classes": {
           "embed": {
-            "name": "Embeddings",
-            "description": "Transforma texto em vetores para busca, correspondência e tópicos."
+            "name": "Embeddings"
           },
           "decide": {
-            "name": "Ranqueamento",
-            "description": "Pontua o quanto notas e tópicos se relacionam. Só ranqueadores dedicados podem ser escolhidos aqui."
+            "name": "Ranqueamento"
           },
           "writeFast": {
-            "name": "Escrita rápida",
-            "description": "Resumos, nomes de tópicos e explicações curtas."
+            "name": "Escrita rápida"
           },
           "writeQuality": {
-            "name": "Escrita cuidadosa",
-            "description": "Notas e o grafo de conhecimento, escritos a partir das suas fontes."
+            "name": "Escrita cuidadosa"
           },
           "answer": {
-            "name": "Respostas",
-            "description": "Respostas às suas perguntas, escritas a partir da sua biblioteca."
+            "name": "Respostas"
           }
         },
-        "model": {
-          "label": "Modelo",
-          "choose": "Escolha um perfil",
-          "none": "Nenhum modelo escolhido",
-          "noRanker": "Nenhum ranqueador instalado. As relações esperam por um, a menos que o juiz generativo decida.",
-          "local": "Neste Mac",
-          "remote": "Remoto"
-        },
-        "test": {
-          "button": "Testar",
-          "running": "Testando…",
-          "untested": "Não testado",
-          "passed": "Teste aprovado",
-          "passedIn": "Teste aprovado em {ms} ms",
-          "failed": "Teste falhou",
-          "failedWith": "Teste falhou: {reason}",
-          "none": "Sem ranqueador"
-        },
         "judge": {
-          "title": "Juiz generativo",
-          "description": "Um modelo de escrita que decide as relações entre notas quando nenhum ranqueador decide, e julga como as fontes se relacionam. Nunca é usado como ranqueador.",
-          "model": "Modelo do juiz",
-          "none": "Nenhum modelo escolhido. As chamadas que precisam do juiz falham até você escolher um.",
-          "partial": "Faltam algumas rotas do juiz. Escolha um modelo para defini-las todas."
-        },
-        "decider": {
-          "label": "Quem decide as relações entre notas",
-          "automatic": "Automático",
-          "automaticHelp": "segue seus modelos: o ranqueador quando há um validado, senão o juiz quando definido.",
-          "ranker": "Só ranqueador",
-          "rankerHelp": "só um ranqueador validado decide; sem ele, a correspondência espera.",
-          "rankerElse": "Ranqueador, senão juiz",
-          "rankerElseHelp": "o ranqueador decide e o juiz entra quando nenhum ranqueador está validado.",
-          "generative": "Só juiz",
-          "generativeHelp": "o juiz decide todas as relações, o que é mais lento e envia o texto das notas a um modelo remoto se o juiz for remoto."
-        },
-        "disclosure": {
-          "title": "{provider} recebe seu texto",
-          "body": "Quando este modelo decide ou julga, os títulos e as ideias das notas comparadas e trechos das fontes são enviados a {provider}. Ele os mantém conforme os próprios termos de retenção de dados, que o Memora não controla.",
-          "confirm": "Usar este modelo"
-        },
-        "states": {
-          "loading": "Carregando modelos…",
-          "error": "Não foi possível carregar os modelos.",
-          "retry": "Tentar de novo",
-          "empty": "Ainda não há perfis. Adicione um modelo em Provedores e modelos, ou instale os modelos locais e aplique uma configuração."
+          "title": "Juiz generativo"
         },
         "errors": {
           "invalidOutput": "O modelo respondeu, mas não no formato que o teste espera."
         }
-      },
-      "decisions": {
-        "title": "OpenAI Decisions (opcional)",
-        "description": "Um decisor remoto que julga se duas notas se relacionam, com mais precisão que o ranqueador local. Vem desligado e só é oferecido nas configurações Híbrida e Nuvem.",
-        "privacy": {
-          "title": "O texto das suas notas é enviado à OpenAI",
-          "body": "Enquanto estiver ligado, o título, a ideia e os primeiros {characters} caracteres do texto de cada nota comparada, e das notas com que ela é comparada (inclusive as comparadas antes), são enviados à OpenAI (a API Decisions, modelo {model}) com a sua própria chave da OpenAI Platform. Por padrão a OpenAI não treina com dados da API e pode guardar as requisições por até 30 dias para monitorar abusos. O Memora não controla essa retenção. Nada é enviado com ele desligado, na configuração Local ou sem uma chave.",
-          "cost": "Custa cerca de {price} por milhão de tokens de entrada, tipicamente um centavo ou menos por nota. O Memora deixa de usá-lo no dia ao chegar a {cap}, e o ranqueador local assume."
-        },
-        "state": {
-          "loading": "Carregando…",
-          "error": "Não foi possível ler as configurações do OpenAI Decisions.",
-          "retry": "Tentar de novo",
-          "unavailablePreset": "Indisponível nesta configuração. Escolha Híbrido ou Nuvem acima para usá-lo. A configuração Local nunca envia texto de notas para fora.",
-          "off": "Desligado. O ranqueador local decide as relações entre notas.",
-          "ready": "Ligado. O OpenAI Decisions decide as relações entre notas.",
-          "fallback": "Ligado, mas o ranqueador local está decidindo: {reason}.",
-          "lastFallback": "Da última vez, o ranqueador local decidiu no lugar: {reason}."
-        },
-        "reasons": {
-          "noKey": "nenhuma chave da OpenAI está salva",
-          "invalidKey": "a OpenAI recusou a chave salva",
-          "spendCap": "o limite de gasto de hoje foi atingido",
-          "quota": "sua conta da OpenAI está sem crédito",
-          "breakerOpen": "a OpenAI não está respondendo agora",
-          "network": "não foi possível falar com a OpenAI",
-          "error": "a OpenAI devolveu um erro inesperado"
-        },
-        "toggle": {
-          "label": "Usar o OpenAI Decisions para decidir as relações entre notas",
-          "turnOn": "Ligar…",
-          "turnOff": "Desligar",
-          "confirmTitle": "Enviar o texto das notas à OpenAI?",
-          "confirmBody": "Ligar isto envia o texto das notas à OpenAI como descrito acima. Você pode desligar a qualquer momento; depois disso nada é enviado.",
-          "confirmApply": "Ligar",
-          "confirmCancel": "Cancelar"
-        },
-        "key": {
-          "label": "Chave de API da OpenAI Platform",
-          "placeholder": "sk-…",
-          "hint": "Ela fica guardada criptografada neste computador, nunca é exibida de novo e só é enviada à OpenAI.",
-          "save": "Salvar chave",
-          "remove": "Remover chave",
-          "test": "Testar chave",
-          "working": "Trabalhando…",
-          "stored": "Há uma chave salva.",
-          "none": "Nenhuma chave salva.",
-          "invalid": "A OpenAI recusou a chave salva. Salve uma válida."
-        },
-        "spend": {
-          "today": "Gasto hoje: {spent} de {cap} ({requests} requisições)."
-        },
-        "calibration": {
-          "calibrated": "As relações acima do seu limiar calibrado são aplicadas automaticamente; as demais são sugestões que você pode manter ou remover.",
-          "uncalibrated": "Ainda não está calibrado, então toda relação que ele encontra é uma sugestão que você pode manter ou remover."
-        },
-        "toasts": {
-          "keySaved": "A chave da OpenAI foi salva.",
-          "keyRemoved": "A chave da OpenAI foi removida.",
-          "keyWorks": "A OpenAI aceitou a chave.",
-          "turnedOn": "O OpenAI Decisions está ligado.",
-          "turnedOff": "O OpenAI Decisions está desligado."
-        }
-      },
-      "purposes": {
-        "generation": "Geracao de texto",
-        "embedding": "Embedding",
-        "reranking": "Reranking"
       },
       "privacy": {
         "allowRemote": "Permitir modelos remotos",
@@ -2198,25 +1717,10 @@
         "interface": "Mesmo idioma da interface"
       },
       "oauth": {
-        "authentication": "Autenticacao do ChatGPT",
-        "connect": "Entrar com ChatGPT",
-        "reconnect": "Entrar novamente",
-        "connected": "Conectado; escolha e salve um modelo.",
-        "description": "Usa a cota da assinatura ChatGPT/Codex em tarefas generativas. Embeddings ainda exigem chave de API ou modelo local.",
-        "modelSelectionHint": "Digite para buscar e selecionar um modelo da lista ou informe o nome manualmente.",
         "callbackSuccessTitle": "ChatGPT conectado",
         "callbackSuccessDescription": "Volte ao Memora Eterna para escolher e salvar um modelo.",
         "callbackErrorTitle": "Falha na autenticacao",
         "callbackCloseWindow": "Feche esta janela e tente novamente no Memora Eterna."
-      },
-      "tasks": {
-        "embedding": "Embedding",
-        "summarization": "Resumo",
-        "text-generation": "Geracao de texto",
-        "structured-output": "Saida estruturada",
-        "knowledge-graph-generation": "Geracao do grafo de conhecimento",
-        "atomic-note-generation": "Geracao de notas atomicas",
-        "reranking": "Reranking"
       },
       "parameters": {
         "contextWindow": "Contexto total (tokens)",
@@ -2246,155 +1750,16 @@
           "max": "Maximo"
         }
       }
-    },
-    "advanced": {
-      "title": "Avançado",
-      "hint": "Raramente necessário. Os padrões funcionam para a maioria das bibliotecas."
-    },
-    "knowledge": {
-      "title": "Organização automática",
-      "description": "Sua biblioteca é mantida em ordem em segundo plano: as notas são colocadas em tópicos, as relações são encontradas e as visões gerais ficam atualizadas. Seis controles definem até onde isso vai por conta própria.",
-      "states": {
-        "loading": "Carregando os controles…",
-        "error": "Não foi possível carregar os controles.",
-        "retry": "Tentar novamente",
-        "saving": "Salvando…",
-        "saved": "Salvo.",
-        "saveFailed": "Não foi possível salvar a alteração. O valor anterior foi restaurado."
-      },
-      "autonomy": {
-        "label": "Autonomia",
-        "options": {
-          "off": "Desligada",
-          "suggest": "Sugerir",
-          "auto": "Automática"
-        },
-        "help": {
-          "off": "Nada é escrito por IA e nada vai para um serviço remoto em segundo plano. As notas ainda são colocadas nos tópicos, e as verificações que não usam IA continuam.",
-          "suggest": "Propõe o que mudaria e espera sua revisão na Caixa de entrada.",
-          "auto": "Aplica as alterações e mantém cada uma reversível. Tudo o que toca suas edições, conteúdo fixado ou protegido é sempre revisado antes."
-        }
-      },
-      "cap": {
-        "label": "Limite mensal de gastos remotos (USD)",
-        "hint": "O trabalho em segundo plano que usa um modelo remoto pago para neste valor a cada mês. Modelos por assinatura, como o Codex, não são medidos em dinheiro; têm um limite diário de chamadas.",
-        "spent": "{spent} de {cap} gastos neste mês",
-        "invalid": "Digite um valor de 0 a {max}.",
-        "state": {
-          "paused": "O trabalho remoto em segundo plano está pausado perto do limite. Continue-o pelo painel de Atividade ou aumente o limite.",
-          "exhausted": "O limite foi atingido. O trabalho remoto em segundo plano espera até o próximo mês ou até você aumentar o limite."
-        }
-      },
-      "pause": {
-        "label": "Pausar a organização automática",
-        "hint": "Interrompe todo o trabalho em segundo plano até você desativar esta opção. As importações e seus próprios pedidos continuam funcionando."
-      },
-      "treeShape": {
-        "label": "Forma da árvore de tópicos",
-        "options": {
-          "broad": "Ampla",
-          "balanced": "Equilibrada",
-          "deep": "Profunda"
-        },
-        "help": {
-          "broad": "Menos níveis, com mais tópicos em cada um.",
-          "balanced": "Um equilíbrio entre largura e profundidade. Recomendada.",
-          "deep": "Mais níveis, com menos tópicos em cada um."
-        },
-        "note": "Mudar a forma propõe uma reconstrução da árvore. Nada se move até você revisá-la na Caixa de entrada."
-      },
-      "onlyIdle": {
-        "label": "Somente quando o computador estiver ocioso",
-        "hint": "O trabalho em segundo plano espera você ficar alguns minutos sem usar o computador."
-      },
-      "onlyOnAc": {
-        "label": "Somente na tomada",
-        "hint": "O trabalho em segundo plano espera enquanto o notebook funciona com bateria."
-      },
-      "advanced": {
-        "hint": "Estes valores mudam como o conhecimento é construído em segundo plano. Os padrões foram medidos; altere-os só se souber por quê."
-      }
     }
   },
   "localModels": {
-    "title": "Modelos locais",
-    "repositoryToken": "Token da Hugging Face",
-    "tokenConfigured": "Token configurado",
-    "tokenOptional": "Opcional para repositorios privados ou restritos",
-    "saveToken": "Salvar token",
-    "empty": "Nenhum modelo corresponde aos filtros.",
-    "licenseAccept": "Aceito a licenca do modelo:",
-    "profileUsage": "Usado pelos perfis",
-    "removeConfirmation": "Remover este modelo e seus arquivos gerenciados desta maquina?",
-    "testSucceeded": "A inferencia local funcionou.",
-    "rankerPending": "Execute o teste para validar este reranker nas decisões.",
-    "rankerInstalling": "Este reranker coloca as notas que cabem em mais de um tópico. Até ele ficar pronto, essas notas iniciam novos tópicos e são colocadas de novo depois.",
-    "rankerFallback": "Sem um reranker validado, as notas que cabem em mais de um tópico iniciam novos tópicos. Elas são colocadas de novo quando um reranker estiver pronto.",
-    "defaultParameters": "Parametros padrao do modelo",
-    "filters": {
-      "runtime": "Runtime",
-      "family": "Familia",
-      "allRuntimes": "Todos os runtimes",
-      "allFamilies": "Todas as familias",
-      "compatibleOnly": "Somente compativeis",
-      "capability": "Capacidade",
-      "allCapabilities": "Todas as capacidades",
-      "generation": "Geracao de texto",
-      "embedding": "Embedding",
-      "ranking": "Reranking"
-    },
-    "compatibility": {
-      "compatible": "Compativel com esta maquina",
-      "unsupported_platform": "Exige macOS com Apple Silicon",
-      "insufficient_memory": "Memoria insuficiente"
-    },
-    "status": {
-      "not_downloaded": "Nao baixado",
-      "downloading": "Baixando",
-      "verifying": "Verificando",
-      "ready": "Instalado",
-      "failed": "Falhou",
-      "removing": "Removendo"
-    },
-    "actions": {
-      "download": "Baixar",
-      "resume": "Retomar",
-      "test": "Testar inferencia",
-      "remove": "Remover",
-      "importGguf": "Importar GGUF",
-      "reloadRecommended": "Recarregar padroes recomendados"
-    },
     "progress": {
       "loading": "Carregando o modelo",
       "generating": "Gerando localmente",
-      "completed": "Concluido",
-      "verifying": "Verificando arquivos",
-      "etaUnknown": "Estimando tempo"
+      "completed": "Concluido"
     }
   },
-  "backup": {
-    "title": "Backup",
-    "description": "Crie um dump do PostgreSQL, comprove que ele pode ser restaurado com uma restauração de teste e copie os arquivos gerenciados configurados para uma pasta datada.",
-    "action": "Criar backup",
-    "completed": "Backup concluído:",
-    "verified": "Verificado por uma restauração de teste",
-    "failed": "Não foi possível criar o backup."
-  },
   "obsidianSync": {
-    "title": "Sincronizacao com Obsidian",
-    "description": "Reconcilia com seguranca os arquivos gerenciados e projeta a biblioteca atual no vault configurado.",
-    "action": "Sincronizar agora",
-    "unavailable": "Configure e ative um vault do Obsidian para iniciar a sincronizacao.",
-    "processed": "Fontes processadas",
-    "synced": "Alteracoes importadas",
-    "projected": "Arquivos projetados",
-    "conflicts": "Conflitos",
-    "states": {
-      "idle": "Aguardando",
-      "running": "Sincronizando",
-      "completed": "Concluida",
-      "failed": "Falhou"
-    },
     "stages": {
       "idle": "Aguardando",
       "reconciling": "Reconciliando arquivos gerenciados",
@@ -2403,142 +1768,9 @@
       "failed": "Sincronizacao interrompida"
     }
   },
-  "monitoring": {
-    "title": "Monitoramento",
-    "description": "O uso de IA é registrado continuamente. Expanda uma operação para inspecionar a origem e os detalhes da execução.",
-    "tabs": {
-      "ai": "Uso de IA",
-      "debug": "Debug"
-    },
-    "live": "Ao vivo · 5s",
-    "cleanup": "Limpar histórico",
-    "debugCapture": "Diagnósticos das operações",
-    "debugDescription": "Registra estágios, canonização, relações e diagnósticos de similaridade.",
-    "fullCapture": "Prompts e saídas completos",
-    "fullDescription": "Captura conteúdo de modelos locais e remotos nas novas chamadas, enquanto o debug estiver ativo.",
-    "fullWarning": "O debug completo armazenará os prompts e as saídas integrais das IAs locais e remotas neste banco local. Os registros podem conter todo o conteúdo das fontes processadas e ocupar bastante espaço. Desative a captura após o diagnóstico. Ativar a captura completa?",
-    "executions": "Operações",
-    "running": "Em execução",
-    "failed": "Falhas",
-    "inputTokens": "Entrada",
-    "outputTokens": "Saída",
-    "reasoningTokens": "Pensamento",
-    "cachedInputTokens": "Entrada em cache",
-    "totalTokens": "Tokens totais",
-    "usageNote": "— = não informado. Cache e pensamento são detalhamentos; não devem ser somados novamente ao total.",
-    "missingUsage": "Chamadas sem total",
-    "cost": "Estimativa de custo informada",
-    "missingCost": "Chamadas sem custo",
-    "search": "Buscar fonte, estágio, modelo ou ID…",
-    "kind": "Tipo de operação",
-    "status": "Estado",
-    "period": "Período",
-    "kinds": {
-      "all": "Todas as operações",
-      "embedding": "Vetorização",
-      "llm": "LLMs / reranking",
-      "operation": "Processamento"
-    },
-    "statuses": {
-      "all": "Todos os estados",
-      "running": "Em execução",
-      "succeeded": "Concluída",
-      "failed": "Falhou",
-      "canceled": "Cancelada",
-      "interrupted": "Interrompida"
-    },
-    "periods": {
-      "0": "Todo o histórico",
-      "1": "Últimas 24 horas",
-      "7": "Últimos 7 dias",
-      "30": "Últimos 30 dias"
-    },
-    "error": "Não foi possível carregar ou salvar os dados de monitoramento.",
-    "operation": "Operação / estágio",
-    "source": "Fonte / origem",
-    "model": "Modelo / runtime",
-    "duration": "Duração",
-    "noSource": "Sem fonte vinculada",
-    "empty": "Nenhuma chamada de IA neste filtro. Novas chamadas aparecerão automaticamente.",
-    "debugEmpty": "Nenhum diagnóstico neste filtro. Ative o debug e execute um processamento.",
-    "filteredTotal": "Total filtrado",
-    "pagePaused": "Atualização ao vivo pausada nas páginas antigas",
-    "previous": "Anterior",
-    "next": "Próxima",
-    "sync": "Sincronização com o Obsidian",
-    "copied": "Copiado",
-    "copy": "Copiar JSON completo",
-    "provenance": "Origem e correlação",
-    "parameters": "Parâmetros, consumo e diagnósticos",
-    "input": "Prompt / entrada",
-    "output": "Saída",
-    "noPayload": "O conteúdo não foi capturado ou já foi limpo. Ative a captura completa para as próximas operações.",
-    "showMore": "Mostrar mais",
-    "nothingToClean": "Não há entradas antigas para limpar.",
-    "cleanConfirmation": "Limpar permanentemente os dados de monitoramento selecionados? O conteúdo canônico e a auditoria das tarefas de IA serão preservados.",
-    "before": "Antes de",
-    "cleanAll": "Operações e logs de similaridade",
-    "cleanPayloads": "Somente prompts e saídas",
-    "cleaned": "Entradas limpas",
-    "cleanupDescription": "Limpa registros de monitoramento concluídos mais antigos que o período escolhido. Operações ativas e a auditoria canônica são preservadas.",
-    "olderThan": "Mais antigos que",
-    "unit": "Unidade do período",
-    "days": "dias",
-    "months": "meses de calendário",
-    "scope": "Escopo da limpeza"
-  },
-  "debug": {
-    "title": "Monitoramento",
-    "captureTitle": "Diagnóstico de similaridade",
-    "captureDescription": "Registra os scores textual, vetorial, de grafo, de metadados, reranking e final usados nas buscas e no matching de notas atômicas.",
-    "enabled": "Debug ativado",
-    "disabled": "Debug desativado",
-    "executions": "Execuções",
-    "candidates": "Candidatos",
-    "captureState": "Estado da captura",
-    "recording": "Gravando",
-    "paused": "Pausado",
-    "refresh": "Atualizar",
-    "clear": "Limpar logs",
-    "clearConfirmation": "Apagar todos os logs de debug de similaridade?",
-    "empty": "Nenhum diagnóstico registrado",
-    "emptyDescription": "Ative o debug e execute uma busca ou importe conteúdo para inspecionar os cálculos de similaridade.",
-    "chunkSearch": "Busca de chunks",
-    "noteMatching": "Matching de notas atômicas",
-    "noModel": "Sem modelo de embedding",
-    "passed": "Passou",
-    "rejected": "Abaixo do limiar",
-    "thresholdUsed": "Corte usado",
-    "textRank": "Posição textual",
-    "vectorRank": "Posição vetorial",
-    "graphRank": "Posição no grafo",
-    "textScore": "Texto",
-    "vectorScore": "Vetor",
-    "graphScore": "Grafo",
-    "metadataScore": "Metadados",
-    "rerankScore": "Reranking",
-    "fusionScore": "Fusão RRF",
-    "finalScore": "Final",
-    "beforeRerank": "Score antes do reranking",
-    "rerankError": "Erro no reranking",
-    "rerankNotConfigured": "O reranking não foi executado porque não há um perfil compatível configurado.",
-    "graphError": "Erro na consulta do grafo",
-    "graphUnavailable": "O sinal de grafo foi omitido porque a consulta ao AGE falhou.",
-    "sourceElements": "Elementos vinculados à nota de origem",
-    "candidateElements": "Elementos vinculados a esta candidata",
-    "entities": "Entidades",
-    "claims": "Afirmações",
-    "relations": "Relações",
-    "filters": {
-      "all": "Todos",
-      "chunk_search": "Buscas de chunks",
-      "atomic_note_matching": "Matching de notas"
-    }
-  },
   "integrations": {
     "title": "Integracoes",
     "chromeExtension": "Extensao do Chrome",
-    "obsidianPlugin": "Plugin do Obsidian",
     "desktopGateway": "Gateway do desktop",
     "gatewayAddress": "Endereco do gateway",
     "clientId": "ID do cliente",
@@ -2619,11 +1851,6 @@
     "editHint": "Ao salvar, o conteúdo anterior e as evidências revisadas são preservados. Depois, processe a fonte alterada para atualizar os resultados gerados.",
     "conflict": "Esta fonte mudou desde que você a abriu. Abra novamente antes de salvar.",
     "processing": "Aguarde o processamento ativo desta fonte terminar antes de editar.",
-    "modelDefaults": "Padrões do modelo",
-    "customizeTask": "Personalizar por tarefa",
-    "resetTask": "Usar padrões do modelo",
-    "duplicateProfile": "Duplicar perfil",
-    "profileHint": "Comece com um modelo e personalize apenas as tarefas que precisam de configurações diferentes.",
     "effectiveModel": "Modelo efetivo",
     "newModel": "Novo modelo",
     "savedPresets": "Meus presets de processamento",
@@ -4138,7 +3365,6 @@
       "focusNext": "Próximo painel",
       "focusPrevious": "Painel anterior",
       "hoistTopic": "Mostrar só este ramo",
-      "legacyViews": "Telas antigas",
       "openPalette": "Buscar, abrir ou perguntar…",
       "reopenClosed": "Reabrir painel fechado",
       "toggleContext": "Mostrar ou ocultar o painel de contexto",
@@ -4166,8 +3392,6 @@
       "inboxWaitingMany": "{count} decisões esperam por você",
       "inboxWaitingOne": "{count} decisão espera por você",
       "label": "Navegação principal",
-      "legacy": "Telas antigas",
-      "legacyLabel": "Telas antigas que ainda estão disponíveis",
       "library": "Biblioteca",
       "map": "Mapa",
       "settings": "Ajustes"
@@ -5683,9 +4907,6 @@
     "to": "Para"
   },
   "settingsShell": {
-    "classic": {
-      "open": "Abrir os ajustes antigos"
-    },
     "navChangedMany": "{count} ajustes alterados",
     "navChangedOne": "{count} ajuste alterado",
     "navFoot": "Cada ajuste mostra se foi alterado e como voltar ao padrão.",

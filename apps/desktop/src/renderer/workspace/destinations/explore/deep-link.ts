@@ -73,19 +73,15 @@ export function watchDeepLinks(
 export interface DeepLinkHandlers {
   dispatch: (action: WorkspaceAction) => void;
   onNotice: (notice: "retiredWiki") => void;
-  /** An old screen covers the stack: the link uncovers it. */
-  onShowStack?: (() => void) | undefined;
 }
 
-/** Applies a link to the workspace: uncovers the stack, runs the plan's actions, tells the notice. */
+/** Applies a link to the workspace: runs the plan's actions, tells the notice. */
 export function applyDeepLink(
   link: DeepLink,
   workspace: WorkspaceState,
   handlers: DeepLinkHandlers
 ): DeepLinkPlan {
   const plan = planDeepLink(link, workspace);
-  // An old screen (Import, Search, Review, Jobs, Debug) covers the stack: the link uncovers it.
-  handlers.onShowStack?.();
   for (const action of plan.actions) handlers.dispatch(action);
   if (plan.notice) handlers.onNotice(plan.notice);
   return plan;
@@ -98,11 +94,10 @@ export function applyDeepLink(
 export function useDeepLinks(
   workspace: WorkspaceState,
   dispatch: (action: WorkspaceAction) => void,
-  onNotice: (notice: "retiredWiki") => void,
-  onShowStack?: () => void
+  onNotice: (notice: "retiredWiki") => void
 ): void {
   const open = useStableCallback((link: DeepLink) =>
-    applyDeepLink(link, workspace, { dispatch, onNotice, onShowStack })
+    applyDeepLink(link, workspace, { dispatch, onNotice })
   );
   useEffect(
     () =>

@@ -1,15 +1,9 @@
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-import { createTranslator, supportedLanguageCodes } from "@app/i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { supportedLanguageCodes } from "@app/i18n";
 import { App } from "./App";
-import { SettingsScopeMenu, type SettingsScope } from "./components/SettingsView";
 import { useDocumentLanguage } from "./lib/document-language";
-import {
-  appSettingsSchema,
-  defaultAppSettings,
-  defaultStorageSettings,
-  storageSettingsSchema
-} from "../shared/ipc";
+import { appSettingsSchema, defaultAppSettings } from "../shared/ipc";
 
 // Effects do not run in a server render: spy on the hook that keeps <html lang> in step.
 vi.mock("./lib/document-language", async (importOriginal) => {
@@ -33,10 +27,6 @@ describe("App", () => {
           messageKey: "database.status.ready",
           updatedAt: new Date(0).toISOString()
         }}
-        initialSettings={storageSettingsSchema.parse({
-          ...defaultStorageSettings,
-          updatedAt: new Date(0).toISOString()
-        })}
         initialAppSettings={appSettingsSchema.parse({
           ...defaultAppSettings,
           language: "en",
@@ -59,10 +49,6 @@ describe("App", () => {
           messageKey: "database.status.ready",
           updatedAt: new Date(0).toISOString()
         }}
-        initialSettings={storageSettingsSchema.parse({
-          ...defaultStorageSettings,
-          updatedAt: new Date(0).toISOString()
-        })}
         initialAppSettings={appSettingsSchema.parse({
           ...defaultAppSettings,
           language: "en",
@@ -93,10 +79,6 @@ describe("App", () => {
           messageKey: "database.status.ready",
           updatedAt: new Date(0).toISOString()
         }}
-        initialSettings={storageSettingsSchema.parse({
-          ...defaultStorageSettings,
-          updatedAt: new Date(0).toISOString()
-        })}
         initialAppSettings={appSettingsSchema.parse({
           ...defaultAppSettings,
           language: "en",
@@ -170,10 +152,6 @@ describe("interface language", () => {
             messageKey: "database.status.ready",
             updatedAt: new Date(0).toISOString()
           }}
-          initialSettings={storageSettingsSchema.parse({
-            ...defaultStorageSettings,
-            updatedAt: new Date(0).toISOString()
-          })}
           initialAppSettings={appSettingsSchema.parse({
             ...defaultAppSettings,
             language,
@@ -199,10 +177,6 @@ describe("the rail", () => {
           messageKey: "database.status.ready",
           updatedAt: new Date(0).toISOString()
         }}
-        initialSettings={storageSettingsSchema.parse({
-          ...defaultStorageSettings,
-          updatedAt: new Date(0).toISOString()
-        })}
         initialAppSettings={appSettingsSchema.parse({
           ...defaultAppSettings,
           language: "en",
@@ -213,12 +187,13 @@ describe("the rail", () => {
     return html.slice(html.indexOf('<nav aria-label="Main navigation"'), html.indexOf("</nav>"));
   };
 
-  it("lists the five worded destinations, Settings and the old screens, with no theme toggle", () => {
+  it("lists the five worded destinations and Settings, with no theme toggle and no old screens", () => {
     const navigation = rail();
-    // Five destinations and Settings are buttons; the old views sit behind one menu.
-    expect(navigation.match(/<button/g)).toHaveLength(7);
-    for (const word of ["Home", "Explore", "Library", "Inbox", "Map", "Settings", "Old screens"])
+    // Five destinations and Settings are the buttons; nothing else is in the rail.
+    expect(navigation.match(/<button/g)).toHaveLength(6);
+    for (const word of ["Home", "Explore", "Library", "Inbox", "Map", "Settings"])
       expect(navigation).toContain(`<span>${word}</span>`);
+    expect(navigation).not.toContain("Old screens");
     expect(navigation).not.toContain("Toggle theme");
     expect(navigation).not.toContain("navigation\u0020collapsed");
   });
@@ -250,10 +225,6 @@ describe("entry points of the removed wiki", () => {
           messageKey: "database.status.ready",
           updatedAt: new Date(0).toISOString()
         }}
-        initialSettings={storageSettingsSchema.parse({
-          ...defaultStorageSettings,
-          updatedAt: new Date(0).toISOString()
-        })}
         initialAppSettings={appSettingsSchema.parse({
           ...defaultAppSettings,
           language,
@@ -278,21 +249,5 @@ describe("entry points of the removed wiki", () => {
     // The old workspace's page tree and creation controls are not mounted.
     expect(html).not.toContain("New page");
     expect(html).not.toContain("No AI required");
-  });
-
-  it("has no Organization or Maintenance scope in Settings", () => {
-    const html = renderToString(
-      <SettingsScopeMenu
-        activeScope="overview"
-        t={createTranslator("en")}
-        onScopeChange={() => undefined}
-      />
-    );
-    expect(html).toContain("settings-tab-overview");
-    expect(html).not.toContain("settings-tab-organization");
-    expect(html).not.toContain("settings-tab-maintenance");
-    // A scope the Settings view no longer has cannot be asked for.
-    expectTypeOf<"organization">().not.toExtend<SettingsScope>();
-    expectTypeOf<"maintenance">().not.toExtend<SettingsScope>();
   });
 });

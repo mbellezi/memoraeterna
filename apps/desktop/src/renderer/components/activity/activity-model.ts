@@ -13,7 +13,7 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { JobProgressEvent } from "../../../shared/app-events";
-import type { SettingsScope } from "../SettingsView";
+import { formatView } from "../../workspace/route";
 
 /**
  * What the Activity pill and drawer show (F4 D28, spec 3.8), as plain data and pure functions: the
@@ -129,24 +129,43 @@ export function jobFactsOf(event: JobProgressEvent): JobFacts {
 // ---------------------------------------------------------------------------
 // Actions
 
-/** A status action the host carries out by opening a place in Settings. */
+/** A status action the host carries out by opening a place in Settings, by its address. */
 export interface ActivityNavigation {
-  view: "settings";
-  scope: SettingsScope;
+  /** `memora://settings/<section>#<setting>`. */
+  address: string;
 }
 
 /**
  * What each action does. The Gardener's controls (pause, autonomy, the monthly limit) live in
- * Settings › Knowledge (T98); Resume changes the pause there through the same writer.
+ * Settings › Knowledge (T98); Resume changes the pause there through the same writer. The AI
+ * actions lead to Settings › AI, and "Local models" to its models page.
  */
 export const actionEffects = {
   resume: { kind: "resume" },
   continue_budget: { kind: "continueBudget" },
-  open_controls: { kind: "navigate", to: { view: "settings", scope: "knowledge" } },
-  raise_budget: { kind: "navigate", to: { view: "settings", scope: "knowledge" } },
-  open_ai_settings: { kind: "navigate", to: { view: "settings", scope: "intelligence" } },
-  sign_in: { kind: "navigate", to: { view: "settings", scope: "intelligence" } },
-  open_local_models: { kind: "navigate", to: { view: "settings", scope: "models" } }
+  open_controls: {
+    kind: "navigate",
+    to: { address: formatView({ view: "settings", section: "knowledge" }) }
+  },
+  raise_budget: {
+    kind: "navigate",
+    to: {
+      address: formatView({
+        view: "settings",
+        section: "knowledge",
+        setting: "knowledge.controls.v1.monthlyCapUsd"
+      })
+    }
+  },
+  open_ai_settings: {
+    kind: "navigate",
+    to: { address: formatView({ view: "settings", section: "ai" }) }
+  },
+  sign_in: { kind: "navigate", to: { address: formatView({ view: "settings", section: "ai" }) } },
+  open_local_models: {
+    kind: "navigate",
+    to: { address: formatView({ view: "settings", section: "ai", setting: "ai.models" }) }
+  }
 } as const satisfies Record<
   GardenerStatusAction,
   { kind: "resume" | "continueBudget" } | { kind: "navigate"; to: ActivityNavigation }

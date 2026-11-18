@@ -15,7 +15,7 @@ import { openActions, type PaletteEffect } from "./palette-model";
 export interface PaletteHostProps {
   t: Translator;
   workspace: WorkspaceState;
-  /** Applies workspace actions in order; the app first uncovers the stack if an old screen is over it. */
+  /** Applies workspace actions in order. */
   dispatch: (actions: WorkspaceAction[]) => void;
   /** What the commands do outside the stack: the rail's places, Adicionar, the theme, focus mode. */
   actions: Omit<PaletteActions, "dispatch">;

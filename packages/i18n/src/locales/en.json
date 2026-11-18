@@ -173,13 +173,6 @@
       "errorKept": "Your sources and notes are untouched."
     }
   },
-  "automation": {
-    "clearHistory": "Clear task history",
-    "clearHistoryHint": "Removes completed, failed or canceled runs from the lists. Active tasks, schedules, unresolved work, audit and budget usage are preserved.",
-    "clearingHistory": "Clearing history…",
-    "historyCleared": "Finished-run history cleared. Unresolved work was preserved.",
-    "clearHistoryFailed": "Could not complete cleanup. Try again."
-  },
   "gardener": {
     "status": {
       "idle": "Your library is up to date.",
@@ -634,22 +627,7 @@
       "policy": "The automatic policy is paused, changed, or does not permit this operation."
     }
   },
-  "entityIdentity": {
-    "threshold": "Entity identity similarity threshold",
-    "hint": "AI verifies candidates of the same type using names and identifying facts. Equal names alone never authorize a merge. Ambiguous identities remain separate. Default: 0.92 (provisional). Exact names and known aliases are also checked. Existing entities are reused when identity is confirmed; historical duplicates are not merged in bulk."
-  },
-  "relationTypes": {
-    "threshold": "Relation type similarity threshold",
-    "thresholdHint": "Candidates above this similarity are checked together by AI for exact equivalence. Higher values retrieve fewer candidates. This is not a confidence percentage. Default: 0.92 (provisional). Uses the embedding and knowledge-graph profiles; previously unseen types require an embedding model."
-  },
   "relationLabel": {
-    "title": "Relation descriptions",
-    "description": "Use the knowledge-graph AI profile to generate missing descriptions or rewrite all descriptions in the selected content language. Existing relation identifiers and evidence are preserved. If this profile uses a remote model, relation names and their endpoints will be sent to it and may incur costs.",
-    "generateMissing": "Generate missing descriptions",
-    "regenerate": "Regenerate all descriptions",
-    "ready": "No processing requested yet.",
-    "updated": "Descriptions updated",
-    "failed": "Processing failed. Check the knowledge-graph AI profile and retry; completed descriptions are preserved.",
     "missing": "Description not generated yet"
   },
   "app": {
@@ -699,7 +677,6 @@
   "shell": {
     "navigation": {
       "label": "Main navigation",
-      "jobs": "Jobs",
       "knowledgeGraph": "Knowledge graph",
       "settings": "Settings"
     },
@@ -717,8 +694,7 @@
     "states": {
       "ready": "Ready",
       "loading": "Loading...",
-      "empty": "Nothing here yet.",
-      "saved": "Saved."
+      "empty": "Nothing here yet."
     },
     "toasts": {
       "settingsSaved": "Settings saved.",
@@ -1032,114 +1008,9 @@
   },
   "jobs": {
     "title": "Jobs",
-    "dashboard": {
-      "eyebrow": "Processing control center",
-      "title": "Every file, one continuous workflow",
-      "description": "Follow processing live from conversion to your knowledge graph, with checkpoints, retries and errors kept together."
-    },
-    "summary": {
-      "active": "Active now",
-      "completed": "Completed",
-      "attention": "Needs attention"
-    },
-    "batch": {
-      "label": "Processing batch",
-      "plan": "Plan: {plan}",
-      "custom": "Custom",
-      "items": "{completed} of {total} items"
-    },
-    "filters": {
-      "label": "Filter jobs",
-      "all": "All",
-      "active": "Active",
-      "completed": "Completed",
-      "attention": "Needs attention"
-    },
-    "liveUpdates": "Live updates connected",
-    "streaming": "Live model processing",
-    "updatedAt": "Updated {date}",
-    "details": "Processing activity ({count})",
-    "errorCount": "{count} errors",
-    "activity": {
-      "title": "Processing activity",
-      "reasoning": "Reasoning: {level}",
-      "modelDefault": "Model default"
-    },
-    "attemptDetails": {
-      "title": "Attempt details",
-      "open": "Open details for {type}",
-      "attempt": "Attempt",
-      "startedAt": "Started",
-      "jobId": "Job ID",
-      "provider": "Provider",
-      "model": "Model",
-      "failureReason": "Full failure reason",
-      "noFailureReason": "No failure reason was recorded for this attempt."
-    },
-    "errors": {
-      "title": "Error history",
-      "empty": "No errors recorded for this workflow.",
-      "unknownEvidence": "The model referenced evidence outside this batch. The valid checkpoint was preserved and the batch will be retried.",
-      "invalidModelOutput": "The model returned an invalid graph result. The valid checkpoint was preserved for retry."
-    },
-    "loadError": "Jobs could not be refreshed.",
-    "emptyState": {
-      "title": "Your processing workspace is ready",
-      "description": "Import a file or add content. Its full processing journey will appear here as one live card."
-    },
-    "filteredEmpty": {
-      "title": "No jobs in this view",
-      "description": "Choose another filter to see the remaining workflows."
-    },
-    "status": {
-      "queued": "Queued",
-      "running": "Running",
-      "succeeded": "Completed",
-      "failed": "Failed",
-      "canceled": "Canceled",
-      "retrying": "Retrying",
-      "graphIncomplete": "Graph incomplete"
-    },
-    "statusHints": {
-      "graphIncomplete": "Relations were matched without the knowledge graph. Retry rebuilds only the graph."
-    },
-    "types": {
-      "ingestion": "Ingestion",
-      "conversion": "Conversion",
-      "chunking": "Chunking",
-      "embedding": "Embedding",
-      "noteEmbedding": "Note embedding",
-      "summarization": "Summarization",
-      "atomicNoteGeneration": "Atomic note generation",
-      "knowledgeGraphGeneration": "Knowledge graph generation",
-      "atomicNoteMatching": "Atomic note matching",
-      "sourceMatching": "Relationships between sources",
-      "obsidianSync": "Obsidian sync",
-      "assetStorage": "Asset storage",
-      "localModelDownload": "Local model download",
-      "topicPlace": "Topic placement",
-      "topicSweep": "Topic tree check",
-      "topicBuild": "Topic tree build",
-      "topicRebalance": "Topic tree rebalancing",
-      "topicAudit": "Topic tree audit",
-      "topicName": "Topic naming",
-      "topicAreas": "Topic Areas",
-      "topicLabelEmbed": "Topic labels",
-      "topicGate": "Topic placement decision",
-      "catalogHeader": "Adding summaries to the search entries of books and papers"
-    },
-    "relations": {
-      "link": "Linking relations",
-      "retype": "Typing relations",
-      "promote": "Source relations from note links",
-      "composite": "Preparing books and papers to find related sources"
-    },
     "progress": {
-      "processingSource": "Processing {title}",
-      "percentComplete": "{percent}% complete",
-      "sourceRelations": "{completed} of {total} pair analyses completed"
+      "processingSource": "Processing {title}"
     },
-    "currentStage": "Current stage: {stage}",
     "stages": {
       "organizeKnowledge": "Integrate into the Wiki",
       "queued": "Queued",
@@ -1169,10 +1040,6 @@
     },
     "empty": "No jobs yet.",
     "actions": {
-      "refresh": "Refresh jobs",
-      "delete": "Delete",
-      "deleteConfirm": "Delete this canceled job and all of its processing activity? The imported source and library content will be kept.",
-      "actionError": "The job action could not be completed.",
       "clearCompletedOrFailed": "Clear completed and failed",
       "clearCompletedOrFailedConfirm": "Remove all completed and failed jobs?"
     }
@@ -1772,423 +1639,75 @@
   "settings": {
     "title": "Settings",
     "dashboard": {
-      "eyebrow": "Control center",
-      "title": "Configure your knowledge workspace",
-      "description": "Manage the look, intelligence, integrations and data behind Memora Eterna from one focused workspace.",
-      "navigation": {
-        "externalServices": "External Services",
-        "externalServicesDescription": "Catalogs, metadata and API keys",
-        "label": "Configuration scopes",
-        "overview": "Overview",
-        "overviewDescription": "Health and shortcuts",
-        "personalization": "Appearance",
-        "personalizationDescription": "Interface and display",
-        "intelligence": "AI & processing",
-        "intelligenceDescription": "Providers, profiles and routing",
-        "models": "Local models",
-        "modelsDescription": "Offline catalog and runtimes",
-        "connections": "Connections",
-        "connectionsDescription": "Gateway, clients and Obsidian",
-        "data": "Data & safety",
-        "dataDescription": "Storage, backup and reset",
-        "knowledge": "Knowledge",
-        "knowledgeDescription": "Automatic organizing and its limits"
-      },
       "summary": {
-        "interface": "Interface",
-        "knowledgeMatching": "Matching preset",
-        "obsidian": "Obsidian sync",
-        "uploadCopies": "Uploaded originals"
-      },
-      "states": {
-        "active": "Active",
-        "needsSetup": "Needs setup",
-        "enabled": "Copies enabled",
-        "internalOnly": "Internal storage only"
-      },
-      "overview": {
-        "title": "Your workspace at a glance",
-        "description": "Review the most important signals, then open only the configuration scope you need. Changes to AI and local models keep their own focused workflows."
-      },
-      "openScope": "Open settings",
-      "appearanceDescription": "Choose the language and visual mode used throughout the desktop app.",
-      "obsidianDescription": "Control the managed vault projection, synchronization and file lifecycle.",
-      "storageDescription": "Choose whether original uploaded files also receive an external managed copy.",
-      "uploadCopiesDescription": "Keep a second managed copy of every original file in the folder below.",
-      "dangerZone": "Danger zone",
-      "syncDescriptions": {
-        "enabled": "Project managed sources and notes into your configured vault.",
-        "paused": "Temporarily stop synchronization without removing its configuration.",
-        "off": "Nothing is projected into the vault."
+        "knowledgeMatching": "Matching preset"
       },
       "autoSaveHint": "Changes are saved automatically."
     },
     "language": {
-      "contentLocale": "Content generation language",
-      "contentDescription": "All generated content uses this language, independently of the interface and AI profile. Internal identifiers remain in English. Existing content changes only when regenerated.",
       "title": "Language",
-      "uiLocale": "Interface language",
-      "languages": {
-        "en": "English",
-        "pt-BR": "Portuguese (Brazil)",
-        "it": "Italian",
-        "fr": "French",
-        "es": "Spanish"
-      }
-    },
-    "appearance": {
-      "title": "Appearance",
-      "themeMode": "Theme",
-      "graphWheelZoomSensitivity": "Graph wheel zoom sensitivity",
-      "graphWheelZoomSensitivityDescription": "Controls how quickly the knowledge graph zooms when you use the mouse wheel or trackpad.",
-      "zoomSensitivitySlower": "Slower",
-      "zoomSensitivityFaster": "Faster",
-      "themeModes": {
-        "dark": "Dark",
-        "light": "Light",
-        "system": "System"
-      }
+      "uiLocale": "Interface language"
     },
     "storage": {
-      "title": "Storage",
-      "obsidianVaultPath": "Obsidian vault path",
-      "selectObsidianVault": "Choose folder",
-      "obsidianRootFolder": "Managed folder",
-      "obsidianSyncEnabled": "Sync with Obsidian",
-      "uploadedFilesPath": "Uploaded files folder",
-      "copyUploadedFilesEnabled": "Keep copies of uploaded files",
-      "obsidianSyncModes": {
-        "off": "Off",
-        "on": "On",
-        "paused": "Paused"
-      },
-      "obsidianSyncNeedsVault": "Choose a vault folder first to turn sync on."
+      "obsidianVaultPath": "Obsidian vault path"
     },
     "integrations": {
-      "title": "Integrations",
-      "authorizedClients": "Authorized clients",
-      "gateway": "Local integration gateway",
-      "gatewayStatus": "Gateway status",
-      "clientType": "Client type",
-      "displayName": "Display name",
-      "createPairing": "Create pairing",
-      "pairingToken": "Pairing token",
-      "pairingTokenWarning": "Copy this token now. It is shown only once.",
-      "revoke": "Revoke",
-      "noClients": "No external clients are paired.",
-      "chromeExtension": "Chrome extension",
-      "obsidianPlugin": "Obsidian plugin",
-      "states": {
-        "stopped": "Stopped",
-        "starting": "Starting",
-        "ready": "Ready",
-        "failed": "Failed"
-      }
+      "title": "Integrations"
     },
     "matching": {
-      "resetDefault": "Restore recommended value",
-      "presets": {
-        "title": "Matching preset",
-        "recommended": "Balanced — recommended",
-        "recommendedHint": "Validated matching settings. Create or duplicate a preset to edit it. Every reset restores its recommended value.",
-        "customHint": "Changes are saved to this preset. AI profiles are managed separately.",
-        "previous": "Custom",
-        "copy": "copy",
-        "create": "Create preset",
-        "duplicate": "Duplicate preset",
-        "rename": "Rename",
-        "delete": "Delete preset",
-        "deleteConfirm": "Delete this preset? This cannot be undone.",
-        "name": "Preset name",
-        "save": "Save preset",
-        "cancel": "Cancel",
-        "invalidName": "Enter a name with 1 to 100 characters.",
-        "limit": "The limit of 50 custom presets has been reached.",
-        "customNamed": "Custom: {name}"
-      },
-      "title": "Matching settings",
-      "description": "Tune how entities, relation types and source relations are matched. Relations between notes are decided automatically.",
-      "savedAutomatically": "This value is applied automatically when changed.",
-      "advanced": {
-        "notes": "Atomic notes",
-        "canonical": "Entity and relation-type identity",
-        "sources": "Source evidence and cost",
-        "maxRerankOutputTokens": "AI output token limit per note",
-        "resetCanonical": "Restore identity defaults",
-        "resetSources": "Restore advanced source defaults",
-        "relationTypeCandidateLimit": "Candidates per relation type",
-        "entityCandidateLimit": "Candidates per entity",
-        "confirmationBatchSize": "Identities per confirmation request",
-        "confirmationMaxCharacters": "Confirmation batch size in characters",
-        "evidenceChunksPerSource": "Evidence passages per source in a pair",
-        "evidenceMaxCharacters": "Characters per evidence passage",
-        "summaryMaxCharacters": "Summary characters per source",
-        "maxOutputTokens": "AI output token limit per source pair",
-        "hint": "Changes apply to subsequent processing. Existing relations are preserved.",
-        "canonicalHint": "Similarity only retrieves candidates. Identity reuse always requires AI confirmation. A single identity may exceed the character target and is kept intact.",
-        "sourcesHint": "Evidence limits balance context and cost. Output limits also respect the selected profile. Summary preparation and other stages have separate usage."
-      },
-      "groupHint": "Earlier decisions keep the values they were made with, and a new value applies to new decisions only. If some earlier ones were made with other values, you are offered to match them again in the Inbox.",
-      "calibration": {
-        "notice": "These values differ from the calibrated set; relations found with them were not measured.",
-        "restore": "Restore calibrated values",
-        "calibrated": "Calibrated: {value}",
-        "on": "On",
-        "off": "Off",
-        "count": "Values that differ: {count}"
-      }
-    },
-    "summarization": {
-      "title": "Summary generation",
-      "description": "Avoid spending an AI call on source items that are too small to contain useful content.",
-      "minimumWordCount": "Minimum words for a summary",
-      "minimumWordCountHint": "Use 0 to disable this size heuristic. Structural and reference-only sections are still excluded by the AI instructions."
-    },
-    "metadataEnrichment": {
-      "apiKey": "Google Books API key",
-      "saveKey": "Save key",
-      "removeKey": "Remove key",
-      "keySaved": "Key saved securely.",
-      "noKey": "No key configured. Searches use unauthenticated access.",
-      "keyError": "Could not access or save the key securely. Try again.",
-      "auto": "Automatic (Open Library → Google Books)",
-      "providerHint": "Select a service for books. Automatic tries Google Books if Open Library fails or finds nothing. Academic articles use Crossref.",
-      "openLibrary": "Open Library",
-      "googleBooks": "Google Books",
-      "title": "Automatic metadata enrichment",
-      "description": "Look up ISBNs, DOIs, titles and authors in Open Library, Google Books and Crossref. Turn this off to prevent all metadata requests.",
-      "off": "Off"
-    },
-    "reset": {
-      "title": "Reset everything",
-      "description": "Deletes the library, wiki, vectors, graphs, history, routines, connections, other preferences, managed files and temporary downloads. LLM and embedding profiles, providers, model parameters, routes and installed models are preserved. Backups and personal files are not removed.",
-      "action": "Reset everything",
-      "confirmation": "Permanently reset all content, wiki, graphs, routines, connections and other preferences, including managed files and temporary downloads? Only LLM/embedding configuration and installed models will be preserved. Backups and personal files remain.",
-      "completed": "Reset completed.",
-      "completedWithWarnings": "Reset completed, but some managed files could not be removed.",
-      "failed": "Reset could not be completed. Check file permissions and try again."
+      "savedAutomatically": "This value is applied automatically when changed."
     },
     "ai": {
-      "title": "AI providers and profiles",
       "provider": "Provider",
       "google": "Google Gemini",
       "sections": {
-        "providers": "Providers & models",
         "providersDescription": "Remote credentials and defaults",
-        "profiles": "Profiles",
         "profilesDescription": "Privacy, model and task parameters",
-        "routing": "Workloads",
         "routingDescription": "Choose the model for each workload"
       },
       "openAiCompatible": "OpenAI-compatible",
       "openAiCodex": "ChatGPT subscription (OAuth)",
-      "displayName": "Display name",
       "baseUrl": "Base URL",
       "model": "Model",
       "apiKey": "API key",
       "saveProvider": "Save provider",
-      "test": "Test",
-      "loadModels": "Load models",
-      "connectionOk": "Connection successful.",
       "profiles": "Profiles",
-      "profileName": "Profile name",
-      "createProfile": "Create profile",
-      "saveProfile": "Save profile",
       "defaultProfile": "Default",
       "cloneProfile": "Clone profile",
-      "removeProfile": "Remove profile",
-      "removeProfileConfirmation": "Remove this profile and its task routes? Downloaded models will be preserved.",
-      "selectModel": "Select a remote or local model",
-      "remoteModels": "Add remote model",
-      "modelPurpose": "Model purpose",
-      "saveModel": "Save model",
-      "embeddingModels": "Remote embedding models",
-      "keepLocalEmbeddingModelsLoaded": "Keep local embedding models loaded",
-      "keepLocalEmbeddingModelsLoadedDescription": "After first use, keep the model in memory until the application closes to make later searches faster.",
-      "generationModels": "Remote generation and reranking models",
-      "noModels": "No models configured.",
-      "saveDefaults": "Save defaults",
-      "editModel": "Edit",
-      "saveModelChanges": "Save changes",
-      "deleteModel": "Delete",
-      "deleteModelConfirmation": "Delete this remote model? Linked profiles will be kept but will need another model selected.",
-      "noProfiles": "Create a profile to configure tasks.",
       "outputLanguage": "Response language",
       "selectProfile": "Select a profile",
       "classes": {
-        "title": "Models by workload",
-        "description": "Memora groups its AI work into five workloads. Choose a setup to pick the models for all of them, or choose each one yourself.",
         "setup": {
-          "label": "Setup",
-          "unset": "Not chosen yet",
-          "unsetHint": "Choose Local, Hybrid or Cloud to set every workload at once, or Custom to choose each model.",
           "local": "Local",
           "hybrid": "Hybrid",
           "cloud": "Cloud",
-          "custom": "Custom",
           "localHint": "Everything runs on this Mac: embeddings, ranking and writing.",
           "hybridHint": "Embeddings and ranking run on this Mac; writing and answers use your remote model.",
-          "cloudHint": "Writing and answers use your remote model. Relations use the local ranker when one is installed, and the generative judge otherwise.",
-          "customHint": "You choose the model of each workload below.",
-          "localUnavailable": "The Local setup needs a Mac with Apple silicon."
-        },
-        "confirm": {
-          "title": "Apply the {setup} setup?",
-          "body": "This replaces the models of all five workloads and of the generative judge, then tests one call for each. Nothing is downloaded.",
-          "apply": "Apply and test",
-          "cancel": "Cancel"
-        },
-        "blocked": {
-          "title": "The {setup} setup could not be applied.",
-          "modelMissing": "{name} needs {model}, which is not installed. Install it under Local models, then try again.",
-          "noRemoteProfile": "{name} needs a remote model. Add one under Providers & models, then try again.",
-          "localRequiresAppleSilicon": "The Local setup needs a Mac with Apple silicon."
-        },
-        "status": {
-          "applying": "Applying the {setup} setup…",
-          "testing": "Testing {name}…",
-          "applied": "The {setup} setup is applied. Each workload shows its test result."
+          "cloudHint": "Writing and answers use your remote model. Relations use the local ranker when one is installed, and the generative judge otherwise."
         },
         "classes": {
           "embed": {
-            "name": "Embeddings",
-            "description": "Turns text into vectors for search, matching and topics."
+            "name": "Embeddings"
           },
           "decide": {
-            "name": "Ranking",
-            "description": "Scores how related notes and topics are. Only dedicated rankers can be chosen here."
+            "name": "Ranking"
           },
           "writeFast": {
-            "name": "Quick writing",
-            "description": "Summaries, topic names and short explanations."
+            "name": "Quick writing"
           },
           "writeQuality": {
-            "name": "Careful writing",
-            "description": "Notes and the knowledge graph, written from your sources."
+            "name": "Careful writing"
           },
           "answer": {
-            "name": "Answers",
-            "description": "Answers to your questions, written from your library."
+            "name": "Answers"
           }
         },
-        "model": {
-          "label": "Model",
-          "choose": "Choose a profile",
-          "none": "No model chosen",
-          "noRanker": "No ranker installed. Relations wait for one unless the generative judge decides.",
-          "local": "On this Mac",
-          "remote": "Remote"
-        },
-        "test": {
-          "button": "Test",
-          "running": "Testing…",
-          "untested": "Not tested",
-          "passed": "Test passed",
-          "passedIn": "Test passed in {ms} ms",
-          "failed": "Test failed",
-          "failedWith": "Test failed: {reason}",
-          "none": "No ranker"
-        },
         "judge": {
-          "title": "Generative judge",
-          "description": "A writing model that decides note relations when no ranker does, and judges how sources relate. It is never used as a ranker.",
-          "model": "Judge model",
-          "none": "No model chosen. Calls that need the judge fail until you choose one.",
-          "partial": "Some judge routes are missing. Choose a model to set them all."
-        },
-        "decider": {
-          "label": "Who decides note relations",
-          "automatic": "Automatic",
-          "automaticHelp": "follows your models: the ranker when one is validated, otherwise the judge when one is set.",
-          "ranker": "Ranker only",
-          "rankerHelp": "only a validated ranker decides; without one, matching waits.",
-          "rankerElse": "Ranker, else judge",
-          "rankerElseHelp": "the ranker decides, and the judge steps in when no ranker is validated.",
-          "generative": "Judge only",
-          "generativeHelp": "the judge decides every relation, which is slower and sends note text to a remote model if the judge is remote."
-        },
-        "disclosure": {
-          "title": "{provider} receives your text",
-          "body": "When this model decides or judges, the titles and idea statements of the notes being compared, and excerpts of the sources, are sent to {provider}. It keeps them under its own data-retention terms, which Memora does not control.",
-          "confirm": "Use this model"
-        },
-        "states": {
-          "loading": "Loading models…",
-          "error": "The models could not be loaded.",
-          "retry": "Retry",
-          "empty": "No profiles yet. Add a model under Providers & models, or install the local models and apply a setup."
+          "title": "Generative judge"
         },
         "errors": {
           "invalidOutput": "The model answered, but not in the form the test expects."
         }
-      },
-      "decisions": {
-        "title": "OpenAI Decisions (optional)",
-        "description": "A remote decider that judges whether two notes are related, more accurately than the local ranker. It is off by default and offered only in the Hybrid and Cloud setups.",
-        "privacy": {
-          "title": "Your note text is sent to OpenAI",
-          "body": "While this is on, the title, the idea statement and the first {characters} characters of the text of each note being compared, and of the notes it is compared with (including those it was compared with before), are sent to OpenAI (the Decisions API, model {model}) with your own OpenAI Platform key. By default OpenAI does not train on API data, and it may keep requests for up to 30 days to monitor abuse. Memora does not control that retention. Nothing is sent while this is off, in the Local setup, or without a key.",
-          "cost": "It costs about {price} per million input tokens, typically a cent or less per note. Memora stops using it for the day at {cap}, and the local ranker takes over."
-        },
-        "state": {
-          "loading": "Loading…",
-          "error": "The OpenAI Decisions settings could not be read.",
-          "retry": "Retry",
-          "unavailablePreset": "Not available in this setup. Choose Hybrid or Cloud above to use it. The Local setup never sends note text out.",
-          "off": "Off. The local ranker decides note relations.",
-          "ready": "On. OpenAI Decisions decides note relations.",
-          "fallback": "On, but the local ranker is deciding: {reason}.",
-          "lastFallback": "The last time, the local ranker decided instead: {reason}."
-        },
-        "reasons": {
-          "noKey": "no OpenAI key is saved",
-          "invalidKey": "OpenAI refused the saved key",
-          "spendCap": "today's spending limit was reached",
-          "quota": "your OpenAI account has no credit left",
-          "breakerOpen": "OpenAI is not responding right now",
-          "network": "OpenAI could not be reached",
-          "error": "OpenAI returned an unexpected error"
-        },
-        "toggle": {
-          "label": "Use OpenAI Decisions to decide note relations",
-          "turnOn": "Turn on…",
-          "turnOff": "Turn off",
-          "confirmTitle": "Send note text to OpenAI?",
-          "confirmBody": "Turning this on sends note text to OpenAI as described above. You can turn it off at any time; nothing is sent after that.",
-          "confirmApply": "Turn on",
-          "confirmCancel": "Cancel"
-        },
-        "key": {
-          "label": "OpenAI Platform API key",
-          "placeholder": "sk-…",
-          "hint": "It is stored encrypted on this computer, never shown again and sent only to OpenAI.",
-          "save": "Save key",
-          "remove": "Remove key",
-          "test": "Test key",
-          "working": "Working…",
-          "stored": "A key is saved.",
-          "none": "No key is saved.",
-          "invalid": "OpenAI refused the saved key. Save a valid one."
-        },
-        "spend": {
-          "today": "Spent today: {spent} of {cap} ({requests} requests)."
-        },
-        "calibration": {
-          "calibrated": "Relations above its calibrated threshold are applied automatically; the others are suggestions you can keep or remove.",
-          "uncalibrated": "It is not calibrated yet, so every relation it finds is a suggestion you can keep or remove."
-        },
-        "toasts": {
-          "keySaved": "The OpenAI key was saved.",
-          "keyRemoved": "The OpenAI key was removed.",
-          "keyWorks": "OpenAI accepted the key.",
-          "turnedOn": "OpenAI Decisions is on.",
-          "turnedOff": "OpenAI Decisions is off."
-        }
-      },
-      "purposes": {
-        "generation": "Text generation",
-        "embedding": "Embedding",
-        "reranking": "Reranking"
       },
       "privacy": {
         "allowRemote": "Allow remote models",
@@ -2198,25 +1717,10 @@
         "interface": "Same as interface"
       },
       "oauth": {
-        "authentication": "ChatGPT authentication",
-        "connect": "Sign in with ChatGPT",
-        "reconnect": "Sign in again",
-        "connected": "Connected; choose and save a model.",
-        "description": "Uses ChatGPT/Codex subscription quota for generative tasks. Embeddings still require an API key or local model.",
-        "modelSelectionHint": "Type to search and select a listed model, or enter a model name manually.",
         "callbackSuccessTitle": "ChatGPT connected",
         "callbackSuccessDescription": "Return to Memora Eterna to choose and save a model.",
         "callbackErrorTitle": "Authentication failed",
         "callbackCloseWindow": "Close this window and try again in Memora Eterna."
-      },
-      "tasks": {
-        "embedding": "Embedding",
-        "summarization": "Summarization",
-        "text-generation": "Text generation",
-        "structured-output": "Structured output",
-        "knowledge-graph-generation": "Knowledge graph generation",
-        "atomic-note-generation": "Atomic note generation",
-        "reranking": "Reranking"
       },
       "parameters": {
         "contextWindow": "Total context (tokens)",
@@ -2246,155 +1750,16 @@
           "max": "Maximum"
         }
       }
-    },
-    "advanced": {
-      "title": "Advanced",
-      "hint": "Rarely needed. The defaults work for most libraries."
-    },
-    "knowledge": {
-      "title": "Automatic organizing",
-      "description": "Your library is kept in order in the background: notes are placed in topics, relations are found and overviews stay current. Six controls decide how far this goes on its own.",
-      "states": {
-        "loading": "Loading the controls…",
-        "error": "The controls could not be loaded.",
-        "retry": "Try again",
-        "saving": "Saving…",
-        "saved": "Saved.",
-        "saveFailed": "The change could not be saved. The previous value is back."
-      },
-      "autonomy": {
-        "label": "Autonomy",
-        "options": {
-          "off": "Off",
-          "suggest": "Suggest",
-          "auto": "Automatic"
-        },
-        "help": {
-          "off": "Nothing is written by AI and nothing goes to a remote service in the background. Notes are still placed in topics, and checks that need no AI keep running.",
-          "suggest": "Proposes what it would change and waits for your review in the Inbox.",
-          "auto": "Applies its changes and keeps each one undoable. Anything that touches your own edits, pinned or protected content is always reviewed first."
-        }
-      },
-      "cap": {
-        "label": "Monthly cap for remote spending (USD)",
-        "hint": "Background work that uses a paid remote model stops at this amount each month. Subscription models such as Codex are not metered in money; they have a daily limit of calls instead.",
-        "spent": "{spent} of {cap} spent this month",
-        "invalid": "Enter an amount from 0 to {max}.",
-        "state": {
-          "paused": "Remote background work is paused near the cap. Continue it from the Activity panel, or raise the cap.",
-          "exhausted": "The cap is reached. Remote background work waits until next month, or until you raise the cap."
-        }
-      },
-      "pause": {
-        "label": "Pause automatic organizing",
-        "hint": "Stops all background work until you turn this off. Imports and your own requests keep working."
-      },
-      "treeShape": {
-        "label": "Shape of the topic tree",
-        "options": {
-          "broad": "Broad",
-          "balanced": "Balanced",
-          "deep": "Deep"
-        },
-        "help": {
-          "broad": "Fewer levels, with more topics on each.",
-          "balanced": "A balance of breadth and depth. Recommended.",
-          "deep": "More levels, with fewer topics on each."
-        },
-        "note": "Changing the shape proposes a rebuild of the tree. Nothing moves until you review it in the Inbox."
-      },
-      "onlyIdle": {
-        "label": "Only when the computer is idle",
-        "hint": "Background work waits until you have not used the computer for a few minutes."
-      },
-      "onlyOnAc": {
-        "label": "Only on AC power",
-        "hint": "Background work waits while the laptop runs on battery."
-      },
-      "advanced": {
-        "hint": "These values change how knowledge is built in the background. The defaults were measured; change them only when you know why."
-      }
     }
   },
   "localModels": {
-    "title": "Local models",
-    "repositoryToken": "Hugging Face token",
-    "tokenConfigured": "Token configured",
-    "tokenOptional": "Optional for private or gated repositories",
-    "saveToken": "Save token",
-    "empty": "No models match these filters.",
-    "licenseAccept": "I accept the model license:",
-    "profileUsage": "Used by profiles",
-    "removeConfirmation": "Remove this model and its managed files from this machine?",
-    "testSucceeded": "Local inference succeeded.",
-    "rankerPending": "Run the test to validate this reranker for decisions.",
-    "rankerInstalling": "This reranker places notes that fit more than one topic. Until it is ready, those notes start new topics and are placed again afterwards.",
-    "rankerFallback": "Without a validated reranker, notes that fit more than one topic start new topics. They are placed again once a reranker is ready.",
-    "defaultParameters": "Default model parameters",
-    "filters": {
-      "runtime": "Runtime",
-      "family": "Family",
-      "allRuntimes": "All runtimes",
-      "allFamilies": "All families",
-      "compatibleOnly": "Compatible only",
-      "capability": "Capability",
-      "allCapabilities": "All capabilities",
-      "generation": "Text generation",
-      "embedding": "Embedding",
-      "ranking": "Reranking"
-    },
-    "compatibility": {
-      "compatible": "Compatible with this machine",
-      "unsupported_platform": "Requires macOS on Apple Silicon",
-      "insufficient_memory": "Not enough memory"
-    },
-    "status": {
-      "not_downloaded": "Not downloaded",
-      "downloading": "Downloading",
-      "verifying": "Verifying",
-      "ready": "Installed",
-      "failed": "Failed",
-      "removing": "Removing"
-    },
-    "actions": {
-      "download": "Download",
-      "resume": "Resume",
-      "test": "Test inference",
-      "remove": "Remove",
-      "importGguf": "Import GGUF",
-      "reloadRecommended": "Reload recommended defaults"
-    },
     "progress": {
       "loading": "Loading the model",
       "generating": "Generating locally",
-      "completed": "Completed",
-      "verifying": "Verifying files",
-      "etaUnknown": "Estimating time"
+      "completed": "Completed"
     }
   },
-  "backup": {
-    "title": "Backup",
-    "description": "Create a PostgreSQL dump, prove it restorable with a test restore, and copy the configured managed files into a dated folder.",
-    "action": "Create backup",
-    "completed": "Backup completed:",
-    "verified": "Verified by a test restore",
-    "failed": "The backup could not be created."
-  },
   "obsidianSync": {
-    "title": "Obsidian synchronization",
-    "description": "Safely reconcile managed files and project the current library into the configured vault.",
-    "action": "Synchronize now",
-    "unavailable": "Configure and enable an Obsidian vault to start synchronization.",
-    "processed": "Sources processed",
-    "synced": "Imported changes",
-    "projected": "Files projected",
-    "conflicts": "Conflicts",
-    "states": {
-      "idle": "Idle",
-      "running": "Synchronizing",
-      "completed": "Completed",
-      "failed": "Failed"
-    },
     "stages": {
       "idle": "Waiting",
       "reconciling": "Reconciling managed files",
@@ -2403,142 +1768,9 @@
       "failed": "Synchronization interrupted"
     }
   },
-  "monitoring": {
-    "title": "Monitoring",
-    "description": "AI usage is always recorded. Expand an operation to inspect its provenance and execution details.",
-    "tabs": {
-      "ai": "AI usage",
-      "debug": "Debug"
-    },
-    "live": "Live · 5s",
-    "cleanup": "Clean history",
-    "debugCapture": "Operation diagnostics",
-    "debugDescription": "Record processing stages, canonicalization, relations and similarity diagnostics.",
-    "fullCapture": "Full prompts and outputs",
-    "fullDescription": "Capture content for local and remote models. Applies to new calls while debug is enabled.",
-    "fullWarning": "Full debug will store complete prompts and outputs from local and remote AI in this local database. These records may contain all processed source content and grow substantially. Disable capture after diagnosis. Enable full capture?",
-    "executions": "Operations",
-    "running": "Running",
-    "failed": "Failures",
-    "inputTokens": "Input",
-    "outputTokens": "Output",
-    "reasoningTokens": "Thinking",
-    "cachedInputTokens": "Cached input",
-    "totalTokens": "Total tokens",
-    "usageNote": "— = not reported. Cached input and thinking are breakdowns, not extra tokens to add to the total.",
-    "missingUsage": "Calls without a total",
-    "cost": "Reported cost estimate",
-    "missingCost": "Calls without cost",
-    "search": "Search source, stage, model or ID…",
-    "kind": "Operation type",
-    "status": "Status",
-    "period": "Period",
-    "kinds": {
-      "all": "All operations",
-      "embedding": "Embeddings",
-      "llm": "LLMs / reranking",
-      "operation": "Processing"
-    },
-    "statuses": {
-      "all": "All statuses",
-      "running": "Running",
-      "succeeded": "Succeeded",
-      "failed": "Failed",
-      "canceled": "Canceled",
-      "interrupted": "Interrupted"
-    },
-    "periods": {
-      "0": "All history",
-      "1": "Last 24 hours",
-      "7": "Last 7 days",
-      "30": "Last 30 days"
-    },
-    "error": "Unable to load or save monitoring data.",
-    "operation": "Operation / stage",
-    "source": "Source / origin",
-    "model": "Model / runtime",
-    "duration": "Duration",
-    "noSource": "No linked source",
-    "empty": "No AI calls in this filter. New calls will appear automatically.",
-    "debugEmpty": "No diagnostics in this filter. Enable debug and run a process.",
-    "filteredTotal": "Filtered total",
-    "pagePaused": "Live updates paused on older pages",
-    "previous": "Previous",
-    "next": "Next",
-    "sync": "Obsidian synchronization",
-    "copied": "Copied",
-    "copy": "Copy complete JSON",
-    "provenance": "Origin and correlation",
-    "parameters": "Parameters, usage and diagnostics",
-    "input": "Prompt / input",
-    "output": "Output",
-    "noPayload": "Content was not captured or has been cleaned. Enable full capture for new operations.",
-    "showMore": "Show more",
-    "nothingToClean": "No older entries to clean.",
-    "cleanConfirmation": "Permanently clean the selected monitoring data? Canonical content and AI task audit will be preserved.",
-    "before": "Before",
-    "cleanAll": "Operations and similarity logs",
-    "cleanPayloads": "Only prompts and outputs",
-    "cleaned": "Entries cleaned",
-    "cleanupDescription": "Clean completed monitoring entries older than the selected age. Active operations and canonical audit records are preserved.",
-    "olderThan": "Older than",
-    "unit": "Age unit",
-    "days": "days",
-    "months": "calendar months",
-    "scope": "Cleanup scope"
-  },
-  "debug": {
-    "title": "Monitoring",
-    "captureTitle": "Similarity diagnostics",
-    "captureDescription": "Record the textual, vector, graph, metadata, reranking and final scores used by searches and atomic-note matching.",
-    "enabled": "Debug enabled",
-    "disabled": "Debug disabled",
-    "executions": "Executions",
-    "candidates": "Candidates",
-    "captureState": "Capture state",
-    "recording": "Recording",
-    "paused": "Paused",
-    "refresh": "Refresh",
-    "clear": "Clear logs",
-    "clearConfirmation": "Delete all similarity debug logs?",
-    "empty": "No diagnostics recorded",
-    "emptyDescription": "Enable debug and run a search or import content to inspect its similarity calculations.",
-    "chunkSearch": "Chunk search",
-    "noteMatching": "Atomic-note matching",
-    "noModel": "No embedding model",
-    "passed": "Passed",
-    "rejected": "Below threshold",
-    "thresholdUsed": "Threshold used",
-    "textRank": "Text rank",
-    "vectorRank": "Vector rank",
-    "graphRank": "Graph rank",
-    "textScore": "Text",
-    "vectorScore": "Vector",
-    "graphScore": "Graph",
-    "metadataScore": "Metadata",
-    "rerankScore": "Reranking",
-    "fusionScore": "RRF fusion",
-    "finalScore": "Final",
-    "beforeRerank": "Score before reranking",
-    "rerankError": "Reranking error",
-    "rerankNotConfigured": "Reranking was not executed because no compatible profile is configured.",
-    "graphError": "Graph query error",
-    "graphUnavailable": "The graph signal was omitted because the AGE query failed.",
-    "sourceElements": "Elements linked to the source note",
-    "candidateElements": "Elements linked to this candidate",
-    "entities": "Entities",
-    "claims": "Claims",
-    "relations": "Relations",
-    "filters": {
-      "all": "All",
-      "chunk_search": "Chunk searches",
-      "atomic_note_matching": "Note matching"
-    }
-  },
   "integrations": {
     "title": "Integrations",
     "chromeExtension": "Chrome extension",
-    "obsidianPlugin": "Obsidian plugin",
     "desktopGateway": "Desktop gateway",
     "gatewayAddress": "Gateway address",
     "clientId": "Client ID",
@@ -2619,11 +1851,6 @@
     "editHint": "Saving preserves earlier content and reviewed evidence. Process the changed source afterwards to update its generated results.",
     "conflict": "This source changed since you opened it. Reopen it before saving.",
     "processing": "Wait for this source’s active processing to finish before editing.",
-    "modelDefaults": "Model defaults",
-    "customizeTask": "Customize per task",
-    "resetTask": "Use model defaults",
-    "duplicateProfile": "Duplicate profile",
-    "profileHint": "Start with a model, then customize only the tasks that need different settings.",
     "effectiveModel": "Effective model",
     "newModel": "New model",
     "savedPresets": "My processing presets",
@@ -4138,7 +3365,6 @@
       "focusNext": "Next panel",
       "focusPrevious": "Previous panel",
       "hoistTopic": "Show only this branch",
-      "legacyViews": "Old screens",
       "openPalette": "Search, open or ask…",
       "reopenClosed": "Reopen closed panel",
       "toggleContext": "Show or hide context panel",
@@ -4166,8 +3392,6 @@
       "inboxWaitingMany": "{count} decisions are waiting for you",
       "inboxWaitingOne": "{count} decision is waiting for you",
       "label": "Main navigation",
-      "legacy": "Old screens",
-      "legacyLabel": "Old screens that are still available",
       "library": "Library",
       "map": "Map",
       "settings": "Settings"
@@ -5683,9 +4907,6 @@
     "to": "To"
   },
   "settingsShell": {
-    "classic": {
-      "open": "Open the old settings"
-    },
     "navChangedMany": "{count} settings changed",
     "navChangedOne": "{count} setting changed",
     "navFoot": "Every setting shows whether it changed and how to go back to the default.",

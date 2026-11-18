@@ -6,13 +6,8 @@ import {
   subscribeClosePanel
 } from "./lib/close-panel";
 import { applyMenuCommand } from "./lib/menu-commands";
-import {
-  legacyViewIds,
-  type AppMenuCommand,
-  type AppViewId,
-  type LegacyViewId
-} from "../shared/app-menu";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AppMenuCommand, AppViewId } from "../shared/app-menu";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatObjectAddress } from "@app/domain";
 import { Database, RefreshCw } from "lucide-react";
 import {
@@ -21,27 +16,13 @@ import {
   type LanguageCode,
   type MessageKey
 } from "@app/i18n";
-import type {
-  AppSettings,
-  AppSettingsUpdate,
-  DatabaseStatus,
-  StorageSettings,
-  SystemInfo
-} from "../shared/ipc";
-import {
-  appSettingsSchema,
-  defaultAppSettings,
-  defaultStorageSettings,
-  storageSettingsSchema
-} from "../shared/ipc";
+import type { AppSettings, AppSettingsUpdate, DatabaseStatus, SystemInfo } from "../shared/ipc";
+import { appSettingsSchema, defaultAppSettings } from "../shared/ipc";
 import { cn } from "./lib/cn";
 import { waitForDatabaseReady } from "./lib/database-boot";
-import { libraryTargetForNavigation } from "./lib/object-navigation";
 import { useStableCallback } from "./lib/stable-callback";
 import { useDocumentLanguage } from "./lib/document-language";
 import { readRememberedTheme, rememberTheme, useResolvedTheme } from "./lib/theme";
-import type { SettingsScope } from "./components/SettingsView";
-import type { OpenableNavigation } from "./components/WhereIsThis";
 import type { ActivityNavigation } from "./components/activity/activity-model";
 import { useFirstRun } from "./components/onboarding/use-first-run";
 import { ToastViewport, useToasts } from "./components/ui/toast";
@@ -61,56 +42,17 @@ import { palette } from "./workspace/palette/palette-store";
 import { toggleQuickLook } from "./workspace/QuickLookModel";
 import { SettingsSurface } from "./settings/SettingsSurface";
 import { useFollowSavedSettings } from "./settings/use-follow-saved-settings";
-import { newSettingsShown, useClassicSettings } from "./settings/settings-place";
 import { Shell } from "./workspace/Shell";
 import { hasNavigator } from "./workspace/shell-model";
 import type { WorkspaceState } from "./workspace/state";
 import type { KeymapResult } from "./workspace/keymap";
 import { useContextPanel } from "./workspace/use-context-panel";
 import { useViewportWidth, useWorkspace } from "./workspace/use-workspace";
-import * as legacyPanel from "./workspace/views/legacy.panel";
-import {
-  createScreenScroll,
-  LegacyScreen,
-  LegacyViewsContext,
-  type LegacyViewsValue
-} from "./workspace/views/legacy-views";
 
-/**
- * The places an old-view link can lead to (D6): a destination, Settings, and the old views the
- * rail's "Old screens" menu opens.
- */
-type ViewId = "explore" | "library" | "inbox" | "map" | "settings" | LegacyViewId;
-
-const legacyViews: readonly string[] = legacyViewIds;
-const isLegacyView = (view: string): view is LegacyViewId => legacyViews.includes(view);
-
-/** The place an old view that a destination hosts belongs to (for a link that opens it). */
-const placeOfView: Record<
-  "explore" | "library" | "inbox" | "map" | "settings",
-  WorkspaceState["destination"]
-> = {
-  explore: "explore",
-  library: "library",
-  inbox: "inbox",
-  map: "map",
-  settings: "settings"
-};
-
-/**
- * The stack's panels: the files of `workspace/panels/`, Explore's root (T141), then the old views'
- * roots (D6): a destination whose own root exists takes it before the old view it replaces.
- */
-const stackRegistry = [...panelRegistry, exploreRoot, legacyPanel];
+/** The stack's panels: the files of `workspace/panels/`, then Explore's root (T141). */
+const stackRegistry = [...panelRegistry, exploreRoot];
 
 const databaseStartupTimeoutMs = 60_000;
-
-function createDefaultSettings(): StorageSettings {
-  return storageSettingsSchema.parse({
-    ...defaultStorageSettings,
-    updatedAt: new Date(0).toISOString()
-  });
-}
 
 /**
  * The settings the interface starts from before the stored ones load. The theme is the one the last
@@ -136,7 +78,6 @@ function createInitialDatabaseStatus(): DatabaseStatus {
 interface AppProps {
   initialDatabaseStatus?: DatabaseStatus;
   initialAppSettings?: AppSettings;
-  initialSettings?: StorageSettings;
   initialSystemInfo?: SystemInfo | null;
   /** False in a render of the shell alone: the first-run view is not asked for. */
   firstRun?: boolean;
@@ -145,32 +86,13 @@ interface AppProps {
 export function App({
   initialDatabaseStatus,
   initialAppSettings,
-  initialSettings,
   initialSystemInfo = null,
   firstRun = true
 }: AppProps) {
-  // Where Settings and the old screens were scrolled, kept while the stack covers them.
-  const [screenScroll] = useState(createScreenScroll);
-  // F5 T135, T136: the shell's place and the panel stacks (D8); the old views a place hosts follow
-  // it (D6). The workspace hook saves the state and routes Cmd-W and Cmd-[ / Cmd-] to the stack.
+  // F5 T135, T136: the shell's place and the panel stacks (D8). The workspace hook saves the state
+  // and routes Cmd-W and Cmd-[ / Cmd-] to the stack.
   const { workspace, dispatch, focusMode, toggleFocusMode } = useWorkspace();
   const viewportWidth = useViewportWidth();
-  // An old view chosen from the rail's "Old screens" menu; a destination or Settings clears it.
-  const [legacyView, setLegacyView] = useState<LegacyViewId | null>(null);
-  const setActiveView = useCallback(
-    (view: ViewId) => {
-      if (isLegacyView(view)) {
-        setLegacyView(view);
-        return;
-      }
-      setLegacyView(null);
-      dispatch({ type: "go", destination: placeOfView[view] });
-    },
-    [dispatch]
-  );
-  const [activeSettingsScope, setActiveSettingsScope] = useState<SettingsScope>("overview");
-  // The old Settings, reachable from the new one until T166 removes it (F5 T161).
-  const [classicSettings, setClassicSettings] = useClassicSettings();
   const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus>(
     initialDatabaseStatus ?? createInitialDatabaseStatus()
   );
@@ -179,20 +101,13 @@ export function App({
       initialAppSettings ??
       createDefaultAppSettings(initialSystemInfo?.locale ?? getBrowserLocale())
   );
-  const [settings, setSettings] = useState<StorageSettings>(
-    initialSettings ?? createDefaultSettings()
-  );
   const [, setSystemInfo] = useState<SystemInfo | null>(initialSystemInfo);
-  const [hasLoadedAppData, setHasLoadedAppData] = useState(Boolean(initialSettings));
-  const [isSaving, setIsSaving] = useState(false);
+  const [hasLoadedAppData, setHasLoadedAppData] = useState(Boolean(initialAppSettings));
   const lastPersistedAppSettings = useRef<AppSettings | null>(initialAppSettings ?? null);
-  const lastPersistedSettings = useRef<StorageSettings | null>(initialSettings ?? null);
   const pendingAppUpdate = useRef<AppSettingsUpdate>({});
   const appSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const appSettingsRevision = useRef(0);
-  const pendingStorageSettings = useRef<StorageSettings | null>(null);
-  const storageSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const t = useMemo(() => createTranslator(appSettings.language), [appSettings.language]);
   // F5 T143: the context panel beside the stack, which follows the focused panel's object.
@@ -201,7 +116,7 @@ export function App({
     workspace,
     dispatch,
     viewportWidth,
-    stackShown: legacyView === null && workspace.destination !== "settings",
+    stackShown: workspace.destination !== "settings",
     focusMode,
     // Until the note link picker lands (T141/T150) "Ligar a outra nota" opens the palette to find the note.
     onLink: () => handleWorkspaceResult({ type: "openPalette" })
@@ -218,22 +133,15 @@ export function App({
     enabled: hasLoadedAppData,
     appBusy: () =>
       appSaveTimer.current !== null || Object.keys(pendingAppUpdate.current).length > 0,
-    storageBusy: () => storageSaveTimer.current !== null || pendingStorageSettings.current !== null,
     currentApp: () => lastPersistedAppSettings.current,
-    currentStorage: () => lastPersistedSettings.current,
     onApp: (saved) => {
       lastPersistedAppSettings.current = saved;
       setAppSettings(saved);
-    },
-    onStorage: (saved) => {
-      lastPersistedSettings.current = saved;
-      setSettings(saved);
     }
   });
-  // A topic opens beside the focused panel of Explore (D8): from the Library, from a link or from
-  // the old views' own links. It never replaces a screen.
+  // A topic opens beside the focused panel of Explore (D8): from the Library or from a link. It
+  // never replaces a screen.
   const openTopic = useStableCallback((topicId: string) => {
-    setLegacyView(null);
     dispatch({ type: "go", destination: "explore" });
     dispatch({
       type: "open",
@@ -244,44 +152,20 @@ export function App({
   });
   // A link from Obsidian or the system opens its object as a panel (D10); a page of the retired
   // wiki says so in a notice.
-  useDeepLinks(
-    workspace,
-    dispatch,
-    () => pushToast(t("topics.placeholder.notice"), "info"),
-    // The object opens in the stack, which an old screen would cover: the link shows the stack.
-    () => setLegacyView(null)
-  );
+  useDeepLinks(workspace, dispatch, () => pushToast(t("topics.placeholder.notice"), "info"));
   // The pin of the top panel's object (the frame's pin and Cmd-D), wherever the person is.
-  const pin = usePins(
-    workspace,
-    legacyView === null && workspace.destination !== "settings",
-    (failure) =>
-      pushToast(
-        failure === "limit"
-          ? t("viewHistory.pinLimit", { values: { count: viewHistoryBounds.pinMax } })
-          : t("viewHistory.changeFailed"),
-        "error"
-      )
+  const pin = usePins(workspace, workspace.destination !== "settings", (failure) =>
+    pushToast(
+      failure === "limit"
+        ? t("viewHistory.pinLimit", { values: { count: viewHistoryBounds.pinMax } })
+        : t("viewHistory.changeFailed"),
+      "error"
+    )
   );
-  // A source opens as a panel of Explore's stack, as one added from the Add menu does.
-  const openSource = useStableCallback((sourceItemId: string) => {
-    setLegacyView(null);
-    for (const action of showSourceActions(sourceItemId)) dispatch(action);
-  });
-  // An old screen's own links: a topic opens beside, a source or note as a panel.
-  const openWikiObject = useStableCallback((navigation: OpenableNavigation) => {
-    if (navigation.type === "topic") openTopic(navigation.topicId);
-    else {
-      const target = libraryTargetForNavigation(navigation);
-      if (target) openSource(target.sourceItemId);
-    }
-  });
-
   // The first source of the first run (D9, A6): Explore opens with that Source pushed. No toast:
   // the Source's generation strip tells how the import goes, and a toast never floats over content
   // (design record 5.2 and 7.7).
   function openFirstSource(sourceItemId: string) {
-    setLegacyView(null);
     dispatch({
       type: "firstSource",
       address: formatObjectAddress({ kind: "source", id: sourceItemId })
@@ -289,16 +173,13 @@ export function App({
   }
 
   async function loadAppData() {
-    const [loadedAppSettings, loadedSettings, loadedSystemInfo] = await Promise.all([
+    const [loadedAppSettings, loadedSystemInfo] = await Promise.all([
       window.app.settings.getApp(),
-      window.app.settings.get(),
       window.app.system.getInfo()
     ]);
 
     setAppSettings(loadedAppSettings);
-    setSettings(loadedSettings);
     lastPersistedAppSettings.current = loadedAppSettings;
-    lastPersistedSettings.current = loadedSettings;
     setSystemInfo(loadedSystemInfo);
     setHasLoadedAppData(true);
   }
@@ -419,118 +300,30 @@ export function App({
     appSaveTimer.current = setTimeout(() => void flushAppSettings(), 500);
   }
 
-  async function flushStorageSettings() {
-    storageSaveTimer.current = null;
-    const next = pendingStorageSettings.current;
-    pendingStorageSettings.current = null;
-    if (!next) return;
-    try {
-      const saved = await window.app.settings.update({
-        obsidianVaultPath: next.obsidianVaultPath,
-        managedRoot: next.managedRoot,
-        obsidianSyncEnabled: next.obsidianSyncEnabled,
-        obsidianSyncPaused: next.obsidianSyncPaused,
-        uploadCopiesEnabled: next.uploadCopiesEnabled,
-        uploadCopiesFolderPath: next.uploadCopiesFolderPath
-      });
-      lastPersistedSettings.current = saved;
-      setSettings(saved);
-      pushToast(t("shell.toasts.settingsSaved"), "success");
-    } catch (error) {
-      if (lastPersistedSettings.current) setSettings(lastPersistedSettings.current);
-      pushToast(errorToastText(error), "error");
-    }
-  }
-
-  function updateStorageSettings(next: StorageSettings) {
-    setSettings(next);
-    pendingStorageSettings.current = next;
-    if (storageSaveTimer.current) clearTimeout(storageSaveTimer.current);
-    storageSaveTimer.current = setTimeout(() => void flushStorageSettings(), 800);
-  }
-
-  async function selectObsidianVault() {
-    setIsSaving(true);
-    try {
-      const savedSettings = await window.app.settings.selectObsidianVault();
-      if (savedSettings) {
-        lastPersistedSettings.current = savedSettings;
-        setSettings(savedSettings);
-        pushToast(t("shell.toasts.settingsSaved"), "success");
-      }
-    } catch (error) {
-      pushToast(errorToastText(error), "error");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   function toggleThemeMode() {
     updateAppSettings({ themeMode: isDarkMode ? "light" : "dark" });
-  }
-
-  function selectSettingsScope(scope: SettingsScope) {
-    screenScroll.resetSettings();
-    setActiveSettingsScope(scope);
-  }
-
-  async function setMonitoringCapture(capture: { debugMode: boolean; debugFullCapture: boolean }) {
-    const previous = appSettings;
-    setAppSettings((current) =>
-      appSettingsSchema.parse({
-        ...current,
-        ...capture,
-        updatedAt: new Date().toISOString()
-      })
-    );
-    try {
-      const saved = await window.app.settings.updateApp(capture);
-      lastPersistedAppSettings.current = saved;
-      setAppSettings(saved);
-      pushToast(t("shell.toasts.settingsSaved"), "success");
-    } catch (error) {
-      setAppSettings(previous);
-      throw error;
-    }
   }
 
   // These stay below the functions they use: a closure that reaches a function declared later stops
   // the React Compiler lint from checking this component.
   // The rail, the application menu and the shortcuts go to a place the same way.
-  const goToPlace = useStableCallback((place: WorkspaceState["destination"]) => {
-    if (place === "settings") {
-      selectSettingsScope("overview");
-      setClassicSettings(false);
-    }
-    setLegacyView(null);
-    dispatch({ type: "go", destination: place });
-  });
-  const goToView = useStableCallback((view: AppViewId) => {
-    if (isLegacyView(view)) setActiveView(view);
-    else goToPlace(view);
-  });
-  // What an Activity action leads to: a place in Settings, or the Inbox.
-  const openFromActivity = useStableCallback((target: ActivityNavigation) => {
-    selectSettingsScope(target.scope);
-    // Its scopes are the old Settings' until the sections of Settings v2 take their place (T166).
-    if (target.view === "settings") setClassicSettings(true);
-    setActiveView(target.view);
-  });
-  const openClassicSettings = useStableCallback(() => {
-    selectSettingsScope("overview");
-    setClassicSettings(true);
-  });
+  const goToPlace = useStableCallback((place: WorkspaceState["destination"]) =>
+    dispatch({ type: "go", destination: place })
+  );
+  const goToView = useStableCallback((view: AppViewId) => goToPlace(view));
+  // What an Activity action leads to: a Settings address (a section, or one setting of it).
+  const openFromActivity = useStableCallback((target: ActivityNavigation) =>
+    dispatch({ type: "open", address: target.address, from: -1, mode: "push" })
+  );
   const openInbox = useStableCallback(() => goToView("inbox"));
 
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed
   // onto Explore's stack at once, with no toast; the import panel opens beside the focused panel.
   const addFlow = useAddFlow({
     openSource: (sourceItemId) => {
-      setLegacyView(null);
       for (const action of showSourceActions(sourceItemId)) dispatch(action);
     },
     openImportPanel: () => {
-      setLegacyView(null);
       for (const action of showImportPanelActions(workspace.stacks.explore.focus)) dispatch(action);
     }
   });
@@ -572,13 +365,6 @@ export function App({
 
   // Home's first run, Explore's empty root and the empty Library offer the same Add as Cmd-N.
   const addSource = useStableCallback(() => handleWorkspaceResult({ type: "newImport" }));
-
-  // An Obsidian conflict of the Inbox is solved in Settings, under Connections.
-  const openConnectionsSettings = useStableCallback(() => {
-    selectSettingsScope("connections");
-    setClassicSettings(true);
-    setActiveView("settings");
-  });
 
   const handleMenuCommand = useStableCallback((command: AppMenuCommand) =>
     applyMenuCommand(command, {
@@ -683,49 +469,24 @@ export function App({
 
   if (firstRunScreen) return firstRunScreen;
 
-  // The stack is on screen unless Settings or an old screen of the rail's menu covers it.
-  const stackShown = legacyView === null && workspace.destination !== "settings";
-  // Settings v2 is shown at Settings, unless the person chose the old Settings from it (T161).
-  const settingsShown = newSettingsShown({
-    destination: workspace.destination,
-    legacyView,
-    classic: classicSettings
-  });
+  // The stack is on screen unless Settings covers it.
+  const stackShown = workspace.destination !== "settings";
+  const settingsShown = workspace.destination === "settings";
   const navigatorOn =
     workspace.destination !== "settings" && workspace.navigator[workspace.destination];
   // Focus mode hides the navigator (design record 8 rule 9).
   const navigatorHidden = focusMode;
   const showNavigator =
     stackShown && hasNavigator(workspace.destination) && navigatorOn && !navigatorHidden;
-  const legacyViews: LegacyViewsValue = {
-    t,
-    appSettings,
-    settings,
-    isSaving,
-    openSource,
-    openWikiObject,
-    openConnectionsSettings,
-    activeSettingsScope,
-    selectSettingsScope,
-    updateAppSettings,
-    updateStorageSettings,
-    selectObsidianVault,
-    setMonitoringCapture,
-    pushToast: (message, tone) => pushToast(t(message), tone),
-    screenScroll
-  };
-
   return (
     <div className={cn(isDarkMode && "dark")}>
       <Shell
         t={t}
         place={workspace.destination}
-        legacyView={legacyView}
         navigatorOn={navigatorOn}
         navigatorHidden={navigatorHidden}
         dataEnabled
         onGo={goToPlace}
-        onOpenLegacy={setActiveView}
         onOpenPalette={() => handleWorkspaceResult({ type: "openPalette" })}
         addFlow={addFlow}
         onNavigateActivity={openFromActivity}
@@ -738,36 +499,31 @@ export function App({
         }
         context={contextHost.element}
       >
-        <LegacyViewsContext.Provider value={legacyViews}>
-          <AddSourceContext.Provider value={addSource}>
-            {/* A note's body lists its relations in full unless the context panel is docked. */}
-            <ContextDockContext.Provider value={contextHost.dock}>
-              <PanelStack
-                t={t}
-                workspace={workspace}
-                dispatch={dispatch}
-                viewportWidth={viewportWidth}
-                chrome={{ navigator: showNavigator, context: contextHost.present }}
-                shown={stackShown}
-                focusMode={focusMode}
-                onToggleFocusMode={toggleFocusMode}
-                onAdd={addSource}
-                registry={stackRegistry}
-                pin={pin}
-              />
-            </ContextDockContext.Provider>
-          </AddSourceContext.Provider>
-          {stackShown || settingsShown ? null : <LegacyScreen view={legacyView ?? "settings"} />}
-        </LegacyViewsContext.Provider>
-        <SettingsSurface t={t} active={settingsShown} onOpenClassic={openClassicSettings} />
+        <AddSourceContext.Provider value={addSource}>
+          {/* A note's body lists its relations in full unless the context panel is docked. */}
+          <ContextDockContext.Provider value={contextHost.dock}>
+            <PanelStack
+              t={t}
+              workspace={workspace}
+              dispatch={dispatch}
+              viewportWidth={viewportWidth}
+              chrome={{ navigator: showNavigator, context: contextHost.present }}
+              shown={stackShown}
+              focusMode={focusMode}
+              onToggleFocusMode={toggleFocusMode}
+              onAdd={addSource}
+              registry={stackRegistry}
+              pin={pin}
+            />
+          </ContextDockContext.Provider>
+        </AddSourceContext.Provider>
+        <SettingsSurface t={t} active={settingsShown} />
       </Shell>
       <QuickLookHost t={t} />
       <PaletteHost
         t={t}
         workspace={workspace}
         dispatch={(actions) => {
-          // An opened object is shown on the stack, so an old screen over it gives way.
-          setLegacyView(null);
           for (const action of actions) dispatch(action);
         }}
         actions={{

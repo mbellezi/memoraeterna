@@ -15,7 +15,6 @@ export const fullWindow = true;
 export const surface = "settings-advanced";
 
 const t = screenTranslator();
-const noop = () => undefined;
 
 const customPresetId = "9d1c5a2e-4b1f-4d6a-9b0e-3f5c7a1d2e40";
 const customSettings = {
@@ -104,7 +103,6 @@ function Screen() {
         initialSection="advanced"
         sections={{ advanced: section }}
         initialQuery={query ?? ""}
-        onOpenClassic={noop}
       />
     </div>
   );

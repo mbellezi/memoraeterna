@@ -130,7 +130,6 @@ import type {
   AiSetClassRouteInput,
   AiModelParameters,
   AiModelDiscoveryInput,
-  AiParameterCapabilitiesInput,
   AiProviderConfigInput,
   AtomicNoteReviewInput,
   AppSettingsUpdate,
@@ -179,8 +178,6 @@ import {
   aiProviderConfigInputSchema,
   aiProviderConfigSchema,
   aiModelDiscoveryInputSchema,
-  aiModelParameterCapabilitiesSchema,
-  aiParameterCapabilitiesInputSchema,
   aiModelListSchema,
   atomicNoteReviewInputSchema,
   atomicNoteViewSchema,
@@ -203,7 +200,6 @@ import {
   duplicateCheckInputSchema,
   ingestionResultSchema,
   documentStructureViewSchema,
-  processingBatchSchema,
   processingQueueResultSchema,
   processingRequestSchema,
   structureConfirmInputSchema,
@@ -211,7 +207,6 @@ import {
   relationLabelsInputSchema,
   jobRecordSchema,
   jobsClearResultSchema,
-  jobsDeleteResultSchema,
   libraryResetResultSchema,
   manualIngestionInputSchema,
   sourceDetailSchema,
@@ -232,7 +227,6 @@ import {
   localModelStatusEntrySchema,
   repositoryTokenInputSchema,
   obsidianSyncStatusSchema,
-  similarityDebugRunSchema,
   similarityDebugClearResultSchema,
   windowNavigationDirectionSchema,
   languageCodeSchema
@@ -720,11 +714,6 @@ const api: DesktopApi = {
     }
   },
   debug: {
-    async listSimilarityRuns() {
-      return similarityDebugRunSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.debugSimilarityRunsList));
-    },
     async clearSimilarityRuns() {
       return similarityDebugClearResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.debugSimilarityRunsClear)
@@ -843,11 +832,6 @@ const api: DesktopApi = {
       return processingQueueResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.ingestionProcess, processingRequestSchema.parse(input))
       );
-    },
-    async listBatches() {
-      return processingBatchSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.ingestionBatchesList));
     }
   },
   jobs: {
@@ -861,10 +845,6 @@ const api: DesktopApi = {
     async retry(jobId: string) {
       const result = await ipcRenderer.invoke(ipcChannels.jobsRetry, jobId);
       return result === null ? null : jobRecordSchema.parse(result);
-    },
-    async delete(jobId: string) {
-      const result = await ipcRenderer.invoke(ipcChannels.jobsDelete, jobId);
-      return result === null ? null : jobsDeleteResultSchema.parse(result);
     },
     async clearCompletedOrFailed() {
       return jobsClearResultSchema.parse(
@@ -963,24 +943,11 @@ const api: DesktopApi = {
     async testProvider(providerId: string) {
       return Boolean(await ipcRenderer.invoke(ipcChannels.aiProvidersTest, providerId));
     },
-    async listModels(providerId: string) {
-      return aiModelListSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.aiModelsList, providerId)
-      );
-    },
     async discoverModels(input: AiModelDiscoveryInput) {
       return aiModelListSchema.parse(
         await ipcRenderer.invoke(
           ipcChannels.aiModelsDiscover,
           aiModelDiscoveryInputSchema.parse(input)
-        )
-      );
-    },
-    async getParameterCapabilities(input: AiParameterCapabilitiesInput) {
-      return aiModelParameterCapabilitiesSchema.parse(
-        await ipcRenderer.invoke(
-          ipcChannels.aiParameterCapabilitiesGet,
-          aiParameterCapabilitiesInputSchema.parse(input)
         )
       );
     },
@@ -1076,11 +1043,6 @@ const api: DesktopApi = {
           ipcChannels.aiDecisionsSaveKey,
           aiDecisionsSaveKeyInputSchema.parse({ apiKey })
         )
-      );
-    },
-    async removeDecisionsKey() {
-      return aiDecisionsStatusSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.aiDecisionsRemoveKey)
       );
     },
     async testDecisionsKey() {

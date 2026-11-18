@@ -250,7 +250,6 @@ export const ipcChannels = {
   monitoringList: "app:monitoring:list",
   monitoringDetail: "app:monitoring:detail",
   monitoringPrune: "app:monitoring:prune",
-  debugSimilarityRunsList: "app:debug:similarity-runs:list",
   debugSimilarityRunsClear: "app:debug:similarity-runs:clear",
   libraryReset: "app:library:reset",
   ingestionCreateManual: "app:ingestion:create-manual",
@@ -269,13 +268,11 @@ export const ipcChannels = {
   ingestionStructureSave: "app:ingestion:structure:save",
   ingestionStructureConfirm: "app:ingestion:structure:confirm",
   ingestionProcess: "app:ingestion:process",
-  ingestionBatchesList: "app:ingestion:batches:list",
   relationLabelsStart: "app:knowledge:relation-labels:start",
   relationLabelsStatus: "app:knowledge:relation-labels:status",
   jobsList: "app:jobs:list",
   jobsCancel: "app:jobs:cancel",
   jobsRetry: "app:jobs:retry",
-  jobsDelete: "app:jobs:delete",
   jobsClearCompletedOrFailed: "app:jobs:clear-completed-or-failed",
   libraryDocumentGet: "app:library:document:get",
   librarySourceGet: "app:library:source:get",
@@ -289,9 +286,7 @@ export const ipcChannels = {
   aiProvidersSave: "app:ai:providers:save",
   aiProvidersDelete: "app:ai:providers:delete",
   aiProvidersTest: "app:ai:providers:test",
-  aiModelsList: "app:ai:models:list",
   aiModelsDiscover: "app:ai:models:discover",
-  aiParameterCapabilitiesGet: "app:ai:parameter-capabilities:get",
   aiOpenAiCodexConnect: "app:ai:openai-codex:connect",
   aiOpenAiCodexDisconnect: "app:ai:openai-codex:disconnect",
   aiProfilesList: "app:ai:profiles:list",
@@ -311,7 +306,6 @@ export const ipcChannels = {
   aiDecisionsStatus: "app:ai:decisions:status",
   aiDecisionsSetEnabled: "app:ai:decisions:set-enabled",
   aiDecisionsSaveKey: "app:ai:decisions:save-key",
-  aiDecisionsRemoveKey: "app:ai:decisions:remove-key",
   aiDecisionsTestKey: "app:ai:decisions:test-key",
   localModelsList: "app:local-models:list",
   localModelsStatuses: "app:local-models:statuses",
@@ -822,23 +816,6 @@ export const processingQueueResultSchema = z
   })
   .strict();
 
-export const processingBatchSchema = z
-  .object({
-    id: z.string().uuid(),
-    trigger: z.string(),
-    requestedPlan: z.record(z.string(), z.unknown()),
-    effectivePlan: z.record(z.string(), z.unknown()),
-    reingestionPolicy: z.string(),
-    status: z.string(),
-    progress: z.number().min(0).max(1),
-    totalItems: z.number().int().nonnegative(),
-    completedItems: z.number().int().nonnegative(),
-    failedItems: z.number().int().nonnegative(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime()
-  })
-  .strict();
-
 export const sourceSuggestionSchema = z
   .object({
     id: z.string().uuid(),
@@ -920,13 +897,6 @@ export const jobRecordSchema = z
 export const jobsClearResultSchema = z
   .object({
     deletedCount: z.number().int().nonnegative()
-  })
-  .strict();
-
-export const jobsDeleteResultSchema = z
-  .object({
-    deletedJobs: z.number().int().nonnegative(),
-    deletedRuns: z.number().int().nonnegative()
   })
   .strict();
 
@@ -1203,48 +1173,6 @@ export const localEmbeddingLoadStatusSchema = z
   .object({
     state: z.enum(["loading", "ready", "released", "failed"]),
     modelId: z.string().min(1)
-  })
-  .strict();
-
-export const similarityDebugResultSchema = z
-  .object({
-    id: z.string().uuid(),
-    runId: z.string().uuid(),
-    targetType: z.enum(["chunk", "atomic_note"]),
-    targetId: z.string().uuid(),
-    targetLabel: z.string().nullable(),
-    finalRank: z.number().int().positive(),
-    textRank: z.number().int().positive().nullable(),
-    vectorRank: z.number().int().positive().nullable(),
-    graphRank: z.number().int().positive().nullable(),
-    textScore: z.number().finite().nullable(),
-    vectorScore: z.number().finite().nullable(),
-    metadataScore: z.number().finite().nullable(),
-    graphScore: z.number().finite().nullable(),
-    rerankScore: z.number().finite().nullable(),
-    fusionScore: z.number().finite().nullable(),
-    finalScore: z.number().finite(),
-    passedThreshold: z.boolean().nullable(),
-    explanation: z.string().nullable(),
-    metadata: z.record(z.string(), z.unknown()),
-    createdAt: z.string().datetime()
-  })
-  .strict();
-
-export const similarityDebugRunSchema = z
-  .object({
-    id: z.string().uuid(),
-    kind: z.enum(["chunk_search", "atomic_note_matching"]),
-    queryText: z.string(),
-    queryTargetId: z.string().uuid().nullable(),
-    mode: z.string().min(1),
-    model: z.string().nullable(),
-    dimensions: z.number().int().positive().nullable(),
-    requestedLimit: z.number().int().positive(),
-    strategy: z.string().min(1),
-    metadata: z.record(z.string(), z.unknown()),
-    createdAt: z.string().datetime(),
-    results: z.array(similarityDebugResultSchema)
   })
   .strict();
 
@@ -1675,15 +1603,12 @@ export type StructureConfirmInput = z.infer<typeof structureConfirmInputSchema>;
 export type StructureSaveInput = z.infer<typeof structureSaveInputSchema>;
 export type ProcessingRequest = z.infer<typeof processingRequestSchema>;
 export type ProcessingQueueResult = z.infer<typeof processingQueueResultSchema>;
-export type ProcessingBatch = z.infer<typeof processingBatchSchema>;
 export type SourceSuggestion = z.infer<typeof sourceSuggestionSchema>;
 export type JobRecord = z.infer<typeof jobRecordSchema>;
 export type JobsClearResult = z.infer<typeof jobsClearResultSchema>;
-export type JobsDeleteResult = z.infer<typeof jobsDeleteResultSchema>;
 export type LibraryResetResult = z.infer<typeof libraryResetResultSchema>;
 export type SourceDeletionResult = z.infer<typeof sourceDeletionResultSchema>;
 export type LocalEmbeddingLoadStatus = z.infer<typeof localEmbeddingLoadStatusSchema>;
-export type SimilarityDebugRun = z.infer<typeof similarityDebugRunSchema>;
 export type SourceDetail = z.infer<typeof sourceDetailSchema>;
 export type AtomicNoteView = z.infer<typeof atomicNoteViewSchema>;
 export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
@@ -1708,7 +1633,6 @@ export type AiSetClassRouteInput = z.infer<typeof aiSetClassRouteInputSchema>;
 export type AiConfigurableTask = z.infer<typeof aiConfigurableTaskSchema>;
 export type AiModelParameters = z.infer<typeof aiModelParametersSchema>;
 export type AiModelParameterCapabilities = z.infer<typeof aiModelParameterCapabilitiesSchema>;
-export type AiOutputLanguage = z.infer<typeof aiOutputLanguageSchema>;
 export type LocalModelView = z.infer<typeof localModelViewSchema>;
 export type LocalModelStatusEntry = z.infer<typeof localModelStatusEntrySchema>;
 export type LocalModelDownloadInput = z.infer<typeof localModelDownloadInputSchema>;
@@ -1986,7 +1910,6 @@ export interface DesktopApi {
     prune: (input: MonitoringPrune) => Promise<{ cutoff: string; count: number }>;
   };
   debug: {
-    listSimilarityRuns: () => Promise<SimilarityDebugRun[]>;
     clearSimilarityRuns: () => Promise<{ deletedCount: number }>;
   };
   ingestion: {
@@ -2012,13 +1935,11 @@ export interface DesktopApi {
     saveStructure: (input: StructureSaveInput) => Promise<DocumentStructureView>;
     confirmStructure: (input: StructureConfirmInput) => Promise<ProcessingQueueResult>;
     process: (input: ProcessingRequest) => Promise<ProcessingQueueResult>;
-    listBatches: () => Promise<ProcessingBatch[]>;
   };
   jobs: {
     list: () => Promise<JobRecord[]>;
     cancel: (jobId: string) => Promise<JobRecord | null>;
     retry: (jobId: string) => Promise<JobRecord | null>;
-    delete: (jobId: string) => Promise<JobsDeleteResult | null>;
     clearCompletedOrFailed: () => Promise<JobsClearResult>;
   };
   /** `omni` is the one retriever of Cmd-K and the results panel (F5 D12). */
@@ -2050,11 +1971,7 @@ export interface DesktopApi {
     saveProvider: (input: AiProviderConfigInput) => Promise<AiProviderConfig>;
     deleteProvider: (providerId: string) => Promise<boolean>;
     testProvider: (providerId: string) => Promise<boolean>;
-    listModels: (providerId: string) => Promise<string[]>;
     discoverModels: (input: AiModelDiscoveryInput) => Promise<string[]>;
-    getParameterCapabilities: (
-      input: AiParameterCapabilitiesInput
-    ) => Promise<AiModelParameterCapabilities>;
     connectOpenAiCodex: () => Promise<string[]>;
     disconnectOpenAiCodex: () => Promise<void>;
     listProfiles: () => Promise<AiProfile[]>;
@@ -2074,7 +1991,6 @@ export interface DesktopApi {
     decisionsStatus: () => Promise<AiDecisionsStatus>;
     setDecisionsEnabled: (enabled: boolean) => Promise<AiDecisionsStatus>;
     saveDecisionsKey: (apiKey: string) => Promise<AiDecisionsStatus>;
-    removeDecisionsKey: () => Promise<AiDecisionsStatus>;
     testDecisionsKey: () => Promise<AiDecisionsStatus>;
   };
   localModels: {

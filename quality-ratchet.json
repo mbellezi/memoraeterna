@@ -1,8 +1,8 @@
 {
-  "rawPaletteClasses": 1118,
-  "arbitraryFontSizes": 26,
-  "windowDialogs": 10,
+  "rawPaletteClasses": 412,
+  "arbitraryFontSizes": 7,
+  "windowDialogs": 1,
   "rendererSetIntervals": 0,
   "rendererPollLoops": 0,
-  "productLinesOver200": 136
+  "productLinesOver200": 123
 }

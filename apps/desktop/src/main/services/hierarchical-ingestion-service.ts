@@ -156,10 +156,6 @@ export class HierarchicalIngestionService {
     );
   }
 
-  public async listBatches() {
-    return createHierarchicalIngestionRepository(this.requirePool()).listBatches();
-  }
-
   private async queueSources(
     sourceItemIds: string[],
     plan: EffectiveProcessingPlan,

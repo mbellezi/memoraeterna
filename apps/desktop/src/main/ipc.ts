@@ -46,7 +46,6 @@ import {
   aiTestClassRouteInputSchema,
   aiProviderConfigInputSchema,
   aiModelDiscoveryInputSchema,
-  aiParameterCapabilitiesInputSchema,
   atomicNoteReviewInputSchema,
   sourceRelationsInputSchema,
   sourceRelationReviewSchema,
@@ -264,7 +263,6 @@ export function registerIpcHandlers(
     obsidianSyncService.getSynchronizationStatus()
   );
 
-  ipcMain.handle(ipcChannels.debugSimilarityRunsList, () => similarityDebugService.list());
   ipcMain.handle(ipcChannels.debugSimilarityRunsClear, () => similarityDebugService.clear());
 
   let resetInProgress: Promise<unknown> | null = null;
@@ -396,13 +394,6 @@ export function registerIpcHandlers(
       ...(input.trigger ? { trigger: input.trigger } : {})
     });
   });
-  ipcMain.handle(ipcChannels.ingestionBatchesList, async () =>
-    (await hierarchicalIngestionService.listBatches()).map((batch) => ({
-      ...batch,
-      createdAt: batch.createdAt.toISOString(),
-      updatedAt: batch.updatedAt.toISOString()
-    }))
-  );
 
   ipcMain.handle(ipcChannels.jobsList, async () =>
     (await jobSupervisor.listWithRuns()).map(({ job, ingestionRun, source }) =>
@@ -417,9 +408,6 @@ export function registerIpcHandlers(
     const job = await jobSupervisor.retry(z.string().uuid().parse(payload));
     return job ? serializeJob(job) : null;
   });
-  ipcMain.handle(ipcChannels.jobsDelete, async (_event, payload: unknown) =>
-    jobSupervisor.deleteCanceledHierarchy(z.string().uuid().parse(payload))
-  );
   ipcMain.handle(ipcChannels.jobsClearCompletedOrFailed, async () => ({
     deletedCount: await jobSupervisor.clearCompletedOrFailed()
   }));
@@ -461,14 +449,8 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.aiProvidersTest, (_event, payload: unknown) =>
     aiService.testProvider(z.string().uuid().parse(payload))
   );
-  ipcMain.handle(ipcChannels.aiModelsList, (_event, payload: unknown) =>
-    aiService.listModels(z.string().uuid().parse(payload))
-  );
   ipcMain.handle(ipcChannels.aiModelsDiscover, (_event, payload: unknown) =>
     aiService.discoverModels(aiModelDiscoveryInputSchema.parse(payload))
-  );
-  ipcMain.handle(ipcChannels.aiParameterCapabilitiesGet, (_event, payload: unknown) =>
-    aiService.getParameterCapabilities(aiParameterCapabilitiesInputSchema.parse(payload))
   );
   ipcMain.handle(ipcChannels.aiOpenAiCodexConnect, () => aiService.connectOpenAiCodex());
   ipcMain.handle(ipcChannels.aiOpenAiCodexDisconnect, () => aiService.disconnectOpenAiCodex());
@@ -518,7 +500,6 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.aiDecisionsSaveKey, (_event, payload: unknown) =>
     aiService.saveDecisionsKey(aiDecisionsSaveKeyInputSchema.parse(payload).apiKey)
   );
-  ipcMain.handle(ipcChannels.aiDecisionsRemoveKey, () => aiService.removeDecisionsKey());
   ipcMain.handle(ipcChannels.aiDecisionsTestKey, () => aiService.testDecisionsKey());
 
   ipcMain.handle(ipcChannels.localModelsList, () => localModelService.list());

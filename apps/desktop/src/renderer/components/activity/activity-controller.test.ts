@@ -578,15 +578,17 @@ describe("actions", () => {
     const { controller, navigate } = setup();
     controller.setOpen(true);
     await controller.runAction("open_local_models");
-    expect(navigate).toHaveBeenCalledWith({ view: "settings", scope: "models" });
+    expect(navigate).toHaveBeenCalledWith({ address: "memora://settings/ai#ai.models" });
     expect(controller.getSnapshot().open).toBe(false);
     await controller.runAction("sign_in");
-    expect(navigate).toHaveBeenLastCalledWith({ view: "settings", scope: "intelligence" });
+    expect(navigate).toHaveBeenLastCalledWith({ address: "memora://settings/ai" });
     // The Gardener's controls and its monthly limit are in Settings › Knowledge (T98).
     await controller.runAction("open_controls");
-    expect(navigate).toHaveBeenLastCalledWith({ view: "settings", scope: "knowledge" });
+    expect(navigate).toHaveBeenLastCalledWith({ address: "memora://settings/knowledge" });
     await controller.runAction("raise_budget");
-    expect(navigate).toHaveBeenLastCalledWith({ view: "settings", scope: "knowledge" });
+    expect(navigate).toHaveBeenLastCalledWith({
+      address: "memora://settings/knowledge#knowledge.controls.v1.monthlyCapUsd"
+    });
   });
 
   it("resumes the Gardener and lets the pushed status say the rest", async () => {

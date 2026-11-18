@@ -1,12 +1,6 @@
 import type { IpcMain, MenuItemConstructorOptions } from "electron";
 import { createTranslator, type LanguageCode, type MessageKey } from "@app/i18n";
-import {
-  legacyViewIds,
-  type AppDestinationId,
-  type AppMenuCommand,
-  type AppViewId,
-  type LegacyViewId
-} from "../shared/app-menu.js";
+import type { AppDestinationId, AppMenuCommand, AppViewId } from "../shared/app-menu.js";
 import { ipcChannels, languageCodeSchema } from "../shared/ipc.js";
 import type { WindowNavigationDirection } from "./window-navigation.js";
 
@@ -33,15 +27,6 @@ export const goDestinations: ReadonlyArray<{ view: AppDestinationId; label: Mess
   { view: "inbox", label: "workspace.destinations.inbox" },
   { view: "map", label: "workspace.destinations.map" }
 ];
-
-/** The old views, in the "Old screens" submenu of Go until the cards that remove them (D6). */
-export const legacyViewLabels: Readonly<Record<LegacyViewId, MessageKey>> = {
-  jobs: "shell.navigation.jobs",
-  debug: "debug.title"
-};
-
-/** Settings and Monitoring have their own menu items; every other view is in the Go menu. */
-export const viewsOutsideGoMenu: readonly AppViewId[] = ["settings", "debug"];
 
 export interface ApplicationMenuOptions {
   /** Any locale; an unsupported one falls back to English. */
@@ -196,13 +181,6 @@ export function buildApplicationMenuTemplate(
           label: t("workspace.menu.reopenClosed"),
           accelerator: "CmdOrCtrl+Shift+T",
           click: send({ type: "reopen-closed" })
-        },
-        { type: "separator" },
-        {
-          label: t("workspace.menu.legacyViews"),
-          submenu: legacyViewIds
-            .filter((view) => !viewsOutsideGoMenu.includes(view))
-            .map((view) => ({ label: t(legacyViewLabels[view]), click: goTo(view) }))
         }
       ]
     },
@@ -222,7 +200,7 @@ export function buildApplicationMenuTemplate(
     {
       role: "help",
       label: t("app.menu.help"),
-      submenu: [{ label: t("debug.title"), click: goTo("debug") }]
+      submenu: []
     }
   ];
 }
