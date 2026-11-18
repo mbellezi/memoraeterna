@@ -155,7 +155,7 @@ export function PlaceText({
               ›
             </span>
           ) : null}
-          {crumb.title === "" ? t(untitledTopic) : crumb.title}
+          {crumb.title === "" ? <span className="italic">{t(untitledTopic)}</span> : crumb.title}
         </span>
       ))}
     </span>

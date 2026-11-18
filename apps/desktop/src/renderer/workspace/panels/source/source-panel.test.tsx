@@ -217,6 +217,29 @@ describe("the notes", () => {
     expect(html).toContain("section Bogotá");
   });
 
+  it("name a topic the Gardener has not named yet in the chip, never a glyph alone", () => {
+    const paths = new Map<string, NotePath>([[noteIds[1] as string, topicChip("")]]);
+    const html = page(snapshot({ paths }), { t: pt });
+    expect(html).toContain('data-path="Tópico sem nome"');
+    expect(html).toMatch(/<span data-unnamed="" class="[^"]*italic[^"]*">Tópico sem nome<\/span>/u);
+    // A named crumb beside it keeps its own words and no italic.
+    const deeper = new Map<string, NotePath>([
+      [
+        noteIds[1] as string,
+        {
+          status: "placed",
+          crumbs: [
+            { id: uuidOf(101), title: "" },
+            { id: uuidOf(102), title: "Mobilidade ativa" }
+          ]
+        }
+      ]
+    ]);
+    expect(page(snapshot({ paths: deeper }), { t: pt })).toContain(
+      'data-path="Tópico sem nome › Mobilidade ativa"'
+    );
+  });
+
   it("list the notes of the source's parts on a finished source, the part named as their section", () => {
     const html = page(snapshot(stripOf(doneProgress(now))), { t: pt });
     expect(html).not.toContain("Ainda sem notas desta fonte");

@@ -1,6 +1,7 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../test-dom";
 import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -8,7 +9,7 @@ import { resetOmniMarks } from "../../lib/omni-marks";
 import { quickLookTarget } from "../QuickLookModel";
 import { createPreviewBatcher } from "../preview-batcher";
 import { defaultWorkspace } from "../state";
-import { Palette } from "./Palette";
+import { Palette, PlaceLine } from "./Palette";
 import { omniFixture, recentFixture, resolveManyFixture } from "./palette-fixtures";
 import type { PaletteEffect } from "./palette-model";
 
@@ -479,5 +480,31 @@ describe("the first empty box (gate U2)", () => {
     expect(foot).toContain("executar");
     expect(foot).not.toContain("abrir ao lado");
     expect(foot).not.toContain("abrir neste painel");
+  });
+});
+
+describe("a result's place", () => {
+  it("names a topic not named yet in italic, as the ribbon and the navigator do", () => {
+    const pt = createTranslator("pt-BR");
+    const html = renderToString(
+      createElement(PlaceLine, {
+        t: pt,
+        terms: [],
+        item: {
+          address: "memora://note/00000000-0000-4000-8000-000000000001",
+          kind: "note",
+          title: "Lactic acid",
+          status: "current",
+          preview: "",
+          updatedAt: "2026-11-03T09:12:00.000Z",
+          path: [
+            { kind: "topic", id: "00000000-0000-4000-8000-000000000002", title: "" },
+            { kind: "topic", id: "00000000-0000-4000-8000-000000000003", title: "Fermentação" }
+          ]
+        }
+      })
+    );
+    expect(html).toMatch(/<span class="italic">(<[^>]+>)*Tópico sem nome/u);
+    expect(html).toContain("Fermentação");
   });
 });

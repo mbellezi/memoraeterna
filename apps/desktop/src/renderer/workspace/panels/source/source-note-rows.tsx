@@ -16,12 +16,26 @@ import { sectionWords, type NoteRow } from "./source-panel-model";
  * quick-look reads `data-quick-look`; `data-address` is for the panel's own row lookup).
  */
 
+/**
+ * A crumb's words: its title, or for a topic the Gardener has not named yet the words the path
+ * ribbon uses ("Tópico sem nome", drawn in italic), so a chip is never a glyph with no name.
+ */
+export function crumbLabel(t: Translator, title: string): string {
+  return title === "" ? t("panelFrame.ribbon.untitled") : title;
+}
+
 /** The path of a note as a chip: the topics from the first level down, each crumb whole. */
-export function PathChip({ crumbs }: { crumbs: ReadonlyArray<{ id: string; title: string }> }) {
+export function PathChip({
+  t,
+  crumbs
+}: {
+  t: Translator;
+  crumbs: ReadonlyArray<{ id: string; title: string }>;
+}) {
   return (
     <span
       data-path-chip=""
-      data-path={crumbs.map((crumb) => crumb.title).join(" › ")}
+      data-path={crumbs.map((crumb) => crumbLabel(t, crumb.title)).join(" › ")}
       className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs leading-5 text-secondary-foreground"
     >
       <ObjectKindGlyph kind="topic" size={12} className="mt-[3px] self-start text-object-topic" />
@@ -32,8 +46,14 @@ export function PathChip({ crumbs }: { crumbs: ReadonlyArray<{ id: string; title
               ›
             </span>
           ) : null}
-          <span className={cn(index === crumbs.length - 1 && "font-medium text-foreground")}>
-            {crumb.title}
+          <span
+            data-unnamed={crumb.title === "" ? "" : undefined}
+            className={cn(
+              index === crumbs.length - 1 && "font-medium text-foreground",
+              crumb.title === "" && "italic"
+            )}
+          >
+            {crumbLabel(t, crumb.title)}
           </span>
         </Fragment>
       ))}
@@ -52,7 +72,7 @@ function Place({
 }) {
   if (path === undefined || path.status === "loading")
     return <Skeleton className="h-3 w-40 max-w-full" />;
-  if (path.status === "placed") return <PathChip crumbs={path.crumbs} />;
+  if (path.status === "placed") return <PathChip t={t} crumbs={path.crumbs} />;
   // Not placed yet while the source is being made: the Gardener is still looking.
   if (path.status === "unplaced" && generating)
     return (
