@@ -211,6 +211,10 @@ export function launchKnobs(input: {
   if (input.cassette) {
     knobs.MEMORA_AI_CASSETTE = input.cassette.mode;
     knobs.MEMORA_AI_CASSETTE_DIR = input.cassette.dir;
+    // Link jobs one at a time in admission order (`relations/link-runtime.ts`), in a record and in a
+    // replay alike: with the product's coalescing the pairs of a relation-typing call depend on when
+    // the link jobs arrive, and one base in three missed every typing call of its import.
+    knobs.MEMORA_RELATIONS_DRAIN = "1";
     // A fill pass (MEMORA_JOURNEYS_LOCAL_MISSES=live, the orchestrator's): a replay whose misses on a
     // LOCAL model (the ranker, the embedder) run live and are written to the run's copy, to be added
     // to the cassette by hand. A recorded run and a replay do not rank exactly the same pairs (a

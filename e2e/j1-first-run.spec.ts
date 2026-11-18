@@ -66,8 +66,15 @@ import {
 /** The first source of FR2 (as `global-setup.ts`). */
 const firstSourceKey = "plos-one-murre-dros-2015";
 const contentLanguage = "pt-BR";
-/** The bar of X1 for the first source: 2 gestures from the file choice (design 9.1, row 1). */
-const x1Bar = 2;
+/**
+ * X1 for the first source. The design's bar is 2 gestures from the file choice (design 9.1, row 1:
+ * the `#empty` drop zone), but until F6 rebuilds it the first run's import step is the advanced
+ * import panel (D32, the owner's Q19): choose the file, Abrir, Continuar on the metadata, Continuar
+ * on the sections of a paper that has them, Importar. So this journey holds that step to its own
+ * five gestures (no regression) and reports the design's bar as open; J2 holds Add to X1 itself.
+ */
+const x1Bar = 5;
+const x1DesignBar = 2;
 const minutes = (count: number) => count * 60_000;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -324,6 +331,11 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     expect
       .soft(fromFileChoice, `X1 for the first source (${JSON.stringify(atLanding.log)})`)
       .toBeLessThanOrEqual(x1Bar);
+    if (fromFileChoice > x1DesignBar)
+      test.info().annotations.push({
+        type: "X1 open until F6",
+        description: `the first run's import step takes ${fromFileChoice} gestures from the file choice (design: ${x1DesignBar}; D32)`
+      });
     // A7: no toast over the content at the landing; look again a moment later for a late one.
     await page.waitForTimeout(1_500);
     expect

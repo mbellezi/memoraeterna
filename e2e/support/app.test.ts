@@ -111,7 +111,12 @@ describe("launchKnobs", () => {
   it("replays the run's copy of the cassette, a miss on a local model running live only in a fill pass", () => {
     expect(
       launchKnobs({ ...base, cassette: { mode: "replay", dir: take }, fakeRemote: null })
-    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "replay", MEMORA_AI_CASSETTE_DIR: take });
+    ).toEqual({
+      ...always,
+      MEMORA_AI_CASSETTE: "replay",
+      MEMORA_AI_CASSETTE_DIR: take,
+      MEMORA_RELATIONS_DRAIN: "1"
+    });
     expect(
       launchKnobs({
         ...base,
@@ -123,6 +128,7 @@ describe("launchKnobs", () => {
       ...always,
       MEMORA_AI_CASSETTE: "replay",
       MEMORA_AI_CASSETTE_DIR: take,
+      MEMORA_RELATIONS_DRAIN: "1",
       MEMORA_AI_CASSETTE_LOCAL_MISSES: "live"
     });
     expect(
@@ -142,6 +148,7 @@ describe("launchKnobs", () => {
       ...always,
       MEMORA_AI_CASSETTE: "record",
       MEMORA_AI_CASSETTE_DIR: take,
+      MEMORA_RELATIONS_DRAIN: "1",
       MEMORA_CATALOG_HEADERS: "off"
     });
   });
