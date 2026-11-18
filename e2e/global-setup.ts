@@ -19,19 +19,20 @@
 // teardown gives the slots back.
 //
 // Knobs: MEMORA_JOURNEYS_RUN (run id), MEMORA_JOURNEYS_BUILD=skip (use the existing build),
-// MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base> (clone it instead of building one; never a
-// record run's base, which holds a real credential), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
+// MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base, or a record run's stub/profiles/base>
+// (clone it instead of building one; never a record run's own base, which holds a real credential,
+// nor a base whose `base-j.json` names another cassette than the run's: an older record that names
+// none is accepted with a warning), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
 // `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
 // record knobs below.
 //
 // Recording `journeys-f5` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
-// mode and then runs J1 and J2 on the same take, through the real built app and the real ChatGPT /
+// mode and then runs, on the same take and on clones of that base, J1, J2, J3's walk, J4 and J8 (the
+// journeys whose AI calls the gate replays: the first run, the imports, the Topic panels' overviews,
+// J4's edited note and relation explanation), through the real built app and the real ChatGPT /
 // Codex writer (from the proof worktree, under the slot rules; detach it with os.setsid):
 //
-//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec \
-//   MEMORA_JOURNEYS_RECORD=1 \
-//   MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json \
-//   npm run journeys -- --grep "J1|J2"
+//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f5 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "J1|J2|J3 read|J4|J8"
 //
 // The credential file is what `export-codex-cred.cjs` writes (mode 600, outside the repository and its
 // worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
@@ -41,9 +42,14 @@
 // every new one); `record.json`, what each launch served and recorded per task type, the live tokens,
 // failed AI calls, failed or repeated jobs and its `void` list (promote the take only when it is
 // empty); `profiles/` (they hold the real credential, encrypted: never reuse them, delete them after
-// the replay). Promote by hand: `cp -cR <run>/cassettes/<name> .cache/topics/cassettes/journeys-f5`
-// (without `misses/`), then prove it with a replay run on a fresh base:
-// `MEMORA_JOURNEYS_CASSETTE=journeys-f5 npm run journeys -- --grep "J1|J2"`.
+// the replay); `stub/`, the stub base the teardown makes (`support/stub-base.ts`): `stub/profiles/base`
+// and `stub/profiles/base-empty`, clones of the run's own base and its empty twin whose writer
+// credential is the DEV stub, with `stub/base-j.json` (not `recording`, naming the cassette and this
+// record). Promote by hand: `cp -cR <run>/cassettes/<name> .cache/topics/cassettes/journeys-f5`
+// (without `misses/`), then prove it with the gate's replays on the stub base, never a replay-built
+// one (a base built in a replay differs from a recorded one, which changes later requests):
+// `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f5 npm run journeys -- --grep "J1|J2|J3|J-idle"`
+// and `... --grep "J4|J5|J6|J7|J8"`.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -76,6 +82,8 @@ import {
   type RecordRun
 } from "./support/record.js";
 import { writeRecordSummary } from "./support/record-summary.js";
+import { baseFromVerdict, baseRecordPath, type BaseJRecord } from "./support/base-record.js";
+import { makeStubBase } from "./support/stub-base.js";
 import {
   aiConfigRepositoryOn,
   countRows,
@@ -111,20 +119,7 @@ function log(message: string) {
   console.log(`journeys setup: ${message}`);
 }
 
-export interface BaseJRecord {
-  run: string;
-  builtAt: string;
-  from: string | null;
-  writer: { providerConfigId: string; modelId: string };
-  classTests: { route: string; state: string }[];
-  ranker: string;
-  counts: { sources: number; notes: number; topics: number; relations: number };
-  misses: { total: number; byTask: Record<string, number> };
-  /** A fill pass's misses on a local model, run live (`localLiveCalls`); absent on older records. */
-  localLive?: { total: number; byTask: Record<string, number> };
-  /** Present on a record run's base: its profile holds the real credential, never to be cloned. */
-  recording?: true;
-}
+export type { BaseJRecord } from "./support/base-record.js";
 
 async function until<T>(
   what: string,
@@ -269,26 +264,28 @@ async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promis
   // A record run never gets here with BASE_FROM (`recordPlan` refuses it before the slots).
   const from = process.env.MEMORA_JOURNEYS_BASE_FROM?.trim();
   if (from) {
-    // An earlier run's `<run>/profiles/base`; its record and its empty-library twin sit beside it.
-    const earlierRecord = join(dirname(dirname(from)), "base-j.json");
-    if (
-      existsSync(earlierRecord) &&
-      (JSON.parse(await readFile(earlierRecord, "utf8")) as BaseJRecord).recording
-    )
-      throw new Error(
-        `${from} is a record run's base: it holds a real credential and is never cloned`
-      );
+    // An earlier run's `<run>/profiles/base` or a record run's `<run>/stub/profiles/base`; its record
+    // and its empty-library twin sit beside it. Read and judged before anything is cloned.
+    const earlier = baseRecordPath(from);
+    if (!existsSync(earlier)) throw new Error(`${from} has no base-j.json beside its run`);
+    const earlierRecord = JSON.parse(await readFile(earlier, "utf8")) as BaseJRecord;
+    const verdict = baseFromVerdict(earlierRecord, cassette, from);
+    if (verdict.refusal) throw new Error(verdict.refusal);
+    if (verdict.warning) log(`warning: ${verdict.warning}`);
     await cloneProfile(from, base, run.repoRoot);
     await cloneProfile(
       join(dirname(from), "base-empty"),
       profileDir(run, "base-empty"),
       run.repoRoot
     );
-    const earlier = join(dirname(dirname(from)), "base-j.json");
-    if (!existsSync(earlier)) throw new Error(`${from} has no base-j.json beside its run`);
-    const record = { ...(JSON.parse(await readFile(earlier, "utf8")) as BaseJRecord), from };
+    const record: BaseJRecord = { ...earlierRecord, from };
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
-    log(`BASE-J cloned from ${from}`);
+    log(
+      `BASE-J cloned from ${from}` +
+        (earlierRecord.madeFromRecord
+          ? ` (the stub base of ${earlierRecord.madeFromRecord.run})`
+          : "")
+    );
     return record;
   }
   // Both first-run models come from the seed folder or the setup stops here, before anything is
@@ -338,6 +335,7 @@ async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promis
       counts,
       misses,
       ...(localLive ? { localLive } : {}),
+      cassette,
       ...(recordRun ? { recording: true as const } : {})
     };
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
@@ -362,10 +360,15 @@ async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promis
 }
 
 /**
- * A record run's end: `<run>/record.json` from the launches' fragments, and the take's folder, printed
- * last. It never throws (the slots are given back after it whatever happens).
+ * A record run's end: `<run>/record.json` from the launches' fragments, then (when its base was
+ * built: `withStub`) the stub base the gate replays on (`support/stub-base.ts`), and the take's
+ * folder, printed last. It never throws (the slots are given back after it whatever happens).
  */
-async function finishRecord(run: JourneysRun, recordRun: RecordRun | null): Promise<void> {
+async function finishRecord(
+  run: JourneysRun,
+  recordRun: RecordRun | null,
+  withStub: boolean
+): Promise<void> {
   if (!recordRun) return;
   const take = runCassetteDir(run, recordRun.plan.cassette);
   try {
@@ -385,6 +388,18 @@ async function finishRecord(run: JourneysRun, recordRun: RecordRun | null): Prom
       `the record summary could not be written (${error instanceof Error ? error.message : "unknown"})`
     );
   }
+  if (withStub)
+    try {
+      const stub = await makeStubBase(run, { cassette: recordRun.plan.cassette });
+      log(
+        `stub base (the DEV credential stub, for the gate's MEMORA_JOURNEYS_BASE_FROM): ${stub.base}`
+      );
+    } catch (error) {
+      log(
+        `the stub base could not be made (${error instanceof Error ? error.message : "unknown"}): ` +
+          "it has no base-j.json, so MEMORA_JOURNEYS_BASE_FROM refuses it"
+      );
+    }
   log(`record take: ${take}`);
 }
 
@@ -414,12 +429,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     const record = await buildBaseJ(run, recordRun);
     log(`BASE-J ready (${record.counts.notes} notes)`);
   } catch (error) {
-    await finishRecord(run, recordRun);
+    await finishRecord(run, recordRun, false);
     await release();
     throw error;
   }
   return async () => {
-    await finishRecord(run, recordRun);
+    await finishRecord(run, recordRun, true);
     await release();
   };
 }

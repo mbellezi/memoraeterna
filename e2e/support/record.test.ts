@@ -13,6 +13,7 @@ import {
   minimumCredentialLifeMs,
   parseCodexCredential,
   readCodexCredentialFile,
+  recordGrep,
   recordLaunchRefusal,
   recordMode,
   recordPlan,
@@ -108,16 +109,25 @@ describe("record mode", () => {
     ).toThrow(/refuses MEMORA_JOURNEYS_BASE_FROM/);
   });
 
-  it("launches only BASE-J, J1 and J2, each on the one take", () => {
+  it("launches only BASE-J and the journeys whose calls the gate replays, each on the one take", () => {
     const launch = { cassette: "journeys-f5", selected: "journeys-f5", fakeRemote: false };
-    for (const profile of ["base", "j1", "j2"])
+    for (const profile of ["base", "j1", "j2", "j3", "j4", "j8"])
       expect(recordLaunchRefusal({ ...launch, profile })).toBeNull();
-    expect(recordLaunchRefusal({ ...launch, profile: "j3" })).toMatch(/only base, j1, j2/);
+    // J3's X2 test (fake remote, no cassette), J6 (the same) and the journeys with no call to
+    // record stay out; the refusal names the record's grep.
+    for (const profile of ["j3-x2", "j5", "j6", "j7", "j-idle", "j0", "base-empty"])
+      expect(recordLaunchRefusal({ ...launch, profile })).toContain(
+        `only base, j1, j2, j3, j4, j8 (not ${profile}): run it with --grep "J1|J2|J3 read|J4|J8"`
+      );
+    expect(recordGrep).toBe("J1|J2|J3 read|J4|J8");
     expect(recordLaunchRefusal({ ...launch, profile: "j1", cassette: false })).toMatch(
       /never without a cassette/
     );
-    expect(recordLaunchRefusal({ ...launch, profile: "j2", fakeRemote: true })).toMatch(
+    expect(recordLaunchRefusal({ ...launch, profile: "j3", fakeRemote: true })).toMatch(
       /fake remote/
+    );
+    expect(recordLaunchRefusal({ ...launch, profile: "j8", cassette: false })).toMatch(
+      /never without a cassette/
     );
     expect(recordLaunchRefusal({ ...launch, profile: "j2", cassette: "other" })).toMatch(
       /one take/

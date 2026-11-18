@@ -8,18 +8,21 @@
 //     `cassette.replayed`), the live ones, the failed ones, and the live remote tokens. The app keeps
 //     the cassette's own counters (`liveTokens` included) in memory and prints only its mode and folder
 //     at start (`AI cassette: record <dir>`), nothing at quit, so the audit is what reports them;
-//   - the failed jobs and the jobs that ran more than once since the launch;
+//   - the failed jobs and the jobs that ran more than once since the launch, and the work still queued
+//     or running when the app is told to quit (`isPendingWork`: every job but the periodic passes,
+//     those set aside until their class clears and model downloads, as `waitForSettled` reads it);
 //   - signals in the launch's app log: the record line itself (its positive control), cassette misses,
 //     a live-token cap, an OAuth refresh, a refused cassette.
 //
 // The global teardown folds the fragments into `record.json` and lists every reason to void the take:
-// a failed AI call or a job that ran again means the app's call order is one no replay follows. Only
+// a failed AI call or a job that ran again means the app's call order is one no replay follows, and
+// work left queued or running at quit may hold a call the take lacks (cut off, or never made). Only
 // counts and type names are written: never a prompt, an output, an error text or a credential value.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { openProfileDb, type ProfileDb } from "./db.js";
+import { isPendingWork, openProfileDb, type ProfileDb, type UnfinishedJob } from "./db.js";
 
 /** Responses per cassette entry: key -> its task type and how many responses it holds. */
 export type CassetteCounts = Map<string, { taskType: string; responses: number }>;
@@ -129,7 +132,26 @@ async function jobsSince(db: ProfileDb, condition: string, since: Date) {
 }
 
 /** The launches a complete record run leaves a record of, by profile (`recordProfiles`). */
-export const expectedLaunches: Readonly<Record<string, number>> = { base: 2, j1: 1, j2: 1 };
+export const expectedLaunches: Readonly<Record<string, number>> = {
+  base: 2,
+  j1: 1,
+  j2: 1,
+  j3: 1,
+  j4: 1,
+  j8: 1
+};
+
+/** The work a launch leaves when it is told to quit (`isPendingWork`), by job type. */
+export function pendingWorkByType(rows: readonly UnfinishedJob[]): Record<string, number> {
+  const byType: Record<string, number> = {};
+  for (const row of rows.filter(isPendingWork)) byType[row.type] = (byType[row.type] ?? 0) + 1;
+  return byType;
+}
+
+const unfinishedJobsQuery = `
+  select type::text as type, status::text as status, dedupe_key as "dedupeKey",
+         blocked_class as "blockedClass"
+    from jobs where status::text in ('queued', 'running')`;
 
 /** The app log's signals a take is judged on, counted per line (never quoted). */
 const logSignals = {
@@ -164,6 +186,11 @@ export interface LaunchRecord {
   failedJobs: Record<string, number> | null;
   /** Jobs that ran more than once (`attempts > 1`). */
   repeatedJobs: Record<string, number> | null;
+  /**
+   * Work queued or running when the app was told to quit (`pendingWorkByType`); null when it could not
+   * be read, absent from a fragment written before it was counted.
+   */
+  pendingJobs?: Record<string, number> | null;
   log: Record<LogSignal, number>;
   /** What could not be read, in the harness's words. */
   problems: string[];
@@ -194,6 +221,7 @@ export async function startLaunchRecord(input: {
     audit: null,
     failedJobs: null,
     repeatedJobs: null,
+    pendingJobs: null,
     problems: []
   };
   let audited = false;
@@ -207,6 +235,7 @@ export async function startLaunchRecord(input: {
         record.audit = auditByTask(await db.query<AuditRow>(launchAuditQuery, [startedAt]));
         record.failedJobs = await jobsSince(db, "status::text = 'failed'", startedAt);
         record.repeatedJobs = await jobsSince(db, "attempts > 1", startedAt);
+        record.pendingJobs = pendingWorkByType(await db.query<UnfinishedJob>(unfinishedJobsQuery));
       } catch (error) {
         const reason = error instanceof Error ? error.constructor.name : "unknown";
         record.problems.push(`the profile's audit could not be read (${reason})`);
@@ -256,6 +285,7 @@ export interface RecordSummary {
     liveTokens: number;
     failedJobs: Record<string, number>;
     repeatedJobs: Record<string, number>;
+    pendingJobs: Record<string, number>;
   };
   /** Every reason seen to void the take; empty when none was seen. */
   void: string[];
@@ -282,12 +312,13 @@ export function summarizeRecord(input: {
     retriedAiCallsByTask: {},
     liveTokens: 0,
     failedJobs: {},
-    repeatedJobs: {}
+    repeatedJobs: {},
+    pendingJobs: {}
   };
   const reasons: string[] = [];
   if (input.launches.length === 0) reasons.push("no launch left a record");
   // A launch that never closed (a test timeout, a dead worker) leaves no record: the base launches
-  // twice (the empty twin, then the import), J1 and J2 once each. The app prints its "AI cassette"
+  // twice (the empty twin, then the import), J1, J2, J3's walk, J4 and J8 once each. The app prints its "AI cassette"
   // line before the log sink is attached, so that line is no control (its count stays in the record).
   else
     for (const [profile, least] of Object.entries(expectedLaunches)) {
@@ -314,6 +345,10 @@ export function summarizeRecord(input: {
     for (const [type, count] of Object.entries(launch.repeatedJobs ?? {})) {
       add(totals.repeatedJobs, type, count);
       reasons.push(`${at}: ${count} ${type} jobs ran more than once`);
+    }
+    for (const [type, count] of Object.entries(launch.pendingJobs ?? {})) {
+      add(totals.pendingJobs, type, count);
+      reasons.push(`${at}: ${count} ${type} jobs queued or running when the app was told to quit`);
     }
     for (const signal of [
       "cassetteMiss",

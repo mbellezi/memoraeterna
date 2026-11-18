@@ -15,8 +15,14 @@
 // fails instead of rotating the real one. No value of the credential is printed, logged or written
 // anywhere but the profile's own encrypted credential file; errors name the file, never its content.
 //
-// A record run launches only BASE-J (global setup) and J1's and J2's profiles, each with the take, and
-// refuses MEMORA_JOURNEYS_BASE_FROM: the take must hold the base's calls, so the base is built in it.
+// A record run launches only BASE-J (global setup) and the profiles of the journeys whose AI calls the
+// gate replays: J1's and J2's (the first run, an import), J3's walk (a Topic panel's overview), J4's
+// (the edited note's embedding, a relation's explanation) and J8's (a Topic panel's overview), each
+// with the take and on clones of the run's own base, which holds the real credential. It refuses
+// every other profile (J3's X2 test, J6 and the journeys of the DEV fake remote or of no cassette, J5,
+// J7, J-idle, J0, the live screens), a launch without the take or with the fake remote, and
+// MEMORA_JOURNEYS_BASE_FROM: the take must hold the base's calls, so the base is built in it. Its
+// teardown makes the stub base the gate replays on (`stub-base.ts`).
 import { execFileSync } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -32,8 +38,10 @@ const cassetteNamePattern = /^[a-z0-9][a-z0-9.-]*$/u;
 export const recordTimeoutFactor = 4;
 /** A record run's journeys may take this long (the import's work settles inside it). */
 export const recordTestTimeoutMs = 4 * 3_600_000;
-/** The profiles a record run launches: BASE-J's, J1's and J2's. */
-export const recordProfiles: readonly string[] = ["base", "j1", "j2"];
+/** The profiles a record run launches: BASE-J's and those of J1, J2, J3's walk, J4 and J8. */
+export const recordProfiles: readonly string[] = ["base", "j1", "j2", "j3", "j4", "j8"];
+/** The `--grep` of a record run: its journeys and no other (J3's X2 test runs on the fake remote). */
+export const recordGrep = "J1|J2|J3 read|J4|J8";
 /** The access token must outlive the run by this much (a refresh would rotate the real token). */
 export const minimumCredentialLifeMs = 24 * 3_600_000;
 /** The refresh token the product is given instead of the real one (the first-run harness's rule). */
@@ -72,7 +80,7 @@ export function recordLaunchRefusal(input: {
   fakeRemote: boolean;
 }): string | null {
   if (!recordProfiles.includes(input.profile))
-    return `A record run launches only ${recordProfiles.join(", ")} (not ${input.profile}): run it with --grep "J1|J2"`;
+    return `A record run launches only ${recordProfiles.join(", ")} (not ${input.profile}): run it with --grep "${recordGrep}"`;
   if (input.cassette === false || input.fakeRemote)
     return "A record run launches every profile on its take, never without a cassette or with the fake remote";
   if (input.cassette !== input.selected)
