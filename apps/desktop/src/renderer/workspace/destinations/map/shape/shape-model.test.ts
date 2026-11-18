@@ -22,6 +22,7 @@ import {
   warningsValue,
   weekText
 } from "./shape-model";
+import { subtreeGrowth } from "./shape-growth";
 import {
   sample,
   sampleChange,
@@ -136,6 +137,58 @@ describe("the selected block", () => {
 });
 
 describe("the table alternative", () => {
+  /** What `topics.history` answers: the new items each topic holds directly now, summed in days. */
+  const ownNew = (own: Record<number, number>) =>
+    subtreeGrowth(
+      sampleNodes(),
+      Object.entries(own).map(([n, arrivals]) => ({
+        topicId: shapeId(Number(n)),
+        daily: [{ day: "2026-11-18", arrivals }]
+      }))
+    );
+  const rowsOf = (growth: ReadonlyMap<string, number>) =>
+    new Map(tableRows(en, layout, true, 0, growth).map((row) => [row.key, row]));
+
+  it("shows the new items placed directly on the root in the unsorted row, so the column adds up", () => {
+    // Gate U2: the whole tree read "+1" and every topic "0". The one new item lives on the root.
+    const rows = rowsOf(ownNew({ [sample.root]: 1 }));
+    expect(rows.get(key(sample.root))!.growth).toBe("+1");
+    expect(rows.get(unsortedCellKey)!.growth).toBe("+1");
+    expect(rows.get(key(sample.memory))!.growth).toBe("0");
+    expect(
+      panelModel(en, layout, unsortedCellKey, true, 0, ownNew({ [sample.root]: 1 }))
+    ).toMatchObject({ kind: "unsorted", growth: 1, growthText: "+1" });
+  });
+
+  it("makes every row's count the sum of the rows directly below it and its own direct items", () => {
+    const own = {
+      [sample.root]: 2,
+      [sample.forgetting]: 4,
+      [sample.decay]: 3,
+      [sample.alienist]: 36
+    };
+    const growth = ownNew(own);
+    const rows = rowsOf(growth);
+    const value = (rowKey: string) => Number(rows.get(rowKey)!.growth.replace("+", ""));
+    const rootCell = layout.byKey.get(key(sample.root))!;
+    expect(value(key(sample.root))).toBe(
+      rootCell.childKeys.reduce((sum, child) => sum + value(child), 0)
+    );
+    expect(value(key(sample.root))).toBe(45);
+    expect(value(unsortedCellKey)).toBe(2);
+    // Forgetting curve: its two subtopics (3 + 0) and the 4 it holds directly.
+    expect(value(key(sample.forgetting))).toBe(7);
+    expect(value(key(sample.memory))).toBe(7);
+    expect(value(key(sample.literature))).toBe(36);
+  });
+
+  it("leaves the unsorted row's count out until the history is read", () => {
+    expect(
+      tableRows(en, layout, true, 0, null).find((row) => row.kind === "unsorted")!.growth
+    ).toBe("—");
+    expect(panelModel(en, layout, unsortedCellKey, true, 0, null)!.growth).toBeNull();
+  });
+
   it("lists exactly the selectable blocks of the chart, in the same order", () => {
     const rows = tableRows(en, layout, true, 0);
     expect(rows.map((row) => row.key)).toEqual(layout.order);

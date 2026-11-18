@@ -4,10 +4,11 @@ import type { Translator } from "@app/i18n";
 import type { TopicHistorySeries } from "../../../../../shared/ipc-topics-history";
 
 /**
- * The growth column of Map > Shape (F5 D20): the notes that arrived in a topic over the last days.
- * `topics.history` answers per topic with its direct arrivals only (an arrival is an item's first
- * settled primary placement, or a move into the topic), at most 200 topics a request; a parent's
- * growth is the sum over its subtree, which is computed here. Days are the person's local days.
+ * The growth column of Map > Shape (F5 D20): the new items of a topic over the last days.
+ * `topics.history` answers per topic with the new items it holds directly now (an item that
+ * arrived in the library in the window, counted under its current primary placement whatever
+ * placed it: `topicNewItemsSql` in @app/db), at most 200 topics a request; a parent's growth is
+ * the sum over its subtree, which is computed here. Days are the person's local days.
  */
 
 /** The window of the "7 dias" column and of the inspector's line. */
@@ -23,7 +24,7 @@ export function growthRequests(nodes: readonly TopicShapeNode[]): string[][] {
 }
 
 /**
- * Notes that arrived in each topic and everything under it. A topic whose series was not read
+ * New items in each topic and everything under it. A topic whose series was not read
  * counts as no arrivals of its own; its descendants still add up under it.
  */
 export function subtreeGrowth(

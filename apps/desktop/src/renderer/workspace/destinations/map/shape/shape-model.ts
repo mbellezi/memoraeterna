@@ -166,7 +166,7 @@ export interface PanelModel {
   childrenText: string;
   /** Subtopics and direct notes, for the line "7 subtópicos diretos". */
   subtopics: number;
-  /** Notes that arrived in this topic and under it over the last days; null until read. */
+  /** New items in this topic and under it over the last days (`cellGrowth`); null until read. */
   growth: number | null;
   growthText: string;
   coherenceText: string;
@@ -176,6 +176,32 @@ export interface PanelModel {
   canZoom: boolean;
   /** The root of the whole tree: no topic to open and nothing to zoom into. */
   wholeTree: boolean;
+}
+
+/**
+ * The new items of a block over the last days ("7 dias"): a topic's count is its subtree's (the
+ * sums `subtreeGrowth` made). "Sem lugar" (the items placed directly on the root) has the root's
+ * own: the root's count less its subtopics'. New items count where they live now
+ * (`topicNewItemsSql`), so with that row the column adds up like "Notas": the whole tree's "+N" is
+ * the sum of the rows directly below it. Undefined until the history is read.
+ */
+export function cellGrowth(
+  layout: IcicleLayout,
+  cell: IcicleCell,
+  growth: ReadonlyMap<string, number> | null
+): number | undefined {
+  if (!growth) return undefined;
+  if (cell.node) return growth.get(cell.node.id);
+  if (cell.kind !== "unsorted") return undefined;
+  const whole = growth.get(cell.topicId);
+  if (whole === undefined) return undefined;
+  const parent = cell.parentKey === null ? undefined : layout.byKey.get(cell.parentKey);
+  let below = 0;
+  for (const key of parent?.childKeys ?? []) {
+    const child = layout.byKey.get(key)?.node;
+    if (child) below += growth.get(child.id) ?? 0;
+  }
+  return Math.max(0, whole - below);
 }
 
 export function panelModel(
@@ -201,13 +227,14 @@ export function panelModel(
   };
   const node = cell.node;
   if (!node) {
+    const own = cellGrowth(layout, cell, growth);
     return {
       ...base,
       kind: "unsorted",
       childrenText: "—",
       subtopics: 0,
-      growth: null,
-      growthText: "—",
+      growth: own ?? null,
+      growthText: growthText(t, own),
       coherenceText: "—",
       health: null,
       mark: null,
@@ -254,7 +281,7 @@ export interface TableRow {
   items: number;
   direct: number | null;
   subtopics: number | null;
-  /** Notes that arrived in the topic and under it over the last days ("+8"; "—" until read). */
+  /** New items in the topic and under it over the last days ("+8"; "—" until read). */
   growth: string;
   coherence: string;
   health: TopicHealth | null;
@@ -283,7 +310,7 @@ export function tableRows(
       items: cell.value,
       direct: node ? node.directItems : null,
       subtopics: node ? node.children : null,
-      growth: node ? growthText(t, growth?.get(node.id)) : "—",
+      growth: growthText(t, cellGrowth(layout, cell, growth)),
       coherence: node ? coherenceText(t, node.coherence) : "—",
       health: node ? node.health : null,
       mark: node ? managementMark(t, node.management) : null
