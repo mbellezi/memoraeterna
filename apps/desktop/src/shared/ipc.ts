@@ -1184,7 +1184,7 @@ export const similarityDebugClearResultSchema = z
 
 export const aiProviderKindSchema = z.enum(["google", "openai-compatible", "openai-codex"]);
 export const aiReasoningLevelSchema = AiReasoningLevelSchema;
-export const aiModelParameterCapabilitiesSchema = AiModelParameterCapabilitiesSchema;
+const aiModelParameterCapabilitiesSchema = AiModelParameterCapabilitiesSchema;
 export const aiModelParametersSchema = AiModelParametersSchema;
 export const aiConfigurableTaskSchema = z.enum([
   "embedding",

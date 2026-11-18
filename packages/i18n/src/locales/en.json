@@ -600,7 +600,6 @@
     "cancelBatch": "Cancel batch and organization"
   },
   "organization": {
-    "pageSynthesis": "Page synthesis",
     "global": "Global defaults",
     "function": "Function overrides",
     "domain": "Domain defaults",
@@ -1012,23 +1011,13 @@
       "processingSource": "Processing {title}"
     },
     "stages": {
-      "organizeKnowledge": "Integrate into the Wiki",
-      "queued": "Queued",
-      "preparation": "Import preparation",
-      "conversion": "Conversion",
-      "structureDetection": "Structure detection",
-      "structureReview": "Structure review",
-      "materialization": "Materialization",
       "chunking": "Chunking",
       "embedding": "Embedding",
       "summarization": "Summarization",
       "atomicNotes": "Atomic notes",
       "knowledgeGraph": "Knowledge graph",
       "atomicNoteMatching": "Note matching",
-      "sourceMatching": "Relationships between sources",
-      "obsidianProjection": "Obsidian projection",
-      "aggregateSummarization": "Aggregate summary",
-      "completed": "Completed"
+      "sourceMatching": "Relationships between sources"
     },
     "stageStatus": {
       "pending": "Pending",
@@ -2100,17 +2089,7 @@
   },
   "sourceRelations": {
     "openNote": "Open note",
-    "detailPanel": "Relationship panel",
-    "title": "Relationships between ideas",
-    "entityView": "Connections through entities",
-    "view": "Source graph view",
     "processingHint": "Reuses existing note relationships and finds additional conceptual connections using summaries and original passages. Does not generate new atomic notes.",
-    "budgetHint": "Limits are shared by a root and its chapters per execution. The input budget counts tokens reported by the provider, including repairs. A call may exceed it; subsequent calls then stop. This is not a total ingestion budget: output, summaries, notes, graph and embeddings have separate usage. Existing relations are preserved. Scores are provisional, not probabilities.",
-    "maxRelationsPerPair": "Relationships per source pair",
-    "maxInputTokens": "Input token budget",
-    "minImportance": "Minimum conceptual importance",
-    "minConfidence": "Minimum evidence confidence",
-    "includeWeakTypes": "Allow “mentions” and generic “related”",
     "provenanceHint": "Counts represent distinct conceptual connections, not repeated passages. Notes and summaries may derive from the same evidence.",
     "loadError": "Could not load or update relationships. Reload and try again.",
     "empty": "No qualified relationships yet. Process “Relationships between sources” to discover them.",
@@ -2136,11 +2115,6 @@
     "restore": "Restore as suggestion",
     "previous": "Previous",
     "next": "Next",
-    "coverage": {
-      "linked": "{promoted} relationships from note connections · {judged} of {candidates} nearest sources judged",
-      "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted",
-      "undecided": "{judged} of {candidates} nearest sources judged · left undecided: {undecided}, to be judged again later"
-    },
     "edgeSharedEntity": "Shared entities",
     "edgeSemanticRelation": "Semantic relation"
   },
@@ -2658,7 +2632,6 @@
     "needsEvidenceReview": "Review these citations before treating the evidence as verified."
   },
   "obsidianWiki": {
-    "title": "Wiki projection",
     "catalog": "Source catalog",
     "connections": "Source connections",
     "catalogOnly": "Catalog reference — no original document",
@@ -2668,20 +2641,14 @@
     "openApp": "Open in Memora Eterna",
     "unavailable": "Unavailable reference",
     "readOnly": "A compatible plugin with editorial permission saves title and section edits to Memora. Without it, edits stay local. Generated navigation, evidence and relations are read only.",
-    "scope": "Projection scope",
     "allSources": "All sources (leave selection empty)",
-    "descendants": "Include source descendants",
-    "saveScope": "Save scope",
-    "pending": "Local edits pending",
     "review": "Review changes",
     "base": "Last synchronized version",
     "local": "Vault version",
     "proposed": "Application version",
     "recover": "Preserve local copy and use application version",
     "recoveryHint": "Recovery keeps your vault version in .memora-recovery and projection history before writing the application version. Wiki edits are not imported.",
-    "empty": "No pending wiki edits.",
     "loading": "Loading projection…",
-    "queued": "Projection updates run through the job queue.",
     "retiredTitle": "Old wiki files",
     "retiredHint": "The old wiki was removed, so its files leave the vault projection. Unchanged files move to .memora-recovery/retired-wiki. Files you edited stay where they are until you move them.",
     "retiredArchived": "Moved to recovery",
@@ -2879,7 +2846,6 @@
     }
   },
   "prompts": {
-    "navigationDescription": "AI wording and variables",
     "title": "Prompts",
     "description": "Edit the instructions used by the application. Changes affect future work; saving never reprocesses your library.",
     "search": "Search prompts or variables",
@@ -2948,17 +2914,10 @@
     "modelAssessment": "AI draft — original references and semantic support checked by the selected model; still unreviewed by a person."
   },
   "obsidianLayout": {
-    "title": "Vault layout",
-    "preview": "Preview layout migration",
     "apply": "Apply / resume migration",
     "rollback": "Roll back migration",
-    "language": "Layout language",
-    "copyAssets": "Copy managed attachments",
-    "hint": "Close every managed editor before continuing. Pending or open files must be excluded or resolved. Files and exact versions are backed up; unrelated files are preserved.",
     "closed": "I closed all managed editors, including other applications",
     "exclude": "Exclude this file",
-    "empty": "No layout migration has been requested.",
-    "legacy": "Legacy layout",
     "error": "Migration needs attention. Resolve or exclude the listed files, then preview again.",
     "bibliography": "Bibliography",
     "summary": "Generated summary",
@@ -2966,7 +2925,6 @@
     "materialized": "Original text is available in the ordered child sources; this parent does not duplicate it.",
     "assetOmitted": "Attachment omitted by storage choice",
     "assetUnavailable": "Attachment unavailable",
-    "state": "Migration state",
     "review": "Review paths and versions",
     "presence": "Reconnect the current plugin and close managed editors, then resume. The plugin has not confirmed that file capture is paused.",
     "open": "This file is open in Obsidian. Close it or exclude it and preview again.",

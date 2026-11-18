@@ -600,7 +600,6 @@
     "cancelBatch": "Annuler le lot et l’organisation"
   },
   "organization": {
-    "pageSynthesis": "Synthèse de page",
     "global": "Valeurs globales",
     "function": "Personnalisations par fonction",
     "domain": "Valeurs du domaine",
@@ -1012,23 +1011,13 @@
       "processingSource": "Traitement de {title}"
     },
     "stages": {
-      "organizeKnowledge": "Intégrer au Wiki",
-      "queued": "En attente",
-      "preparation": "Preparation de l'importation",
-      "conversion": "Conversion",
-      "structureDetection": "Detection de structure",
-      "structureReview": "Revision de structure",
-      "materialization": "Materialisation",
       "chunking": "Decoupage",
       "embedding": "Embedding",
       "summarization": "Resume",
       "atomicNotes": "Notes atomiques",
       "knowledgeGraph": "Graphe de connaissances",
       "atomicNoteMatching": "Mise en relation",
-      "sourceMatching": "Relations entre sources",
-      "obsidianProjection": "Projection Obsidian",
-      "aggregateSummarization": "Resume agrege",
-      "completed": "Terminee"
+      "sourceMatching": "Relations entre sources"
     },
     "stageStatus": {
       "pending": "En attente",
@@ -2100,17 +2089,7 @@
   },
   "sourceRelations": {
     "openNote": "Ouvrir la note",
-    "detailPanel": "Panneau des relations",
-    "title": "Relations entre idées",
-    "entityView": "Connexions par entités",
-    "view": "Vue du graphe des sources",
     "processingHint": "Réutilise les relations des notes existantes et découvre des connexions conceptuelles à partir des résumés et passages originaux. Ne génère pas de nouvelles notes atomiques.",
-    "budgetHint": "Limites partagées par la racine et ses chapitres par exécution. Le budget d’entrée compte les tokens déclarés par le fournisseur, réparations incluses. Un appel peut le dépasser ; les suivants s’arrêtent. Ce n’est pas un budget total : sortie, résumés, notes, graphe et embeddings ont une consommation distincte. Les relations existantes sont conservées. Les scores sont provisoires, pas des probabilités.",
-    "maxRelationsPerPair": "Relations par paire de sources",
-    "maxInputTokens": "Budget de tokens en entrée",
-    "minImportance": "Importance conceptuelle minimale",
-    "minConfidence": "Confiance minimale dans les preuves",
-    "includeWeakTypes": "Autoriser « mentionne » et « lié » générique",
     "provenanceHint": "Les décomptes représentent des connexions conceptuelles distinctes, pas des passages répétés. Notes et résumés peuvent provenir des mêmes preuves.",
     "loadError": "Impossible de charger ou modifier les relations. Rechargez et réessayez.",
     "empty": "Aucune relation qualifiée. Lancez « Relations entre sources » pour en découvrir.",
@@ -2136,11 +2115,6 @@
     "restore": "Rétablir comme suggestion",
     "previous": "Précédente",
     "next": "Suivante",
-    "coverage": {
-      "linked": "{promoted} relations issues des liens entre notes · {judged} sources les plus proches évaluées sur {candidates}",
-      "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
-      "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
-    },
     "edgeSharedEntity": "Entités partagées",
     "edgeSemanticRelation": "Relation sémantique"
   },
@@ -2658,7 +2632,6 @@
     "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées."
   },
   "obsidianWiki": {
-    "title": "Projection du wiki",
     "catalog": "Catalogue des sources",
     "connections": "Liens entre sources",
     "catalogOnly": "Référence du catalogue — sans document original",
@@ -2668,20 +2641,14 @@
     "openApp": "Ouvrir dans Memora Eterna",
     "unavailable": "Référence indisponible",
     "readOnly": "Un plugin compatible avec le droit d’écriture enregistre les titres et sections dans Memora. Sans lui, les modifications restent locales. Navigation, preuves et relations générées restent en lecture seule.",
-    "scope": "Périmètre de projection",
     "allSources": "Toutes les sources (sélection vide)",
-    "descendants": "Inclure les descendants",
-    "saveScope": "Enregistrer le périmètre",
-    "pending": "Modifications locales en attente",
     "review": "Examiner les modifications",
     "base": "Dernière version synchronisée",
     "local": "Version du coffre",
     "proposed": "Version de l’application",
     "recover": "Conserver la copie locale et utiliser la version de l’application",
     "recoveryHint": "La récupération conserve la version locale dans .memora-recovery et dans l’historique avant d’écrire la version de l’application. Les modifications du wiki ne sont pas importées.",
-    "empty": "Aucune modification en attente.",
     "loading": "Chargement de la projection…",
-    "queued": "Les mises à jour utilisent la file de tâches.",
     "retiredTitle": "Anciens fichiers du wiki",
     "retiredHint": "L’ancien wiki a été supprimé, ses fichiers quittent donc la projection. Les fichiers inchangés passent dans .memora-recovery/retired-wiki. Ceux que vous avez modifiés restent en place jusqu’à ce que vous les déplaciez.",
     "retiredArchived": "Déplacés vers la récupération",
@@ -2879,7 +2846,6 @@
     }
   },
   "prompts": {
-    "navigationDescription": "Instructions et variables IA",
     "title": "Prompts",
     "description": "Modifiez les instructions de l’application. Les modifications concernent les travaux futurs ; enregistrer ne retraite jamais la bibliothèque.",
     "search": "Rechercher prompts ou variables",
@@ -2948,17 +2914,10 @@
     "modelAssessment": "Brouillon IA — références originales et support sémantique vérifiés par le modèle sélectionné ; toujours sans révision humaine."
   },
   "obsidianLayout": {
-    "title": "Organisation du coffre",
-    "preview": "Aperçu de la migration",
     "apply": "Appliquer / reprendre la migration",
     "rollback": "Annuler la migration",
-    "language": "Langue des dossiers",
-    "copyAssets": "Copier les pièces jointes gérées",
-    "hint": "Fermez tous les éditeurs gérés avant de continuer. Excluez ou résolvez les fichiers ouverts ou en attente. Les fichiers et versions exactes sont sauvegardés ; les autres fichiers sont préservés.",
     "closed": "J’ai fermé tous les éditeurs gérés, y compris dans les autres applications",
     "exclude": "Exclure ce fichier",
-    "empty": "Aucune migration demandée.",
-    "legacy": "Ancienne organisation",
     "error": "La migration nécessite une intervention. Résolvez ou excluez les fichiers indiqués, puis créez un nouvel aperçu.",
     "bibliography": "Bibliographie",
     "summary": "Résumé généré",
@@ -2966,7 +2925,6 @@
     "materialized": "Le texte original se trouve dans les sources enfants ordonnées ; le parent ne le duplique pas.",
     "assetOmitted": "Pièce jointe omise par le choix de stockage",
     "assetUnavailable": "Pièce jointe indisponible",
-    "state": "État de la migration",
     "review": "Examiner les chemins et versions",
     "presence": "Reconnectez le plugin actuel et fermez les éditeurs gérés, puis reprenez. Le plugin n’a pas confirmé la pause des modifications.",
     "open": "Ce fichier est ouvert dans Obsidian. Fermez-le ou excluez-le et créez un nouvel aperçu.",
