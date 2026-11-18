@@ -41,7 +41,7 @@ import {
   recordLaunchRefusal,
   recordMode
 } from "./record.js";
-import { startLaunchRecord } from "./record-summary.js";
+import { cassetteResponseCounts, recordedSince, startLaunchRecord } from "./record-summary.js";
 
 export { defaultCassette } from "./record.js";
 /** FR2's second source (`defaultSecondSourceKey` of the first-run harness): J0 checks the cassette serves it. */
@@ -49,7 +49,10 @@ export const secondSourceKey = "wikibooks-en-memory-and-language";
 export const defaultLocale = "pt-BR";
 /** The built main entry, relative to the checkout. */
 export const builtMain = join("apps", "desktop", "out", "main", "index.js");
-/** Knobs a journey never inherits nor sets: a cassette miss must fail, never run live. */
+/**
+ * Knobs a journey never inherits nor sets itself. The harness alone sets the miss policy
+ * (`launchKnobs`): a miss on a remote route fails, never runs live; a miss on a local model runs.
+ */
 const forbiddenKnobs = ["MEMORA_AI_CASSETTE_LOCAL_MISSES", "MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE"];
 /** Inherited `MEMORA_*` variables a journey keeps: where the vendored PostgreSQL lives. */
 const keptKnobs = ["MEMORA_POSTGRES_SIDECAR_ROOT"];
@@ -162,10 +165,14 @@ export function electronBinary(): string {
   return binary;
 }
 
-/** The environment of a launch: the inherited one without `MEMORA_*` knobs, plus the journey's. */
+/**
+ * The environment of a launch: the inherited one without `MEMORA_*` knobs, the harness's own
+ * (`launchKnobs`, not checked), then the journey's (a forbidden one is refused).
+ */
 export function journeyEnvironment(
   inherited: Readonly<Record<string, string | undefined>>,
-  journey: Record<string, string>
+  journey: Record<string, string>,
+  harness: Record<string, string> = {}
 ): Record<string, string> {
   for (const name of Object.keys(journey))
     if (forbiddenKnobs.includes(name)) throw new Error(`A journey never sets ${name}`);
@@ -176,7 +183,7 @@ export function journeyEnvironment(
     if (name === "ELECTRON_RUN_AS_NODE" || name === "ELECTRON_RENDERER_URL") continue;
     environment[name] = value;
   }
-  return { ...environment, ...journey };
+  return { ...environment, ...harness, ...journey };
 }
 
 /**
@@ -202,6 +209,11 @@ export function launchKnobs(input: {
   if (input.cassette) {
     knobs.MEMORA_AI_CASSETTE = input.cassette.mode;
     knobs.MEMORA_AI_CASSETTE_DIR = input.cassette.dir;
+    // The app's order of work is not the same on every run (which pairs of notes it ranks depends on
+    // what had arrived), so a replay meets a pair the take does not hold. A miss on a LOCAL model
+    // (the ranker, the embedder: deterministic, on this machine, no provider) runs live and is counted
+    // (`localLiveCalls`); a miss on a remote route still fails its call (F3 D41's policy).
+    if (input.cassette.mode === "replay") knobs.MEMORA_AI_CASSETTE_LOCAL_MISSES = "live";
     // A replay never refreshes catalog headers (`catalog-header-policy.ts`, off under `replay` only):
     // a record must not either, or its library and its later calls differ from the replay's.
     if (input.cassette.mode === "record") knobs.MEMORA_CATALOG_HEADERS = "off";
@@ -237,6 +249,23 @@ export async function prepareCassette(run: JourneysRun, name: string): Promise<s
   await cloneProfile(source, target, run.repoRoot);
   await rm(join(target, "misses"), { recursive: true, force: true });
   return target;
+}
+
+/**
+ * The local-model calls a replay ran live (misses on the ranker or the embedder, `launchKnobs`): the
+ * responses the run's copy of the cassette gained over its source, per task type. A replay writes
+ * nothing else to its copy (a remote miss is saved under `misses/`).
+ */
+export async function localLiveCalls(
+  run: Pick<JourneysRun, "repoRoot" | "scratchDir">,
+  name: string = journeysCassette()
+): Promise<{ total: number; byTask: Record<string, number> }> {
+  const source = join(run.repoRoot, ".cache", "topics", "cassettes", assertCassetteName(name));
+  const byTask = recordedSince(
+    await cassetteResponseCounts(source),
+    await cassetteResponseCounts(runCassetteDir(run, name))
+  );
+  return { total: Object.values(byTask).reduce((sum, count) => sum + count, 0), byTask };
 }
 
 /** What a run's cassette missed: the count per task type (no prompt, no output). */
@@ -329,7 +358,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     cassette: cassetteDir ? { mode: recording ? "record" : "replay", dir: cassetteDir } : null,
     fakeRemote: options.fakeRemote ? { plan: fakeRemotePlan, dataRoot: run.scratchDir } : null
   });
-  const env = journeyEnvironment(process.env, { ...journey, ...(options.env ?? {}) });
+  const env = journeyEnvironment(process.env, options.env ?? {}, journey);
   // What the app prints (its database status and errors go to the console) is kept beside the run's
   // evidence, `<evidence>/<profile name>/app.log`, redacted line by line. The listeners are attached
   // the moment the launch resolves: a line printed before that is not in the file.

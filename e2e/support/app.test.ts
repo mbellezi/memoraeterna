@@ -66,8 +66,15 @@ describe("journeyEnvironment", () => {
     });
   });
 
-  it("refuses the knobs a journey never sets", () => {
+  it("refuses the knobs a journey never sets, and takes the harness's own unchecked", () => {
     expect(() => journeyEnvironment({}, { MEMORA_AI_CASSETTE_LOCAL_MISSES: "live" })).toThrow();
+    expect(
+      journeyEnvironment(
+        { PATH: "/bin" },
+        { A: "journey" },
+        { A: "harness", MEMORA_AI_CASSETTE_LOCAL_MISSES: "live" }
+      )
+    ).toEqual({ PATH: "/bin", A: "journey", MEMORA_AI_CASSETTE_LOCAL_MISSES: "live" });
     expect(() => journeyEnvironment({}, { MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE: "1" })).toThrow();
   });
 
@@ -101,10 +108,15 @@ describe("launchKnobs", () => {
   };
   const take = "/repo/.cache/f5/scratch/journeys/r/cassettes/journeys-f5";
 
-  it("replays the run's copy of the cassette", () => {
+  it("replays the run's copy of the cassette, a miss on a local model running live", () => {
     expect(
       launchKnobs({ ...base, cassette: { mode: "replay", dir: take }, fakeRemote: null })
-    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "replay", MEMORA_AI_CASSETTE_DIR: take });
+    ).toEqual({
+      ...always,
+      MEMORA_AI_CASSETTE: "replay",
+      MEMORA_AI_CASSETTE_DIR: take,
+      MEMORA_AI_CASSETTE_LOCAL_MISSES: "live"
+    });
   });
 
   it("records on the run's copy in a record launch, with the catalog headers off as in a replay", () => {

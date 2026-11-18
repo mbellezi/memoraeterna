@@ -12,9 +12,11 @@
 //   included, `waitForSettled`) the Knowledge controls are paused with autonomy Off, so every
 //   clone starts quiet, and the app quits.
 //
-// A cassette miss fails the setup (MEMORA_AI_CASSETTE_LOCAL_MISSES stays unset) and names the task
-// types that missed: the orchestrator then records `journeys-f5` (R4). The returned teardown gives
-// the slots back.
+// A cassette miss on a remote route fails the setup and names the task types that missed: the
+// orchestrator then records `journeys-f5` (R4). A miss on a local model (the ranker, the embedder)
+// runs live and is counted in `base-j.json` (`localLive`): the app does not rank the same pairs of
+// notes on every run, and those models are deterministic and on this machine. The returned teardown
+// gives the slots back.
 //
 // Knobs: MEMORA_JOURNEYS_RUN (run id), MEMORA_JOURNEYS_BUILD=skip (use the existing build),
 // MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base> (clone it instead of building one; never a
@@ -57,6 +59,7 @@ import {
   importGoldenSource,
   invokeApp,
   launchMemora,
+  localLiveCalls,
   modelSeedDir,
   recordedWriterModel,
   runCassetteDir,
@@ -117,6 +120,8 @@ export interface BaseJRecord {
   ranker: string;
   counts: { sources: number; notes: number; topics: number; relations: number };
   misses: { total: number; byTask: Record<string, number> };
+  /** A replay's misses on a local model, run live (`localLiveCalls`); absent on older records. */
+  localLive?: { total: number; byTask: Record<string, number> };
   /** Present on a record run's base: its profile holds the real credential, never to be cloned. */
   recording?: true;
 }
@@ -322,6 +327,7 @@ async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promis
     };
     await invokeApp(session.page, "knowledgeControls.update", { paused: true, autonomy: "off" });
     const misses = await cassetteMisses(runCassetteDir(run, cassette));
+    const localLive = recordRun ? null : await localLiveCalls(run, cassette);
     const record: BaseJRecord = {
       run: run.id,
       builtAt: new Date().toISOString(),
@@ -331,10 +337,14 @@ async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promis
       ranker: firstRun.ranker,
       counts,
       misses,
+      ...(localLive ? { localLive } : {}),
       ...(recordRun ? { recording: true as const } : {})
     };
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
-    log(`BASE-J: ${JSON.stringify(counts)}; cassette misses ${misses.total}`);
+    log(
+      `BASE-J: ${JSON.stringify(counts)}; cassette misses ${misses.total}` +
+        (localLive ? `; local calls run live ${JSON.stringify(localLive.byTask)}` : "")
+    );
     if (misses.total > 0)
       throw new Error(
         `BASE-J missed ${misses.total} cassette calls (${JSON.stringify(misses.byTask)}): ` +
