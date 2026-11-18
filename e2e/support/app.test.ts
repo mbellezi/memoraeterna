@@ -108,15 +108,31 @@ describe("launchKnobs", () => {
   };
   const take = "/repo/.cache/f5/scratch/journeys/r/cassettes/journeys-f5";
 
-  it("replays the run's copy of the cassette, a miss on a local model running live", () => {
+  it("replays the run's copy of the cassette, a miss on a local model running live only in a fill pass", () => {
     expect(
       launchKnobs({ ...base, cassette: { mode: "replay", dir: take }, fakeRemote: null })
+    ).toEqual({ ...always, MEMORA_AI_CASSETTE: "replay", MEMORA_AI_CASSETTE_DIR: take });
+    expect(
+      launchKnobs({
+        ...base,
+        cassette: { mode: "replay", dir: take },
+        fakeRemote: null,
+        localMissesLive: true
+      })
     ).toEqual({
       ...always,
       MEMORA_AI_CASSETTE: "replay",
       MEMORA_AI_CASSETTE_DIR: take,
       MEMORA_AI_CASSETTE_LOCAL_MISSES: "live"
     });
+    expect(
+      launchKnobs({
+        ...base,
+        cassette: { mode: "record", dir: take },
+        fakeRemote: null,
+        localMissesLive: true
+      })
+    ).not.toHaveProperty("MEMORA_AI_CASSETTE_LOCAL_MISSES");
   });
 
   it("records on the run's copy in a record launch, with the catalog headers off as in a replay", () => {

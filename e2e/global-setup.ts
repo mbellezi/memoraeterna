@@ -12,11 +12,11 @@
 //   included, `waitForSettled`) the Knowledge controls are paused with autonomy Off, so every
 //   clone starts quiet, and the app quits.
 //
-// A cassette miss on a remote route fails the setup and names the task types that missed: the
-// orchestrator then records `journeys-f5` (R4). A miss on a local model (the ranker, the embedder)
-// runs live and is counted in `base-j.json` (`localLive`): the app does not rank the same pairs of
-// notes on every run, and those models are deterministic and on this machine. The returned teardown
-// gives the slots back.
+// A cassette miss fails the setup and names the task types that missed: the orchestrator then records
+// `journeys-f5` (R4). MEMORA_JOURNEYS_LOCAL_MISSES=live makes the run a fill pass (`launchKnobs`): a
+// miss on a local model runs live, is written to the run's copy and is counted in `base-j.json`
+// (`localLive`), to be added to the cassette by hand; a fill pass proves nothing. The returned
+// teardown gives the slots back.
 //
 // Knobs: MEMORA_JOURNEYS_RUN (run id), MEMORA_JOURNEYS_BUILD=skip (use the existing build),
 // MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base> (clone it instead of building one; never a
@@ -120,7 +120,7 @@ export interface BaseJRecord {
   ranker: string;
   counts: { sources: number; notes: number; topics: number; relations: number };
   misses: { total: number; byTask: Record<string, number> };
-  /** A replay's misses on a local model, run live (`localLiveCalls`); absent on older records. */
+  /** A fill pass's misses on a local model, run live (`localLiveCalls`); absent on older records. */
   localLive?: { total: number; byTask: Record<string, number> };
   /** Present on a record run's base: its profile holds the real credential, never to be cloned. */
   recording?: true;

@@ -50,8 +50,8 @@ export const defaultLocale = "pt-BR";
 /** The built main entry, relative to the checkout. */
 export const builtMain = join("apps", "desktop", "out", "main", "index.js");
 /**
- * Knobs a journey never inherits nor sets itself. The harness alone sets the miss policy
- * (`launchKnobs`): a miss on a remote route fails, never runs live; a miss on a local model runs.
+ * Knobs a journey never inherits nor sets itself: a cassette miss fails, never runs live. Only the
+ * harness's fill pass lets a miss on a local model run (`launchKnobs`).
  */
 const forbiddenKnobs = ["MEMORA_AI_CASSETTE_LOCAL_MISSES", "MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE"];
 /** Inherited `MEMORA_*` variables a journey keeps: where the vendored PostgreSQL lives. */
@@ -195,6 +195,8 @@ export function launchKnobs(input: {
   repoRoot: string;
   seedDir: string;
   cassette: { mode: "replay" | "record"; dir: string } | null;
+  /** A fill pass: a replay's misses on a local model run live (never in a proof). */
+  localMissesLive?: boolean;
   /** The fakes start only on a profile inside `<dataRoot>/profiles/`: the run folder. */
   fakeRemote: { plan: string; dataRoot: string } | null;
 }): Record<string, string> {
@@ -209,11 +211,13 @@ export function launchKnobs(input: {
   if (input.cassette) {
     knobs.MEMORA_AI_CASSETTE = input.cassette.mode;
     knobs.MEMORA_AI_CASSETTE_DIR = input.cassette.dir;
-    // The app's order of work is not the same on every run (which pairs of notes it ranks depends on
-    // what had arrived), so a replay meets a pair the take does not hold. A miss on a LOCAL model
-    // (the ranker, the embedder: deterministic, on this machine, no provider) runs live and is counted
-    // (`localLiveCalls`); a miss on a remote route still fails its call (F3 D41's policy).
-    if (input.cassette.mode === "replay") knobs.MEMORA_AI_CASSETTE_LOCAL_MISSES = "live";
+    // A fill pass (MEMORA_JOURNEYS_LOCAL_MISSES=live, the orchestrator's): a replay whose misses on a
+    // LOCAL model (the ranker, the embedder) run live and are written to the run's copy, to be added
+    // to the cassette by hand. A recorded run and a replay do not rank exactly the same pairs (a
+    // record's live calls shift the order of work), and the live call's own delay shifts the replay
+    // in turn, so a fill pass is never a proof: the proof is a replay with no miss of any kind.
+    if (input.cassette.mode === "replay" && input.localMissesLive)
+      knobs.MEMORA_AI_CASSETTE_LOCAL_MISSES = "live";
     // A replay never refreshes catalog headers (`catalog-header-policy.ts`, off under `replay` only):
     // a record must not either, or its library and its later calls differ from the replay's.
     if (input.cassette.mode === "record") knobs.MEMORA_CATALOG_HEADERS = "off";
@@ -252,9 +256,9 @@ export async function prepareCassette(run: JourneysRun, name: string): Promise<s
 }
 
 /**
- * The local-model calls a replay ran live (misses on the ranker or the embedder, `launchKnobs`): the
- * responses the run's copy of the cassette gained over its source, per task type. A replay writes
- * nothing else to its copy (a remote miss is saved under `misses/`).
+ * The local-model calls a fill pass ran live (misses on the ranker or the embedder, `launchKnobs`):
+ * the responses the run's copy of the cassette gained over its source, per task type; none in a plain
+ * replay, which writes nothing to its copy but the requests it missed (`misses/`).
  */
 export async function localLiveCalls(
   run: Pick<JourneysRun, "repoRoot" | "scratchDir">,
@@ -356,6 +360,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     repoRoot: run.repoRoot,
     seedDir: modelSeedDir(run),
     cassette: cassetteDir ? { mode: recording ? "record" : "replay", dir: cassetteDir } : null,
+    localMissesLive: process.env.MEMORA_JOURNEYS_LOCAL_MISSES?.trim() === "live",
     fakeRemote: options.fakeRemote ? { plan: fakeRemotePlan, dataRoot: run.scratchDir } : null
   });
   const env = journeyEnvironment(process.env, options.env ?? {}, journey);
