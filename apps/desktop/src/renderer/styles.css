@@ -215,21 +215,6 @@
   animation: graph-tooltip-in var(--motion-fast) ease-out both;
 }
 
-.section-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--motion-base) ease-out;
-}
-
-.section-collapse > * {
-  overflow: hidden;
-  min-height: 0;
-}
-
-.section-collapse.section-collapse-open {
-  grid-template-rows: 1fr;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .motion-fade-in-up,
   .motion-scale-in,
@@ -239,9 +224,5 @@
 
   .motion-graph-tooltip-in {
     animation: none;
-  }
-
-  .section-collapse {
-    transition: none;
   }
 }

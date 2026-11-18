@@ -2,12 +2,6 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkdownPreview } from "./MarkdownEditor";
-import pageContent from "../workspace/panels/source/source-content.tsx?raw";
-import pageParts from "../workspace/panels/source/source-parts.tsx?raw";
-
-// The Source page's parts live in the source panel files.
-const sourcePage = [pageParts, pageContent].join("\n");
-const sources: Record<string, string> = { "the source panel": sourcePage };
 
 describe("reading surfaces use the serif reading token", () => {
   it("renders Markdown previews (source reader, wiki pages, answers) in the reading face", () => {
@@ -23,22 +17,5 @@ describe("reading surfaces use the serif reading token", () => {
     const html = renderToString(<MarkdownPreview markdown="" emptyLabel="Nothing to preview" />);
     expect(html).toContain("Nothing to preview");
     expect(html).not.toContain("font-reading");
-  });
-
-  it.each(["the source panel"])(
-    "draws every note idea statement in %s in the reading face",
-    (file) => {
-      const statements = [
-        ...sources[file]!.matchAll(/className="([^"]*)">\s*\{(?:note|result)\.ideaStatement\}/gu)
-      ];
-      expect(statements.length).toBeGreaterThan(0);
-      for (const [, className] of statements) expect(className).toContain("font-reading");
-    }
-  );
-
-  it("draws source chunk text in the reading face", () => {
-    const chunks = [...sourcePage.matchAll(/className="([^"]*)">\{chunk\.content\}/gu)];
-    expect(chunks.length).toBeGreaterThan(0);
-    for (const [, className] of chunks) expect(className).toContain("font-reading");
   });
 });

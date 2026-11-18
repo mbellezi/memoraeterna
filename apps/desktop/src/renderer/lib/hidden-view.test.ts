@@ -1,12 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import {
-  isSilentRefresh,
-  showsLoadError,
-  syncModalDialog,
-  type LoadOutcome,
-  type ModalDialog
-} from "./hidden-view";
+import { isSilentRefresh, showsLoadError, type LoadOutcome } from "./hidden-view";
 
 const loaded = (overrides: Partial<LoadOutcome> = {}): LoadOutcome => ({
   key: "list",
@@ -43,40 +37,5 @@ describe("refreshing a view that was hidden", () => {
     );
     expect(showsLoadError({ silent: true, previous: loaded(), key: "other" })).toBe(true);
     expect(showsLoadError({ silent: true, previous: null, key: "list" })).toBe(true);
-  });
-});
-
-describe("modal dialogs of a hidden view", () => {
-  function fakeDialog(open = false) {
-    const dialog = {
-      open,
-      showModal: vi.fn(() => {
-        dialog.open = true;
-      }),
-      close: vi.fn(() => {
-        dialog.open = false;
-      })
-    };
-    return dialog satisfies ModalDialog;
-  }
-
-  it("closes an open modal when the view is hidden and opens it again when shown", () => {
-    const dialog = fakeDialog();
-    syncModalDialog(dialog, true);
-    expect(dialog.open).toBe(true);
-    syncModalDialog(dialog, false);
-    expect(dialog.open).toBe(false);
-    syncModalDialog(dialog, true);
-    expect(dialog.showModal).toHaveBeenCalledTimes(2);
-  });
-
-  it("never opens a modal twice or closes one that is closed", () => {
-    const open = fakeDialog(true);
-    syncModalDialog(open, true);
-    expect(open.showModal).not.toHaveBeenCalled();
-    const closed = fakeDialog(false);
-    syncModalDialog(closed, false);
-    expect(closed.close).not.toHaveBeenCalled();
-    expect(() => syncModalDialog(null, true)).not.toThrow();
   });
 });

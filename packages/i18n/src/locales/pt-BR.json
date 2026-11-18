@@ -597,45 +597,16 @@
       "sources": "Não foi possível carregar as fontes."
     },
     "contextCoverage": "Contexto opcional: {included} de {available} itens couberam no orçamento do modelo. Os trechos originais continuam disponíveis.",
-    "sourceCount": "Fontes no escopo: {count}",
-    "title": "Respostas com fontes",
     "ask": "Perguntar",
-    "question": "Sua pergunta",
-    "function": "Função",
-    "readOnly": "As respostas leem o material selecionado e citam os trechos que usam. Elas não editam o conhecimento nem executam correspondências.",
-    "libraryScope": "Biblioteca inteira",
-    "topicScope": "Escopo do tópico",
-    "topicScopeNamed": "Tópico: {title}",
-    "topicScopeHint": "As respostas usam as notas e os trechos colocados em “{title}” e em seus subtópicos, e citam os trechos originais em que se baseiam.",
     "noSources": "Nenhuma fonte corresponde à busca.",
-    "reviewedOnly": "Somente revisados",
-    "descendants": "Incluir subitens das fontes",
     "optional": "Usar conceitos, notas e entidades existentes",
-    "hybrid": "Adicionar busca semântica disponível",
-    "answering": "Lendo as evidências selecionadas e preparando uma resposta citada…",
-    "coverage": "{selected} trechos usados · {total} recuperados · {sources} fontes no escopo",
-    "partial": "Cobertura parcial: apenas uma seleção limitada do material disponível foi usada.",
     "complete": "Entradas selecionadas concluídas",
-    "stale": "O material de apoio mudou. Revise estas afirmações antes de reutilizá-las.",
     "gaps": "Lacunas e limites das evidências",
-    "textOnly": "Texto, títulos e conceitos fundamentados; nenhum embedding de consulta solicitado.",
-    "vectorAvailable": "Recuperação semântica compatível disponível",
-    "vectorUnavailable": "Recuperação semântica indisponível ou excluída pela privacidade; a busca textual permanece disponível.",
     "processingHint": "Organize este lote em um tópico após o processamento selecionado. Reutilize um título ou alias elegível e revise antes de aplicar. Notas, grafo e correspondências continuam opcionais.",
     "processingRequired": "Informe o título do tópico. O modelo segue o roteador, salvo substituição explícita.",
-    "cancelBatch": "Cancelar lote e organização",
-    "status": {
-      "waitingForProvider": "Aguardando o provedor"
-    }
+    "cancelBatch": "Cancelar lote e organização"
   },
   "organization": {
-    "forceModel": "Forçar outro modelo",
-    "defaultModel": "Modelo padrão",
-    "routerHint": "Usa o modelo configurado no roteador de tarefas.",
-    "inputTokens": "Tokens de entrada informados",
-    "outputTokens": "Tokens de saída informados",
-    "estimatedCost": "Estimativas disponíveis (USD)",
-    "unavailable": "Indisponível",
     "pageSynthesis": "Síntese de página",
     "global": "Padrões globais",
     "function": "Substituições por função",
@@ -652,8 +623,6 @@
     "noModel": "Nenhum perfil generativo elegível. Configure um nas definições de IA.",
     "offline": "Somente local",
     "loading": "Carregando organização…",
-    "cancel": "Cancelar execução",
-    "usage": "Detalhes da execução",
     "close": "Fechar",
     "refresh": "Atualizar",
     "errors": {
@@ -725,18 +694,11 @@
   "viewHistory": {
     "open": "Abrir {title}",
     "pinLimit": "Você pode fixar até {count} itens. Desafixe um para fixar outro.",
-    "changeFailed": "Não foi possível salvar a alteração.",
-    "clear": "Limpar recentes",
-    "kind": {
-      "source": "Fonte",
-      "note": "Nota",
-      "question": "Pergunta"
-    }
+    "changeFailed": "Não foi possível salvar a alteração."
   },
   "shell": {
     "navigation": {
       "label": "Navegação principal",
-      "library": "Biblioteca",
       "jobs": "Tarefas",
       "knowledgeGraph": "Grafo do Conhecimento",
       "settings": "Ajustes"
@@ -1737,41 +1699,16 @@
       "confirmCount": "Importar fonte com {count} sub-elementos"
     }
   },
-  "search": {
-    "page": "Página"
-  },
   "library": {
-    "error": "Nao foi possivel carregar a biblioteca.",
-    "container": "Container",
-    "containerHint": "Esta coleção somente com metadados está pronta para receber fontes-filhas.",
-    "actions": {
-      "process": "Processar esta fonte"
-    },
-    "delete": {
-      "action": "Apagar fonte",
-      "deleting": "Apagando...",
-      "failed": "Nao foi possivel apagar a fonte."
-    },
     "openOriginal": "Abrir original",
     "openFile": "Abrir arquivo original",
-    "noSummary": "Nenhum resumo foi gerado.",
     "chunk": "Trecho {index}",
     "sections": {
       "metadata": "Metadados",
-      "summary": "Resumo",
-      "document": "Documento Markdown",
       "originals": "Arquivos originais",
-      "chunks": "Trechos da fonte",
-      "atomicNotes": "Notas atomicas",
       "relations": "Relações entre notas"
     },
     "detail": {
-      "stats": {
-        "documents": "Documentos",
-        "chunks": "Trechos",
-        "notes": "Notas atomicas",
-        "relations": "Relacoes"
-      },
       "rawMetadata": "Metadados brutos"
     }
   },
@@ -1782,7 +1719,6 @@
   },
   "knowledge": {
     "notes": {
-      "emptyForSource": "Esta fonte ainda nao possui notas atomicas.",
       "aiBadge": "IA",
       "aiBadgeHint": "Gerada por IA. A nota já está em uso; revisá-la é opcional.",
       "aiBadgeLong": "Gerada por IA",
@@ -1813,7 +1749,6 @@
     },
     "relations": {
       "empty": "Nenhuma relacao relevante entre notas foi encontrada.",
-      "pendingInvolved": "Inclui nota pendente de revisao",
       "linked": "Ligadas: {type}",
       "explanations": {
         "hybrid": "As notas ultrapassaram o limiar de similaridade hibrida.",
@@ -2678,7 +2613,6 @@
     "fetchUrl": "Buscar metadados e conteúdo",
     "save": "Salvar alterações",
     "addChild": "Adicionar subitem",
-    "pages": "Paginação",
     "moreMetadata": "Metadados adicionais",
     "enrichmentEmpty": "Nenhum resultado. Refine o título ou use ISBN / DOI. Você pode continuar manualmente.",
     "enrichmentError": "A consulta ao catálogo está indisponível. Você pode continuar manualmente.",
@@ -2751,7 +2685,6 @@
       "earlier": "Versões anteriores"
     },
     "edit": "Editar fonte",
-    "editContent": "Editar conteúdo",
     "errors": {
       "earlier": "Não foi possível abrir essa versão.",
       "kept": "Os outros painéis continuam abertos e nada foi alterado.",
@@ -3860,9 +3793,6 @@
     "evidence": "Experiências e originais de apoio",
     "review": "Revise a alteração completa, incluindo identidades das notas e índices de leitura afetados.",
     "noteDate": "Data registrada pelo autor",
-    "sourceOwned": "Nota vinculada à fonte",
-    "knowledgeOwned": "Nota de conhecimento preservada",
-    "supersededNote": "Substituída · histórico preservado",
     "openRevision": "Abrir esta revisão"
   },
   "objects": {
@@ -3893,10 +3823,8 @@
       }
     },
     "citation": {
-      "openPassage": "Abrir o trecho na fonte",
       "showing": "Mostrando o trecho citado",
       "unavailable": "Este trecho não está na versão atual da fonte. Ele pode pertencer a uma versão anterior.",
-      "earlierVersions": "Mostrar versões anteriores",
       "cited": "Trecho citado"
     },
     "errors": {

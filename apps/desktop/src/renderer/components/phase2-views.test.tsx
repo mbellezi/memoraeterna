@@ -17,7 +17,6 @@ import {
   localModelViewSchema,
   storageSettingsSchema
 } from "../../shared/ipc";
-import { expandedCardScrollBlock } from "../workspace/panels/source/source-parts";
 import {
   isRankerModel,
   LocalModelDefaults,
@@ -807,15 +806,6 @@ describe("phase 2 renderer views", () => {
     expect(html).toContain("Full failure reason");
     expect(html).toContain("max_output_tokens must be less than or equal to 8192");
     expect(html).toContain("gpt-5.6-terra");
-  });
-
-  it("scrolls an expanded source card only when it leaves the visible viewport", () => {
-    const viewport = { top: 64, bottom: 764, height: 700 };
-    expect(expandedCardScrollBlock({ top: 100, bottom: 500, height: 400 }, viewport)).toBeNull();
-    expect(expandedCardScrollBlock({ top: 500, bottom: 820, height: 320 }, viewport)).toBe(
-      "nearest"
-    );
-    expect(expandedCardScrollBlock({ top: 80, bottom: 900, height: 820 }, viewport)).toBe("start");
   });
 
   it("renders phase 5 local model and backup controls", () => {

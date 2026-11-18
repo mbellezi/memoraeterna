@@ -64,7 +64,15 @@ const removedFiles = [
   "renderer/components/ask/ProfilePicker.tsx",
   "renderer/workspace/panels/source/source-parity.test.tsx",
   "main/services/consultation-ipc.ts",
-  "main/services/consultation-ipc.test.ts"
+  "main/services/consultation-ipc.test.ts",
+  // T158 review: the Source page parts that only the old Library drew.
+  "renderer/workspace/panels/source/source-header.tsx",
+  "renderer/workspace/panels/source/source-content.tsx",
+  "renderer/workspace/panels/source/source-notes.tsx",
+  "renderer/workspace/panels/source/source-overview.tsx",
+  "renderer/workspace/panels/source/source-relations.tsx",
+  "renderer/components/AtomicNoteRelationReferenceText.tsx",
+  "renderer/components/AtomicNoteRelationReferenceText.test.tsx"
 ];
 
 /** The removed IPC channels, by their key in `ipcChannels`. */
@@ -112,7 +120,15 @@ const removedNames = [
   "LibrarySource",
   "registerConsultationIpc",
   "watchViewHistoryChanged",
-  "LibraryExternalTarget"
+  "LibraryExternalTarget",
+  "AtomicNoteCard",
+  "CollapsibleSection",
+  "SourceTypeBadge",
+  "expandedCardScrollBlock",
+  "syncModalDialog",
+  "groupRecents",
+  "applyRecentsFocus",
+  "openedLibraryObjects"
 ];
 
 /** The removed message namespaces (the first segment of a key). */

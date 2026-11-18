@@ -12,8 +12,7 @@ import tabBodies from "./source-tab-bodies.tsx?raw";
 import tabRow from "./source-tab-row.tsx?raw";
 import strip from "./SourceStrip.tsx?raw";
 
-// The panel's own files (the T139 parts the Library still imports keep their old palette until the
-// Library goes, T158). Everything here is drawn on the tokens.
+// The panel's own files. Everything here is drawn on the tokens.
 const files: Record<string, string> = {
   "source.panel.tsx": panel,
   "source.screen.tsx": screen,

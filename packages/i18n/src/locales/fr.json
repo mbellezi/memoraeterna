@@ -597,45 +597,16 @@
       "sources": "Les sources n’ont pas pu être chargées."
     },
     "contextCoverage": "Contexte facultatif : {included} éléments sur {available} tiennent dans le budget du modèle. Les passages originaux restent disponibles.",
-    "sourceCount": "Sources dans le périmètre : {count}",
-    "title": "Réponses sourcées",
     "ask": "Poser une question",
-    "question": "Votre question",
-    "function": "Fonction",
-    "readOnly": "Les réponses lisent les documents sélectionnés et citent les passages utilisés, sans modifier les connaissances ni lancer de rapprochement.",
-    "libraryScope": "Toute la bibliothèque",
-    "topicScope": "Périmètre du sujet",
-    "topicScopeNamed": "Sujet : {title}",
-    "topicScopeHint": "Les réponses s’appuient sur les notes et les passages placés dans « {title} » et ses sous-sujets, et citent les passages originaux concernés.",
     "noSources": "Aucune source ne correspond à la recherche.",
-    "reviewedOnly": "Validés uniquement",
-    "descendants": "Inclure les sous-éléments des sources",
     "optional": "Utiliser les concepts, notes et entités existants",
-    "hybrid": "Ajouter la recherche sémantique disponible",
-    "answering": "Lecture des preuves et préparation de la réponse sourcée…",
-    "coverage": "{selected} passages utilisés · {total} récupérés · {sources} sources dans le périmètre",
-    "partial": "Couverture partielle : une sélection limitée des documents a été utilisée.",
     "complete": "Entrées sélectionnées terminées",
-    "stale": "Les éléments justificatifs ont changé. Réexaminez ces affirmations avant de les réutiliser.",
     "gaps": "Lacunes et limites des preuves",
-    "textOnly": "Texte, titres et concepts sourcés ; aucun embedding demandé.",
-    "vectorAvailable": "Recherche sémantique compatible disponible",
-    "vectorUnavailable": "Recherche sémantique indisponible ou exclue par la confidentialité ; la recherche textuelle reste disponible.",
     "processingHint": "Organisez ce lot en un sujet après le traitement choisi. Réutilisez un titre ou alias admissible et examinez avant application. Notes, graphe et rapprochements restent facultatifs.",
     "processingRequired": "Saisissez un titre. Le modèle suit le routeur, sauf remplacement explicite.",
-    "cancelBatch": "Annuler le lot et l’organisation",
-    "status": {
-      "waitingForProvider": "En attente du fournisseur"
-    }
+    "cancelBatch": "Annuler le lot et l’organisation"
   },
   "organization": {
-    "forceModel": "Forcer un autre modèle",
-    "defaultModel": "Modèle par défaut",
-    "routerHint": "Utilise le modèle configuré dans le routeur des tâches.",
-    "inputTokens": "Jetons d’entrée signalés",
-    "outputTokens": "Jetons de sortie signalés",
-    "estimatedCost": "Estimations disponibles (USD)",
-    "unavailable": "Indisponible",
     "pageSynthesis": "Synthèse de page",
     "global": "Valeurs globales",
     "function": "Personnalisations par fonction",
@@ -652,8 +623,6 @@
     "noModel": "Aucun profil génératif admissible. Configurez-en un dans les paramètres IA.",
     "offline": "Local uniquement",
     "loading": "Chargement de l’organisation…",
-    "cancel": "Annuler l’exécution",
-    "usage": "Détails de l’exécution",
     "close": "Fermer",
     "refresh": "Actualiser",
     "errors": {
@@ -725,18 +694,11 @@
   "viewHistory": {
     "open": "Ouvrir {title}",
     "pinLimit": "Vous pouvez épingler jusqu’à {count} éléments. Désépinglez-en un pour en épingler un autre.",
-    "changeFailed": "Impossible d’enregistrer la modification.",
-    "clear": "Effacer les récents",
-    "kind": {
-      "source": "Source",
-      "note": "Note",
-      "question": "Question"
-    }
+    "changeFailed": "Impossible d’enregistrer la modification."
   },
   "shell": {
     "navigation": {
       "label": "Navigation principale",
-      "library": "Bibliotheque",
       "jobs": "Taches",
       "knowledgeGraph": "Graphe de connaissances",
       "settings": "Parametres"
@@ -1737,41 +1699,16 @@
       "confirmCount": "Importer la source avec {count} sous-elements"
     }
   },
-  "search": {
-    "page": "Page"
-  },
   "library": {
-    "error": "Impossible de charger la bibliotheque.",
-    "container": "Conteneur",
-    "containerHint": "Ce conteneur de metadonnees est pret a recevoir des sources enfants.",
-    "actions": {
-      "process": "Traiter cette source"
-    },
-    "delete": {
-      "action": "Supprimer la source",
-      "deleting": "Suppression...",
-      "failed": "Impossible de supprimer la source."
-    },
     "openOriginal": "Ouvrir l'original",
     "openFile": "Ouvrir le fichier original",
-    "noSummary": "Aucun resume n'a ete genere.",
     "chunk": "Segment {index}",
     "sections": {
       "metadata": "Metadonnees",
-      "summary": "Resume",
-      "document": "Document Markdown",
       "originals": "Fichiers originaux",
-      "chunks": "Segments de la source",
-      "atomicNotes": "Notes atomiques",
       "relations": "Relations entre notes"
     },
     "detail": {
-      "stats": {
-        "documents": "Documents",
-        "chunks": "Fragments",
-        "notes": "Notes atomiques",
-        "relations": "Relations"
-      },
       "rawMetadata": "Métadonnées brutes"
     }
   },
@@ -1782,7 +1719,6 @@
   },
   "knowledge": {
     "notes": {
-      "emptyForSource": "Cette source n'a pas encore de notes atomiques.",
       "aiBadge": "IA",
       "aiBadgeHint": "Générée par l’IA. La note est déjà utilisée ; la relire est facultatif.",
       "aiBadgeLong": "Générée par l’IA",
@@ -1813,7 +1749,6 @@
     },
     "relations": {
       "empty": "Aucune relation pertinente entre les notes.",
-      "pendingInvolved": "Inclut une note en attente de revision",
       "linked": "Liées : {type}",
       "explanations": {
         "hybrid": "Les notes ont depasse le seuil de similarite hybride.",
@@ -2678,7 +2613,6 @@
     "fetchUrl": "Récupérer les métadonnées et le contenu",
     "save": "Enregistrer",
     "addChild": "Ajouter un sous-élément",
-    "pages": "Pagination",
     "moreMetadata": "Métadonnées supplémentaires",
     "enrichmentEmpty": "Aucun résultat. Précisez le titre ou utilisez un ISBN / DOI. Vous pouvez continuer manuellement.",
     "enrichmentError": "Le catalogue est indisponible. Vous pouvez continuer manuellement.",
@@ -2751,7 +2685,6 @@
       "earlier": "Versions précédentes"
     },
     "edit": "Modifier la source",
-    "editContent": "Modifier le contenu",
     "errors": {
       "earlier": "Impossible d’ouvrir cette version.",
       "kept": "Vos autres panneaux restent ouverts et rien n’a été modifié.",
@@ -3860,9 +3793,6 @@
     "evidence": "Expériences et originaux à l’appui",
     "review": "Révisez la modification complète, y compris les identités des notes et les index de lecture concernés.",
     "noteDate": "Date notée par l’auteur",
-    "sourceOwned": "Note liée à la source",
-    "knowledgeOwned": "Note de connaissance conservée",
-    "supersededNote": "Remplacée · historique conservé",
     "openRevision": "Ouvrir cette révision"
   },
   "objects": {
@@ -3893,10 +3823,8 @@
       }
     },
     "citation": {
-      "openPassage": "Ouvrir le passage dans la source",
       "showing": "Passage cité affiché",
       "unavailable": "Ce passage n'est pas dans la version actuelle de la source. Il appartient peut-être à une version antérieure.",
-      "earlierVersions": "Afficher les versions antérieures",
       "cited": "Passage cité"
     },
     "errors": {

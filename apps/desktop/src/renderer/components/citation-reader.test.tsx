@@ -1,16 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createTranslator } from "@app/i18n";
 
-import { AtomicNoteCard } from "../workspace/panels/source/source-parts";
 import { MarkdownPreview } from "./MarkdownEditor";
-
-const t = createTranslator("en");
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const sourceId = id(1);
-const chunkIds = [id(11), id(12), id(13)];
-const noop = () => undefined;
-const spanIds = [id(21), id(22), id(23)];
 
 describe("Markdown highlight", () => {
   const render = (value: string, highlight?: { start: number; end: number; id: string }) =>
@@ -63,47 +54,6 @@ describe("Markdown highlight", () => {
     expect(render(value)).not.toContain("data-cited-passage");
     expect(render(value, { start: 500, end: 600, id: "x" })).not.toContain("data-cited-passage");
     expect(render(value, { start: 3, end: 3, id: "x" })).not.toContain("data-cited-passage");
-  });
-});
-
-describe("note cards", () => {
-  const note = {
-    ownership: "source",
-    supersessionStatus: "current",
-    id: id(30),
-    title: "Spacing flattens the curve",
-    bodyMarkdown: "Reviewing at spaced intervals flattens the forgetting curve.",
-    ideaStatement: "Spacing flattens forgetting.",
-    language: "en",
-    status: "active",
-    sourceItemId: sourceId,
-    sourceSpanId: spanIds[1]!,
-    evidenceChunkId: chunkIds[1]!,
-    generationModel: "model",
-    generationPromptVersion: "atomic-note-v4",
-    humanProtected: false,
-    createdAt: "2026-10-14T10:00:00.000Z",
-    updatedAt: "2026-10-14T10:00:00.000Z"
-  } as Parameters<typeof AtomicNoteCard>[0]["note"];
-
-  it("is a summary whose title opens the Note page", () => {
-    const html = renderToString(<AtomicNoteCard note={note} focused t={t} onOpenNote={noop} />);
-    expect(html).toMatch(/<button[^>]*>Spacing flattens the curve<\/button>/);
-    expect(html).toContain("Spacing flattens forgetting.");
-    expect(html).toContain('id="atomic-note-');
-    expect(html).toContain("ring-accent");
-    // The page shows the text, the passage and where the note is: the card does not.
-    expect(html).not.toContain("Reviewing at spaced intervals");
-    expect(html).not.toContain("where-is-this");
-    expect(html).not.toContain("Open the passage this note comes from");
-    expect(html).not.toContain("aria-expanded");
-  });
-
-  it("shows the title as text without a way to open the page", () => {
-    const bare = renderToString(<AtomicNoteCard note={note} t={t} />);
-    expect(bare).not.toContain("<button");
-    expect(bare).toContain("Spacing flattens the curve");
-    expect(bare).not.toContain("ring-accent");
   });
 });
 

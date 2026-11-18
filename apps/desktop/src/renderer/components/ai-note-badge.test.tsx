@@ -3,33 +3,9 @@ import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { AiNoteBadge } from "./AiNoteBadge";
-import { AtomicNoteCard } from "../workspace/panels/source/source-parts";
 
 const t = createTranslator("en");
 const escaped = (text: string) => text.replaceAll("'", "&#x27;");
-const noteId = "00000000-0000-4000-8000-000000000001";
-const sourceId = "00000000-0000-4000-8000-000000000002";
-const chunkId = "00000000-0000-4000-8000-000000000003";
-
-const note = (status: string) =>
-  ({
-    ownership: "source",
-    supersessionStatus: "current",
-    id: noteId,
-    title: "Spacing flattens the curve",
-    bodyMarkdown: "Reviewing at spaced intervals flattens the forgetting curve.",
-    ideaStatement: "Spacing flattens forgetting.",
-    language: "en",
-    status,
-    sourceItemId: sourceId,
-    sourceSpanId: null,
-    evidenceChunkId: chunkId,
-    generationModel: "model",
-    generationPromptVersion: "atomic-note-v4",
-    humanProtected: false,
-    createdAt: "2026-10-14T10:00:00.000Z",
-    updatedAt: "2026-10-14T10:00:00.000Z"
-  }) as Parameters<typeof AtomicNoteCard>[0]["note"];
 
 describe("AI provenance badge on notes", () => {
   it("marks a note that is still active from birth, in every locale, with an accessible hint", () => {
@@ -85,20 +61,5 @@ describe("AI provenance badge on notes", () => {
     expect(
       renderToString(<AiNoteBadge t={t} status="active" humanProtected variant="full" />)
     ).toBe("");
-  });
-
-  it("shows in the Library note list next to the status, and only for active notes", () => {
-    const active = renderToString(<AtomicNoteCard note={note("active")} t={t} />);
-    expect(active).toContain("Active");
-    expect(active).toContain('data-testid="ai-note-badge"');
-    const approved = renderToString(<AtomicNoteCard note={note("approved")} t={t} />);
-    expect(approved).toContain("Approved");
-    expect(approved).not.toContain("ai-note-badge");
-    // A note a person edited stays active but is theirs: no AI badge on its card.
-    const edited = renderToString(
-      <AtomicNoteCard note={{ ...note("active"), humanProtected: true }} t={t} />
-    );
-    expect(edited).toContain("Active");
-    expect(edited).not.toContain("ai-note-badge");
   });
 });
