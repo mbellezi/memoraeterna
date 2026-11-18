@@ -37,7 +37,6 @@ describe("the renderer's push subscriptions", () => {
     // an event is tested over a fake bus; this checks that the component calls it.
     const consumers: Record<string, string[]> = {
       "../components/note-page/NotePage.tsx": ["watchExplanationDelta("],
-      "../components/RecentObjects.tsx": ["watchViewHistoryChanged("],
       "../components/topics/TopicNavigator.tsx": ["followNavigatorEvents("],
       "../components/topic-page/topic-page-controller.ts": ["onTreeChanged"],
       "../workspace/destinations/map/shape/shape-controller.ts": ["onTreeChanged"],

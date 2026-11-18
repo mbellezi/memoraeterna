@@ -13,7 +13,6 @@ export const fullWindow = true;
 export const surface = "settings-knowledge";
 
 const t = screenTranslator();
-const noop = () => undefined;
 
 /**
  * What the Knowledge section reads, over a library whose owner raised the monthly cap: the six
@@ -97,7 +96,6 @@ function Screen() {
         initialSection="knowledge"
         sections={{ knowledge: section }}
         initialQuery={query ?? ""}
-        onOpenClassic={noop}
       />
     </div>
   );

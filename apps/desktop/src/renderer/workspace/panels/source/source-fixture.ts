@@ -4,7 +4,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const paragraphs = ["First paragraph of the document.", "Second paragraph, the cited one."];
 const markdown = `# A book\n\n${paragraphs.join("\n\n")}\n`;
 
-export const sourceFixtureIds = {
+const sourceFixtureIds = {
   source: id(1),
   document: id(2),
   chunks: [id(11), id(12)],
@@ -15,7 +15,7 @@ export const sourceFixtureIds = {
   child: id(51)
 } as const;
 
-/** One source with every part the Source page draws, for the parity and part tests. */
+/** One source with every part the Source page draws, for the part tests. */
 export function sourceFixture() {
   return sourceDetailSchema.parse({
     id: sourceFixtureIds.source,

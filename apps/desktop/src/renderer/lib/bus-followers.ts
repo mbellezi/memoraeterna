@@ -41,12 +41,3 @@ export function watchImportProgress(
     onProgress(event);
   });
 }
-
-/** The view history changed (an open, a pin, a clear): a shown list reads it again. */
-export function watchViewHistoryChanged(
-  api: ApiOf,
-  active: boolean,
-  onChanged: () => void
-): () => void {
-  return subscribeAppEvent(active, api, "view.changed", () => onChanged());
-}

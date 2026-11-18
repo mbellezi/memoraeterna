@@ -54,8 +54,6 @@ import type {
   ViewHistoryRecordInput
 } from "./view-history.js";
 import type {
-  ConsultationInput,
-  ConsultationResult,
   NotePage,
   NotePageInputSchema,
   NotePageRelations,
@@ -130,7 +128,6 @@ import {
   GraphEntityTypeSchema,
   MetadataEnrichmentQuerySchema,
   ProcessingPlanRequestSchema,
-  SearchResultSchema,
   SourceDescriptorDraftSchema,
   SourceDescriptorSchema,
   SourceItemTypeSchema,
@@ -149,8 +146,6 @@ import {
 export const ipcChannels = {
   /** The one push channel of the typed event bus (`app-events.ts`). */
   appEvents: "app:events",
-  consultationAsk: "app:consultation:ask",
-  consultationCancel: "app:consultation:cancel",
   /** F4 D13: the six Knowledge controls (Settings › Knowledge, T98): read, and change any subset. */
   knowledgeControlsGet: "app:knowledge:controls:get",
   knowledgeControlsUpdate: "app:knowledge:controls:update",
@@ -255,7 +250,6 @@ export const ipcChannels = {
   monitoringList: "app:monitoring:list",
   monitoringDetail: "app:monitoring:detail",
   monitoringPrune: "app:monitoring:prune",
-  debugSimilarityRunsList: "app:debug:similarity-runs:list",
   debugSimilarityRunsClear: "app:debug:similarity-runs:clear",
   libraryReset: "app:library:reset",
   ingestionCreateManual: "app:ingestion:create-manual",
@@ -274,36 +268,25 @@ export const ipcChannels = {
   ingestionStructureSave: "app:ingestion:structure:save",
   ingestionStructureConfirm: "app:ingestion:structure:confirm",
   ingestionProcess: "app:ingestion:process",
-  ingestionBatchesList: "app:ingestion:batches:list",
   relationLabelsStart: "app:knowledge:relation-labels:start",
   relationLabelsStatus: "app:knowledge:relation-labels:status",
   jobsList: "app:jobs:list",
   jobsCancel: "app:jobs:cancel",
   jobsRetry: "app:jobs:retry",
-  jobsDelete: "app:jobs:delete",
   jobsClearCompletedOrFailed: "app:jobs:clear-completed-or-failed",
-  searchQuery: "app:search:query",
-  libraryList: "app:library:list",
-  libraryBrowse: "app:library:browse",
   libraryDocumentGet: "app:library:document:get",
   librarySourceGet: "app:library:source:get",
   librarySourceDelete: "app:library:source:delete",
   libraryAssetOpen: "app:library:asset:open",
   libraryAssetData: "app:library:asset:data",
-  knowledgePendingNotesList: "app:knowledge:notes:pending:list",
   knowledgeNoteReview: "app:knowledge:notes:review",
-  knowledgeGraphDashboardGet: "app:knowledge:graph-dashboard:get",
   sourceRelationsList: "app:knowledge:source-relations:list",
   sourceRelationsReview: "app:knowledge:source-relations:review",
-  knowledgeGraphSourceConnectionDetailsGet:
-    "app:knowledge:graph-dashboard:source-connection-details:get",
   aiProvidersList: "app:ai:providers:list",
   aiProvidersSave: "app:ai:providers:save",
   aiProvidersDelete: "app:ai:providers:delete",
   aiProvidersTest: "app:ai:providers:test",
-  aiModelsList: "app:ai:models:list",
   aiModelsDiscover: "app:ai:models:discover",
-  aiParameterCapabilitiesGet: "app:ai:parameter-capabilities:get",
   aiOpenAiCodexConnect: "app:ai:openai-codex:connect",
   aiOpenAiCodexDisconnect: "app:ai:openai-codex:disconnect",
   aiProfilesList: "app:ai:profiles:list",
@@ -323,7 +306,6 @@ export const ipcChannels = {
   aiDecisionsStatus: "app:ai:decisions:status",
   aiDecisionsSetEnabled: "app:ai:decisions:set-enabled",
   aiDecisionsSaveKey: "app:ai:decisions:save-key",
-  aiDecisionsRemoveKey: "app:ai:decisions:remove-key",
   aiDecisionsTestKey: "app:ai:decisions:test-key",
   localModelsList: "app:local-models:list",
   localModelsStatuses: "app:local-models:statuses",
@@ -834,23 +816,6 @@ export const processingQueueResultSchema = z
   })
   .strict();
 
-export const processingBatchSchema = z
-  .object({
-    id: z.string().uuid(),
-    trigger: z.string(),
-    requestedPlan: z.record(z.string(), z.unknown()),
-    effectivePlan: z.record(z.string(), z.unknown()),
-    reingestionPolicy: z.string(),
-    status: z.string(),
-    progress: z.number().min(0).max(1),
-    totalItems: z.number().int().nonnegative(),
-    completedItems: z.number().int().nonnegative(),
-    failedItems: z.number().int().nonnegative(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime()
-  })
-  .strict();
-
 export const sourceSuggestionSchema = z
   .object({
     id: z.string().uuid(),
@@ -935,13 +900,6 @@ export const jobsClearResultSchema = z
   })
   .strict();
 
-export const jobsDeleteResultSchema = z
-  .object({
-    deletedJobs: z.number().int().nonnegative(),
-    deletedRuns: z.number().int().nonnegative()
-  })
-  .strict();
-
 export const libraryResetResultSchema = z
   .object({
     deletedSources: z.number().int().nonnegative(),
@@ -961,46 +919,6 @@ export const sourceDeletionResultSchema = z
   })
   .strict();
 
-export const librarySourceSchema = z
-  .object({
-    id: z.string().uuid(),
-    parentSourceItemId: z.string().uuid().nullable(),
-    parentTitle: z.string().nullable().default(null),
-    structurePosition: z.number().int().nonnegative().nullable(),
-    childCount: z.number().int().nonnegative(),
-    hasDocument: z.boolean(),
-    type: SourceItemTypeSchema,
-    title: z.string().min(1),
-    subtitle: z.string().nullable(),
-    sourceUri: z.string().nullable(),
-    language: z.string().min(1),
-    summary: z.string().nullable(),
-    metadata: z.record(z.string(), z.unknown()),
-    processingStatus: z.string().min(1),
-    currentStage: z.string().min(1),
-    textScore: z.number().min(0).max(1).nullable().default(null),
-    embeddingScore: z.number().min(0).max(1).nullable().default(null),
-    graphScore: z.number().min(0).max(1).nullable().default(null),
-    rankingScore: z.number().nonnegative().nullable().default(null),
-    matchKind: z.enum(["traditional", "embedding", "graph", "combined"]).nullable().default(null),
-    matchExcerpt: z.string().nullable().default(null),
-    matchLocation: z.string().nullable().default(null),
-    embeddingNeedsRefresh: z.boolean().default(false),
-    updatedAt: z.string().datetime()
-  })
-  .strict();
-
-export const libraryBrowseInputSchema = z
-  .object({
-    sourceTypes: SourceItemTypeSchema.array().default([]),
-    query: z.string().max(500).default(""),
-    searchMode: z.enum(["traditional", "hybrid"]).default("hybrid"),
-    parentId: z.string().uuid().nullable().optional(),
-    ids: z.string().uuid().array().max(100).optional(),
-    offset: z.number().int().nonnegative().default(0),
-    limit: z.number().int().min(1).max(100).default(48)
-  })
-  .strict();
 export const sourceUrlPreviewInputSchema = z
   .object({ type: z.enum(["WebArticle", "Video"]), url: z.string().url().max(4000) })
   .strict();
@@ -1028,7 +946,6 @@ export const sourceEditResultSchema = z
     contentChanged: z.boolean()
   })
   .strict();
-export type LibraryBrowseInput = z.input<typeof libraryBrowseInputSchema>;
 export type SourceEditInput = z.infer<typeof sourceEditInputSchema>;
 
 export const atomicNoteViewSchema = z
@@ -1050,90 +967,6 @@ export const atomicNoteViewSchema = z
     humanProtected: z.boolean(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime()
-  })
-  .strict();
-
-export const knowledgeGraphDashboardModeSchema = z.enum(["sources", "atomic_notes"]);
-export const knowledgeGraphDashboardInputSchema = z
-  .object({
-    mode: knowledgeGraphDashboardModeSchema,
-    sourceView: z.enum(["relations", "entities"]).default("relations")
-  })
-  .strict();
-export const knowledgeGraphDashboardNodeSchema = z
-  .object({
-    id: z.string().uuid(),
-    kind: z.enum(["source", "atomic_note"]),
-    title: z.string().min(1),
-    subtitle: z.string().nullable(),
-    content: z.string().max(4_000).nullable(),
-    sourceItemId: z.string().uuid(),
-    sourceType: SourceItemTypeSchema.nullable(),
-    noteStatus: z.enum(["active", "pending_review", "approved", "rejected", "archived"]).nullable(),
-    detailCount: z.number().int().nonnegative(),
-    parentSourceItemId: z.string().uuid().nullable(),
-    childCount: z.number().int().nonnegative()
-  })
-  .strict();
-export const knowledgeGraphDashboardEdgeSchema = z
-  .object({
-    id: z.string().min(1),
-    source: z.string().uuid(),
-    target: z.string().uuid(),
-    kind: z.enum(["shared_entity", "semantic_relation", "atomic_note_relation", "source_relation"]),
-    label: z.string().min(1),
-    description: z.string().nullable(),
-    weight: z.number().positive(),
-    // Null when there is no percentage to show: a source relation promoted from note links, or a
-    // relations v2 note relation (F3 D42, R4).
-    confidence: z.number().min(0).max(1).nullable(),
-    details: z.array(z.string()),
-    /** A source relation nobody kept (decision 29); only source relation edges say so. */
-    suggested: z.boolean().optional()
-  })
-  .strict();
-export const knowledgeGraphDashboardSchema = z
-  .object({
-    mode: knowledgeGraphDashboardModeSchema,
-    sourceView: z.enum(["relations", "entities"]).optional(),
-    nodes: z.array(knowledgeGraphDashboardNodeSchema).max(20_000),
-    edges: z.array(knowledgeGraphDashboardEdgeSchema).max(50_000),
-    truncated: z.boolean()
-  })
-  .strict();
-export const knowledgeGraphSourceConnectionDetailsInputSchema = z
-  .object({
-    sourceItemId: z.string().uuid(),
-    targetSourceItemId: z.string().uuid()
-  })
-  .strict();
-export const knowledgeGraphSourceConnectionDetailsSchema = z
-  .object({
-    sharedEntities: z.array(z.string().min(1)).max(20_000),
-    semanticRelations: z.array(z.string().min(1)).max(20_000),
-    entities: z
-      .array(
-        z.object({ id: z.string().uuid(), label: z.string().min(1), shared: z.boolean() }).strict()
-      )
-      .max(60_000),
-    relations: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            source: z.string().uuid(),
-            target: z.string().uuid(),
-            label: z.string().min(1)
-          })
-          .strict()
-      )
-      .max(20_000)
-  })
-  .strict();
-
-export const pendingAtomicNoteSchema = atomicNoteViewSchema
-  .extend({
-    sourceTitle: z.string().nullable()
   })
   .strict();
 
@@ -1336,64 +1169,10 @@ export const atomicNoteReviewInputSchema = z
     }
   });
 
-export const searchInputSchema = z
-  .object({
-    text: z.string().trim().min(1),
-    sourceTypes: z.array(SourceItemTypeSchema).default([]),
-    rootSourceItemId: z.string().uuid().optional(),
-    mode: z.enum(["text", "hybrid"]).default("hybrid"),
-    limit: z.number().int().min(1).max(100).default(20)
-  })
-  .strict();
-
-export const searchResultsSchema = z.array(SearchResultSchema);
-
 export const localEmbeddingLoadStatusSchema = z
   .object({
     state: z.enum(["loading", "ready", "released", "failed"]),
     modelId: z.string().min(1)
-  })
-  .strict();
-
-export const similarityDebugResultSchema = z
-  .object({
-    id: z.string().uuid(),
-    runId: z.string().uuid(),
-    targetType: z.enum(["chunk", "atomic_note"]),
-    targetId: z.string().uuid(),
-    targetLabel: z.string().nullable(),
-    finalRank: z.number().int().positive(),
-    textRank: z.number().int().positive().nullable(),
-    vectorRank: z.number().int().positive().nullable(),
-    graphRank: z.number().int().positive().nullable(),
-    textScore: z.number().finite().nullable(),
-    vectorScore: z.number().finite().nullable(),
-    metadataScore: z.number().finite().nullable(),
-    graphScore: z.number().finite().nullable(),
-    rerankScore: z.number().finite().nullable(),
-    fusionScore: z.number().finite().nullable(),
-    finalScore: z.number().finite(),
-    passedThreshold: z.boolean().nullable(),
-    explanation: z.string().nullable(),
-    metadata: z.record(z.string(), z.unknown()),
-    createdAt: z.string().datetime()
-  })
-  .strict();
-
-export const similarityDebugRunSchema = z
-  .object({
-    id: z.string().uuid(),
-    kind: z.enum(["chunk_search", "atomic_note_matching"]),
-    queryText: z.string(),
-    queryTargetId: z.string().uuid().nullable(),
-    mode: z.string().min(1),
-    model: z.string().nullable(),
-    dimensions: z.number().int().positive().nullable(),
-    requestedLimit: z.number().int().positive(),
-    strategy: z.string().min(1),
-    metadata: z.record(z.string(), z.unknown()),
-    createdAt: z.string().datetime(),
-    results: z.array(similarityDebugResultSchema)
   })
   .strict();
 
@@ -1405,7 +1184,7 @@ export const similarityDebugClearResultSchema = z
 
 export const aiProviderKindSchema = z.enum(["google", "openai-compatible", "openai-codex"]);
 export const aiReasoningLevelSchema = AiReasoningLevelSchema;
-export const aiModelParameterCapabilitiesSchema = AiModelParameterCapabilitiesSchema;
+const aiModelParameterCapabilitiesSchema = AiModelParameterCapabilitiesSchema;
 export const aiModelParametersSchema = AiModelParametersSchema;
 export const aiConfigurableTaskSchema = z.enum([
   "embedding",
@@ -1824,26 +1603,14 @@ export type StructureConfirmInput = z.infer<typeof structureConfirmInputSchema>;
 export type StructureSaveInput = z.infer<typeof structureSaveInputSchema>;
 export type ProcessingRequest = z.infer<typeof processingRequestSchema>;
 export type ProcessingQueueResult = z.infer<typeof processingQueueResultSchema>;
-export type ProcessingBatch = z.infer<typeof processingBatchSchema>;
 export type SourceSuggestion = z.infer<typeof sourceSuggestionSchema>;
 export type JobRecord = z.infer<typeof jobRecordSchema>;
 export type JobsClearResult = z.infer<typeof jobsClearResultSchema>;
-export type JobsDeleteResult = z.infer<typeof jobsDeleteResultSchema>;
 export type LibraryResetResult = z.infer<typeof libraryResetResultSchema>;
 export type SourceDeletionResult = z.infer<typeof sourceDeletionResultSchema>;
-export type SearchInput = z.infer<typeof searchInputSchema>;
-export type SearchResult = z.infer<typeof SearchResultSchema>;
 export type LocalEmbeddingLoadStatus = z.infer<typeof localEmbeddingLoadStatusSchema>;
-export type SimilarityDebugRun = z.infer<typeof similarityDebugRunSchema>;
-export type LibrarySource = z.infer<typeof librarySourceSchema>;
 export type SourceDetail = z.infer<typeof sourceDetailSchema>;
 export type AtomicNoteView = z.infer<typeof atomicNoteViewSchema>;
-export type KnowledgeGraphDashboardMode = z.infer<typeof knowledgeGraphDashboardModeSchema>;
-export type KnowledgeGraphDashboard = z.infer<typeof knowledgeGraphDashboardSchema>;
-export type KnowledgeGraphSourceConnectionDetails = z.infer<
-  typeof knowledgeGraphSourceConnectionDetailsSchema
->;
-export type PendingAtomicNote = z.infer<typeof pendingAtomicNoteSchema>;
 export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
 export type AiProviderConfigInput = z.infer<typeof aiProviderConfigInputSchema>;
 export type AiProviderConfig = z.infer<typeof aiProviderConfigSchema>;
@@ -1866,7 +1633,6 @@ export type AiSetClassRouteInput = z.infer<typeof aiSetClassRouteInputSchema>;
 export type AiConfigurableTask = z.infer<typeof aiConfigurableTaskSchema>;
 export type AiModelParameters = z.infer<typeof aiModelParametersSchema>;
 export type AiModelParameterCapabilities = z.infer<typeof aiModelParameterCapabilitiesSchema>;
-export type AiOutputLanguage = z.infer<typeof aiOutputLanguageSchema>;
 export type LocalModelView = z.infer<typeof localModelViewSchema>;
 export type LocalModelStatusEntry = z.infer<typeof localModelStatusEntrySchema>;
 export type LocalModelDownloadInput = z.infer<typeof localModelDownloadInputSchema>;
@@ -1909,11 +1675,6 @@ export interface DesktopApi {
    * payloads that matched the schema in the preload. Returns what stops listening.
    */
   onAppEvent: <T extends AppEventType>(type: T, handler: AppEventHandler<T>) => () => void;
-  consultation: {
-    ask: (input: ConsultationInput) => Promise<ConsultationResult>;
-    /** Ends the Ask and stops the statement it has running. */
-    cancel: (id: string) => Promise<null>;
-  };
   /** The six Knowledge controls (F4 D13, Settings › Knowledge). */
   knowledgeControls: {
     /** The controls as stored, every field with its default (autonomy, cap, pause, shape, power). */
@@ -2149,7 +1910,6 @@ export interface DesktopApi {
     prune: (input: MonitoringPrune) => Promise<{ cutoff: string; count: number }>;
   };
   debug: {
-    listSimilarityRuns: () => Promise<SimilarityDebugRun[]>;
     clearSimilarityRuns: () => Promise<{ deletedCount: number }>;
   };
   ingestion: {
@@ -2175,19 +1935,15 @@ export interface DesktopApi {
     saveStructure: (input: StructureSaveInput) => Promise<DocumentStructureView>;
     confirmStructure: (input: StructureConfirmInput) => Promise<ProcessingQueueResult>;
     process: (input: ProcessingRequest) => Promise<ProcessingQueueResult>;
-    listBatches: () => Promise<ProcessingBatch[]>;
   };
   jobs: {
     list: () => Promise<JobRecord[]>;
     cancel: (jobId: string) => Promise<JobRecord | null>;
     retry: (jobId: string) => Promise<JobRecord | null>;
-    delete: (jobId: string) => Promise<JobsDeleteResult | null>;
     clearCompletedOrFailed: () => Promise<JobsClearResult>;
   };
-  /** `query` is the legacy search; `omni` is the one retriever of Cmd-K and the results panel (F5 D12). */
-  search: SearchApi & {
-    query: (input: SearchInput) => Promise<SearchResult[]>;
-  };
+  /** `omni` is the one retriever of Cmd-K and the results panel (F5 D12). */
+  search: SearchApi;
   /** Home's one read (F5 D9): what arrived, what waits, the last questions and the tree's shape. */
   home: HomeApi;
   /** The Library's table and the generation strip's data (F5 D18, T131). */
@@ -2197,8 +1953,6 @@ export interface DesktopApi {
   knowledge: {
     startRelationLabels: (input: z.infer<typeof relationLabelsInputSchema>) => Promise<string>;
     relationLabelsStatus: () => Promise<JobRecord | null>;
-    listLibrary: (sourceTypes?: SourceItemType[]) => Promise<LibrarySource[]>;
-    browseLibrary: (input: LibraryBrowseInput) => Promise<LibrarySource[]>;
     getSourceDocument: (
       input: z.infer<typeof sourceDocumentInputSchema>
     ) => Promise<z.infer<typeof sourceDocumentSchema>>;
@@ -2206,31 +1960,18 @@ export interface DesktopApi {
     deleteSource: (sourceItemId: string) => Promise<SourceDeletionResult>;
     openAsset: (assetId: string) => Promise<boolean>;
     getAssetDataUrl: (assetId: string) => Promise<string | null>;
-    listPendingNotes: () => Promise<PendingAtomicNote[]>;
     reviewNote: (input: AtomicNoteReviewInput) => Promise<AtomicNoteView | null>;
-    getGraphDashboard: (
-      mode: KnowledgeGraphDashboardMode,
-      sourceView?: "relations" | "entities"
-    ) => Promise<KnowledgeGraphDashboard>;
     listSourceRelations: (
       input: z.input<typeof sourceRelationsInputSchema>
     ) => Promise<z.infer<typeof sourceRelationsPageSchema>>;
     reviewSourceRelation: (input: z.infer<typeof sourceRelationReviewSchema>) => Promise<boolean>;
-    getGraphSourceConnectionDetails: (
-      sourceItemId: string,
-      targetSourceItemId: string
-    ) => Promise<KnowledgeGraphSourceConnectionDetails>;
   };
   ai: {
     listProviders: () => Promise<AiProviderConfig[]>;
     saveProvider: (input: AiProviderConfigInput) => Promise<AiProviderConfig>;
     deleteProvider: (providerId: string) => Promise<boolean>;
     testProvider: (providerId: string) => Promise<boolean>;
-    listModels: (providerId: string) => Promise<string[]>;
     discoverModels: (input: AiModelDiscoveryInput) => Promise<string[]>;
-    getParameterCapabilities: (
-      input: AiParameterCapabilitiesInput
-    ) => Promise<AiModelParameterCapabilities>;
     connectOpenAiCodex: () => Promise<string[]>;
     disconnectOpenAiCodex: () => Promise<void>;
     listProfiles: () => Promise<AiProfile[]>;
@@ -2250,7 +1991,6 @@ export interface DesktopApi {
     decisionsStatus: () => Promise<AiDecisionsStatus>;
     setDecisionsEnabled: (enabled: boolean) => Promise<AiDecisionsStatus>;
     saveDecisionsKey: (apiKey: string) => Promise<AiDecisionsStatus>;
-    removeDecisionsKey: () => Promise<AiDecisionsStatus>;
     testDecisionsKey: () => Promise<AiDecisionsStatus>;
   };
   localModels: {

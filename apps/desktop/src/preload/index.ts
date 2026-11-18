@@ -26,7 +26,6 @@ import {
   obsidianWikiRecoverSchema,
   obsidianWikiRetiredMoveSchema
 } from "../shared/ipc.js";
-import { ConsultationInputSchema, ConsultationResultSchema } from "@app/domain";
 import {
   BudgetSnapshotSchema,
   GardenerStatusSnapshotSchema,
@@ -131,7 +130,6 @@ import type {
   AiSetClassRouteInput,
   AiModelParameters,
   AiModelDiscoveryInput,
-  AiParameterCapabilitiesInput,
   AiProviderConfigInput,
   AtomicNoteReviewInput,
   AppSettingsUpdate,
@@ -145,7 +143,6 @@ import type {
   ProcessingRequest,
   StructureConfirmInput,
   StructureSaveInput,
-  SearchInput,
   StorageSettingsUpdate,
   IntegrationPairingInput,
   LocalModelDownloadInput,
@@ -157,7 +154,6 @@ import {
   sourceDocumentSchema,
   sourceUrlPreviewInputSchema,
   sourceUrlPreviewSchema,
-  libraryBrowseInputSchema,
   sourceEditInputSchema,
   sourceEditResultSchema,
   appSettingsSchema,
@@ -182,18 +178,12 @@ import {
   aiProviderConfigInputSchema,
   aiProviderConfigSchema,
   aiModelDiscoveryInputSchema,
-  aiModelParameterCapabilitiesSchema,
-  aiParameterCapabilitiesInputSchema,
   aiModelListSchema,
   atomicNoteReviewInputSchema,
   atomicNoteViewSchema,
-  knowledgeGraphDashboardInputSchema,
   sourceRelationsInputSchema,
   sourceRelationsPageSchema,
   sourceRelationReviewSchema,
-  knowledgeGraphDashboardSchema,
-  knowledgeGraphSourceConnectionDetailsInputSchema,
-  knowledgeGraphSourceConnectionDetailsSchema,
   databaseStatusSchema,
   ipcChannels,
   fileImportInputSchema,
@@ -210,7 +200,6 @@ import {
   duplicateCheckInputSchema,
   ingestionResultSchema,
   documentStructureViewSchema,
-  processingBatchSchema,
   processingQueueResultSchema,
   processingRequestSchema,
   structureConfirmInputSchema,
@@ -218,13 +207,8 @@ import {
   relationLabelsInputSchema,
   jobRecordSchema,
   jobsClearResultSchema,
-  jobsDeleteResultSchema,
   libraryResetResultSchema,
-  librarySourceSchema,
   manualIngestionInputSchema,
-  searchInputSchema,
-  searchResultsSchema,
-  pendingAtomicNoteSchema,
   sourceDetailSchema,
   sourceDeletionResultSchema,
   sourceSuggestionSchema,
@@ -243,7 +227,6 @@ import {
   localModelStatusEntrySchema,
   repositoryTokenInputSchema,
   obsidianSyncStatusSchema,
-  similarityDebugRunSchema,
   similarityDebugClearResultSchema,
   windowNavigationDirectionSchema,
   languageCodeSchema
@@ -267,18 +250,6 @@ const appEvents = createAppEventDispatcher(
 
 const api: DesktopApi = {
   onAppEvent: (type, handler) => appEvents.subscribe(type, handler),
-  consultation: {
-    ask: async (input) =>
-      ConsultationResultSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.consultationAsk, ConsultationInputSchema.parse(input))
-      ),
-    cancel: async (id) =>
-      z
-        .null()
-        .parse(
-          await ipcRenderer.invoke(ipcChannels.consultationCancel, z.string().uuid().parse(id))
-        )
-  },
   knowledgeControls: {
     get: async () =>
       KnowledgeControlsSchema.parse(await ipcRenderer.invoke(ipcChannels.knowledgeControlsGet)),
@@ -743,11 +714,6 @@ const api: DesktopApi = {
     }
   },
   debug: {
-    async listSimilarityRuns() {
-      return similarityDebugRunSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.debugSimilarityRunsList));
-    },
     async clearSimilarityRuns() {
       return similarityDebugClearResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.debugSimilarityRunsClear)
@@ -866,11 +832,6 @@ const api: DesktopApi = {
       return processingQueueResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.ingestionProcess, processingRequestSchema.parse(input))
       );
-    },
-    async listBatches() {
-      return processingBatchSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.ingestionBatchesList));
     }
   },
   jobs: {
@@ -885,24 +846,13 @@ const api: DesktopApi = {
       const result = await ipcRenderer.invoke(ipcChannels.jobsRetry, jobId);
       return result === null ? null : jobRecordSchema.parse(result);
     },
-    async delete(jobId: string) {
-      const result = await ipcRenderer.invoke(ipcChannels.jobsDelete, jobId);
-      return result === null ? null : jobsDeleteResultSchema.parse(result);
-    },
     async clearCompletedOrFailed() {
       return jobsClearResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.jobsClearCompletedOrFailed)
       );
     }
   },
-  search: {
-    ...createSearchApi(ipcRenderer),
-    async query(input: SearchInput) {
-      return searchResultsSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.searchQuery, searchInputSchema.parse(input))
-      );
-    }
-  },
+  search: createSearchApi(ipcRenderer),
   home: createHomeApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
   library: createLibraryApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
   entities: createEntitiesApi(ipcRenderer),
@@ -931,18 +881,6 @@ const api: DesktopApi = {
         )
       );
     },
-    async browseLibrary(input) {
-      return librarySourceSchema
-        .array()
-        .parse(
-          await ipcRenderer.invoke(ipcChannels.libraryBrowse, libraryBrowseInputSchema.parse(input))
-        );
-    },
-    async listLibrary(sourceTypes: SourceItemType[] = []) {
-      return librarySourceSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.libraryList, sourceTypes));
-    },
     async getSourceDetail(sourceItemId: string) {
       const result = await ipcRenderer.invoke(ipcChannels.librarySourceGet, sourceItemId);
       return result === null ? null : sourceDetailSchema.parse(result);
@@ -958,11 +896,6 @@ const api: DesktopApi = {
     async getAssetDataUrl(assetId: string) {
       const result = await ipcRenderer.invoke(ipcChannels.libraryAssetData, assetId);
       return typeof result === "string" ? result : null;
-    },
-    async listPendingNotes() {
-      return pendingAtomicNoteSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.knowledgePendingNotesList));
     },
     async reviewNote(input: AtomicNoteReviewInput) {
       const result = await ipcRenderer.invoke(
@@ -988,21 +921,6 @@ const api: DesktopApi = {
             sourceRelationReviewSchema.parse(input)
           )
         );
-    },
-    async getGraphDashboard(mode, sourceView = "relations") {
-      const input = knowledgeGraphDashboardInputSchema.parse({ mode, sourceView });
-      return knowledgeGraphDashboardSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.knowledgeGraphDashboardGet, input)
-      );
-    },
-    async getGraphSourceConnectionDetails(sourceItemId, targetSourceItemId) {
-      const input = knowledgeGraphSourceConnectionDetailsInputSchema.parse({
-        sourceItemId,
-        targetSourceItemId
-      });
-      return knowledgeGraphSourceConnectionDetailsSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.knowledgeGraphSourceConnectionDetailsGet, input)
-      );
     }
   },
   ai: {
@@ -1025,24 +943,11 @@ const api: DesktopApi = {
     async testProvider(providerId: string) {
       return Boolean(await ipcRenderer.invoke(ipcChannels.aiProvidersTest, providerId));
     },
-    async listModels(providerId: string) {
-      return aiModelListSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.aiModelsList, providerId)
-      );
-    },
     async discoverModels(input: AiModelDiscoveryInput) {
       return aiModelListSchema.parse(
         await ipcRenderer.invoke(
           ipcChannels.aiModelsDiscover,
           aiModelDiscoveryInputSchema.parse(input)
-        )
-      );
-    },
-    async getParameterCapabilities(input: AiParameterCapabilitiesInput) {
-      return aiModelParameterCapabilitiesSchema.parse(
-        await ipcRenderer.invoke(
-          ipcChannels.aiParameterCapabilitiesGet,
-          aiParameterCapabilitiesInputSchema.parse(input)
         )
       );
     },
@@ -1138,11 +1043,6 @@ const api: DesktopApi = {
           ipcChannels.aiDecisionsSaveKey,
           aiDecisionsSaveKeyInputSchema.parse({ apiKey })
         )
-      );
-    },
-    async removeDecisionsKey() {
-      return aiDecisionsStatusSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.aiDecisionsRemoveKey)
       );
     },
     async testDecisionsKey() {

@@ -1,13 +1,8 @@
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import {
-  DeliveryProgress,
-  isFailedFile,
-  ObsidianFailedFiles,
-  ObsidianWikiCard
-} from "./ObsidianWikiCard";
+import { DeliveryProgress, isFailedFile, ObsidianFailedFiles } from "./ObsidianWikiCard";
 
 const t = createTranslator("en");
 const escaped = (text: string) => text.replaceAll("'", "&#x27;");
@@ -19,22 +14,7 @@ const row = (n: number, status: string, error: string | null) => ({
   error
 });
 
-afterEach(() => vi.unstubAllGlobals());
-
-describe("ObsidianWikiCard", () => {
-  it("shows the loading state and no wiki page picker while the status loads", () => {
-    vi.stubGlobal("window", {
-      app: {
-        obsidian: { wikiStatus: () => new Promise(() => undefined) },
-        settings: {}
-      }
-    });
-    const html = renderToString(<ObsidianWikiCard t={t} />);
-    expect(html).toContain(t("obsidianWiki.title"));
-    expect(html).toContain(t("obsidianWiki.loading"));
-    expect(html).not.toContain("<select");
-  });
-
+describe("isFailedFile", () => {
   it("separates the files that failed alone from the edits to review", () => {
     expect(isFailedFile(row(1, "error", "obsidianWiki.errors.limit"))).toBe(true);
     expect(isFailedFile(row(2, "error", "obsidianWiki.errors.format"))).toBe(true);

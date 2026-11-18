@@ -32,7 +32,7 @@ export const defaultLaneTimeoutMinutes = 15;
  */
 export const e2eRanker = "none" as const;
 
-/** What the Settings screen gives a model added for generation (`AiSettingsView`). */
+/** What a model added for generation gets. */
 export const generationCapabilities: readonly AiCapability[] = [
   "text-generation",
   "structured-output",

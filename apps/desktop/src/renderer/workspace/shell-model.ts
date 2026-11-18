@@ -1,12 +1,12 @@
-import { appDestinationIds, type LegacyViewId } from "../../shared/app-menu";
+import { appDestinationIds } from "../../shared/app-menu";
 import { destinationIds, type DestinationId, type WorkspacePlace } from "./destinations";
 import { layoutConfig, tierFor, type LayoutTier } from "./layout-config";
 
 /**
  * The shell's pure parts (design record §3, §5.1, §5.2, §12): which destination has a navigator,
- * which old view a destination hosts until its replacement lands, the custom properties the shell
- * writes from `layout-config.ts`, the title bar's columns at any window width and the order F6
- * cycles the regions in. No React and no DOM, so every rule is tested over plain numbers.
+ * the custom properties the shell writes from `layout-config.ts`, the title bar's columns at any
+ * window width and the order F6 cycles the regions in. No React and no DOM, so every rule is
+ * tested over plain numbers.
  */
 
 /** The destinations the rail lists, in rail order; a test pins that they are exactly five (X7). */
@@ -25,34 +25,6 @@ export function hasNavigator(place: WorkspacePlace): boolean {
   return place !== "settings" && navigatorDestinations.includes(place);
 }
 
-/** The old views a destination can host until the card that replaces its root lands. */
-export type LegacyHost = "wiki" | "library" | "inbox" | "graph";
-
-/**
- * The old view each destination hosts until its replacement lands (D6): Explore the Wiki, the
- * Library its own view, the Inbox its screen and the Map the knowledge graph; Home has no root
- * before T148 and shows the Library, where the app started before the shell. The cards that
- * replace a root (T141, T142, T148, T149) take its entry out.
- */
-export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost>> = {
-  home: "library",
-  explore: "wiki",
-  library: "library",
-  inbox: "inbox",
-  map: "graph"
-};
-
-/**
- * The view id each hosted old view has in `App.tsx`. None of them is a `LegacyViewId`: a view a
- * destination hosts is that destination's, never an "Old screens" item (a test pins the two apart).
- */
-export const hostedViewIds = {
-  wiki: "wiki",
-  library: "library",
-  inbox: "inbox",
-  graph: "knowledgeGraph"
-} as const satisfies Record<LegacyHost, string>;
-
 /** What each destination is called in the title bar, the menu and the rail's tooltip. */
 export const destinationTitleKeys = {
   home: "workspace.destinations.home",
@@ -61,15 +33,6 @@ export const destinationTitleKeys = {
   inbox: "workspace.destinations.inbox",
   map: "workspace.destinations.map"
 } as const satisfies Record<DestinationId, string>;
-
-/** What a legacy view is called in the rail's overflow and in the title bar. */
-export const legacyTitleKeys = {
-  import: "shell.navigation.import",
-  search: "shell.navigation.search",
-  review: "shell.navigation.review",
-  jobs: "shell.navigation.jobs",
-  debug: "debug.title"
-} as const satisfies Record<LegacyViewId, string>;
 
 // ---------------------------------------------------------------------------
 // The title bar

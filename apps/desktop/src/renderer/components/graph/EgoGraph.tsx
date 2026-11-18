@@ -700,13 +700,13 @@ function EgoGraphCanvas({
         {announcement}
       </p>
       <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <GraphControl label={t("knowledgeGraph.fit")} onClick={() => api.current?.fit()}>
+        <GraphControl label={t("notePage.graph.fit")} onClick={() => api.current?.fit()}>
           <Maximize2 aria-hidden="true" />
         </GraphControl>
-        <GraphControl label={t("knowledgeGraph.zoomIn")} onClick={() => api.current?.zoom(2)}>
+        <GraphControl label={t("notePage.graph.zoomIn")} onClick={() => api.current?.zoom(2)}>
           <Plus aria-hidden="true" />
         </GraphControl>
-        <GraphControl label={t("knowledgeGraph.zoomOut")} onClick={() => api.current?.zoom(0.5)}>
+        <GraphControl label={t("notePage.graph.zoomOut")} onClick={() => api.current?.zoom(0.5)}>
           <Minus aria-hidden="true" />
         </GraphControl>
       </div>
@@ -755,7 +755,7 @@ function EgoGraphCanvas({
       {failure ? (
         <div className="absolute inset-0 grid place-content-center gap-2 bg-surface/95 p-4 text-sm text-foreground">
           <p>
-            {t(failure === "context" ? "notePage.graph.contextLost" : "knowledgeGraph.layoutError")}
+            {t(failure === "context" ? "notePage.graph.contextLost" : "notePage.graph.layoutError")}
           </p>
           <Button type="button" onClick={() => setRetry((value) => value + 1)}>
             <RefreshCw aria-hidden="true" />

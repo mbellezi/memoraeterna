@@ -7,9 +7,7 @@ import {
   obsidianSyncEnded,
   readOnEvents,
   settingsTouch,
-  watchMonitoringChanged,
-  watchObsidianSync,
-  type VisibilityHost
+  watchObsidianSync
 } from "./status-followers";
 
 const projection = (kind: "editorial" | "layout" | "wiki", state = "completed"): AppEvent =>
@@ -202,68 +200,5 @@ describe("the sync card takes obsidian.sync as the status itself", () => {
     expect(bus.listening("obsidian.sync")).toBe(1);
     stop();
     expect(bus.listening("obsidian.sync")).toBe(0);
-  });
-});
-
-describe("the monitoring view follows monitoring.changed", () => {
-  const changed = (): AppEvent =>
-    ({ type: "monitoring.changed", since: "2026-11-11T10:00:00.000Z" }) as AppEvent;
-  const visibility = (hidden = false) => {
-    const listeners = new Set<() => void>();
-    const host: VisibilityHost & { hidden: boolean; show(): void } = {
-      hidden,
-      addEventListener: (_type, listener) => void listeners.add(listener),
-      removeEventListener: (_type, listener) => void listeners.delete(listener),
-      show() {
-        host.hidden = false;
-        for (const listener of [...listeners]) listener();
-      }
-    };
-    return { host, listeners };
-  };
-
-  it("moves on each change while shown and live", () => {
-    const bus = createFakeAppEvents();
-    const { host } = visibility();
-    const onChanged = vi.fn();
-    watchMonitoringChanged(() => bus.api, true, host, onChanged);
-    bus.emit(changed());
-    bus.emit(changed());
-    expect(onChanged).toHaveBeenCalledTimes(2);
-  });
-
-  it("reads a change that arrived while hidden once, when the window is shown", () => {
-    const bus = createFakeAppEvents();
-    const { host } = visibility(true);
-    const onChanged = vi.fn();
-    watchMonitoringChanged(() => bus.api, true, host, onChanged);
-    bus.emit(changed());
-    bus.emit(changed());
-    expect(onChanged).not.toHaveBeenCalled();
-    host.show();
-    expect(onChanged).toHaveBeenCalledTimes(1);
-    host.show();
-    expect(onChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it("subscribes to nothing when not live", () => {
-    const bus = createFakeAppEvents();
-    const { host, listeners } = visibility();
-    const stop = watchMonitoringChanged(() => bus.api, false, host, vi.fn());
-    expect(bus.listening("monitoring.changed")).toBe(0);
-    expect(listeners.size).toBe(0);
-    stop();
-  });
-
-  it("releases the subscription and the visibility listener when stopped", () => {
-    const bus = createFakeAppEvents();
-    const { host, listeners } = visibility();
-    const onChanged = vi.fn();
-    const stop = watchMonitoringChanged(() => bus.api, true, host, onChanged);
-    stop();
-    expect(bus.listening("monitoring.changed")).toBe(0);
-    expect(listeners.size).toBe(0);
-    bus.emit(changed());
-    expect(onChanged).not.toHaveBeenCalled();
   });
 });

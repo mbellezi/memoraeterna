@@ -69,7 +69,6 @@ export function render() {
       place="explore"
       navigatorOn
       onGo={noop}
-      onOpenLegacy={noop}
       onOpenPalette={noop}
       addFlow={addFlow}
       onNavigateActivity={noop}

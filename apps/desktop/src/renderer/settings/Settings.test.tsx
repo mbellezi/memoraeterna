@@ -194,7 +194,7 @@ afterEach(async () => {
 });
 
 const mount = async (props: Partial<Parameters<typeof SettingsSurface>[0]> = {}) => {
-  await dom.render(<SettingsSurface t={en} onOpenClassic={noop} {...props} />);
+  await dom.render(<SettingsSurface t={en} {...props} />);
   await dom.act(() => void vi.advanceTimersByTime(0));
 };
 const frame = () => dom.document.querySelector("[data-surface]") as HTMLElement;
@@ -247,11 +247,7 @@ describe("the surface, in the DOM", () => {
     expect(bars().match(/gap-y-2 border-b border-border/g)).toHaveLength(3);
     expect(bars()).not.toContain("w-40 rounded-md");
     await dom.render(
-      <SettingsSurface
-        t={en}
-        sections={{ general: { id: "general", Section: () => null } }}
-        onOpenClassic={noop}
-      />
+      <SettingsSurface t={en} sections={{ general: { id: "general", Section: () => null } }} />
     );
     await dom.act(() => void vi.advanceTimersByTime(200));
     expect(bars()).toContain("w-40 rounded-md");
@@ -366,7 +362,7 @@ describe("the surface, in the DOM", () => {
     await mount({ active: false });
     expect(dom.document.querySelector("[data-surface]")).toBeNull();
     requestSettingsTarget({ section: "advanced", setting: "debugMode" });
-    await dom.render(<SettingsSurface t={en} onOpenClassic={noop} active />);
+    await dom.render(<SettingsSurface t={en} active />);
     await dom.act(() => void vi.advanceTimersByTime(0));
     expect(focusedByScript).toBe(row("debugMode"));
     expect(row("debugMode")?.className).toContain("bg-surface-selected");
@@ -494,15 +490,9 @@ describe("the surface, in the DOM", () => {
     expect(status.join(" ")).not.toContain("needs a step");
   });
 
-  it("opens the old settings from the column's foot, and ⌘F goes to the search field", async () => {
-    const opened = vi.fn();
-    await mount({ onOpenClassic: opened });
-    await click(
-      [...dom.document.querySelectorAll("button")].find(
-        (button) => button.textContent === "Open the old settings"
-      )!
-    );
-    expect(opened).toHaveBeenCalledTimes(1);
+  it("has no way to the old settings, and ⌘F goes to the search field", async () => {
+    await mount();
+    expect(dom.document.body.textContent).not.toContain("old settings");
     focusedByScript = null;
     await dom.act(
       () => void dom.key(dom.document.body as unknown as Element, "f", { metaKey: true })

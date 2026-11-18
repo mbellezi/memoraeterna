@@ -528,7 +528,7 @@ reads is removed.
 | `summaryMinimumWordCount` | advanced › processing | number | app.preferences: `summaryMinimumWordCount` | `40` | app-preference | `M/index.ts` <module> |
 | `keepLocalEmbeddingModelsLoaded` | advanced › localModels | switch | app.preferences: `keepLocalEmbeddingModelsLoaded` | `true` | app-preference | `M/index.ts` <module> |
 | `relations.deciderMode` | advanced › connections | select | settings: `relations.deciderMode` | unset | decider-mode | `M/services/relations/relation-matcher.ts` RelationMatcher.resolveDecider |
-| `graphWheelZoomSensitivity` | advanced › map | range | app.preferences: `graphWheelZoomSensitivity` | `1` | app-preference | `R/App.tsx` App |
+| `graphWheelZoomSensitivity` | advanced › map | range | app.preferences: `graphWheelZoomSensitivity` | `1` | app-preference | `R/workspace/destinations/map/relations/RelationsLens.tsx` useWheelSensitivity |
 | `managedRoot` | advanced › obsidian | text | storage_settings: `managedRoot` | `"Memora"` | storage-setting | `M/services/obsidian-sync-service.ts` ObsidianSyncService.reconcileVault |
 | `obsidian.layout.language` | advanced › obsidian | select | settings: `obsidian.layout` | computed (obsidian.layout.followsContentLanguage) | obsidian-layout | `M/services/obsidian-wiki-projection.ts` ObsidianWikiProjection.layout |
 | `advanced.prompts` | advanced › prompts | page | none | unset | none | `M/services/prompt-service.ts` PromptService |

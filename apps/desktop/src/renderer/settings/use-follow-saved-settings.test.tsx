@@ -2,9 +2,9 @@
 import { createTestDom, type TestDom } from "../workspace/test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AppSettings, StorageSettings } from "../../shared/ipc";
+import type { AppSettings } from "../../shared/ipc";
 import {
-  storesToRead,
+  readsAppStore,
   useFollowSavedSettings,
   type SavedSettingsFollowing
 } from "./use-follow-saved-settings";
@@ -13,7 +13,6 @@ let dom: TestDom;
 let handler: (event: unknown) => void = () => undefined;
 let subscribed = 0;
 const app = (updatedAt: string) => ({ updatedAt }) as AppSettings;
-const storage = (updatedAt: string) => ({ updatedAt }) as StorageSettings;
 
 function Probe(options: SavedSettingsFollowing) {
   useFollowSavedSettings(options);
@@ -23,11 +22,8 @@ function Probe(options: SavedSettingsFollowing) {
 const options = (over: Partial<SavedSettingsFollowing> = {}): SavedSettingsFollowing => ({
   enabled: true,
   appBusy: () => false,
-  storageBusy: () => false,
   currentApp: () => app("t1"),
-  currentStorage: () => storage("t1"),
   onApp: vi.fn(),
-  onStorage: vi.fn(),
   ...over
 });
 
@@ -41,8 +37,7 @@ beforeEach(() => {
       return () => undefined;
     },
     settings: {
-      getApp: () => Promise.resolve(app("t2")),
-      get: () => Promise.resolve(storage("t2"))
+      getApp: () => Promise.resolve(app("t2"))
     }
   };
 });
@@ -56,31 +51,22 @@ const emit = async (stores: string[]) => {
 };
 
 describe("which stores a settings.changed asks the app to read", () => {
-  it("reads the app store and the storage store, and nothing else", () => {
-    expect(storesToRead({ type: "settings.changed", stores: ["app"] })).toEqual({
-      app: true,
-      storage: false
-    });
-    expect(storesToRead({ type: "settings.changed", stores: ["ai", "storage"] })).toEqual({
-      app: false,
-      storage: true
-    });
-    expect(storesToRead({ type: "settings.changed", stores: ["knowledge.controls"] })).toEqual({
-      app: false,
-      storage: false
-    });
+  it("reads the app store, and nothing else", () => {
+    expect(readsAppStore({ type: "settings.changed", stores: ["app"] })).toBe(true);
+    expect(readsAppStore({ type: "settings.changed", stores: ["ai", "app"] })).toBe(true);
+    expect(readsAppStore({ type: "settings.changed", stores: ["ai", "storage"] })).toBe(false);
+    expect(readsAppStore({ type: "settings.changed", stores: ["knowledge.controls"] })).toBe(false);
   });
 });
 
 describe("the app following what main saved", () => {
-  it("hands the app the settings main saved, one read per store the event names", async () => {
+  it("hands the app the settings main saved, one read per event that names the app store", async () => {
     const given = options();
     await dom.render(<Probe {...given} />);
     await emit(["app"]);
     expect(given.onApp).toHaveBeenCalledWith(app("t2"));
-    expect(given.onStorage).not.toHaveBeenCalled();
     await emit(["storage"]);
-    expect(given.onStorage).toHaveBeenCalledWith(storage("t2"));
+    expect(given.onApp).toHaveBeenCalledTimes(1);
   });
 
   it("does not apply the echo of its own save, nor read over a change it has not saved yet", async () => {
@@ -89,11 +75,10 @@ describe("the app following what main saved", () => {
     await emit(["app"]);
     expect(echo.onApp).not.toHaveBeenCalled();
 
-    const busy = options({ appBusy: () => true, storageBusy: () => true });
+    const busy = options({ appBusy: () => true });
     await dom.render(<Probe {...busy} />);
     await emit(["app", "storage"]);
     expect(busy.onApp).not.toHaveBeenCalled();
-    expect(busy.onStorage).not.toHaveBeenCalled();
   });
 
   it("listens to nothing before the settings are loaded", async () => {

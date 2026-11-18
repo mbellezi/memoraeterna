@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import { appDestinationIds, legacyViewIds } from "../../shared/app-menu";
+import { appDestinationIds } from "../../shared/app-menu";
 import { destinationIds } from "./destinations";
 import { layoutConfig, tierFor } from "./layout-config";
 import {
   hasNavigator,
   layoutCustomProperties,
-  legacyHostFor,
-  legacyTitleKeys,
   menuDestinationIds,
   navigatorDestinations,
   nextRegion,
@@ -26,10 +24,6 @@ describe("the five destinations", () => {
     expect(railDestinations).toEqual([...destinationIds]);
     expect(menuDestinationIds).toEqual([...appDestinationIds]);
   });
-
-  it("each hosts an old view until its replacement lands, and Home and the Library may share one", () => {
-    expect(Object.keys(legacyHostFor).sort()).toEqual([...railDestinations].sort());
-  });
 });
 
 describe("the navigator", () => {
@@ -38,17 +32,6 @@ describe("the navigator", () => {
     expect(hasNavigator("explore")).toBe(true);
     for (const place of ["home", "library", "inbox", "map", "settings"] as const)
       expect(hasNavigator(place), place).toBe(false);
-  });
-});
-
-describe("the old screens", () => {
-  it("are named by an existing message each, in the order the menu lists them", () => {
-    expect(Object.keys(legacyTitleKeys)).toEqual([...legacyViewIds]);
-    for (const language of supportedLanguageCodes) {
-      const t = createTranslator(language);
-      for (const key of Object.values(legacyTitleKeys))
-        expect(t(key, { missingKeyBehavior: "throw" }), `${language} ${key}`).not.toBe("");
-    }
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import { relationConfidenceLabel } from "./LibraryView";
+import { relationConfidenceLabel } from "../workspace/panels/source/source-parts";
 
 // The relation tab of a source (F3 D42): a relations v2 row says its band as a word, a kept one
 // says so, and only a legacy row keeps the percentage of its stored score.

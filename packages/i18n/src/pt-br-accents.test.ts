@@ -5,16 +5,7 @@ import { messages } from "./index.js";
 // The surfaces the unified workspace keeps (card G20) read in pt-BR with their accents. The words
 // below are the ones a plain-ASCII value tends to drop; "esta" is a demonstrative when it comes
 // before a noun, so it only counts as a verb in front of the words that follow it as one.
-const namespaces = [
-  "errors",
-  "shell",
-  "database",
-  "app",
-  "backup",
-  "processing",
-  "search",
-  "library.containerHint"
-];
+const namespaces = ["errors", "shell", "database", "app", "backup", "processing", "search"];
 const unaccented = new RegExp(
   `(?<![\\p{L}\\p{N}])(${[
     "nao",

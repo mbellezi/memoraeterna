@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultAppSettings, defaultStorageSettings } from "../../../shared/ipc";
+import { defaultStorageSettings } from "../../../shared/ipc";
 import {
-  bookLookupModeOf,
   bookLookupModes,
   bookLookupPatch,
   obsidianSyncModeOf,
@@ -41,29 +40,16 @@ describe("the Obsidian sync control", () => {
 });
 
 describe("the online book lookup control", () => {
-  it("reads the switch and the provider as one choice", () => {
-    expect(bookLookupModeOf(defaultAppSettings)).toBe("auto");
-    expect(
-      bookLookupModeOf({ metadataEnrichmentEnabled: false, bookMetadataProvider: "google-books" })
-    ).toBe("off");
-    expect(
-      bookLookupModeOf({ metadataEnrichmentEnabled: true, bookMetadataProvider: "open-library" })
-    ).toBe("open-library");
-  });
-
   it("keeps the provider while the lookup is off and turns it on with the chosen one", () => {
     expect(bookLookupPatch("off")).toEqual({ metadataEnrichmentEnabled: false });
     expect(bookLookupPatch("google-books")).toEqual({
       metadataEnrichmentEnabled: true,
       bookMetadataProvider: "google-books"
     });
-    for (const mode of bookLookupModes)
-      expect(
-        bookLookupModeOf({
-          metadataEnrichmentEnabled: true,
-          bookMetadataProvider: "auto",
-          ...bookLookupPatch(mode)
-        } as Parameters<typeof bookLookupModeOf>[0])
-      ).toBe(mode);
+    expect(bookLookupModes).toEqual(["off", "auto", "open-library", "google-books"]);
+    for (const mode of bookLookupModes) {
+      const patch = bookLookupPatch(mode);
+      expect(patch.metadataEnrichmentEnabled).toBe(mode !== "off");
+    }
   });
 });

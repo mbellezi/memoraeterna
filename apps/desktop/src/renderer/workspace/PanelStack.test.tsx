@@ -17,7 +17,6 @@ import {
 } from "./PanelStack";
 import { layoutCustomProperties } from "./shell-model";
 import { defaultWorkspace, stackWidth, type LayoutChrome, type Stack } from "./state";
-import * as legacyPanel from "./views/legacy.panel";
 
 const stylesheet = panelStackStyles;
 const en = createTranslator("en");
@@ -191,17 +190,6 @@ describe("panel registration", () => {
 
   it("registers every file of panels/ in shape", () => {
     for (const module of panelRegistry) expect(typeof module.match).toBe("function");
-  });
-
-  it("shares one legacy root between Home and the Library, and gives Explore its own", () => {
-    expect(legacyPanel.match(destinationRoots.home)).toBe(true);
-    expect(legacyPanel.match(note(1))).toBe(false);
-    expect(legacyPanel.rootKey(destinationRoots.home)).toBe(
-      legacyPanel.rootKey(destinationRoots.library)
-    );
-    expect(legacyPanel.rootKey(destinationRoots.explore)).not.toBe(
-      legacyPanel.rootKey(destinationRoots.library)
-    );
   });
 });
 

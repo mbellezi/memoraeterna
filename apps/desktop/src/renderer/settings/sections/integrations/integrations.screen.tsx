@@ -13,7 +13,6 @@ export const fullWindow = true;
 export const surface = "settings-integrations";
 
 const t = screenTranslator();
-const noop = () => undefined;
 
 /** The section with its local connection open, so every run shows the address and the paired apps. */
 const section = {
@@ -180,7 +179,6 @@ function Screen() {
         initialSection="integrations"
         sections={{ integrations: section }}
         initialQuery={query ?? ""}
-        onOpenClassic={noop}
       />
     </div>
   );

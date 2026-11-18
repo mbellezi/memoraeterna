@@ -53,7 +53,10 @@ interface Source {
 const entryPoints = [
   "apps/desktop/src/main/index.ts",
   "apps/desktop/src/renderer/main.tsx",
-  "apps/desktop/src/preload/index.ts"
+  "apps/desktop/src/preload/index.ts",
+  // The Map's root: the panel stack loads it with `import.meta.glob`, which the import walk does not
+  // follow, and it reads `graphWheelZoomSensitivity`.
+  "apps/desktop/src/renderer/workspace/destinations/map/map.panel.tsx"
 ];
 
 /**
@@ -979,8 +982,7 @@ describe("the reader of every entry (D17)", () => {
       "apps/desktop/src/shared/ipc.ts",
       "apps/desktop/src/shared/ipc-library.ts",
       "apps/desktop/src/shared/settings-registry.ts",
-      "apps/desktop/src/renderer/settings/SettingRow.tsx",
-      "apps/desktop/src/renderer/components/settings/MatchingSettingsGroup.tsx"
+      "apps/desktop/src/renderer/settings/SettingRow.tsx"
     ])
       expect(denied(file), file).toBe(true);
     for (const file of [

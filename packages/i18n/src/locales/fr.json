@@ -173,13 +173,6 @@
       "errorKept": "Vos sources et vos notes sont intactes."
     }
   },
-  "automation": {
-    "clearHistory": "Nettoyer l’historique des tâches",
-    "clearHistoryHint": "Retire des listes les exécutions terminées, échouées ou annulées. Les tâches actives, planifications, problèmes en attente, audits et réservations de budget sont conservés.",
-    "clearingHistory": "Nettoyage de l’historique…",
-    "historyCleared": "Historique des exécutions terminées nettoyé. Les éléments en attente sont conservés.",
-    "clearHistoryFailed": "Le nettoyage n’a pas abouti. Réessayez."
-  },
   "gardener": {
     "status": {
       "idle": "Votre bibliothèque est à jour.",
@@ -597,46 +590,16 @@
       "sources": "Les sources n’ont pas pu être chargées."
     },
     "contextCoverage": "Contexte facultatif : {included} éléments sur {available} tiennent dans le budget du modèle. Les passages originaux restent disponibles.",
-    "sourceCount": "Sources dans le périmètre : {count}",
-    "title": "Réponses sourcées",
     "ask": "Poser une question",
-    "question": "Votre question",
-    "function": "Fonction",
-    "readOnly": "Les réponses lisent les documents sélectionnés et citent les passages utilisés, sans modifier les connaissances ni lancer de rapprochement.",
-    "libraryScope": "Toute la bibliothèque",
-    "topicScope": "Périmètre du sujet",
-    "topicScopeNamed": "Sujet : {title}",
-    "topicScopeHint": "Les réponses s’appuient sur les notes et les passages placés dans « {title} » et ses sous-sujets, et citent les passages originaux concernés.",
     "noSources": "Aucune source ne correspond à la recherche.",
-    "reviewedOnly": "Validés uniquement",
-    "descendants": "Inclure les sous-éléments des sources",
     "optional": "Utiliser les concepts, notes et entités existants",
-    "hybrid": "Ajouter la recherche sémantique disponible",
-    "answering": "Lecture des preuves et préparation de la réponse sourcée…",
-    "coverage": "{selected} passages utilisés · {total} récupérés · {sources} sources dans le périmètre",
-    "partial": "Couverture partielle : une sélection limitée des documents a été utilisée.",
     "complete": "Entrées sélectionnées terminées",
-    "stale": "Les éléments justificatifs ont changé. Réexaminez ces affirmations avant de les réutiliser.",
     "gaps": "Lacunes et limites des preuves",
-    "textOnly": "Texte, titres et concepts sourcés ; aucun embedding demandé.",
-    "vectorAvailable": "Recherche sémantique compatible disponible",
-    "vectorUnavailable": "Recherche sémantique indisponible ou exclue par la confidentialité ; la recherche textuelle reste disponible.",
     "processingHint": "Organisez ce lot en un sujet après le traitement choisi. Réutilisez un titre ou alias admissible et examinez avant application. Notes, graphe et rapprochements restent facultatifs.",
     "processingRequired": "Saisissez un titre. Le modèle suit le routeur, sauf remplacement explicite.",
-    "cancelBatch": "Annuler le lot et l’organisation",
-    "status": {
-      "waitingForProvider": "En attente du fournisseur"
-    }
+    "cancelBatch": "Annuler le lot et l’organisation"
   },
   "organization": {
-    "forceModel": "Forcer un autre modèle",
-    "defaultModel": "Modèle par défaut",
-    "routerHint": "Utilise le modèle configuré dans le routeur des tâches.",
-    "inputTokens": "Jetons d’entrée signalés",
-    "outputTokens": "Jetons de sortie signalés",
-    "estimatedCost": "Estimations disponibles (USD)",
-    "unavailable": "Indisponible",
-    "pageSynthesis": "Synthèse de page",
     "global": "Valeurs globales",
     "function": "Personnalisations par fonction",
     "domain": "Valeurs du domaine",
@@ -652,8 +615,6 @@
     "noModel": "Aucun profil génératif admissible. Configurez-en un dans les paramètres IA.",
     "offline": "Local uniquement",
     "loading": "Chargement de l’organisation…",
-    "cancel": "Annuler l’exécution",
-    "usage": "Détails de l’exécution",
     "close": "Fermer",
     "refresh": "Actualiser",
     "errors": {
@@ -665,22 +626,7 @@
       "policy": "La politique automatique est suspendue, modifiée ou ne permet pas cette opération."
     }
   },
-  "entityIdentity": {
-    "threshold": "Seuil de similarité d’identité des entités",
-    "hint": "L’IA vérifie les candidats du même type avec leurs noms et faits distinctifs. Un nom identique ne suffit jamais à autoriser une fusion. Les identités ambiguës restent séparées. Défaut : 0,92 (provisoire). Les noms exacts et alias sont aussi vérifiés. Les entités existantes sont réutilisées après confirmation ; les doublons historiques ne sont pas fusionnés en masse."
-  },
-  "relationTypes": {
-    "threshold": "Seuil de similarité des types de relation",
-    "thresholdHint": "Les candidats au-dessus du seuil sont vérifiés ensemble par l’IA pour une équivalence exacte. Un seuil plus élevé réduit les candidats. Ce n’est pas un pourcentage de certitude. Valeur par défaut : 0,92 (provisoire). Utilise les profils d’embedding et du graphe ; les types inconnus nécessitent un modèle d’embedding."
-  },
   "relationLabel": {
-    "title": "Descriptions des relations",
-    "description": "Utilisez le profil IA du graphe pour générer les descriptions manquantes ou toutes les réécrire dans la langue sélectionnée. Les identifiants et les preuves existants sont conservés. Si le profil utilise un modèle distant, les noms des relations et des entités lui seront envoyés et pourront entraîner des frais.",
-    "generateMissing": "Générer les descriptions manquantes",
-    "regenerate": "Régénérer toutes les descriptions",
-    "ready": "Aucun traitement demandé pour le moment.",
-    "updated": "Descriptions mises à jour",
-    "failed": "Échec du traitement. Vérifiez le profil IA du graphe et réessayez ; les descriptions terminées sont conservées.",
     "missing": "Description pas encore générée"
   },
   "app": {
@@ -723,36 +669,13 @@
     }
   },
   "viewHistory": {
-    "title": "Récents",
-    "loading": "Chargement des éléments récents...",
-    "empty": "Rien n’a encore été ouvert. Les sources et notes que vous ouvrez apparaissent ici.",
-    "error": "Impossible de charger les éléments récents.",
     "open": "Ouvrir {title}",
-    "pin": "Épingler {title}",
-    "unpin": "Désépingler {title}",
-    "pinned": "Épinglé",
-    "recentSection": "Récents",
     "pinLimit": "Vous pouvez épingler jusqu’à {count} éléments. Désépinglez-en un pour en épingler un autre.",
-    "changeFailed": "Impossible d’enregistrer la modification.",
-    "clear": "Effacer les récents",
-    "clearQuestion": "Effacer les éléments récents ? Les éléments épinglés restent.",
-    "clearConfirm": "Effacer",
-    "kind": {
-      "source": "Source",
-      "note": "Note",
-      "topic": "Sujet",
-      "question": "Question",
-      "entity": "Entité"
-    }
+    "changeFailed": "Impossible d’enregistrer la modification."
   },
   "shell": {
     "navigation": {
       "label": "Navigation principale",
-      "library": "Bibliotheque",
-      "import": "Ajouter du contenu",
-      "search": "Rechercher",
-      "review": "Reviser les notes",
-      "jobs": "Taches",
       "knowledgeGraph": "Graphe de connaissances",
       "settings": "Parametres"
     },
@@ -770,8 +693,7 @@
     "states": {
       "ready": "Pret",
       "loading": "Chargement...",
-      "empty": "Rien ici pour le moment.",
-      "saved": "Enregistre."
+      "empty": "Rien ici pour le moment."
     },
     "toasts": {
       "settingsSaved": "Paramètres enregistrés.",
@@ -948,72 +870,6 @@
       "WebArticle": "Article web"
     }
   },
-  "knowledgeGraph": {
-    "openSourceEntities": "Ouvrir le graphe des entités de la source",
-    "backToGraph": "Retour au graphe de connaissances",
-    "layoutError": "Impossible de calculer la disposition du graphe. Réessayez pour reprendre l’interaction.",
-    "forces": {
-      "title": "Forces du graphe",
-      "repulsion": "Répulsion",
-      "linkStrength": "Attraction des liens",
-      "linkDistance": "Distance des liens",
-      "centerStrength": "Attraction au centre",
-      "reset": "Rétablir les forces par défaut"
-    },
-    "viewSelector": "Vue du graphe de connaissances",
-    "sources": "Sources",
-    "atomicNotes": "Notes atomiques",
-    "searchPlaceholder": "Rechercher un nœud…",
-    "zoomOut": "Faire un zoom arrière",
-    "zoomIn": "Faire un zoom avant",
-    "fit": "Ajuster le graphe à la vue",
-    "graphPopup": "Graphe interactif dans l’aperçu des relations",
-    "subitems": {
-      "showAll": "Afficher tous les sous-éléments",
-      "groupAll": "Regrouper les sous-éléments par source",
-      "expand": "Développer {count} sous-éléments",
-      "collapse": "Réduire les sous-éléments",
-      "focus": "Ouvrir le graphe de la hiérarchie",
-      "closeFocus": "Revenir au graphe principal",
-      "focusDescription": "Hiérarchie de la source et sources directement connectées"
-    },
-    "relayout": "Réorganiser le graphe",
-    "refresh": "Actualiser le graphe",
-    "canvasLabel": "Graphe de connaissances interactif. Faites glisser l’arrière-plan pour vous déplacer, les nœuds pour les repositionner et utilisez la molette pour zoomer.",
-    "error": "Impossible de charger le graphe de connaissances.",
-    "empty": "Il n’y a pas encore de connaissances connectées à afficher dans cette vue.",
-    "nodeCount": "{count} nœuds",
-    "edgeCount": "{count} relations",
-    "truncated": "Affichage du sous-ensemble le plus pertinent",
-    "lod": {
-      "overview": "Communautés",
-      "hubs": "Principaux hubs",
-      "detail": "Détail complet"
-    },
-    "community": "Communauté",
-    "source": "Source",
-    "atomicNote": "Note atomique",
-    "connections": "Connexions",
-    "items": "Éléments",
-    "entities": "Entités",
-    "clickToOpen": "Cliquer pour ouvrir",
-    "clickToExplore": "Cliquer pour explorer cette communauté",
-    "confidence": "Confiance : {value}%",
-    "edgeKinds": {
-      "source_connection": "Connexions entre sources",
-      "shared_entity": "Entités partagées",
-      "semantic_relation": "Relation sémantique",
-      "atomic_note_relation": "Relation entre notes atomiques"
-    },
-    "relationLegend": {
-      "trigger": "Filtres",
-      "title": "Filtres des connexions",
-      "lines": "Style du trait",
-      "keptLine": "Trait plein : relation conservée ou appliquée",
-      "suggestedLine": "Trait en pointillés : suggestion que personne n’a encore conservée"
-    },
-    "suggestedEdge": "Suggestion : personne n’a encore conservé cette relation."
-  },
   "database": {
     "errors": {
       "defaultProfileUpgradeRefused": "Cette version de développement mettrait à jour vos données Memora de tous les jours, elle s'est donc arrêtée avant de rien modifier. Lancez-la avec un profil de test (MEMORA_USER_DATA_DIR) ou définissez MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1 pour mettre ce profil à jour volontairement."
@@ -1151,132 +1007,17 @@
   },
   "jobs": {
     "title": "Taches",
-    "dashboard": {
-      "eyebrow": "Centre de traitement",
-      "title": "Chaque fichier, un flux continu unique",
-      "description": "Suivez en direct de la conversion au graphe de connaissances, avec checkpoints, tentatives et erreurs regroupes."
-    },
-    "summary": {
-      "active": "Actives",
-      "completed": "Terminees",
-      "attention": "A surveiller"
-    },
-    "batch": {
-      "label": "Lot de traitement",
-      "plan": "Plan : {plan}",
-      "custom": "Personnalise",
-      "items": "{completed} sur {total} elements"
-    },
-    "filters": {
-      "label": "Filtrer les taches",
-      "all": "Toutes",
-      "active": "Actives",
-      "completed": "Terminees",
-      "attention": "A surveiller"
-    },
-    "liveUpdates": "Mises a jour en direct connectees",
-    "streaming": "Traitement du modele en direct",
-    "updatedAt": "Mise a jour {date}",
-    "details": "Activite du traitement ({count})",
-    "errorCount": "{count} erreurs",
-    "activity": {
-      "title": "Activite du traitement",
-      "reasoning": "Raisonnement : {level}",
-      "modelDefault": "Valeur par defaut du modele"
-    },
-    "attemptDetails": {
-      "title": "Details de la tentative",
-      "open": "Ouvrir les details de {type}",
-      "attempt": "Tentative",
-      "startedAt": "Demarree",
-      "jobId": "ID de la tache",
-      "provider": "Fournisseur",
-      "model": "Modele",
-      "failureReason": "Motif complet de l'echec",
-      "noFailureReason": "Aucun motif d'echec n'a ete enregistre pour cette tentative."
-    },
-    "errors": {
-      "title": "Historique des erreurs",
-      "empty": "Aucune erreur enregistree pour ce flux.",
-      "unknownEvidence": "Le modele a cite une preuve hors de ce lot. Le checkpoint valide a ete conserve et le lot sera relance.",
-      "invalidModelOutput": "Le modele a renvoye un graphe invalide. Le checkpoint valide a ete conserve pour une nouvelle tentative."
-    },
-    "loadError": "Impossible d'actualiser les taches.",
-    "emptyState": {
-      "title": "Votre centre de traitement est pret",
-      "description": "Importez un fichier ou ajoutez du contenu. Son parcours complet apparaitra ici dans une seule carte en direct."
-    },
-    "filteredEmpty": {
-      "title": "Aucune tache dans cette vue",
-      "description": "Choisissez un autre filtre pour voir les autres flux."
-    },
-    "status": {
-      "queued": "En attente",
-      "running": "En cours",
-      "succeeded": "Termine",
-      "failed": "Echec",
-      "canceled": "Annule",
-      "retrying": "Nouvelle tentative",
-      "graphIncomplete": "Graphe incomplet"
-    },
-    "statusHints": {
-      "graphIncomplete": "Les relations ont été rapprochées sans le graphe de connaissances. Réessayer ne refait que le graphe."
-    },
-    "types": {
-      "ingestion": "Ingestion",
-      "conversion": "Conversion",
-      "chunking": "Decoupage",
-      "embedding": "Embedding",
-      "noteEmbedding": "Embedding de note",
-      "summarization": "Resume",
-      "atomicNoteGeneration": "Generation de note atomique",
-      "knowledgeGraphGeneration": "Generation du graphe de connaissances",
-      "atomicNoteMatching": "Mise en relation des notes",
-      "sourceMatching": "Relations entre sources",
-      "obsidianSync": "Synchronisation Obsidian",
-      "assetStorage": "Stockage des assets",
-      "localModelDownload": "Telechargement de modele local",
-      "topicPlace": "Classement dans les sujets",
-      "topicSweep": "Vérification de l’arbre des sujets",
-      "topicBuild": "Construction de l’arbre des sujets",
-      "topicRebalance": "Rééquilibrage de l’arbre des sujets",
-      "topicAudit": "Audit de l’arbre des sujets",
-      "topicName": "Nommage des sujets",
-      "topicAreas": "Domaines des sujets",
-      "topicLabelEmbed": "Étiquettes des sujets",
-      "topicGate": "Décision de classement dans les sujets",
-      "catalogHeader": "Ajout des résumés aux fiches de recherche des livres et articles"
-    },
-    "relations": {
-      "link": "Liaison des relations",
-      "retype": "Typage des relations",
-      "promote": "Relations entre sources à partir des notes",
-      "composite": "Préparation des livres et articles pour trouver des sources liées"
-    },
     "progress": {
-      "processingSource": "Traitement de {title}",
-      "percentComplete": "{percent}% termine",
-      "sourceRelations": "{completed} analyses de paires terminées sur {total}"
+      "processingSource": "Traitement de {title}"
     },
-    "currentStage": "Etape actuelle : {stage}",
     "stages": {
-      "organizeKnowledge": "Intégrer au Wiki",
-      "queued": "En attente",
-      "preparation": "Preparation de l'importation",
-      "conversion": "Conversion",
-      "structureDetection": "Detection de structure",
-      "structureReview": "Revision de structure",
-      "materialization": "Materialisation",
       "chunking": "Decoupage",
       "embedding": "Embedding",
       "summarization": "Resume",
       "atomicNotes": "Notes atomiques",
       "knowledgeGraph": "Graphe de connaissances",
       "atomicNoteMatching": "Mise en relation",
-      "sourceMatching": "Relations entre sources",
-      "obsidianProjection": "Projection Obsidian",
-      "aggregateSummarization": "Resume agrege",
-      "completed": "Terminee"
+      "sourceMatching": "Relations entre sources"
     },
     "stageStatus": {
       "pending": "En attente",
@@ -1288,10 +1029,6 @@
     },
     "empty": "Aucune tache pour le moment.",
     "actions": {
-      "refresh": "Actualiser les taches",
-      "delete": "Supprimer",
-      "deleteConfirm": "Supprimer cette tache annulee et toute son activite de traitement ? La source importee et le contenu de la bibliotheque seront conserves.",
-      "actionError": "L'action sur la tache n'a pas pu etre effectuee.",
       "clearCompletedOrFailed": "Effacer les taches terminees et echouees",
       "clearCompletedOrFailedConfirm": "Supprimer toutes les taches terminees et echouees ?"
     }
@@ -1818,105 +1555,17 @@
       "confirmCount": "Importer la source avec {count} sous-elements"
     }
   },
-  "search": {
-    "placeholder": "Rechercher des sources et preuves",
-    "action": "Rechercher",
-    "empty": "Aucune preuve correspondante.",
-    "scope": "Rechercher dans",
-    "scopeAll": "Toute la bibliotheque",
-    "page": "Page",
-    "markdownEvidence": "Preuve Markdown",
-    "kinds": {
-      "source": "Source",
-      "subitem": "Section",
-      "atomicNote": "Note atomique",
-      "entity": "Entite du graphe",
-      "relation": "Relation du graphe"
-    },
-    "resultsCount": "{count} résultats",
-    "graphResults": "Graphe de connaissances",
-    "openHint": "Ouvrir dans la bibliothèque"
-  },
   "library": {
-    "filterByType": "Filtrer par type de source",
-    "allTypes": "Tous les types de source",
-    "refresh": "Actualiser la bibliotheque",
-    "error": "Impossible de charger la bibliotheque.",
-    "empty": "Aucune source dans la bibliotheque.",
-    "container": "Conteneur",
-    "containerHint": "Ce conteneur de metadonnees est pret a recevoir des sources enfants.",
-    "selectionCount": "{count} sources selectionnees",
-    "childCount": "{count} elements directs",
-    "parentSource": "Dans {title}",
-    "searchMatches": {
-      "traditional": "Correspondance textuelle",
-      "embedding": "Similarite vectorielle",
-      "graph": "Correspondance dans le graphe",
-      "combined": "Correspondance combinee",
-      "embeddingNeedsRefresh": "Recalculer l'embedding"
-    },
-    "actions": {
-      "selectSource": "Selectionner {title}",
-      "process": "Traiter cette source",
-      "processSelected": "Traiter la selection",
-      "clearSelection": "Effacer la selection",
-      "queueProcessing": "Mettre le traitement en file"
-    },
-    "processingDialog": {
-      "title": "Traiter les sources",
-      "description": "Choisissez quoi generer pour {count} sources selectionnees.",
-      "scope": "Appliquer a",
-      "regenerate": "Regenerer les artefacts existants",
-      "regenerateHint": "Les notes revisees et modifiees sont conservees; les notes generees non revisees sont archivees."
-    },
-    "scopes": {
-      "source_only": "Cette source uniquement",
-      "children_only": "Enfants uniquement",
-      "source_and_children": "Cette source et tous ses enfants"
-    },
-    "delete": {
-      "action": "Supprimer la source",
-      "deleting": "Suppression...",
-      "confirmation": "Supprimer définitivement « {title} », ses chapitres et sections, résumés, embeddings, graphes, notes atomiques, relations et fichiers gérés appartenant à la source (y compris les fichiers synchronisés avec Obsidian) ? Les notes de connaissance issues d’une évolution et leurs preuves historiques seront conservées. Cette action est irréversible.",
-      "completedWithWarnings": "La source a ete supprimee, mais certains fichiers ou certaines donnees de projection du graphe n'ont pas pu etre supprimes.",
-      "failed": "Impossible de supprimer la source."
-    },
-    "currentStage": "Etape actuelle : {stage}",
-    "back": "Retour a la bibliotheque",
     "openOriginal": "Ouvrir l'original",
     "openFile": "Ouvrir le fichier original",
-    "noSummary": "Aucun resume n'a ete genere.",
     "chunk": "Segment {index}",
-    "processing": {
-      "pending": "En attente",
-      "running": "Traitement",
-      "succeeded": "Prete",
-      "failed": "Echec",
-      "canceled": "Annulee"
-    },
     "sections": {
       "metadata": "Metadonnees",
-      "summary": "Resume",
-      "document": "Document Markdown",
       "originals": "Fichiers originaux",
-      "chunks": "Segments de la source",
-      "atomicNotes": "Notes atomiques",
-      "knowledgeGraph": "Graphe de connaissances",
       "relations": "Relations entre notes"
     },
-    "cards": {
-      "openDetail": "Ouvrir les détails de {title}"
-    },
     "detail": {
-      "subitems": "Sous-éléments",
-      "stats": {
-        "documents": "Documents",
-        "chunks": "Fragments",
-        "notes": "Notes atomiques",
-        "relations": "Relations"
-      },
-      "rawMetadata": "Métadonnées brutes",
-      "backToSearch": "Retour à la recherche"
+      "rawMetadata": "Métadonnées brutes"
     }
   },
   "relations": {
@@ -1925,26 +1574,7 @@
     }
   },
   "knowledge": {
-    "review": {
-      "title": "Revision des notes atomiques",
-      "error": "Impossible de charger la file de revision.",
-      "empty": "Aucune note generee par l'IA n'attend une relecture facultative.",
-      "optional": "Ces notes sont deja utilisees. Les relire est facultatif.",
-      "unknownSource": "Source inconnue",
-      "fields": {
-        "title": "Titre",
-        "idea": "Idee principale",
-        "body": "Corps de la note"
-      },
-      "actions": {
-        "approve": "Approuver",
-        "edit": "Modifier",
-        "discard": "Rejeter",
-        "saveEdit": "Enregistrer"
-      }
-    },
     "notes": {
-      "emptyForSource": "Cette source n'a pas encore de notes atomiques.",
       "aiBadge": "IA",
       "aiBadgeHint": "Générée par l’IA. La note est déjà utilisée ; la relire est facultatif.",
       "aiBadgeLong": "Générée par l’IA",
@@ -1957,17 +1587,6 @@
       }
     },
     "graph": {
-      "entities": "Entités",
-      "entityRelations": "Relations entre entités",
-      "relatedSources": "Sources associées",
-      "empty": "Cette source ne contient encore aucune entité.",
-      "noRelations": "Cette source ne contient encore aucune relation entre entités.",
-      "noEntityRelations": "Aucune relation pour cette entité.",
-      "noRelatedSources": "Aucune connexion avec d’autres sources n’a été trouvée.",
-      "sharedEntity": "Entité partagée : {entity}",
-      "expandDetails": "Développer les détails",
-      "collapseDetails": "Réduire les détails",
-      "openRelatedSource": "Ouvrir la source associée",
       "entityTypes": {
         "Person": "Personne",
         "Organization": "Organisation",
@@ -1986,7 +1605,6 @@
     },
     "relations": {
       "empty": "Aucune relation pertinente entre les notes.",
-      "pendingInvolved": "Inclut une note en attente de revision",
       "linked": "Liées : {type}",
       "explanations": {
         "hybrid": "Les notes ont depasse le seuil de similarite hybride.",
@@ -2010,423 +1628,75 @@
   "settings": {
     "title": "Parametres",
     "dashboard": {
-      "eyebrow": "Centre de controle",
-      "title": "Configurez votre espace de connaissances",
-      "description": "Gerez l'apparence, l'intelligence, les integrations et les donnees de Memora Eterna depuis un espace unique et cible.",
-      "navigation": {
-        "externalServices": "Services externes",
-        "externalServicesDescription": "Catalogues, métadonnées et clés API",
-        "label": "Domaines de configuration",
-        "overview": "Vue d'ensemble",
-        "overviewDescription": "Etat et raccourcis",
-        "personalization": "Apparence",
-        "personalizationDescription": "Interface et affichage",
-        "intelligence": "IA et traitement",
-        "intelligenceDescription": "Fournisseurs, profils et routage",
-        "models": "Modeles locaux",
-        "modelsDescription": "Catalogue hors ligne et moteurs",
-        "connections": "Connexions",
-        "connectionsDescription": "Passerelle, clients et Obsidian",
-        "data": "Donnees et securite",
-        "dataDescription": "Stockage, sauvegarde et reinitialisation",
-        "knowledge": "Connaissances",
-        "knowledgeDescription": "Organisation automatique et ses limites"
-      },
       "summary": {
-        "interface": "Interface",
-        "knowledgeMatching": "Préréglage de matching",
-        "obsidian": "Synchronisation Obsidian",
-        "uploadCopies": "Fichiers originaux"
-      },
-      "states": {
-        "active": "Actif",
-        "needsSetup": "A configurer",
-        "enabled": "Copies activees",
-        "internalOnly": "Stockage interne uniquement"
-      },
-      "overview": {
-        "title": "Votre espace en un coup d'oeil",
-        "description": "Consultez les signaux essentiels, puis ouvrez uniquement le domaine necessaire. L'IA et les modeles locaux conservent leurs propres flux dedies."
-      },
-      "openScope": "Ouvrir les parametres",
-      "appearanceDescription": "Choisissez la langue et le mode visuel utilises dans toute l'application de bureau.",
-      "obsidianDescription": "Controlez la projection dans le coffre gere, la synchronisation et le cycle de vie des fichiers.",
-      "storageDescription": "Choisissez si les fichiers originaux importes recoivent aussi une copie externe geree.",
-      "uploadCopiesDescription": "Conservez une seconde copie geree de chaque fichier original dans le dossier ci-dessous.",
-      "dangerZone": "Zone dangereuse",
-      "syncDescriptions": {
-        "enabled": "Projetez les sources et notes gerees dans le coffre configure.",
-        "paused": "Suspendez temporairement la synchronisation sans supprimer sa configuration.",
-        "off": "Rien n’est projeté dans le coffre."
+        "knowledgeMatching": "Préréglage de matching"
       },
       "autoSaveHint": "Les modifications sont enregistrées automatiquement."
     },
     "language": {
-      "contentLocale": "Langue de génération du contenu",
-      "contentDescription": "Tout contenu généré utilise cette langue, indépendamment de l’interface et du profil IA. Les identifiants internes restent en anglais. Le contenu existant ne change que lors de sa régénération.",
       "title": "Langue",
-      "uiLocale": "Langue de l'interface",
-      "languages": {
-        "en": "Anglais",
-        "pt-BR": "Portugais (Bresil)",
-        "it": "Italien",
-        "fr": "Francais",
-        "es": "Espagnol"
-      }
-    },
-    "appearance": {
-      "title": "Apparence",
-      "themeMode": "Theme",
-      "graphWheelZoomSensitivity": "Sensibilite du zoom du graphe",
-      "graphWheelZoomSensitivityDescription": "Controle la vitesse du zoom dans le graphe de connaissances avec la molette ou le pave tactile.",
-      "zoomSensitivitySlower": "Plus lent",
-      "zoomSensitivityFaster": "Plus rapide",
-      "themeModes": {
-        "dark": "Sombre",
-        "light": "Clair",
-        "system": "Système"
-      }
+      "uiLocale": "Langue de l'interface"
     },
     "storage": {
-      "title": "Stockage",
-      "obsidianVaultPath": "Chemin du vault Obsidian",
-      "selectObsidianVault": "Choisir un dossier",
-      "obsidianRootFolder": "Dossier gere",
-      "obsidianSyncEnabled": "Synchroniser avec Obsidian",
-      "uploadedFilesPath": "Dossier des fichiers importes",
-      "copyUploadedFilesEnabled": "Conserver des copies des fichiers importes",
-      "obsidianSyncModes": {
-        "off": "Désactivée",
-        "on": "Activée",
-        "paused": "En pause"
-      },
-      "obsidianSyncNeedsVault": "Choisissez d’abord un dossier de coffre pour activer la synchronisation."
+      "obsidianVaultPath": "Chemin du vault Obsidian"
     },
     "integrations": {
-      "title": "Integrations",
-      "authorizedClients": "Clients autorises",
-      "gateway": "Passerelle d'integration locale",
-      "gatewayStatus": "Etat de la passerelle",
-      "clientType": "Type de client",
-      "displayName": "Nom affiche",
-      "createPairing": "Creer l'association",
-      "pairingToken": "Jeton d'association",
-      "pairingTokenWarning": "Copiez ce jeton maintenant. Il ne sera affiche qu'une fois.",
-      "revoke": "Revoquer",
-      "noClients": "Aucun client externe n'est associe.",
-      "chromeExtension": "Extension Chrome",
-      "obsidianPlugin": "Plugin Obsidian",
-      "states": {
-        "stopped": "Arretee",
-        "starting": "Demarrage",
-        "ready": "Prete",
-        "failed": "Echec"
-      }
+      "title": "Integrations"
     },
     "matching": {
-      "resetDefault": "Restaurer la valeur recommandée",
-      "presets": {
-        "title": "Préréglage de matching",
-        "recommended": "Équilibré — recommandé",
-        "recommendedHint": "Paramètres de matching validés. Créez ou dupliquez un préréglage pour le modifier. Chaque réinitialisation restaure la valeur recommandée.",
-        "customHint": "Les modifications sont enregistrées dans ce préréglage. Les profils IA sont gérés séparément.",
-        "previous": "Personnalisé",
-        "copy": "copie",
-        "create": "Créer un préréglage",
-        "duplicate": "Dupliquer le préréglage",
-        "rename": "Renommer",
-        "delete": "Supprimer le préréglage",
-        "deleteConfirm": "Supprimer ce préréglage ? Cette action est irréversible.",
-        "name": "Nom du préréglage",
-        "save": "Enregistrer le préréglage",
-        "cancel": "Annuler",
-        "invalidName": "Saisissez un nom de 1 à 100 caractères.",
-        "limit": "La limite de 50 préréglages personnalisés est atteinte.",
-        "customNamed": "Personnalisé : {name}"
-      },
-      "title": "Réglages de correspondance",
-      "description": "Réglez la façon dont les entités, les types de relation et les relations entre sources sont appariés. Les relations entre notes sont décidées automatiquement.",
-      "savedAutomatically": "Cette valeur est appliquée automatiquement lorsqu'elle change.",
-      "advanced": {
-        "notes": "Notes atomiques",
-        "canonical": "Identité des entités et types de relation",
-        "sources": "Preuves des sources et coût",
-        "maxRerankOutputTokens": "Limite de tokens de sortie IA par note",
-        "resetCanonical": "Rétablir les valeurs d’identité",
-        "resetSources": "Rétablir les valeurs avancées des sources",
-        "relationTypeCandidateLimit": "Candidats par type de relation",
-        "entityCandidateLimit": "Candidats par entité",
-        "confirmationBatchSize": "Identités par demande de confirmation",
-        "confirmationMaxCharacters": "Taille du lot de confirmation en caractères",
-        "evidenceChunksPerSource": "Passages de preuve par source de la paire",
-        "evidenceMaxCharacters": "Caractères par passage de preuve",
-        "summaryMaxCharacters": "Caractères du résumé par source",
-        "maxOutputTokens": "Limite de tokens de sortie IA par paire de sources",
-        "hint": "Les changements s’appliquent aux traitements suivants. Les relations existantes sont conservées.",
-        "canonicalHint": "La similarité récupère uniquement des candidats. La réutilisation d’identité exige une confirmation IA. Une identité peut dépasser la cible de caractères et reste entière.",
-        "sourcesHint": "Les limites de preuve équilibrent contexte et coût. Les limites de sortie respectent le profil choisi. Les résumés et autres étapes ont une consommation distincte."
-      },
-      "groupHint": "Les décisions précédentes gardent les valeurs avec lesquelles elles ont été prises, et une nouvelle valeur ne vaut que pour les nouvelles décisions. Si certaines ont été prises avec d’autres valeurs, la Boîte de réception vous propose de les refaire.",
-      "calibration": {
-        "notice": "Ces valeurs diffèrent du jeu calibré ; les relations trouvées avec elles n’ont pas été mesurées.",
-        "restore": "Rétablir les valeurs calibrées",
-        "calibrated": "Calibré : {value}",
-        "on": "Activé",
-        "off": "Désactivé",
-        "count": "Valeurs différentes : {count}"
-      }
-    },
-    "summarization": {
-      "title": "Génération des résumés",
-      "description": "Évite un appel à l’IA pour les éléments trop courts pour contenir des informations utiles.",
-      "minimumWordCount": "Nombre minimal de mots pour un résumé",
-      "minimumWordCountHint": "Utilisez 0 pour désactiver cette heuristique. Les sections structurelles ou uniquement bibliographiques restent exclues par les instructions de l’IA."
-    },
-    "metadataEnrichment": {
-      "apiKey": "Clé API Google Books",
-      "saveKey": "Enregistrer la clé",
-      "removeKey": "Supprimer la clé",
-      "keySaved": "Clé enregistrée de manière sécurisée.",
-      "noKey": "Aucune clé configurée. Les recherches utilisent un accès sans clé.",
-      "keyError": "Impossible de lire ou enregistrer la clé de manière sécurisée. Réessayez.",
-      "auto": "Automatique (Open Library → Google Books)",
-      "providerHint": "Choisissez un service pour les livres. Automatique essaie Google Books si Open Library échoue ou ne trouve rien. Les articles scientifiques utilisent Crossref.",
-      "openLibrary": "Open Library",
-      "googleBooks": "Google Books",
-      "title": "Enrichissement automatique des métadonnées",
-      "description": "Recherche les ISBN, DOI, titres et auteurs dans Open Library, Google Books et Crossref. Désactivez cette option pour empêcher toute requête de métadonnées.",
-      "off": "Désactivé"
-    },
-    "reset": {
-      "title": "Tout réinitialiser",
-      "description": "Supprime bibliothèque, wiki, vecteurs, graphes, historique, routines, connexions, autres préférences, fichiers gérés et téléchargements temporaires. Conserve les profils LLM et embeddings, fournisseurs, paramètres, routages et modèles installés. Les sauvegardes et fichiers personnels sont conservés.",
-      "action": "Tout réinitialiser",
-      "confirmation": "Réinitialiser définitivement le contenu, wiki, graphes, routines, connexions et autres préférences, y compris les fichiers gérés et téléchargements temporaires ? Seuls la configuration LLM/embeddings et les modèles installés seront conservés. Les sauvegardes et fichiers personnels restent intacts.",
-      "completed": "Réinitialisation terminée.",
-      "completedWithWarnings": "Réinitialisation terminée, mais certains fichiers gérés n’ont pas pu être supprimés.",
-      "failed": "Impossible de terminer la réinitialisation. Vérifiez les permissions des fichiers et réessayez."
+      "savedAutomatically": "Cette valeur est appliquée automatiquement lorsqu'elle change."
     },
     "ai": {
-      "title": "Fournisseurs et profils IA",
       "provider": "Fournisseur",
       "google": "Google Gemini",
       "sections": {
-        "providers": "Fournisseurs et modeles",
         "providersDescription": "Identifiants distants et valeurs par defaut",
-        "profiles": "Profils",
         "profilesDescription": "Confidentialite, modele et parametres",
-        "routing": "Charges de travail",
         "routingDescription": "Choisissez le modèle de chaque charge"
       },
       "openAiCompatible": "Compatible OpenAI",
       "openAiCodex": "Abonnement ChatGPT (OAuth)",
-      "displayName": "Nom affiche",
       "baseUrl": "URL de base",
       "model": "Modele",
       "apiKey": "Cle API",
       "saveProvider": "Enregistrer le fournisseur",
-      "test": "Tester",
-      "loadModels": "Charger les modeles",
-      "connectionOk": "Connexion reussie.",
       "profiles": "Profils",
-      "profileName": "Nom du profil",
-      "createProfile": "Creer un profil",
-      "saveProfile": "Enregistrer le profil",
       "defaultProfile": "Par defaut",
       "cloneProfile": "Cloner le profil",
-      "removeProfile": "Supprimer le profil",
-      "removeProfileConfirmation": "Supprimer ce profil et ses routages de taches ? Les modeles telecharges seront conserves.",
-      "selectModel": "Selectionner un modele distant ou local",
-      "remoteModels": "Ajouter un modele distant",
-      "modelPurpose": "Fonction du modele",
-      "saveModel": "Enregistrer le modele",
-      "embeddingModels": "Modeles d'embedding distants",
-      "generationModels": "Modeles distants de generation et reranking",
-      "keepLocalEmbeddingModelsLoaded": "Garder les modeles d'embedding locaux charges",
-      "keepLocalEmbeddingModelsLoadedDescription": "Apres la premiere utilisation, gardez le modele en memoire jusqu'a la fermeture de l'application pour accelerer les recherches suivantes.",
-      "noModels": "Aucun modele configure.",
-      "saveDefaults": "Enregistrer les valeurs par defaut",
-      "editModel": "Modifier",
-      "saveModelChanges": "Enregistrer les modifications",
-      "deleteModel": "Supprimer",
-      "deleteModelConfirmation": "Supprimer ce modele distant ? Les profils associes seront conserves, mais un autre modele devra etre selectionne.",
-      "noProfiles": "Creez un profil pour configurer les taches.",
       "outputLanguage": "Langue des reponses",
       "selectProfile": "Selectionner un profil",
       "classes": {
-        "title": "Modèles par charge de travail",
-        "description": "Memora regroupe son travail d'IA en cinq charges. Choisissez une configuration pour définir les modèles de toutes, ou choisissez chacun vous-même.",
         "setup": {
-          "label": "Configuration",
-          "unset": "Pas encore choisie",
-          "unsetHint": "Choisissez Local, Hybride ou Cloud pour tout définir d'un coup, ou Personnalisée pour choisir chaque modèle.",
           "local": "Local",
           "hybrid": "Hybride",
           "cloud": "Cloud",
-          "custom": "Personnalisée",
           "localHint": "Tout s'exécute sur ce Mac : embeddings, classement et rédaction.",
           "hybridHint": "Les embeddings et le classement s'exécutent sur ce Mac ; la rédaction et les réponses utilisent votre modèle distant.",
-          "cloudHint": "La rédaction et les réponses utilisent votre modèle distant. Les relations utilisent le classeur local s'il est installé, sinon le juge génératif.",
-          "customHint": "Vous choisissez le modèle de chaque charge ci-dessous.",
-          "localUnavailable": "La configuration Local nécessite un Mac avec puce Apple."
-        },
-        "confirm": {
-          "title": "Appliquer la configuration {setup} ?",
-          "body": "Cela remplace les modèles des cinq charges et du juge génératif, puis teste un appel pour chacun. Rien n'est téléchargé.",
-          "apply": "Appliquer et tester",
-          "cancel": "Annuler"
-        },
-        "blocked": {
-          "title": "La configuration {setup} n'a pas pu être appliquée.",
-          "modelMissing": "{name} a besoin de {model}, qui n'est pas installé. Installez-le dans Modèles locaux, puis réessayez.",
-          "noRemoteProfile": "{name} a besoin d'un modèle distant. Ajoutez-en un dans Fournisseurs et modèles, puis réessayez.",
-          "localRequiresAppleSilicon": "La configuration Local nécessite un Mac avec puce Apple."
-        },
-        "status": {
-          "applying": "Application de la configuration {setup}…",
-          "testing": "Test de {name}…",
-          "applied": "La configuration {setup} est appliquée. Chaque charge affiche son résultat de test."
+          "cloudHint": "La rédaction et les réponses utilisent votre modèle distant. Les relations utilisent le classeur local s'il est installé, sinon le juge génératif."
         },
         "classes": {
           "embed": {
-            "name": "Embeddings",
-            "description": "Transforme le texte en vecteurs pour la recherche, le rapprochement et les thèmes."
+            "name": "Embeddings"
           },
           "decide": {
-            "name": "Classement",
-            "description": "Évalue la proximité des notes et des thèmes. Seuls des classeurs dédiés peuvent être choisis ici."
+            "name": "Classement"
           },
           "writeFast": {
-            "name": "Rédaction rapide",
-            "description": "Résumés, noms de thèmes et courtes explications."
+            "name": "Rédaction rapide"
           },
           "writeQuality": {
-            "name": "Rédaction soignée",
-            "description": "Notes et graphe de connaissances, rédigés à partir de vos sources."
+            "name": "Rédaction soignée"
           },
           "answer": {
-            "name": "Réponses",
-            "description": "Réponses à vos questions, rédigées à partir de votre bibliothèque."
+            "name": "Réponses"
           }
         },
-        "model": {
-          "label": "Modèle",
-          "choose": "Choisir un profil",
-          "none": "Aucun modèle choisi",
-          "noRanker": "Aucun classeur installé. Les relations attendent qu'il y en ait un, sauf si le juge génératif décide.",
-          "local": "Sur ce Mac",
-          "remote": "Distant"
-        },
-        "test": {
-          "button": "Tester",
-          "running": "Test en cours…",
-          "untested": "Non testé",
-          "passed": "Test réussi",
-          "passedIn": "Test réussi en {ms} ms",
-          "failed": "Test échoué",
-          "failedWith": "Test échoué : {reason}",
-          "none": "Aucun classeur"
-        },
         "judge": {
-          "title": "Juge génératif",
-          "description": "Un modèle de rédaction qui décide des relations entre notes quand aucun classeur ne le fait, et juge comment les sources sont liées. Il n'est jamais utilisé comme classeur.",
-          "model": "Modèle du juge",
-          "none": "Aucun modèle choisi. Les appels qui ont besoin du juge échouent tant que vous n'en choisissez pas un.",
-          "partial": "Certaines routes du juge manquent. Choisissez un modèle pour toutes les définir."
-        },
-        "decider": {
-          "label": "Qui décide des relations entre notes",
-          "automatic": "Automatique",
-          "automaticHelp": "suit vos modèles : le classeur s'il y en a un de validé, sinon le juge s'il est défini.",
-          "ranker": "Classeur seul",
-          "rankerHelp": "seul un classeur validé décide ; sans lui, le rapprochement attend.",
-          "rankerElse": "Classeur, sinon juge",
-          "rankerElseHelp": "le classeur décide et le juge prend le relais si aucun classeur n'est validé.",
-          "generative": "Juge seul",
-          "generativeHelp": "le juge décide toutes les relations, plus lentement, et envoie le texte des notes à un modèle distant si le juge est distant."
-        },
-        "disclosure": {
-          "title": "{provider} reçoit votre texte",
-          "body": "Quand ce modèle décide ou juge, les titres et les idées des notes comparées, ainsi que des extraits des sources, sont envoyés à {provider}. Il les conserve selon ses propres conditions de conservation des données, que Memora ne contrôle pas.",
-          "confirm": "Utiliser ce modèle"
-        },
-        "states": {
-          "loading": "Chargement des modèles…",
-          "error": "Impossible de charger les modèles.",
-          "retry": "Réessayer",
-          "empty": "Aucun profil pour l'instant. Ajoutez un modèle dans Fournisseurs et modèles, ou installez les modèles locaux et appliquez une configuration."
+          "title": "Juge génératif"
         },
         "errors": {
           "invalidOutput": "Le modèle a répondu, mais pas sous la forme attendue par le test."
         }
-      },
-      "decisions": {
-        "title": "OpenAI Decisions (facultatif)",
-        "description": "Un décideur distant qui juge si deux notes sont liées, plus précisément que le classeur local. Il est désactivé par défaut et proposé uniquement dans les configurations Hybride et Cloud.",
-        "privacy": {
-          "title": "Le texte de vos notes est envoyé à OpenAI",
-          "body": "Tant qu'il est activé, le titre, l'idée et les {characters} premiers caractères du texte de chaque note comparée, et des notes avec lesquelles elle est comparée (y compris celles comparées auparavant), sont envoyés à OpenAI (l'API Decisions, modèle {model}) avec votre propre clé OpenAI Platform. Par défaut, OpenAI n'entraîne pas ses modèles sur les données de l'API et peut conserver les requêtes jusqu'à 30 jours pour surveiller les abus. Memora ne contrôle pas cette conservation. Rien n'est envoyé s'il est désactivé, dans la configuration Locale ou sans clé.",
-          "cost": "Il coûte environ {price} par million de jetons d'entrée, typiquement un centime ou moins par note. Memora cesse de l'utiliser pour la journée à {cap}, et le classeur local prend le relais."
-        },
-        "state": {
-          "loading": "Chargement…",
-          "error": "Les réglages d'OpenAI Decisions n'ont pas pu être lus.",
-          "retry": "Réessayer",
-          "unavailablePreset": "Indisponible dans cette configuration. Choisissez Hybride ou Cloud ci-dessus pour l'utiliser. La configuration Locale n'envoie jamais le texte des notes à l'extérieur.",
-          "off": "Désactivé. Le classeur local décide des relations entre notes.",
-          "ready": "Activé. OpenAI Decisions décide des relations entre notes.",
-          "fallback": "Activé, mais le classeur local décide : {reason}.",
-          "lastFallback": "La dernière fois, le classeur local a décidé à sa place : {reason}."
-        },
-        "reasons": {
-          "noKey": "aucune clé OpenAI n'est enregistrée",
-          "invalidKey": "OpenAI a refusé la clé enregistrée",
-          "spendCap": "la limite de dépense du jour est atteinte",
-          "quota": "votre compte OpenAI n'a plus de crédit",
-          "breakerOpen": "OpenAI ne répond pas en ce moment",
-          "network": "OpenAI est injoignable",
-          "error": "OpenAI a renvoyé une erreur inattendue"
-        },
-        "toggle": {
-          "label": "Utiliser OpenAI Decisions pour décider des relations entre notes",
-          "turnOn": "Activer…",
-          "turnOff": "Désactiver",
-          "confirmTitle": "Envoyer le texte des notes à OpenAI ?",
-          "confirmBody": "L'activer envoie le texte des notes à OpenAI comme décrit ci-dessus. Vous pouvez le désactiver à tout moment ; rien n'est envoyé ensuite.",
-          "confirmApply": "Activer",
-          "confirmCancel": "Annuler"
-        },
-        "key": {
-          "label": "Clé d'API OpenAI Platform",
-          "placeholder": "sk-…",
-          "hint": "Elle est stockée chiffrée sur cet ordinateur, jamais réaffichée et envoyée uniquement à OpenAI.",
-          "save": "Enregistrer la clé",
-          "remove": "Supprimer la clé",
-          "test": "Tester la clé",
-          "working": "En cours…",
-          "stored": "Une clé est enregistrée.",
-          "none": "Aucune clé enregistrée.",
-          "invalid": "OpenAI a refusé la clé enregistrée. Enregistrez-en une valide."
-        },
-        "spend": {
-          "today": "Dépensé aujourd'hui : {spent} sur {cap} ({requests} requêtes)."
-        },
-        "calibration": {
-          "calibrated": "Les relations au-dessus de son seuil calibré sont appliquées automatiquement ; les autres sont des suggestions que vous pouvez garder ou supprimer.",
-          "uncalibrated": "Il n'est pas encore calibré : chaque relation qu'il trouve est donc une suggestion que vous pouvez garder ou supprimer."
-        },
-        "toasts": {
-          "keySaved": "La clé OpenAI a été enregistrée.",
-          "keyRemoved": "La clé OpenAI a été supprimée.",
-          "keyWorks": "OpenAI a accepté la clé.",
-          "turnedOn": "OpenAI Decisions est activé.",
-          "turnedOff": "OpenAI Decisions est désactivé."
-        }
-      },
-      "purposes": {
-        "generation": "Generation de texte",
-        "embedding": "Embedding",
-        "reranking": "Reranking"
       },
       "privacy": {
         "allowRemote": "Autoriser les modeles distants",
@@ -2436,25 +1706,10 @@
         "interface": "Meme langue que l'interface"
       },
       "oauth": {
-        "authentication": "Authentification ChatGPT",
-        "connect": "Se connecter avec ChatGPT",
-        "reconnect": "Se reconnecter",
-        "connected": "Connecte ; choisissez et enregistrez un modele.",
-        "description": "Utilise le quota de l'abonnement ChatGPT/Codex pour les taches generatives. Les embeddings necessitent toujours une cle API ou un modele local.",
-        "modelSelectionHint": "Saisissez du texte pour rechercher et selectionner un modele de la liste, ou entrez son nom manuellement.",
         "callbackSuccessTitle": "ChatGPT connecte",
         "callbackSuccessDescription": "Retournez dans Memora Eterna pour choisir et enregistrer un modele.",
         "callbackErrorTitle": "Echec de l'authentification",
         "callbackCloseWindow": "Fermez cette fenetre et reessayez dans Memora Eterna."
-      },
-      "tasks": {
-        "embedding": "Embedding",
-        "summarization": "Resume",
-        "text-generation": "Generation de texte",
-        "structured-output": "Sortie structuree",
-        "knowledge-graph-generation": "Generation du graphe de connaissances",
-        "atomic-note-generation": "Generation de notes atomiques",
-        "reranking": "Reranking"
       },
       "parameters": {
         "contextWindow": "Contexte total (tokens)",
@@ -2484,155 +1739,16 @@
           "max": "Maximum"
         }
       }
-    },
-    "advanced": {
-      "title": "Avancé",
-      "hint": "Rarement utile. Les valeurs par défaut conviennent à la plupart des bibliothèques."
-    },
-    "knowledge": {
-      "title": "Organisation automatique",
-      "description": "Votre bibliothèque est tenue en ordre en arrière-plan : les notes sont rangées dans des sujets, les relations sont trouvées et les aperçus restent à jour. Six réglages décident jusqu’où cela va de soi-même.",
-      "states": {
-        "loading": "Chargement des réglages…",
-        "error": "Impossible de charger les réglages.",
-        "retry": "Réessayer",
-        "saving": "Enregistrement…",
-        "saved": "Enregistré.",
-        "saveFailed": "Impossible d’enregistrer la modification. L’ancienne valeur est rétablie."
-      },
-      "autonomy": {
-        "label": "Autonomie",
-        "options": {
-          "off": "Désactivée",
-          "suggest": "Suggérer",
-          "auto": "Automatique"
-        },
-        "help": {
-          "off": "Rien n’est rédigé par l’IA et rien ne part vers un service distant en arrière-plan. Les notes sont toujours rangées dans des sujets et les vérifications sans IA continuent.",
-          "suggest": "Propose ce qu’elle changerait et attend votre relecture dans la Boîte de réception.",
-          "auto": "Applique ses modifications et garde chacune annulable. Tout ce qui touche vos modifications ou un contenu épinglé ou protégé est toujours relu d’abord."
-        }
-      },
-      "cap": {
-        "label": "Plafond mensuel des dépenses distantes (USD)",
-        "hint": "Le travail en arrière-plan qui utilise un modèle distant payant s’arrête à ce montant chaque mois. Les modèles par abonnement, comme Codex, ne sont pas mesurés en argent : ils ont une limite quotidienne d’appels.",
-        "spent": "{spent} sur {cap} dépensés ce mois-ci",
-        "invalid": "Saisissez un montant de 0 à {max}.",
-        "state": {
-          "paused": "Le travail distant en arrière-plan est en pause près du plafond. Reprenez-le depuis le panneau Activité ou relevez le plafond.",
-          "exhausted": "Le plafond est atteint. Le travail distant en arrière-plan attend le mois prochain, ou que vous releviez le plafond."
-        }
-      },
-      "pause": {
-        "label": "Mettre l’organisation automatique en pause",
-        "hint": "Arrête tout le travail en arrière-plan jusqu’à ce que vous la désactiviez. Les imports et vos propres demandes continuent de fonctionner."
-      },
-      "treeShape": {
-        "label": "Forme de l’arbre des sujets",
-        "options": {
-          "broad": "Large",
-          "balanced": "Équilibrée",
-          "deep": "Profonde"
-        },
-        "help": {
-          "broad": "Moins de niveaux, avec plus de sujets sur chacun.",
-          "balanced": "Un équilibre entre largeur et profondeur. Recommandée.",
-          "deep": "Plus de niveaux, avec moins de sujets sur chacun."
-        },
-        "note": "Changer la forme propose une reconstruction de l’arbre. Rien ne bouge avant que vous ne la relisiez dans la Boîte de réception."
-      },
-      "onlyIdle": {
-        "label": "Seulement quand l’ordinateur est inactif",
-        "hint": "Le travail en arrière-plan attend que vous n’ayez pas utilisé l’ordinateur depuis quelques minutes."
-      },
-      "onlyOnAc": {
-        "label": "Seulement sur secteur",
-        "hint": "Le travail en arrière-plan attend tant que l’ordinateur portable fonctionne sur batterie."
-      },
-      "advanced": {
-        "hint": "Ces valeurs changent la façon dont les connaissances sont construites en arrière-plan. Les valeurs par défaut ont été mesurées : ne les modifiez que si vous savez pourquoi."
-      }
     }
   },
   "localModels": {
-    "title": "Modeles locaux",
-    "repositoryToken": "Jeton Hugging Face",
-    "tokenConfigured": "Jeton configure",
-    "tokenOptional": "Facultatif pour les depots prives ou restreints",
-    "saveToken": "Enregistrer le jeton",
-    "empty": "Aucun modele ne correspond aux filtres.",
-    "licenseAccept": "J'accepte la licence du modele :",
-    "profileUsage": "Utilise par les profils",
-    "removeConfirmation": "Supprimer ce modele et ses fichiers geres de cette machine ?",
-    "testSucceeded": "Inference locale reussie.",
-    "rankerPending": "Lancez le test pour valider ce reranker pour les décisions.",
-    "rankerInstalling": "Ce reranker place les notes qui conviennent à plusieurs sujets. Tant qu’il n’est pas prêt, ces notes ouvrent de nouveaux sujets et sont placées à nouveau ensuite.",
-    "rankerFallback": "Sans reranker validé, les notes qui conviennent à plusieurs sujets ouvrent de nouveaux sujets. Elles sont placées à nouveau dès qu’un reranker est prêt.",
-    "defaultParameters": "Parametres par defaut du modele",
-    "filters": {
-      "runtime": "Runtime",
-      "family": "Famille",
-      "allRuntimes": "Tous les runtimes",
-      "allFamilies": "Toutes les familles",
-      "compatibleOnly": "Compatibles uniquement",
-      "capability": "Capacite",
-      "allCapabilities": "Toutes les capacites",
-      "generation": "Generation de texte",
-      "embedding": "Embedding",
-      "ranking": "Reranking"
-    },
-    "compatibility": {
-      "compatible": "Compatible avec cette machine",
-      "unsupported_platform": "Necessite macOS sur Apple Silicon",
-      "insufficient_memory": "Memoire insuffisante"
-    },
-    "status": {
-      "not_downloaded": "Non telecharge",
-      "downloading": "Telechargement",
-      "verifying": "Verification",
-      "ready": "Installe",
-      "failed": "Echec",
-      "removing": "Suppression"
-    },
-    "actions": {
-      "download": "Telecharger",
-      "resume": "Reprendre",
-      "test": "Tester l'inference",
-      "remove": "Supprimer",
-      "importGguf": "Importer GGUF",
-      "reloadRecommended": "Recharger les valeurs recommandees"
-    },
     "progress": {
       "loading": "Chargement du modele",
       "generating": "Generation locale",
-      "completed": "Termine",
-      "verifying": "Verification des fichiers",
-      "etaUnknown": "Estimation du temps"
+      "completed": "Termine"
     }
   },
-  "backup": {
-    "title": "Sauvegarde",
-    "description": "Créez un dump PostgreSQL, prouvez qu'il se restaure grâce à une restauration de test, et copiez les fichiers gérés configurés dans un dossier daté.",
-    "action": "Creer une sauvegarde",
-    "completed": "Sauvegarde terminee :",
-    "verified": "Vérifiée par une restauration de test",
-    "failed": "La sauvegarde n'a pas pu etre creee."
-  },
   "obsidianSync": {
-    "title": "Synchronisation Obsidian",
-    "description": "Reconcilie en toute securite les fichiers geres et projette la bibliotheque actuelle dans le vault configure.",
-    "action": "Synchroniser maintenant",
-    "unavailable": "Configurez et activez un vault Obsidian pour lancer la synchronisation.",
-    "processed": "Sources traitees",
-    "synced": "Modifications importees",
-    "projected": "Fichiers projetes",
-    "conflicts": "Conflits",
-    "states": {
-      "idle": "Inactif",
-      "running": "Synchronisation",
-      "completed": "Terminee",
-      "failed": "Echec"
-    },
     "stages": {
       "idle": "En attente",
       "reconciling": "Reconciliation des fichiers geres",
@@ -2641,142 +1757,9 @@
       "failed": "Synchronisation interrompue"
     }
   },
-  "monitoring": {
-    "title": "Surveillance",
-    "description": "L’utilisation de l’IA est enregistrée en continu. Développez une opération pour examiner son origine et les détails d’exécution.",
-    "tabs": {
-      "ai": "Utilisation de l’IA",
-      "debug": "Debug"
-    },
-    "live": "En direct · 5s",
-    "cleanup": "Nettoyer l’historique",
-    "debugCapture": "Diagnostics des opérations",
-    "debugDescription": "Enregistre les étapes, la canonisation, les relations et les diagnostics de similarité.",
-    "fullCapture": "Prompts et sorties complets",
-    "fullDescription": "Capture le contenu des modèles locaux et distants pour les nouveaux appels lorsque le debug est actif.",
-    "fullWarning": "Le debug complet enregistrera les prompts et les sorties intégraux des IA locales et distantes dans cette base locale. Les journaux peuvent contenir tout le contenu traité et occuper beaucoup d’espace. Désactivez la capture après le diagnostic. Activer la capture complète ?",
-    "executions": "Opérations",
-    "running": "En cours",
-    "failed": "Échecs",
-    "inputTokens": "Entrée",
-    "outputTokens": "Sortie",
-    "reasoningTokens": "Raisonnement",
-    "cachedInputTokens": "Entrée en cache",
-    "totalTokens": "Total des tokens",
-    "usageNote": "— = non communiqué. Le cache et le raisonnement sont des sous-totaux, à ne pas ajouter au total.",
-    "missingUsage": "Appels sans total",
-    "cost": "Estimation de coût fournie",
-    "missingCost": "Appels sans coût",
-    "search": "Rechercher source, étape, modèle ou ID…",
-    "kind": "Type d’opération",
-    "status": "État",
-    "period": "Période",
-    "kinds": {
-      "all": "Toutes les opérations",
-      "embedding": "Vectorisation",
-      "llm": "LLMs / reranking",
-      "operation": "Traitement"
-    },
-    "statuses": {
-      "all": "Tous les états",
-      "running": "En cours",
-      "succeeded": "Terminée",
-      "failed": "Échec",
-      "canceled": "Annulée",
-      "interrupted": "Interrompue"
-    },
-    "periods": {
-      "0": "Tout l’historique",
-      "1": "Dernières 24 heures",
-      "7": "7 derniers jours",
-      "30": "30 derniers jours"
-    },
-    "error": "Impossible de charger ou d’enregistrer les données de surveillance.",
-    "operation": "Opération / étape",
-    "source": "Source / origine",
-    "model": "Modèle / runtime",
-    "duration": "Durée",
-    "noSource": "Aucune source liée",
-    "empty": "Aucun appel IA pour ce filtre. Les nouveaux appels apparaîtront automatiquement.",
-    "debugEmpty": "Aucun diagnostic pour ce filtre. Activez le debug et lancez un traitement.",
-    "filteredTotal": "Total filtré",
-    "pagePaused": "Actualisation en direct suspendue sur les anciennes pages",
-    "previous": "Précédente",
-    "next": "Suivante",
-    "sync": "Synchronisation Obsidian",
-    "copied": "Copié",
-    "copy": "Copier le JSON complet",
-    "provenance": "Origine et corrélation",
-    "parameters": "Paramètres, consommation et diagnostics",
-    "input": "Prompt / entrée",
-    "output": "Sortie",
-    "noPayload": "Le contenu n’a pas été capturé ou a été nettoyé. Activez la capture complète pour les prochaines opérations.",
-    "showMore": "Afficher plus",
-    "nothingToClean": "Aucune ancienne entrée à nettoyer.",
-    "cleanConfirmation": "Nettoyer définitivement les données de surveillance sélectionnées ? Le contenu canonique et l’audit des tâches IA seront conservés.",
-    "before": "Avant le",
-    "cleanAll": "Opérations et journaux de similarité",
-    "cleanPayloads": "Prompts et sorties uniquement",
-    "cleaned": "Entrées nettoyées",
-    "cleanupDescription": "Nettoie les entrées terminées antérieures à la période choisie. Les opérations actives et l’audit canonique sont conservés.",
-    "olderThan": "Antérieures à",
-    "unit": "Unité de période",
-    "days": "jours",
-    "months": "mois calendaires",
-    "scope": "Portée du nettoyage"
-  },
-  "debug": {
-    "title": "Surveillance",
-    "captureTitle": "Diagnostic de similarité",
-    "captureDescription": "Enregistre les scores textuels, vectoriels, de graphe, de métadonnées, de reranking et finaux utilisés par les recherches et la correspondance des notes atomiques.",
-    "enabled": "Débogage activé",
-    "disabled": "Débogage désactivé",
-    "executions": "Exécutions",
-    "candidates": "Candidats",
-    "captureState": "État de capture",
-    "recording": "Enregistrement",
-    "paused": "En pause",
-    "refresh": "Actualiser",
-    "clear": "Effacer les journaux",
-    "clearConfirmation": "Supprimer tous les journaux de débogage de similarité ?",
-    "empty": "Aucun diagnostic enregistré",
-    "emptyDescription": "Activez le débogage et lancez une recherche ou importez du contenu pour inspecter les calculs de similarité.",
-    "chunkSearch": "Recherche de segments",
-    "noteMatching": "Correspondance des notes atomiques",
-    "noModel": "Aucun modèle d'embedding",
-    "passed": "Accepté",
-    "rejected": "Sous le seuil",
-    "thresholdUsed": "Seuil utilisé",
-    "textRank": "Rang textuel",
-    "vectorRank": "Rang vectoriel",
-    "graphRank": "Rang du graphe",
-    "textScore": "Texte",
-    "vectorScore": "Vecteur",
-    "graphScore": "Graphe",
-    "metadataScore": "Métadonnées",
-    "rerankScore": "Reranking",
-    "fusionScore": "Fusion RRF",
-    "finalScore": "Final",
-    "beforeRerank": "Score avant reranking",
-    "rerankError": "Erreur de reranking",
-    "rerankNotConfigured": "Le reranking n'a pas été exécuté car aucun profil compatible n'est configuré.",
-    "graphError": "Erreur de requête du graphe",
-    "graphUnavailable": "Le signal du graphe a été omis car la requête AGE a échoué.",
-    "sourceElements": "Éléments liés à la note source",
-    "candidateElements": "Éléments liés à cette candidate",
-    "entities": "Entités",
-    "claims": "Affirmations",
-    "relations": "Relations",
-    "filters": {
-      "all": "Tous",
-      "chunk_search": "Recherches de segments",
-      "atomic_note_matching": "Correspondance des notes"
-    }
-  },
   "integrations": {
     "title": "Integrations",
     "chromeExtension": "Extension Chrome",
-    "obsidianPlugin": "Plugin Obsidian",
     "desktopGateway": "Gateway desktop",
     "gatewayAddress": "Adresse de la passerelle",
     "clientId": "ID client",
@@ -2848,29 +1831,15 @@
     }
   },
   "sourceWorkspace": {
-    "outdated": "Résumé à actualiser",
     "fetchUrl": "Récupérer les métadonnées et le contenu",
     "save": "Enregistrer",
     "addChild": "Ajouter un sous-élément",
-    "search": "Rechercher dans la bibliothèque",
-    "searchHint": "Titre, auteur, ISBN, DOI, tags — sous-éléments inclus",
-    "list": "Vue liste",
-    "grid": "Vue grille",
-    "subsource": "Sous-source",
-    "pages": "Pagination",
-    "previous": "Précédente",
-    "next": "Suivante",
     "moreMetadata": "Métadonnées supplémentaires",
     "enrichmentEmpty": "Aucun résultat. Précisez le titre ou utilisez un ISBN / DOI. Vous pouvez continuer manuellement.",
     "enrichmentError": "Le catalogue est indisponible. Vous pouvez continuer manuellement.",
     "editHint": "L’enregistrement conserve le contenu précédent et les preuves révisées. Traitez ensuite la source modifiée pour actualiser les résultats.",
     "conflict": "Cette source a changé depuis son ouverture. Rouvrez-la avant d’enregistrer.",
     "processing": "Attendez la fin du traitement actif avant de modifier cette source.",
-    "modelDefaults": "Valeurs du modèle",
-    "customizeTask": "Personnaliser par tâche",
-    "resetTask": "Utiliser les valeurs du modèle",
-    "duplicateProfile": "Dupliquer le profil",
-    "profileHint": "Commencez avec un modèle et personnalisez seulement les tâches nécessitant des réglages différents.",
     "effectiveModel": "Modèle effectif",
     "newModel": "Nouveau modèle",
     "savedPresets": "Mes préréglages de traitement",
@@ -2932,7 +1901,6 @@
       "earlier": "Versions précédentes"
     },
     "edit": "Modifier la source",
-    "editContent": "Modifier le contenu",
     "errors": {
       "earlier": "Impossible d’ouvrir cette version.",
       "kept": "Vos autres panneaux restent ouverts et rien n’a été modifié.",
@@ -2980,7 +1948,6 @@
       "key": "Espace",
       "notes": "Les notes apparaissent ici dès qu’elles sont prêtes, déjà avec leur chemin dans l’arbre. Cliquez sur l’une pour l’ouvrir à côté ; {key} l’aperçoit sans l’ouvrir."
     },
-    "history": "Historique",
     "historyHint": "Le contenu précédent est en lecture seule. Jusqu’à 100 documents récents sont affichés ; les preuves originales sont conservées.",
     "meta": {
       "addedOn": "ajoutée le {date}",
@@ -2991,7 +1958,6 @@
       "pagesOne": "1 page",
       "volume": "{venue}, vol. {volume}"
     },
-    "noChildren": "Aucun sous-élément. Ajoutez le premier pour commencer.",
     "notes": {
       "countLive": "{count} jusqu’ici · les plus récentes en haut",
       "countLiveOne": "1 jusqu’ici · la plus récente en haut",
@@ -3123,17 +2089,7 @@
   },
   "sourceRelations": {
     "openNote": "Ouvrir la note",
-    "detailPanel": "Panneau des relations",
-    "title": "Relations entre idées",
-    "entityView": "Connexions par entités",
-    "view": "Vue du graphe des sources",
     "processingHint": "Réutilise les relations des notes existantes et découvre des connexions conceptuelles à partir des résumés et passages originaux. Ne génère pas de nouvelles notes atomiques.",
-    "budgetHint": "Limites partagées par la racine et ses chapitres par exécution. Le budget d’entrée compte les tokens déclarés par le fournisseur, réparations incluses. Un appel peut le dépasser ; les suivants s’arrêtent. Ce n’est pas un budget total : sortie, résumés, notes, graphe et embeddings ont une consommation distincte. Les relations existantes sont conservées. Les scores sont provisoires, pas des probabilités.",
-    "maxRelationsPerPair": "Relations par paire de sources",
-    "maxInputTokens": "Budget de tokens en entrée",
-    "minImportance": "Importance conceptuelle minimale",
-    "minConfidence": "Confiance minimale dans les preuves",
-    "includeWeakTypes": "Autoriser « mentionne » et « lié » générique",
     "provenanceHint": "Les décomptes représentent des connexions conceptuelles distinctes, pas des passages répétés. Notes et résumés peuvent provenir des mêmes preuves.",
     "loadError": "Impossible de charger ou modifier les relations. Rechargez et réessayez.",
     "empty": "Aucune relation qualifiée. Lancez « Relations entre sources » pour en découvrir.",
@@ -3159,11 +2115,8 @@
     "restore": "Rétablir comme suggestion",
     "previous": "Précédente",
     "next": "Suivante",
-    "coverage": {
-      "linked": "{promoted} relations issues des liens entre notes · {judged} sources les plus proches évaluées sur {candidates}",
-      "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
-      "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
-    }
+    "edgeSharedEntity": "Entités partagées",
+    "edgeSemanticRelation": "Relation sémantique"
   },
   "topics": {
     "changeSets": {
@@ -3366,11 +2319,6 @@
       }
     },
     "shape": {
-      "tabs": {
-        "label": "Vue du wiki",
-        "topic": "Sujet",
-        "map": "Carte"
-      },
       "title": "Carte",
       "lens": {
         "label": "Angle",
@@ -3592,13 +2540,7 @@
       }
     },
     "placeholder": {
-      "title": "Explorez vos sujets",
-      "body": "Choisissez un sujet dans l’arbre pour voir ce que disent vos notes. Tout ce que vous ajoutez est placé dans l’arbre pour vous, et Poser une question répond à partir de vos notes et de vos sources.",
-      "openLibrary": "Ouvrir la Bibliothèque",
-      "ask": "Poser une question",
-      "notice": "Ce lien pointait vers une page de l'ancien wiki, qui n'existe plus.",
-      "topicNotFound": "Ce lien pointait vers un sujet qui n’existe plus. Il a peut-être été supprimé.",
-      "dismiss": "Fermer"
+      "notice": "Ce lien pointait vers une page de l'ancien wiki, qui n'existe plus."
     },
     "unnamed": "Sujet sans nom",
     "errors": {
@@ -3681,33 +2623,15 @@
     }
   },
   "wiki": {
-    "treeWidth": "Largeur de l’arborescence : {width} pixels",
-    "resizeTreeHint": "Faites glisser pour ajuster. Utilisez les flèches gauche/droite, Début ou Fin. Double-cliquez pour rétablir.",
-    "resizeTree": "Ajuster la largeur de l’arborescence du wiki",
     "title": "Wiki",
-    "navigation": "Navigation du wiki",
-    "sources": "Toutes les sources",
-    "pages": "Pages",
     "search": "Rechercher dans ce périmètre…",
-    "empty": "Créez votre première page ou explorez le catalogue des sources.",
-    "save": "Enregistrer la révision",
-    "kinds": {
-      "topic": "Thème",
-      "entity": "Entité",
-      "collection": "Collection",
-      "synthesis": "Synthèse / comparaison"
-    },
     "errors": {
       "cycle": "Ce placement créerait un cycle. Choisissez une autre page parente ou collection.",
       "unavailable": "La base de données n’est pas encore prête."
     },
-    "backToWiki": "Retour au second cerveau",
-    "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées.",
-    "loadMore": "Charger plus",
-    "notes": "Notes"
+    "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées."
   },
   "obsidianWiki": {
-    "title": "Projection du wiki",
     "catalog": "Catalogue des sources",
     "connections": "Liens entre sources",
     "catalogOnly": "Référence du catalogue — sans document original",
@@ -3717,22 +2641,14 @@
     "openApp": "Ouvrir dans Memora Eterna",
     "unavailable": "Référence indisponible",
     "readOnly": "Un plugin compatible avec le droit d’écriture enregistre les titres et sections dans Memora. Sans lui, les modifications restent locales. Navigation, preuves et relations générées restent en lecture seule.",
-    "scope": "Périmètre de projection",
     "allSources": "Toutes les sources (sélection vide)",
-    "descendants": "Inclure les descendants",
-    "saveScope": "Enregistrer le périmètre",
-    "pending": "Modifications locales en attente",
     "review": "Examiner les modifications",
     "base": "Dernière version synchronisée",
     "local": "Version du coffre",
     "proposed": "Version de l’application",
     "recover": "Conserver la copie locale et utiliser la version de l’application",
     "recoveryHint": "La récupération conserve la version locale dans .memora-recovery et dans l’historique avant d’écrire la version de l’application. Les modifications du wiki ne sont pas importées.",
-    "saved": "Périmètre enregistré",
-    "empty": "Aucune modification en attente.",
     "loading": "Chargement de la projection…",
-    "sourceIds": "Sources",
-    "queued": "Les mises à jour utilisent la file de tâches.",
     "retiredTitle": "Anciens fichiers du wiki",
     "retiredHint": "L’ancien wiki a été supprimé, ses fichiers quittent donc la projection. Les fichiers inchangés passent dans .memora-recovery/retired-wiki. Ceux que vous avez modifiés restent en place jusqu’à ce que vous les déplaciez.",
     "retiredArchived": "Déplacés vers la récupération",
@@ -3755,8 +2671,6 @@
       "retired": "Ce fichier du wiki est retiré. Ses modifications ne sont pas importées.",
       "retiredMove": "Impossible de déplacer le fichier en toute sécurité. Fermez-le dans Obsidian et réessayez."
     },
-    "historicalPage": "Version historique · lecture seule",
-    "finishDraft": "Enregistrez ou annulez le brouillon pour ouvrir le lien Obsidian.",
     "topicUp": "Niveau supérieur",
     "topicScope": "Chaque sujet dont des notes ou des sources sont dans ce périmètre reçoit une carte de contenu dans le coffre.",
     "deliveryRunning": "Mise à jour du coffre : {delivered} fichiers vérifiés sur {total}.",
@@ -3932,7 +2846,6 @@
     }
   },
   "prompts": {
-    "navigationDescription": "Instructions et variables IA",
     "title": "Prompts",
     "description": "Modifiez les instructions de l’application. Les modifications concernent les travaux futurs ; enregistrer ne retraite jamais la bibliothèque.",
     "search": "Rechercher prompts ou variables",
@@ -4001,17 +2914,10 @@
     "modelAssessment": "Brouillon IA — références originales et support sémantique vérifiés par le modèle sélectionné ; toujours sans révision humaine."
   },
   "obsidianLayout": {
-    "title": "Organisation du coffre",
-    "preview": "Aperçu de la migration",
     "apply": "Appliquer / reprendre la migration",
     "rollback": "Annuler la migration",
-    "language": "Langue des dossiers",
-    "copyAssets": "Copier les pièces jointes gérées",
-    "hint": "Fermez tous les éditeurs gérés avant de continuer. Excluez ou résolvez les fichiers ouverts ou en attente. Les fichiers et versions exactes sont sauvegardés ; les autres fichiers sont préservés.",
     "closed": "J’ai fermé tous les éditeurs gérés, y compris dans les autres applications",
     "exclude": "Exclure ce fichier",
-    "empty": "Aucune migration demandée.",
-    "legacy": "Ancienne organisation",
     "error": "La migration nécessite une intervention. Résolvez ou excluez les fichiers indiqués, puis créez un nouvel aperçu.",
     "bibliography": "Bibliographie",
     "summary": "Résumé généré",
@@ -4019,7 +2925,6 @@
     "materialized": "Le texte original se trouve dans les sources enfants ordonnées ; le parent ne le duplique pas.",
     "assetOmitted": "Pièce jointe omise par le choix de stockage",
     "assetUnavailable": "Pièce jointe indisponible",
-    "state": "État de la migration",
     "review": "Examiner les chemins et versions",
     "presence": "Reconnectez le plugin actuel et fermez les éditeurs gérés, puis reprenez. Le plugin n’a pas confirmé la pause des modifications.",
     "open": "Ce fichier est ouvert dans Obsidian. Fermez-le ou excluez-le et créez un nouvel aperçu.",
@@ -4073,9 +2978,6 @@
     "evidence": "Expériences et originaux à l’appui",
     "review": "Révisez la modification complète, y compris les identités des notes et les index de lecture concernés.",
     "noteDate": "Date notée par l’auteur",
-    "sourceOwned": "Note liée à la source",
-    "knowledgeOwned": "Note de connaissance conservée",
-    "supersededNote": "Remplacée · historique conservé",
     "openRevision": "Ouvrir cette révision"
   },
   "objects": {
@@ -4106,10 +3008,8 @@
       }
     },
     "citation": {
-      "openPassage": "Ouvrir le passage dans la source",
       "showing": "Passage cité affiché",
       "unavailable": "Ce passage n'est pas dans la version actuelle de la source. Il appartient peut-être à une version antérieure.",
-      "earlierVersions": "Afficher les versions antérieures",
       "cited": "Passage cité"
     },
     "errors": {
@@ -4119,7 +3019,6 @@
   },
   "notePage": {
     "kind": "Note",
-    "back": "Retour",
     "articleLabel": "Note : {title}",
     "error": "Impossible de charger cette note.",
     "missing": "Cette note n’est plus dans la bibliothèque.",
@@ -4250,7 +3149,11 @@
       "notesOne": "{count} note",
       "notesMany": "{count} notes",
       "connectionsOne": "{count} connexion",
-      "connectionsMany": "{count} connexions"
+      "connectionsMany": "{count} connexions",
+      "fit": "Ajuster le graphe à la vue",
+      "zoomIn": "Faire un zoom avant",
+      "zoomOut": "Faire un zoom arrière",
+      "layoutError": "Impossible de calculer la disposition du graphe. Réessayez pour reprendre l’interaction."
     },
     "linkedStance": "liées : {type}",
     "stance": {
@@ -4420,7 +3323,6 @@
       "focusNext": "Panneau suivant",
       "focusPrevious": "Panneau précédent",
       "hoistTopic": "Afficher seulement cette branche",
-      "legacyViews": "Anciens écrans",
       "openPalette": "Chercher, ouvrir ou demander…",
       "reopenClosed": "Rouvrir le panneau fermé",
       "toggleContext": "Afficher ou masquer le panneau de contexte",
@@ -4448,8 +3350,6 @@
       "inboxWaitingMany": "{count} décisions vous attendent",
       "inboxWaitingOne": "{count} décision vous attend",
       "label": "Navigation principale",
-      "legacy": "Anciens écrans",
-      "legacyLabel": "Anciens écrans encore disponibles",
       "library": "Bibliothèque",
       "map": "Carte",
       "settings": "Réglages"
@@ -5965,9 +4865,6 @@
     "to": "Vers"
   },
   "settingsShell": {
-    "classic": {
-      "open": "Ouvrir les anciens réglages"
-    },
     "navChangedMany": "{count} réglages modifiés",
     "navChangedOne": "{count} réglage modifié",
     "navFoot": "Chaque réglage indique s’il a changé et comment revenir à la valeur par défaut.",

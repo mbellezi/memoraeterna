@@ -3,7 +3,6 @@ import { parseObjectAddress, type ObjectLocateResult } from "@app/domain";
 
 import {
   citationTarget,
-  libraryTargetForNavigation,
   navigationForAddress,
   navigationForLocated,
   navigationForPathSegment,
@@ -239,17 +238,5 @@ describe("where a topic leads", () => {
     });
     expect(navigationForAddress("memora://topic/not-a-uuid")).toEqual({ type: "none" });
     expect(navigationForAddress("https://example.com")).toEqual({ type: "none" });
-  });
-
-  it("turns a source or a note navigation into the Library target in its source", () => {
-    expect(libraryTargetForNavigation({ type: "source", path: [uuid(1), uuid(2)] })).toEqual({
-      sourceItemId: uuid(2)
-    });
-    expect(
-      libraryTargetForNavigation({ type: "note", path: [uuid(1), uuid(2)], noteId: uuid(3) })
-    ).toEqual({ sourceItemId: uuid(2), atomicNoteId: uuid(3) });
-    expect(libraryTargetForNavigation({ type: "source", path: [] })).toBeNull();
-    expect(libraryTargetForNavigation({ type: "topic", topicId: uuid(4) })).toBeNull();
-    expect(libraryTargetForNavigation({ type: "none" })).toBeNull();
   });
 });

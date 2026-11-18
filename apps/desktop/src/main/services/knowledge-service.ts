@@ -62,9 +62,7 @@ import {
   createDocumentRepository,
   createEmbeddingRepository,
   createHierarchicalIngestionRepository,
-  createLibraryRepository,
   createKnowledgeGraphRepository,
-  createKnowledgeGraphDashboardRepository,
   createSourceItemRepository,
   createSourceSummaryRepository,
   listedOnSourcePage,
@@ -84,7 +82,7 @@ import type {
 import { SourceDeletionService } from "./source-deletion-service.js";
 import type { TopicChangeHooks } from "./topic-tree/topic-hooks.js";
 import { logStructuredError } from "./structured-logging.js";
-import type { LibraryBrowseInput, StorageSettings } from "../../shared/ipc.js";
+import type { StorageSettings } from "../../shared/ipc.js";
 import {
   atomicNotePromptVersion,
   defaultSummaryMinimumWordCount,
@@ -254,63 +252,6 @@ export class KnowledgeService {
     });
   }
 
-  public async browseLibrary(input: LibraryBrowseInput) {
-    const query = input.query?.trim() ?? "";
-    let queryEmbedding: number[] | undefined;
-    let embeddingModel: string | undefined;
-    let embeddingIdentity:
-      | { embeddingSpaceKey: string; embeddingProvider: string; embeddingRuntime: string }
-      | undefined;
-    if (query && input.searchMode !== "traditional") {
-      try {
-        const generated = await this.options.aiService.runDefaultTask("embedding", query, {
-          stage: "library_search",
-          embeddingInputType: "query",
-          workloadClass: "embed",
-          priority: "P0",
-          budgetClass: "interactive"
-        });
-        if (generated && Array.isArray(generated.output)) {
-          const candidate = generated.output.map(Number);
-          if (
-            (candidate.length === 256 || candidate.length === 768 || candidate.length === 1_024) &&
-            candidate.every(Number.isFinite)
-          ) {
-            queryEmbedding = candidate;
-            embeddingModel = generated.modelId;
-            embeddingIdentity = {
-              embeddingSpaceKey: generated.embeddingSpaceKey ?? "",
-              embeddingProvider: generated.providerId,
-              embeddingRuntime: generated.runtime
-            };
-          }
-        }
-      } catch {
-        // Traditional catalog search remains available when vector search is unavailable.
-      }
-    }
-    return (
-      await createLibraryRepository(this.requirePool()).listSources({
-        ...input,
-        query,
-        ...(queryEmbedding && embeddingModel
-          ? { queryEmbedding, embeddingModel, ...embeddingIdentity }
-          : {})
-      })
-    ).map((source) => ({
-      ...source,
-      summary: source.summary ? normalizeSummaryText(source.summary) : null,
-      updatedAt: source.updatedAt.toISOString()
-    }));
-  }
-
-  public async getGraphDashboard(
-    mode: "sources" | "atomic_notes",
-    sourceView: "relations" | "entities" = "relations"
-  ) {
-    return createKnowledgeGraphDashboardRepository(this.requirePool()).get(mode, sourceView);
-  }
-
   public async listSourceRelations(input: {
     sourceItemId: string;
     targetSourceItemId: string | null;
@@ -393,23 +334,6 @@ export class KnowledgeService {
    */
   public async promoteSourceRelations(rootIds: readonly string[]) {
     return promoteSourceRelations(this.requirePool(), rootIds);
-  }
-
-  public async getGraphSourceConnectionDetails(sourceItemId: string, targetSourceItemId: string) {
-    return createKnowledgeGraphDashboardRepository(this.requirePool()).getSourceConnectionDetails(
-      sourceItemId,
-      targetSourceItemId
-    );
-  }
-
-  public async listLibrary(sourceTypes: SourceItemType[] = []) {
-    return (await createLibraryRepository(this.requirePool()).listSources({ sourceTypes })).map(
-      (source) => ({
-        ...source,
-        summary: source.summary ? normalizeSummaryText(source.summary) : null,
-        updatedAt: source.updatedAt.toISOString()
-      })
-    );
   }
 
   public async getSourceDocument(input: { sourceItemId: string; documentId: string }) {
@@ -541,19 +465,6 @@ export class KnowledgeService {
 
   public async deleteSource(sourceItemId: string) {
     return this.sourceDeletionService.delete(sourceItemId);
-  }
-
-  public async listPendingNotes() {
-    const pool = this.requirePool();
-    const notes = await createAtomicNoteRepository(pool).listPending();
-    return await Promise.all(
-      notes.map(async (note) => {
-        const source = await createSourceItemRepository(pool).findById(
-          note.createdFromSourceItemId
-        );
-        return { ...serializeNote(note), sourceTitle: source?.title ?? null };
-      })
-    );
   }
 
   public async reviewNote(input: {

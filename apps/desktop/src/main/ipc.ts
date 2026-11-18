@@ -28,7 +28,6 @@ import {
   databaseStatusSchema,
   sourceDocumentInputSchema,
   sourceUrlPreviewInputSchema,
-  libraryBrowseInputSchema,
   sourceEditInputSchema,
   ipcChannels,
   appSettingsUpdateSchema,
@@ -47,12 +46,9 @@ import {
   aiTestClassRouteInputSchema,
   aiProviderConfigInputSchema,
   aiModelDiscoveryInputSchema,
-  aiParameterCapabilitiesInputSchema,
   atomicNoteReviewInputSchema,
-  knowledgeGraphDashboardInputSchema,
   sourceRelationsInputSchema,
   sourceRelationReviewSchema,
-  knowledgeGraphSourceConnectionDetailsInputSchema,
   fileImportInputSchema,
   fileImportProgressSchema,
   fileMetadataExtractionInputSchema,
@@ -63,7 +59,6 @@ import {
   containerSourceInputSchema,
   duplicateCheckInputSchema,
   manualIngestionInputSchema,
-  searchInputSchema,
   storageSettingsUpdateSchema,
   integrationPairingInputSchema,
   localModelDownloadInputSchema,
@@ -76,7 +71,7 @@ import {
   type DatabaseStatus,
   type FileImportProgress
 } from "../shared/ipc";
-import { AiReasoningLevelSchema, SourceItemTypeSchema } from "@app/domain";
+import { AiReasoningLevelSchema } from "@app/domain";
 import type { SettingsService } from "./services/settings-service";
 import type { AiService } from "./services/ai-service.js";
 import type { IngestionService } from "./services/ingestion-service.js";
@@ -84,7 +79,6 @@ import { oneConversionAtATime, prepareDroppedFiles } from "./services/import-dro
 import { PrepareDroppedInputSchema } from "../shared/ipc-drop.js";
 import type { JobSupervisor } from "./services/job-supervisor.js";
 import { canDeleteCanceledJob, canManuallyRetryJob } from "./services/job-retry.js";
-import type { SearchService } from "./services/search-service.js";
 import type { KnowledgeService } from "./services/knowledge-service.js";
 import type { IntegrationGateway } from "./services/integration-gateway.js";
 import type { LocalModelService } from "./services/local-model-service.js";
@@ -108,7 +102,6 @@ export function registerIpcHandlers(
   metadataEnrichmentService: MetadataEnrichmentService,
   hierarchicalIngestionService: HierarchicalIngestionService,
   jobSupervisor: JobSupervisor,
-  searchService: SearchService,
   aiService: AiService,
   knowledgeService: KnowledgeService,
   integrationGateway: IntegrationGateway,
@@ -270,7 +263,6 @@ export function registerIpcHandlers(
     obsidianSyncService.getSynchronizationStatus()
   );
 
-  ipcMain.handle(ipcChannels.debugSimilarityRunsList, () => similarityDebugService.list());
   ipcMain.handle(ipcChannels.debugSimilarityRunsClear, () => similarityDebugService.clear());
 
   let resetInProgress: Promise<unknown> | null = null;
@@ -310,9 +302,6 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(ipcChannels.libraryDocumentGet, (_event, payload: unknown) =>
     knowledgeService.getSourceDocument(sourceDocumentInputSchema.parse(payload))
-  );
-  ipcMain.handle(ipcChannels.libraryBrowse, (_event, payload: unknown) =>
-    knowledgeService.browseLibrary(libraryBrowseInputSchema.parse(payload))
   );
 
   ipcMain.handle(ipcChannels.ingestionCreateManual, (_event, payload: unknown) =>
@@ -405,13 +394,6 @@ export function registerIpcHandlers(
       ...(input.trigger ? { trigger: input.trigger } : {})
     });
   });
-  ipcMain.handle(ipcChannels.ingestionBatchesList, async () =>
-    (await hierarchicalIngestionService.listBatches()).map((batch) => ({
-      ...batch,
-      createdAt: batch.createdAt.toISOString(),
-      updatedAt: batch.updatedAt.toISOString()
-    }))
-  );
 
   ipcMain.handle(ipcChannels.jobsList, async () =>
     (await jobSupervisor.listWithRuns()).map(({ job, ingestionRun, source }) =>
@@ -426,20 +408,10 @@ export function registerIpcHandlers(
     const job = await jobSupervisor.retry(z.string().uuid().parse(payload));
     return job ? serializeJob(job) : null;
   });
-  ipcMain.handle(ipcChannels.jobsDelete, async (_event, payload: unknown) =>
-    jobSupervisor.deleteCanceledHierarchy(z.string().uuid().parse(payload))
-  );
   ipcMain.handle(ipcChannels.jobsClearCompletedOrFailed, async () => ({
     deletedCount: await jobSupervisor.clearCompletedOrFailed()
   }));
 
-  ipcMain.handle(ipcChannels.searchQuery, (_event, payload: unknown) =>
-    searchService.search(searchInputSchema.parse(payload))
-  );
-
-  ipcMain.handle(ipcChannels.libraryList, (_event, payload: unknown) =>
-    knowledgeService.listLibrary(SourceItemTypeSchema.array().parse(payload ?? []))
-  );
   ipcMain.handle(ipcChannels.librarySourceGet, (_event, payload: unknown) =>
     knowledgeService.getSourceDetail(z.string().uuid().parse(payload))
   );
@@ -457,7 +429,6 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.libraryAssetData, (_event, payload: unknown) =>
     knowledgeService.getAssetDataUrl(z.string().uuid().parse(payload))
   );
-  ipcMain.handle(ipcChannels.knowledgePendingNotesList, () => knowledgeService.listPendingNotes());
   ipcMain.handle(ipcChannels.knowledgeNoteReview, (_event, payload: unknown) =>
     knowledgeService.reviewNote(atomicNoteReviewInputSchema.parse(payload))
   );
@@ -466,20 +437,6 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(ipcChannels.sourceRelationsReview, (_event, payload: unknown) =>
     knowledgeService.reviewSourceRelation(sourceRelationReviewSchema.parse(payload))
-  );
-  ipcMain.handle(ipcChannels.knowledgeGraphDashboardGet, (_event, payload: unknown) => {
-    const input = knowledgeGraphDashboardInputSchema.parse(payload);
-    return knowledgeService.getGraphDashboard(input.mode, input.sourceView);
-  });
-  ipcMain.handle(
-    ipcChannels.knowledgeGraphSourceConnectionDetailsGet,
-    (_event, payload: unknown) => {
-      const input = knowledgeGraphSourceConnectionDetailsInputSchema.parse(payload);
-      return knowledgeService.getGraphSourceConnectionDetails(
-        input.sourceItemId,
-        input.targetSourceItemId
-      );
-    }
   );
 
   ipcMain.handle(ipcChannels.aiProvidersList, () => aiService.listProviders());
@@ -492,14 +449,8 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.aiProvidersTest, (_event, payload: unknown) =>
     aiService.testProvider(z.string().uuid().parse(payload))
   );
-  ipcMain.handle(ipcChannels.aiModelsList, (_event, payload: unknown) =>
-    aiService.listModels(z.string().uuid().parse(payload))
-  );
   ipcMain.handle(ipcChannels.aiModelsDiscover, (_event, payload: unknown) =>
     aiService.discoverModels(aiModelDiscoveryInputSchema.parse(payload))
-  );
-  ipcMain.handle(ipcChannels.aiParameterCapabilitiesGet, (_event, payload: unknown) =>
-    aiService.getParameterCapabilities(aiParameterCapabilitiesInputSchema.parse(payload))
   );
   ipcMain.handle(ipcChannels.aiOpenAiCodexConnect, () => aiService.connectOpenAiCodex());
   ipcMain.handle(ipcChannels.aiOpenAiCodexDisconnect, () => aiService.disconnectOpenAiCodex());
@@ -549,7 +500,6 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.aiDecisionsSaveKey, (_event, payload: unknown) =>
     aiService.saveDecisionsKey(aiDecisionsSaveKeyInputSchema.parse(payload).apiKey)
   );
-  ipcMain.handle(ipcChannels.aiDecisionsRemoveKey, () => aiService.removeDecisionsKey());
   ipcMain.handle(ipcChannels.aiDecisionsTestKey, () => aiService.testDecisionsKey());
 
   ipcMain.handle(ipcChannels.localModelsList, () => localModelService.list());

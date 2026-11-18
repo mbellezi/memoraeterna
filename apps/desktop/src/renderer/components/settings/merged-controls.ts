@@ -1,6 +1,6 @@
 // Controls that took two stored values onto one screen control (F4 D33): the Obsidian sync switch
 // and its pause, and the online book lookup and its provider. The stored values do not change.
-import type { AppSettings, AppSettingsUpdate, StorageSettings } from "../../../shared/ipc";
+import type { AppSettingsUpdate, StorageSettings } from "../../../shared/ipc";
 
 /** Obsidian sync: off, on, or paused (still configured, not synchronizing). */
 export const obsidianSyncModes = ["off", "on", "paused"] as const;
@@ -27,12 +27,6 @@ export function obsidianSyncModePatch(
 /** The online book lookup: off, or the provider that is asked. */
 export const bookLookupModes = ["off", "auto", "open-library", "google-books"] as const;
 export type BookLookupMode = (typeof bookLookupModes)[number];
-
-export function bookLookupModeOf(
-  settings: Pick<AppSettings, "metadataEnrichmentEnabled" | "bookMetadataProvider">
-): BookLookupMode {
-  return settings.metadataEnrichmentEnabled ? settings.bookMetadataProvider : "off";
-}
 
 /** Off keeps the provider chosen before, so turning the lookup on again asks the same one. */
 export function bookLookupPatch(mode: BookLookupMode): AppSettingsUpdate {

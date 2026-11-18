@@ -57,7 +57,6 @@ import {
   setRelationLinkRuntime
 } from "../relations/link-runtime.js";
 import { PromptService } from "../prompt-service.js";
-import { SearchService } from "../search-service.js";
 import { SettingsService } from "../settings-service.js";
 import { SimilarityDebugService } from "../similarity-debug-service.js";
 import { seedArticle } from "../topic-tree/corpus-library.js";
@@ -447,11 +446,6 @@ async function runPass(
       {} as never,
       hierarchy,
       supervisor,
-      new SearchService(
-        () => db,
-        service,
-        async () => false
-      ),
       service,
       knowledge,
       {} as never,

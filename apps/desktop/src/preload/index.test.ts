@@ -130,8 +130,8 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
   });
   const id = "00000000-0000-4000-8000-000000000002";
 
-  it("adds search.omni beside the legacy query, home, library, entities, relations.branch and topics.history", () => {
-    expect(Object.keys(app.search).sort()).toEqual(["omni", "query"]);
+  it("adds search.omni beside home, library, entities, relations.branch and topics.history", () => {
+    expect(Object.keys(app.search).sort()).toEqual(["omni"]);
     expect(Object.keys(app.home)).toEqual(["digest"]);
     expect(Object.keys(app.library).sort()).toEqual(["rows", "sourceProgress"]);
     expect(Object.keys(app.entities)).toEqual(["page"]);

@@ -1,7 +1,7 @@
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { JobRecord } from "../../../shared/ipc";
-import { groupJobs, type JobCardModel } from "../../components/jobs-view-model";
+import { groupJobs, type JobCardModel } from "./job-groups";
 import {
   errorText,
   formatDuration,
@@ -13,8 +13,8 @@ import {
 
 /**
  * What the job history shows (F5 T165): the finished runs of the jobs list, an import with its
- * steps as one row, newest first. The grouping is the one the old Jobs screen used
- * (`jobs-view-model`); the words are this page's own. Pure.
+ * steps as one row, newest first. The grouping is `job-groups.ts`; the words are this page's own.
+ * Pure.
  */
 
 export type RunOutcome = "succeeded" | "failed" | "canceled" | "graphIncomplete";

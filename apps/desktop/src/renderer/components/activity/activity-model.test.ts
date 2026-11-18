@@ -97,7 +97,7 @@ describe("actions", () => {
     expect(actionEffects.continue_budget.kind).toBe("continueBudget");
     for (const action of gardenerStatusActions) {
       const effect = actionEffects[action];
-      if (effect.kind === "navigate") expect(effect.to.view).toBe("settings");
+      if (effect.kind === "navigate") expect(effect.to.address).toMatch(/^memora:\/\/settings\//u);
     }
   });
 

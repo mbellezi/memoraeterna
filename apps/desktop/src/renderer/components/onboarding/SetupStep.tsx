@@ -3,7 +3,7 @@ import { Circle, CircleCheck, LoaderCircle, Minus, TriangleAlert } from "lucide-
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../ui/button";
-import { testErrorText } from "../AiClassRoutes";
+import { testErrorText } from "../../settings/sections/ai/ai-model";
 import type {
   BlockedView,
   OnboardingController,

@@ -14,23 +14,18 @@ import {
 } from "./ipc";
 import {
   manualIngestionInputSchema,
-  searchInputSchema,
   atomicNoteReviewInputSchema,
   sourceDetailSchema,
   atomicNoteViewSchema,
-  knowledgeGraphDashboardNodeSchema,
   aiProfileTaskInputSchema,
-  knowledgeGraphDashboardEdgeSchema,
   aiProfileCreateSchema,
   aiTaskRouteSchema,
   localModelDownloadInputSchema,
   localModelViewSchema,
   libraryResetResultSchema,
   sourceDeletionResultSchema,
-  similarityDebugRunSchema,
   fileImportProgressSchema,
   fileMetadataExtractionResultSchema,
-  libraryBrowseInputSchema,
   obsidianWikiRetiredMoveSchema,
   obsidianWikiScopeSchema,
   obsidianWikiStatusSchema,
@@ -87,17 +82,6 @@ describe("desktop IPC contracts", () => {
     });
 
     expect(() => storageSettingsUpdateSchema.parse({ unknown: true })).toThrow();
-  });
-
-  it("defaults library queries to hybrid source search", () => {
-    expect(libraryBrowseInputSchema.parse({ query: "memory" })).toMatchObject({
-      query: "memory",
-      searchMode: "hybrid",
-      limit: 48
-    });
-    expect(
-      libraryBrowseInputSchema.parse({ query: "memory", searchMode: "traditional" }).searchMode
-    ).toBe("traditional");
   });
 
   it("parses app appearance and language settings", () => {
@@ -213,10 +197,6 @@ describe("desktop IPC contracts", () => {
         content: "No"
       })
     ).toThrow();
-    expect(searchInputSchema.parse({ text: "memory" })).toMatchObject({
-      mode: "hybrid",
-      limit: 20
-    });
     expect(
       fileMetadataExtractionResultSchema.parse({
         fileToken: "00000000-0000-4000-8000-000000000001",
@@ -305,21 +285,6 @@ describe("desktop IPC contracts", () => {
     expect(
       atomicNoteViewSchema.parse({ ...view, status: "active", humanProtected: true }).humanProtected
     ).toBe(true);
-    const node = {
-      id: view.id,
-      kind: "atomic_note",
-      title: "Title",
-      subtitle: null,
-      content: null,
-      sourceItemId: view.sourceItemId,
-      sourceType: null,
-      detailCount: 0,
-      parentSourceItemId: null,
-      childCount: 0
-    };
-    expect(
-      knowledgeGraphDashboardNodeSchema.parse({ ...node, noteStatus: "active" }).noteStatus
-    ).toBe("active");
   });
 
   it("validates phase 5 local model commands and profile selections", () => {
@@ -403,50 +368,6 @@ describe("desktop IPC contracts", () => {
         graphCleanupFailed: false
       })
     ).toMatchObject({ deletedSources: 3, deletedAtomicNotes: 4, graphCleanupFailed: false });
-  });
-
-  it("validates similarity debug runs and score details", () => {
-    const runId = "00000000-0000-4000-8000-000000000001";
-    const resultId = "00000000-0000-4000-8000-000000000002";
-    expect(
-      similarityDebugRunSchema.parse({
-        id: runId,
-        kind: "atomic_note_matching",
-        queryText: "Atomic idea",
-        queryTargetId: resultId,
-        mode: "hybrid",
-        model: "embed-model",
-        dimensions: 1024,
-        requestedLimit: 20,
-        strategy: "weighted_scores_with_optional_reranking",
-        metadata: { threshold: 0.72 },
-        createdAt: new Date(0).toISOString(),
-        results: [
-          {
-            id: resultId,
-            runId,
-            targetType: "atomic_note",
-            targetId: resultId,
-            targetLabel: "Candidate",
-            finalRank: 1,
-            textRank: 2,
-            vectorRank: 1,
-            graphRank: 3,
-            textScore: 0.4,
-            vectorScore: 0.8,
-            metadataScore: 0.5,
-            graphScore: 0.7,
-            rerankScore: 0.9,
-            fusionScore: null,
-            finalScore: 0.81,
-            passedThreshold: true,
-            explanation: "related",
-            metadata: { rerankStatus: "succeeded" },
-            createdAt: new Date(0).toISOString()
-          }
-        ]
-      }).results[0]?.rerankScore
-    ).toBe(0.9);
   });
 
   it("carries the SourceSpan of every chunk so a citation can highlight it", () => {
@@ -695,29 +616,6 @@ describe("desktop IPC contracts", () => {
     expect(parse({ band: null, calibration: null, state: "hidden" }).success).toBe(false);
     // A view without the band is the old shape: refused, so a stale main process never shows a percentage.
     expect(parse({}).success).toBe(false);
-  });
-
-  it("lets a graph edge have no confidence: a promoted source relation or a v2 note relation (R4)", () => {
-    const edge = {
-      id: "edge",
-      source: "00000000-0000-4000-8000-000000000001",
-      target: "00000000-0000-4000-8000-000000000002",
-      kind: "source_relation",
-      label: "supports",
-      description: null,
-      weight: 1,
-      details: []
-    };
-    expect(
-      knowledgeGraphDashboardEdgeSchema.parse({ ...edge, confidence: null }).confidence
-    ).toBeNull();
-    expect(knowledgeGraphDashboardEdgeSchema.parse({ ...edge, confidence: 0.4 }).confidence).toBe(
-      0.4
-    );
-    expect(knowledgeGraphDashboardEdgeSchema.safeParse({ ...edge, confidence: 1.2 }).success).toBe(
-      false
-    );
-    expect(knowledgeGraphDashboardEdgeSchema.safeParse(edge).success).toBe(false);
   });
 });
 

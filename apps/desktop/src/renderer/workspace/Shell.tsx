@@ -8,7 +8,6 @@ import {
 } from "react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import type { LegacyViewId } from "../../shared/app-menu";
 import { ActivityHost } from "../components/activity/ActivityHost";
 import type { ActivityNavigation } from "../components/activity/activity-model";
 import { cn } from "../lib/cn";
@@ -24,7 +23,6 @@ import {
   destinationTitleKeys,
   hasNavigator,
   layoutCustomProperties,
-  legacyTitleKeys,
   nextRegion,
   pillDropsWaiting,
   type RegionId
@@ -35,21 +33,15 @@ import { useInboxCount, useNavigatorTree } from "./use-shell-data";
 export interface ShellProps {
   t: Translator;
   place: WorkspacePlace;
-  /** An old view is on screen: the title bar names it and the rail marks "Old screens". */
-  legacyView?: LegacyViewId | null;
   /** The destination's navigator is on (`workspace.navigator[destination]`). */
   navigatorOn: boolean;
-  /**
-   * An old view that hosts its own navigator (the Wiki, until Explore's root lands) keeps the host
-   * out of the way, so the window never shows two trees.
-   */
+  /** Focus mode keeps the navigator host out of the way. */
   navigatorHidden?: boolean;
   /** The destination's own navigator, hosted in place of the top-level list (T141). */
   navigator?: ReactNode;
   /** False until the library is open: nothing is asked of the database before it is ready. */
   dataEnabled?: boolean;
   onGo: (place: WorkspacePlace) => void;
-  onOpenLegacy: (view: LegacyViewId) => void;
   /** Cmd-K and the omni trigger. */
   onOpenPalette: () => void;
   /** Adicionar and the window's drop: the flow behind Cmd-N, the split button and the drop overlay. */
@@ -61,7 +53,7 @@ export interface ShellProps {
   onOpenTopic?: (topicId: string) => void;
   /** The context panel (T143), docked or a strip, right of the content; absent while it is hidden. */
   context?: ReactNode;
-  /** The destination's content: the panel stack (T136), or the old view until then. */
+  /** The destination's content: the panel stack (T136) and Settings. */
   children: ReactNode;
 }
 
@@ -76,9 +68,8 @@ export function shellState(
   return tree?.empty ? "empty" : "success";
 }
 
-/** The title bar's name: the old view's, Ajustes, or the destination's own full name. */
-export function titleKey(place: WorkspacePlace, legacyView: LegacyViewId | null): MessageKey {
-  if (legacyView !== null) return legacyTitleKeys[legacyView];
+/** The title bar's name: Ajustes, or the destination's own full name. */
+export function titleKey(place: WorkspacePlace): MessageKey {
   return place === "settings" ? "workspace.rail.settings" : destinationTitleKeys[place];
 }
 
@@ -120,13 +111,11 @@ function focusRegion(root: HTMLElement, id: RegionId): void {
 export function Shell({
   t,
   place,
-  legacyView = null,
   navigatorOn,
   navigatorHidden = false,
   navigator,
   dataEnabled = true,
   onGo,
-  onOpenLegacy,
   onOpenPalette,
   addFlow,
   onNavigateActivity,
@@ -137,8 +126,7 @@ export function Shell({
 }: ShellProps) {
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root);
-  const showNavigator =
-    legacyView === null && hasNavigator(place) && navigatorOn && !navigatorHidden;
+  const showNavigator = hasNavigator(place) && navigatorOn && !navigatorHidden;
   const inbox = useInboxCount(dataEnabled);
   const tree = useNavigatorTree(dataEnabled && showNavigator);
   const state = shellState(
@@ -168,7 +156,7 @@ export function Shell({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const title = t(titleKey(place, legacyView));
+  const title = t(titleKey(place));
 
   return (
     <div
@@ -182,15 +170,7 @@ export function Shell({
       )}
     >
       <div className="row-span-2 min-h-0">
-        <Rail
-          t={t}
-          place={place}
-          legacyView={legacyView}
-          inbox={inbox}
-          onGo={onGo}
-          onOpenLegacy={onOpenLegacy}
-          onRetryInbox={inbox.retry}
-        />
+        <Rail t={t} place={place} inbox={inbox} onGo={onGo} onRetryInbox={inbox.retry} />
       </div>
       <TitleBar
         t={t}
@@ -203,7 +183,7 @@ export function Shell({
               t={t}
               onNavigate={onNavigateActivity}
               onOpenInbox={onOpenInbox}
-              hideNeedsYou={place === "home" && legacyView === null}
+              hideNeedsYou={place === "home"}
               compact={pillDropsWaiting(width)}
             />
           </AddStatusSlot>

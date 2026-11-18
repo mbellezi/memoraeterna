@@ -27,7 +27,7 @@ export function render() {
       className="h-screen bg-background text-foreground"
       style={layoutCustomProperties(window.innerWidth) as CSSProperties}
     >
-      <ConnectedRail t={t} place="library" onGo={noop} onOpenLegacy={noop} />
+      <ConnectedRail t={t} place="library" onGo={noop} />
     </div>
   );
 }

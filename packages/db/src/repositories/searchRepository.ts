@@ -37,13 +37,6 @@ interface NoteSearchRow extends QueryResultRow {
   vectorScore: number;
 }
 
-export interface TextSearchInput {
-  text: string;
-  sourceTypes?: SourceItemType[];
-  sourceItemIds?: string[];
-  limit?: number;
-}
-
 export interface VectorSearchInput {
   embedding: number[];
   embeddingModel: string;
@@ -88,31 +81,6 @@ function mapNoteSearchRow(row: NoteSearchRow, finalScore: number): AtomicNoteSea
 
 export function createSearchRepository(db: Queryable) {
   return {
-    async searchText(input: TextSearchInput): Promise<SearchEvidenceRecord[]> {
-      const result = await db.query<SearchRow>(
-        `with scored as (
-           select ${evidenceColumns},
-                  least(1, greatest(
-                    ts_rank_cd(to_tsvector('simple', unaccent(c.content)),
-                               plainto_tsquery('simple', unaccent($1))),
-                    similarity(unaccent(c.content), unaccent($1))
-                  )) as "textScore",
-                  0::double precision as "vectorScore"
-           from chunks c
-           join documents d on d.id = c.document_id
-           join source_items s on s.id = c.source_item_id
-           left join source_spans sp on sp.id = c.source_span_id
-           where not (d.metadata ? 'supersededByDocumentId') and (coalesce(array_length($2::source_item_type[], 1), 0) = 0 or s.type = any($2))
-             and (coalesce(array_length($4::uuid[], 1), 0) = 0 or s.id = any($4))
-         )
-         select * from scored where "textScore" > 0
-         order by "textScore" desc, "chunkId"
-         limit $3`,
-        [input.text, input.sourceTypes ?? [], input.limit ?? 20, input.sourceItemIds ?? []]
-      );
-      return result.rows.map((row) => mapSearchRow(row, Number(row.textScore)));
-    },
-
     async searchVector(input: VectorSearchInput): Promise<SearchEvidenceRecord[]> {
       const dimensions = input.embedding.length;
       if (dimensions !== 256 && dimensions !== 768 && dimensions !== 1_024) {
@@ -145,31 +113,6 @@ export function createSearchRepository(db: Queryable) {
         ]
       );
       return result.rows.map((row) => mapSearchRow(row, Number(row.vectorScore)));
-    },
-
-    async searchNotesText(input: TextSearchInput): Promise<AtomicNoteSearchRecord[]> {
-      const result = await db.query<NoteSearchRow>(
-        `with scored as (
-           select ${noteColumns},
-                  least(1, greatest(
-                    ts_rank_cd(to_tsvector('simple', unaccent(n.title || ' ' || n.idea_statement || ' ' || n.body_markdown)),
-                               plainto_tsquery('simple', unaccent($1))),
-                    similarity(unaccent(n.title), unaccent($1)),
-                    similarity(unaccent(n.idea_statement), unaccent($1))
-                  )) as "textScore",
-                  0::double precision as "vectorScore"
-           from atomic_notes n
-           join source_items s on s.id = n.created_from_source_item_id
-           where n.status <> 'rejected'
-             and (coalesce(array_length($2::source_item_type[], 1), 0) = 0 or s.type = any($2))
-             and (coalesce(array_length($4::uuid[], 1), 0) = 0 or (s.id = any($4) and not exists(select 1 from atomic_note_evidence retained where retained.note_id=n.id and not(retained.source_id=any($4))) and not exists(select 1 from atomic_note_source_links link where link.atomic_note_id=n.id and not(link.source_item_id=any($4)))))
-         )
-         select * from scored where "textScore" > 0
-         order by "textScore" desc, "noteId"
-         limit $3`,
-        [input.text, input.sourceTypes ?? [], input.limit ?? 20, input.sourceItemIds ?? []]
-      );
-      return result.rows.map((row) => mapNoteSearchRow(row, Number(row.textScore)));
     },
 
     async searchNotesVector(input: VectorSearchInput): Promise<AtomicNoteSearchRecord[]> {

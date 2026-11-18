@@ -20,16 +20,8 @@ const handlers = () =>
   }) satisfies MenuCommandHandlers;
 
 describe("menu commands map to actions", () => {
-  it("send a destination, Settings or an old view to goTo, exactly once", () => {
-    for (const view of [
-      "home",
-      "explore",
-      "library",
-      "inbox",
-      "map",
-      "settings",
-      "search"
-    ] as const) {
+  it("send a destination or Settings to goTo, exactly once", () => {
+    for (const view of ["home", "explore", "library", "inbox", "map", "settings"] as const) {
       const h = handlers();
       applyMenuCommand({ type: "go-to", view }, h);
       expect(h.goTo).toHaveBeenCalledExactlyOnceWith(view);

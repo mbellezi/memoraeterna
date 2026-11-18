@@ -135,22 +135,20 @@ describe("following the links the main process sends", () => {
   });
 });
 
-describe("a link that arrives while an old screen is open", () => {
-  it("uncovers the stack before it opens the object, also when the destination is already Explore", () => {
+describe("applying a link", () => {
+  it("runs the plan's actions, also when the destination is already Explore, then tells the notice", () => {
     const events: string[] = [];
     const state = inPlace("explore");
     applyDeepLink(link(`memora://source/${uuid(11)}`), state, {
       dispatch: (action) => events.push(action.type),
-      onNotice: () => events.push("notice"),
-      onShowStack: () => events.push("showStack")
+      onNotice: () => events.push("notice")
     });
-    expect(events).toEqual(["showStack", "open"]);
+    expect(events).toEqual(["open"]);
     const retired: string[] = [];
     applyDeepLink(link(`memora://open/wiki/${uuid(9)}`), inPlace("map"), {
       dispatch: (action) => retired.push(action.type),
-      onNotice: () => retired.push("notice"),
-      onShowStack: () => retired.push("showStack")
+      onNotice: () => retired.push("notice")
     });
-    expect(retired).toEqual(["showStack", "go", "notice"]);
+    expect(retired).toEqual(["go", "notice"]);
   });
 });

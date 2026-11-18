@@ -61,8 +61,6 @@ export interface SettingsSurfaceProps {
   /** The sections that have their own body; the others show the registry's rows read-only. */
   sections?: SectionRegistry;
   registry?: readonly SettingEntryV2[];
-  /** The old Settings, still reachable from here until T166 removes it. */
-  onOpenClassic?: () => void;
 }
 
 function useSettingsStore(enabled: boolean) {
@@ -90,8 +88,7 @@ export function SettingsSurface({
   initialSection = "general",
   initialQuery = "",
   sections = sectionRegistry,
-  registry = settingsRegistryV2,
-  onOpenClassic
+  registry = settingsRegistryV2
 }: SettingsSurfaceProps) {
   const [visited, setVisited] = useState(active);
   if (active && !visited) setVisited(true);
@@ -283,11 +280,6 @@ export function SettingsSurface({
         />
         <div className="mx-2 mt-auto grid gap-2 pt-4 text-xs text-muted-foreground">
           <p className="m-0 [text-wrap:pretty]">{t("settingsShell.navFoot")}</p>
-          {onOpenClassic ? (
-            <InlineAction onClick={onOpenClassic} size="xs">
-              {t("settingsShell.classic.open")}
-            </InlineAction>
-          ) : null}
         </div>
       </div>
 

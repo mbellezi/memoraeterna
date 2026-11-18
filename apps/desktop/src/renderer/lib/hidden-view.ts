@@ -1,6 +1,6 @@
 /**
- * Views that stay mounted while hidden (Library, Wiki) load nothing and hold no modal while they
- * are hidden. These are the decisions they share when they are shown again.
+ * Views that stay mounted while hidden load nothing while they are hidden. These are the decisions
+ * they share when they are shown again.
  */
 
 /** What the last load of a view found, keyed by everything that selects what it shows. */
@@ -34,17 +34,4 @@ export function showsLoadError(input: {
 }): boolean {
   const { silent, previous, key } = input;
   return !silent || previous === null || !previous.ok || previous.key !== key || !previous.hasData;
-}
-
-export type ModalDialog = Pick<HTMLDialogElement, "open" | "showModal" | "close">;
-
-/**
- * Opens or closes a modal dialog to match whether it is wanted. A modal dialog left open inside a
- * hidden view keeps the rest of the document inert, so a hidden view always closes its dialogs
- * (keeping their state) and opens them again when it is shown.
- */
-export function syncModalDialog(dialog: ModalDialog | null | undefined, wanted: boolean): void {
-  if (!dialog) return;
-  if (wanted && !dialog.open) dialog.showModal();
-  else if (!wanted && dialog.open) dialog.close();
 }

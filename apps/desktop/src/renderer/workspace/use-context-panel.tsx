@@ -61,7 +61,7 @@ export function useContextPanel(options: {
   workspace: WorkspaceState;
   dispatch: Dispatch<WorkspaceAction>;
   viewportWidth: number;
-  /** The destination's stack is on screen (Settings and the old screens cover it otherwise). */
+  /** The destination's stack is on screen (Settings covers it otherwise). */
   stackShown: boolean;
   focusMode: boolean;
   /** Starts linking a note to another; absent, the panel does not offer "Ligar a outra nota". */

@@ -4,9 +4,7 @@ import {
   GraphWheelMotion,
   boundedGraphWheelRatio,
   captureGraphWheelEvent,
-  graphZoomOutRatio,
-  softenGraphZoomDelta,
-  zoomOutCenteringStrength
+  softenGraphZoomDelta
 } from "./interaction";
 
 describe("graph hover intent", () => {
@@ -205,21 +203,6 @@ describe("inertial graph wheel motion", () => {
     expect(boundedGraphWheelRatio(0.4, -0.12, 0.08, 0.08)).toBeCloseTo(0.4 * Math.exp(-0.12));
     expect(boundedGraphWheelRatio(0.4, -4, 0.08, 0.08)).toBe(0.08);
     expect(boundedGraphWheelRatio(0.4, 1, 0.08, 0.6)).toBe(0.6);
-  });
-
-  it("derives the zoom-out boundary from a 50% viewport fit and centers only near it", () => {
-    expect(
-      graphZoomOutRatio(1, { width: 400, height: 200 }, { width: 1_000, height: 800 })
-    ).toBeCloseTo(0.8);
-    expect(
-      graphZoomOutRatio(2, { width: 200, height: 100 }, { width: 1_000, height: 800 })
-    ).toBeCloseTo(0.8);
-    expect(
-      graphZoomOutRatio(1, { width: 400, height: 200 }, { width: 1_000, height: 800 }, 100)
-    ).toBeCloseTo(1);
-    expect(zoomOutCenteringStrength(1, 4)).toBe(0);
-    expect(zoomOutCenteringStrength(3.8, 4)).toBeGreaterThan(0.9);
-    expect(zoomOutCenteringStrength(4, 4)).toBe(1);
   });
 });
 

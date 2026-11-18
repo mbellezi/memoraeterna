@@ -639,7 +639,7 @@ export const shippedPromptBodies = [
   {
     id: "embedding.query",
     template: "%query%",
-    caller: "SearchService, KnowledgeService, ConsultationService (no language instruction)",
+    caller: "SearchOmniService, KnowledgeService, ConsultationService (no language instruction)",
     keys: ["query"]
   },
   {

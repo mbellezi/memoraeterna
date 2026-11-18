@@ -37,9 +37,7 @@ describe("which channels belong to Settings", () => {
       ipcChannels.topicsStatus,
       ipcChannels.topicsMutate,
       ipcChannels.objectsLocate,
-      ipcChannels.libraryList,
-      ipcChannels.searchQuery,
-      ipcChannels.consultationAsk,
+      ipcChannels.searchOmni,
       ipcChannels.monitoringList
     ])
       expect(channelClass(channel), channel).toBe("product");
