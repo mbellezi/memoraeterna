@@ -38,7 +38,7 @@ import { openProfileDb, type ProfileDb } from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
 import { pathMustShow, ribbonFailures } from "./support/path-ribbon.js";
 import { journeysRun } from "./support/profile.js";
-import { pressShortcut } from "./support/shortcuts.js";
+import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
 
 const workspaceKey = "memora.workspace.v1";
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -310,17 +310,23 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
     });
     await expectPanelUp(page, "topic");
 
-    // Cmd-[ returns within the panel: the same panel, the note again.
-    await page.keyboard.press("Meta+[");
+    // Cmd-[ returns within the panel: the same panel, the note again. Main reads the key before the
+    // page (support/shortcuts.ts, `pressHistoryKey`).
+    await pressHistoryKey(session, "Meta+[");
     await untilStack(page, "back returned within the panel", (s) => {
       const focused = s.panels[s.focus];
-      return s.panels.length === before + 1 && focused !== undefined && focused.index === 0;
+      return (
+        s.panels.length === before + 1 &&
+        focused !== undefined &&
+        focused.index === 0 &&
+        focused.history[0] === noteAddress
+      );
     });
     await expectPanelUp(page, "note");
     await captureAndCheck(session, "j3", 3, "back-within-the-panel");
 
     // Cmd-[ at the start of the panel closes it: Explore is back to the stack it started with.
-    await page.keyboard.press("Meta+[");
+    await pressHistoryKey(session, "Meta+[");
     await untilStack(page, "back at the start closed the panel", (s) => s.panels.length === before);
     await expect(page.locator('[data-surface="note"]')).toHaveCount(0);
     await captureAndCheck(session, "j3", 4, "back-closed-the-panel");

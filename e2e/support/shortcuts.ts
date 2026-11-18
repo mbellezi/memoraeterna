@@ -6,8 +6,14 @@
 // trusted keydown, which the gesture counter counts as the gesture it is) and the menu item that owns
 // the accelerator is clicked in main, exactly as the menu would on that key.
 //
-// Keys that do not belong to the menu (Cmd-[ and Cmd-], which main reads before the menu through
-// `before-input-event`; Cmd-Y; Space; Escape; the arrows) are pressed as keys only.
+// Cmd-[ and Cmd-] are not menu keys either: main reads them in `before-input-event`, takes them from
+// the page and sends the direction to the renderer (`M/index.ts`, `M/window-navigation.ts`); the
+// renderer has no keydown handler of its own for them. A key Playwright injects did not reach
+// `before-input-event` (J3, run 20261118T023651Z-try1: Cmd-[ left the panel's history where it was),
+// so `pressHistoryKey` runs main's own handler with the input a real press gives it. The page sees
+// no key, as with a real press, which main takes before the page.
+//
+// The other keys (Cmd-Y; Space; Escape; the arrows) are pressed as keys only.
 import type { ElectronApplication, Page } from "@playwright/test";
 
 /** The menu accelerators of the workspace, in Electron's spelling. */
@@ -76,4 +82,53 @@ export async function pressShortcut(
   const accelerator = acceleratorOf(combo);
   if (!(await clickMenuItem(session.electronApp, accelerator)))
     throw new Error(`The application menu has no item for ${accelerator}`);
+}
+
+/** The two history chords main reads before the page (design record §8 rule 6). */
+export type HistoryCombo = "Meta+[" | "Meta+]";
+
+/** What Electron's `before-input-event` hands main on a real press of `combo` on `platform`. */
+export function historyKeyInput(combo: HistoryCombo, platform: string) {
+  const mac = platform === "darwin";
+  const back = combo === "Meta+[";
+  return {
+    type: "keyDown",
+    key: back ? "[" : "]",
+    code: back ? "BracketLeft" : "BracketRight",
+    shift: false,
+    control: !mac,
+    alt: false,
+    meta: mac,
+    isAutoRepeat: false
+  };
+}
+
+/**
+ * Presses Cmd-[ or Cmd-] as main receives it: its `before-input-event` handler runs with the input of
+ * a real press and must take the key (prevent its default), or the press is an error.
+ */
+export async function pressHistoryKey(
+  session: { electronApp: ElectronApplication },
+  combo: HistoryCombo
+): Promise<void> {
+  const platform = await session.electronApp.evaluate(() => process.platform);
+  const taken = await session.electronApp.evaluate(
+    ({ BrowserWindow }, { wanted, input }) => {
+      // The window whose contents main listens to (the main window registers the handler).
+      const window = BrowserWindow.getAllWindows().find(
+        (each) => each.webContents.listenerCount("before-input-event") > 0
+      );
+      if (!window) throw new Error(`No window reads ${wanted} in before-input-event`);
+      let prevented = false;
+      const event = {
+        preventDefault: () => {
+          prevented = true;
+        }
+      };
+      window.webContents.emit("before-input-event", event, input);
+      return prevented;
+    },
+    { wanted: combo, input: historyKeyInput(combo, platform) }
+  );
+  if (!taken) throw new Error(`Main did not take ${combo} in before-input-event`);
 }
