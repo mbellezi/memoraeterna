@@ -53,11 +53,14 @@ export function ribbonSegments(located: ObjectLocateResult): RibbonSegment[] {
 /**
  * Whether a located object has no place in the tree: no read result, or a primary path with no
  * topic but the object itself. A top-level topic (its path is the root and itself) is placed: its
- * only ancestor is the untitled root, so it has no crumbs, but it is never drawn as unsorted.
+ * only ancestor is the untitled root, so it has no crumbs, but it is never drawn as unsorted. Any
+ * other object whose only topic is the untitled root waits for a place: the root's own items are
+ * the navigator's "Sem lugar" group, and a path with no crumb would be an empty chip.
  */
 export function isUnsorted(located: ObjectLocateResult | null): boolean {
   if (!located) return true;
   const { object } = located;
+  if (object.kind !== "topic") return ribbonSegments(located).length === 0;
   return !located.primaryPath.some(
     (ref) => ref.kind === "topic" && !(ref.kind === object.kind && ref.id === object.id)
   );

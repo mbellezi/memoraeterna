@@ -135,10 +135,11 @@ export interface OnboardingSnapshot {
     writer: WriterState;
   };
   setup: SetupState;
-  /** The source the first run ended on; the app opens it. */
+  /**
+   * The source the first run ended on; the app opens it. Only the source: its Source panel tells
+   * how the import goes, and no toast follows it (design record 5.2 and 7.7, A6, A7).
+   */
   openedSourceId: string | null;
-  /** What the import said about its outcome, for the toast that follows the opened source. */
-  openedStatus: MessageKey | null;
   skipping: boolean;
   /** Polite announcement; a new `id` announces again. */
   announcement: { id: number; message: OnboardingMessage } | null;
@@ -236,7 +237,6 @@ export class OnboardingController {
       },
       setup: initialSetup(),
       openedSourceId: null,
-      openedStatus: null,
       skipping: false,
       announcement: null
     };
@@ -506,7 +506,7 @@ export class OnboardingController {
   // --- Step 3: the first source ---------------------------------------------------------------
 
   /** The first source was saved: the first run is recorded and the app opens the source. */
-  public async sourceSaved(sourceItemId: string, status?: MessageKey): Promise<void> {
+  public async sourceSaved(sourceItemId: string): Promise<void> {
     if (this.snapshot.phase !== "source") return;
     const epoch = this.epoch;
     try {
@@ -515,7 +515,7 @@ export class OnboardingController {
       // The source is in the library either way, and the first run is never due for a full library.
     }
     if (!this.live(epoch)) return;
-    this.update({ phase: "done", openedSourceId: sourceItemId, openedStatus: status ?? null });
+    this.update({ phase: "done", openedSourceId: sourceItemId });
   }
 
   // --- Skipping -------------------------------------------------------------------------------

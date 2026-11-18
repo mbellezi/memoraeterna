@@ -478,7 +478,9 @@ export class TopicNavigatorStore {
     const request = this.begin(key);
     const previous = this.snap.branches.get(key);
     const kept = previous?.data ?? null;
-    if (how === "load" || !kept) this.setBranch(key, emptyBranch("loading", kept));
+    // A refresh keeps what is shown, the root's "being prepared" line or empty box included.
+    const shown = previous !== undefined && (kept !== null || previous.phase === "ready");
+    if (how === "load" || !shown) this.setBranch(key, emptyBranch("loading", kept));
     // A refresh asks for as much as is shown, so open pages and peeked leaves do not shrink.
     const limit = kept
       ? clamp(kept.nodes.length, navLimits.children, navLimits.childrenMax)
@@ -494,7 +496,7 @@ export class TopicNavigatorStore {
       // A refresh that failed keeps showing what is there; a load that failed says so.
       this.setBranch(
         key,
-        how === "refresh" && previous && kept
+        how === "refresh" && previous && shown
           ? { ...previous, phase: "ready" }
           : emptyBranch("error", kept)
       );

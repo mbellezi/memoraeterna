@@ -53,6 +53,7 @@ import {
   type ProfileDb
 } from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
+import { chipAgreesWithLocate } from "./support/path-chip.js";
 import { emptyProfile, journeysRun, profileDir } from "./support/profile.js";
 import {
   journeysCassette,
@@ -89,26 +90,6 @@ async function until<T>(
 function translatorOf(lang: string | null) {
   const translator = createTranslator(normalizeLanguageCode(lang));
   return (key: MessageKey) => translator(key);
-}
-
-interface Ref {
-  kind: string;
-  id: string;
-  title: string;
-}
-interface Located {
-  object: Ref;
-  primaryPath: Ref[];
-}
-
-/** The topics of a located note's primary path, as the chip shows them. */
-function chipTopics(located: Located): Ref[] {
-  return located.primaryPath.filter(
-    (ref, index) =>
-      ref.kind === "topic" &&
-      !(ref.kind === located.object.kind && ref.id === located.object.id) &&
-      !(index === 0 && ref.title === "")
-  );
 }
 
 const placedRows = (page: Page): Locator =>
@@ -360,15 +341,11 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     );
     lap("firstNoteWithPath");
     const noteAddress = await firstRow.locator("button[data-address]").getAttribute("data-address");
-    const chip = (await firstRow.locator("[data-path-chip]").getAttribute("data-path")) ?? "";
-    const located = await invokeApp<Located | null>(page, "objects.locate", {
-      address: noteAddress
-    });
-    expect(located, "objects.locate found no note for the row").not.toBeNull();
-    const topics = chipTopics(located!);
-    expect(topics.length).toBeGreaterThan(0);
-    expect(chip, "the chip differs from objects.locate (primary)").toBe(
-      topics.map((topic) => topic.title).join(" › ")
+    expect(noteAddress).toMatch(/^memora:\/\/note\//u);
+    const { chip, topics } = await chipAgreesWithLocate(
+      page,
+      noteAddress!,
+      recordTimeout(20_000, recording)
     );
     const navigator = page.locator('[data-region="navigator"]');
     await expect(

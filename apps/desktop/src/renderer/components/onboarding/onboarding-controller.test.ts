@@ -1,5 +1,5 @@
 import { presetCatalogIds } from "@app/domain";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
   firstRunClassTests,
@@ -15,6 +15,7 @@ import {
 } from "../../../shared/onboarding";
 import { canStartSetup, OnboardingController, type OnboardingDeps } from "./onboarding-controller";
 import { failedTestCount } from "./onboarding-model";
+import type { FirstRunOptions } from "./use-first-run";
 import {
   downloadEvent,
   macHardware,
@@ -686,13 +687,15 @@ describe("step 3 and leaving", () => {
     const { controller, recorded } = await toMode();
     await signInAndStart(controller);
     controller.continueToSource();
-    await controller.sourceSaved("source-1", "import.status.queuedChildren");
+    await controller.sourceSaved("source-1");
     expect(recorded.payloads[ipcChannels.onboardingFinish]).toEqual([{ outcome: "completed" }]);
-    expect(controller.getSnapshot()).toMatchObject({
-      phase: "done",
-      openedSourceId: "source-1",
-      openedStatus: "import.status.queuedChildren"
-    });
+    expect(controller.getSnapshot()).toMatchObject({ phase: "done", openedSourceId: "source-1" });
+    // Only the source is handed to the app: no import outcome is kept for a toast (A6, A7).
+    expect(controller.getSnapshot()).not.toHaveProperty("openedStatus");
+  });
+
+  it("hands the app the first source alone, with nothing for a toast over it", () => {
+    expectTypeOf<FirstRunOptions["onFirstSource"]>().parameters.toEqualTypeOf<[string]>();
   });
 
   it("opens the source even if recording the first run fails", async () => {

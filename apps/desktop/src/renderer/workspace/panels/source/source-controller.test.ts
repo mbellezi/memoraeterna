@@ -307,6 +307,21 @@ describe("the places of the notes", () => {
     expect(h.api.locate).toHaveBeenCalledTimes(2);
   });
 
+  it("reads a note held only by the tree's root as still waiting for a place, never an empty chip", async () => {
+    const h = harness();
+    const atRoot = placed("");
+    // The root, then the note: the placement a note has while it waits (the navigator's Sem lugar).
+    h.api.locate.mockResolvedValue({
+      ...atRoot,
+      primaryPath: [atRoot.primaryPath[0], atRoot.primaryPath[2]]
+    });
+    h.controller.show(sourceId, true);
+    await settle();
+    h.controller.want([noteIds[0] as string]);
+    await settle();
+    expect(h.snapshot().paths.get(noteIds[0] as string)).toEqual({ status: "unplaced" });
+  });
+
   it("reads only the notes the panel draws, a few at a time", async () => {
     const h = harness();
     let open = 0;

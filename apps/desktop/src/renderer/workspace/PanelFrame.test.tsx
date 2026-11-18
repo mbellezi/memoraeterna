@@ -236,6 +236,26 @@ describe("the path ribbon", () => {
     expect(html).toContain("Sem lugar");
   });
 
+  it("draws a note held only by the tree's untitled root as unsorted, as the navigator lists it", () => {
+    const atRoot = located([
+      ref("topic", 1, ""),
+      ref("source", 4, "Food microbiology"),
+      ref("note", 5, "Lactic acid")
+    ]);
+    expect(ribbonSegments(atRoot)).toEqual([]);
+    expect(isUnsorted(atRoot)).toBe(true);
+    const html = ribbon(noteAddress, { status: "ready", located: atRoot });
+    expect(html).toContain('data-ribbon-state="unsorted"');
+    expect(html).toContain("Sem lugar");
+    // One named topic under the root is a place.
+    const placedOnce = located([
+      ref("topic", 1, ""),
+      ref("topic", 2, "Life sciences"),
+      ref("note", 5, "Lactic acid")
+    ]);
+    expect(isUnsorted(placedOnce)).toBe(false);
+  });
+
   it("draws the place a panel reports as tentative with a dashed path", () => {
     const read = located([
       ref("topic", 1, ""),
