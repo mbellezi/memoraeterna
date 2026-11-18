@@ -12,6 +12,7 @@ import {
   type InboxEvent,
   type InboxState
 } from "./inbox-state";
+import { Excerpt } from "./InboxDetail";
 import { InboxView, type InboxViewProps } from "./InboxView";
 import { RiskMark } from "./inbox-marks";
 
@@ -608,6 +609,22 @@ describe("the Inbox after gate U2", () => {
     const between = detail.slice(first, second);
     expect(between).toContain("<svg");
     expect(between).toContain(">apoia<");
+  });
+
+  it("keeps a note's excerpt inside its card: the fitted box takes the card's width, not its lines'", () => {
+    // At 1440 the excerpt's box sized itself to its nowrap lines (the card aligns its items to the
+    // start), the fit measured that grown width, and the lines ran past the card and the pane.
+    const box = /<span[^>]*data-excerpt=""[^>]*class="([^"]*)"/u.exec(
+      renderToString(<Excerpt text="A medida de economia permaneceu popular por décadas." />)
+    )?.[1];
+    for (const token of ["w-full", "min-w-0", "self-stretch", "overflow-hidden"])
+      expect(box?.split(" "), token).toContain(token);
+    const html = view(stateOf(pairs), {}, "pt-BR");
+    const cards = [...html.matchAll(/<button[^>]*aria-label="Abrir [^"]*"[^>]*class="([^"]*)"/gu)]
+      .map((match) => match[1]!)
+      .filter((classes) => classes.includes("flex-col"));
+    expect(cards).toHaveLength(2);
+    for (const card of cards) expect(card.split(" ")).toContain("overflow-hidden");
   });
 
   it("marks the selected row as a raised sheet with the accent bar, the ring only for the keyboard", () => {

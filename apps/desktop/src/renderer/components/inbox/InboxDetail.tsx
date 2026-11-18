@@ -38,9 +38,12 @@ const objectCardClass = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 );
 
-/** A note of a connection: a taller card with what the note says (its own classes, never merged). */
+/**
+ * A note of a connection: a taller card with what the note says (its own classes, never merged).
+ * Nothing inside draws past its border: the excerpt's fitted lines are clipped by the card.
+ */
 const noteCardClass = cn(
-  "flex h-full w-full min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-surface px-3 py-3",
+  "flex h-full w-full min-w-0 flex-col items-start gap-1.5 overflow-hidden rounded-lg border border-border bg-surface px-3 py-3",
   "text-left text-sm font-medium text-foreground hover:bg-soft",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 );
@@ -277,15 +280,18 @@ export function InboxDetail({
 /**
  * A note's excerpt on at most three lines, cut after a whole word with the one ending of
  * `excerptEnd` (gate U2: the CSS clamp ended "Posteriormente,…" here and "memória …" there). Until
- * its width is known it is the plain clamp; the whole text stays for a screen reader.
+ * its width is known it is the plain clamp; the whole text stays for a screen reader. The box is
+ * stretched to the card's width (the card's column aligns its items to the start): sized by its own
+ * nowrap lines, it grew with them and the fit measured the grown width (gate U2, 11-18).
  */
-function Excerpt({ text }: { text: string }) {
+export function Excerpt({ text }: { text: string }) {
   const { box, lines } = useFittedLines(text, (measure, width) => fitExcerpt(text, measure, width));
   return (
     <span
       ref={box}
+      data-excerpt=""
       className={cn(
-        "block font-reading text-sm font-normal text-secondary-foreground",
+        "block w-full min-w-0 self-stretch overflow-hidden font-reading text-sm font-normal text-secondary-foreground",
         lines === null && "line-clamp-3 [overflow-wrap:anywhere]"
       )}
     >
