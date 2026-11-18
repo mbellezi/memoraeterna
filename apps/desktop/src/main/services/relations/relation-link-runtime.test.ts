@@ -4,6 +4,7 @@ import { InFlightRegistry } from "./in-flight-registry.js";
 import {
   goldenLinkRuntime,
   readGoldenRelationsMode,
+  readRelationsDrainKnob,
   relationLinkRuntime,
   resetRelationLinkRuntime,
   setRelationLinkRuntime
@@ -214,5 +215,32 @@ describe("what a run hands its link job", () => {
     // Discovery deferred at the cap waits for the next day's count (D26).
     expect(nextLocalDay(new Date(2026, 9, 17, 23, 59))).toEqual(new Date(2026, 9, 18));
     expect(nextLocalDay(new Date(2026, 11, 31, 8, 0))).toEqual(new Date(2027, 0, 1));
+  });
+});
+
+describe("the app's own drain knob (the journeys, gate J)", () => {
+  it("is on only for MEMORA_RELATIONS_DRAIN=1 in an unpackaged app", () => {
+    expect(readRelationsDrainKnob({}, { isPackaged: false })).toBe(false);
+    expect(readRelationsDrainKnob({ MEMORA_RELATIONS_DRAIN: " 1 " }, { isPackaged: false })).toBe(
+      true
+    );
+    expect(readRelationsDrainKnob({ MEMORA_RELATIONS_DRAIN: "1" }, { isPackaged: true })).toBe(
+      false
+    );
+  });
+
+  it("refuses any other value, and a packaged build ignores even that", () => {
+    expect(() =>
+      readRelationsDrainKnob({ MEMORA_RELATIONS_DRAIN: "yes" }, { isPackaged: false })
+    ).toThrow(/MEMORA_RELATIONS_DRAIN must be 1/u);
+    expect(readRelationsDrainKnob({ MEMORA_RELATIONS_DRAIN: "yes" }, { isPackaged: true })).toBe(
+      false
+    );
+  });
+
+  it("leaves the remote relation calls on, unlike a local golden run", () => {
+    setRelationLinkRuntime({ drain: true });
+    expect(relationLinkRuntime()).toEqual({ drain: true, remoteCallsOff: false });
+    expect(goldenLinkRuntime("local").remoteCallsOff).toBe(true);
   });
 });

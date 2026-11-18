@@ -138,6 +138,10 @@ import {
   retentionStartDelayMs,
   scheduleRetention
 } from "./services/gardener/retention.js";
+import {
+  readRelationsDrainKnob,
+  setRelationLinkRuntime
+} from "./services/relations/link-runtime.js";
 import { createNoteMatchRequests } from "./services/relations/relation-match.js";
 import { RelationMatchBacklog } from "./services/relations/relation-match-backlog.js";
 import { createRouteSpaceResolver } from "./services/topic-tree/topic-space.js";
@@ -373,6 +377,17 @@ void app.whenReady().then(() => {
   const workspaceRoot = resolveWorkspaceRoot(process.cwd());
   const aiCassette = installDevelopmentAiCassette(workspaceRoot);
   if (aiCassette === undefined) return;
+  // DEV (the journeys): link jobs one at a time in admission order, so a cassette serves the next run.
+  try {
+    if (readRelationsDrainKnob(process.env, { isPackaged: app.isPackaged })) {
+      setRelationLinkRuntime({ drain: true });
+      console.info("Relation link jobs: drain mode");
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    app.exit(1);
+    return;
+  }
   // DEV soak profile setup (MEMORA_SOAK_SETUP=1, F3 T62): the Local preset on a clone, then quit. A
   // refusal stops an unpackaged app; nothing else starts meanwhile (see `verdictOnly` below).
   let soakSetup = false;

@@ -71,3 +71,23 @@ export function readGoldenRelationsMode(
 export function goldenLinkRuntime(mode: GoldenRelationsMode): RelationLinkRuntime {
   return { drain: true, remoteCallsOff: mode === "local" };
 }
+
+export const relationsDrainKnob = "MEMORA_RELATIONS_DRAIN";
+
+/**
+ * Reads `MEMORA_RELATIONS_DRAIN=1` (DEV): the app itself runs its link jobs in drain mode, with its
+ * remote relation calls on. The journeys set it (F5, gate J): they replay an AI cassette through the
+ * built app, and with the product's coalescing the pairs of a typing call depend on when the link
+ * jobs arrive, so no recording serves the next run. A packaged build ignores it; a golden run keeps
+ * its own knob.
+ */
+export function readRelationsDrainKnob(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { isPackaged: boolean }
+): boolean {
+  if (options.isPackaged) return false;
+  const value = env[relationsDrainKnob]?.trim();
+  if (!value) return false;
+  if (value !== "1") throw new Error(`${relationsDrainKnob} must be 1 (or unset)`);
+  return true;
+}
