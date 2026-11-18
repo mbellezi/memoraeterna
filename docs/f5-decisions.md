@@ -363,9 +363,10 @@ so the window ran from 20:25 to his word on Wed. At 20:29 he raised the launch s
   blocked jobs left in the j1 and j2 profiles make no void reason; `base-j.json` does not name its cassette (a base
   built on another cassette is accepted by BASE_FROM); J0's title names the F4 cassette; the audit's `started_at`
   window. One follow-up card (`w1-followups.md`). Proof: e2e `tsc`, 269 tests, prettier and eslint clean.
-- **FR1 and J7 before the record.** FR1 (20:25:38 → 21:06) was one gated replay of `firstrun-hybrid-f4` on this head,
-  to see whether R1, R5 and R7 moved a remote key; its reading is in `.cache/f5/night-1118b/FR1/` and the log gives
-  no result. J7 on the borrowed BASE-J, P at `ec7309f0`: 1 passed in each run (21:06-21:08; `20261118T000602Z-j7a`,
+- **FR1 and J7 before the record.** FR1 (20:25:38 → 21:06) was one gated replay of `firstrun-hybrid-f4` on
+  `0bce8729`, to see whether R1, R5 and R7 moved a remote key: **E6 PASSED** (`.cache/f5/night-1118b/FR1/report.md`):
+  1,067 calls served, 0 misses, 0 live tokens; T1 - T0 + D = 5:58 + 0:13 = 6:11 against 10:00 (recorded timing).
+  J7 on the borrowed BASE-J, P at `ec7309f0`: 1 passed in each run (21:06-21:08; `20261118T000602Z-j7a`,
   `…000710Z-j7b`). A fresh BASE-J replay (BASEX) was dropped: REC's `record.json` reads the same thing.
 - **`journeys-f5` recorded (REC `20261118T000816Z-rec`, 21:08:16 → 21:44:26, 36 min; promoted 21:44:29 to
   `.cache/topics/cassettes/journeys-f5`).** Four launches (base twice, j1, j2); 0 failed AI calls, 0 failed or
