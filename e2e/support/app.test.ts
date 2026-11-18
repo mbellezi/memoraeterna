@@ -115,7 +115,8 @@ describe("launchKnobs", () => {
       ...always,
       MEMORA_AI_CASSETTE: "replay",
       MEMORA_AI_CASSETTE_DIR: take,
-      MEMORA_RELATIONS_DRAIN: "1"
+      MEMORA_RELATIONS_DRAIN: "1",
+      MEMORA_TOPIC_NAMING_DRAIN: "1"
     });
     expect(
       launchKnobs({
@@ -129,6 +130,7 @@ describe("launchKnobs", () => {
       MEMORA_AI_CASSETTE: "replay",
       MEMORA_AI_CASSETTE_DIR: take,
       MEMORA_RELATIONS_DRAIN: "1",
+      MEMORA_TOPIC_NAMING_DRAIN: "1",
       MEMORA_AI_CASSETTE_LOCAL_MISSES: "live"
     });
     expect(
@@ -149,6 +151,7 @@ describe("launchKnobs", () => {
       MEMORA_AI_CASSETTE: "record",
       MEMORA_AI_CASSETTE_DIR: take,
       MEMORA_RELATIONS_DRAIN: "1",
+      MEMORA_TOPIC_NAMING_DRAIN: "1",
       MEMORA_CATALOG_HEADERS: "off"
     });
   });

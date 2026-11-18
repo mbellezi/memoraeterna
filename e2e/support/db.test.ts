@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { newestSourceSummary, waitForSettled, type ProfileDb, type UnfinishedJob } from "./db.js";
+import {
+  busCountAtRest,
+  newestSourceSummary,
+  waitForSettled,
+  type ProfileDb,
+  type UnfinishedJob
+} from "./db.js";
 
 const job = (type: string, extra: Partial<UnfinishedJob> = {}): UnfinishedJob => ({
   type,
@@ -59,8 +65,10 @@ describe("waitForSettled", () => {
         job("local-model-download")
       ]
     ]);
-    await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
+    const settled = await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
     expect(polls()).toBe(3);
+    // The bus still counts the two periodic passes and the download; the blocked one is `blocked`.
+    expect(settled.busAtRest).toBe(3);
   });
 
   it("waits for a per-relation explanation the backfill queued", async () => {
@@ -70,6 +78,22 @@ describe("waitForSettled", () => {
     await expect(waitForSettled(db, { ...instant, timeoutMs: 50 })).rejects.toThrow(
       /relation-explain-backfill 1/u
     );
+  });
+});
+
+describe("busCountAtRest", () => {
+  it("counts the set-aside jobs the bus still reports as running or queued", () => {
+    expect(
+      busCountAtRest([
+        job("gardener-retention", { dedupeKey: "gardener-retention" }),
+        job("local-model-download", { status: "running" }),
+        job("relation-explain", { blockedClass: "answer" })
+      ])
+    ).toBe(2);
+  });
+
+  it("leaves pending work out: the settle wait returns only once there is none", () => {
+    expect(busCountAtRest([job("topic-name"), job("x", { status: "running" })])).toBe(0);
   });
 });
 

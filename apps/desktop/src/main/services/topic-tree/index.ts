@@ -32,7 +32,13 @@ import { TopicGateService } from "./topic-gate.js";
 import { createTopicJobRegistry, topicJobTypes } from "./topic-jobs.js";
 import type { TopicJobExecutor } from "./topic-jobs.js";
 import { TopicLabelService } from "./topic-labels.js";
-import { TopicNamingService } from "./topic-naming.js";
+import {
+  TopicNamingService,
+  readTopicNamingDrainKnob,
+  topicNamingDrainLimits,
+  treeStillSettling
+} from "./topic-naming.js";
+import type { TopicNamingDrain } from "./topic-naming.js";
 import { TopicOverviewService } from "./topic-overview.js";
 import { TopicOverviewRefresh, topicOverviewJobType } from "./topic-overview-job.js";
 import type { TopicEngineStatus, TopicReadService } from "./topic-read-service.js";
@@ -154,6 +160,21 @@ export function createTopicTreeServices(options: TopicTreeServicesOptions): Topi
   const aiMode = readTopicAiMode(options.env, options.isPackaged, logger);
   // DEV only: a one-time rename pass under a new naming prompt, and its call cap for today.
   const renameKnobs = readTopicRenameKnobs(options.env, options.isPackaged, logger);
+  // DEV only (the journeys' cassette launches): naming waits for the tree to settle after an import.
+  const namingDrain: TopicNamingDrain | null = readTopicNamingDrainKnob(
+    options.env,
+    options.isPackaged,
+    logger
+  )
+    ? {
+        settling: async (treeId) => {
+          const pool = getPool();
+          return pool ? treeStillSettling(pool, treeId) : false;
+        },
+        ...topicNamingDrainLimits
+      }
+    : null;
+  if (namingDrain) logger?.info("Topic naming: drain mode");
   const changes = new TopicChangeCoalescer({
     ...(options.changesDelayMs === undefined ? {} : { delayMs: options.changesDelayMs }),
     ...(logger ? { logger } : {})
@@ -369,6 +390,7 @@ export function createTopicTreeServices(options: TopicTreeServicesOptions): Topi
       changes,
       isRegistered,
       renameRevisions: renameKnobs.renameRevisions,
+      ...(namingDrain ? { drain: namingDrain } : {}),
       ...(logger ? { logger } : {}),
       ...(options.now ? { now: options.now } : {})
     });
