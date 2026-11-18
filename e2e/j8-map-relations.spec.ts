@@ -1,6 +1,7 @@
 // J8 Map > Relations (F5 T155, spec 5.3, D19): a topic -> "Open in Map" -> Map > Relations scoped to
 // it -> a choice on the canvas is the same choice in the table and the other way round; then the
-// source scope from a Source panel.
+// source scope from a Source panel. The topic's panel must show its overview, written from the
+// cassette (a record run records it: `support/record.ts`).
 //
 // The topic's "Open in Map" is the button of the context panel's Graph tab (a topic has no Graph of
 // its own; Option-5 opens the tab). The canvas is a WebGL view: it is driven with the keyboard it
@@ -24,7 +25,8 @@ import {
   readWorkspace,
   showContextPanel,
   StepLog,
-  surface
+  surface,
+  waitForOverview
 } from "./support/workspace-steps.js";
 
 interface Branch {
@@ -166,6 +168,11 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
       page.locator('[data-surface="topic"][data-panel-top]'),
       "the topic panel did not reach success"
     ).toHaveAttribute("data-state", "success", { timeout: 60_000 });
+    // The panel asks the writer for the topic's overview; the cassette must serve it, so the panel
+    // captured at this step shows the overview, never a failure (as J3's).
+    const overview = await waitForOverview(page, topic.id);
+    test.info().annotations.push({ type: "overview", description: overview });
+    expect(overview, "the Topic panel's overview was not written").toBe("ready");
     await showContextPanel(session);
     const graphTab = page.locator('[data-surface="context-graph"]');
     await page.keyboard.press("Alt+5");

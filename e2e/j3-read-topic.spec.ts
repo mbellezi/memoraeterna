@@ -4,7 +4,8 @@
 // member note pushed beside it; then back: Option-click on a crumb of the Note panel replaces the
 // note in its own panel (history of two), Cmd-[ returns to the note within the panel, and Cmd-[ at the
 // start of the panel closes it. The workspace state the app keeps (`memora.workspace.v1`) says what
-// each key did; the DOM says what is on screen.
+// each key did; the DOM says what is on screen. The Topic panel's overview must be written (served by
+// the cassette, which a record run records: `support/record.ts`) before the panel is captured.
 //
 // Test 2, X2: one object of each of the five kinds (a source, a note below level 1 of the tree, a
 // topic, an entity and a question) is opened by a deep link and then by Cmd-K; with 0 gestures after
@@ -39,6 +40,7 @@ import { installGestureCounter, readGestures, resetGestures } from "./support/ge
 import { pathMustShow, ribbonFailures } from "./support/path-ribbon.js";
 import { journeysRun } from "./support/profile.js";
 import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
+import { waitForOverview } from "./support/workspace-steps.js";
 
 const workspaceKey = "memora.workspace.v1";
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -237,18 +239,14 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
       "the Topic panel is on the stack",
       (s) => s.panels.length === before + 1
     );
-    const topicPage = await invokeApp<{ overview?: { status?: string } } | null>(
-      page,
-      "topics.page",
-      { id: topicId }
-    ).catch(() => null);
-    test
-      .info()
-      .annotations.push({ type: "overview", description: topicPage?.overview?.status ?? "unread" });
-    // The overview region stands in the panel in whichever of its states (ready, absent, writing).
+    // Opening the panel asks the writer for the topic's overview (the only AI call of a Topic page):
+    // the cassette must serve it, so the panel captured below shows the overview, never a failure.
+    const overview = await waitForOverview(page, topicId);
+    test.info().annotations.push({ type: "overview", description: overview });
+    expect(overview, "the Topic panel's overview was not written").toBe("ready");
     await expect(
-      topic.locator("section[aria-busy][aria-labelledby]").first(),
-      "the Topic panel has no overview region"
+      topic.locator('section[aria-busy="false"][aria-labelledby]').first(),
+      "the Topic panel does not draw its overview"
     ).toBeVisible({ timeout: 30_000 });
     const members = topic.locator("button:has(svg.text-object-note)");
     await expect(members.first(), "the Topic panel lists no member note").toBeVisible({

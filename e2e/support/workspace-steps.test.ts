@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { pairKey, pickFreePairs } from "./seed-inbox.js";
-import { focusedAddress, noteAddress, stackOf, StepLog } from "./workspace-steps.js";
+import {
+  focusedAddress,
+  noteAddress,
+  overviewOutcome,
+  stackOf,
+  StepLog
+} from "./workspace-steps.js";
 
 const panel = (...history: string[]) => ({ id: history[0], history, index: history.length - 1 });
 
@@ -44,6 +50,25 @@ describe("stackOf", () => {
 
   it("names a note address", () => {
     expect(noteAddress("0f1e")).toBe("memora://note/0f1e");
+  });
+});
+
+describe("a Topic panel's overview", () => {
+  it("is on its way until written and checked, then reads ready, absent or failed", () => {
+    expect(overviewOutcome(null)).toBeNull();
+    expect(overviewOutcome({})).toBeNull();
+    expect(overviewOutcome({ status: "writing" })).toBeNull();
+    // Not asked yet: the panel asks once it is up.
+    expect(overviewOutcome({ status: "absent", canWrite: true })).toBeNull();
+    // The support check after the writing runs a ranker call of the same launch.
+    expect(overviewOutcome({ status: "ready", support: { status: "checking" } })).toBeNull();
+    for (const support of ["verified", "partial", "unchecked"])
+      expect(overviewOutcome({ status: "ready", support: { status: support } })).toBe("ready");
+    expect(overviewOutcome({ status: "absent", canWrite: false })).toBe("absent");
+    expect(overviewOutcome({ status: "failed", messageKey: "topics.overview.errors.failed" })).toBe(
+      "failed (topics.overview.errors.failed)"
+    );
+    expect(overviewOutcome({ status: "failed" })).toBe("failed (no message)");
   });
 });
 

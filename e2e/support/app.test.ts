@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,7 @@ import {
   captureStep,
   cassetteMisses,
   fakeRemotePlan,
+  formatByTask,
   firstRunModelIds,
   firstRunRankerEnv,
   firstRunRankerState,
@@ -24,6 +25,9 @@ import {
   journeysWriterConfigId,
   secondSourceKey,
   launchKnobs,
+  launchMissFailure,
+  missesWrittenSince,
+  missFileTimes,
   runCassetteDir,
   setTheme,
   stepFailures,
@@ -196,6 +200,48 @@ describe("cassetteMisses", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the cassette misses of one launch", () => {
+  it("are the miss files written since the launch: new ones and ones written again", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "journeys-launch-misses-"));
+    try {
+      expect((await missFileTimes(dir)).size).toBe(0);
+      await mkdir(join(dir, "misses"));
+      const miss = (name: string, taskType: string) =>
+        writeFile(join(dir, "misses", name), JSON.stringify({ taskType }));
+      await miss("earlier.json", "embedding");
+      await miss("again.json", "structured-output");
+      await writeFile(join(dir, "misses", "notes.txt"), "not a miss");
+      const before = await missFileTimes(dir);
+      expect([...before.keys()].sort()).toEqual(["again.json", "earlier.json"]);
+      // The same request missed again rewrites its file (the cassette names a miss by its key).
+      const later = new Date(Date.now() + 5_000);
+      await miss("again.json", "structured-output");
+      await utimes(join(dir, "misses", "again.json"), later, later);
+      await miss("new.json", "text-generation");
+      const written = missesWrittenSince(before, await missFileTimes(dir));
+      expect(written).toEqual(["again.json", "new.json"]);
+      expect(await cassetteMisses(dir, written)).toEqual({
+        total: 2,
+        byTask: { "structured-output": 1, "text-generation": 1 }
+      });
+      expect(missesWrittenSince(before, before)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fail the launch naming each task type, and none fails a clean launch", () => {
+    expect(launchMissFailure("j4", { total: 0, byTask: {} })).toBeNull();
+    expect(
+      launchMissFailure("j4", { total: 3, byTask: { "text-generation": 1, embedding: 2 } })
+    ).toBe(
+      "The j4 launch missed 3 cassette calls (embedding 2, text-generation 1): the cassette " +
+        "does not hold them; record them (the record run of support/record.ts)"
+    );
+    expect(formatByTask({})).toBe("");
   });
 });
 
