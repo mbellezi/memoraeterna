@@ -136,6 +136,39 @@ export function nameLines(name: string, measure: Measure, width: number): string
   return ended;
 }
 
+/** What `sourceListName` puts between a part's work and the part ("<work> › <part>"). */
+const partSeparator = " › ";
+
+/**
+ * A part of a work as Recentes lists it, "<work> › <part>" (the panel header's order), in at most
+ * `maxLines` lines: whole when it fits; otherwise the work gives up its last words before "… ›" and
+ * the part's name, the words that tell the row from its work's, stays whole ("Replication and
+ * Analysis… › / The forgetting curve", design record §5.3 rule 4, gate U2 11-18). A part too long
+ * for the lines alone keeps its own end; a label with no part is fitted as before.
+ */
+export function partLines(
+  label: string,
+  measure: Measure,
+  width: number,
+  maxLines: number
+): { lines: string[]; cut: boolean } {
+  const plain = fitLines(label, measure, width, maxLines);
+  const at = label.indexOf(partSeparator);
+  const part = at > 0 ? label.slice(at + partSeparator.length).trim() : "";
+  if (!plain.cut || part === "") return plain;
+  const work = label.slice(0, at).split(/\s+/u).filter(Boolean);
+  let tried = "";
+  for (let keep = work.length - 1; keep >= 1; keep -= 1) {
+    // The work's head never ends on a function word before its ellipsis ("Replication and…").
+    const head = dropFunctionWordEnd(`${work.slice(0, keep).join(" ")}…`);
+    if (head === tried) continue;
+    tried = head;
+    const fitted = fitLines(`${head}${partSeparator}${part}`, measure, width, maxLines);
+    if (!fitted.cut) return { lines: fitted.lines, cut: true };
+  }
+  return { lines: fitLines(part, measure, width, maxLines, true).lines, cut: true };
+}
+
 /**
  * {@link nameLines} drawn in its box (flex-1; the box takes its width from its container). The plain
  * two-line clamp shows the name until the box is laid out; the whole name is always read out.

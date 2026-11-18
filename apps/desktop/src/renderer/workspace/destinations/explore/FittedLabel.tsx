@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { cn } from "../../../lib/cn";
+import { partLines } from "../fitted-lines";
 import { fitAmongBesideCount, fitLabel, fitLinesBesideCount, type Measure } from "./label-fit";
 
 /**
@@ -166,7 +167,10 @@ const fitted = new WeakMap<
   Map<string, ReturnType<typeof fitAmongBesideCount>>
 >();
 
-/** The label wrapped into at most `maxLines` lines of `width` for a font, beside a count. */
+/**
+ * The label wrapped into at most `maxLines` lines of `width` for a font, beside a count. With
+ * `keepPart`, a "<work> › <part>" label cuts its work and keeps the part's name whole (`partLines`).
+ */
 export function wrapInto(
   text: string,
   font: string,
@@ -174,9 +178,14 @@ export function wrapInto(
   width: number,
   maxLines: number,
   countRoom = 0,
-  keepEnd = false
+  keepEnd = false,
+  keepPart = false
 ) {
-  return fitLinesBesideCount(text, measureFor(font, size), width, maxLines, countRoom, keepEnd);
+  const measure = measureFor(font, size);
+  if (!keepPart) return fitLinesBesideCount(text, measure, width, maxLines, countRoom, keepEnd);
+  const beside = partLines(text, measure, width, maxLines);
+  if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
+  return { ...partLines(text, measure, width + countRoom, maxLines), countDropped: true };
 }
 
 /** The width a box gives its text, followed without a timer. */
@@ -301,6 +310,8 @@ export interface WrappedLabelProps {
    * as a topic's does; otherwise the last line ends after its last whole word (the open leaf).
    */
   keepEnd?: boolean;
+  /** A source part's "<work> › <part>" (Recentes): the work is cut, the part's name stays whole. */
+  keepPart?: boolean;
 }
 
 /**
@@ -315,7 +326,8 @@ export function WrappedLabel({
   onLines,
   countRoom = 0,
   onDropCount,
-  keepEnd = false
+  keepEnd = false,
+  keepPart = false
 }: WrappedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -329,11 +341,11 @@ export function WrappedLabel({
     const { font, size } = fontOf(node);
     // The width beside the count, whether or not the count is in the flow just now.
     const beside = dropped ? width - countRoom : width;
-    const fitted = wrapInto(text, font, size, beside, maxLines, countRoom, keepEnd);
+    const fitted = wrapInto(text, font, size, beside, maxLines, countRoom, keepEnd, keepPart);
     const wrapped = fitted.lines;
     setLines((current) => (sameLines(current, wrapped) ? current : wrapped));
     setDropped(fitted.countDropped);
-  }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd]);
+  }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd, keepPart]);
 
   useLayoutEffect(() => {
     onLines?.(lines.length);
@@ -347,6 +359,7 @@ export function WrappedLabel({
     <span
       ref={box}
       data-wrap-label=""
+      data-keep-part={keepPart ? "" : undefined}
       className={cn("min-w-0 flex-1 overflow-hidden leading-5", className)}
     >
       <span aria-hidden="true">

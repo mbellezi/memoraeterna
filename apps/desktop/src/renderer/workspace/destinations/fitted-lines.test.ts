@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dropFunctionWordEnd, nameLines } from "./fitted-lines";
+import { dropFunctionWordEnd, nameLines, partLines } from "./fitted-lines";
 import { segmentLines } from "./home/HomeShape";
 import { oneLevelTopics } from "./map/shape/shape-fixtures";
 
@@ -47,6 +47,33 @@ describe("a cut label's end (gate U2)", () => {
         const lines = nameLines(name, measure, width)!;
         for (const line of lines) expect(line, `${name} at ${width}`).not.toMatch(/^…/u);
       }
+  });
+
+  it("lists a source's part in Recentes with its part's name whole, cutting the work instead", () => {
+    // Recentes drew "Replication and Analysis of / Ebbinghaus' Forgetting Curve ›…": the part's
+    // name, the one thing that told the row from its paper's, was what the cut left out.
+    const part = "The forgetting curve";
+    const label = `Replication and Analysis of Ebbinghaus' Forgetting Curve › ${part}`;
+    expect(partLines(label, measure, 30 * 7, 2)).toEqual({
+      lines: ["Replication and Analysis… ›", part],
+      cut: true
+    });
+    for (let width = 20 * 7; width <= 420; width += 7) {
+      const { lines } = partLines(label, measure, width, 2);
+      const at = `at ${width}: ${lines.join(" / ")}`;
+      expect(lines.length, at).toBeLessThanOrEqual(2);
+      expect(lines.join(" "), at).toMatch(new RegExp(`› ${part}$`, "u"));
+      for (const line of lines) {
+        expect(measure(line), at).toBeLessThanOrEqual(width);
+        expect(line, at).not.toMatch(/^…|›…|(^|\s)(and|of|the)…/u);
+      }
+    }
+    // Whole when it fits; a label with no part is fitted as any wrapped name.
+    expect(partLines(label, measure, 600, 2)).toEqual({ lines: [label], cut: false });
+    expect(partLines("Replication and Analysis", measure, 14 * 7, 2).lines).toEqual([
+      "Replication",
+      "and Analysis"
+    ]);
   });
 
   it("draws a topic's name (Home's strip, the Map's table) on two lines of whole words, keeping the end and no dangling word", () => {

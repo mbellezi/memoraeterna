@@ -9,6 +9,7 @@ import {
   branchDataFromTree,
   emptyBranch,
   navOverscan,
+  placeRows,
   rootBranchKey,
   topicRows,
   windowIndexes
@@ -358,6 +359,45 @@ describe("the topics, the open row and its ancestors", () => {
     const html = renderToString(<WrappedLabel text="Fermentação láctica de hortaliças" />);
     expect(html).toContain('data-wrap-label=""');
     expect(html).toContain("Fermentação láctica de hortaliças");
+  });
+
+  it("list a source's part in Recentes by keeping the part's name, never by clamping its end", () => {
+    const place = (kind: "source" | "note", n: number, title: string) => ({
+      address: `memora://${kind}/${id(n)}`,
+      kind,
+      id: id(n),
+      title,
+      pinned: false,
+      count: null,
+      health: null,
+      management: null,
+      source: { sourceItemId: id(n) }
+    });
+    const html = renderToString(
+      <TopicNavTree
+        t={createTranslator("pt-BR")}
+        rows={placeRows(
+          [
+            place(
+              "source",
+              900,
+              "Replication and Analysis of Ebbinghaus' Forgetting Curve › The forgetting curve"
+            ),
+            place("note", 901, "Replicação da curva do esquecimento › notas")
+          ],
+          "recents"
+        )}
+        labelledBy="x"
+        wrapPlaces
+        marksOpen={false}
+        selectedTopicId={null}
+        onToggle={() => undefined}
+        onActivate={() => undefined}
+      />
+    );
+    // The source's row is fitted by `partLines`; a note's title is never split at its "›".
+    expect(html.match(/data-wrap-label=""/gu)).toHaveLength(2);
+    expect(html.match(/data-keep-part=""/gu)).toHaveLength(1);
   });
 });
 
