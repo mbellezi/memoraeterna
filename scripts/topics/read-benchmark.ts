@@ -10,6 +10,7 @@ import {
   PostgresSidecarManager,
   resolvePostgresSidecarPaths,
   runMigrations,
+  topicHistorySql,
   topicReadDefaults,
   topicReadSql
 } from "@app/db";
@@ -196,6 +197,23 @@ try {
       `tree: ${1 + seeded.areaIds.length + seeded.subtopicIds.length + seeded.leafIds.length} topics, ` +
         `${seeded.placedItems} items, generation ${seeded.generation}`
     );
+    // A library in its steady state: the build and what it placed arrived a month ago, and the
+    // held-back notes (the "place" change-set) arrived this week. "New this week" counts what
+    // arrived in the library in the window (`topicNewItemsSql`), so without this every seeded note
+    // would be new: the week of a first build over the whole library, which reads every placement
+    // of the build (about 100 ms a tree or shape read at 30,000 notes, all by index; gate U2).
+    await pool.query(
+      `update atomic_notes n set created_at = now() - interval '30 days'
+        where not exists (
+          select 1 from topic_structure_events e
+            join topic_change_sets cs on cs.id = e.change_set_id and cs.origin = 'place'
+           where e.item_kind = 'note' and e.item_id = n.id)`
+    );
+    await pool.query("update source_items set created_at = now() - interval '30 days'");
+    await pool.query(
+      "update topic_change_sets set created_at = now() - interval '30 days' where origin = 'build'"
+    );
+    await pool.query("analyze");
   }
 
   const tree = (
@@ -386,6 +404,12 @@ try {
     ["topology (shape, ancestry)", topicReadSql.topology, [tree.id]],
     ["violations", topicReadSql.violations, [tree.id, 5000]],
     ["recent placements", topicReadSql.recent, [tree.id, since]],
+    // The Map's "7 dias" column: `topics.history` over the area's topics, the request it makes.
+    [
+      "history (area, 7 days)",
+      topicHistorySql.arrivals,
+      [subtree.slice(0, 200), new Date(), "UTC", 7]
+    ],
     ["flagged placements", topicReadSql.flagged, [tree.id]]
   ];
   const guarded = new Set(["topic_placements", "atomic_notes", "atomic_note_relations"]);

@@ -29,7 +29,7 @@ import { StructureEventSchema, isRedirectEvent } from "@app/domain/topic-tree";
 import type { StructureEvent } from "@app/domain/topic-tree";
 
 import type { PgPool } from "../client.js";
-import { noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
+import { currentNoteSql, noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
 import { mapTimestamp } from "./sql.js";
 import type { Queryable } from "./types.js";
 
@@ -85,29 +85,63 @@ export class TopicReadError extends Error {
 // ---------------------------------------------------------------------------
 // SQL (exported so the benchmark can EXPLAIN exactly what the repository runs)
 
-/** Origins whose placements count as "new this week": content arriving, not the tree being built. */
-export const topicArrivalOriginsSql = "('place', 'gate', 'human')";
-const arrivalOrigins = topicArrivalOriginsSql;
-
-/** A placement payload (`before` or `after`) of an item that waits for the gate or for its vector. */
-const parkedSql = (payload: string) =>
-  `(coalesce((${payload} ->> 'needsGate')::boolean, false)
-      or coalesce((${payload} ->> 'needsVector')::boolean, false))`;
-
 /**
- * The structure event of an item arriving in a topic as its primary placement, counted at the
- * destination: a first placement, or a move into another topic (what a gate decision, a human
- * move and a later PLACE are), or a move that settles a placement parked where it was. A
- * placement that only parks the item (it waits for the gate or for its vector, in an internal
- * topic or the root) is not an arrival: the item has not arrived anywhere yet. `alias` is the
- * events table's alias; the event's topic is its destination.
+ * "New" in "new this week", the "7 dias" column and `topics.history` (F5 D20, gate U2), the one
+ * definition every reader takes from here: an item is new since a moment when it arrived in the
+ * library after it (a current note created, a source item imported) and the active tree holds it
+ * now; it counts once, under the topic of its current primary placement, whichever engine step
+ * (the build, a rebuild, PLACE, the gate, a rebalance or a person) placed or later moved it.
+ *
+ * So the counts follow the items, not the events: a parent's "+N" is the sum over its subtree of
+ * what each topic holds directly, exactly as its item count is, and an item placed directly on the
+ * root counts on the root itself (the Map's "Sem lugar" row). The day of an item is the day it
+ * arrived. A note made long ago and moved this week is not new; a first import placed by the
+ * engine's build is new in full, as Home's "Chegou" line (`created_at`, `currentNoteSql`) says.
+ *
+ * How it is read without a scan of the notes (no index orders them by `created_at`): every
+ * primary placement row is inserted by an `item.place` event at rank 0 of a change-set of its tree
+ * (the engine is the single writer, D9; a move never changes the rank; an undo records its inverse
+ * as a change-set of its own), and that change-set is created after the item exists. So those
+ * events of the change-sets created since the start (any origin or status: the index on the tree
+ * and time) name every item that can be new; each is then checked by key against what is true
+ * now: its own arrival time and currentness first (most candidates of a rebuild over an older
+ * library stop there), then its primary placement (the unique index on the tree, the item and the
+ * topic). An event of a pending, dismissed or undone change-set or of an item that left the tree
+ * names a candidate that this check drops. The cost follows the primary placements made in the
+ * window (one probe of the item and one of its placement each), never the size of the library; a
+ * week that placed the whole library (a first import of everything) reads every one of them.
+ *
+ * `tree` and `since` are SQL expressions (a parameter or a subquery). One row per new item: the
+ * topic that holds it now, its kind and when it arrived.
  */
-export const topicArrivalEventSql = (alias: string) =>
-  `((${alias}.after ->> 'rank') = '0' and not ${parkedSql(`${alias}.after`)} and (
-      ${alias}.op = 'item.place'
-      or (${alias}.op = 'item.move' and (
-        (${alias}.before ->> 'topicId') is distinct from (${alias}.after ->> 'topicId')
-        or ${parkedSql(`${alias}.before`)}))))`;
+export const topicNewItemsSql = (
+  tree: string,
+  since: string
+) => `select p.topic_id, i.item_kind, a.at
+    from (
+      select distinct e.item_kind, e.item_id
+        from (
+          select cs.id from topic_change_sets cs
+           where cs.tree_id = ${tree} and cs.created_at >= ${since} offset 0) c
+        cross join lateral (
+          select ev.item_kind, ev.item_id from topic_structure_events ev
+           where ev.change_set_id = c.id and ev.op = 'item.place' and ev.item_id is not null
+             and (ev.after ->> 'rank') = '0'
+           offset 0) e
+    ) i
+    cross join lateral (
+      select n.created_at as at from atomic_notes n
+       where i.item_kind = 'note' and n.id = i.item_id and n.created_at >= ${since}
+         and ${currentNoteSql("n")}
+      union all
+      select s.created_at from source_items s
+       where i.item_kind = 'source' and s.id = i.item_id and s.created_at >= ${since}
+    ) a
+    cross join lateral (
+      select q.topic_id from topic_placements q
+       where q.tree_id = ${tree} and q.item_kind = i.item_kind
+         and coalesce(q.note_id, q.source_item_id) = i.item_id and q.rank = 0
+       offset 0) p`;
 /** Origins "changed today" lists: structure that changed, not routine placements. */
 const structuralOrigins = "('rebalance', 'audit', 'areas', 'naming', 'human', 'rebuild')";
 /** Notes the tree places: neither discarded nor archived (superseded notes are filtered by the engine). */
@@ -126,22 +160,15 @@ const childrenOf = (parent: string) => `cross join lateral (
          where k.tree_id = $1 and k.parent_id = ${parent} and k.retired_at is null offset 0) c`;
 
 /**
- * $1 tree, `since` the parameter holding the start: primary placements of the last days per topic.
- * The recent change-sets come first and the events of each are read through the index on the
- * change-set (the fences keep the planner from starting at the events, which are the largest table
- * here, whatever it believes about the filters).
+ * $1 tree, `since` the parameter holding the start: the new items (`topicNewItemsSql`) per topic
+ * that holds them now, `n` of every kind (the Map counts items) and `notes` (Home counts notes).
+ * The fences keep the planner on the change-sets of the window first, whatever it believes about
+ * the filters: the events are the largest table here.
  */
-const recentPlacementsSql = (since: number) => `select e.topic_id, count(*)::int as n
-    from (
-      select cs.id from topic_change_sets cs
-       where cs.tree_id = $1 and cs.created_at >= $${since}::timestamptz and cs.status = 'applied'
-         and cs.origin in ${arrivalOrigins} offset 0) c
-    cross join lateral (
-      select ev.topic_id from topic_structure_events ev
-       where ev.change_set_id = c.id and ev.op in ('item.place', 'item.move')
-         and ${topicArrivalEventSql("ev")}
-       offset 0) e
-   group by e.topic_id`;
+const recentPlacementsSql = (since: number) => `select r.topic_id, count(*)::int as n,
+         (count(*) filter (where r.item_kind = 'note'))::int as notes
+    from (${topicNewItemsSql("$1", `$${since}::timestamptz`)}) r
+   group by r.topic_id`;
 
 /** $1 tree: primary placements that wait (gate or split check) or lack a vector, per topic. */
 const flaggedSql = `select p.topic_id,

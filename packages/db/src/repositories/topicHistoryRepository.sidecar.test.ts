@@ -5,23 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { TopicShapeSchema, topicReadLimits } from "@app/domain";
-import {
-  applyGateResolution,
-  createMatrix,
-  createTopicTreeEditor,
-  createTopicTreeState,
-  itemKey,
-  keyedVectors,
-  placeItem,
-  placementRecord,
-  recomputeSubtree,
-  registerItem,
-  resolveGate,
-  topicRecord,
-  topicTreeConfigWith,
-  unit,
-  type StructureEvent
-} from "@app/domain/topic-tree";
+import { itemKey, placementRecord, topicRecord } from "@app/domain/topic-tree";
+import type { PlacementRecord, StructureEvent } from "@app/domain/topic-tree";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
@@ -33,10 +18,11 @@ import {
   type TopicHistoryRepository
 } from "./topicHistoryRepository.js";
 import { createTopicReadRepository } from "./topicReadRepository.js";
-import { createTopicTreeRepository } from "./topicTreeRepository.js";
+import { createTopicTreeRepository, type ApplyChangeSetInput } from "./topicTreeRepository.js";
 
-// `topics.history` on a real PostgreSQL (F5 T134, D20): arrivals per topic and day from the
-// structure events of applied change-sets only, as primary placements of content arriving.
+// `topics.history` on a real PostgreSQL (F5 T134, D20, gate U2): per topic and day, the new items
+// the topic holds now (`topicNewItemsSql`): notes that arrived in the library that day and that
+// the tree places there now, whichever change-set placed or moved them.
 const workspace = resolve(import.meta.dirname, "../../../..");
 const migrationsFolder = join(workspace, "packages/db/drizzle");
 const sidecar = resolvePostgresSidecarPaths({ cwd: workspace, env: process.env });
@@ -63,151 +49,74 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
     b: randomUUID(),
     quiet: randomUUID(),
     unknown: randomUUID(),
-    // The gate scenario: `parent` holds what waits for the gate, `leaf` (topic A) and `sibling`
-    // are the leaves below it; `moved` receives a human move.
+    // The gate scenario: `parent` holds what waits for the gate; `moved` receives a human move
+    // from `sibling`.
     parent: randomUUID(),
     sibling: randomUUID(),
     moved: randomUUID()
   };
+  /** The scenario's topics, at depth 7 beside the bulk (`unknown` is no topic). */
+  const scenario = [topic.a, topic.b, topic.quiet, topic.parent, topic.sibling, topic.moved];
 
-  type Status = "applied" | "pending_review" | "dismissed" | "undone";
-  interface Event {
-    op?: string;
-    topic: string;
-    rank?: number;
-    /** The event as the engine wrote it: the item, and the payloads before and after. */
-    item?: string;
-    before?: unknown;
-    after?: unknown;
-  }
-
-  /** One change-set with its events; `appliedAt` is set only where the status says it was applied. */
-  async function changeSet(input: {
-    origin?: string;
-    status?: Status;
-    appliedAt: Date;
-    events: Event[];
-  }) {
-    const status = input.status ?? "applied";
-    const applied = status === "applied" || status === "undone";
+  let sourceId = "";
+  let chunkId = "";
+  /** A current note that arrived in the library at `createdAt`. */
+  async function note(createdAt: Date) {
     const id = randomUUID();
-    generation += 1;
     await pool.query(
-      `insert into topic_change_sets (id, tree_id, origin, status, title_key, generation, created_at,
-         applied_at, undone_at)
-       values ($1, $2, $3, $4, 'topics.changeSets.test', $5, $6, $7, $8)`,
-      [
-        id,
-        treeId,
-        input.origin ?? "place",
-        status,
-        applied ? generation : null,
-        new Date(input.appliedAt.getTime() - 60_000),
-        applied ? input.appliedAt : null,
-        status === "undone" ? input.appliedAt : null
-      ]
+      `insert into atomic_notes (id, title, body_markdown, idea_statement, status, supersession_status,
+         ownership, created_from_source_item_id, owning_source_item_id, evidence_chunk_id,
+         generation_provider, generation_model, generation_runtime, generation_prompt_version,
+         generation_key, language, created_at, updated_at)
+       values ($1, 'A note', 'Body.', 'Idea.', 'active', 'current', 'source', $2, $2, $3, 'seed',
+               'seed', 'local', 'seed', $1::uuid::text, 'en', $4, $4)`,
+      [id, sourceId, chunkId, createdAt]
     );
-    for (const [seq, event] of input.events.entries()) {
-      const op = event.op ?? "item.place";
-      await pool.query(
-        `insert into topic_structure_events (change_set_id, seq, op, topic_id, item_kind, item_id, before, after)
-         values ($1, $2, $3, $4, 'note', $5::uuid, $6::jsonb, $7::jsonb)`,
-        [
-          id,
-          seq,
-          op,
-          event.topic,
-          event.item ?? randomUUID(),
-          JSON.stringify(
-            event.before !== undefined
-              ? event.before
-              : op === "item.place"
-                ? null
-                : { topicId: event.topic, rank: event.rank ?? 0 }
-          ),
-          JSON.stringify(event.after ?? { topicId: event.topic, rank: event.rank ?? 0 })
-        ]
-      );
-    }
     return id;
   }
 
-  const place = (topicId: string, rank = 0): Event => ({ topic: topicId, rank });
-  /** The structure events the engine wrote, as rows of a change-set. */
-  const engineEvents = (events: readonly StructureEvent[]): Event[] =>
-    events.map((event) => ({
-      op: event.op,
-      topic: (event as { topicId: string }).topicId,
-      item: (event as { item: string }).item.slice("note:".length),
-      before: event.before,
-      after: event.after
-    }));
-
-  /**
-   * What the engine does with ambiguous notes, run for real: PLACE parks each one at `topic.parent`
-   * flagged needs_gate (an item.place at rank 0), then the gate accepts one into the leaf `topic.a`
-   * and refuses the other (an item.move, which for the accepted one changes the topic). Neither
-   * change-set holds a rank-0 item.place at the leaf.
-   */
-  function engineGate() {
-    const dim = 4;
-    const vec = (...values: number[]) => unit(Float32Array.from(values));
-    const config = topicTreeConfigWith({
-      placement: { spreadFactor: 10, spreadFloor: 0.2, ambiguityMargin: 0.05 },
-      secondary: { maxScoreGap: 0.3 }
+  /** One change-set through the engine's writer. */
+  async function apply(input: Omit<ApplyChangeSetInput, "treeId" | "expectedGeneration">) {
+    const result = await createTopicTreeRepository(pool).applyChangeSet({
+      treeId,
+      expectedGeneration: generation,
+      ...input
     });
-    const members = {
-      leaf: [vec(1, 0.1, 0, 0), vec(1, 0, 0.1, 0), vec(1, 0.05, 0.05, 0)],
-      sibling: [vec(0.1, 1, 0, 0), vec(0, 1, 0.1, 0), vec(0.05, 1, 0.05, 0)]
-    };
-    const accepted = itemKey("note", randomUUID());
-    const refused = itemKey("note", randomUUID());
-    const keys = [
-      ...members.leaf.map(() => itemKey("note", randomUUID())),
-      ...members.sibling.map(() => itemKey("note", randomUUID())),
-      accepted,
-      refused
-    ];
-    const rows = [...members.leaf, ...members.sibling, vec(1, 1, 0, 0), vec(1, 1, 0, 0)];
-    const matrix = createMatrix(rows.length, dim);
-    rows.forEach((row, index) => matrix.data.set(row, index * dim));
-    const vectors = keyedVectors(matrix, keys);
-    const state = createTopicTreeState({ dim, rootId });
-    keys.forEach((key, index) =>
-      registerItem(state, {
-        key,
-        kind: "note",
-        contentHash: index.toString(16).padStart(4, "0"),
-        rootSource: null
-      })
-    );
-    const setup = createTopicTreeEditor(state, { record: false });
-    setup.createTopic(topic.parent, rootId);
-    setup.createTopic(topic.a, topic.parent);
-    setup.createTopic(topic.sibling, topic.parent);
-    keys.slice(0, 3).forEach((key) => setup.placeItem(key, placementRecord(topic.a)));
-    keys.slice(3, 6).forEach((key) => setup.placeItem(key, placementRecord(topic.sibling)));
-    recomputeSubtree(state, vectors);
-    const context = () => ({
-      state,
-      vectors,
-      config,
-      editor: createTopicTreeEditor(state),
-      now: "2026-11-10T09:00:00.000Z"
+    expect(["applied", "pending"]).toContain(result.kind);
+    if (result.kind === "applied" || result.kind === "pending") generation = result.generation;
+  }
+  const place = (noteId: string, record: PlacementRecord): StructureEvent => ({
+    op: "item.place",
+    item: itemKey("note", noteId),
+    topicId: record.topicId,
+    before: null,
+    after: record
+  });
+  const move = (
+    noteId: string,
+    before: PlacementRecord,
+    after: PlacementRecord
+  ): StructureEvent => ({
+    op: "item.move",
+    item: itemKey("note", noteId),
+    topicId: after.topicId,
+    before,
+    after
+  });
+  /** New notes, made at `createdAt`, placed at rank 0 in `topicId` by one change-set. */
+  async function placed(
+    topicId: string,
+    createdAt: Date[],
+    origin: "place" | "human" | "rebalance" = "place"
+  ) {
+    const ids: string[] = [];
+    for (const time of createdAt) ids.push(await note(time));
+    await apply({
+      origin,
+      titleKey: "topics.changeSets.place",
+      events: ids.map((id) => place(id, placementRecord(topicId)))
     });
-
-    const parking = context();
-    for (const key of [accepted, refused]) placeItem(parking, key);
-    const resolving = context();
-    const accept = resolveGate([{ topicId: topic.a, logOdds: 4 }], config.gate);
-    const refuse = resolveGate([{ topicId: topic.a, logOdds: -5 }], config.gate);
-    expect(applyGateResolution(resolving, accepted, accept)).toMatchObject({
-      kind: "moved",
-      from: topic.parent,
-      to: topic.a
-    });
-    expect(applyGateResolution(resolving, refused, refuse)).toMatchObject({ to: topic.parent });
-    return { parked: parking.editor.events, resolved: resolving.editor.events };
+    return ids;
   }
   const counts = (series: { daily: { arrivals: number }[] } | undefined) =>
     series?.daily.map((entry) => entry.arrivals);
@@ -257,84 +166,106 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
         ...chain.map((id, index) =>
           topicRecord(id, index === 0 ? rootId : chain[index - 1]!, { role: "topic" })
         ),
-        ...bulk.map((id, index) => topicRecord(id, chain[5]!, { role: "topic", position: index }))
+        ...bulk.map((id, index) => topicRecord(id, chain[5]!, { role: "topic", position: index })),
+        ...scenario.map((id, index) =>
+          topicRecord(id, chain[5]!, { role: "topic", position: bulk.length + index })
+        )
       ],
       placements: []
     });
     expect(built.kind).toBe("applied");
     generation = built.kind === "applied" ? built.generation : tree.generation;
 
-    // Topic A: two arrivals today, one yesterday, one three days ago (two in one change-set).
-    await changeSet({
-      appliedAt: at("2026-11-11", "09:00:00"),
-      events: [place(topic.a), place(topic.a)]
+    sourceId = randomUUID();
+    chunkId = randomUUID();
+    const documentId = randomUUID();
+    await pool.query(
+      `insert into source_items (id, type, title, language, content_hash, created_at, updated_at)
+       values ($1, 'Book', 'A book', 'en', $2, $3, $3)`,
+      [sourceId, `content-${sourceId}`, at("2026-10-01")]
+    );
+    await pool.query(
+      `insert into documents (id, source_item_id, title, canonical_markdown, content_hash)
+       values ($1, $2, 'Doc', 'seed', $3)`,
+      [documentId, sourceId, `doc-${documentId}`]
+    );
+    await pool.query(
+      `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+       values ($1, $2, $3, 0, 'A passage.', $4)`,
+      [chunkId, documentId, sourceId, `hash-${chunkId}`]
+    );
+
+    // Topic A: two notes of today in one change-set, one of 11-08 placed by a person, and one of
+    // 11-09 that a rebalance placed (an engine step counts like any other).
+    await placed(topic.a, [at("2026-11-11", "09:00:00"), at("2026-11-11", "09:30:00")]);
+    await placed(topic.a, [at("2026-11-08")], "human");
+    await placed(topic.a, [at("2026-11-09")], "rebalance");
+    // The gate: two notes of 11-10 wait in `parent`; the gate sends one to A and settles the other
+    // where it waited. Each counts where it lives now, on the day it arrived.
+    const parked = placementRecord(topic.parent, { needsGate: true });
+    const accepted = await note(at("2026-11-10", "07:00:00"));
+    const refused = await note(at("2026-11-10", "07:00:00"));
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [place(accepted, parked), place(refused, parked)]
     });
-    // The gate as the engine does it (see engineGate): the ambiguous notes are parked above the
-    // leaves in a change-set of PLACE, and the gate's change-set moves one into topic A.
-    const gate = engineGate();
-    expect(gate.parked.map((event) => [event.op, event.topicId])).toEqual([
-      ["item.place", topic.parent],
-      ["item.place", topic.parent]
-    ]);
-    expect(gate.resolved.map((event) => event.op)).toEqual(["item.move", "item.move"]);
-    await changeSet({ appliedAt: at("2026-11-10", "08:00:00"), events: engineEvents(gate.parked) });
-    await changeSet({
+    await apply({
       origin: "gate",
-      appliedAt: at("2026-11-10"),
-      events: engineEvents(gate.resolved)
+      titleKey: "topics.changeSets.gate",
+      events: [
+        move(accepted, parked, placementRecord(topic.a)),
+        move(refused, parked, placementRecord(topic.parent))
+      ]
     });
-    // A person moves a placed item into another topic.
-    await changeSet({
+    // A person moves a note of 11-10 from `sibling` to `moved`.
+    const [wanderer] = await placed(topic.sibling, [at("2026-11-10")]);
+    await apply({
       origin: "human",
-      appliedAt: at("2026-11-10"),
+      titleKey: "topics.changeSets.move",
+      events: [move(wanderer!, placementRecord(topic.sibling), placementRecord(topic.moved))]
+    });
+    // What does not count, all on days inside the window: a proposal that waits, a note placed
+    // and taken out again, and a secondary placement of an old note.
+    const proposed = await note(at("2026-11-09"));
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      status: "pending_review",
+      events: [place(proposed, placementRecord(topic.a))]
+    });
+    const [gone] = await placed(topic.a, [at("2026-11-09")]);
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
       events: [
         {
-          op: "item.move",
-          topic: topic.moved,
-          before: { topicId: topic.b, rank: 0, needsGate: false, needsVector: false },
-          after: { topicId: topic.moved, rank: 0, needsGate: false, needsVector: false }
+          op: "item.unplace",
+          item: itemKey("note", gone!),
+          topicId: topic.a,
+          before: placementRecord(topic.a),
+          after: null
         }
       ]
     });
-    await changeSet({ origin: "human", appliedAt: at("2026-11-08"), events: [place(topic.a)] });
-    // What does not count, all on days inside the window: a proposal that waits, one the person
-    // dismissed, one that was undone, the tree being built, a secondary placement and a move.
-    await changeSet({
-      status: "pending_review",
-      appliedAt: at("2026-11-09"),
-      events: [place(topic.a), place(topic.a)]
+    const [held] = await placed(topic.sibling, [at("2026-10-01")]);
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [place(held!, placementRecord(topic.a, { rank: 1 }))]
     });
-    await changeSet({ status: "dismissed", appliedAt: at("2026-11-09"), events: [place(topic.a)] });
-    await changeSet({ status: "undone", appliedAt: at("2026-11-09"), events: [place(topic.a)] });
-    await changeSet({ origin: "build", appliedAt: at("2026-11-09"), events: [place(topic.a)] });
-    await changeSet({ origin: "rebuild", appliedAt: at("2026-11-09"), events: [place(topic.a)] });
-    await changeSet({
-      appliedAt: at("2026-11-09"),
-      events: [place(topic.a, 1), place(topic.a, 2)]
-    });
-    await changeSet({
-      appliedAt: at("2026-11-09"),
-      events: [
-        // A placement that changes in place (a new score) and one that goes away.
-        {
-          op: "item.move",
-          topic: topic.a,
-          before: { topicId: topic.a, rank: 0, score: 0.5 },
-          after: { topicId: topic.a, rank: 0, score: 0.6 }
-        },
-        { op: "item.unplace", topic: topic.a }
-      ]
-    });
-    // Old arrivals: outside a 7-day window, inside a 30-day one.
-    await changeSet({ appliedAt: at("2026-10-20"), events: [place(topic.a)] });
+    // An old note: outside a 7-day window, inside a 30-day one.
+    await placed(topic.a, [at("2026-10-20")]);
 
     // Topic B: the day boundaries. In UTC these are 11-09 (23:30) and 11-10 (00:30); in São Paulo
-    // (UTC-3 in November) both are on 11-09.
-    await changeSet({ appliedAt: at("2026-11-09", "23:30:00"), events: [place(topic.b)] });
-    await changeSet({ appliedAt: at("2026-11-10", "00:30:00"), events: [place(topic.b)] });
-    // The first instant of the oldest day of a 3-day window counts; the instant before does not.
-    await changeSet({ appliedAt: at("2026-11-09", "00:00:00"), events: [place(topic.b)] });
-    await changeSet({ appliedAt: at("2026-11-08", "23:59:59"), events: [place(topic.b)] });
+    // (UTC-3 in November) both are on 11-09. The first instant of the oldest day of a 3-day window
+    // counts; the instant before does not.
+    await placed(topic.b, [
+      at("2026-11-09", "23:30:00"),
+      at("2026-11-10", "00:30:00"),
+      at("2026-11-09", "00:00:00"),
+      at("2026-11-08", "23:59:59")
+    ]);
   }, 120_000);
 
   afterAll(async () => {
@@ -343,7 +274,7 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
     if (workDir) await rm(workDir, { recursive: true, force: true });
   });
 
-  it("counts the primary arrivals of applied change-sets per day, oldest day first", async () => {
+  it("counts the new items a topic holds per day of their arrival, oldest day first", async () => {
     const [a] = await history.readHistory(
       { topicIds: [topic.a], days: 7 },
       { now, timeZone: "UTC" }
@@ -358,22 +289,21 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
       "2026-11-10",
       "2026-11-11"
     ]);
-    // 11-08 human 1; 11-09 nothing that counts (pending, dismissed, undone, build, rebuild,
-    // secondary, a move within the topic and an unplace are all that day); 11-10 the gate's move
-    // into it 1; 11-11 place 2.
-    expect(counts(a)).toEqual([0, 0, 0, 1, 0, 1, 2]);
+    // 11-08 the person's 1; 11-09 the rebalance's 1 (the proposal, the note taken out and the
+    // secondary placement are that day too, and do not count); 11-10 the note the gate sent here
+    // 1; 11-11 two.
+    expect(counts(a)).toEqual([0, 0, 0, 1, 1, 1, 2]);
   });
 
-  it("counts a gated item where the gate sent it, not where it waited", async () => {
+  it("counts a gated or moved item where it lives now, on the day it arrived", async () => {
     const series = await history.readHistory(
       { topicIds: [topic.a, topic.parent, topic.moved, topic.sibling], days: 2 },
       { now, timeZone: "UTC" }
     );
-    // The leaf got the accepted note on 11-10. The topic it waited in got no arrival from the
-    // parking (an item.place flagged needs_gate), only the refused note the gate settled there.
+    // A holds the accepted note of 11-10; the topic it waited in holds only the refused one.
     expect(counts(series[0])).toEqual([1, 2]);
     expect(counts(series[1])).toEqual([1, 0]);
-    // A human move counts in the topic the item went to.
+    // A human move: the note counts in the topic it went to, and no longer where it was.
     expect(counts(series[2])).toEqual([1, 0]);
     expect(counts(series[3])).toEqual([0, 0]);
   });
@@ -385,12 +315,12 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
         where cs.status = 'pending_review' and e.topic_id = $1`,
       [topic.a]
     );
-    expect(withPending.rows[0].n).toBe(2);
+    expect(withPending.rows[0].n).toBe(1);
     const [a] = await history.readHistory(
       { topicIds: [topic.a], days: 3 },
       { now, timeZone: "UTC" }
     );
-    expect(counts(a)).toEqual([0, 1, 2]);
+    expect(counts(a)).toEqual([1, 1, 2]);
   });
 
   it("holds the window to its days and keeps older arrivals for a longer one", async () => {
@@ -406,7 +336,7 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
     expect(long!.daily).toHaveLength(30);
     expect(long!.daily.at(-1)).toEqual({ day: "2026-11-11", arrivals: 2 });
     expect(long!.daily.find((entry) => entry.day === "2026-10-20")?.arrivals).toBe(1);
-    expect(long!.daily.reduce((sum, entry) => sum + entry.arrivals, 0)).toBe(5);
+    expect(long!.daily.reduce((sum, entry) => sum + entry.arrivals, 0)).toBe(6);
     const [max] = await history.readHistory(
       { topicIds: [topic.a], days: topicReadLimits.historyDaysMax },
       { now, timeZone: "UTC" }
@@ -480,7 +410,7 @@ describe.skipIf(!sidecarInstalled)("topic history on a real database", () => {
       const read = await shape({ depth: 7, nodeLimit: topicReadLimits.shapeNodesMax });
       expect(read!.nodes).toHaveLength(topicReadLimits.shapeNodesMax);
       expect(read!.truncated).toBe(true);
-      expect(read!.summary.topics).toBe(chain.length + bulk.length);
+      expect(read!.summary.topics).toBe(chain.length + bulk.length + scenario.length);
       // The cells come level by level: every level down to 7 is reached before the cut.
       expect(Math.max(...read!.nodes.map((node) => node.depth))).toBe(7);
       expect(read!.nodes.filter((node) => node.depth < 7)).toHaveLength(chain.length + 1);
