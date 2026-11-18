@@ -1,7 +1,10 @@
 // What X1's end asks of a Source panel's note row (F5 T154, spec 5.2): its path chip is the path of
 // `objects.locate(primary)`, and that path has a topic under the tree's root. The chip carries the
-// crumbs' titles (`data-path`), not their addresses, so titles are compared. Equal strings are not
-// enough on their own: a locate with no topic and an empty chip are two empty strings that agree.
+// crumbs' words (`data-path`), not their addresses, so words are compared. Equal strings are not
+// enough on their own: a locate with no topic and an empty chip are two empty strings that agree, and
+// so are a topic not named yet (an empty title in `objects.locate`) and a chip that prints nothing
+// for it. A topic with no title must read as the app words it ("Tópico sem nome").
+import { createTranslator, normalizeLanguageCode } from "@app/i18n";
 import { expect, type Page } from "@playwright/test";
 
 import { invokeApp } from "./app.js";
@@ -32,14 +35,24 @@ export function chipTopics(located: Located): Ref[] {
 
 export type ChipVerdict = { agree: true; topics: Ref[] } | { agree: false; reason: string };
 
-/** Whether a chip (null: the row shows none) and a locate answer agree on a placed path. */
-export function chipVerdict(chip: string | null, located: Located | null): ChipVerdict {
+/**
+ * Whether a chip (null: the row shows none) and a locate answer agree on a placed path. `unnamed` is
+ * the app's words for a topic with no title yet, which the chip must show in its place.
+ */
+export function chipVerdict(
+  chip: string | null,
+  located: Located | null,
+  unnamed: string
+): ChipVerdict {
   if (chip === null) return { agree: false, reason: "the row shows no path chip" };
   if (!located) return { agree: false, reason: "objects.locate found no note for the row" };
   const topics = chipTopics(located);
   if (topics.length === 0)
     return { agree: false, reason: `the located note has no topic path (chip "${chip}")` };
-  const expected = topics.map((topic) => topic.title).join(" › ");
+  const words = topics.map((topic) => (topic.title === "" ? unnamed : topic.title));
+  if (words.some((word) => word.trim() === "") || chip.split(" › ").some((c) => c.trim() === ""))
+    return { agree: false, reason: `a crumb has no words (chip "${chip}")` };
+  const expected = words.join(" › ");
   return chip === expected
     ? { agree: true, topics }
     : { agree: false, reason: `the chip reads "${chip}", objects.locate gives "${expected}"` };
@@ -62,15 +75,32 @@ export async function chipAgreesWithLocate(
     .filter({ has: page.locator(`button[data-address="${noteAddress}"]`) })
     .locator("[data-path-chip]")
     .first();
+  // The chip is worded in the app's interface language.
+  const { language } = await invokeApp<{ language: string }>(page, "settings.getApp");
+  const unnamed = createTranslator(normalizeLanguageCode(language))("panelFrame.ribbon.untitled");
   let last: { chip: string; topics: Ref[] } = { chip: "", topics: [] };
   await expect
     .poll(
       async () => {
         const chip = await chipOf.getAttribute("data-path", { timeout: 1_000 }).catch(() => null);
+        // What the person reads: the crumbs' own text, not the separators or the glyph.
+        const shown = await chipOf
+          .evaluate(
+            (element) =>
+              [...element.children]
+                .filter((child) => child.tagName === "SPAN" && !child.hasAttribute("aria-hidden"))
+                .map((child) => child.textContent ?? "")
+                .join(" › "),
+            undefined,
+            { timeout: 1_000 }
+          )
+          .catch(() => null);
+        if (chip !== null && shown !== chip)
+          return `the chip shows "${shown ?? ""}" but carries data-path "${chip}"`;
         const located = await invokeApp<Located | null>(page, "objects.locate", {
           address: noteAddress
         });
-        const verdict = chipVerdict(chip, located);
+        const verdict = chipVerdict(chip, located, unnamed);
         if (!verdict.agree) return verdict.reason;
         last = { chip: chip ?? "", topics: verdict.topics };
         return "agree";

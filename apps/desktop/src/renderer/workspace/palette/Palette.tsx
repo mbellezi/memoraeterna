@@ -182,7 +182,7 @@ function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
 }
 
 /** The place of a result as crumbs of words, "Ciências da vida › Microbiologia", marked. */
-function PlaceLine({
+export function PlaceLine({
   t,
   item,
   terms
@@ -199,10 +199,13 @@ function PlaceLine({
       {crumbs.map((crumb, index) => (
         <span key={`${crumb.id}-${index}`}>
           {index > 0 ? separator : null}
-          <Marked
-            text={crumb.title === "" ? t("panelFrame.ribbon.untitled") : crumb.title}
-            terms={terms}
-          />
+          {/* A topic not named yet reads as the ribbon and the navigator show it: in italic. */}
+          <span className={crumb.title === "" ? "italic" : undefined}>
+            <Marked
+              text={crumb.title === "" ? t("panelFrame.ribbon.untitled") : crumb.title}
+              terms={terms}
+            />
+          </span>
         </span>
       ))}
     </span>

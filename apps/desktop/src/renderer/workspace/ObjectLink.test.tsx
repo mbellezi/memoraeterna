@@ -5,7 +5,7 @@ import type { ObjectResolved } from "@app/domain";
 
 import { MarkdownPreview } from "../components/MarkdownEditor";
 import { hoverCardOpenDelayMs } from "../components/ui/hover-card";
-import { ObjectCard, ObjectLink, ObjectLinkProvider } from "./ObjectLink";
+import { ObjectCard, ObjectLink, ObjectLinkProvider, PlaceText } from "./ObjectLink";
 import {
   anchorsPassage,
   countKey,
@@ -283,5 +283,15 @@ describe("the read behind the card", () => {
     const result = await batcher.request(passage);
     expect(result.status).toBe("ready");
     expect(asked).toEqual([{ addresses: [passage], include: { path: true } }]);
+  });
+});
+
+describe("the place line", () => {
+  it("names a topic not named yet in italic, as the ribbon and the navigator do", () => {
+    const html = renderToString(
+      <PlaceText t={pt} path={[{ title: "" }, { title: "Mobilidade ativa" }]} />
+    );
+    expect(html).toContain('<span class="italic">Tópico sem nome</span>');
+    expect(html).toContain("Mobilidade ativa");
   });
 });
