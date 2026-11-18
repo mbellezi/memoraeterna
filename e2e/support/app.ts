@@ -215,6 +215,12 @@ export function launchKnobs(input: {
     // replay alike: with the product's coalescing the pairs of a relation-typing call depend on when
     // the link jobs arrive, and one base in three missed every typing call of its import.
     knobs.MEMORA_RELATIONS_DRAIN = "1";
+    // Topic naming waits for the tree to settle after an import (`topic-tree/topic-naming.ts`), in a
+    // record and in a replay alike: a hierarchical source brings its notes section by section, and
+    // J2's naming of its new topic sent the topic's size as it stood (12 in one run, 13 in another).
+    // The cost: a new topic stays unnamed until the import settles, where a person sees a name ~30 s
+    // after the topic appears.
+    knobs.MEMORA_TOPIC_NAMING_DRAIN = "1";
     // A fill pass (MEMORA_JOURNEYS_LOCAL_MISSES=live, the orchestrator's): a replay whose misses on a
     // LOCAL model (the ranker, the embedder) run live and are written to the run's copy, to be added
     // to the cassette by hand. A recorded run and a replay do not rank exactly the same pairs (a

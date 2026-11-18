@@ -252,9 +252,16 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     // The work behind it settles; the pill went from running to done.
     settledTake = true;
     const settled = await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) });
+    // The bus counts every queued job, so a settled library's last event still carries the jobs the
+    // settle wait set aside (the daily retention pass waits queued for its next day): the bus agrees
+    // with the database when it counts exactly those. The pill's glyph reads the Gardener status,
+    // which leaves work scheduled for later out, and is checked next.
     await expect
-      .poll(async () => (await jobs(page)).at(-1)?.active ?? -1, { timeout: 60_000 })
-      .toBe(0);
+      .poll(async () => (await jobs(page)).at(-1)?.active ?? -1, {
+        message: `the bus still counts work beyond the ${settled.busAtRest} set-aside jobs ${JSON.stringify(settled.setAside)}`,
+        timeout: 60_000
+      })
+      .toBe(settled.busAtRest);
     await expect
       .poll(() => pillGlyph(page), {
         message: "the Activity pill did not draw the check once the work settled",
@@ -278,6 +285,7 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
       pill: { running: "working", done: "check" },
       jobEvents: events.length,
       setAside: settled.setAside,
+      busAtRest: settled.busAtRest,
       misses: { count: missed, byTask: missesAfter.byTask }
     };
     expect(

@@ -135,6 +135,21 @@ export function isPendingWork(job: UnfinishedJob): boolean {
   return job.dedupeKey === null || !periodicPassKeys.includes(job.dedupeKey);
 }
 
+/**
+ * How many of the jobs the settle wait set aside `job.progress` still counts as `running` or
+ * `queued` (the sum the bus recorder of a journey takes): a periodic pass waits queued for its next
+ * day and a model download runs or waits, and the bus counts both; a job set aside until its class
+ * clears is `blocked` there, never `queued`. A settled library's last event carries this many, not
+ * 0: the daily `gardener-retention` pass is always queued once the app has run.
+ */
+export function busCountAtRest(rows: readonly UnfinishedJob[]): number {
+  return rows.filter(
+    (row) =>
+      !isPendingWork(row) &&
+      (row.status === "running" || (row.status === "queued" && row.blockedClass === null))
+  ).length;
+}
+
 export interface SettleOptions {
   timeoutMs: number;
   /** Between polls (10 s). */
@@ -146,12 +161,13 @@ export interface SettleOptions {
 
 /**
  * Waits until no job is pending work (`isPendingWork`) for `quietPolls` polls in a row; throws on
- * timeout naming the job types still pending. Returns the jobs it left aside (blocked, periodic).
+ * timeout naming the job types still pending. Returns the jobs it left aside (blocked, periodic) by
+ * type, and how many of them the bus still counts as running or queued (`busCountAtRest`).
  */
 export async function waitForSettled(
   db: ProfileDb,
   options: SettleOptions
-): Promise<{ setAside: Record<string, number> }> {
+): Promise<{ setAside: Record<string, number>; busAtRest: number }> {
   const pollMs = options.pollMs ?? 10_000;
   const quietPolls = options.quietPolls ?? 6;
   const sleep = options.sleep ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
@@ -165,7 +181,8 @@ export async function waitForSettled(
     );
     const pending = rows.filter(isPendingWork);
     quiet = pending.length === 0 ? quiet + 1 : 0;
-    if (quiet >= quietPolls) return { setAside: countByType(rows) };
+    if (quiet >= quietPolls)
+      return { setAside: countByType(rows), busAtRest: busCountAtRest(rows) };
     if (Date.now() >= deadline)
       throw new Error(
         `The import and its knowledge work did not settle within ${options.timeoutMs / 1000} s ` +
