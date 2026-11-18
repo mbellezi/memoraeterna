@@ -14,6 +14,7 @@ import {
   noChange,
   openPathKeys,
   placeRows,
+  rootAwaitsTree,
   rootBranchKey,
   rootState,
   rovingKey,
@@ -524,6 +525,30 @@ describe("pushed changes", () => {
     expect(
       touchedBranches(branches([[areaA.id, emptyBranch("loading")]]), { all: true, ids: new Set() })
     ).toEqual([]);
+  });
+
+  it("reads the root again on any change while it awaits its first tree", () => {
+    const named = { all: false, ids: new Set([id(42)]) };
+    // The root read found no tree ("being prepared"), or a tree with nothing in it (the empty box):
+    // the first tree's change names topics the root never listed.
+    const none = branches([[rootBranchKey, emptyBranch("ready")]]);
+    const bare = nodeSummary({ id: id(1), title: null, items: 0, directItems: 0, children: 0 });
+    const empty = branches([[rootBranchKey, branch(bare, [])]]);
+    expect(rootAwaitsTree(none)).toBe(true);
+    expect(rootAwaitsTree(empty)).toBe(true);
+    expect(touchedBranches(none, named)).toEqual([rootBranchKey]);
+    expect(touchedBranches(empty, named)).toEqual([rootBranchKey]);
+    expect(touchedBranches(empty, { all: true, ids: new Set() })).toEqual([rootBranchKey]);
+    expect([...visibleBranchKeys(none, new Set())]).toEqual([rootBranchKey]);
+    // A first read still in flight may answer from before the change: it is read once more.
+    expect(rootAwaitsTree(branches([[rootBranchKey, emptyBranch("loading")]]))).toBe(true);
+    // Nothing pushed, nothing read; a failed root waits for its Try again.
+    expect(touchedBranches(none, noChange)).toEqual([]);
+    expect(rootAwaitsTree(branches([[rootBranchKey, emptyBranch("error")]]))).toBe(false);
+    expect(rootAwaitsTree(new Map())).toBe(false);
+    // A root with a tree is touched only through the topics it lists.
+    expect(rootAwaitsTree(tree)).toBe(false);
+    expect(touchedBranches(tree, named)).toEqual([]);
   });
 
   it("knows which branches are on screen: the root's and those of open topics that are shown", () => {

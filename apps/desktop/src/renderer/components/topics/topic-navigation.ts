@@ -685,7 +685,22 @@ export function mergeChange(pending: PendingChange, event: Pick<TopicsChangedEve
 export const hasChange = (change: PendingChange) => change.all || change.ids.size > 0;
 export const touches = (change: PendingChange, id: string) => change.all || change.ids.has(id);
 
-/** Branches whose own topic, or one of whose listed children, a change touched. */
+/**
+ * Whether the root has no tree to show yet: its read found none (the library has no tree), found
+ * one with no topic and no item, or is still in flight with nothing shown (its answer may predate
+ * the change). The first tree's change names topics the root never listed, so no listed id can
+ * match it: any change reads such a root again. A failed read waits for its Try again.
+ */
+export function rootAwaitsTree(branches: ReadonlyMap<string, Branch>): boolean {
+  const root = branches.get(rootBranchKey);
+  if (!root || root.phase === "error") return false;
+  return !root.data || (root.data.nodes.length === 0 && root.data.parent.items === 0);
+}
+
+/**
+ * Branches whose own topic, or one of whose listed children, a change touched; and the root while
+ * it awaits its first tree (`rootAwaitsTree`), which any change touches.
+ */
 export function touchedBranches(
   branches: ReadonlyMap<string, Branch>,
   change: PendingChange
@@ -698,18 +713,22 @@ export function touchedBranches(
       keys.push(key);
     }
   }
+  if (hasChange(change) && !keys.includes(rootBranchKey) && rootAwaitsTree(branches))
+    keys.push(rootBranchKey);
   return keys;
 }
 
 /**
- * Branches whose rows are on screen: the root's, and the branch of every open topic whose own row
- * is shown. Only these are read again on a change; the others are dropped and read when opened.
+ * Branches whose rows are on screen: the root's (its tree, or the line or box that stands for it
+ * while it has none), and the branch of every open topic whose own row is shown. Only these are
+ * read again on a change; the others are dropped and read when opened.
  */
 export function visibleBranchKeys(
   branches: ReadonlyMap<string, Branch>,
   expanded: ReadonlySet<string>
 ): Set<string> {
   const visible = new Set<string>();
+  if (branches.has(rootBranchKey)) visible.add(rootBranchKey);
   const walk = (key: string) => {
     const data = branches.get(key)?.data;
     if (!data) return;

@@ -107,6 +107,60 @@ describe("the first load", () => {
     expect(root.data).toBeNull();
   });
 
+  it("shows the first tree when it is born, whatever topics its change names", async () => {
+    const fake = sample();
+    fake.topics.get(R)!.redirectTo = A;
+    const store = await open(fake);
+    expect(store.getSnapshot().branches.get(rootBranchKey)?.data).toBeNull();
+    // The tree is born (the first source's notes are placed): its change names its new topics only.
+    delete fake.topics.get(R)!.redirectTo;
+    fake.generation = 2;
+    const reads = fake.calls.tree.length;
+    store.handleChanged({ topicIds: [A1, A2] });
+    // While the root is read again, what stood for it stays: no skeleton between the two.
+    expect(store.getSnapshot().branches.get(rootBranchKey)).toMatchObject({
+      phase: "ready",
+      data: null
+    });
+    await settle();
+    expect(fake.calls.tree.slice(reads)).toContainEqual(
+      expect.objectContaining({ parentId: null })
+    );
+    expect(titles(store)).toEqual(["Memory", "Literature", "Open science"]);
+  });
+
+  it("reads the root again when the tree is born while its first read is on its way", async () => {
+    const fake = sample();
+    fake.topics.get(R)!.redirectTo = A;
+    fake.hold = [];
+    const store = new TopicNavigatorStore(fake.api);
+    store.setActive(true);
+    await settle();
+    // The first read answers "no tree"; the tree is born before that answer lands.
+    delete fake.topics.get(R)!.redirectTo;
+    fake.generation = 2;
+    store.handleChanged({ topicIds: [A1] });
+    await settle();
+    const held = fake.hold;
+    fake.hold = null;
+    for (const release of held) release();
+    await settle();
+    expect(titles(store)).toEqual(["Memory", "Literature", "Open science"]);
+  });
+
+  it("keeps the line that stands for a missing tree when reading it again fails", async () => {
+    const fake = sample();
+    fake.topics.get(R)!.redirectTo = A;
+    const store = await open(fake);
+    fake.failNext.tree = "boom";
+    store.handleChanged({ topicIds: null });
+    await settle();
+    expect(store.getSnapshot().branches.get(rootBranchKey)).toMatchObject({
+      phase: "ready",
+      data: null
+    });
+  });
+
   it("reads a failed load again when the Wiki is shown again, and refreshes a good one in place", async () => {
     const fake = sample();
     fake.failNext.tree = "boom";
