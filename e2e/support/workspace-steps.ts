@@ -1,6 +1,7 @@
-// What the object journeys J4, J5, J6 and J8 share (F5 T155, spec 5.3): reading the workspace's
-// stack, opening an object address the way the system does, waiting for a surface by the
-// `data-surface` and `data-state` its frame writes, and a step log that captures each step in both
+// What the object journeys J4, J5, J6 and J8 share (F5 T155, spec 5.3), J3 too for the overview:
+// reading the workspace's stack, opening an object address the way the system does, waiting for a
+// surface by the `data-surface` and `data-state` its frame writes, waiting for a Topic panel's
+// overview to be written (`waitForOverview`), and a step log that captures each step in both
 // themes with its contrast scan (X12) and reports the failures at the end of the journey. A selector
 // is a data attribute or a role the surface emits, never its copy.
 import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
@@ -8,11 +9,13 @@ import { expect, type ElectronApplication, type Locator, type Page } from "@play
 import {
   captureStep,
   followSystemTheme,
+  invokeApp,
   stepFailures,
   unsettledNotes,
   type MemoraSession
 } from "./app.js";
 import { readGestures } from "./gestures.js";
+import { recordTimeout } from "./record.js";
 import { pressShortcut } from "./shortcuts.js";
 
 /** The device-local layout key of the workspace (`R/workspace/persist.ts`, D8). */
@@ -43,6 +46,16 @@ export function stackOf(state: unknown, destination: string): StackView | null {
     panels: panels as string[],
     focus: typeof stack.focus === "number" ? stack.focus : -1
   };
+}
+
+/**
+ * The address of the top panel: the focused one (the design record's panel-stack rule 2, "the newest
+ * or focused panel is the top"), which `data-panel-top` marks. An address opened while it is already
+ * on the stack is focused where it stands, not pushed (rule 1, D8), so the top is not always the
+ * rightmost panel. Null while the root has the focus.
+ */
+export function focusedAddress(stack: StackView): string | null {
+  return stack.focus >= 0 ? (stack.panels[stack.focus] ?? null) : null;
 }
 
 /** The destination the workspace is in (`explore`, `inbox`, ...) and its stack, as stored. */
@@ -114,6 +127,66 @@ export async function openObject(session: MemoraSession, address: string): Promi
   await session.electronApp.evaluate(({ app }, url) => {
     app.emit("open-url", { preventDefault: () => undefined }, url);
   }, address);
+}
+
+/** A topic's overview as `topics.page` carries it (`TopicOverviewState`), the fields read here. */
+export interface OverviewRead {
+  status?: string;
+  canWrite?: boolean;
+  messageKey?: string;
+  support?: { status?: string };
+}
+
+/**
+ * Where a topic's overview has come to, or null while it is on its way: not read yet, `writing`,
+ * `absent` while it can still be written (the panel has not asked yet), or `ready` while the support
+ * check that follows the writing runs (`checking`: its ranker call belongs to the same launch). A
+ * settled overview reads `ready`, `absent` (it cannot be written) or `failed (<message key>)`.
+ */
+export function overviewOutcome(overview: OverviewRead | null | undefined): string | null {
+  if (!overview) return null;
+  switch (overview.status) {
+    case undefined:
+    case "writing":
+      return null;
+    case "absent":
+      return overview.canWrite ? null : "absent";
+    case "ready":
+      return overview.support?.status === "checking" ? null : "ready";
+    case "failed":
+      return `failed (${overview.messageKey ?? "no message"})`;
+    default:
+      return overview.status;
+  }
+}
+
+/** How long a Topic panel's overview may take in a replay (a record run waits `recordTimeout` more). */
+export const overviewTimeoutMs = 60_000;
+
+/**
+ * Waits until the overview of `topicId` settles (`overviewOutcome`), reading `topics.page` (the
+ * panel's own read: it never asks the writer) every second, and returns its outcome, or
+ * `unsettled (<last status>)` at the deadline. The journey records it and requires `ready`: the
+ * Topic panel it captures must show the overview the cassette holds, not a failure.
+ */
+export async function waitForOverview(
+  page: Page,
+  topicId: string,
+  timeoutMs: number = recordTimeout(overviewTimeoutMs)
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  let last: OverviewRead | null = null;
+  for (;;) {
+    const read = await invokeApp<{ overview?: OverviewRead } | null>(page, "topics.page", {
+      id: topicId
+    }).catch(() => null);
+    last = read?.overview ?? last;
+    const outcome = overviewOutcome(read?.overview);
+    if (outcome !== null) return outcome;
+    if (Date.now() >= deadline)
+      return `unsettled (${last?.status ?? "unread"}${last?.support?.status ? `, support ${last.support.status}` : ""})`;
+    await page.waitForTimeout(1_000);
+  }
 }
 
 /** A surface's frame by the id it reports; `state` narrows it to one of the four states. */

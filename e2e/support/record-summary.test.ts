@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   auditByTask,
   cassetteResponseCounts,
+  pendingWorkByType,
   recordedSince,
   scanLogSignals,
   startLaunchRecord,
@@ -15,6 +16,7 @@ import {
   type AuditRow,
   type LaunchRecord
 } from "./record-summary.js";
+import type { UnfinishedJob } from "./db.js";
 
 let folder: string;
 beforeAll(async () => {
@@ -148,6 +150,34 @@ describe("the app log's signals", () => {
   });
 });
 
+describe("the work a launch leaves at quit", () => {
+  const job = (overrides: Partial<UnfinishedJob>): UnfinishedJob => ({
+    type: "note-embedding",
+    status: "queued",
+    dedupeKey: null,
+    blockedClass: null,
+    ...overrides
+  });
+
+  it("counts queued and running work by type, setting aside what the settle wait sets aside", () => {
+    expect(
+      pendingWorkByType([
+        job({}),
+        job({ status: "running" }),
+        job({ type: "topic-overview-refresh", status: "running" }),
+        // The periodic passes, a job waiting for its class to clear, and a model download.
+        job({ type: "gardener", dedupeKey: "gardener-retention" }),
+        job({ type: "relation-explain", dedupeKey: "relation-explain-backfill:pass" }),
+        job({ type: "relation-match", blockedClass: "remote" }),
+        job({ type: "local-model-download", status: "running" }),
+        // A per-relation explanation a backfill pass queued still counts.
+        job({ type: "relation-explain", dedupeKey: "relation-explain:abc" })
+      ])
+    ).toEqual({ "note-embedding": 2, "topic-overview-refresh": 1, "relation-explain": 1 });
+    expect(pendingWorkByType([])).toEqual({});
+  });
+});
+
 describe("the record summary", () => {
   it("adds the launches up and has nothing to void in a clean take", () => {
     const summary = summarizeRecord({
@@ -170,18 +200,27 @@ describe("the record summary", () => {
             summarization: { served: 13, live: 2, failed: 0, retried: 0, liveTokens: 800 },
             embedding: { served: 0, live: 7, failed: 0, retried: 0, liveTokens: 0 }
           }
-        })
+        }),
+        launch({ profile: "j3", recordedByTask: { "structured-output": 1 } }),
+        launch({ profile: "j4", recordedByTask: { embedding: 1, "text-generation": 1 } }),
+        launch({ profile: "j8", recordedByTask: { "structured-output": 1 }, pendingJobs: {} })
       ]
     });
     expect(summary.totals).toEqual({
-      recordedByTask: { summarization: 5, embedding: 7 },
+      recordedByTask: {
+        summarization: 5,
+        embedding: 8,
+        "structured-output": 2,
+        "text-generation": 1
+      },
       servedByTask: { summarization: 23 },
       liveByTask: { summarization: 5, embedding: 7 },
       failedAiCallsByTask: {},
       retriedAiCallsByTask: { summarization: 1 },
       liveTokens: 2000,
       failedJobs: {},
-      repeatedJobs: {}
+      repeatedJobs: {},
+      pendingJobs: {}
     });
     expect(summary.void).toEqual([]);
     expect(summary.writtenAt).toBe("2026-11-17T23:00:00.000Z");
@@ -199,6 +238,7 @@ describe("the record summary", () => {
           },
           failedJobs: { "atomic-notes": 1 },
           repeatedJobs: { "topic-tree": 2 },
+          pendingJobs: { "topic-overview-refresh": 1, "note-embedding": 2 },
           log: { ...noSignals, recordMode: 0, oauthRefresh: 1 },
           problems: ["the profile's audit could not be read (Error)"]
         })
@@ -208,9 +248,14 @@ describe("the record summary", () => {
     expect(summary.void).toEqual([
       "base: 0 launches left a record, at least 2 expected",
       "j2: 0 launches left a record, at least 1 expected",
+      "j3: 0 launches left a record, at least 1 expected",
+      "j4: 0 launches left a record, at least 1 expected",
+      "j8: 0 launches left a record, at least 1 expected",
       `${at}: 1 failed structured-output calls`,
       `${at}: 1 failed atomic-notes jobs`,
       `${at}: 2 topic-tree jobs ran more than once`,
+      `${at}: 1 topic-overview-refresh jobs queued or running when the app was told to quit`,
+      `${at}: 2 note-embedding jobs queued or running when the app was told to quit`,
       `${at}: 1 app log lines of oauthRefresh`,
       `${at}: the profile's audit could not be read (Error)`
     ]);

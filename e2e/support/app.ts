@@ -3,18 +3,19 @@
 // `_electron.launch`, on one scratch profile, with the IPC trace on, `NODE_ENV=production` and, by
 // default, the AI cassette `firstrun-hybrid-f4` in replay (a call it does not hold fails, never runs
 // live); MEMORA_JOURNEYS_CASSETTE names another one, and a record run (`record.ts`) launches every
-// profile in record mode on the run's take. Local models install only from the DEV seed folder: the product falls back to a download
+// profile in record mode on the run's take. A replay launch fails its test (softly, when it closes)
+// on any cassette miss it left, naming the task types (`launchMissFailure`). Local models install only from the DEV seed folder: the product falls back to a download
 // for a file the seed lacks, so the global setup refuses before the first launch unless the seed
 // holds every pinned file of both first-run models (`assertModelsSeeded`). Every inherited
 // `MEMORA_*` knob is dropped first, so a journey runs only with what it states. Step screenshots are taken in both themes and scanned for contrast (X12).
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
 
 import { assertLocalModelSeeded, findLocalModelCatalogEntry, LocalModelSeedError } from "@app/ai";
 import { machineRunsMlx, presetCatalogIds } from "@app/domain";
-import { _electron, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
 import {
   readDrawnTheme,
@@ -282,14 +283,19 @@ export async function localLiveCalls(
   return { total: Object.values(byTask).reduce((sum, count) => sum + count, 0), byTask };
 }
 
-/** What a run's cassette missed: the count per task type (no prompt, no output). */
+/**
+ * What a run's cassette missed: the count per task type (no prompt, no output); with `only`, just
+ * those miss files (`missesWrittenSince`).
+ */
 export async function cassetteMisses(
-  cassetteDir: string
+  cassetteDir: string,
+  only?: readonly string[]
 ): Promise<{ total: number; byTask: Record<string, number> }> {
   const folder = join(cassetteDir, "misses");
-  const names = existsSync(folder)
+  const listed = existsSync(folder)
     ? (await readdir(folder)).filter((n) => n.endsWith(".json"))
     : [];
+  const names = only ? listed.filter((name) => only.includes(name)) : listed;
   const byTask: Record<string, number> = {};
   for (const name of names) {
     let task = "unknown";
@@ -302,6 +308,76 @@ export async function cassetteMisses(
     byTask[task] = (byTask[task] ?? 0) + 1;
   }
   return { total: names.length, byTask };
+}
+
+/** The miss files of a run's cassette, each with when it was last written (name -> mtime in ms). */
+export async function missFileTimes(cassetteDir: string): Promise<Map<string, number>> {
+  const folder = join(cassetteDir, "misses");
+  const times = new Map<string, number>();
+  if (!existsSync(folder)) return times;
+  for (const name of await readdir(folder)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      times.set(name, (await stat(join(folder, name))).mtimeMs);
+    } catch {
+      // Gone between the listing and the stat: not a miss of this reading.
+    }
+  }
+  return times;
+}
+
+/**
+ * The miss files written between two readings of `missFileTimes`: a new one, or one written again
+ * (the cassette names a miss by its request key, so the same request missed by a later launch
+ * rewrites the file an earlier launch left).
+ */
+export function missesWrittenSince(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>
+): string[] {
+  return [...after]
+    .filter(([name, time]) => before.get(name) !== time)
+    .map(([name]) => name)
+    .sort();
+}
+
+/** `embedding 1, structured-output 2`: counts per task type, by name. */
+export function formatByTask(byTask: Readonly<Record<string, number>>): string {
+  return Object.entries(byTask)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([task, count]) => `${task} ${count}`)
+    .join(", ");
+}
+
+/**
+ * Why a launch fails for the cassette misses it left, or null when it left none. Every miss counts,
+ * not only those a journey's own checks read: a call the cassette does not hold failed in the app,
+ * and what the journey saw after it is not what a person sees.
+ */
+export function launchMissFailure(
+  profile: string,
+  misses: { total: number; byTask: Record<string, number> }
+): string | null {
+  if (misses.total === 0) return null;
+  return (
+    `The ${profile} launch missed ${misses.total} cassette calls (${formatByTask(misses.byTask)}): ` +
+    "the cassette does not hold them; record them (the record run of support/record.ts)"
+  );
+}
+
+/**
+ * Fails the running test softly with `message`, so it never hides the error a journey's own body
+ * threw before its launch closed; outside a test (the global setup, which checks BASE-J's misses
+ * itself) the message is printed.
+ */
+function reportLaunchMisses(message: string): void {
+  try {
+    test.info();
+  } catch {
+    console.log(`journeys: ${message}`);
+    return;
+  }
+  expect.soft(false, message).toBe(true);
 }
 
 /** The plan of the fake remote providers a journey may start (zero faults, fixed latency). */
@@ -384,6 +460,20 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
       ? await startLaunchRecord({ scratchDir: run.scratchDir, profile, cassetteDir, logPath })
       : null;
   const appLog = await createAppLogSink(logPath, credentialLiterals(recordRun?.credential ?? null));
+  // A replay launch fails on any cassette miss it leaves (`launchMissFailure`), read once it closed.
+  const missesAtLaunch = cassetteDir && !recording ? await missFileTimes(cassetteDir) : null;
+  const checkMisses = async () => {
+    if (!cassetteDir || !missesAtLaunch) return;
+    try {
+      const written = missesWrittenSince(missesAtLaunch, await missFileTimes(cassetteDir));
+      const failure = launchMissFailure(profile, await cassetteMisses(cassetteDir, written));
+      if (failure) reportLaunchMisses(failure);
+    } catch (error) {
+      reportLaunchMisses(
+        `The ${profile} launch's cassette misses could not be read (${error instanceof Error ? error.message : "unknown"})`
+      );
+    }
+  };
   let electronApp: ElectronApplication;
   try {
     electronApp = await _electron.launch({
@@ -396,6 +486,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
   } catch (error) {
     await appLog.end();
     await take?.finish();
+    await checkMisses();
     throw error;
   }
   const child = electronApp.process();
@@ -415,6 +506,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
     } finally {
       await appLog.end();
       await take?.finish();
+      await checkMisses();
     }
   };
   try {
