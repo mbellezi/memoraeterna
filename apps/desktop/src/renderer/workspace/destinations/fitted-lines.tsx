@@ -114,12 +114,26 @@ export function dropFunctionWordEnd(line: string, continues = false): string {
 /**
  * A topic's name in at most two lines of whole words, the last keeping the name's end where it can
  * (head words…tail words, the navigator's rule, design record §5.3 rule 4), and never ending on a
- * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). Null with no width.
+ * function word before the ellipsis ("aprendizagem e…", "serial do…", gate U2). No line starts on
+ * "…": a second line left with only its tail ("Dinâmica temporal" / "…esquecimento") moves the cut
+ * to the end of the line above, which keeps its whole head words, and the tail stays whole on its
+ * own line ("Dinâmica temporal… / esquecimento", the navigator's head-then-tail form, gate U2 11-18).
+ * Null with no width.
  */
 export function nameLines(name: string, measure: Measure, width: number): string[] | null {
   if (width <= 0) return null;
   const { lines, cut } = fitLines(name, measure, width, 2, true);
-  return cut ? lines.map((line, at) => dropFunctionWordEnd(line, at > 0)) : lines;
+  if (!cut) return lines;
+  const ended = lines.map((line, at) => dropFunctionWordEnd(line, at > 0));
+  for (let at = 1; at < ended.length; at += 1) {
+    const tail = ended[at]!;
+    if (!tail.startsWith("…") || tail.slice(1).trim() === "") continue;
+    let head = ended[at - 1]!.split(/\s+/u).filter(Boolean);
+    while (head.length > 1 && measure(`${head.join(" ")}…`) > width) head = head.slice(0, -1);
+    ended[at - 1] = dropFunctionWordEnd(`${head.join(" ")}…`, at - 1 > 0);
+    ended[at] = tail.slice(1).trim();
+  }
+  return ended;
 }
 
 /**

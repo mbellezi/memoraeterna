@@ -30,6 +30,25 @@ describe("a cut label's end (gate U2)", () => {
     expect(fitted.at(-1)).not.toMatch(/^(e|de|do|da)…/u);
   });
 
+  it("never starts a line on the ellipsis: the line above ends on it and the tail stays whole", () => {
+    // Home's strip drew "Dinâmica temporal / …esquecimento" (gate U2, fourth reading).
+    expect(segmentLines("Dinâmica temporal e serial do esquecimento", measure, 18 * 7)).toEqual([
+      "Dinâmica temporal…",
+      "esquecimento"
+    ]);
+    const names = [
+      ...oneLevelTopics.map(([name]) => name),
+      "Dinâmica temporal e serial do esquecimento"
+    ];
+    // From the width of the longest word beside its ellipsis ("Procedimentos…"): a narrower box
+    // leaves that word to the CSS tail ellipsis, the last resort.
+    for (const name of names)
+      for (let width = 14 * 7; width <= 420; width += 7) {
+        const lines = nameLines(name, measure, width)!;
+        for (const line of lines) expect(line, `${name} at ${width}`).not.toMatch(/^…/u);
+      }
+  });
+
   it("draws a topic's name (Home's strip, the Map's table) on two lines of whole words, keeping the end and no dangling word", () => {
     // The Map's table drew "Replicação / experimental do…" and "Procedimentos de / aprendizagem e…".
     const names = oneLevelTopics.map(([name]) => name);
