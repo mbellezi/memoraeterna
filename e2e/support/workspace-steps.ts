@@ -45,6 +45,16 @@ export function stackOf(state: unknown, destination: string): StackView | null {
   };
 }
 
+/**
+ * The address of the top panel: the focused one (the design record's panel-stack rule 2, "the newest
+ * or focused panel is the top"), which `data-panel-top` marks. An address opened while it is already
+ * on the stack is focused where it stands, not pushed (rule 1, D8), so the top is not always the
+ * rightmost panel. Null while the root has the focus.
+ */
+export function focusedAddress(stack: StackView): string | null {
+  return stack.focus >= 0 ? (stack.panels[stack.focus] ?? null) : null;
+}
+
 /** The destination the workspace is in (`explore`, `inbox`, ...) and its stack, as stored. */
 export async function readWorkspace(page: Page): Promise<{ destination: string; state: unknown }> {
   const raw = await page.evaluate((key) => {

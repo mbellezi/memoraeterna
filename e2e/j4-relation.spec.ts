@@ -23,6 +23,7 @@ import { cloneProfile, journeysRun, profileDir } from "./support/profile.js";
 import { inboxStoreReaders, seedInbox } from "./support/seed-inbox.js";
 import {
   expectStack,
+  focusedAddress,
   noteAddress,
   openObject,
   showContextPanel,
@@ -45,10 +46,17 @@ interface RelationsPage {
 }
 
 /**
- * A note whose first page of shown relations holds a relation to follow, found with the visibility
- * module's own predicates (applied first, then any shown one). Both ends are tried as the origin.
+ * A note whose first page of shown relations holds a relation of BASE-J to follow, found with the
+ * visibility module's own predicates (applied first, then any shown one). Both ends are tried as the
+ * origin. The Inbox seed's relations (`excluded`) are never picked: the seed runs first and its ids
+ * are random, so one of them sorts first now and then (one run in eleven), and its notes are the very
+ * ones step 6 opens again.
  */
-async function pickRelation(page: Page, db: ProfileDb): Promise<RelationPick> {
+async function pickRelation(
+  page: Page,
+  db: ProfileDb,
+  excluded: readonly string[]
+): Promise<RelationPick> {
   for (const predicate of [appliedNoteRelationSql, shownNoteRelationSql]) {
     const candidates = await db.query<{ id: string; lo: string; hi: string }>(
       `select r.id::text as id, r.source_atomic_note_id::text as lo, r.target_atomic_note_id::text as hi
@@ -56,7 +64,9 @@ async function pickRelation(page: Page, db: ProfileDb): Promise<RelationPick> {
          join atomic_notes lo on lo.id = r.source_atomic_note_id
          join atomic_notes hi on hi.id = r.target_atomic_note_id
         where ${predicate("r", ["lo", "hi"])}
-        order by r.id limit 60`
+          and r.id::text <> all($1::text[])
+        order by r.id limit 60`,
+      [excluded]
     );
     for (const candidate of candidates)
       for (const originId of [candidate.lo, candidate.hi]) {
@@ -121,7 +131,11 @@ test("J4 follow a relation: the card opens the target beside it, Connections sho
     readers = await inboxStoreReaders(userDataDir);
 
     // Setup (a harness step): the origin note's body gets one object link, to the target note.
-    const pick = await pickRelation(page, db);
+    const pick = await pickRelation(
+      page,
+      db,
+      Object.values(seed.relations).map((relation) => relation.id)
+    );
     const origin = noteAddress(pick.originId);
     const target = noteAddress(pick.targetId);
     const [targetRow] = await db.query<{ title: string | null }>(
@@ -257,11 +271,14 @@ test("J4 follow a relation: the card opens the target beside it, Connections sho
         "success",
         { timeout: 60_000 }
       );
+      // The top panel is the focused one: a note already on the stack (the origin, or the previous
+      // suggestion's note) is focused where it stands and not pushed again (design record §8 rules 1
+      // and 2, D8), so the check reads the focus, not the rightmost panel.
       await expectStack(
         page,
         "explore",
-        (stack) => stack.panels.at(-1) === suggested.notes[0],
-        `${name}: the note of the suggestion is the top panel`
+        (stack) => focusedAddress(stack) === suggested.notes[0],
+        `${name}: the note of the suggestion is the top (focused) panel`
       );
       await showContextPanel(session, { open: true });
       const box = page.locator(`[data-suggestion="${suggested.id}"]`);

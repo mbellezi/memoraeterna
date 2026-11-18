@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { pairKey, pickFreePairs } from "./seed-inbox.js";
-import { noteAddress, stackOf, StepLog } from "./workspace-steps.js";
+import { focusedAddress, noteAddress, stackOf, StepLog } from "./workspace-steps.js";
 
 const panel = (...history: string[]) => ({ id: history[0], history, index: history.length - 1 });
 
@@ -31,6 +31,15 @@ describe("stackOf", () => {
     expect(stackOf(null, "explore")).toBeNull();
     expect(stackOf({ stacks: { explore: { root: "x", panels: [{}] } } }, "explore")).toBeNull();
     expect(stackOf({ stacks: { explore: { panels: [] } } }, "explore")).toBeNull();
+  });
+
+  it("names the focused panel's address as the top, wherever it stands, and none for the root", () => {
+    const stack = { root: "memora://explore", panels: ["memora://note/a", "memora://note/b"] };
+    expect(focusedAddress({ ...stack, focus: 1 })).toBe("memora://note/b");
+    // An address already open is focused where it stands (D8): the top is then not the rightmost.
+    expect(focusedAddress({ ...stack, focus: 0 })).toBe("memora://note/a");
+    expect(focusedAddress({ ...stack, focus: -1 })).toBeNull();
+    expect(focusedAddress({ ...stack, focus: 5 })).toBeNull();
   });
 
   it("names a note address", () => {
