@@ -5,7 +5,6 @@ import { createTranslator } from "@app/i18n";
 import { childSourceType, ImportView, preserveDescriptorDetails } from "./ImportView";
 import { Tabs } from "./ui/tabs";
 import {
-  libraryBrowseInputSchema,
   savedProcessingPresetSchema,
   sourceDetailSchema,
   sourceEditInputSchema
@@ -13,12 +12,7 @@ import {
 
 const id = "00000000-0000-4000-8000-000000000001";
 describe("source workspace", () => {
-  it("bounds catalog queries and never stores targets or destructive policy in a preset", () => {
-    expect(libraryBrowseInputSchema.parse({ query: "ISBN" })).toMatchObject({
-      limit: 48,
-      offset: 0
-    });
-    expect(libraryBrowseInputSchema.safeParse({ limit: 5000 }).success).toBe(false);
+  it("never stores targets or destructive policy in a preset", () => {
     expect(
       savedProcessingPresetSchema.safeParse({
         id,

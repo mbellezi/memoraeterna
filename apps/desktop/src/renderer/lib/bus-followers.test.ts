@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AppEvent } from "../../shared/app-events";
-import {
-  watchExplanationDelta,
-  watchImportProgress,
-  watchViewHistoryChanged
-} from "./bus-followers";
+import { watchExplanationDelta, watchImportProgress } from "./bus-followers";
 import { createFakeAppEvents } from "./fake-app-events";
 
 const requestId = "00000000-0000-4000-8000-0000000000a1";
@@ -82,21 +78,5 @@ describe("the import card follows the progress of its own run", () => {
       vi.fn()
     );
     expect(bus.listening("import.progress")).toBe(0);
-  });
-});
-
-describe("the recents list follows the view history", () => {
-  it("reads again on each view.changed while shown, and not once hidden", () => {
-    const bus = createFakeAppEvents();
-    const onChanged = vi.fn();
-    watchViewHistoryChanged(() => bus.api, true, onChanged);
-    bus.emit({ type: "view.changed" });
-    bus.emit({ type: "view.changed" });
-    expect(onChanged).toHaveBeenCalledTimes(2);
-    expect(bus.listening("view.changed")).toBe(1);
-
-    const hidden = createFakeAppEvents();
-    watchViewHistoryChanged(() => hidden.api, false, vi.fn());
-    expect(hidden.listening("view.changed")).toBe(0);
   });
 });

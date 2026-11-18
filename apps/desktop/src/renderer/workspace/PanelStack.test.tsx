@@ -193,15 +193,16 @@ describe("panel registration", () => {
     for (const module of panelRegistry) expect(typeof module.match).toBe("function");
   });
 
-  it("shares one legacy root between Home and the Library, and gives Explore its own", () => {
+  it("gives each destination its own legacy root key", () => {
     expect(legacyPanel.match(destinationRoots.home)).toBe(true);
     expect(legacyPanel.match(note(1))).toBe(false);
-    expect(legacyPanel.rootKey(destinationRoots.home)).toBe(
-      legacyPanel.rootKey(destinationRoots.library)
-    );
-    expect(legacyPanel.rootKey(destinationRoots.explore)).not.toBe(
-      legacyPanel.rootKey(destinationRoots.library)
-    );
+    const keys = [
+      destinationRoots.home,
+      destinationRoots.library,
+      destinationRoots.explore,
+      destinationRoots.inbox
+    ].map((root) => legacyPanel.rootKey(root));
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

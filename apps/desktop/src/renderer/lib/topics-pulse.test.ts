@@ -75,20 +75,15 @@ describe("reading where an object sits again when the tree changes", () => {
 
 describe("where the path of an open object is kept current", () => {
   const sources = import.meta.glob<string>(
-    [
-      "../components/WhereIsThis.tsx",
-      "../components/LibraryView.tsx",
-      "../components/note-page/NotePage.tsx"
-    ],
+    ["../components/WhereIsThis.tsx", "../components/note-page/NotePage.tsx"],
     { query: "?raw", import: "default", eager: true }
   );
   const read = (file: string): string => sources[file] ?? "";
 
-  it("is read again by the source panel and by the Note page, which listen only while shown", () => {
-    // The panel the Library draws for a source, and the path section of an open Note page.
+  it("is read again by the path panel and by the Note page, which listen only while shown", () => {
+    // The path panel, and the path section of an open Note page.
     expect(read("../components/WhereIsThis.tsx")).toContain("useTopicsPulse(active)");
     expect(read("../components/note-page/NotePage.tsx")).toContain("useTopicsPulse(active)");
-    expect(read("../components/LibraryView.tsx")).toContain("<WhereIsThis");
   });
 
   it("is read again after Place in topic without reading the whole page", () => {

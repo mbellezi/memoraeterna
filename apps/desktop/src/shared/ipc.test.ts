@@ -27,7 +27,6 @@ import {
   similarityDebugRunSchema,
   fileImportProgressSchema,
   fileMetadataExtractionResultSchema,
-  libraryBrowseInputSchema,
   obsidianWikiRetiredMoveSchema,
   obsidianWikiScopeSchema,
   obsidianWikiStatusSchema,
@@ -84,17 +83,6 @@ describe("desktop IPC contracts", () => {
     });
 
     expect(() => storageSettingsUpdateSchema.parse({ unknown: true })).toThrow();
-  });
-
-  it("defaults library queries to hybrid source search", () => {
-    expect(libraryBrowseInputSchema.parse({ query: "memory" })).toMatchObject({
-      query: "memory",
-      searchMode: "hybrid",
-      limit: 48
-    });
-    expect(
-      libraryBrowseInputSchema.parse({ query: "memory", searchMode: "traditional" }).searchMode
-    ).toBe("traditional");
   });
 
   it("parses app appearance and language settings", () => {

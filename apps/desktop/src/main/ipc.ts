@@ -28,7 +28,6 @@ import {
   databaseStatusSchema,
   sourceDocumentInputSchema,
   sourceUrlPreviewInputSchema,
-  libraryBrowseInputSchema,
   sourceEditInputSchema,
   ipcChannels,
   appSettingsUpdateSchema,
@@ -73,7 +72,7 @@ import {
   type DatabaseStatus,
   type FileImportProgress
 } from "../shared/ipc";
-import { AiReasoningLevelSchema, SourceItemTypeSchema } from "@app/domain";
+import { AiReasoningLevelSchema } from "@app/domain";
 import type { SettingsService } from "./services/settings-service";
 import type { AiService } from "./services/ai-service.js";
 import type { IngestionService } from "./services/ingestion-service.js";
@@ -306,9 +305,6 @@ export function registerIpcHandlers(
   ipcMain.handle(ipcChannels.libraryDocumentGet, (_event, payload: unknown) =>
     knowledgeService.getSourceDocument(sourceDocumentInputSchema.parse(payload))
   );
-  ipcMain.handle(ipcChannels.libraryBrowse, (_event, payload: unknown) =>
-    knowledgeService.browseLibrary(libraryBrowseInputSchema.parse(payload))
-  );
 
   ipcMain.handle(ipcChannels.ingestionCreateManual, (_event, payload: unknown) =>
     ingestionService.createManual(manualIngestionInputSchema.parse(payload))
@@ -428,9 +424,6 @@ export function registerIpcHandlers(
     deletedCount: await jobSupervisor.clearCompletedOrFailed()
   }));
 
-  ipcMain.handle(ipcChannels.libraryList, (_event, payload: unknown) =>
-    knowledgeService.listLibrary(SourceItemTypeSchema.array().parse(payload ?? []))
-  );
   ipcMain.handle(ipcChannels.librarySourceGet, (_event, payload: unknown) =>
     knowledgeService.getSourceDetail(z.string().uuid().parse(payload))
   );

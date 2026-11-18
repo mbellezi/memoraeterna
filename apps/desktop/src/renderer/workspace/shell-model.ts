@@ -26,30 +26,19 @@ export function hasNavigator(place: WorkspacePlace): boolean {
 }
 
 /** The old views a destination can host until the card that replaces its root lands. */
-export type LegacyHost = "library" | "inbox";
+export type LegacyHost = "inbox";
 
 /**
- * The old view each destination hosts until its replacement lands (D6): the Library its own view
- * and the Inbox its screen; Home has no root before T148 and shows the Library, where the app
- * started before the shell. Explore and the Map host no old view: each has its own root (null).
- * The cards that replace a root (T158, T148) take its entry out.
+ * The old view each destination hosts until its replacement lands (D6): the Inbox its screen; every
+ * other destination has its own root (null). T166 takes the last entry out.
  */
 export const legacyHostFor: Readonly<Record<DestinationId, LegacyHost | null>> = {
-  home: "library",
+  home: null,
   explore: null,
-  library: "library",
+  library: null,
   inbox: "inbox",
   map: null
 };
-
-/**
- * The view id each hosted old view has in `App.tsx`. None of them is a `LegacyViewId`: a view a
- * destination hosts is that destination's, never an "Old screens" item (a test pins the two apart).
- */
-export const hostedViewIds = {
-  library: "library",
-  inbox: "inbox"
-} as const satisfies Record<LegacyHost, string>;
 
 /** What each destination is called in the title bar, the menu and the rail's tooltip. */
 export const destinationTitleKeys = {
@@ -62,7 +51,6 @@ export const destinationTitleKeys = {
 
 /** What a legacy view is called in the rail's overflow and in the title bar. */
 export const legacyTitleKeys = {
-  import: "shell.navigation.import",
   jobs: "shell.navigation.jobs",
   debug: "debug.title"
 } as const satisfies Record<LegacyViewId, string>;

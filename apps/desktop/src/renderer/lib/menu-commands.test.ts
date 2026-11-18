@@ -28,7 +28,7 @@ describe("menu commands map to actions", () => {
       "inbox",
       "map",
       "settings",
-      "import"
+      "jobs"
     ] as const) {
       const h = handlers();
       applyMenuCommand({ type: "go-to", view }, h);

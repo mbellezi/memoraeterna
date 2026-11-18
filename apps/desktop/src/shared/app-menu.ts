@@ -14,9 +14,10 @@ export type AppDestinationId = (typeof appDestinationIds)[number];
 
 /**
  * The old top-level views that no destination hosts. The rail's "Telas antigas" menu and the
- * application menu list exactly these, until the cards that remove them (D6) empty the list.
+ * application menu list exactly these, until the card that removes them (D6) empties the list. The
+ * import view is not one of them: it is the import panel and the first-run step (D32).
  */
-export const legacyViewIds = ["import", "jobs", "debug"] as const;
+export const legacyViewIds = ["jobs", "debug"] as const;
 export type LegacyViewId = (typeof legacyViewIds)[number];
 
 /**

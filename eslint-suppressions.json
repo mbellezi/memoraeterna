@@ -183,9 +183,6 @@
   "apps/desktop/src/renderer/App.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/components/AiSettingsView.tsx": {
@@ -197,11 +194,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/components/ConsultationDialog.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/components/CreatorFields.tsx": {
@@ -231,14 +223,6 @@
     },
     "react-hooks/static-components": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/LibraryView.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/components/LocalModelsView.tsx": {

@@ -22,10 +22,9 @@ describe("Shape styles", () => {
     }
   });
 
-  it("never touch the window history or the Library, and never poll", () => {
+  it("never touch the window history, and never poll", () => {
     for (const [file, source] of Object.entries(sources)) {
       expect(source, file).not.toContain("window.history");
-      expect(source, file).not.toMatch(/from "\.\.\/LibraryView"/);
       expect(source, file).not.toContain("setInterval");
     }
   });

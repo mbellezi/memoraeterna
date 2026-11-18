@@ -54,8 +54,6 @@ import type {
   ViewHistoryRecordInput
 } from "./view-history.js";
 import type {
-  ConsultationInput,
-  ConsultationResult,
   NotePage,
   NotePageInputSchema,
   NotePageRelations,
@@ -148,8 +146,6 @@ import {
 export const ipcChannels = {
   /** The one push channel of the typed event bus (`app-events.ts`). */
   appEvents: "app:events",
-  consultationAsk: "app:consultation:ask",
-  consultationCancel: "app:consultation:cancel",
   /** F4 D13: the six Knowledge controls (Settings › Knowledge, T98): read, and change any subset. */
   knowledgeControlsGet: "app:knowledge:controls:get",
   knowledgeControlsUpdate: "app:knowledge:controls:update",
@@ -281,8 +277,6 @@ export const ipcChannels = {
   jobsRetry: "app:jobs:retry",
   jobsDelete: "app:jobs:delete",
   jobsClearCompletedOrFailed: "app:jobs:clear-completed-or-failed",
-  libraryList: "app:library:list",
-  libraryBrowse: "app:library:browse",
   libraryDocumentGet: "app:library:document:get",
   librarySourceGet: "app:library:source:get",
   librarySourceDelete: "app:library:source:delete",
@@ -955,46 +949,6 @@ export const sourceDeletionResultSchema = z
   })
   .strict();
 
-export const librarySourceSchema = z
-  .object({
-    id: z.string().uuid(),
-    parentSourceItemId: z.string().uuid().nullable(),
-    parentTitle: z.string().nullable().default(null),
-    structurePosition: z.number().int().nonnegative().nullable(),
-    childCount: z.number().int().nonnegative(),
-    hasDocument: z.boolean(),
-    type: SourceItemTypeSchema,
-    title: z.string().min(1),
-    subtitle: z.string().nullable(),
-    sourceUri: z.string().nullable(),
-    language: z.string().min(1),
-    summary: z.string().nullable(),
-    metadata: z.record(z.string(), z.unknown()),
-    processingStatus: z.string().min(1),
-    currentStage: z.string().min(1),
-    textScore: z.number().min(0).max(1).nullable().default(null),
-    embeddingScore: z.number().min(0).max(1).nullable().default(null),
-    graphScore: z.number().min(0).max(1).nullable().default(null),
-    rankingScore: z.number().nonnegative().nullable().default(null),
-    matchKind: z.enum(["traditional", "embedding", "graph", "combined"]).nullable().default(null),
-    matchExcerpt: z.string().nullable().default(null),
-    matchLocation: z.string().nullable().default(null),
-    embeddingNeedsRefresh: z.boolean().default(false),
-    updatedAt: z.string().datetime()
-  })
-  .strict();
-
-export const libraryBrowseInputSchema = z
-  .object({
-    sourceTypes: SourceItemTypeSchema.array().default([]),
-    query: z.string().max(500).default(""),
-    searchMode: z.enum(["traditional", "hybrid"]).default("hybrid"),
-    parentId: z.string().uuid().nullable().optional(),
-    ids: z.string().uuid().array().max(100).optional(),
-    offset: z.number().int().nonnegative().default(0),
-    limit: z.number().int().min(1).max(100).default(48)
-  })
-  .strict();
 export const sourceUrlPreviewInputSchema = z
   .object({ type: z.enum(["WebArticle", "Video"]), url: z.string().url().max(4000) })
   .strict();
@@ -1022,7 +976,6 @@ export const sourceEditResultSchema = z
     contentChanged: z.boolean()
   })
   .strict();
-export type LibraryBrowseInput = z.input<typeof libraryBrowseInputSchema>;
 export type SourceEditInput = z.infer<typeof sourceEditInputSchema>;
 
 export const atomicNoteViewSchema = z
@@ -1731,7 +1684,6 @@ export type LibraryResetResult = z.infer<typeof libraryResetResultSchema>;
 export type SourceDeletionResult = z.infer<typeof sourceDeletionResultSchema>;
 export type LocalEmbeddingLoadStatus = z.infer<typeof localEmbeddingLoadStatusSchema>;
 export type SimilarityDebugRun = z.infer<typeof similarityDebugRunSchema>;
-export type LibrarySource = z.infer<typeof librarySourceSchema>;
 export type SourceDetail = z.infer<typeof sourceDetailSchema>;
 export type AtomicNoteView = z.infer<typeof atomicNoteViewSchema>;
 export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
@@ -1799,11 +1751,6 @@ export interface DesktopApi {
    * payloads that matched the schema in the preload. Returns what stops listening.
    */
   onAppEvent: <T extends AppEventType>(type: T, handler: AppEventHandler<T>) => () => void;
-  consultation: {
-    ask: (input: ConsultationInput) => Promise<ConsultationResult>;
-    /** Ends the Ask and stops the statement it has running. */
-    cancel: (id: string) => Promise<null>;
-  };
   /** The six Knowledge controls (F4 D13, Settings › Knowledge). */
   knowledgeControls: {
     /** The controls as stored, every field with its default (autonomy, cap, pause, shape, power). */
@@ -2085,8 +2032,6 @@ export interface DesktopApi {
   knowledge: {
     startRelationLabels: (input: z.infer<typeof relationLabelsInputSchema>) => Promise<string>;
     relationLabelsStatus: () => Promise<JobRecord | null>;
-    listLibrary: (sourceTypes?: SourceItemType[]) => Promise<LibrarySource[]>;
-    browseLibrary: (input: LibraryBrowseInput) => Promise<LibrarySource[]>;
     getSourceDocument: (
       input: z.infer<typeof sourceDocumentInputSchema>
     ) => Promise<z.infer<typeof sourceDocumentSchema>>;

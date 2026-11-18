@@ -1,30 +1,19 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  type ReactNode
-} from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { LegacyViewId } from "../../../shared/app-menu";
 import type { AppSettings, AppSettingsUpdate, StorageSettings } from "../../../shared/ipc";
-import { ImportView } from "../../components/ImportView";
 import { InboxScreen } from "../../components/inbox/InboxScreen";
 import { JobsView } from "../../components/JobsView";
-import { LibraryView, type LibraryExternalTarget } from "../../components/LibraryView";
 import { MonitoringDashboard } from "../../components/MonitoringDashboard";
 import { SettingsScopeMenu, SettingsView, type SettingsScope } from "../../components/SettingsView";
 import type { OpenableNavigation } from "../../components/WhereIsThis";
 import type { ToastTone } from "../../components/ui/toast";
-import type { LegacyHost } from "../shell-model";
 
 /**
- * Every old view the workspace still shows (D6), in one module, so the cards that retire them
- * (T158, T166) edit this file and not `App.tsx`. The views a destination hosts as its
- * root until its replacement lands (the Library in Home and the Library, the
- * Inbox screen) render through `HostedLegacyView`, which the
+ * Every old view the workspace still shows (D6), in one module, so the card that retires them
+ * (T166) edits this file and not `App.tsx`. The view a destination hosts as its root until its
+ * replacement lands (the Inbox screen) renders through `HostedLegacyView`, which the
  * legacy panel (`legacy.panel.tsx`) places in the stack; Settings and the "Old screens" render
  * through `LegacyScreen` in place of the stack. Their state stays with the app, which passes it
  * down once through `LegacyViewsContext`.
@@ -36,14 +25,8 @@ export interface LegacyViewsValue {
   appSettings: AppSettings;
   settings: StorageSettings;
   isSaving: boolean;
-  /** Goes to an old view (or the place that hosts it). */
-  setActiveView: (view: LegacyHostedView | "explore" | "settings" | LegacyViewId) => void;
-  // The Library.
-  libraryTarget: LibraryExternalTarget | null;
-  consumeLibraryTarget: (token: number) => void;
-  openLibrarySource: (target: Omit<LibraryExternalTarget, "token">) => void;
-  clearLibraryTarget: () => void;
-  openTopic: (topicId: string) => void;
+  /** Opens a source as a panel of the stack (the Monitoring screen's links). */
+  openSource: (sourceItemId: string) => void;
   // The Inbox.
   openWikiObject: (navigation: OpenableNavigation) => void;
   openConnectionsSettings: () => void;
@@ -58,8 +41,6 @@ export interface LegacyViewsValue {
     debugFullCapture: boolean;
   }) => Promise<void>;
   pushToast: (message: MessageKey, tone: ToastTone) => void;
-  // Import.
-  openImportedSource: (sourceItemId: string, status?: MessageKey) => void;
   /** Where Settings and each old screen were scrolled (`createScreenScroll`). */
   screenScroll: ScreenScroll;
 }
@@ -101,9 +82,6 @@ export function createScreenScroll(): ScreenScroll {
   };
 }
 
-/** The ids of the old views a destination hosts as its root. */
-export type LegacyHostedView = "library" | "inbox";
-
 export const LegacyViewsContext = createContext<LegacyViewsValue | null>(null);
 
 function useLegacyViews(): LegacyViewsValue {
@@ -112,25 +90,11 @@ function useLegacyViews(): LegacyViewsValue {
   return value;
 }
 
-/** The old view each kind of legacy root shows. */
-export const hostedLegacyView: Readonly<Record<LegacyHost, LegacyHostedView>> = {
-  library: "library",
-  inbox: "inbox"
-};
-
 /**
  * A scroll area of its own, which keeps its offset while the view is hidden (a hidden element
  * reads 0) and puts it back when the view shows again.
  */
-function ScrollArea({
-  active,
-  children,
-  scrollRef
-}: {
-  active: boolean;
-  children: ReactNode;
-  scrollRef?: (node: HTMLDivElement | null) => void;
-}) {
+function ScrollArea({ active, children }: { active: boolean; children: ReactNode }) {
   const node = useRef<HTMLDivElement | null>(null);
   const offset = useRef(0);
   useLayoutEffect(() => {
@@ -138,10 +102,7 @@ function ScrollArea({
   }, [active]);
   return (
     <div
-      ref={(element) => {
-        node.current = element;
-        scrollRef?.(element);
-      }}
+      ref={node}
       className="h-full min-h-0 w-full overflow-auto overscroll-contain p-5"
       onScroll={(event) => {
         if (active) offset.current = event.currentTarget.scrollTop;
@@ -152,40 +113,16 @@ function ScrollArea({
   );
 }
 
-/** One old view that a destination hosts as its root, shown or kept mounted while hidden. */
-export function HostedLegacyView({ view, active }: { view: LegacyHostedView; active: boolean }) {
-  const legacy = useLegacyViews();
-  const { t } = legacy;
-  const scroller = useRef<HTMLDivElement | null>(null);
-  // The Library jumps to its top on each of its own navigations.
-  const scrollToTop = useCallback(() => scroller.current?.scrollTo({ top: 0 }), []);
-
-  if (view === "library")
-    return (
-      <ScrollArea active={active} scrollRef={(node) => (scroller.current = node)}>
-        <LibraryView
-          t={t}
-          active={active}
-          metadataEnrichmentEnabled={legacy.appSettings.metadataEnrichmentEnabled}
-          externalTarget={legacy.libraryTarget}
-          onNavigate={scrollToTop}
-          onTargetConsumed={legacy.consumeLibraryTarget}
-          onOpenRecent={(target) => legacy.openLibrarySource({ ...target, origin: "recents" })}
-          onExitToWiki={() => {
-            legacy.clearLibraryTarget();
-            legacy.setActiveView("explore");
-          }}
-          onOpenTopic={legacy.openTopic}
-        />
-      </ScrollArea>
-    );
+/** The old view that a destination hosts as its root, shown or kept mounted while hidden. */
+export function HostedLegacyView({ active }: { active: boolean }) {
+  const { t, openWikiObject, openConnectionsSettings } = useLegacyViews();
   return (
     <ScrollArea active={active}>
       <InboxScreen
         t={t}
         active={active}
-        onNavigate={legacy.openWikiObject}
-        onOpenConnections={legacy.openConnectionsSettings}
+        onNavigate={openWikiObject}
+        onOpenConnections={openConnectionsSettings}
       />
     </ScrollArea>
   );
@@ -237,12 +174,6 @@ export function LegacyScreen({ view }: { view: "settings" | LegacyViewId }) {
             />
           </div>
         </div>
-      ) : view === "import" ? (
-        <ImportView
-          t={t}
-          metadataEnrichmentEnabled={legacy.appSettings.metadataEnrichmentEnabled}
-          onSaved={legacy.openImportedSource}
-        />
       ) : view === "jobs" ? (
         <JobsView t={t} />
       ) : view === "debug" ? (
@@ -251,7 +182,7 @@ export function LegacyScreen({ view }: { view: "settings" | LegacyViewId }) {
           t={t}
           fullCapture={legacy.appSettings.debugFullCapture}
           onCaptureChange={legacy.setMonitoringCapture}
-          onOpenSource={(sourceItemId) => legacy.openLibrarySource({ sourceItemId })}
+          onOpenSource={legacy.openSource}
         />
       ) : null}
     </div>

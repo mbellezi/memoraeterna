@@ -723,33 +723,20 @@
     }
   },
   "viewHistory": {
-    "title": "Recents",
-    "loading": "Loading recent items...",
-    "empty": "Nothing opened yet. Sources and notes you open appear here.",
-    "error": "Recent items could not be loaded.",
     "open": "Open {title}",
-    "pin": "Pin {title}",
-    "unpin": "Unpin {title}",
-    "pinned": "Pinned",
-    "recentSection": "Recent",
     "pinLimit": "You can pin up to {count} items. Unpin one to pin another.",
     "changeFailed": "The change could not be saved.",
     "clear": "Clear recents",
-    "clearQuestion": "Clear recent items? Pinned items stay.",
-    "clearConfirm": "Clear",
     "kind": {
       "source": "Source",
       "note": "Note",
-      "topic": "Topic",
-      "question": "Question",
-      "entity": "Entity"
+      "question": "Question"
     }
   },
   "shell": {
     "navigation": {
       "label": "Main navigation",
       "library": "Library",
-      "import": "Add content",
       "jobs": "Jobs",
       "knowledgeGraph": "Knowledge graph",
       "settings": "Settings"
@@ -1754,62 +1741,21 @@
     "page": "Page"
   },
   "library": {
-    "filterByType": "Filter by source type",
-    "allTypes": "All source types",
-    "refresh": "Refresh library",
     "error": "The library could not be loaded.",
-    "empty": "No sources in the library yet.",
     "container": "Container",
     "containerHint": "This metadata-only container is ready to receive child sources.",
-    "selectionCount": "{count} sources selected",
-    "childCount": "{count} direct items",
-    "parentSource": "From {title}",
-    "searchMatches": {
-      "traditional": "Text match",
-      "embedding": "Vector similarity",
-      "graph": "Knowledge graph match",
-      "combined": "Combined match",
-      "embeddingNeedsRefresh": "Reprocess embedding"
-    },
     "actions": {
-      "selectSource": "Select {title}",
-      "process": "Process this source",
-      "processSelected": "Process selected",
-      "clearSelection": "Clear selection",
-      "queueProcessing": "Queue processing"
-    },
-    "processingDialog": {
-      "title": "Process library sources",
-      "description": "Choose what to generate for {count} selected sources.",
-      "scope": "Apply to",
-      "regenerate": "Regenerate existing artifacts",
-      "regenerateHint": "Reviewed and edited notes are preserved; unreviewed generated notes are archived safely."
-    },
-    "scopes": {
-      "source_only": "This source only",
-      "children_only": "Children only",
-      "source_and_children": "This source and all children"
+      "process": "Process this source"
     },
     "delete": {
       "action": "Delete source",
       "deleting": "Deleting...",
-      "confirmation": "Permanently delete “{title}”, its chapters and sections, source-owned summaries, embeddings, graphs, atomic notes, relations and managed files (including synchronized Obsidian files)? Evolved knowledge notes and their historical evidence remain. This cannot be undone.",
-      "completedWithWarnings": "The source was deleted, but some files or graph projection data could not be removed.",
       "failed": "The source could not be deleted."
     },
-    "currentStage": "Current stage: {stage}",
-    "back": "Back to library",
     "openOriginal": "Open original",
     "openFile": "Open original file",
     "noSummary": "No summary has been generated.",
     "chunk": "Chunk {index}",
-    "processing": {
-      "pending": "Pending",
-      "running": "Processing",
-      "succeeded": "Ready",
-      "failed": "Failed",
-      "canceled": "Canceled"
-    },
     "sections": {
       "metadata": "Metadata",
       "summary": "Summary",
@@ -1819,19 +1765,14 @@
       "atomicNotes": "Atomic notes",
       "relations": "Note relations"
     },
-    "cards": {
-      "openDetail": "Open details for {title}"
-    },
     "detail": {
-      "subitems": "Subitems",
       "stats": {
         "documents": "Documents",
         "chunks": "Chunks",
         "notes": "Atomic notes",
         "relations": "Relations"
       },
-      "rawMetadata": "Raw metadata",
-      "backToSearch": "Back to search"
+      "rawMetadata": "Raw metadata"
     }
   },
   "relations": {
@@ -2734,18 +2675,10 @@
     }
   },
   "sourceWorkspace": {
-    "outdated": "Summary needs updating",
     "fetchUrl": "Fetch metadata and content",
     "save": "Save changes",
     "addChild": "Add subitem",
-    "search": "Search the library",
-    "searchHint": "Title, author, ISBN, DOI, tags — including subitems",
-    "list": "List view",
-    "grid": "Grid view",
-    "subsource": "Subsource",
     "pages": "Pagination",
-    "previous": "Previous",
-    "next": "Next",
     "moreMetadata": "Additional metadata",
     "enrichmentEmpty": "No matches. Refine the title or use an ISBN / DOI. You can continue manually.",
     "enrichmentError": "Catalog lookup is unavailable. You can continue manually.",
@@ -2866,7 +2799,6 @@
       "key": "Space",
       "notes": "Notes appear here as soon as they are ready, already with their path in the tree. Click one to open it beside; {key} peeks without opening."
     },
-    "history": "History",
     "historyHint": "Earlier content is read-only. Up to 100 recent documents are listed; original evidence remains preserved.",
     "meta": {
       "addedOn": "added {date}",
@@ -2877,7 +2809,6 @@
       "pagesOne": "1 page",
       "volume": "{venue}, vol. {volume}"
     },
-    "noChildren": "No subitems yet. Add the first one to start building this source.",
     "notes": {
       "countLive": "{count} so far · newest first",
       "countLiveOne": "1 so far · newest first",
@@ -3564,7 +3495,6 @@
       "cycle": "This placement would create a cycle. Choose a different parent or collection.",
       "unavailable": "The database is not ready."
     },
-    "backToWiki": "Back to second brain",
     "needsEvidenceReview": "Review these citations before treating the evidence as verified."
   },
   "obsidianWiki": {
@@ -3976,7 +3906,6 @@
   },
   "notePage": {
     "kind": "Note",
-    "back": "Back",
     "articleLabel": "Note: {title}",
     "error": "This note could not be loaded.",
     "missing": "This note is no longer in the library.",

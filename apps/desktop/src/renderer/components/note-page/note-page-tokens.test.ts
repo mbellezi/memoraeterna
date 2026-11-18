@@ -27,10 +27,9 @@ describe("Note page styles", () => {
     }
   });
 
-  it("never touch the window history or the Library", () => {
+  it("never touch the window history", () => {
     for (const [file, source] of Object.entries(files)) {
       expect(source, file).not.toContain("window.history");
-      expect(source, file).not.toMatch(/from "\.\.\/LibraryView"/);
       expect(source, file).not.toContain("setInterval");
     }
   });

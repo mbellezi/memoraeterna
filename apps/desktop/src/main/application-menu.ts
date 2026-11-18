@@ -36,7 +36,6 @@ export const goDestinations: ReadonlyArray<{ view: AppDestinationId; label: Mess
 
 /** The old views, in the "Old screens" submenu of Go until the cards that remove them (D6). */
 export const legacyViewLabels: Readonly<Record<LegacyViewId, MessageKey>> = {
-  import: "shell.navigation.import",
   jobs: "shell.navigation.jobs",
   debug: "debug.title"
 };

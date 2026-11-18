@@ -19,7 +19,6 @@ import {
 import { registerPromptIpc } from "./services/prompt-ipc.js";
 import { readDeepLink, type DeepLink } from "../shared/obsidian-deep-link.js";
 import { ConsultationService } from "./services/consultation-service.js";
-import { registerConsultationIpc } from "./services/consultation-ipc.js";
 import { RemoteBudget } from "./services/gardener/remote-budget.js";
 import {
   BudgetRelay,
@@ -788,7 +787,6 @@ void app.whenReady().then(() => {
     wake: () => jobSupervisor?.wake(),
     logger: console
   });
-  registerConsultationIpc(ipcMain, consultationService, events);
   // Ask with a stored Question (F5 D14): the answer travels on the bus through the port.
   // The instance is kept so a quit waits for the Asks that are writing their end (shutdown step).
   questionsService = new QuestionsService({

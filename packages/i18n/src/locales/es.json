@@ -723,33 +723,20 @@
     }
   },
   "viewHistory": {
-    "title": "Recientes",
-    "loading": "Cargando elementos recientes...",
-    "empty": "Aún no has abierto nada. Las fuentes y notas que abras aparecerán aquí.",
-    "error": "No se pudieron cargar los elementos recientes.",
     "open": "Abrir {title}",
-    "pin": "Fijar {title}",
-    "unpin": "Dejar de fijar {title}",
-    "pinned": "Fijado",
-    "recentSection": "Recientes",
     "pinLimit": "Puedes fijar hasta {count} elementos. Deja de fijar uno para fijar otro.",
     "changeFailed": "No se pudo guardar el cambio.",
     "clear": "Borrar recientes",
-    "clearQuestion": "¿Borrar los elementos recientes? Los fijados se conservan.",
-    "clearConfirm": "Borrar",
     "kind": {
       "source": "Fuente",
       "note": "Nota",
-      "topic": "Tema",
-      "question": "Pregunta",
-      "entity": "Entidad"
+      "question": "Pregunta"
     }
   },
   "shell": {
     "navigation": {
       "label": "Navegación principal",
       "library": "Biblioteca",
-      "import": "Añadir contenido",
       "jobs": "Tareas",
       "knowledgeGraph": "Grafo de conocimiento",
       "settings": "Ajustes"
@@ -1754,62 +1741,21 @@
     "page": "Pagina"
   },
   "library": {
-    "filterByType": "Filtrar por tipo de fuente",
-    "allTypes": "Todos los tipos de fuente",
-    "refresh": "Actualizar biblioteca",
     "error": "No se pudo cargar la biblioteca.",
-    "empty": "Aun no hay fuentes en la biblioteca.",
     "container": "Contenedor",
     "containerHint": "Este contenedor de metadatos esta listo para recibir fuentes hijas.",
-    "selectionCount": "{count} fuentes seleccionadas",
-    "childCount": "{count} elementos directos",
-    "parentSource": "De {title}",
-    "searchMatches": {
-      "traditional": "Coincidencia textual",
-      "embedding": "Similitud vectorial",
-      "graph": "Coincidencia en el grafo",
-      "combined": "Coincidencia combinada",
-      "embeddingNeedsRefresh": "Reprocesar embedding"
-    },
     "actions": {
-      "selectSource": "Seleccionar {title}",
-      "process": "Procesar esta fuente",
-      "processSelected": "Procesar seleccionadas",
-      "clearSelection": "Limpiar seleccion",
-      "queueProcessing": "Poner procesamiento en cola"
-    },
-    "processingDialog": {
-      "title": "Procesar fuentes de la biblioteca",
-      "description": "Elige que generar para {count} fuentes seleccionadas.",
-      "scope": "Aplicar a",
-      "regenerate": "Regenerar artefactos existentes",
-      "regenerateHint": "Las notas revisadas y editadas se conservan; las notas generadas sin revisar se archivan."
-    },
-    "scopes": {
-      "source_only": "Solo esta fuente",
-      "children_only": "Solo elementos hijos",
-      "source_and_children": "Esta fuente y todos sus hijos"
+      "process": "Procesar esta fuente"
     },
     "delete": {
       "action": "Eliminar fuente",
       "deleting": "Eliminando...",
-      "confirmation": "¿Eliminar permanentemente “{title}”, sus capítulos y secciones, resúmenes, embeddings, grafos, notas atómicas, relaciones y archivos gestionados pertenecientes a la fuente (incluidos los archivos sincronizados de Obsidian)? Las notas de conocimiento evolucionadas y sus evidencias históricas se conservarán. Esta acción no se puede deshacer.",
-      "completedWithWarnings": "La fuente se elimino, pero no se pudieron borrar algunos archivos o datos de la proyeccion del grafo.",
       "failed": "No se pudo eliminar la fuente."
     },
-    "currentStage": "Etapa actual: {stage}",
-    "back": "Volver a la biblioteca",
     "openOriginal": "Abrir original",
     "openFile": "Abrir archivo original",
     "noSummary": "No se ha generado ningun resumen.",
     "chunk": "Fragmento {index}",
-    "processing": {
-      "pending": "Pendiente",
-      "running": "Procesando",
-      "succeeded": "Lista",
-      "failed": "Fallo",
-      "canceled": "Cancelada"
-    },
     "sections": {
       "metadata": "Metadatos",
       "summary": "Resumen",
@@ -1819,19 +1765,14 @@
       "atomicNotes": "Notas atomicas",
       "relations": "Relaciones entre notas"
     },
-    "cards": {
-      "openDetail": "Abrir detalles de {title}"
-    },
     "detail": {
-      "subitems": "Subelementos",
       "stats": {
         "documents": "Documentos",
         "chunks": "Fragmentos",
         "notes": "Notas atomicas",
         "relations": "Relaciones"
       },
-      "rawMetadata": "Metadatos sin procesar",
-      "backToSearch": "Volver a la busqueda"
+      "rawMetadata": "Metadatos sin procesar"
     }
   },
   "relations": {
@@ -2734,18 +2675,10 @@
     }
   },
   "sourceWorkspace": {
-    "outdated": "Resumen desactualizado",
     "fetchUrl": "Obtener metadatos y contenido",
     "save": "Guardar cambios",
     "addChild": "Añadir subelemento",
-    "search": "Buscar en la biblioteca",
-    "searchHint": "Título, autor, ISBN, DOI, etiquetas — incluidos subelementos",
-    "list": "Vista de lista",
-    "grid": "Vista de cuadrícula",
-    "subsource": "Subfuente",
     "pages": "Paginación",
-    "previous": "Anterior",
-    "next": "Siguiente",
     "moreMetadata": "Metadatos adicionales",
     "enrichmentEmpty": "Sin resultados. Ajusta el título o usa ISBN / DOI. Puedes continuar manualmente.",
     "enrichmentError": "El catálogo no está disponible. Puedes continuar manualmente.",
@@ -2866,7 +2799,6 @@
       "key": "Espacio",
       "notes": "Las notas aparecen aquí en cuanto están listas, ya con su ruta en el árbol. Haz clic en una para abrirla al lado; {key} la muestra sin abrirla."
     },
-    "history": "Historial",
     "historyHint": "El contenido anterior es de solo lectura. Se muestran hasta 100 documentos recientes; se conservan las evidencias originales.",
     "meta": {
       "addedOn": "añadida el {date}",
@@ -2877,7 +2809,6 @@
       "pagesOne": "1 página",
       "volume": "{venue}, vol. {volume}"
     },
-    "noChildren": "Todavía no hay subelementos. Añade el primero para comenzar.",
     "notes": {
       "countLive": "{count} hasta ahora · las más nuevas arriba",
       "countLiveOne": "1 hasta ahora · la más nueva arriba",
@@ -3564,7 +3495,6 @@
       "cycle": "Esta ubicación crearía un ciclo. Elige otra página superior o colección.",
       "unavailable": "La base de datos aún no está lista."
     },
-    "backToWiki": "Volver al segundo cerebro",
     "needsEvidenceReview": "Revisa estas citas antes de considerar la evidencia verificada."
   },
   "obsidianWiki": {
@@ -3976,7 +3906,6 @@
   },
   "notePage": {
     "kind": "Nota",
-    "back": "Volver",
     "articleLabel": "Nota: {title}",
     "error": "No se pudo cargar esta nota.",
     "missing": "Esta nota ya no está en la biblioteca.",

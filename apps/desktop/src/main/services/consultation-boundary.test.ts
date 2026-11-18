@@ -17,9 +17,7 @@ const data = [
   "packages/domain/src/consultation.ts"
 ];
 const renderer = [
-  "apps/desktop/src/renderer/components/ConsultationDialog.tsx",
   "apps/desktop/src/renderer/components/ask/EvidenceScopePicker.tsx",
-  "apps/desktop/src/renderer/components/ask/ProfilePicker.tsx",
   "apps/desktop/src/renderer/components/topic-page/TopicAskSlot.tsx"
 ];
 const files = [...main, ...data, ...renderer];
@@ -71,31 +69,20 @@ describe("Ask is decoupled from the legacy wiki and the organization domain", ()
     ]);
   });
 
-  it("reaches the main process only through the consultation and AI channels", () => {
+  it("reaches the main process only through the wiki search channel", () => {
     const calls = renderer.flatMap((file) =>
       [...read(file).matchAll(/window\.app\.([a-zA-Z]+)\s*\.\s*([a-zA-Z]+)/g)].map(
         (m) => `${m[1]}.${m[2]}`
       )
     );
-    // The source picker still lists sources through the wiki search channel.
-    expect([...new Set(calls)].toSorted()).toEqual([
-      "ai.listProfiles",
-      "consultation.ask",
-      "consultation.cancel",
-      "wiki.search"
-    ]);
-    // Pushes arrive on the one event bus (F4 D26): only the Ask's own status.
+    // The source picker lists sources through the wiki search channel; the Ask itself runs through
+    // the Question panel (`questions.ask`), not through these files.
+    expect([...new Set(calls)].toSorted()).toEqual(["wiki.search"]);
+    // Pushes arrive on the one event bus (F4 D26); these files listen to none.
     const events = renderer.flatMap((file) =>
       [...read(file).matchAll(/useAppEvent\(\s*"([a-z.]+)"/g)].map((m) => m[1])
     );
-    expect(events).toEqual(["consultation.status"]);
+    expect(events).toEqual([]);
     expect(renderer.map((file) => read(file)).join("\n")).not.toMatch(/onAppEvent|subscribeStatus/);
-  });
-
-  it("is hosted without a page", () => {
-    const dialog = read(renderer[0]!);
-    expect(dialog).not.toMatch(/WikiPage|\bpage\b\s*[:=?]/);
-    expect(dialog).not.toContain("FollowedQuestions");
-    expect(dialog).not.toContain("OrganizationRuns");
   });
 });

@@ -26,7 +26,6 @@ import {
   obsidianWikiRecoverSchema,
   obsidianWikiRetiredMoveSchema
 } from "../shared/ipc.js";
-import { ConsultationInputSchema, ConsultationResultSchema } from "@app/domain";
 import {
   BudgetSnapshotSchema,
   GardenerStatusSnapshotSchema,
@@ -156,7 +155,6 @@ import {
   sourceDocumentSchema,
   sourceUrlPreviewInputSchema,
   sourceUrlPreviewSchema,
-  libraryBrowseInputSchema,
   sourceEditInputSchema,
   sourceEditResultSchema,
   appSettingsSchema,
@@ -215,7 +213,6 @@ import {
   jobsClearResultSchema,
   jobsDeleteResultSchema,
   libraryResetResultSchema,
-  librarySourceSchema,
   manualIngestionInputSchema,
   sourceDetailSchema,
   sourceDeletionResultSchema,
@@ -259,18 +256,6 @@ const appEvents = createAppEventDispatcher(
 
 const api: DesktopApi = {
   onAppEvent: (type, handler) => appEvents.subscribe(type, handler),
-  consultation: {
-    ask: async (input) =>
-      ConsultationResultSchema.parse(
-        await ipcRenderer.invoke(ipcChannels.consultationAsk, ConsultationInputSchema.parse(input))
-      ),
-    cancel: async (id) =>
-      z
-        .null()
-        .parse(
-          await ipcRenderer.invoke(ipcChannels.consultationCancel, z.string().uuid().parse(id))
-        )
-  },
   knowledgeControls: {
     get: async () =>
       KnowledgeControlsSchema.parse(await ipcRenderer.invoke(ipcChannels.knowledgeControlsGet)),
@@ -915,18 +900,6 @@ const api: DesktopApi = {
           sourceDocumentInputSchema.parse(input)
         )
       );
-    },
-    async browseLibrary(input) {
-      return librarySourceSchema
-        .array()
-        .parse(
-          await ipcRenderer.invoke(ipcChannels.libraryBrowse, libraryBrowseInputSchema.parse(input))
-        );
-    },
-    async listLibrary(sourceTypes: SourceItemType[] = []) {
-      return librarySourceSchema
-        .array()
-        .parse(await ipcRenderer.invoke(ipcChannels.libraryList, sourceTypes));
     },
     async getSourceDetail(sourceItemId: string) {
       const result = await ipcRenderer.invoke(ipcChannels.librarySourceGet, sourceItemId);

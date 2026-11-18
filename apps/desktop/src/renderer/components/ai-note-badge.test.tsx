@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { AiNoteBadge } from "./AiNoteBadge";
-import { AtomicNoteCard } from "./LibraryView";
+import { AtomicNoteCard } from "../workspace/panels/source/source-parts";
 
 const t = createTranslator("en");
 const escaped = (text: string) => text.replaceAll("'", "&#x27;");

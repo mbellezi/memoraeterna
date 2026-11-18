@@ -62,7 +62,6 @@ import {
   createDocumentRepository,
   createEmbeddingRepository,
   createHierarchicalIngestionRepository,
-  createLibraryRepository,
   createKnowledgeGraphRepository,
   createSourceItemRepository,
   createSourceSummaryRepository,
@@ -83,7 +82,7 @@ import type {
 import { SourceDeletionService } from "./source-deletion-service.js";
 import type { TopicChangeHooks } from "./topic-tree/topic-hooks.js";
 import { logStructuredError } from "./structured-logging.js";
-import type { LibraryBrowseInput, StorageSettings } from "../../shared/ipc.js";
+import type { StorageSettings } from "../../shared/ipc.js";
 import {
   atomicNotePromptVersion,
   defaultSummaryMinimumWordCount,
@@ -253,56 +252,6 @@ export class KnowledgeService {
     });
   }
 
-  public async browseLibrary(input: LibraryBrowseInput) {
-    const query = input.query?.trim() ?? "";
-    let queryEmbedding: number[] | undefined;
-    let embeddingModel: string | undefined;
-    let embeddingIdentity:
-      | { embeddingSpaceKey: string; embeddingProvider: string; embeddingRuntime: string }
-      | undefined;
-    if (query && input.searchMode !== "traditional") {
-      try {
-        const generated = await this.options.aiService.runDefaultTask("embedding", query, {
-          stage: "library_search",
-          embeddingInputType: "query",
-          workloadClass: "embed",
-          priority: "P0",
-          budgetClass: "interactive"
-        });
-        if (generated && Array.isArray(generated.output)) {
-          const candidate = generated.output.map(Number);
-          if (
-            (candidate.length === 256 || candidate.length === 768 || candidate.length === 1_024) &&
-            candidate.every(Number.isFinite)
-          ) {
-            queryEmbedding = candidate;
-            embeddingModel = generated.modelId;
-            embeddingIdentity = {
-              embeddingSpaceKey: generated.embeddingSpaceKey ?? "",
-              embeddingProvider: generated.providerId,
-              embeddingRuntime: generated.runtime
-            };
-          }
-        }
-      } catch {
-        // Traditional catalog search remains available when vector search is unavailable.
-      }
-    }
-    return (
-      await createLibraryRepository(this.requirePool()).listSources({
-        ...input,
-        query,
-        ...(queryEmbedding && embeddingModel
-          ? { queryEmbedding, embeddingModel, ...embeddingIdentity }
-          : {})
-      })
-    ).map((source) => ({
-      ...source,
-      summary: source.summary ? normalizeSummaryText(source.summary) : null,
-      updatedAt: source.updatedAt.toISOString()
-    }));
-  }
-
   public async listSourceRelations(input: {
     sourceItemId: string;
     targetSourceItemId: string | null;
@@ -385,16 +334,6 @@ export class KnowledgeService {
    */
   public async promoteSourceRelations(rootIds: readonly string[]) {
     return promoteSourceRelations(this.requirePool(), rootIds);
-  }
-
-  public async listLibrary(sourceTypes: SourceItemType[] = []) {
-    return (await createLibraryRepository(this.requirePool()).listSources({ sourceTypes })).map(
-      (source) => ({
-        ...source,
-        summary: source.summary ? normalizeSummaryText(source.summary) : null,
-        updatedAt: source.updatedAt.toISOString()
-      })
-    );
   }
 
   public async getSourceDocument(input: { sourceItemId: string; documentId: string }) {

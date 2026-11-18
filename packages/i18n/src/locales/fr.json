@@ -723,33 +723,20 @@
     }
   },
   "viewHistory": {
-    "title": "Récents",
-    "loading": "Chargement des éléments récents...",
-    "empty": "Rien n’a encore été ouvert. Les sources et notes que vous ouvrez apparaissent ici.",
-    "error": "Impossible de charger les éléments récents.",
     "open": "Ouvrir {title}",
-    "pin": "Épingler {title}",
-    "unpin": "Désépingler {title}",
-    "pinned": "Épinglé",
-    "recentSection": "Récents",
     "pinLimit": "Vous pouvez épingler jusqu’à {count} éléments. Désépinglez-en un pour en épingler un autre.",
     "changeFailed": "Impossible d’enregistrer la modification.",
     "clear": "Effacer les récents",
-    "clearQuestion": "Effacer les éléments récents ? Les éléments épinglés restent.",
-    "clearConfirm": "Effacer",
     "kind": {
       "source": "Source",
       "note": "Note",
-      "topic": "Sujet",
-      "question": "Question",
-      "entity": "Entité"
+      "question": "Question"
     }
   },
   "shell": {
     "navigation": {
       "label": "Navigation principale",
       "library": "Bibliotheque",
-      "import": "Ajouter du contenu",
       "jobs": "Taches",
       "knowledgeGraph": "Graphe de connaissances",
       "settings": "Parametres"
@@ -1754,62 +1741,21 @@
     "page": "Page"
   },
   "library": {
-    "filterByType": "Filtrer par type de source",
-    "allTypes": "Tous les types de source",
-    "refresh": "Actualiser la bibliotheque",
     "error": "Impossible de charger la bibliotheque.",
-    "empty": "Aucune source dans la bibliotheque.",
     "container": "Conteneur",
     "containerHint": "Ce conteneur de metadonnees est pret a recevoir des sources enfants.",
-    "selectionCount": "{count} sources selectionnees",
-    "childCount": "{count} elements directs",
-    "parentSource": "Dans {title}",
-    "searchMatches": {
-      "traditional": "Correspondance textuelle",
-      "embedding": "Similarite vectorielle",
-      "graph": "Correspondance dans le graphe",
-      "combined": "Correspondance combinee",
-      "embeddingNeedsRefresh": "Recalculer l'embedding"
-    },
     "actions": {
-      "selectSource": "Selectionner {title}",
-      "process": "Traiter cette source",
-      "processSelected": "Traiter la selection",
-      "clearSelection": "Effacer la selection",
-      "queueProcessing": "Mettre le traitement en file"
-    },
-    "processingDialog": {
-      "title": "Traiter les sources",
-      "description": "Choisissez quoi generer pour {count} sources selectionnees.",
-      "scope": "Appliquer a",
-      "regenerate": "Regenerer les artefacts existants",
-      "regenerateHint": "Les notes revisees et modifiees sont conservees; les notes generees non revisees sont archivees."
-    },
-    "scopes": {
-      "source_only": "Cette source uniquement",
-      "children_only": "Enfants uniquement",
-      "source_and_children": "Cette source et tous ses enfants"
+      "process": "Traiter cette source"
     },
     "delete": {
       "action": "Supprimer la source",
       "deleting": "Suppression...",
-      "confirmation": "Supprimer définitivement « {title} », ses chapitres et sections, résumés, embeddings, graphes, notes atomiques, relations et fichiers gérés appartenant à la source (y compris les fichiers synchronisés avec Obsidian) ? Les notes de connaissance issues d’une évolution et leurs preuves historiques seront conservées. Cette action est irréversible.",
-      "completedWithWarnings": "La source a ete supprimee, mais certains fichiers ou certaines donnees de projection du graphe n'ont pas pu etre supprimes.",
       "failed": "Impossible de supprimer la source."
     },
-    "currentStage": "Etape actuelle : {stage}",
-    "back": "Retour a la bibliotheque",
     "openOriginal": "Ouvrir l'original",
     "openFile": "Ouvrir le fichier original",
     "noSummary": "Aucun resume n'a ete genere.",
     "chunk": "Segment {index}",
-    "processing": {
-      "pending": "En attente",
-      "running": "Traitement",
-      "succeeded": "Prete",
-      "failed": "Echec",
-      "canceled": "Annulee"
-    },
     "sections": {
       "metadata": "Metadonnees",
       "summary": "Resume",
@@ -1819,19 +1765,14 @@
       "atomicNotes": "Notes atomiques",
       "relations": "Relations entre notes"
     },
-    "cards": {
-      "openDetail": "Ouvrir les détails de {title}"
-    },
     "detail": {
-      "subitems": "Sous-éléments",
       "stats": {
         "documents": "Documents",
         "chunks": "Fragments",
         "notes": "Notes atomiques",
         "relations": "Relations"
       },
-      "rawMetadata": "Métadonnées brutes",
-      "backToSearch": "Retour à la recherche"
+      "rawMetadata": "Métadonnées brutes"
     }
   },
   "relations": {
@@ -2734,18 +2675,10 @@
     }
   },
   "sourceWorkspace": {
-    "outdated": "Résumé à actualiser",
     "fetchUrl": "Récupérer les métadonnées et le contenu",
     "save": "Enregistrer",
     "addChild": "Ajouter un sous-élément",
-    "search": "Rechercher dans la bibliothèque",
-    "searchHint": "Titre, auteur, ISBN, DOI, tags — sous-éléments inclus",
-    "list": "Vue liste",
-    "grid": "Vue grille",
-    "subsource": "Sous-source",
     "pages": "Pagination",
-    "previous": "Précédente",
-    "next": "Suivante",
     "moreMetadata": "Métadonnées supplémentaires",
     "enrichmentEmpty": "Aucun résultat. Précisez le titre ou utilisez un ISBN / DOI. Vous pouvez continuer manuellement.",
     "enrichmentError": "Le catalogue est indisponible. Vous pouvez continuer manuellement.",
@@ -2866,7 +2799,6 @@
       "key": "Espace",
       "notes": "Les notes apparaissent ici dès qu’elles sont prêtes, déjà avec leur chemin dans l’arbre. Cliquez sur l’une pour l’ouvrir à côté ; {key} l’aperçoit sans l’ouvrir."
     },
-    "history": "Historique",
     "historyHint": "Le contenu précédent est en lecture seule. Jusqu’à 100 documents récents sont affichés ; les preuves originales sont conservées.",
     "meta": {
       "addedOn": "ajoutée le {date}",
@@ -2877,7 +2809,6 @@
       "pagesOne": "1 page",
       "volume": "{venue}, vol. {volume}"
     },
-    "noChildren": "Aucun sous-élément. Ajoutez le premier pour commencer.",
     "notes": {
       "countLive": "{count} jusqu’ici · les plus récentes en haut",
       "countLiveOne": "1 jusqu’ici · la plus récente en haut",
@@ -3564,7 +3495,6 @@
       "cycle": "Ce placement créerait un cycle. Choisissez une autre page parente ou collection.",
       "unavailable": "La base de données n’est pas encore prête."
     },
-    "backToWiki": "Retour au second cerveau",
     "needsEvidenceReview": "Révisez ces citations avant de considérer les preuves comme vérifiées."
   },
   "obsidianWiki": {
@@ -3976,7 +3906,6 @@
   },
   "notePage": {
     "kind": "Note",
-    "back": "Retour",
     "articleLabel": "Note : {title}",
     "error": "Impossible de charger cette note.",
     "missing": "Cette note n’est plus dans la bibliothèque.",

@@ -4,12 +4,11 @@ import type { PanelProps } from "../PanelStack";
 import { parseViewAddress } from "../route";
 import { legacyHostFor } from "../shell-model";
 import type { PanelAddress } from "../state";
-import { HostedLegacyView, hostedLegacyView } from "./legacy-views";
+import { HostedLegacyView } from "./legacy-views";
 
 /**
  * The legacy root (D6): a destination whose own root has not landed yet shows the old view it
- * hosts (`legacyHostFor`): Home and the Library the Library, the Inbox its screen; Explore and
- * the Map host none. It lives outside `panels/` so the glob never registers
+ * hosts (`legacyHostFor`): the Inbox its screen; the other destinations host none. It lives outside `panels/` so the glob never registers
  * it as an object panel; the app adds it to the stack's registry, after the real panels, so a card
  * that brings a destination's root takes that destination first.
  */
@@ -31,7 +30,7 @@ export function title(): string {
   return "";
 }
 
-/** Home and the Library share one Library: the old view keeps one history and one target. */
+/** The old view a destination hosts keeps one root key, whatever the address. */
 export function rootKey(address: PanelAddress): string {
   const destination = destinationOf(address);
   return destination ? `legacy:${legacyHostFor[destination] ?? destination}` : `legacy:${address}`;
@@ -47,5 +46,5 @@ export function Component({ address, active, onState }: PanelProps) {
   }, [onState]);
   const host = destination ? legacyHostFor[destination] : null;
   if (!host) return null;
-  return <HostedLegacyView view={hostedLegacyView[host]} active={active} />;
+  return <HostedLegacyView active={active} />;
 }

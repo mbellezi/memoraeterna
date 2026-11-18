@@ -53,7 +53,18 @@ const removedFiles = [
   "renderer/workspace/destinations/map/shape/wiki-lens.ts",
   "renderer/workspace/destinations/map/shape/wiki-lens.test.ts",
   "main/services/search-service.ts",
-  "main/services/search-service.test.ts"
+  "main/services/search-service.test.ts",
+  // T158: the old Library, the recents list, the old consultation dialog and the IPC they used.
+  "renderer/components/LibraryView.tsx",
+  "renderer/components/RecentObjects.tsx",
+  "renderer/components/recent-objects.test.tsx",
+  "renderer/components/library-hidden-view.test.ts",
+  "renderer/components/ConsultationDialog.tsx",
+  "renderer/components/consultation-dialog.test.tsx",
+  "renderer/components/ask/ProfilePicker.tsx",
+  "renderer/workspace/panels/source/source-parity.test.tsx",
+  "main/services/consultation-ipc.ts",
+  "main/services/consultation-ipc.test.ts"
 ];
 
 /** The removed IPC channels, by their key in `ipcChannels`. */
@@ -63,7 +74,12 @@ const removedChannels = [
   "knowledgeGraphSourceConnectionDetailsGet",
   // T156
   "searchQuery",
-  "knowledgePendingNotesList"
+  "knowledgePendingNotesList",
+  // T158
+  "consultationAsk",
+  "consultationCancel",
+  "libraryList",
+  "libraryBrowse"
 ];
 
 /** The removed `DesktopApi` methods and shared schemas. */
@@ -86,7 +102,17 @@ const removedNames = [
   "searchNotesText",
   "defaultSearchViewState",
   "SearchViewState",
-  "SearchResultCard"
+  "SearchResultCard",
+  // T158
+  "browseLibrary",
+  "listLibrary",
+  "libraryBrowseInputSchema",
+  "LibraryBrowseInput",
+  "librarySourceSchema",
+  "LibrarySource",
+  "registerConsultationIpc",
+  "watchViewHistoryChanged",
+  "LibraryExternalTarget"
 ];
 
 /** The removed message namespaces (the first segment of a key). */

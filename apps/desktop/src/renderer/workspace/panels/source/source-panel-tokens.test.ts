@@ -29,12 +29,6 @@ const files: Record<string, string> = {
 };
 
 describe("the Source panel's styles", () => {
-  it("looks for the Library import at any depth, and finds one in a sample", () => {
-    const libraryImport = /from "(?:\.\.\/)+components\/LibraryView"/u;
-    expect(libraryImport.test('import { X } from "../../components/LibraryView";')).toBe(true);
-    expect(libraryImport.test('import { X } from "../../../components/LibraryView";')).toBe(true);
-  });
-
   it("use tokens only: no raw palette classes, hex colours, rgba or arbitrary font sizes", () => {
     for (const [file, source] of Object.entries(files)) {
       expect(source, file).not.toMatch(
@@ -46,12 +40,11 @@ describe("the Source panel's styles", () => {
     }
   });
 
-  it("have no timer that asks again, no dialog and no path to the Library or the window history", () => {
+  it("have no timer that asks again, no dialog and no path to the window history", () => {
     for (const [file, source] of Object.entries(files)) {
       expect(source, file).not.toContain("setInterval");
       expect(source, file).not.toMatch(/\b(?:window\.)?(?:confirm|alert|prompt)\s*\(/u);
       expect(source, file).not.toContain("window.history");
-      expect(source, file).not.toMatch(/from "(?:\.\.\/)+components\/LibraryView"/u);
     }
   });
 });

@@ -11,7 +11,7 @@ import { Rail, inboxWaitingText, railBadgePositions, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
 import { Shell, shellState, titleKey } from "./Shell";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
-import { hostedViewIds, layoutCustomProperties } from "./shell-model";
+import { layoutCustomProperties, legacyHostFor } from "./shell-model";
 import { TitleBar } from "./TitleBar";
 
 const en = createTranslator("en");
@@ -116,7 +116,7 @@ describe("the rail", () => {
       <Rail
         t={en}
         place="explore"
-        legacyView="import"
+        legacyView="jobs"
         inbox={{ status: "ready", value: 0 }}
         onGo={noop}
         onOpenLegacy={noop}
@@ -159,9 +159,8 @@ describe("the rail", () => {
   });
 
   it("lists in the old screens menu only the views no destination hosts", () => {
-    const hosted: readonly string[] = Object.values(hostedViewIds);
-    // A hosted view is a destination's, never an "Old screens" item; the Map hosts none.
-    expect(hosted).not.toContain("knowledgeGraph");
+    const hosted: readonly string[] = Object.values(legacyHostFor).filter((host) => host !== null);
+    // A hosted view is a destination's, never an "Old screens" item.
     expect(legacyViewIds.filter((view) => hosted.includes(view))).toEqual([]);
     expect(legacyMenuViews.filter((view) => hosted.includes(view))).toEqual([]);
     const html = renderToString(<LegacyMenu t={en} current={null} onOpen={noop} />);

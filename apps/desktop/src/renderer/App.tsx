@@ -1,4 +1,3 @@
-import { subscribeWindowNavigation } from "./lib/window-navigation";
 import {
   closePanelPriority,
   closeTopDialog,
@@ -37,12 +36,11 @@ import {
 } from "../shared/ipc";
 import { cn } from "./lib/cn";
 import { waitForDatabaseReady } from "./lib/database-boot";
-import { libraryTargetForNavigation, type PassageAnchor } from "./lib/object-navigation";
+import { libraryTargetForNavigation } from "./lib/object-navigation";
 import { useStableCallback } from "./lib/stable-callback";
 import { useDocumentLanguage } from "./lib/document-language";
 import { readRememberedTheme, rememberTheme, useResolvedTheme } from "./lib/theme";
 import type { SettingsScope } from "./components/SettingsView";
-import type { LibraryExternalTarget } from "./components/LibraryView";
 import type { OpenableNavigation } from "./components/WhereIsThis";
 import type { ActivityNavigation } from "./components/activity/activity-model";
 import { useFirstRun } from "./components/onboarding/use-first-run";
@@ -65,7 +63,7 @@ import { SettingsSurface } from "./settings/SettingsSurface";
 import { useFollowSavedSettings } from "./settings/use-follow-saved-settings";
 import { newSettingsShown, useClassicSettings } from "./settings/settings-place";
 import { Shell } from "./workspace/Shell";
-import { hasNavigator, hostedViewIds, legacyHostFor } from "./workspace/shell-model";
+import { hasNavigator } from "./workspace/shell-model";
 import type { WorkspaceState } from "./workspace/state";
 import type { KeymapResult } from "./workspace/keymap";
 import { useContextPanel } from "./workspace/use-context-panel";
@@ -79,22 +77,13 @@ import {
 } from "./workspace/views/legacy-views";
 
 /**
- * The old view each place shows until its replacement lands (D6): the old views the shell hosts for
- * a destination, Settings, and the old views the rail's "Old screens" menu opens.
+ * The places an old-view link can lead to (D6): a destination, Settings, and the old views the
+ * rail's "Old screens" menu opens.
  */
 type ViewId = "explore" | "library" | "inbox" | "map" | "settings" | LegacyViewId;
 
 const legacyViews: readonly string[] = legacyViewIds;
 const isLegacyView = (view: string): view is LegacyViewId => legacyViews.includes(view);
-
-/** The old view the shell shows for a place, unless an old view was chosen from the rail's menu. */
-function viewOf(place: WorkspaceState["destination"], legacyView: LegacyViewId | null): ViewId {
-  if (legacyView !== null) return legacyView;
-  if (place === "settings") return "settings";
-  const host = legacyHostFor[place];
-  if (host === null) return place === "explore" ? "explore" : "map";
-  return hostedViewIds[host];
-}
 
 /** The place an old view that a destination hosts belongs to (for a link that opens it). */
 const placeOfView: Record<
@@ -168,7 +157,6 @@ export function App({
   const viewportWidth = useViewportWidth();
   // An old view chosen from the rail's "Old screens" menu; a destination or Settings clears it.
   const [legacyView, setLegacyView] = useState<LegacyViewId | null>(null);
-  const activeView = viewOf(workspace.destination, legacyView);
   const setActiveView = useCallback(
     (view: ViewId) => {
       if (isLegacyView(view)) {
@@ -197,9 +185,6 @@ export function App({
   const [, setSystemInfo] = useState<SystemInfo | null>(initialSystemInfo);
   const [hasLoadedAppData, setHasLoadedAppData] = useState(Boolean(initialSettings));
   const [isSaving, setIsSaving] = useState(false);
-  const [libraryTarget, setLibraryTarget] = useState<LibraryExternalTarget | null>(null);
-  const libraryTargetToken = useRef(0);
-  const activeViewRef = useRef(activeView);
   const lastPersistedAppSettings = useRef<AppSettings | null>(initialAppSettings ?? null);
   const lastPersistedSettings = useRef<StorageSettings | null>(initialSettings ?? null);
   const pendingAppUpdate = useRef<AppSettingsUpdate>({});
@@ -245,29 +230,6 @@ export function App({
       setSettings(saved);
     }
   });
-  function openLibrarySource(target: Omit<LibraryExternalTarget, "token">) {
-    libraryTargetToken.current += 1;
-    setLibraryTarget({ ...target, token: libraryTargetToken.current });
-    setActiveView("library");
-  }
-  // The Library keeps the target it opened; dropping ours stops a later open from reusing it.
-  const consumeLibraryTarget = useStableCallback((token: number) => {
-    setLibraryTarget((current) => (current?.token === token ? null : current));
-  });
-  // A citation of an answer from Ask in the Wiki opens its source; Back returns to the Wiki.
-  const openAskSource = useStableCallback(
-    (sourceItemId: string, atomicNoteId?: string, passage?: PassageAnchor) => {
-      libraryTargetToken.current += 1;
-      setLibraryTarget({
-        sourceItemId,
-        origin: "wiki",
-        ...(atomicNoteId ? { atomicNoteId } : {}),
-        ...(passage ? { passage } : {}),
-        token: libraryTargetToken.current
-      });
-      setActiveView("library");
-    }
-  );
   // A topic opens beside the focused panel of Explore (D8): from the Library, from a link or from
   // the old views' own links. It never replaces a screen.
   const openTopic = useStableCallback((topicId: string) => {
@@ -301,20 +263,19 @@ export function App({
         "error"
       )
   );
-  // The old Wiki's own links: a topic opens beside, a source or note in the Library.
+  // A source opens as a panel of Explore's stack, as one added from the Add menu does.
+  const openSource = useStableCallback((sourceItemId: string) => {
+    setLegacyView(null);
+    for (const action of showSourceActions(sourceItemId)) dispatch(action);
+  });
+  // An old screen's own links: a topic opens beside, a source or note as a panel.
   const openWikiObject = useStableCallback((navigation: OpenableNavigation) => {
     if (navigation.type === "topic") openTopic(navigation.topicId);
     else {
       const target = libraryTargetForNavigation(navigation);
-      if (target) openAskSource(target.sourceItemId, target.atomicNoteId);
+      if (target) openSource(target.sourceItemId);
     }
   });
-  // After an interactive import the new source opens in the Library with the outcome as a toast.
-  function openImportedSource(sourceItemId: string, status?: MessageKey) {
-    openLibrarySource({ sourceItemId, origin: "import" });
-    if (status)
-      pushToast(t(status), status === "import.status.duplicateHandled" ? "info" : "success");
-  }
 
   // The first source of the first run (D9, A6): Explore opens with that Source pushed. No toast:
   // the Source's generation strip tells how the import goes, and a toast never floats over content
@@ -326,19 +287,6 @@ export function App({
       address: formatObjectAddress({ kind: "source", id: sourceItemId })
     });
   }
-
-  activeViewRef.current = activeView;
-
-  useEffect(
-    () =>
-      subscribeWindowNavigation((direction) => {
-        // The Library steps through its own history; the stacks step through theirs (use-workspace).
-        if (activeViewRef.current !== "library") return false;
-        if (direction === "back") window.history.back();
-        else window.history.forward();
-      }),
-    []
-  );
 
   async function loadAppData() {
     const [loadedAppSettings, loadedSettings, loadedSystemInfo] = await Promise.all([
@@ -754,12 +702,7 @@ export function App({
     appSettings,
     settings,
     isSaving,
-    setActiveView,
-    libraryTarget,
-    consumeLibraryTarget,
-    openLibrarySource,
-    clearLibraryTarget: () => setLibraryTarget(null),
-    openTopic,
+    openSource,
     openWikiObject,
     openConnectionsSettings,
     activeSettingsScope,
@@ -769,7 +712,6 @@ export function App({
     selectObsidianVault,
     setMonitoringCapture,
     pushToast: (message, tone) => pushToast(t(message), tone),
-    openImportedSource,
     screenScroll
   };
 
@@ -815,11 +757,7 @@ export function App({
               />
             </ContextDockContext.Provider>
           </AddSourceContext.Provider>
-          {stackShown || settingsShown ? null : (
-            <LegacyScreen
-              view={activeView === "settings" ? "settings" : (legacyView ?? "settings")}
-            />
-          )}
+          {stackShown || settingsShown ? null : <LegacyScreen view={legacyView ?? "settings"} />}
         </LegacyViewsContext.Provider>
         <SettingsSurface t={t} active={settingsShown} onOpenClassic={openClassicSettings} />
       </Shell>
