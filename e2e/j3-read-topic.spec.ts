@@ -15,7 +15,8 @@
 //
 // Selectors are the surfaces' data attributes (`data-surface`, `data-state`, `data-panel-top`,
 // `data-path-ribbon`, `data-segment`, `data-nav-key`, `data-palette-row`, `data-quick-look`). The
-// Topic panel's member rows carry none: they are found by their kind glyph's token class.
+// Topic panel's member rows carry none: they are found by their kind glyph's token class, and a
+// forward spine (a button, not a panel frame) by its stack class and `data-side="right"`.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -275,11 +276,25 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
     await untilStack(page, "the topic panel closed", (s) => s.panels.length === before + 1);
     await expect(page.locator('[data-surface="topic"]')).toHaveCount(0);
 
+    // Closing moved focus to the topic's left neighbour, the root (design record §8 rule 7), and the
+    // note, right of it, stays as a forward spine (rule 5): it draws no panel frame until it is the
+    // top again. A click on that spine makes it the top (rule 5).
+    const forward = page.locator(
+      '[data-surface="panel-stack"] button.panel-stack__spine[data-side="right"]'
+    );
+    await expect(forward, "the note did not stay as a forward spine").toHaveCount(1);
+    await expect(page.locator('[data-surface="note"]')).toHaveCount(0);
+    await forward.click();
+    await untilStack(page, "the note's spine made it the top", (s) => {
+      const focused = s.panels[s.focus];
+      return (
+        s.panels.length === before + 1 &&
+        focused !== undefined &&
+        focused.history[focused.index] === noteAddress
+      );
+    });
+
     // Option-click on a crumb replaces the note in its own panel: its history holds two addresses.
-    await page
-      .locator('[data-surface="note"] header')
-      .first()
-      .click({ position: { x: 6, y: 6 } });
     const crumb = (await expectPanelUp(page, "note"))
       .locator("[data-path-ribbon] [data-segment]")
       .last();

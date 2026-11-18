@@ -250,7 +250,13 @@ test("J5 Inbox triage: seeded through the real writers, D33 routing, D34 keys, e
     const unknownRow = await selectItem(page, seed.keys.suggestionUnknown);
     const detail = inboxRoot(page);
     await expect(detail).toContainText(/confiança desconhecida/u);
-    await expect(detail.getByText(/confiança desconhecida[^\n]*\d/u)).toHaveCount(0);
+    // D33 (Q37): the confidence words carry no number. They are read where they stand: the element
+    // whose own text starts with them is the words alone, and no percentage follows them. A digit
+    // anywhere later in the detail (the age "há 2 minutos", a note's title) is not the confidence's.
+    const confidence = detail.getByText(/^confiança desconhecida/u);
+    await expect(confidence, "the unknown confidence is not worded on its own").toHaveCount(1);
+    await expect(confidence).toHaveText(/^confiança desconhecida$/u);
+    await expect(detail.getByText(/confiança desconhecida\s*\(?\s*\d+\s*%/u)).toHaveCount(0);
     await expect(verbButton(page, "Backspace")).toBeVisible();
     expect(await clearIpcTrace(session.electronApp), "the IPC trace is off").toBe(true);
     await page.keyboard.press("x");
