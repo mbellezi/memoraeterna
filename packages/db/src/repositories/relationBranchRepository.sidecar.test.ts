@@ -546,4 +546,27 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
     );
     expect(read!.superEdges.some((edge) => edge.suggested > 0)).toBe(true);
   });
+
+  it("reads a legacy relation (no band, no verdict) as a connection, never a NULL suggestion", async () => {
+    // A row written before the relations v2 columns: pending review, not vetoed, band null. It is
+    // applied (D9), so its `suggested` is false; `band = 'suggest'` alone made it NULL, which the
+    // IPC schema refuses (BRANCHNULL, ENV-G's 108 relations).
+    const [lo, hi] = n.n7 < n.n8 ? [n.n7, n.n8] : [n.n8, n.n7];
+    const legacy = await pool.query<{ id: string }>(
+      `insert into atomic_note_relations (source_atomic_note_id, target_atomic_note_id, relation_type,
+         direction, band, final_score, explanation, status, matching_model)
+       values ($1, $2, 'same_as', 'symmetric', null, 0.01, 'Why.', 'pending_review', 'seed') returning id`,
+      [lo, hi]
+    );
+    try {
+      const read = await branch.read(request({ topicId: topic.a }));
+      expect(read!.edges.find((edge) => edge.id === legacy.rows[0]!.id)).toMatchObject({
+        band: null,
+        suggested: false
+      });
+      for (const edge of read!.edges) expect(typeof edge.suggested).toBe("boolean");
+    } finally {
+      await pool.query("delete from atomic_note_relations where id = $1", [legacy.rows[0]!.id]);
+    }
+  });
 });
