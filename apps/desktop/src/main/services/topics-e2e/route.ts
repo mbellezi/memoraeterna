@@ -12,6 +12,9 @@ import type { AiCapability } from "@app/domain";
 
 import { ipcChannels } from "../../../shared/ipc.js";
 import type { AiProfile, AiProviderConfig, LocalModelView } from "../../../shared/ipc.js";
+import type { AiService } from "../ai-service.js";
+import type { OpenAiCodexCredential } from "../openai-codex-oauth.js";
+import { codexCapabilities, codexCredentialPath, saveCodexProvider } from "./codex-writer.js";
 import { RecordedRouteSchema, UsageError, routeFileName, routeFromFile } from "./config.js";
 import type { E2eConfig, RecordedRoute, RouteSpec, WriterSpec } from "./config.js";
 import type { RecordingIpc } from "./ipc-counters.js";
@@ -37,10 +40,19 @@ export async function resolveRoute(
     }
     spec = routeFromFile(content, route.file!, route.embeddingGguf);
   }
-  if (spec.writer.kind === "remote" && config.maxTokens === null)
+  if (spec.writer.kind !== "local" && config.maxTokens === null)
     throw new UsageError(
       "Recording spends a remote route: set --max-tokens (a cap on live tokens)"
     );
+  // A route file is held to the flags' rule: the credential never sits in the working tree.
+  if (spec.writer.kind === "codex")
+    spec = {
+      ...spec,
+      writer: {
+        ...spec.writer,
+        credentialFile: codexCredentialPath(spec.writer.credentialFile, config.repositoryRoot)
+      }
+    };
   if (!spec.embedding.path)
     throw new UsageError(
       "A recording needs the installed embedding model: --embedding-gguf <file>"
@@ -95,16 +107,19 @@ export function replayRoute(
   modelsDirectory: string,
   paths: { writer?: string | null; embedding?: string | null } = {}
 ): RouteSpec {
+  // A replay never reaches the provider: a remote key and a Codex sign-in are placeholders.
   const writer: WriterSpec =
     recorded.writer.kind === "remote"
       ? {
           ...recorded.writer,
           apiKeyEnv: "MEMORA_E2E_API_KEY"
         }
-      : {
-          ...recorded.writer,
-          path: paths.writer ?? join(modelsDirectory, recorded.writer.catalogId)
-        };
+      : recorded.writer.kind === "codex"
+        ? { ...recorded.writer, credentialFile: "replay-placeholder" }
+        : {
+            ...recorded.writer,
+            path: paths.writer ?? join(modelsDirectory, recorded.writer.catalogId)
+          };
   return {
     writer,
     embedding: {
@@ -134,7 +149,7 @@ export function checkReplayModelPaths(
       );
     return;
   }
-  if (recorded.writer.kind === "remote" && paths.writer !== null)
+  if (recorded.writer.kind !== "local" && paths.writer !== null)
     throw new UsageError(
       "--writer-path names a local writer, but the cassette was recorded with a remote one"
     );
@@ -183,6 +198,8 @@ export async function seedFirstRun(input: {
   pool: PgPool;
   route: RouteSpec;
   apiKey: string | null;
+  /** A Codex writer: the AI service that holds the sign-in, and the credential it leaves. */
+  codex?: { service: AiService; credential: OpenAiCodexCredential } | null;
 }): Promise<SeedResult> {
   const { ipc, pool, route } = input;
   const embeddingPath = route.embedding.path;
@@ -192,15 +209,30 @@ export async function seedFirstRun(input: {
 
   const writerSpec = route.writer;
   let writer: AiProfile;
-  if (writerSpec.kind === "remote") {
-    const provider = await ipc.invoke<AiProviderConfig>(ipcChannels.aiProvidersSave, {
-      provider: writerSpec.provider,
-      displayName: `${writerSpec.provider} ${writerSpec.modelId}`,
-      ...(writerSpec.baseUrl ? { baseUrl: writerSpec.baseUrl } : {}),
-      apiKey: input.apiKey,
-      modelId: writerSpec.modelId,
-      capabilities: writerSpec.capabilities
-    });
+  if (writerSpec.kind === "remote" || writerSpec.kind === "codex") {
+    let provider: AiProviderConfig;
+    let capabilities: readonly AiCapability[];
+    if (writerSpec.kind === "codex") {
+      if (!input.codex) throw new UsageError("The Codex writer has no sign-in");
+      // The sign-in the first run's browser step leaves, then the same Settings handlers.
+      provider = await saveCodexProvider({
+        ipc,
+        service: input.codex.service,
+        writer: writerSpec,
+        credential: input.codex.credential
+      });
+      capabilities = codexCapabilities;
+    } else {
+      provider = await ipc.invoke<AiProviderConfig>(ipcChannels.aiProvidersSave, {
+        provider: writerSpec.provider,
+        displayName: `${writerSpec.provider} ${writerSpec.modelId}`,
+        ...(writerSpec.baseUrl ? { baseUrl: writerSpec.baseUrl } : {}),
+        apiKey: input.apiKey,
+        modelId: writerSpec.modelId,
+        capabilities: writerSpec.capabilities
+      });
+      capabilities = writerSpec.capabilities;
+    }
     const created = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesCreate, {
       name: writerProfileName,
       isDefault: true,
@@ -212,7 +244,7 @@ export async function seedFirstRun(input: {
       providerConfigId: provider.id,
       modelId: writerSpec.modelId,
       runtime: "remote",
-      capabilities: writerSpec.capabilities
+      capabilities
     });
   } else {
     const view = await install(pool, models, writerSpec.catalogId, writerSpec.path);

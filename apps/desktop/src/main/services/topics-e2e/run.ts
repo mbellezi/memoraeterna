@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiCassette, readAiCassetteLocalMisses, setAiAdapterDecorator } from "@app/ai";
+import type { AiModelAdapter } from "@app/ai";
 import {
   closePgPool,
   createPgPool,
@@ -63,7 +64,10 @@ import { seedArticle } from "../topic-tree/corpus-library.js";
 import { createTopicTreeServices } from "../topic-tree/index.js";
 import type { ClusterTopics } from "../topic-tree/topic-build.js";
 import { createStoredVectorSpaceResolver } from "../topic-tree/topic-space.js";
+import type { OpenAiCodexCredential } from "../openai-codex-oauth.js";
 import { evaluateE6, renderE6Markdown } from "./assertions.js";
+import { placeholderCodexCredential, readCodexCredential } from "./codex-writer.js";
+import type { CodexWriter } from "./codex-writer.js";
 import type { E6Report, RunFacts } from "./assertions.js";
 import {
   UsageError,
@@ -78,6 +82,7 @@ import { collectStoreFacts } from "./facts.js";
 import type { StoreFacts } from "./facts.js";
 import { importPaper, paperFromManifest } from "./import-flow.js";
 import { RecordingIpc } from "./ipc-counters.js";
+import { RecordRetry, firstRunLaneRuntime } from "./record-retry.js";
 import {
   checkReplayModelPaths,
   readApiKey,
@@ -113,6 +118,11 @@ export interface RunDeps {
   newTreeConfig?: () => TopicTreeConfig;
   /** Waits for other local-model work to end (record mode only; tests skip it). */
   waitForLocalModelSlot?: () => Promise<void>;
+  /**
+   * Tests: the synthetic self-test's writer is this Codex route (a loopback Codex-wire fake) instead
+   * of the stand-in: its record reads the credential file and its replay signs in with a placeholder.
+   */
+  syntheticCodexWriter?: CodexWriter;
 }
 
 export interface PassResult {
@@ -192,6 +202,9 @@ async function runPass(
   // The route: a recording configures what it was given; a replay rebuilds what was recorded.
   let route: RouteSpec;
   let apiKey: string | null;
+  // A Codex writer's sign-in: the credential file's (refresh token dropped) for a recording, a
+  // placeholder for a replay, which never reaches the provider (`cassetteMode` below).
+  let codexCredential: OpenAiCodexCredential | null = null;
   let recorded: RecordedRoute | null = null;
   let locale = config.locale;
   if (mode === "replay") {
@@ -220,7 +233,7 @@ async function runPass(
       );
   }
   if (config.synthetic) {
-    route = syntheticRoute(modelsDirectory);
+    route = syntheticRoute(modelsDirectory, deps.syntheticCodexWriter ?? null);
     apiKey = "synthetic-key";
   } else if (mode === "record") {
     route = await resolveRoute(config);
@@ -229,6 +242,11 @@ async function runPass(
     route = replayRoute(recorded!, modelsDirectory, config.replayModelPaths);
     apiKey = "replay-placeholder-key";
   }
+  if (route.writer.kind === "codex")
+    codexCredential =
+      mode === "record"
+        ? await readCodexCredential(route.writer, Date.now())
+        : placeholderCodexCredential(Date.now());
   // The paper, checked before anything is created.
   let paper: ReturnType<typeof paperFromManifest> | null = null;
   if (!config.synthetic) {
@@ -306,7 +324,7 @@ async function runPass(
     log("pin", { mode: pin.mode });
     // Link jobs drain one at a time in admission order and the heavy lane waits for them (D24, 5.6),
     // so every prompt of the matching is a function of the arrival order and two replays of the
-    // recording make the same requests. The writer is local, so no relation call is remote.
+    // recording make the same requests, whether the writer is local or remote (the Codex writer of F5).
     setRelationLinkRuntime(goldenLinkRuntime("live"));
     log("relations", { linkPool: "drain" });
     const localMisses = readAiCassetteLocalMisses(deps.env);
@@ -317,13 +335,28 @@ async function runPass(
     });
     if (mode === "record" && config.maxTokens !== null) cassette.limitLiveTokens(config.maxTokens);
     const syntheticLang = config.synthetic ? syntheticLanguage(locale) : null;
-    setAiAdapterDecorator((adapter) =>
-      cassette.wrap(
-        syntheticLang
+    // A recording tries a transient remote failure again under the cassette, as `firstrun:e2e` does
+    // (FRMISS, `record-retry.ts`): a failed call has no entry, and the job the product would run again
+    // later is the order no replay follows. A local adapter is left as it is.
+    const maxTokens = config.maxTokens;
+    const recordRetry =
+      mode === "record"
+        ? new RecordRetry({
+            allow: () => maxTokens === null || cassette.stats().liveTokens < maxTokens,
+            onRetry: (event) => log("record_retry", { ...event })
+          })
+        : null;
+    // The self-test's Codex writer (a test's loopback fake) answers for itself.
+    const codexWriter = route.writer.kind === "codex";
+    const passThrough = (adapter: AiModelAdapter) =>
+      codexWriter && adapter.describe().runtime === "remote";
+    setAiAdapterDecorator((adapter) => {
+      const provider =
+        syntheticLang && !passThrough(adapter)
           ? syntheticProvider(adapter, { language: syntheticLang, contentLanguage: locale })
-          : adapter
-      )
-    );
+          : adapter;
+      return cassette.wrap(recordRetry ? recordRetry.wrap(provider) : provider);
+    });
 
     // The product's services, wired as the main process wires them (no Electron window).
     const ipc = new RecordingIpc();
@@ -349,7 +382,11 @@ async function runPass(
       getKeepLocalEmbeddingModelsLoaded: async () =>
         (await settings.getApp()).keepLocalEmbeddingModelsLoaded,
       // Wired as the product wires it; E6 keeps it off (`e2eRanker`).
-      onRoutesSeeded: (tasks) => firstRunRanker?.onRoutesSeeded(tasks)
+      onRoutesSeeded: (tasks) => firstRunRanker?.onRoutesSeeded(tasks),
+      // A replay never refreshes nor checks the Codex sign-in: the cassette answers every call.
+      cassetteMode: mode,
+      // Record and replay run the same lanes; the breaker cannot trip on a retried call (FRMISS).
+      lanes: firstRunLaneRuntime
     });
     ai = service;
     const models = new LocalModelService({
@@ -464,7 +501,13 @@ async function runPass(
 
     // 1. First run: the Settings handlers configure the writer and the embedding model.
     ipc.phase("setup");
-    const seeded = await seedFirstRun({ ipc, pool: db, route, apiKey });
+    const seeded = await seedFirstRun({
+      ipc,
+      pool: db,
+      route,
+      apiKey,
+      codex: codexCredential ? { service, credential: codexCredential } : null
+    });
     // The product's first run would install the ranker now; E6 keeps it off (`e2eRanker`).
     const firstRun = await firstRunRanker.ensure();
     log("seeded", { routes: seeded.routes, firstRunRanker: firstRun });
@@ -544,6 +587,7 @@ async function runPass(
       since: new Date(0)
     });
     const stats = cassette.stats();
+    if (recordRetry) log("record_retries", { ...recordRetry.stats() });
     const facts: RunFacts = {
       mode,
       source: config.synthetic ? "synthetic" : config.sourceKey,
@@ -615,10 +659,13 @@ async function runPass(
   }
 }
 
-/** The route of the synthetic proof: a remote writer that is never called and the embedding model. */
-function syntheticRoute(modelsDirectory: string): RouteSpec {
+/**
+ * The route of the synthetic proof: a remote writer that is never called (or a test's Codex writer)
+ * and the embedding model.
+ */
+function syntheticRoute(modelsDirectory: string, codex: CodexWriter | null): RouteSpec {
   return {
-    writer: {
+    writer: codex ?? {
       kind: "remote",
       provider: "openai-compatible",
       baseUrl: "http://127.0.0.1:9/v1",

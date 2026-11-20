@@ -144,7 +144,7 @@ import {
   topicReleasePriority
 } from "./topic-release.js";
 import type { ReleaseSource, TopicRelease } from "./topic-release.js";
-import { RecordRetry, firstRunLaneRuntime } from "./record-retry.js";
+import { RecordRetry, firstRunLaneRuntime } from "../topics-e2e/record-retry.js";
 import { waitQuiet } from "./wait.js";
 import type { WaitOutcome } from "./wait.js";
 import {
