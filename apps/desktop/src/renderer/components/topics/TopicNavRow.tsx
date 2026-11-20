@@ -37,6 +37,11 @@ export interface NavRowProps {
   /** An ancestor of the open object: its name is set semibold (design record 5.3). */
   onPath?: boolean;
   /**
+   * The open topic: the open topic row, or the topic whose window holds the open note or source. It
+   * keeps its count in sight at the compact width (design record 5.3, step 2).
+   */
+  openTopic?: boolean;
+  /**
    * The row shows its whole name on up to two lines (a topic, the open row and its ancestors), and
    * tells the list how many it drew so the list can place the rows below it.
    */
@@ -198,6 +203,7 @@ export function TopicNavRow({
   tabStop,
   selected,
   onPath = false,
+  openTopic = false,
   wrap = false,
   onLines,
   siblings,
@@ -216,6 +222,10 @@ export function TopicNavRow({
   // second line when one cannot tell it apart from its siblings, so its row is laid out for two.
   const wraps = wrap || row.type === "topic";
   const tall = wraps || row.type === "leaf";
+  // The rows that keep their count in sight at the compact width: the open topic and an open place.
+  // An open note or source leaf never does: a source's count is its notes placed on this topic, and
+  // beside the source's own page it would read as the source's size (gate U2, sixth reading).
+  const keepsCount = openTopic || (selected && row.type === "place");
   return (
     <div
       role="treeitem"
@@ -271,8 +281,9 @@ export function TopicNavRow({
         tall={tall}
         onLines={onLines}
         siblings={siblings}
-        quietCount={quietCounts && !selected}
-        open={selected}
+        quietCount={quietCounts && !keepsCount}
+        open={keepsCount}
+        openLeaf={selected && row.type === "leaf"}
         menuRoom={Boolean(ops && actionRow)}
       />
       {ops && actionRow ? (
@@ -405,6 +416,7 @@ function RowContent({
   siblings,
   quietCount,
   open = false,
+  openLeaf = false,
   menuRoom
 }: {
   t: Translator;
@@ -417,8 +429,10 @@ function RowContent({
   onLines: ((key: string, lines: number) => void) | undefined;
   siblings: readonly string[] | undefined;
   quietCount: boolean;
-  /** The open row (`aria-current`): it keeps its count in sight (design record 5.3, step 2). */
+  /** The open topic or place: it keeps its count in sight (design record 5.3, step 2). */
   open?: boolean;
+  /** The open note or source leaf: its count is on hover and focus only, at every width. */
+  openLeaf?: boolean;
   menuRoom: boolean;
 }) {
   const [countDropped, setCountDropped] = useState(false);
@@ -496,13 +510,14 @@ function RowContent({
             unnamed={false}
             wrap={wrap}
             onLines={reportLines}
-            countRoom={roomFor(
-              leaf.kind === "source" && leaf.noteCount > 0 ? leaf.noteCount : null
-            )}
+            countRoom={
+              openLeaf
+                ? 0
+                : roomFor(leaf.kind === "source" && leaf.noteCount > 0 ? leaf.noteCount : null)
+            }
             onDropCount={setCountDropped}
             siblings={siblings}
             maxLines={2}
-            onLastLineRoom={open ? setLastRoom : undefined}
           />
           {leaf.role === "secondary" ? (
             <Mark label={t("topics.navigator.marks.alsoHere")} className="text-muted-foreground">
@@ -520,9 +535,8 @@ function RowContent({
               value={leaf.noteCount}
               spoken={t("topics.navigator.noteCount", { values: { count: leaf.noteCount } })}
               format={format}
-              onDemand={onDemand}
+              onDemand={onDemand || openLeaf}
               menuRoom={menuRoom}
-              atLastLine={countAtEnd(leaf.noteCount)}
             />
           ) : null}
         </>
