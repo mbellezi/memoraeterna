@@ -28,7 +28,7 @@ import { openProfileDb, type ProfileDb } from "./support/db.js";
 import { installGestureCounter } from "./support/gestures.js";
 import { journeysRun } from "./support/profile.js";
 import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
-import { expectStack, StepLog, surface } from "./support/workspace-steps.js";
+import { expectStack, shownTop, StepLog, surface } from "./support/workspace-steps.js";
 
 const question = "How does what we remember fade as time passes after learning something new?";
 
@@ -181,12 +181,10 @@ test("J6 ask and jump to citation: the answer streams, the Question is stored fr
       "citation 1 pushed a source with a passage anchor"
     );
     await expect(
-      page.locator('[data-surface="source"][data-panel-top]'),
+      shownTop(page, "source"),
       "the cited source panel did not reach success"
     ).toHaveAttribute("data-state", "success", { timeout: 60_000 });
-    const citedPassage = page
-      .locator('[data-surface="source"][data-panel-top] [data-cited-passage="true"]')
-      .first();
+    const citedPassage = shownTop(page, "source").locator('[data-cited-passage="true"]').first();
     await expect(
       citedPassage,
       `the cited passage is not highlighted (${cited.panels.at(-1)})`
@@ -214,11 +212,11 @@ test("J6 ask and jump to citation: the answer streams, the Question is stored fr
         stack.panels.at(-1) === `memora://question/${first!.id}`,
       "back from the cited passage returned to the Question"
     );
-    await expect(page.locator('[data-surface="question"][data-panel-top]')).toBeVisible({
-      timeout: 30_000
-    });
+    await expect(shownTop(page, "question")).toBeVisible({ timeout: 30_000 });
 
     // 4. After a reload, Library > Questions lists the Question and its page shows the stored answer.
+    // Explore keeps the Question on top of its own stack, mounted while hidden: the stored page is
+    // the top panel of the Library, the destination on screen (`shownTop`).
     await page.reload();
     await expect(surface(page, "shell").first()).toBeVisible({ timeout: 60_000 });
     await pressShortcut(session, "Meta+3");
@@ -235,7 +233,7 @@ test("J6 ask and jump to citation: the answer streams, the Question is stored fr
     });
     await steps.step("library-questions");
     await row.click();
-    const stored = page.locator('[data-surface="question"][data-panel-top]');
+    const stored = shownTop(page, "question");
     await expect(stored, "the stored Question page did not reach success").toHaveAttribute(
       "data-state",
       "success",

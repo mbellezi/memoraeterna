@@ -62,7 +62,7 @@ import {
   recordTimeout,
   storedCodexCredential
 } from "./support/record.js";
-import { revealTopicRow } from "./support/workspace-steps.js";
+import { revealTopicRow, topicShown } from "./support/workspace-steps.js";
 
 /** The first source of FR2 (as `global-setup.ts`). */
 const firstSourceKey = "plos-one-murre-dros-2015";
@@ -138,7 +138,7 @@ async function waitForPlacedRow(
   }
 }
 
-async function captureAndCheck(session: MemoraSession, index: number, step: string) {
+async function captureAndCheck(session: MemoraSession, index: number | string, step: string) {
   const record = await captureStep(session, "j1", index, step);
   // X12: each scan drawn in the theme it was asked for, and no contrast failure in either.
   expect.soft(stepFailures(record), `${step} (X12)`).toEqual([]);
@@ -375,8 +375,11 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     // The chip's first topic is a top-level topic. While the first import settles it may not be
     // named yet, and two or more unnamed siblings fold into one row ("Organizando · N tópicos",
     // gate U2's interactions reading): the tree shows the topic in its branch, or the fold holds it
-    // and opens with its own control to show it.
+    // and opens with its own control to show it. The step is captured as a person finds it, the
+    // fold closed, before the reveal opens it; an opened fold has a capture of its own.
     const navigator = page.locator('[data-region="navigator"]');
+    await topicShown(navigator, topics[0]!.id, null, recordTimeout(60_000, recording));
+    await captureAndCheck(session, 5, "first-note-with-path");
     const { via: navigatorRow } = await revealTopicRow(
       navigator,
       topics[0]!.id,
@@ -384,7 +387,7 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       recordTimeout(60_000, recording)
     );
     test.info().annotations.push({ type: "navigator row", description: navigatorRow });
-    await captureAndCheck(session, 5, "first-note-with-path");
+    if (navigatorRow === "fold") await captureAndCheck(session, "05b", "organizing-fold-open");
 
     const t1 = mark.firstNoteWithPath!;
     await settleTake();
