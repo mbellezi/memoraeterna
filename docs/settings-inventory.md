@@ -1,5 +1,7 @@
 # Settings inventory (F4 T68, 2026-10-23)
 
+> A pre-F5 record: its file locations predate T166's removals of the old Settings screens (78ef2d54).
+
 Every persisted setting of the application at `refactoring` 35587041, with its reader, default, screen, fate and
 category for E7. It is the input of T98 (the `settingsRegistry`, the Settings cut, the removal of dead keys, the static
 tests) and of F5 (Settings v2). Binding sources: `docs/plan.md` decision 24, the F4 spec's D33 and E7
