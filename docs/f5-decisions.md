@@ -988,3 +988,176 @@ of its own (`.cache/f5/repairs/cards.md`, untracked). One line per card, in merg
   batch empty where the soak stored notes). The orchestrator read the grounding sample (10 notes with the start of
   each chunk): 8 are supported by the text shown, 2 make claims the excerpt does not reach, none contradicts its
   chunk.
+
+### Morning of 2026-11-18: gate J at zero misses, gate U2's fifth reading, the removal chain
+
+Times are -03. Run ids are UTC and all begin `20261118T`; as in the night's section, this one gives most of them from
+the time on (`…140245Z-ga1`). The hand-over log `.cache/f4/RUN.md` holds every line, from its entry of 01:55 (after
+gate J's first green, recorded above) to that of 14:41. The owner was away until about 10:10; the launch stop was 98 %
+weekly. [I] marks the orchestrator's decision.
+
+- **The removal chain (workflow `f5-removal-chain`, wf_5e98a4cc-771, launched about 01:53; merged as `78ef2d54` at
+  04:50: 218 files, 1,032 insertions, 35,836 deletions).** Eight agents in sequence, T157 → T156 → T158 → T166 (more
+  than three, with the reason logged: four cards that depend on each other through the chain files), each a Sonnet
+  builder (medium; T166 high) in a worktree reset to the previous card's head (start `61c20c5e`) and an Opus (high)
+  reviewer that re-ran the checks and fixed small things; tsc, narrow vitest, check:changed and ratchet through
+  `cmd-slot.sh`, no app. 2 h 56 min (01:53 → 04:49), 2.2M subagent tokens; final head `367fdad6`; every reviewer's
+  verdict "merge-after-my-fixes" (their fixes are in the chain).
+  - T157 (`59293d85`, `26699f02`; review `14fd4fd9`): the Knowledge Graph dashboard, SourceConnectionGraph, both
+    channels end to end, the Map's legacy graph host, LibraryView's graph tab, the `knowledgeGraph` namespace (keys
+    still read moved to `notePage.graph` and `sourceRelations`); `renderer/legacy-modules.test.ts` created. The
+    reviewer found that the test's "no file left" check could never fail for renderer files (glob keys): fixed and
+    proven with probes; orphan CSS, a dead event and three dead exports removed; a test for the relation icons added.
+    Open: `sourceDetailSchema.graph` has no renderer reader now (main still builds it): card.
+  - T156 (to `f58ead92`; review `1cf95c71`): ReviewQueueView, SearchView, `search.query` and SearchService, the dead
+    wiki views. Kept with their callers: WikiService (`wiki.search` feeds the evidence scope picker), `searchVector`,
+    `reviewNote` (the note page). The DEV harnesses' `searchText` checks moved to the omni repository; the reviewer
+    found that the new check in verify-phase2 could pass on a title-only hit (a tie): fixed in both harnesses; five
+    deleted modules added to the legacy test; four unused `obsidianWiki` keys removed.
+  - T158 (to `8a4e37d9`; review `a9b40748`): LibraryView, RecentObjects, ConsultationDialog, `consultation.ask`,
+    `libraryList`/`libraryBrowse`. Kept: `knowledge.deleteSource` (the Source panel), `ingestion.process`,
+    `obsidian-deep-link.ts`, ConsultationService. The reviewer removed what the builder left: about 480 lines of
+    Source page parts only LibraryView imported, eleven dead exports, an orphan component, 20 consultation keys and 9
+    organization keys. Behaviour changes accepted in what stays: the Monitoring and legacy Inbox links opened the
+    Library destination and now open the source as a panel; Back and Forward on Home and Library now step the
+    workspace. Open (function parity): "add a child source" has no new host (the old header passed a parent to
+    ImportView; LibraryView was already unreachable at the base): card, F6's import rebuild.
+  - T166 (to `c68c6efb`; review `367fdad6`): SettingsView, AiSettingsView, JobsView, MonitoringDashboard,
+    DebugDashboard, TaskHistoryCleanup, the orphan cluster of the corrections file, LegacyMenu and the legacy panel:
+    the rail is five destinations and Settings. Kept: `ai.disconnectOpenAiCodex` (Settings > AI), the jobs, monitoring
+    and debug calls with live callers (Diagnostics, Activity, Privacy), `monitoring.detail` (F6 T203 gives it a
+    caller). Activity's actions now navigate by `memora://settings/<section>#<id>`. The Help menu is an empty submenu
+    (its only item was Monitoring). The reviewer removed 40 orphan message keys in five locales (the builder's diff
+    counted a key as read when any template of its namespace survived). For F6 (T206, T207): the v1 half of
+    `shared/settings-registry.ts` has no caller.
+  - The ratchet after the chain: rawPaletteClasses 412 (was 1,491), arbitraryFontSizes 7 (41), windowDialogs 1 (12),
+    productLinesOver200 123 (152), ruleLines 802. Reported by the T157 builder, outside the cards: `packages/db`
+    `topicTreeWriters.test.ts` fails on the bench fixture `scripts/bench/clone-replay/fixtures/library-0065.ts` (raw
+    inserts into topic tables).
+- **Housekeeping at 01:55.** The four record runs' `profiles/` (they hold the real access token, encrypted) went to
+  `~/.Trash/memora-jf5-record-profiles-…`; the credential file `~/.memora-jf5/codex.json` (600, no refresh token) was
+  kept until the topic-overview card records again. Disk: 36 GB free at 01:54 (the night's ~30 journeys runs each
+  cloned profiles and a cassette); the guard: no journeys run under 15 GB free. A Sonnet (high) agent drafted the
+  night's decision lines in this file and the follow-up entries in `.cache/f5/w1-followups.md`.
+- **The full check's two reds, fixed (`72429206`).** FULLCHECK on `78ef2d54` (04:50 → 04:52): 941 files passed, 2
+  failed (11,606 tests passed, 2 failed), neither a product fault: the single-writer guard counted the bench fixture
+  `scripts/bench/clone-replay/fixtures/library-0065.ts` (R0's, `a27d34bf`; check:changed never ran that test), and the
+  motion-token floor asked for 5 tokenised animations where 4 remain after T157. Both fixed in `72429206` (30 tests of
+  the two files green). FULLCHECK2 on `72429206`: **green** (943 files, 11,608 tests, 4 skipped; contrast 394 pairs);
+  P rebuilt there; `npm run screens -- --check`: 960 captures, 0 failures (`.cache/f5/screens/20261118-090538`).
+- **The journeys on the post-removal build (chains R and S, 04:50 → 06:22).** P built at `78ef2d54` (04:53:22), base
+  rec4s. ra1 `…075324Z-ra1` and ra2 `…080704Z-ra2`: J-idle, J1, J2 and J3 (2), 5 passed, twice. rb1 `…080355Z-rb1`:
+  J5, J6, J7 and J8 passed, J4 failed ("suggestionLow: the note of the suggestion is the top panel",
+  j4-relation.spec.ts step 6); rb2 `…081736Z-rb2`: J4, J5, J6, J7 and J8, 5 passed. Chain S ran J4-J8 three more times
+  (rb3, rb4, rb5): 5 passed each, so J4 failed once in 11 runs that night. The orchestrator's guess at 05:21, before
+  any diagnosis [I]: the seeded suggestion's note was already open in the stack (the diagnosis came at 10:45, below).
+- **FR2 and TE.** FR2 (`firstrun:e2e`, one gated replay on `78ef2d54`, 05:22 → 06:02): **E6 PASSED**, 1,067 served, 0
+  misses, T1 - T0 + D = 5:59 + 0:13 = 6:12 (`night-1118b/FR2/report.md`). TE (`topics:e2e` on `78ef2d54`) **failed on
+  one cassette miss** (709 served, 1 miss): a topic naming call of the local writer (Qwen3.5-9B) that `e2e-plos-f4`
+  does not hold. Not the removals: R5 (the naming call's grammar and the held parent, merged Tue 16:55) changed that
+  request, and TE last passed on Mon night, before R5. To do: the F3 D41 route (`MEMORA_AI_CASSETTE_LOCAL_MISSES=live`
+  with the installed writer) as an intended change of R5, or a re-record of `e2e-plos-f4`; the exit's `topics:e2e`
+  needs one of the two. RRP is therefore half read: firstrun green, topics open.
+- **Quota and state at the end of the night.** Usage 93 % weekly at 05:21 (Fable 50 %), stop 98 %: the removal
+  workflow cost about 5 points. The plan at 05:21 [I]: no agent before the reset (Fri 12:59) except a small one for a
+  red that blocks; T167, the topic-overview record card, J4's diagnosis and U2's fourth reading to wait for it. At
+  06:23 nothing was running; disk 28 GB free; no Sleep line since 20:13 Tue; `refactoring` at `72429206`, 229 local
+  commits above origin, nothing pushed.
+- **The owner, back at about 10:10:** "1 - Pode gastar; 2 - Limpei a lixeira; 3 - Pode usar; 4 - Não entendi bem o que
+  você quer", then "Pare nos 98% quando puder". So the rest of the quota was spent from 10:13 (94 %; Fable 52 %) with
+  the stop at 98 %; the Trash was emptied (167 GB free); Codex use was accepted; point 4 was only a note (he was told
+  so).
+- **Gate U2, fourth reading (capture U2F `…131409Z-u2f`, 10:14 → 10:19, P at `72429206`, the borrowed 11-12 base, the
+  list `night-1118/u2c-screens.json`: 31/31 opened, 0 contrast failures, 187 files; workflow `f5-u2f-critics`,
+  wf_fee70acf-e1e, 4 Opus critics, 6.5 min, 781k tokens; raw `.cache/f5/u2/u2f-1118/critics-raw.json`).** Settings was
+  left out: it passed twice and T166 took only its "old settings" link. Every finding of the third reading was fixed.
+  Workspace: critic A pass, 8.5 / 8 / 8, 0 fix, 7 polish; critic B 8.5 / 8.5 / 7.5, 1 fix: the navigator's Recentes
+  row of a source part is clamped at its end ("…Forgetting Curve ›…"; at 960 it reads like its paper). Destinations: 8
+  / 7.5 / 7.5 and 8 / 7.5 / 7, each with 1 fix, the same regression: at 1440 the Inbox detail's two note excerpts ran
+  past their cards, the second cut mid-word, and the pane scrolled sideways. The fix card (one Opus agent, 10 min;
+  `074e8407`, `d95f3f38`, `fd32fbae`; merged as `a73832b9`): the Inbox excerpt box took its width from its own nowrap
+  lines (a regression of `b8e3a41d` on 11-17), now `w-full min-w-0 overflow-hidden`, with a DOM test; Recentes fits a
+  source part as "<work>… › <part>" (`partLines`); a chip's cut line ends on "…" and the tail stays whole;
+  check:changed `--base 72429206` passed. Polish left: the stance legend (a shared key), the Entrada badge offset.
+- **Gate U2, fifth reading (capture U2G `…133718Z-u2g`, P built at `a73832b9`: 31/31, 0 contrast failures;
+  wf_d1664176-3aa, 4 Opus critics, 6 min, 801k tokens; raw `.cache/f5/u2/u2g-1118/critics-raw.json`).** The
+  orchestrator's look before it (dark, 1440): both Inbox excerpts wrap in three lines inside their cards, no sideways
+  scroll; Recentes reads "Replication and Analysis… › The forgetting curve". **The workspace group is accepted [I]:**
+  pass, 8.5 / 8.5 / 8 and pass, 8.5 / 8 / 8.5, 0 fix (10 and 14 polish); the fourth reading's fixes are judged fixed;
+  two independent critics at 8 / 8 / 8 with no product fix. **The destinations group is held** by one finding: one
+  critic passed (8.5 / 8 / 8, with the finding marked "data"), the other read 8 / 7.5 / 7.5, "fix, product": the Map
+  tree's "7 dias" column shows +1 on "Árvore inteira" and 0 on every topic, and Home says "já gerou 85 notas" beside
+  "1 nota nova esta semana". The orchestrator checked it on the real import's base (gate run ma1,
+  `j-idle/01-home-dark.png`: "Chegou 1 fonte e já gerou 85 notas" beside "Sua árvore · 85 notas em 10 tópicos · … · 29
+  notas novas esta semana"): the product, not the thin base; arrivals are counted only from change sets of some
+  origins and stay on the topic of arrival (`topicReadRepository.ts`). Polish recorded, not built: the 960 panel
+  header cuts the part's name ("cur..."); Recentes breaks after "The"; Home chips keep one head word; one-line leaves
+  end on a function word; the spine's word "Destino"; an entity opens no Recentes row; the stance legend; the Entrada
+  badge.
+- **The "new this week" count: built and reviewed, not merged.** Builder (Opus, 33 min; branch
+  `worktree-agent-ae8d41d477c8a69dd` from `802317ea`: `01e59ebf`, `3eb2af21`, `65b11b9e`): one definition in
+  `topicNewItemsSql` (`topicReadRepository.ts`): an item is new if it arrived in the library in the window (a current
+  note created, or a source imported) and the active tree holds it now, counted once under its current primary
+  placement; the candidates are rank-0 `item.place` events of change sets created in the window, checked by key; read
+  only (no migration); the Map table's "Sem lugar" row gets its number; a new sidecar test with the four cases (4 of 6
+  fail on the old code); check:changed `--base 802317ea` passed (330 files, 4,365 tests). He proposed amending D20
+  (events now only point at candidates). His own caveat: in the week when the first build covers the whole library the
+  tree and shape reads cost 70-150 ms at 30k notes (stable library: 1.8 to 8.9 ms), over the 20 ms bar of
+  `topics.tree`; and he changed the benchmark's seed to date the build a month back. Two independent Opus (high)
+  reviewers, both "merge after fixes": A (correctness) no blocker (Home's 7 × 24 h window against the Map's 7 calendar
+  days; D20 to amend); B (cost and plans) two blockers: the count is computed for the whole tree on every read
+  (first-import week: tree reads 28-30 ms at 3k notes and about 120 ms at 30k against the 20 ms bar; page area 82-257
+  ms against 50), and the edited bench seed hides it; B wrote and measured a replacement SQL (no migration). All of it
+  is in `.cache/f5/u2/u2g-1118/new-items-review.md`. Gate U2 therefore stands: workspace accepted, destinations held
+  by this one count.
+- **The journeys' loose ends (one Opus agent, 18 min; e2e only: `cbdf2c05`, `1c460698`, `f0c34ea7`; merged as
+  `802317ea`).** J4's failure was the journey's: `pickRelation` ordered by relation id and once picked a relation the
+  test had just seeded (random ids), so step 6 opened a note already on the stack, and the product focused it where it
+  stood (design 8, rules 1-2); the pick now excludes the seed and step 6 checks the focused panel. The record run now
+  also launches J3's walk, J4 and J8 on clones of its own base (J4's misses were an embedding and a relation
+  explanation; J3 and J8 miss the topic overview); its teardown makes `<run>/stub/` (the stub credential written by an
+  Electron one-shot, nothing decrypted); `base-j.json` names its cassette; a replay launch fails on any miss it left;
+  J3 and J8 require the overview "ready"; the void list sees queued work. To watch: the live-screens Topic screen
+  misses its own overview (the critics read an error state there).
+- **REC5 `20261118T134435Z-rec5` (chain T, launched 10:44:33, P at `802317ea`; 10:44 → 10:56).** J1, J2, J3 read, J4
+  and J8 all passed in the record (J3 with its overview required); 7 launches; 21,927 live tokens; 0 failed calls, 0
+  failed or repeated jobs; the teardown made the stub base (`<run>/stub`: 85 notes, 10 topics, 138 relations, cassette
+  `journeys-f5`). Recorded per launch: base 9 embeddings, 2 structured-output, 1 reranking; j1 5/1/1; j2 1/1/1; j3 4
+  rerankings and the overview; j4 1 text-generation (the relation explanation) and 1 embedding; j8 8 rerankings and
+  the overview. Its void list had 7 reasons, all of the new kind: topic-audit, relation-promote, topic-name and
+  topic-areas jobs "queued or running when the app was told to quit" on the clones j4 and j8, which run paused with
+  autonomy off, so queued work waits by design: harmless. **The take was accepted by hand [I]** (chain T had stopped
+  on it); card: the void reason must not count queued jobs of a paused profile.
+- **GATE J GREEN TWICE WITH ZERO MISSES (chain U, 10:57:08 → 11:30).** P at `802317ea` (app built at `a73832b9`, the
+  post-removal build with U2's fixes; e2e only after it), cassette `journeys-f5` after pass 5 (2,069 json files), base
+  `…134435Z-rec5/stub` (made by the record run's teardown: 85 notes, 10 topics, 138 relations), both drains, and the
+  rule that a launch fails on any cassette miss. FILL3 `…135710Z-fill3`: 6 passed, 0 entries gained, 0 remote misses:
+  on the record's own base no local pair is missing any more. ga1 `…140245Z-ga1` and ga2 `…141623Z-ga2` (10.5 min
+  each): **J-idle, J1, J2, J3 read topic (overview required and drawn) and J3 X2, 5 passed, twice, 0 misses.** gb1
+  `…141316Z-gb1` and gb2 `…142659Z-gb2` (3 min each): **J4, J5, J6, J7 and J8, 5 passed, twice, 0 misses.** This
+  supersedes the 01:49 gate as gate J's record: the overview item and J4's flake are closed. Still open on the gate's
+  record: X1 at the first run (5, F6), J1's T0 → T1 not a time reading, the two drains, J8's Option-5 note (not
+  re-read), the void reason on paused clones (card).
+- **The wind-down (11:41; the owner at 11:3x: "Pode terminar? Vou ter que sair em 20 min").** The exported sign-in
+  file and REC5's profiles went to `~/.Trash/memora-jf5-credential-…` (the take is proven: gate J green twice with
+  zero misses); `~/.memora-jf5/` is empty. `refactoring` at `802317ea`, 237 local commits above origin, clean, nothing
+  pushed; P at `802317ea` (built at `a73832b9`). Usage about 96-97 % (96 % at 11:24, then the two reviewers): at the
+  stop for practical purposes. Next, in order (agents after the reset Fri 11-20 12:59 unless the owner says otherwise;
+  machine items on a night he opens): (1) the count fix's second round, re-review, merge, capture, the destinations
+  read again, then gate U2; (2) T167; (3) TE after R5 (find an installed local writer; the D41 route) and the
+  statistic M of LIVE-R1; (4) the exit proofs T168P, X7E, X7S, the exit journeys twice, `kpi-f5`; (5) the cards in
+  `w1-followups` (the pill's "1 tarefa em espera", J8's Option-5, the void reason on paused clones, the live-screens
+  Topic overview, "add a child source", the Help menu, `sourceDetailSchema.graph`).
+- **Disk cleanup on the owner's word (14:41: "Mova para a lixeira o que não precisar mais ser usado").** The Mac's
+  storage manager showed about 2 TB of documents on a 1 TB disk: APFS clones of the journeys' profiles are counted at
+  full size; real state before: 756 GiB used, 146 GiB free. Moved to `~/.Trash/memora-cleanup-20261118/` (92 folders,
+  manifest `.cache/f5/cleanup-1118.txt`): 56 journeys run folders of P (`p-journeys/`), the five `-x3b` runs of 11-16
+  in the main checkout (`m-journeys/`) and 31 agent worktree folders whose head is merged into `refactoring` and whose
+  tree was clean (`worktrees/`); no `git worktree prune`, no branch deleted: moving a folder back restores it. Kept in
+  P's journeys scratch: gate J's four runs (ga1, gb1, ga2, gb2), `…134435Z-rec5` (the gate's stub base) and
+  `…133718Z-u2g` (the fifth reading's capture). Not touched (still used or not checked): `.cache/profiles` (the live
+  Codex sign-in is in env-g-m2b), `.cache/f4` (gate-m 104G apparent),
+  `.cache/f5/scratch/{x7ref,night-1116a,night-1116b,triage-1116,fix-1116*,gate-m}`, `wf_f7dd8a2d-ecd-1` (the 11-12
+  base of the live screens), `agent-ae8d41d477c8a69dd` (the unmerged "new this week" fix), the 23 worktrees whose head
+  is not an ancestor of `refactoring`, `f4-w1-integration-part1*` and `serene-agnesi-acca0f` (not agent worktrees of
+  this session), and the sibling checkouts.
