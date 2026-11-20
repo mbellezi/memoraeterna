@@ -8,6 +8,7 @@ import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
 import { deletePlan } from "./source/source-panel-model";
 import {
+  runningProgress,
   sourceFixture,
   sourceFixtureAddress,
   sourcePanelFixtures
@@ -55,6 +56,15 @@ function fixturesFor(scene: Scene) {
     ...panel,
     // The backdrop panel reads the source's detail whatever the scene; its progress is the live strip.
     "knowledge.getSourceDetail": () => (scene === "empty" ? untouchedFixture() : sourceFixture()),
+    // The strip behind the dialog counts the passages the dialog names (the fixture's text has 4).
+    "library.sourceProgress": () => {
+      const progress = runningProgress();
+      const passages = sourceFixture().documents.reduce(
+        (total, document) => total + document.chunks.length,
+        0
+      );
+      return { ...progress, steps: { ...progress.steps, chunks: { state: "done", indexed: passages } } };
+    },
     "objects.locate": (args: { address: string }) => {
       const located = locate(args);
       return args.address === sourceFixtureAddress

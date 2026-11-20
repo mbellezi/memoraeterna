@@ -1867,12 +1867,11 @@
       "deleting": "Suppression…",
       "failed": "Impossible de supprimer la source. Elle reste dans votre bibliothèque.",
       "goes": {
-        "connections": "{count} liens entre ses notes et d’autres notes",
-        "connectionsOne": "1 lien entre ses notes et d’autres notes",
         "edited": "dont {count} modifiées par vous",
         "editedOne": "dont 1 modifiée par vous",
         "files": "Son résumé, son index de recherche et ses fichiers enregistrés",
         "heading": "Part avec elle",
+        "links": "{counts} entre ses notes et d’autres notes",
         "none": "Aucune note ni aucun lien n’a encore été créé à partir d’elle",
         "notes": "{count} notes créées à partir d’elle",
         "notesOne": "1 note créée à partir d’elle",

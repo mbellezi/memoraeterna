@@ -1867,12 +1867,11 @@
       "deleting": "Eliminazione…",
       "failed": "Non è stato possibile eliminare la fonte. È ancora nella tua libreria.",
       "goes": {
-        "connections": "{count} collegamenti tra le sue note e altre note",
-        "connectionsOne": "1 collegamento tra le sue note e altre note",
         "edited": "tra queste, {count} modificate da te",
         "editedOne": "tra queste, 1 modificata da te",
         "files": "Il riassunto, l’indice di ricerca e i file salvati",
         "heading": "Viene eliminato con essa",
+        "links": "{counts} tra le sue note e altre note",
         "none": "Non sono ancora state create note o collegamenti da essa",
         "notes": "{count} note create da essa",
         "notesOne": "1 nota creata da essa",

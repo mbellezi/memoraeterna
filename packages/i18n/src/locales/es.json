@@ -1867,12 +1867,11 @@
       "deleting": "Eliminando…",
       "failed": "No se pudo eliminar la fuente. Sigue en tu biblioteca.",
       "goes": {
-        "connections": "{count} conexiones entre sus notas y otras notas",
-        "connectionsOne": "1 conexión entre sus notas y otras notas",
         "edited": "entre ellas, {count} que editaste",
         "editedOne": "entre ellas, 1 que editaste",
         "files": "Su resumen, su índice de búsqueda y sus archivos guardados",
         "heading": "Se va con ella",
+        "links": "{counts} entre sus notas y otras notas",
         "none": "Todavía no hay notas ni conexiones hechas a partir de ella",
         "notes": "{count} notas hechas a partir de ella",
         "notesOne": "1 nota hecha a partir de ella",

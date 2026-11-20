@@ -1867,12 +1867,11 @@
       "deleting": "Deleting…",
       "failed": "The source could not be deleted. It is still in your library.",
       "goes": {
-        "connections": "{count} connections between its notes and other notes",
-        "connectionsOne": "1 connection between its notes and other notes",
         "edited": "{count} of them you edited",
         "editedOne": "1 of them you edited",
         "files": "Its summary, its search index and its stored files",
         "heading": "Goes with it",
+        "links": "{counts} between its notes and other notes",
         "none": "No notes or connections were made from it yet",
         "notes": "{count} notes made from it",
         "notesOne": "1 note made from it",
