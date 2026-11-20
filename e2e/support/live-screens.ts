@@ -46,16 +46,25 @@ const historyTokens: Readonly<Record<string, HistoryCombo>> = {
   "Meta+[": "Meta+[",
   "Meta+]": "Meta+]",
   "ControlOrMeta+[": "Meta+[",
-  "ControlOrMeta+]": "Meta+]"
+  "ControlOrMeta+]": "Meta+]",
+  // Main also reads `input.code` (`navigationDirectionFromInput`): the same chords by key code.
+  "Meta+BracketLeft": "Meta+[",
+  "Meta+BracketRight": "Meta+]",
+  "ControlOrMeta+BracketLeft": "Meta+[",
+  "ControlOrMeta+BracketRight": "Meta+]"
 };
+
+/** The keys main takes as history with no chord (`BrowserBack`, `BrowserForward`): no helper sends them. */
+const browserHistoryKeys: readonly string[] = ["BrowserBack", "BrowserForward"];
 
 /**
  * Reads one token of `keys`: `wait:<selector>` or `click:<selector>` (a non-empty selector after the
  * prefix), or a key chord in Playwright's spelling (zero or more modifiers, then one character or one
  * key name: `Meta+,`, `Meta+Shift+\`, `Tab`, `ArrowDown`). `menu` says whether the chord is an
  * accelerator of the native application menu, so the press also goes through the menu (see
- * `pressShortcut`); the decision is `isMenuShortcut`, the one `pressShortcut` takes itself. The two
- * history chords are `history` tokens (`pressHistoryKey`). Anything else is null.
+ * `pressShortcut`); the decision is `isMenuShortcut`, the one `pressShortcut` takes itself. The
+ * history chords (Cmd-[ and Cmd-], by key or by code) are `history` tokens (`pressHistoryKey`);
+ * `BrowserBack` and `BrowserForward` are refused (`keyTokenRefusal`). Anything else is null.
  */
 export function parseKeyToken(token: string): KeyToken | null {
   for (const kind of ["wait", "click"] as const) {
@@ -67,17 +76,30 @@ export function parseKeyToken(token: string): KeyToken | null {
   }
   const history = historyTokens[token];
   if (history) return { kind: "history", combo: history };
+  const key = keyOf(token);
+  if (browserHistoryKeys.includes(key)) return null;
+  const single = [...key].length === 1;
+  if (!single && !/^[A-Za-z][A-Za-z0-9]+$/u.test(key)) return null;
+  return { kind: "key", combo: token, menu: isMenuShortcut(token) };
+}
+
+/** The key of a chord, its modifiers taken off. */
+function keyOf(token: string): string {
   let key = token;
   for (;;) {
     const modifier = keyModifiers.find(
       (name) => key.startsWith(`${name}+`) && key.length > name.length + 1
     );
-    if (!modifier) break;
+    if (!modifier) return key;
     key = key.slice(modifier.length + 1);
   }
-  const single = [...key].length === 1;
-  if (!single && !/^[A-Za-z][A-Za-z0-9]+$/u.test(key)) return null;
-  return { kind: "key", combo: token, menu: isMenuShortcut(token) };
+}
+
+/** Why a token that `parseKeyToken` refuses is refused: the message the schema gives. */
+export function keyTokenRefusal(token: string): string {
+  if (browserHistoryKeys.includes(keyOf(token)))
+    return `${token}: main takes ${keyOf(token)} as history, and no helper can send it; use Meta+[ or Meta+]`;
+  return 'a key token is a key chord ("Meta+1", "Tab"), "wait:<css selector>" or "click:<css selector>"';
 }
 
 /** What a key step presses with: the harness's own (`pressShortcut`, `pressHistoryKey`) unless a test gives others. */
@@ -86,11 +108,14 @@ export interface KeyPresses {
   pressHistoryKey: typeof pressHistoryKey;
 }
 
+/** What the live-screens run presses with. */
+export const defaultKeyPresses: KeyPresses = { pressShortcut, pressHistoryKey };
+
 /** Presses a `key` or `history` token as a real press reaches the app (see the file's header). */
 export async function pressKeyStep(
   session: Parameters<typeof pressShortcut>[0],
   step: Extract<KeyToken, { kind: "key" | "history" }>,
-  presses: KeyPresses = { pressShortcut, pressHistoryKey }
+  presses: KeyPresses = defaultKeyPresses
 ): Promise<void> {
   if (step.kind === "history") await presses.pressHistoryKey(session, step.combo);
   else await presses.pressShortcut(session, step.combo);
@@ -109,9 +134,9 @@ export const liveScreenSchema = z
       .optional(),
     keys: z
       .array(
-        z.string().refine((token) => parseKeyToken(token) !== null, {
-          message:
-            'a key token is a key chord ("Meta+1", "Tab"), "wait:<css selector>" or "click:<css selector>"'
+        z.string().superRefine((token, context) => {
+          if (parseKeyToken(token) === null)
+            context.addIssue({ code: "custom", message: keyTokenRefusal(token) });
         })
       )
       .default([]),

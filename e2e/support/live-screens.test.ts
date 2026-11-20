@@ -6,11 +6,14 @@ import {
   liveScreenSessions,
   liveScreensSummary,
   liveSurfaceLine,
+  defaultKeyPresses,
+  keyTokenRefusal,
   parseKeyToken,
   pressKeyStep,
   reasonOf,
   type LiveSurfaceResult
 } from "./live-screens.js";
+import { pressHistoryKey, pressShortcut } from "./shortcuts.js";
 
 describe("liveScreenSessions", () => {
   it("gives every surface its own session, opened once and captured at 960 then 1440 px", () => {
@@ -85,6 +88,30 @@ describe("parseKeyToken", () => {
     expect(parseKeyToken("ControlOrMeta+]")).toEqual({ kind: "history", combo: "Meta+]" });
   });
 
+  it("reads the same chords by key code, which main also matches", () => {
+    expect(parseKeyToken("Meta+BracketLeft")).toEqual({ kind: "history", combo: "Meta+[" });
+    expect(parseKeyToken("Meta+BracketRight")).toEqual({ kind: "history", combo: "Meta+]" });
+    expect(parseKeyToken("ControlOrMeta+BracketLeft")).toEqual({
+      kind: "history",
+      combo: "Meta+["
+    });
+    expect(parseKeyToken("ControlOrMeta+BracketRight")).toEqual({
+      kind: "history",
+      combo: "Meta+]"
+    });
+  });
+
+  it("refuses the keys main takes as history with no chord, which no helper can send", () => {
+    for (const token of ["BrowserBack", "BrowserForward", "Alt+BrowserBack"]) {
+      expect(parseKeyToken(token), token).toBeNull();
+      expect(keyTokenRefusal(token), token).toMatch(/main takes Browser(Back|Forward) as history/);
+    }
+    expect(() => liveScreenListSchema.parse([{ id: "x", keys: ["BrowserBack"] }])).toThrow(
+      /main takes BrowserBack as history, and no helper can send it/
+    );
+    expect(keyTokenRefusal("two words")).toMatch(/a key token is a key chord/);
+  });
+
   it("reads wait: and click: with the selector after the prefix, kept whole", () => {
     expect(parseKeyToken('wait:[data-surface="settings"] input[role="searchbox"]')).toEqual({
       kind: "wait",
@@ -120,6 +147,11 @@ describe("parseKeyToken", () => {
 });
 
 describe("pressKeyStep", () => {
+  it("presses with the harness's own helpers unless a test gives others", () => {
+    expect(defaultKeyPresses.pressHistoryKey).toBe(pressHistoryKey);
+    expect(defaultKeyPresses.pressShortcut).toBe(pressShortcut);
+  });
+
   const session = {} as Parameters<typeof pressKeyStep>[0];
   function spies() {
     const calls: string[] = [];

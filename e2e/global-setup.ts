@@ -22,7 +22,8 @@
 // MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base, or a record run's stub/profiles/base>
 // (clone it instead of building one; never a record run's own base, which holds a real credential,
 // nor a base whose `base-j.json` names another cassette than the run's: an older record that names
-// none is accepted with a warning), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
+// none is accepted with a warning only for the default cassette; the path is absolute, resolved with
+// `realpath`, and has its `base-empty` twin beside it), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
 // `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
 // record knobs below.
 //
@@ -411,7 +412,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     );
   // MEMORA_JOURNEYS_BASE_FROM is judged before the slots and the build: a base of another cassette
   // (or a record run's own base) fails here, naming both cassettes; an older record that names none
-  // is accepted with one warning line.
+  // is accepted with one warning line, for the default cassette only.
   const baseFrom = await readBaseFrom(process.env, journeysCassette());
   if (baseFrom?.warning) log(`warning: ${baseFrom.warning}`);
   await mkdir(run.evidenceDir, { recursive: true });

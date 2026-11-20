@@ -3,10 +3,10 @@
 // credential. MEMORA_JOURNEYS_BASE_FROM reads the record beside an earlier base
 // (`<from>/../../base-j.json`) and refuses a base it must not clone (`baseFromVerdict`). A record
 // run's teardown writes the record of its stub base (`stubBaseRecord`, `stub-base.ts`).
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 
-import { baseFromKnob } from "./record.js";
+import { baseFromKnob, defaultCassette } from "./record.js";
 
 export interface BaseJRecord {
   run: string;
@@ -39,7 +39,9 @@ export function baseRecordPath(baseDir: string): string {
  * Whether MEMORA_JOURNEYS_BASE_FROM may clone the base this record describes for a run on
  * `cassette`: a record run's base never (it holds a real credential); a base built or recorded with
  * another cassette never (its later requests are not the ones this cassette holds); an older record
- * that names no cassette is accepted with a warning to log.
+ * that names no cassette is accepted, with a warning to log, only for the harness's default cassette
+ * (`firstrun-hybrid-f4`: the only consumer is the live-screens capture, which sets no cassette, on the
+ * base borrowed from 11-12): for any other cassette nothing says what the base was built on.
  */
 export function baseFromVerdict(
   record: Pick<BaseJRecord, "recording" | "cassette">,
@@ -49,6 +51,11 @@ export function baseFromVerdict(
   if (record.recording)
     return {
       refusal: `${from} is a record run's base: it holds a real credential and is never cloned (use the run's stub/profiles/base)`,
+      warning: null
+    };
+  if (record.cassette === undefined && cassette !== defaultCassette)
+    return {
+      refusal: `${from}: its base-j.json names no cassette (an older record), which is accepted only for ${defaultCassette}, and this run uses ${cassette}`,
       warning: null
     };
   if (record.cassette === undefined)
@@ -93,16 +100,25 @@ export interface BaseFrom {
 
 /**
  * Reads the record beside the base MEMORA_JOURNEYS_BASE_FROM names and judges it for a run on
- * `cassette` (`baseFromVerdict`); null when the knob is unset. Throws, naming the base and both
- * cassettes, when the base must not be cloned. Global setup calls it first, before the slots and the
- * build, so a mismatch fails in seconds.
+ * `cassette` (`baseFromVerdict`); null when the knob is unset. The path must be absolute and is
+ * resolved (`realpath`) before anything is read, so a link to a record run's own base is judged by
+ * that base's record; its `base-empty` twin must exist. Throws, naming the base and both cassettes,
+ * when the base must not be cloned. Global setup calls it first, before the slots and the build, so a
+ * mismatch fails in seconds. `from` of the result is the real path.
  */
 export async function readBaseFrom(
   env: Readonly<Record<string, string | undefined>>,
   cassette: string
 ): Promise<BaseFrom | null> {
-  const from = env[baseFromKnob]?.trim();
-  if (!from) return null;
+  const given = env[baseFromKnob]?.trim();
+  if (!given) return null;
+  if (!isAbsolute(given)) throw new Error(`${baseFromKnob} must be an absolute path`);
+  let from: string;
+  try {
+    from = await realpath(given);
+  } catch {
+    throw new Error(`${given} does not exist or cannot be reached`);
+  }
   let content: string;
   try {
     content = await readFile(baseRecordPath(from), "utf8");
@@ -117,5 +133,13 @@ export async function readBaseFrom(
   }
   const verdict = baseFromVerdict(record, cassette, from);
   if (verdict.refusal) throw new Error(verdict.refusal);
+  const twin = join(dirname(from), "base-empty");
+  if (
+    !(await stat(twin).then(
+      (info) => info.isDirectory(),
+      () => false
+    ))
+  )
+    throw new Error(`${from} has no base-empty twin beside it (${twin})`);
   return { from, record, warning: verdict.warning };
 }
