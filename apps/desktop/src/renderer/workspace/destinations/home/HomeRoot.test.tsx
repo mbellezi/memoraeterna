@@ -8,6 +8,25 @@ import type { HomeData } from "./home-model";
 import type { HomeSnapshot } from "./home-store";
 import { HomeView, homeActions, homeState } from "./HomeRoot";
 import { countText } from "./home-text";
+import { segmentLabel } from "./HomeShape";
+
+describe("a root's chip on Home's strip (gate U2, fifth reading)", () => {
+  const measure = (text: string) => text.length * 7;
+
+  it("puts the count after the name's last line, never in a column that squeezes the name", () => {
+    // 23 letters a line: the name wraps whole and the count follows its last line.
+    expect(segmentLabel("Desenho experimental da retenção", "14", measure, 23 * 7)).toEqual({
+      lines: ["Desenho experimental da", "retenção"],
+      countBelow: false
+    });
+  });
+
+  it("puts the count under the name when the name's last line leaves it no room", () => {
+    const label = segmentLabel("Dinâmica temporal e serial do esquecimento", "14", measure, 22 * 7);
+    expect(label?.countBelow).toBe(true);
+    expect(label?.lines).toEqual(["Dinâmica temporal e", "serial do esquecimento"]);
+  });
+});
 
 const now = new Date(2026, 10, 11, 9, 0).getTime();
 const en = createTranslator("en");

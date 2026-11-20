@@ -13,7 +13,7 @@ import {
   type ShapeSegment
 } from "./home-model";
 import { countText, pluralKey } from "./home-text";
-import { NameLines, nameLines } from "../fitted-lines";
+import { nameLines, useFittedLines, type Measure } from "../fitted-lines";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
 const nbsp = "\u00a0";
@@ -121,12 +121,75 @@ function useStripWidth(): [number | null, (node: HTMLUListElement | null) => voi
 }
 
 const cellClass = cn(
-  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] bg-soft px-3 py-2 text-left text-sm text-foreground",
+  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] px-3 py-2 text-left text-sm text-foreground",
   "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
 
+/**
+ * A root's chip: in light, a raised sheet on the desk (the soft fill on the light desk read as faint
+ * grey boxes, gate U2); in dark, the soft fill that already stands clear of the desk.
+ */
+const rootChipClass =
+  "bg-surface [box-shadow:var(--shadow-sheet)] dark:bg-soft dark:[box-shadow:none]";
+
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
+
+/** The gap between a name's last line and the count after it, in px (the cell's gap-1.5). */
+const countGapPx = 6;
+
+/**
+ * A root's name and its count in the cell's whole width (gate U2, fifth reading: a count in a
+ * column of its own squeezed the names to "Desenho… / retenção"). The name takes its two lines of
+ * whole words (`nameLines`); the count follows its last line when it fits there, else it takes a
+ * line of its own under the name. The count is never cut.
+ */
+export function segmentLabel(
+  title: string,
+  count: string,
+  measure: Measure,
+  width: number
+): { lines: string[]; countBelow: boolean } | null {
+  const lines = nameLines(title, measure, width);
+  if (lines === null) return null;
+  // A narrower wrap would only lengthen the last line, so the full width's lines are the best.
+  return { lines, countBelow: measure(lines.at(-1) ?? "") + countGapPx + measure(count) > width };
+}
+
+/** The marker `useFittedLines` carries after the name's lines: the count goes under the name. */
+const below = "\u0000below";
+
+function SegmentLabel({ title, count }: { title: string; count: string }) {
+  const { box, lines } = useFittedLines(title, (measure, width) => {
+    const label = segmentLabel(title, count, measure, width);
+    return label === null ? null : label.countBelow ? [...label.lines, below] : label.lines;
+  });
+  const countBelow = lines?.at(-1) === below;
+  const nameLinesShown = countBelow ? lines!.slice(0, -1) : lines;
+  const countSpan = <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>;
+  return (
+    <span ref={box} data-name-lines="" className="block min-w-0 flex-1">
+      {nameLinesShown === null ? (
+        // Before the box is laid out: the plain clamp, the count after it.
+        <span className="line-clamp-2 break-normal">
+          {title} {countSpan}
+        </span>
+      ) : (
+        <span aria-hidden="true">
+          {nameLinesShown.map((line, at) => (
+            <span key={at} className="flex min-w-0 items-baseline gap-1.5">
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {line}
+              </span>
+              {!countBelow && at === nameLinesShown.length - 1 ? countSpan : null}
+            </span>
+          ))}
+          {countBelow ? <span className="block">{countSpan}</span> : null}
+        </span>
+      )}
+    </span>
+  );
+}
 
 function Segment({
   t,
@@ -161,14 +224,15 @@ function Segment({
         disabled={!onOpen}
         className={cn(
           cellClass,
+          rootChipClass,
           // A hairline frame keeps the cell visible on the light page; too big is the warning one.
           segment.tooBig ? "border-warning" : "border-border"
         )}
       >
         {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
-        {/* The person's title on at most two lines, cut only between words; the count whole. */}
-        <NameLines name={title} />
-        <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
+        {/* The person's title on at most two lines, cut only between words; the count whole
+            after its last line or under it. The button's label says both to a screen reader. */}
+        <SegmentLabel title={title} count={String(segment.notes)} />
       </button>
     </li>
   );
@@ -200,7 +264,10 @@ function MoreSegment({
         aria-label={label}
         onClick={onOpen}
         disabled={!onOpen}
-        className={cn(cellClass, "border-dashed border-border-strong text-secondary-foreground")}
+        className={cn(
+          cellClass,
+          "border-dashed border-border-strong bg-soft text-secondary-foreground"
+        )}
       >
         <span className="min-w-0 [text-wrap:balance]">{text}</span>
       </button>
