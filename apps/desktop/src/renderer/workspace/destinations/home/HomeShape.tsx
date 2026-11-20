@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
@@ -6,7 +6,6 @@ import { cn } from "../../../lib/cn";
 import {
   foldShape,
   segmentFloor,
-  segmentMinWidth,
   shapeSegments,
   tooBigTopics,
   type FoldedShape,
@@ -40,6 +39,21 @@ export function ShapeStrip({
     title: (segment) => segmentTitle(t, segment),
     more: (count, notes) => moreLabel(t, count, notes)
   });
+  // The chips whose count has no room after their name: one of them puts every count under its name.
+  const [needBelow, setNeedBelow] = useState<ReadonlySet<string>>(() => new Set());
+  const onNeedsBelow = useCallback((id: string, needs: boolean) => {
+    setNeedBelow((current) => {
+      if (current.has(id) === needs) return current;
+      const next = new Set(current);
+      if (needs) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const countsBelow = stripCountsBelow(
+    folded.segments.map((segment) => segment.id),
+    needBelow
+  );
   const tooBig = tooBigTopics(shape);
   const summary = [
     t("home.shape.summary", {
@@ -90,7 +104,14 @@ export function ShapeStrip({
       {/* One row once folded, each cell as wide as its share; the wrap only catches a misestimate. */}
       <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
         {folded.segments.map((segment) => (
-          <Segment key={segment.id} t={t} segment={segment} onOpen={onOpenRoot} />
+          <Segment
+            key={segment.id}
+            t={t}
+            segment={segment}
+            countsBelow={countsBelow}
+            onNeedsBelow={onNeedsBelow}
+            onOpen={onOpenRoot}
+          />
         ))}
         {folded.more ? <MoreSegment t={t} more={folded.more} onOpen={onOpenMap} /> : null}
       </ul>
@@ -101,8 +122,17 @@ export function ShapeStrip({
 const segmentTitle = (t: Translator, segment: ShapeSegment) =>
   segment.title === null || segment.title === "" ? t("topics.unnamed") : segment.title;
 
-const moreLabel = (t: Translator, count: number, notes: number) =>
-  `${t("home.shape.more", { values: { count: new Intl.NumberFormat(t.locale).format(count) } })} · ${countText(t, "notes", notes)}`;
+/**
+ * "mais 3 tópicos · 31 notas": its one break falls after the "·" ("mais 3 tópicos ·" / "31
+ * notas"), never inside either part, so the cell's two lines are the two counts.
+ */
+const moreLabel = (t: Translator, count: number, notes: number) => {
+  const bound = (text: string) => text.replace(/ /gu, nbsp);
+  const topics = t("home.shape.more", {
+    values: { count: new Intl.NumberFormat(t.locale).format(count) }
+  });
+  return `${bound(topics)}${nbsp}· ${bound(countText(t, "notes", notes))}`;
+};
 
 /** The strip's own width, read when it changes size (no timer); null until it is laid out. */
 function useStripWidth(): [number | null, (node: HTMLUListElement | null) => void] {
@@ -159,13 +189,41 @@ export function segmentLabel(
 /** The marker `useFittedLines` carries after the name's lines: the count goes under the name. */
 const below = "\u0000below";
 
-function SegmentLabel({ title, count }: { title: string; count: string }) {
+/**
+ * Where a strip's counts go, one rule for all its chips (gate U2, fifth reading: some chips carried
+ * the count after the name and others on a line of its own): under the name in every chip as soon
+ * as one chip has no room for it after its name's last line, else after the name in every chip.
+ */
+export function stripCountsBelow(
+  shown: readonly string[],
+  needBelow: ReadonlySet<string>
+): boolean {
+  return shown.some((id) => needBelow.has(id));
+}
+
+function SegmentLabel({
+  title,
+  count,
+  countsBelow,
+  onNeedsBelow
+}: {
+  title: string;
+  count: string;
+  /** The strip's rule: every chip puts its count under its name. */
+  countsBelow: boolean;
+  /** Tells the strip whether this chip's count fits after its name's last line. */
+  onNeedsBelow: (needs: boolean) => void;
+}) {
   const { box, lines } = useFittedLines(title, (measure, width) => {
     const label = segmentLabel(title, count, measure, width);
     return label === null ? null : label.countBelow ? [...label.lines, below] : label.lines;
   });
-  const countBelow = lines?.at(-1) === below;
-  const nameLinesShown = countBelow ? lines!.slice(0, -1) : lines;
+  const needsBelow = lines?.at(-1) === below;
+  useLayoutEffect(() => {
+    if (lines !== null) onNeedsBelow(needsBelow);
+  }, [lines, needsBelow, onNeedsBelow]);
+  const countBelow = needsBelow || countsBelow;
+  const nameLinesShown = lines === null ? null : needsBelow ? lines.slice(0, -1) : lines;
   const countSpan = <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>;
   return (
     <span ref={box} data-name-lines="" className="block min-w-0 flex-1">
@@ -194,12 +252,20 @@ function SegmentLabel({ title, count }: { title: string; count: string }) {
 function Segment({
   t,
   segment,
+  countsBelow,
+  onNeedsBelow,
   onOpen
 }: {
   t: Translator;
   segment: ShapeSegment;
+  countsBelow: boolean;
+  onNeedsBelow: (id: string, needs: boolean) => void;
   onOpen?: ((id: string) => void) | undefined;
 }) {
+  const report = useCallback(
+    (needs: boolean) => onNeedsBelow(segment.id, needs),
+    [onNeedsBelow, segment.id]
+  );
   const title = segmentTitle(t, segment);
   const notes = countText(t, "notes", segment.notes);
   const label = [title, notes, segment.tooBig ? t("home.shape.rootTooBig") : null]
@@ -213,7 +279,7 @@ function Segment({
       // so the floor guards a misestimate and never decides a width.
       style={{
         flex: `${Math.max(1, segment.notes)} 1 0%`,
-        minWidth: segmentFloor(title, segment.notes, segment.tooBig)
+        minWidth: segmentFloor(title, segment.tooBig)
       }}
     >
       <button
@@ -232,7 +298,12 @@ function Segment({
         {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
         {/* The person's title on at most two lines, cut only between words; the count whole
             after its last line or under it. The button's label says both to a screen reader. */}
-        <SegmentLabel title={title} count={String(segment.notes)} />
+        <SegmentLabel
+          title={title}
+          count={String(segment.notes)}
+          countsBelow={countsBelow}
+          onNeedsBelow={report}
+        />
       </button>
     </li>
   );
@@ -256,7 +327,9 @@ function MoreSegment({
   return (
     <li
       data-shape-more=""
-      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: segmentMinWidth(text) }}
+      // No topic, so no share of the notes: as wide as its own words on two lines (the fold's
+      // width), and the named roots share the rest (gate U2, fifth reading).
+      style={{ flex: `0 0 ${more.width}px` }}
     >
       <button
         type="button"

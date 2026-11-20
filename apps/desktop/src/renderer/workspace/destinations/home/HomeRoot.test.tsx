@@ -8,7 +8,7 @@ import type { HomeData } from "./home-model";
 import type { HomeSnapshot } from "./home-store";
 import { HomeView, homeActions, homeState } from "./HomeRoot";
 import { countText } from "./home-text";
-import { segmentLabel } from "./HomeShape";
+import { segmentLabel, stripCountsBelow } from "./HomeShape";
 
 describe("a root's chip on Home's strip (gate U2, fifth reading)", () => {
   const measure = (text: string) => text.length * 7;
@@ -19,6 +19,14 @@ describe("a root's chip on Home's strip (gate U2, fifth reading)", () => {
       lines: ["Desenho experimental da", "retenção"],
       countBelow: false
     });
+  });
+
+  it("places the counts by one rule for the whole strip", () => {
+    // One chip without room after its name puts every shown chip's count under its name.
+    expect(stripCountsBelow(["a", "b", "c"], new Set(["b"]))).toBe(true);
+    expect(stripCountsBelow(["a", "b", "c"], new Set())).toBe(false);
+    // A chip folded away no longer decides.
+    expect(stripCountsBelow(["a", "c"], new Set(["b"]))).toBe(false);
   });
 
   it("puts the count under the name when the name's last line leaves it no room", () => {
