@@ -752,8 +752,24 @@ describe("following changes", () => {
       emit({
         type: "job.progress",
         lanes: {
-          heavy: { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 },
-          light: { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 }
+          heavy: {
+            queued: 0,
+            blocked: 0,
+            scheduled: 0,
+            running: 0,
+            succeeded: 0,
+            failed: 0,
+            canceled: 0
+          },
+          light: {
+            queued: 0,
+            blocked: 0,
+            scheduled: 0,
+            running: 0,
+            succeeded: 0,
+            failed: 0,
+            canceled: 0
+          }
         },
         changedIds: [],
         changedIdsTruncated: false

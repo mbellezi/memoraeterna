@@ -15,6 +15,7 @@ import {
   doneListLimit,
   initialActivitySnapshot,
   jobFactsOf,
+  jobFactsOfRecords,
   undoKey,
   type ActivityNavigation,
   type ActivitySnapshot,
@@ -147,7 +148,8 @@ export class ActivityController {
         if (
           shown?.running === jobs.running &&
           shown.waiting === jobs.waiting &&
-          shown.onHold === jobs.onHold
+          shown.onHold === jobs.onHold &&
+          shown.scheduled === jobs.scheduled
         )
           return;
         this.update({ jobs });
@@ -297,8 +299,8 @@ export class ActivityController {
   /**
    * The jobs that wait when the window opens: `job.progress` says nothing until a job moves, and
    * jobs that are paused on battery never do. The list cannot tell a job a blocker set aside from a
-   * queued one, so every queued job counts as waiting until the next event gives the exact split;
-   * the pill adds the two together.
+   * queued one, so every queued job that is due counts as waiting until the next event gives the
+   * exact split (the pill adds the two together); one due tomorrow is scheduled (`jobFactsOfRecords`).
    */
   private loadJobs(): void {
     const token = ++this.jobsToken;
@@ -307,9 +309,7 @@ export class ActivityController {
       .jobs.list()
       .then((records) => {
         if (token !== this.jobsToken || this.jobsFromEvents) return;
-        const count = (status: "running" | "queued") =>
-          records.filter((record) => record.status === status).length;
-        this.update({ jobs: { running: count("running"), waiting: count("queued"), onHold: 0 } });
+        this.update({ jobs: jobFactsOfRecords(records, this.clock()) });
       })
       .catch(() => undefined);
   }

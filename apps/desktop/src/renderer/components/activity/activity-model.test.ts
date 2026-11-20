@@ -1,4 +1,5 @@
 import {
+  defaultGardenerStatusConfig,
   gardenerBlockerClasses,
   gardenerBlockerKey,
   gardenerBlockerReasons,
@@ -17,6 +18,7 @@ import {
   budgetView,
   effectiveStatus,
   jobFactsOf,
+  jobFactsOfRecords,
   needsYouEntries,
   percentText,
   pillView,
@@ -229,8 +231,19 @@ describe("the pill", () => {
     const view = (jobs: ActivitySnapshot["jobs"]) =>
       pillView(en, activitySnapshot({ status: ready(runningStatus), jobs }));
     expect(view(null).waiting).toBe(0);
-    expect(view({ running: 1, waiting: 3, onHold: 2 }).waiting).toBe(5);
-    expect(view({ running: 1, waiting: 0, onHold: 0 }).waiting).toBe(0);
+    expect(view({ running: 1, waiting: 3, onHold: 2, scheduled: 0 }).waiting).toBe(5);
+    expect(view({ running: 1, waiting: 0, onHold: 0, scheduled: 0 }).waiting).toBe(0);
+  });
+
+  it("never counts work scheduled for later as waiting: a settled library is all up to date", () => {
+    const view = pillView(
+      en,
+      activitySnapshot({
+        status: ready(idleStatus),
+        jobs: { running: 0, waiting: 0, onHold: 0, scheduled: 1 }
+      })
+    );
+    expect(view).toMatchObject({ glyph: "check", text: "All up to date", waiting: 0 });
   });
 
   it("speaks every hold in every locale", () => {
@@ -288,9 +301,36 @@ describe("job counts", () => {
   it("add the lanes together and name no lane", () => {
     expect(
       jobFactsOf(
-        jobProgress({ running: 1, queued: 4, blocked: 2 }, { running: 1, queued: 3, blocked: 0 })
+        jobProgress(
+          { running: 1, queued: 4, blocked: 2 },
+          { running: 1, queued: 3, blocked: 0, scheduled: 1 }
+        )
       )
-    ).toEqual({ running: 2, waiting: 7, onHold: 2 });
+    ).toEqual({ running: 2, waiting: 7, onHold: 2, scheduled: 1 });
+  });
+
+  it("read from the list at start, put a first attempt due beyond the horizon apart as scheduled", () => {
+    const now = Date.parse("2026-11-20T12:00:00.000Z");
+    const at = (ms: number) => new Date(now + ms).toISOString();
+    const horizon = defaultGardenerStatusConfig.scheduledWithinMs;
+    expect(
+      jobFactsOfRecords(
+        [
+          { status: "running", attempts: 1, runAfter: at(-1_000) },
+          { status: "queued", attempts: 0, runAfter: at(-1_000) },
+          // A debounce inside the horizon is work now, as the glyph counts it.
+          { status: "queued", attempts: 0, runAfter: at(horizon) },
+          // The daily housekeeping, due tomorrow.
+          { status: "queued", attempts: 0, runAfter: at(24 * 60 * 60 * 1_000) },
+          // A retry waits for its next attempt whatever its time.
+          { status: "queued", attempts: 1, runAfter: at(24 * 60 * 60 * 1_000) },
+          // A record without its time cannot be told apart: it waits.
+          { status: "queued", attempts: 0 },
+          { status: "succeeded", attempts: 1, runAfter: at(-1_000) }
+        ],
+        now
+      )
+    ).toEqual({ running: 1, waiting: 4, onHold: 0, scheduled: 1 });
   });
 });
 

@@ -34,7 +34,14 @@ export const fixtures: ScreenModule["fixtures"] = {
     "gardener.status": idleStatus,
     "budget.snapshot": budgetSnapshot(),
     "inbox.counts": inboxCounts(0),
-    "jobs.list": [],
+    // A settled library: only the daily housekeeping, queued for tomorrow, which nothing waits on.
+    "jobs.list": [
+      {
+        status: "queued",
+        attempts: 0,
+        runAfter: new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString()
+      }
+    ],
     "changes.list": { items: [], nextCursor: null }
   }
 };

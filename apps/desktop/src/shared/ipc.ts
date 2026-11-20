@@ -861,6 +861,8 @@ export const jobRecordSchema = z
       .default([]),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
+    /** When a queued job may start: one due later than the Gardener's horizon is scheduled, not waiting. */
+    runAfter: z.string().datetime().optional(),
     aiExecution: z
       .object({
         provider: z.string().min(1),

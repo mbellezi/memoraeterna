@@ -637,6 +637,7 @@ function serializeJob(
     errorHistory,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
+    runAfter: job.runAfter.toISOString(),
     aiExecution: readJobAiExecution(job.payload),
     source: source
       ? {

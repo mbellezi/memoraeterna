@@ -67,8 +67,8 @@ describe("waitForSettled", () => {
     ]);
     const settled = await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
     expect(polls()).toBe(3);
-    // The bus still counts the two periodic passes and the download; the blocked one is `blocked`.
-    expect(settled.busAtRest).toBe(3);
+    // The bus still counts the download; the periodic passes are `scheduled`, the blocked one `blocked`.
+    expect(settled.busAtRest).toBe(1);
   });
 
   it("waits for a per-relation explanation the backfill queued", async () => {
@@ -85,11 +85,12 @@ describe("busCountAtRest", () => {
   it("counts the set-aside jobs the bus still reports as running or queued", () => {
     expect(
       busCountAtRest([
+        // Waits for its next day: the bus counts it as scheduled, never as waiting.
         job("gardener-retention", { dedupeKey: "gardener-retention" }),
         job("local-model-download", { status: "running" }),
         job("relation-explain", { blockedClass: "answer" })
       ])
-    ).toBe(2);
+    ).toBe(1);
   });
 
   it("leaves pending work out: the settle wait returns only once there is none", () => {

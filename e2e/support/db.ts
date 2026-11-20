@@ -137,15 +137,15 @@ export function isPendingWork(job: UnfinishedJob): boolean {
 
 /**
  * How many of the jobs the settle wait set aside `job.progress` still counts as `running` or
- * `queued` (the sum the bus recorder of a journey takes): a periodic pass waits queued for its next
- * day and a model download runs or waits, and the bus counts both; a job set aside until its class
- * clears is `blocked` there, never `queued`. A settled library's last event carries this many, not
- * 0: the daily `gardener-retention` pass is always queued once the app has run.
+ * `queued` (the sum the bus recorder of a journey takes): a model download runs or waits, and the
+ * bus counts it. A job set aside until its class clears is `blocked` there, and a periodic pass that
+ * waits for its next day is `scheduled`: neither is `queued`, so nothing waits at rest.
  */
 export function busCountAtRest(rows: readonly UnfinishedJob[]): number {
   return rows.filter(
     (row) =>
       !isPendingWork(row) &&
+      !(row.dedupeKey !== null && periodicPassKeys.includes(row.dedupeKey)) &&
       (row.status === "running" || (row.status === "queued" && row.blockedClass === null))
   ).length;
 }

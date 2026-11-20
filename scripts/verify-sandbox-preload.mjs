@@ -66,7 +66,15 @@ const received = [];
 const stopJobs = app.onAppEvent("job.progress", (event) => received.push(event.type));
 const stopDownloads = app.onAppEvent("model.download", (event) => received.push(event.type));
 assert.equal(listeners(), 1);
-const counts = { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 };
+const counts = {
+  queued: 0,
+  blocked: 0,
+  scheduled: 0,
+  running: 0,
+  succeeded: 0,
+  failed: 0,
+  canceled: 0
+};
 send({ type: "job.progress", lanes: "not counts" });
 send({ type: "nothing.here" });
 send({
