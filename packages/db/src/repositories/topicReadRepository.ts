@@ -118,15 +118,15 @@ export class TopicReadError extends Error {
  *
  * The window side is taken when the window's rank-0 placement events are at most half of what the
  * topics hold (`topic_stats.direct_items`); the probe that decides counts at most that many events
- * and stops. So a leaf of a quiet library reads a few events, and a whole tree read in the week its
- * whole library arrived reads its placements once (the planner may then hash the notes and sources,
- * which is the cheaper plan there). The cost follows the smaller of the window's placements and the
+ * and stops. So a leaf reads its own few placements, a whole tree in a quiet week reads the week's
+ * events, and a whole tree in the week its whole library arrived reads its placements once (the
+ * planner may then hash the notes and sources, which is the cheaper plan there). The cost follows the smaller of the window's placements and the
  * topics' items: in a week with a build, a rebuild or an import of everything it is the size of the
  * topics read, up to the whole library for a whole-tree read.
  *
- * The window cannot outlive the change-sets: those older than the retention
- * (`retention.changeSetDays` of the change-set config, default 90) are deleted with their events, so a retention under 90
- * days undercounts the history's longer windows, and under 7 days "new this week".
+ * The window cannot outlive the change-sets: those older than the retention (the change-set
+ * config's `retention.changeSetDays`, default 90) are deleted with their events, so a retention
+ * under 90 days undercounts the history's longer windows, and under 7 days "new this week".
  *
  * `tree`, `since` and `topics` (a `uuid[]` without repeats) are SQL expressions: parameters or
  * subqueries. A null `since` reads nothing. One row per new item: the topic that holds it now, its
@@ -247,8 +247,11 @@ export const topicReadSql = {
        and ($3::int is null or (t.position, t.id) > ($3::int, $4::uuid))
      order by t.position, t.id limit $5`,
   /**
-   * $1 tree, $2 topic IDs, $3 since (null: no "new this week", read as 0). One row per topic, in
-   * the order of $2. The new items are counted over the topics read and below them, nothing else.
+   * $1 tree, $2 topic IDs, $3 since (null: no "new this week", read as 0), $4 the topics of their
+   * subtrees without repeats (`subtrees`; empty with a null since). One row per topic, in the order
+   * of $2. The new items are counted over $4 only: passed as a value, the planner sees how many
+   * topics (and so placements) it reads and can hash the notes for a large set, where a set built
+   * in the statement is planned as ten topics and read note by note.
    */
   nodes: `with recursive tops as (
       select t.id, w.ord from unnest($2::uuid[]) with ordinality as w(id, ord)
@@ -258,7 +261,7 @@ export const topicReadSql = {
       union all
       select sub.top, c.id from sub
         ${childrenOf("sub.id")}
-    ), recent as (${recentPlacementsSql(3, "(select array_agg(distinct sub.id) from sub)")}),
+    ), recent as (${recentPlacementsSql(3, "$4::uuid[]")}),
     flagged as (${flaggedSql}),
     totals as (
       select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent
@@ -282,6 +285,12 @@ export const topicReadSql = {
       left join totals on totals.top = t.id
       left join flagged f on f.topic_id = t.id
      order by tops.ord`,
+  /** $1 tree, $2 topic IDs: those topics and every live descendant, each once. */
+  subtrees: `with recursive sub as (
+      select t.id from topics t where t.id = any($2::uuid[]) and t.tree_id = $1 and t.retired_at is null
+      union
+      select c.id from sub ${childrenOf("sub.id")}
+    ) select id from sub`,
   /** $1 tree, $2 topic: the topic and every live descendant. */
   subtree: `with recursive sub as (
       select t.id from topics t where t.id = $2 and t.tree_id = $1 and t.retired_at is null
@@ -754,7 +763,14 @@ async function readNodes(
   since: Date | null
 ): Promise<NodeRow[]> {
   if (ids.length === 0) return [];
-  return (await db.query<NodeRow>(topicReadSql.nodes, [tree.id, [...ids], since])).rows;
+  // The topics whose new items count: those read and their subtrees (none when not shown).
+  const counted =
+    since === null
+      ? []
+      : (await db.query<{ id: string }>(topicReadSql.subtrees, [tree.id, [...ids]])).rows.map(
+          (row) => row.id
+        );
+  return (await db.query<NodeRow>(topicReadSql.nodes, [tree.id, [...ids], since, counted])).rows;
 }
 
 async function readSubtreeIds(db: Snapshot, tree: ActiveTree, id: string): Promise<string[]> {

@@ -332,8 +332,8 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
       const since = ago(topicReadDefaults.recentDays * dayMs);
       const statements: Array<[string, unknown[]]> = [
         [topicReadSql.recent, [treeId, since, Object.values(topic)]],
-        [topicReadSql.nodes, [treeId, [topic.root, topic.a, topic.b], since]],
-        [topicReadSql.nodes, [treeId, [topic.a1], null]],
+        [topicReadSql.nodes, [treeId, [topic.root, topic.a, topic.b], since, Object.values(topic)]],
+        [topicReadSql.nodes, [treeId, [topic.a1], null, []]],
         [topicHistorySql.arrivals, [Object.values(topic), now, "UTC", 90]]
       ];
       const scanned: string[] = [];

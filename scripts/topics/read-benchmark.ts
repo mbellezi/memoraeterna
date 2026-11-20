@@ -390,8 +390,12 @@ try {
     ];
     const statements: Array<[string, string, unknown[]]> = [
       ["children", topicReadSql.children, [tree.id, tree.rootId, null, null, 101]],
-      ["nodes (root children)", topicReadSql.nodes, [tree.id, [tree.rootId, ...areas], since]],
-      ["nodes (leaf)", topicReadSql.nodes, [tree.id, [leaf], since]],
+      [
+        "nodes (root children)",
+        topicReadSql.nodes,
+        [tree.id, [tree.rootId, ...areas], since, allTopics]
+      ],
+      ["nodes (leaf)", topicReadSql.nodes, [tree.id, [leaf], since, [leaf]]],
       ["counts (area)", topicReadSql.counts, [subtree]],
       ["sources (area)", topicReadSql.sources, [subtree, 300, 300, 20]],
       ["direct central notes", topicReadSql.directCentral, [leaf, 6]],

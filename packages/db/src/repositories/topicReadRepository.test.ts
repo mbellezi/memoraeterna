@@ -1017,7 +1017,15 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
       ).rows.map((row) => row.id);
       const statements: Array<[string, unknown[]]> = [
         [topicReadSql.children, [ids.tree, ids.root, null, null, 101]],
-        [topicReadSql.nodes, [ids.tree, [ids.root, ids.a, ids.b], new Date(Date.now() - 6e8)]],
+        [
+          topicReadSql.nodes,
+          [
+            ids.tree,
+            [ids.root, ids.a, ids.b],
+            new Date(Date.now() - 6e8),
+            [ids.root, ids.a, ids.b, ids.c, ids.a1, ids.a2, ids.b1]
+          ]
+        ],
         [topicReadSql.counts, [[ids.a, ids.a1, ids.a2]]],
         [topicReadSql.sources, [[ids.a, ids.a1, ids.a2], 300, 300, 20]],
         [topicReadSql.directCentral, [ids.a1, 6]],
