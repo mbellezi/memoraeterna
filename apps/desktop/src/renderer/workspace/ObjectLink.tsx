@@ -23,6 +23,8 @@ import { useObjectChanged } from "../lib/object-events";
 import {
   anchorsPassage,
   cardPlacement,
+  cardRun,
+  marginOccupiedAttribute,
   countKey,
   isRelationLink,
   kindWordKeys,
@@ -267,8 +269,14 @@ export function ObjectCard({
             />
           </div>
         ) : place.length > 0 ? (
-          <p className="m-0 text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
-            <PlaceText t={t} path={place} />
+          // The path opens with the topic glyph, as the ribbon and quick-look's do (gate U2, the
+          // interactions' first reading: the card's path was bare text).
+          <p
+            data-card-path=""
+            className="m-0 flex items-start gap-1.5 text-xs leading-5 text-secondary-foreground [text-wrap:pretty]"
+          >
+            <ObjectKindGlyph kind="topic" size={12} className="mt-1 text-object-topic" />
+            <PlaceText t={t} path={place} className="min-w-0" />
           </p>
         ) : null}
         {surface === "empty" ? (
@@ -357,6 +365,8 @@ export interface ObjectLinkProps extends AnchorProps {
 /** The card is `w-80`; its gap and its least distance from the window edge match the primitive's. */
 const cardWidthRem = 20;
 const cardGapPx = 8;
+/** The height a card is taken to have before it is drawn: a title, a path, a passage and a foot. */
+const cardHeightRem = 16;
 
 /**
  * Where the card of a link in running text hangs: past the text block the link is in, so it never
@@ -369,15 +379,31 @@ function placeInMargin(anchor: HTMLElement, prefer: "left" | "right"): CardPlace
     return { side: prefer, sideOffset: cardGapPx };
   const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const block = anchor.closest("p, li, blockquote, h1, h2, h3, h4, h5, h6, [data-reading-column]");
-  return cardPlacement({
-    link: anchor.getBoundingClientRect(),
-    block: block ? block.getBoundingClientRect() : null,
+  const link = anchor.getBoundingClientRect();
+  const box = block ? block.getBoundingClientRect() : null;
+  const cardWidth = cardWidthRem * root;
+  const placement = cardPlacement({
+    link,
+    block: box,
     viewportWidth,
-    cardWidth: cardWidthRem * root,
+    cardWidth,
     gap: cardGapPx,
     edge: cardGapPx,
     prefer
   });
+  if (placement === null) return null;
+  // What reaches into the margin on the card's side (the relation rows, Evidence) is not covered.
+  const from = box ?? link;
+  const span =
+    placement.side === "right"
+      ? { left: from.right + cardGapPx, right: from.right + cardGapPx + cardWidth }
+      : { left: from.left - cardGapPx - cardWidth, right: from.left - cardGapPx };
+  const scope = anchor.closest("[data-surface]") ?? document;
+  const occupied = [...scope.querySelectorAll(`[${marginOccupiedAttribute}]`)].map((element) =>
+    element.getBoundingClientRect()
+  );
+  const run = cardRun({ link, span, occupied, height: cardHeightRem * root, gap: cardGapPx });
+  return run ? { ...placement, ...run } : placement;
 }
 
 const focusRing =
@@ -424,10 +450,14 @@ export function ObjectLink({
       const next = placeInMargin(element, side === "left" ? "left" : "right");
       // The same place keeps the same object, so a re-measure that changes nothing renders nothing.
       setPlaced((held) =>
-        held && next && "sideOffset" in held && held.side === next.side
-          ? held.sideOffset === next.sideOffset
-            ? held
-            : next
+        held &&
+        next &&
+        "sideOffset" in held &&
+        held.side === next.side &&
+        held.sideOffset === next.sideOffset &&
+        held.align === next.align &&
+        held.alignOffset === next.alignOffset
+          ? held
           : next
       );
     };
@@ -484,6 +514,10 @@ export function ObjectLink({
         <HoverCardContent
           side={placed.side}
           sideOffset={"sideOffset" in placed ? placed.sideOffset : undefined}
+          {...("align" in placed && placed.align ? { align: placed.align } : {})}
+          {...("alignOffset" in placed && placed.alignOffset !== undefined
+            ? { alignOffset: placed.alignOffset }
+            : {})}
           portal={portal}
           role="group"
           aria-label={t("preview.card.label")}
