@@ -12,14 +12,21 @@
 // clean-install run: the writer is real (a Codex credential file or an API key), the two models are
 // downloaded for real into the scratch profile, and the time the pipeline spent waiting for the
 // downloads is kept next to the cassette as the download term D of E6.
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { presetCatalogIds } from "@app/domain";
 import { z } from "zod";
 
 import { firstRunRankerCatalogIds } from "../first-run-ranker.js";
-import { generationCapabilities } from "../topics-e2e/config.js";
+import {
+  CodexWriterSchema,
+  UsageError,
+  codexMinimumRemainingMinutes,
+  codexWriterFromFlags,
+  defaultCodexModel,
+  insideCache
+} from "../topics-e2e/codex-writer.js";
 import {
   TopicReleaseSettingsSchema,
   defaultTopicReleaseNotes,
@@ -35,16 +42,12 @@ export const defaultFirstSourceKey = "plos-one-murre-dros-2015";
 export const defaultSecondSourceKey = "wikibooks-en-memory-and-language";
 export const defaultLocale = "pt-BR";
 export const defaultApiKeyEnv = "MEMORA_E2E_API_KEY";
-/** The model of the owner's Codex subscription (spec 8.2). */
-export const defaultCodexModel = "gpt-5.6-luna";
 /** The bar of E6: each replay plus the download term D must fit in this. */
 export const e6BudgetMinutes = 10;
 /** The light lane may take at most this long to drain, at each release of the topic work. */
 export const defaultLaneTimeoutMinutes = 15;
 /** How long the install of a model may take (a download on a slow line, or a seeded copy). */
 export const defaultDownloadTimeoutMinutes = 60;
-/** A Codex access token must outlive the run by this much: the harness never refreshes it. */
-export const codexMinimumRemainingMinutes = 45;
 
 /** The two models of the first run in Hybrid (decision 12: MLX first where MLX runs). */
 export const firstRunModels = {
@@ -53,30 +56,15 @@ export const firstRunModels = {
   rankerGguf: firstRunRankerCatalogIds.gguf
 } as const;
 
-export class UsageError extends Error {
-  public constructor(message: string) {
-    super(message);
-    this.name = "UsageError";
-  }
-}
+// The Codex route is shared with `topics:e2e` (`topics-e2e/codex-writer.ts`).
+export {
+  UsageError,
+  codexCapabilities,
+  codexMinimumRemainingMinutes,
+  defaultCodexModel
+} from "../topics-e2e/codex-writer.js";
 
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable name");
-
-/** The Codex capabilities Settings gives a generation model (no API key: the sign-in is OAuth). */
-export const codexCapabilities = generationCapabilities.filter(
-  (capability) => capability !== "requires-api-key"
-);
-
-const CodexWriterSchema = z
-  .object({
-    kind: z.literal("codex"),
-    modelId: z.string().trim().min(1),
-    /** A Codex-wire server other than ChatGPT's (a loopback fake in a test); the default otherwise. */
-    baseUrl: z.string().url().optional(),
-    /** A JSON file with the OAuth credential (`access`, `expires`, `accountId`); read, never copied. */
-    credentialFile: z.string().min(1)
-  })
-  .strict();
 
 const RemoteWriterSchema = z
   .object({
@@ -268,11 +256,6 @@ export const usage = `Usage: npm run firstrun:e2e -- [options]
     --max-tokens <n>            required: cap on live remote tokens
 `;
 
-function insideCache(root: string, directory: string): boolean {
-  const inside = relative(resolve(root, ".cache"), directory);
-  return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
-}
-
 function positiveNumber(flag: string, value: string | undefined, fallback: number): number {
   if (value === undefined) return fallback;
   const number = Number(value);
@@ -452,25 +435,14 @@ function writerFromFlags(
         throw new UsageError(
           `--${flag} is for an API key route; Codex signs in with --codex-credential-file`
         );
-    const credentialFile = text("codex-credential-file");
-    if (!credentialFile)
-      throw new UsageError(
-        "A Codex recording needs --codex-credential-file <file> (the OAuth credential, kept outside the repository)"
-      );
-    const path = resolve(credentialFile);
-    // A credential never sits in the working tree: a repository path other than the ignored cache is refused.
-    const inside = relative(root, path);
-    const inRepository = inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
-    if (inRepository && !insideCache(root, path))
-      throw new UsageError(
-        "--codex-credential-file must be outside the repository (or inside its ignored .cache)"
-      );
-    return CodexWriterSchema.parse({
-      kind: "codex",
-      modelId: text("writer-model") ?? defaultCodexModel,
-      ...(text("writer-base-url") ? { baseUrl: text("writer-base-url") } : {}),
-      credentialFile: path
-    });
+    return codexWriterFromFlags(
+      {
+        credentialFile: text("codex-credential-file"),
+        modelId: text("writer-model"),
+        baseUrl: text("writer-base-url")
+      },
+      root
+    );
   }
   if (text("codex-credential-file") !== undefined)
     throw new UsageError("--codex-credential-file is for --writer-provider openai-codex");

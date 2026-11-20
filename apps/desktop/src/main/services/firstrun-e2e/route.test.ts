@@ -13,7 +13,7 @@ import {
   writeRecordedFirstRun
 } from "./route.js";
 import { topicReleaseSettings } from "./topic-release.js";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -82,18 +82,24 @@ describe("the Codex credential of a recording", () => {
     }
   });
 
-  it("reads the file through the reader it is given, and says when it cannot", async () => {
-    const writer = { kind: "codex", modelId: "m", credentialFile: "/c.json" } as const;
-    await expect(readCodexCredential(writer, now, async () => credential())).resolves.toMatchObject(
-      {
-        accountId: "acct-1"
-      }
-    );
-    await expect(
-      readCodexCredential(writer, now, async () => {
-        throw new Error("ENOENT");
-      })
-    ).rejects.toThrow("could not be read");
+  it("reads a private file outside the checkout, and says when it cannot", async () => {
+    // The checks of the file itself are `topics-e2e/codex-writer.test.ts`'s.
+    const home = await mkdtemp(join(tmpdir(), "memora-firstrun-codex-"));
+    try {
+      const credentialFile = join(home, "c.json");
+      await writeFile(credentialFile, credential(), { mode: 0o600 });
+      const writer = { kind: "codex", modelId: "m", credentialFile } as const;
+      await expect(
+        readCodexCredential(writer, now, { root: join(home, "repo") })
+      ).resolves.toMatchObject({ accountId: "acct-1" });
+      await expect(
+        readCodexCredential({ ...writer, credentialFile: join(home, "absent.json") }, now, {
+          root: join(home, "repo")
+        })
+      ).rejects.toThrow("does not exist");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("gives a replay a placeholder that lasts and refreshes nothing", () => {
