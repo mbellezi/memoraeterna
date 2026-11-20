@@ -115,10 +115,13 @@ export function StatusBand(props: StatusBandProps) {
           {lead}
         </span>
       );
+    // "N fontes citadas": the band counts what the answer cites, the rail what the Ask read ("lidos
+    // de M fontes"); a bare "2 fontes" beside "lidos de 3 fontes" read as a contradiction (gate
+    // U2, the interactions' first reading).
     if (sources > 0)
       rest.push(
         <span className="text-secondary-foreground">
-          {plural(t, sources, "askPanel.band.sourcesOne", "askPanel.band.sourcesMany")}
+          {plural(t, sources, "askPanel.band.citedOne", "askPanel.band.citedMany")}
         </span>
       );
     if (canAskAgain)

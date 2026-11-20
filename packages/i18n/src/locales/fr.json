@@ -4118,6 +4118,8 @@
       "answeringSourcesMany": "{count} sources citées jusqu’ici",
       "answeringSourcesOne": "{count} source citée jusqu’ici",
       "canceled": "Arrêtée par vous",
+      "citedMany": "{count} sources citées",
+      "citedOne": "{count} source citée",
       "continue": "Continuer",
       "doneOn": "Réponse du {date}",
       "retrieving": "Lecture de la bibliothèque",
