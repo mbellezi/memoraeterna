@@ -10,10 +10,18 @@ import {
 } from "./job-progress.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const zero = { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 };
+const zero = {
+  queued: 0,
+  blocked: 0,
+  scheduled: 0,
+  running: 0,
+  succeeded: 0,
+  failed: 0,
+  canceled: 0
+};
 
 const activity = (cursor: string, overrides: Partial<JobActivity> = {}): JobActivity => ({
-  counts: { heavy: { ...zero, running: 1 }, light: { ...zero, queued: 12 } },
+  counts: { heavy: { ...zero, running: 1 }, light: { ...zero, queued: 12, scheduled: 1 } },
   changedIds: [],
   changedIdsTruncated: false,
   cursor,
@@ -43,7 +51,8 @@ describe("job.progress from the supervisor's notices", () => {
     expect(AppEventSchema.safeParse(event).success).toBe(true);
     expect(event).toEqual({
       type: "job.progress",
-      lanes: { heavy: { ...zero, running: 1 }, light: { ...zero, queued: 12 } },
+      // The work scheduled for later travels beside the waiting work, never inside it.
+      lanes: { heavy: { ...zero, running: 1 }, light: { ...zero, queued: 12, scheduled: 1 } },
       changedIds: [id(1)],
       changedIdsTruncated: true
     });

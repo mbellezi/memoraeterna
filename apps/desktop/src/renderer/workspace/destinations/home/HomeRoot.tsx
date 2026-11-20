@@ -9,6 +9,7 @@ import {
   SkeletonLines,
   SkeletonRows
 } from "../../../components/ui/skeleton";
+import { dialogOrMenuOnScreen } from "../../../lib/close-panel";
 import { cn } from "../../../lib/cn";
 import { useStableCallback } from "../../../lib/stable-callback";
 import type { HomeInboxRow } from "../../../../shared/ipc-home";
@@ -436,8 +437,8 @@ export function HomeRoot({ t, active, onState, onOpen }: PanelProps) {
         })
       )
         return;
-      // A dialog or a menu on screen owns Enter.
-      if (document.querySelector("[role='dialog'], [role='menu']")) return;
+      // A dialog or a menu on screen owns Enter, the quick-look sheet included.
+      if (dialogOrMenuOnScreen(document, { previews: true })) return;
       event.preventDefault();
       resume(addresses.split("\n"));
     };

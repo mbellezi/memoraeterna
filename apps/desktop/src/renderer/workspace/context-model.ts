@@ -16,6 +16,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { connectionCountWords, countedWords, suggestionWords } from "../lib/connection-words";
 import { isSingular } from "../lib/plural";
 import { relationTypeView, stances, type Stance } from "../lib/relation-stance";
+import { contextTabLabelKeys } from "../../shared/app-menu";
 import { contextTabIds, type ContextTabId, type WorkspaceState } from "./state";
 
 /**
@@ -125,14 +126,7 @@ export function tabForKey(
   return null;
 }
 
-export const tabLabelKeys: Readonly<Record<ContextTabId, MessageKey>> = {
-  connections: "contextPanel.tabs.connections",
-  evidence: "contextPanel.tabs.evidence",
-  ask: "contextPanel.tabs.ask",
-  mentions: "contextPanel.tabs.mentions",
-  graph: "contextPanel.tabs.graph",
-  history: "contextPanel.tabs.history"
-};
+export const tabLabelKeys: Readonly<Record<ContextTabId, MessageKey>> = contextTabLabelKeys;
 
 /**
  * Where focus goes when the overlay opens (below 1280 px), first match first. Perguntar opens on

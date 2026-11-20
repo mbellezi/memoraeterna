@@ -33,8 +33,8 @@ approved version changes, update this file in the same change.
 | `typescript-eslint` | `8.71.0` | TypeScript lint rules; supports TypeScript `>=4.8.4 <6.1.0` |
 | `eslint-plugin-react-hooks` | `7.1.1` | Hooks rules for renderer code |
 | `globals` | `17.12.0` | Environment globals for the ESLint config |
-| `@playwright/test` | `1.64.1` | Electron journeys only (F5 D2, Apache-2.0); install with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, never `playwright install` |
-| `umap-js` | `1.4.0` | Dev only: the Atlas spike (F5 D2, MIT) |
+| `@playwright/test` | `1.64.1` | Electron journeys and live screens in `e2e/` only (F5 D2, Apache-2.0); install with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, never `playwright install` |
+| `umap-js` | `1.4.0` | Dev only: the Atlas spike's runner in `scripts/spikes/atlas/` (F5 D2, MIT) |
 | CPython | `3.13.13` | Isolated Docling sidecar only |
 
 Directly executed `.ts` files must stay within Node's erasable TypeScript syntax
@@ -135,7 +135,8 @@ Add exact versions here when the owning phase adopts them (see `docs/plan.md`).
   rejected it for matching and F3 retired it as decision 3's second fallback
   (Q18; a bake-off control only), so it is not in the catalog.
 - `@sigma/layer-webgl` `3.0.0` for the Atlas, only after its spike (F6). `umap-js`
-  `1.4.0` is a dev dependency of the F5 spike and enters the product only on F6's go.
+  `1.4.0` stays a dev dependency of the F5 spike, which recorded no-go on its frozen
+  criterion (`docs/spikes/atlas-f5.md`); it enters the product only on an F6 go.
   Stay on `sigma` `3.0.3` until a sigma 4 spike decides otherwise.
 
 Avoid `@cosmograph/*` while it is licensed CC-BY-NC-4.0; use `@cosmos.gl/graph`
