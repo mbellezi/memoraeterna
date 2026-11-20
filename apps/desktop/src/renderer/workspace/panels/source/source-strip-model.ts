@@ -105,16 +105,15 @@ function stepValues(steps: Steps): Record<StripStepId, StripMessage | null> {
     pending: StripMessage | null
   ) => (state === "notApplicable" ? notApplicable : state === "pending" ? pending : active);
 
+  // "Lida" over "lida" said one word twice (gate U2, the interactions' first reading): a read text
+  // with no page count says nothing under its step; a measure is the only value worth a line.
   const read = pick(
     steps.read.state,
     steps.read.pages !== null
       ? count("sourcePage.strip.values.pagesOne", "sourcePage.strip.values.pages", steps.read.pages)
-      : {
-          key:
-            steps.read.state === "done"
-              ? "sourcePage.strip.values.readDone"
-              : "sourcePage.strip.values.reading"
-        },
+      : steps.read.state === "done"
+        ? null
+        : { key: "sourcePage.strip.values.reading" },
     waiting
   );
   const chunks = pick(
