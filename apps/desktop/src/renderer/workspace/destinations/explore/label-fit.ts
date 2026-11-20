@@ -54,6 +54,32 @@ function headEndsOnFunctionWord(text: string): boolean {
   return head.length > 0 && isFunctionWord(head[head.length - 1] ?? "");
 }
 
+/** The words of a drawn form that are not function words, its ellipsis set aside. */
+const contentWords = (text: string): number =>
+  words(text.split(ellipsis).join(" ")).filter((word) => !isFunctionWord(word)).length;
+
+/** The content words before a drawn form's ellipsis; a form with no ellipsis has them all. */
+function contentHeadWords(text: string): number {
+  const at = text.indexOf(ellipsis);
+  return contentWords(at < 0 ? text : text.slice(0, at));
+}
+
+/**
+ * A two-line form that reads better than a one-line form: it shows more of the label's content
+ * words, keeps the label's last word (the end that tells it apart), and its second line does not
+ * start on "…".
+ */
+function readsBetter(lines: readonly string[], one: string, label: string): boolean {
+  const last = lines[lines.length - 1] ?? "";
+  const end = words(label).at(-1) ?? "";
+  return (
+    !last.startsWith(ellipsis) &&
+    end !== "" &&
+    last.endsWith(end) &&
+    contentWords(lines.join(" ")) > contentWords(one)
+  );
+}
+
 export interface FittedLabel {
   /** What to draw. */
   text: string;
@@ -197,7 +223,60 @@ export function fitLines(
    * ending after its last whole word: a topic's name that does not fit in its two lines keeps the
    * words that tell it apart ("Procedimentos de / aprendizagem…reprodução").
    */
-  keepEnd = false
+  keepEnd = false,
+  options: FitLinesOptions = {}
+): { lines: string[]; cut: boolean } {
+  const fitted = fitLinesGreedy(label, measure, width, maxLines, keepEnd);
+  if (!fitted.cut || options.contentEnd !== true) return fitted;
+  return { lines: endOnContentWord(fitted.lines, measure, width), cut: true };
+}
+
+export interface FitLinesOptions {
+  /**
+   * A clamped last line never ends on a function word before its ellipsis: that word goes ("Limitações
+   * e / vantagens…", not "vantagens do…"; the navigator's open leaf and its places, gate U2 11-20).
+   */
+  contentEnd?: boolean;
+}
+
+/**
+ * Lines whose last one ends on "…" give up the function words before it; a last line left with
+ * none but function words goes, and the line above ends the label.
+ */
+function endOnContentWord(lines: readonly string[], measure: Measure, width: number): string[] {
+  const kept = [...lines];
+  const last = kept[kept.length - 1] ?? "";
+  if (!last.endsWith(ellipsis)) return kept;
+  const ending = (line: string) => {
+    let head = words(line);
+    while (
+      head.length > 0 &&
+      (isFunctionWord(head[head.length - 1] ?? "") ||
+        measure(`${head.join(" ")}${ellipsis}`) > width)
+    )
+      head = head.slice(0, -1);
+    return head;
+  };
+  const head = ending(last.slice(0, -ellipsis.length));
+  if (head.length > 0) {
+    kept[kept.length - 1] = `${head.join(" ")}${ellipsis}`;
+    return kept;
+  }
+  // The last line holds only function words: it goes, and the line above ends the label.
+  if (kept.length === 1) return kept;
+  kept.pop();
+  const above = ending(kept[kept.length - 1] ?? "");
+  if (above.length === 0) return lines.slice();
+  kept[kept.length - 1] = `${above.join(" ")}${ellipsis}`;
+  return kept;
+}
+
+function fitLinesGreedy(
+  label: string,
+  measure: Measure,
+  width: number,
+  maxLines: number,
+  keepEnd: boolean
 ): { lines: string[]; cut: boolean } {
   const parts = words(label);
   if (width <= 0 || parts.length === 0 || maxLines < 1)
@@ -267,11 +346,15 @@ export function fitLinesBesideCount(
   width: number,
   maxLines: number,
   countRoom: number,
-  keepEnd = false
+  keepEnd = false,
+  options: FitLinesOptions = {}
 ): { lines: string[]; cut: boolean; countDropped: boolean } {
-  const beside = fitLines(label, measure, width, maxLines, keepEnd);
+  const beside = fitLines(label, measure, width, maxLines, keepEnd, options);
   if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
-  return { ...fitLines(label, measure, width + countRoom, maxLines, keepEnd), countDropped: true };
+  return {
+    ...fitLines(label, measure, width + countRoom, maxLines, keepEnd, options),
+    countDropped: true
+  };
 }
 
 /**
@@ -435,12 +518,18 @@ export function fitAmong(
     const form = formOf(text);
     return others.every((other) => !formReads(form, other));
   };
-  if (alone(plain.text)) return { lines: [plain.text], cut: true };
+  // A one-line form whose head keeps one content word at most reads as a riddle ("Sono…
+  // esquecimento", "Questões…estudo"): with a second line, the row uses it first (gate U2, 11-20).
+  const plainAlone = alone(plain.text);
+  const riddle = plainAlone && maxLines >= 2 && contentHeadWords(plain.text) <= 1;
+  if (plainAlone && !riddle) return { lines: [plain.text], cut: true };
   if (maxLines >= 2)
     for (const lines of twoLineForms(whole, measure, width)) {
       const text = asOne(lines);
-      if (alone(text)) return { lines, cut: text !== whole };
+      if (alone(text) && (!riddle || readsBetter(lines, plain.text, whole)))
+        return { lines, cut: text !== whole };
     }
+  if (plainAlone) return { lines: [plain.text], cut: true };
   for (const text of oneLineForms(whole, measure, width))
     if (alone(text)) return { lines: [text], cut: true };
   return { lines: [plain.text], cut: true };

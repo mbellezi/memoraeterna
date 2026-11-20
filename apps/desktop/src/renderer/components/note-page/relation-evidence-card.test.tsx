@@ -8,6 +8,7 @@ import {
 } from "@app/domain";
 import { createTranslator, supportedLanguageCodes, type Translator } from "@app/i18n";
 
+import { relationTypeView } from "../../lib/relation-stance";
 import { NotePageView, type NotePageViewProps } from "./NotePageView";
 import { fixtureId, idleMore, notePage, relationItem, viewProps } from "./note-page-fixtures";
 
@@ -471,9 +472,10 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
 
   it("calls a relation nobody gave a direction linked, in its row and in its card, and states no one extends", () => {
     const html = open(suggested(60));
-    // The row's label reads "linked: extends", never the bare verb beside the other note.
-    expect(text(html)).toContain("linked: extends");
-    expect(flat(html)).toContain("This note and “Idea 60.” are linked: extends");
+    // The row's label reads "one extends the other" (a whole phrase, gate U2 sixth reading), never
+    // the bare verb beside the other note.
+    expect(text(html)).toContain("one extends the other");
+    expect(flat(html)).toContain("This note and “Idea 60.” are linked: one extends the other");
     expect(text(html)).not.toContain("direction confirmed");
     expect(text(html)).not.toContain("direction set by you");
     // A relation that reads both ways is not "linked".
@@ -585,8 +587,6 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
         "notePage.card.directionDecider",
         "notePage.card.direction.legend",
         "notePage.card.direction.none",
-        "notePage.card.direction.otherSubject",
-        "notePage.card.direction.otherObject",
         "notePage.card.direction.hint",
         "knowledge.relations.linked"
       ] as const) {
@@ -610,8 +610,30 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
         render(pageOf([suggested(66)]), { openCard: fixtureId(66) }, t)
       );
       expect(thisToOther!.label, code).not.toBe(otherToThis!.label);
-      expect(thisToOther!.label, code).toContain(t("notePage.card.direction.otherObject"));
-      expect(otherToThis!.label, code).toContain(t("notePage.card.direction.otherSubject"));
+      // Each one is the language's whole sentence, never a verb joined to a noun phrase.
+      const { sentences } = relationTypeView(suggested(66).type);
+      expect(thisToOther!.label, code).toBe(t(sentences.thisToOther!));
+      expect(otherToThis!.label, code).toBe(t(sentences.otherToThis!));
     }
+  });
+
+  it("writes each direction whole in pt-BR, with its contractions (gate U2, sixth reading)", () => {
+    // "Esta nota é um exemplo de a outra nota" and "depende de esta nota" were composed at run time.
+    const pt = createTranslator("pt-BR");
+    const card = (type: string, direction: "incoming" | "outgoing" | "unknown") =>
+      render(
+        pageOf([suggested(68, { type, direction, directionSource: "owner" })]),
+        { openCard: fixtureId(68) },
+        pt
+      );
+    const [, thisToOther, otherToThis] = radios(card("depends_on", "unknown"));
+    expect(thisToOther!.label).toBe("Esta nota depende da outra nota");
+    expect(otherToThis!.label).toBe("A outra nota depende desta nota");
+    const [, exampleThis, exampleOther] = radios(card("example_of", "unknown"));
+    expect(exampleThis!.label).toBe("Esta nota é um exemplo da outra nota");
+    expect(exampleOther!.label).toBe("A outra nota é um exemplo desta nota");
+    // The card's sentence: the other note's title, then "depende desta nota".
+    expect(flat(card("depends_on", "incoming"))).toContain("” depende desta nota");
+    expect(flat(card("depends_on", "outgoing"))).toContain("Esta nota depende de “");
   });
 });

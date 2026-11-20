@@ -1,8 +1,10 @@
 // The DOM globals must exist before the panel's modules load: keep this import first.
 import { createTestDom, type TestDom } from "./test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { createTranslator } from "@app/i18n";
 
-import { focusWhenDrawn } from "./ContextPanel";
+import { ContextPanel, focusWhenDrawn } from "./ContextPanel";
 import { contextToggle } from "./use-context-panel";
 
 // Gate U2, fifth reading: ⌘⇧\ focused the prefilled Perguntar field in the 960 overlay but left it
@@ -50,6 +52,32 @@ describe("focusing the docked panel once it is drawn", () => {
     focusWhenDrawn(root, ["textarea", '[role="tab"][aria-selected="true"]'], done);
     expect(focus).toHaveBeenCalledTimes(1);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the field's focus when a widened window docks the overlay (gate U2, sixth reading)", async () => {
+    // The live capture presses ⌘⇧\ once, at 960, and then widens the window to 1440: the overlay
+    // docks. Its body was drawn again in the docked layout, and the focused field went with it.
+    const Field = () => createElement("textarea", { "aria-label": "Perguntar" });
+    const registry = [{ tab: "ask" as const, Component: Field }];
+    const panel = (mode: "strip" | "docked") =>
+      createElement(ContextPanel, {
+        t: createTranslator("pt-BR"),
+        focus: { kind: "entity", id: "e1", address: "memora://entity/e1" },
+        tab: "ask",
+        onTab: () => undefined,
+        mode,
+        open: true,
+        onOpenChange: () => undefined,
+        onOpen: () => undefined,
+        registry
+      });
+    await dom.render(panel("strip"));
+    const field = dom.host.querySelector("textarea") as HTMLTextAreaElement;
+    // The overlay's opening focuses it (the test DOM keeps no active element: the node is the
+    // proof, a field drawn again is a new node with no focus).
+    await dom.render(panel("docked"));
+    expect(dom.host.querySelector("textarea")).toBe(field);
+    expect(field.isConnected).toBe(true);
   });
 
   it("is the caller's toggle, docked: the panel shown by ⌘⇧\\ is the one that takes focus", () => {

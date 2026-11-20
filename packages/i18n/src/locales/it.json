@@ -2156,7 +2156,8 @@
       "empty": "Non c’è ancora nulla di organizzato. Gli argomenti compaiono qui man mano che le note create dalle tue fonti vengono collocate.",
       "moreTopics": "Mostra altri argomenti",
       "moreInTopic": "altri {count} nell’argomento",
-      "moreItems": "altri {count}",
+      "moreItems": "Mostra altri · {count} elementi",
+      "moreItemsOne": "Mostra altri · 1 elemento",
       "moreFailed": "Impossibile caricare altro. Riprova",
       "inPanel": "{count} elementi nel pannello",
       "inPanelOne": "{count} elemento nel pannello",
@@ -3119,6 +3120,72 @@
       "earlierTitle": "Versioni precedenti",
       "earlierHint": "Relazioni con una nota sostituita da una versione più recente, o la cui fonte non esiste più. Restano fuori dal grafo e dai conteggi."
     },
+    "sentences": {
+      "supports": {
+        "thisToTitle": "Questa nota sostiene {title}",
+        "onThis": "sostiene questa nota",
+        "thisToOther": "Questa nota sostiene l’altra nota",
+        "otherToThis": "L’altra nota sostiene questa nota",
+        "titleToThis": "{title} sostiene questa nota",
+        "thisToBelow": "Questa nota sostiene la nota qui sotto"
+      },
+      "extends": {
+        "thisToTitle": "Questa nota estende {title}",
+        "onThis": "estende questa nota",
+        "thisToOther": "Questa nota estende l’altra nota",
+        "otherToThis": "L’altra nota estende questa nota",
+        "titleToThis": "{title} estende questa nota",
+        "thisToBelow": "Questa nota estende la nota qui sotto"
+      },
+      "depends_on": {
+        "thisToTitle": "Questa nota dipende da {title}",
+        "onThis": "dipende da questa nota",
+        "thisToOther": "Questa nota dipende dall’altra nota",
+        "otherToThis": "L’altra nota dipende da questa nota",
+        "titleToThis": "{title} dipende da questa nota",
+        "thisToBelow": "Questa nota dipende dalla nota qui sotto"
+      },
+      "example_of": {
+        "thisToTitle": "Questa nota è un esempio di {title}",
+        "onThis": "è un esempio di questa nota",
+        "thisToOther": "Questa nota è un esempio dell’altra nota",
+        "otherToThis": "L’altra nota è un esempio di questa nota",
+        "titleToThis": "{title} è un esempio di questa nota",
+        "thisToBelow": "Questa nota è un esempio della nota qui sotto"
+      },
+      "clarifies": {
+        "thisToTitle": "Questa nota chiarisce {title}",
+        "onThis": "chiarisce questa nota",
+        "thisToOther": "Questa nota chiarisce l’altra nota",
+        "otherToThis": "L’altra nota chiarisce questa nota",
+        "titleToThis": "{title} chiarisce questa nota",
+        "thisToBelow": "Questa nota chiarisce la nota qui sotto"
+      },
+      "contradicts": {
+        "thisToTitle": "Questa nota contraddice {title}",
+        "onThis": "contraddice questa nota"
+      },
+      "contrasts": {
+        "thisToTitle": "Questa nota contrasta con {title}",
+        "onThis": "contrasta con questa nota"
+      },
+      "similar_to": {
+        "thisToTitle": "Questa nota è simile a {title}",
+        "onThis": "è simile a questa nota"
+      },
+      "mentions": {
+        "thisToTitle": "Questa nota menziona {title}",
+        "onThis": "menziona questa nota"
+      },
+      "related": {
+        "thisToTitle": "Questa nota è correlata a {title}",
+        "onThis": "è correlata a questa nota"
+      },
+      "same_as": {
+        "thisToTitle": "Questa nota è uguale a {title}",
+        "onThis": "è uguale a questa nota"
+      }
+    },
     "graph": {
       "tabs": "Vista delle connessioni",
       "list": "Elenco",
@@ -3157,6 +3224,13 @@
       "layoutError": "Impossibile calcolare la disposizione del grafo. Riprova per riprendere l’interazione."
     },
     "linkedStance": "collegate: {type}",
+    "linkedPhrase": {
+      "supports": "una sostiene l’altra",
+      "extends": "una estende l’altra",
+      "depends_on": "una dipende dall’altra",
+      "example_of": "una è un esempio dell’altra",
+      "clarifies": "una chiarisce l’altra"
+    },
     "stance": {
       "supports": "sostiene",
       "contradicts": "contraddice",
@@ -3211,8 +3285,6 @@
       "direction": {
         "legend": "Direzione",
         "none": "Nessuna direzione",
-        "otherSubject": "L’altra nota",
-        "otherObject": "l’altra nota",
         "hint": "Facoltativo. La tua scelta viene salvata quando mantieni la relazione; senza direzione, le note restano collegate."
       },
       "passageLabel": "{source} · passaggio {number}",
@@ -3532,10 +3604,9 @@
         "inCommon": "{notes} in comune"
       },
       "question": {
-        "below": "la nota qui sotto",
         "linked": "{heading}?",
-        "otherSubject": "{verb} {object}?",
-        "thisSubject": "{subject} {verb} {object}?"
+        "otherSubject": "{phrase}?",
+        "thisSubject": "{sentence}?"
       },
       "suggestionTag": "suggerimento",
       "suggestionsLabel": "Connessioni suggerite"

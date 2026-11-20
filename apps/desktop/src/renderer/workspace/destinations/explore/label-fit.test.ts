@@ -274,11 +274,29 @@ describe("leaves under the open object's topic", () => {
       // that tell it from "clássica…" are kept instead.
       `do esquecimento${ellipsis}`
     ]);
-    // A leaf no sibling could be read as keeps the plain one-line fit, its head on a content word.
+    // A leaf no sibling could be read as keeps the plain one-line fit when its head keeps two
+    // content words or more; with one, it takes its second line instead (gate U2, 11-20).
+    const strong = "As curvas clássicas do esquecimento ao longo de trinta e um dias";
+    const plain = fitLabel(strong, live, 192, { contentHead: true }).text;
+    expect(plain.startsWith(`As curvas clássicas${ellipsis}`)).toBe(true);
+    expect(fitAmong(strong, [strong], live, 192, 2)).toEqual({ lines: [plain], cut: true });
     expect(fitAmong(leaves[17]!, leaves, live, 192, 2)).toEqual({
-      lines: [fitLabel(leaves[17]!, live, 192, { contentHead: true }).text],
-      cut: true
+      lines: ["Número de replicações por", "intervalo"],
+      cut: false
     });
+  });
+
+  it("take the second line rather than a one-word head (gate U2, sixth reading)", () => {
+    // 'Questões…estudo' and 'Sono…esquecimento' read as riddles in a window with room to spare.
+    const two = (title: string, width: number) => fitAmong(title, [title], live, width, 2).lines;
+    expect(two("Questões analíticas previstas no estudo", 150)).toEqual([
+      "Questões analíticas",
+      "previstas no estudo"
+    ]);
+    expect(two("Sono e irregularidade na curva do esquecimento", 170)).toEqual([
+      "Sono e irregularidade na",
+      "curva do esquecimento"
+    ]);
   });
 
   it("fill the room left beside the head with tail words", () => {
@@ -291,14 +309,19 @@ describe("leaves under the open object's topic", () => {
   it("never end their head on a function word, and give its room to tail words (gate U2, 11-18)", () => {
     // 'Número de…intervalo', 'Função das…clássicos' and 'Replication and…Curve' read as fragments.
     const one = (title: string, width: number) => fitAmong(title, [title], live, width, 2).lines;
-    expect(one("Replication and Analysis of Ebbinghaus' Forgetting Curve", 192)).toEqual([
+    // On one line (a leaf's head that keeps a single content word now takes its second line, gate
+    // U2 11-20, so these read on one line only where the row has no second).
+    const once = (title: string, width: number) => fitDistinct(title, [title], live, width).text;
+    expect(once("Replication and Analysis of Ebbinghaus' Forgetting Curve", 192)).toBe(
       `Replication${ellipsis}Forgetting Curve`
-    ]);
-    expect(one("Número de replicações por intervalo", 192)).toEqual([
-      `Número${ellipsis}por intervalo`
-    ]);
-    expect(one("Função das replicações de estudos clássicos", 192)).toEqual([
+    );
+    expect(once("Número de replicações por intervalo", 192)).toBe(`Número${ellipsis}por intervalo`);
+    expect(once("Função das replicações de estudos clássicos", 192)).toBe(
       `Função${ellipsis}estudos clássicos`
+    );
+    expect(one("Replication and Analysis of Ebbinghaus' Forgetting Curve", 192)).toEqual([
+      "Replication and Analysis of",
+      "Ebbinghaus' Forgetting Curve"
     ]);
     for (const width of leafWidths)
       for (const group of [leaves.slice(0, 3), leaves.slice(1, 4), leaves])
@@ -369,5 +392,29 @@ describe("fitting a label beside its count", () => {
     });
     // A row without a count has nothing to drop.
     expect(fitBesideCount(long, chars, 15, 0).countDropped).toBe(false);
+  });
+});
+
+describe("a clamped open leaf (gate U2, sixth reading)", () => {
+  it("never ends its last line on a function word before the ellipsis", () => {
+    // 'Limitações e / vantagens do…', 'Replicação da curva do / esquecimento de…', 'Analysis of…'.
+    const clamp = (title: string, width: number) =>
+      fitLines(title, chars, width, 2, false, { contentEnd: true }).lines;
+    expect(clamp("Limitações e vantagens do método de economia", 13)).toEqual([
+      "Limitações e",
+      `vantagens${ellipsis}`
+    ]);
+    expect(clamp("Replicação da curva do esquecimento de Ebbinghaus", 24)).toEqual([
+      "Replicação da curva do",
+      `esquecimento${ellipsis}`
+    ]);
+    expect(clamp("Replication and Analysis of Ebbinghaus' Forgetting Curve", 16)).toEqual([
+      "Replication and",
+      `Analysis${ellipsis}`
+    ]);
+    // Without the option the clamp is as before (other lists keep their rule).
+    expect(
+      fitLines("Replicação da curva do esquecimento de Ebbinghaus", chars, 24, 2).lines
+    ).toEqual(["Replicação da curva do", `esquecimento de${ellipsis}`]);
   });
 });

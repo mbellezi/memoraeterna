@@ -367,11 +367,13 @@ export function PathRibbonView({
   const joined = (entry: (typeof shown)[number], index: number, crumb: ReactNode) => {
     const key = isFolded(entry) ? "folded" : entry.id;
     if (index === shown.length - 1) return <Fragment key={key}>{crumb}</Fragment>;
+    // The separator follows the crumb's last word on its line, bound to it by a no-break space,
+    // even when a long crumb wraps ("Esquecimento e retenção / da memória ›").
     return (
-      <span key={key} className="inline-flex max-w-full items-start gap-x-1">
+      <span key={key} className="max-w-full">
         {crumb}
         <span aria-hidden="true" className="text-muted-foreground">
-          ›
+          {"\u00a0›"}
         </span>
       </span>
     );
@@ -430,42 +432,39 @@ export function PathRibbonView({
       data-ribbon-state={tentative ? "tentative" : "placed"}
       className={cn("mb-2 min-w-0", size)}
     >
-      <span
-        ref={line}
-        className="flex min-w-0 flex-wrap items-start gap-x-1 text-secondary-foreground"
-      >
+      <span ref={line} className="flex min-w-0 items-start gap-x-1 text-secondary-foreground">
         <ObjectKindGlyph
           kind="topic"
           size={compact ? 12 : 14}
-          className={cn("mr-0.5 text-object-topic", compact ? "mt-[2px]" : "mt-[3px]")}
+          className={cn("mr-0.5 flex-none text-object-topic", compact ? "mt-[2px]" : "mt-[3px]")}
         />
-        {tentative ? (
-          <span className="text-muted-foreground">{t("panelFrame.ribbon.tentative")}</span>
-        ) : place === "mostCited" ? (
-          // An entity sits where most of its notes are: its ribbon says so before the path.
-          <span className="text-muted-foreground">{t("panelFrame.ribbon.mostCited")}</span>
-        ) : null}
-        {/* The crumbs are items of the glyph's own line: a box around them would be one flex item
-            as wide as the whole path, and would drop to a line of its own under the glyph. */}
-        {crumbs}
-        {clause ? (
-          // A trailing clause wraps whole, and its "·" travels with it: when the clause has wrapped
-          // to a line of its own, `settleClause` marks it and the dot goes, so no line ever starts
-          // or ends with a separator (design record 9). The wrapped clause lines up under the crumbs.
-          <span
-            ref={clauseNode}
-            data-ribbon-clause=""
-            className={cn(
-              "group/clause whitespace-normal text-muted-foreground [text-wrap:pretty]",
-              compact ? "data-[wrapped]:ml-[18px]" : "data-[wrapped]:ml-5"
-            )}
-          >
-            <span aria-hidden="true" className="group-data-[wrapped]/clause:hidden">
-              ·&nbsp;
+        {/* The glyph keeps its column and the path wraps beside it, a hanging indent as the
+            context panel's path lines have: a crumb too long for the glyph's line never leaves the
+            glyph alone above it (gate U2, sixth reading, the compact topic panel). */}
+        <span data-ribbon-path="" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1">
+          {tentative ? (
+            <span className="text-muted-foreground">{t("panelFrame.ribbon.tentative")}</span>
+          ) : place === "mostCited" ? (
+            // An entity sits where most of its notes are: its ribbon says so before the path.
+            <span className="text-muted-foreground">{t("panelFrame.ribbon.mostCited")}</span>
+          ) : null}
+          {crumbs}
+          {clause ? (
+            // A trailing clause wraps whole, and its "·" travels with it: when the clause has
+            // wrapped to a line of its own, `settleClause` marks it and the dot goes, so no line
+            // ever starts or ends with a separator (design record 9). It lines up under the crumbs.
+            <span
+              ref={clauseNode}
+              data-ribbon-clause=""
+              className="group/clause whitespace-normal text-muted-foreground [text-wrap:pretty]"
+            >
+              <span aria-hidden="true" className="group-data-[wrapped]/clause:hidden">
+                ·&nbsp;
+              </span>
+              {clause}
             </span>
-            {clause}
-          </span>
-        ) : null}
+          ) : null}
+        </span>
       </span>
       {first ? (
         <span

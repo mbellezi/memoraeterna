@@ -7,7 +7,16 @@ import {
   type KeyboardEvent,
   type RefObject
 } from "react";
-import { Check, ChevronDown, ChevronRight, Link2, RefreshCw, Sparkles } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Delete,
+  Link2,
+  RefreshCw,
+  Sparkles,
+  X
+} from "lucide-react";
 import {
   formatObjectAddress,
   routesToInbox,
@@ -20,7 +29,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { useContextLink } from "../../workspace/context-dock";
-import { connectionsDetail } from "../../workspace/context-model";
+import { connectionsDetail, suggestionVerdict } from "../../workspace/context-model";
 import { PathLine, StanceLegend } from "../../workspace/context/context-parts";
 import { useResolved } from "../../workspace/context/context-reads";
 import { relationTypeView } from "../../lib/relation-stance";
@@ -29,6 +38,7 @@ import { ObjectKindGlyph } from "../glyphs";
 import { RelationStanceLabel } from "../RelationStanceLabel";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
+import { Kbd } from "../ui/kbd";
 import { RelationEvidenceCard, type ExplanationState } from "./RelationEvidenceCard";
 import {
   bandWordKey,
@@ -188,11 +198,18 @@ const bindShortWords = (text: string): string => text.replace(/ (\p{L}{1,2})(?= 
 export function stancePhrase(t: Translator, relation: NotePageRelation): string | null {
   const sentence = relationSentence(relation);
   if (sentence.key !== "notePage.card.sentence") return null;
+  const view = relationTypeView(relation.type);
+  if (sentence.subject === "other" || !view.directed)
+    // One whole phrase per language ("depende desta nota", "é um exemplo desta nota"): no
+    // preposition is joined to "esta nota" here (gate U2, sixth reading). Its last two words stay
+    // together.
+    return bindShortWords(t(view.sentences.onThis).replace(/ (\S+)$/u, `${nbsp}$1`));
   const verb = t(sentence.verbKey);
   const note = t("notePage.card.thisNoteObject").replaceAll(" ", " ");
-  const endsOnThis = sentence.subject === "other" || !relationTypeView(relation.type).directed;
-  return bindShortWords(endsOnThis ? `${verb} ${note}` : `${note} ${verb}`);
+  return bindShortWords(`${note} ${verb}`);
 }
+
+const nbsp = String.fromCharCode(0xa0);
 
 function RelationRow({
   t,
@@ -254,6 +271,15 @@ function RelationRow({
         if (leaves(event)) onCardEvent({ type: "focusOut", id });
       }}
       onKeyDown={(event: KeyboardEvent) => {
+        if (suggestion && event.key !== "Escape") {
+          const target = event.target as HTMLElement;
+          if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+          const verdict = suggestionVerdict(event);
+          if (verdict === null || reviewing) return;
+          event.preventDefault();
+          onReview(id, verdict);
+          return;
+        }
         if (event.key !== "Escape" || !open) return;
         event.preventDefault();
         event.stopPropagation();
@@ -311,12 +337,37 @@ function RelationRow({
               <span className={pill}>{t("notePage.badge.yours")}</span>
             ) : null}
             {other.superseded ? <span>{t("notePage.relations.superseded")}</span> : null}
-            {stateKey ? (
+            {suggestion ? (
+              // The context panel's words for the same suggestion (design record 5.6, 6.3):
+              // "sugestão · Jardineiro · confiança média · também na Caixa de entrada" (gate U2,
+              // sixth reading: the body said "Sugerida" in a pill and other words).
+              <span>
+                {[
+                  t("contextPanel.connections.suggestionTag"),
+                  t("contextPanel.connections.meta.gardener")
+                ].join(" · ")}
+                {panelConfidence ? (
+                  <>
+                    {" · "}
+                    <strong className="font-semibold text-secondary-foreground">
+                      {t(panelConfidence)}
+                    </strong>
+                  </>
+                ) : null}
+                {" · "}
+                {t(
+                  routesToInbox({ stance: relation.type, probability: relation.probability })
+                    ? "contextPanel.connections.meta.alsoInInbox"
+                    : "contextPanel.connections.meta.decideWhenever"
+                )}
+              </span>
+            ) : null}
+            {stateKey && !suggestion ? (
               <span className={cn(pill, relation.state === "suggested" && "border-accent")}>
                 {t(stateKey)}
               </span>
             ) : null}
-            {relation.state === "suggested" ? (
+            {relation.state === "suggested" && !suggestion ? (
               <span>
                 {t(
                   routesToInbox({ stance: relation.type, probability: relation.probability })
@@ -325,7 +376,7 @@ function RelationRow({
                 )}
               </span>
             ) : null}
-            {panelConfidence ? (
+            {panelConfidence && !suggestion ? (
               <span>
                 {t("contextPanel.connections.meta.gardener")} ·{" "}
                 <strong className="font-semibold text-secondary-foreground">
@@ -373,26 +424,44 @@ function RelationRow({
         </span>
       </button>
       {suggestion ? (
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+        // The context panel's controls for a suggestion (design record 6.3: "Manter A" and
+        // "Remover ⌫"), and its keys while focus is in the row (D34).
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-3">
           <Button
             type="button"
             variant="secondary"
+            size="sm"
+            aria-label={t("contextPanel.connections.actions.keepLabel", {
+              values: { title: other.title }
+            })}
+            aria-keyshortcuts="a"
             aria-disabled={reviewing || undefined}
             onClick={() => {
               if (!reviewing) onReview(id, "keep");
             }}
           >
-            {t("notePage.card.keep")}
+            <Check aria-hidden="true" />
+            {t("contextPanel.connections.actions.keep")}
+            <Kbd>A</Kbd>
           </Button>
           <Button
             type="button"
             variant="ghost"
+            size="sm"
+            aria-label={t("contextPanel.connections.actions.removeLabel", {
+              values: { title: other.title }
+            })}
+            aria-keyshortcuts="Backspace"
             aria-disabled={reviewing || undefined}
             onClick={() => {
               if (!reviewing) onReview(id, "remove");
             }}
           >
-            {t("notePage.card.remove")}
+            <X aria-hidden="true" />
+            {t("contextPanel.connections.actions.remove")}
+            <Kbd aria-hidden="true">
+              <Delete className="size-3.5" />
+            </Kbd>
           </Button>
           {review?.status === "failed" ? (
             <span role="alert" className="text-xs text-danger">

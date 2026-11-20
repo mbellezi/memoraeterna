@@ -107,6 +107,15 @@ export function TopicNavTree({
     () => (marksOpen ? openPathKeys(rows, selectedTopicId, selectedLeaf) : new Set<string>()),
     [marksOpen, rows, selectedTopicId, selectedLeaf]
   );
+  // The open topic keeps its count in sight at the compact width (design record 5.3, step 2): the
+  // open topic row, or the topic whose window holds the open note or source. A leaf never does.
+  const openTopicKey = useMemo(() => {
+    if (!marksOpen) return null;
+    const open = rows.find((row) => isSelected(row, selectedTopicId, selectedLeaf));
+    if (open?.type === "topic") return open.key;
+    if (open?.type === "leaf") return open.parentKey;
+    return null;
+  }, [marksOpen, rows, selectedTopicId, selectedLeaf]);
   const wraps = useCallback(
     (row: NavRow) =>
       row.type === "topic" || openPath.has(row.key) || (wrapPlaces && row.type === "place"),
@@ -207,6 +216,7 @@ export function TopicNavTree({
             tabStop={row.key === stop}
             selected={marksOpen && isSelected(row, selectedTopicId, selectedLeaf)}
             onPath={openPath.has(row.key)}
+            openTopic={row.type === "topic" && row.key === openTopicKey}
             wrap={wraps(row)}
             onLines={onLines}
             siblings={row.type === "leaf" ? siblings.get(row.parentKey ?? "") : undefined}

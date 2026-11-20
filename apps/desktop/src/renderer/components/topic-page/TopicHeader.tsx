@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject } from "react";
+import { Fragment, type ReactNode, type RefObject } from "react";
 import {
   ChevronRight,
   CircleCheck,
@@ -259,9 +259,10 @@ export function TopicHeader({
       {page.lastChange ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
           <ListTree className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <p className="min-w-60 flex-1">
-            {changeBannerText(page.lastChange, new Date(readAt), t)}
-          </p>
+          <ClauseLine
+            className="min-w-60 flex-1"
+            text={changeBannerText(page.lastChange, new Date(readAt), t)}
+          />
           {showTab ? (
             // What the change did, in the context panel's Histórico (the source's done line has
             // the same link, design record 6.2; gate U2, fifth reading).
@@ -291,6 +292,29 @@ export function TopicHeader({
         </div>
       ) : null}
     </header>
+  );
+}
+
+/**
+ * A sentence and its clauses after " · " ("Os tópicos receberam nomes automaticamente · 12 nov,
+ * 01:27"): a line that breaks ends on its "·", which stays with the word before it, and each clause
+ * after it wraps whole, so no line starts on the separator (gate U2, sixth reading; the Map
+ * inspector's rule).
+ */
+export function ClauseLine({ text, className }: { text: string; className?: string }) {
+  const [first = "", ...rest] = text.split(" · ");
+  return (
+    <p className={cn("m-0", className)}>
+      {rest.length > 0 ? `${first}\u00a0·` : first}
+      {rest.map((clause, at) => (
+        <Fragment key={at}>
+          {" "}
+          <span className="whitespace-nowrap">
+            {at < rest.length - 1 ? `${clause}\u00a0·` : clause}
+          </span>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 

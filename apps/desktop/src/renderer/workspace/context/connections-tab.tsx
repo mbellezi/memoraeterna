@@ -93,17 +93,15 @@ function suggestionQuestion(t: Translator, row: ConnectionRow): string {
     return t("contextPanel.connections.question.linked", {
       values: { heading: t(groupHeadingKey(row.stance, "linked")) }
     });
-  const directed = relationTypeView(row.type).directed;
-  if (sentence.subject === "this" && directed)
+  // Whole sentences per language ("Esta nota depende da nota abaixo?", "Depende desta nota?"): no
+  // preposition is joined to a noun phrase here (gate U2, sixth reading).
+  const { sentences } = relationTypeView(row.type);
+  if (sentence.subject === "this" && sentences.thisToBelow)
     return t("contextPanel.connections.question.thisSubject", {
-      values: {
-        subject: t("notePage.card.thisNoteSubject"),
-        verb: t(sentence.verbKey),
-        object: t("contextPanel.connections.question.below")
-      }
+      values: { sentence: t(sentences.thisToBelow) }
     });
   return t("contextPanel.connections.question.otherSubject", {
-    values: { verb: upper(t(sentence.verbKey)), object: t("notePage.card.thisNoteObject") }
+    values: { phrase: upper(t(sentences.onThis)) }
   });
 }
 

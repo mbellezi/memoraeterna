@@ -1,13 +1,23 @@
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../lib/cn";
-import { relationTypeView, stanceTextClass } from "../lib/relation-stance";
+import { relationTypeView, stanceTextClass, type RelationTypeView } from "../lib/relation-stance";
 import { StanceGlyph } from "./glyphs";
 
 /**
+ * An undirected relation of a directed type as a whole phrase: "uma estende a outra" (gate U2,
+ * sixth reading: "ligadas: estende" read as a fragment).
+ */
+function linkedText(t: Translator, view: RelationTypeView): string {
+  return view.linkedKey
+    ? t(view.linkedKey)
+    : t("notePage.linkedStance", { values: { type: t(view.wordKey) } });
+}
+
+/**
  * The one stance label of relation views: glyph and word in the stance colour, never the raw type.
- * `linked` reads "linked: extends" for a relation of a directed type that nobody gave a direction
- * (decision 31b), so the word beside a note never says who extends whom.
+ * `linked` reads "uma estende a outra" for a relation of a directed type that nobody gave a
+ * direction (decision 31b), so the words beside a note never say who extends whom.
  */
 export function RelationStanceLabel({
   type,
@@ -35,7 +45,7 @@ export function RelationStanceLabel({
       className={cn(
         "inline-flex gap-1.5 text-xs font-semibold whitespace-nowrap",
         // A phrase can take two lines: the glyph stays level with the first.
-        phrase ? "items-start [&>svg]:mt-0.5" : "items-center",
+        phrase || linked ? "items-start [&>svg]:mt-0.5" : "items-center",
         stanceTextClass[view.stance],
         className
       )}
@@ -47,7 +57,7 @@ export function RelationStanceLabel({
           <span className="hidden whitespace-normal @min-[480px]:inline">{phrase}</span>
         </>
       ) : linked ? (
-        t("notePage.linkedStance", { values: { type: t(view.wordKey) } })
+        <span className="whitespace-normal">{linkedText(t, view)}</span>
       ) : (
         t(view.wordKey)
       )}

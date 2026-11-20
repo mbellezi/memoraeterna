@@ -601,7 +601,11 @@ Rules:
 
    A leaf takes a second line only when no one-line form tells it apart from a sibling, and then its two-line
    forms (the second line keeping the end, "Replicação da curva / clássica…Ebbinghaus") are tried before the other
-   one-line forms. *(amended 2026-11-17, gate U2)*
+   one-line forms. *(amended 2026-11-17, gate U2)* A leaf whose one-line form keeps a single content word
+   before its "…" ("Sono…esquecimento", "Questões…estudo") takes its second line too, when that shows more of the
+   name, keeps its end and does not start on "…" ("Sono e irregularidade na / curva do esquecimento"); the one-line
+   form stays only where the width forces it. A clamped last line never ends on a function word before its "…"
+   ("Limitações e / vantagens…", not "vantagens do…"). *(amended 2026-11-20, gate U2 sixth reading)*
 
    A topic too long for its two lines, whose last line cannot hold a head word beside its end, is cut between the
    lines: "head… / tail" ("Procedimentos… / reprodução"); no line starts on "…", and no word of one or two letters

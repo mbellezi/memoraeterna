@@ -2156,7 +2156,8 @@
       "empty": "Nothing is organized yet. Topics appear here as the notes made from your sources are placed.",
       "moreTopics": "Show more topics",
       "moreInTopic": "{count} more in this topic",
-      "moreItems": "{count} more",
+      "moreItems": "Show more · {count} items",
+      "moreItemsOne": "Show more · 1 item",
       "moreFailed": "Could not load more. Retry",
       "inPanel": "{count} items in the panel",
       "inPanelOne": "{count} item in the panel",
@@ -3119,6 +3120,72 @@
       "earlierTitle": "Earlier versions",
       "earlierHint": "Relations to a note that a newer version replaced, or whose source is gone. They stay out of the graph and the counts."
     },
+    "sentences": {
+      "supports": {
+        "thisToTitle": "This note supports {title}",
+        "onThis": "supports this note",
+        "thisToOther": "This note supports the other note",
+        "otherToThis": "The other note supports this note",
+        "titleToThis": "{title} supports this note",
+        "thisToBelow": "This note supports the note below"
+      },
+      "extends": {
+        "thisToTitle": "This note extends {title}",
+        "onThis": "extends this note",
+        "thisToOther": "This note extends the other note",
+        "otherToThis": "The other note extends this note",
+        "titleToThis": "{title} extends this note",
+        "thisToBelow": "This note extends the note below"
+      },
+      "depends_on": {
+        "thisToTitle": "This note depends on {title}",
+        "onThis": "depends on this note",
+        "thisToOther": "This note depends on the other note",
+        "otherToThis": "The other note depends on this note",
+        "titleToThis": "{title} depends on this note",
+        "thisToBelow": "This note depends on the note below"
+      },
+      "example_of": {
+        "thisToTitle": "This note is an example of {title}",
+        "onThis": "is an example of this note",
+        "thisToOther": "This note is an example of the other note",
+        "otherToThis": "The other note is an example of this note",
+        "titleToThis": "{title} is an example of this note",
+        "thisToBelow": "This note is an example of the note below"
+      },
+      "clarifies": {
+        "thisToTitle": "This note clarifies {title}",
+        "onThis": "clarifies this note",
+        "thisToOther": "This note clarifies the other note",
+        "otherToThis": "The other note clarifies this note",
+        "titleToThis": "{title} clarifies this note",
+        "thisToBelow": "This note clarifies the note below"
+      },
+      "contradicts": {
+        "thisToTitle": "This note contradicts {title}",
+        "onThis": "contradicts this note"
+      },
+      "contrasts": {
+        "thisToTitle": "This note contrasts with {title}",
+        "onThis": "contrasts with this note"
+      },
+      "similar_to": {
+        "thisToTitle": "This note is similar to {title}",
+        "onThis": "is similar to this note"
+      },
+      "mentions": {
+        "thisToTitle": "This note mentions {title}",
+        "onThis": "mentions this note"
+      },
+      "related": {
+        "thisToTitle": "This note is related to {title}",
+        "onThis": "is related to this note"
+      },
+      "same_as": {
+        "thisToTitle": "This note is the same as {title}",
+        "onThis": "is the same as this note"
+      }
+    },
     "graph": {
       "tabs": "Connections view",
       "list": "List",
@@ -3157,6 +3224,13 @@
       "layoutError": "The graph layout could not be calculated. Retry to resume interaction."
     },
     "linkedStance": "linked: {type}",
+    "linkedPhrase": {
+      "supports": "one supports the other",
+      "extends": "one extends the other",
+      "depends_on": "one depends on the other",
+      "example_of": "one is an example of the other",
+      "clarifies": "one clarifies the other"
+    },
     "stance": {
       "supports": "supports",
       "contradicts": "contradicts",
@@ -3211,8 +3285,6 @@
       "direction": {
         "legend": "Direction",
         "none": "No direction",
-        "otherSubject": "The other note",
-        "otherObject": "the other note",
         "hint": "Optional. Your choice is saved when you keep the relation; with no direction, the notes stay linked."
       },
       "passageLabel": "{source} · passage {number}",
@@ -3532,10 +3604,9 @@
         "inCommon": "{notes} in common"
       },
       "question": {
-        "below": "the note below",
         "linked": "{heading}?",
-        "otherSubject": "{verb} {object}?",
-        "thisSubject": "{subject} {verb} {object}?"
+        "otherSubject": "{phrase}?",
+        "thisSubject": "{sentence}?"
       },
       "suggestionTag": "suggestion",
       "suggestionsLabel": "Suggested connections"

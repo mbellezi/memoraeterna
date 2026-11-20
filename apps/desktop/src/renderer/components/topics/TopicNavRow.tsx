@@ -37,6 +37,11 @@ export interface NavRowProps {
   /** An ancestor of the open object: its name is set semibold (design record 5.3). */
   onPath?: boolean;
   /**
+   * The open topic: the open topic row, or the topic whose window holds the open note or source. It
+   * keeps its count in sight at the compact width (design record 5.3, step 2).
+   */
+  openTopic?: boolean;
+  /**
    * The row shows its whole name on up to two lines (a topic, the open row and its ancestors), and
    * tells the list how many it drew so the list can place the rows below it.
    */
@@ -115,8 +120,9 @@ function Count({
   /** The row has its actions button at the end: the count stops short of it, never over it. */
   menuRoom?: boolean;
   /**
-   * The open row whose name took the count's room: the count stays in sight at the end of the
-   * name's last line, where that line leaves room for it (design record 5.3, step 2).
+   * A topic row whose name took the count's room: the count stays in sight at the end of the name's
+   * last line, in the siblings' count column, where that line leaves room for it (design record 5.3,
+   * step 2).
    */
   atLastLine?: boolean;
 }) {
@@ -129,7 +135,8 @@ function Count({
         className={cn(
           "min-w-5 text-right text-xs tabular-nums text-muted-foreground",
           atLastLine
-            ? "pointer-events-none absolute right-2 bottom-1 leading-5"
+            ? // The row's own end padding (pr-1.5): the same column as a count beside its name.
+              "pointer-events-none absolute right-1.5 bottom-1 leading-5"
             : onDemand
               ? cn(
                   // Inside the 2 px focus ring, on the first line, so the ring stays whole.
@@ -198,6 +205,7 @@ export function TopicNavRow({
   tabStop,
   selected,
   onPath = false,
+  openTopic = false,
   wrap = false,
   onLines,
   siblings,
@@ -216,6 +224,10 @@ export function TopicNavRow({
   // second line when one cannot tell it apart from its siblings, so its row is laid out for two.
   const wraps = wrap || row.type === "topic";
   const tall = wraps || row.type === "leaf";
+  // The rows that keep their count in sight at the compact width: the open topic and an open place.
+  // An open note or source leaf never does: a source's count is its notes placed on this topic, and
+  // beside the source's own page it would read as the source's size (gate U2, sixth reading).
+  const keepsCount = openTopic || (selected && row.type === "place");
   return (
     <div
       role="treeitem"
@@ -271,8 +283,8 @@ export function TopicNavRow({
         tall={tall}
         onLines={onLines}
         siblings={siblings}
-        quietCount={quietCounts && !selected}
-        open={selected}
+        quietCount={quietCounts && !keepsCount}
+        openLeaf={selected && row.type === "leaf"}
         menuRoom={Boolean(ops && actionRow)}
       />
       {ops && actionRow ? (
@@ -364,6 +376,7 @@ function NameLabel({
       onDropCount={onDropCount}
       keepEnd={keepEnd}
       keepPart={keepPart}
+      contentEnd
       onLastLineRoom={onLastLineRoom}
       {...(className ? { className } : {})}
     />
@@ -382,9 +395,9 @@ function NameLabel({
 
 /**
  * The room a count takes beside a name: its digits and the gap before it; none for a count drawn on
- * demand. The open row keeps its count in the row too, but only while its whole name fits beside it
- * on two lines (design record 5.3, step 3 over step 2): otherwise the count sits at the end of the
- * name's last line when that line leaves room for it, and goes to hover and focus only when not.
+ * demand. A topic row keeps its count beside its name while the whole name fits beside it on two
+ * lines (design record 5.3, step 3 over step 2): otherwise the count sits at the end of the name's
+ * last line when that line leaves room for it, and goes to hover and focus only when not.
  */
 export function countRoomFor(
   value: number | null,
@@ -404,7 +417,7 @@ function RowContent({
   onLines,
   siblings,
   quietCount,
-  open = false,
+  openLeaf = false,
   menuRoom
 }: {
   t: Translator;
@@ -416,19 +429,22 @@ function RowContent({
   tall: boolean;
   onLines: ((key: string, lines: number) => void) | undefined;
   siblings: readonly string[] | undefined;
+  /** Counts on hover and focus only (the compact width), except the open topic's or place's. */
   quietCount: boolean;
-  /** The open row (`aria-current`): it keeps its count in sight (design record 5.3, step 2). */
-  open?: boolean;
+  /** The open note or source leaf: its count is on hover and focus only, at every width. */
+  openLeaf?: boolean;
   menuRoom: boolean;
 }) {
   const [countDropped, setCountDropped] = useState(false);
   const [lastRoom, setLastRoom] = useState(0);
   const roomFor = (value: number | null) => countRoomFor(value, format, { quiet: quietCount });
   const onDemand = quietCount || countDropped;
-  // The open row's name took the count's room on its first line: the count goes to the end of the
-  // last line when that line leaves room for it, never to hover only.
+  // A topic whose name took the count's room on its first line: the count goes to the end of the
+  // last line, in its siblings' column, when that line leaves room for it; to hover and focus only
+  // when not (design record 5.3, step 2: the count is dropped only when the name needs its room).
+  // The open topic keeps it so at the compact width too, where the other rows' counts are quiet.
   const countAtEnd = (value: number | null) =>
-    open && countDropped && lastRoom >= countRoomFor(value, format, { quiet: false });
+    !quietCount && countDropped && lastRoom >= countRoomFor(value, format, { quiet: false });
   const key = row.key;
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
@@ -459,7 +475,7 @@ function RowContent({
               onLines={reportLines}
               countRoom={roomFor(node.items)}
               onDropCount={setCountDropped}
-              onLastLineRoom={open ? setLastRoom : undefined}
+              onLastLineRoom={setLastRoom}
             />
           )}
           {node.management === "human" ? (
@@ -496,13 +512,14 @@ function RowContent({
             unnamed={false}
             wrap={wrap}
             onLines={reportLines}
-            countRoom={roomFor(
-              leaf.kind === "source" && leaf.noteCount > 0 ? leaf.noteCount : null
-            )}
+            countRoom={
+              openLeaf
+                ? 0
+                : roomFor(leaf.kind === "source" && leaf.noteCount > 0 ? leaf.noteCount : null)
+            }
             onDropCount={setCountDropped}
             siblings={siblings}
             maxLines={2}
-            onLastLineRoom={open ? setLastRoom : undefined}
           />
           {leaf.role === "secondary" ? (
             <Mark label={t("topics.navigator.marks.alsoHere")} className="text-muted-foreground">
@@ -520,9 +537,8 @@ function RowContent({
               value={leaf.noteCount}
               spoken={t("topics.navigator.noteCount", { values: { count: leaf.noteCount } })}
               format={format}
-              onDemand={onDemand}
+              onDemand={onDemand || openLeaf}
               menuRoom={menuRoom}
-              atLastLine={countAtEnd(leaf.noteCount)}
             />
           ) : null}
         </>
@@ -586,8 +602,15 @@ function RowContent({
           </span>
         );
       }
-      // The window under an open object opens the topic page: its copy says where the rest is.
-      const moreKey = row.window ? "topics.navigator.moreInTopic" : "topics.navigator.moreItems";
+      // The window under an open object opens the topic page: its copy says where the rest is
+      // ("mais 8 no tópico"). A topic's own list shows its next items here, and says so with a noun
+      // ("Mostrar mais · 6 itens"): two meanings, two wordings (gate U2, sixth reading).
+      const remaining = row.remaining ?? 0;
+      const moreKey = row.window
+        ? "topics.navigator.moreInTopic"
+        : isSingular(t.locale, remaining)
+          ? "topics.navigator.moreItemsOne"
+          : "topics.navigator.moreItems";
       return (
         <span
           className={cn("min-w-0 flex-1 truncate text-xs", failed ? "text-danger" : "text-accent")}
@@ -598,7 +621,7 @@ function RowContent({
               ? t("topics.navigator.moreFailed")
               : row.what === "topics"
                 ? t("topics.navigator.moreTopics")
-                : t(moreKey, { values: { count: format(row.remaining ?? 0) } })}
+                : t(moreKey, { values: { count: format(remaining) } })}
         </span>
       );
     }
