@@ -125,10 +125,39 @@ export function currentNoteSql(note: string): string {
   const n = alias(note);
   // Scalar subqueries by primary key: the planner runs them per row on the indexes, where an EXISTS
   // under an OR may be planned as a hash of every chunk and document.
-  return `(${n}.status not in ('rejected','archived') and ${n}.supersession_status = 'current'
-    and coalesce((select nrv_document.metadata->>'supersededByDocumentId' is null
+  return `(${currentNoteStateSql(n)}
+    and coalesce((select ${currentDocumentSql("nrv_document")}
                     from chunks nrv_chunk join documents nrv_document on nrv_document.id = nrv_chunk.document_id
                    where nrv_chunk.id = ${n}.evidence_chunk_id), false))`;
+}
+
+/**
+ * `currentNoteSql` as joins, for a statement that tests many notes at once (a count over thousands
+ * of new notes, where a subquery per row costs a probe each and the planner may rather hash): the
+ * `joins` to place right after the join of `note` (`left join`s of its evidence chunk and document,
+ * aliased `<note>_cur_chunk` and `<note>_cur_document`) and the `current` test over them. The
+ * same truth as `currentNoteSql`: a note without its evidence chunk or document is not current.
+ */
+export function currentNoteJoinSql(note: string): { joins: string; current: string } {
+  const n = alias(note);
+  const chunk = alias(`${n}_cur_chunk`);
+  const document = alias(`${n}_cur_document`);
+  return {
+    joins: `left join chunks ${chunk} on ${chunk}.id = ${n}.evidence_chunk_id
+      left join documents ${document} on ${document}.id = ${chunk}.document_id`,
+    current: `(${currentNoteStateSql(n)} and ${document}.id is not null
+      and ${currentDocumentSql(document)})`
+  };
+}
+
+/** The note's own part of currency: neither discarded nor archived, the current version. */
+function currentNoteStateSql(n: string): string {
+  return `${n}.status not in ('rejected','archived') and ${n}.supersession_status = 'current'`;
+}
+
+/** The evidence document's part: it has not been superseded. */
+function currentDocumentSql(document: string): string {
+  return `${document}.metadata->>'supersededByDocumentId' is null`;
 }
 
 /**

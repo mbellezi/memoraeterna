@@ -29,7 +29,12 @@ import { StructureEventSchema, isRedirectEvent } from "@app/domain/topic-tree";
 import type { StructureEvent } from "@app/domain/topic-tree";
 
 import type { PgPool } from "../client.js";
-import { noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
+import {
+  currentNoteJoinSql,
+  noteRelationStateSql,
+  shownNoteRelationSql
+} from "./note-relation-sql.js";
+import { readTimeZone } from "./read-time-zone.js";
 import { mapTimestamp } from "./sql.js";
 import type { Queryable } from "./types.js";
 
@@ -85,29 +90,125 @@ export class TopicReadError extends Error {
 // ---------------------------------------------------------------------------
 // SQL (exported so the benchmark can EXPLAIN exactly what the repository runs)
 
-/** Origins whose placements count as "new this week": content arriving, not the tree being built. */
-export const topicArrivalOriginsSql = "('place', 'gate', 'human')";
-const arrivalOrigins = topicArrivalOriginsSql;
-
-/** A placement payload (`before` or `after`) of an item that waits for the gate or for its vector. */
-const parkedSql = (payload: string) =>
-  `(coalesce((${payload} ->> 'needsGate')::boolean, false)
-      or coalesce((${payload} ->> 'needsVector')::boolean, false))`;
-
 /**
- * The structure event of an item arriving in a topic as its primary placement, counted at the
- * destination: a first placement, or a move into another topic (what a gate decision, a human
- * move and a later PLACE are), or a move that settles a placement parked where it was. A
- * placement that only parks the item (it waits for the gate or for its vector, in an internal
- * topic or the root) is not an arrival: the item has not arrived anywhere yet. `alias` is the
- * events table's alias; the event's topic is its destination.
+ * "New" in "new this week", the "7 dias" column and `topics.history` (F5 D20, gate U2), the one
+ * definition every reader takes from here: an item is new since a moment when it arrived in the
+ * library after it (a current note created, a source item imported) and the active tree holds it
+ * now; it counts once, under the topic of its current primary placement, whichever engine step
+ * (the build, a rebuild, PLACE, the gate, a rebalance or a person) placed or later moved it.
+ *
+ * So the counts follow the items, not the events: a parent's "+N" is the sum over its subtree of
+ * what each topic holds directly, exactly as its item count is, and an item placed directly on the
+ * root counts on the root itself (the Map's "Sem lugar" row). The day of an item is the day it
+ * arrived. A note made long ago and moved this week is not new; a first import placed by the
+ * engine's build is new in full, as Home's "Chegou" line (`created_at`, `currentNoteSql`) says.
+ *
+ * How it is read without a scan of every note (no index orders notes or sources by `created_at`):
+ * for a set of topics, one of two sides, whichever reads less, picked once per statement.
+ *
+ * - The window side starts from the window. Every primary placement row is inserted by an
+ *   `item.place` event at rank 0 of a change-set of its tree (the engine is the single writer, D9;
+ *   a move never changes the rank; an undo records its inverse as a change-set of its own), and
+ *   that change-set is created after the item exists and has been applied (an undo is an applied
+ *   change-set of its own; the one it undid is then `undone`). So those events of the applied or
+ *   undone change-sets created since the start (of any origin: the index on the tree and time) name
+ *   every item that can be new; a pending or dismissed change-set never inserted a placement, so
+ *   its events are not read. Each candidate is checked by key against what is true now: its primary
+ *   placement (in one of the topics), its arrival time and its currency. An event of an undone
+ *   change-set or of an item that left the tree names a candidate that this check drops.
+ * - The placement side starts from the topics: their primary placements (the index on the topic),
+ *   each item checked for its arrival time and currency.
+ *
+ * The window side is taken when the window's rank-0 placement events are at most half of what the
+ * topics hold (`topic_stats.direct_items`); the probe that decides counts at most that many events
+ * and stops. So a leaf reads its own few placements, a whole tree in a quiet week reads the week's
+ * events, and a whole tree in the week its whole library arrived reads its placements once (the
+ * planner may then hash the notes and sources, which is the cheaper plan there). The cost follows
+ * the smaller of the window's placements and the topics' items: in a week with a build, a rebuild
+ * or an import of everything it is the size of the topics read, up to the whole library for a
+ * whole-tree read.
+ *
+ * The window side needs the window's change-sets: the retention pass never prunes a topic
+ * change-set younger than `topicChangeSetMinDays` (the history's longest window and a day), whatever
+ * `retention.changeSetDays` says, so both sides answer the same for every window a reader asks.
+ *
+ * `tree`, `since` and `topics` (a `uuid[]` without repeats) are SQL expressions: parameters or
+ * subqueries. A null `since` reads nothing. One row per new item: the topic that holds it now, its
+ * kind and when it arrived. `side` forces one side; only tests pass it, to compare the two.
  */
-export const topicArrivalEventSql = (alias: string) =>
-  `((${alias}.after ->> 'rank') = '0' and not ${parkedSql(`${alias}.after`)} and (
-      ${alias}.op = 'item.place'
-      or (${alias}.op = 'item.move' and (
-        (${alias}.before ->> 'topicId') is distinct from (${alias}.after ->> 'topicId')
-        or ${parkedSql(`${alias}.before`)}))))`;
+export const topicNewItemsSql = (
+  tree: string,
+  since: string,
+  topics: string,
+  side?: "window" | "placements"
+) => {
+  const windowSide =
+    side === undefined ? "(select window_side from nw_pick)" : side === "window" ? "true" : "false";
+  const applied = "cs.status in ('applied', 'undone')";
+  const note = currentNoteJoinSql("nw_note");
+  // An expression, never the subquery form of ANY: `= any((select ...))` compares to whole arrays.
+  const set = `(${topics})::uuid[]`;
+  const rankZeroPlace = `ev.op = 'item.place' and ev.item_id is not null
+               and (ev.after ->> 'rank') = '0'`;
+  return `with nw_held as (
+      select coalesce(sum(s.direct_items), 0)::bigint as n
+        from unnest(${set}) as x(id) join topic_stats s on s.topic_id = x.id
+    ), nw_pick as (
+      select (select count(*) from (
+                select 1 from topic_change_sets cs
+                cross join lateral (
+                  select 1 from topic_structure_events ev
+                   where ev.change_set_id = cs.id and ${rankZeroPlace} offset 0) e
+                 where cs.tree_id = ${tree} and cs.created_at >= ${since} and ${applied}
+                 limit (select n / 2 + 1 from nw_held)) z)
+             <= (select n / 2 from nw_held) as window_side
+    ), nw_candidates as materialized (
+      select distinct e.item_kind, e.item_id
+        from (
+          select cs.id from topic_change_sets cs
+           where cs.tree_id = ${tree} and cs.created_at >= ${since} and ${applied}
+           offset 0) c
+        cross join lateral (
+          select ev.item_kind, ev.item_id from topic_structure_events ev
+           where ev.change_set_id = c.id and ${rankZeroPlace} offset 0) e
+    )
+    select p.topic_id, i.item_kind, coalesce(nw_note.created_at, nw_source.created_at) as at
+      from nw_candidates i
+      cross join lateral (
+        select q.topic_id from topic_placements q
+         where q.tree_id = ${tree} and q.item_kind = i.item_kind
+           and coalesce(q.note_id, q.source_item_id) = i.item_id and q.rank = 0
+         offset 0) p
+      left join atomic_notes nw_note on i.item_kind = 'note' and nw_note.id = i.item_id
+      ${note.joins}
+      left join source_items nw_source on i.item_kind = 'source' and nw_source.id = i.item_id
+     where ${since} is not null and ${windowSide}
+       and p.topic_id = any(${set})
+       and ((i.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
+            or (i.item_kind = 'source' and nw_source.created_at >= ${since}))
+    union all
+    select q.topic_id, q.item_kind, coalesce(nw_note.created_at, nw_source.created_at)
+      from unnest(${set}) as x(id)
+      cross join lateral (
+        select q.topic_id, q.item_kind, q.note_id, q.source_item_id from topic_placements q
+         where q.topic_id = x.id and q.role = 'primary' and q.tree_id = ${tree} offset 0) q
+      left join atomic_notes nw_note on q.item_kind = 'note' and nw_note.id = q.note_id
+      ${note.joins}
+      left join source_items nw_source on q.item_kind = 'source' and nw_source.id = q.source_item_id
+     where ${since} is not null and not ${windowSide}
+       and ((q.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
+            or (q.item_kind = 'source' and nw_source.created_at >= ${since}))`;
+};
+/**
+ * The start of a window of `days` local days that ends with today, in `zone`: the local midnight
+ * `days - 1` days before today's. "New this week" (Home, the Shape cells) and `topics.history` (the
+ * Map's "7 dias") start their windows here, so an item that arrived at 20:00 seven days ago is
+ * outside both. The calendar arithmetic is done without a zone, so a day with a clock change is
+ * still one day. Arguments are SQL expressions.
+ */
+export const topicWindowStartSql = (now: string, zone: string, days: string) =>
+  `((date_trunc('day', ${now} at time zone ${zone}) - (${days} - 1) * interval '1 day') at time zone ${zone})`;
+
 /** Origins "changed today" lists: structure that changed, not routine placements. */
 const structuralOrigins = "('rebalance', 'audit', 'areas', 'naming', 'human', 'rebuild')";
 /** Notes the tree places: neither discarded nor archived (superseded notes are filtered by the engine). */
@@ -126,22 +227,17 @@ const childrenOf = (parent: string) => `cross join lateral (
          where k.tree_id = $1 and k.parent_id = ${parent} and k.retired_at is null offset 0) c`;
 
 /**
- * $1 tree, `since` the parameter holding the start: primary placements of the last days per topic.
- * The recent change-sets come first and the events of each are read through the index on the
- * change-set (the fences keep the planner from starting at the events, which are the largest table
- * here, whatever it believes about the filters).
+ * $1 tree, `since` the parameter holding the start, `topics` the topics counted (an expression of a
+ * `uuid[]` without repeats): the new items (`topicNewItemsSql`) per topic that holds them now, `n`
+ * of every kind (the Map counts items) and `notes` (Home counts notes).
  */
-const recentPlacementsSql = (since: number) => `select e.topic_id, count(*)::int as n
-    from (
-      select cs.id from topic_change_sets cs
-       where cs.tree_id = $1 and cs.created_at >= $${since}::timestamptz and cs.status = 'applied'
-         and cs.origin in ${arrivalOrigins} offset 0) c
-    cross join lateral (
-      select ev.topic_id from topic_structure_events ev
-       where ev.change_set_id = c.id and ev.op in ('item.place', 'item.move')
-         and ${topicArrivalEventSql("ev")}
-       offset 0) e
-   group by e.topic_id`;
+const recentPlacementsSql = (
+  since: number,
+  topics: string
+) => `select r.topic_id, count(*)::int as n,
+         (count(*) filter (where r.item_kind = 'note'))::int as notes
+    from (${topicNewItemsSql("$1", `$${since}::timestamptz`, topics)}) r
+   group by r.topic_id`;
 
 /** $1 tree: primary placements that wait (gate or split check) or lack a vector, per topic. */
 const flaggedSql = `select p.topic_id,
@@ -163,7 +259,13 @@ export const topicReadSql = {
      where t.tree_id = $1 and t.parent_id = $2 and t.retired_at is null
        and ($3::int is null or (t.position, t.id) > ($3::int, $4::uuid))
      order by t.position, t.id limit $5`,
-  /** $1 tree, $2 topic IDs, $3 since. One row per topic, in the order of $2. */
+  /**
+   * $1 tree, $2 topic IDs, $3 since (null: no "new this week", read as 0), $4 the topics of their
+   * subtrees without repeats (`subtrees`; empty with a null since). One row per topic, in the order
+   * of $2. The new items are counted over $4 only: passed as a value, the planner sees how many
+   * topics (and so placements) it reads and can hash the notes for a large set, where a set built
+   * in the statement is planned as ten topics and read note by note.
+   */
   nodes: `with recursive tops as (
       select t.id, w.ord from unnest($2::uuid[]) with ordinality as w(id, ord)
         join topics t on t.id = w.id and t.tree_id = $1 and t.retired_at is null
@@ -172,7 +274,7 @@ export const topicReadSql = {
       union all
       select sub.top, c.id from sub
         ${childrenOf("sub.id")}
-    ), recent as (${recentPlacementsSql(3)}),
+    ), recent as (${recentPlacementsSql(3, "$4::uuid[]")}),
     flagged as (${flaggedSql}),
     totals as (
       select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent
@@ -196,6 +298,12 @@ export const topicReadSql = {
       left join totals on totals.top = t.id
       left join flagged f on f.topic_id = t.id
      order by tops.ord`,
+  /** $1 tree, $2 topic IDs: those topics and every live descendant, each once. */
+  subtrees: `with recursive sub as (
+      select t.id from topics t where t.id = any($2::uuid[]) and t.tree_id = $1 and t.retired_at is null
+      union
+      select c.id from sub ${childrenOf("sub.id")}
+    ) select id from sub`,
   /** $1 tree, $2 topic: the topic and every live descendant. */
   subtree: `with recursive sub as (
       select t.id from topics t where t.id = $2 and t.tree_id = $1 and t.retired_at is null
@@ -432,8 +540,8 @@ export const topicReadSql = {
      where s.health <> 'good' and jsonb_typeof(s.violations) = 'array' and jsonb_typeof(v.value) = 'object'
      order by s.topic_id, v.value ->> 'reason'
      limit $2::int`,
-  /** $1 tree, $2 since. */
-  recent: recentPlacementsSql(2),
+  /** $1 tree, $2 since, $3 topic IDs without repeats. */
+  recent: recentPlacementsSql(2, "$3::uuid[]"),
   flagged: flaggedSql,
   /** $1 tree: the eligible items and the engine's own counts. */
   status: `select
@@ -664,10 +772,18 @@ async function readNodes(
   db: Snapshot,
   tree: ActiveTree,
   ids: readonly string[],
-  since: Date
+  /** Null when the caller shows no "new this week" (read as 0, and not paid for). */
+  since: Date | null
 ): Promise<NodeRow[]> {
   if (ids.length === 0) return [];
-  return (await db.query<NodeRow>(topicReadSql.nodes, [tree.id, [...ids], since])).rows;
+  // The topics whose new items count: those read and their subtrees (none when not shown).
+  const counted =
+    since === null
+      ? []
+      : (await db.query<{ id: string }>(topicReadSql.subtrees, [tree.id, [...ids]])).rows.map(
+          (row) => row.id
+        );
+  return (await db.query<NodeRow>(topicReadSql.nodes, [tree.id, [...ids], since, counted])).rows;
 }
 
 async function readSubtreeIds(db: Snapshot, tree: ActiveTree, id: string): Promise<string[]> {
@@ -714,16 +830,31 @@ async function readChildIds(
   };
 }
 
-/** The `since` of "new this week". */
-const weekStart = (now: Date): Date =>
-  new Date(now.getTime() - topicReadDefaults.recentDays * 24 * 60 * 60 * 1000);
-
-/** The local midnight before `now`. */
-function dayStart(now: Date): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  return start;
+/**
+ * The start of the `days` local days that end with today, in the read's zone: computed by
+ * `topicWindowStartSql` (one implementation for the navigator, the Map, Home and `topics.history`,
+ * so a day with a clock change at midnight starts at the same instant in all of them).
+ */
+async function windowStart(
+  db: Snapshot,
+  now: Date,
+  options: TopicReadOptions,
+  days: number
+): Promise<Date> {
+  const zone = await readTimeZone(db, options.timeZone);
+  const row = (
+    await db.query<{ start: Date }>(
+      `select ${topicWindowStartSql("$1::timestamptz", "$2::text", "$3::int")} as start`,
+      [now, zone, days]
+    )
+  ).rows[0];
+  if (!row) throw new Error("window start: no row");
+  return row.start;
 }
+
+/** The `since` of "new this week": seven local days, today included. */
+const weekStart = (db: Snapshot, now: Date, options: TopicReadOptions) =>
+  windowStart(db, now, options, topicReadDefaults.recentDays);
 
 interface TopologyRow {
   id: string;
@@ -1002,6 +1133,8 @@ export interface TopicStatusCounts {
 export interface TopicReadOptions {
   /** The clock of the reads: "new this week", "moved from" and "changed today" (default now). */
   now?: Date;
+  /** The zone their local days are counted in (default the process's; see `readTimeZone`). */
+  timeZone?: string;
 }
 
 export interface TopicShapeReadInput {
@@ -1051,7 +1184,12 @@ export function createTopicReadRepository(pool: PgPool) {
           cursor: input.cursor,
           limit: input.limit
         });
-        const rows = await readNodes(db, tree, [parentId, ...children.ids], weekStart(now));
+        const rows = await readNodes(
+          db,
+          tree,
+          [parentId, ...children.ids],
+          await weekStart(db, now, options)
+        );
         const [parentRow, ...childRows] = rows;
         if (!parentRow || parentRow.id !== parentId) return null;
         let items: TopicItemLeaf[] = [];
@@ -1146,7 +1284,7 @@ export function createTopicReadRepository(pool: PgPool) {
         if (!tree) return null;
         const resolved = await resolveTopic(db, tree, input.id);
         if (!resolved) return null;
-        const since = weekStart(now);
+        const since = await weekStart(db, now, options);
         const [topicRow] = await readNodes(db, tree, [resolved.id], since);
         if (!topicRow) return null;
         const path = await readPath(db, resolved.id);
@@ -1164,11 +1302,12 @@ export function createTopicReadRepository(pool: PgPool) {
           const childIds = await readChildIds(db, tree, resolved.id, {
             limit: Math.max(topicReadLimits.subtopicsMax, input.noteLimit)
           });
+          // The children show their items, never their "new this week": not counted again.
           const childRows = await readNodes(
             db,
             tree,
             childIds.ids.slice(0, topicReadLimits.subtopicsMax),
-            since
+            null
           );
           subtopics = childRows.map((row) => ({
             id: row.id,
@@ -1291,10 +1430,12 @@ export function createTopicReadRepository(pool: PgPool) {
         if (!cells) return null;
 
         const recent = new Map(
+          // Over the cells of this read only (a branch counts its own topics).
           (
             await db.query<{ topic_id: string; n: number }>(topicReadSql.recent, [
               tree.id,
-              weekStart(now)
+              await weekStart(db, now, options),
+              [...new Set(cells.map((cell) => cell.id))]
             ])
           ).rows.map((row) => [row.topic_id, row.n])
         );
@@ -1415,7 +1556,7 @@ export function createTopicReadRepository(pool: PgPool) {
         const today = (
           await db.query<ChangeSetRow>(topicReadSql.changedToday, [
             tree.id,
-            dayStart(now),
+            await windowStart(db, now, options, 1),
             topicReadLimits.shapeChangedMax
           ])
         ).rows;

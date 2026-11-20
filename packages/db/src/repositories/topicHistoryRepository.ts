@@ -1,18 +1,16 @@
-// The growth of topics over the last days (F5 D20, T134): how many items arrived as a primary
-// placement in each topic on each day. It reads the structure events of applied change-sets and
-// nothing else: `topic_daily_metrics` is tree-level, and a pending, dismissed or undone change-set
-// has not (or no longer has) put anything anywhere.
-//
-// An arrival is what "new this week" counts on the Shape cells (`recent` in topicReadRepository):
-// an item reaching a topic as its primary placement (`topicArrivalEventSql`: a first placement or
-// a move into the topic, never a placement that only parks the item for the gate or its vector),
-// in a change-set whose origin is content arriving (place, gate or human), never the engine
-// rebuilding the tree. The day is the one in the time zone of the caller, as the other reads of
-// "today" are.
+// The growth of topics over the last days (F5 D20, T134): how many new items each topic holds now,
+// per day of their arrival. "New" is the one definition of `topicNewItemsSql` (topicReadRepository),
+// which "new this week" on the Shape cells, the topic pages and Home also count: an item that
+// arrived in the library in the window (a current note created, a source imported) and that the
+// active tree holds now, counted once under the topic of its current primary placement, whatever
+// engine step placed or moved it. So the series of a topic sums, over the days, to what it holds
+// that is new, and a parent's growth is the sum of its subtree. The day is the one in the time zone
+// of the caller, as the other reads of "today" are.
 import { topicReadLimits } from "@app/domain";
 
 import type { PgPool } from "../client.js";
-import { topicArrivalEventSql, topicArrivalOriginsSql } from "./topicReadRepository.js";
+import { readTimeZone } from "./read-time-zone.js";
+import { topicNewItemsSql, topicWindowStartSql } from "./topicReadRepository.js";
 
 export interface TopicHistoryInput {
   /** Up to `topicReadLimits.historyTopicsMax` topics; a repeated ID is answered once. */
@@ -36,7 +34,7 @@ export interface TopicHistorySeries {
 export interface TopicHistoryOptions {
   /** The clock (default now). */
   now?: Date;
-  /** An IANA zone for the day boundaries (default the process's own zone). */
+  /** An IANA zone for the day boundaries (default the process's own zone; see `readTimeZone`). */
   timeZone?: string;
 }
 
@@ -56,23 +54,24 @@ export const topicHistorySql = {
         interval '1 day') as g
      order by g`,
   /**
-   * $1 topic IDs, $2 now, $3 zone, $4 days: the arrivals per topic and day of the window. The
-   * events of the requested topics come through the index on the topic and each is joined to its
-   * change-set by key, so the cost follows what the topics hold rather than the size of the tree.
+   * $1 topic IDs without repeats, $2 now, $3 zone, $4 days: the new items per topic and day of the
+   * window, of the active tree, read over those topics only (`topicNewItemsSql` picks the window's
+   * placements or the topics' own, whichever is smaller).
    */
-  arrivals: `select e.topic_id as "topicId", to_char(cs.applied_at at time zone $3, 'YYYY-MM-DD') as day,
-         count(*)::int as arrivals
-      from topic_structure_events e
-      join topic_change_sets cs on cs.id = e.change_set_id
-     where e.topic_id = any($1::uuid[]) and e.op in ('item.place', 'item.move')
-       and ${topicArrivalEventSql("e")}
-       and cs.applied_at is not null and cs.status = 'applied'
-       and cs.origin in ${topicArrivalOriginsSql}
-       and cs.applied_at >= ((date_trunc('day', $2::timestamptz at time zone $3)
-             - ($4::int - 1) * interval '1 day') at time zone $3)
-       and cs.applied_at < ((date_trunc('day', $2::timestamptz at time zone $3)
-             + interval '1 day') at time zone $3)
-     group by e.topic_id, day`
+  arrivals: `with w as (
+      select ${topicWindowStartSql("$2::timestamptz", "$3", "$4::int")} as start,
+             ((date_trunc('day', $2::timestamptz at time zone $3)
+                 + interval '1 day') at time zone $3) as stop
+    )
+    select r.topic_id as "topicId", to_char(r.at at time zone $3, 'YYYY-MM-DD') as day,
+           count(*)::int as arrivals
+      from (${topicNewItemsSql(
+        "(select t.id from topic_trees t where t.status = 'active')",
+        "(select w.start from w)",
+        "$1::uuid[]"
+      )}) r
+     where r.at < (select w.stop from w)
+     group by r.topic_id, day`
 } as const;
 
 export function createTopicHistoryRepository(pool: PgPool) {
@@ -93,7 +92,7 @@ export function createTopicHistoryRepository(pool: PgPool) {
       if (topicIds.length === 0) return [];
 
       const now = options.now ?? new Date();
-      const zone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const zone = await readTimeZone(pool, options.timeZone);
       const window = (
         await pool.query<{ day: string }>(topicHistorySql.days, [now, zone, days])
       ).rows.map((row) => row.day);

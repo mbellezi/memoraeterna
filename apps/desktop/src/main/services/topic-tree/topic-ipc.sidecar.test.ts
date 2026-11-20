@@ -84,13 +84,17 @@ describe.skipIf(!sidecarInstalled)("topic IPC against a real PostgreSQL database
        values ($1, $2, $3, 0, 'Passage', 'chunk')`,
       [u(400), document, u(100)]
     );
+    // Notes 1 to 3 arrived a month ago (the build places them); 4 and 5 arrive now, so "new this
+    // week" counts what a later PLACE adds.
     for (let n = 1; n <= 5; n += 1) {
       await pool.query(
         `insert into atomic_notes (id, title, body_markdown, idea_statement, status, supersession_status,
            ownership, created_from_source_item_id, owning_source_item_id, evidence_chunk_id,
-           generation_provider, generation_model, generation_runtime, generation_prompt_version, generation_key)
-         values ($1, $2, 'Body', $3, 'active', 'current', 'source', $4, $4, $5, 'seed', 'seed', 'local', 'seed', $6)`,
-        [note(n), `Note ${n}`, `Idea ${n}`, u(100), u(400), `key-${n}`]
+           generation_provider, generation_model, generation_runtime, generation_prompt_version, generation_key,
+           created_at)
+         values ($1, $2, 'Body', $3, 'active', 'current', 'source', $4, $4, $5, 'seed', 'seed', 'local', 'seed', $6,
+                 now() - $7::int * interval '1 day')`,
+        [note(n), `Note ${n}`, `Idea ${n}`, u(100), u(400), `key-${n}`, n <= 3 ? 30 : 0]
       );
     }
     const repo = createTopicTreeRepository(pool);

@@ -225,6 +225,14 @@ export const topicReadLimits = {
   overviewExcerptMax: 1_200
 } as const;
 
+/**
+ * The fewest days a topic change-set is kept, whatever `retention.changeSetDays` says: the history's
+ * longest window (`historyDaysMax` local days) and the day it starts in. "New this week" and
+ * `topics.history` find the window's new items through the change-sets that placed them, so a
+ * shorter retention would make the count depend on how it is read (gate U2).
+ */
+export const topicChangeSetMinDays = topicReadLimits.historyDaysMax + 1;
+
 /** The message keys of the failures the topic handlers report (`new Error(key)`). */
 export const topicErrorKeys = [
   "topics.errors.stale",

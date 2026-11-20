@@ -148,7 +148,8 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
       seedFolder: join(workspace, "packages/db/seed")
     });
 
-    // Library: three books (a section each) and the notes.
+    // Library: three books (a section each) and the notes, all from a month ago but notes 14 and
+    // 15, which arrive now: "new this week" counts what arrived in the library in the window.
     const books: Array<["x" | "y" | "z", string, string | null]> = [
       ["x", "Book X", "Author X"],
       ["y", "Book Y", null],
@@ -156,11 +157,13 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
     ];
     for (const [key, title, subtitle] of books) {
       await db().query(
-        "insert into source_items (id, type, title, subtitle) values ($1, 'Book', $2, $3)",
+        `insert into source_items (id, type, title, subtitle, created_at)
+         values ($1, 'Book', $2, $3, now() - interval '30 days')`,
         [source[key], title, subtitle]
       );
       await db().query(
-        "insert into source_items (id, type, title, parent_source_item_id) values ($1, 'DocumentSection', $2, $3)",
+        `insert into source_items (id, type, title, parent_source_item_id, created_at)
+         values ($1, 'DocumentSection', $2, $3, now() - interval '30 days')`,
         [section[key], `${title} section`, source[key]]
       );
       const document = randomUUID();
@@ -181,9 +184,10 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         `insert into atomic_notes (id, title, body_markdown, idea_statement, status,
            supersession_status, ownership, created_from_source_item_id, owning_source_item_id,
            evidence_chunk_id, generation_provider, generation_model, generation_runtime,
-           generation_prompt_version, generation_key, metadata)
+           generation_prompt_version, generation_key, metadata, created_at)
          values ($1, $2, 'Body', $3, $4, 'current', 'source', $5, $5, $6, 'seed', 'seed', 'local',
-                 'seed', $7, $8::jsonb)`,
+                 'seed', $7, $8::jsonb,
+                 case when $9::boolean then now() else now() - interval '30 days' end)`,
         [
           note(seed.n),
           `Note ${seed.n}`,
@@ -192,7 +196,8 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
           section[seed.home],
           chunk,
           `key-${seed.n}`,
-          JSON.stringify(seed.human ? { humanProtected: "true" } : {})
+          JSON.stringify(seed.human ? { humanProtected: "true" } : {}),
+          seed.n === 14 || seed.n === 15
         ]
       );
       if (seed.edited) {
@@ -1012,7 +1017,15 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
       ).rows.map((row) => row.id);
       const statements: Array<[string, unknown[]]> = [
         [topicReadSql.children, [ids.tree, ids.root, null, null, 101]],
-        [topicReadSql.nodes, [ids.tree, [ids.root, ids.a, ids.b], new Date(Date.now() - 6e8)]],
+        [
+          topicReadSql.nodes,
+          [
+            ids.tree,
+            [ids.root, ids.a, ids.b],
+            new Date(Date.now() - 6e8),
+            [ids.root, ids.a, ids.b, ids.c, ids.a1, ids.a2, ids.b1]
+          ]
+        ],
         [topicReadSql.counts, [[ids.a, ids.a1, ids.a2]]],
         [topicReadSql.sources, [[ids.a, ids.a1, ids.a2], 300, 300, 20]],
         [topicReadSql.directCentral, [ids.a1, 6]],
@@ -1022,7 +1035,14 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         [topicReadSql.blocked, [ids.tree, changeSetIds]],
         [topicReadSql.lastChange, [ids.tree, ids.a1]],
         [topicReadSql.flagged, [ids.tree]],
-        [topicReadSql.recent, [ids.tree, new Date(Date.now() - 6e8)]]
+        [
+          topicReadSql.recent,
+          [
+            ids.tree,
+            new Date(Date.now() - 6e8),
+            [ids.root, ids.a, ids.b, ids.c, ids.a1, ids.a2, ids.b1]
+          ]
+        ]
       ];
       const scanned: string[] = [];
       for (const [statement, values] of statements) {

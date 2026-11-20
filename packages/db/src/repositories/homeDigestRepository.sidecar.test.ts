@@ -271,7 +271,9 @@ describe.skipIf(!sidecarInstalled)("home digest on a real PostgreSQL database", 
         createdAt: ago(6)
       });
 
-      // Growth: two arriving notes in Sleep and one in Biology within the week, by 'place' events.
+      // Growth: a change-set of the week names three notes as placed. Only Naps counts as new: it
+      // arrived this week and the tree holds it (in Sleep); Consolidation has no place, and the
+      // third is no note of the library (`topicNewItemsSql` checks each against what is true now).
       const placeSet = await changeSet({
         origin: "place",
         status: "applied",
@@ -444,13 +446,10 @@ describe.skipIf(!sidecarInstalled)("home digest on a real PostgreSQL database", 
       expect(questions[2]?.scope).toEqual({ kind: "topic", topicId: id.sleep });
     });
 
-    it("names the topics that received notes this week", async () => {
+    it("names the topics that hold new notes this week", async () => {
       const { growth, shape } = await home.digest({ since, now });
-      expect(growth).toEqual([
-        { id: id.sleep, title: "Sleep", arrivals: 2 },
-        { id: id.biology, title: "Biology", arrivals: 1 }
-      ]);
-      expect(shape.arrivalsThisWeek).toBe(3);
+      expect(growth).toEqual([{ id: id.sleep, title: "Sleep", arrivals: 1 }]);
+      expect(shape.arrivalsThisWeek).toBe(1);
     });
 
     it("reads the shape: notes, topics, depth, violations and one segment per top-level topic", async () => {

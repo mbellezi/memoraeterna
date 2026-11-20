@@ -1,7 +1,12 @@
 import type { IpcMain } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
-import { ChangesUndoResultSchema, changeSetReadLimits } from "@app/domain";
+import {
+  ChangesUndoResultSchema,
+  changeSetReadLimits,
+  topicChangeSetMinDays,
+  topicReadLimits
+} from "@app/domain";
 
 import { ipcChannels } from "../../../shared/ipc.js";
 import { registerChangesIpc, type ChangesPort } from "./changes-ipc.js";
@@ -166,6 +171,8 @@ describe("the retention pass (D10)", () => {
     expect(report).toEqual({
       pruned: { topic: 503, relation: 0, overview: 0, jobs: 2 },
       changeSetsBefore: "2026-07-25T12:00:00.000Z",
+      // Topic change-sets: 91 days (`topicChangeSetMinDays`), what the history reads back.
+      topicChangeSetsBefore: "2026-07-24T12:00:00.000Z",
       jobsBefore: "2026-09-23T12:00:00.000Z",
       complete: true
     });
@@ -179,6 +186,28 @@ describe("the retention pass (D10)", () => {
       "jobs"
     ]);
     expect(new Set(calls.map((call) => call.limit))).toEqual(new Set([500]));
+  });
+
+  it("never prunes a topic change-set the history can still read, whatever the retention", async () => {
+    // Gate U2: with a 2-day retention the two ways of counting "new this week" disagreed.
+    const { calls, stores: writers } = stores({ topic: [1], relation: [1] });
+    const report = await runRetention(writers, {
+      now,
+      config: { changeSetDays: 2, jobDays: 30, batchSize: 500, maxBatches: 40 }
+    });
+    const before = (store: string) => calls.find((call) => call.store === store)!.before;
+    expect(before("relation")).toBe(new Date(now.getTime() - 2 * 864e5).toISOString());
+    expect(before("topic")).toBe(
+      new Date(now.getTime() - topicChangeSetMinDays * 864e5).toISOString()
+    );
+    expect(topicChangeSetMinDays).toBe(topicReadLimits.historyDaysMax + 1);
+    expect(report.topicChangeSetsBefore).toBe(before("topic"));
+    // A longer retention is kept as it is.
+    const long = await runRetention(stores({}).stores, {
+      now,
+      config: { changeSetDays: 365, jobDays: 30, batchSize: 500, maxBatches: 40 }
+    });
+    expect(long.topicChangeSetsBefore).toBe(long.changeSetsBefore);
   });
 
   it("stops a store at its batch limit and says the pass is not complete", async () => {

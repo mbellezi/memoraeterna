@@ -21,8 +21,9 @@ import { createInboxRepository } from "./inboxRepository.js";
 import { currentNoteSql } from "./note-relation-sql.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { questionListOrder } from "./questionRepository.js";
+import { readTimeZone } from "./read-time-zone.js";
 import { mapTimestamp } from "./sql.js";
-import { topicReadDefaults, topicReadSql } from "./topicReadRepository.js";
+import { topicReadDefaults, topicReadSql, topicWindowStartSql } from "./topicReadRepository.js";
 import type { Queryable } from "./types.js";
 import { createViewHistoryRepository } from "./viewHistoryRepository.js";
 
@@ -60,6 +61,11 @@ export interface HomeDigestInput {
   since: Date | null;
   /** The clock of the digest (default: now). */
   now?: Date | undefined;
+  /**
+   * An IANA zone for "this week" (default the process's own zone): its seven local days, today
+   * included, as `topics.history` counts the Map's "7 dias" (see `readTimeZone`).
+   */
+  timeZone?: string | undefined;
 }
 
 export interface HomeContinueEntry {
@@ -105,7 +111,7 @@ export interface HomeGrowthTopic {
   id: string;
   /** Null while the topic is unnamed. */
   title: string | null;
-  /** Primary placements of arriving notes this week. */
+  /** New notes this week that the topic holds now (`topicNewItemsSql`). */
   arrivals: number;
 }
 
@@ -131,7 +137,10 @@ export interface HomeShape {
   violations: { hard: number; soft: number };
   /** Live topics out of bounds (health `violation`). */
   outOfBounds: number;
-  /** Primary placements of arriving notes in the last seven days. */
+  /**
+   * New notes of the last seven days that the tree holds now (`topicNewItemsSql`, the definition
+   * the Map's "7 dias" also counts): a first import placed by the build counts in full.
+   */
   arrivalsThisWeek: number;
   roots: HomeShapeRoot[];
 }
@@ -182,6 +191,9 @@ const arrivalsSql = {
 const questionsSql = `select q.id, q.text, q.scope, q.status, q.created_at as "createdAt",
        (select count(*)::int from question_answers a where a.question_id = q.id) as "answerCount"
     from questions q order by ${questionListOrder} limit $1::int`;
+
+/** $1 tree: its live topics, the root included (the index on the tree and the parent). */
+const liveTopicIdsSql = `select t.id from topics t where t.tree_id = $1 and t.retired_at is null`;
 
 /** $1 topic IDs: the live ones with their title (a retired topic is not a place to show). */
 const liveTopicTitlesSql = `select t.id, t.title from topics t
@@ -368,28 +380,41 @@ function digestReads(db: Queryable) {
     });
   }
 
-  /** The topics that received arriving notes in the last week, and the tree they belong to. */
+  /** The topics that hold new notes of the last week, and how many the tree holds in all. */
   async function growth(
     tree: { id: string },
-    now: Date
+    now: Date,
+    zone: string
   ): Promise<{ topics: HomeGrowthTopic[]; total: number }> {
-    const weekStart = new Date(now.getTime() - topicReadDefaults.recentDays * dayMs);
-    const recent = await db.query<{ topic_id: string; n: number }>(topicReadSql.recent, [
-      tree.id,
-      weekStart
-    ]);
-    if (recent.rows.length === 0) return { topics: [], total: 0 };
+    // The week the Map's "7 dias" counts (`topics.history`): seven local days, today included.
+    const weekStart = (
+      await db.query<{ start: Date }>(
+        `select ${topicWindowStartSql("$1::timestamptz", "$2", "$3::int")} as start`,
+        [now, zone, topicReadDefaults.recentDays]
+      )
+    ).rows[0]!.start;
+    const topicIds = (await db.query<{ id: string }>(liveTopicIdsSql, [tree.id])).rows.map(
+      (row) => row.id
+    );
+    const recent = (
+      await db.query<{ topic_id: string; notes: number }>(topicReadSql.recent, [
+        tree.id,
+        weekStart,
+        topicIds
+      ])
+    ).rows.filter((row) => row.notes > 0);
+    if (recent.length === 0) return { topics: [], total: 0 };
     const live = new Map(
-      (await db.query<Row>(liveTopicTitlesSql, [recent.rows.map((row) => row.topic_id)])).rows.map(
+      (await db.query<Row>(liveTopicTitlesSql, [recent.map((row) => row.topic_id)])).rows.map(
         (row) => [String(row.id), (row.title as string | null) ?? null]
       )
     );
-    const topics = recent.rows
+    const topics = recent
       .filter((row) => live.has(row.topic_id))
       .map((row) => ({
         id: row.topic_id,
         title: live.get(row.topic_id) ?? null,
-        arrivals: Number(row.n)
+        arrivals: Number(row.notes)
       }))
       .sort(
         (a, b) =>
@@ -488,7 +513,8 @@ export function createHomeDigestRepository(pool: PgPool) {
         const arrived = await reads.arrivals(since);
         const inboxPart = await reads.inbox();
         const asked = await reads.questions();
-        const grown = tree ? await reads.growth(tree, now) : { topics: [], total: 0 };
+        const zone = await readTimeZone(db, input.timeZone);
+        const grown = tree ? await reads.growth(tree, now, zone) : { topics: [], total: 0 };
         const done = await reads.gardener(since);
         return {
           since,
