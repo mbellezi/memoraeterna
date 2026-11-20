@@ -3010,6 +3010,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Voltar à resposta",
+      "openedBy": "Aberto pela citação {number} de “{question}”",
+      "openedByQuestion": "Aberto por uma citação de “{question}”",
       "showing": "Mostrando o trecho citado",
       "unavailable": "Este trecho não está na versão atual da fonte. Ele pode pertencer a uma versão anterior.",
       "cited": "Trecho citado"

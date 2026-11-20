@@ -310,11 +310,13 @@ export function MarkdownPreview({
     }
     let last = index;
     while (cited[last + 1]) last += 1;
-    // The passage keeps to the text column (no bleed past a sticky ribbon above it): the selection
-    // tint with the accent bar of the current item (design record 4.1), and room above it so a
-    // landing shows its first line below the ribbon. The landing focuses it for a screen reader;
-    // it is no control (never reached by Tab), so it draws no focus ring: with one, the passage
-    // read as a loud ringed teal block (gate U2 b, 41).
+    // The passage keeps to the text column (no bleed past a sticky ribbon above it): the accent
+    // bar of the current item and its caption, with no fill. A cited passage is a whole stored
+    // chunk, often thirty lines; the selection tint is the `<mark>` of a cited phrase (design
+    // record 4.1), and painted over a chunk it was the loudest thing on screen (gate U2, the
+    // interactions' first reading). Room above it lets a landing show its first line below the
+    // ribbon. The landing focuses it for a screen reader; it is no control (never reached by
+    // Tab), so it draws no focus ring: with one, it read as a loud ringed block (gate U2 b, 41).
     nodes.push(
       <div
         key={`cited-${index}`}
@@ -322,14 +324,14 @@ export function MarkdownPreview({
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
         className={cn(
-          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-surface-selected",
-          "py-2 pr-3 pl-3 outline-none"
+          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 border-l-2 border-accent",
+          "py-1 pr-0 pl-4 outline-none"
         )}
       >
         {highlight?.label && !anchored ? (
           <p
             data-cited-label=""
-            className="m-0 -mb-2 font-sans text-xs leading-5 font-medium text-secondary-foreground"
+            className="m-0 -mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs leading-5 font-medium text-secondary-foreground"
           >
             {highlight.label}
           </p>

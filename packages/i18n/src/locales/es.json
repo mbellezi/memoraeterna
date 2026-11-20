@@ -3010,6 +3010,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Volver a la respuesta",
+      "openedBy": "Abierto por la cita {number} de “{question}”",
+      "openedByQuestion": "Abierto por una cita de “{question}”",
       "showing": "Mostrando el pasaje citado",
       "unavailable": "Este pasaje no está en la versión actual de la fuente. Puede pertenecer a una versión anterior.",
       "cited": "Pasaje citado"

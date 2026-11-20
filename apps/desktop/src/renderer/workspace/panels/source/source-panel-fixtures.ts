@@ -2,6 +2,7 @@ import type { ObjectLocateResult, ObjectRef, ObjectSummary } from "@app/domain";
 
 import { sourceDetailSchema, type SourceDetail } from "../../../../shared/ipc";
 import type { LibrarySourceProgress } from "../../../../shared/ipc-library";
+import type { QuestionView } from "../../../../shared/ipc-questions";
 
 /**
  * One synthetic source for the Source panel's tests and its screen module: an article that is
@@ -350,6 +351,45 @@ export function paperFixture(now: number = Date.now()): SourceDetail {
   };
 }
 
+/** The Question whose second citation lands on the paper's Results passage (`#passage`). */
+export const paperQuestionAddress = `memora://question/${uuid(90)}`;
+
+export function paperQuestionFixture(): QuestionView {
+  const cite = (ordinal: number, chunk: string) => ({
+    ordinal,
+    address: sourceFixtureAddress,
+    anchor: { passage: chunk },
+    unavailable: false,
+    stale: false
+  });
+  return {
+    id: uuid(90),
+    text: "How does what we remember fade as time passes after learning something new?",
+    language: "en",
+    scope: { kind: "library" },
+    privacy: "allow_remote",
+    mode: "text",
+    createdAt: "2026-11-20T20:12:00.000Z",
+    updatedAt: "2026-11-20T20:13:00.000Z",
+    status: "complete",
+    answers: [
+      {
+        version: 1,
+        status: "complete",
+        model: { provider: "openai", model: "gpt", lane: "remote" },
+        completedAt: "2026-11-20T20:13:00.000Z",
+        stale: false,
+        paragraphs: [
+          {
+            markdown: "Most of a list is lost in the first hour [e1], then slowly [e2].",
+            citations: [cite(1, uuid(18)), cite(2, paperChunkId)]
+          }
+        ]
+      }
+    ]
+  };
+}
+
 const summaryOf = (address: string, empty: boolean): ObjectSummary => ({
   address,
   kind: "source",
@@ -398,6 +438,7 @@ export function sourcePanelFixtures(
       items: Object.fromEntries(addresses.map((address) => [address, summaryOf(address, empty)])),
       missing: []
     }),
-    "objects.locate": ({ address }: { address: string }) => located(address, empty)
+    "objects.locate": ({ address }: { address: string }) => located(address, empty),
+    "questions.get": () => (empty ? null : paperQuestionFixture())
   };
 }

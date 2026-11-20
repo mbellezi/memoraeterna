@@ -3010,6 +3010,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Back to the answer",
+      "openedBy": "Opened by citation {number} of “{question}”",
+      "openedByQuestion": "Opened by a citation of “{question}”",
       "showing": "Showing the cited passage",
       "unavailable": "This passage is not in the current version of the source. It may belong to an earlier version.",
       "cited": "Cited passage"

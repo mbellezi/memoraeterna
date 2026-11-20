@@ -17,6 +17,7 @@ import { LoadingState, Skeleton, SkeletonLines } from "../../components/ui/skele
 import { recordView } from "../../lib/view-history";
 import type { PanelLoadState } from "../PanelFrame";
 import type { PanelProps } from "../PanelStack";
+import { useCitationOrigin } from "./source/citation-origin";
 import { SourceController, type SourceSnapshot } from "./source/source-controller";
 import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
@@ -85,6 +86,8 @@ export function Component({
   onPlace,
   onOpen,
   onClose,
+  onBack,
+  opener,
   current
 }: PanelProps) {
   const sourceId = sourceIdOf(address);
@@ -96,6 +99,8 @@ export function Component({
       })
   );
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  // A passage landed on from a Question's citation says so, with the way back (design record 6.4).
+  const origin = useCitationOrigin(address, opener, active);
   // The confirmation to delete the source lives here, not in the page: once the source is gone the
   // page gives way to "this source is no longer in your library", and the dialog must outlast it.
   const [deletion] = useState(
@@ -138,9 +143,10 @@ export function Component({
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));
-      }
+      },
+      ...(onBack ? { onBack } : {})
     }),
-    [controller, deletion, detail, generating, onOpen, sourceId, want]
+    [controller, deletion, detail, generating, onOpen, onBack, sourceId, want]
   );
 
   const withDialog = (page: ReactNode) => (
@@ -199,6 +205,7 @@ export function Component({
       handlers={handlers}
       deleting={deleteState.phase === "deleting"}
       menuRef={menuRef}
+      origin={origin}
     />
   );
 }
