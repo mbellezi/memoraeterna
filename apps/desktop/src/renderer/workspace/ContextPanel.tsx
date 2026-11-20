@@ -624,48 +624,48 @@ export function ContextPanel({
         overlay ? "relative h-full w-10 flex-none" : "h-full flex-none"
       )}
     >
+      {/* The body keeps its place in the tree in both modes: a window widened past 1280 px docks
+          the overlay without drawing it again, so the field or tab that had focus keeps it (gate
+          U2, sixth reading: the 1440 capture docks the overlay the 960 one opened with ⌘⇧\, and the
+          remounted body had dropped the focus of its Perguntar field). */}
       {overlay ? (
-        <>
-          <Tooltip
-            label={
+        <Tooltip
+          label={
+            open
+              ? t("contextPanel.strip.close")
+              : t("contextPanel.strip.open", { values: { tab: tabName } })
+          }
+          shortcut="⌘⇧\"
+          side="left"
+        >
+          <button
+            ref={strip}
+            type="button"
+            aria-expanded={open}
+            aria-label={
               open
                 ? t("contextPanel.strip.close")
                 : t("contextPanel.strip.open", { values: { tab: tabName } })
             }
-            shortcut="⌘⇧\"
-            side="left"
+            aria-keyshortcuts="Meta+Shift+Backslash"
+            onClick={() => onOpenChange(!open)}
+            className={cn(
+              "flex h-full w-10 flex-col items-center gap-2 border-l border-border py-3",
+              "hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+              open
+                ? "bg-surface-selected text-foreground [box-shadow:inset_2px_0_0_var(--accent)]"
+                : "bg-background text-secondary-foreground"
+            )}
           >
-            <button
-              ref={strip}
-              type="button"
-              aria-expanded={open}
-              aria-label={
-                open
-                  ? t("contextPanel.strip.close")
-                  : t("contextPanel.strip.open", { values: { tab: tabName } })
-              }
-              aria-keyshortcuts="Meta+Shift+Backslash"
-              onClick={() => onOpenChange(!open)}
-              className={cn(
-                "flex h-full w-10 flex-col items-center gap-2 border-l border-border py-3",
-                "hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-                open
-                  ? "bg-surface-selected text-foreground [box-shadow:inset_2px_0_0_var(--accent)]"
-                  : "bg-background text-secondary-foreground"
-              )}
-            >
-              <PanelRight aria-hidden="true" className="size-4 flex-none" />
-              <span className="[writing-mode:vertical-rl] text-sm leading-5 whitespace-nowrap text-foreground">
-                <span className="text-muted-foreground">{t("contextPanel.strip.label")} · </span>
-                {stripParts(tabName, count).join(" · ")}
-              </span>
-            </button>
-          </Tooltip>
-          {body}
-        </>
-      ) : (
-        body
-      )}
+            <PanelRight aria-hidden="true" className="size-4 flex-none" />
+            <span className="[writing-mode:vertical-rl] text-sm leading-5 whitespace-nowrap text-foreground">
+              <span className="text-muted-foreground">{t("contextPanel.strip.label")} · </span>
+              {stripParts(tabName, count).join(" · ")}
+            </span>
+          </button>
+        </Tooltip>
+      ) : null}
+      {body}
     </div>
   );
 }
