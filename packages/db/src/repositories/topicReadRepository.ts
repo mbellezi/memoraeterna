@@ -34,6 +34,7 @@ import {
   noteRelationStateSql,
   shownNoteRelationSql
 } from "./note-relation-sql.js";
+import { readTimeZone } from "./read-time-zone.js";
 import { mapTimestamp } from "./sql.js";
 import type { Queryable } from "./types.js";
 
@@ -108,10 +109,12 @@ export class TopicReadError extends Error {
  * - The window side starts from the window. Every primary placement row is inserted by an
  *   `item.place` event at rank 0 of a change-set of its tree (the engine is the single writer, D9;
  *   a move never changes the rank; an undo records its inverse as a change-set of its own), and
- *   that change-set is created after the item exists. So those events of the change-sets created
- *   since the start (any origin or status: the index on the tree and time) name every item that can
- *   be new; each is checked by key against what is true now: its primary placement (in one of the
- *   topics), its arrival time and its currency. An event of a pending, dismissed or undone
+ *   that change-set is created after the item exists and has been applied (an undo is an applied
+ *   change-set of its own; the one it undid is then `undone`). So those events of the applied or
+ *   undone change-sets created since the start (of any origin: the index on the tree and time) name
+ *   every item that can be new; a pending or dismissed change-set never inserted a placement, so
+ *   its events are not read. Each candidate is checked by key against what is true now: its primary
+ *   placement (in one of the topics), its arrival time and its currency. An event of an undone
  *   change-set or of an item that left the tree names a candidate that this check drops.
  * - The placement side starts from the topics: their primary placements (the index on the topic),
  *   each item checked for its arrival time and currency.
@@ -120,19 +123,28 @@ export class TopicReadError extends Error {
  * topics hold (`topic_stats.direct_items`); the probe that decides counts at most that many events
  * and stops. So a leaf reads its own few placements, a whole tree in a quiet week reads the week's
  * events, and a whole tree in the week its whole library arrived reads its placements once (the
- * planner may then hash the notes and sources, which is the cheaper plan there). The cost follows the smaller of the window's placements and the
- * topics' items: in a week with a build, a rebuild or an import of everything it is the size of the
- * topics read, up to the whole library for a whole-tree read.
+ * planner may then hash the notes and sources, which is the cheaper plan there). The cost follows
+ * the smaller of the window's placements and the topics' items: in a week with a build, a rebuild
+ * or an import of everything it is the size of the topics read, up to the whole library for a
+ * whole-tree read.
  *
- * The window cannot outlive the change-sets: those older than the retention (the change-set
- * config's `retention.changeSetDays`, default 90) are deleted with their events, so a retention
- * under 90 days undercounts the history's longer windows, and under 7 days "new this week".
+ * The window side needs the window's change-sets: the retention pass never prunes a topic
+ * change-set younger than `topicChangeSetMinDays` (the history's longest window and a day), whatever
+ * `retention.changeSetDays` says, so both sides answer the same for every window a reader asks.
  *
  * `tree`, `since` and `topics` (a `uuid[]` without repeats) are SQL expressions: parameters or
  * subqueries. A null `since` reads nothing. One row per new item: the topic that holds it now, its
- * kind and when it arrived.
+ * kind and when it arrived. `side` forces one side; only tests pass it, to compare the two.
  */
-export const topicNewItemsSql = (tree: string, since: string, topics: string) => {
+export const topicNewItemsSql = (
+  tree: string,
+  since: string,
+  topics: string,
+  side?: "window" | "placements"
+) => {
+  const windowSide =
+    side === undefined ? "(select window_side from nw_pick)" : side === "window" ? "true" : "false";
+  const applied = "cs.status in ('applied', 'undone')";
   const note = currentNoteJoinSql("nw_note");
   // An expression, never the subquery form of ANY: `= any((select ...))` compares to whole arrays.
   const set = `(${topics})::uuid[]`;
@@ -147,14 +159,15 @@ export const topicNewItemsSql = (tree: string, since: string, topics: string) =>
                 cross join lateral (
                   select 1 from topic_structure_events ev
                    where ev.change_set_id = cs.id and ${rankZeroPlace} offset 0) e
-                 where cs.tree_id = ${tree} and cs.created_at >= ${since}
+                 where cs.tree_id = ${tree} and cs.created_at >= ${since} and ${applied}
                  limit (select n / 2 + 1 from nw_held)) z)
              <= (select n / 2 from nw_held) as window_side
     ), nw_candidates as materialized (
       select distinct e.item_kind, e.item_id
         from (
           select cs.id from topic_change_sets cs
-           where cs.tree_id = ${tree} and cs.created_at >= ${since} offset 0) c
+           where cs.tree_id = ${tree} and cs.created_at >= ${since} and ${applied}
+           offset 0) c
         cross join lateral (
           select ev.item_kind, ev.item_id from topic_structure_events ev
            where ev.change_set_id = c.id and ${rankZeroPlace} offset 0) e
@@ -169,7 +182,7 @@ export const topicNewItemsSql = (tree: string, since: string, topics: string) =>
       left join atomic_notes nw_note on i.item_kind = 'note' and nw_note.id = i.item_id
       ${note.joins}
       left join source_items nw_source on i.item_kind = 'source' and nw_source.id = i.item_id
-     where ${since} is not null and (select window_side from nw_pick)
+     where ${since} is not null and ${windowSide}
        and p.topic_id = any(${set})
        and ((i.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
             or (i.item_kind = 'source' and nw_source.created_at >= ${since}))
@@ -182,7 +195,7 @@ export const topicNewItemsSql = (tree: string, since: string, topics: string) =>
       left join atomic_notes nw_note on q.item_kind = 'note' and nw_note.id = q.note_id
       ${note.joins}
       left join source_items nw_source on q.item_kind = 'source' and nw_source.id = q.source_item_id
-     where ${since} is not null and not (select window_side from nw_pick)
+     where ${since} is not null and not ${windowSide}
        and ((q.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
             or (q.item_kind = 'source' and nw_source.created_at >= ${since}))`;
 };
@@ -817,21 +830,31 @@ async function readChildIds(
   };
 }
 
-/** The `since` of "new this week". */
-const weekStart = (now: Date): Date => {
-  // Seven local days, today included (the process's zone, as `topics.history` and Home default
-  // to): the start `topicWindowStartSql` computes, so the navigator, the Map and Home agree.
-  const start = dayStart(now);
-  start.setDate(start.getDate() - (topicReadDefaults.recentDays - 1));
-  return start;
-};
-
-/** The local midnight before `now`. */
-function dayStart(now: Date): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  return start;
+/**
+ * The start of the `days` local days that end with today, in the read's zone: computed by
+ * `topicWindowStartSql` (one implementation for the navigator, the Map, Home and `topics.history`,
+ * so a day with a clock change at midnight starts at the same instant in all of them).
+ */
+async function windowStart(
+  db: Snapshot,
+  now: Date,
+  options: TopicReadOptions,
+  days: number
+): Promise<Date> {
+  const zone = await readTimeZone(db, options.timeZone);
+  const row = (
+    await db.query<{ start: Date }>(
+      `select ${topicWindowStartSql("$1::timestamptz", "$2::text", "$3::int")} as start`,
+      [now, zone, days]
+    )
+  ).rows[0];
+  if (!row) throw new Error("window start: no row");
+  return row.start;
 }
+
+/** The `since` of "new this week": seven local days, today included. */
+const weekStart = (db: Snapshot, now: Date, options: TopicReadOptions) =>
+  windowStart(db, now, options, topicReadDefaults.recentDays);
 
 interface TopologyRow {
   id: string;
@@ -1110,6 +1133,8 @@ export interface TopicStatusCounts {
 export interface TopicReadOptions {
   /** The clock of the reads: "new this week", "moved from" and "changed today" (default now). */
   now?: Date;
+  /** The zone their local days are counted in (default the process's; see `readTimeZone`). */
+  timeZone?: string;
 }
 
 export interface TopicShapeReadInput {
@@ -1159,7 +1184,12 @@ export function createTopicReadRepository(pool: PgPool) {
           cursor: input.cursor,
           limit: input.limit
         });
-        const rows = await readNodes(db, tree, [parentId, ...children.ids], weekStart(now));
+        const rows = await readNodes(
+          db,
+          tree,
+          [parentId, ...children.ids],
+          await weekStart(db, now, options)
+        );
         const [parentRow, ...childRows] = rows;
         if (!parentRow || parentRow.id !== parentId) return null;
         let items: TopicItemLeaf[] = [];
@@ -1254,7 +1284,7 @@ export function createTopicReadRepository(pool: PgPool) {
         if (!tree) return null;
         const resolved = await resolveTopic(db, tree, input.id);
         if (!resolved) return null;
-        const since = weekStart(now);
+        const since = await weekStart(db, now, options);
         const [topicRow] = await readNodes(db, tree, [resolved.id], since);
         if (!topicRow) return null;
         const path = await readPath(db, resolved.id);
@@ -1404,7 +1434,7 @@ export function createTopicReadRepository(pool: PgPool) {
           (
             await db.query<{ topic_id: string; n: number }>(topicReadSql.recent, [
               tree.id,
-              weekStart(now),
+              await weekStart(db, now, options),
               [...new Set(cells.map((cell) => cell.id))]
             ])
           ).rows.map((row) => [row.topic_id, row.n])
@@ -1526,7 +1556,7 @@ export function createTopicReadRepository(pool: PgPool) {
         const today = (
           await db.query<ChangeSetRow>(topicReadSql.changedToday, [
             tree.id,
-            dayStart(now),
+            await windowStart(db, now, options, 1),
             topicReadLimits.shapeChangedMax
           ])
         ).rows;

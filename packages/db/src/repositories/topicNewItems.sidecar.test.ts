@@ -6,17 +6,21 @@ import { join, resolve } from "node:path";
 
 import { itemKey, placementRecord, topicRecord } from "@app/domain/topic-tree";
 import type { StructureEvent } from "@app/domain/topic-tree";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { topicReadLimits } from "@app/domain";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import { createHomeDigestRepository } from "./homeDigestRepository.js";
+import { currentNoteJoinSql, currentNoteSql } from "./note-relation-sql.js";
 import { createTopicHistoryRepository, topicHistorySql } from "./topicHistoryRepository.js";
 import {
   createTopicReadRepository,
+  topicNewItemsSql,
   topicReadDefaults,
-  topicReadSql
+  topicReadSql,
+  topicWindowStartSql
 } from "./topicReadRepository.js";
 import { createTopicTreeRepository, type ApplyChangeSetInput } from "./topicTreeRepository.js";
 
@@ -53,8 +57,10 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
   const wanderer = randomUUID();
   /** Made this week, placed by PLACE, and that placement undone: the tree does not hold it. */
   const undone = randomUUID();
-  /** Made at 20:00 seven days before the edge test's 10:00 (see that test). */
+  /** Made at 20:00 local seven days before the edge test's 10:00 local (see that test). */
   const edge = randomUUID();
+  /** The process's zone: the readers count local days in it unless told another. */
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const writer = () => createTopicTreeRepository(db());
   const apply = async (input: Omit<ApplyChangeSetInput, "treeId" | "expectedGeneration">) => {
@@ -242,13 +248,49 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
     if (workDir) await rm(workDir, { recursive: true, force: true });
   });
 
-  const shape = async () => {
+  const shapeIn = async (timeZone?: string) => {
     const read = await createTopicReadRepository(db()).readShape(
       { rootId: null, depth: 7, nodeLimit: 100 },
-      { now }
+      { now, ...(timeZone ? { timeZone } : {}) }
     );
     return new Map(read!.nodes.map((node) => [node.id, node]));
   };
+  const shape = () => shapeIn();
+  /** The first instant of the week that ends on the day of `at`, as every reader computes it. */
+  const weekStartOf = async (at: Date, timeZone = zone) =>
+    (
+      await db().query<{ start: Date }>(
+        `select ${topicWindowStartSql("$1::timestamptz", "$2::text", "$3::int")} as start`,
+        [at, timeZone, topicReadDefaults.recentDays]
+      )
+    ).rows[0]!.start;
+  /** Each side of `topicNewItemsSql`, forced, over every topic: its rows, sorted. */
+  const sides = async (since: Date) => {
+    const read = async (side: "window" | "placements") =>
+      (
+        await db().query<{ topic_id: string; item_kind: string; at: Date }>(
+          topicNewItemsSql("$1::uuid", "$2::timestamptz", "$3::uuid[]", side),
+          [treeId, since, Object.values(topic)]
+        )
+      ).rows
+        .map((row) => `${row.topic_id} ${row.item_kind} ${row.at.toISOString()}`)
+        .sort();
+    return { window: await read("window"), placements: await read("placements") };
+  };
+  /** The fresh source's passage, for notes made in a test. */
+  const freshChunk = async () =>
+    (
+      await db().query<{ id: string }>("select id from chunks where source_item_id = $1", [
+        source.fresh
+      ])
+    ).rows[0]!.id;
+  /** Sets a note's arrival two months back: out of every window a later test reads. */
+  const setAside = (noteId: string) =>
+    db().query("update atomic_notes set created_at = $2 where id = $1", [
+      noteId,
+      new Date(now.getTime() - 60 * dayMs)
+    ]);
+
   const history = async () =>
     new Map(
       (
@@ -356,17 +398,49 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
       client.release();
     }
   });
+  it("answers the same on both sides, and a dismissed proposal names no candidate", async () => {
+    // A proposal the owner dismissed places a note of this week: it never inserted a placement, so
+    // neither side counts it, and the probe that picks a side does not read its events.
+    const proposed = randomUUID();
+    await note(proposed, source.fresh, await freshChunk(), ago(hourMs));
+    const pending = await writer().applyChangeSet({
+      treeId,
+      expectedGeneration: generation,
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      status: "pending_review",
+      events: [place(proposed, topic.b)]
+    });
+    if (pending.kind !== "pending") throw new Error(`not pending: ${pending.kind}`);
+    const dismissed = await writer().resolvePendingChangeSet({
+      treeId,
+      changeSetId: pending.changeSetId,
+      decision: "dismiss",
+      expectedGeneration: generation
+    });
+    expect(dismissed.kind).toBe("dismissed");
+    for (const since of [await weekStartOf(now), ago(topicReadLimits.historyDaysMax * dayMs)]) {
+      const both = await sides(since);
+      expect(both.window.length).toBeGreaterThan(0);
+      expect(both.window).toEqual(both.placements);
+    }
+    const nodes = await shape();
+    expect(nodes.get(topic.b)!.newThisWeek).toBe(3);
+    expect(nodes.get(topic.root)!.newThisWeek).toBe(fresh.length + 1);
+    await setAside(proposed);
+  });
+
   it("starts the week where the Map's does: at 10:00 an import of 20:00 seven days ago is outside", async () => {
     // Gate U2, reviewer A: Home counted back 7 x 24 h and the Map seven local days, so at 10:00
-    // on day D an import of 20:00 on D-7 was new on Home and "+0" on the Map.
-    const today = new Date(`${now.toISOString().slice(0, 10)}T10:00:00.000Z`);
-    const edgeAt = new Date(today.getTime() - 7 * dayMs + 10 * hourMs);
-    const chunk = (
-      await db().query<{ id: string }>("select id from chunks where source_item_id = $1", [
-        source.fresh
-      ])
-    ).rows[0]!.id;
-    await note(edge, source.fresh, chunk, edgeAt);
+    // on day D an import of 20:00 on D-7 was new on Home and "+0" on the Map. Local days of the
+    // process's zone (run it under `TZ=`), never UTC's: in UTC-3 after 21:00 the UTC date is
+    // tomorrow's.
+    const today = new Date(now);
+    today.setHours(10, 0, 0, 0);
+    const edgeAt = new Date(today);
+    edgeAt.setDate(edgeAt.getDate() - 7);
+    edgeAt.setHours(20, 0, 0, 0);
+    await note(edge, source.fresh, await freshChunk(), edgeAt);
     await apply({
       origin: "place",
       titleKey: "topics.changeSets.place",
@@ -375,11 +449,11 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
     const home = await createHomeDigestRepository(db()).digest({
       since: ago(30 * dayMs),
       now: today,
-      timeZone: "UTC"
+      timeZone: zone
     });
     const [series] = await createTopicHistoryRepository(db()).readHistory(
       { topicIds: [topic.a], days: 7 },
-      { now: today, timeZone: "UTC" }
+      { now: today, timeZone: zone }
     );
     // Home's "Chegou" (since a month ago) has the edge note and the two ten-day-old ones besides
     // this week's eight; "esta semana" has neither.
@@ -387,6 +461,85 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
     expect(home.shape.arrivalsThisWeek).toBe(fresh.length + 1);
     expect(series!.daily.reduce((sum, day) => sum + day.arrivals, 0)).toBe(1);
     expect(home.growth.find((entry) => entry.id === topic.a)?.arrivals).toBe(1);
+    // The Map and the navigator at the same clock: A holds its three of this week, not the edge.
+    const reads = createTopicReadRepository(db());
+    const cells = await reads.readShape(
+      { rootId: null, depth: 7, nodeLimit: 100 },
+      { now: today, timeZone: zone }
+    );
+    expect(cells!.nodes.find((node) => node.id === topic.a)!.newThisWeek).toBe(3);
+    const listed = await reads.readTree(
+      { parentId: null, limit: 100, includeItems: false, itemLimit: 5 },
+      { now: today, timeZone: zone }
+    );
+    expect(listed!.nodes.map((node) => [node.id, node.newThisWeek])).toEqual([
+      [topic.a, 3],
+      [topic.b, 3]
+    ]);
+    await setAside(edge);
+  });
+
+  it("starts a day whose midnight a clock change skips where PostgreSQL does, in every reader", async () => {
+    // America/Santiago went from 00:00 to 01:00 on 2025-09-07: that day starts at 04:00Z, where a
+    // JavaScript `setHours(0)` in that zone gave 05:00Z, so a note made at 01:30 local was this
+    // week's for `topics.history` and not for the Map. Every reader now asks PostgreSQL.
+    const santiago = "America/Santiago";
+    const clock = new Date("2025-09-13T15:00:00.000Z");
+    expect((await weekStartOf(clock, santiago)).toISOString()).toBe("2025-09-07T04:00:00.000Z");
+    const early = randomUUID();
+    await note(early, source.fresh, await freshChunk(), new Date("2025-09-07T04:30:00.000Z"));
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [place(early, topic.a1)]
+    });
+    const reads = createTopicReadRepository(db());
+    const a1 = async (at: Date) =>
+      (await reads.readShape(
+        { rootId: null, depth: 7, nodeLimit: 100 },
+        { now: at, timeZone: santiago }
+      ))!.nodes.find((node) => node.id === topic.a1)!.newThisWeek;
+    // On 09-13 the week starts on 09-07 and holds the note; on 09-14 it starts on 09-08.
+    expect((await a1(clock)) - (await a1(new Date("2025-09-14T15:00:00.000Z")))).toBe(1);
+    const listed = await reads.readTree(
+      { parentId: topic.a, limit: 10, includeItems: false, itemLimit: 0 },
+      { now: clock, timeZone: santiago }
+    );
+    expect(listed!.nodes.find((node) => node.id === topic.a1)!.newThisWeek).toBe(await a1(clock));
+    const [series] = await createTopicHistoryRepository(db()).readHistory(
+      { topicIds: [topic.a1], days: 7 },
+      { now: clock, timeZone: santiago }
+    );
+    expect(series!.daily[0]).toEqual({ day: "2025-09-07", arrivals: 1 });
+  });
+
+  it("reads local days in UTC, with one warning, when PostgreSQL does not know the zone", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const unknown = "Mars/Olympus_Mons";
+      const history = (timeZone: string) =>
+        createTopicHistoryRepository(db()).readHistory(
+          { topicIds: Object.values(topic), days: 7 },
+          { now, timeZone }
+        );
+      expect(await history(unknown)).toEqual(await history("UTC"));
+      const home = (timeZone: string) =>
+        createHomeDigestRepository(db()).digest({ since: null, now, timeZone });
+      expect((await home(unknown)).shape.arrivalsThisWeek).toBe(
+        (await home("UTC")).shape.arrivalsThisWeek
+      );
+      const cells = await createTopicReadRepository(db()).readShape(
+        { rootId: null, depth: 7, nodeLimit: 100 },
+        { now, timeZone: unknown }
+      );
+      expect(cells!.nodes.find((node) => node.id === topic.root)!.newThisWeek).toBe(
+        (await shapeIn("UTC")).get(topic.root)!.newThisWeek
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain(unknown);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("reads the window's placements when they are fewer than what the topics hold", async () => {
@@ -395,30 +548,109 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
     // at most half of what the tree holds, and the window side is read; a leaf that holds two
     // items reads its own placements. Both answer by the same definition.
     await db().query(
-      "update topic_change_sets set created_at = now() - interval '30 days' where tree_id = $1 and origin = 'build'",
-      [treeId]
+      "update topic_change_sets set created_at = $2 where tree_id = $1 and origin = 'build'",
+      [treeId, ago(30 * dayMs)]
     );
-    await db().query(
-      "update atomic_notes set created_at = now() - interval '31 days' where id = any($1::uuid[])",
-      [fresh]
-    );
+    await db().query("update atomic_notes set created_at = $2 where id = any($1::uuid[])", [
+      fresh,
+      ago(31 * dayMs)
+    ]);
     const gate = (
       await db().query<{ events: number; held: number }>(
         `select (select count(*)::int from topic_structure_events e
                    join topic_change_sets cs on cs.id = e.change_set_id
                   where cs.tree_id = $1 and cs.created_at >= $2 and e.op = 'item.place'
-                    and (e.after ->> 'rank') = '0') as events,
+                    and (e.after ->> 'rank') = '0'
+                    and cs.status in ('applied', 'undone')) as events,
                 (select sum(direct_items)::int from topic_stats s
                    join topics t on t.id = s.topic_id where t.tree_id = $1) as held`,
-        [treeId, ago(7 * dayMs)]
+        [treeId, await weekStartOf(now)]
       )
     ).rows[0]!;
     expect(gate.events).toBeLessThanOrEqual(Math.floor(gate.held / 2));
+    for (const since of [await weekStartOf(now), ago(topicReadLimits.historyDaysMax * dayMs)]) {
+      const both = await sides(since);
+      expect(both.window).toEqual(both.placements);
+    }
     const nodes = await shape();
     expect(nodes.get(topic.root)!.newThisWeek).toBe(1);
     expect(nodes.get(topic.b)!.newThisWeek).toBe(1);
     expect(nodes.get(topic.a1)!.newThisWeek).toBe(0);
     expect((await history()).get(topic.b)).toBe(1);
+    // The navigator at the same clock agrees with the Map.
+    const listed = await createTopicReadRepository(db()).readTree(
+      { parentId: null, limit: 100, includeItems: false, itemLimit: 5 },
+      { now }
+    );
+    expect(listed!.parent.newThisWeek).toBe(1);
+  });
+
+  it("decides a note's currency the same way as one lookup and as joins", async () => {
+    // `currentNoteSql` (a subquery per note) and `currentNoteJoinSql` (joins, for the counts over
+    // many notes) on the same rows. Each note has its own passage, made two months ago (outside
+    // every window) and never placed.
+    const made = ago(60 * dayMs);
+    const kinds = [
+      "current",
+      "rejected",
+      "archived",
+      "superseded",
+      "supersededDocument",
+      "missingChunk"
+    ] as const;
+    const ids = new Map<string, (typeof kinds)[number]>();
+    for (const kind of kinds) {
+      const sourceId = randomUUID();
+      const chunkId = await passage(sourceId, made);
+      const noteId = randomUUID();
+      await note(noteId, sourceId, chunkId, made);
+      ids.set(noteId, kind);
+      if (kind === "rejected" || kind === "archived") {
+        await db().query("update atomic_notes set status = $2 where id = $1", [noteId, kind]);
+      } else if (kind === "superseded") {
+        await db().query(
+          "update atomic_notes set supersession_status = 'superseded' where id = $1",
+          [noteId]
+        );
+      } else if (kind === "supersededDocument") {
+        await db().query(
+          `update documents set metadata = jsonb_build_object('supersededByDocumentId', $2::text)
+            where source_item_id = $1`,
+          [sourceId, randomUUID()]
+        );
+      } else if (kind === "missingChunk") {
+        // The note keeps its evidence id; the passage is gone (no trigger may bring it back).
+        const client = await db().connect();
+        try {
+          await client.query("begin");
+          await client.query("set local session_replication_role = replica");
+          await client.query("delete from chunks where id = $1", [chunkId]);
+          await client.query("commit");
+        } finally {
+          client.release();
+        }
+      }
+    }
+    const joined = currentNoteJoinSql("n");
+    const rows = (
+      await db().query<{ id: string; lookup: boolean; joined: boolean }>(
+        `select n.id, ${currentNoteSql("n")} as lookup, ${joined.current} as joined
+           from atomic_notes n ${joined.joins}
+          where n.id = any($1::uuid[])`,
+        [[...ids.keys()]]
+      )
+    ).rows;
+    expect(rows).toHaveLength(kinds.length);
+    expect(
+      Object.fromEntries(rows.map((row) => [ids.get(row.id)!, [row.lookup, row.joined]]))
+    ).toEqual({
+      current: [true, true],
+      rejected: [false, false],
+      archived: [false, false],
+      superseded: [false, false],
+      supersededDocument: [false, false],
+      missingChunk: [false, false]
+    });
   });
 });
 

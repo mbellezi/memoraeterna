@@ -21,6 +21,7 @@ import { createInboxRepository } from "./inboxRepository.js";
 import { currentNoteSql } from "./note-relation-sql.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { questionListOrder } from "./questionRepository.js";
+import { readTimeZone } from "./read-time-zone.js";
 import { mapTimestamp } from "./sql.js";
 import { topicReadDefaults, topicReadSql, topicWindowStartSql } from "./topicReadRepository.js";
 import type { Queryable } from "./types.js";
@@ -62,7 +63,7 @@ export interface HomeDigestInput {
   now?: Date | undefined;
   /**
    * An IANA zone for "this week" (default the process's own zone): its seven local days, today
-   * included, as `topics.history` counts the Map's "7 dias".
+   * included, as `topics.history` counts the Map's "7 dias" (see `readTimeZone`).
    */
   timeZone?: string | undefined;
 }
@@ -512,7 +513,7 @@ export function createHomeDigestRepository(pool: PgPool) {
         const arrived = await reads.arrivals(since);
         const inboxPart = await reads.inbox();
         const asked = await reads.questions();
-        const zone = input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const zone = await readTimeZone(db, input.timeZone);
         const grown = tree ? await reads.growth(tree, now, zone) : { topics: [], total: 0 };
         const done = await reads.gardener(since);
         return {

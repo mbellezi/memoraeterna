@@ -9,6 +9,7 @@
 import { topicReadLimits } from "@app/domain";
 
 import type { PgPool } from "../client.js";
+import { readTimeZone } from "./read-time-zone.js";
 import { topicNewItemsSql, topicWindowStartSql } from "./topicReadRepository.js";
 
 export interface TopicHistoryInput {
@@ -33,7 +34,7 @@ export interface TopicHistorySeries {
 export interface TopicHistoryOptions {
   /** The clock (default now). */
   now?: Date;
-  /** An IANA zone for the day boundaries (default the process's own zone). */
+  /** An IANA zone for the day boundaries (default the process's own zone; see `readTimeZone`). */
   timeZone?: string;
 }
 
@@ -91,7 +92,7 @@ export function createTopicHistoryRepository(pool: PgPool) {
       if (topicIds.length === 0) return [];
 
       const now = options.now ?? new Date();
-      const zone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const zone = await readTimeZone(pool, options.timeZone);
       const window = (
         await pool.query<{ day: string }>(topicHistorySql.days, [now, zone, days])
       ).rows.map((row) => row.day);
