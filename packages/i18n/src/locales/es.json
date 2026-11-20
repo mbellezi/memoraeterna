@@ -3319,6 +3319,7 @@
     },
     "menu": {
       "addSource": "Añadir fuente…",
+      "contextTabs": "Panel de contexto",
       "focusMode": "Modo enfoque",
       "focusNext": "Panel siguiente",
       "focusPrevious": "Panel anterior",

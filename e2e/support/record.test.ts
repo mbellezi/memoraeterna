@@ -9,6 +9,7 @@ import {
   credentialLiterals,
   defaultCassette,
   harnessRefreshToken,
+  j0SecondSourceTitle,
   journeysCassette,
   minimumCredentialLifeMs,
   parseCodexCredential,
@@ -64,6 +65,15 @@ describe("the run's cassette", () => {
     expect(() => journeysCassette({ MEMORA_JOURNEYS_CASSETTE: name })).toThrow(
       /Not a cassette name/
     );
+  });
+
+  it("names itself in J0's second test, which no record run's grep selects", () => {
+    for (const cassette of [defaultCassette, "journeys-f5"]) {
+      const title = j0SecondSourceTitle(cassette);
+      expect(title).toContain(cassette);
+      expect(new RegExp(recordGrep, "u").test(title)).toBe(false);
+    }
+    expect(j0SecondSourceTitle("journeys-f5")).not.toContain("firstrun-hybrid-f4");
   });
 });
 

@@ -23,8 +23,8 @@ conflicts with a rule, follow the rule and fix the document.
 
 ## Measurements and decision records
 
-Evidence gathered in phases F0-F4 that the plan's decisions rest on, and the
-binding decision records of F2, F3 and F4. The measurements are dated, not rules.
+Evidence gathered in phases F0-F5 that the plan's decisions rest on, and the
+binding decision records of F2 to F5. The measurements are dated, not rules.
 
 - [kpi-baseline.md](kpi-baseline.md) — the baseline of `npm run kpi` on restored
   library backups; the numbers the refactoring must beat.
@@ -67,8 +67,11 @@ binding decision records of F2, F3 and F4. The measurements are dated, not rules
   decisions, gates M, S and X, the exit and carried bars (E1-E7, C1-C4), the 7-day soak plan and the budget.
 - [kpi-f4.md](kpi-f4.md) — F4 measurements: gate X (E1-E7, C1-C4), the 7-day soak, the E1 day, the Local
   24 h re-run and the close.
-- [f5-decisions.md](f5-decisions.md) — the binding F5 decisions (D1-D32), the owner answers of 2026-11-11, the gates
-  D, M, U, J and X, the exit bars X1-X12, the slot plan and the budget.
+- [f5-decisions.md](f5-decisions.md) — the binding F5 decisions (D1-D34), the owner answers of 2026-11-11, the gates
+  D, M, U, J and X, the exit bars X1-X12, the slot plan and the budget; the dated records of the nights and mornings of
+  11-16 to 11-18 (gate J, LIVE-R1, the removal chain, gate U2's readings) and the SOAK24B repairs R0-R7.
+- [spikes/atlas-f5.md](spikes/atlas-f5.md) — F5 T153, record only: whether a 2-D UMAP map of the topic tree keeps its
+  branches together and stable across seeds; no-go on the frozen criterion (contiguity met, seed disparity not).
 - [design/f5-workspace.md](design/f5-workspace.md) — the binding F5 workspace design (gate D): layout, tokens,
   components, pages, keys, pt-BR copy and the per-screen checklist, reconciled with the F5 decisions; mockup in
   `design/f5-workspace/mockup.html`.

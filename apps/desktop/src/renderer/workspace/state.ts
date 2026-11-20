@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { objectKinds, parseObjectAddress, type ObjectKind } from "@app/domain";
 
+import { appContextTabIds, type AppContextTabId } from "../../shared/app-menu";
 import {
   destinationIds,
   destinationRoots,
@@ -71,16 +72,9 @@ export interface WorkspaceState {
   density: Density;
 }
 
-/** The context panel's tabs in amendment A5's order (Option-1..6 follow it). */
-export const contextTabIds = [
-  "connections",
-  "evidence",
-  "ask",
-  "mentions",
-  "graph",
-  "history"
-] as const;
-export type ContextTabId = (typeof contextTabIds)[number];
+/** The context panel's tabs in amendment A5's order (Option-1..6 follow it): the shared table. */
+export const contextTabIds = appContextTabIds;
+export type ContextTabId = AppContextTabId;
 export const densities = ["comfortable", "compact"] as const;
 export type Density = (typeof densities)[number];
 

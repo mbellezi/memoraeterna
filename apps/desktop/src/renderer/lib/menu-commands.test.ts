@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  appContextTabIds,
   appDestinationIds,
   appMenuCommandSchema,
   type AppMenuCommand
 } from "../../shared/app-menu";
-import { initialState, reduce, type WorkspaceAction } from "../workspace/state";
+import { contextTabIds, initialState, reduce, type WorkspaceAction } from "../workspace/state";
 import { keymap, type KeymapResult } from "../workspace/keymap";
 import { applyMenuCommand, menuWorkspaceResult, type MenuCommandHandlers } from "./menu-commands";
 
@@ -123,6 +124,30 @@ describe("menu commands map to actions", () => {
       applyMenuCommand(command, h);
       expect(h.workspace).toHaveBeenCalledExactlyOnceWith(expected);
     }
+  });
+
+  it("give View > Context panel's six items the result ⌥1-⌥6 give, from the one tab table", () => {
+    expect([...contextTabIds]).toEqual([...appContextTabIds]);
+    appContextTabIds.forEach((tab, index) => {
+      const command = appMenuCommandSchema.parse({ type: "context-tab", tab });
+      const fromKey = keymap({
+        key: "∞",
+        code: `Digit${index + 1}`,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: true
+      });
+      expect(menuWorkspaceResult(command)).toEqual({ type: "contextTab", tab });
+      expect(fromKey).toEqual({ type: "contextTab", tab });
+      const h = handlers();
+      applyMenuCommand(command, h);
+      expect(h.workspace).toHaveBeenCalledExactlyOnceWith({ type: "contextTab", tab });
+    });
+    expect(appMenuCommandSchema.safeParse({ type: "context-tab", tab: "notes" }).success).toBe(
+      false
+    );
+    expect(appMenuCommandSchema.safeParse({ type: "context-tab" }).success).toBe(false);
   });
 
   it("turn Unhoist into the reducer's hoist reset, and leave hoisting to the focused topic", () => {

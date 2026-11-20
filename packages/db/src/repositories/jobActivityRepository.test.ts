@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { defaultGardenerStatusConfig } from "@app/domain";
 import type { QueryResult, QueryResultRow } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -37,6 +38,7 @@ describe("the job activity read", () => {
         { lane: "heavy", status: "running", count: 2 },
         { lane: "light", status: "queued", count: 40 },
         { lane: "light", status: "blocked", count: 3 },
+        { lane: "light", status: "scheduled", count: 1 },
         { lane: "light", status: "failed", count: 1 }
       ]
     ]);
@@ -46,10 +48,29 @@ describe("the job activity read", () => {
     expect(db.queries[0]?.text).toContain("clock_timestamp()");
     // A queued job a blocker set aside is counted apart (D5): it is not queued work.
     expect(db.queries[1]?.text).toContain("blocked_class is not null then 'blocked'");
+    // So is a first attempt due beyond the Gardener status's horizon, given in seconds.
+    expect(db.queries[1]?.text).toContain("then 'scheduled'");
+    expect(db.queries[1]?.values).toEqual([defaultGardenerStatusConfig.scheduledWithinMs / 1_000]);
     expect(activity.cursor).toBe("2026-10-23 10:00:00.5+00");
     expect(activity.counts).toEqual({
-      heavy: { queued: 0, blocked: 0, running: 2, succeeded: 0, failed: 0, canceled: 0 },
-      light: { queued: 40, blocked: 3, running: 0, succeeded: 0, failed: 1, canceled: 0 }
+      heavy: {
+        queued: 0,
+        blocked: 0,
+        scheduled: 0,
+        running: 2,
+        succeeded: 0,
+        failed: 0,
+        canceled: 0
+      },
+      light: {
+        queued: 40,
+        blocked: 3,
+        scheduled: 1,
+        running: 0,
+        succeeded: 0,
+        failed: 1,
+        canceled: 0
+      }
     });
     // The first read has no cursor to compare with, so it names no job and asks for none.
     expect(activity.changedIds).toEqual([]);
@@ -132,9 +153,55 @@ describe.skipIf(!sidecarInstalled)("the job activity read on a real PostgreSQL d
     const activity = await createJobActivityRepository(db()).read();
 
     expect(activity.counts).toEqual({
-      heavy: { queued: 2, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 },
-      light: { queued: 1, blocked: 1, running: 1, succeeded: 0, failed: 1, canceled: 0 }
+      heavy: {
+        queued: 2,
+        blocked: 0,
+        scheduled: 0,
+        running: 0,
+        succeeded: 0,
+        failed: 0,
+        canceled: 0
+      },
+      light: {
+        queued: 1,
+        blocked: 1,
+        scheduled: 0,
+        running: 1,
+        succeeded: 0,
+        failed: 1,
+        canceled: 0
+      }
     });
+  });
+
+  it("counts a first attempt due tomorrow as scheduled, and one due now or soon as queued", async () => {
+    const jobs = createJobRepository(db());
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1_000);
+    // The daily housekeeping, queued for its next day: not due, so not waiting its turn.
+    await jobs.create({ type: "gardener-retention", lane: "light", runAfter: tomorrow });
+    await jobs.create({ type: "topic-place", lane: "light" });
+    // A debounce within the Gardener status's horizon is work now, as the pill's glyph counts it.
+    await jobs.create({
+      type: "topic-name",
+      lane: "light",
+      runAfter: new Date(Date.now() + 60_000)
+    });
+    // A retry waits for its next attempt whatever its time: still queued work.
+    const retry = await jobs.create({ type: "topic-sweep", lane: "light", runAfter: tomorrow });
+    await db().query("update jobs set attempts = 1 where id = $1", [retry.id]);
+    // A blocker's hold wins over the time.
+    const held = await jobs.create({ type: "topic-name", lane: "light", runAfter: tomorrow });
+    await jobs.markBlocked({ ids: [held.id] }, { class: "paused", reason: "user_pause" });
+
+    const activity = await createJobActivityRepository(db()).read();
+
+    expect(activity.counts.light).toMatchObject({ queued: 3, blocked: 1, scheduled: 1 });
+    expect(activity.counts.heavy).toMatchObject({ queued: 0, scheduled: 0 });
+    // A horizon of a whole day and more takes tomorrow's pass back as queued work.
+    const wide = await createJobActivityRepository(db()).read({
+      scheduledWithinMs: 2 * 24 * 60 * 60 * 1_000
+    });
+    expect(wide.counts.light).toMatchObject({ queued: 4, scheduled: 0 });
   });
 
   it("names the jobs changed since the cursor and not the ones that rest", async () => {
