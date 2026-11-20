@@ -21,7 +21,9 @@ export const liveShape: HomeDigest["shape"] = {
   depth: 1,
   violations: { hard: 0, soft: 0 },
   outOfBounds: 0,
-  arrivalsThisWeek: 1,
+  // The brief above says 30 notes arrived and 29 have a place: "new this week" counts those placed
+  // notes (`topicNewItemsSql`), never fewer (gate U2's live base read "1" beside "85").
+  arrivalsThisWeek: 29,
   roots: [
     ["Replicação experimental do esquecimento", 23],
     ["Procedimentos de aprendizagem e reprodução", 17],
