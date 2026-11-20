@@ -3320,6 +3320,7 @@
     },
     "menu": {
       "addSource": "Add source…",
+      "contextTabs": "Context panel",
       "focusMode": "Focus mode",
       "focusNext": "Next panel",
       "focusPrevious": "Previous panel",

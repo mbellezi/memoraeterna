@@ -1,7 +1,13 @@
 import type { IpcMain, MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { createTranslator, messages, supportedLanguageCodes } from "@app/i18n";
-import { appDestinationIds, appViewIds, type AppMenuCommand } from "../shared/app-menu.js";
+import {
+  appContextTabIds,
+  appDestinationIds,
+  appViewIds,
+  contextTabLabelKeys,
+  type AppMenuCommand
+} from "../shared/app-menu.js";
 import { ipcChannels } from "../shared/ipc.js";
 import {
   buildApplicationMenuTemplate,
@@ -224,6 +230,29 @@ describe("application menu", () => {
       const labels = flatten(build({ language }).template).map((item) => item.label);
       expect(labels, language).not.toContain(removedTitle[language]);
     }
+  });
+
+  it("lists the context panel's six tabs under View, click-only, in ⌥1-⌥6's order", () => {
+    for (const language of supportedLanguageCodes) {
+      const { template, send } = build({ language });
+      const t = createTranslator(language);
+      const view = submenu(template.find((item) => item.label === t("app.menu.view")));
+      const panel = view.find((item) => item.label === t("workspace.menu.contextTabs"));
+      const items = submenu(panel);
+      expect(
+        items.map((item) => item.label),
+        language
+      ).toEqual(appContextTabIds.map((tab) => t(contextTabLabelKeys[tab])));
+      appContextTabIds.forEach((tab, index) => {
+        // No accelerator: a key equivalent would take Option-digit from a text field.
+        expect(items[index]!.accelerator, tab).toBeUndefined();
+        send.mockClear();
+        click(items[index]);
+        expect(send.mock.calls, tab).toEqual([[{ type: "context-tab", tab }]]);
+      });
+    }
+    const portuguese = flatten(build({ language: "pt-BR" }).template).map((item) => item.label);
+    expect(portuguese).toEqual(expect.arrayContaining(["Painel de contexto", "Grafo"]));
   });
 
   it("toggles the navigation and the theme from View", () => {

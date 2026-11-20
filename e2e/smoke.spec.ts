@@ -19,7 +19,7 @@ import {
   secondSourceKey,
   waitForDatabase
 } from "./support/app.js";
-import { journeysCassette } from "./support/record.js";
+import { j0SecondSourceTitle, journeysCassette } from "./support/record.js";
 import { countRows, openProfileDb, waitForSettled, type ProfileDb } from "./support/db.js";
 import { installGestureCounter, readGestures } from "./support/gestures.js";
 import { readIpcTrace } from "./support/ipc-trace.js";
@@ -83,7 +83,7 @@ test("J0 smoke: a clone of BASE-J opens and shows the shell", async () => {
   }
 });
 
-test("J0 second source: firstrun-hybrid-f4 serves FR2's second source on a BASE-J clone", async () => {
+test(j0SecondSourceTitle(journeysCassette()), async () => {
   test.setTimeout(75 * 60_000);
   const run = journeysRun();
   // The run's copy of the cassette: BASE-J left no miss there (the setup fails otherwise), and J0's

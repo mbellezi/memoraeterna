@@ -61,31 +61,47 @@ import { pressShortcut } from "./support/shortcuts.js";
 /** The bar of X1: gestures from the file choice to the first note with its path. */
 export const x1Bar = 2;
 
+/**
+ * One `job.progress` as the journey keeps it: `active` running or waiting its turn (`queued`), and
+ * `scheduled` due later than the Gardener's horizon (the daily housekeeping), which is not waiting.
+ */
+interface JobsSeen {
+  at: number;
+  active: number;
+  scheduled: number;
+}
+
 /** The bus recorder: job progress (what the Activity pill reads) with the time of each event. */
 async function recordJobs(page: Page): Promise<void> {
   await page.evaluate(() => {
     const scope = window as unknown as {
       app: { onAppEvent(type: string, handler: (event: unknown) => void): () => void };
-      __journeyJobs?: { at: number; active: number }[];
+      __journeyJobs?: JobsSeen[];
     };
-    const seen: { at: number; active: number }[] = [];
+    const seen: JobsSeen[] = [];
     scope.__journeyJobs = seen;
     scope.app.onAppEvent("job.progress", (event) => {
-      const lanes = (event as { lanes?: Record<string, { running: number; queued: number }> })
-        .lanes;
-      const active = Object.values(lanes ?? {}).reduce(
-        (sum, lane) => sum + lane.running + lane.queued,
-        0
+      const lanes = Object.values(
+        (
+          event as {
+            lanes?: Record<string, { running: number; queued: number; scheduled: number }>;
+          }
+        ).lanes ?? {}
       );
-      seen.push({ at: Date.now(), active });
+      const sum = (count: (lane: (typeof lanes)[number]) => number) =>
+        lanes.reduce((total, lane) => total + count(lane), 0);
+      seen.push({
+        at: Date.now(),
+        active: sum((lane) => lane.running + lane.queued),
+        scheduled: sum((lane) => lane.scheduled)
+      });
     });
   });
 }
 
-async function jobs(page: Page): Promise<{ at: number; active: number }[]> {
+async function jobs(page: Page): Promise<JobsSeen[]> {
   return page.evaluate(() => [
-    ...((window as unknown as { __journeyJobs?: { at: number; active: number }[] }).__journeyJobs ??
-      [])
+    ...((window as unknown as { __journeyJobs?: JobsSeen[] }).__journeyJobs ?? [])
   ]);
 }
 
@@ -252,13 +268,13 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     // The work behind it settles; the pill went from running to done.
     settledTake = true;
     const settled = await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) });
-    // The bus counts every queued job, so a settled library's last event still carries the jobs the
-    // settle wait set aside (the daily retention pass waits queued for its next day): the bus agrees
-    // with the database when it counts exactly those. The pill's glyph reads the Gardener status,
-    // which leaves work scheduled for later out, and is checked next.
+    // At rest nothing waits its turn: the bus counts a pass that waits for its next day (the daily
+    // retention) as scheduled, never as queued, so its last event carries no running or waiting job
+    // but a model download the settle wait set aside. Scheduled work may remain. The pill's glyph
+    // reads the Gardener status, which leaves the same work out, and is checked next.
     await expect
       .poll(async () => (await jobs(page)).at(-1)?.active ?? -1, {
-        message: `the bus still counts work beyond the ${settled.busAtRest} set-aside jobs ${JSON.stringify(settled.setAside)}`,
+        message: `the bus still counts work waiting at rest beyond ${settled.busAtRest} set-aside downloads ${JSON.stringify(settled.setAside)}`,
         timeout: 60_000
       })
       .toBe(settled.busAtRest);
@@ -286,6 +302,7 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
       jobEvents: events.length,
       setAside: settled.setAside,
       busAtRest: settled.busAtRest,
+      scheduledAtRest: events.at(-1)?.scheduled ?? null,
       misses: { count: missed, byTask: missesAfter.byTask }
     };
     expect(

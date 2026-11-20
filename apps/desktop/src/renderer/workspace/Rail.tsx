@@ -137,16 +137,17 @@ export function Rail({ t, place, inbox, onGo, onRetryInbox }: RailProps) {
 
 /**
  * Where the Inbox's mark sits, relative to the 20 px icon box (the mockup's `.badge`, on the icon's
- * top-right corner): its top 6 px above the icon's top, so 2 px inside the item's 8 px top padding
- * and never over the item above. A count of one or two digits starts 12 px into the icon, 2 px right
- * of its centre (the mockup's `left: 32px` in a 60 px item), so it covers only the corner. "99+" is
- * too wide to start there in the 56 px compact item: it ends 16 px right of the icon (2 px inside
- * the item with its ring) and takes 2 px of side padding instead of 4, so it covers at most half of
- * the icon's top and the tray stays readable (gate U2). `Shell.test.tsx` checks both boxes.
+ * top-right corner): its top 8 px above the icon's top, at the item's top edge, so only its lower
+ * half meets the icon and its 2 px ring lies in the 4 px gap above the item. A count of one or two
+ * digits starts 12 px into the icon, 2 px right of its centre (the mockup's `left: 32px` in a 60 px
+ * item), so it covers only the corner. "99+" is the widest: it ends 18 px right of the icon, at the
+ * 56 px compact item's edge (its ring inside the rail's 4 px side margin), with 2 px of side
+ * padding, so it covers an 8 × 8 px corner of the icon and the tray reads whole (gate U2, fifth
+ * reading: at -1.5 / -4 it still sat over half of the glyph's top). `Shell.test.tsx` checks both.
  */
 export const railBadgePositions = {
-  short: "pointer-events-none absolute -top-1.5 left-3",
-  capped: "pointer-events-none absolute -top-1.5 -right-4"
+  short: "pointer-events-none absolute -top-2 left-3",
+  capped: "pointer-events-none absolute -top-2 -right-4.5"
 } as const;
 
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */

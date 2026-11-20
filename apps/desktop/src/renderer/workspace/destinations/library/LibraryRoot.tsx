@@ -605,6 +605,7 @@ export function LibraryView(props: LibraryViewProps) {
                         row={row}
                         cell={cell}
                         lines={density === "comfortable" ? 2 : 1}
+                        notesInMeta={compactTier}
                       />
                     );
                   case "place":

@@ -23,27 +23,33 @@ the local integrations used by Chrome and Obsidian.
   OpenAI-compatible APIs, ChatGPT/Codex OAuth, GGUF models, and MLX models on
   Apple Silicon. Local embedding models can remain loaded between jobs to make
   repeated semantic searches faster.
-- **Search and discovery:** Library search fuses catalog text matches with
-  source-level semantic similarity and identifies whether text, vectors, or both
-  produced a result. Search also surfaces matching knowledge-graph entities and
-  relations with links back to source evidence.
-- **Interactive knowledge graph:** explore global source or atomic-note views
-  with community-aware ForceAtlas2 layout, zoom-dependent detail, node and edge
-  previews, and connection panels that group shared entities and relations.
-  Opening a source or atomic note and returning restores the graph view when its
-  data has not changed.
-- **Review and integrations:** generated atomic notes enter a review queue.
-  Chrome capture, YouTube metadata and transcripts, and bidirectional Obsidian
-  synchronization connect through the local integration gateway.
-- **Automatic knowledge wiki (legacy):** explicitly scoped policies integrate
-  originals and selected existing notes into topics and reading indexes, with
-  protected human sections and exact evidence. The current wiki is legacy and will
-  be replaced by the Topic Tree Engine (see [the plan](docs/plan.md)); historical
-  rollout notes are in [docs/archive/](docs/archive/).
+- **A workspace of five destinations:** Home, Explore, Library, Inbox and Map,
+  with Settings in the rail. Sources, notes, topics, entities and Questions open
+  as stacked panels by their `memora://` address, each with its path in the topic
+  tree; a context panel beside them shows Connections, Mentions, Evidence, Graph,
+  History and Ask for the object in focus.
+- **Search and Ask:** Cmd-K searches every kind of object in one request
+  (`search.omni`: title trigrams, full text, passages and vectors fused), with
+  prefixes for actions (`>`), Ask (`?`), topics (`#`) and entities (`@`). Ask
+  streams an answer with citation chips that open the exact passage, and keeps
+  it as a Question.
+- **Topic tree:** the Topic Tree Engine places every note and source in one
+  tree, names topics in the content language and rebalances it with reversible
+  change sets. Explore shows the tree with counts; a topic panel shows its map of
+  content and an overview written on open with verified citations.
+- **Graphs and maps:** the context panel's Graph tab draws an object's local
+  neighbourhood; the Map destination shows the tree's size and growth (Tree)
+  and a branch's relations as a graph with a synchronized table (Graph).
+- **Inbox and integrations:** the Inbox gathers what needs the person's
+  judgment (low-confidence suggested relations, contradictions, duplicates,
+  changes to protected content, Obsidian conflicts, budget stops) with keyboard
+  triage. Chrome capture, YouTube metadata and transcripts, and bidirectional
+  Obsidian synchronization connect through the local integration gateway.
 - **Operational safety:** credentials use the desktop encrypted store, remote
-  processing uses the routed or explicitly selected model, and user-canceled incomplete
-  runs can be removed from the processing dashboard without deleting imported
-  sources or durable Library artifacts.
+  processing uses the routed or explicitly selected model, and background work
+  shows in the Activity pill and drawer (now, waiting, needs you, done, budget).
+  Finished, failed or canceled tasks can be cleared from the task history in
+  Settings › Diagnostics without touching imported sources or Library artifacts.
 
 ## Repository
 

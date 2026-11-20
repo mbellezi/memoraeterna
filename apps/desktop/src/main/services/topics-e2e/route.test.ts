@@ -98,6 +98,41 @@ describe("the route of a recording", () => {
     ).resolves.toMatchObject({ writer: { kind: "local" } });
   });
 
+  it("holds a Codex route file to the flags' rules: a token cap, and the credential outside the checkout", async () => {
+    const codex = (credentialFile: string) =>
+      JSON.stringify({ writer: { kind: "codex", modelId: "gpt-5.6-luna", credentialFile } });
+    const withoutCap = config(
+      "--mode",
+      "record",
+      "--route-file",
+      "/r.json",
+      "--embedding-gguf",
+      "/m/e.gguf"
+    );
+    await expect(resolveRoute(withoutCap, async () => codex("/home/me/c.json"))).rejects.toThrow(
+      /--max-tokens/
+    );
+    const capped = config(
+      "--mode",
+      "record",
+      "--route-file",
+      "/r.json",
+      "--max-tokens",
+      "9",
+      "--embedding-gguf",
+      "/m/e.gguf"
+    );
+    await expect(resolveRoute(capped, async () => codex("/home/me/c.json"))).resolves.toMatchObject(
+      { writer: { kind: "codex", credentialFile: "/home/me/c.json" } }
+    );
+    await expect(resolveRoute(capped, async () => codex("/repo/c.json"))).rejects.toThrow(
+      /outside the repository/
+    );
+    // A Codex writer has no API key: the credential is read by the runner, not here.
+    const writer = RouteSpecSchema.parse(JSON.parse(codex("/home/me/c.json"))).writer;
+    expect(await readApiKey(writer, { MEMORA_E2E_API_KEY: "ignored" }, never)).toBeNull();
+  });
+
   it("reads the key from a file or from the named variable, and says where it looked", async () => {
     const writer = RouteSpecSchema.parse({
       writer: { kind: "remote", provider: "google", modelId: "m", apiKeyEnv: "WRITER_KEY" }
@@ -171,6 +206,26 @@ describe("the route of a replay", () => {
     expect(
       replayRoute(recorded, "/scratch/models", { writer: "/m/ignored" }).writer
     ).not.toHaveProperty("path");
+  });
+
+  it("signs a recorded Codex writer in with a placeholder: a replay needs no credential file", () => {
+    const codex: RecordedRoute = {
+      ...recorded,
+      writer: { kind: "codex", modelId: "gpt-5.6-luna" }
+    };
+    expect(replayRoute(codex, "/scratch/models").writer).toEqual({
+      kind: "codex",
+      modelId: "gpt-5.6-luna",
+      credentialFile: "replay-placeholder"
+    });
+    // Nothing is loaded for it, and a live local miss needs only the embedding model.
+    const exists = (path: string) => path === "/m/e.gguf";
+    expect(() =>
+      checkReplayModelPaths(codex, { writer: null, embedding: "/m/e.gguf" }, "live", exists)
+    ).not.toThrow();
+    expect(() =>
+      checkReplayModelPaths(codex, { writer: "/m/e.gguf", embedding: "/m/e.gguf" }, "live", exists)
+    ).toThrow(/recorded with a remote one/);
   });
 
   describe("the models a live local miss runs on (MEMORA_AI_CASSETTE_LOCAL_MISSES=live)", () => {

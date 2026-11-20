@@ -5,19 +5,34 @@
 // next to it (`e2e-route.json`, no secrets), so the harness rebuilds the same profile and every call
 // is served from the cassette. Record needs a real route, which is supplied explicitly (flags, or a
 // route file kept in a scratch profile under `.cache/profiles/`) and never read from the owner's live
-// profile: the credentials of a profile are encrypted for the Electron app and cannot be copied.
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+// profile: the credentials of a profile are encrypted for the Electron app and cannot be copied. The
+// Hybrid route (F5: the writer is a Codex sign-in) records as `firstrun:e2e` does, from a credential
+// file (`codex-writer.ts`).
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { AiCapabilitySchema } from "@app/domain";
-import type { AiCapability } from "@app/domain";
 import { z } from "zod";
 
 import { goldenPinModes } from "../extraction-pin.js";
 import type { GoldenPinMode } from "../extraction-pin.js";
+import {
+  CodexWriterSchema,
+  UsageError,
+  codexWriterFromFlags,
+  defaultCodexModel,
+  generationCapabilities,
+  insideCache
+} from "./codex-writer.js";
+
+export { UsageError, generationCapabilities } from "./codex-writer.js";
 
 export const defaultSourceKey = "plos-one-murre-dros-2015";
-export const defaultCassetteName = "e2e-plos-f3";
+/**
+ * F5's cassette, recorded on the Hybrid route (the Codex writer); `e2e-plos-f4` (a local writer)
+ * stays readable through `--cassette-dir`.
+ */
+export const defaultCassetteName = "e2e-plos-f5";
 export const routeFileName = "e2e-route.json";
 export const defaultEmbeddingCatalogId = "gguf-qwen3-embedding-0.6b-q8-0";
 export const defaultApiKeyEnv = "MEMORA_E2E_API_KEY";
@@ -32,22 +47,16 @@ export const defaultLaneTimeoutMinutes = 15;
  */
 export const e2eRanker = "none" as const;
 
-/** What a model added for generation gets. */
-export const generationCapabilities: readonly AiCapability[] = [
-  "text-generation",
-  "structured-output",
-  "summarization",
-  "knowledge-graph-generation",
-  "atomic-note-generation",
-  "requires-network",
-  "requires-api-key"
-];
+/**
+ * A recording's Codex access token must outlive the light lane's budget by this much more: the
+ * import's heavy work (Docling, the summaries, notes and graph of every division) comes first, and
+ * the harness never refreshes the token.
+ */
+export const codexRecordHeavyMarginMinutes = 120;
 
-export class UsageError extends Error {
-  public constructor(message: string) {
-    super(message);
-    this.name = "UsageError";
-  }
+/** How long a recording's Codex access token must still live, for a light lane budget. */
+export function topicsCodexMinimumRemainingMs(laneTimeoutMs: number): number {
+  return laneTimeoutMs + codexRecordHeavyMarginMinutes * 60_000;
 }
 
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable name");
@@ -78,10 +87,14 @@ const LocalWriterSchema = z
   })
   .strict();
 
-/** The AI route a recording uses; `strict` rejects any inline secret such as `apiKey`. */
+/** The AI route a recording uses; `strict` rejects any inline secret such as `apiKey` or a token. */
 export const RouteSpecSchema = z
   .object({
-    writer: z.discriminatedUnion("kind", [RemoteWriterSchema, LocalWriterSchema]),
+    writer: z.discriminatedUnion("kind", [
+      RemoteWriterSchema,
+      LocalWriterSchema,
+      CodexWriterSchema
+    ]),
     embedding: z
       .object({
         catalogId: z.string().min(1).default(defaultEmbeddingCatalogId),
@@ -107,7 +120,8 @@ export const RecordedRouteSchema = z
     source: z.string().min(1),
     writer: z.discriminatedUnion("kind", [
       RemoteWriterSchema.omit({ apiKeyEnv: true, apiKeyFile: true }),
-      LocalWriterSchema.omit({ path: true })
+      LocalWriterSchema.omit({ path: true }),
+      CodexWriterSchema.omit({ credentialFile: true })
     ]),
     embedding: z.object({ catalogId: z.string().min(1) }).strict(),
     /** E6 runs without a ranker (`e2eRanker`); cassettes recorded before it was kept had none. */
@@ -163,9 +177,16 @@ export interface E2eConfig {
 
 export const usage = `Usage: npm run topics:e2e -- [options]
 
-  Replay (default; needs only the recorded cassette, no model and no network):
+  Replay (default; needs only the recorded cassette, no model, no credential and no network):
     npm run topics:e2e
-  Record (once; needs a real AI route and the local embedding model):
+    npm run topics:e2e -- --cassette-dir .cache/topics/cassettes/e2e-plos-f4 --lane-timeout 45
+  Record F5's cassette (once, on the Hybrid route: the Codex writer and the local embedding model;
+  the product path of extraction, so the pin is off):
+    MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record --max-tokens <cap> \\
+      --lane-timeout 45 --codex-credential-file <file outside the repository> \\
+      --embedding-gguf <installed Qwen3-Embedding-0.6B-Q8_0.gguf> \\
+      [--writer-provider openai-codex] [--writer-model ${defaultCodexModel}]
+  Other record routes:
     npm run topics:e2e -- --mode record --max-tokens <cap> \\
       --embedding-gguf <Qwen3-Embedding-0.6B-Q8_0.gguf> \\
       (--profile <scratch profile> | --route-file <file> | --writer-provider ... | --writer-local ...)
@@ -174,17 +195,17 @@ export const usage = `Usage: npm run topics:e2e -- [options]
 
   Every run is without a ranker, on purpose: E6 exercises the topic gate's no-decider fallback.
 
+  Needs an installed local writer (MLX), which the Hybrid product no longer installs:
   Non-regression replay after F3 matching merged (gate R): a copy of the cassette without its matching entries
   (npm run golden:cassette-nonreg), the pin (the default here) and local misses run live on the real models:
-    MEMORA_AI_CASSETTE_LOCAL_MISSES=live MEMORA_GOLDEN_PIN=extraction npm run topics:e2e -- \
-      --cassette-dir .cache/topics/cassettes/e2e-plos-nonreg-R --lane-timeout 45 \
+    MEMORA_AI_CASSETTE_LOCAL_MISSES=live MEMORA_GOLDEN_PIN=extraction npm run topics:e2e -- \\
+      --cassette-dir .cache/topics/cassettes/e2e-plos-nonreg-R --lane-timeout 45 \\
       --writer-path <installed writer model dir> --embedding-gguf <installed embedding .gguf>
-
   Re-record under F3 (T55k: the local writer, $0, the product path of extraction), then replay it. The
   recording keeps its pin next to the cassette, so a replay runs the same way:
-    MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record \
-      --cassette-dir .cache/topics/cassettes/e2e-plos-f3 --lane-timeout 45 \
-      --writer-local <catalog id> --writer-path <installed writer model dir> \
+    MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record \\
+      --cassette-dir .cache/topics/cassettes/e2e-plos-f3 --lane-timeout 45 \\
+      --writer-local <catalog id> --writer-path <installed writer model dir> \\
       --embedding-gguf <installed embedding .gguf>
     npm run topics:e2e -- --cassette-dir .cache/topics/cassettes/e2e-plos-f3 --lane-timeout 45
 
@@ -204,24 +225,27 @@ export const usage = `Usage: npm run topics:e2e -- [options]
   Record route (never the owner's live profile; credentials are not copied):
     --profile <name>         read .cache/profiles/<name>/${routeFileName} (no secrets inside)
     --route-file <file>      the same, from any file
+    --codex-credential-file <file> [--writer-provider openai-codex] [--writer-model <id>]
+                             the Codex sign-in (model ${defaultCodexModel} by default): the file is JSON
+                             {access, expires, accountId, refresh} at an absolute path outside the
+                             repository (or in its .cache), a regular file of yours with mode 600; the
+                             access token must outlive --lane-timeout plus ${codexRecordHeavyMarginMinutes} minutes, checked
+                             again after the wait for the local-model slot (the refresh token is
+                             dropped: the harness never refreshes, so it cannot rotate the real one);
+                             --writer-base-url only for a Codex-wire test server
     --writer-provider openai-compatible|google --writer-model <id> [--writer-base-url <url>]
       [--writer-key-env <NAME>] [--writer-key-file <file>]   key from $${defaultApiKeyEnv} by default
-    --writer-local <catalogId> --writer-path <dir>           a local (MLX) writer
+    --writer-local <catalogId> --writer-path <dir>           a local (MLX) writer, installed
     --embedding-gguf <file>  installed local embedding model     --embedding-catalog <id>
                            (a replay takes --writer-path and --embedding-gguf too, only with
                            MEMORA_AI_CASSETTE_LOCAL_MISSES=live: where its live local misses run)
-    --max-tokens <n>         required with a remote writer: cap on live tokens
+    --max-tokens <n>         required with a remote or Codex writer: cap on live tokens
 `;
 
 const profileName = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** The route flags a replay accepts: where the installed models are, never what the route is. */
 const replayModelPathFlags: readonly string[] = ["writer-path", "embedding-gguf"];
-
-function insideCache(root: string, directory: string): boolean {
-  const inside = relative(resolve(root, ".cache"), directory);
-  return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
-}
 
 export function parseE2eArgs(
   argv: readonly string[],
@@ -256,6 +280,7 @@ export function parseE2eArgs(
         "writer-key-file": { type: "string" },
         "writer-local": { type: "string" },
         "writer-path": { type: "string" },
+        "codex-credential-file": { type: "string" },
         "embedding-gguf": { type: "string" },
         "embedding-catalog": { type: "string" },
         "max-tokens": { type: "string" }
@@ -290,6 +315,7 @@ export function parseE2eArgs(
     "writer-key-file",
     "writer-local",
     "writer-path",
+    "codex-credential-file",
     "embedding-gguf",
     "embedding-catalog"
   ] as const;
@@ -310,7 +336,8 @@ export function parseE2eArgs(
   } else {
     route = routeFromFlags(v, root);
     if (!route) throw new UsageError(`A recording needs a route.\n\n${usage}`);
-    if (route.spec?.writer.kind === "remote" && maxTokens === null)
+    // A Codex writer spends the owner's subscription: it is capped like any remote one.
+    if (route.spec && route.spec.writer.kind !== "local" && maxTokens === null)
       throw new UsageError(
         "Recording spends a remote route: set --max-tokens (a cap on live tokens)"
       );
@@ -368,9 +395,13 @@ function routeFromFlags(
   root: string
 ): E2eConfig["route"] {
   const text = (name: string) => (typeof v[name] === "string" ? (v[name] as string) : undefined);
-  const inline = ["writer-provider", "writer-model", "writer-local", "writer-path"].some(
-    (name) => v[name] !== undefined
-  );
+  const inline = [
+    "writer-provider",
+    "writer-model",
+    "writer-local",
+    "writer-path",
+    "codex-credential-file"
+  ].some((name) => v[name] !== undefined);
   const file = text("route-file");
   const profile = text("profile");
   if ([inline, file !== undefined, profile !== undefined].filter(Boolean).length > 1)
@@ -390,6 +421,34 @@ function routeFromFlags(
     catalogId: text("embedding-catalog") ?? defaultEmbeddingCatalogId,
     ...(embeddingGguf ? { path: embeddingGguf } : {})
   };
+  // A credential file names the Codex route on its own, as in firstrun:e2e.
+  const provider =
+    text("writer-provider") ??
+    (text("codex-credential-file") !== undefined ? "openai-codex" : undefined);
+  if (provider === "openai-codex") {
+    for (const flag of ["writer-key-env", "writer-key-file", "writer-local", "writer-path"])
+      if (text(flag) !== undefined)
+        throw new UsageError(
+          `--${flag} is not for a Codex writer, which signs in with --codex-credential-file`
+        );
+    return {
+      spec: RouteSpecSchema.parse({
+        writer: codexWriterFromFlags(
+          {
+            credentialFile: text("codex-credential-file"),
+            modelId: text("writer-model"),
+            baseUrl: text("writer-base-url")
+          },
+          root
+        ),
+        embedding
+      }),
+      file: null,
+      embeddingGguf
+    };
+  }
+  if (text("codex-credential-file") !== undefined)
+    throw new UsageError("--codex-credential-file is for --writer-provider openai-codex");
   const local = text("writer-local");
   if (local !== undefined) {
     if (!text("writer-path")) throw new UsageError("--writer-local needs --writer-path <dir>");
@@ -470,7 +529,13 @@ export function recordedRoute(
           modelId: spec.writer.modelId,
           capabilities: spec.writer.capabilities
         }
-      : { kind: "local", catalogId: spec.writer.catalogId };
+      : spec.writer.kind === "codex"
+        ? {
+            kind: "codex",
+            modelId: spec.writer.modelId,
+            ...(spec.writer.baseUrl ? { baseUrl: spec.writer.baseUrl } : {})
+          }
+        : { kind: "local", catalogId: spec.writer.catalogId };
   return RecordedRouteSchema.parse({
     format: "memora-topics-e2e-route",
     version: 1,

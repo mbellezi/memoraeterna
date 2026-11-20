@@ -18,8 +18,16 @@ export interface MapTableProps {
   compact?: boolean;
   /** The row of the topic the panel beside the table shows (`aria-current`). */
   currentKey?: string | null;
+  /**
+   * The "7 dias" column. The compact tier drops it (the inspector line above the table keeps the
+   * selected topic's growth), so a name keeps room for its whole words (gate U2, fifth reading).
+   */
+  growthColumn?: boolean;
   onSelect: (key: string) => void;
 }
+
+/** Up to this many rows the table is as tall as its rows; a longer one scrolls in its frame. */
+export const mapTableOpenRows = 12;
 
 /**
  * A row of the previous panel's table that holds no topic (the Unsorted row) opens nothing: it is
@@ -50,9 +58,11 @@ const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whites
  * "Mesmos números em tabela": the chart's numbers beside it, always visible and in step with it
  * (the selected row is the selected block). Columns: Tópico, health (a 28 px glyph column
  * beside the name: a topic that needs attention carries its glyph, and every row says its health
- * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px), so a name keeps as much of the narrow column as it
- * can; a name wraps on two lines of whole words, then keeps its end (head… / tail), and shows whole on hover. The rows are one
- * tab stop (the selected row), and the arrows move between them.
+ * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px, dropped in the compact
+ * tier), so a name keeps as much of the narrow column as it can; a name wraps on two lines of whole
+ * words, then keeps its end (head… / tail), and shows whole on hover. A short table is as tall as
+ * its rows; a long one scrolls in its frame. The rows are one tab stop (the selected row), and the
+ * arrows move between them.
  */
 export function MapTable({
   t,
@@ -61,8 +71,10 @@ export function MapTable({
   hereKeys,
   compact = false,
   currentKey = null,
+  growthColumn = true,
   onSelect
 }: MapTableProps) {
+  const growth = !compact && growthColumn;
   const [limit, setLimit] = useState(tablePageSize);
   const shown = rows.slice(0, limit);
   const topLevel = rows.reduce((top, row) => Math.min(top, row.level), Number.POSITIVE_INFINITY);
@@ -101,7 +113,7 @@ export function MapTable({
       <div
         className={cn(
           "overflow-y-auto rounded-lg border border-border",
-          compact ? "min-h-0 flex-1 content-start" : "max-h-80"
+          compact ? "min-h-0 flex-1 content-start" : shown.length > mapTableOpenRows && "max-h-120"
         )}
       >
         <table className="w-full table-fixed border-collapse text-xs">
@@ -110,7 +122,7 @@ export function MapTable({
             <col />
             {compact ? null : <col style={{ width: 28 }} />}
             <col style={{ width: 52 }} />
-            {compact ? null : <col style={{ width: 52 }} />}
+            {growth ? <col style={{ width: 52 }} /> : null}
           </colgroup>
           <thead className="sticky top-0 bg-soft">
             <tr>
@@ -125,11 +137,11 @@ export function MapTable({
               <th scope="col" className={cn(head, "text-right")}>
                 {t("map.table.notes")}
               </th>
-              {compact ? null : (
+              {growth ? (
                 <th scope="col" className={cn(head, "text-right")}>
                   {t("map.table.growth")}
                 </th>
-              )}
+              ) : null}
             </tr>
           </thead>
           <tbody onKeyDown={onArrows}>
@@ -191,11 +203,11 @@ export function MapTable({
                   <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">
                     {number.format(row.items)}
                   </td>
-                  {compact ? null : (
+                  {growth ? (
                     <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">
                       {row.growth}
                     </td>
-                  )}
+                  ) : null}
                 </tr>
               );
             })}

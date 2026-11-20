@@ -5,6 +5,7 @@ import {
   type ChangesUndoResult,
   type KnowledgeControls
 } from "@app/domain";
+import { createTranslator } from "@app/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +14,8 @@ import {
   type ActivityApi,
   type ActivityControllerDeps
 } from "./activity-controller";
-import { undoKey } from "./activity-model";
+import { pillView, undoKey } from "./activity-model";
+import { pillSentence } from "./ActivityPill";
 import {
   budgetSnapshot,
   changeSet,
@@ -398,30 +400,58 @@ describe("the drawer", () => {
     const { controller, emit } = setup();
     controller.start();
     expect(controller.getSnapshot().jobs).toBeNull();
-    emit(jobProgress({ running: 1, queued: 3, blocked: 1 }, { queued: 2 }));
-    expect(controller.getSnapshot().jobs).toEqual({ running: 1, waiting: 5, onHold: 1 });
+    emit(jobProgress({ running: 1, queued: 3, blocked: 1 }, { queued: 2, scheduled: 1 }));
+    const counted = { running: 1, waiting: 5, onHold: 1, scheduled: 1 };
+    expect(controller.getSnapshot().jobs).toEqual(counted);
     controller.setOpen(true);
     controller.setOpen(false);
-    expect(controller.getSnapshot().jobs).toEqual({ running: 1, waiting: 5, onHold: 1 });
+    expect(controller.getSnapshot().jobs).toEqual(counted);
   });
 
   it("counts the jobs that already wait when the window opens, with no event to say so", async () => {
+    const tomorrow = new Date(fixtureNow + 24 * 60 * 60 * 1_000).toISOString();
     const { controller, api } = setup({
       jobs: {
         list: vi.fn(async () => [
-          { status: "queued" },
-          { status: "queued" },
-          { status: "queued" },
-          { status: "running" },
-          { status: "succeeded" }
+          { status: "queued", attempts: 0 },
+          { status: "queued", attempts: 0 },
+          { status: "queued", attempts: 0 },
+          // The daily housekeeping queued for tomorrow does not wait its turn.
+          { status: "queued", attempts: 0, runAfter: tomorrow },
+          { status: "running", attempts: 1 },
+          { status: "succeeded", attempts: 1 }
         ])
       }
     } as unknown as Partial<ActivityApi>);
     controller.start();
     expect(controller.getSnapshot().jobs).toBeNull();
     await flush();
-    expect(controller.getSnapshot().jobs).toEqual({ running: 1, waiting: 3, onHold: 0 });
+    expect(controller.getSnapshot().jobs).toEqual({
+      running: 1,
+      waiting: 3,
+      onHold: 0,
+      scheduled: 1
+    });
     expect(api.jobs.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a settled library whose only job is tomorrow's housekeeping as all up to date, with nothing waiting", async () => {
+    const tomorrow = new Date(fixtureNow + 24 * 60 * 60 * 1_000).toISOString();
+    const { controller } = setup({
+      jobs: {
+        list: vi.fn(async () => [
+          { status: "queued", attempts: 0, runAfter: tomorrow, blockedClass: null }
+        ])
+      }
+    } as unknown as Partial<ActivityApi>);
+    controller.start();
+    await flush();
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.jobs).toEqual({ running: 0, waiting: 0, onHold: 0, scheduled: 1 });
+    const pt = createTranslator("pt-BR");
+    const view = pillView(pt, snapshot);
+    expect(view).toMatchObject({ glyph: "check", text: "Tudo em dia", waiting: 0 });
+    expect(pillSentence(pt, view).waiting).toBeNull();
   });
 
   it("drops the first read of the jobs when an event overtook it, and shows nothing when it fails", async () => {
@@ -433,7 +463,12 @@ describe("the drawer", () => {
     first.emit(jobProgress({ running: 1, queued: 1 }));
     read.resolve([{ status: "queued" }, { status: "queued" }, { status: "queued" }]);
     await flush();
-    expect(first.controller.getSnapshot().jobs).toEqual({ running: 1, waiting: 1, onHold: 0 });
+    expect(first.controller.getSnapshot().jobs).toEqual({
+      running: 1,
+      waiting: 1,
+      onHold: 0,
+      scheduled: 0
+    });
 
     const failing = setup({
       jobs: { list: vi.fn(async () => Promise.reject(new Error("down"))) }

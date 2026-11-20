@@ -23,7 +23,8 @@
 //   - a key chord ("Meta+1", "Meta+Shift+\\", "Tab"): `pressShortcut` (`support/shortcuts.ts`) presses
 //     it on the page and, for a native-menu accelerator (Cmd-1..5, Cmd-,, Cmd-K, Cmd-Shift-\, ...),
 //     also clicks the menu item, because a key Playwright injects never reaches the menu; a chord
-//     that is no accelerator is a plain press;
+//     that is no accelerator is a plain press, except Cmd-[ and Cmd-], which main takes in
+//     `before-input-event` and `pressHistoryKey` (same file) feeds to main's own handler;
 //   - "wait:<css selector>": waits up to 60 s for the first match to be visible;
 //   - "click:<css selector>": clicks the first match (waits up to 60 s for it to be actionable).
 // `ready` is a selector to wait for instead of the surface's own
@@ -58,12 +59,12 @@ import {
   liveSurfaceLine,
   liveTokenTimeoutMs,
   parseKeyToken,
+  pressKeyStep,
   reasonOf,
   type LiveScreen,
   type LiveSurfaceResult
 } from "./support/live-screens.js";
 import { cloneProfile, emptyProfile, journeysRun, profileDir } from "./support/profile.js";
-import { pressShortcut } from "./support/shortcuts.js";
 
 function readScreens() {
   const path = process.env.MEMORA_LIVE_SCREENS?.trim();
@@ -106,7 +107,7 @@ async function open(session: MemoraSession, screen: LiveScreen) {
           .waitFor({ state: "visible", timeout: liveTokenTimeoutMs });
       else if (step.kind === "click")
         await session.page.locator(step.selector).first().click({ timeout: liveTokenTimeoutMs });
-      else await pressShortcut(session, step.combo);
+      else await pressKeyStep(session, step);
     } catch (error) {
       throw new Error(`keys[${position}] "${token}": ${reasonOf(error)}`, { cause: error });
     }

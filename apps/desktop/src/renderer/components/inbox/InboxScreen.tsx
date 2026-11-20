@@ -16,6 +16,7 @@ import { useObjectOpener, type OpenableNavigation } from "../WhereIsThis";
 import { InboxController } from "./inbox-controller";
 import { inboxCommand, reclaimsFocus } from "./inbox-keys";
 import { previousPanelTarget } from "./inbox-model";
+import { quietFocusAttribute } from "./InboxList";
 import { InboxView } from "./InboxView";
 
 export interface InboxScreenProps {
@@ -44,6 +45,17 @@ export interface InboxScreenProps {
    * list is narrowed to it each time it changes. Absent, the person's own filter is left alone.
    */
   kind?: InboxKind | undefined;
+}
+
+/**
+ * Marks the focus the list takes when the view is shown as quiet: the keys work at once, and the
+ * selected row shows its tint, bar and sheet but no focus ring, which read as a second selection
+ * mark at load (gate U2, fifth reading). The first key, or the focus leaving the list, ends it, so
+ * the ring is there whenever the person moves by the keys or comes back by Tab.
+ */
+export function quietFocus(list: HTMLElement): void {
+  list.setAttribute(quietFocusAttribute, "");
+  list.addEventListener("blur", () => list.removeAttribute(quietFocusAttribute), { once: true });
 }
 
 /** The state the Inbox is in, as the frame names it: nothing waiting is empty, not an error. */
@@ -130,7 +142,9 @@ export function InboxScreen({
     // The previous panel never takes the focus: the top panel holds it.
     if (!active || !ready || !focusPending.current || compact) return;
     focusPending.current = false;
-    (listRef.current ?? rootRef.current)?.focus({ preventScroll: true });
+    const list = listRef.current;
+    if (list) quietFocus(list);
+    (list ?? rootRef.current)?.focus({ preventScroll: true });
   }, [active, ready, compact]);
 
   // The element that held the focus went away with this render: the focus stays on the screen (the
@@ -167,6 +181,8 @@ export function InboxScreen({
   }, [active, controller, state.helpOpen]);
 
   function onKey(event: KeyboardEvent<HTMLElement>) {
+    // The person is on the keys now: the list's focus ring shows from here on.
+    listRef.current?.removeAttribute(quietFocusAttribute);
     const command = inboxCommand(event);
     if (!command) return;
     if (command.type === "open") {

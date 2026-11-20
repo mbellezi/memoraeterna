@@ -24,7 +24,8 @@ import {
 import { GraphTab, NoteGraphView } from "./context/graph-tab";
 import { MentionsView } from "./context/mentions-tab";
 import { MetaLine } from "./context/context-parts";
-import { contextToggle } from "./use-context-panel";
+import { contextTabPress, contextToggle } from "./use-context-panel";
+import { contextTabIds } from "./state";
 
 const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
@@ -83,6 +84,42 @@ describe("⌘⇧\\ below 1280 px (design record §5.6)", () => {
     expect(contextToggle({ ...strip, mode: "docked", context: true, open: false })).toBeNull();
     expect(contextToggle({ ...strip, focusMode: true, context: false, open: false })).toBeNull();
     expect(contextToggle({ ...strip, stackShown: false, context: false, open: false })).toBeNull();
+  });
+});
+
+describe("⌥1-⌥6 (design record §5.6, §12)", () => {
+  const docked = {
+    available: contextTabIds,
+    mode: "docked" as const,
+    context: true,
+    stackShown: true,
+    focusMode: false
+  };
+
+  it("chooses each of the six tabs on a shown panel, and opens the strip's overlay", () => {
+    for (const tab of contextTabIds) {
+      expect(contextTabPress({ ...docked, tab })).toEqual({ show: false, open: false });
+      expect(contextTabPress({ ...docked, tab, mode: "strip" })).toEqual({
+        show: false,
+        open: true
+      });
+    }
+  });
+
+  it("shows a hidden panel first: one press shows the tab", () => {
+    expect(contextTabPress({ ...docked, tab: "graph", context: false })).toEqual({
+      show: true,
+      open: false
+    });
+  });
+
+  it("does nothing for a tab the panel does not have, in Ajustes or in focus mode", () => {
+    const fewer = { ...docked, available: ["connections", "evidence", "ask"] as const };
+    expect(contextTabPress({ ...fewer, tab: "ask" })).toEqual({ show: false, open: false });
+    for (const tab of ["mentions", "graph", "history"] as const)
+      expect(contextTabPress({ ...fewer, tab, context: false })).toBeNull();
+    expect(contextTabPress({ ...docked, tab: "graph", stackShown: false })).toBeNull();
+    expect(contextTabPress({ ...docked, tab: "graph", focusMode: true })).toBeNull();
   });
 });
 

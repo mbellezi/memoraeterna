@@ -21,19 +21,22 @@ import { createElectronStub, installElectronStub } from "./topics-e2e/electron-s
  *   npm run topics:e2e
  *
  * Record (once, by the orchestrator: it needs a real route and the local embedding model, so it takes
- * the local-model slot; a recording resumes from the cassette and only new calls are live):
+ * the local-model slot; a recording resumes from the cassette and only new calls are live). F5 records
+ * on the Hybrid route, the Codex writer signed in from a credential file, as `firstrun:e2e` does:
  *
- *   MEMORA_E2E_API_KEY=<key> npm run topics:e2e -- --mode record --max-tokens 400000 \
- *     --embedding-gguf <Qwen3-Embedding-0.6B-Q8_0.gguf> \
- *     --writer-provider openai-compatible --writer-model <model> --writer-base-url <url>
- *   (or --profile <name>, which reads .cache/profiles/<name>/e2e-route.json; or a local MLX writer:
- *    --writer-local mlx-qwen3-4b-instruct-2507-4bit --writer-path <model dir>)
+ *   MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record --max-tokens <cap> --lane-timeout 45 \
+ *     --codex-credential-file <file outside the repository> \
+ *     --embedding-gguf <Qwen3-Embedding-0.6B-Q8_0.gguf>
+ *   (or --writer-provider openai-compatible --writer-model <model> --writer-base-url <url> with
+ *    MEMORA_E2E_API_KEY; --profile <name>, which reads .cache/profiles/<name>/e2e-route.json; or an
+ *    installed local MLX writer: --writer-local <catalog id> --writer-path <model dir>)
  *
  * The credentials of a profile belong to the Electron app (safeStorage) and are never copied: the
- * route names where a key is read from, and the scratch workspace encrypts it with a key that lives
- * only in this process. The owner's profile and `.cache/profiles/*` are never touched. The cassette
- * `.cache/topics/cassettes/e2e-plos` keeps `e2e-route.json` (the route without secrets, the content
- * language and the reference counts), which the replay rebuilds its profile from.
+ * route names where a key or a credential file is read from, and the scratch workspace encrypts it
+ * with a key that lives only in this process (a Codex refresh token is dropped). The owner's profile
+ * and `.cache/profiles/*` are never touched. The cassette (`.cache/topics/cassettes/e2e-plos-f5` by
+ * default) keeps `e2e-route.json` (the route without secrets or paths, the content language and the
+ * reference counts), which the replay rebuilds its profile from.
  *
  * Self-test of the harness itself, with a tiny synthetic library and a synthetic model (no PDF, no
  * Docling, no model; records and replays a throwaway cassette):

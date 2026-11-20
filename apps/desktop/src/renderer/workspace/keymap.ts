@@ -3,8 +3,10 @@ import { contextTabIds, type ContextTabId, type WorkspaceAction } from "./state"
 
 /**
  * The workspace shortcuts (docs/f5-decisions.md D8, D15; design record §12) as a pure map from a key
- * event to what it does. The application menu carries the same accelerators; this map serves the
- * renderer's own handling.
+ * event to what it does. The application menu carries the Cmd and Ctrl accelerators and fires them
+ * (its commands map to these results in `lib/menu-commands.ts`); the shell answers F6 and Option-1..6
+ * from this map itself (`Shell.tsx`, `shellKeyDown`), and the menu's Context panel items are
+ * click-only. Quick-look reads Cmd-Y here.
  *
  *   Cmd-1..5 destinations · Cmd-, Settings · Cmd-K palette · Cmd-N Add · Cmd-Y quick-look
  *   Cmd-[ / Cmd-] back and forward in the focused panel (Cmd-Shift-[ / ] too) · Cmd-W close
