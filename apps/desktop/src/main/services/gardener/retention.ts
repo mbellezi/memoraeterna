@@ -7,7 +7,12 @@ import {
   type JsonObject,
   type PgPool
 } from "@app/db";
-import { changeSetConfig, gardenerRetentionJobType, type ChangeSetConfig } from "@app/domain";
+import {
+  changeSetConfig,
+  gardenerRetentionJobType,
+  topicChangeSetMinDays,
+  type ChangeSetConfig
+} from "@app/domain";
 
 import type { LightJobExecutor } from "../job-lanes.js";
 
@@ -38,6 +43,8 @@ export interface RetentionReport {
   /** Rows each store pruned. */
   pruned: { topic: number; relation: number; overview: number; jobs: number };
   changeSetsBefore: string;
+  /** The topic store's cutoff: `changeSetsBefore`, never later than `topicChangeSetMinDays` ago. */
+  topicChangeSetsBefore: string;
   jobsBefore: string;
   /** False when a store reached its batch limit: the next pass continues. */
   complete: boolean;
@@ -63,11 +70,15 @@ export async function runRetention(
 ): Promise<RetentionReport> {
   const config = options.config ?? changeSetConfig.retention;
   const changeSetsBefore = new Date(options.now.getTime() - config.changeSetDays * dayMs);
+  // Topic change-sets are kept at least as long as the history reads back (`topicChangeSetMinDays`).
+  const topicChangeSetsBefore = new Date(
+    Math.min(changeSetsBefore.getTime(), options.now.getTime() - topicChangeSetMinDays * dayMs)
+  );
   const jobsBefore = new Date(options.now.getTime() - config.jobDays * dayMs);
   const pruned = { topic: 0, relation: 0, overview: 0, jobs: 0 };
   let complete = true;
   const steps: Array<[keyof typeof pruned, Date]> = [
-    ["topic", changeSetsBefore],
+    ["topic", topicChangeSetsBefore],
     ["relation", changeSetsBefore],
     ["overview", changeSetsBefore],
     ["jobs", jobsBefore]
@@ -89,6 +100,7 @@ export async function runRetention(
   return {
     pruned,
     changeSetsBefore: changeSetsBefore.toISOString(),
+    topicChangeSetsBefore: topicChangeSetsBefore.toISOString(),
     jobsBefore: jobsBefore.toISOString(),
     complete
   };
