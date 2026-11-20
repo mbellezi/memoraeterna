@@ -268,14 +268,25 @@ function OriginCaption({
 }) {
   const question = quotedQuestion(origin.question);
   return (
-    <span data-landing="citation" className="contents">
+    // The citation's number and the way back are marked for the journeys (J6 proves the landing).
+    <span
+      data-landing="citation"
+      data-citation-number={origin.number ?? undefined}
+      className="contents"
+    >
       <span className="min-w-0 text-sm text-foreground" title={origin.question}>
         {origin.number !== null
           ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
           : t("objects.citation.openedByQuestion", { values: { question } })}
       </span>
       {onBack ? (
-        <Button variant="link" size="sm" className="-my-1 -ml-2.5 shrink-0" onClick={onBack}>
+        <Button
+          variant="link"
+          size="sm"
+          data-back-to-answer=""
+          className="-my-1 -ml-2.5 shrink-0"
+          onClick={onBack}
+        >
           {t("objects.citation.backToAnswer")}
           <Kbd>⌘[</Kbd>
         </Button>

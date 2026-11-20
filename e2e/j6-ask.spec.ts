@@ -27,7 +27,7 @@ import {
 import { openProfileDb, type ProfileDb } from "./support/db.js";
 import { installGestureCounter } from "./support/gestures.js";
 import { journeysRun } from "./support/profile.js";
-import { pressShortcut } from "./support/shortcuts.js";
+import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
 import { expectStack, StepLog, surface } from "./support/workspace-steps.js";
 
 const question = "How does what we remember fade as time passes after learning something new?";
@@ -184,11 +184,39 @@ test("J6 ask and jump to citation: the answer streams, the Question is stored fr
       page.locator('[data-surface="source"][data-panel-top]'),
       "the cited source panel did not reach success"
     ).toHaveAttribute("data-state", "success", { timeout: 60_000 });
+    const citedPassage = page
+      .locator('[data-surface="source"][data-panel-top] [data-cited-passage="true"]')
+      .first();
     await expect(
-      page.locator('[data-surface="source"][data-panel-top] [data-cited-passage="true"]').first(),
+      citedPassage,
       `the cited passage is not highlighted (${cited.panels.at(-1)})`
     ).toBeVisible({ timeout: 30_000 });
+    // The passage says which citation of which Question opened it, with the way back (design record
+    // §6.4; gate U2's interactions reading): the number is the chip's.
+    const landing = citedPassage.locator('[data-landing="citation"]');
+    await expect(
+      landing,
+      "the cited passage does not say which citation opened it"
+    ).toHaveAttribute("data-citation-number", "1", { timeout: 30_000 });
+    await expect(
+      landing.locator("button[data-back-to-answer]"),
+      "the cited passage offers no way back to the answer"
+    ).toBeVisible();
     await steps.step("citation-passage");
+
+    // Back from the passage returns to the Question: the source panel, pushed beside it, closes.
+    await pressHistoryKey(session, "Meta+[");
+    await expectStack(
+      page,
+      "explore",
+      (stack) =>
+        stack.panels.length === asked.panels.length &&
+        stack.panels.at(-1) === `memora://question/${first!.id}`,
+      "back from the cited passage returned to the Question"
+    );
+    await expect(page.locator('[data-surface="question"][data-panel-top]')).toBeVisible({
+      timeout: 30_000
+    });
 
     // 4. After a reload, Library > Questions lists the Question and its page shows the stored answer.
     await page.reload();

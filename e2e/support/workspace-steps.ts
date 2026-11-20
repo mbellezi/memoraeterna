@@ -199,6 +199,49 @@ export function topPanel(page: Page): Locator {
   return page.locator("[data-panel-top]");
 }
 
+/** A topic's navigator row key (`topicKey` of `R/components/topics/topic-navigation.ts`). */
+export const topicRowKey = (topicId: string) => `t:${topicId}`;
+
+/**
+ * The key of the navigator row that folds a branch's topics not named yet (two or more siblings with
+ * no title: "Organizando · N tópicos"; `unnamedKey` of topic-navigation.ts): `u:root` at the top
+ * level, `u:t:<parent>` under a topic.
+ */
+export const unnamedFoldKey = (parentId: string | null) =>
+  `u:${parentId === null ? "root" : topicRowKey(parentId)}`;
+
+/**
+ * The navigator row of a topic, as the person reaches it: shown in its branch, or, while it is not
+ * named yet and has unnamed siblings, inside the branch's fold row. The fold is opened with its own
+ * control (the keyboard's Right, as a branch is) and the topic's row must then show, one level in.
+ * Which way it was reached is returned, so the journey can report it. `parentId` is the topic's
+ * parent in the tree (null at the top level); the branch must already be open.
+ */
+export async function revealTopicRow(
+  navigator: Locator,
+  topicId: string,
+  parentId: string | null,
+  timeoutMs: number
+): Promise<{ row: Locator; via: "branch" | "fold" }> {
+  const row = navigator.locator(`[role="treeitem"][data-nav-key="${topicRowKey(topicId)}"]`);
+  const fold = navigator.locator(`[role="treeitem"][data-nav-key="${unnamedFoldKey(parentId)}"]`);
+  await expect(
+    row.or(fold).first(),
+    `the navigator shows neither the topic ${topicId} nor its branch's unnamed fold`
+  ).toBeVisible({ timeout: timeoutMs });
+  if (await row.isVisible()) return { row, via: "branch" };
+  if ((await fold.getAttribute("aria-expanded")) === "false") {
+    await fold.focus();
+    await navigator.page().keyboard.press("ArrowRight");
+    await expect(fold, "the unnamed fold does not open").toHaveAttribute("aria-expanded", "true");
+  }
+  // A topic named meanwhile leaves the fold for its own row in the branch: either way it shows.
+  await expect(row, `the open fold does not hold the topic ${topicId}`).toBeVisible({
+    timeout: timeoutMs
+  });
+  return { row, via: "fold" };
+}
+
 export interface StepLogOptions {
   /**
    * The journey sets the app's theme itself (J7 proves the theme row and then picks "system"); the

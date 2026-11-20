@@ -498,6 +498,9 @@ describe("the tabs", () => {
     const question = "How does what we remember fade as time passes after learning something new?";
     const landed = render({ question, number: 2 });
     expect(landed).toContain('data-landing="citation"');
+    // The marks J6 reads: the citation's number and the way back.
+    expect(landed).toContain('data-citation-number="2"');
+    expect(landed).toContain("data-back-to-answer");
     expect(landed).toContain(
       "Aberto pela citação 2 de “How does what we remember fade as time passes after learning…”"
     );

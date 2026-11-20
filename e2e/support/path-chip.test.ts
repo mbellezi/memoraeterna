@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { chipTopics, chipVerdict, type Located, type Ref } from "./path-chip.js";
+import { chipTopics, chipVerdict, unnamedCrumb, type Located, type Ref } from "./path-chip.js";
 
 const ref = (kind: string, id: string, title: string): Ref => ({ kind, id, title });
 const note = ref("note", "n1", "Lactic acid");
 const root = ref("topic", "t0", "");
 const located = (...path: Ref[]): Located => ({ object: note, primaryPath: [...path, note] });
-const unnamed = "Tópico sem nome";
+// The app's words for a crumb not named yet, as the panel's chip writes them.
+const unnamed = unnamedCrumb("pt-BR");
+
+describe("unnamedCrumb", () => {
+  it("is the panel's own words for a place still being chosen", () => {
+    expect(unnamedCrumb("pt-BR")).toBe("Lugar em definição");
+    expect(unnamedCrumb("en")).not.toBe("");
+  });
+});
 
 describe("chipTopics", () => {
   it("keeps the topics under the untitled root, without the object", () => {
