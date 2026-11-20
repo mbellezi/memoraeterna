@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MessageKey } from "@app/i18n";
 
 /**
  * The application menu runs in the main process and acts on the renderer through these commands.
@@ -20,6 +21,31 @@ export const appViewIds = [...appDestinationIds, "settings"] as const;
 export const appViewIdSchema = z.enum(appViewIds);
 export type AppViewId = z.infer<typeof appViewIdSchema>;
 
+/**
+ * The context panel's tabs in amendment A5's order (design record §5.6), the one table behind
+ * ⌥1-⌥6, the View menu's "Context panel" items and the tab row with its "Mais" menu. The renderer's
+ * workspace state keeps it as `contextTabIds`.
+ */
+export const appContextTabIds = [
+  "connections",
+  "evidence",
+  "ask",
+  "mentions",
+  "graph",
+  "history"
+] as const;
+export type AppContextTabId = (typeof appContextTabIds)[number];
+
+/** Each tab's name, in the tab row, its "Mais" menu and the View menu. */
+export const contextTabLabelKeys = {
+  connections: "contextPanel.tabs.connections",
+  evidence: "contextPanel.tabs.evidence",
+  ask: "contextPanel.tabs.ask",
+  mentions: "contextPanel.tabs.mentions",
+  graph: "contextPanel.tabs.graph",
+  history: "contextPanel.tabs.history"
+} as const satisfies Readonly<Record<AppContextTabId, MessageKey>>;
+
 export const appMenuCommandSchema = z.discriminatedUnion("type", [
   /** Closes the topmost dialog or panel; never the window. */
   z.object({ type: z.literal("close-panel") }).strict(),
@@ -37,6 +63,8 @@ export const appMenuCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reopen-closed") }).strict(),
   /** Cmd-Shift-\. */
   z.object({ type: z.literal("toggle-context") }).strict(),
+  /** A tab of the context panel (View > Context panel; the keys are ⌥1-⌥6, read by the renderer). */
+  z.object({ type: z.literal("context-tab"), tab: z.enum(appContextTabIds) }).strict(),
   /** Cmd-Shift-F. */
   z.object({ type: z.literal("toggle-focus-mode") }).strict(),
   /** "Show only this branch" for the topic in the top panel, and the way back. */

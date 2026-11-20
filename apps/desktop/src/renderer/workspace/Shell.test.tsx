@@ -7,7 +7,15 @@ import { AddMenu } from "./add/AddMenu";
 import { AddFlow } from "./add/add-flow";
 import { Rail, inboxWaitingText, railBadgePositions, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
-import { Shell, shellKey, shellState, titleKey, type ShellKeyEvent } from "./Shell";
+import {
+  Shell,
+  shellKey,
+  shellKeyDown,
+  shellState,
+  titleKey,
+  type ShellKeyDown,
+  type ShellKeyEvent
+} from "./Shell";
 import { contextTabIds } from "./state";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
 import { layoutCustomProperties } from "./shell-model";
@@ -281,6 +289,70 @@ describe("the keys the shell answers on the document (design record §5.6, §12)
     const f6 = { ...option(1, "F6"), code: "F6", altKey: false };
     expect(shellKey(f6)).toEqual({ type: "cycleRegion", delta: 1 });
     expect(shellKey({ ...f6, shiftKey: true })).toEqual({ type: "cycleRegion", delta: -1 });
+  });
+
+  describe("the document listener (`shellKeyDown`)", () => {
+    const down = (event: ShellKeyEvent, extra: Partial<ShellKeyDown> = {}) => ({
+      ...event,
+      defaultPrevented: false,
+      repeat: false,
+      preventDefault: vi.fn(),
+      ...extra
+    });
+    const handlers = (covered = false) => ({
+      onWorkspaceKey: vi.fn(),
+      cycleRegion: vi.fn(),
+      dialogOrMenuOpen: () => covered
+    });
+
+    it("hands each of ⌥1-⌥6 to the host's workspace handler once and takes the key", () => {
+      contextTabIds.forEach((tab, index) => {
+        const h = handlers();
+        const event = down(option(index + 1, us[index] ?? ""));
+        shellKeyDown(event, h);
+        expect(h.onWorkspaceKey).toHaveBeenCalledExactlyOnceWith({ type: "contextTab", tab });
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+        expect(h.cycleRegion).not.toHaveBeenCalled();
+      });
+    });
+
+    it("ignores a held key's repeats: the hidden panel is not toggled back", () => {
+      const h = handlers();
+      const repeat = down(option(5, "∞"), { repeat: true });
+      shellKeyDown(repeat, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(repeat.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("leaves ⌥1-⌥6 to a modal dialog or an open menu on screen", () => {
+      const h = handlers(true);
+      const event = down(option(5, "∞"));
+      shellKeyDown(event, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("does nothing in a text field, for a cancelled key or for a key it does not own", () => {
+      const h = handlers();
+      const typed = down(option(5, "∞", element("textarea")));
+      shellKeyDown(typed, h);
+      shellKeyDown(down(option(5, "∞"), { defaultPrevented: true }), h);
+      const other = down({ ...option(1, "a"), code: "KeyA", altKey: false });
+      shellKeyDown(other, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(h.cycleRegion).not.toHaveBeenCalled();
+      expect(typed.preventDefault).not.toHaveBeenCalled();
+      expect(other.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("cycles the regions with F6 and Shift-F6 itself", () => {
+      const h = handlers();
+      const f6 = { ...option(1, "F6"), code: "F6", altKey: false };
+      shellKeyDown(down(f6), h);
+      shellKeyDown(down({ ...f6, shiftKey: true }), h);
+      expect(h.cycleRegion.mock.calls).toEqual([[1], [-1]]);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+    });
   });
 });
 
