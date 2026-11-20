@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import type { LeaveGuard } from "../panel-guards";
-import { Component } from "./import.panel";
+import { Component, title } from "./import.panel";
 
 // The wizard and the native dialog are not what is tested: the panel's guard is. The stubs expose
 // what the panel gives them.
@@ -71,6 +71,18 @@ const press = (id: string) =>
         .getElementById(id)
         ?.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
   );
+
+describe("the advanced import panel's title", () => {
+  it("is the edit form's own when the panel edits a source that exists", () => {
+    // Gate U2, the interactions' first reading (import-edit): editing was titled as an import.
+    const pt = createTranslator("pt-BR");
+    expect(title(null, pt, "memora://import")).toBe("Importação avançada");
+    expect(title(null, pt)).toBe("Importação avançada");
+    expect(title(null, pt, "memora://import?source=00000000-0000-4000-8000-000000000001")).toBe(
+      "Editar fonte"
+    );
+  });
+});
 
 describe("the advanced import panel's leave guard", () => {
   it("registers a guard, and lets a clean wizard go at once", () => {

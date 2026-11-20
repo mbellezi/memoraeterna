@@ -104,6 +104,8 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
         <ImportView
           t={t}
           metadataEnrichmentEnabled={options.metadataEnrichmentEnabled}
+          // A first-time user almost always has a file (gate U2, the interactions' first reading).
+          initialOrigin="file"
           onSaved={(sourceItemId) => void controller.sourceSaved(sourceItemId)}
         />
       }

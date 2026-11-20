@@ -114,7 +114,7 @@ export interface PanelModule {
   kind: string;
   match: (address: PanelAddress) => boolean;
   /** The title for the header's name and the spine; `summary` is null for a view address. */
-  title: (summary: ObjectSummary | null, t: Translator) => string;
+  title: (summary: ObjectSummary | null, t: Translator, address?: PanelAddress) => string;
   Component: ComponentType<PanelProps>;
   /**
    * A root shared by several destinations is mounted once under this key (the old Library, which
@@ -509,13 +509,13 @@ export function PanelStack({
     const summary = summaries.get(address) ?? null;
     // Not read yet (or the read failed): the kind word stands alone, never "Untitled".
     if (addressKind(address) !== null && summary === null) return "";
-    const title = module ? module.title(summary, t) : (summary?.title ?? "");
+    const title = module ? module.title(summary, t, address) : (summary?.title ?? "");
     return title.trim() === "" ? t("panelFrame.untitled") : title;
   };
   const kindWordOf = (address: PanelAddress): string => {
     const kind = addressKind(address);
     if (kind) return t(objectKindWord[kind]);
-    return moduleFor(address)?.title(null, t) ?? "";
+    return moduleFor(address)?.title(null, t, address) ?? "";
   };
   const rootTitle = (destination: DestinationId) => t(destinationTitleKeys[destination]);
 
@@ -684,11 +684,7 @@ export function PanelStack({
     };
     const left = stack.panels[index - 1];
     const opener =
-      panel.index > 0
-        ? panel.history[panel.index - 1]
-        : left
-          ? addressOf(left)
-          : stack.root;
+      panel.index > 0 ? panel.history[panel.index - 1] : left ? addressOf(left) : stack.root;
     return (
       <div
         key={key}

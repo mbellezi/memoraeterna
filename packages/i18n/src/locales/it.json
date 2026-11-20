@@ -1126,6 +1126,11 @@
       "saveFailed": "Non è stato possibile salvare le lingue. Riprova."
     },
     "mode": {
+      "hints": {
+        "cloud": "Scrittura e risposte usano il tuo modello nel cloud. I collegamenti sono verificati su questo Mac quando c'è un modello per farlo, e dal modello nel cloud quando non c'è.",
+        "hybrid": "La ricerca per significato e la verifica dei collegamenti girano su questo Mac; scrittura e risposte usano il tuo modello nel cloud.",
+        "local": "Tutto gira su questo Mac: la ricerca per significato, la verifica dei collegamenti e la scrittura."
+      },
       "title": "Come deve lavorare l'IA?",
       "description": "Scegli dove avviene il lavoro. Puoi cambiarlo più tardi nelle Impostazioni.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} di memoria",
         "summaryNoChip": "{memory} di memoria",
         "translated": "Questa app viene eseguita tramite Rosetta. Una versione nativa è più veloce.",
-        "recommended": "Consigliato per questo computer",
+        "recommended": "Consigliata per questo computer",
         "catalogError": "Non è stato possibile leggere l'elenco dei modelli, quindi le dimensioni dei download non sono mostrate."
       },
       "choices": "Scegli una configurazione",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Le relazioni attendono il classificatore. La ricerca e la lettura funzionano già.",
       "rankerFailed": "Non è stato possibile installare il classificatore, quindi le relazioni lo attendono. Puoi riprovare in Modelli, nelle Impostazioni.",
       "tests": {
+        "names": {
+          "answer": "Risposte",
+          "decide": "Verifica dei collegamenti",
+          "embed": "Ricerca per significato",
+          "judge": "Verifica dei collegamenti con il modello di scrittura",
+          "writeFast": "Scrittura rapida",
+          "writeQuality": "Scrittura accurata"
+        },
         "title": "Verifiche",
         "waiting": "In attesa",
         "running": "Verifica in corso",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} verifiche richiedono attenzione. Puoi correggerle più tardi nelle Impostazioni.",
       "summaryProblemsOne": "1 verifica richiede attenzione. Puoi correggerla più tardi nelle Impostazioni.",
       "retry": "Riprova",
-      "continueAnyway": "Continua senza"
+      "continueAnyway": "Continua senza",
+      "titleDone": "Tutto pronto",
+      "titleDoneProblems": "Configurazione completata"
     },
     "source": {
       "title": "Aggiungi la tua prima fonte",
@@ -3890,6 +3905,7 @@
       "unsupportedNoName": "Memora non legge ancora quel tipo di file."
     },
     "importPanel": {
+      "editTitle": "Modifica fonte",
       "errors": {
         "kept": "Non è stato modificato nulla.",
         "open": "Non è stato possibile aprire questa fonte per la modifica."

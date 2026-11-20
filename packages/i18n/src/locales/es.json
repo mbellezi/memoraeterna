@@ -1126,6 +1126,11 @@
       "saveFailed": "No se pudieron guardar los idiomas. Inténtalo de nuevo."
     },
     "mode": {
+      "hints": {
+        "cloud": "La redacción y las respuestas usan tu modelo en la nube. Las conexiones se comprueban en este Mac cuando hay un modelo para ello, y con el modelo en la nube cuando no lo hay.",
+        "hybrid": "La búsqueda por significado y la comprobación de las conexiones se ejecutan en este Mac; la redacción y las respuestas usan tu modelo en la nube.",
+        "local": "Todo se ejecuta en este Mac: la búsqueda por significado, la comprobación de las conexiones y la redacción."
+      },
       "title": "¿Cómo debe trabajar la IA?",
       "description": "Elige dónde se hace el trabajo. Puedes cambiarlo más tarde en Ajustes.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} de memoria",
         "summaryNoChip": "{memory} de memoria",
         "translated": "Esta aplicación se ejecuta con Rosetta. Una versión nativa es más rápida.",
-        "recommended": "Recomendado para este ordenador",
+        "recommended": "Recomendada para este ordenador",
         "catalogError": "No se pudo leer la lista de modelos, así que no se muestran los tamaños de descarga."
       },
       "choices": "Elige una configuración",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Las relaciones esperan al clasificador. La búsqueda y la lectura ya funcionan.",
       "rankerFailed": "No se pudo instalar el clasificador, así que las relaciones lo esperan. Puedes volver a intentarlo en Modelos, dentro de Ajustes.",
       "tests": {
+        "names": {
+          "answer": "Respuestas",
+          "decide": "Comprobación de las conexiones",
+          "embed": "Búsqueda por significado",
+          "judge": "Comprobación de las conexiones con el modelo de redacción",
+          "writeFast": "Redacción rápida",
+          "writeQuality": "Redacción cuidadosa"
+        },
         "title": "Comprobaciones",
         "waiting": "En espera",
         "running": "Comprobando",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} comprobaciones requieren atención. Puedes corregirlas más tarde en Ajustes.",
       "summaryProblemsOne": "1 comprobación requiere atención. Puedes corregirla más tarde en Ajustes.",
       "retry": "Reintentar",
-      "continueAnyway": "Continuar sin ello"
+      "continueAnyway": "Continuar sin ello",
+      "titleDone": "Todo listo",
+      "titleDoneProblems": "Configuración terminada"
     },
     "source": {
       "title": "Añade tu primera fuente",
@@ -3890,6 +3905,7 @@
       "unsupportedNoName": "Memora aún no lee ese tipo de archivo."
     },
     "importPanel": {
+      "editTitle": "Editar fuente",
       "errors": {
         "kept": "No se cambió nada.",
         "open": "No se pudo abrir esta fuente para editarla."

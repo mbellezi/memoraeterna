@@ -1126,6 +1126,11 @@
       "saveFailed": "The languages could not be saved. Try again."
     },
     "mode": {
+      "hints": {
+        "cloud": "Writing and answers use your cloud model. Connections are checked on this Mac when it has a model for that, and by your cloud model when it does not.",
+        "hybrid": "Search by meaning and the checking of connections run on this Mac; writing and answers use your cloud model.",
+        "local": "Everything runs on this Mac: search by meaning, the checking of connections and writing."
+      },
       "title": "How should the AI work?",
       "description": "Choose where the work happens. You can change this later in Settings.",
       "card": {
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Relations wait for the ranker. Search and reading already work.",
       "rankerFailed": "The ranker could not be installed, so relations wait for it. You can try again under Models in Settings.",
       "tests": {
+        "names": {
+          "answer": "Answers",
+          "decide": "Checking connections",
+          "embed": "Search by meaning",
+          "judge": "Checking connections with the writing model",
+          "writeFast": "Quick writing",
+          "writeQuality": "Careful writing"
+        },
         "title": "Checks",
         "waiting": "Waiting",
         "running": "Checking",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} checks need attention. You can fix them later in Settings.",
       "summaryProblemsOne": "1 check needs attention. You can fix it later in Settings.",
       "retry": "Try again",
-      "continueAnyway": "Continue without it"
+      "continueAnyway": "Continue without it",
+      "titleDone": "All set",
+      "titleDoneProblems": "Setup finished"
     },
     "source": {
       "title": "Add your first source",
@@ -3890,6 +3905,7 @@
       "unsupportedNoName": "Memora does not read that kind of file yet."
     },
     "importPanel": {
+      "editTitle": "Edit source",
       "errors": {
         "kept": "Nothing was changed.",
         "open": "This source could not be opened for editing."

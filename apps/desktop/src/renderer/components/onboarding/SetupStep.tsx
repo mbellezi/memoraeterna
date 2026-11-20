@@ -262,11 +262,16 @@ function Checks({ t, setup }: { t: Translator; setup: SetupState }) {
               <StepGlyph status={test.state} />
               {t(classTestNameKeys[test.route])}
             </span>
-            <span className="text-xs text-secondary-foreground">
+            {/* The time a check took is for the curious: on hover, not in the row. */}
+            <span
+              className="text-xs text-secondary-foreground"
+              title={
+                test.state === "passed" && test.ms !== null
+                  ? t("onboarding.setup.tests.duration", { values: { ms: test.ms } })
+                  : undefined
+              }
+            >
               {t(classTestStateKeys[test.state])}
-              {test.state === "passed" && test.ms !== null
-                ? ` · ${t("onboarding.setup.tests.duration", { values: { ms: test.ms } })}`
-                : ""}
               {test.state === "failed" && test.error ? ` · ${testErrorText(t, test.error)}` : ""}
             </span>
           </li>
