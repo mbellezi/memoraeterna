@@ -19,7 +19,7 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   navigation unit; a chunk is a search/AI unit; never substitute one for the other.
 - Importing stays useful without AI. The processing plan DAG has one owner in
   `@app/domain`; UI and integrations never keep a second copy.
-- Interactive imports and Library processing default to full knowledge when a writer route is ready,
+- Interactive imports and processing a stored source default to full knowledge when a writer route is ready,
   otherwise to searchable processing (chunks and embeddings, no generative AI); integrations use
   searchable processing. Import-only stays an explicit choice. A finished import opens its source.
 - Saving source content or metadata creates revisions and never starts generative AI work.

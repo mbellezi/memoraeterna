@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 
 /**
- * Every surface F5 plans, in one list. A surface is a place the person looks at: a destination
- * root, an object panel, a Settings section, an overlay, a piece of the shell or an existing screen
- * that the shell hosts. The screens tool (`npm run screens`) and `screens.test.tsx` read this list;
- * `surfaces.ts` imports nothing at runtime, so scripts and tests load it as plain data.
+ * Every surface of the workspace, in one list. A surface is a place the person looks at: a
+ * destination root, an object panel, a Settings section, an overlay, a piece of the shell or a
+ * component that a panel, a destination or the shell hosts. The screens tool (`npm run screens`)
+ * and `screens.test.tsx` read this list; `surfaces.ts` imports nothing at runtime, so scripts and
+ * tests load it as plain data.
  *
  * Paths are relative to `apps/desktop/src/renderer/`. A surface whose implementation file does not
  * exist yet is planned: the screens tool skips it and the coverage test does not ask for its
- * screen module until the file lands. A card that builds a surface writes its screen module at the
- * `screen` path; a card that renames an implementation file edits its entry here.
+ * screen module until the file lands. A change that builds a surface writes its screen module at
+ * the `screen` path; one that renames or removes an implementation file edits its entry here.
  *
  * Conventions the coverage test enforces:
  * - every `workspace/panels/<kind>.panel.tsx` is the implementation of one entry;
@@ -295,8 +296,9 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings/sections/ai/ai-disconnect.screen.tsx"
   ),
 
-  // Screens that exist today and that the shell hosts: they keep their own components until the
-  // cards that move them (T141 note and topic, T142 inbox and shape) land.
+  // Components that keep their own screen inside a host: the Inbox and Map roots host the Inbox
+  // screen and Shape (T142), the shell hosts Activity, the app hosts the first run, and the Note and
+  // Topic panels host the note and topic pages (T141).
   entry("inbox", "hosted", "components/inbox/InboxScreen.tsx", "components/inbox/inbox.screen.tsx"),
   entry(
     "shape",

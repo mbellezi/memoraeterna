@@ -1,11 +1,35 @@
+import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 import { applyMenuCommand } from "./menu-commands";
 import {
   closePanelPriority,
   closeTopDialog,
   createClosePanelRouter,
+  dialogOrMenuOnScreen,
   type DialogLike
 } from "./close-panel";
+
+describe("a dialog or a menu on screen", () => {
+  const page = (body: string) =>
+    parseHTML(`<!doctype html><html><body>${body}</body></html>`).document;
+
+  it("counts a modal dialog, a native open dialog and an open menu", () => {
+    expect(dialogOrMenuOnScreen(page("<main><button>Read</button></main>"))).toBe(false);
+    expect(dialogOrMenuOnScreen(page('<div role="dialog"><button>OK</button></div>'))).toBe(true);
+    expect(dialogOrMenuOnScreen(page("<dialog open><p>Rename</p></dialog>"))).toBe(true);
+    expect(
+      dialogOrMenuOnScreen(page('<div role="menu"><div role="menuitem">Graph</div></div>'))
+    ).toBe(true);
+  });
+
+  it("leaves out what is hidden, and the quick-look sheet unless previews are asked for", () => {
+    expect(dialogOrMenuOnScreen(page('<div hidden><div role="dialog"></div></div>'))).toBe(false);
+    expect(dialogOrMenuOnScreen(page('<div hidden><div role="menu"></div></div>'))).toBe(false);
+    const sheet = page('<div role="dialog" data-non-modal=""><p>Peek</p></div>');
+    expect(dialogOrMenuOnScreen(sheet)).toBe(false);
+    expect(dialogOrMenuOnScreen(sheet, { previews: true })).toBe(true);
+  });
+});
 
 describe("closing a panel", () => {
   it("does nothing, and says so, when nothing is open", () => {

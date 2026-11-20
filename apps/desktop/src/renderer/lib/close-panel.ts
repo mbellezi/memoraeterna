@@ -75,3 +75,18 @@ export function openDialogs(root: ParentNode = document): HTMLElement[] {
     ...root.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]:not([data-non-modal])')
   ].filter((element) => element.closest("[hidden]") === null);
 }
+
+/**
+ * A dialog or an open menu is on screen, so it owns the keys the page answers behind it (Home's
+ * Enter, ⌥1-⌥6). The quick-look sheet is a non-modal peek and counts only with `previews`.
+ */
+export function dialogOrMenuOnScreen(
+  root: ParentNode = document,
+  options: { previews?: boolean } = {}
+): boolean {
+  if (openDialogs(root).length > 0) return true;
+  const selector = options.previews ? '[role="menu"], [data-non-modal]' : '[role="menu"]';
+  return [...root.querySelectorAll(selector)].some(
+    (element) => element.closest("[hidden]") === null
+  );
+}

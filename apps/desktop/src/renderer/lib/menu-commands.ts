@@ -30,6 +30,8 @@ export function menuWorkspaceResult(command: AppMenuCommand): KeymapResult | nul
       return { type: "reopen" };
     case "toggle-context":
       return { type: "toggleContext" };
+    case "context-tab":
+      return { type: "contextTab", tab: command.tab };
     case "toggle-focus-mode":
       return { type: "toggleFocusMode" };
     case "unhoist":
@@ -57,6 +59,7 @@ export function applyMenuCommand(command: AppMenuCommand, handlers: MenuCommandH
     case "focus-panel":
     case "reopen-closed":
     case "toggle-context":
+    case "context-tab":
     case "toggle-focus-mode":
     case "unhoist": {
       const result = menuWorkspaceResult(command);

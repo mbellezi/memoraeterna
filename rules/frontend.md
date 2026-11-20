@@ -6,7 +6,7 @@ accessibility, visualizations or user-visible backend messages.
 ## Stack and structure
 
 - The target information architecture (destinations, workspace zones, object
-  pages) is described in `docs/plan.md`; views open objects by ID or address, never by title.
+  pages) is described in `docs/plan.md`; destinations and panels open objects by ID or address, never by title.
 - New code receives live updates through pushed events, not polling. Large lists
   and trees use bounded pages or virtualization. Background state is shown
   quietly (status indicators, drawers), never by blocking the reading surface.

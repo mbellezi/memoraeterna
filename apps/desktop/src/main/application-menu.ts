@@ -1,6 +1,12 @@
 import type { IpcMain, MenuItemConstructorOptions } from "electron";
 import { createTranslator, type LanguageCode, type MessageKey } from "@app/i18n";
-import type { AppDestinationId, AppMenuCommand, AppViewId } from "../shared/app-menu.js";
+import {
+  appContextTabIds,
+  contextTabLabelKeys,
+  type AppDestinationId,
+  type AppMenuCommand,
+  type AppViewId
+} from "../shared/app-menu.js";
 import { ipcChannels, languageCodeSchema } from "../shared/ipc.js";
 import type { WindowNavigationDirection } from "./window-navigation.js";
 
@@ -14,7 +20,8 @@ import type { WindowNavigationDirection } from "./window-navigation.js";
  * - The workspace accelerators (design record section 12) live here: Cmd-1..5 go to the five
  *   destinations, Cmd-K opens the palette, Cmd-N adds a source, Cmd-Shift-T reopens a closed panel,
  *   Cmd-\ and Cmd-Shift-\ toggle the navigator and the context panel, Cmd-Shift-F is focus mode
- *   and Ctrl-Tab moves between panels. Cmd-6..8 are free again.
+ *   and Ctrl-Tab moves between panels. Cmd-6..8 are free again. View > Context panel lists the
+ *   six tabs that ⌥1-⌥6 choose, with no accelerator (the renderer reads those keys).
  * - No accelerator uses E, I or "." with the platform modifier: those belong to text editing.
  *   Single-key shortcuts are never part of a menu.
  */
@@ -125,6 +132,16 @@ export function buildApplicationMenuTemplate(
           label: t("workspace.menu.toggleContext"),
           accelerator: "CmdOrCtrl+Shift+\\",
           click: send({ type: "toggle-context" })
+        },
+        {
+          // ⌥1-⌥6's menu items (design record §12, fallbacks). Click-only: a macOS key equivalent
+          // would also fire in a text field, where Option-digit types a character; the renderer
+          // reads the keys itself (`R/workspace/Shell.tsx`).
+          label: t("workspace.menu.contextTabs"),
+          submenu: appContextTabIds.map((tab) => ({
+            label: t(contextTabLabelKeys[tab]),
+            click: send({ type: "context-tab", tab })
+          }))
         },
         {
           label: t("workspace.menu.focusMode"),
