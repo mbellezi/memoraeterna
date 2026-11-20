@@ -86,22 +86,19 @@ describe("the panel header once the page's heading has scrolled away", () => {
     expect(headerTitle()).toBeNull();
   });
 
-  it("names a part with its work first, the work cut before the part (gate U2, 11-17)", async () => {
+  it("names a part with its work first, fitted so the work is cut before the part (gate U2)", async () => {
     await mount(`memora://source/${uuid(3)}`, "Urban mobility in the Andes");
     await scrollWith(80);
-    const work = headerTitle()?.querySelector("[data-header-context]");
-    expect(work?.textContent).toBe("Urban mobility in the Andes");
-    expect(work?.className).toContain("shrink-[100]");
-    expect(headerTitle()?.textContent).toBe(
-      "Urban mobility in the AndesComplete streets: lessons from two Andean cities"
-    );
-    expect(headerTitle()?.getAttribute("title")).toBe(
-      "Urban mobility in the Andes › Complete streets: lessons from two Andean cities"
-    );
+    const label = "Urban mobility in the Andes › Complete streets: lessons from two Andean cities";
+    // One line fitted by `partLines` (the work cut at a word, the part whole); before the box is
+    // measured it shows the whole label.
+    const line = headerTitle()?.querySelector("[data-part-line]");
+    expect(line?.lastElementChild?.textContent).toBe(label);
+    expect(headerTitle()?.getAttribute("title")).toBe(label);
     // A whole work keeps its own title alone.
     await mount();
     await scrollWith(80);
-    expect(headerTitle()?.querySelector("[data-header-context]")).toBeNull();
+    expect(headerTitle()?.querySelector("[data-part-line]")).toBeNull();
   });
 
   it("names the frame with words, never the header's decorative dot", async () => {

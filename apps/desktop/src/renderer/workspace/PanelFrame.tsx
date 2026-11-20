@@ -6,6 +6,7 @@ import type { Translator } from "@app/i18n";
 import { ObjectKindGlyph, objectKindTextClass } from "../components/glyphs";
 import { Tooltip } from "../components/ui/tooltip";
 import { cn } from "../lib/cn";
+import { PartLine } from "./destinations/fitted-lines";
 import { ObjectLinkProvider, type ObjectOpen } from "./ObjectLink";
 import { PathRibbon, type RibbonPlace } from "./PathRibbon";
 
@@ -261,19 +262,15 @@ export function PanelFrame({
           ) : null}
           <span>{kindLabel}</span>
           {headingGone && headerContext ? (
-            // A part names its work first; a long work's title is cut before the part's.
+            // A part names its work first; the work is cut at a word, and goes when it must, before
+            // a word of the part's name is (`partLines`, gate U2 11-18).
             <span
               aria-hidden="true"
               data-header-title=""
               title={`${headerContext} › ${title}`}
               className="flex min-w-0 font-normal text-foreground before:flex-none before:pr-1 before:text-muted-foreground before:content-['·']"
             >
-              <span data-header-context="" className="min-w-0 shrink-[100] truncate">
-                {headerContext}
-              </span>
-              <span className="min-w-0 truncate before:px-1 before:text-muted-foreground before:content-['›']">
-                {title}
-              </span>
+              <PartLine label={`${headerContext} › ${title}`} />
             </span>
           ) : headingGone ? (
             // The frame's own name carries the title for a screen reader; this is for the eye.
