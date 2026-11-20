@@ -601,8 +601,15 @@ function RowContent({
           </span>
         );
       }
-      // The window under an open object opens the topic page: its copy says where the rest is.
-      const moreKey = row.window ? "topics.navigator.moreInTopic" : "topics.navigator.moreItems";
+      // The window under an open object opens the topic page: its copy says where the rest is
+      // ("mais 8 no tópico"). A topic's own list shows its next items here, and says so with a noun
+      // ("Mostrar mais · 6 itens"): two meanings, two wordings (gate U2, sixth reading).
+      const remaining = row.remaining ?? 0;
+      const moreKey = row.window
+        ? "topics.navigator.moreInTopic"
+        : isSingular(t.locale, remaining)
+          ? "topics.navigator.moreItemsOne"
+          : "topics.navigator.moreItems";
       return (
         <span
           className={cn("min-w-0 flex-1 truncate text-xs", failed ? "text-danger" : "text-accent")}
@@ -613,7 +620,7 @@ function RowContent({
               ? t("topics.navigator.moreFailed")
               : row.what === "topics"
                 ? t("topics.navigator.moreTopics")
-                : t(moreKey, { values: { count: format(row.remaining ?? 0) } })}
+                : t(moreKey, { values: { count: format(remaining) } })}
         </span>
       );
     }

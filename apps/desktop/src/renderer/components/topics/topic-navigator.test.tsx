@@ -231,8 +231,9 @@ describe("the navigator's states", () => {
       data: { ...a.data!, items: a.data!.items.slice(1), moreItems: 2 },
       moreItems: "idle"
     });
-    // One of Memory's own two leaves is not listed yet: "1 more" (the "also in" one is no count).
-    expect(view({ ...snapshot, branches })).toContain("1 more");
+    // One of Memory's own two leaves is not listed yet: "Show more · 1 item" (the "also in" one is
+    // no count).
+    expect(view({ ...snapshot, branches })).toContain("Show more · 1 item");
   });
 
   it("says when a note or source could not be opened and when places could not be loaded", async () => {
@@ -381,8 +382,10 @@ describe("the topic tree", () => {
     // Under an open note (design record 5.3): the row opens the topic page, and its number has a noun.
     expect(draw(more(true), "pt-BR")).toContain("mais 21 no tópico");
     expect(draw(more(true), "en")).toContain("21 more in this topic");
-    // The plain row reads more rows into the tree, as before.
-    expect(draw(more(false), "pt-BR")).toContain("mais 21<");
+    // The plain row reads more rows into the tree, and says so with a noun: "mais 6" alone read
+    // like the window's row with its noun dropped (gate U2, sixth reading).
+    expect(draw(more(false), "pt-BR")).toContain("Mostrar mais · 21 itens<");
+    expect(draw(more(false), "en")).toContain("Show more · 21 items<");
   });
 
   it("folds the open topic's leaves into one row that says they are in its panel", async () => {
