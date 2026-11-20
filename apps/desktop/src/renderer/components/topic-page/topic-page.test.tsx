@@ -207,8 +207,15 @@ describe("Topic page change banner", () => {
   it("says what was organized automatically and offers Undo", () => {
     const html = render(ready());
     // What happened first, then when: no "Organized automatically. <date>: …" with two colons.
-    expect(text(html)).toMatch(/2 items placed automatically · Today, \d/);
+    expect(text(html)).toMatch(/2 items placed automatically\s·\s+Today, \d/);
     expect(html).toMatch(/<button[^>]*>.*Undo<\/button>/);
+  });
+
+  it("wraps the strip by whole clauses, so no line starts on the separator", () => {
+    // Gate U2, sixth reading: at 960 line 2 read "· 12 nov, 01:27". The "·" stays with the word
+    // before it (a no-break space) and the date wraps whole.
+    const html = render(ready());
+    expect(html).toMatch(/automatically · <span class="whitespace-nowrap">Today, \d/);
   });
 
   it("offers 'See in History' beside Undo where the context panel can show it", () => {
