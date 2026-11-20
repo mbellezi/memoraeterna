@@ -63,7 +63,9 @@ function SelectedLine({ t, model }: { t: Translator; model: PanelModel }) {
       {parts.map((part, at) => (
         <Fragment key={at}>
           {at > 0 ? " " : null}
-          <span className="whitespace-nowrap">{at < parts.length - 1 ? `${part} ·` : part}</span>
+          <span className="whitespace-nowrap">
+            {at < parts.length - 1 ? `${part}\u00a0·` : part}
+          </span>
         </Fragment>
       ))}
     </p>

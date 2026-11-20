@@ -481,7 +481,10 @@ describe("loading, empty and error", () => {
     const loaded = ready<LibraryRow, LibraryFacets>([row(1), row(2)], { facets, total: 2 });
     const stale = render({ sources: data({ ...loaded, stale: true }) });
     expect(stale).toContain('aria-busy="true"');
-    expect(stale).not.toContain("opacity-");
+    // The rows themselves (a disabled toggle segment above may fade: it is inactive, not text).
+    const rows = stale.slice(stale.indexOf('role="rowgroup"'));
+    expect(rows).toContain("Source 1");
+    expect(rows).not.toContain("opacity-");
     const settled = render({ sources: data(loaded) });
     expect(settled).not.toContain("aria-busy");
   });
