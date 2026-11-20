@@ -4,19 +4,22 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { gardenerKindPolicy, knowledgeControlsSettingKey } from "@app/domain";
+
 import {
   auditByTask,
   cassetteResponseCounts,
-  pendingWorkByType,
+  classifyLeftoverJobs,
   recordedSince,
   scanLogSignals,
   startLaunchRecord,
   summarizeRecord,
   writeRecordSummary,
   type AuditRow,
-  type LaunchRecord
+  type LaunchRecord,
+  type LeftoverRow
 } from "./record-summary.js";
-import type { UnfinishedJob } from "./db.js";
+import type { ProfileDb } from "./db.js";
 
 let folder: string;
 beforeAll(async () => {
@@ -151,30 +154,359 @@ describe("the app log's signals", () => {
 });
 
 describe("the work a launch leaves at quit", () => {
-  const job = (overrides: Partial<UnfinishedJob>): UnfinishedJob => ({
-    type: "note-embedding",
+  const job = (overrides: Partial<LeftoverRow>): LeftoverRow => ({
+    type: "topic-name",
     status: "queued",
     dedupeKey: null,
     blockedClass: null,
+    attempts: 0,
     ...overrides
   });
 
-  it("counts queued and running work by type, setting aside what the settle wait sets aside", () => {
+  it("is built on the domain's kind policies: the premises of these tests", () => {
+    // Held by the pause gate: a background-budget kind. Not held: a mixed kind that makes model calls,
+    // and a kind that is no Gardener kind. A mixed kind with no model call is the one exception.
+    expect(gardenerKindPolicy("topic-name")?.budget).toBe("background");
+    expect(gardenerKindPolicy("relation-link")).toMatchObject({
+      budget: "mixed",
+      ai: "generative"
+    });
+    expect(gardenerKindPolicy("relation-promote")).toMatchObject({ budget: "mixed", ai: "none" });
+    expect(gardenerKindPolicy("ingestion")).toBeNull();
+  });
+
+  it("counts running and queued work by type, and queued work a blocker holds by type and class", () => {
+    const rows = [
+      job({}),
+      job({ status: "running" }),
+      job({ type: "topic-overview", status: "running" }),
+      // Queued but set aside by a blocker: still work the take ended without.
+      job({ type: "relation-match", blockedClass: "remote" }),
+      job({ type: "relation-match", blockedClass: "paused" }),
+      // A per-relation explanation a backfill pass queued still counts.
+      job({ type: "relation-explain", dedupeKey: "relation-explain:abc" })
+    ];
+    expect(classifyLeftoverJobs(rows, false)).toEqual({
+      pending: { "topic-name": 2, "topic-overview": 1, "relation-explain": 1 },
+      blocked: { "relation-match (remote)": 1, "relation-match (paused)": 1 },
+      retrying: {},
+      held: {}
+    });
+    expect(classifyLeftoverJobs([], false)).toEqual({
+      pending: {},
+      blocked: {},
+      retrying: {},
+      held: {}
+    });
+  });
+
+  it("sets aside the periodic passes and model downloads, queued or blocked, whatever the queue", () => {
+    const rows = [
+      job({ type: "gardener-retention", dedupeKey: "gardener-retention" }),
+      job({ type: "gardener-retention", dedupeKey: "gardener-retention", blockedClass: "paused" }),
+      job({ type: "relation-explain-backfill", dedupeKey: "relation-explain-backfill:pass" }),
+      job({ type: "local-model-download" }),
+      job({ type: "local-model-download", blockedClass: "network" }),
+      job({ type: "local-model-download", status: "running" })
+    ];
+    for (const held of [false, true])
+      expect(classifyLeftoverJobs(rows, held)).toEqual({
+        pending: {},
+        blocked: {},
+        retrying: {},
+        held: {}
+      });
+  });
+
+  it("counts a running periodic pass", () => {
     expect(
-      pendingWorkByType([
-        job({}),
-        job({ status: "running" }),
-        job({ type: "topic-overview-refresh", status: "running" }),
-        // The periodic passes, a job waiting for its class to clear, and a model download.
-        job({ type: "gardener", dedupeKey: "gardener-retention" }),
-        job({ type: "relation-explain", dedupeKey: "relation-explain-backfill:pass" }),
-        job({ type: "relation-match", blockedClass: "remote" }),
-        job({ type: "local-model-download", status: "running" }),
-        // A per-relation explanation a backfill pass queued still counts.
-        job({ type: "relation-explain", dedupeKey: "relation-explain:abc" })
-      ])
-    ).toEqual({ "note-embedding": 2, "topic-overview-refresh": 1, "relation-explain": 1 });
-    expect(pendingWorkByType([])).toEqual({});
+      classifyLeftoverJobs(
+        [job({ type: "gardener-retention", dedupeKey: "gardener-retention", status: "running" })],
+        false
+      ).pending
+    ).toEqual({ "gardener-retention": 1 });
+  });
+
+  it("counts a blocked job whatever its run_after: a cap's next-day clear is still work left", () => {
+    // The row carries no `run_after` here on purpose: nothing but the blocker decides.
+    expect(
+      classifyLeftoverJobs([job({ type: "relation-link", blockedClass: "budget" })], false).blocked
+    ).toEqual({ "relation-link (budget)": 1 });
+    expect(
+      classifyLeftoverJobs([job({ type: "relation-link", blockedClass: "budget" })], true).blocked
+    ).toEqual({ "relation-link (budget)": 1 });
+  });
+
+  it("counts a queued job waiting to retry after a failed attempt, in a held queue too", () => {
+    const rows = [
+      job({ attempts: 1 }),
+      job({ type: "topic-audit", attempts: 2 }),
+      job({ type: "relation-promote", attempts: 1 })
+    ];
+    for (const held of [false, true])
+      expect(classifyLeftoverJobs(rows, held)).toEqual({
+        pending: {},
+        blocked: {},
+        retrying: { "topic-name": 1, "topic-audit": 1, "relation-promote": 1 },
+        held: {}
+      });
+  });
+
+  it("holds in a paused queue only what the pause gate holds, or what makes no model call", () => {
+    const rows = [
+      // Held: a background-budget kind; a mixed kind that makes no model call; a row the gate stamped.
+      job({ type: "topic-name" }),
+      job({ type: "topic-audit" }),
+      job({ type: "relation-promote" }),
+      job({ type: "ingestion", blockedClass: "paused" }),
+      job({ type: "topic-name", blockedClass: "paused" }),
+      // Still claimed while paused, or making model calls: work the take lacks.
+      job({ type: "relation-link" }),
+      job({ type: "ingestion" }),
+      job({ type: "note-embedding" }),
+      job({ type: "relation-link", blockedClass: "budget" })
+    ];
+    expect(classifyLeftoverJobs(rows, true)).toEqual({
+      pending: { "relation-link": 1, ingestion: 1, "note-embedding": 1 },
+      blocked: { "relation-link (budget)": 1 },
+      retrying: {},
+      held: { "topic-name": 2, "topic-audit": 1, "relation-promote": 1, ingestion: 1 }
+    });
+    // The same rows in a queue that was not held: nothing is set aside.
+    expect(classifyLeftoverJobs(rows, false).held).toEqual({});
+  });
+
+  it("counts a running job in a held queue", () => {
+    expect(
+      classifyLeftoverJobs([job({ type: "topic-overview", status: "running" })], true).pending
+    ).toEqual({ "topic-overview": 1 });
+  });
+});
+
+describe("what a launch leaves in its profile, read from the profile's database", () => {
+  const launchedAt = new Date("2026-11-18T13:50:00.000Z");
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const later = (ms: number) => new Date(launchedAt.getTime() + ms);
+
+  interface FakeJob {
+    type: string;
+    status: string;
+    dedupeKey: string | null;
+    blockedClass: string | null;
+    attempts: number;
+  }
+  interface Fake {
+    controls: { paused: boolean; updatedAt: Date } | null;
+    jobs: FakeJob[];
+  }
+
+  /** The alias or column a select list names: the fake returns a field only when the SQL selects it. */
+  const selects = (sql: string, name: string) => {
+    const list = sql.slice(0, sql.search(/\bfrom\b/iu));
+    return new RegExp(`(\\bas\\s+"?${name}"?\\b)|(\\b${name}\\b\\s*(,|$))`, "iu").test(list);
+  };
+
+  /** A profile database that answers the reads of an audit by their tables, strictly. */
+  function fakeDb(fake: Fake, controlsParams: unknown[][]): ProfileDb {
+    return {
+      async query<Row extends Record<string, unknown>>(sql: string, params: unknown[] = []) {
+        if (sql.includes("from settings")) {
+          controlsParams.push(params);
+          if (!fake.controls) return [] as Row[];
+          const row: Record<string, unknown> = {};
+          if (selects(sql, "paused")) row.paused = fake.controls.paused;
+          if (selects(sql, "updatedAt")) row.updatedAt = fake.controls.updatedAt;
+          return [row] as Row[];
+        }
+        if (sql.includes("status::text in ('queued', 'running')"))
+          return fake.jobs.map((job) => {
+            const row: Record<string, unknown> = {};
+            if (selects(sql, "type")) row.type = job.type;
+            if (selects(sql, "status")) row.status = job.status;
+            if (selects(sql, "dedupeKey")) row.dedupeKey = job.dedupeKey;
+            if (selects(sql, "blockedClass")) row.blockedClass = job.blockedClass;
+            if (selects(sql, "attempts")) row.attempts = job.attempts;
+            return row;
+          }) as Row[];
+        return [] as Row[];
+      },
+      async close() {}
+    };
+  }
+
+  /**
+   * The fragment of a launch of `profile` that left `fake` behind. The clock advances: the launch
+   * starts at `launchedAt`, every later reading is 30 minutes after it.
+   */
+  async function fragmentOf(profile: string, fake: Fake) {
+    const scratch = join(folder, `leftover-${profile}-${Math.random().toString(36).slice(2)}`);
+    const cassette = join(scratch, "cassettes", "c");
+    await mkdir(cassette, { recursive: true });
+    await writeFile(join(scratch, "app.log"), "");
+    let reads = 0;
+    const controlsParams: unknown[][] = [];
+    const take = await startLaunchRecord({
+      scratchDir: scratch,
+      profile,
+      cassetteDir: cassette,
+      logPath: join(scratch, "app.log"),
+      now: () => later(reads++ === 0 ? 0 : 30 * minute),
+      openDb: async () => fakeDb(fake, controlsParams)
+    });
+    await take.readAudit("/not/read");
+    const fragment = JSON.parse(await readFile(await take.finish(), "utf8")) as LaunchRecord;
+    return { fragment, controlsParams };
+  }
+
+  const queued = (type: string, overrides: Partial<FakeJob> = {}): FakeJob => ({
+    type,
+    status: "queued",
+    dedupeKey: null,
+    blockedClass: null,
+    attempts: 0,
+    ...overrides
+  });
+  const retention = queued("gardener-retention", { dedupeKey: "gardener-retention" });
+  const reasonsOf = (fragment: LaunchRecord) =>
+    summarizeRecord({ run: "r", cassette: "c", take: "/t", launches: [fragment] }).void.filter(
+      (reason) => reason.includes("when the app was told to quit")
+    );
+  const at = (profile: string) => `${profile} (2026-11-18T13:50:00.000Z)`;
+
+  it("reads the controls by their settings key, and every column of the jobs the rules use", async () => {
+    const { fragment, controlsParams } = await fragmentOf("j1", {
+      controls: { paused: true, updatedAt: later(-hour) },
+      jobs: [queued("topic-name", { attempts: 1 }), queued("relation-link", { blockedClass: "x" })]
+    });
+    expect(controlsParams).toEqual([[knowledgeControlsSettingKey]]);
+    expect(fragment).toMatchObject({
+      problems: [],
+      queueHeld: true,
+      retryingJobs: { "topic-name": 1 },
+      blockedJobs: { "relation-link (x)": 1 }
+    });
+  });
+
+  it("voids a launch that paused and unpaused the queue itself (BASE-J, J1, J2) on queued and blocked work", async () => {
+    // The journey unpaused to import and paused again when done: the controls were written inside the launch.
+    const { fragment } = await fragmentOf("j2", {
+      controls: { paused: true, updatedAt: later(10 * minute) },
+      jobs: [
+        queued("topic-name"),
+        queued("relation-promote", { blockedClass: "paused" }),
+        retention
+      ]
+    });
+    expect(fragment).toMatchObject({
+      queueHeld: false,
+      pendingJobs: { "topic-name": 1 },
+      blockedJobs: { "relation-promote (paused)": 1 },
+      heldJobs: {}
+    });
+    expect(reasonsOf(fragment)).toEqual([
+      `${at("j2")}: 1 topic-name jobs queued or running when the app was told to quit`,
+      `${at("j2")}: 1 relation-promote (paused) jobs queued but blocked when the app was told to quit`
+    ]);
+  });
+
+  it("judges the controls against the launch's start, not against the time they are read", async () => {
+    // Written 10 minutes into the launch, read 30 minutes into it: the launch wrote them.
+    const { fragment } = await fragmentOf("j2", {
+      controls: { paused: true, updatedAt: later(10 * minute) },
+      jobs: [queued("topic-name")]
+    });
+    expect(fragment.queueHeld).toBe(false);
+    expect(reasonsOf(fragment)).toHaveLength(1);
+  });
+
+  it("does not hold a queue whose controls were written at the very instant of the launch", async () => {
+    const { fragment } = await fragmentOf("j2", {
+      controls: { paused: true, updatedAt: later(0) },
+      jobs: [queued("topic-name")]
+    });
+    expect(fragment.queueHeld).toBe(false);
+    expect(reasonsOf(fragment)).toHaveLength(1);
+  });
+
+  it("voids a launch whose queue was not paused at all", async () => {
+    const { fragment } = await fragmentOf("j3", {
+      controls: { paused: false, updatedAt: later(-hour) },
+      jobs: [queued("topic-name")]
+    });
+    expect(fragment).toMatchObject({ queueHeld: false, pendingJobs: { "topic-name": 1 } });
+    expect(reasonsOf(fragment)).toHaveLength(1);
+  });
+
+  it("does not void a clone whose queue was paused before the launch (J4, J8) on what the pause holds or no model call", async () => {
+    // BASE-J's last step paused the queue an hour before this clone started; the journey never touched it.
+    // REC5's four reasons: topic-audit, relation-promote, topic-name, topic-areas.
+    const { fragment } = await fragmentOf("j4", {
+      controls: { paused: true, updatedAt: later(-hour) },
+      jobs: [
+        queued("topic-audit"),
+        queued("relation-promote"),
+        queued("topic-name", { blockedClass: "paused" }),
+        queued("topic-areas"),
+        retention
+      ]
+    });
+    expect(fragment).toMatchObject({
+      queueHeld: true,
+      pendingJobs: {},
+      blockedJobs: {},
+      heldJobs: { "topic-audit": 1, "relation-promote": 1, "topic-name": 1, "topic-areas": 1 }
+    });
+    expect(reasonsOf(fragment)).toEqual([]);
+  });
+
+  it("still voids a held clone on work the pause does not hold, a job running at quit and a retry", async () => {
+    const { fragment } = await fragmentOf("j8", {
+      controls: { paused: true, updatedAt: later(-hour) },
+      jobs: [
+        queued("ingestion"),
+        queued("relation-link"),
+        queued("topic-overview", { status: "running" }),
+        queued("topic-name", { attempts: 1 }),
+        queued("topic-audit")
+      ]
+    });
+    expect(reasonsOf(fragment)).toEqual([
+      `${at("j8")}: 1 ingestion jobs queued or running when the app was told to quit`,
+      `${at("j8")}: 1 relation-link jobs queued or running when the app was told to quit`,
+      `${at("j8")}: 1 topic-overview jobs queued or running when the app was told to quit`,
+      `${at("j8")}: 1 topic-name jobs queued for a retry after a failed attempt when the app was told to quit`
+    ]);
+    expect(fragment.heldJobs).toEqual({ "topic-audit": 1 });
+  });
+
+  it("voids a blocked job with no regard for when it is due", async () => {
+    const { fragment } = await fragmentOf("j1", {
+      controls: { paused: true, updatedAt: later(10 * minute) },
+      jobs: [queued("relation-link", { blockedClass: "budget" })]
+    });
+    expect(reasonsOf(fragment)).toEqual([
+      `${at("j1")}: 1 relation-link (budget) jobs queued but blocked when the app was told to quit`
+    ]);
+  });
+
+  it("does not void a settled launch on the periodic passes or a model download", async () => {
+    const { fragment } = await fragmentOf("j1", {
+      controls: { paused: true, updatedAt: later(hour) },
+      jobs: [
+        retention,
+        { ...retention, blockedClass: "paused" },
+        queued("local-model-download"),
+        queued("local-model-download", { blockedClass: "network" })
+      ]
+    });
+    expect(reasonsOf(fragment)).toEqual([]);
+  });
+
+  it("reads a profile with no controls row as not held", async () => {
+    const { fragment } = await fragmentOf("j1", { controls: null, jobs: [queued("topic-name")] });
+    expect(fragment.queueHeld).toBe(false);
+    expect(reasonsOf(fragment)).toHaveLength(1);
   });
 });
 
@@ -202,8 +534,19 @@ describe("the record summary", () => {
           }
         }),
         launch({ profile: "j3", recordedByTask: { "structured-output": 1 } }),
-        launch({ profile: "j4", recordedByTask: { embedding: 1, "text-generation": 1 } }),
-        launch({ profile: "j8", recordedByTask: { "structured-output": 1 }, pendingJobs: {} })
+        launch({
+          profile: "j4",
+          recordedByTask: { embedding: 1, "text-generation": 1 },
+          queueHeld: true,
+          heldJobs: { "topic-audit": 1, "topic-name": 2 }
+        }),
+        launch({
+          profile: "j8",
+          recordedByTask: { "structured-output": 1 },
+          pendingJobs: {},
+          queueHeld: true,
+          heldJobs: { "topic-name": 1 }
+        })
       ]
     });
     expect(summary.totals).toEqual({
@@ -220,7 +563,12 @@ describe("the record summary", () => {
       liveTokens: 2000,
       failedJobs: {},
       repeatedJobs: {},
-      pendingJobs: {}
+      pendingJobs: {},
+      blockedJobs: {},
+      retryingJobs: {},
+      // What the held queues set aside is visible without opening the fragments.
+      heldJobs: { "topic-audit": 1, "topic-name": 3 },
+      heldQueues: ["j4 (2026-11-17T20:00:00.000Z)", "j8 (2026-11-17T20:00:00.000Z)"]
     });
     expect(summary.void).toEqual([]);
     expect(summary.writtenAt).toBe("2026-11-17T23:00:00.000Z");
@@ -239,6 +587,9 @@ describe("the record summary", () => {
           failedJobs: { "atomic-notes": 1 },
           repeatedJobs: { "topic-tree": 2 },
           pendingJobs: { "topic-overview-refresh": 1, "note-embedding": 2 },
+          blockedJobs: { "relation-match (paused)": 1 },
+          retryingJobs: { "topic-gate": 3 },
+          heldJobs: { "topic-name": 4 },
           log: { ...noSignals, recordMode: 0, oauthRefresh: 1 },
           problems: ["the profile's audit could not be read (Error)"]
         })
@@ -256,9 +607,18 @@ describe("the record summary", () => {
       `${at}: 2 topic-tree jobs ran more than once`,
       `${at}: 1 topic-overview-refresh jobs queued or running when the app was told to quit`,
       `${at}: 2 note-embedding jobs queued or running when the app was told to quit`,
+      `${at}: 3 topic-gate jobs queued for a retry after a failed attempt when the app was told to quit`,
+      `${at}: 1 relation-match (paused) jobs queued but blocked when the app was told to quit`,
       `${at}: 1 app log lines of oauthRefresh`,
       `${at}: the profile's audit could not be read (Error)`
     ]);
+    expect(summary.totals).toMatchObject({
+      pendingJobs: { "topic-overview-refresh": 1, "note-embedding": 2 },
+      blockedJobs: { "relation-match (paused)": 1 },
+      retryingJobs: { "topic-gate": 3 },
+      heldJobs: { "topic-name": 4 },
+      heldQueues: []
+    });
     expect(summarizeRecord({ run: "r", cassette: "c", take: "/t", launches: [] }).void).toEqual([
       "no launch left a record"
     ]);
