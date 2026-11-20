@@ -131,7 +131,15 @@ export const jobProgress = (
   heavy: Partial<AppEventOf<"job.progress">["lanes"]["heavy"]> = {},
   light: Partial<AppEventOf<"job.progress">["lanes"]["light"]> = {}
 ): AppEventOf<"job.progress"> => {
-  const zero = { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 };
+  const zero = {
+    queued: 0,
+    blocked: 0,
+    scheduled: 0,
+    running: 0,
+    succeeded: 0,
+    failed: 0,
+    canceled: 0
+  };
   return {
     type: "job.progress",
     lanes: { heavy: { ...zero, ...heavy }, light: { ...zero, ...light } },

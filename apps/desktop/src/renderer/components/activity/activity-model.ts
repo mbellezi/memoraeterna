@@ -1,4 +1,5 @@
 import {
+  defaultGardenerStatusConfig,
   gardenerBlockerClasses,
   gardenerBlockerReasons,
   gardenerStatusActionKeys,
@@ -13,6 +14,7 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { JobProgressEvent } from "../../../shared/app-events";
+import type { JobRecord } from "../../../shared/ipc";
 import { formatView } from "../../workspace/route";
 
 /**
@@ -25,11 +27,16 @@ import { formatView } from "../../workspace/route";
 /** A read that is loading, failed (and can be retried), or answered. */
 export type Load<T> = { status: "loading" } | { status: "error" } | { status: "ready"; value: T };
 
-/** The jobs of both lanes together, from `job.progress`; the copy shows no lane names. */
+/**
+ * The jobs of both lanes together, from `job.progress`; the copy shows no lane names. `scheduled`
+ * is work due later than the Gardener's horizon (the daily housekeeping): it is not waiting its
+ * turn, and the pill and the drawer never count it as waiting (the design names no line for it).
+ */
 export interface JobFacts {
   running: number;
   waiting: number;
   onHold: number;
+  scheduled: number;
 }
 
 /** What happened to the last action on one change-set: asking, or why it did not happen. */
@@ -121,9 +128,37 @@ export function effectiveStatus(snapshot: ActivitySnapshot): GardenerStatusSnaps
 
 export function jobFactsOf(event: JobProgressEvent): JobFacts {
   const lanes = Object.values(event.lanes);
-  const sum = (field: "running" | "queued" | "blocked") =>
+  const sum = (field: "running" | "queued" | "blocked" | "scheduled") =>
     lanes.reduce((total, lane) => total + lane[field], 0);
-  return { running: sum("running"), waiting: sum("queued"), onHold: sum("blocked") };
+  return {
+    running: sum("running"),
+    waiting: sum("queued"),
+    onHold: sum("blocked"),
+    scheduled: sum("scheduled")
+  };
+}
+
+/**
+ * The job counts of the one list read at start, before any `job.progress`, split as the bus splits
+ * them: a queued job a blocker set aside is on hold whatever its time (a hold gives its attempt back
+ * and is due when the blocker clears), then a first attempt due later than the Gardener's horizon
+ * is scheduled, and the rest wait. A record without its time or blocker waits.
+ */
+export function jobFactsOfRecords(
+  records: readonly Pick<JobRecord, "status" | "attempts" | "runAfter" | "blockedClass">[],
+  now: number
+): JobFacts {
+  const horizon = now + defaultGardenerStatusConfig.scheduledWithinMs;
+  const facts: JobFacts = { running: 0, waiting: 0, onHold: 0, scheduled: 0 };
+  for (const record of records) {
+    if (record.status === "running") facts.running += 1;
+    if (record.status !== "queued") continue;
+    const due = record.runAfter === undefined ? Number.NaN : Date.parse(record.runAfter);
+    if (record.blockedClass) facts.onHold += 1;
+    else if (record.attempts === 0 && due > horizon) facts.scheduled += 1;
+    else facts.waiting += 1;
+  }
+  return facts;
 }
 
 // ---------------------------------------------------------------------------

@@ -571,7 +571,7 @@ describe("starting work", () => {
 });
 
 function zero() {
-  return { queued: 0, blocked: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 };
+  return { queued: 0, blocked: 0, scheduled: 0, running: 0, succeeded: 0, failed: 0, canceled: 0 };
 }
 
 async function readyHarness(): Promise<Harness> {

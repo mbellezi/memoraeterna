@@ -86,6 +86,24 @@ describe("the Activity pill", () => {
     expect(html).toContain('title="Automatic organizing is paused.');
   });
 
+  it("says all up to date, with no waiting clause, when the only work is scheduled for later", () => {
+    const jobs = { running: 0, waiting: 0, onHold: 0, scheduled: 1 };
+    const html = pill(activitySnapshot({ status: ready(idleStatus), jobs }));
+    expect(html).toContain(">All up to date<");
+    expect(html).not.toMatch(/tasks? waiting/u);
+    const pt = createTranslator("pt-BR");
+    const settled = renderToString(
+      <ActivityPill
+        t={pt}
+        view={pillView(pt, activitySnapshot({ status: ready(idleStatus), jobs }))}
+        open={false}
+        drawerId="activity-drawer"
+        onToggle={vi.fn()}
+      />
+    );
+    expect(settled).not.toContain("em espera");
+  });
+
   it("points at the drawer only while it is open", () => {
     const html = pill(activitySnapshot({ status: ready(idleStatus), open: true }), true);
     expect(html).toContain('aria-expanded="true"');
@@ -256,7 +274,7 @@ describe("the Activity pill", () => {
   it("names the jobs that wait, and drops that clause first at compact width", () => {
     const snapshot = activitySnapshot({
       status: ready(runningStatus),
-      jobs: { running: 1, waiting: 2, onHold: 1 },
+      jobs: { running: 1, waiting: 2, onHold: 1, scheduled: 0 },
       inboxTotal: 2
     });
     const wide = pill(snapshot);
@@ -424,7 +442,7 @@ describe("the Activity drawer", () => {
 
   it("never says nothing waits while the pill counts jobs that wait, and gives the reason", () => {
     const jobs = (waiting: number, onHold = 0) =>
-      drawer(answered({ jobs: { running: 0, waiting, onHold } }));
+      drawer(answered({ jobs: { running: 0, waiting, onHold, scheduled: 0 } }));
     const two = jobs(2);
     expect(two).not.toContain("Nothing is waiting.");
     expect(two).toContain("2 tasks wait their turn. Reason: tasks run one after another.");
@@ -433,6 +451,19 @@ describe("the Activity drawer", () => {
     expect(jobs(1, 1)).toContain("2 tasks wait their turn.");
     expect(jobs(0)).not.toContain("Nothing is waiting.");
     expect(jobs(0)).not.toContain(">Waiting</h3>");
+  });
+
+  it("says nothing waits when the only work is scheduled for later (the daily housekeeping)", () => {
+    const scheduled = { running: 0, waiting: 0, onHold: 0, scheduled: 1 };
+    const html = drawer(answered({ status: ready(idleStatus), jobs: scheduled }));
+    expect(html).not.toContain("wait their turn");
+    expect(html).not.toContain("waits its turn");
+    expect(html).not.toContain(">Waiting</h3>");
+    const pt = drawer(answered({ status: ready(idleStatus), jobs: scheduled }), {
+      t: createTranslator("pt-BR")
+    });
+    expect(pt).not.toMatch(/esperam? a vez/u);
+    expect(pt).not.toContain(">Em espera</h3>");
   });
 
   it("shows how much of the library each task keeps current, with the number in text", () => {
@@ -448,7 +479,7 @@ describe("the Activity drawer", () => {
 
   it("counts the running, waiting and held jobs once the push told", () => {
     expect(drawer(answered())).not.toContain("On hold");
-    const html = drawer(answered({ jobs: { running: 2, waiting: 7, onHold: 1 } }));
+    const html = drawer(answered({ jobs: { running: 2, waiting: 7, onHold: 1, scheduled: 0 } }));
     expect(html).toMatch(/Running<\/dt><dd[^>]*>2</u);
     expect(html).toMatch(/Waiting<\/dt><dd[^>]*>7</u);
     expect(html).toMatch(/On hold<\/dt><dd[^>]*>1</u);
@@ -621,7 +652,7 @@ describe("the Activity drawer", () => {
     const snapshot = answered({
       status: ready(money80Status),
       inboxTotal: 2,
-      jobs: { running: 1, waiting: 2, onHold: 3 },
+      jobs: { running: 1, waiting: 2, onHold: 3, scheduled: 0 },
       done: ready([changeSet(1), changeSet(2, { undo: "blocked" })]),
       budget: ready(budgetSnapshot({ state: "paused" }, { usedCalls: 80 })),
       undo: {
