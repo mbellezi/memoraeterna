@@ -503,7 +503,9 @@ so the window ran from 20:25 to his word on Wed. At 20:29 he raised the launch s
 - **Seen by the orchestrator on the captures, for the day and the owner's review.** ma1, dark: J2's import-done notes
   carry their paths; the pill reads "Tudo em dia · 1 tarefa em espera" on a settled library (the daily retention
   job: the product defect the J2 agent inferred from the code, now seen; card: `job.progress` needs a "scheduled"
-  count); the Inbox counts 142 "decisões" after two sources (the pill counted 47 to 62 while the first source was
+  count. Fixed by card PILL in `24fae45f` and `d5fd774a`: `job.progress` and the window's first read count a first
+  attempt due beyond the Gardener's 5-minute horizon as scheduled, never as waiting, and J2 checks nothing waits at
+  rest *(amended 2026-11-20, PILL)*); the Inbox counts 142 "decisões" after two sources (the pill counted 47 to 62 while the first source was
   still importing, on J1's capture, and the first tree is five "Tópico sem nome" at T1); the second source's notes sit
   under the first paper's topic ("Estudo experimental do esquecimento › Memória, linguagem e aprendizagem"): tree
   quality, for the owner's review. J3's topic panel shows the failed-overview state above.
