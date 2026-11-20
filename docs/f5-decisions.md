@@ -1164,3 +1164,105 @@ weekly. [I] marks the orchestrator's decision.
   base of the live screens), `agent-ae8d41d477c8a69dd` (the unmerged "new this week" fix), the 23 worktrees whose head
   is not an ancestor of `refactoring`, `f4-w1-integration-part1*` and `serene-agnesi-acca0f` (not agent worktrees of
   this session), and the sibling checkouts.
+
+### 2026-11-20: the exit batch
+
+Times are -03. The hand-over log `.cache/f4/RUN.md` holds every line, from its entry of Fri 13:05 to that of 15:57. At
+13:05 the owner opened a holiday window until Mon 11-23 about 11:30 ("Cota restabelecida. Estamos num feriado. O
+nitebook vai permanecer ligado com amphetamine ativa até segunda por volta das 11:30. Pode continuar", then "Aproveite
+esse período para fazer tudo o que puder"): the weekly quota at 0 %, Amphetamine's assertion present, AC power, 208 GiB
+free, nothing running, head `802317ea`. [I] marks the orchestrator's decision.
+
+- **The batch: eight direct agents, each in its own worktree from `802317ea` (13:05-13:13).** The "new this week"
+  builder resumed for its round 2 (from `.cache/f5/u2/u2g-1118/new-items-review.md`); PILL (a scheduled job is not a
+  waiting task); ALTKEYS (Option-1..6); JINSTR (the record summary's void reasons, `base-j.json`'s cassette check, the
+  live-screens history keys); T167; TEROUTE; U2POLISH-D and U2POLISH-W (the fifth reading's two polish lists, built
+  because one destinations critic of that reading stood below the bar on two axes, so both groups are read again).
+  Direct agents rather than a workflow, because single cards must stay resumable by message [I]. Each merged after its
+  review, with `check:changed` green on its branch:
+  - by 13:50: T167 `bb28d4a0` (its fact-check corrections `8c0c2951`), ALTKEYS `e268161e`, JINSTR `f93a6a46` (a gate
+    instrument: two reviewers), PILL `97bb886c` (two reviewers), U2POLISH-D `30997073` (the orchestrator read its
+    captures), TEROUTE `33f84669`;
+  - 14:05, U2POLISH-W `5269393c`: 12 of 13 findings; the spine's "Destino · Explorar" stays, as this record words it;
+    eight of the findings show only on a live capture;
+  - 14:38, the "new this week" count `34231eb0`, after the correctness reviewer's re-check of round 3 ("merge": findings
+    1-7 fixed, the status filter complete, 3,709 randomized comparisons, 0 differences); head `34231eb0`, 294 local
+    commits above origin; every card of the batch merged;
+  - 15:13, `64b61f0b`: two guard tests of the full check that `check:changed` never runs, red in the exit chain's
+    rehearsal (below). The shim-placement guard matched "import's" in two `topics-e2e` comments (reworded); the
+    single-writer guard found the read bench ageing its own seed's change sets (the statement marked, and the guard
+    accepts a marked statement in that script); both tests green;
+  - 15:57, U2POLISH-W round 2 `eafdbec5`: `99b2e162` (the merge), `a39c0f21` (whole direction sentences per locale:
+    "depende da outra nota", "é um exemplo desta nota") and `3ee8a794` (a closed topic row keeps its count on its last
+    line), over the round's nine commits (`bb5dd60a` the regression, `513f3e82`, `d178a2a2`, `d8262a00`, `7f7f90ae`,
+    `83950ace`, `a49081db` the docked Ask field's focus, whose body was remounted on docking, `2f303f34`, `bbd10921`).
+    The round's §5.3 amendment is ratified by the orchestrator [I]; the live check of the Ask field's focus is owed.
+- **JINSTR changes the journeys instrument.** The record summary's void reasons, `base-j.json`'s cassette check and the
+  live-screens history keys, read by two reviewers because it is a gate instrument. It is the card the morning of
+  11-18 named (a void reason must not count the queued jobs of a paused profile) [I].
+- **"New this week": the cost accepted, option A [I] (14:05).** Round 2 was reviewed twice with no blocker. The cost
+  reviewer's interleaved baseline at 30k notes (p95 ms; the parent / the fix in the all-new week / the rebuild week /
+  a stable week): the root's `topics.tree` 5.4 / 48.0 / 42.2 / 12.1; the root's `topics.page` 58.0 / 97.4 / 96.1 /
+  72.4 (already over 50 on the parent); `topics.shape` at depth 5 8.4 / 49.5 / 49.6 / 13.3; the per-endpoint p95 of
+  the bench, tree 2.2 / 4.9 / 4.7 / 4.1, page 18.7 / 20.4 / 23.1 / 21.6, shape 8.4 / 49.2 / 45.6 / 13.3, under F2
+  T16's bars 20 / 50 / 100 in all three arms. No cheap cut brings the root call under 20 ms in those weeks (the floor
+  is about 22 ms for 30k placements). The definition and the acceptance are D20's amendments of 2026-11-20; per-topic
+  daily counts kept by the writer (a migration) are an F6 option for the owner. The correctness reviewer found the
+  two sides equal in 3,529 randomized comparisons and one new test failing by time of day (21:00-24:00 in UTC-3);
+  round 3 took the test, a retention floor of `historyDaysMax` + 1 days, a both-sides test, one week-start
+  implementation, the time-zone fallback, D20's wording and cost line, the status filter on the window side and the
+  narrowed bench exemption.
+- **LIVE-R1's statistic M = 64** (after-step A, `.cache/f4/out/LIVER1/`: 237 identity rows, 173 entities; against the
+  per-batch baseline 58, +6; against X7G2's accepted 64, +0, "within", `vs-x7g2.md`; partition F1 95.9 %). Calls per
+  chapter 36.82 and yield 2.50 as read on 11-18. Log `.cache/f5/night-1120/LIVER1-post.log`.
+- **`topics:e2e` moves to the Hybrid route [I].** `e2e-plos-f4` was recorded with the local writer Qwen3.5-9B, which
+  was deleted on the owner's word of 11-15, so neither F3 D41's live-miss route nor a re-record as it was is possible
+  without installing a model (decision 26). TEROUTE gives `topics:e2e` the Codex record route of `firstrun:e2e`. Chain
+  TE (`.cache/f5/night-1120/run-te.sh`, 13:50 → 14:30, rc 0; it held `LOCAL_MODEL_BUSY`; P at `33f84669`; the
+  credential exported again from `env-g-m2b` to `~/.memora-jf5/codex.json`, mode 600, refresh token removed, 8,466
+  min left, nothing printed): the record read E6 PASSED, 816 calls recorded, 335,986 live tokens of the 1,000,000 cap
+  (`night-1120/TE-rec/`); the replay of `e2e-plos-f5` read E6 PASSED, 816 served, 0 misses, 72 notes and 10 topics as
+  recorded, 10 topics named in pt-BR, E1 100 % (`night-1120/TE-rep/`). The credential file went to Trash
+  (`~/.memora-jf5/` empty) and the lock was released. `e2e-plos-f5` is now the default cassette of `npm run
+  topics:e2e` (with `--lane-timeout 45`); `e2e-plos-f4` is history. **What it leaves unproven:** R5's change to the
+  local writer's naming request has no replay with a real local model.
+- **Gate U2, sixth reading (capture U2H `20261120T173420Z-u2h`, P built at `34231eb0`, the borrowed 11-12 base, the
+  same list: 31 screens, 124 PNGs, 0 contrast failures; workflow `f5-u2h-critics`, wf_dc31b183-3ee, 4 Opus critics,
+  read-only, 7.2 min, 883k tokens; raw `.cache/f5/u2/u2h-1120/critics-raw.json`).** The capture is rc 1 on one check:
+  the Topic screen's launch misses the overview call (the old base's cassette has none, and a launch fails on any miss
+  since `f0c34ea7`): the known live-screens card, not fixed for this reading. J3 on the current build
+  (`20261120T173706Z-j3h`, the rec5 stub base, `journeys-f5`) passed 2; its Topic panel captures, with a written
+  overview, went to the workspace critics as a supplement. The orchestrator's look (dark): Home at 1440 with no
+  "novas esta semana" clause (the base is 8 days old: correct) and the strip's names whole; the Map at 960 with names
+  whole, no "7 dias" column, "0 itens em 7 dias". Settings was left out again: it passed twice and only a disabled
+  toggle's opacity changed in a shared primitive.
+  - **Destinations: pass at the bar with both critics** (8.5 / 8 / 8.5 each, no fix; the fifth reading's fix is gone,
+    and 17-19 of 21 earlier findings are fixed, the rest partly). Accepted on capture `20261120T173420Z-u2h` at
+    `34231eb0` and frozen for F5 [I]; its polish list (the chart's tints muddy in dark, the badge's corner, a dangling
+    comma and separator, wording) is in `.cache/f5/w1-followups.md` for F6.
+  - **Workspace: 8.5 / 8.5 / 7.5 from both critics, "fix"**: one regression of U2POLISH-W's finding 4 (at 960 the
+    open source leaf shows "24" beside a source whose page says 85 notas) and seven polish findings (the open leaf's
+    clamp on a function word, stub leaf heads with room to spare, a strip line starting on its separator, "ligadas:
+    esclarece", "mais 6" against "mais N no tópico", the docked Ask field's focus still not shown, the body
+    suggestions' wording, a lone glyph, 11 notas + 1 fonte against "11 itens"). The round went to the W builder and
+    is `eafdbec5` above. Next: capture again (u2i), the workspace group read by two critics (the seventh reading), and
+    the destinations files compared byte for byte with u2h (a changed file is looked at; none changed, the pass
+    stands).
+- **The exit chain, written and verified (15:02; workflow `f5-exit-chain-script`, wf_8795d862-ed3, two Opus agents:
+  a draft, then a verification).** `.cache/f5/night-1120/run-exit.sh` and its runbook `EXIT.md`: 20 items, about 2 h
+  27 min (BUILD CHECK GOLDEN SCREENS JA1 JB1 JA2 JB2 OMNI TE FR C3 S4A S4B TOPICREAD X3B BRANCH WEBGL X7E X7S;
+  `EXIT_ONLY`, `EXIT_SKIP`, `EXIT_DRY`; results `night-1120/exit-results.json`). A rehearsal was launched at 15:02 on
+  `34231eb0` (detached; the lid closed, Amphetamine's assertion present). It is not the exit reading: the workspace
+  round was still out, and agents load the machine during its timed items; its purpose is to shake the chain out
+  (X7E after the removals, X3B under the launch-miss rule, the benches from P). The main checkout stayed frozen (no
+  commit, no merge) until GOLDEN's rc line. It found the two guard tests fixed in `64b61f0b`; on its J2 import-done
+  capture (dark) the orchestrator saw a navigator row ("Procedimentos experimentais de / aprendizagem") with no count
+  among its siblings (also on 11-18) and the pt-BR contraction "exemplo de a outra nota", both sent to the W builder
+  (the second answered by `a39c0f21` [I]).
+- **Not built in F5 (they stay follow-ups):** the live-screens Topic screen's missing overview (the destinations
+  re-reading keeps the fifth reading's base, so only the fix changes), the Help menu, `sourceDetailSchema.graph`.
+- **What follows (15:57).** When the rehearsal frees P: build, the u2i capture, the live check of the docked Ask
+  field's focus, the destinations files compared with u2h, the workspace group read by two critics (the seventh
+  reading); then the exit commit, the exit chain and `docs/kpi-f5.md`, whose first half (a draft with a marker for
+  every value the exit run gives, the plan's exit line and the destinations boxes, this section) was launched at
+  15:57 as T168's first half.
