@@ -84,6 +84,7 @@ export function ExploreNavigator({ t, workspace, dispatch, rootShown }: ExploreN
             : formatObjectAddress({ kind: "source", id: sourceItemId })
         )
       }
+      onOpenObject={openBeside}
     />
   );
 }

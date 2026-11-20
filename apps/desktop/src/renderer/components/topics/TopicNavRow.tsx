@@ -104,7 +104,8 @@ function Count({
   spoken,
   format,
   onDemand = false,
-  menuRoom = false
+  menuRoom = false,
+  atLastLine = false
 }: {
   value: number | null;
   spoken: string;
@@ -113,25 +114,33 @@ function Count({
   onDemand?: boolean;
   /** The row has its actions button at the end: the count stops short of it, never over it. */
   menuRoom?: boolean;
+  /**
+   * The open row whose name took the count's room: the count stays in sight at the end of the
+   * name's last line, where that line leaves room for it (design record 5.3, step 2).
+   */
+  atLastLine?: boolean;
 }) {
   if (value === null) return null;
   return (
     <>
       <span
         aria-hidden="true"
+        data-count-at-end={atLastLine ? "" : undefined}
         className={cn(
           "min-w-5 text-right text-xs tabular-nums text-muted-foreground",
-          onDemand
-            ? cn(
-                // Inside the 2 px focus ring, on the first line, so the ring stays whole.
-                "pointer-events-none absolute top-[3px] flex h-[22px] items-center rounded-sm bg-soft pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
-                menuRoom ? "right-8" : "right-2"
-              )
-            : cn(
-                "shrink-0 leading-5",
-                // The actions button takes the count's place while the row is hovered or focused.
-                menuRoom && "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
-              )
+          atLastLine
+            ? "pointer-events-none absolute right-2 bottom-1 leading-5"
+            : onDemand
+              ? cn(
+                  // Inside the 2 px focus ring, on the first line, so the ring stays whole.
+                  "pointer-events-none absolute top-[3px] flex h-[22px] items-center rounded-sm bg-soft pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                  menuRoom ? "right-8" : "right-2"
+                )
+              : cn(
+                  "shrink-0 leading-5",
+                  // The actions button takes the count's place while the row is hovered or focused.
+                  menuRoom && "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
+                )
         )}
       >
         {format(value)}
@@ -263,6 +272,7 @@ export function TopicNavRow({
         onLines={onLines}
         siblings={siblings}
         quietCount={quietCounts && !selected}
+        open={selected}
         menuRoom={Boolean(ops && actionRow)}
       />
       {ops && actionRow ? (
@@ -326,7 +336,8 @@ function NameLabel({
   countRoom,
   onDropCount,
   siblings,
-  maxLines = 1
+  maxLines = 1,
+  onLastLineRoom
 }: {
   text: string;
   unnamed: boolean;
@@ -341,6 +352,8 @@ function NameLabel({
   siblings?: readonly string[] | undefined;
   /** Lines a fitted name may take to be told apart from its siblings (a leaf's: two). */
   maxLines?: number;
+  /** A wrapped name tells the room its last line leaves once the count is dropped. */
+  onLastLineRoom?: ((room: number) => void) | undefined;
 }) {
   const className = unnamed ? "italic text-muted-foreground" : undefined;
   return wrap ? (
@@ -351,6 +364,7 @@ function NameLabel({
       onDropCount={onDropCount}
       keepEnd={keepEnd}
       keepPart={keepPart}
+      onLastLineRoom={onLastLineRoom}
       {...(className ? { className } : {})}
     />
   ) : (
@@ -369,8 +383,8 @@ function NameLabel({
 /**
  * The room a count takes beside a name: its digits and the gap before it; none for a count drawn on
  * demand. The open row keeps its count in the row too, but only while its whole name fits beside it
- * on two lines (design record 5.3, step 3 over step 2): otherwise the count goes to hover and focus,
- * and the open panel says it.
+ * on two lines (design record 5.3, step 3 over step 2): otherwise the count sits at the end of the
+ * name's last line when that line leaves room for it, and goes to hover and focus only when not.
  */
 export function countRoomFor(
   value: number | null,
@@ -390,6 +404,7 @@ function RowContent({
   onLines,
   siblings,
   quietCount,
+  open = false,
   menuRoom
 }: {
   t: Translator;
@@ -402,11 +417,18 @@ function RowContent({
   onLines: ((key: string, lines: number) => void) | undefined;
   siblings: readonly string[] | undefined;
   quietCount: boolean;
+  /** The open row (`aria-current`): it keeps its count in sight (design record 5.3, step 2). */
+  open?: boolean;
   menuRoom: boolean;
 }) {
   const [countDropped, setCountDropped] = useState(false);
+  const [lastRoom, setLastRoom] = useState(0);
   const roomFor = (value: number | null) => countRoomFor(value, format, { quiet: quietCount });
   const onDemand = quietCount || countDropped;
+  // The open row's name took the count's room on its first line: the count goes to the end of the
+  // last line when that line leaves room for it, never to hover only.
+  const countAtEnd = (value: number | null) =>
+    open && countDropped && lastRoom >= countRoomFor(value, format, { quiet: false });
   const key = row.key;
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
@@ -437,6 +459,7 @@ function RowContent({
               onLines={reportLines}
               countRoom={roomFor(node.items)}
               onDropCount={setCountDropped}
+              onLastLineRoom={open ? setLastRoom : undefined}
             />
           )}
           {node.management === "human" ? (
@@ -457,6 +480,7 @@ function RowContent({
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}
+            atLastLine={countAtEnd(node.items)}
           />
         </>
       );
@@ -478,6 +502,7 @@ function RowContent({
             onDropCount={setCountDropped}
             siblings={siblings}
             maxLines={2}
+            onLastLineRoom={open ? setLastRoom : undefined}
           />
           {leaf.role === "secondary" ? (
             <Mark label={t("topics.navigator.marks.alsoHere")} className="text-muted-foreground">
@@ -497,6 +522,7 @@ function RowContent({
               format={format}
               onDemand={onDemand}
               menuRoom={menuRoom}
+              atLastLine={countAtEnd(leaf.noteCount)}
             />
           ) : null}
         </>

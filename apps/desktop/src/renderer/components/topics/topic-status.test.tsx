@@ -76,7 +76,7 @@ describe("the status line", () => {
     expect(html).toContain("animate-spin");
     expect(
       line(status({ phase: "building", counts: { ...counts, items: 0, placed: 0 } }))
-    ).toContain("Organizing your library into topics...");
+    ).toContain("Organizing your library into topics…");
   });
 
   it("says each reason the engine waits, and the cap, in every language", () => {
@@ -123,7 +123,7 @@ describe("the status line", () => {
     it("disables its buttons while it starts", () => {
       const html = line(changed, { reembed: "working" });
       expect(html.match(/disabled=""/g)).toHaveLength(2);
-      expect(html).toContain("Starting...");
+      expect(html).toContain("Starting…");
     });
 
     it("says it started, and says when it failed with a way to ask again", () => {

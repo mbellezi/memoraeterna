@@ -76,6 +76,44 @@ describe("a cut label's end (gate U2)", () => {
     ]);
   });
 
+  it("never breaks a part's name across Recentes' two lines while it fits one (gate U2, 11-18)", () => {
+    // Recentes drew "Replication... › The / forgetting curve" at 960.
+    const part = "The forgetting curve";
+    const label = `Replication and Analysis of Ebbinghaus' Forgetting Curve › ${part}`;
+    expect(partLines(label, measure, 22 * 7, 2).lines).toEqual(["Replication… ›", part]);
+    for (let width = 20 * 7; width <= 600; width += 7) {
+      const { lines } = partLines(label, measure, width, 2);
+      expect(lines.at(-1), `at ${width}: ${lines.join(" / ")}`).toMatch(
+        new RegExp(`${part}$`, "u")
+      );
+    }
+    // A short work and its part, whole on two lines, the part on its own.
+    expect(partLines(`Field notes › ${part}`, measure, 22 * 7, 2)).toEqual({
+      lines: ["Field notes ›", part],
+      cut: false
+    });
+  });
+
+  it("fits the panel header's one line: the work cut at a word, then gone, the part whole", () => {
+    // The scrolled header read "…Ebbinghaus... › The forgetting cur..." at 960.
+    const part = "The forgetting curve";
+    const label = `Replication and Analysis of Ebbinghaus' Forgetting Curve › ${part}`;
+    expect(partLines(label, measure, 600, 1)).toEqual({ lines: [label], cut: false });
+    expect(partLines(label, measure, 40 * 7, 1).lines).toEqual([`Replication… › ${part}`]);
+    expect(partLines(label, measure, 30 * 7, 1).lines).toEqual([part]);
+    const labelWords = new Set(label.split(" "));
+    for (let width = 20 * 7; width <= 600; width += 7) {
+      const { lines } = partLines(label, measure, width, 1);
+      const at = `at ${width}: ${lines.join(" / ")}`;
+      expect(lines, at).toHaveLength(1);
+      expect(measure(lines[0]!), at).toBeLessThanOrEqual(width);
+      expect(lines[0], at).toMatch(new RegExp(`${part}$`, "u"));
+      // Whole words only: every word drawn is a word of the label, an ellipsis at most after it.
+      for (const word of lines[0]!.split(" "))
+        expect(labelWords.has(word.replace(/…$/u, "")), at).toBe(true);
+    }
+  });
+
   it("draws a topic's name (Home's strip, the Map's table) on two lines of whole words, keeping the end and no dangling word", () => {
     // The Map's table drew "Replicação / experimental do…" and "Procedimentos de / aprendizagem e…".
     const names = oneLevelTopics.map(([name]) => name);

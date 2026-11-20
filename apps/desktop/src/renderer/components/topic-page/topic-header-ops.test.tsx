@@ -62,14 +62,14 @@ describe("the Topic page header with the human operations", () => {
   it("offers nothing to change without them", () => {
     const html = render();
     expect(html).not.toContain("New subtopic");
-    expect(html).not.toContain("Move to...");
+    expect(html).not.toContain("Move to…");
   });
 
   it("offers rename, a subtopic, a move and a pin as plain buttons in a labelled group", () => {
     const html = render(undefined, headerOps());
     expect(html).toContain('role="group"');
     expect(html).toContain('aria-label="Topic actions"');
-    for (const label of ["Rename", "New subtopic", "Move to...", "Pin"]) {
+    for (const label of ["Rename", "New subtopic", "Move to…", "Pin"]) {
       expect(html, label).toMatch(
         new RegExp(`<button[^>]*>[^]*?${label.replace(".", "\\.")}</button>`)
       );
@@ -115,7 +115,7 @@ describe("the Topic page header with the human operations", () => {
     };
     const html = render(root, headerOps());
     expect(html).toContain("New top-level topic");
-    expect(html).not.toContain("Move to...");
+    expect(html).not.toContain("Move to…");
     expect(html).not.toContain(">Rename<");
   });
 

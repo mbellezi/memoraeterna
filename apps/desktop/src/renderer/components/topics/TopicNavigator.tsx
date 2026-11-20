@@ -418,6 +418,8 @@ export interface TopicNavigatorProps {
   onOpenTopic: (id: string) => void;
   /** Opens a source in the Library; with a note ID, on that note. */
   onOpenSource: (sourceItemId: string, atomicNoteId?: string) => void;
+  /** Opens an object by its address: an entity of Pinned or Recents, which has no tree row. */
+  onOpenObject?: ((address: string) => void) | undefined;
   /** Ask from the navigator's header; absent (Explore), the button is not drawn: Ask is Cmd-K. */
   onAsk?: (() => void) | undefined;
   /** The tree starts at this topic ("Show only this branch"), and `onExitHoist` shows it all again. */
@@ -458,6 +460,7 @@ export function TopicNavigator({
   followed = null,
   onOpenTopic,
   onOpenSource,
+  onOpenObject,
   onAsk,
   hoistId = null,
   onExitHoist,
@@ -552,6 +555,7 @@ export function TopicNavigator({
     expanded: snapshot.expanded,
     onOpenTopic,
     onOpenSource,
+    onOpenObject,
     openNote: (noteId) => void openNote(noteId),
     startExpand: (topicId) => {
       try {

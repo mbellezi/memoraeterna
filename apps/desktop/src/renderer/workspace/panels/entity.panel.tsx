@@ -4,6 +4,7 @@ import type { ObjectSummary } from "@app/domain";
 
 import { useAppEvent } from "../../lib/app-events";
 import { useObjectChanged, useObjectKindChanged } from "../../lib/object-events";
+import { recordView } from "../../lib/view-history";
 import type { PanelProps } from "../PanelStack";
 import { EntityPageController } from "./entity/entity-controller";
 import { reportedState } from "./entity/entity-model";
@@ -42,7 +43,9 @@ export function Component({
   const [controller] = useState(
     () =>
       new EntityPageController({
-        api: () => (typeof window === "undefined" ? undefined : window.app?.entities)
+        api: () => (typeof window === "undefined" ? undefined : window.app?.entities),
+        // Opened, it is a recent object, as a topic, a note and a source are.
+        record: recordView
       })
   );
   const load = useSyncExternalStore(

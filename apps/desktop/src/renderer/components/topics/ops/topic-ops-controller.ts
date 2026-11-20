@@ -20,7 +20,7 @@ export type OpsHistoryApi = Pick<DesktopApi["viewHistory"], "record" | "setPinne
 
 /** What pinning a note, a source or a topic pinned only in the view history needs to know. */
 export interface HistoryPinItem {
-  kind: "topic" | "note" | "source";
+  kind: "topic" | "note" | "source" | "entity";
   id: string;
   /** The name the history keeps if the object was never opened; null reads as unnamed. */
   title: string | null;

@@ -692,7 +692,7 @@
     },
     "states": {
       "ready": "Pronto",
-      "loading": "Carregando...",
+      "loading": "Carregando…",
       "empty": "Nada por aqui ainda."
     },
     "toasts": {
@@ -2147,8 +2147,8 @@
       "unsorted": "Sem lugar",
       "unnamed": "Tópico sem nome",
       "untitled": "Sem título",
-      "loading": "Carregando tópicos...",
-      "loadingBranch": "Carregando...",
+      "loading": "Carregando tópicos…",
+      "loadingBranch": "Carregando…",
       "error": "Não foi possível carregar os tópicos.",
       "branchError": "Não foi possível carregar. Tentar novamente",
       "placesError": "Não foi possível carregar os itens fixados e recentes.",
@@ -2164,6 +2164,7 @@
       "noteCount": "Notas: {count}",
       "openFailed": "Não foi possível abrir esse item.",
       "kinds": {
+        "entity": "Entidade",
         "topic": "Tópico",
         "note": "Nota",
         "source": "Fonte"
@@ -2180,7 +2181,7 @@
     "status": {
       "label": "Estado dos tópicos",
       "building": "Organizando sua biblioteca em tópicos ({placed} de {items} colocados).",
-      "buildingStart": "Organizando sua biblioteca em tópicos...",
+      "buildingStart": "Organizando sua biblioteca em tópicos…",
       "blocked": {
         "no_embedding_route": "Os tópicos esperam um modelo de embeddings. Escolha um em Ajustes.",
         "space_changed": "O modelo de embeddings mudou. Os tópicos continuam quando os embeddings das suas notas forem refeitos.",
@@ -2191,7 +2192,7 @@
       "reembed": "Refazer os embeddings da biblioteca",
       "reembedAsk": "Refazer os embeddings de {count} notas com o modelo de embeddings atual? Isso pode demorar e pode usar o seu provedor de embeddings.",
       "reembedConfirm": "Refazer",
-      "reembedWorking": "Iniciando...",
+      "reembedWorking": "Iniciando…",
       "reembedQueued": "Processo iniciado. Os tópicos continuam quando ele terminar.",
       "reembedFailed": "Não foi possível refazer os embeddings da biblioteca. Tente novamente."
     },
@@ -2277,7 +2278,7 @@
       },
       "banner": {
         "undo": "Desfazer",
-        "undoing": "Desfazendo...",
+        "undoing": "Desfazendo…",
         "undone": "Mudança desfeita.",
         "blocked": "Não dá para desfazer agora: uma mudança posterior depende dela.",
         "failed": "Não foi possível desfazer a mudança. Tente novamente.",
@@ -2557,7 +2558,7 @@
     },
     "ops": {
       "cancel": "Cancelar",
-      "working": "Aguarde...",
+      "working": "Aguarde…",
       "errors": {
         "failed": "Não foi possível fazer a mudança. Tente novamente."
       },
@@ -2568,7 +2569,7 @@
         "rename": "Renomear",
         "create": "Novo subtópico",
         "createTop": "Novo tópico no nível superior",
-        "move": "Mover para...",
+        "move": "Mover para…",
         "pin": "Fixar",
         "unpin": "Desafixar",
         "place": "Colocar em um tópico"
@@ -2593,7 +2594,7 @@
         "root": "Todos os tópicos",
         "up": "Subir um nível",
         "filter": "Filtrar tópicos",
-        "loading": "Carregando tópicos...",
+        "loading": "Carregando tópicos…",
         "error": "Não foi possível carregar os tópicos.",
         "none": "Não há subtópicos aqui.",
         "noMatch": "Nenhum tópico corresponde.",
@@ -2990,7 +2991,7 @@
     },
     "whereIsThis": {
       "title": "Onde está isto",
-      "loading": "Localizando...",
+      "loading": "Localizando…",
       "missing": "Este item não está mais na biblioteca.",
       "error": "Não foi possível carregar onde isto está.",
       "openFailed": "Não foi possível abrir esse item.",
@@ -3162,7 +3163,7 @@
       "contrasts": "contrasta",
       "extends": "estende",
       "depends_on": "depende de",
-      "example_of": "exemplo de",
+      "example_of": "é exemplo de",
       "similar_to": "semelhante a",
       "clarifies": "esclarece",
       "mentions": "menciona",
@@ -3516,6 +3517,7 @@
         "topics": "Tópicos ligados"
       },
       "legend": "As seis formas de conexão",
+      "legendLead": "Uma conexão pode ser:",
       "link": "Ligar a outra nota",
       "meta": {
         "alsoInInbox": "também na Caixa de entrada",
@@ -3673,6 +3675,7 @@
       },
       "label": "Mudanças neste objeto",
       "latest": "As {count} mais recentes.",
+      "see": "Ver no Histórico",
       "state": {
         "dismissed": "Dispensada",
         "undone": "Desfeita",

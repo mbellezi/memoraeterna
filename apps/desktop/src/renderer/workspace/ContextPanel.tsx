@@ -105,7 +105,42 @@ export interface ContextPanelProps {
   onLink?: ContextTabProps["onLink"];
   /** The panel is on screen; one that is not reads nothing and listens to nothing. */
   shown?: boolean;
+  /**
+   * ⌘⇧\ showed the docked panel: its first target takes focus as soon as it is drawn (Perguntar's
+   * field, which waits for its scope, else the selected tab), as the overlay's opening does; then
+   * `onFocusHandled` is told.
+   */
+  focusRequested?: boolean;
+  onFocusHandled?: () => void;
   registry?: readonly ContextTabModule[];
+}
+
+/**
+ * Focuses the first of `selectors` found under `root`, now or as soon as one is drawn; returns how
+ * to stop waiting. `done` is told once, when something took focus.
+ */
+export function focusWhenDrawn(
+  root: HTMLElement,
+  selectors: readonly string[],
+  done: () => void
+): () => void {
+  const attempt = () => {
+    for (const selector of selectors) {
+      const target = root.querySelector<HTMLElement>(selector);
+      if (target) {
+        target.focus();
+        done();
+        return true;
+      }
+    }
+    return false;
+  };
+  if (attempt() || typeof MutationObserver === "undefined") return () => undefined;
+  const observer = new MutationObserver(() => {
+    if (attempt()) observer.disconnect();
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  return () => observer.disconnect();
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +480,8 @@ export function ContextPanel({
   onOpen,
   onLink,
   shown = true,
+  focusRequested = false,
+  onFocusHandled,
   registry = contextTabRegistry
 }: ContextPanelProps) {
   const id = useId();
@@ -512,6 +549,22 @@ export function ContextPanel({
       }
     }
   }, [overlay, open]);
+  // Docked, ⌘⇧\ that showed the panel moves focus into it the same way (gate U2, fifth reading:
+  // the prefilled Perguntar field took focus in the 960 overlay but not docked at 1440). While the
+  // tab still loads, only Perguntar's field is waited for; once it has drawn, the tab row is the
+  // fallback.
+  const focusDone = useRef(onFocusHandled);
+  useEffect(() => {
+    focusDone.current = onFocusHandled;
+  });
+  useEffect(() => {
+    const root = wrapper.current;
+    if (overlay || !focusRequested || !root) return undefined;
+    const selectors = overlayFocusSelectors(openedTab.current);
+    return focusWhenDrawn(root, state === "loading" ? selectors.slice(0, -1) : selectors, () =>
+      focusDone.current?.()
+    );
+  }, [overlay, focusRequested, state]);
 
   // The strip shows a number, so the tab behind it reads while the overlay is closed, except the
   // graph, which only draws when it is seen.

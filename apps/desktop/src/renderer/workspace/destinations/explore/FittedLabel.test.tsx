@@ -253,7 +253,8 @@ describe("the topics, the open row and its ancestors", () => {
     const measure = cachedMeasure((text) => [...text].length * 6.5);
     const drawn = window.map((title) => fitAmong(title, window, measure, 136, 2).lines.join(" / "));
     expect(drawn.slice(1)).toEqual([
-      "Replicação da curva / do…Ebbinghaus",
+      // A head never ends on a function word ("do…"), gate U2 11-18.
+      "Replicação da curva / do esquecimento…",
       "Replicação da curva / clássica…Ebbinghaus"
     ]);
   });

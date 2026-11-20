@@ -6,7 +6,9 @@ import type { PlaceEntry } from "./topic-navigation";
 /**
  * Pinned and Recents (docs spec 3.8): the view history, with each topic entry resolved against the
  * live tree. A retired topic leads to its successor, a topic that no longer exists is dropped, and
- * a topic shows its item count and health. Notes and sources open in the Library as before.
+ * a topic shows its item count and health. Notes and sources open in the Library as before, and an
+ * entity opens by its address (gate U2, fifth reading: an entity left no Recentes row, so the
+ * navigator lost its Recentes section while one was open).
  */
 
 /** Recent (unpinned) entries shown; every pin is shown besides them. */
@@ -15,7 +17,7 @@ export const recentsShown = 5;
 export const recentsAsked = 10;
 
 /** The kinds the navigator lists. */
-export const placeKinds = ["topic", "note", "source"] as const;
+export const placeKinds = ["topic", "note", "source", "entity"] as const;
 
 export interface PlacesApi {
   history(input: ViewHistoryListInput): Promise<ViewHistoryEntry[]>;
@@ -139,6 +141,18 @@ function placeOf(
       source: null
     };
   }
+  if (entry.kind === "entity")
+    return {
+      address: entry.address,
+      kind: "entity",
+      id: entry.id,
+      title: entry.title,
+      pinned: entry.pinned,
+      count: null,
+      health: null,
+      management: null,
+      source: null
+    };
   if (entry.kind !== "note" && entry.kind !== "source") return null;
   const target = recentOpenTarget(entry);
   if (!target) return null;

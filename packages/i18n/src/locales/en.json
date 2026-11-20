@@ -692,7 +692,7 @@
     },
     "states": {
       "ready": "Ready",
-      "loading": "Loading...",
+      "loading": "Loading…",
       "empty": "Nothing here yet."
     },
     "toasts": {
@@ -2147,8 +2147,8 @@
       "unsorted": "Unsorted",
       "unnamed": "Unnamed topic",
       "untitled": "Untitled",
-      "loading": "Loading topics...",
-      "loadingBranch": "Loading...",
+      "loading": "Loading topics…",
+      "loadingBranch": "Loading…",
       "error": "The topics could not be loaded.",
       "branchError": "Could not load. Retry",
       "placesError": "Pinned and recent items could not be loaded.",
@@ -2164,6 +2164,7 @@
       "noteCount": "Notes: {count}",
       "openFailed": "That item could not be opened.",
       "kinds": {
+        "entity": "Entity",
         "topic": "Topic",
         "note": "Note",
         "source": "Source"
@@ -2180,7 +2181,7 @@
     "status": {
       "label": "Topic status",
       "building": "Organizing your library into topics ({placed} of {items} placed).",
-      "buildingStart": "Organizing your library into topics...",
+      "buildingStart": "Organizing your library into topics…",
       "blocked": {
         "no_embedding_route": "Topics wait for an embedding model. Choose one in Settings.",
         "space_changed": "The embedding model changed. Topics resume once your notes are re-embedded.",
@@ -2191,7 +2192,7 @@
       "reembed": "Re-embed library",
       "reembedAsk": "Re-embed {count} notes with the current embedding model? This can take a while and may use your embedding provider.",
       "reembedConfirm": "Re-embed",
-      "reembedWorking": "Starting...",
+      "reembedWorking": "Starting…",
       "reembedQueued": "Re-embedding started. Topics resume when it finishes.",
       "reembedFailed": "The library could not be re-embedded. Try again."
     },
@@ -2277,7 +2278,7 @@
       },
       "banner": {
         "undo": "Undo",
-        "undoing": "Undoing...",
+        "undoing": "Undoing…",
         "undone": "Change undone.",
         "blocked": "It cannot be undone now: a later change depends on it.",
         "failed": "The change could not be undone. Try again.",
@@ -2557,7 +2558,7 @@
     },
     "ops": {
       "cancel": "Cancel",
-      "working": "Working...",
+      "working": "Working…",
       "errors": {
         "failed": "The change could not be made. Try again."
       },
@@ -2568,7 +2569,7 @@
         "rename": "Rename",
         "create": "New subtopic",
         "createTop": "New top-level topic",
-        "move": "Move to...",
+        "move": "Move to…",
         "pin": "Pin",
         "unpin": "Unpin",
         "place": "Place in topic"
@@ -2593,7 +2594,7 @@
         "root": "All topics",
         "up": "Up one level",
         "filter": "Filter topics",
-        "loading": "Loading topics...",
+        "loading": "Loading topics…",
         "error": "The topics could not be loaded.",
         "none": "There are no subtopics here.",
         "noMatch": "No topic matches.",
@@ -2990,7 +2991,7 @@
     },
     "whereIsThis": {
       "title": "Where is this",
-      "loading": "Finding where this is...",
+      "loading": "Finding where this is…",
       "missing": "This item is no longer in the library.",
       "error": "Where this is could not be loaded.",
       "openFailed": "That item could not be opened.",
@@ -3162,7 +3163,7 @@
       "contrasts": "contrasts",
       "extends": "extends",
       "depends_on": "depends on",
-      "example_of": "example of",
+      "example_of": "is an example of",
       "similar_to": "similar to",
       "clarifies": "clarifies",
       "mentions": "mentions",
@@ -3516,6 +3517,7 @@
         "topics": "Linked topics"
       },
       "legend": "The six kinds of connection",
+      "legendLead": "A connection can be:",
       "link": "Link to another note",
       "meta": {
         "alsoInInbox": "also in the Inbox",
@@ -3673,6 +3675,7 @@
       },
       "label": "Changes to this object",
       "latest": "The {count} most recent.",
+      "see": "See in History",
       "state": {
         "dismissed": "Dismissed",
         "undone": "Undone",

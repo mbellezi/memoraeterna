@@ -76,7 +76,7 @@ describe("the Note page in a panel (design record 6.3)", () => {
       { status: "ready", page: notePage() },
       { place: { active: true, onPlaced: () => undefined } }
     );
-    expect(html).toContain("Move to...");
+    expect(html).toContain("Move to…");
     expect(html).not.toContain("Place in topic");
     expect(html).not.toContain("border-border-strong bg-surface text-foreground");
   });
@@ -163,6 +163,12 @@ describe("the Note page in a panel (design record 6.3)", () => {
     ).replaceAll("<!-- -->", "");
     expect(pt).toContain(">Spacing<");
     expect(pt).not.toContain(base.relations.items[0]?.other.ideaStatement ?? "never");
+    // Narrower than the wide sheet the row stacks, so the phrase reads on one caption line above
+    // the note ("está" stood alone in a 104 px column at 960, gate U2 fifth reading).
+    const stance = /<span class="([^"]*)"><span class="inline-flex[^"]*"/u.exec(pt)?.[1] ?? "";
+    expect(stance).toContain("basis-full");
+    expect(stance).toContain("@min-[760px]:basis-44");
+    expect(stance).not.toContain("basis-26");
     expect(pt).toContain("está relacionada a esta nota");
   });
 
@@ -198,7 +204,10 @@ describe("the Note page in a panel (design record 6.3)", () => {
       />
     ).replaceAll("<!-- -->", "");
     expect(docked.match(/3\ssugestões/gu)).toHaveLength(1);
-    expect(docked).not.toMatch(/0\sconexões/u);
+    // With no connection yet the chips still say "0 conexões" beside the suggestions, once
+    // (gate U2, fifth reading: the docked summary showed "19 sugestões" alone).
+    expect(docked.match(/0\sconexões/gu)).toHaveLength(1);
+    expect(docked).toMatch(/0\sconexões<\/li>/u);
   });
 
   it("heads Evidência and Conexões at one size, as two sections of one page (finding 59)", () => {

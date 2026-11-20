@@ -45,6 +45,32 @@ describe("EntityPageController", () => {
     });
   });
 
+  it("records the open in Recentes once, when its page is first read on screen (gate U2)", async () => {
+    // An opened entity left no Recentes row, so the navigator lost its Recentes section.
+    const fake = deferredApi();
+    const record = vi.fn();
+    const controller = new EntityPageController({ api: () => fake.api, record });
+    controller.show(id, true);
+    expect(record).not.toHaveBeenCalled();
+    fake.calls[0]?.resolve(entityFirstPage);
+    await settle();
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({
+      kind: "entity",
+      id,
+      title: entityFirstPage.entity.canonicalName
+    });
+    // A read the bus asks for, and hiding and showing it again, are the same open.
+    controller.reread();
+    fake.calls[1]?.resolve(entityFirstPage);
+    await settle();
+    controller.show(id, false);
+    controller.show(id, true);
+    fake.calls[2]?.resolve(entityFirstPage);
+    await settle();
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
   it("reads nothing while hidden, and reads once when first shown", async () => {
     const { controller, page } = make();
     controller.show(id, false);

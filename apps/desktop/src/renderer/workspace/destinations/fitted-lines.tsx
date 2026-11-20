@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { cn } from "../../lib/cn";
-import { fitLines } from "./explore/label-fit";
+import { fitLines, isFunctionWord } from "./explore/label-fit";
 
 /**
  * Text fitted to the box it is drawn in, for the destinations' labels that the CSS clamp would cut
@@ -78,22 +78,6 @@ export function useFittedLines(
 }
 
 /**
- * The short words a cut label must not end on before its ellipsis ("aprendizagem e…",
- * "serial do…"): articles, prepositions and conjunctions of the five interface languages.
- */
-const functionWords = new Set(
-  [
-    "e de do da dos das em no na nos nas o a os as ao um uma por para com", // pt
-    "y del la el en los las con", // es
-    "et du des le les au aux", // fr
-    "di il lo gli per", // it
-    "and of the in on to an for with" // en
-  ]
-    .join(" ")
-    .split(" ")
-);
-
-/**
  * A cut line never ends on a function word before its ellipsis: the word goes and the ellipsis
  * follows the word before it ("Procedimentos de aprendizagem…", not "…aprendizagem e…"). A line
  * whose only word before the ellipsis is one keeps it, unless it `continues` a line above, whose
@@ -106,7 +90,7 @@ export function dropFunctionWordEnd(line: string, continues = false): string {
     if (!match) return current;
     const [, before, word, after] = match;
     if (before === undefined && !continues) return current;
-    if (!functionWords.has(word!.toLocaleLowerCase())) return current;
+    if (!isFunctionWord(word!)) return current;
     current = `${before ?? ""}…${after}`;
   }
 }
@@ -143,8 +127,12 @@ const partSeparator = " › ";
  * A part of a work as Recentes lists it, "<work> › <part>" (the panel header's order), in at most
  * `maxLines` lines: whole when it fits; otherwise the work gives up its last words before "… ›" and
  * the part's name, the words that tell the row from its work's, stays whole ("Replication and
- * Analysis… › / The forgetting curve", design record §5.3 rule 4, gate U2 11-18). A part too long
- * for the lines alone keeps its own end; a label with no part is fitted as before.
+ * Analysis… › / The forgetting curve", design record §5.3 rule 4, gate U2 11-18). On two lines or
+ * more, a part that fits one line is never broken across two: it takes the last line, and the work
+ * the lines above ("Replication… › / The forgetting curve", not "Replication… › The / forgetting
+ * curve", gate U2 11-18). On one line (the panel header) the work gives up its last words, and goes
+ * when not even its first word fits beside the part. A part too long for the lines alone keeps its
+ * own end; a label with no part is fitted as before.
  */
 export function partLines(
   label: string,
@@ -155,9 +143,25 @@ export function partLines(
   const plain = fitLines(label, measure, width, maxLines);
   const at = label.indexOf(partSeparator);
   const part = at > 0 ? label.slice(at + partSeparator.length).trim() : "";
-  if (!plain.cut || part === "") return plain;
+  if (part === "") return plain;
   const work = label.slice(0, at).split(/\s+/u).filter(Boolean);
+  const ownLine = maxLines >= 2 && width > 0 && measure(part) <= width;
+  const holdsPart = (lines: readonly string[]) => (lines[lines.length - 1] ?? "").endsWith(part);
+  if (!plain.cut && (!ownLine || holdsPart(plain.lines))) return plain;
   let tried = "";
+  if (ownLine)
+    for (let keep = work.length; keep >= 1; keep -= 1) {
+      const head =
+        keep === work.length
+          ? work.join(" ")
+          : dropFunctionWordEnd(`${work.slice(0, keep).join(" ")}…`);
+      if (head === tried) continue;
+      tried = head;
+      const above = fitLines(`${head}${partSeparator.trimEnd()}`, measure, width, maxLines - 1);
+      if (!above.cut) return { lines: [...above.lines, part], cut: keep < work.length };
+    }
+  if (!plain.cut) return plain;
+  tried = "";
   for (let keep = work.length - 1; keep >= 1; keep -= 1) {
     // The work's head never ends on a function word before its ellipsis ("Replication and…").
     const head = dropFunctionWordEnd(`${work.slice(0, keep).join(" ")}…`);
@@ -167,6 +171,34 @@ export function partLines(
     if (!fitted.cut) return { lines: fitted.lines, cut: true };
   }
   return { lines: fitLines(part, measure, width, maxLines, true).lines, cut: true };
+}
+
+/**
+ * A part of a work on one line ({@link partLines} at one line): "<work>… › <part>", or the part
+ * alone when not even the work's first word fits beside it; never cut inside a word while a
+ * whole-word form fits (the panel header once the heading has scrolled away, gate U2 11-18). The
+ * box is as wide as the whole label or as its container lets it be (an invisible copy of the label
+ * sizes it), so it can sit before other controls without taking the row's free room. The caller
+ * gives the tooltip and the accessible name.
+ */
+export function PartLine({ label, className }: { label: string; className?: string }) {
+  // One px of slack: a box laid out to the label's width can round a fraction below its measure.
+  const { box, lines } = useFittedLines(
+    label,
+    (measure, width) => partLines(label, measure, width + 1, 1).lines
+  );
+  return (
+    <span
+      ref={box}
+      data-part-line=""
+      className={cn("relative block min-w-0 overflow-hidden whitespace-nowrap", className)}
+    >
+      <span aria-hidden="true" className="invisible block h-0">
+        {label}
+      </span>
+      <span className={cn("block", lines === null && "truncate")}>{lines?.[0] ?? label}</span>
+    </span>
+  );
 }
 
 /**

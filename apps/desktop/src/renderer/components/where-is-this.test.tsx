@@ -143,7 +143,7 @@ describe("Where is this panel", () => {
     const loading = render({ status: "loading" });
     expect(loading).toContain('aria-busy="true"');
     expect(loading).toContain('role="status"');
-    expect(loading).toContain("Finding where this is...");
+    expect(loading).toContain("Finding where this is…");
     expect(render({ status: "missing" })).toContain("This item is no longer in the library.");
     const failed = render({ status: "error" });
     expect(failed).toContain('role="alert"');

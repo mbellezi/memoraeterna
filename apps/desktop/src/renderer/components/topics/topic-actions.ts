@@ -16,6 +16,8 @@ export interface RowActionDeps {
   onOpenSource: (sourceItemId: string, atomicNoteId?: string) => void;
   /** Finds the source a note belongs to and opens it there; may fail. */
   openNote: (noteId: string) => void;
+  /** Opens an object by its address (an entity of Pinned or Recents); absent, it is not opened. */
+  onOpenObject?: ((address: string) => void) | undefined;
   /** An interaction that opens a branch starts here (it is measured up to its paint). */
   startExpand: (topicId: string) => void;
   /** The last failure to open something is no longer news. */
@@ -51,6 +53,7 @@ export function activateRow(row: NavRow, deps: RowActionDeps): void {
     case "place":
       deps.clearOpenFailure();
       if (row.place.kind === "topic") deps.onOpenTopic(row.place.id);
+      else if (row.place.kind === "entity") deps.onOpenObject?.(row.place.address);
       else if (row.place.source) {
         deps.onOpenSource(row.place.source.sourceItemId, row.place.source.atomicNoteId);
       }

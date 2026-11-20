@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTranslator, type Translator } from "@app/i18n";
 
 import type { LibrarySourceProgress } from "../../../../shared/ipc-library";
+import { ContextDockContext } from "../../context-dock";
 import { matchPanel, panelRegistry } from "../../PanelStack";
 import { kind, loadStateOf, match, title } from "../source.panel";
 import { openInMapAddress } from "./open-in-map";
@@ -144,6 +145,32 @@ describe("the live generation strip", () => {
     expect(html).toContain("1\u00a0connection");
     expect(html).toContain("1\u00a0suggestion");
     expect(html).not.toContain("Generating knowledge");
+    // With no context panel to show, the line offers no way there.
+    expect(html).not.toContain("See in History");
+  });
+
+  it("ends the done line with 'Ver no Hist\u00f3rico', which shows the context panel's Hist\u00f3rico", () => {
+    // Design record 6.2: "Pronta em 4 min \u00b7 18 notas \u00b7 12 conex\u00f5es \u00b7 Ver no Hist\u00f3rico".
+    const shown: string[] = [];
+    const html = renderToString(
+      <ContextDockContext.Provider
+        value={{ docked: false, onLink: null, onShowTab: (tab) => shown.push(tab) }}
+      >
+        <SourcePanelView
+          t={pt}
+          address={sourceFixtureAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshot(stripOf(doneProgress(now)))}
+          handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+        />
+      </ContextDockContext.Provider>
+    );
+    const line = /data-strip="done"[\s\S]*?<\/section>/u.exec(html)?.[0] ?? "";
+    expect(line).toMatch(
+      /<button type="button" class="[^"]*text-accent[^"]*">Ver no Hist\u00f3rico</u
+    );
+    expect(line.indexOf("Ver no Hist\u00f3rico")).toBeGreaterThan(line.indexOf("sugest\u00e3o"));
   });
 
   it("names the failed stage in words, keeps what is saved, and offers one retry", () => {

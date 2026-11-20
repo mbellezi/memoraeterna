@@ -692,7 +692,7 @@
     },
     "states": {
       "ready": "Listo",
-      "loading": "Cargando...",
+      "loading": "Cargando…",
       "empty": "Todavia no hay nada aqui."
     },
     "toasts": {
@@ -2147,8 +2147,8 @@
       "unsorted": "Sin lugar",
       "unnamed": "Tema sin nombre",
       "untitled": "Sin título",
-      "loading": "Cargando temas...",
-      "loadingBranch": "Cargando...",
+      "loading": "Cargando temas…",
+      "loadingBranch": "Cargando…",
       "error": "No se pudieron cargar los temas.",
       "branchError": "No se pudo cargar. Reintentar",
       "placesError": "No se pudieron cargar los elementos fijados y recientes.",
@@ -2164,6 +2164,7 @@
       "noteCount": "Notas: {count}",
       "openFailed": "No se pudo abrir ese elemento.",
       "kinds": {
+        "entity": "Entidad",
         "topic": "Tema",
         "note": "Nota",
         "source": "Fuente"
@@ -2180,7 +2181,7 @@
     "status": {
       "label": "Estado de los temas",
       "building": "Organizando tu biblioteca en temas ({placed} de {items} colocados).",
-      "buildingStart": "Organizando tu biblioteca en temas...",
+      "buildingStart": "Organizando tu biblioteca en temas…",
       "blocked": {
         "no_embedding_route": "Los temas esperan un modelo de embeddings. Elige uno en Ajustes.",
         "space_changed": "El modelo de embeddings cambió. Los temas continúan cuando se rehagan los embeddings de tus notas.",
@@ -2191,7 +2192,7 @@
       "reembed": "Rehacer los embeddings de la biblioteca",
       "reembedAsk": "¿Rehacer los embeddings de {count} notas con el modelo de embeddings actual? Puede tardar y usar tu proveedor de embeddings.",
       "reembedConfirm": "Rehacer",
-      "reembedWorking": "Iniciando...",
+      "reembedWorking": "Iniciando…",
       "reembedQueued": "Proceso iniciado. Los temas continúan cuando termine.",
       "reembedFailed": "No se pudieron rehacer los embeddings de la biblioteca. Inténtalo de nuevo."
     },
@@ -2277,7 +2278,7 @@
       },
       "banner": {
         "undo": "Deshacer",
-        "undoing": "Deshaciendo...",
+        "undoing": "Deshaciendo…",
         "undone": "Cambio deshecho.",
         "blocked": "No se puede deshacer ahora: un cambio posterior depende de él.",
         "failed": "No se pudo deshacer el cambio. Inténtalo de nuevo.",
@@ -2557,7 +2558,7 @@
     },
     "ops": {
       "cancel": "Cancelar",
-      "working": "Espera...",
+      "working": "Espera…",
       "errors": {
         "failed": "No se pudo hacer el cambio. Inténtalo de nuevo."
       },
@@ -2568,7 +2569,7 @@
         "rename": "Renombrar",
         "create": "Nuevo subtema",
         "createTop": "Nuevo tema de primer nivel",
-        "move": "Mover a...",
+        "move": "Mover a…",
         "pin": "Fijar",
         "unpin": "Dejar de fijar",
         "place": "Colocar en un tema"
@@ -2593,7 +2594,7 @@
         "root": "Todos los temas",
         "up": "Subir un nivel",
         "filter": "Filtrar temas",
-        "loading": "Cargando temas...",
+        "loading": "Cargando temas…",
         "error": "No se pudieron cargar los temas.",
         "none": "Aquí no hay subtemas.",
         "noMatch": "Ningún tema coincide.",
@@ -2990,7 +2991,7 @@
     },
     "whereIsThis": {
       "title": "Dónde está esto",
-      "loading": "Buscando la ubicación...",
+      "loading": "Buscando la ubicación…",
       "missing": "Este elemento ya no está en la biblioteca.",
       "error": "No se pudo cargar la ubicación.",
       "openFailed": "No se pudo abrir ese elemento.",
@@ -3162,7 +3163,7 @@
       "contrasts": "contrasta",
       "extends": "amplía",
       "depends_on": "depende de",
-      "example_of": "ejemplo de",
+      "example_of": "es ejemplo de",
       "similar_to": "similar a",
       "clarifies": "aclara",
       "mentions": "menciona",
@@ -3516,6 +3517,7 @@
         "topics": "Temas enlazados"
       },
       "legend": "Las seis formas de conexión",
+      "legendLead": "Una conexión puede ser:",
       "link": "Vincular con otra nota",
       "meta": {
         "alsoInInbox": "también en la Bandeja de entrada",
@@ -3673,6 +3675,7 @@
       },
       "label": "Cambios en este objeto",
       "latest": "Los {count} más recientes.",
+      "see": "Ver en el Historial",
       "state": {
         "dismissed": "Descartado",
         "undone": "Deshecho",

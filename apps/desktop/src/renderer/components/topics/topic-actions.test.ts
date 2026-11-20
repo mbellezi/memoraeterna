@@ -169,6 +169,19 @@ describe("opening a pinned or recent entry", () => {
     activateRow(place({ source: null }), none.value);
     expect(none.calls.onOpenSource).not.toHaveBeenCalled();
   });
+
+  it("opens an entity by its address (gate U2: an opened entity is a recent object too)", () => {
+    const { value, calls } = deps();
+    const onOpenObject = vi.fn();
+    const address = `memora://entity/${id(11)}`;
+    activateRow(place({ kind: "entity", id: id(11), address, source: null }), {
+      ...value,
+      onOpenObject
+    });
+    expect(onOpenObject).toHaveBeenCalledWith(address);
+    expect(calls.onOpenSource).not.toHaveBeenCalled();
+    expect(calls.onOpenTopic).not.toHaveBeenCalled();
+  });
 });
 
 describe("the rows that continue or retry", () => {

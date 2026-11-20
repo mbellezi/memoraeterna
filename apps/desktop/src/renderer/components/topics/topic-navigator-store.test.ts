@@ -78,7 +78,9 @@ describe("the first load", () => {
     expect(fake.calls.tree).toEqual([
       { parentId: null, limit: 100, includeItems: true, itemLimit: 5 }
     ]);
-    expect(fake.calls.history).toEqual([{ limit: 10, kinds: ["topic", "note", "source"] }]);
+    expect(fake.calls.history).toEqual([
+      { limit: 10, kinds: ["topic", "note", "source", "entity"] }
+    ]);
     expect(fake.calls.status).toBe(1);
     const root = store.getSnapshot().branches.get(rootBranchKey)!;
     expect(root.phase).toBe("ready");
