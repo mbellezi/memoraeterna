@@ -138,7 +138,9 @@ export function entityFixtures(empty: boolean) {
   return {
     "entities.page": ({ cursor }: EntitiesPageInput) =>
       empty ? emptyPage : cursor === undefined ? firstPage : secondPage,
-    "objects.locate": () => located
+    "objects.locate": () => located,
+    // An opened entity is recorded in Recentes, as the other object pages are.
+    "viewHistory.record": null
   };
 }
 

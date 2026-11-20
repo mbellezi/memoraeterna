@@ -2164,6 +2164,7 @@
       "noteCount": "Note: {count}",
       "openFailed": "Non è stato possibile aprire quell’elemento.",
       "kinds": {
+        "entity": "Entità",
         "topic": "Argomento",
         "note": "Nota",
         "source": "Fonte"

@@ -2164,6 +2164,7 @@
       "noteCount": "Notes: {count}",
       "openFailed": "That item could not be opened.",
       "kinds": {
+        "entity": "Entity",
         "topic": "Topic",
         "note": "Note",
         "source": "Source"

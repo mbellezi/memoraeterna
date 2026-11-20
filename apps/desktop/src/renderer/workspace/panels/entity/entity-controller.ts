@@ -1,4 +1,5 @@
 import type { EntitiesApi, EntityPage } from "../../../../shared/ipc-entities";
+import type { ViewHistoryRecordInput } from "../../../../shared/view-history";
 import { appendMentions, type EntityLoad } from "./entity-model";
 
 /**
@@ -19,6 +20,12 @@ import { appendMentions, type EntityLoad } from "./entity-model";
 
 export interface EntityControllerDeps {
   api: () => Pick<EntitiesApi, "page"> | undefined;
+  /**
+   * Records an open in the view history (Recentes), once per entity shown, when its page is first
+   * read on screen, as a topic, a note and a source are (gate U2, fifth reading: an entity left no
+   * Recentes row). Best effort; absent, nothing is recorded.
+   */
+  record?: ((input: ViewHistoryRecordInput) => void) | undefined;
 }
 
 export class EntityPageController {
@@ -32,6 +39,8 @@ export class EntityPageController {
   private generation = 0;
   private reading = false;
   private again = false;
+  /** The entity whose open is recorded: one record per entity shown, not one per read. */
+  private recorded: string | null = null;
 
   constructor(private readonly deps: EntityControllerDeps) {}
 
@@ -166,6 +175,11 @@ export class EntityPageController {
 
   private set(load: EntityLoad): void {
     this.load = load;
+    if (load.status === "ready" && this.active && this.id !== null && this.recorded !== this.id) {
+      this.recorded = this.id;
+      const { entity } = load.page;
+      this.deps.record?.({ kind: "entity", id: entity.id, title: entity.canonicalName });
+    }
     for (const listener of [...this.listeners]) listener();
   }
 }
