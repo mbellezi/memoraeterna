@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Translator } from "@app/i18n";
 
-import { ContextPanel } from "./ContextPanel";
+import { ContextPanel, contextTabRegistry } from "./ContextPanel";
 import type { ContextDock } from "./context-dock";
 import { focusedObject } from "./context-model";
 import { contextMode } from "./layout-config";
@@ -55,6 +55,27 @@ export function contextToggle(input: {
   if (!input.context) return { show: true, open: true };
   return { show: false, open: !input.open };
 }
+
+/**
+ * What ⌥1-⌥6 do (design record §5.6 and §12, "every stack"): choose that tab for the focused
+ * object's kind, show the panel when it is hidden, and open the strip's overlay below 1280 px. Null
+ * where the chord does nothing: no stack on screen (Ajustes), focus mode, or a tab this panel does
+ * not have (`available`, the registered tabs).
+ */
+export function contextTabPress(input: {
+  tab: ContextTabId;
+  available: readonly ContextTabId[];
+  mode: "docked" | "strip";
+  context: boolean;
+  stackShown: boolean;
+  focusMode: boolean;
+}): { show: boolean; open: boolean } | null {
+  if (!input.stackShown || input.focusMode || !input.available.includes(input.tab)) return null;
+  return { show: !input.context, open: input.mode === "strip" };
+}
+
+/** The tabs the panel has: one per `context/*-tab.tsx`. */
+const registeredTabs: readonly ContextTabId[] = contextTabRegistry.map((entry) => entry.tab);
 
 export function useContextPanel(options: {
   t: Translator;
@@ -112,10 +133,18 @@ export function useContextPanel(options: {
       return true;
     }
     if (result.type === "contextTab") {
-      // ⌥1-⌥6 show the panel when it is hidden, and open its overlay when it is a strip.
-      if (!workspace.context && stackShown) dispatch({ type: "toggleContext" });
+      const next = contextTabPress({
+        tab: result.tab,
+        available: registeredTabs,
+        mode,
+        context: workspace.context,
+        stackShown,
+        focusMode
+      });
+      if (!next) return true;
+      if (next.show) dispatch({ type: "toggleContext" });
       if (focus) onTab(result.tab);
-      if (mode === "strip") setOpen(true);
+      if (next.open) setOpen(true);
       return true;
     }
     return false;

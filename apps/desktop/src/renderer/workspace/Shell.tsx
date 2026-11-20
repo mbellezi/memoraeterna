@@ -16,8 +16,9 @@ import { AddMenu } from "./add/AddMenu";
 import type { AddFlow } from "./add/add-flow";
 import { DropHost } from "./add/DropOverlay";
 import type { WorkspacePlace } from "./destinations";
-import { keymap } from "./keymap";
+import { keymap, type KeymapResult } from "./keymap";
 import { NavigatorHost, navigatorIsEmpty } from "./NavigatorHost";
+import { isEditableElement } from "./QuickLookModel";
 import { Rail } from "./Rail";
 import {
   destinationTitleKeys,
@@ -53,6 +54,8 @@ export interface ShellProps {
   onOpenTopic?: (topicId: string) => void;
   /** The context panel (T143), docked or a strip, right of the content; absent while it is hidden. */
   context?: ReactNode;
+  /** A shortcut the shell reads but does not carry out (⌥1-⌥6): the host's workspace handler. */
+  onWorkspaceKey?: (result: KeymapResult) => void;
   /** The destination's content: the panel stack (T136) and Settings. */
   children: ReactNode;
 }
@@ -93,6 +96,32 @@ function useWidth(element: RefObject<HTMLElement | null>): number {
 const focusable =
   "[aria-current='page'], [data-omni], button:not([disabled]), a[href], input, [tabindex='0']";
 
+/** The part of a key event `shellKey` reads: the keymap's fields and the element that has the key. */
+export type ShellKeyEvent = Pick<
+  KeyboardEvent,
+  "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "target"
+>;
+
+/**
+ * The shortcuts no menu item carries, which the shell answers on the document: F6 and Shift-F6
+ * (regions) and ⌥1-⌥6 (the context panel's tabs, design record §5.6 and §12). ⌥1-⌥6 are read by key
+ * code (on macOS Option-5 types "∞") and never inside a text field or editor, where Option-digit
+ * types a character; a menu accelerator cannot tell where focus is, so they are not menu items.
+ */
+export function shellKey(event: ShellKeyEvent): KeymapResult | null {
+  const result = keymap({
+    key: event.key,
+    code: event.code,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    isComposing: event.isComposing,
+    editable: isEditableElement(event.target as Element | null)
+  });
+  return result?.type === "cycleRegion" || result?.type === "contextTab" ? result : null;
+}
+
 /** Moves focus into a region: its current item, its first control, or the region itself. */
 function focusRegion(root: HTMLElement, id: RegionId): void {
   const region = root.querySelector<HTMLElement>(`[data-region="${id}"]`);
@@ -104,7 +133,7 @@ function focusRegion(root: HTMLElement, id: RegionId): void {
  * The shell (design record §3): the rail, the title bar, the navigator host and the destination's
  * content, on the desk colour. It writes the layout constants of `layout-config.ts` onto its element
  * as custom properties for the stylesheet and the panel stack, keeps F6 and Shift-F6 cycling the
- * regions (rail, top bar, navigator, stack, context) and reports its own state on its frame
+ * regions (rail, top bar, navigator, stack, context), hands ⌥1-⌥6 to its host and reports its own state on its frame
  * (`data-surface`, `data-state`) from the two reads the chrome makes: the Inbox count behind the
  * rail's badge and the top level of the tree behind the navigator.
  */
@@ -122,6 +151,7 @@ export function Shell({
   onOpenInbox,
   onOpenTopic,
   context,
+  onWorkspaceKey,
   children
 }: ShellProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -136,14 +166,19 @@ export function Shell({
       : null
   );
 
-  // F6 and Shift-F6: the other accelerators belong to the application menu, which fires them once.
+  // F6, Shift-F6 and ⌥1-⌥6 (`shellKey`): the other accelerators belong to the application menu,
+  // which fires them once.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const node = root.current;
       if (!node || event.defaultPrevented) return;
-      const result = keymap(event);
-      if (result?.type !== "cycleRegion") return;
+      const result = shellKey(event);
+      if (!result) return;
       event.preventDefault();
+      if (result.type !== "cycleRegion") {
+        onWorkspaceKey?.(result);
+        return;
+      }
       const present = [...node.querySelectorAll<HTMLElement>("[data-region]")].map(
         (region) => region.dataset.region as RegionId
       );
@@ -154,7 +189,7 @@ export function Shell({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [onWorkspaceKey]);
 
   const title = t(titleKey(place));
 
