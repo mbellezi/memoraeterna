@@ -234,19 +234,30 @@ describe("the visibility predicates (D9)", () => {
   } as const;
   type State = (typeof state)[keyof typeof state];
 
-  /** Evaluates a state predicate's SQL on one row with a tiny interpreter of its grammar. */
+  /**
+   * Evaluates a state predicate's SQL on one row with a tiny interpreter of its grammar. A
+   * comparison with a null band is SQL's unknown; with only `and` and `or` (no `not`) the predicate
+   * is NULL exactly when reading unknown as true and as false disagree, so this also proves every
+   * state total: a read selects it as a boolean column (BRANCHNULL: a legacy row's `suggested`).
+   */
   function holds(sql: string, row: State): boolean {
     const js = sql
       .replace(/r\.status = '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.status === value))
       .replace(/r\.status <> '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.status !== value))
       .replace(/r\.vetoed_at is not null/gu, JSON.stringify(row.vetoed))
       .replace(/r\.vetoed_at is null/gu, JSON.stringify(!row.vetoed))
-      .replace(/r\.band = '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.band === value))
+      .replace(/r\.band = '([a-z_]+)'/gu, (_, value) =>
+        row.band === null ? "unknown" : JSON.stringify(row.band === value)
+      )
+      .replace(/r\.band is not null/gu, JSON.stringify(row.band !== null))
       .replace(/r\.band is null/gu, JSON.stringify(row.band === null))
       .replace(/\band\b/gu, "&&")
       .replace(/\bor\b/gu, "||");
-    expect(js).toMatch(/^[()\s&|truefals]+$/u);
-    return Function(`return (${js});`)() as boolean;
+    expect(js).toMatch(/^[()\s&|truefalsunkow]+$/u);
+    const value = (unknown: boolean) =>
+      Function(`return (${js.replaceAll("unknown", String(unknown))});`)() as boolean;
+    expect(value(true), `${sql} is NULL on ${JSON.stringify(row)}`).toBe(value(false));
+    return value(false);
   }
 
   const expected: Record<keyof typeof state, string[]> = {
