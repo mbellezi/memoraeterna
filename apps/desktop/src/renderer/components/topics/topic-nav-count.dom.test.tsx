@@ -59,8 +59,11 @@ const source = sourceLeaf(1, {
 });
 const note = noteLeaf(2, { title: "Replicação da curva do esquecimento de Ebbinghaus" });
 
-function rows(focus: LeafFocus | null) {
-  const node = nodeSummary({ id: topicId, title, items: 24, children: 0, directItems: 24 });
+/** A name whose last line, without the count, still fills the row. */
+const crowded = "Replicação experimental esquecimentos prolongados";
+
+function rows(focus: LeafFocus | null, name = title) {
+  const node = nodeSummary({ id: topicId, title: name, items: 24, children: 0, directItems: 24 });
   const branches = new Map([
     [
       rootBranchKey,
@@ -99,16 +102,18 @@ function rows(focus: LeafFocus | null) {
 async function draw({
   selected = false,
   leaf = null,
-  compact
+  compact,
+  name = title
 }: {
   selected?: boolean;
   leaf?: LeafFocus | null;
   compact: boolean;
+  name?: string;
 }) {
   await dom.render(
     <TopicNavTree
       t={createTranslator("pt-BR")}
-      rows={rows(leaf)}
+      rows={rows(leaf, name)}
       labelledBy="x"
       selectedTopicId={selected ? topicId : null}
       selectedLeaf={leaf}
@@ -152,11 +157,53 @@ describe("the open row at the compact width", () => {
     expect(count?.className).not.toContain("opacity-0");
   });
 
-  it("leaves another row's dropped count to hover and focus", async () => {
+  it("leaves a closed row's count to hover and focus at the compact width, as before", async () => {
+    boxWidth = 150;
+    await draw({ compact: true });
+    await countLeavesTheFlow(180);
+    expect(dom.host.querySelector("[data-count-at-end]")).toBeNull();
+    expect(countInSight(rowOf("topic"))).toBeNull();
+  });
+});
+
+// Gate U2, sixth reading (live capture of a first import at 1440): "Procedimentos experimentais de
+// / aprendizagem" was the one root row without its number among siblings that had theirs, because
+// its first line took the count's room. A closed topic row now follows the open row's rule.
+describe("a closed topic row whose name takes the count's room", () => {
+  it("puts its count at the end of the name's last line, in the count column, when that line has room", async () => {
     boxWidth = 150;
     await draw({ compact: false });
     await countLeavesTheFlow(180);
-    expect(dom.host.querySelector("[data-count-at-end]")).toBeNull();
+    const row = rowOf("topic");
+    expect(row.getAttribute("aria-current")).toBeNull();
+    const count = row.querySelector("[data-count-at-end]");
+    expect(count?.textContent).toBe("24");
+    // Right-aligned on the last line, at the row's end like its siblings' counts.
+    expect(count?.className).toContain("bottom-1");
+    expect(count?.className).toContain("text-right");
+    expect(count?.className).toContain("right-1.5");
+    expect(row.className).toContain("pr-1.5");
+    expect(count?.className).not.toContain("opacity-0");
+    expect(row.textContent).toContain("Itens: 24");
+  });
+
+  it("leaves its count to hover and focus when the last line has no room for it", async () => {
+    boxWidth = 150;
+    await draw({ compact: false, name: crowded });
+    await countLeavesTheFlow(180);
+    const row = rowOf("topic");
+    expect(row.querySelector("[data-count-at-end]")).toBeNull();
+    expect(countInSight(row)).toBeNull();
+    expect(row.innerHTML).toContain("group-hover/row:opacity-100");
+  });
+
+  it("keeps a one-line name's count beside it, unchanged", async () => {
+    boxWidth = 400;
+    await draw({ compact: false });
+    const row = rowOf("topic");
+    expect(row.querySelector("[data-count-at-end]")).toBeNull();
+    expect(countInSight(row)?.textContent).toBe("24");
+    expect(countInSight(row)?.className).toContain("shrink-0");
   });
 });
 
