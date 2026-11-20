@@ -586,6 +586,7 @@ try {
   /** The tree's build a month old too: the week holds only the later change-sets. */
   const ageBuild = async () => {
     await db.query(
+      // D9 bench seed ageing: the throwaway seed's own rows, never a product write.
       "update topic_change_sets set created_at = now() - interval '30 days' where origin = 'build'"
     );
     await db.query("analyze");

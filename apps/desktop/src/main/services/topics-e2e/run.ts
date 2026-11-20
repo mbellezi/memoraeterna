@@ -272,7 +272,7 @@ async function runRedactedPass(
     route = replayRoute(recorded!, modelsDirectory, config.replayModelPaths);
     apiKey = "replay-placeholder-key";
   }
-  // A recording's sign-in must outlive the light lane's budget plus the import's heavy work: the
+  // A recording's sign-in must outlive the light lane's budget plus the heavy work of the import: the
   // harness never refreshes it. Read once now, so a bad file fails before anything waits, and again
   // after the wait for the local-model slot, which has no bound.
   const codexWriter = route.writer.kind === "codex" ? route.writer : null;
