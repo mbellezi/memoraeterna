@@ -138,18 +138,21 @@ interface PlanNode {
   "Index Name"?: string;
   "Actual Total Time"?: number;
   "Actual Loops"?: number;
+  "Subplan Name"?: string;
   Plans?: PlanNode[];
 }
 
 function scans(
   node: PlanNode,
-  found: Array<{ type: string; relation: string; index: string | null }> = []
+  found: Array<{ type: string; relation: string; index: string | null; ran: boolean }> = []
 ) {
   if (node["Relation Name"]) {
     found.push({
       type: node["Node Type"],
       relation: node["Relation Name"],
-      index: node["Index Name"] ?? null
+      index: node["Index Name"] ?? null,
+      // `explain analyze` lists a node of a branch the statement skipped with no loops.
+      ran: node["Actual Loops"] !== 0
     });
   }
   for (const child of node.Plans ?? []) scans(child, found);
@@ -423,15 +426,27 @@ try {
     // week whose new items are more than half of what the topics hold, the topics' own primary
     // placements (still by the index on the topic) and test each item's arrival; over thousands of
     // items the planner hashes the notes, a sequential scan of `atomic_notes` that is the cheaper plan
-    // there. That scan, in those statements only, is reported as exempt and does not fail the run.
+    // there. That scan is exempt only in those statements, over many topics, and only when the
+    // window side did not run (its candidates CTE never looped), or when the scan is in the
+    // placement side's branch and never ran (the window side was read): it is reported and does
+    // not fail the run. A leaf's read and the window side keep the bar.
     const newItemsStatements = new Set([
       "nodes (root children)",
-      "nodes (leaf)",
       "recent placements (whole tree)",
       "history (area, 7 days)"
     ]);
-    const exemptOf = (statement: string): ReadonlySet<string> =>
-      newItemsStatements.has(statement) ? new Set(["atomic_notes"]) : new Set();
+    const placementSide = (node: PlanNode): boolean =>
+      (node["Subplan Name"] === "CTE nw_candidates" && node["Actual Loops"] === 0) ||
+      (node.Plans ?? []).some(placementSide);
+    const exempt = (
+      statement: string,
+      plan: PlanNode,
+      scan: { type: string; relation: string; ran: boolean }
+    ): boolean =>
+      scan.type === "Seq Scan" &&
+      scan.relation === "atomic_notes" &&
+      newItemsStatements.has(statement) &&
+      (placementSide(plan) || !scan.ran);
     const plans: Array<{
       statement: string;
       ms: number;
@@ -461,7 +476,7 @@ try {
                 (scan) =>
                   scan.type === "Seq Scan" &&
                   guarded.has(scan.relation) &&
-                  !exemptOf(name).has(scan.relation)
+                  !exempt(name, plan.Plan, scan)
               )
               .map((scan) => scan.relation)
           )
@@ -469,8 +484,8 @@ try {
         exempted: [
           ...new Set(
             found
-              .filter((scan) => scan.type === "Seq Scan" && exemptOf(name).has(scan.relation))
-              .map((scan) => scan.relation)
+              .filter((scan) => exempt(name, plan.Plan, scan))
+              .map((scan) => `${scan.relation}${scan.ran ? "" : " (never ran)"}`)
           )
         ]
       });
