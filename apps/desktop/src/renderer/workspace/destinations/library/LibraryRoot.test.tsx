@@ -239,6 +239,25 @@ describe("the table in success", () => {
     expect(rowHeights.comfortable).toBe(12 + 2 * 20 + 20 + 12);
   });
 
+  it("ends the meta line with the note count when the Notas column is dropped (gate U2)", () => {
+    const meta = (fields: Partial<LibraryRow>, notesInMeta: boolean) =>
+      renderToString(
+        <SourceTitleCell
+          t={pt}
+          row={row(9, fields)}
+          cell={{ focused: false }}
+          notesInMeta={notesInMeta}
+        />
+      );
+    expect(meta({ noteCount: 85 }, true)).toContain(
+      '<span class="shrink-0 whitespace-pre"> · 85 notas</span>'
+    );
+    expect(meta({ noteCount: 1 }, true)).toContain(" · 1 nota</span>");
+    // No count where the column shows it, and none for a source without notes.
+    expect(meta({ noteCount: 85 }, false)).not.toContain("85 notas");
+    expect(meta({ noteCount: 0 }, true)).not.toContain("notas");
+  });
+
   it("has the state chips with their counts and the territory bar that adds up", () => {
     expect(html).toContain("All");
     expect(html).toContain("Needs you");

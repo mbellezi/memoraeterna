@@ -310,11 +310,13 @@ export function LibraryGrid<Item>({
               className={cn(
                 "absolute inset-x-0 grid cursor-pointer border-b border-border px-4 outline-none",
                 "focus-visible:[box-shadow:inset_0_0_0_2px_var(--accent)]",
+                // The comfortable row centres its content in its fixed height (a one-line title
+                // left a top-heavy row, gate U2); the cells keep one top edge with each other.
                 list
                   ? "items-center"
                   : density === "compact"
                     ? "items-start pt-2"
-                    : "items-start pt-3",
+                    : "content-center items-start",
                 marked
                   ? "bg-surface-selected [box-shadow:inset_2px_0_0_var(--accent)]"
                   : "hover:bg-surface-hover"
