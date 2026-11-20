@@ -478,6 +478,19 @@ describe("captureStep", () => {
     }
   });
 
+  it("names a step by its number, padded, or by the label of a step added after one", async () => {
+    const { session } = setThemeFake();
+    const memora = await sessionIn(session);
+    try {
+      const numbered = await captureStep(memora, "spec", 5, "first note", ["dark"]);
+      expect(numbered.screenshots[0]).toMatch(/[/\\]spec[/\\]05-first-note-dark\.png$/u);
+      const added = await captureStep(memora, "spec", "05b", "fold open", ["dark"]);
+      expect(added.screenshots[0]).toMatch(/[/\\]spec[/\\]05b-fold-open-dark\.png$/u);
+    } finally {
+      await rm(memora.run.evidenceDir, { recursive: true, force: true });
+    }
+  });
+
   it("records a theme whose colours were still moving at the deadline, and still takes its screenshot", async () => {
     const { calls, session } = setThemeFake({
       still: { still: false, running: 2, waitedMs: 3_004.4 }

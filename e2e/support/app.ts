@@ -671,13 +671,15 @@ export interface StepRecord {
 export async function captureStep(
   session: MemoraSession,
   spec: string,
-  index: number,
+  /** The step's place in the journey: a number ("05"), or a label for a step added after one ("05b"). */
+  index: number | string,
   step: string,
   themes: readonly Theme[] = ["light", "dark"]
 ): Promise<StepRecord> {
   const folder = join(session.run.evidenceDir, spec);
   await mkdir(folder, { recursive: true });
-  const base = `${String(index).padStart(2, "0")}-${step.replace(/[^a-z0-9-]+/giu, "-")}`;
+  const place = typeof index === "number" ? String(index).padStart(2, "0") : index;
+  const base = `${place}-${step.replace(/[^a-z0-9-]+/giu, "-")}`;
   const record: StepRecord = {
     step,
     screenshots: [],

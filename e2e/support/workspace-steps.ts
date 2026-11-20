@@ -199,6 +199,16 @@ export function topPanel(page: Page): Locator {
   return page.locator("[data-panel-top]");
 }
 
+/**
+ * The top panel of the destination on screen, of one surface kind. Every destination keeps its stack
+ * mounted while it is hidden (`PanelStack`), each with its own top panel marked `data-panel-top`, so
+ * the same object on top of two stacks (a Question in Explore and in the Library) is two frames: the
+ * one a person sees is the one of the shown destination.
+ */
+export function shownTop(page: Page, kind: string): Locator {
+  return page.locator(`[data-surface="${kind}"][data-panel-top]`).filter({ visible: true });
+}
+
 /** A topic's navigator row key (`topicKey` of `R/components/topics/topic-navigation.ts`). */
 export const topicRowKey = (topicId: string) => `t:${topicId}`;
 
@@ -209,6 +219,28 @@ export const topicRowKey = (topicId: string) => `t:${topicId}`;
  */
 export const unnamedFoldKey = (parentId: string | null) =>
   `u:${parentId === null ? "root" : topicRowKey(parentId)}`;
+
+const navRow = (navigator: Locator, key: string) =>
+  navigator.locator(`[role="treeitem"][data-nav-key="${key}"]`);
+
+/**
+ * Waits, touching nothing, until the navigator shows a topic: its row in its branch, or the closed
+ * or open fold of its branch's unnamed topics that holds it while it is not named yet. A journey
+ * captures this state, the one a person sees, before `revealTopicRow` opens the fold.
+ */
+export async function topicShown(
+  navigator: Locator,
+  topicId: string,
+  parentId: string | null,
+  timeoutMs: number
+): Promise<void> {
+  const row = navRow(navigator, topicRowKey(topicId));
+  const fold = navRow(navigator, unnamedFoldKey(parentId));
+  await expect(
+    row.or(fold).first(),
+    `the navigator shows neither the topic ${topicId} nor its branch's unnamed fold`
+  ).toBeVisible({ timeout: timeoutMs });
+}
 
 /**
  * The navigator row of a topic, as the person reaches it: shown in its branch, or, while it is not
@@ -223,12 +255,9 @@ export async function revealTopicRow(
   parentId: string | null,
   timeoutMs: number
 ): Promise<{ row: Locator; via: "branch" | "fold" }> {
-  const row = navigator.locator(`[role="treeitem"][data-nav-key="${topicRowKey(topicId)}"]`);
-  const fold = navigator.locator(`[role="treeitem"][data-nav-key="${unnamedFoldKey(parentId)}"]`);
-  await expect(
-    row.or(fold).first(),
-    `the navigator shows neither the topic ${topicId} nor its branch's unnamed fold`
-  ).toBeVisible({ timeout: timeoutMs });
+  const row = navRow(navigator, topicRowKey(topicId));
+  const fold = navRow(navigator, unnamedFoldKey(parentId));
+  await topicShown(navigator, topicId, parentId, timeoutMs);
   if (await row.isVisible()) return { row, via: "branch" };
   if ((await fold.getAttribute("aria-expanded")) === "false") {
     await fold.focus();
