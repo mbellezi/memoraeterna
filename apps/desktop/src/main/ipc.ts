@@ -638,6 +638,7 @@ function serializeJob(
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     runAfter: job.runAfter.toISOString(),
+    blockedClass: job.blockedClass,
     aiExecution: readJobAiExecution(job.payload),
     source: source
       ? {

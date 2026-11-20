@@ -59,6 +59,8 @@ export function createJobActivityRepository(db: Queryable) {
       options: { since?: string | null; limit?: number; scheduledWithinMs?: number } = {}
     ): Promise<JobActivity> {
       const limit = Math.max(1, Math.min(options.limit ?? jobActivityChangedIdsMax, 500));
+      // Coupled with `GardenerStatusService`'s `config.scheduledWithinMs` (status-service.ts), which
+      // main leaves at the default: a custom horizon there must be passed here too.
       const horizonSeconds =
         Math.max(0, options.scheduledWithinMs ?? defaultGardenerStatusConfig.scheduledWithinMs) /
         1_000;

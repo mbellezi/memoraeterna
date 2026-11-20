@@ -298,9 +298,8 @@ export class ActivityController {
 
   /**
    * The jobs that wait when the window opens: `job.progress` says nothing until a job moves, and
-   * jobs that are paused on battery never do. The list cannot tell a job a blocker set aside from a
-   * queued one, so every queued job that is due counts as waiting until the next event gives the
-   * exact split (the pill adds the two together); one due tomorrow is scheduled (`jobFactsOfRecords`).
+   * jobs that are paused on battery never do. The list splits them as the bus does: on hold,
+   * scheduled for later, or waiting (`jobFactsOfRecords`).
    */
   private loadJobs(): void {
     const token = ++this.jobsToken;

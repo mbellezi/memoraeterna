@@ -488,6 +488,8 @@ export class GardenerStatusService {
       return { ...idleGardenerStatus, params: {}, coverage: { ...fullGardenerCoverage } };
     }
     const [tasks, blocked, running, budget, models] = await Promise.all([
+      // The same horizon splits `job.progress`'s queued from its scheduled jobs (the job activity
+      // read, default `scheduledWithinMs`): a custom one here must be passed there too.
       store.taskCounts(gardenerStatusKinds, this.config.scheduledWithinMs / 1_000),
       store.blockedGroups(),
       store.runningJobs(gardenerStatusKinds),

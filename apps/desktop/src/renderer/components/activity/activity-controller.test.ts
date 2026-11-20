@@ -5,6 +5,7 @@ import {
   type ChangesUndoResult,
   type KnowledgeControls
 } from "@app/domain";
+import { createTranslator } from "@app/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +14,8 @@ import {
   type ActivityApi,
   type ActivityControllerDeps
 } from "./activity-controller";
-import { undoKey } from "./activity-model";
+import { pillView, undoKey } from "./activity-model";
+import { pillSentence } from "./ActivityPill";
 import {
   budgetSnapshot,
   changeSet,
@@ -431,6 +433,25 @@ describe("the drawer", () => {
       scheduled: 1
     });
     expect(api.jobs.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a settled library whose only job is tomorrow's housekeeping as all up to date, with nothing waiting", async () => {
+    const tomorrow = new Date(fixtureNow + 24 * 60 * 60 * 1_000).toISOString();
+    const { controller } = setup({
+      jobs: {
+        list: vi.fn(async () => [
+          { status: "queued", attempts: 0, runAfter: tomorrow, blockedClass: null }
+        ])
+      }
+    } as unknown as Partial<ActivityApi>);
+    controller.start();
+    await flush();
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.jobs).toEqual({ running: 0, waiting: 0, onHold: 0, scheduled: 1 });
+    const pt = createTranslator("pt-BR");
+    const view = pillView(pt, snapshot);
+    expect(view).toMatchObject({ glyph: "check", text: "Tudo em dia", waiting: 0 });
+    expect(pillSentence(pt, view).waiting).toBeNull();
   });
 
   it("drops the first read of the jobs when an event overtook it, and shows nothing when it fails", async () => {

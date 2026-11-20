@@ -1,7 +1,10 @@
+import { defaultGardenerStatusConfig } from "@app/domain";
 import { describe, expect, it } from "vitest";
 
 import {
   busCountAtRest,
+  dueSoonSeconds,
+  isPendingWork,
   newestSourceSummary,
   waitForSettled,
   type ProfileDb,
@@ -78,6 +81,51 @@ describe("waitForSettled", () => {
     await expect(waitForSettled(db, { ...instant, timeoutMs: 50 })).rejects.toThrow(
       /relation-explain-backfill 1/u
     );
+  });
+});
+
+describe("isPendingWork", () => {
+  const retention = (dueSoon: boolean) =>
+    job("gardener-retention", { dedupeKey: "gardener-retention", dueSoon });
+
+  it("waits for a periodic pass due within the horizon, so it runs and queues itself for tomorrow", () => {
+    // Due in 2 min: the bus already counts it queued and the Gardener status as work.
+    expect(isPendingWork(retention(true))).toBe(true);
+    expect(
+      isPendingWork(
+        job("relation-explain-backfill", {
+          dedupeKey: "relation-explain-backfill:pass",
+          dueSoon: true
+        })
+      )
+    ).toBe(true);
+  });
+
+  it("sets aside a periodic pass due tomorrow", () => {
+    expect(isPendingWork(retention(false))).toBe(false);
+  });
+
+  it("leaves other jobs as they were, whatever their time", () => {
+    expect(isPendingWork(job("relation-match", { dueSoon: false }))).toBe(true);
+    expect(isPendingWork(job("relation-match", { dueSoon: true }))).toBe(true);
+    expect(isPendingWork(job("relation-explain", { blockedClass: "answer", dueSoon: true }))).toBe(
+      false
+    );
+    expect(isPendingWork(job("local-model-download", { dueSoon: true }))).toBe(false);
+  });
+
+  it("asks the database which jobs are due within the horizon and a poll", async () => {
+    const seen: unknown[][] = [];
+    const db: ProfileDb = {
+      async query<Row extends Record<string, unknown>>(_sql: string, params: unknown[] = []) {
+        seen.push(params);
+        return [] as Row[];
+      },
+      close: async () => undefined
+    };
+    await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
+    expect(seen[0]).toEqual([dueSoonSeconds]);
+    expect(dueSoonSeconds).toBe(defaultGardenerStatusConfig.scheduledWithinMs / 1_000 + 60);
   });
 });
 

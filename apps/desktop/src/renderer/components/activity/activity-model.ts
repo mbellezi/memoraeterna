@@ -139,12 +139,13 @@ export function jobFactsOf(event: JobProgressEvent): JobFacts {
 }
 
 /**
- * The job counts of the one list read at start, before any `job.progress`: a first attempt due
- * later than the Gardener's horizon is scheduled, as the bus counts it. The list cannot tell a job
- * a blocker set aside from a queued one, so those count as waiting until the next event.
+ * The job counts of the one list read at start, before any `job.progress`, split as the bus splits
+ * them: a queued job a blocker set aside is on hold whatever its time (a hold gives its attempt back
+ * and is due when the blocker clears), then a first attempt due later than the Gardener's horizon
+ * is scheduled, and the rest wait. A record without its time or blocker waits.
  */
 export function jobFactsOfRecords(
-  records: readonly Pick<JobRecord, "status" | "attempts" | "runAfter">[],
+  records: readonly Pick<JobRecord, "status" | "attempts" | "runAfter" | "blockedClass">[],
   now: number
 ): JobFacts {
   const horizon = now + defaultGardenerStatusConfig.scheduledWithinMs;
@@ -153,7 +154,8 @@ export function jobFactsOfRecords(
     if (record.status === "running") facts.running += 1;
     if (record.status !== "queued") continue;
     const due = record.runAfter === undefined ? Number.NaN : Date.parse(record.runAfter);
-    if (record.attempts === 0 && due > horizon) facts.scheduled += 1;
+    if (record.blockedClass) facts.onHold += 1;
+    else if (record.attempts === 0 && due > horizon) facts.scheduled += 1;
     else facts.waiting += 1;
   }
   return facts;

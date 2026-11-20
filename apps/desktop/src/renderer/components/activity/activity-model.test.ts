@@ -332,6 +332,24 @@ describe("job counts", () => {
       )
     ).toEqual({ running: 1, waiting: 4, onHold: 0, scheduled: 1 });
   });
+
+  it("read from the list at start, count a job a blocker set aside as on hold before its time", () => {
+    const now = Date.parse("2026-11-20T12:00:00.000Z");
+    const tomorrow = new Date(now + 24 * 60 * 60 * 1_000).toISOString();
+    // A hold gives the attempt back and is due when its blocker clears: attempts 0, due tomorrow.
+    expect(
+      jobFactsOfRecords(
+        [{ status: "queued", attempts: 0, runAfter: tomorrow, blockedClass: "cap" }],
+        now
+      )
+    ).toEqual({ running: 0, waiting: 0, onHold: 1, scheduled: 0 });
+    expect(
+      jobFactsOfRecords(
+        [{ status: "queued", attempts: 0, runAfter: tomorrow, blockedClass: null }],
+        now
+      )
+    ).toEqual({ running: 0, waiting: 0, onHold: 0, scheduled: 1 });
+  });
 });
 
 describe("keys", () => {
