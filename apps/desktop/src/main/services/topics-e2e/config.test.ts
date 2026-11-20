@@ -239,6 +239,44 @@ describe("the options of the zero-config end-to-end test", () => {
     );
   });
 
+  it("parses the documented F5 record line as it stands, the Codex route implied by the credential file", () => {
+    // The usage's block, its line continuations joined, the optional flags left out and the
+    // placeholders filled in.
+    const block = usage.slice(
+      usage.indexOf("MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record --max-tokens"),
+      usage.indexOf("Other record routes:")
+    );
+    const line = block.replace(/\\\n\s*/g, " ").replace(/\[[^\]]*\]/g, "");
+    const fill: Record<string, string> = {
+      "<cap>": "1000000",
+      "<file outside the repository>": "/home/me/codex.json",
+      "<installed Qwen3-Embedding-0.6B-Q8_0.gguf>": "/m/e.gguf"
+    };
+    const tokens = (line.split(" -- ")[1] ?? "").match(/<[^>]+>|\S+/g) ?? [];
+    expect(tokens.filter((token) => token.startsWith("<") && !(token in fill))).toEqual([]);
+    const config = parse(...tokens.map((token) => fill[token] ?? token));
+    expect(config).toMatchObject({
+      mode: "record",
+      maxTokens: 1_000_000,
+      laneTimeoutMs: 45 * 60_000,
+      route: {
+        spec: {
+          writer: {
+            kind: "codex",
+            modelId: defaultCodexModel,
+            credentialFile: "/home/me/codex.json"
+          },
+          embedding: { path: "/m/e.gguf" }
+        }
+      }
+    });
+    // The same line with the provider stated is the same route.
+    expect(
+      parse(...tokens.map((token) => fill[token] ?? token), "--writer-provider", "openai-codex")
+        .route
+    ).toEqual(config.route);
+  });
+
   it("replays F5's Hybrid cassette by default and says how to record it", () => {
     expect(defaultCassetteName).toBe("e2e-plos-f5");
     // F4's cassette (a local writer) stays readable.

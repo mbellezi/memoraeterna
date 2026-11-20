@@ -66,7 +66,15 @@ import type { ClusterTopics } from "../topic-tree/topic-build.js";
 import { createStoredVectorSpaceResolver } from "../topic-tree/topic-space.js";
 import type { OpenAiCodexCredential } from "../openai-codex-oauth.js";
 import { evaluateE6, renderE6Markdown } from "./assertions.js";
-import { placeholderCodexCredential, readCodexCredential } from "./codex-writer.js";
+import {
+  credentialLiterals,
+  placeholderCodexCredential,
+  readCodexCredential,
+  redactError,
+  redactText,
+  redactValue,
+  redactingLogger
+} from "./codex-writer.js";
 import type { CodexWriter } from "./codex-writer.js";
 import type { E6Report, RunFacts } from "./assertions.js";
 import {
@@ -75,7 +83,8 @@ import {
   defaultEmbeddingCatalogId,
   generationCapabilities,
   recordedRoute,
-  routeFileName
+  routeFileName,
+  topicsCodexMinimumRemainingMs
 } from "./config.js";
 import type { E2eConfig, RecordedRoute, RouteSpec } from "./config.js";
 import { collectStoreFacts } from "./facts.js";
@@ -136,8 +145,6 @@ export interface PassResult {
   catalogHeaders: CatalogHeaderFacts;
 }
 
-const quietLogger = { info: () => undefined, warn: console.warn, error: console.error };
-
 /** Local inference runs one call at a time per machine: wait until no other local-model job runs. */
 export async function waitForLocalModelSlot(): Promise<void> {
   const job = /memora-mlx-helper|node-llama-cpp|scripts\/spikes\/.*(score|embed)/u;
@@ -184,6 +191,10 @@ export async function runTopicsE2e(config: E2eConfig, deps: RunDeps): Promise<Pa
   return results;
 }
 
+/**
+ * One pass. Everything it prints (the log events, the services' warnings, the reports, a thrown
+ * error) is redacted of a recording credential's values (defence in depth: none should carry one).
+ */
 async function runPass(
   config: E2eConfig,
   deps: RunDeps,
@@ -191,7 +202,26 @@ async function runPass(
   cassetteDir: string,
   stamp: string
 ): Promise<PassResult> {
-  const log = deps.log ?? (() => undefined);
+  const secrets: string[] = [];
+  try {
+    return await runRedactedPass(config, deps, mode, cassetteDir, stamp, secrets);
+  } catch (error) {
+    throw redactError(error, secrets);
+  }
+}
+
+async function runRedactedPass(
+  config: E2eConfig,
+  deps: RunDeps,
+  mode: "record" | "replay",
+  cassetteDir: string,
+  stamp: string,
+  secrets: string[]
+): Promise<PassResult> {
+  const sink = deps.log ?? (() => undefined);
+  const log = (event: string, data?: Record<string, unknown>) =>
+    sink(event, data === undefined ? undefined : redactValue(data, secrets));
+  const quietLogger = redactingLogger(secrets);
   const now = () => new Date();
   const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
   // The scratch workspace is only made once every check that needs no database has passed.
@@ -242,10 +272,22 @@ async function runPass(
     route = replayRoute(recorded!, modelsDirectory, config.replayModelPaths);
     apiKey = "replay-placeholder-key";
   }
-  if (route.writer.kind === "codex")
+  // A recording's sign-in must outlive the light lane's budget plus the import's heavy work: the
+  // harness never refreshes it. Read once now, so a bad file fails before anything waits, and again
+  // after the wait for the local-model slot, which has no bound.
+  const codexWriter = route.writer.kind === "codex" ? route.writer : null;
+  const readRecordCredential = async (writer: CodexWriter) => {
+    const credential = await readCodexCredential(writer, Date.now(), {
+      root: config.repositoryRoot,
+      minimumRemainingMs: topicsCodexMinimumRemainingMs(config.laneTimeoutMs)
+    });
+    secrets.push(...credentialLiterals(credential));
+    return credential;
+  };
+  if (codexWriter)
     codexCredential =
       mode === "record"
-        ? await readCodexCredential(route.writer, Date.now())
+        ? await readRecordCredential(codexWriter)
         : placeholderCodexCredential(Date.now());
   // The paper, checked before anything is created.
   let paper: ReturnType<typeof paperFromManifest> | null = null;
@@ -267,6 +309,7 @@ async function runPass(
 
   if (mode === "record" && !config.synthetic)
     await (deps.waitForLocalModelSlot ?? waitForLocalModelSlot)();
+  if (mode === "record" && codexWriter) codexCredential = await readRecordCredential(codexWriter);
 
   await mkdir(userData, { recursive: true });
   await mkdir(modelsDirectory, { recursive: true });
@@ -347,9 +390,8 @@ async function runPass(
           })
         : null;
     // The self-test's Codex writer (a test's loopback fake) answers for itself.
-    const codexWriter = route.writer.kind === "codex";
     const passThrough = (adapter: AiModelAdapter) =>
-      codexWriter && adapter.describe().runtime === "remote";
+      codexWriter !== null && adapter.describe().runtime === "remote";
     setAiAdapterDecorator((adapter) => {
       const provider =
         syntheticLang && !passThrough(adapter)
@@ -571,7 +613,7 @@ async function runPass(
       engine = await ipc.invoke<TopicsStatus>(ipcChannels.topicsStatus);
       await ipc.invoke(ipcChannels.topicsTree, {});
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+      errors.push(redactText(error instanceof Error ? error.message : String(error), secrets));
       stoppedBy = "error";
       log("failed", { error: errors.at(-1) });
     } finally {
@@ -581,7 +623,7 @@ async function runPass(
       }
     }
 
-    const store = await collectStoreFacts(db);
+    const store = redactValue(await collectStoreFacts(db), secrets);
     const catalogHeaders = await readCatalogHeaderFacts(db, {
       env: deps.env,
       since: new Date(0)
@@ -612,8 +654,8 @@ async function runPass(
       recorded: recorded ? recorded.result : null,
       ranker: { setting: config.ranker, firstRun }
     };
-    const report = evaluateE6(store, facts);
-    const markdown = renderE6Markdown(report, store);
+    const report = redactValue(evaluateE6(store, facts), secrets);
+    const markdown = redactText(renderE6Markdown(report, store), secrets);
     const directory =
       config.reportDir !== null
         ? config.mode === "both"

@@ -4,7 +4,7 @@
 // ranker there is no `class:decide`, so the gate falls back. The calls are the "setup" phase of the
 // IPC counters: E6 only forbids Settings calls after it.
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { createAiConfigRepository, createLocalModelRepository } from "@app/db";
 import type { PgPool } from "@app/db";
@@ -15,7 +15,13 @@ import type { AiProfile, AiProviderConfig, LocalModelView } from "../../../share
 import type { AiService } from "../ai-service.js";
 import type { OpenAiCodexCredential } from "../openai-codex-oauth.js";
 import { codexCapabilities, codexCredentialPath, saveCodexProvider } from "./codex-writer.js";
-import { RecordedRouteSchema, UsageError, routeFileName, routeFromFile } from "./config.js";
+import {
+  RecordedRouteSchema,
+  UsageError,
+  defaultCassetteName,
+  routeFileName,
+  routeFromFile
+} from "./config.js";
 import type { E2eConfig, RecordedRoute, RouteSpec, WriterSpec } from "./config.js";
 import type { RecordingIpc } from "./ipc-counters.js";
 
@@ -89,7 +95,10 @@ export async function readRecordedRoute(
     content = await read(file);
   } catch {
     throw new UsageError(
-      `${file} is missing: the cassette was not recorded by this harness (record it first)`
+      `${file} is missing: the cassette was not recorded by this harness (record it first)` +
+        (basename(cassetteDir) === defaultCassetteName
+          ? `; F4's local-writer cassette is readable with --cassette-dir ${join(dirname(cassetteDir), "e2e-plos-f4")}`
+          : "")
     );
   }
   const parsed = RecordedRouteSchema.safeParse(JSON.parse(content));

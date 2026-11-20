@@ -19,7 +19,6 @@ import type { GoldenPinMode } from "../extraction-pin.js";
 import {
   CodexWriterSchema,
   UsageError,
-  codexMinimumRemainingMinutes,
   codexWriterFromFlags,
   defaultCodexModel,
   generationCapabilities,
@@ -47,6 +46,18 @@ export const defaultLaneTimeoutMinutes = 15;
  * fallback. The setting is kept with the cassette, so a replay runs the same way.
  */
 export const e2eRanker = "none" as const;
+
+/**
+ * A recording's Codex access token must outlive the light lane's budget by this much more: the
+ * import's heavy work (Docling, the summaries, notes and graph of every division) comes first, and
+ * the harness never refreshes the token.
+ */
+export const codexRecordHeavyMarginMinutes = 120;
+
+/** How long a recording's Codex access token must still live, for a light lane budget. */
+export function topicsCodexMinimumRemainingMs(laneTimeoutMs: number): number {
+  return laneTimeoutMs + codexRecordHeavyMarginMinutes * 60_000;
+}
 
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable name");
 
@@ -214,12 +225,14 @@ export const usage = `Usage: npm run topics:e2e -- [options]
   Record route (never the owner's live profile; credentials are not copied):
     --profile <name>         read .cache/profiles/<name>/${routeFileName} (no secrets inside)
     --route-file <file>      the same, from any file
-    --writer-provider openai-codex --codex-credential-file <file> [--writer-model <id>]
+    --codex-credential-file <file> [--writer-provider openai-codex] [--writer-model <id>]
                              the Codex sign-in (model ${defaultCodexModel} by default): the file is JSON
-                             {access, expires, accountId, refresh}, outside the repository (or in its
-                             .cache); the access token must outlive the run by ${codexMinimumRemainingMinutes} minutes (the
-                             refresh token is dropped: the harness never refreshes, so it cannot rotate
-                             the real one); --writer-base-url only for a Codex-wire test server
+                             {access, expires, accountId, refresh} at an absolute path outside the
+                             repository (or in its .cache), a regular file of yours with mode 600; the
+                             access token must outlive --lane-timeout plus ${codexRecordHeavyMarginMinutes} minutes, checked
+                             again after the wait for the local-model slot (the refresh token is
+                             dropped: the harness never refreshes, so it cannot rotate the real one);
+                             --writer-base-url only for a Codex-wire test server
     --writer-provider openai-compatible|google --writer-model <id> [--writer-base-url <url>]
       [--writer-key-env <NAME>] [--writer-key-file <file>]   key from $${defaultApiKeyEnv} by default
     --writer-local <catalogId> --writer-path <dir>           a local (MLX) writer, installed
@@ -408,7 +421,10 @@ function routeFromFlags(
     catalogId: text("embedding-catalog") ?? defaultEmbeddingCatalogId,
     ...(embeddingGguf ? { path: embeddingGguf } : {})
   };
-  const provider = text("writer-provider");
+  // A credential file names the Codex route on its own, as in firstrun:e2e.
+  const provider =
+    text("writer-provider") ??
+    (text("codex-credential-file") !== undefined ? "openai-codex" : undefined);
   if (provider === "openai-codex") {
     for (const flag of ["writer-key-env", "writer-key-file", "writer-local", "writer-path"])
       if (text(flag) !== undefined)

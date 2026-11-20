@@ -127,6 +127,7 @@ import {
 import { invokedSetupChannels } from "./sequence.js";
 import { SequencedIpc } from "./sequenced-ipc.js";
 import { SetupError, runHybridSetup } from "./setup.js";
+import { credentialLiterals, redactValue, redactingLogger } from "../topics-e2e/codex-writer.js";
 import type { SetupFacts } from "./setup.js";
 import {
   hybridSyntheticProvider,
@@ -201,8 +202,6 @@ export interface PassResult {
 
 /** The first-run ranker starts with the embedding route; a state still missing after this is a defect. */
 const rankerStartGraceMs = 30_000;
-
-const quietLogger = { info: () => undefined, warn: console.warn, error: console.error };
 
 /** The whole test: one pass, or a recording and then its replays (the self-test), or n replays. */
 export async function runFirstRunE2e(config: FirstRunConfig, deps: RunDeps): Promise<PassResult[]> {
@@ -296,7 +295,13 @@ async function runPass(
   stamp: string
 ): Promise<PassResult> {
   const { mode } = pass;
-  const log = deps.log ?? (() => undefined);
+  // A recording credential's values are redacted from the log events and the services' warnings
+  // (defence in depth, as in topics:e2e); filled once the credential is read.
+  const secrets: string[] = [];
+  const sink = deps.log ?? (() => undefined);
+  const log = (event: string, data?: Record<string, unknown>) =>
+    sink(event, data === undefined ? undefined : redactValue(data, secrets));
+  const quietLogger = redactingLogger(secrets);
   const now = deps.now ?? (() => new Date());
   const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
   const pollMs = deps.pollIntervalMs ?? 500;
@@ -330,9 +335,14 @@ async function runPass(
   } else {
     if (!config.writer) throw new UsageError("A recording needs a writer");
     writer = config.writer;
-    if (writer.kind === "codex")
-      codexCredential = await readCodexCredential(writer, now().getTime());
-    else apiKey = await readApiKey(writer, deps.env);
+    // The file is checked as topics:e2e checks it (`topics-e2e/codex-writer.ts`), but E6's gate keeps
+    // its own instrument: the 45-minute floor, read once before the wait for the local-model slot.
+    if (writer.kind === "codex") {
+      codexCredential = await readCodexCredential(writer, now().getTime(), {
+        root: config.repositoryRoot
+      });
+      secrets.push(...credentialLiterals(codexCredential));
+    } else apiKey = await readApiKey(writer, deps.env);
   }
   let papers: {
     first: ReturnType<typeof paperFromManifest>;

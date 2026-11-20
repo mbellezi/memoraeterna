@@ -10,7 +10,7 @@
 // drops its refresh token: it never refreshes, so it cannot rotate the real one and sign the app out.
 // The access token must outlive the run. Neither the token nor the file's content reaches a report,
 // a cassette, a log line or an error message.
-import { readFile } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import type { AiCapability } from "@app/domain";
@@ -63,20 +63,40 @@ export type CodexWriter = z.infer<typeof CodexWriterSchema>;
 
 /** Whether `path` lies inside the checkout's ignored `.cache` (the folder itself excluded). */
 export function insideCache(root: string, path: string): boolean {
-  const inside = relative(resolve(root, ".cache"), path);
-  return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
+  return within(resolve(root, ".cache"), path, false);
 }
 
-/** The credential file, resolved; a repository path other than the ignored cache is refused. */
+/**
+ * Whether `path` is `base` itself (when `orSelf`) or lies below it. On macOS the file system ignores
+ * case, so the comparison does too (`/Repo` and `/repo` are one folder).
+ */
+function within(base: string, path: string, orSelf: boolean): boolean {
+  const fold = (value: string) => (process.platform === "darwin" ? value.toLowerCase() : value);
+  const inside = relative(fold(base), fold(path));
+  if (inside === "") return orSelf;
+  return inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
+}
+
+/**
+ * Why a credential path is refused at this place, or null: `judged` (the real path, once read) is
+ * inside the checkout and outside its `.cache`. The message names the path as it was given.
+ */
+function repositoryRefusal(judged: string, root: string, given = judged): string | null {
+  return within(root, judged, true) && !insideCache(root, judged)
+    ? `The credential file ${given} is inside the repository ${root}: it must be outside the repository (or inside its ignored .cache)`
+    : null;
+}
+
+/**
+ * The credential file of the flags, checked without reading it: an absolute path, never in the
+ * working tree (the ignored `.cache` excepted). `readCodexCredential` judges its real path again.
+ */
 export function codexCredentialPath(file: string, root: string): string {
+  if (!isAbsolute(file))
+    throw new UsageError(`--codex-credential-file must be an absolute path, not ${file}`);
   const path = resolve(file);
-  // A credential never sits in the working tree.
-  const inside = relative(root, path);
-  const inRepository = inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
-  if (inRepository && !insideCache(root, path))
-    throw new UsageError(
-      "--codex-credential-file must be outside the repository (or inside its ignored .cache)"
-    );
+  const refusal = repositoryRefusal(path, resolve(root));
+  if (refusal) throw new UsageError(refusal);
   return path;
 }
 
@@ -163,15 +183,121 @@ export function parseCodexCredentialFile(
 export async function readCodexCredential(
   writer: Pick<CodexWriter, "credentialFile">,
   now: number,
-  read: (path: string) => Promise<string> = (path) => readFile(path, "utf8")
+  options: {
+    /** The checkout the file must lie outside of (its `.cache` excepted), judged on real paths. */
+    root: string;
+    /** How long the access token must still live; `codexMinimumRemainingMinutes` by default. */
+    minimumRemainingMs?: number;
+    /** The owner the file must have; this process's user by default (null skips the check). */
+    uid?: number | null;
+  }
 ): Promise<OpenAiCodexCredential> {
+  const path = writer.credentialFile;
+  // As the journeys harness reads its credential (`e2e/support/record.ts`): every error names the
+  // path and the failed condition, never the content.
+  if (!isAbsolute(path))
+    throw new UsageError(`The credential file ${path} is not an absolute path`);
+  let real: string;
+  try {
+    real = await realpath(path);
+  } catch {
+    throw new UsageError(`The credential file ${path} does not exist or cannot be reached`);
+  }
+  let root: string;
+  try {
+    root = await realpath(options.root);
+  } catch {
+    root = resolve(options.root);
+  }
+  const refusal = repositoryRefusal(real, root, path);
+  if (refusal) throw new UsageError(refusal);
+  const info = await stat(real);
+  if (!info.isFile()) throw new UsageError(`The credential file ${path} is not a regular file`);
+  const uid = options.uid === undefined ? (process.getuid?.() ?? null) : options.uid;
+  if (uid !== null && info.uid !== uid)
+    throw new UsageError(`The credential file ${path} is not owned by this user`);
+  if ((info.mode & 0o077) !== 0)
+    throw new UsageError(
+      `The credential file ${path} is readable or writable by others: chmod 600 it`
+    );
   let content: string;
   try {
-    content = await read(writer.credentialFile);
+    content = await readFile(real, "utf8");
   } catch {
-    throw new UsageError(`The credential file ${writer.credentialFile} could not be read`);
+    throw new UsageError(`The credential file ${path} could not be read`);
   }
-  return parseCodexCredentialFile(content, writer.credentialFile, now);
+  return parseCodexCredentialFile(content, path, now, options.minimumRemainingMs);
+}
+
+// --- what the harness prints ------------------------------------------------------------------
+
+/** What replaces a credential's value in a printed line. */
+export const redactedMark = "[redacted]";
+
+/**
+ * The values of a recording's credential that nothing the harness prints may show (the journeys
+ * harness's `credentialLiterals`): the access token and the account. The refresh token never
+ * leaves `parseCodexCredentialFile`.
+ */
+export function credentialLiterals(credential: OpenAiCodexCredential | null): string[] {
+  return credential ? [credential.access, credential.accountId].filter((v) => v.length > 0) : [];
+}
+
+/** `text` with every literal replaced by `redactedMark`. */
+export function redactText(text: string, literals: readonly string[]): string {
+  let out = text;
+  for (const literal of literals)
+    if (literal.length > 0) out = out.split(literal).join(redactedMark);
+  return out;
+}
+
+/**
+ * A copy of `value` whose strings carry no literal: arrays, plain objects and errors are walked
+ * (an error keeps its class name, its message and stack are redacted); anything else is kept.
+ */
+export function redactValue<T>(value: T, literals: readonly string[]): T {
+  if (literals.length === 0) return value;
+  const walk = (item: unknown): unknown => {
+    if (typeof item === "string") return redactText(item, literals);
+    if (Array.isArray(item)) return item.map(walk);
+    if (item instanceof Error) {
+      const copy = new Error(redactText(item.message, literals));
+      copy.name = item.name;
+      copy.stack = redactText(item.stack ?? "", literals);
+      return copy;
+    }
+    if (item !== null && typeof item === "object") {
+      const prototype = Object.getPrototypeOf(item) as unknown;
+      if (prototype !== Object.prototype && prototype !== null) return item;
+      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, walk(entry)]));
+    }
+    return item;
+  };
+  return walk(value) as T;
+}
+
+/** An error rethrown with its message and stack redacted in place (its class is kept). */
+export function redactError(error: unknown, literals: readonly string[]): unknown {
+  if (!(error instanceof Error) || literals.length === 0) return error;
+  error.message = redactText(error.message, literals);
+  if (error.stack) error.stack = redactText(error.stack, literals);
+  return error;
+}
+
+/**
+ * The harness's quiet logger (no info; warnings and errors to the console), every argument
+ * redacted. `literals` is read at each call, so a credential read later is covered.
+ */
+export function redactingLogger(literals: readonly string[]): {
+  info: (...args: unknown[]) => void;
+  warn: (...args: unknown[]) => void;
+  error: (...args: unknown[]) => void;
+} {
+  return {
+    info: () => undefined,
+    warn: (...args) => console.warn(...args.map((arg) => redactValue(arg, literals))),
+    error: (...args) => console.error(...args.map((arg) => redactValue(arg, literals)))
+  };
 }
 
 /**

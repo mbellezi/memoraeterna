@@ -141,9 +141,11 @@ describe.skipIf(!sidecarAvailable)(
         JSON.stringify({
           access: devCodexCredential.access,
           refresh: refreshToken,
-          expires: Date.now() + 120 * 60_000,
+          // Past the record's floor: the lane budget (2 minutes) plus 120.
+          expires: Date.now() + 240 * 60_000,
           accountId: devCodexCredential.accountId
-        })
+        }),
+        { mode: 0o600 }
       );
       writer = {
         kind: "codex",
