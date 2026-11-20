@@ -2,6 +2,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator, messages, supportedLanguageCodes, type Translator } from "@app/i18n";
 
+import { ContextDockContext } from "../../workspace/context-dock";
 import type { NotesListState, TopicPageLoad, TopicPageSnapshot } from "./topic-page-controller";
 import { TopicOverviewSlot } from "./TopicOverviewSlot";
 import { TopicPageView, type TopicPageViewProps } from "./TopicPageView";
@@ -208,6 +209,34 @@ describe("Topic page change banner", () => {
     // What happened first, then when: no "Organized automatically. <date>: …" with two colons.
     expect(text(html)).toMatch(/2 items placed automatically · Today, \d/);
     expect(html).toMatch(/<button[^>]*>.*Undo<\/button>/);
+  });
+
+  it("offers 'See in History' beside Undo where the context panel can show it", () => {
+    // Gate U2, fifth reading: the strip told what happened and gave no way to see what changed.
+    expect(render(ready())).not.toContain("See in History");
+    const shown: string[] = [];
+    const html = plain(
+      renderToString(
+        <ContextDockContext.Provider
+          value={{ docked: false, onLink: null, onShowTab: (tab) => shown.push(tab) }}
+        >
+          <TopicPageView
+            t={en}
+            snapshot={snapshot(ready(), {})}
+            active
+            actions={{ openTopic: noop, openNote: noop, openSource: noop, openAddress: noop }}
+            openFailed={false}
+            onRetry={noop}
+            onUndo={noop}
+            onShowAllNotes={noop}
+            onLoadMoreNotes={noop}
+            onRetryNotes={noop}
+          />
+        </ContextDockContext.Provider>
+      )
+    );
+    expect(html).toMatch(/<button[^>]*>See in History<\/button>/);
+    expect(html.indexOf("See in History")).toBeLessThan(html.indexOf(">Undo<"));
   });
 
   it("disables Undo while it is asked", () => {

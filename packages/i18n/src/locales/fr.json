@@ -3673,6 +3673,7 @@
       },
       "label": "Modifications de cet objet",
       "latest": "Les {count} plus récentes.",
+      "see": "Voir dans l’Historique",
       "state": {
         "dismissed": "Écartée",
         "undone": "Annulée",

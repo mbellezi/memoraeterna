@@ -1,6 +1,8 @@
 import { useCallback, useState, type CSSProperties } from "react";
 
+import { ContextDockContext } from "../context-dock";
 import type { RibbonPlace } from "../PathRibbon";
+import { screenContextDock } from "./panel-screen-parts";
 import { PanelFrame, type PanelLoadState } from "../PanelFrame";
 import { screenTranslator } from "../screen-locale";
 import { layoutCustomProperties } from "../shell-model";
@@ -58,15 +60,17 @@ export function FramedSource({
           onOpen={noop}
           ribbonPlace={place}
         >
-          <Component
-            t={t}
-            address={address}
-            mode="full"
-            active
-            onState={report}
-            onPlace={(next) => setPlace(next.place)}
-            onOpen={noop}
-          />
+          <ContextDockContext.Provider value={screenContextDock}>
+            <Component
+              t={t}
+              address={address}
+              mode="full"
+              active
+              onState={report}
+              onPlace={(next) => setPlace(next.place)}
+              onOpen={noop}
+            />
+          </ContextDockContext.Provider>
         </PanelFrame>
       </div>
     </div>

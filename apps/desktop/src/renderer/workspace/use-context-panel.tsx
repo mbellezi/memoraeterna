@@ -69,6 +69,9 @@ export function useContextPanel(options: {
 }): ContextHost {
   const { t, workspace, dispatch, viewportWidth, stackShown, focusMode, onLink } = options;
   const [open, setOpen] = useState(false);
+  // ⌘⇧\ showed the docked panel: its first focusable target takes focus once it is drawn, as the
+  // overlay's opening does (Perguntar's field, else the selected tab).
+  const [focusPending, setFocusPending] = useState(false);
   const mode = contextMode(viewportWidth);
   const present = workspace.context && stackShown && !focusMode;
   const focus = focusedObject(workspace);
@@ -106,7 +109,11 @@ export function useContextPanel(options: {
         focusMode,
         open
       });
-      if (!next) return false;
+      if (!next) {
+        // Docked, the caller's toggle shows or hides the panel; one that it shows takes focus.
+        setFocusPending(mode === "docked" && stackShown && !focusMode && !workspace.context);
+        return false;
+      }
       if (next.show) dispatch({ type: "toggleContext" });
       setOpen(next.open);
       return true;
@@ -123,16 +130,25 @@ export function useContextPanel(options: {
 
   // The panels read a stable value: the host's link callback may be a new function each render.
   const linkRef = useRef(onLink);
+  // "Ver no Histórico" (design record §6.2) shows a tab as ⌥1-⌥6 do, with this render's state.
+  const showRef = useRef<(tab: ContextTabId) => void>(() => undefined);
   useEffect(() => {
     linkRef.current = onLink;
+    showRef.current = (next) => {
+      command({ type: "contextTab", tab: next });
+    };
   });
   const hasLink = onLink !== undefined;
   const link = useCallback((address: string) => linkRef.current?.(address), []);
+  const showTab = useCallback((next: ContextTabId) => showRef.current(next), []);
   const docked = present && mode === "docked";
+  // In focus mode the context stays hidden (design record §8 rule 9): nothing offers to show it.
+  const canShow = stackShown && !focusMode;
   const dock = useMemo<ContextDock>(
-    () => ({ docked, onLink: hasLink ? link : null }),
-    [docked, hasLink, link]
+    () => ({ docked, onLink: hasLink ? link : null, onShowTab: canShow ? showTab : null }),
+    [docked, hasLink, link, canShow, showTab]
   );
+  const onFocusHandled = useCallback(() => setFocusPending(false), []);
 
   return {
     present,
@@ -150,6 +166,8 @@ export function useContextPanel(options: {
         onOpen={onOpen}
         {...(onLink ? { onLink } : {})}
         shown={stackShown}
+        focusRequested={focusPending}
+        onFocusHandled={onFocusHandled}
       />
     ) : null
   };

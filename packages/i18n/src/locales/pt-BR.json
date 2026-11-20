@@ -3673,6 +3673,7 @@
       },
       "label": "Mudanças neste objeto",
       "latest": "As {count} mais recentes.",
+      "see": "Ver no Histórico",
       "state": {
         "dismissed": "Dispensada",
         "undone": "Desfeita",

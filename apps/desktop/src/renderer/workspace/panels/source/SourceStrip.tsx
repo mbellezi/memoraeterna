@@ -34,30 +34,48 @@ export interface StripActions {
   onRun: (request: "notes" | "retry") => void;
   /** "Escolher o modelo": opens the AI settings. */
   onChooseModel: () => void;
+  /**
+   * "Ver no Histórico" at the end of the done line (design record 6.2): the context panel's
+   * Histórico for this source; absent where there is no context panel to show.
+   */
+  onHistory?: (() => void) | undefined;
 }
 
 const box = "mb-6 rounded-xl border border-border bg-background";
 
+/** A quiet link inside a line of text (the milestone's "perguntar", the done line's Histórico). */
+export const inlineLink =
+  "rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+const metaItem = cn(
+  "relative ml-4 min-w-0",
+  "before:absolute before:-left-2.5 before:text-muted-foreground before:content-['·']"
+);
+
 /**
  * The items of a meta line, separated by "·" (design record 13): each item draws its own separator
  * before it, and the line clips the one that would start a line, so a line never starts or ends on
- * a separator. The text of the items is the caller's.
+ * a separator. The text of the items is the caller's; `tail`, a control, ends the line as one more
+ * item.
  */
-export function MetaLine({ items, className }: { items: readonly string[]; className?: string }) {
+export function MetaLine({
+  items,
+  tail,
+  className
+}: {
+  items: readonly string[];
+  tail?: ReactNode;
+  className?: string;
+}) {
   return (
     <p className={cn("m-0 overflow-hidden [text-wrap:pretty]", className)}>
       <span className="-ml-4 flex flex-wrap items-baseline">
         {items.map((item, index) => (
-          <span
-            key={`${index}:${item}`}
-            className={cn(
-              "relative ml-4 min-w-0",
-              "before:absolute before:-left-2.5 before:text-muted-foreground before:content-['·']"
-            )}
-          >
+          <span key={`${index}:${item}`} className={metaItem}>
             {item}
           </span>
         ))}
+        {tail ? <span className={metaItem}>{tail}</span> : null}
       </span>
     </p>
   );
@@ -295,11 +313,7 @@ export function SourceStrip({
             {model.canAsk && milestone ? (
               <p className="m-0 text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
                 {milestone[0]}
-                <button
-                  type="button"
-                  onClick={actions.onAsk}
-                  className="rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
+                <button type="button" onClick={actions.onAsk} className={inlineLink}>
                   {t("sourcePage.strip.milestoneLink")}
                 </button>
                 {milestone[1]}
@@ -339,6 +353,13 @@ export function SourceStrip({
             ),
             ...connectionCountParts(t, model.relations, model.suggested)
           ]}
+          tail={
+            actions.onHistory ? (
+              <button type="button" onClick={actions.onHistory} className={inlineLink}>
+                {t("contextPanel.history.see")}
+              </button>
+            ) : null
+          }
         />
       </section>
     );

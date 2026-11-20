@@ -3673,6 +3673,7 @@
       },
       "label": "Changes to this object",
       "latest": "The {count} most recent.",
+      "see": "See in History",
       "state": {
         "dismissed": "Dismissed",
         "undone": "Undone",
