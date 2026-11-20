@@ -763,6 +763,8 @@ export function NoteRelations({
     <section
       ref={section}
       aria-labelledby={headingId}
+      // Its rows reach into the margin a link's card hangs in: the card runs clear of them.
+      data-occupies-margin=""
       className={cn(
         "flex flex-col gap-2",
         // The rows keep the prose's measure folded, and the text column's width on the wide sheet.

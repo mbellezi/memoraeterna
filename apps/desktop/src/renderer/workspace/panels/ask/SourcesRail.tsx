@@ -149,9 +149,11 @@ function SourceEntryRow({
                 {t("askPanel.sources.reading")}
               </span>
             ) : null}
-            {/* line-clamp sets its own display: a `block` beside it would undo the clamp. */}
+            {/* line-clamp sets its own display: a `block` beside it would undo the clamp. Two lines,
+                so a closed entry says enough of its passage to tell it from the next (gate U2, the
+                interactions' first reading: one line cut it after six words). */}
             {!active && passage.status === "ready" && passage.text !== "" ? (
-              <span className="mt-0.5 line-clamp-1 font-reading text-sm text-secondary-foreground italic">
+              <span className="mt-0.5 line-clamp-2 font-reading text-sm text-secondary-foreground italic">
                 {passage.text}
               </span>
             ) : null}

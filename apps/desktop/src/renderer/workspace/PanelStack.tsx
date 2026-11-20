@@ -88,6 +88,14 @@ export interface PanelProps {
   /** For a root in its compact form: the address of the panel it opened (`aria-current`). */
   current?: PanelAddress;
   /**
+   * Where this panel's object was reached from: the previous entry of its own history, else the
+   * panel to its left (or the root). A source landed on a passage reads it to say which Question's
+   * citation opened it (design record 6.4). Absent for a root.
+   */
+  opener?: PanelAddress;
+  /** Back for this panel, as ⌘[ and the frame's arrow do (a first entry closes the panel). */
+  onBack?: () => void;
+  /**
    * A panel that can hold unsaved work registers its guard here (null withdraws it): the workspace
    * asks it before a move that would unmount the panel (close, Back, a fold into a spine). The
    * callback is stable for the panel's life.
@@ -106,7 +114,7 @@ export interface PanelModule {
   kind: string;
   match: (address: PanelAddress) => boolean;
   /** The title for the header's name and the spine; `summary` is null for a view address. */
-  title: (summary: ObjectSummary | null, t: Translator) => string;
+  title: (summary: ObjectSummary | null, t: Translator, address?: PanelAddress) => string;
   Component: ComponentType<PanelProps>;
   /**
    * A root shared by several destinations is mounted once under this key (the old Library, which
@@ -501,13 +509,13 @@ export function PanelStack({
     const summary = summaries.get(address) ?? null;
     // Not read yet (or the read failed): the kind word stands alone, never "Untitled".
     if (addressKind(address) !== null && summary === null) return "";
-    const title = module ? module.title(summary, t) : (summary?.title ?? "");
+    const title = module ? module.title(summary, t, address) : (summary?.title ?? "");
     return title.trim() === "" ? t("panelFrame.untitled") : title;
   };
   const kindWordOf = (address: PanelAddress): string => {
     const kind = addressKind(address);
     if (kind) return t(objectKindWord[kind]);
-    return moduleFor(address)?.title(null, t) ?? "";
+    return moduleFor(address)?.title(null, t, address) ?? "";
   };
   const rootTitle = (destination: DestinationId) => t(destinationTitleKeys[destination]);
 
@@ -670,6 +678,13 @@ export function PanelStack({
     const pinnable = pin !== undefined && addressKind(address) !== null;
     if (!module) return null;
     const Component = module.Component;
+    const back = () => {
+      dispatch({ type: "focus", panel: index });
+      dispatch({ type: "back" });
+    };
+    const left = stack.panels[index - 1];
+    const opener =
+      panel.index > 0 ? panel.history[panel.index - 1] : left ? addressOf(left) : stack.root;
     return (
       <div
         key={key}
@@ -691,10 +706,7 @@ export function PanelStack({
             active={onScreen}
             canBack={panel.index > 0}
             canForward={panel.index < panel.history.length - 1}
-            onBack={() => {
-              dispatch({ type: "focus", panel: index });
-              dispatch({ type: "back" });
-            }}
+            onBack={back}
             onForward={() => {
               dispatch({ type: "focus", panel: index });
               dispatch({ type: "forward" });
@@ -722,6 +734,8 @@ export function PanelStack({
               onOpen={openFrom(index)}
               onRedirect={(to) => dispatch({ type: "redirect", panel: index, to })}
               onClose={() => dispatch({ type: "close", panel: index })}
+              onBack={back}
+              {...(opener ? { opener } : {})}
               onLeaveGuard={guardSetterFor(key)}
               {...(mode === "compact" && stack.panels[index + 1]
                 ? { current: addressOf(stack.panels[index + 1] as Panel) }

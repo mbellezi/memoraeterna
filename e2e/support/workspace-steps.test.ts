@@ -6,7 +6,9 @@ import {
   noteAddress,
   overviewOutcome,
   stackOf,
-  StepLog
+  StepLog,
+  topicRowKey,
+  unnamedFoldKey
 } from "./workspace-steps.js";
 
 const panel = (...history: string[]) => ({ id: history[0], history, index: history.length - 1 });
@@ -161,5 +163,13 @@ describe("StepLog", () => {
       "import-running dark: colours still moving after 3001 ms (1 finite transitions or animations running)"
     ]);
     expect(steps.contrastFailures()).toEqual([]);
+  });
+});
+
+describe("the navigator's row keys", () => {
+  it("names a topic's row and the fold of a branch's unnamed topics as the app keys them", () => {
+    expect(topicRowKey("abc")).toBe("t:abc");
+    expect(unnamedFoldKey(null)).toBe("u:root");
+    expect(unnamedFoldKey("abc")).toBe("u:t:abc");
   });
 });

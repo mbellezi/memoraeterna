@@ -152,6 +152,21 @@ export interface UnsortedRow extends RowBase {
   expandable: true;
   expanded: boolean;
 }
+/**
+ * Sibling topics that are not named yet, folded into one quiet row (gate U2, the interactions'
+ * first reading: the first import drew five identical "Tópico sem nome" rows). The engine names a
+ * topic after the import settles; until then the row says how many topics are being organised and
+ * what they hold, and opens to their rows when the person asks. A topic leaves it once named.
+ */
+export interface UnnamedRow extends RowBase {
+  type: "unnamed";
+  /** The unnamed topics it holds, in the branch's order. */
+  topicIds: string[];
+  /** Items placed in their subtrees (their rows' counts added up). */
+  items: number;
+  expandable: true;
+  expanded: boolean;
+}
 export interface MoreRow extends RowBase {
   type: "more";
   what: "topics" | "items";
@@ -179,13 +194,17 @@ export interface PlaceRow extends RowBase {
   type: "place";
   place: PlaceEntry;
 }
-export type NavRow = TopicRow | LeafRow | UnsortedRow | MoreRow | StatusRow | PlaceRow;
+export type NavRow = TopicRow | LeafRow | UnsortedRow | UnnamedRow | MoreRow | StatusRow | PlaceRow;
 
-export type ExpandableRow = TopicRow | UnsortedRow;
+export type ExpandableRow = TopicRow | UnsortedRow | UnnamedRow;
 export const isExpandableRow = (row: NavRow): row is ExpandableRow =>
-  (row.type === "topic" || row.type === "unsorted") && row.expandable;
+  (row.type === "topic" || row.type === "unsorted" || row.type === "unnamed") && row.expandable;
 
 export const topicKey = (id: string) => `t:${id}`;
+/** The key of a branch's folded unnamed topics; it is also the key the expanded set keeps. */
+export const unnamedKey = (owner: string) => `u:${owner}`;
+/** Unnamed siblings fold into one row from two on: a lone one is no repetition, its row stays. */
+export const unnamedFoldMin = 2;
 const moreKey = (parentKey: string, what: MoreRow["what"]) => `m:${parentKey}:${what}`;
 const statusKey = (parentKey: string) => `s:${parentKey}`;
 
@@ -193,7 +212,7 @@ const statusKey = (parentKey: string) => `s:${parentKey}`;
 export const topicExpandable = (node: TopicNodeSummary) =>
   node.children > 0 || node.directItems > 0;
 
-type Draft = { row: NavRow; node?: TopicNodeSummary };
+type Draft = { row: NavRow; node?: TopicNodeSummary; members?: TopicNodeSummary[] };
 
 /** The note or source open in the top panel, and the topic that holds it: the tree follows it. */
 export interface LeafFocus {
@@ -275,15 +294,31 @@ function branchRows(
       });
     }
   } else {
+    const unnamed = data.nodes.filter((node) => node.title === null);
+    const folded = unnamed.length >= unnamedFoldMin;
     for (const node of data.nodes) {
+      if (folded && node.title === null) continue;
+      drafts.push({ node, row: topicRow(node, base(topicKey(node.id)), expanded) });
+    }
+    if (folded) {
+      const key = unnamedKey(owner);
+      // The fold opens when the person opens it, and on its own when the tree has to show what is
+      // inside it: an open branch of one of its topics, the open topic, or the open note's topic.
+      const holdsOpen = unnamed.some(
+        (node) =>
+          expanded.has(node.id) ||
+          node.id === options.openTopicId ||
+          node.id === options.focus?.topicId
+      );
       drafts.push({
-        node,
+        members: unnamed,
         row: {
-          ...base(topicKey(node.id)),
-          type: "topic",
-          node,
-          expandable: topicExpandable(node),
-          expanded: topicExpandable(node) && expanded.has(node.id)
+          ...base(key),
+          type: "unnamed",
+          topicIds: unnamed.map((node) => node.id),
+          items: unnamed.reduce((total, node) => total + node.items, 0),
+          expandable: true,
+          expanded: expanded.has(key) || holdsOpen
         }
       });
     }
@@ -355,20 +390,51 @@ function branchRows(
       }
     }
   }
+  const openBranch = (row: NavRow, node: TopicNodeSummary, at: number) => {
+    if (row.type !== "topic" || !row.expanded) return;
+    branchRows(branches, expanded, node.id, row.key, at + 1, out, {
+      leaves: true,
+      waiting: true,
+      focus: options.focus,
+      openTopicId: options.openTopicId ?? null,
+      node
+    });
+  };
   drafts.forEach((draft, index) => {
     draft.row.posInSet = index + 1;
     draft.row.setSize = drafts.length;
     out.push(draft.row);
-    if (draft.node && draft.row.type === "topic" && draft.row.expanded) {
-      branchRows(branches, expanded, draft.node.id, draft.row.key, level + 1, out, {
-        leaves: true,
-        waiting: true,
-        focus: options.focus,
-        openTopicId: options.openTopicId ?? null,
-        node: draft.node
+    if (draft.node) openBranch(draft.row, draft.node, level);
+    if (draft.members && draft.row.type === "unnamed" && draft.row.expanded) {
+      const group = draft.row.key;
+      draft.members.forEach((node, at) => {
+        const row = topicRow(
+          node,
+          {
+            key: topicKey(node.id),
+            level: level + 1,
+            parentKey: group,
+            posInSet: at + 1,
+            setSize: draft.members!.length
+          },
+          expanded
+        );
+        out.push(row);
+        openBranch(row, node, level + 1);
       });
     }
   });
+}
+
+/** One topic's row: a chevron when it has something inside, open when the person opened it. */
+function topicRow(node: TopicNodeSummary, row: RowBase, expanded: ReadonlySet<string>): TopicRow {
+  return {
+    ...row,
+    type: "topic",
+    node,
+    expandable: topicExpandable(node),
+    expanded: topicExpandable(node) && expanded.has(node.id)
+  };
 }
 
 /**

@@ -40,7 +40,7 @@ import { installGestureCounter, readGestures, resetGestures } from "./support/ge
 import { pathMustShow, ribbonFailures } from "./support/path-ribbon.js";
 import { journeysRun } from "./support/profile.js";
 import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
-import { waitForOverview } from "./support/workspace-steps.js";
+import { revealTopicRow, waitForOverview } from "./support/workspace-steps.js";
 
 const workspaceKey = "memora.workspace.v1";
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -217,18 +217,24 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
     const navigator = page.locator('[data-region="navigator"]');
     await expect(navigator.locator('[role="treeitem"]').first()).toBeVisible({ timeout: 60_000 });
 
-    // The branch is opened with the keyboard (Right opens a branch without opening its page).
+    // The branch is opened with the keyboard (Right opens a branch without opening its page). A
+    // topic not named yet may sit in its branch's fold of unnamed topics, which opens the same way
+    // (`revealTopicRow`).
+    const reached: string[] = [];
+    let parent: string | null = null;
     for (const ancestor of ancestors) {
-      const row = navigator.locator(`[role="treeitem"][data-nav-key="t:${ancestor}"]`);
-      await expect(row).toBeVisible({ timeout: 30_000 });
+      const { row, via } = await revealTopicRow(navigator, ancestor, parent, 30_000);
+      reached.push(via);
       if ((await row.getAttribute("aria-expanded")) === "false") {
         await row.focus();
         await page.keyboard.press("ArrowRight");
         await expect(row).toHaveAttribute("aria-expanded", "true");
       }
+      parent = ancestor;
     }
-    const row = navigator.locator(`[role="treeitem"][data-nav-key="t:${topicId}"]`);
-    await expect(row).toBeVisible({ timeout: 30_000 });
+    const { row, via } = await revealTopicRow(navigator, topicId, parent, 30_000);
+    reached.push(via);
+    test.info().annotations.push({ type: "navigator rows", description: reached.join(" > ") });
     const before = (await exploreStack(page)).panels.length;
     await row.click();
 

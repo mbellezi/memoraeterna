@@ -1126,6 +1126,11 @@
       "saveFailed": "The languages could not be saved. Try again."
     },
     "mode": {
+      "hints": {
+        "cloud": "Writing and answers use your cloud model. Connections are checked on this Mac when it has a model for that, and by your cloud model when it does not.",
+        "hybrid": "Search by meaning and the checking of connections run on this Mac; writing and answers use your cloud model.",
+        "local": "Everything runs on this Mac: search by meaning, the checking of connections and writing."
+      },
       "title": "How should the AI work?",
       "description": "Choose where the work happens. You can change this later in Settings.",
       "card": {
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Relations wait for the ranker. Search and reading already work.",
       "rankerFailed": "The ranker could not be installed, so relations wait for it. You can try again under Models in Settings.",
       "tests": {
+        "names": {
+          "answer": "Answers",
+          "decide": "Checking connections",
+          "embed": "Search by meaning",
+          "judge": "Checking connections with the writing model",
+          "writeFast": "Quick writing",
+          "writeQuality": "Careful writing"
+        },
         "title": "Checks",
         "waiting": "Waiting",
         "running": "Checking",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} checks need attention. You can fix them later in Settings.",
       "summaryProblemsOne": "1 check needs attention. You can fix it later in Settings.",
       "retry": "Try again",
-      "continueAnyway": "Continue without it"
+      "continueAnyway": "Continue without it",
+      "titleDone": "All set",
+      "titleDoneProblems": "Setup finished"
     },
     "source": {
       "title": "Add your first source",
@@ -1867,12 +1882,11 @@
       "deleting": "Deleting…",
       "failed": "The source could not be deleted. It is still in your library.",
       "goes": {
-        "connections": "{count} connections between its notes and other notes",
-        "connectionsOne": "1 connection between its notes and other notes",
         "edited": "{count} of them you edited",
         "editedOne": "1 of them you edited",
         "files": "Its summary, its search index and its stored files",
         "heading": "Goes with it",
+        "links": "{counts} between its notes and other notes",
         "none": "No notes or connections were made from it yet",
         "notes": "{count} notes made from it",
         "notesOne": "1 note made from it",
@@ -2049,7 +2063,6 @@
         "pagesOne": "1 page",
         "placed": "{count} placed",
         "placedOne": "1 placed",
-        "readDone": "read",
         "reading": "reading",
         "relationsDone": "{count} connections",
         "relationsDoneOne": "1 connection",
@@ -2144,6 +2157,8 @@
       "pinned": "Pinned",
       "recents": "Recents",
       "topics": "Topics",
+      "unnamedFold": "Organizing · {count} topics",
+      "unnamedFoldHint": "{count} topics not named yet, holding {items} items. Each one leaves this row once it gets its name.",
       "unsorted": "Unsorted",
       "unnamed": "Unnamed topic",
       "untitled": "Untitled",
@@ -3010,6 +3025,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Back to the answer",
+      "openedBy": "Opened by citation {number} of “{question}”",
+      "openedByQuestion": "Opened by a citation of “{question}”",
       "showing": "Showing the cited passage",
       "unavailable": "This passage is not in the current version of the source. It may belong to an earlier version.",
       "cited": "Cited passage"
@@ -3230,6 +3248,13 @@
       "depends_on": "one depends on the other",
       "example_of": "one is an example of the other",
       "clarifies": "one clarifies the other"
+    },
+    "linkedQuestion": {
+      "clarifies": "Does one clarify the other?",
+      "depends_on": "Does one depend on the other?",
+      "example_of": "Is one an example of the other?",
+      "extends": "Does one extend the other?",
+      "supports": "Does one support the other?"
     },
     "stance": {
       "supports": "supports",
@@ -3494,6 +3519,7 @@
       "mostCited": "Most cited in",
       "mostCitedNone": "Not cited under any topic yet",
       "placedByCitations": "placed by the citations",
+      "placing": "Place being chosen",
       "retry": "Try again",
       "tentative": "Likely place:",
       "tentativeQuestion": "by the citations, when the answer is done",
@@ -3849,6 +3875,8 @@
     },
     "drop": {
       "after": "After you drop, you go to the first source in Explore and watch the notes arrive.",
+      "afterSearchable": "After you drop, you go to the first source in Explore and watch its passages become searchable.",
+      "afterStoreOnly": "After you drop, you go to the first source in Explore. It is kept as it is, with no AI.",
       "label": "Drop files to add them",
       "modeError": "The import mode could not be read, so the files are saved as Searchable and organized.",
       "modeLabel": "Mode",
@@ -3877,6 +3905,7 @@
       "unsupportedNoName": "Memora does not read that kind of file yet."
     },
     "importPanel": {
+      "editTitle": "Edit source",
       "errors": {
         "kept": "Nothing was changed.",
         "open": "This source could not be opened for editing."
@@ -4089,6 +4118,8 @@
       "answeringSourcesMany": "{count} sources cited so far",
       "answeringSourcesOne": "{count} source cited so far",
       "canceled": "Stopped by you",
+      "citedMany": "{count} sources cited",
+      "citedOne": "{count} source cited",
       "continue": "Continue",
       "doneOn": "Answered on {date}",
       "retrieving": "Reading the library",

@@ -71,7 +71,7 @@ import { useWriterRouteReady } from "../lib/writer-route";
 import { ImportEstimateChip } from "./onboarding/ImportEstimateChip";
 import { importChunkBasis, type ChunkBasis } from "./onboarding/import-estimate";
 
-type ImportOrigin = "manual" | "file";
+export type ImportOrigin = "manual" | "file";
 type FormValues = Record<string, string>;
 type WizardStepName = "origin" | "file" | "content" | "confirm" | "structure";
 const wizardStepDefinitions = [
@@ -181,6 +181,7 @@ export function ImportView({
   metadataEnrichmentEnabled = true,
   editing,
   parent,
+  initialOrigin = "manual",
   onSaved,
   onCancel,
   onDirtyChange
@@ -190,6 +191,8 @@ export function ImportView({
   active?: boolean;
   metadataEnrichmentEnabled?: boolean;
   editing?: SourceDetail;
+  /** The origin chosen when the form opens: the first run starts on a file, the panel on text. */
+  initialOrigin?: ImportOrigin;
   parent?: {
     id: string;
     title: string;
@@ -233,7 +236,7 @@ export function ImportView({
         };
   const [step, setStep] = useState(editing || parent ? 2 : 0);
   const [sourceType, setSourceType] = useState<SourceItemType>(initialType);
-  const [origin, setOrigin] = useState<ImportOrigin>("manual");
+  const [origin, setOrigin] = useState<ImportOrigin>(initialOrigin);
   const [values, setValues] = useState<FormValues>(formDefaults);
   const [fieldProvenance, setFieldProvenance] = useState<Record<string, MetadataFieldProvenance>>(
     () =>
@@ -931,7 +934,7 @@ export function ImportView({
         {step === 0 ? (
           <>
             <header>
-              <h2 className="text-xl font-semibold">{t("intake.originTitle")}</h2>
+              <h2 className="font-reading text-xl font-semibold">{t("intake.originTitle")}</h2>
               <p className="mt-1 text-sm text-slate-500">{t("intake.originHint")}</p>
             </header>
             <OriginStep t={t} value={origin} onChange={setOrigin} />
@@ -1202,8 +1205,10 @@ export function ImportView({
         </p>
       ) : null}
       <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
+        {/* Nothing is said before something happens: an idle "Pronto" beside Continuar said
+            nothing (gate U2, the interactions' first reading). */}
         <p role="status" className="min-w-0 text-xs text-slate-500">
-          {t(status)}
+          {status === "shell.states.ready" ? null : t(status)}
         </p>
         <div className="flex flex-wrap gap-2">
           {onCancel ? (
@@ -1353,23 +1358,28 @@ function OriginStep({
           type="button"
           aria-pressed={value === origin}
           onClick={() => onChange(origin)}
+          // On the tokens, the chosen card marked as a selection is, and the glyph in a 32 px
+          // square well that never stretches beside a long description (gate U2, the interactions'
+          // first reading: "stretched vertical capsules"). Its redesign is F6's (D32).
           className={cn(
-            "flex items-center gap-4 rounded-xl border p-4 text-left",
+            "flex items-start gap-4 rounded-xl border p-4 text-left",
             value === origin
-              ? "border-cyan-500 bg-cyan-50 ring-2 ring-cyan-500/15 dark:bg-cyan-950/40"
-              : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950"
+              ? "border-accent bg-surface-selected"
+              : "border-border-strong bg-surface hover:bg-surface-hover"
           )}
         >
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
             {origin === "manual" ? (
-              <StickyNote className="h-6 w-6" />
+              <StickyNote aria-hidden="true" className="size-4" />
             ) : (
-              <FileUp className="h-6 w-6" />
+              <FileUp aria-hidden="true" className="size-4" />
             )}
           </span>
           <span>
-            <span className="block font-semibold">{t(`import.modes.${origin}` as MessageKey)}</span>
-            <span className="mt-2 block text-sm leading-6 text-slate-500">
+            <span className="block font-semibold text-foreground">
+              {t(`import.modes.${origin}` as MessageKey)}
+            </span>
+            <span className="mt-1 block text-sm leading-6 text-secondary-foreground">
               {t(`import.originDescriptions.${origin}` as MessageKey)}
             </span>
           </span>

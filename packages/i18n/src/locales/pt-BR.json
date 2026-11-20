@@ -813,7 +813,7 @@
       "signIn": "entre de novo no provedor de IA"
     },
     "scope": {
-      "library": "Toda a Biblioteca",
+      "library": "Toda a biblioteca",
       "sourcesMany": "{count} fontes escolhidas",
       "sourcesOne": "{count} fonte escolhida",
       "topic": "Tópico: {title}",
@@ -1126,6 +1126,11 @@
       "saveFailed": "Não foi possível salvar os idiomas. Tente de novo."
     },
     "mode": {
+      "hints": {
+        "cloud": "A escrita e as respostas usam seu modelo na nuvem. As conexões são conferidas neste Mac quando há um modelo para isso, e pelo modelo na nuvem quando não há.",
+        "hybrid": "A busca por significado e a conferência das conexões rodam neste Mac; a escrita e as respostas usam seu modelo na nuvem.",
+        "local": "Tudo roda neste Mac: a busca por significado, a conferência das conexões e a escrita."
+      },
       "title": "Como a IA deve trabalhar?",
       "description": "Escolha onde o trabalho acontece. Você pode mudar isso depois, em Ajustes.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} de memória",
         "summaryNoChip": "{memory} de memória",
         "translated": "Este aplicativo roda pelo Rosetta. Uma versão nativa é mais rápida.",
-        "recommended": "Recomendado para este computador",
+        "recommended": "Recomendada para este computador",
         "catalogError": "Não foi possível ler a lista de modelos, então os tamanhos de download não aparecem."
       },
       "choices": "Escolha uma configuração",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "As relações esperam o ranqueador. A busca e a leitura já funcionam.",
       "rankerFailed": "Não foi possível instalar o ranqueador, então as relações esperam por ele. Você pode tentar de novo em Ajustes › Modelos.",
       "tests": {
+        "names": {
+          "answer": "Respostas",
+          "decide": "Conferência das conexões",
+          "embed": "Busca por significado",
+          "judge": "Conferência das conexões pelo modelo de escrita",
+          "writeFast": "Escrita rápida",
+          "writeQuality": "Escrita cuidadosa"
+        },
         "title": "Verificações",
         "waiting": "Aguardando",
         "running": "Verificando",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} verificações precisam de atenção. Você pode corrigi-las depois, em Ajustes.",
       "summaryProblemsOne": "1 verificação precisa de atenção. Você pode corrigi-la depois, em Ajustes.",
       "retry": "Tentar de novo",
-      "continueAnyway": "Continuar sem isso"
+      "continueAnyway": "Continuar sem isso",
+      "titleDone": "Tudo pronto",
+      "titleDoneProblems": "Configuração concluída"
     },
     "source": {
       "title": "Adicione sua primeira fonte",
@@ -1867,12 +1882,11 @@
       "deleting": "Excluindo…",
       "failed": "Não foi possível excluir a fonte. Ela continua na sua biblioteca.",
       "goes": {
-        "connections": "{count} conexões entre as notas dela e outras notas",
-        "connectionsOne": "1 conexão entre as notas dela e outras notas",
         "edited": "entre elas, {count} que você editou",
         "editedOne": "entre elas, 1 que você editou",
         "files": "O resumo, o índice de busca e os arquivos guardados",
         "heading": "Vai junto",
+        "links": "{counts} entre as notas dela e outras notas",
         "none": "Ainda não há notas nem conexões feitas a partir dela",
         "notes": "{count} notas feitas a partir dela",
         "notesOne": "1 nota feita a partir dela",
@@ -2049,7 +2063,6 @@
         "pagesOne": "1 página",
         "placed": "{count} colocadas",
         "placedOne": "1 colocada",
-        "readDone": "lida",
         "reading": "lendo",
         "relationsDone": "{count} conexões",
         "relationsDoneOne": "1 conexão",
@@ -2144,6 +2157,8 @@
       "pinned": "Fixados",
       "recents": "Recentes",
       "topics": "Tópicos",
+      "unnamedFold": "Organizando · {count} tópicos",
+      "unnamedFoldHint": "{count} tópicos ainda sem nome, com {items} itens. Cada um sai desta linha quando recebe o nome.",
       "unsorted": "Sem lugar",
       "unnamed": "Tópico sem nome",
       "untitled": "Sem título",
@@ -3010,6 +3025,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Voltar à resposta",
+      "openedBy": "Aberto pela citação {number} de “{question}”",
+      "openedByQuestion": "Aberto por uma citação de “{question}”",
       "showing": "Mostrando o trecho citado",
       "unavailable": "Este trecho não está na versão atual da fonte. Ele pode pertencer a uma versão anterior.",
       "cited": "Trecho citado"
@@ -3230,6 +3248,13 @@
       "depends_on": "uma depende da outra",
       "example_of": "uma é exemplo da outra",
       "clarifies": "uma esclarece a outra"
+    },
+    "linkedQuestion": {
+      "clarifies": "Uma esclarece a outra?",
+      "depends_on": "Uma depende da outra?",
+      "example_of": "Uma é exemplo da outra?",
+      "extends": "Uma estende a outra?",
+      "supports": "Uma apoia a outra?"
     },
     "stance": {
       "supports": "apoia",
@@ -3494,6 +3519,7 @@
       "mostCited": "Mais citada em",
       "mostCitedNone": "Ainda não citada em nenhum tópico",
       "placedByCitations": "colocada pelas citações",
+      "placing": "Lugar em definição",
       "retry": "Tentar de novo",
       "tentative": "Lugar provável:",
       "tentativeQuestion": "pelas citações, quando a resposta terminar",
@@ -3849,6 +3875,8 @@
     },
     "drop": {
       "after": "Depois de soltar, você vai para a primeira fonte em Explorar e vê as notas chegando.",
+      "afterSearchable": "Depois de soltar, você vai para a primeira fonte em Explorar e vê os trechos ficando pesquisáveis.",
+      "afterStoreOnly": "Depois de soltar, você vai para a primeira fonte em Explorar. Ela fica guardada como está, sem IA.",
       "label": "Solte arquivos para adicioná-los",
       "modeError": "Não deu para ver o modo de importação, então os arquivos entram como Pesquisável e organizado.",
       "modeLabel": "Modo",
@@ -3877,6 +3905,7 @@
       "unsupportedNoName": "O Memora ainda não lê esse tipo de arquivo."
     },
     "importPanel": {
+      "editTitle": "Editar fonte",
       "errors": {
         "kept": "Nada foi alterado.",
         "open": "Não foi possível abrir esta fonte para edição."
@@ -4089,6 +4118,8 @@
       "answeringSourcesMany": "{count} fontes citadas até agora",
       "answeringSourcesOne": "{count} fonte citada até agora",
       "canceled": "Parada por você",
+      "citedMany": "{count} fontes citadas",
+      "citedOne": "{count} fonte citada",
       "continue": "Continuar",
       "doneOn": "Respondida em {date}",
       "retrieving": "Lendo a biblioteca",

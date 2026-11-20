@@ -77,6 +77,18 @@ describe("the strip's form", () => {
 });
 
 describe("the six steps", () => {
+  it("say nothing under a read text with no page count, never the step's own word again", () => {
+    // Gate U2, the interactions' first reading: "Lida" over "lida".
+    const progress = base();
+    const read = (state: "done" | "running") =>
+      stripModel(
+        { ...progress, steps: { ...progress.steps, read: { state, pages: null } } },
+        now
+      ).steps.find((step) => step.id === "read")?.value;
+    expect(read("done")).toBeNull();
+    expect(read("running")).toEqual({ key: "sourcePage.strip.values.reading" });
+  });
+
   it("run in the design's order with the words of the design", () => {
     const model = stripModel(base(), now);
     expect(model.steps.map((step) => step.id)).toEqual([

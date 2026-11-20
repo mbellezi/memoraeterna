@@ -313,6 +313,13 @@ export function PathRibbonView({
           <span className="min-w-0 flex-1 basis-0 text-secondary-foreground">
             {t("panelFrame.ribbon.tentativeQuestionNone")}
           </span>
+        ) : place === "tentativeSource" ? (
+          // A source still being read has no probable topic yet: its place is being chosen, which
+          // "Sem lugar" (the unsorted state) read as a failure (gate U2, the interactions' first
+          // reading, j1/04).
+          <span className="min-w-0 flex-1 basis-0 text-secondary-foreground italic">
+            {t("panelFrame.ribbon.placing")}
+          </span>
         ) : (
           <span>{t("panelFrame.ribbon.unsorted")}</span>
         )}
@@ -350,6 +357,22 @@ export function PathRibbonView({
           className={cn("text-object-topic", compact ? "mt-[2px]" : "mt-[3px]")}
         />
         <span>{t("panelFrame.ribbon.topLevel")}</span>
+      </nav>
+    );
+  // A source whose probable topics are none of them named yet: "Lugar provável: Tópico sem nome"
+  // told nothing (gate U2, the interactions' first reading, j1/05). The place is being chosen.
+  if (place === "tentativeSource" && segments.every((entry) => entry.title === ""))
+    return (
+      <nav
+        aria-label={t("panelFrame.ribbon.label")}
+        data-path-ribbon=""
+        data-ribbon-state="tentative"
+        className={shell}
+      >
+        <ObjectKindGlyph kind="topic" size={14} className="mt-[3px] text-muted-foreground" />
+        <span className="min-w-0 flex-1 basis-0 text-secondary-foreground italic">
+          {t("panelFrame.ribbon.placing")}
+        </span>
       </nav>
     );
   const clause =
@@ -398,7 +421,8 @@ export function PathRibbonView({
       );
     const last = index === shown.length - 1;
     const leaf = !isTopic && last;
-    const label = entry.title === "" ? t("panelFrame.ribbon.untitled") : entry.title;
+    // A topic the Gardener has not named yet: where it sits is still being chosen.
+    const label = entry.title === "" ? t("panelFrame.ribbon.placing") : entry.title;
     return joined(
       entry,
       index,

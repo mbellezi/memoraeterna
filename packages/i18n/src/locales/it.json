@@ -813,7 +813,7 @@
       "signIn": "accedi di nuovo al provider IA"
     },
     "scope": {
-      "library": "Tutta la Biblioteca",
+      "library": "Tutta la biblioteca",
       "sourcesMany": "{count} fonti scelte",
       "sourcesOne": "{count} fonte scelta",
       "topic": "Argomento: {title}",
@@ -1126,6 +1126,11 @@
       "saveFailed": "Non è stato possibile salvare le lingue. Riprova."
     },
     "mode": {
+      "hints": {
+        "cloud": "Scrittura e risposte usano il tuo modello nel cloud. I collegamenti sono verificati su questo Mac quando c'è un modello per farlo, e dal modello nel cloud quando non c'è.",
+        "hybrid": "La ricerca per significato e la verifica dei collegamenti girano su questo Mac; scrittura e risposte usano il tuo modello nel cloud.",
+        "local": "Tutto gira su questo Mac: la ricerca per significato, la verifica dei collegamenti e la scrittura."
+      },
       "title": "Come deve lavorare l'IA?",
       "description": "Scegli dove avviene il lavoro. Puoi cambiarlo più tardi nelle Impostazioni.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} di memoria",
         "summaryNoChip": "{memory} di memoria",
         "translated": "Questa app viene eseguita tramite Rosetta. Una versione nativa è più veloce.",
-        "recommended": "Consigliato per questo computer",
+        "recommended": "Consigliata per questo computer",
         "catalogError": "Non è stato possibile leggere l'elenco dei modelli, quindi le dimensioni dei download non sono mostrate."
       },
       "choices": "Scegli una configurazione",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Le relazioni attendono il classificatore. La ricerca e la lettura funzionano già.",
       "rankerFailed": "Non è stato possibile installare il classificatore, quindi le relazioni lo attendono. Puoi riprovare in Modelli, nelle Impostazioni.",
       "tests": {
+        "names": {
+          "answer": "Risposte",
+          "decide": "Verifica dei collegamenti",
+          "embed": "Ricerca per significato",
+          "judge": "Verifica dei collegamenti con il modello di scrittura",
+          "writeFast": "Scrittura rapida",
+          "writeQuality": "Scrittura accurata"
+        },
         "title": "Verifiche",
         "waiting": "In attesa",
         "running": "Verifica in corso",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} verifiche richiedono attenzione. Puoi correggerle più tardi nelle Impostazioni.",
       "summaryProblemsOne": "1 verifica richiede attenzione. Puoi correggerla più tardi nelle Impostazioni.",
       "retry": "Riprova",
-      "continueAnyway": "Continua senza"
+      "continueAnyway": "Continua senza",
+      "titleDone": "Tutto pronto",
+      "titleDoneProblems": "Configurazione completata"
     },
     "source": {
       "title": "Aggiungi la tua prima fonte",
@@ -1867,12 +1882,11 @@
       "deleting": "Eliminazione…",
       "failed": "Non è stato possibile eliminare la fonte. È ancora nella tua libreria.",
       "goes": {
-        "connections": "{count} collegamenti tra le sue note e altre note",
-        "connectionsOne": "1 collegamento tra le sue note e altre note",
         "edited": "tra queste, {count} modificate da te",
         "editedOne": "tra queste, 1 modificata da te",
         "files": "Il riassunto, l’indice di ricerca e i file salvati",
         "heading": "Viene eliminato con essa",
+        "links": "{counts} tra le sue note e altre note",
         "none": "Non sono ancora state create note o collegamenti da essa",
         "notes": "{count} note create da essa",
         "notesOne": "1 nota creata da essa",
@@ -2049,7 +2063,6 @@
         "pagesOne": "1 pagina",
         "placed": "{count} collocate",
         "placedOne": "1 collocata",
-        "readDone": "letta",
         "reading": "lettura",
         "relationsDone": "{count} collegamenti",
         "relationsDoneOne": "1 collegamento",
@@ -2144,6 +2157,8 @@
       "pinned": "Fissati",
       "recents": "Recenti",
       "topics": "Argomenti",
+      "unnamedFold": "In organizzazione · {count} argomenti",
+      "unnamedFoldHint": "{count} argomenti ancora senza nome, con {items} elementi. Ognuno lascia questa riga quando riceve il nome.",
       "unsorted": "Senza posto",
       "unnamed": "Argomento senza nome",
       "untitled": "Senza titolo",
@@ -3010,6 +3025,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Torna alla risposta",
+      "openedBy": "Aperto dalla citazione {number} di “{question}”",
+      "openedByQuestion": "Aperto da una citazione di “{question}”",
       "showing": "Passaggio citato in evidenza",
       "unavailable": "Questo passaggio non è nella versione attuale della fonte. Potrebbe appartenere a una versione precedente.",
       "cited": "Passaggio citato"
@@ -3230,6 +3248,13 @@
       "depends_on": "una dipende dall’altra",
       "example_of": "una è un esempio dell’altra",
       "clarifies": "una chiarisce l’altra"
+    },
+    "linkedQuestion": {
+      "clarifies": "Una chiarisce l’altra?",
+      "depends_on": "Una dipende dall’altra?",
+      "example_of": "Una è un esempio dell’altra?",
+      "extends": "Una estende l’altra?",
+      "supports": "Una sostiene l’altra?"
     },
     "stance": {
       "supports": "sostiene",
@@ -3494,6 +3519,7 @@
       "mostCited": "La più citata in",
       "mostCitedNone": "Ancora non citata in nessun argomento",
       "placedByCitations": "collocata dalle citazioni",
+      "placing": "Posto in definizione",
       "retry": "Riprova",
       "tentative": "Posizione probabile:",
       "tentativeQuestion": "dalle citazioni, quando la risposta sarà finita",
@@ -3849,6 +3875,8 @@
     },
     "drop": {
       "after": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi arrivare le note.",
+      "afterSearchable": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi i passaggi diventare ricercabili.",
+      "afterStoreOnly": "Dopo aver rilasciato, vai alla prima fonte in Esplora. Resta conservata così com'è, senza IA.",
       "label": "Rilascia i file per aggiungerli",
       "modeError": "Non è stato possibile leggere la modalità di importazione, quindi i file entrano come Ricercabile e organizzato.",
       "modeLabel": "Modalità",
@@ -3877,6 +3905,7 @@
       "unsupportedNoName": "Memora non legge ancora quel tipo di file."
     },
     "importPanel": {
+      "editTitle": "Modifica fonte",
       "errors": {
         "kept": "Non è stato modificato nulla.",
         "open": "Non è stato possibile aprire questa fonte per la modifica."
@@ -4089,6 +4118,8 @@
       "answeringSourcesMany": "{count} fonti citate finora",
       "answeringSourcesOne": "{count} fonte citata finora",
       "canceled": "Interrotta da te",
+      "citedMany": "{count} fonti citate",
+      "citedOne": "{count} fonte citata",
       "continue": "Continua",
       "doneOn": "Risposta il {date}",
       "retrieving": "Lettura della biblioteca",

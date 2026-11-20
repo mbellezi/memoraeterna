@@ -142,23 +142,21 @@ describe("the Ask panel's four states", () => {
     expect(html).not.toContain("Nothing asked yet.");
   });
 
-  it("steps the send button down after a failed send, so the retry is the one action that says so", () => {
-    const sendButton = (html: string) =>
-      html.match(/<button[^>]*aria-label="Ask"[^>]*>/u)?.[0] ?? "";
-    const labelled = (html: string) =>
-      /<button[^>]*aria-label="Ask"[^>]*>.*?Ask<\/button>/u.test(html);
-    const idleHtml = draw(snapshot("idle", []));
-    const idle = sendButton(idleHtml);
+  it("keeps one labelled primary button in every state; after a failed send it is the one retry", () => {
+    // Gate U2, the interactions' first reading: the error state showed an unlabelled arrow and a
+    // second "Retry" that sent the same words.
+    const button = (html: string, name: string) =>
+      new RegExp(`<button[^>]*aria-label="${name}"[^>]*>.*?${name}</button>`, "u").exec(
+        html
+      )?.[0] ?? "";
+    const idle = button(draw(snapshot("idle", [])), "Ask");
     expect(idle).toContain("border-accent bg-accent text-accent-foreground");
-    expect(labelled(idleHtml)).toBe(true);
-    const failed = draw(snapshot("error", []));
-    // Icon only while the failed words are in the field: the retry is the one labelled action.
-    expect(labelled(failed)).toBe(false);
-    expect(sendButton(failed)).toContain('aria-label="Ask"');
-    expect(sendButton(failed)).not.toContain("border-accent bg-accent text-accent-foreground");
-    expect(sendButton(failed)).toContain("bg-surface");
-    // "Tentar de novo" is still there, once.
-    expect(failed.match(/Retry/gu)).toHaveLength(1);
+    const failedHtml = draw(snapshot("error", []));
+    const failed = button(failedHtml, "Retry");
+    expect(failed).toContain("border-accent bg-accent text-accent-foreground");
+    expect(failedHtml).not.toContain('aria-label="Ask"');
+    // "Tentar de novo" is there once, in the field.
+    expect(failedHtml.match(/>Retry</gu)).toHaveLength(1);
   });
 
   it("refuses a scope that is not the library, a topic or a source, before anything is sent", () => {

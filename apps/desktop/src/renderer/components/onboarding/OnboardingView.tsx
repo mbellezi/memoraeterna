@@ -7,6 +7,7 @@ import { Button } from "../ui/button";
 import { LanguagesStep } from "./LanguagesStep";
 import { ModeStep } from "./ModeStep";
 import { SetupStep } from "./SetupStep";
+import { failedTestCount } from "./onboarding-model";
 import {
   canStartSetup,
   type OnboardingController,
@@ -68,7 +69,14 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
   useEffect(() => {
     headingRef.current?.focus();
   }, [phase]);
-  const titleKey = titles[phase];
+  // Once every part is set up the title says so: "Configurando" stayed over rows that all said
+  // "Concluído" (gate U2, the interactions' first reading).
+  const titleKey =
+    phase === "testing" && snapshot.setup.status === "done"
+      ? failedTestCount(snapshot.setup.tests) === 0
+        ? "onboarding.setup.titleDone"
+        : "onboarding.setup.titleDoneProblems"
+      : titles[phase];
 
   return (
     <div

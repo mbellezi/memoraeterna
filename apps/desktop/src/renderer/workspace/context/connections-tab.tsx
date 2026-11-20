@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { Check, Delete, Link2, X } from "lucide-react";
+import { Delete, Link2 } from "lucide-react";
 import {
   formatObjectAddress,
   type NotePageRelation,
@@ -79,8 +79,10 @@ export { ConnectionsTab as Component };
 /**
  * The question a suggestion's box asks, which the person answers with Keep or Remove: "Apoia esta
  * nota?" when the other note would be the subject (the row below it names that note), "Esta nota
- * apoia a nota abaixo?" when this note would be, and "Ligadas por apoio?" when the pair has no
- * direction. A symmetric type reads the first way.
+ * apoia a nota abaixo?" when this note would be, and "Uma apoia a outra?" when the pair has no
+ * direction: one whole question per type and language, in the words the note's own box uses ("uma
+ * apoia a outra"; gate U2, the interactions' first reading: "Ligadas por exemplo?" read as "linked,
+ * for example?"). A symmetric type reads the first way.
  */
 function suggestionQuestion(t: Translator, row: ConnectionRow): string {
   const sentence = relationSentence({
@@ -89,13 +91,15 @@ function suggestionQuestion(t: Translator, row: ConnectionRow): string {
     directionSource: row.directionSource
   });
   const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  const { sentences, linkedQuestionKey } = relationTypeView(row.type);
   if (sentence.key === "notePage.card.undirected")
-    return t("contextPanel.connections.question.linked", {
-      values: { heading: t(groupHeadingKey(row.stance, "linked")) }
-    });
+    return linkedQuestionKey
+      ? t(linkedQuestionKey)
+      : t("contextPanel.connections.question.linked", {
+          values: { heading: t(groupHeadingKey(row.stance, "linked")) }
+        });
   // Whole sentences per language ("Esta nota depende da nota abaixo?", "Depende desta nota?"): no
   // preposition is joined to a noun phrase here (gate U2, sixth reading).
-  const { sentences } = relationTypeView(row.type);
   if (sentence.subject === "this" && sentences.thisToBelow)
     return t("contextPanel.connections.question.thisSubject", {
       values: { sentence: t(sentences.thisToBelow) }
@@ -338,7 +342,10 @@ function SuggestionBox({
         onOpen={onOpen}
       />
       {/* The small buttons keep Keep and Remove on one row in the 304 px overlay, even beside an
-          always-shown scroll bar: a box that stacks them fits only two suggestions on screen. */}
+          always-shown scroll bar: a box that stacks them fits only two suggestions on screen. They
+          read "Manter A" and "Remover ⌫" (design record 6.3), their keycaps the only marks: with a
+          check and a cross as well the row was a pixel too wide in pt-BR and wrapped in some boxes
+          and not others (gate U2, the interactions' first reading). The meta line above wraps. */}
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <Button
           variant="secondary"
@@ -349,7 +356,6 @@ function SuggestionBox({
           disabled={pending}
           onClick={() => onReview(row, "keep")}
         >
-          <Check aria-hidden="true" />
           {t("contextPanel.connections.actions.keep")}
           <Kbd>A</Kbd>
         </Button>
@@ -362,7 +368,6 @@ function SuggestionBox({
           disabled={pending}
           onClick={() => onReview(row, "remove")}
         >
-          <X aria-hidden="true" />
           {t("contextPanel.connections.actions.remove")}
           <Kbd aria-hidden="true">
             <Delete className="size-3.5" />

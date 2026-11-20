@@ -813,7 +813,7 @@
       "signIn": "vuelve a iniciar sesión en tu proveedor de IA"
     },
     "scope": {
-      "library": "Toda la Biblioteca",
+      "library": "Toda la biblioteca",
       "sourcesMany": "{count} fuentes elegidas",
       "sourcesOne": "{count} fuente elegida",
       "topic": "Tema: {title}",
@@ -1126,6 +1126,11 @@
       "saveFailed": "No se pudieron guardar los idiomas. Inténtalo de nuevo."
     },
     "mode": {
+      "hints": {
+        "cloud": "La redacción y las respuestas usan tu modelo en la nube. Las conexiones se comprueban en este Mac cuando hay un modelo para ello, y con el modelo en la nube cuando no lo hay.",
+        "hybrid": "La búsqueda por significado y la comprobación de las conexiones se ejecutan en este Mac; la redacción y las respuestas usan tu modelo en la nube.",
+        "local": "Todo se ejecuta en este Mac: la búsqueda por significado, la comprobación de las conexiones y la redacción."
+      },
       "title": "¿Cómo debe trabajar la IA?",
       "description": "Elige dónde se hace el trabajo. Puedes cambiarlo más tarde en Ajustes.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} de memoria",
         "summaryNoChip": "{memory} de memoria",
         "translated": "Esta aplicación se ejecuta con Rosetta. Una versión nativa es más rápida.",
-        "recommended": "Recomendado para este ordenador",
+        "recommended": "Recomendada para este ordenador",
         "catalogError": "No se pudo leer la lista de modelos, así que no se muestran los tamaños de descarga."
       },
       "choices": "Elige una configuración",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Las relaciones esperan al clasificador. La búsqueda y la lectura ya funcionan.",
       "rankerFailed": "No se pudo instalar el clasificador, así que las relaciones lo esperan. Puedes volver a intentarlo en Modelos, dentro de Ajustes.",
       "tests": {
+        "names": {
+          "answer": "Respuestas",
+          "decide": "Comprobación de las conexiones",
+          "embed": "Búsqueda por significado",
+          "judge": "Comprobación de las conexiones con el modelo de redacción",
+          "writeFast": "Redacción rápida",
+          "writeQuality": "Redacción cuidadosa"
+        },
         "title": "Comprobaciones",
         "waiting": "En espera",
         "running": "Comprobando",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} comprobaciones requieren atención. Puedes corregirlas más tarde en Ajustes.",
       "summaryProblemsOne": "1 comprobación requiere atención. Puedes corregirla más tarde en Ajustes.",
       "retry": "Reintentar",
-      "continueAnyway": "Continuar sin ello"
+      "continueAnyway": "Continuar sin ello",
+      "titleDone": "Todo listo",
+      "titleDoneProblems": "Configuración terminada"
     },
     "source": {
       "title": "Añade tu primera fuente",
@@ -1867,12 +1882,11 @@
       "deleting": "Eliminando…",
       "failed": "No se pudo eliminar la fuente. Sigue en tu biblioteca.",
       "goes": {
-        "connections": "{count} conexiones entre sus notas y otras notas",
-        "connectionsOne": "1 conexión entre sus notas y otras notas",
         "edited": "entre ellas, {count} que editaste",
         "editedOne": "entre ellas, 1 que editaste",
         "files": "Su resumen, su índice de búsqueda y sus archivos guardados",
         "heading": "Se va con ella",
+        "links": "{counts} entre sus notas y otras notas",
         "none": "Todavía no hay notas ni conexiones hechas a partir de ella",
         "notes": "{count} notas hechas a partir de ella",
         "notesOne": "1 nota hecha a partir de ella",
@@ -2049,7 +2063,6 @@
         "pagesOne": "1 página",
         "placed": "{count} colocadas",
         "placedOne": "1 colocada",
-        "readDone": "leída",
         "reading": "leyendo",
         "relationsDone": "{count} conexiones",
         "relationsDoneOne": "1 conexión",
@@ -2144,6 +2157,8 @@
       "pinned": "Fijados",
       "recents": "Recientes",
       "topics": "Temas",
+      "unnamedFold": "Organizando · {count} temas",
+      "unnamedFoldHint": "{count} temas aún sin nombre, con {items} elementos. Cada uno sale de esta fila cuando recibe su nombre.",
       "unsorted": "Sin lugar",
       "unnamed": "Tema sin nombre",
       "untitled": "Sin título",
@@ -3010,6 +3025,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Volver a la respuesta",
+      "openedBy": "Abierto por la cita {number} de “{question}”",
+      "openedByQuestion": "Abierto por una cita de “{question}”",
       "showing": "Mostrando el pasaje citado",
       "unavailable": "Este pasaje no está en la versión actual de la fuente. Puede pertenecer a una versión anterior.",
       "cited": "Pasaje citado"
@@ -3230,6 +3248,13 @@
       "depends_on": "una depende de la otra",
       "example_of": "una es ejemplo de la otra",
       "clarifies": "una aclara la otra"
+    },
+    "linkedQuestion": {
+      "clarifies": "¿Una aclara la otra?",
+      "depends_on": "¿Una depende de la otra?",
+      "example_of": "¿Una es ejemplo de la otra?",
+      "extends": "¿Una amplía la otra?",
+      "supports": "¿Una apoya a la otra?"
     },
     "stance": {
       "supports": "apoya",
@@ -3494,6 +3519,7 @@
       "mostCited": "Más citada en",
       "mostCitedNone": "Aún no citada en ningún tema",
       "placedByCitations": "colocada por las citas",
+      "placing": "Lugar por definir",
       "retry": "Intentar de nuevo",
       "tentative": "Lugar probable:",
       "tentativeQuestion": "por las citas, cuando termine la respuesta",
@@ -3849,6 +3875,8 @@
     },
     "drop": {
       "after": "Al soltar, vas a la primera fuente en Explorar y ves llegar las notas.",
+      "afterSearchable": "Al soltar, vas a la primera fuente en Explorar y ves cómo sus fragmentos se vuelven buscables.",
+      "afterStoreOnly": "Al soltar, vas a la primera fuente en Explorar. Se guarda tal como está, sin IA.",
       "label": "Suelta archivos para añadirlos",
       "modeError": "No se pudo ver el modo de importación, así que los archivos entran como Buscable y organizado.",
       "modeLabel": "Modo",
@@ -3877,6 +3905,7 @@
       "unsupportedNoName": "Memora aún no lee ese tipo de archivo."
     },
     "importPanel": {
+      "editTitle": "Editar fuente",
       "errors": {
         "kept": "No se cambió nada.",
         "open": "No se pudo abrir esta fuente para editarla."
@@ -4089,6 +4118,8 @@
       "answeringSourcesMany": "{count} fuentes citadas hasta ahora",
       "answeringSourcesOne": "{count} fuente citada hasta ahora",
       "canceled": "Detenida por ti",
+      "citedMany": "{count} fuentes citadas",
+      "citedOne": "{count} fuente citada",
       "continue": "Continuar",
       "doneOn": "Respondida el {date}",
       "retrieving": "Leyendo la biblioteca",

@@ -31,12 +31,6 @@ export interface AskComposerProps {
   /** Show the Enter and Shift-Enter hints under the field. */
   hints?: boolean;
   inputRef?: Ref<HTMLTextAreaElement> | undefined;
-  /**
-   * How loud the send button is: primary by default. After a failed send the panel's one "Tentar de
-   * novo" is the only labelled action, so the send button steps down to secondary and loses its
-   * label (an icon with its name on hover and for a screen reader); Enter still sends.
-   */
-  submitVariant?: "primary" | "secondary";
   className?: string;
 }
 
@@ -61,7 +55,6 @@ export function AskComposer({
   roomy = false,
   hints = false,
   inputRef,
-  submitVariant = "primary",
   className
 }: AskComposerProps) {
   const noteId = useId();
@@ -86,7 +79,7 @@ export function AskComposer({
   const sendButton = (
     <Button
       type="button"
-      variant={submitVariant}
+      variant="primary"
       aria-label={sendLabel}
       disabled={!canSend}
       aria-busy={busy}
@@ -94,11 +87,11 @@ export function AskComposer({
       className="h-8 shrink-0 px-2.5"
     >
       <ArrowUp aria-hidden="true" />
-      {roomy && submitVariant === "primary" ? sendLabel : null}
+      {roomy ? sendLabel : null}
     </Button>
   );
   // A button without a visible label keeps its name reachable on hover and focus.
-  const iconOnly = !roomy || submitVariant !== "primary";
+  const iconOnly = !roomy;
 
   return (
     <div className={cn("grid min-w-0 max-w-(--measure) gap-1.5", className)}>

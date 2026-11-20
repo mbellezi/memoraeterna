@@ -96,10 +96,14 @@ export const presetNameKeys: Record<AiPresetId, MessageKey> = {
   cloud: "settings.ai.classes.setup.cloud"
 };
 
+/**
+ * The cards' second lines in plain words: the first run is no place for "embeddings", "ranqueador"
+ * or "juiz generativo" (gate U2, the interactions' first reading). Settings keeps its own words.
+ */
 export const presetHintKeys: Record<AiPresetId, MessageKey> = {
-  local: "settings.ai.classes.setup.localHint",
-  hybrid: "settings.ai.classes.setup.hybridHint",
-  cloud: "settings.ai.classes.setup.cloudHint"
+  local: "onboarding.mode.hints.local",
+  hybrid: "onboarding.mode.hints.hybrid",
+  cloud: "onboarding.mode.hints.cloud"
 };
 
 /** What the card says when Local is refused: Apple silicon, or the memory its writer needs. */
@@ -186,13 +190,14 @@ export function downloadShare(download: Pick<DownloadView, "downloadedBytes" | "
     : null;
 }
 
+/** Each check named by what it does for the person, not by the model class it tests. */
 export const classTestNameKeys: Record<AiClassRouteTarget, MessageKey> = {
-  embed: "settings.ai.classes.classes.embed.name",
-  decide: "settings.ai.classes.classes.decide.name",
-  "write-fast": "settings.ai.classes.classes.writeFast.name",
-  "write-quality": "settings.ai.classes.classes.writeQuality.name",
-  answer: "settings.ai.classes.classes.answer.name",
-  judge: "settings.ai.classes.judge.title"
+  embed: "onboarding.setup.tests.names.embed",
+  decide: "onboarding.setup.tests.names.decide",
+  "write-fast": "onboarding.setup.tests.names.writeFast",
+  "write-quality": "onboarding.setup.tests.names.writeQuality",
+  answer: "onboarding.setup.tests.names.answer",
+  judge: "onboarding.setup.tests.names.judge"
 };
 
 export type ClassTestState = "waiting" | "running" | "passed" | "failed" | "none";

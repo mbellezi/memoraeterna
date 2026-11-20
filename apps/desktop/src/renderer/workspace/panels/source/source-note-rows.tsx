@@ -18,10 +18,12 @@ import { sectionWords, type NoteRow } from "./source-panel-model";
 
 /**
  * A crumb's words: its title, or for a topic the Gardener has not named yet the words the path
- * ribbon uses ("Tópico sem nome", drawn in italic), so a chip is never a glyph with no name.
+ * ribbon uses ("Lugar em definição", drawn in italic), so a chip is never a glyph with no name.
+ * Five chips reading "Tópico sem nome" told the rows apart by nothing (gate U2, the interactions'
+ * first reading).
  */
 export function crumbLabel(t: Translator, title: string): string {
-  return title === "" ? t("panelFrame.ribbon.untitled") : title;
+  return title === "" ? t("panelFrame.ribbon.placing") : title;
 }
 
 /** The path of a note as a chip: the topics from the first level down, each crumb whole. */
@@ -133,10 +135,19 @@ export function SourceNoteRows({
                 {row.title}
               </span>
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <Place path={paths.get(row.id)} generating={generating} t={t} />
+                {/* The "·" stays with the place before it, and the section wraps whole after it, so
+                    a wrapped line never starts on "·" (gate U2, the interactions' first reading;
+                    the change strip's ClauseLine does the same). */}
+                <span className="inline-flex max-w-full min-w-0 items-baseline">
+                  <Place path={paths.get(row.id)} generating={generating} t={t} />
+                  {row.section ? (
+                    <span aria-hidden="true" className="text-xs leading-5 text-muted-foreground">
+                      {"\u00a0·"}
+                    </span>
+                  ) : null}
+                </span>
                 {row.section ? (
-                  <span className="inline-flex max-w-full min-w-0 items-baseline gap-x-1.5 text-xs leading-5 whitespace-nowrap text-muted-foreground">
-                    <span aria-hidden="true">·</span>
+                  <span className="inline-flex max-w-full min-w-0 items-baseline text-xs leading-5 whitespace-nowrap text-muted-foreground">
                     <span
                       className="min-w-0 truncate"
                       {...(row.section.kind === "heading"

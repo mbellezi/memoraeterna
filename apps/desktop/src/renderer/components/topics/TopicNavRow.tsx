@@ -328,6 +328,12 @@ function rowTitle(t: Translator, row: NavRow): { tooltip: string } | null {
       };
     case "place":
       return { tooltip: row.place.title ?? t("topics.navigator.unnamed") };
+    case "unnamed":
+      return {
+        tooltip: t("topics.navigator.unnamedFoldHint", {
+          values: { count: row.topicIds.length, items: row.items }
+        })
+      };
     default:
       return null;
   }
@@ -552,6 +558,25 @@ function RowContent({
           <Count
             value={row.count}
             spoken={t("topics.navigator.itemCount", { values: { count: row.count } })}
+            format={format}
+            onDemand={onDemand}
+            menuRoom={menuRoom}
+          />
+        </>
+      );
+    case "unnamed":
+      // Quiet like an unnamed topic's own name: italic and muted, its count in the column.
+      return (
+        <>
+          <ObjectKindGlyph kind="topic" className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate italic text-muted-foreground">
+            {t("topics.navigator.unnamedFold", {
+              values: { count: format(row.topicIds.length) }
+            })}
+          </span>
+          <Count
+            value={row.items}
+            spoken={t("topics.navigator.itemCount", { values: { count: row.items } })}
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}

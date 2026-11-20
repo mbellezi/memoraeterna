@@ -7,10 +7,12 @@ import { StanceGlyph } from "../../../components/glyphs";
 import { MarkdownPreview, markdownHasText } from "../../../components/MarkdownEditor";
 import { SourceRelationsList } from "../../../components/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
+import { Kbd } from "../../../components/ui/kbd";
 import { TagBadges } from "../../../components/ui/tag-input";
 import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
+import type { CitationOrigin } from "./citation-origin";
 import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
@@ -229,11 +231,77 @@ export function useScrollToCitation(chunkId: string | null, token: string) {
   }, [chunkId, token]);
 }
 
+/** The longest stretch of a Question the landing's banner quotes before it ends on "…". */
+const quotedQuestionLength = 64;
+
+/**
+ * A Question as the banner quotes it: whole when short, else cut after its last whole word that
+ * fits, with "…" (the person's own text; the full text is on hover).
+ */
+export function quotedQuestion(text: string, limit = quotedQuestionLength): string {
+  const flat = text.replace(/\s+/gu, " ").trim();
+  if (flat.length <= limit) return flat;
+  const cut = flat.slice(0, limit + 1);
+  const space = cut.lastIndexOf(" ");
+  const head = (space > limit / 2 ? cut.slice(0, space) : flat.slice(0, limit)).replace(
+    /[\s,;:.!?–—-]+$/u,
+    ""
+  );
+  return `${head}…`;
+}
+
+/**
+ * Where a citation's landing came from, said where the landing puts the eye: the caption over the
+ * landed passage (in the text, or its card in the passage list) reads "Aberto pela citação 1 de
+ * “…”" with "Voltar à resposta ⌘[", which walks the panel's own history back to the answer (design
+ * record 6.4). The banner at the top of the tab would sit above the fold once the passage is
+ * landed on, so it is not drawn there.
+ */
+function OriginCaption({
+  t,
+  origin,
+  onBack
+}: {
+  t: Translator;
+  origin: CitationOrigin;
+  onBack?: (() => void) | undefined;
+}) {
+  const question = quotedQuestion(origin.question);
+  return (
+    // The citation's number and the way back are marked for the journeys (J6 proves the landing).
+    <span
+      data-landing="citation"
+      data-citation-number={origin.number ?? undefined}
+      className="contents"
+    >
+      <span className="min-w-0 text-sm text-foreground" title={origin.question}>
+        {origin.number !== null
+          ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
+          : t("objects.citation.openedByQuestion", { values: { question } })}
+      </span>
+      {onBack ? (
+        <Button
+          variant="link"
+          size="sm"
+          data-back-to-answer=""
+          className="-my-1 -ml-2.5 shrink-0"
+          onClick={onBack}
+        >
+          {t("objects.citation.backToAnswer")}
+          <Kbd>⌘[</Kbd>
+        </Button>
+      ) : null}
+    </span>
+  );
+}
+
 export function ContentTab({
   t,
   detail,
   cited,
-  asked
+  asked,
+  origin = null,
+  onBack
 }: {
   t: Translator;
   detail: SourceDetail;
@@ -241,15 +309,20 @@ export function ContentTab({
   cited: ReturnType<typeof resolvePassage> | null;
   /** The address named a passage (found or not). */
   asked: string | null;
+  /** The Question whose citation landed here, when one did. */
+  origin?: CitationOrigin | null;
+  /** Back for this panel: from a citation's landing, back to the answer. */
+  onBack?: (() => void) | undefined;
 }) {
   const chunkId = cited?.status === "found" ? cited.chunkId : null;
   useScrollToCitation(chunkId, asked ?? "");
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   return (
     <>
-      {cited?.status === "found" ? (
+      {cited?.status === "found" && !origin ? (
         <p
           role="status"
+          data-landing="passage"
           className="m-0 mb-5 flex flex-wrap items-baseline gap-x-2 rounded-lg bg-surface-selected px-3 py-2 text-sm text-foreground"
         >
           {t("objects.citation.showing")}
@@ -281,12 +354,16 @@ export function ContentTab({
                     ? {
                         ...range,
                         id: "cited-passage",
-                        label: [
-                          t("objects.citation.cited"),
-                          ...(cited.page
-                            ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
-                            : [])
-                        ].join(" · ")
+                        label: origin ? (
+                          <OriginCaption t={t} origin={origin} onBack={onBack} />
+                        ) : (
+                          [
+                            t("objects.citation.cited"),
+                            ...(cited.page
+                              ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                              : [])
+                          ].join(" · ")
+                        )
                       }
                     : undefined
                 }
@@ -317,8 +394,13 @@ export function ContentTab({
                         {chunk.page
                           ? ` · ${t("sourcePage.notes.page", { values: { page: chunk.page } })}`
                           : ""}
-                        {chunk.id === chunkId ? ` · ${t("objects.citation.cited")}` : ""}
+                        {chunk.id === chunkId && !origin ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
+                      {chunk.id === chunkId && origin ? (
+                        <p className="m-0 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <OriginCaption t={t} origin={origin} onBack={onBack} />
+                        </p>
+                      ) : null}
                       {/* A passage is Markdown like the text it comes from: never shown raw, at
                           the list's size. One that holds only markup says so, never "empty". */}
                       {markdownHasText(chunk.content) ? (

@@ -4,6 +4,7 @@ import { presetCatalogIds } from "@app/domain";
 import { defaultAppSettings } from "../../../shared/ipc";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { catalogRows } from "./onboarding-fixtures";
+import { screenLocale } from "../../workspace/screen-locale";
 import { useFirstRun } from "./use-first-run";
 
 export const surface = "onboarding";
@@ -109,8 +110,9 @@ function FirstRun() {
   const advanced = useRef(false);
   const node = useFirstRun({
     enabled: true,
-    language: "en",
-    contentLanguage: "en",
+    // The capture's language (`--locale`), as every screen takes it: pt-BR was never seen here.
+    language: screenLocale(),
+    contentLanguage: screenLocale(),
     dark: false,
     metadataEnrichmentEnabled: false,
     onSettings: () => undefined,

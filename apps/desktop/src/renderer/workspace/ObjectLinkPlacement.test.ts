@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardPlacement } from "./ObjectLinkModel";
+import { cardPlacement, cardRun } from "./ObjectLinkModel";
 
 const base = { cardWidth: 320, gap: 8, edge: 8 };
 
@@ -52,5 +52,39 @@ describe("where a card hangs", () => {
     expect(
       cardPlacement({ ...base, link: { left: 100, right: 180 }, block: null, viewportWidth: 960 })
     ).toEqual({ side: "right", sideOffset: 8 });
+  });
+});
+
+describe("which way a card in the margin runs", () => {
+  // Gate U2, the interactions' first reading (j4/02): run down from its link, the card fell over the
+  // suggestion rows and their controls below.
+  const link = { top: 562, bottom: 608 };
+  const span = { left: 858, right: 1178 };
+  const rect = (top: number, bottom: number, left = 380, right = 1004) => ({
+    top,
+    bottom,
+    left,
+    right
+  });
+  const run = (occupied: ReturnType<typeof rect>[], height = 256) =>
+    cardRun({ link, span, occupied, height, gap: 8 });
+
+  it("runs down from the link when nothing in the margin is in the way", () => {
+    expect(run([])).toBeNull();
+    expect(run([rect(900, 1200)])).toBeNull();
+    // A block outside the card's columns is not in its way.
+    expect(run([rect(640, 900, 380, 850)])).toBeNull();
+  });
+
+  it("runs up from the link's foot when the rows below would be covered", () => {
+    expect(run([rect(640, 900)])).toEqual({ align: "end", alignOffset: 0 });
+  });
+
+  it("ends just above the rows below when neither run is clear", () => {
+    // Evidence above ends at 370, the relation rows begin at 640: the card ends at 632.
+    expect(run([rect(145, 370, 900, 1164), rect(640, 900)])).toEqual({
+      align: "start",
+      alignOffset: 640 - 8 - 256 - 562
+    });
   });
 });

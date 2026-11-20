@@ -60,10 +60,16 @@ const selectedSelector = `${peekableSelector}[aria-selected="true"], ${peekableS
 /** A destination that is not shown stays mounted: its selected row is not a row to peek at. */
 const unseenSelector = "[hidden], [inert]";
 
+/** The peekable row an element is in, when it names a valid object address. */
+function peekableRow(element: Element | null | undefined): Element | null {
+  const row = element?.closest(peekableSelector) ?? null;
+  const value = row?.getAttribute(quickLookAttribute) ?? null;
+  return value !== null && parseObjectAddress(value) !== null ? row : null;
+}
+
 /** The address a row names, or null for a row with no valid object address. */
 function addressOfRow(row: Element | null | undefined): string | null {
-  const value = row?.closest(peekableSelector)?.getAttribute(quickLookAttribute) ?? null;
-  return value !== null && parseObjectAddress(value) !== null ? value : null;
+  return peekableRow(row)?.getAttribute(quickLookAttribute) ?? null;
 }
 
 /**
@@ -74,21 +80,67 @@ function addressOfRow(row: Element | null | undefined): string | null {
  * a switch), which must keep its Space.
  */
 export function quickLookTarget(doc: RowLookup, selected = true): string | null {
+  return addressOfRow(quickLookRow(doc, selected));
+}
+
+/** The row `quickLookTarget` names, by the same rule: the sheet places itself clear of it. */
+export function quickLookRow(doc: RowLookup, selected = true): Element | null {
   const active = doc.activeElement;
-  const own = addressOfRow(active);
+  const own = peekableRow(active);
   if (own !== null) return own;
   const pointed = active?.getAttribute("aria-activedescendant");
   if (pointed) {
-    const row = addressOfRow(doc.getElementById(pointed));
+    const row = peekableRow(doc.getElementById(pointed));
     if (row !== null) return row;
   }
   if (!selected) return null;
   for (const row of doc.querySelectorAll(selectedSelector)) {
     if (row.closest(unseenSelector) !== null) continue;
-    const address = addressOfRow(row);
-    if (address !== null) return address;
+    const peekable = peekableRow(row);
+    if (peekable !== null) return peekable;
   }
   return null;
+}
+
+/** Where the sheet stands: its top, and the most it may grow to, in px of the viewport. */
+export interface SheetPlace {
+  top: number;
+  maxHeight: number;
+}
+
+/** The sheet's usual top (`top-24`), the air it keeps to the row and to the window's edges. */
+export const sheetPlaceDefaults = { top: 96, gap: 12, margin: 16, minHeight: 240 } as const;
+
+/**
+ * Where the peek sheet stands so it never covers the row it peeks at (gate U2, the interactions'
+ * first reading: pinned at 96 px it hid the row, and the keyboard moved the selection under it).
+ * It stays at its usual top when that leaves the row clear; otherwise it goes under the row when it
+ * fits there whole, else over it, else on the roomier side, shortened to the room (never below
+ * `minHeight`; with less room than that on both sides it keeps its usual top). Horizontally it
+ * stays centred (§10.2). Null without a row: the usual place.
+ */
+export function sheetPlace(
+  row: { top: number; bottom: number } | null,
+  viewport: number,
+  height: number,
+  defaults: typeof sheetPlaceDefaults = sheetPlaceDefaults
+): SheetPlace | null {
+  if (row === null) return null;
+  const { top, gap, margin, minHeight } = defaults;
+  const usual = { top, maxHeight: viewport - top - margin };
+  const clear = (start: number, size: number) =>
+    start >= row.bottom + gap || start + size + gap <= row.top;
+  if (row.bottom < 0 || row.top > viewport) return null;
+  if (clear(top, Math.min(height, usual.maxHeight))) return null;
+  const below = viewport - margin - (row.bottom + gap);
+  const above = row.top - gap - margin;
+  if (height <= below) return { top: row.bottom + gap, maxHeight: below };
+  if (height <= above) return { top: row.top - gap - height, maxHeight: above };
+  const room = Math.max(below, above);
+  if (room < minHeight) return null;
+  return below >= above
+    ? { top: row.bottom + gap, maxHeight: below }
+    : { top: margin, maxHeight: above };
 }
 
 /** Whether a keyboard event's target takes text: an input, a textarea, a select or an editor. */

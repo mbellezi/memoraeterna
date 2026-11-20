@@ -70,6 +70,11 @@ const others: Record<string, Other> = {
     n: 106,
     title: "Kefir inhibits Salmonella in laboratory tests",
     crumbs: ["Life sciences", "Microbiology", "Immunology"]
+  },
+  brine: {
+    n: 107,
+    title: "Brine strength decides which bacteria win",
+    crumbs: ["Life sciences", "Microbiology", "Fermentation"]
   }
 };
 
@@ -150,6 +155,17 @@ export const relations = [
     probability: 0.64
   })
 ];
+
+/**
+ * A suggestion of a directed type that nobody gave a direction (decision 31b): its box asks the
+ * type's whole question ("Uma é exemplo da outra?"). Only the Conexões screen adds it.
+ */
+export const undirectedSuggestion = relation(7, others.brine!, {
+  type: "example_of",
+  direction: "unknown",
+  state: "suggested",
+  probability: 0.58
+});
 
 const summary = (kind: ObjectKind, id: string, title: string, crumbs: string[], preview = "") => ({
   address: address(kind, id),

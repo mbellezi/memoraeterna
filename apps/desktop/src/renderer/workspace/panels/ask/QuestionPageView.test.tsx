@@ -289,14 +289,14 @@ describe("citation chips, in the DOM", () => {
     forgetAsks();
   });
 
-  it("clamps an idle passage to one line and draws the active one only in the tray below 1280", async () => {
+  it("clamps an idle passage to two lines and draws the active one only in the tray below 1280", async () => {
     await dom.render(<QuestionPageView {...props(done(), { viewportWidth: 960 })} />);
     await settle();
     await hover(chip(2));
     await settle();
     const idle = entry(1).querySelector(".font-reading");
     // `block` would undo the clamp's own display.
-    expect(idle?.className).toContain("line-clamp-1");
+    expect(idle?.className).toContain("line-clamp-2");
     expect(idle?.className.split(" ")).not.toContain("block");
     // The active entry shows no passage: its text lives in the tray alone.
     expect(entry(2).querySelector(".font-reading")).toBeNull();
@@ -472,6 +472,8 @@ describe("the page after the answer", () => {
     const band = dom.document.querySelector("[data-stage]") as HTMLElement;
     expect(band.textContent).toContain("May be outdated: a cited source changed");
     expect(band.textContent).toContain("Answered");
+    // What the answer cites, said as cited, so it never reads against the rail's "read from M".
+    expect(band.textContent).toMatch(/\d\s+sources? cited/u);
     expect(dom.document.querySelectorAll('[role="status"]')).toHaveLength(0);
     expect(dom.document.querySelector("[data-stage]")?.getAttribute("data-stage")).toBe("done");
     const again = [...dom.document.querySelectorAll("button")].find(

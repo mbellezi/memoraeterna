@@ -15,7 +15,8 @@ import {
   planOfMode
 } from "./add-model";
 import { addMenuState } from "./AddMenu";
-import { dropOverlayState } from "./DropOverlay";
+import { afterDropKeys, dropOverlayState } from "./DropOverlay";
+import { createTranslator } from "@app/i18n";
 
 const profile = "00000000-0000-4000-8000-0000000000a1";
 const provider = "00000000-0000-4000-8000-0000000000b1";
@@ -148,6 +149,19 @@ describe("the Add menu model", () => {
       })
     ).toBe("loading");
     expect(dropOverlayState({ status: "ready", writer: false })).toBe("empty");
+  });
+
+  it("promises notes after the drop only in the mode that makes them", () => {
+    // Gate U2, the interactions' first reading: "e vê as notas chegando" under Pesquisável e
+    // organizado, whose own hint says "sem notas".
+    const pt = createTranslator("pt-BR");
+    const after = (mode: (typeof importModes)[number]) => pt(afterDropKeys[mode]);
+    expect(after("secondBrain")).toContain("notas chegando");
+    expect(after("searchable")).not.toContain("notas");
+    expect(after("searchable")).toContain("trechos ficando pesquisáveis");
+    expect(after("storeOnly")).not.toContain("notas");
+    expect(after("storeOnly")).toContain("sem IA");
+    expect(Object.keys(afterDropKeys).sort()).toEqual([...importModes].sort());
   });
 });
 

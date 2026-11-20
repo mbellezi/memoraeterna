@@ -23,8 +23,11 @@ const rows = [
   "Preserves and salting in the 19th century",
   "Functional harmony in ten lessons"
 ];
-/** The row the keyboard is on, the one the sheet peeks at: it sits above the sheet, so the capture shows it. */
+/** The row the keyboard is on, the one the sheet peeks at: the sheet stands clear of it. */
 const peeked = "Food microbiology, chapter 3";
+
+/** The peeked row, as the app's host finds it (`quickLookRow`): the sheet places itself by it. */
+const peekedRow = () => document.querySelector('[data-quick-look][aria-selected="true"]');
 
 /**
  * The sheet over a list, in place (the app renders it in a portal): it peeks at a source. The
@@ -42,6 +45,9 @@ export function render() {
           <li
             key={row}
             aria-current={row === peeked ? "true" : undefined}
+            {...(row === peeked
+              ? { "data-quick-look": previewAddresses.source, "aria-selected": "true" }
+              : {})}
             className={cn(
               "border-b border-border px-4 py-3",
               row === peeked &&
@@ -58,6 +64,7 @@ export function render() {
         onClose={() => undefined}
         portal={false}
         batcher={batcher}
+        anchor={peekedRow}
       />
     </div>
   );

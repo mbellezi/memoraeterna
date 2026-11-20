@@ -1126,6 +1126,11 @@
       "saveFailed": "Les langues n'ont pas pu être enregistrées. Réessayez."
     },
     "mode": {
+      "hints": {
+        "cloud": "La rédaction et les réponses utilisent votre modèle dans le cloud. Les liens sont vérifiés sur ce Mac quand il a un modèle pour cela, et par le modèle dans le cloud sinon.",
+        "hybrid": "La recherche par le sens et la vérification des liens s'exécutent sur ce Mac ; la rédaction et les réponses utilisent votre modèle dans le cloud.",
+        "local": "Tout s'exécute sur ce Mac : la recherche par le sens, la vérification des liens et la rédaction."
+      },
       "title": "Comment l'IA doit-elle travailler ?",
       "description": "Choisissez où le travail se fait. Vous pourrez le changer plus tard dans les Réglages.",
       "card": {
@@ -1136,7 +1141,7 @@
         "summary": "{chip}, {memory} de mémoire",
         "summaryNoChip": "{memory} de mémoire",
         "translated": "Cette application s'exécute via Rosetta. Une version native est plus rapide.",
-        "recommended": "Recommandé pour cet ordinateur",
+        "recommended": "Recommandée pour cet ordinateur",
         "catalogError": "La liste des modèles n'a pas pu être lue, les tailles de téléchargement ne sont donc pas affichées."
       },
       "choices": "Choisissez une configuration",
@@ -1198,6 +1203,14 @@
       "rankerWaiting": "Les relations attendent le classeur. La recherche et la lecture fonctionnent déjà.",
       "rankerFailed": "Le classeur n'a pas pu être installé, les relations l'attendent donc. Vous pouvez réessayer dans Modèles, dans les Réglages.",
       "tests": {
+        "names": {
+          "answer": "Réponses",
+          "decide": "Vérification des liens",
+          "embed": "Recherche par le sens",
+          "judge": "Vérification des liens par le modèle de rédaction",
+          "writeFast": "Rédaction rapide",
+          "writeQuality": "Rédaction soignée"
+        },
         "title": "Vérifications",
         "waiting": "En attente",
         "running": "Vérification",
@@ -1222,7 +1235,9 @@
       "summaryProblems": "{count} vérifications demandent votre attention. Vous pourrez les corriger plus tard dans les Réglages.",
       "summaryProblemsOne": "1 vérification demande votre attention. Vous pourrez la corriger plus tard dans les Réglages.",
       "retry": "Réessayer",
-      "continueAnyway": "Continuer sans"
+      "continueAnyway": "Continuer sans",
+      "titleDone": "Tout est prêt",
+      "titleDoneProblems": "Configuration terminée"
     },
     "source": {
       "title": "Ajoutez votre première source",
@@ -1867,12 +1882,11 @@
       "deleting": "Suppression…",
       "failed": "Impossible de supprimer la source. Elle reste dans votre bibliothèque.",
       "goes": {
-        "connections": "{count} liens entre ses notes et d’autres notes",
-        "connectionsOne": "1 lien entre ses notes et d’autres notes",
         "edited": "dont {count} modifiées par vous",
         "editedOne": "dont 1 modifiée par vous",
         "files": "Son résumé, son index de recherche et ses fichiers enregistrés",
         "heading": "Part avec elle",
+        "links": "{counts} entre ses notes et d’autres notes",
         "none": "Aucune note ni aucun lien n’a encore été créé à partir d’elle",
         "notes": "{count} notes créées à partir d’elle",
         "notesOne": "1 note créée à partir d’elle",
@@ -2049,7 +2063,6 @@
         "pagesOne": "1 page",
         "placed": "{count} placées",
         "placedOne": "1 placée",
-        "readDone": "lue",
         "reading": "lecture",
         "relationsDone": "{count} liens",
         "relationsDoneOne": "1 lien",
@@ -2144,6 +2157,8 @@
       "pinned": "Épinglés",
       "recents": "Récents",
       "topics": "Sujets",
+      "unnamedFold": "En organisation · {count} sujets",
+      "unnamedFoldHint": "{count} sujets pas encore nommés, avec {items} éléments. Chacun quitte cette ligne quand il reçoit son nom.",
       "unsorted": "Sans place",
       "unnamed": "Sujet sans nom",
       "untitled": "Sans titre",
@@ -3010,6 +3025,9 @@
       }
     },
     "citation": {
+      "backToAnswer": "Revenir à la réponse",
+      "openedBy": "Ouvert par la citation {number} de « {question} »",
+      "openedByQuestion": "Ouvert par une citation de « {question} »",
       "showing": "Passage cité affiché",
       "unavailable": "Ce passage n'est pas dans la version actuelle de la source. Il appartient peut-être à une version antérieure.",
       "cited": "Passage cité"
@@ -3230,6 +3248,13 @@
       "depends_on": "l’une dépend de l’autre",
       "example_of": "l’une est un exemple de l’autre",
       "clarifies": "l’une clarifie l’autre"
+    },
+    "linkedQuestion": {
+      "clarifies": "L’une clarifie-t-elle l’autre ?",
+      "depends_on": "L’une dépend-elle de l’autre ?",
+      "example_of": "L’une est-elle un exemple de l’autre ?",
+      "extends": "L’une prolonge-t-elle l’autre ?",
+      "supports": "L’une soutient-elle l’autre ?"
     },
     "stance": {
       "supports": "soutient",
@@ -3494,6 +3519,7 @@
       "mostCited": "La plus citée dans",
       "mostCitedNone": "Pas encore citée dans un sujet",
       "placedByCitations": "placée par les citations",
+      "placing": "Place en cours de choix",
       "retry": "Réessayer",
       "tentative": "Emplacement probable :",
       "tentativeQuestion": "par les citations, quand la réponse sera terminée",
@@ -3849,6 +3875,8 @@
     },
     "drop": {
       "after": "Après le dépôt, vous allez à la première source dans Explorer et voyez arriver les notes.",
+      "afterSearchable": "Après le dépôt, vous allez à la première source dans Explorer et voyez ses passages devenir consultables.",
+      "afterStoreOnly": "Après le dépôt, vous allez à la première source dans Explorer. Elle est gardée telle quelle, sans IA.",
       "label": "Déposez des fichiers pour les ajouter",
       "modeError": "Le mode d'importation n'a pas pu être lu, donc les fichiers entrent en Consultable et organisé.",
       "modeLabel": "Mode",
@@ -3877,6 +3905,7 @@
       "unsupportedNoName": "Memora ne lit pas encore ce type de fichier."
     },
     "importPanel": {
+      "editTitle": "Modifier la source",
       "errors": {
         "kept": "Rien n'a été modifié.",
         "open": "Cette source n'a pas pu être ouverte pour modification."
@@ -4089,6 +4118,8 @@
       "answeringSourcesMany": "{count} sources citées jusqu’ici",
       "answeringSourcesOne": "{count} source citée jusqu’ici",
       "canceled": "Arrêtée par vous",
+      "citedMany": "{count} sources citées",
+      "citedOne": "{count} source citée",
       "continue": "Continuer",
       "doneOn": "Réponse du {date}",
       "retrieving": "Lecture de la bibliothèque",

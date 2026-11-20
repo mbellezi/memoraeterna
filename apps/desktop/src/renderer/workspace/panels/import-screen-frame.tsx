@@ -4,7 +4,7 @@ import { PanelFrame, type PanelLoadState } from "../PanelFrame";
 import { screenTranslator } from "../screen-locale";
 import { layoutCustomProperties } from "../shell-model";
 import { useViewportWidth } from "../use-workspace";
-import { Component } from "./import.panel";
+import { Component, title } from "./import.panel";
 
 const t = screenTranslator();
 const noop = () => undefined;
@@ -55,8 +55,8 @@ export function FramedImport({
           surface={surface}
           address={address}
           kind={null}
-          kindLabel={t("addFlow.importPanel.title")}
-          title={t("addFlow.importPanel.title")}
+          kindLabel={title(null, t, address)}
+          title={title(null, t, address)}
           mode="full"
           top
           state={state}

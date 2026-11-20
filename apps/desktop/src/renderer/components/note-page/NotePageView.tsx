@@ -308,7 +308,13 @@ function NoteArticle(props: NotePageViewProps & { page: NotePage }) {
             <NoteBodyText t={t} note={note} embedded citations={page.evidence.items.length} />
           </div>
           {/* Folded under the prose (below 760 px) the quotes keep the prose's measure. */}
-          <div className="min-w-0 max-w-(--measure) @min-[760px]:max-w-none">{evidence}</div>
+          {/* A link's card in the margin runs clear of it (`cardRun`). */}
+          <div
+            data-occupies-margin=""
+            className="min-w-0 max-w-(--measure) @min-[760px]:max-w-none"
+          >
+            {evidence}
+          </div>
         </div>
       ) : (
         <>

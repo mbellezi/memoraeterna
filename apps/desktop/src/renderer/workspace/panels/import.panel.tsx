@@ -30,8 +30,14 @@ export function match(address: string): boolean {
   return parseViewAddress(address)?.view === "import";
 }
 
-export function title(_summary: ObjectSummary | null, t: Translator): string {
-  return t("addFlow.importPanel.title");
+/**
+ * "Importação avançada", or "Editar fonte" when the panel edits a source that exists: the edit form
+ * was titled as an import (gate U2, the interactions' first reading, import-edit).
+ */
+export function title(_summary: ObjectSummary | null, t: Translator, address?: string): string {
+  return address && sourceIdOf(address)
+    ? t("addFlow.importPanel.editTitle")
+    : t("addFlow.importPanel.title");
 }
 
 /** An old wizard has no compact form: where it would be the previous panel it is a spine. */
