@@ -813,7 +813,7 @@
       "signIn": "vuelve a iniciar sesión en tu proveedor de IA"
     },
     "scope": {
-      "library": "Toda la Biblioteca",
+      "library": "Toda la biblioteca",
       "sourcesMany": "{count} fuentes elegidas",
       "sourcesOne": "{count} fuente elegida",
       "topic": "Tema: {title}",
