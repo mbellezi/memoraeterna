@@ -42,6 +42,10 @@ export const recordTestTimeoutMs = 4 * 3_600_000;
 export const recordProfiles: readonly string[] = ["base", "j1", "j2", "j3", "j4", "j8"];
 /** The `--grep` of a record run: its journeys and no other (J3's X2 test runs on the fake remote). */
 export const recordGrep = "J1|J2|J3 read|J4|J8";
+/** J0's second test, named after the cassette in use (it matches none of `recordGrep`). */
+export function j0SecondSourceTitle(cassette: string): string {
+  return `J0 second source: ${cassette} serves FR2's second source on a BASE-J clone`;
+}
 /** The access token must outlive the run by this much (a refresh would rotate the real token). */
 export const minimumCredentialLifeMs = 24 * 3_600_000;
 /** The refresh token the product is given instead of the real one (the first-run harness's rule). */

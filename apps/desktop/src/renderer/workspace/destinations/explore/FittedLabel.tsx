@@ -312,6 +312,11 @@ export interface WrappedLabelProps {
   keepEnd?: boolean;
   /** A source part's "<work> › <part>" (Recentes): the work is cut, the part's name stays whole. */
   keepPart?: boolean;
+  /**
+   * Told the room (px) its last line leaves at the box's end once the count is dropped, so the open
+   * row can draw its count there (design record 5.3: the open row keeps its count).
+   */
+  onLastLineRoom?: ((room: number) => void) | undefined;
 }
 
 /**
@@ -327,12 +332,14 @@ export function WrappedLabel({
   countRoom = 0,
   onDropCount,
   keepEnd = false,
-  keepPart = false
+  keepPart = false,
+  onLastLineRoom
 }: WrappedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [lines, setLines] = useState<readonly string[]>([text]);
   const [dropped, setDropped] = useState(false);
+  const [lastRoom, setLastRoom] = useState(0);
   const width = useBoxWidth(box);
 
   useLayoutEffect(() => {
@@ -345,7 +352,17 @@ export function WrappedLabel({
     const wrapped = fitted.lines;
     setLines((current) => (sameLines(current, wrapped) ? current : wrapped));
     setDropped(fitted.countDropped);
+    // What the last line leaves of the whole width (the count out of the flow).
+    const last = wrapped[wrapped.length - 1] ?? "";
+    const full = dropped ? width : width + countRoom;
+    setLastRoom(
+      fitted.countDropped && width > 0 ? Math.max(0, full - measureFor(font, size)(last)) : 0
+    );
   }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd, keepPart]);
+
+  useLayoutEffect(() => {
+    onLastLineRoom?.(lastRoom);
+  }, [lastRoom, onLastLineRoom]);
 
   useLayoutEffect(() => {
     onLines?.(lines.length);

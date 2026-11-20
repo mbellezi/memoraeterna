@@ -7,7 +7,16 @@ import { AddMenu } from "./add/AddMenu";
 import { AddFlow } from "./add/add-flow";
 import { Rail, inboxWaitingText, railBadgePositions, railState } from "./Rail";
 import { NavigatorHost } from "./NavigatorHost";
-import { Shell, shellState, titleKey } from "./Shell";
+import {
+  Shell,
+  shellKey,
+  shellKeyDown,
+  shellState,
+  titleKey,
+  type ShellKeyDown,
+  type ShellKeyEvent
+} from "./Shell";
+import { contextTabIds } from "./state";
 import { railCurrentClass, railIdleClass, railItemClass } from "./rail-styles";
 import { layoutCustomProperties } from "./shell-model";
 import { TitleBar } from "./TitleBar";
@@ -69,6 +78,9 @@ describe("the rail", () => {
       return (match[1] === "-" ? -1 : 1) * Number(match[3]) * 4;
     };
     const padTop = Number(/\bpy-(\d+)\b/u.exec(railItemClass)?.[1]) * 4;
+    // The rail's gap between items (its `gap-1`).
+    const railGapPx = 4;
+    expect(rail({ status: "ready", value: 3 })).toMatch(/<nav[^>]*class="[^"]*\bgap-1\b/u);
     const icon = 20;
     const labelTop = padTop + icon + 4;
     const cases = [
@@ -94,18 +106,25 @@ describe("the rail", () => {
             : iconRight - spacing(rightToken!) - badgeWidth;
           const box = { top, bottom: top + 16, left, right: left + badgeWidth };
           const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
-          // Never above the item's top edge (the item above, Biblioteca's tile), with its 2 px ring.
-          expect(box.top, where).toBeGreaterThanOrEqual(2);
-          // Inside the item's sides with its ring, so never on the rail's border.
+          // Never above the item's top edge: its 2 px ring stays in the rail's 4 px gap between
+          // items, clear of the item above (Biblioteca's tile).
+          expect(box.top, where).toBeGreaterThanOrEqual(0);
+          expect(railGapPx - 2, where).toBeGreaterThanOrEqual(2);
+          // Inside the item's sides; its ring at most in the rail's 4 px side margin
+          // ((rail - item) / 2 at both tiers), so never on the rail's border.
           expect(box.left, where).toBeGreaterThanOrEqual(2);
-          expect(box.right, where).toBeLessThanOrEqual(itemWidth - 2);
+          expect(box.right, where).toBeLessThanOrEqual(itemWidth);
           // On the icon's corner, clear of the label under it.
           expect(box.right, where).toBeGreaterThan(iconRight);
           expect(box.bottom, where).toBeGreaterThan(padTop);
           expect(box.bottom + 2, where).toBeLessThanOrEqual(labelTop - 4);
-          // It leaves the glyph readable: it covers at most half of the icon's width
-          // (gate U2: the second round's "99+" hid all but the tray's bottom line).
+          // It leaves the glyph readable: up and right of the icon, it covers at most half of the
+          // icon's width and 8 px of its height (gate U2: the second round's "99+" hid all but the
+          // tray's bottom line, the fifth reading's still sat over half of its top).
           expect(iconRight - Math.max(iconLeft, box.left), where).toBeLessThanOrEqual(icon / 2);
+          expect(box.bottom - padTop, where).toBeLessThanOrEqual(8);
+          if (position === railBadgePositions.capped)
+            expect(iconRight - box.left, where).toBeLessThanOrEqual(8);
         }
     }
   });
@@ -204,6 +223,146 @@ describe("the shell frame", () => {
     expect(explore).toContain("--omni-min:240px");
     expect(render("home")).not.toContain('aria-label="Navigator"');
     expect(explore).toContain("content");
+  });
+});
+
+describe("the keys the shell answers on the document (design record §5.6, §12)", () => {
+  /** An element as `isEditableElement` reads it. */
+  const element = (tag: string, attributes: Record<string, string> = {}, editable = false) =>
+    ({
+      tagName: tag.toUpperCase(),
+      isContentEditable: editable,
+      getAttribute: (name: string) => attributes[name] ?? null
+    }) as unknown as EventTarget;
+  const body = element("body");
+  const option = (digit: number, typed: string, target: EventTarget = body): ShellKeyEvent => ({
+    key: typed,
+    code: `Digit${digit}`,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: true,
+    isComposing: false,
+    target
+  });
+  // What Option-1..6 type on macOS: the US layout, then ABNT2. The key code is what is read.
+  const us = ["¡", "™", "£", "¢", "∞", "§"];
+  const abnt2 = ["¹", "²", "³", "£", "¢", "¬"];
+
+  it("hands ⌥1-⌥6 over as the context tabs in A5's order, whatever character the layout types", () => {
+    expect(contextTabIds).toEqual([
+      "connections",
+      "evidence",
+      "ask",
+      "mentions",
+      "graph",
+      "history"
+    ]);
+    for (const typed of [us, abnt2])
+      contextTabIds.forEach((tab, index) =>
+        expect(shellKey(option(index + 1, typed[index] ?? ""))).toEqual({ type: "contextTab", tab })
+      );
+  });
+
+  it("leaves Option-digit to a text field or editor, where it types a character", () => {
+    const fields = [
+      element("input"),
+      element("input", { type: "search" }),
+      element("textarea"),
+      element("div", { contenteditable: "true" }, true)
+    ];
+    for (const target of fields)
+      for (let digit = 1; digit <= 6; digit += 1)
+        expect(shellKey(option(digit, us[digit - 1] ?? "", target))).toBeNull();
+    // A control that takes no text does not stop it.
+    expect(shellKey(option(5, "∞", element("input", { type: "checkbox" })))).toEqual({
+      type: "contextTab",
+      tab: "graph"
+    });
+    expect(shellKey(option(5, "∞", element("button")))).toEqual({
+      type: "contextTab",
+      tab: "graph"
+    });
+  });
+
+  it("answers no other digit, no chord with a further modifier and no key while composing", () => {
+    expect(shellKey(option(7, "¶"))).toBeNull();
+    expect(shellKey(option(0, "º"))).toBeNull();
+    expect(shellKey({ ...option(5, "∞"), metaKey: true })).toBeNull();
+    expect(shellKey({ ...option(5, "∞"), shiftKey: true })).toBeNull();
+    expect(shellKey({ ...option(5, "∞"), isComposing: true })).toBeNull();
+    // The menu's accelerators stay the menu's: Cmd-5 goes to the Map through the Go menu.
+    expect(shellKey({ ...option(5, "5"), altKey: false, metaKey: true })).toBeNull();
+  });
+
+  it("still cycles the regions with F6 and Shift-F6", () => {
+    const f6 = { ...option(1, "F6"), code: "F6", altKey: false };
+    expect(shellKey(f6)).toEqual({ type: "cycleRegion", delta: 1 });
+    expect(shellKey({ ...f6, shiftKey: true })).toEqual({ type: "cycleRegion", delta: -1 });
+  });
+
+  describe("the document listener (`shellKeyDown`)", () => {
+    const down = (event: ShellKeyEvent, extra: Partial<ShellKeyDown> = {}) => ({
+      ...event,
+      defaultPrevented: false,
+      repeat: false,
+      preventDefault: vi.fn(),
+      ...extra
+    });
+    const handlers = (covered = false) => ({
+      onWorkspaceKey: vi.fn(),
+      cycleRegion: vi.fn(),
+      dialogOrMenuOpen: () => covered
+    });
+
+    it("hands each of ⌥1-⌥6 to the host's workspace handler once and takes the key", () => {
+      contextTabIds.forEach((tab, index) => {
+        const h = handlers();
+        const event = down(option(index + 1, us[index] ?? ""));
+        shellKeyDown(event, h);
+        expect(h.onWorkspaceKey).toHaveBeenCalledExactlyOnceWith({ type: "contextTab", tab });
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+        expect(h.cycleRegion).not.toHaveBeenCalled();
+      });
+    });
+
+    it("ignores a held key's repeats: the hidden panel is not toggled back", () => {
+      const h = handlers();
+      const repeat = down(option(5, "∞"), { repeat: true });
+      shellKeyDown(repeat, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(repeat.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("leaves ⌥1-⌥6 to a modal dialog or an open menu on screen", () => {
+      const h = handlers(true);
+      const event = down(option(5, "∞"));
+      shellKeyDown(event, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("does nothing in a text field, for a cancelled key or for a key it does not own", () => {
+      const h = handlers();
+      const typed = down(option(5, "∞", element("textarea")));
+      shellKeyDown(typed, h);
+      shellKeyDown(down(option(5, "∞"), { defaultPrevented: true }), h);
+      const other = down({ ...option(1, "a"), code: "KeyA", altKey: false });
+      shellKeyDown(other, h);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+      expect(h.cycleRegion).not.toHaveBeenCalled();
+      expect(typed.preventDefault).not.toHaveBeenCalled();
+      expect(other.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("cycles the regions with F6 and Shift-F6 itself", () => {
+      const h = handlers();
+      const f6 = { ...option(1, "F6"), code: "F6", altKey: false };
+      shellKeyDown(down(f6), h);
+      shellKeyDown(down({ ...f6, shiftKey: true }), h);
+      expect(h.cycleRegion.mock.calls).toEqual([[1], [-1]]);
+      expect(h.onWorkspaceKey).not.toHaveBeenCalled();
+    });
   });
 });
 

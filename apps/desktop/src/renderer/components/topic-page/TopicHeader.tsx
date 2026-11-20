@@ -17,6 +17,7 @@ import type { TopicPage } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { useContextShowTab } from "../../workspace/context-dock";
 import { InlineTitleEditor } from "../topics/ops/InlineTitleEditor";
 import { opsErrorText } from "../topics/ops/topic-ops";
 import { Button } from "../ui/button";
@@ -94,6 +95,7 @@ export function TopicHeader({
   onUndo
 }: TopicHeaderProps) {
   const { topic } = page;
+  const showTab = useContextShowTab();
   const title = topicTitle(t, topic, isRootPage(page));
   const crumbs = breadcrumb(t, page.path);
   const health = healthViews[topic.health];
@@ -260,6 +262,13 @@ export function TopicHeader({
           <p className="min-w-60 flex-1">
             {changeBannerText(page.lastChange, new Date(readAt), t)}
           </p>
+          {showTab ? (
+            // What the change did, in the context panel's Histórico (the source's done line has
+            // the same link, design record 6.2; gate U2, fifth reading).
+            <Button type="button" variant="link" onClick={() => showTab("history")}>
+              {t("contextPanel.history.see")}
+            </Button>
+          ) : null}
           {page.lastChange.undo === "available" ? (
             <Button type="button" disabled={undo.status === "pending"} onClick={onUndo}>
               <Undo2 aria-hidden="true" />

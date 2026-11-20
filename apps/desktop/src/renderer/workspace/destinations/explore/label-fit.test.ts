@@ -9,6 +9,7 @@ import {
   fitLabel,
   fitLines,
   fitLinesBesideCount,
+  isFunctionWord,
   type Measure
 } from "./label-fit";
 
@@ -164,7 +165,9 @@ describe("siblings that end alike", () => {
   });
 
   it("leave a label that does not collide as the plain fit has it", () => {
-    expect(fitDistinct(areas[1]!, areas, px, 130)).toEqual(fitLabel(areas[1]!, px, 130));
+    expect(fitDistinct(areas[1]!, areas, px, 130)).toEqual(
+      fitLabel(areas[1]!, px, 130, { contentHead: true })
+    );
     expect(fitDistinct("Imunologia", areas, px, 200)).toEqual({ text: "Imunologia", cut: false });
   });
 
@@ -267,12 +270,13 @@ describe("leaves under the open object's topic", () => {
     ]);
     expect(fitAmong(leaves[1]!, window, live, 136, 2).lines).toEqual([
       "Replicação da curva",
-      // Not "do…de Ebbinghaus": a tail never starts on a thin word to fill the room.
-      `do${ellipsis}Ebbinghaus`
+      // Not "do…Ebbinghaus": a head never ends on a function word (gate U2, 11-18); the words
+      // that tell it from "clássica…" are kept instead.
+      `do esquecimento${ellipsis}`
     ]);
-    // A leaf no sibling could be read as keeps the plain one-line fit.
+    // A leaf no sibling could be read as keeps the plain one-line fit, its head on a content word.
     expect(fitAmong(leaves[17]!, leaves, live, 192, 2)).toEqual({
-      lines: [fitLabel(leaves[17]!, live, 192).text],
+      lines: [fitLabel(leaves[17]!, live, 192, { contentHead: true }).text],
       cut: true
     });
   });
@@ -282,6 +286,28 @@ describe("leaves under the open object's topic", () => {
     expect(fitLabel("Número de replicações por intervalo", live, 192).text).toBe(
       `Número de${ellipsis}por intervalo`
     );
+  });
+
+  it("never end their head on a function word, and give its room to tail words (gate U2, 11-18)", () => {
+    // 'Número de…intervalo', 'Função das…clássicos' and 'Replication and…Curve' read as fragments.
+    const one = (title: string, width: number) => fitAmong(title, [title], live, width, 2).lines;
+    expect(one("Replication and Analysis of Ebbinghaus' Forgetting Curve", 192)).toEqual([
+      `Replication${ellipsis}Forgetting Curve`
+    ]);
+    expect(one("Número de replicações por intervalo", 192)).toEqual([
+      `Número${ellipsis}por intervalo`
+    ]);
+    expect(one("Função das replicações de estudos clássicos", 192)).toEqual([
+      `Função${ellipsis}estudos clássicos`
+    ]);
+    for (const width of leafWidths)
+      for (const group of [leaves.slice(0, 3), leaves.slice(1, 4), leaves])
+        for (const title of group)
+          for (const line of fitAmong(title, group, live, width, 2).lines) {
+            const head = line.split(ellipsis)[0]!.trim().split(" ").at(-1) ?? "";
+            if (line.includes(ellipsis) && head !== "")
+              expect(isFunctionWord(head), `@${width}: ${line}`).toBe(false);
+          }
   });
 });
 

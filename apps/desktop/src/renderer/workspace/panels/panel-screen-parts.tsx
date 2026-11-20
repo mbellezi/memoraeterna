@@ -3,6 +3,7 @@ import type { ObjectKind, ObjectLocateResult, ObjectRef } from "@app/domain";
 
 type TopicRef = ObjectRef & { kind: "topic" };
 
+import { ContextDockContext, type ContextDock } from "../context-dock";
 import { PanelFrame, type PanelLoadState } from "../PanelFrame";
 import type { PanelPlace, PanelProps } from "../PanelStack";
 import type { RibbonPlace } from "../PathRibbon";
@@ -50,6 +51,12 @@ export function located(
 
 const t = screenTranslator();
 const noop = () => undefined;
+
+/**
+ * The context panel as the app offers it beside a stack, strip or docked: a page can show one of
+ * its tabs ("Ver no Histórico"); nothing is docked, so a note lists its relations in full.
+ */
+export const screenContextDock: ContextDock = { docked: false, onLink: null, onShowTab: noop };
 
 interface FramedProps {
   surface: string;
@@ -125,32 +132,34 @@ export function PanelStackScreen({
 }: PanelStackScreenProps) {
   const width = useViewportWidth();
   return (
-    <div
-      className="flex h-full bg-background"
-      style={layoutCustomProperties(width) as CSSProperties}
-    >
-      <div className="w-(--spine-w) shrink-0 border-r border-border" aria-hidden="true" />
-      <div className="flex w-(--prev-w) shrink-0 border-r border-border">
-        <Framed
-          surface={surface}
-          kind={kind}
-          Component={Component}
-          mode="compact"
-          address={previous.address}
-          title={previous.title}
-          current={top.address}
-        />
+    <ContextDockContext.Provider value={screenContextDock}>
+      <div
+        className="flex h-full bg-background"
+        style={layoutCustomProperties(width) as CSSProperties}
+      >
+        <div className="w-(--spine-w) shrink-0 border-r border-border" aria-hidden="true" />
+        <div className="flex w-(--prev-w) shrink-0 border-r border-border">
+          <Framed
+            surface={surface}
+            kind={kind}
+            Component={Component}
+            mode="compact"
+            address={previous.address}
+            title={previous.title}
+            current={top.address}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1">
+          <Framed
+            surface={surface}
+            kind={kind}
+            Component={Component}
+            mode="full"
+            address={top.address}
+            title={top.title}
+          />
+        </div>
       </div>
-      <div className="flex min-w-0 flex-1">
-        <Framed
-          surface={surface}
-          kind={kind}
-          Component={Component}
-          mode="full"
-          address={top.address}
-          title={top.title}
-        />
-      </div>
-    </div>
+    </ContextDockContext.Provider>
   );
 }

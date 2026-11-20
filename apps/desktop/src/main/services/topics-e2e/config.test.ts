@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import { defaultCodexModel } from "./codex-writer.js";
 import {
   RecordedRouteSchema,
   RouteSpecSchema,
   UsageError,
+  defaultCassetteName,
   defaultEmbeddingCatalogId,
   parseE2eArgs,
   recordedRoute,
-  routeFromFile
+  routeFromFile,
+  usage
 } from "./config.js";
 import type { E2eConfig } from "./config.js";
 
@@ -113,6 +116,177 @@ describe("the options of the zero-config end-to-end test", () => {
     // The key comes from an environment variable (or a file), never from a flag.
     expect(config.route?.spec?.writer).toMatchObject({ apiKeyEnv: "MEMORA_E2E_API_KEY" });
     expect(() => parse(...remote, "--api-key", "secret")).toThrow(UsageError);
+  });
+
+  it("records on the Hybrid route: the Codex writer from a credential file, with a token cap (F5)", () => {
+    const codex = [
+      "--mode",
+      "record",
+      "--writer-provider",
+      "openai-codex",
+      "--codex-credential-file",
+      "/home/me/codex.json",
+      "--embedding-gguf",
+      "/m/e.gguf"
+    ];
+    const config = parse(...codex, "--max-tokens", "900000");
+    expect(config.maxTokens).toBe(900_000);
+    expect(config.route).toEqual({
+      spec: {
+        writer: {
+          kind: "codex",
+          modelId: defaultCodexModel,
+          credentialFile: "/home/me/codex.json"
+        },
+        embedding: { catalogId: defaultEmbeddingCatalogId, path: "/m/e.gguf" }
+      },
+      file: null,
+      embeddingGguf: "/m/e.gguf"
+    });
+    expect(defaultCodexModel).toBe("gpt-5.6-luna");
+    // The credential file alone names the route; the model can be another one.
+    expect(
+      parse(
+        "--mode",
+        "record",
+        "--codex-credential-file",
+        "/home/me/codex.json",
+        "--writer-provider",
+        "openai-codex",
+        "--writer-model",
+        "gpt-other",
+        "--max-tokens",
+        "5",
+        "--embedding-gguf",
+        "/m/e.gguf"
+      ).route?.spec?.writer
+    ).toMatchObject({ kind: "codex", modelId: "gpt-other" });
+    // A credential file in the checkout's ignored cache is accepted, as firstrun:e2e accepts it.
+    expect(
+      parse(
+        ...codex.slice(0, 5),
+        "/repo/.cache/f5/codex.json",
+        "--embedding-gguf",
+        "/m/e.gguf",
+        "--max-tokens",
+        "5"
+      ).route?.spec?.writer
+    ).toMatchObject({ credentialFile: "/repo/.cache/f5/codex.json" });
+  });
+
+  it("refuses a Codex recording without its credential file, its token cap or its embedding model", () => {
+    const codex = ["--mode", "record", "--writer-provider", "openai-codex"];
+    const refused = (...args: string[]) => {
+      try {
+        parse(...args);
+      } catch (error) {
+        expect(error).toBeInstanceOf(UsageError);
+        return (error as Error).message;
+      }
+      throw new Error("expected a usage error");
+    };
+    expect(refused(...codex, "--max-tokens", "5", "--embedding-gguf", "/m/e.gguf")).toMatch(
+      /needs --codex-credential-file/
+    );
+    const withFile = [...codex, "--codex-credential-file", "/home/me/codex.json"];
+    expect(refused(...withFile, "--embedding-gguf", "/m/e.gguf")).toMatch(/--max-tokens/);
+    expect(refused(...withFile, "--max-tokens", "5")).toMatch(/--embedding-gguf/);
+    // Never a credential in the working tree.
+    for (const file of ["/repo/codex.json", "/repo/apps/codex.json", "/repo/.cache"])
+      expect(
+        refused(
+          ...codex,
+          "--codex-credential-file",
+          file,
+          "--max-tokens",
+          "5",
+          "--embedding-gguf",
+          "/m/e.gguf"
+        )
+      ).toMatch(/outside the repository/);
+    // The flags of the other routes do not mix with it.
+    for (const [flag, value] of [
+      ["--writer-key-env", "KEY"],
+      ["--writer-key-file", "/k.txt"],
+      ["--writer-local", "mlx-x"],
+      ["--writer-path", "/m/x"]
+    ] as const)
+      expect(
+        refused(...withFile, flag, value, "--max-tokens", "5", "--embedding-gguf", "/m/e.gguf")
+      ).toMatch(/not for a Codex writer/);
+    expect(
+      refused(
+        "--mode",
+        "record",
+        "--writer-provider",
+        "google",
+        "--writer-model",
+        "g",
+        "--codex-credential-file",
+        "/home/me/codex.json",
+        "--max-tokens",
+        "5",
+        "--embedding-gguf",
+        "/m/e.gguf"
+      )
+    ).toMatch(/is for --writer-provider openai-codex/);
+    // A replay and the self-test sign in with a placeholder: they take no credential file.
+    expect(refused("--codex-credential-file", "/home/me/codex.json")).toMatch(
+      /drop --codex-credential-file/
+    );
+    expect(refused("--synthetic", "--codex-credential-file", "/home/me/codex.json")).toMatch(
+      /own route/
+    );
+  });
+
+  it("parses the documented F5 record line as it stands, the Codex route implied by the credential file", () => {
+    // The usage's block, its line continuations joined, the optional flags left out and the
+    // placeholders filled in.
+    const block = usage.slice(
+      usage.indexOf("MEMORA_GOLDEN_PIN=off npm run topics:e2e -- --mode record --max-tokens"),
+      usage.indexOf("Other record routes:")
+    );
+    const line = block.replace(/\\\n\s*/g, " ").replace(/\[[^\]]*\]/g, "");
+    const fill: Record<string, string> = {
+      "<cap>": "1000000",
+      "<file outside the repository>": "/home/me/codex.json",
+      "<installed Qwen3-Embedding-0.6B-Q8_0.gguf>": "/m/e.gguf"
+    };
+    const tokens = (line.split(" -- ")[1] ?? "").match(/<[^>]+>|\S+/g) ?? [];
+    expect(tokens.filter((token) => token.startsWith("<") && !(token in fill))).toEqual([]);
+    const config = parse(...tokens.map((token) => fill[token] ?? token));
+    expect(config).toMatchObject({
+      mode: "record",
+      maxTokens: 1_000_000,
+      laneTimeoutMs: 45 * 60_000,
+      route: {
+        spec: {
+          writer: {
+            kind: "codex",
+            modelId: defaultCodexModel,
+            credentialFile: "/home/me/codex.json"
+          },
+          embedding: { path: "/m/e.gguf" }
+        }
+      }
+    });
+    // The same line with the provider stated is the same route.
+    expect(
+      parse(...tokens.map((token) => fill[token] ?? token), "--writer-provider", "openai-codex")
+        .route
+    ).toEqual(config.route);
+  });
+
+  it("replays F5's Hybrid cassette by default and says how to record it", () => {
+    expect(defaultCassetteName).toBe("e2e-plos-f5");
+    // F4's cassette (a local writer) stays readable.
+    expect(parse("--cassette-dir", "/repo/.cache/topics/cassettes/e2e-plos-f4").cassetteDir).toBe(
+      "/repo/.cache/topics/cassettes/e2e-plos-f4"
+    );
+    expect(usage).toContain("--codex-credential-file <file outside the repository>");
+    expect(usage).toContain("Needs an installed local writer");
+    // Every line continuation of the examples survives the template literal.
+    expect(usage).not.toMatch(/[^\\\s]\n {6}--/u);
   });
 
   it("records with a local writer without a token cap", () => {
@@ -233,6 +407,43 @@ describe("the route of a recording", () => {
       embedding: { catalogId: defaultEmbeddingCatalogId },
       result: { notes: 63, topics: 7 }
     });
+  });
+
+  it("keeps a Codex writer's model next to the cassette, never its credential file", () => {
+    const spec = RouteSpecSchema.parse({
+      writer: {
+        kind: "codex",
+        modelId: defaultCodexModel,
+        credentialFile: "/home/me/secret-codex.json"
+      },
+      embedding: { path: "/m/e.gguf" }
+    });
+    const kept = recordedRoute(spec, {
+      contentLanguage: "pt-BR",
+      source: "plos-one-murre-dros-2015",
+      notes: 70,
+      topics: 12,
+      recordedAt: new Date("2026-11-20T12:00:00Z"),
+      pin: "off"
+    });
+    expect(kept.writer).toEqual({ kind: "codex", modelId: defaultCodexModel });
+    expect(RecordedRouteSchema.parse(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    const text = JSON.stringify(kept);
+    expect(text).not.toContain("secret-codex");
+    expect(text).not.toContain("/m/e.gguf");
+    // A route file holds where the credential is, never a token.
+    for (const secret of ["access", "refresh", "token"])
+      expect(
+        RouteSpecSchema.safeParse({
+          writer: { ...spec.writer, [secret]: "eyJ-not-a-real-token" }
+        }).success
+      ).toBe(false);
+    expect(
+      RecordedRouteSchema.safeParse({
+        ...kept,
+        writer: { ...kept.writer, credentialFile: "/home/me/secret-codex.json" }
+      }).success
+    ).toBe(false);
   });
 
   it("keeps the extraction pin of the recording, and reads a cassette from before it as pinned", () => {

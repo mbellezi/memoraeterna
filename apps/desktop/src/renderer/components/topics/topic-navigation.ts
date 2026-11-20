@@ -111,7 +111,8 @@ export function withItemsPage(data: BranchData, page: TopicNotes, first: boolean
 export interface PlaceEntry {
   /** `memora://<kind>/<id>` as the history stores it. */
   address: string;
-  kind: "topic" | "note" | "source";
+  /** An entity is listed too: it is opened like the rest and has no place in the tree. */
+  kind: "topic" | "note" | "source" | "entity";
   /** For a topic: the live topic the entry leads to (a retired one resolves to its successor). */
   id: string;
   /** Null for a topic that is not named yet; the view says "Unnamed topic". */

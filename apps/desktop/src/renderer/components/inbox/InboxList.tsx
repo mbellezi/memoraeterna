@@ -30,12 +30,22 @@ export interface InboxListProps {
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
 
 /**
+ * The attribute the screen puts on the list while it holds the focus only because the view was
+ * shown (`InboxScreen`): the keys work, but no ring is drawn until the person uses them.
+ */
+export const quietFocusAttribute = "data-quiet-focus";
+
+/**
  * The selected row (design record §7.4): a raised sheet (`--shadow-sheet`) with the selected tint
- * and the accent bar; the full inset ring is the list's keyboard focus only (§4.8).
+ * and the 2 px accent bar, as the palette and the Map table mark their current row. The full inset
+ * ring is the list's keyboard focus only (§4.8), and not while the focus is the one the view took
+ * when it was shown: a ring at load read as a selection drawn like focus (gate U2, fifth reading).
  */
 const selectedRowClass = cn(
-  "relative bg-surface-selected [box-shadow:inset_3px_0_0_0_var(--accent),var(--shadow-sheet)]",
-  "group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-accent"
+  "relative bg-surface-selected [box-shadow:inset_2px_0_0_0_var(--accent),var(--shadow-sheet)]",
+  "[.group:focus-visible:not([data-quiet-focus])_&]:outline-2",
+  "[.group:focus-visible:not([data-quiet-focus])_&]:-outline-offset-2",
+  "[.group:focus-visible:not([data-quiet-focus])_&]:outline-accent"
 );
 
 /**

@@ -25,6 +25,35 @@ const words = (text: string): string[] => text.trim().split(/\s+/u).filter(Boole
 /** A tail word too short to tell labels apart ("3", "II", "p.") takes the word before it along. */
 const thinWord = (word: string): boolean => word.replace(/[^\p{L}\p{N}]/gu, "").length < 3;
 
+/**
+ * The short words a cut label must not end its head on before its ellipsis ("aprendizagem e…",
+ * "Número de…", "Replication and…"): articles, prepositions and conjunctions of the five interface
+ * languages.
+ */
+export const functionWords: ReadonlySet<string> = new Set(
+  [
+    "e de do da dos das em no na nos nas o a os as ao um uma por para com", // pt
+    "y del la el en los las con", // es
+    "et du des le les au aux", // fr
+    "di il lo gli per", // it
+    "and of the in on to an for with" // en
+  ]
+    .join(" ")
+    .split(" ")
+);
+
+/** Whether a word is one a cut head must not end on ({@link functionWords}). */
+export const isFunctionWord = (word: string): boolean =>
+  functionWords.has(word.toLocaleLowerCase());
+
+/** Whether a drawn form's head ends on a function word before its ellipsis ("Número de…"). */
+function headEndsOnFunctionWord(text: string): boolean {
+  const at = text.indexOf(ellipsis);
+  if (at <= 0) return false;
+  const head = words(text.slice(0, at));
+  return head.length > 0 && isFunctionWord(head[head.length - 1] ?? "");
+}
+
 export interface FittedLabel {
   /** What to draw. */
   text: string;
@@ -32,11 +61,25 @@ export interface FittedLabel {
   cut: boolean;
 }
 
+export interface FitLabelOptions {
+  /**
+   * The head never ends on a function word before the ellipsis: that word goes, and the room it
+   * leaves takes tail words ("Replication…Forgetting Curve", not "Replication and…Curve"; the
+   * navigator's leaves, gate U2 11-18).
+   */
+  contentHead?: boolean;
+}
+
 /**
  * The label in `width` px. `measure` must measure with the font the label is drawn in. A width that
  * is not known yet (0 or less) leaves the label whole, so a row that is not laid out is not cut.
  */
-export function fitLabel(label: string, measure: Measure, width: number): FittedLabel {
+export function fitLabel(
+  label: string,
+  measure: Measure,
+  width: number,
+  options: FitLabelOptions = {}
+): FittedLabel {
   const whole = words(label).join(" ");
   if (width <= 0 || whole === "" || measure(whole) <= width) return { text: whole, cut: false };
   const parts = words(whole);
@@ -51,7 +94,10 @@ export function fitLabel(label: string, measure: Measure, width: number): Fitted
   // Whole head words, as many as fit beside the ellipsis and the tail; the room left beside them
   // takes more tail words ("Número de…por intervalo", not "Número de…intervalo" and empty room).
   const headRoom = parts.length - tailCount;
+  const endsOnFunctionWord = (head: number) =>
+    options.contentHead === true && isFunctionWord(parts[head - 1] ?? "");
   for (let head = headRoom; head >= 1; head -= 1) {
+    if (endsOnFunctionWord(head)) continue;
     const text = `${parts.slice(0, head).join(" ")}${ellipsis}${tail}`;
     if (measure(text) > width) continue;
     let best = text;
@@ -74,6 +120,7 @@ export function fitLabel(label: string, measure: Measure, width: number): Fitted
   }
   // The tail is too long, or too thin to stand alone: the head words that fit, then an ellipsis.
   for (let head = parts.length - 1; head >= 1; head -= 1) {
+    if (endsOnFunctionWord(head)) continue;
     const text = `${parts.slice(0, head).join(" ")}${ellipsis}`;
     if (measure(text) <= width) return { text, cut: true };
   }
@@ -303,12 +350,14 @@ export function internSiblings(titles: readonly string[]): readonly string[] {
  * words), then the tail alone, then the head alone.
  */
 function oneLineForms(label: string, measure: Measure, width: number): string[] {
-  const plain = fitLabel(label, measure, width);
+  const plain = fitLabel(label, measure, width, { contentHead: true });
   if (!plain.cut) return [plain.text];
   const parts = words(label);
   const forms: string[] = [];
+  // No form's head ends on a function word ("Função das…clássicos", gate U2 11-18).
   const add = (text: string) => {
-    if (!forms.includes(text) && measure(text) <= width) forms.push(text);
+    if (!forms.includes(text) && measure(text) <= width && !headEndsOnFunctionWord(text))
+      forms.push(text);
   };
   add(plain.text);
   for (let head = parts.length - 2; head >= 1; head -= 1) {
@@ -375,7 +424,8 @@ export function fitAmong(
   maxLines = 1
 ): { lines: string[]; cut: boolean } {
   const whole = words(label).join(" ");
-  const plain = fitLabel(whole, measure, width);
+  // A leaf's head never ends on a function word, and the room that leaves takes tail words.
+  const plain = fitLabel(whole, measure, width, { contentHead: true });
   if (!plain.cut) return { lines: [plain.text], cut: false };
   const group = siblingWords(siblings);
   const others = group.lower.filter(

@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createAiConfigRepository } from "@app/db";
+import { defaultGardenerStatusConfig } from "@app/domain";
 import pg, { type QueryResult, type QueryResultRow } from "pg";
 import { z } from "zod";
 
@@ -108,7 +109,12 @@ export interface UnfinishedJob extends Record<string, unknown> {
   status: string;
   dedupeKey: string | null;
   blockedClass: string | null;
+  /** Due within the Gardener's horizon and a poll (`dueSoonSeconds`): the bus counts it queued. */
+  dueSoon?: boolean;
 }
+
+/** The Gardener status's horizon plus one poll: a periodic pass due within it is about to run. */
+export const dueSoonSeconds = defaultGardenerStatusConfig.scheduledWithinMs / 1_000 + 60;
 
 /**
  * Passes that always wait in the queue for their next day (`scheduleRetention`,
@@ -124,28 +130,31 @@ export const periodicPassKeys: readonly string[] = [
  * Whether a job is work the settle wait must see finish: every running job and every queued one,
  * whatever its `run_after` (relation matching, topic overviews and topic-tree jobs are debounced
  * for up to minutes, and a clone starts paused, so work left queued would never run), except the
- * periodic passes, a job set aside until its class clears (`blocked_class`) and a model download
- * (as the first-run harness's `activeJobs`).
+ * periodic passes waiting for their next day, a job set aside until its class clears
+ * (`blocked_class`) and a model download (as the first-run harness's `activeJobs`). A periodic pass
+ * due soon (`dueSoon`) is pending: the wait lets it run and queue itself for tomorrow, so the bus
+ * says `scheduled` and the Gardener status idle once it settles.
  */
 export function isPendingWork(job: UnfinishedJob): boolean {
   if (job.status !== "running" && job.status !== "queued") return false;
   if (job.type === "local-model-download") return false;
   if (job.status === "running") return true;
   if (job.blockedClass !== null) return false;
-  return job.dedupeKey === null || !periodicPassKeys.includes(job.dedupeKey);
+  if (job.dedupeKey === null || !periodicPassKeys.includes(job.dedupeKey)) return true;
+  return job.dueSoon === true;
 }
 
 /**
  * How many of the jobs the settle wait set aside `job.progress` still counts as `running` or
- * `queued` (the sum the bus recorder of a journey takes): a periodic pass waits queued for its next
- * day and a model download runs or waits, and the bus counts both; a job set aside until its class
- * clears is `blocked` there, never `queued`. A settled library's last event carries this many, not
- * 0: the daily `gardener-retention` pass is always queued once the app has run.
+ * `queued` (the sum the bus recorder of a journey takes): a model download runs or waits, and the
+ * bus counts it. A job set aside until its class clears is `blocked` there, and a periodic pass that
+ * waits for its next day is `scheduled`: neither is `queued`, so nothing waits at rest.
  */
 export function busCountAtRest(rows: readonly UnfinishedJob[]): number {
   return rows.filter(
     (row) =>
       !isPendingWork(row) &&
+      !(row.dedupeKey !== null && periodicPassKeys.includes(row.dedupeKey)) &&
       (row.status === "running" || (row.status === "queued" && row.blockedClass === null))
   ).length;
 }
@@ -176,8 +185,10 @@ export async function waitForSettled(
   for (;;) {
     const rows = await db.query<UnfinishedJob>(
       `select type::text as type, status::text as status, dedupe_key as "dedupeKey",
-              blocked_class as "blockedClass"
-         from jobs where status::text in ('queued', 'running')`
+              blocked_class as "blockedClass",
+              run_after <= now() + make_interval(secs => $1::float8) as "dueSoon"
+         from jobs where status::text in ('queued', 'running')`,
+      [dueSoonSeconds]
     );
     const pending = rows.filter(isPendingWork);
     quiet = pending.length === 0 ? quiet + 1 : 0;

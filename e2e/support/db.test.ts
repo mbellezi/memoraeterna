@@ -1,7 +1,10 @@
+import { defaultGardenerStatusConfig } from "@app/domain";
 import { describe, expect, it } from "vitest";
 
 import {
   busCountAtRest,
+  dueSoonSeconds,
+  isPendingWork,
   newestSourceSummary,
   waitForSettled,
   type ProfileDb,
@@ -67,8 +70,8 @@ describe("waitForSettled", () => {
     ]);
     const settled = await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
     expect(polls()).toBe(3);
-    // The bus still counts the two periodic passes and the download; the blocked one is `blocked`.
-    expect(settled.busAtRest).toBe(3);
+    // The bus still counts the download; the periodic passes are `scheduled`, the blocked one `blocked`.
+    expect(settled.busAtRest).toBe(1);
   });
 
   it("waits for a per-relation explanation the backfill queued", async () => {
@@ -81,15 +84,61 @@ describe("waitForSettled", () => {
   });
 });
 
+describe("isPendingWork", () => {
+  const retention = (dueSoon: boolean) =>
+    job("gardener-retention", { dedupeKey: "gardener-retention", dueSoon });
+
+  it("waits for a periodic pass due within the horizon, so it runs and queues itself for tomorrow", () => {
+    // Due in 2 min: the bus already counts it queued and the Gardener status as work.
+    expect(isPendingWork(retention(true))).toBe(true);
+    expect(
+      isPendingWork(
+        job("relation-explain-backfill", {
+          dedupeKey: "relation-explain-backfill:pass",
+          dueSoon: true
+        })
+      )
+    ).toBe(true);
+  });
+
+  it("sets aside a periodic pass due tomorrow", () => {
+    expect(isPendingWork(retention(false))).toBe(false);
+  });
+
+  it("leaves other jobs as they were, whatever their time", () => {
+    expect(isPendingWork(job("relation-match", { dueSoon: false }))).toBe(true);
+    expect(isPendingWork(job("relation-match", { dueSoon: true }))).toBe(true);
+    expect(isPendingWork(job("relation-explain", { blockedClass: "answer", dueSoon: true }))).toBe(
+      false
+    );
+    expect(isPendingWork(job("local-model-download", { dueSoon: true }))).toBe(false);
+  });
+
+  it("asks the database which jobs are due within the horizon and a poll", async () => {
+    const seen: unknown[][] = [];
+    const db: ProfileDb = {
+      async query<Row extends Record<string, unknown>>(_sql: string, params: unknown[] = []) {
+        seen.push(params);
+        return [] as Row[];
+      },
+      close: async () => undefined
+    };
+    await waitForSettled(db, { ...instant, timeoutMs: 60_000 });
+    expect(seen[0]).toEqual([dueSoonSeconds]);
+    expect(dueSoonSeconds).toBe(defaultGardenerStatusConfig.scheduledWithinMs / 1_000 + 60);
+  });
+});
+
 describe("busCountAtRest", () => {
   it("counts the set-aside jobs the bus still reports as running or queued", () => {
     expect(
       busCountAtRest([
+        // Waits for its next day: the bus counts it as scheduled, never as waiting.
         job("gardener-retention", { dedupeKey: "gardener-retention" }),
         job("local-model-download", { status: "running" }),
         job("relation-explain", { blockedClass: "answer" })
       ])
-    ).toBe(2);
+    ).toBe(1);
   });
 
   it("leaves pending work out: the settle wait returns only once there is none", () => {

@@ -102,6 +102,25 @@ describe("pins and recents from the history", () => {
     expect(places.recents[0]?.source).toEqual({ sourceItemId: id(5), atomicNoteId: id(4) });
   });
 
+  it("lists an opened entity, which opens by its address (gate U2, fifth reading)", () => {
+    const entity = historyEntry({
+      address: `memora://entity/${id(12)}`,
+      kind: "entity",
+      id: id(12),
+      title: "Hermann Ebbinghaus"
+    });
+    const places = placesFromEntries([entity], new Map());
+    expect(places.recents).toEqual([
+      expect.objectContaining({
+        kind: "entity",
+        id: id(12),
+        address: `memora://entity/${id(12)}`,
+        title: "Hermann Ebbinghaus",
+        source: null
+      })
+    ]);
+  });
+
   it("ignores kinds the navigator does not list, and shows only a few recents", () => {
     const question = historyEntry({
       address: `memora://question/${id(7)}`,

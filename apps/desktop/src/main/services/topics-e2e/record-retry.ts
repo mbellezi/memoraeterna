@@ -17,6 +17,10 @@
 // on the lane are refused above this wrapper, so their jobs back off: the same reorder. The harness
 // therefore runs its lanes with `firstRunLaneRuntime`. A try also keeps its lane slot through its
 // wait, which a replay with recorded timing does too (the entry's duration covers the wait).
+//
+// `topics:e2e` records its Hybrid route (the Codex writer, F5) the same way, so the module sits in
+// its folder, which the first-run harness already imports from (the first-run folder stays imported
+// by nothing outside it, `isolation.test.ts`).
 import { isTransientAiError } from "@app/ai";
 import type {
   AiLaneRuntimeConfigInput,

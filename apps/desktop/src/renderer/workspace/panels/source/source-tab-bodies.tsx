@@ -170,30 +170,62 @@ export function ConnectionsTab({
 // Content
 
 /**
- * The cited passage is scrolled to and focused once the reader is drawn (never animated under
- * reduced motion). It lands by its start, below the sticky ribbon (its `scroll-margin-top`): a
- * passage longer than the panel never opens on its middle. A passage that opens a section lands
- * with its heading, so no half-hidden heading sits under the ribbon above it.
+ * Scrolls the cited passage of `chunkId` into place, at once: it lands by its start, below the
+ * sticky ribbon (its `scroll-margin-top`), so a passage longer than the panel never opens on its
+ * middle; a passage that opens a section lands with its heading, so no half-hidden heading sits
+ * under the ribbon above it. With `focus`, the passage takes focus (for a screen reader). False
+ * when the passage is not drawn.
  */
-function useScrollToCitation(chunkId: string | null, token: string) {
+export function landOnCitation(chunkId: string, focus: boolean): boolean {
+  const target =
+    document.getElementById("cited-passage") ?? document.getElementById(`passage-chunk-${chunkId}`);
+  if (!target) return false;
+  const heading = target.previousElementSibling;
+  const landing =
+    heading instanceof HTMLElement && /^H[1-6]$/u.test(heading.tagName) ? heading : target;
+  if (landing !== target) landing.style.scrollMarginTop = getComputedStyle(target).scrollMarginTop;
+  landing.scrollIntoView({ behavior: "auto", block: "start" });
+  if (focus) target.focus({ preventScroll: true });
+  return true;
+}
+
+/** What tells the landing the person has taken the scroll over. */
+const takeOverEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/**
+ * The cited passage is landed on once the reader is drawn, and again when the fonts finish loading
+ * or an image of the reader loads, until the person scrolls: the landing never depends on what
+ * loaded first (gate U2, fifth reading: in light the passage landed about 100 px lower than in
+ * dark, the previous line on the ribbon's hairline; an animated landing was overtaken by the text
+ * above it settling). The landing is instant, so there is no motion to reduce.
+ */
+export function useScrollToCitation(chunkId: string | null, token: string) {
   useEffect(() => {
     if (!chunkId) return undefined;
-    const frame = window.requestAnimationFrame(() => {
-      const target =
-        document.getElementById("cited-passage") ??
-        document.getElementById(`passage-chunk-${chunkId}`);
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      const heading = target?.previousElementSibling;
-      const landing =
-        target && heading instanceof HTMLElement && /^H[1-6]$/u.test(heading.tagName)
-          ? heading
-          : target;
-      if (landing && target && landing !== target)
-        landing.style.scrollMarginTop = getComputedStyle(target).scrollMarginTop;
-      landing?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-      target?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    let live = true;
+    let takenOver = false;
+    let focused = false;
+    const land = () => {
+      if (!live || takenOver) return;
+      if (landOnCitation(chunkId, !focused)) focused = true;
+    };
+    const takeOver = () => {
+      takenOver = true;
+    };
+    const onLoad = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) land();
+    };
+    const frame = window.requestAnimationFrame(land);
+    for (const kind of takeOverEvents)
+      window.addEventListener(kind, takeOver, { capture: true, passive: true });
+    document.addEventListener("load", onLoad, true);
+    void document.fonts?.ready.then(land);
+    return () => {
+      live = false;
+      window.cancelAnimationFrame(frame);
+      for (const kind of takeOverEvents) window.removeEventListener(kind, takeOver, true);
+      document.removeEventListener("load", onLoad, true);
+    };
   }, [chunkId, token]);
 }
 

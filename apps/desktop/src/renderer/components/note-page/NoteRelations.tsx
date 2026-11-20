@@ -50,7 +50,7 @@ import {
   relationsViewReducer,
   type RelationsView
 } from "./relations-view";
-import { suggestionWords } from "../../lib/connection-words";
+import { connectionCountParts, suggestionWords } from "../../lib/connection-words";
 
 const pill =
   "inline-flex h-5 items-center rounded-full border border-border px-2 text-xs font-medium text-secondary-foreground";
@@ -272,7 +272,15 @@ function RelationRow({
         )}
         onClick={() => onOpenNote(other.id)}
       >
-        <span className={cn("flex-none basis-26 pt-1", embedded && "@min-[760px]:basis-44")}>
+        <span
+          className={cn(
+            "flex-none",
+            // In a panel narrower than the wide sheet the row stacks: the stance's phrase reads on
+            // one caption line above the note ("está relacionada a esta nota" broke after "está"
+            // in a 104 px column at 960, gate U2 fifth reading); the wide sheet keeps its columns.
+            embedded ? "basis-full @min-[760px]:basis-44 @min-[760px]:pt-1" : "basis-26 pt-1"
+          )}
+        >
           <RelationStanceLabel
             type={relation.type}
             t={t}
@@ -485,6 +493,13 @@ function RelationSummary({ t, relations }: { t: Translator; relations: NotePageR
   return (
     <div className="flex flex-col gap-2">
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+        {counts.size === 0 && more <= 0 ? (
+          // No connection yet, only suggestions: the summary still says "0 conexões" beside them,
+          // as the full list's heading does (a suggestion is no connection until it is kept).
+          <li className={cn(chip, "text-secondary-foreground")}>
+            {connectionCountParts(t, 0, 0)[0]}
+          </li>
+        ) : null}
         {[...counts.values()]
           .sort((a, b) => a.order - b.order)
           .map((entry) => (

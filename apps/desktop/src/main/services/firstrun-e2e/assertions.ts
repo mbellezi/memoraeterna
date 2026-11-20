@@ -22,7 +22,7 @@ import type { StatusAtStalls } from "./timeline.js";
 import type { SetupFacts } from "./setup.js";
 import type { RecordedFirstRun } from "./config.js";
 import type { HarnessLinkRuntime, TopicRelease, TopicReleaseSettings } from "./topic-release.js";
-import type { RecordRetryStats } from "./record-retry.js";
+import type { RecordRetryStats } from "../topics-e2e/record-retry.js";
 
 export { formatDuration };
 

@@ -68,7 +68,7 @@ export type PinPlan =
   | { via: "topic"; topic: { id: string; title: string | null }; pinned: boolean }
   | {
       via: "history";
-      kind: "topic" | "note" | "source";
+      kind: "topic" | "note" | "source" | "entity";
       id: string;
       title: string;
       pinned: boolean;

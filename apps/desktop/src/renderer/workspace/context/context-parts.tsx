@@ -414,18 +414,27 @@ const stanceLegendTypes = [
   "related"
 ] as const;
 
-/** The six kinds of connection, each with its glyph and word (colour is never the only signal). */
+/**
+ * The six kinds of connection, each with its glyph and word (colour is never the only signal),
+ * after a quiet lead-in that says what they are, so the coloured words never read as filters or
+ * links (gate U2, fifth reading).
+ */
 export function StanceLegend({ t }: { t: Translator }) {
   return (
-    <ul
-      aria-label={t("contextPanel.connections.legend")}
-      className="m-0 mt-3 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0"
-    >
-      {stanceLegendTypes.map((type) => (
-        <li key={type}>
-          <RelationStanceLabel type={type} t={t} />
-        </li>
-      ))}
-    </ul>
+    <div className="mt-3 flex flex-col gap-1.5">
+      <p className="m-0 text-xs text-muted-foreground">
+        {t("contextPanel.connections.legendLead")}
+      </p>
+      <ul
+        aria-label={t("contextPanel.connections.legend")}
+        className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0"
+      >
+        {stanceLegendTypes.map((type) => (
+          <li key={type}>
+            <RelationStanceLabel type={type} t={t} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

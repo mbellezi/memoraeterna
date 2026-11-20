@@ -22,7 +22,7 @@ import type {
 } from "../../../shared/ipc.js";
 import { codexCapabilities, UsageError } from "./config.js";
 import type { WriterRoute } from "./config.js";
-import { generationCapabilities } from "../topics-e2e/config.js";
+import { generationCapabilities, saveCodexProvider } from "../topics-e2e/codex-writer.js";
 import { firstRunClassTests } from "./sequence.js";
 import type { SequencedIpc } from "./sequenced-ipc.js";
 import type { Busy, Marks } from "./timeline.js";
@@ -169,14 +169,11 @@ export async function signInWriter(input: SetupInput): Promise<AiProfile> {
   if (writer.kind === "codex") {
     if (!input.codexCredential)
       throw new SetupError("writer", "The Codex sign-in has no credential");
-    // What `connectOpenAiCodex` leaves after the browser sign-in; `saveProvider` stores it.
-    input.service["pendingOpenAiCodexCredential"] = input.codexCredential;
-    provider = await ipc.invoke<AiProviderConfig>(ipcChannels.aiProvidersSave, {
-      provider: "openai-codex",
-      displayName: "ChatGPT / Codex",
-      ...(writer.baseUrl ? { baseUrl: writer.baseUrl } : {}),
-      modelId: writer.modelId,
-      capabilities: codexCapabilities
+    provider = await saveCodexProvider({
+      ipc,
+      service: input.service,
+      writer,
+      credential: input.codexCredential
     });
   } else {
     if (!input.apiKey) throw new UsageError("The remote writer needs its API key");

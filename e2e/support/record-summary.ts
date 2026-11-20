@@ -8,9 +8,11 @@
 //     `cassette.replayed`), the live ones, the failed ones, and the live remote tokens. The app keeps
 //     the cassette's own counters (`liveTokens` included) in memory and prints only its mode and folder
 //     at start (`AI cassette: record <dir>`), nothing at quit, so the audit is what reports them;
-//   - the failed jobs and the jobs that ran more than once since the launch, and the work still queued
-//     or running when the app is told to quit (`isPendingWork`: every job but the periodic passes,
-//     those set aside until their class clears and model downloads, as `waitForSettled` reads it);
+//   - the failed jobs and the jobs that ran more than once since the launch, and the work still queued,
+//     blocked or running when the app is told to quit (`classifyLeftoverJobs`: running work, queued
+//     work and queued work a blocker set aside, but never a periodic pass, a job due more than an hour
+//     from now, a model download, nor the queued jobs of a queue that was paused before the launch
+//     and that the launch never touched);
 //   - signals in the launch's app log: the record line itself (its positive control), cassette misses,
 //     a live-token cap, an OAuth refresh, a refused cassette.
 //
@@ -22,7 +24,9 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { isPendingWork, openProfileDb, type ProfileDb, type UnfinishedJob } from "./db.js";
+import { gardenerKindPolicy, knowledgeControlsSettingKey } from "@app/domain";
+
+import { openProfileDb, periodicPassKeys, type ProfileDb, type UnfinishedJob } from "./db.js";
 
 /** Responses per cassette entry: key -> its task type and how many responses it holds. */
 export type CassetteCounts = Map<string, { taskType: string; responses: number }>;
@@ -109,6 +113,12 @@ export function auditByTask(rows: readonly AuditRow[]): Record<string, TaskAudit
   return byTask;
 }
 
+// The window is the launch's own: `started_at` is the call's real start (the row is written when the
+// call ends, as `now()` minus the duration the call measured, `recordTaskRun` in aiConfigRepository), so
+// a call of this launch never starts before `$1` (taken before the app was launched), and a call of an
+// earlier launch on the same profile (a clone keeps its base's rows; the base's two launches share a
+// profile) always starts before it. A served call's duration is the real time it took, never the
+// recorded one (`replayedResult`). A call still running when the audit is read is not written yet.
 const launchAuditQuery = `
   select r.task_type as "taskType", r.runtime, r.status,
          coalesce(m.token_usage ? 'cassette.replayed', false) as replayed,
@@ -141,17 +151,112 @@ export const expectedLaunches: Readonly<Record<string, number>> = {
   j8: 1
 };
 
-/** The work a launch leaves when it is told to quit (`isPendingWork`), by job type. */
-export function pendingWorkByType(rows: readonly UnfinishedJob[]): Record<string, number> {
-  const byType: Record<string, number> = {};
-  for (const row of rows.filter(isPendingWork)) byType[row.type] = (byType[row.type] ?? 0) + 1;
-  return byType;
+/** What a launch leaves behind when it is told to quit, by job type (`classifyLeftoverJobs`). */
+export interface LeftoverJobs {
+  /** Running, or queued and free to run: work the take lacks the calls of. A reason to void. */
+  pending: Record<string, number>;
+  /** Queued but set aside by a blocker, keyed `<type> (<class>)`. A reason to void. */
+  blocked: Record<string, number>;
+  /** Queued again after a failed attempt (`attempts > 0`), waiting to retry. A reason to void. */
+  retrying: Record<string, number>;
+  /** Queued jobs a held queue cannot run (`queueHeldSince`): waiting by design, not a reason. */
+  held: Record<string, number>;
+}
+
+/** An unfinished job as this summary reads it: the settle wait's row and its claim count. */
+export interface LeftoverRow extends UnfinishedJob {
+  /** Claims so far; a queued row with some is waiting to retry (a claim burns one, `setAside` gives it back). */
+  attempts: number;
+}
+
+/**
+ * Whether a held queue (paused) cannot run this queued job. The pause gate (`kindBlocker`) holds only
+ * the Gardener kinds whose policy has `budget: "background"`; a row it stamped carries the `paused`
+ * blocker. A mixed kind (`relation-link`, `relation-promote`) and a non-Gardener kind (ingestion,
+ * note re-embedding, relation labels) is still claimed and runs while paused, so work left queued in
+ * one is work the take lacks. The exception is a kind whose policy says `ai: "none"` (it makes no model
+ * call, so its leftover costs the take no call: REC5's `relation-promote` on j4).
+ */
+function heldByPause(row: LeftoverRow): boolean {
+  if (row.blockedClass === "paused") return true;
+  const policy = gardenerKindPolicy(row.type);
+  return policy !== null && (policy.budget === "background" || policy.ai === "none");
+}
+
+/**
+ * Sorts the unfinished jobs of a profile at quit. Set aside, whatever the profile: a model download
+ * and a periodic pass (`periodicPassKeys`; one that is running still counts). Every other running job
+ * is `pending`. A queued job is judged in this order: held by a blocker other than a held queue's own
+ * `paused` is `blocked` (whatever its `run_after`: a cap's next-day clear is still work left);
+ * `attempts > 0` is `retrying`; in a held queue (`queueHeld`: paused before the launch and never
+ * touched by it, as the clones J3, J4 and J8 start, from BASE-J's last step) one that `heldByPause`
+ * is `held`; any other is `pending`.
+ */
+export function classifyLeftoverJobs(
+  rows: readonly LeftoverRow[],
+  queueHeld: boolean
+): LeftoverJobs {
+  const leftover: LeftoverJobs = { pending: {}, blocked: {}, retrying: {}, held: {} };
+  const count = (into: Record<string, number>, key: string) => {
+    into[key] = (into[key] ?? 0) + 1;
+  };
+  for (const row of rows) {
+    if (row.status !== "running" && row.status !== "queued") continue;
+    if (row.type === "local-model-download") continue;
+    if (row.status === "running") {
+      count(leftover.pending, row.type);
+      continue;
+    }
+    if (row.dedupeKey !== null && periodicPassKeys.includes(row.dedupeKey)) continue;
+    if (row.blockedClass !== null && !(queueHeld && row.blockedClass === "paused"))
+      count(leftover.blocked, `${row.type} (${row.blockedClass})`);
+    else if (row.attempts > 0) count(leftover.retrying, row.type);
+    else if (queueHeld && heldByPause(row)) count(leftover.held, row.type);
+    else count(leftover.pending, row.type);
+  }
+  return leftover;
 }
 
 const unfinishedJobsQuery = `
   select type::text as type, status::text as status, dedupe_key as "dedupeKey",
-         blocked_class as "blockedClass"
+         blocked_class as "blockedClass", attempts
     from jobs where status::text in ('queued', 'running')`;
+
+/** The Knowledge controls row: whether it says paused, and when it was last written. */
+const queueControlsQuery = `
+  select ((value -> 'paused') = 'true'::jsonb) as paused, updated_at as "updatedAt"
+    from settings where key = $1`;
+
+/** The unfinished jobs of the profile. */
+async function unfinishedJobs(db: ProfileDb): Promise<LeftoverRow[]> {
+  const rows = await db.query<LeftoverRow>(unfinishedJobsQuery);
+  return rows.map((row) => ({
+    type: row.type,
+    status: row.status,
+    dedupeKey: row.dedupeKey,
+    blockedClass: row.blockedClass,
+    attempts: Number(row.attempts)
+  }));
+}
+
+/**
+ * Whether the launch's queue was held throughout: the controls say paused and were last written
+ * before the launch began, so the launch neither paused nor unpaused it. A clone of BASE-J (whose
+ * last step pauses the queue with autonomy Off) that a journey never unpauses is such a profile: its
+ * queued work cannot run, by design. A launch that wrote the controls itself (BASE-J's two launches,
+ * J1 and J2, which unpause to import and pause when done) is not held, so its leftovers count.
+ */
+async function queueHeldSince(db: ProfileDb, since: Date): Promise<boolean> {
+  const [row] = await db.query<{ paused: boolean | null; updatedAt: Date | null }>(
+    queueControlsQuery,
+    [knowledgeControlsSettingKey]
+  );
+  return (
+    row?.paused === true &&
+    row.updatedAt !== null &&
+    new Date(row.updatedAt).getTime() < since.getTime()
+  );
+}
 
 /** The app log's signals a take is judged on, counted per line (never quoted). */
 const logSignals = {
@@ -187,10 +292,23 @@ export interface LaunchRecord {
   /** Jobs that ran more than once (`attempts > 1`). */
   repeatedJobs: Record<string, number> | null;
   /**
-   * Work queued or running when the app was told to quit (`pendingWorkByType`); null when it could not
-   * be read, absent from a fragment written before it was counted.
+   * Work queued (and free to run) or running when the app was told to quit (`classifyLeftoverJobs`);
+   * null when it could not be read, absent from a fragment written before it was counted.
    */
   pendingJobs?: Record<string, number> | null;
+  /**
+   * Queued jobs a blocker set aside at quit, keyed `<type> (<class>)`; null when it could not be
+   * read, absent from a fragment written before it was counted.
+   */
+  blockedJobs?: Record<string, number> | null;
+  /** Queued jobs waiting to retry after a failed attempt (`attempts > 0`), by type; same absence rules. */
+  retryingJobs?: Record<string, number> | null;
+  /**
+   * Whether the launch's queue was held throughout (`queueHeldSince`), and the queued jobs that
+   * waited in it, by type: set aside, never a reason to void. Null when it could not be read.
+   */
+  queueHeld?: boolean | null;
+  heldJobs?: Record<string, number> | null;
   log: Record<LogSignal, number>;
   /** What could not be read, in the harness's words. */
   problems: string[];
@@ -210,8 +328,11 @@ export async function startLaunchRecord(input: {
   cassetteDir: string;
   logPath: string;
   now?: () => Date;
+  /** Opens the profile's database: the profile's own (`openProfileDb`) unless a test gives one. */
+  openDb?: typeof openProfileDb;
 }) {
   const now = input.now ?? (() => new Date());
+  const openDb = input.openDb ?? openProfileDb;
   const startedAt = now();
   const before = await cassetteResponseCounts(input.cassetteDir);
   const logOffset = existsSync(input.logPath) ? (await stat(input.logPath)).size : 0;
@@ -222,6 +343,10 @@ export async function startLaunchRecord(input: {
     failedJobs: null,
     repeatedJobs: null,
     pendingJobs: null,
+    blockedJobs: null,
+    retryingJobs: null,
+    queueHeld: null,
+    heldJobs: null,
     problems: []
   };
   let audited = false;
@@ -231,11 +356,17 @@ export async function startLaunchRecord(input: {
       audited = true;
       let db: ProfileDb | null = null;
       try {
-        db = await openProfileDb(userDataDir);
+        db = await openDb(userDataDir);
         record.audit = auditByTask(await db.query<AuditRow>(launchAuditQuery, [startedAt]));
         record.failedJobs = await jobsSince(db, "status::text = 'failed'", startedAt);
         record.repeatedJobs = await jobsSince(db, "attempts > 1", startedAt);
-        record.pendingJobs = pendingWorkByType(await db.query<UnfinishedJob>(unfinishedJobsQuery));
+        const held = await queueHeldSince(db, startedAt);
+        const leftover = classifyLeftoverJobs(await unfinishedJobs(db), held);
+        record.queueHeld = held;
+        record.pendingJobs = leftover.pending;
+        record.blockedJobs = leftover.blocked;
+        record.retryingJobs = leftover.retrying;
+        record.heldJobs = leftover.held;
       } catch (error) {
         const reason = error instanceof Error ? error.constructor.name : "unknown";
         record.problems.push(`the profile's audit could not be read (${reason})`);
@@ -286,6 +417,12 @@ export interface RecordSummary {
     failedJobs: Record<string, number>;
     repeatedJobs: Record<string, number>;
     pendingJobs: Record<string, number>;
+    blockedJobs: Record<string, number>;
+    retryingJobs: Record<string, number>;
+    /** What a held queue set aside, by type (never a reason to void): the reader sees what was exempted. */
+    heldJobs: Record<string, number>;
+    /** The launches whose queue was held (`queueHeldSince`), as `<profile> (<started>)`. */
+    heldQueues: string[];
   };
   /** Every reason seen to void the take; empty when none was seen. */
   void: string[];
@@ -313,7 +450,11 @@ export function summarizeRecord(input: {
     liveTokens: 0,
     failedJobs: {},
     repeatedJobs: {},
-    pendingJobs: {}
+    pendingJobs: {},
+    blockedJobs: {},
+    retryingJobs: {},
+    heldJobs: {},
+    heldQueues: []
   };
   const reasons: string[] = [];
   if (input.launches.length === 0) reasons.push("no launch left a record");
@@ -349,6 +490,19 @@ export function summarizeRecord(input: {
     for (const [type, count] of Object.entries(launch.pendingJobs ?? {})) {
       add(totals.pendingJobs, type, count);
       reasons.push(`${at}: ${count} ${type} jobs queued or running when the app was told to quit`);
+    }
+    for (const [type, count] of Object.entries(launch.retryingJobs ?? {})) {
+      add(totals.retryingJobs, type, count);
+      reasons.push(
+        `${at}: ${count} ${type} jobs queued for a retry after a failed attempt when the app was told to quit`
+      );
+    }
+    if (launch.queueHeld === true) totals.heldQueues.push(at);
+    for (const [type, count] of Object.entries(launch.heldJobs ?? {}))
+      add(totals.heldJobs, type, count);
+    for (const [type, count] of Object.entries(launch.blockedJobs ?? {})) {
+      add(totals.blockedJobs, type, count);
+      reasons.push(`${at}: ${count} ${type} jobs queued but blocked when the app was told to quit`);
     }
     for (const signal of [
       "cassetteMiss",

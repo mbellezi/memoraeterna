@@ -402,7 +402,15 @@ describe("Advanced, in the DOM", () => {
     await click(within("advanced.taskHistory", "button"));
     await settle();
     expect(jobsList).toHaveBeenCalledTimes(1);
-    const lane = { queued: 0, blocked: 0, running: 0, succeeded: 1, failed: 0, canceled: 0 };
+    const lane = {
+      queued: 0,
+      blocked: 0,
+      scheduled: 0,
+      running: 0,
+      succeeded: 1,
+      failed: 0,
+      canceled: 0
+    };
     const idle = { ...lane, succeeded: 0 };
     await dom.act(() =>
       (events["job.progress"] ?? []).forEach((handler) =>

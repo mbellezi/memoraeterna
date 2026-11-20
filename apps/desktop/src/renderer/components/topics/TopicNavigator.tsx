@@ -122,19 +122,28 @@ function Section({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  // The count ends at the rows' right inset (their pr-1.5), so "86 itens" lines up with the rows'
+  // counts; the section's actions sit after the title, never between the count and that edge
+  // (gate U2, fifth reading). The heading still says the count to a screen reader.
   return (
     <section className="mt-3 grid gap-0.5">
-      <div className="group/section flex items-center gap-1">
+      <div className="group/section flex items-center gap-1 pr-1.5">
         <h3
           id={id}
-          className="flex min-w-0 flex-1 items-baseline justify-between gap-2 px-2 pb-1 text-xs font-semibold text-muted-foreground"
+          className="flex min-w-0 items-baseline gap-2 px-2 pb-1 text-xs font-semibold text-muted-foreground"
         >
           <span className="min-w-0 truncate">{title}</span>
-          {count === undefined ? null : (
-            <span className="shrink-0 font-normal tabular-nums">{count}</span>
-          )}
+          {count === undefined ? null : <span className="sr-only">{count}</span>}
         </h3>
         {action}
+        {count === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="ml-auto shrink-0 pb-1 pl-2 text-xs tabular-nums text-muted-foreground"
+          >
+            {count}
+          </span>
+        )}
       </div>
       {children}
     </section>
@@ -409,6 +418,8 @@ export interface TopicNavigatorProps {
   onOpenTopic: (id: string) => void;
   /** Opens a source in the Library; with a note ID, on that note. */
   onOpenSource: (sourceItemId: string, atomicNoteId?: string) => void;
+  /** Opens an object by its address: an entity of Pinned or Recents, which has no tree row. */
+  onOpenObject?: ((address: string) => void) | undefined;
   /** Ask from the navigator's header; absent (Explore), the button is not drawn: Ask is Cmd-K. */
   onAsk?: (() => void) | undefined;
   /** The tree starts at this topic ("Show only this branch"), and `onExitHoist` shows it all again. */
@@ -449,6 +460,7 @@ export function TopicNavigator({
   followed = null,
   onOpenTopic,
   onOpenSource,
+  onOpenObject,
   onAsk,
   hoistId = null,
   onExitHoist,
@@ -543,6 +555,7 @@ export function TopicNavigator({
     expanded: snapshot.expanded,
     onOpenTopic,
     onOpenSource,
+    onOpenObject,
     openNote: (noteId) => void openNote(noteId),
     startExpand: (topicId) => {
       try {

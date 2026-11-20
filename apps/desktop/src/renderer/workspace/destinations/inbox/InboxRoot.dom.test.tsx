@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyInboxCounts } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
+import { quietFocusAttribute } from "../../../components/inbox/InboxList";
+import { quietFocus } from "../../../components/inbox/InboxScreen";
 import type { PanelProps } from "../../PanelStack";
 import { formatView } from "../../route";
 import { InboxRoot, inboxKindOf } from "./InboxRoot";
@@ -99,5 +101,19 @@ describe("the Inbox root's address", () => {
     await dom.render(<InboxRoot {...props("memora://inbox")} />);
     await settle();
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("the focus the Inbox list takes when it is shown (gate U2, fifth reading)", () => {
+  it("is quiet until the focus leaves the list, so the selected row draws no ring at load", () => {
+    const document = dom.window.document;
+    const listNode = document.createElement("ul");
+    listNode.tabIndex = 0;
+    document.body.append(listNode);
+    quietFocus(listNode);
+    listNode.focus();
+    expect(listNode.hasAttribute(quietFocusAttribute)).toBe(true);
+    listNode.blur();
+    expect(listNode.hasAttribute(quietFocusAttribute)).toBe(false);
   });
 });

@@ -22,7 +22,8 @@
 // MEMORA_JOURNEYS_BASE_FROM=<an earlier run's profiles/base, or a record run's stub/profiles/base>
 // (clone it instead of building one; never a record run's own base, which holds a real credential,
 // nor a base whose `base-j.json` names another cassette than the run's: an older record that names
-// none is accepted with a warning), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
+// none is accepted with a warning only for the default cassette; the path is absolute, resolved with
+// `realpath`, and has its `base-empty` twin beside it), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
 // `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
 // record knobs below.
 //
@@ -53,7 +54,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import {
@@ -82,7 +83,7 @@ import {
   type RecordRun
 } from "./support/record.js";
 import { writeRecordSummary } from "./support/record-summary.js";
-import { baseFromVerdict, baseRecordPath, type BaseJRecord } from "./support/base-record.js";
+import { readBaseFrom, type BaseFrom, type BaseJRecord } from "./support/base-record.js";
 import { makeStubBase } from "./support/stub-base.js";
 import {
   aiConfigRepositoryOn,
@@ -257,21 +258,19 @@ async function playFirstRun(
   return { providerConfigId, tests, ranker };
 }
 
-async function buildBaseJ(run: JourneysRun, recordRun: RecordRun | null): Promise<BaseJRecord> {
+async function buildBaseJ(
+  run: JourneysRun,
+  recordRun: RecordRun | null,
+  baseFrom: BaseFrom | null
+): Promise<BaseJRecord> {
   const base = profileDir(run, "base");
   const recordPath = join(run.scratchDir, "base-j.json");
   const cassette = journeysCassette();
   // A record run never gets here with BASE_FROM (`recordPlan` refuses it before the slots).
-  const from = process.env.MEMORA_JOURNEYS_BASE_FROM?.trim();
-  if (from) {
+  if (baseFrom) {
     // An earlier run's `<run>/profiles/base` or a record run's `<run>/stub/profiles/base`; its record
-    // and its empty-library twin sit beside it. Read and judged before anything is cloned.
-    const earlier = baseRecordPath(from);
-    if (!existsSync(earlier)) throw new Error(`${from} has no base-j.json beside its run`);
-    const earlierRecord = JSON.parse(await readFile(earlier, "utf8")) as BaseJRecord;
-    const verdict = baseFromVerdict(earlierRecord, cassette, from);
-    if (verdict.refusal) throw new Error(verdict.refusal);
-    if (verdict.warning) log(`warning: ${verdict.warning}`);
+    // and its empty-library twin sit beside it. Read and judged before the slots (`readBaseFrom`).
+    const { from, record: earlierRecord } = baseFrom;
     await cloneProfile(from, base, run.repoRoot);
     await cloneProfile(
       join(dirname(from), "base-empty"),
@@ -411,6 +410,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     log(
       `record run: ${recordRun.plan.cassette} is recorded on ${runCassetteDir(run, recordRun.plan.cassette)}`
     );
+  // MEMORA_JOURNEYS_BASE_FROM is judged before the slots and the build: a base of another cassette
+  // (or a record run's own base) fails here, naming both cassettes; an older record that names none
+  // is accepted with one warning line, for the default cassette only.
+  const baseFrom = await readBaseFrom(process.env, journeysCassette());
+  if (baseFrom?.warning) log(`warning: ${baseFrom.warning}`);
   await mkdir(run.evidenceDir, { recursive: true });
   const release = await acquireJourneySlots({
     lockPath: busyLockPath(mainCheckoutRoot(run.repoRoot)),
@@ -426,7 +430,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         stdio: "inherit"
       });
     }
-    const record = await buildBaseJ(run, recordRun);
+    const record = await buildBaseJ(run, recordRun, baseFrom);
     log(`BASE-J ready (${record.counts.notes} notes)`);
   } catch (error) {
     await finishRecord(run, recordRun, false);

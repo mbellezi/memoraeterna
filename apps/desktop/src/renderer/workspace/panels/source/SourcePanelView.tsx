@@ -11,6 +11,7 @@ import { Kbd } from "../../../components/ui/kbd";
 import { SkeletonLines } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";
 import { resolvePassage } from "../../../lib/object-navigation";
+import { useContextShowTab } from "../../context-dock";
 import { formatView } from "../../route";
 import { openInMapAddress } from "./open-in-map";
 import { SourceNoteRows } from "./source-note-rows";
@@ -164,6 +165,8 @@ export function SourcePanelView({
   }
 
   const { strip, paths, parts, cost, action, readAt } = snapshot;
+  // "Ver no Histórico" on the done line (design record 6.2): the context panel's Histórico.
+  const showTab = useContextShowTab();
   const model = useMemo(
     () =>
       strip.status === "ready" ? stripModel(strip.progress, readAt) : stripModel(null, readAt),
@@ -315,7 +318,8 @@ export function SourcePanelView({
                   formatView({ view: "ask", scope: { kind: "source", id: detail.id } })
                 ),
               onRun: handlers.onRun,
-              onChooseModel: () => handlers.onOpen(formatView({ view: "settings", section: "ai" }))
+              onChooseModel: () => handlers.onOpen(formatView({ view: "settings", section: "ai" })),
+              onHistory: showTab ? () => showTab("history") : undefined
             }}
           />
         )}
