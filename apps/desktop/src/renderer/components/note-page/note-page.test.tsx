@@ -509,7 +509,7 @@ describe("Note page relations", () => {
       ready(notePage({ relations: { items: [relationItem({ direction: "unknown" })], total: 1 } })),
       { openCard: fixtureId(60) }
     );
-    expect(unknown).toContain("are linked: supports");
+    expect(unknown).toContain("are linked: one supports the other");
     expect(unknown).not.toContain("direction confirmed");
     const contrast = render(
       ready(notePage({ relations: { items: [relationItem({ type: "contrasts" })], total: 1 } })),

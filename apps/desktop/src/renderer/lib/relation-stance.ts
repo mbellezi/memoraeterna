@@ -18,9 +18,22 @@ export interface RelationTypeView {
   /** The verb of the card sentence, `notePage.card.verbs.<type>`. */
   verbKey: MessageKey;
   directed: boolean;
+  /**
+   * A directed type that nobody gave a direction, as a whole phrase ("uma estende a outra",
+   * `notePage.linkedPhrase.<type>`); null for a type that reads the same both ways.
+   */
+  linkedKey: MessageKey | null;
   /** Tie-break order: the legend order of the stance. */
   order: number;
 }
+
+const linkedKeys: Partial<Record<string, MessageKey>> = {
+  supports: "notePage.linkedPhrase.supports",
+  extends: "notePage.linkedPhrase.extends",
+  depends_on: "notePage.linkedPhrase.depends_on",
+  example_of: "notePage.linkedPhrase.example_of",
+  clarifies: "notePage.linkedPhrase.clarifies"
+};
 
 /**
  * Stored types that have a word and a verb of their own. Their stance is mapped once, in
@@ -51,6 +64,7 @@ export function relationTypeView(type: string): RelationTypeView {
     wordKey: `notePage.stance.${known}`,
     verbKey: `notePage.card.verbs.${known}`,
     directed: isDirectedRelationType(known),
+    linkedKey: isDirectedRelationType(known) ? (linkedKeys[known] ?? null) : null,
     order: stances.indexOf(stance)
   };
 }

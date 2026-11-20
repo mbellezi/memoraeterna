@@ -273,7 +273,7 @@ describe("what the card and a screen reader say", () => {
       "Note 2 supports Note 1. Suggestion: nobody has kept this connection yet."
     );
     expect(egoEdgeDescription(model.edges[1]!, titleOf, en)).toBe(
-      "Note 1 and Note 3 are linked: depends on. You kept this connection."
+      "Note 1 and Note 3 are linked: one depends on the other. You kept this connection."
     );
     expect(egoEdgeDescription(model.edges[2]!, titleOf, en)).toBe(
       "Note 2 contradicts Note 3. This connection is applied."

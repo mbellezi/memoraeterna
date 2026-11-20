@@ -212,7 +212,9 @@ export function egoEdgeDescription(
   const sentence =
     !view.directed || edge.directed
       ? t("notePage.card.sentence", { values: { subject, verb: t(view.verbKey), object } })
-      : t("notePage.card.undirected", { values: { subject, object, word: t(view.wordKey) } });
+      : t("notePage.card.undirected", {
+          values: { subject, object, word: t(view.linkedKey ?? view.wordKey) }
+        });
   return `${sentence}. ${t(edgeStateKey(edge.state))}`;
 }
 

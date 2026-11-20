@@ -3157,6 +3157,13 @@
       "layoutError": "Impossibile calcolare la disposizione del grafo. Riprova per riprendere l’interazione."
     },
     "linkedStance": "collegate: {type}",
+    "linkedPhrase": {
+      "supports": "una sostiene l’altra",
+      "extends": "una estende l’altra",
+      "depends_on": "una dipende dall’altra",
+      "example_of": "una è un esempio dell’altra",
+      "clarifies": "una chiarisce l’altra"
+    },
     "stance": {
       "supports": "sostiene",
       "contradicts": "contraddice",

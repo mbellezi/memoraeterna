@@ -471,9 +471,10 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
 
   it("calls a relation nobody gave a direction linked, in its row and in its card, and states no one extends", () => {
     const html = open(suggested(60));
-    // The row's label reads "linked: extends", never the bare verb beside the other note.
-    expect(text(html)).toContain("linked: extends");
-    expect(flat(html)).toContain("This note and “Idea 60.” are linked: extends");
+    // The row's label reads "one extends the other" (a whole phrase, gate U2 sixth reading), never
+    // the bare verb beside the other note.
+    expect(text(html)).toContain("one extends the other");
+    expect(flat(html)).toContain("This note and “Idea 60.” are linked: one extends the other");
     expect(text(html)).not.toContain("direction confirmed");
     expect(text(html)).not.toContain("direction set by you");
     // A relation that reads both ways is not "linked".

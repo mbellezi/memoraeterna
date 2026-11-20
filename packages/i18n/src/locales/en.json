@@ -3157,6 +3157,13 @@
       "layoutError": "The graph layout could not be calculated. Retry to resume interaction."
     },
     "linkedStance": "linked: {type}",
+    "linkedPhrase": {
+      "supports": "one supports the other",
+      "extends": "one extends the other",
+      "depends_on": "one depends on the other",
+      "example_of": "one is an example of the other",
+      "clarifies": "one clarifies the other"
+    },
     "stance": {
       "supports": "supports",
       "contradicts": "contradicts",

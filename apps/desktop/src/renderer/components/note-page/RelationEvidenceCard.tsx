@@ -223,7 +223,8 @@ export function RelationEvidenceCard({
           subject,
           object,
           verb: t(sentence.verbKey),
-          word: t(sentence.wordKey)
+          // "estão ligadas: uma estende a outra", the row's own words (gate U2, sixth reading).
+          word: t(view.linkedKey ?? sentence.wordKey)
         })}
       </p>
       {passages.length > 0 ? (

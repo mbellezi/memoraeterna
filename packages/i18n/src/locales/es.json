@@ -3157,6 +3157,13 @@
       "layoutError": "No se pudo calcular la disposición del grafo. Inténtalo de nuevo para reanudar la interacción."
     },
     "linkedStance": "relacionadas: {type}",
+    "linkedPhrase": {
+      "supports": "una apoya a la otra",
+      "extends": "una amplía la otra",
+      "depends_on": "una depende de la otra",
+      "example_of": "una es ejemplo de la otra",
+      "clarifies": "una aclara la otra"
+    },
     "stance": {
       "supports": "apoya",
       "contradicts": "contradice",
