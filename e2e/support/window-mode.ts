@@ -59,8 +59,7 @@ export function describePlacement(mode: JourneysWindowMode, placement: WindowPla
       : placement.levelChanged
         ? "changed"
         : "normal";
-  const dock =
-    placement.dockVisible === null ? "n/a" : placement.dockVisible ? "shown" : "hidden";
+  const dock = placement.dockVisible === null ? "n/a" : placement.dockVisible ? "shown" : "hidden";
   return (
     `window ${mode}: bounds ${bounds.x},${bounds.y} ${bounds.width}x${bounds.height} ` +
     `(work area origin ${workArea.x},${workArea.y}), level ${level}, focused ${placement.focused}, ` +

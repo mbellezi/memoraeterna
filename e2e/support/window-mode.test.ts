@@ -20,11 +20,14 @@ describe("journeysWindowMode", () => {
     expect(journeysWindowMode({ [journeysWindowKnob]: "front" })).toBe("front");
   });
 
-  it.each(["1", "Front", "back", "top", "visible"])("refuses %s with the allowed values", (value) => {
-    expect(() => journeysWindowMode({ [journeysWindowKnob]: value })).toThrow(
-      new RegExp(`MEMORA_JOURNEYS_WINDOW must be background .* or front .* it is "${value}"`, "u")
-    );
-  });
+  it.each(["1", "Front", "back", "top", "visible"])(
+    "refuses %s with the allowed values",
+    (value) => {
+      expect(() => journeysWindowMode({ [journeysWindowKnob]: value })).toThrow(
+        new RegExp(`MEMORA_JOURNEYS_WINDOW must be background .* or front .* it is "${value}"`, "u")
+      );
+    }
+  );
 });
 
 describe("windowModeKnobs", () => {
