@@ -129,7 +129,9 @@ describe("the Source panel's delete action, in the DOM", () => {
     expect(text).toContain("It cannot be undone.");
     expect(text).toContain("7 notes made from it");
     expect(text).toContain("4 passages of its text");
-    expect(text).toContain("1\u00a0connection · 1\u00a0suggestion between its notes and other notes");
+    expect(text).toContain(
+      "1\u00a0connection · 1\u00a0suggestion between its notes and other notes"
+    );
     expect(text).toContain("3 parts inside it, with their notes and passages");
     expect(text).toContain("Notes still being made stop now");
     expect(text).toContain("Your other sources, notes and topics");

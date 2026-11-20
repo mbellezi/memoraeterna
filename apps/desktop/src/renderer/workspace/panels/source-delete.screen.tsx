@@ -63,7 +63,10 @@ function fixturesFor(scene: Scene) {
         (total, document) => total + document.chunks.length,
         0
       );
-      return { ...progress, steps: { ...progress.steps, chunks: { state: "done", indexed: passages } } };
+      return {
+        ...progress,
+        steps: { ...progress.steps, chunks: { state: "done", indexed: passages } }
+      };
     },
     "objects.locate": (args: { address: string }) => {
       const located = locate(args);
