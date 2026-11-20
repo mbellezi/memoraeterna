@@ -149,6 +149,34 @@ export function mapBoxes(
   return { boxes, reachable, deeper, shares };
 }
 
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The topic colour of each drawn topic block (owner 2026-11-14: topics stay coloured): the
+ * `--graph-topic-*` index of its first-column ancestor, the first column numbered in the order the
+ * Grafo colours its first-level groups (by title, then id), so a topic of the whole tree keeps one
+ * colour in both lenses. The pseudo blocks (Sem lugar, direct items) have none.
+ */
+export function mapTopicColours(layout: IcicleLayout): ReadonlyMap<string, number> {
+  const first = layout.cells
+    .filter((cell) => cell.row === 1 && cell.kind === "topic")
+    .sort(
+      (a, b) =>
+        compareText(a.node?.title ?? "", b.node?.title ?? "") || compareText(a.topicId, b.topicId)
+    );
+  const groups = new Map(first.map((cell, index) => [cell.key, index]));
+  const colours = new Map<string, number>();
+  for (const cell of layout.cells) {
+    if (cell.kind !== "topic" || cell.row < 1) continue;
+    let top: IcicleCell | undefined = cell;
+    while (top && top.row > 1)
+      top = top.parentKey === null ? undefined : layout.byKey.get(top.parentKey);
+    const group = top ? groups.get(top.key) : undefined;
+    if (group !== undefined) colours.set(cell.key, group);
+  }
+  return colours;
+}
+
 /** The ancestors of a cell that the chart draws (the cell included), for the "aqui" marker. */
 export function drawnTrail(layout: IcicleLayout, key: string): string[] {
   const trail: string[] = [];

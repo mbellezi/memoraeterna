@@ -2,10 +2,24 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { fitMapLabel } from "./icicle-fit";
-import { buildIcicle, topicCellKey } from "./icicle-layout";
-import { mapColumnNames, mapNameLines } from "./MapChart";
-import { drawnTrail, mapBoxes, mapColumnShares, mapColumnSharesFor, mapLevels } from "./map-icicle";
-import { bigNodes, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
+import { buildIcicle, mapBlockFill, topicCellKey } from "./icicle-layout";
+import {
+  fillOf,
+  legendKeys,
+  mapColumnNames,
+  mapNameLines,
+  mapTopicTint,
+  topicEdge
+} from "./MapChart";
+import {
+  drawnTrail,
+  mapBoxes,
+  mapColumnShares,
+  mapColumnSharesFor,
+  mapLevels,
+  mapTopicColours
+} from "./map-icicle";
+import { bigNodes, oneLevelShape, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
 
 const key = (n: number) => topicCellKey(shapeId(n));
 const size = { widthPx: 640, heightPx: 480 };
@@ -176,5 +190,49 @@ describe("a tree with fewer levels than three (gate U2)", () => {
           // Room for the whole name: it is drawn whole, on as many lines as it needs.
           if (heightPx >= 60 && widthPx >= 200) expect(lines.join(" ")).toBe(name);
         }
+  });
+});
+
+describe("the Map chart's topic colours and legend (gate U2, fifth reading)", () => {
+  const layout = buildIcicle(sampleNodes(), { wholeTree: true, sortBySize: true });
+  const colours = mapTopicColours(layout);
+
+  it("colours each first-level topic in the Grafo's order (by title) and its subtopics alike", () => {
+    // Literature, Memory and learning, Open science: by title, as the Grafo numbers its groups.
+    expect(colours.get(key(sample.literature))).toBe(0);
+    expect(colours.get(key(sample.memory))).toBe(1);
+    expect(colours.get(key(sample.science))).toBe(2);
+    expect(colours.get(key(sample.forgetting))).toBe(1);
+    expect(colours.get(key(sample.decay))).toBe(1);
+    expect(colours.get(key(sample.alienist))).toBe(0);
+    // The root and the pseudo blocks take no colour.
+    expect(colours.has(key(sample.root))).toBe(false);
+    expect([...colours.keys()].every((cellKey) => cellKey.startsWith("topic:"))).toBe(true);
+  });
+
+  it("tints a block with its topic's token over its column's fill, with an edge in the full colour", () => {
+    expect(fillOf(1, false, 2)).toBe(
+      `color-mix(in srgb, var(--graph-topic-3) ${mapTopicTint}%, ${mapBlockFill(1)})`
+    );
+    expect(fillOf(1, false)).toBe(mapBlockFill(1));
+    expect(fillOf(1, true, 2)).toBe("var(--surface-selected)");
+    expect(topicEdge(13)).toBe("inset 2px 0 0 0 var(--graph-topic-2)");
+  });
+
+  it("keys only the marks the chart draws", () => {
+    const { boxes } = mapBoxes(layout, size);
+    expect(legendKeys(boxes, key(sample.memory))).toEqual({
+      attention: true,
+      selected: true,
+      direct: true
+    });
+    // The whole tree selected is the undrawn root: no "selected" key.
+    expect(legendKeys(boxes, key(sample.root)).selected).toBe(false);
+    const oneLevel = buildIcicle(oneLevelShape().nodes, { wholeTree: true, sortBySize: true });
+    expect(legendKeys(mapBoxes(oneLevel, size).boxes, oneLevel.rootKey)).toEqual({
+      attention: false,
+      selected: false,
+      direct: false
+    });
   });
 });

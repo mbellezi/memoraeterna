@@ -9,6 +9,7 @@ import {
 import type { TopicHealth } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
 import { countLabel } from "../../../../components/topic-page/topic-page-model";
 import { cn } from "../../../../lib/cn";
 import { fitLabel, fitLines } from "../../explore/label-fit";
@@ -23,7 +24,7 @@ import {
   type MeasureText
 } from "./icicle-fit";
 import { mapBlockFill, moveFocus, type FocusMove, type IcicleLayout } from "./icicle-layout";
-import { mapBoxes, mapGap, type MapBox } from "./map-icicle";
+import { mapBoxes, mapGap, mapTopicColours, type MapBox } from "./map-icicle";
 import { cellLabel, cellName, shapeHealth } from "./shape-model";
 import { useMeasure } from "./use-measure";
 
@@ -51,10 +52,29 @@ const keyMoves: Partial<Record<string, FocusMove>> = {
   End: "end"
 };
 
-/** Deeper columns are paler surfaces; the words carry the meaning. */
-function fillOf(row: number, selected: boolean): string {
-  return selected ? "var(--surface-selected)" : mapBlockFill(row);
+/**
+ * How much of its topic's colour a block's fill takes, in percent: a tint the words stay clear on.
+ * At 12 the primary and secondary text keep 7.8:1 and 5.3:1 on every topic colour and column fill
+ * in both themes (the warning text 4.8:1). The accent's "aqui" text would fall to 4.1:1 in light, so
+ * the block that holds where the person was keeps its plain fill (its accent bar marks it).
+ */
+export const mapTopicTint = 12;
+
+/**
+ * Deeper columns are paler surfaces, each tinted with its topic's colour (owner 2026-11-14: topics
+ * stay coloured); the words carry the meaning. The selected block takes the selection's fill.
+ */
+export function fillOf(row: number, selected: boolean, colour?: number): string {
+  if (selected) return "var(--surface-selected)";
+  const surface = mapBlockFill(row);
+  return colour === undefined
+    ? surface
+    : `color-mix(in srgb, var(${graphTopicTokenName(colour)}) ${mapTopicTint}%, ${surface})`;
 }
+
+/** The 2 px edge in the topic's full colour, on the block's left, under every ring. */
+export const topicEdge = (colour: number): string =>
+  `inset 2px 0 0 0 var(${graphTopicTokenName(colour)})`;
 
 const ringColour: Record<TopicHealth, string | null> = {
   good: null,
@@ -148,8 +168,10 @@ export function MapChart({
   );
   const stop = selectedKey !== null && reachable.has(selectedKey) ? selectedKey : null;
   const firstReachable = stop ?? boxes.find((box) => box.cell && reachable.has(box.id))?.id ?? null;
+  const colours = useMemo(() => mapTopicColours(layout), [layout]);
   const columnNames = mapColumnNames(t, shares.length, wholeTree && levelOffset === 0);
   const hidden = boxes.filter((box) => box.kind === "merged").length;
+  const keys = legendKeys(boxes, selectedKey);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -211,6 +233,7 @@ export function MapChart({
                 wholeTree={wholeTree}
                 levelOffset={levelOffset}
                 measure={box.column === 0 ? measureArea : measure}
+                colour={colours.get(box.id)}
                 selected={box.id === selectedKey}
                 here={hereKeys.has(box.id)}
                 stop={box.id === firstReachable}
@@ -222,19 +245,25 @@ export function MapChart({
         </div>
       </div>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-secondary-foreground">
+        {/* Only the keys of marks the chart draws now (gate U2): no "selecionado" while the
+            selection is the undrawn root, no "precisa de atenção" on a tree in good shape. */}
         <span>{t("map.chart.legend.height")}</span>
-        <span className="inline-flex items-center gap-1.5">
-          <WarningGlyph />
-          {t("map.chart.legend.attention")}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-3 w-4 rounded-sm"
-            style={{ boxShadow: "inset 0 0 0 2px var(--accent)" }}
-          />
-          {t("map.chart.legend.selected")}
-        </span>
+        {keys.attention ? (
+          <span className="inline-flex items-center gap-1.5">
+            <WarningGlyph />
+            {t("map.chart.legend.attention")}
+          </span>
+        ) : null}
+        {keys.selected ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-3 w-4 rounded-sm"
+              style={{ boxShadow: "inset 0 0 0 2px var(--accent)" }}
+            />
+            {t("map.chart.legend.selected")}
+          </span>
+        ) : null}
         {hereKeys.size > 0 ? (
           <span className="inline-flex items-center gap-1.5">
             <span
@@ -245,13 +274,15 @@ export function MapChart({
             {t("map.chart.legend.here")}
           </span>
         ) : null}
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-3 w-4 rounded-sm border border-dashed border-border-strong"
-          />
-          {t("map.chart.legend.direct")}
-        </span>
+        {keys.direct ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-3 w-4 rounded-sm border border-dashed border-border-strong"
+            />
+            {t("map.chart.legend.direct")}
+          </span>
+        ) : null}
       </figcaption>
       {truncated ? (
         <p className="m-0 text-xs text-muted-foreground">{t("topics.shape.chart.truncated")}</p>
@@ -268,6 +299,22 @@ export function MapChart({
       ) : null}
     </figure>
   );
+}
+
+/**
+ * Which of the legend's marks the chart draws: a block that needs attention (its health glyph), the
+ * selected block (a selected root is not drawn), a dashed block of direct items.
+ */
+export function legendKeys(
+  boxes: readonly MapBox[],
+  selectedKey: string | null
+): { attention: boolean; selected: boolean; direct: boolean } {
+  const drawn = boxes.filter((box) => box.kind === "topic" || box.kind === "unsorted");
+  return {
+    attention: drawn.some((box) => (box.cell?.node?.health ?? "good") !== "good"),
+    selected: selectedKey !== null && drawn.some((box) => box.id === selectedKey),
+    direct: boxes.some((box) => box.kind === "direct")
+  };
 }
 
 /**
@@ -357,6 +404,7 @@ function Block({
   wholeTree,
   levelOffset,
   measure,
+  colour,
   selected,
   here,
   stop,
@@ -368,6 +416,8 @@ function Block({
   wholeTree: boolean;
   levelOffset: number;
   measure: MeasureText;
+  /** The block's topic colour index (`--graph-topic-<i + 1>`), none for a pseudo block. */
+  colour: number | undefined;
   selected: boolean;
   here: boolean;
   stop: boolean;
@@ -415,8 +465,12 @@ function Block({
       onDoubleClick={() => onZoomInto(cell.key)}
       style={{
         ...rect(box),
-        background: fillOf(cell.row, selected),
-        boxShadow: rings.shadow
+        background: fillOf(cell.row, selected, here ? undefined : colour),
+        // The topic's edge lies under the rings: the selection's outline and the "aqui" bar cover it.
+        boxShadow:
+          [rings.shadow, colour === undefined ? undefined : topicEdge(colour)]
+            .filter((shadow) => shadow !== undefined)
+            .join(", ") || undefined
       }}
       className={cn(
         "absolute flex min-w-0 overflow-hidden rounded-md border-0 px-2 text-left text-xs text-foreground",
