@@ -391,12 +391,13 @@ call" blocks.
 - **Addresses:** five visible object kinds, each with a page and a stable address `memora://<kind>/<uuid>`
   (Source, Note, Topic, Question, Entity), plus anchors `#passage=<chunkId>`, `#span=<sourceSpanId>`,
   `#section=<sectionId>`. One address serves the router, links, Cmd-K, Obsidian deep links and Back.
-- **Read model:** read-only views `knowledge_objects` and `knowledge_links`, plus `current_notes` /
-  `current_relations` for currentness predicates. Canonical tables stay authoritative; materialize only if
-  EXPLAIN gates fail.
+- **Read model:** a read repository over the visibility and currentness predicate modules (F5 D11 reads the
+  planned views `knowledge_objects`, `knowledge_links`, `current_notes` and `current_relations` this way; no SQL
+  view repeats a predicate). Canonical tables stay authoritative; materialize only if EXPLAIN gates fail.
 - **Indexes:** immutable `f_unaccent` wrapper; stored generated text vectors for Ask on chunks (`search_tsv`)
-  and notes (`ask_tsv`), `simple` config, a GIN only beside a prefilter (F4 D22); per-row `ts_config`,
-  `search_tsv` on wiki sections and a materialized `root_source_id` in F5; trigram on titles; partial HNSW per
+  and notes (`ask_tsv`), `simple` config, a GIN only beside a prefilter (F4 D22); `search_tsv` on topics and
+  questions in F5 (no wiki sections exist since migration 0063), no per-row `ts_config` in F5, and a
+  materialized `root_source_id` only if an EXPLAIN gate fails (F5 D27); trigram on titles; partial HNSW per
   target type; drop unused indexes.
 - **IPC (Zod-validated):** `objects.get`, `objects.resolveMany`, `objects.locate` (primary path, "also in",
   citing pages), `objects.backlinks`, `objects.neighborhood` (DOI-ranked, bounded), and `search.omni` (FTS +
@@ -446,7 +447,7 @@ call" blocks.
 | Local neighbourhood | focal object with typed directed relations, depth 1-2 | DOI ego-graph, sigma 3 + d3-force worker | context panel Graph tab |
 | Shape | tree size, depth, violations, growth; before/after diffs | zoomable icicle, d3-hierarchy | Map › Shape, Home, Inbox |
 | Atlas | all notes by meaning with tree territories and labels | UMAP + Procrustes; positions are presentation state | Map › Atlas (F6, spike-gated) |
-| Evidence card | type, direction, confidence, both passages, decider and writer | progressive provenance, shadcn HoverCard | relation rows and edges |
+| Evidence card | type, direction, confidence, both passages, decider and writer | progressive provenance, a vendored Radix HoverCard (F5 D2) | relation rows and edges |
 | Relations (advanced) | current force graph scoped to a branch, coloured by topic | force + Louvain, topic super-nodes when zoomed out | Map › Relations (F5) |
 
 Canvas/WebGL lenses always have a text or table alternative. Stay on sigma 3.0.3; the sigma 4 migration is
@@ -862,6 +863,14 @@ proof that starts a Memora Electron or a local model takes that slot). F4's clos
 worktree (D3). Every UI box is ticked only with its gate U records: fixture screenshots before merge and live
 screenshots on a scratch profile (D1).
 
+Evidence (T167, 2026-11-20). A ticked box names the commit that landed the card on `refactoring` (its merge
+commit, or its first commit there when it landed without one); all are under the full check that passed on
+`72429206` (943 files, 11,608 tests; `docs/f5-decisions.md`, "Morning of 2026-11-18"). A UI box adds its gate U
+records: U1 is the merge entry of the hand-over log `.cache/f4/RUN.md` (times GMT), U2 the critics' records in
+`.cache/f5/u2/` (Settings passed in `u2a-1117` and `u2c-1117`, the workspace group in `u2g-1118`). Gate U2's
+destinations group is still held, so the cards whose surfaces it shows stay open, and so do the UI cards with no
+U2 capture of their own.
+
 Wave 0 (decisions and design, 2026-11-11):
 - [x] T106 Decision record (`docs/f5-decisions.md`) and these task boxes.
 - [x] T107 Settings v2 mockups, published as a private artifact (synthetic data, both themes, two widths).
@@ -869,82 +878,93 @@ Wave 0 (decisions and design, 2026-11-11):
       synthesis (gate D).
 
 Wave 1 (foundations, model-free, no new dependency; gate M at the end):
-- [ ] T109 Held-out settings queries, written blind before the registry's keywords (X9, X10).
-- [ ] T110 Whole-catalog i18n parity test with the identical-to-English allowlist (X6).
-- [ ] T111 Startup guard: no pending migrations on the default userData without the owner knob; blank or relative
-      `MEMORA_USER_DATA_DIR` refused (decision 34).
-- [ ] T112 Scratch-profile mode of the matching pilot and benchmark runners and their scripts; the matching docs
-      unfrozen.
-- [ ] T113 Event bus v2: per-type windows, sticky replay, `appEventPort`, the new event types.
-- [ ] T114 `object.changed` publishers.
-- [ ] T115 The other publishers (view, settings, database status, Obsidian, monitoring, explanation deltas).
-- [ ] T116 Questions: migration 0066, repository and citation hashes.
-- [ ] T117 Search indexes: migration 0067.
-- [ ] T118 Objects read layer: `get`, `resolveMany`, `backlinks`.
-- [ ] T119 `objects.locate` for topics and entities.
-- [ ] T120 Workspace state and the `memora://` router (pure), with the legacy deep-link forms.
-- [ ] T121 Ask streaming and persistence in main.
-- [ ] T122 Parallel calls inside one import (`mapInOrder`, lane concurrency, fixed 12/12 caps).
-- [ ] T123 Remove the cumulative graph-cap settings.
-- [ ] T138 Screens tool and the four-state check (X5).
-- [ ] T169 SEED30K as a persistent scratch cluster; the benchmarks' profile server.
-- [ ] T170 Wave 1 IPC wiring.
+- [x] T109 Held-out settings queries, written blind before the registry's keywords (X9, X10):
+      `.cache/f5/settings-heldout/`, read by the X9 test (`fab48e15`).
+- [x] T110 Whole-catalog i18n parity test with the identical-to-English allowlist (X6): `41b846e7`.
+- [x] T111 Startup guard: no pending migrations on the default userData without the owner knob; blank or relative
+      `MEMORA_USER_DATA_DIR` refused (decision 34): `22693bcc`.
+- [x] T112 Scratch-profile mode of the matching pilot and benchmark runners and their scripts; the matching docs
+      unfrozen: `6e33ce9b`.
+- [x] T113 Event bus v2: per-type windows, sticky replay, `appEventPort`, the new event types: `089a98d4`.
+- [x] T114 `object.changed` publishers: `3c5cebfb`.
+- [x] T115 The other publishers (view, settings, database status, Obsidian, monitoring, explanation deltas):
+      `5c14ee12`.
+- [x] T116 Questions: migration 0066, repository and citation hashes: `6a2d0a96`; gate M (`.cache/f5/gate-m.md`).
+- [x] T117 Search indexes: migration 0067: `7c844c52`; gate M (`.cache/f5/gate-m.md`).
+- [x] T118 Objects read layer: `get`, `resolveMany`, `backlinks`: `208f41fb`.
+- [x] T119 `objects.locate` for topics and entities: `4504acf7`.
+- [x] T120 Workspace state and the `memora://` router (pure), with the legacy deep-link forms: `5a8b61ef`.
+- [x] T121 Ask streaming and persistence in main: `5d985b1e`.
+- [x] T122 Parallel calls inside one import (`mapInOrder`, lane concurrency, fixed 12/12 caps): `1fbeb67c`; no
+      cap-bound source on three libraries (`.cache/f5/t122/cap-bound.json`).
+- [x] T123 Remove the cumulative graph-cap settings: `e934e43c`.
+- [x] T138 Screens tool and the four-state check (X5): `e3fd5390`; `npm run screens -- --check` on `72429206`: 960
+      captures, 0 failures (`.cache/f5/screens/20261118-090538`).
+- [x] T169 SEED30K as a persistent scratch cluster; the benchmarks' profile server: `b7c146e3`.
+- [x] T170 Wave 1 IPC wiring: `a8341def`.
 
 Wave 2 (services, journey harness and shell; the four new dependencies at its start):
 - [ ] T124 Design-system primitives on the tokens (Radix and cmdk wrappers).
-- [ ] T125 Event consumers; the six side channels retired.
-- [ ] T126 Pollers replaced by events; the ratchet at 0 and 0 (X4).
-- [ ] T127 `search.omni`.
-- [ ] T128 Cmd-K service benchmark and EXPLAIN gate (X3a).
-- [ ] T129 Question reads and `locate(question)`.
-- [ ] T130 `home.digest`.
-- [ ] T131 `library.rows`.
-- [ ] T132 `entities.page`.
-- [ ] T133 `relations.branch`.
-- [ ] T134 `topics.history` and Shape depth 7.
-- [ ] T135 Shell chrome: title bar, five-destination rail, navigator host, menu.
-- [ ] T136 Panel stack with per-panel history and the path ribbon.
-- [ ] T137 Playwright-Electron journey harness, gesture counter, IPC trace, contrast scan.
-- [ ] T171 Wave 2 IPC wiring.
+- [x] T125 Event consumers; the six side channels retired: `ebc0908f`.
+- [x] T126 Pollers replaced by events; the ratchet at 0 and 0 (X4): `dc75dd54`.
+- [x] T127 `search.omni`: `f388b826`.
+- [x] T128 Cmd-K service benchmark and EXPLAIN gate (X3a): `b5f92452`.
+- [x] T129 Question reads and `locate(question)`: `221ea396`.
+- [x] T130 `home.digest`: `d38c22e9`.
+- [x] T131 `library.rows`: `b9487e17`.
+- [x] T132 `entities.page`: `8b1c590c`.
+- [x] T133 `relations.branch`: `9eb5ae30`.
+- [x] T134 `topics.history` and Shape depth 7: `65bfd06b`.
+- [x] T135 Shell chrome: title bar, five-destination rail, navigator host, menu: `646b45ad`; U1 (log 11-11 21:33),
+      U2 workspace (`u2g-1118`).
+- [x] T136 Panel stack with per-panel history and the path ribbon: `488e20d7`; U1 (log 11-11 21:33), U2 workspace
+      (`u2g-1118`).
+- [x] T137 Playwright-Electron journey harness, gesture counter, IPC trace, contrast scan: `d5665c42`.
+- [x] T171 Wave 2 IPC wiring: `6b568efb`.
 
 Wave 3 (surfaces):
-- [ ] T139 Source page extraction.
-- [ ] T140 Source panel, live.
+- [x] T139 Source page extraction: `6bae3951`.
+- [x] T140 Source panel, live: `1aa9f5e4`; U1 (log 11-12 01:53), U2 workspace (`u2g-1118`).
 - [ ] T141 Note and Topic panels, Explore, Obsidian deep links.
 - [ ] T142 Inbox and Map hosting; Map › Shape with growth.
-- [ ] T143 Context panel: Connections, Mentions, Evidence, Graph.
+- [x] T143 Context panel: Connections, Mentions, Evidence, Graph: `0a8df8d9`; U1 (log 11-12 02:56), U2 workspace
+      (`u2g-1118`).
 - [ ] T144 Hover previews, citation passages, quick-look and Markdown links.
 - [ ] T145 Cmd-K and the search results panel (X3b).
 - [ ] T146 Ask panel and the Question page.
-- [ ] T147 Entity panel.
+- [x] T147 Entity panel: `251dbd45`; U1 (log 11-12 00:56), U2 workspace (`u2g-1118`).
 - [ ] T148 Home, with the Shape strip.
 - [ ] T149 Library table (Sources and Questions).
 - [ ] T150 Add flow, window drop and the advanced import panel.
 - [ ] T151 Map › Relations canvas and topic colour tokens.
 - [ ] T152 Map › Relations table, super-nodes and the lens.
-- [ ] T153 Atlas spike, record only (`docs/spikes/atlas-f5.md`).
-- [ ] T173 Context panel: Activity and Ask.
+- [x] T153 Atlas spike, record only (`docs/spikes/atlas-f5.md`): `b9ff8f78`, no-go on the frozen criterion.
+- [x] T173 Context panel: Activity and Ask: `87ca6f6a`; U1 (log 11-12 04:10), U2 workspace (`u2g-1118`).
 - [ ] T176 Inbox: suggested relations by confidence (D33).
 
 Wave 4 (journeys, removals, settings data; gate J before the removals):
-- [ ] T154 Journeys J1-J3 and the idle proof (X1, X2, X4, X7).
-- [ ] T155 Journeys J4-J6 and J8, with Inbox triage asserting Keep, Remove and Dismiss in their stores.
-- [ ] T156 Remove the Review queue, Search, `search.query` and the dead wiki browsers.
-- [ ] T157 Remove the old Knowledge Graph screen.
-- [ ] T158 Remove the old Library view, Wiki root, RecentObjects and the Ask dialog.
-- [ ] T159 Settings registry v2 and its reader test (X8, X11).
-- [ ] T160 `settings.describe` and `settings.reset`.
-- [ ] T172 Stop the writes to the dead AI profile columns.
-- [ ] T175 Settings registry copy (labels, help, keywords in 5 locales).
+- [x] T154 Journeys J1-J3 and the idle proof (X1, X2, X4, X7): `c07c402f`; gate J green twice with zero misses
+      (`20261118T140245Z-ga1`, `20261118T141623Z-ga2`).
+- [x] T155 Journeys J4-J6 and J8, with Inbox triage asserting Keep, Remove and Dismiss in their stores: `f52032fd`;
+      gate J (`20261118T141316Z-gb1`, `20261118T142659Z-gb2`).
+- [x] T156 Remove the Review queue, Search, `search.query` and the dead wiki browsers: `78ef2d54`.
+- [x] T157 Remove the old Knowledge Graph screen: `78ef2d54`.
+- [x] T158 Remove the old Library view, Wiki root, RecentObjects and the Ask dialog: `78ef2d54`.
+- [x] T159 Settings registry v2 and its reader test (X8, X11): `f4759482`.
+- [x] T160 `settings.describe` and `settings.reset`: `72623b44`.
+- [x] T172 Stop the writes to the dead AI profile columns: `c06b7088`.
+- [x] T175 Settings registry copy (labels, help, keywords in 5 locales): `0292c47f`.
 
 Wave 5 (Settings v2 build):
-- [ ] T161 Settings shell, search and "changed from default" markers (X9).
-- [ ] T162 General, Library and Privacy sections.
-- [ ] T163 AI section with This Mac (decision 25).
-- [ ] T164 Knowledge and Integrations sections.
-- [ ] T165 Advanced and Diagnostics.
-- [ ] T174 Journey J7, Settings (X10, X12).
-- [ ] T166 Remove the old settings screens, Jobs, Monitoring and the Debug list.
+- [x] T161 Settings shell, search and "changed from default" markers (X9): `ccb93e99`; U1 (log 11-12 04:41), U2
+      Settings (`u2a-1117`, `u2c-1117`).
+- [x] T162 General, Library and Privacy sections: `c4591543`; U1 (log 11-12 05:02), U2 Settings.
+- [x] T163 AI section with This Mac (decision 25): `0ca6d81a`; U1 (log 11-12 05:02), U2 Settings.
+- [x] T164 Knowledge and Integrations sections: `4afe686f`; U1 (log 11-12 05:33), U2 Settings.
+- [x] T165 Advanced and Diagnostics: `0a29f809`; U1 (log 11-12 05:10), U2 Settings.
+- [x] T174 Journey J7, Settings (X10, X12): `3418eb0f`; green twice before T166 (`20261118T045034Z-j7c`,
+      `20261118T045138Z-j7d`) and in gate J's b runs.
+- [x] T166 Remove the old settings screens, Jobs, Monitoring and the Debug list: `78ef2d54`.
 - [ ] T167 Rules, stack and docs sync.
 
 Wave 6 (exit):
