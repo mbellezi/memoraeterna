@@ -38,7 +38,15 @@ import {
  * The time includes the database round trip on loopback and excludes the Electron IPC hop (about a
  * millisecond). Nothing is written to a `--db` database. The plans run under the planner's own
  * choices, so a sequential scan of `topic_placements`, `atomic_notes` or `atomic_note_relations`
- * in any of them fails the run.
+ * in any of them fails the run, with one written exemption (`newItemsStatements` below).
+ *
+ * "New this week" counts what arrived in the library in the window (`topicNewItemsSql`), so its
+ * cost depends on the week. `--seed` measures three arms of one library, under the same bars:
+ *   all-new        as seeded: every note arrived this week (a first import of everything);
+ *   rebuild week   the library a month old, its tree built this week (the build's placements are
+ *                  in the window, its notes are not new);
+ *   stable         the library and its build a month old, the held-back notes new this week.
+ * A `--db` database is measured once, as found.
  */
 const usage = `Usage: npx tsx scripts/topics/read-benchmark.ts (--db <connection.json | url> | --seed) [options]
 
@@ -197,33 +205,17 @@ try {
       `tree: ${1 + seeded.areaIds.length + seeded.subtopicIds.length + seeded.leafIds.length} topics, ` +
         `${seeded.placedItems} items, generation ${seeded.generation}`
     );
-    // A library in its steady state: the build and what it placed arrived a month ago, and the
-    // held-back notes (the "place" change-set) arrived this week. "New this week" counts what
-    // arrived in the library in the window (`topicNewItemsSql`), so without this every seeded note
-    // would be new: the week of a first build over the whole library, which reads every placement
-    // of the build (about 100 ms a tree or shape read at 30,000 notes, all by index; gate U2).
-    await pool.query(
-      `update atomic_notes n set created_at = now() - interval '30 days'
-        where not exists (
-          select 1 from topic_structure_events e
-            join topic_change_sets cs on cs.id = e.change_set_id and cs.origin = 'place'
-           where e.item_kind = 'note' and e.item_id = n.id)`
-    );
-    await pool.query("update source_items set created_at = now() - interval '30 days'");
-    await pool.query(
-      "update topic_change_sets set created_at = now() - interval '30 days' where origin = 'build'"
-    );
-    await pool.query("analyze");
   }
 
-  const tree = (
+  const activeTree = (
     await pool.query<{ id: string; generation: string; rootId: string }>(
       `select t.id, t.generation::text as generation, r.id as "rootId"
          from topic_trees t join topics r on r.tree_id = t.id and r.role = 'root' and r.retired_at is null
         where t.status = 'active'`
     )
   ).rows[0];
-  if (!tree) throw new Error("The database holds no active topic tree to measure.");
+  if (!activeTree) throw new Error("The database holds no active topic tree to measure.");
+  const tree = activeTree;
   const library = (
     await pool.query<Record<string, string>>(
       `select (select count(*) from atomic_notes)::text as notes,
@@ -293,227 +285,310 @@ try {
       `(${areas.length} areas, ${subtopics.length} subtopics, ${leaves.length} leaves, ${hubs.length} hub topics)`
   );
 
-  const service = new TopicReadService({ getPool: () => pool });
-  const kindOf = new Map<string, string>();
-  for (const [kind, list] of [
-    ["leaf", leaves],
-    ["subtopic", subtopics],
-    ["biggest leaf", biggest],
-    ["hub topic", hubs],
-    ["area", areas],
-    ["root", [tree.rootId]]
-  ] as const) {
-    for (const id of list) kindOf.set(id, kind);
-  }
-  interface Call {
-    label: string;
-    run: () => Promise<unknown>;
-  }
-  const over = (list: string[], run: (id: string) => Promise<unknown>): Call[] =>
-    list.map((id) => ({ label: kindOf.get(id) ?? "topic", run: () => run(id) }));
-  const calls: Record<string, Call[]> = {
-    "topics.tree (children and 5 leaves)": [
-      {
-        label: "root",
-        run: () => service.tree({ parentId: null, includeItems: true })
-      },
-      ...over(treeTargets, (id) => service.tree({ parentId: id, includeItems: true, itemLimit: 5 }))
-    ],
-    "topics.page": over(pageTargets, (id) => service.page({ id })),
-    "topics.shape (2,000 cells)": [
-      {
-        label: "tree, depth 5",
-        run: () => service.shape({ rootId: null, depth: 5, nodeLimit: 2000 })
-      },
-      {
-        label: "tree, depth 4",
-        run: () => service.shape({ rootId: null, depth: 4, nodeLimit: 2000 })
-      },
-      ...areas.slice(0, 5).map((id) => ({
-        label: "branch",
-        run: () => service.shape({ rootId: id, depth: 5, nodeLimit: 2000 })
-      }))
-    ],
-    "topics.notes (first page)": [
-      ...over(leaves.slice(0, 100), (id) => service.notes({ id })),
-      ...over(areas, (id) => service.notes({ id, scope: "subtree", kind: "note" }))
-    ],
-    "topics.path": over(pageTargets, (id) => service.path({ id })),
-    "topics.changeSets.get": [...changeSets, ...largest].map((id) => ({
-      label: largest.includes(id) ? "largest" : "recent",
-      run: () => service.changeSet({ id })
-    })),
-    "topics.status": [{ label: "status", run: () => service.status() }]
-  };
-  const timings: Record<string, Summary> = {};
-  const byKind: Record<string, Record<string, Summary>> = {};
-  for (const [name, list] of Object.entries(calls)) {
-    for (const call of list) await call.run(); // warm-up: caches and plans
-    const times: number[] = [];
-    const labelled = new Map<string, number[]>();
-    for (let round = 0; round < rounds; round += 1) {
-      for (const call of list) {
-        const start = performance.now();
-        await call.run();
-        const ms = performance.now() - start;
-        times.push(ms);
-        labelled.set(call.label, [...(labelled.get(call.label) ?? []), ms]);
-      }
-    }
-    timings[name] = summarize(times);
-    byKind[name] = Object.fromEntries(
-      [...labelled].map(([label, list]) => [label, summarize(list)])
-    );
-  }
-
-  // Plans: every statement, with parameters taken from the sample, under the planner's own choices.
-  const area = areas[0]!;
-  const leaf = leaves[0]!;
-  const subtree = (
-    await pool.query<{ id: string }>(topicReadSql.subtree, [tree.id, area])
-  ).rows.map((row) => row.id);
-  const someNotes = await ids(
-    pool,
-    `select p.note_id as id from topic_placements p where p.topic_id = $1 and p.item_kind = 'note' limit 6`,
-    [leaf]
+  // One measurement of every endpoint and statement, on the database as it is now.
+  const db = pool;
+  const allTopics = await ids(
+    db,
+    "select t.id from topics t where t.tree_id = $1 and t.retired_at is null",
+    [tree.id]
   );
-  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const relationParams = (topics: string[], treeId: string, perTopic: number): unknown[] => [
-    topics,
-    topicReadDefaults.relationNotes,
-    topicReadDefaults.relationsPerNote,
-    treeId,
-    topicReadDefaults.relatedLeaves,
-    perTopic
-  ];
-  const statements: Array<[string, string, unknown[]]> = [
-    ["children", topicReadSql.children, [tree.id, tree.rootId, null, null, 101]],
-    ["nodes (root children)", topicReadSql.nodes, [tree.id, [tree.rootId, ...areas], since]],
-    ["nodes (leaf)", topicReadSql.nodes, [tree.id, [leaf], since]],
-    ["counts (area)", topicReadSql.counts, [subtree]],
-    ["sources (area)", topicReadSql.sources, [subtree, 300, 300, 20]],
-    ["direct central notes", topicReadSql.directCentral, [leaf, 6]],
-    ["representatives", topicReadSql.representatives, [tree.id, subtopics.slice(0, 6)]],
-    ["central notes", topicReadSql.centralNotes, [someNotes, 300, tree.id, 400]],
-    ["relations (area)", topicReadSql.relations, relationParams(subtree, tree.id, 5)],
-    ["relations (leaf)", topicReadSql.relations, relationParams([leaf], tree.id, 100)],
-    ["last change", topicReadSql.lastChange, [tree.id, leaf]],
-    ["blocked", topicReadSql.blocked, [tree.id, changeSets.slice(0, 20)]],
-    ["changed today", topicReadSql.changedToday, [tree.id, new Date(Date.now() - 864e5), 20]],
-    ["pending", topicReadSql.pending, [tree.id, 50]],
-    ["topology (shape, ancestry)", topicReadSql.topology, [tree.id]],
-    ["violations", topicReadSql.violations, [tree.id, 5000]],
-    ["recent placements", topicReadSql.recent, [tree.id, since]],
-    // The Map's "7 dias" column: `topics.history` over the area's topics, the request it makes.
-    [
-      "history (area, 7 days)",
-      topicHistorySql.arrivals,
-      [subtree.slice(0, 200), new Date(), "UTC", 7]
-    ],
-    ["flagged placements", topicReadSql.flagged, [tree.id]]
-  ];
-  const guarded = new Set(["topic_placements", "atomic_notes", "atomic_note_relations"]);
-  const plans: Array<{
-    statement: string;
-    ms: number;
-    scans: string[];
-    sequentialOnGuarded: string[];
-  }> = [];
-  for (const [name, statement, params] of statements) {
-    const result = await pool.query<{
-      "QUERY PLAN": Array<{ Plan: PlanNode; "Execution Time": number }>;
-    }>(`explain (analyze, format json) ${statement}`, params);
-    const plan = result.rows[0]!["QUERY PLAN"][0]!;
-    const found = scans(plan.Plan);
-    const counted = new Map<string, number>();
-    for (const scan of found) {
-      const line = `${scan.type} on ${scan.relation}${scan.index ? ` using ${scan.index}` : ""}`;
-      counted.set(line, (counted.get(line) ?? 0) + 1);
+  async function measureArm(arm: string) {
+    const service = new TopicReadService({ getPool: () => db });
+    const kindOf = new Map<string, string>();
+    for (const [kind, list] of [
+      ["leaf", leaves],
+      ["subtopic", subtopics],
+      ["biggest leaf", biggest],
+      ["hub topic", hubs],
+      ["area", areas],
+      ["root", [tree.rootId]]
+    ] as const) {
+      for (const id of list) kindOf.set(id, kind);
     }
-    plans.push({
-      statement: name,
-      ms: plan["Execution Time"],
-      scans: [...counted].map(([line, n]) => (n > 1 ? `${line} x${n}` : line)).sort(),
-      sequentialOnGuarded: [
-        ...new Set(
-          found
-            .filter((scan) => scan.type === "Seq Scan" && guarded.has(scan.relation))
-            .map((scan) => scan.relation)
+    interface Call {
+      label: string;
+      run: () => Promise<unknown>;
+    }
+    const over = (list: string[], run: (id: string) => Promise<unknown>): Call[] =>
+      list.map((id) => ({ label: kindOf.get(id) ?? "topic", run: () => run(id) }));
+    const calls: Record<string, Call[]> = {
+      "topics.tree (children and 5 leaves)": [
+        {
+          label: "root",
+          run: () => service.tree({ parentId: null, includeItems: true })
+        },
+        ...over(treeTargets, (id) =>
+          service.tree({ parentId: id, includeItems: true, itemLimit: 5 })
         )
-      ]
+      ],
+      "topics.page": over(pageTargets, (id) => service.page({ id })),
+      "topics.shape (2,000 cells)": [
+        {
+          label: "tree, depth 5",
+          run: () => service.shape({ rootId: null, depth: 5, nodeLimit: 2000 })
+        },
+        {
+          label: "tree, depth 4",
+          run: () => service.shape({ rootId: null, depth: 4, nodeLimit: 2000 })
+        },
+        ...areas.slice(0, 5).map((id) => ({
+          label: "branch",
+          run: () => service.shape({ rootId: id, depth: 5, nodeLimit: 2000 })
+        }))
+      ],
+      "topics.notes (first page)": [
+        ...over(leaves.slice(0, 100), (id) => service.notes({ id })),
+        ...over(areas, (id) => service.notes({ id, scope: "subtree", kind: "note" }))
+      ],
+      "topics.path": over(pageTargets, (id) => service.path({ id })),
+      "topics.changeSets.get": [...changeSets, ...largest].map((id) => ({
+        label: largest.includes(id) ? "largest" : "recent",
+        run: () => service.changeSet({ id })
+      })),
+      "topics.status": [{ label: "status", run: () => service.status() }]
+    };
+    const timings: Record<string, Summary> = {};
+    const byKind: Record<string, Record<string, Summary>> = {};
+    for (const [name, list] of Object.entries(calls)) {
+      for (const call of list) await call.run(); // warm-up: caches and plans
+      const times: number[] = [];
+      const labelled = new Map<string, number[]>();
+      for (let round = 0; round < rounds; round += 1) {
+        for (const call of list) {
+          const start = performance.now();
+          await call.run();
+          const ms = performance.now() - start;
+          times.push(ms);
+          labelled.set(call.label, [...(labelled.get(call.label) ?? []), ms]);
+        }
+      }
+      timings[name] = summarize(times);
+      byKind[name] = Object.fromEntries(
+        [...labelled].map(([label, list]) => [label, summarize(list)])
+      );
+    }
+
+    // Plans: every statement, with parameters taken from the sample, under the planner's own choices.
+    const area = areas[0]!;
+    const leaf = leaves[0]!;
+    const subtree = (
+      await db.query<{ id: string }>(topicReadSql.subtree, [tree.id, area])
+    ).rows.map((row) => row.id);
+    const someNotes = await ids(
+      db,
+      `select p.note_id as id from topic_placements p where p.topic_id = $1 and p.item_kind = 'note' limit 6`,
+      [leaf]
+    );
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const relationParams = (topics: string[], treeId: string, perTopic: number): unknown[] => [
+      topics,
+      topicReadDefaults.relationNotes,
+      topicReadDefaults.relationsPerNote,
+      treeId,
+      topicReadDefaults.relatedLeaves,
+      perTopic
+    ];
+    const statements: Array<[string, string, unknown[]]> = [
+      ["children", topicReadSql.children, [tree.id, tree.rootId, null, null, 101]],
+      ["nodes (root children)", topicReadSql.nodes, [tree.id, [tree.rootId, ...areas], since]],
+      ["nodes (leaf)", topicReadSql.nodes, [tree.id, [leaf], since]],
+      ["counts (area)", topicReadSql.counts, [subtree]],
+      ["sources (area)", topicReadSql.sources, [subtree, 300, 300, 20]],
+      ["direct central notes", topicReadSql.directCentral, [leaf, 6]],
+      ["representatives", topicReadSql.representatives, [tree.id, subtopics.slice(0, 6)]],
+      ["central notes", topicReadSql.centralNotes, [someNotes, 300, tree.id, 400]],
+      ["relations (area)", topicReadSql.relations, relationParams(subtree, tree.id, 5)],
+      ["relations (leaf)", topicReadSql.relations, relationParams([leaf], tree.id, 100)],
+      ["last change", topicReadSql.lastChange, [tree.id, leaf]],
+      ["blocked", topicReadSql.blocked, [tree.id, changeSets.slice(0, 20)]],
+      ["changed today", topicReadSql.changedToday, [tree.id, new Date(Date.now() - 864e5), 20]],
+      ["pending", topicReadSql.pending, [tree.id, 50]],
+      ["topology (shape, ancestry)", topicReadSql.topology, [tree.id]],
+      ["violations", topicReadSql.violations, [tree.id, 5000]],
+      ["recent placements (whole tree)", topicReadSql.recent, [tree.id, since, allTopics]],
+      // The Map's "7 dias" column: `topics.history` over the area's topics, the request it makes.
+      [
+        "history (area, 7 days)",
+        topicHistorySql.arrivals,
+        [subtree.slice(0, 200), new Date(), "UTC", 7]
+      ],
+      ["flagged placements", topicReadSql.flagged, [tree.id]]
+    ];
+    const guarded = new Set(["topic_placements", "atomic_notes", "atomic_note_relations"]);
+    // Written exemption (gate U2, cost review): the statements built on `topicNewItemsSql` read, in a
+    // week whose new items are more than half of what the topics hold, the topics' own primary
+    // placements (still by the index on the topic) and test each item's arrival; over thousands of
+    // items the planner hashes the notes, a sequential scan of `atomic_notes` that is the cheaper plan
+    // there. That scan, in those statements only, is reported as exempt and does not fail the run.
+    const newItemsStatements = new Set([
+      "nodes (root children)",
+      "nodes (leaf)",
+      "recent placements (whole tree)",
+      "history (area, 7 days)"
+    ]);
+    const exemptOf = (statement: string): ReadonlySet<string> =>
+      newItemsStatements.has(statement) ? new Set(["atomic_notes"]) : new Set();
+    const plans: Array<{
+      statement: string;
+      ms: number;
+      scans: string[];
+      sequentialOnGuarded: string[];
+      exempted: string[];
+    }> = [];
+    for (const [name, statement, params] of statements) {
+      const result = await db.query<{
+        "QUERY PLAN": Array<{ Plan: PlanNode; "Execution Time": number }>;
+      }>(`explain (analyze, format json) ${statement}`, params);
+      const plan = result.rows[0]!["QUERY PLAN"][0]!;
+      const found = scans(plan.Plan);
+      const counted = new Map<string, number>();
+      for (const scan of found) {
+        const line = `${scan.type} on ${scan.relation}${scan.index ? ` using ${scan.index}` : ""}`;
+        counted.set(line, (counted.get(line) ?? 0) + 1);
+      }
+      plans.push({
+        statement: name,
+        ms: plan["Execution Time"],
+        scans: [...counted].map(([line, n]) => (n > 1 ? `${line} x${n}` : line)).sort(),
+        sequentialOnGuarded: [
+          ...new Set(
+            found
+              .filter(
+                (scan) =>
+                  scan.type === "Seq Scan" &&
+                  guarded.has(scan.relation) &&
+                  !exemptOf(name).has(scan.relation)
+              )
+              .map((scan) => scan.relation)
+          )
+        ],
+        exempted: [
+          ...new Set(
+            found
+              .filter((scan) => scan.type === "Seq Scan" && exemptOf(name).has(scan.relation))
+              .map((scan) => scan.relation)
+          )
+        ]
+      });
+    }
+
+    const fixed = (value: number) => (Number.isNaN(value) ? "n/a" : value.toFixed(2));
+    const barOf = (name: string): number | null =>
+      name.startsWith("topics.tree")
+        ? bars.tree
+        : name.startsWith("topics.page")
+          ? bars.page
+          : name.startsWith("topics.shape")
+            ? bars.shape
+            : null;
+    const verdicts = Object.entries(timings).map(([name, summary]) => {
+      const bar = barOf(name);
+      return {
+        name,
+        ...summary,
+        bar,
+        passed: bar === null || summary.p95 <= bar
+      };
     });
+    const seqScans = plans.filter((plan) => plan.sequentialOnGuarded.length > 0);
+    const report = {
+      arm,
+      origin,
+      library,
+      rounds,
+      bars,
+      endpoints: verdicts,
+      byKind,
+      plans,
+      passed: verdicts.every((verdict) => verdict.passed) && seqScans.length === 0,
+      wallSeconds: Math.round((Date.now() - startedAt) / 1000)
+    };
+
+    console.info(
+      [
+        `topic reads latency (ms) on ${origin}, arm: ${arm}`,
+        `library: ${Object.entries(library)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(", ")}`,
+        "",
+        "| Endpoint | Calls | p50 | p95 | p99 | max | Bar (p95) | |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ...verdicts.map(
+          (verdict) =>
+            `| ${verdict.name} | ${verdict.count} | ${fixed(verdict.p50)} | ${fixed(verdict.p95)} | ${fixed(verdict.p99)} | ${fixed(verdict.max)} | ${verdict.bar ?? "-"} | ${verdict.bar === null ? "" : verdict.passed ? "PASS" : "FAIL"} |`
+        ),
+        "",
+        "By kind of topic (p50 / p95 / max, ms):",
+        ...Object.entries(byKind)
+          .filter(([, kinds]) => Object.keys(kinds).length > 1)
+          .flatMap(([name, kinds]) => [
+            `${name}:`,
+            ...Object.entries(kinds).map(
+              ([label, kind]) =>
+                `  - ${label}: ${fixed(kind.p50)} / ${fixed(kind.p95)} / ${fixed(kind.max)} (${kind.count} calls)`
+            )
+          ]),
+        "",
+        "Plans (planner's own choices):",
+        "| Statement | Execution (ms) | Scans |",
+        "| --- | --- | --- |",
+        ...plans.map(
+          (plan) => `| ${plan.statement} | ${fixed(plan.ms)} | ${plan.scans.join("; ")} |`
+        ),
+        "",
+        ...plans
+          .filter((plan) => plan.exempted.length > 0)
+          .map(
+            (plan) =>
+              `Exempt (written, newItemsStatements): ${plan.statement}: ${plan.exempted.join(", ")}`
+          ),
+        seqScans.length === 0
+          ? "No sequential scan of topic_placements, atomic_notes or atomic_note_relations: PASS"
+          : `Sequential scans of guarded tables: FAIL (${seqScans
+              .map((plan) => `${plan.statement}: ${plan.sequentialOnGuarded.join(", ")}`)
+              .join("; ")})`
+      ].join("\n")
+    );
+    return report;
   }
 
-  const fixed = (value: number) => (Number.isNaN(value) ? "n/a" : value.toFixed(2));
-  const barOf = (name: string): number | null =>
-    name.startsWith("topics.tree")
-      ? bars.tree
-      : name.startsWith("topics.page")
-        ? bars.page
-        : name.startsWith("topics.shape")
-          ? bars.shape
-          : null;
-  const verdicts = Object.entries(timings).map(([name, summary]) => {
-    const bar = barOf(name);
-    return {
-      name,
-      ...summary,
-      bar,
-      passed: bar === null || summary.p95 <= bar
-    };
-  });
-  const seqScans = plans.filter((plan) => plan.sequentialOnGuarded.length > 0);
+  /** The library a month old: every note and source but the held-back notes of the "place" set. */
+  const ageLibrary = async () => {
+    await db.query(
+      `update atomic_notes n set created_at = now() - interval '30 days'
+        where not exists (
+          select 1 from topic_structure_events e
+            join topic_change_sets cs on cs.id = e.change_set_id and cs.origin = 'place'
+           where e.item_kind = 'note' and e.item_id = n.id)`
+    );
+    await db.query("update source_items set created_at = now() - interval '30 days'");
+    await db.query("analyze");
+  };
+  /** The tree's build a month old too: the week holds only the later change-sets. */
+  const ageBuild = async () => {
+    await db.query(
+      "update topic_change_sets set created_at = now() - interval '30 days' where origin = 'build'"
+    );
+    await db.query("analyze");
+  };
+  const arms: Array<{ name: string; prepare: (() => Promise<void>) | null }> = values.db
+    ? [{ name: "as found", prepare: null }]
+    : [
+        { name: "all-new (as seeded)", prepare: null },
+        { name: "rebuild week", prepare: ageLibrary },
+        { name: "stable", prepare: ageBuild }
+      ];
+  const reports = [];
+  for (const arm of arms) {
+    if (arm.prepare) await arm.prepare();
+    log(`arm: ${arm.name}`);
+    reports.push(await measureArm(arm.name));
+  }
   const report = {
-    origin,
-    library,
-    rounds,
-    bars,
-    endpoints: verdicts,
-    byKind,
-    plans,
-    passed: verdicts.every((verdict) => verdict.passed) && seqScans.length === 0,
+    arms: reports,
+    passed: reports.every((entry) => entry.passed),
     wallSeconds: Math.round((Date.now() - startedAt) / 1000)
   };
-
-  console.info(
-    [
-      `topic reads latency (ms) on ${origin}`,
-      `library: ${Object.entries(library)
-        .map(([k, v]) => `${k} ${v}`)
-        .join(", ")}`,
-      "",
-      "| Endpoint | Calls | p50 | p95 | p99 | max | Bar (p95) | |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- |",
-      ...verdicts.map(
-        (verdict) =>
-          `| ${verdict.name} | ${verdict.count} | ${fixed(verdict.p50)} | ${fixed(verdict.p95)} | ${fixed(verdict.p99)} | ${fixed(verdict.max)} | ${verdict.bar ?? "-"} | ${verdict.bar === null ? "" : verdict.passed ? "PASS" : "FAIL"} |`
-      ),
-      "",
-      "By kind of topic (p50 / p95 / max, ms):",
-      ...Object.entries(byKind)
-        .filter(([, kinds]) => Object.keys(kinds).length > 1)
-        .flatMap(([name, kinds]) => [
-          `${name}:`,
-          ...Object.entries(kinds).map(
-            ([label, kind]) =>
-              `  - ${label}: ${fixed(kind.p50)} / ${fixed(kind.p95)} / ${fixed(kind.max)} (${kind.count} calls)`
-          )
-        ]),
-      "",
-      "Plans (planner's own choices):",
-      "| Statement | Execution (ms) | Scans |",
-      "| --- | --- | --- |",
-      ...plans.map(
-        (plan) => `| ${plan.statement} | ${fixed(plan.ms)} | ${plan.scans.join("; ")} |`
-      ),
-      "",
-      seqScans.length === 0
-        ? "No sequential scan of topic_placements, atomic_notes or atomic_note_relations: PASS"
-        : `Sequential scans of guarded tables: FAIL (${seqScans
-            .map((plan) => `${plan.statement}: ${plan.sequentialOnGuarded.join(", ")}`)
-            .join("; ")})`
-    ].join("\n")
-  );
   if (values.json) await writeFile(resolve(values.json), `${JSON.stringify(report, null, 2)}\n`);
   if (!report.passed) process.exitCode = 1;
 } finally {
