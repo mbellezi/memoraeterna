@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   baseFromVerdict,
   baseRecordPath,
+  readBaseFrom,
   stubBaseRecord,
   type BaseJRecord
 } from "./base-record.js";
@@ -60,6 +65,71 @@ describe("MEMORA_JOURNEYS_BASE_FROM", () => {
     expect(verdict.refusal).toBeNull();
     expect(verdict.warning).toMatch(
       /names no cassette \(an older record\); accepted for journeys-f5/
+    );
+  });
+});
+
+describe("the base a run clones, read before the slots", () => {
+  let folder: string;
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), "journeys-base-from-"));
+  });
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  /** A base folder `<run>/profiles/base` with its `<run>/base-j.json` (the record as written, or raw text). */
+  async function baseOf(name: string, record: BaseJRecord | string | null): Promise<string> {
+    const run = join(folder, name);
+    const base = join(run, "profiles", "base");
+    await mkdir(base, { recursive: true });
+    if (record !== null)
+      await writeFile(
+        join(run, "base-j.json"),
+        typeof record === "string" ? record : JSON.stringify(record)
+      );
+    return base;
+  }
+  const knob = (from: string) => ({ MEMORA_JOURNEYS_BASE_FROM: from });
+
+  it("is nothing when the knob is unset or blank", async () => {
+    expect(await readBaseFrom({}, "journeys-f5")).toBeNull();
+    expect(await readBaseFrom(knob("  "), "journeys-f5")).toBeNull();
+  });
+
+  it("refuses a base built on another cassette, naming both", async () => {
+    const from = await baseOf("other", notRecording(recorded, { cassette: "firstrun-hybrid-f4" }));
+    await expect(readBaseFrom(knob(from), "journeys-f5")).rejects.toThrow(
+      /was built with the cassette firstrun-hybrid-f4, not journeys-f5/
+    );
+  });
+
+  it("clones a base of the run's cassette without a warning", async () => {
+    const from = await baseOf("same", notRecording(recorded));
+    const read = await readBaseFrom(knob(from), "journeys-f5");
+    expect(read).toMatchObject({ from, warning: null, record: { cassette: "journeys-f5" } });
+  });
+
+  it("accepts a base whose record names no cassette, with one warning", async () => {
+    const older = notRecording(recorded);
+    delete older.cassette;
+    const from = await baseOf("older", older);
+    const read = await readBaseFrom(knob(from), "journeys-f5");
+    expect(read?.warning).toMatch(
+      /names no cassette \(an older record\); accepted for journeys-f5/
+    );
+    expect(read?.record.cassette).toBeUndefined();
+  });
+
+  it("refuses a record run's own base, a base without a record and a record that is not JSON", async () => {
+    await expect(readBaseFrom(knob(await baseOf("rec", recorded)), "journeys-f5")).rejects.toThrow(
+      /record run's base/
+    );
+    await expect(readBaseFrom(knob(await baseOf("none", null)), "journeys-f5")).rejects.toThrow(
+      /has no base-j.json beside its run/
+    );
+    await expect(readBaseFrom(knob(await baseOf("junk", "{")), "journeys-f5")).rejects.toThrow(
+      /base-j.json is not JSON/
     );
   });
 });

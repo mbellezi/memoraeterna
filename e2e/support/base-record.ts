@@ -3,7 +3,10 @@
 // credential. MEMORA_JOURNEYS_BASE_FROM reads the record beside an earlier base
 // (`<from>/../../base-j.json`) and refuses a base it must not clone (`baseFromVerdict`). A record
 // run's teardown writes the record of its stub base (`stubBaseRecord`, `stub-base.ts`).
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { baseFromKnob } from "./record.js";
 
 export interface BaseJRecord {
   run: string;
@@ -79,4 +82,40 @@ export function stubBaseRecord(
   };
   delete stub.recording;
   return stub;
+}
+
+/** The base MEMORA_JOURNEYS_BASE_FROM names, read and judged: its record, and a warning to log. */
+export interface BaseFrom {
+  from: string;
+  record: BaseJRecord;
+  warning: string | null;
+}
+
+/**
+ * Reads the record beside the base MEMORA_JOURNEYS_BASE_FROM names and judges it for a run on
+ * `cassette` (`baseFromVerdict`); null when the knob is unset. Throws, naming the base and both
+ * cassettes, when the base must not be cloned. Global setup calls it first, before the slots and the
+ * build, so a mismatch fails in seconds.
+ */
+export async function readBaseFrom(
+  env: Readonly<Record<string, string | undefined>>,
+  cassette: string
+): Promise<BaseFrom | null> {
+  const from = env[baseFromKnob]?.trim();
+  if (!from) return null;
+  let content: string;
+  try {
+    content = await readFile(baseRecordPath(from), "utf8");
+  } catch {
+    throw new Error(`${from} has no base-j.json beside its run`);
+  }
+  let record: BaseJRecord;
+  try {
+    record = JSON.parse(content) as BaseJRecord;
+  } catch {
+    throw new Error(`${from}: its base-j.json is not JSON`);
+  }
+  const verdict = baseFromVerdict(record, cassette, from);
+  if (verdict.refusal) throw new Error(verdict.refusal);
+  return { from, record, warning: verdict.warning };
 }

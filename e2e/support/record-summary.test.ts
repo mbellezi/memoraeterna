@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   auditByTask,
   cassetteResponseCounts,
-  pendingWorkByType,
+  classifyLeftoverJobs,
   recordedSince,
   scanLogSignals,
   startLaunchRecord,
@@ -16,7 +16,7 @@ import {
   type AuditRow,
   type LaunchRecord
 } from "./record-summary.js";
-import type { UnfinishedJob } from "./db.js";
+import type { ProfileDb, UnfinishedJob } from "./db.js";
 
 let folder: string;
 beforeAll(async () => {
@@ -158,23 +158,184 @@ describe("the work a launch leaves at quit", () => {
     blockedClass: null,
     ...overrides
   });
+  const settledAndBlocked = [
+    job({}),
+    job({ status: "running" }),
+    job({ type: "topic-overview-refresh", status: "running" }),
+    // Queued but set aside by a blocker: still work the take ended without.
+    job({ type: "relation-match", blockedClass: "remote" }),
+    job({ type: "relation-match", blockedClass: "paused" }),
+    // The periodic passes, a job due much later, and a model download wait by design.
+    job({ type: "gardener", dedupeKey: "gardener-retention" }),
+    job({ type: "gardener", dedupeKey: "gardener-retention", blockedClass: "paused" }),
+    job({ type: "relation-explain", dedupeKey: "relation-explain-backfill:pass" }),
+    job({ type: "topic-audit", scheduledLater: true }),
+    job({ type: "topic-audit", scheduledLater: true, blockedClass: "paused" }),
+    job({ type: "local-model-download", status: "running" }),
+    // A per-relation explanation a backfill pass queued still counts.
+    job({ type: "relation-explain", dedupeKey: "relation-explain:abc" })
+  ];
 
-  it("counts queued and running work by type, setting aside what the settle wait sets aside", () => {
-    expect(
-      pendingWorkByType([
-        job({}),
-        job({ status: "running" }),
-        job({ type: "topic-overview-refresh", status: "running" }),
-        // The periodic passes, a job waiting for its class to clear, and a model download.
-        job({ type: "gardener", dedupeKey: "gardener-retention" }),
-        job({ type: "relation-explain", dedupeKey: "relation-explain-backfill:pass" }),
-        job({ type: "relation-match", blockedClass: "remote" }),
-        job({ type: "local-model-download", status: "running" }),
-        // A per-relation explanation a backfill pass queued still counts.
-        job({ type: "relation-explain", dedupeKey: "relation-explain:abc" })
-      ])
-    ).toEqual({ "note-embedding": 2, "topic-overview-refresh": 1, "relation-explain": 1 });
-    expect(pendingWorkByType([])).toEqual({});
+  it("counts running and queued work by type, and queued work a blocker holds by type and class", () => {
+    expect(classifyLeftoverJobs(settledAndBlocked, false)).toEqual({
+      pending: { "note-embedding": 2, "topic-overview-refresh": 1, "relation-explain": 1 },
+      blocked: { "relation-match (remote)": 1, "relation-match (paused)": 1 },
+      held: {}
+    });
+    expect(classifyLeftoverJobs([], false)).toEqual({ pending: {}, blocked: {}, held: {} });
+  });
+
+  it("sets queued work aside in a held queue, but never a running job", () => {
+    expect(classifyLeftoverJobs(settledAndBlocked, true)).toEqual({
+      pending: { "note-embedding": 1, "topic-overview-refresh": 1 },
+      blocked: {},
+      held: { "note-embedding": 1, "relation-match": 2, "relation-explain": 1 }
+    });
+  });
+});
+
+describe("what a launch leaves in its profile, read from the profile's database", () => {
+  const launchedAt = new Date("2026-11-18T13:50:00.000Z");
+  const hour = 3_600_000;
+
+  interface Fake {
+    controls: { paused: boolean; updatedAt: Date } | null;
+    jobs: {
+      type: string;
+      status: string;
+      dedupeKey: string | null;
+      blockedClass: string | null;
+      runAfter: Date | null;
+    }[];
+  }
+
+  /** A profile database that answers the reads of an audit by their tables. */
+  function fakeDb(fake: Fake): ProfileDb {
+    return {
+      async query<Row extends Record<string, unknown>>(sql: string) {
+        if (sql.includes("from settings"))
+          return (fake.controls ? [fake.controls] : []) as unknown as Row[];
+        if (sql.includes("status::text in ('queued', 'running')"))
+          return fake.jobs as unknown as Row[];
+        return [] as Row[];
+      },
+      async close() {}
+    };
+  }
+
+  /** The fragment of a launch of `profile` that left `fake` behind. */
+  async function fragmentOf(profile: string, fake: Fake): Promise<LaunchRecord> {
+    const scratch = join(folder, `leftover-${profile}-${Math.random().toString(36).slice(2)}`);
+    const cassette = join(scratch, "cassettes", "c");
+    await mkdir(cassette, { recursive: true });
+    const take = await startLaunchRecord({
+      scratchDir: scratch,
+      profile,
+      cassetteDir: cassette,
+      logPath: join(scratch, "app.log"),
+      now: () => launchedAt,
+      openDb: async () => fakeDb(fake)
+    });
+    await take.readAudit("/not/read");
+    return JSON.parse(await readFile(await take.finish(), "utf8")) as LaunchRecord;
+  }
+
+  const queued = (type: string, overrides: Partial<Fake["jobs"][number]> = {}) => ({
+    type,
+    status: "queued",
+    dedupeKey: null,
+    blockedClass: null,
+    runAfter: new Date(launchedAt.getTime() - 1000),
+    ...overrides
+  });
+  const retention = queued("gardener", {
+    dedupeKey: "gardener-retention",
+    runAfter: new Date(launchedAt.getTime() + 24 * hour)
+  });
+  const reasonsOf = (fragment: LaunchRecord) =>
+    summarizeRecord({ run: "r", cassette: "c", take: "/t", launches: [fragment] }).void.filter(
+      (reason) => reason.includes("when the app was told to quit")
+    );
+
+  it("voids a launch that paused and unpaused the queue itself (BASE-J, J1, J2) on queued and blocked work", async () => {
+    // The journey unpaused to import and paused again when done: the controls were written inside the launch.
+    const fragment = await fragmentOf("j2", {
+      controls: { paused: true, updatedAt: new Date(launchedAt.getTime() + 20 * 60_000) },
+      jobs: [
+        queued("topic-name"),
+        queued("relation-promote", { blockedClass: "paused" }),
+        retention,
+        queued("topic-audit", { runAfter: new Date(launchedAt.getTime() + 6 * hour) })
+      ]
+    });
+    expect(fragment).toMatchObject({
+      queueHeld: false,
+      pendingJobs: { "topic-name": 1 },
+      blockedJobs: { "relation-promote (paused)": 1 },
+      heldJobs: {}
+    });
+    expect(reasonsOf(fragment)).toEqual([
+      "j2 (2026-11-18T13:50:00.000Z): 1 topic-name jobs queued or running when the app was told to quit",
+      "j2 (2026-11-18T13:50:00.000Z): 1 relation-promote (paused) jobs queued but blocked when the app was told to quit"
+    ]);
+  });
+
+  it("voids a launch whose queue was not paused at all", async () => {
+    const fragment = await fragmentOf("j3", {
+      controls: { paused: false, updatedAt: new Date(launchedAt.getTime() - hour) },
+      jobs: [queued("topic-name")]
+    });
+    expect(fragment).toMatchObject({ queueHeld: false, pendingJobs: { "topic-name": 1 } });
+    expect(reasonsOf(fragment)).toHaveLength(1);
+  });
+
+  it("does not void a clone whose queue was paused before the launch (J4, J8): its queued work waits by design", async () => {
+    // BASE-J's last step paused the queue an hour before this clone started; the journey never touched it.
+    const fragment = await fragmentOf("j4", {
+      controls: { paused: true, updatedAt: new Date(launchedAt.getTime() - hour) },
+      jobs: [
+        queued("topic-audit"),
+        queued("relation-promote"),
+        queued("topic-name", { blockedClass: "paused" }),
+        queued("topic-areas"),
+        retention
+      ]
+    });
+    expect(fragment).toMatchObject({
+      queueHeld: true,
+      pendingJobs: {},
+      blockedJobs: {},
+      heldJobs: { "topic-audit": 1, "relation-promote": 1, "topic-name": 1, "topic-areas": 1 }
+    });
+    expect(reasonsOf(fragment)).toEqual([]);
+  });
+
+  it("still voids a held clone on a job that was running at quit", async () => {
+    const fragment = await fragmentOf("j8", {
+      controls: { paused: true, updatedAt: new Date(launchedAt.getTime() - hour) },
+      jobs: [queued("topic-overview-refresh", { status: "running" })]
+    });
+    expect(reasonsOf(fragment)).toEqual([
+      "j8 (2026-11-18T13:50:00.000Z): 1 topic-overview-refresh jobs queued or running when the app was told to quit"
+    ]);
+  });
+
+  it("does not void a settled launch on the daily pass or on a job due much later", async () => {
+    const fragment = await fragmentOf("j1", {
+      controls: { paused: true, updatedAt: new Date(launchedAt.getTime() + hour) },
+      jobs: [
+        retention,
+        { ...retention, blockedClass: "paused" },
+        queued("topic-audit", { runAfter: new Date(launchedAt.getTime() + 25 * hour) })
+      ]
+    });
+    expect(reasonsOf(fragment)).toEqual([]);
+  });
+
+  it("reads a profile with no controls row as not held", async () => {
+    const fragment = await fragmentOf("j1", { controls: null, jobs: [queued("topic-name")] });
+    expect(fragment.queueHeld).toBe(false);
+    expect(reasonsOf(fragment)).toHaveLength(1);
   });
 });
 
@@ -220,7 +381,8 @@ describe("the record summary", () => {
       liveTokens: 2000,
       failedJobs: {},
       repeatedJobs: {},
-      pendingJobs: {}
+      pendingJobs: {},
+      blockedJobs: {}
     });
     expect(summary.void).toEqual([]);
     expect(summary.writtenAt).toBe("2026-11-17T23:00:00.000Z");
@@ -239,6 +401,8 @@ describe("the record summary", () => {
           failedJobs: { "atomic-notes": 1 },
           repeatedJobs: { "topic-tree": 2 },
           pendingJobs: { "topic-overview-refresh": 1, "note-embedding": 2 },
+          blockedJobs: { "relation-match (paused)": 1 },
+          heldJobs: { "topic-name": 4 },
           log: { ...noSignals, recordMode: 0, oauthRefresh: 1 },
           problems: ["the profile's audit could not be read (Error)"]
         })
@@ -256,6 +420,7 @@ describe("the record summary", () => {
       `${at}: 2 topic-tree jobs ran more than once`,
       `${at}: 1 topic-overview-refresh jobs queued or running when the app was told to quit`,
       `${at}: 2 note-embedding jobs queued or running when the app was told to quit`,
+      `${at}: 1 relation-match (paused) jobs queued but blocked when the app was told to quit`,
       `${at}: 1 app log lines of oauthRefresh`,
       `${at}: the profile's audit could not be read (Error)`
     ]);

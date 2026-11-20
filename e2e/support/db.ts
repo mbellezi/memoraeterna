@@ -108,6 +108,11 @@ export interface UnfinishedJob extends Record<string, unknown> {
   status: string;
   dedupeKey: string | null;
   blockedClass: string | null;
+  /**
+   * Set by the record summary only (never by the settle wait): the job's `run_after` is more than an
+   * hour away, so it waits for its day, not for work.
+   */
+  scheduledLater?: boolean;
 }
 
 /**
