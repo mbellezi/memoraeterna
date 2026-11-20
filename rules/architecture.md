@@ -113,4 +113,5 @@ Renderer -> typed preload API (window.app) -> Zod-validated IPC
   the owner's profiles (the default DEV userData and the F7 trial profile) unless the owner asks (plan decision 34).
 - An unpackaged build refuses to apply pending migrations to the default userData without
   `MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1`; a blank or relative `MEMORA_USER_DATA_DIR` is refused.
-- Background relaunches use `MEMORA_DEV_BACKGROUND=1` so the DEV window does not steal focus.
+- Background relaunches use `MEMORA_DEV_BACKGROUND=1` so the DEV window does not steal focus; automated runs (journeys,
+  golden, profile starts) use `MEMORA_WINDOW_BACKGROUND=1`: top-left, below every window, never activated or throttled.
