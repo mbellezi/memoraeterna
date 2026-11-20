@@ -16,6 +16,7 @@ import {
 import { tableRows } from "./shape-model";
 import { mapLabelMinHeight } from "./icicle-fit";
 import { ringsOf } from "./MapChart";
+import { MapTable, mapTableOpenRows } from "./MapTable";
 import { escapeStep, ShapeView, type ShapeViewProps } from "./ShapeView";
 
 const noop = () => undefined;
@@ -169,7 +170,9 @@ describe("the Shape view", () => {
     const html = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
     expect(html).toMatch(/<h2[^>]*>Forgetting curve<\/h2>/);
     expect(html).toContain("Whole tree › Memory and learning");
-    expect(html).toContain("26 items · 2 direct subtopics · +8 items in\u00a07\u00a0days");
+    expect(html).toContain(
+      '26 items\u00a0·</span> <span class="whitespace-nowrap">2 direct subtopics\u00a0·</span> <span class="whitespace-nowrap">+8 items in\u00a07\u00a0days</span>'
+    );
     // The size words of the Map, short enough for its table: "Balanced" here, "balanced" in a cell.
     expect(html).toContain("Balanced");
     expect(html).toContain("Open topic");
@@ -183,7 +186,7 @@ describe("the Shape view", () => {
         selectedKey: topicCellKey(shapeId(sample.forgetting))
       })
     );
-    expect(html).toContain("26 items · 2 direct subtopics</p>");
+    expect(html).toContain("2 direct subtopics</span></p>");
     expect(html).not.toContain("in 7 days");
   });
 
@@ -193,6 +196,9 @@ describe("the Shape view", () => {
     // The whole tree is no topic: it is named as the whole tree and offers neither action (gate U2).
     const root = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.root)) }));
     expect(root).toMatch(/<h2[^>]*>Whole tree<\/h2>/);
+    // Its children are the tree's topics, as the description names them, not subtopics (gate U2).
+    expect(root).toContain('161 items\u00a0·</span> <span class="whitespace-nowrap">3 topics');
+    expect(root).not.toContain("direct subtopics");
     expect(root).not.toContain("Open topic");
     expect(root).not.toContain("Zoom into this branch");
     const unsorted = view(snapshot({ selectedKey: unsortedCellKey }));
@@ -276,6 +282,28 @@ describe("the table", () => {
     expect(html).toContain('<col style="width:28px"/>');
     expect(html).not.toContain("max-[1179px]:hidden");
     expect(html).toContain("bg-surface-selected");
+  });
+
+  it("drops 7 days in the compact tier and is as tall as its rows when they are few (gate U2)", () => {
+    const en = createTranslator("en");
+    const layout = buildIcicle(sampleNodes(), { wholeTree: true, sortBySize: true });
+    const rows = tableRows(en, layout, true, 0, null);
+    const table = (shown: typeof rows, growthColumn: boolean) =>
+      renderToString(
+        <MapTable
+          t={en}
+          rows={shown}
+          selectedKey={null}
+          hereKeys={new Set()}
+          growthColumn={growthColumn}
+          onSelect={noop}
+        />
+      );
+    const narrow = table(rows.slice(0, mapTableOpenRows), false);
+    expect(narrow).not.toContain(">7 days</th>");
+    expect(narrow.match(/<col style="width:52px"\/>/g)).toHaveLength(1);
+    expect(narrow).not.toContain("max-h-");
+    expect(table(rows, true)).toContain("max-h-120");
   });
 
   it("adds rows a page at a time for a big tree", () => {
