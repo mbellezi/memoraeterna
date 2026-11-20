@@ -362,4 +362,26 @@ describe("the Note page in a panel (design record 6.3)", () => {
       "Gardener · medium confidence"
     );
   });
+
+  it("draws a suggestion in the body as the context panel does: its words, Keep A and Remove ⌫", () => {
+    // Gate U2, sixth reading: the body's rows said "Suggested" in a pill and plain Keep / Remove.
+    const other = notePage().relations.items[0]!.other;
+    const item = relationItem({
+      id: fixtureId(80),
+      type: "related",
+      state: "suggested",
+      band: "suggest",
+      probability: 0.7,
+      other: { ...other, id: fixtureId(180) }
+    });
+    const html = render({
+      status: "ready",
+      page: notePage({ relations: { total: 1, items: [item] } })
+    });
+    const words = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(words).toContain("suggestion · Gardener · medium confidence · also in the Inbox");
+    expect(words).not.toContain("Suggested");
+    expect(html).toMatch(/aria-keyshortcuts="a"[^>]*>.*Keep<kbd[^>]*>A<\/kbd>/);
+    expect(html).toContain('aria-keyshortcuts="Backspace"');
+  });
 });
