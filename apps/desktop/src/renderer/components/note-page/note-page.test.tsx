@@ -334,7 +334,7 @@ describe("Note page relations", () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).toContain('aria-label="Evidence for the relation: supports"');
     expect(html).toContain("direction confirmed");
-    expect(html).toContain('<strong class="font-semibold">This note</strong> supports');
+    expect(html).toContain('This note supports <strong class="font-semibold">“Spaced');
     expect(html).toContain("“Spaced repetition flattens the forgetting curve.”");
     expect(html).toContain("A fictional memory study · passage 18");
     expect(html).toContain("Spacing handbook · passage 5");

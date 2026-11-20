@@ -23,9 +23,41 @@ export interface RelationTypeView {
    * `notePage.linkedPhrase.<type>`); null for a type that reads the same both ways.
    */
   linkedKey: MessageKey | null;
+  /**
+   * The type's sentences, each one whole in every language (`notePage.sentences.<type>`): no
+   * preposition is joined to "esta nota" or "a outra nota" at run time ("depende desta nota",
+   * "é um exemplo da outra nota"). The `this`/`other` forms exist for a directed type only.
+   */
+  sentences: RelationSentenceKeys;
   /** Tie-break order: the legend order of the stance. */
   order: number;
 }
+
+export interface RelationSentenceKeys {
+  /** "Esta nota depende de {title}". */
+  thisToTitle: MessageKey;
+  /** "depende desta nota": a phrase that ends on this note. */
+  onThis: MessageKey;
+  /** "Esta nota depende da outra nota" (directed). */
+  thisToOther: MessageKey | null;
+  /** "A outra nota depende desta nota" (directed). */
+  otherToThis: MessageKey | null;
+  /** "{title} depende desta nota" (directed). */
+  titleToThis: MessageKey | null;
+  /** "Esta nota depende da nota abaixo" (directed). */
+  thisToBelow: MessageKey | null;
+}
+
+type DirectedType = "supports" | "extends" | "depends_on" | "example_of" | "clarifies";
+const directedForms = (known: DirectedType) =>
+  ({
+    thisToOther: `notePage.sentences.${known}.thisToOther`,
+    otherToThis: `notePage.sentences.${known}.otherToThis`,
+    titleToThis: `notePage.sentences.${known}.titleToThis`,
+    thisToBelow: `notePage.sentences.${known}.thisToBelow`
+  }) as const;
+const isDirectedKnown = (known: string): known is DirectedType =>
+  ["supports", "extends", "depends_on", "example_of", "clarifies"].includes(known);
 
 const linkedKeys: Partial<Record<string, MessageKey>> = {
   supports: "notePage.linkedPhrase.supports",
@@ -65,6 +97,13 @@ export function relationTypeView(type: string): RelationTypeView {
     verbKey: `notePage.card.verbs.${known}`,
     directed: isDirectedRelationType(known),
     linkedKey: isDirectedRelationType(known) ? (linkedKeys[known] ?? null) : null,
+    sentences: {
+      thisToTitle: `notePage.sentences.${known}.thisToTitle`,
+      onThis: `notePage.sentences.${known}.onThis`,
+      ...(isDirectedKnown(known)
+        ? directedForms(known)
+        : { thisToOther: null, otherToThis: null, titleToThis: null, thisToBelow: null })
+    },
     order: stances.indexOf(stance)
   };
 }

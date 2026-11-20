@@ -198,11 +198,18 @@ const bindShortWords = (text: string): string => text.replace(/ (\p{L}{1,2})(?= 
 export function stancePhrase(t: Translator, relation: NotePageRelation): string | null {
   const sentence = relationSentence(relation);
   if (sentence.key !== "notePage.card.sentence") return null;
+  const view = relationTypeView(relation.type);
+  if (sentence.subject === "other" || !view.directed)
+    // One whole phrase per language ("depende desta nota", "é um exemplo desta nota"): no
+    // preposition is joined to "esta nota" here (gate U2, sixth reading). Its last two words stay
+    // together.
+    return bindShortWords(t(view.sentences.onThis).replace(/ (\S+)$/u, `${nbsp}$1`));
   const verb = t(sentence.verbKey);
   const note = t("notePage.card.thisNoteObject").replaceAll(" ", " ");
-  const endsOnThis = sentence.subject === "other" || !relationTypeView(relation.type).directed;
-  return bindShortWords(endsOnThis ? `${verb} ${note}` : `${note} ${verb}`);
+  return bindShortWords(`${note} ${verb}`);
 }
+
+const nbsp = String.fromCharCode(0xa0);
 
 function RelationRow({
   t,

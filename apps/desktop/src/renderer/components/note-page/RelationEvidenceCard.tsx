@@ -160,23 +160,12 @@ export function RelationEvidenceCard({
   // The server records it only on an automatic (banded) relation, so a legacy row, whose direction
   // is the one it was decided with, offers none: a choice the server drops must not be offered.
   const offersDirection = reviewable && view.directed && relation.band !== null;
-  const directionLabel = (option: DirectionChoice): string =>
-    option === "none"
-      ? t("notePage.card.direction.none")
-      : t("notePage.card.sentence", {
-          values:
-            option === "thisToOther"
-              ? {
-                  subject: t("notePage.card.thisNoteSubject"),
-                  verb: t(view.verbKey),
-                  object: t("notePage.card.direction.otherObject")
-                }
-              : {
-                  subject: t("notePage.card.direction.otherSubject"),
-                  verb: t(view.verbKey),
-                  object: t("notePage.card.thisNoteObject")
-                }
-        });
+  // Each direction is one whole sentence per language ("Esta nota é um exemplo da outra nota", "A
+  // outra nota depende desta nota"): a preposition is never joined to a noun phrase here.
+  const directionLabel = (option: DirectionChoice): string => {
+    const key = option === "thisToOther" ? view.sentences.thisToOther : view.sentences.otherToThis;
+    return option === "none" || !key ? t("notePage.card.direction.none") : t(key);
+  };
   return (
     <div
       ref={ref}
@@ -219,13 +208,23 @@ export function RelationEvidenceCard({
         ) : null}
       </p>
       <p className="text-sm">
-        {interpolateNodes(t(sentence.key), {
-          subject,
-          object,
-          verb: t(sentence.verbKey),
-          // "estão ligadas: uma estende a outra", the row's own words (gate U2, sixth reading).
-          word: t(view.linkedKey ?? sentence.wordKey)
-        })}
+        {sentence.key === "notePage.card.undirected"
+          ? interpolateNodes(t(sentence.key), {
+              subject,
+              object,
+              // "estão ligadas: uma estende a outra", the row's own words (gate U2, sixth reading).
+              word: t(view.linkedKey ?? sentence.wordKey)
+            })
+          : // One whole sentence per direction: "{title} depende desta nota", its last word never
+            // alone on a line.
+            interpolateNodes(
+              t(
+                sentence.subject === "other" && view.sentences.titleToThis
+                  ? view.sentences.titleToThis
+                  : view.sentences.thisToTitle
+              ).replace(/ ([^\s{}]+)$/u, `${nbsp}$1`),
+              { title: other }
+            )}
       </p>
       {passages.length > 0 ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-2">
@@ -416,3 +415,5 @@ export function RelationEvidenceCard({
     </div>
   );
 }
+
+const nbsp = String.fromCharCode(0xa0);

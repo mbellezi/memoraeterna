@@ -3120,6 +3120,72 @@
       "earlierTitle": "Versions antérieures",
       "earlierHint": "Relations avec une note qu’une version plus récente a remplacée, ou dont la source n’existe plus. Elles restent hors du graphe et des totaux."
     },
+    "sentences": {
+      "supports": {
+        "thisToTitle": "Cette note soutient {title}",
+        "onThis": "soutient cette note",
+        "thisToOther": "Cette note soutient l’autre note",
+        "otherToThis": "L’autre note soutient cette note",
+        "titleToThis": "{title} soutient cette note",
+        "thisToBelow": "Cette note soutient la note ci-dessous"
+      },
+      "extends": {
+        "thisToTitle": "Cette note prolonge {title}",
+        "onThis": "prolonge cette note",
+        "thisToOther": "Cette note prolonge l’autre note",
+        "otherToThis": "L’autre note prolonge cette note",
+        "titleToThis": "{title} prolonge cette note",
+        "thisToBelow": "Cette note prolonge la note ci-dessous"
+      },
+      "depends_on": {
+        "thisToTitle": "Cette note dépend de {title}",
+        "onThis": "dépend de cette note",
+        "thisToOther": "Cette note dépend de l’autre note",
+        "otherToThis": "L’autre note dépend de cette note",
+        "titleToThis": "{title} dépend de cette note",
+        "thisToBelow": "Cette note dépend de la note ci-dessous"
+      },
+      "example_of": {
+        "thisToTitle": "Cette note est un exemple de {title}",
+        "onThis": "est un exemple de cette note",
+        "thisToOther": "Cette note est un exemple de l’autre note",
+        "otherToThis": "L’autre note est un exemple de cette note",
+        "titleToThis": "{title} est un exemple de cette note",
+        "thisToBelow": "Cette note est un exemple de la note ci-dessous"
+      },
+      "clarifies": {
+        "thisToTitle": "Cette note clarifie {title}",
+        "onThis": "clarifie cette note",
+        "thisToOther": "Cette note clarifie l’autre note",
+        "otherToThis": "L’autre note clarifie cette note",
+        "titleToThis": "{title} clarifie cette note",
+        "thisToBelow": "Cette note clarifie la note ci-dessous"
+      },
+      "contradicts": {
+        "thisToTitle": "Cette note contredit {title}",
+        "onThis": "contredit cette note"
+      },
+      "contrasts": {
+        "thisToTitle": "Cette note contraste avec {title}",
+        "onThis": "contraste avec cette note"
+      },
+      "similar_to": {
+        "thisToTitle": "Cette note est similaire à {title}",
+        "onThis": "est similaire à cette note"
+      },
+      "mentions": {
+        "thisToTitle": "Cette note mentionne {title}",
+        "onThis": "mentionne cette note"
+      },
+      "related": {
+        "thisToTitle": "Cette note est liée à {title}",
+        "onThis": "est liée à cette note"
+      },
+      "same_as": {
+        "thisToTitle": "Cette note est identique à {title}",
+        "onThis": "est identique à cette note"
+      }
+    },
     "graph": {
       "tabs": "Affichage des connexions",
       "list": "Liste",
@@ -3219,8 +3285,6 @@
       "direction": {
         "legend": "Sens",
         "none": "Sans direction",
-        "otherSubject": "L’autre note",
-        "otherObject": "l’autre note",
         "hint": "Facultatif. Votre choix est enregistré quand vous conservez la relation ; sans direction, les notes restent liées."
       },
       "passageLabel": "{source} · passage {number}",
@@ -3540,10 +3604,9 @@
         "inCommon": "{notes} en commun"
       },
       "question": {
-        "below": "la note ci-dessous",
         "linked": "{heading} ?",
-        "otherSubject": "{verb} {object} ?",
-        "thisSubject": "{subject} {verb} {object} ?"
+        "otherSubject": "{phrase} ?",
+        "thisSubject": "{sentence} ?"
       },
       "suggestionTag": "suggestion",
       "suggestionsLabel": "Connexions suggérées"
