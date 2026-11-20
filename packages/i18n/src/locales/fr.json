@@ -3233,6 +3233,13 @@
       "example_of": "l’une est un exemple de l’autre",
       "clarifies": "l’une clarifie l’autre"
     },
+    "linkedQuestion": {
+      "clarifies": "L’une clarifie-t-elle l’autre ?",
+      "depends_on": "L’une dépend-elle de l’autre ?",
+      "example_of": "L’une est-elle un exemple de l’autre ?",
+      "extends": "L’une prolonge-t-elle l’autre ?",
+      "supports": "L’une soutient-elle l’autre ?"
+    },
     "stance": {
       "supports": "soutient",
       "contradicts": "contredit",
