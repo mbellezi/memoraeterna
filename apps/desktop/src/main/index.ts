@@ -73,6 +73,7 @@ import {
   nativeImage,
   net,
   powerMonitor,
+  screen,
   session,
   shell,
   Tray,
@@ -155,6 +156,12 @@ import {
   navigationDirectionFromSwipe,
   type WindowNavigationDirection
 } from "./window-navigation.js";
+import {
+  mainWindowOptions,
+  readWindowBackgroundKnob,
+  showWindowInBackground,
+  startWindowBackground
+} from "./window-background.js";
 import { ipcChannels, localEmbeddingLoadStatusSchema } from "../shared/ipc.js";
 import { installIpcTrace } from "./services/dev/ipc-trace.js";
 import { registerEntitiesIpc } from "./services/entities-ipc.js";
@@ -188,27 +195,31 @@ if (!userDataOverride.ok) {
 }
 if (userDataOverride.path) app.setPath("userData", userDataOverride.path);
 
+// BGWIN (DEV, `window-background.ts`): an automated run's window opens top-left, below every other
+// window, never activated, and keeps rendering when covered. The switches and the accessory policy
+// must be in place before `ready`; a refused value stops the app before anything starts.
+let windowBackground = false;
+try {
+  windowBackground = readWindowBackgroundKnob(process.env, { isPackaged: app.isPackaged });
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  app.exit(1);
+  process.exit(1);
+}
+if (windowBackground) startWindowBackground(app, process.platform);
+
 const trayIconDataUrl =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAANUlEQVR4nGNgoBH4jwNTpJkoQwhpxmsIsZqxGkKqZgxDRg2gggEURyNVEhKxhhAFKNJMEgAA0ICbZZSdbUEAAAAASUVORK5CYII=";
 
 function createMainWindow(): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 1600,
-    height: 1200,
-    minWidth: 960,
-    minHeight: 640,
-    show: false,
-    // The dark theme's canvas (--surface-canvas): dark is the default theme, so a profile with no
-    // stored choice never sees a white frame before the renderer paints.
-    backgroundColor: "#10151d",
-    title: createTranslator(app.getLocale())("app.title"),
-    webPreferences: {
+  const backgroundOrigin = windowBackground ? screen.getPrimaryDisplay().workArea : null;
+  const mainWindow = new BrowserWindow(
+    mainWindowOptions({
+      title: createTranslator(app.getLocale())("app.title"),
       preload: join(__dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  });
+      background: backgroundOrigin
+    })
+  );
 
   mainWindow.on("close", (event) => {
     if (isQuittingAfterShutdown || isShutdownInProgress) {
@@ -226,7 +237,9 @@ function createMainWindow(): BrowserWindow {
   });
 
   mainWindow.once("ready-to-show", () => {
-    if (!app.isPackaged && process.env.MEMORA_DEV_BACKGROUND === "1") {
+    if (backgroundOrigin) {
+      console.info(showWindowInBackground(mainWindow, backgroundOrigin, process.platform));
+    } else if (!app.isPackaged && process.env.MEMORA_DEV_BACKGROUND === "1") {
       mainWindow.showInactive();
     } else {
       mainWindow.show();
@@ -1688,16 +1701,24 @@ function sendToMainWindow(channel: string, payload: unknown): void {
 
 function showMainWindow(): void {
   if (isShutdownInProgress || isQuittingAfterShutdown) return;
-  if (activeMainWindow === null || activeMainWindow.isDestroyed()) {
-    activeMainWindow = createMainWindow();
+  let window = activeMainWindow;
+  const created = window === null || window.isDestroyed();
+  if (window === null || window.isDestroyed()) {
+    window = createMainWindow();
+    activeMainWindow = window;
   }
 
-  if (activeMainWindow.isMinimized()) {
-    activeMainWindow.restore();
+  if (window.isMinimized()) {
+    window.restore();
   }
 
-  activeMainWindow.show();
-  activeMainWindow.focus();
+  // Under the BGWIN knob a window is never activated; a new one is shown by its ready-to-show.
+  if (windowBackground) {
+    if (!created) window.showInactive();
+    return;
+  }
+  window.show();
+  window.focus();
 }
 
 /**

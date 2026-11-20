@@ -605,6 +605,10 @@ Every clone starts paused, autonomy Off and remote routes blocked unless the run
 *(amended 2026-11-18, gate J)* The journeys' rule stands: a miss fails; `MEMORA_JOURNEYS_LOCAL_MISSES=live` is a fill pass
 on request and proves nothing. Every cassette launch of the journeys also runs the app's link jobs and topic naming in
 DEV drain mode (`MEMORA_RELATIONS_DRAIN`, `MEMORA_TOPIC_NAMING_DRAIN`).
+*(amended 2026-11-20, BGWIN, the owner works beside the runs)* Every journeys launch opens its window in the background
+(`MEMORA_WINDOW_BACKGROUND=1`, `M/window-background.ts`): the primary display's top-left, one level below normal windows,
+shown without activation, no Dock icon, never throttled when covered. `MEMORA_JOURNEYS_WINDOW=front` is the opt-out for
+a person who watches; the run's `report.json` names the mode (`config.metadata.journeysWindow`).
 
 ### Exit bars X1-X12
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { pairKey, pickFreePairs } from "./seed-inbox.js";
 import {
@@ -129,6 +129,27 @@ describe("StepLog", () => {
     await steps.step("hover-card");
     expect(calls).toEqual(["follow system theme", "capture origin-note", "capture hover-card"]);
     expect(steps.contrastFailures()).toEqual([]);
+  });
+
+  it("raises the window before a capture only in a front run", async () => {
+    for (const [mode, raised] of [
+      ["", 0],
+      ["background", 0],
+      ["front", 1]
+    ] as const) {
+      vi.stubEnv("MEMORA_JOURNEYS_WINDOW", mode);
+      const { session, capture, followTheme } = fake();
+      let evaluated = 0;
+      session.electronApp.evaluate = async () => {
+        evaluated += 1;
+        return undefined;
+      };
+      await new StepLog(session as never, "j4", { capture: capture as never, followTheme }).step(
+        "origin-note"
+      );
+      expect(evaluated, mode || "unset").toBe(raised);
+    }
+    vi.unstubAllEnvs();
   });
 
   it("leaves the theme alone when the journey sets it itself", async () => {

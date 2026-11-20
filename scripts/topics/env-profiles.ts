@@ -254,7 +254,8 @@ export function resetStartEnvironment(
     MEMORA_USER_DATA_DIR: profileDirectory,
     MEMORA_WORKSPACE_ROOT: workspaceRoot,
     [profileResetKnob]: "1",
-    MEMORA_DEV_BACKGROUND: "1"
+    // Top-left, below every other window, never activated (`M/window-background.ts`).
+    MEMORA_WINDOW_BACKGROUND: "1"
   };
 }
 
@@ -476,7 +477,7 @@ export function rankerInstallRecipe(input: { profile: string; workspaceRoot: str
     `MEMORA_WORKSPACE_ROOT=${input.workspaceRoot}`,
     `MEMORA_LOCAL_MODEL_SEED_DIR=${join(input.workspaceRoot, ".cache", "models")}`,
     `${rankerInstallKnob}=${rankerCatalogIds.mlx}`,
-    "MEMORA_DEV_BACKGROUND=1",
+    "MEMORA_WINDOW_BACKGROUND=1",
     "MEMORA_SMOKE_AUTO_QUIT_MS=5000"
   ];
   return [
@@ -507,7 +508,7 @@ export function populateRecipe(input: {
       `MEMORA_WORKSPACE_ROOT=${input.workspaceRoot}`,
       "MEMORA_TOPIC_CORPUS=1",
       "MEMORA_TOPIC_CORPUS_EXIT=1",
-      "MEMORA_DEV_BACKGROUND=1"
+      "MEMORA_WINDOW_BACKGROUND=1"
     ];
     const recorded = [
       "MEMORA_AI_CASSETTE=record",
@@ -547,7 +548,7 @@ export function populateRecipe(input: {
     "MEMORA_GOLDEN_TOPICS=full",
     "MEMORA_GOLDEN_TOPICS_ARRIVAL=per-source",
     "MEMORA_GOLDEN_EXIT=1",
-    "MEMORA_DEV_BACKGROUND=1"
+    "MEMORA_WINDOW_BACKGROUND=1"
   ];
   return [
     `${definition.label}: ${definition.description}.`,

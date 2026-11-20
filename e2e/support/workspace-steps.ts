@@ -17,6 +17,7 @@ import {
 import { readGestures } from "./gestures.js";
 import { recordTimeout } from "./record.js";
 import { pressShortcut } from "./shortcuts.js";
+import { journeysWindowMode } from "./window-mode.js";
 
 /** The device-local layout key of the workspace (`R/workspace/persist.ts`, D8). */
 export const workspaceStorageKey = "memora.workspace.v1";
@@ -307,10 +308,14 @@ export class StepLog {
   async step(name: string): Promise<void> {
     this.index += 1;
     // A window another app covers is occluded: it stops rendering, so the theme switch of the capture
-    // (its wait runs on animation frames) would never see the new colours. Bring it to the front.
-    await this.session.electronApp
-      .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.moveTop())
-      .catch(() => undefined);
+    // (its wait runs on animation frames) would never see the new colours. A front run raises it; a
+    // background run (the default, `window-mode.ts`) never does: its app counts a covered window as
+    // visible (`disable-backgrounding-occluded-windows`) and keeps it below the owner's windows.
+    if (journeysWindowMode(process.env) === "front")
+      await this.session.electronApp
+        .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.moveTop())
+        .catch(() => undefined);
+    // Page-level only (the web contents' focus); it does not order the native window.
     await this.session.page.bringToFront().catch(() => undefined);
     if (!this.themeFollowed && !this.options.themeSetByJourney) {
       await (this.options.followTheme ?? followSystemTheme)(this.session);
