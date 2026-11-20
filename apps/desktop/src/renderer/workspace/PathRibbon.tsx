@@ -373,7 +373,7 @@ export function PathRibbonView({
       <span key={key} className="max-w-full">
         {crumb}
         <span aria-hidden="true" className="text-muted-foreground">
-          {" ›"}
+          {"\u00a0›"}
         </span>
       </span>
     );

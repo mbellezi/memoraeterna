@@ -305,11 +305,13 @@ export function ClauseLine({ text, className }: { text: string; className?: stri
   const [first = "", ...rest] = text.split(" · ");
   return (
     <p className={cn("m-0", className)}>
-      {rest.length > 0 ? `${first} ·` : first}
+      {rest.length > 0 ? `${first}\u00a0·` : first}
       {rest.map((clause, at) => (
         <Fragment key={at}>
           {" "}
-          <span className="whitespace-nowrap">{at < rest.length - 1 ? `${clause} ·` : clause}</span>
+          <span className="whitespace-nowrap">
+            {at < rest.length - 1 ? `${clause}\u00a0·` : clause}
+          </span>
         </Fragment>
       ))}
     </p>

@@ -215,7 +215,7 @@ describe("Topic page change banner", () => {
     // Gate U2, sixth reading: at 960 line 2 read "· 12 nov, 01:27". The "·" stays with the word
     // before it (a no-break space) and the date wraps whole.
     const html = render(ready());
-    expect(html).toMatch(/automatically · <span class="whitespace-nowrap">Today, \d/);
+    expect(html).toMatch(/automatically\u00a0· <span class="whitespace-nowrap">Today, \d/);
   });
 
   it("offers 'See in History' beside Undo where the context panel can show it", () => {

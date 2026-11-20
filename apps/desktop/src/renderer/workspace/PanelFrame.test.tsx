@@ -387,8 +387,8 @@ describe("the path ribbon", () => {
     expect(children.match(/data-segment=/gu)).toHaveLength(3);
     // A separator is never the first thing of the line: it comes after the crumb it belongs to.
     // It is bound to the crumb's last word, so it follows that word when a long crumb wraps.
-    expect(children.match(/<span[^>]*aria-hidden="true"[^>]*> ›<\/span>/gu)).toHaveLength(2);
-    expect(children).toMatch(/<\/a><span[^>]*aria-hidden="true"[^>]*> ›<\/span><\/span>/u);
+    expect(children.match(/<span[^>]*aria-hidden="true"[^>]*>\u00a0›<\/span>/gu)).toHaveLength(2);
+    expect(children).toMatch(/<\/a><span[^>]*aria-hidden="true"[^>]*>\u00a0›<\/span><\/span>/u);
     expect(html).not.toContain("Mostrar o caminho inteiro");
   });
 
