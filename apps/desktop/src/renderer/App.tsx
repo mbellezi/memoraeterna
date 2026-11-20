@@ -492,6 +492,7 @@ export function App({
         onNavigateActivity={openFromActivity}
         onOpenInbox={openInbox}
         onOpenTopic={openTopic}
+        onWorkspaceKey={handleWorkspaceResult}
         navigator={
           workspace.destination === "explore" ? (
             <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} />

@@ -175,42 +175,25 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
     expect(overview, "the Topic panel's overview was not written").toBe("ready");
     await showContextPanel(session);
     const graphTab = page.locator('[data-surface="context-graph"]');
+    // Option-5 opens the Graph tab, wherever it sits (shown, or under "Mais"), from anywhere but a
+    // text field or editor, where Option-digit types a character (design record §5.6, §12). The shell
+    // reads it on the document by key code (`R/workspace/Shell.tsx`, `shellKey`), so the key Playwright
+    // injects reaches it as a real press does; no menu item carries it.
+    const editableFocus = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active) return null;
+      const field =
+        active.matches(
+          "textarea, select, input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'])"
+        ) || active.isContentEditable;
+      return field ? active.outerHTML.slice(0, 160) : null;
+    });
+    expect(editableFocus, "a text field had the focus before Option-5").toBeNull();
     await page.keyboard.press("Alt+5");
-    const viaKey = await graphTab.waitFor({ timeout: 3_000 }).then(
-      () => true,
-      () => false
-    );
-    if (!viaKey) {
-      // Option-5 did not switch the tab: the tab's own button does, and the miss is recorded.
-      test.info().annotations.push({
-        type: "note",
-        description: "Option-5 did not open the Graph tab"
-      });
-      const seen = await page.evaluate(() => ({
-        tabs: [...document.querySelectorAll('[data-surface="context-panel"] [role="tab"]')].map(
-          (tab) => `${tab.id.replace(/^.*-tab-/u, "")}:${tab.getAttribute("aria-selected")}`
-        ),
-        surfaces: [...document.querySelectorAll("[data-surface]")].map(
-          (node) => `${node.getAttribute("data-surface")}:${node.getAttribute("data-state")}`
-        )
-      }));
-      const tabButton = page.locator(
-        '[data-surface="context-panel"] [role="tab"][id$="-tab-graph"]'
-      );
-      if ((await tabButton.count()) > 0) await tabButton.click();
-      else {
-        // The tab is in the "more" menu; its item carries the Option-5 shortcut.
-        await page.locator('[data-surface="context-panel"] button[aria-haspopup="menu"]').click();
-        await page
-          .locator('[role="menuitem"]')
-          .filter({ hasText: "5" })
-          .first()
-          .click()
-          .catch(() => {
-            throw new Error(`The Graph tab is nowhere (${JSON.stringify(seen)})`);
-          });
-      }
-    }
+    await expect(
+      page.locator('[data-surface="context-panel"] [role="tab"][id$="-tab-graph"]'),
+      "Option-5 did not select the Graph tab"
+    ).toHaveAttribute("aria-selected", "true", { timeout: 5_000 });
     await expect(graphTab, "the Graph tab did not reach success").toHaveAttribute(
       "data-state",
       "success",

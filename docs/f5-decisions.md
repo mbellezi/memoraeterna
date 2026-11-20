@@ -498,7 +498,7 @@ so the window ran from 20:25 to his word on Wed. At 20:29 he raised the launch s
   b runs: topic OVERVIEW requests are not in the cassette (the Topic panel draws "Não foi possível escrever a visão
   geral" with "Tentar de novo": seen on `j3/01-topic-panel-dark.png`); the record run must cover them (card) before the
   exit journeys (T166J). Misses that fail no check: 1 per a run and 3 per b run. (4) J8 annotates "Option-5 did not
-  open the Graph tab" (card: key route or product). (5) The gate runs with two DEV drains (link jobs, naming): it
+  open the Graph tab" (card: key route or product); resolved: the product had no consumer, the shell now reads ⌥1-⌥6 and J8 requires Option-5 (`871a6238`, `b5f472bd`) *(amended 2026-11-20, ALTKEYS)*. (5) The gate runs with two DEV drains (link jobs, naming): it
   does not exercise the product's coalescing nor naming mid-import.
 - **Seen by the orchestrator on the captures, for the day and the owner's review.** ma1, dark: J2's import-done notes
   carry their paths; the pill reads "Tudo em dia · 1 tarefa em espera" on a settled library (the daily retention
