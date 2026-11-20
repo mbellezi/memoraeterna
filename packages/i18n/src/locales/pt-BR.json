@@ -3852,6 +3852,8 @@
     },
     "drop": {
       "after": "Depois de soltar, você vai para a primeira fonte em Explorar e vê as notas chegando.",
+      "afterSearchable": "Depois de soltar, você vai para a primeira fonte em Explorar e vê os trechos ficando pesquisáveis.",
+      "afterStoreOnly": "Depois de soltar, você vai para a primeira fonte em Explorar. Ela fica guardada como está, sem IA.",
       "label": "Solte arquivos para adicioná-los",
       "modeError": "Não deu para ver o modo de importação, então os arquivos entram como Pesquisável e organizado.",
       "modeLabel": "Modo",

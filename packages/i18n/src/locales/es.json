@@ -3852,6 +3852,8 @@
     },
     "drop": {
       "after": "Al soltar, vas a la primera fuente en Explorar y ves llegar las notas.",
+      "afterSearchable": "Al soltar, vas a la primera fuente en Explorar y ves cómo sus fragmentos se vuelven buscables.",
+      "afterStoreOnly": "Al soltar, vas a la primera fuente en Explorar. Se guarda tal como está, sin IA.",
       "label": "Suelta archivos para añadirlos",
       "modeError": "No se pudo ver el modo de importación, así que los archivos entran como Buscable y organizado.",
       "modeLabel": "Modo",

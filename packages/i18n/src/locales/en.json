@@ -3852,6 +3852,8 @@
     },
     "drop": {
       "after": "After you drop, you go to the first source in Explore and watch the notes arrive.",
+      "afterSearchable": "After you drop, you go to the first source in Explore and watch its passages become searchable.",
+      "afterStoreOnly": "After you drop, you go to the first source in Explore. It is kept as it is, with no AI.",
       "label": "Drop files to add them",
       "modeError": "The import mode could not be read, so the files are saved as Searchable and organized.",
       "modeLabel": "Mode",

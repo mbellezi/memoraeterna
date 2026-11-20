@@ -3852,6 +3852,8 @@
     },
     "drop": {
       "after": "Après le dépôt, vous allez à la première source dans Explorer et voyez arriver les notes.",
+      "afterSearchable": "Après le dépôt, vous allez à la première source dans Explorer et voyez ses passages devenir consultables.",
+      "afterStoreOnly": "Après le dépôt, vous allez à la première source dans Explorer. Elle est gardée telle quelle, sans IA.",
       "label": "Déposez des fichiers pour les ajouter",
       "modeError": "Le mode d'importation n'a pas pu être lu, donc les fichiers entrent en Consultable et organisé.",
       "modeLabel": "Mode",

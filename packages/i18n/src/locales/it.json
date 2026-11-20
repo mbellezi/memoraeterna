@@ -3852,6 +3852,8 @@
     },
     "drop": {
       "after": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi arrivare le note.",
+      "afterSearchable": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi i passaggi diventare ricercabili.",
+      "afterStoreOnly": "Dopo aver rilasciato, vai alla prima fonte in Esplora. Resta conservata così com'è, senza IA.",
       "label": "Rilascia i file per aggiungerli",
       "modeError": "Non è stato possibile leggere la modalità di importazione, quindi i file entrano come Ricercabile e organizzato.",
       "modeLabel": "Modalità",
