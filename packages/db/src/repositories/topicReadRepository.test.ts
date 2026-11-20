@@ -1027,7 +1027,14 @@ describe.skipIf(!sidecarInstalled)("topic read repository on a real PostgreSQL d
         [topicReadSql.blocked, [ids.tree, changeSetIds]],
         [topicReadSql.lastChange, [ids.tree, ids.a1]],
         [topicReadSql.flagged, [ids.tree]],
-        [topicReadSql.recent, [ids.tree, new Date(Date.now() - 6e8)]]
+        [
+          topicReadSql.recent,
+          [
+            ids.tree,
+            new Date(Date.now() - 6e8),
+            [ids.root, ids.a, ids.b, ids.c, ids.a1, ids.a2, ids.b1]
+          ]
+        ]
       ];
       const scanned: string[] = [];
       for (const [statement, values] of statements) {

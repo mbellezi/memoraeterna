@@ -53,6 +53,8 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
   const wanderer = randomUUID();
   /** Made this week, placed by PLACE, and that placement undone: the tree does not hold it. */
   const undone = randomUUID();
+  /** Made at 20:00 seven days before the edge test's 10:00 (see that test). */
+  const edge = randomUUID();
 
   const writer = () => createTopicTreeRepository(db());
   const apply = async (input: Omit<ApplyChangeSetInput, "treeId" | "expectedGeneration">) => {
@@ -329,8 +331,9 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
       await client.query("set local enable_seqscan = off");
       const since = ago(topicReadDefaults.recentDays * dayMs);
       const statements: Array<[string, unknown[]]> = [
-        [topicReadSql.recent, [treeId, since]],
+        [topicReadSql.recent, [treeId, since, Object.values(topic)]],
         [topicReadSql.nodes, [treeId, [topic.root, topic.a, topic.b], since]],
+        [topicReadSql.nodes, [treeId, [topic.a1], null]],
         [topicHistorySql.arrivals, [Object.values(topic), now, "UTC", 90]]
       ];
       const scanned: string[] = [];
@@ -352,6 +355,70 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
     } finally {
       client.release();
     }
+  });
+  it("starts the week where the Map's does: at 10:00 an import of 20:00 seven days ago is outside", async () => {
+    // Gate U2, reviewer A: Home counted back 7 x 24 h and the Map seven local days, so at 10:00
+    // on day D an import of 20:00 on D-7 was new on Home and "+0" on the Map.
+    const today = new Date(`${now.toISOString().slice(0, 10)}T10:00:00.000Z`);
+    const edgeAt = new Date(today.getTime() - 7 * dayMs + 10 * hourMs);
+    const chunk = (
+      await db().query<{ id: string }>("select id from chunks where source_item_id = $1", [
+        source.fresh
+      ])
+    ).rows[0]!.id;
+    await note(edge, source.fresh, chunk, edgeAt);
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [place(edge, topic.a)]
+    });
+    const home = await createHomeDigestRepository(db()).digest({
+      since: ago(30 * dayMs),
+      now: today,
+      timeZone: "UTC"
+    });
+    const [series] = await createTopicHistoryRepository(db()).readHistory(
+      { topicIds: [topic.a], days: 7 },
+      { now: today, timeZone: "UTC" }
+    );
+    // Home's "Chegou" (since a month ago) has the edge note and the two ten-day-old ones besides
+    // this week's eight; "esta semana" has neither.
+    expect(home.new.notes.total).toBe(fresh.length + 5);
+    expect(home.shape.arrivalsThisWeek).toBe(fresh.length + 1);
+    expect(series!.daily.reduce((sum, day) => sum + day.arrivals, 0)).toBe(1);
+    expect(home.growth.find((entry) => entry.id === topic.a)?.arrivals).toBe(1);
+  });
+
+  it("reads the window's placements when they are fewer than what the topics hold", async () => {
+    // A library in its steady state: the build and what it placed arrived a month ago, so the
+    // week's rank-0 placement events (the wanderer's, the undone note's and the edge note's) are
+    // at most half of what the tree holds, and the window side is read; a leaf that holds two
+    // items reads its own placements. Both answer by the same definition.
+    await db().query(
+      "update topic_change_sets set created_at = now() - interval '30 days' where tree_id = $1 and origin = 'build'",
+      [treeId]
+    );
+    await db().query(
+      "update atomic_notes set created_at = now() - interval '31 days' where id = any($1::uuid[])",
+      [fresh]
+    );
+    const gate = (
+      await db().query<{ events: number; held: number }>(
+        `select (select count(*)::int from topic_structure_events e
+                   join topic_change_sets cs on cs.id = e.change_set_id
+                  where cs.tree_id = $1 and cs.created_at >= $2 and e.op = 'item.place'
+                    and (e.after ->> 'rank') = '0') as events,
+                (select sum(direct_items)::int from topic_stats s
+                   join topics t on t.id = s.topic_id where t.tree_id = $1) as held`,
+        [treeId, ago(7 * dayMs)]
+      )
+    ).rows[0]!;
+    expect(gate.events).toBeLessThanOrEqual(Math.floor(gate.held / 2));
+    const nodes = await shape();
+    expect(nodes.get(topic.root)!.newThisWeek).toBe(1);
+    expect(nodes.get(topic.b)!.newThisWeek).toBe(1);
+    expect(nodes.get(topic.a1)!.newThisWeek).toBe(0);
+    expect((await history()).get(topic.b)).toBe(1);
   });
 });
 

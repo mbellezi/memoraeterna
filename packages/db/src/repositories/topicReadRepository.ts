@@ -29,7 +29,11 @@ import { StructureEventSchema, isRedirectEvent } from "@app/domain/topic-tree";
 import type { StructureEvent } from "@app/domain/topic-tree";
 
 import type { PgPool } from "../client.js";
-import { currentNoteSql, noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
+import {
+  currentNoteJoinSql,
+  noteRelationStateSql,
+  shownNoteRelationSql
+} from "./note-relation-sql.js";
 import { mapTimestamp } from "./sql.js";
 import type { Queryable } from "./types.js";
 
@@ -98,50 +102,100 @@ export class TopicReadError extends Error {
  * arrived. A note made long ago and moved this week is not new; a first import placed by the
  * engine's build is new in full, as Home's "Chegou" line (`created_at`, `currentNoteSql`) says.
  *
- * How it is read without a scan of the notes (no index orders them by `created_at`): every
- * primary placement row is inserted by an `item.place` event at rank 0 of a change-set of its tree
- * (the engine is the single writer, D9; a move never changes the rank; an undo records its inverse
- * as a change-set of its own), and that change-set is created after the item exists. So those
- * events of the change-sets created since the start (any origin or status: the index on the tree
- * and time) name every item that can be new; each is then checked by key against what is true
- * now: its own arrival time and currentness first (most candidates of a rebuild over an older
- * library stop there), then its primary placement (the unique index on the tree, the item and the
- * topic). An event of a pending, dismissed or undone change-set or of an item that left the tree
- * names a candidate that this check drops. The cost follows the primary placements made in the
- * window (one probe of the item and one of its placement each), never the size of the library; a
- * week that placed the whole library (a first import of everything) reads every one of them.
+ * How it is read without a scan of every note (no index orders notes or sources by `created_at`):
+ * for a set of topics, one of two sides, whichever reads less, picked once per statement.
  *
- * `tree` and `since` are SQL expressions (a parameter or a subquery). One row per new item: the
- * topic that holds it now, its kind and when it arrived.
+ * - The window side starts from the window. Every primary placement row is inserted by an
+ *   `item.place` event at rank 0 of a change-set of its tree (the engine is the single writer, D9;
+ *   a move never changes the rank; an undo records its inverse as a change-set of its own), and
+ *   that change-set is created after the item exists. So those events of the change-sets created
+ *   since the start (any origin or status: the index on the tree and time) name every item that can
+ *   be new; each is checked by key against what is true now: its primary placement (in one of the
+ *   topics), its arrival time and its currency. An event of a pending, dismissed or undone
+ *   change-set or of an item that left the tree names a candidate that this check drops.
+ * - The placement side starts from the topics: their primary placements (the index on the topic),
+ *   each item checked for its arrival time and currency.
+ *
+ * The window side is taken when the window's rank-0 placement events are at most half of what the
+ * topics hold (`topic_stats.direct_items`); the probe that decides counts at most that many events
+ * and stops. So a leaf of a quiet library reads a few events, and a whole tree read in the week its
+ * whole library arrived reads its placements once (the planner may then hash the notes and sources,
+ * which is the cheaper plan there). The cost follows the smaller of the window's placements and the
+ * topics' items: in a week with a build, a rebuild or an import of everything it is the size of the
+ * topics read, up to the whole library for a whole-tree read.
+ *
+ * The window cannot outlive the change-sets: those older than the retention
+ * (`retention.changeSetDays` of the change-set config, default 90) are deleted with their events, so a retention under 90
+ * days undercounts the history's longer windows, and under 7 days "new this week".
+ *
+ * `tree`, `since` and `topics` (a `uuid[]` without repeats) are SQL expressions: parameters or
+ * subqueries. A null `since` reads nothing. One row per new item: the topic that holds it now, its
+ * kind and when it arrived.
  */
-export const topicNewItemsSql = (
-  tree: string,
-  since: string
-) => `select p.topic_id, i.item_kind, a.at
-    from (
+export const topicNewItemsSql = (tree: string, since: string, topics: string) => {
+  const note = currentNoteJoinSql("nw_note");
+  // An expression, never the subquery form of ANY: `= any((select ...))` compares to whole arrays.
+  const set = `(${topics})::uuid[]`;
+  const rankZeroPlace = `ev.op = 'item.place' and ev.item_id is not null
+               and (ev.after ->> 'rank') = '0'`;
+  return `with nw_held as (
+      select coalesce(sum(s.direct_items), 0)::bigint as n
+        from unnest(${set}) as x(id) join topic_stats s on s.topic_id = x.id
+    ), nw_pick as (
+      select (select count(*) from (
+                select 1 from topic_change_sets cs
+                cross join lateral (
+                  select 1 from topic_structure_events ev
+                   where ev.change_set_id = cs.id and ${rankZeroPlace} offset 0) e
+                 where cs.tree_id = ${tree} and cs.created_at >= ${since}
+                 limit (select n / 2 + 1 from nw_held)) z)
+             <= (select n / 2 from nw_held) as window_side
+    ), nw_candidates as materialized (
       select distinct e.item_kind, e.item_id
         from (
           select cs.id from topic_change_sets cs
            where cs.tree_id = ${tree} and cs.created_at >= ${since} offset 0) c
         cross join lateral (
           select ev.item_kind, ev.item_id from topic_structure_events ev
-           where ev.change_set_id = c.id and ev.op = 'item.place' and ev.item_id is not null
-             and (ev.after ->> 'rank') = '0'
-           offset 0) e
-    ) i
-    cross join lateral (
-      select n.created_at as at from atomic_notes n
-       where i.item_kind = 'note' and n.id = i.item_id and n.created_at >= ${since}
-         and ${currentNoteSql("n")}
-      union all
-      select s.created_at from source_items s
-       where i.item_kind = 'source' and s.id = i.item_id and s.created_at >= ${since}
-    ) a
-    cross join lateral (
-      select q.topic_id from topic_placements q
-       where q.tree_id = ${tree} and q.item_kind = i.item_kind
-         and coalesce(q.note_id, q.source_item_id) = i.item_id and q.rank = 0
-       offset 0) p`;
+           where ev.change_set_id = c.id and ${rankZeroPlace} offset 0) e
+    )
+    select p.topic_id, i.item_kind, coalesce(nw_note.created_at, nw_source.created_at) as at
+      from nw_candidates i
+      cross join lateral (
+        select q.topic_id from topic_placements q
+         where q.tree_id = ${tree} and q.item_kind = i.item_kind
+           and coalesce(q.note_id, q.source_item_id) = i.item_id and q.rank = 0
+         offset 0) p
+      left join atomic_notes nw_note on i.item_kind = 'note' and nw_note.id = i.item_id
+      ${note.joins}
+      left join source_items nw_source on i.item_kind = 'source' and nw_source.id = i.item_id
+     where ${since} is not null and (select window_side from nw_pick)
+       and p.topic_id = any(${set})
+       and ((i.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
+            or (i.item_kind = 'source' and nw_source.created_at >= ${since}))
+    union all
+    select q.topic_id, q.item_kind, coalesce(nw_note.created_at, nw_source.created_at)
+      from unnest(${set}) as x(id)
+      cross join lateral (
+        select q.topic_id, q.item_kind, q.note_id, q.source_item_id from topic_placements q
+         where q.topic_id = x.id and q.role = 'primary' and q.tree_id = ${tree} offset 0) q
+      left join atomic_notes nw_note on q.item_kind = 'note' and nw_note.id = q.note_id
+      ${note.joins}
+      left join source_items nw_source on q.item_kind = 'source' and nw_source.id = q.source_item_id
+     where ${since} is not null and not (select window_side from nw_pick)
+       and ((q.item_kind = 'note' and nw_note.created_at >= ${since} and ${note.current})
+            or (q.item_kind = 'source' and nw_source.created_at >= ${since}))`;
+};
+/**
+ * The start of a window of `days` local days that ends with today, in `zone`: the local midnight
+ * `days - 1` days before today's. "New this week" (Home, the Shape cells) and `topics.history` (the
+ * Map's "7 dias") start their windows here, so an item that arrived at 20:00 seven days ago is
+ * outside both. The calendar arithmetic is done without a zone, so a day with a clock change is
+ * still one day. Arguments are SQL expressions.
+ */
+export const topicWindowStartSql = (now: string, zone: string, days: string) =>
+  `((date_trunc('day', ${now} at time zone ${zone}) - (${days} - 1) * interval '1 day') at time zone ${zone})`;
+
 /** Origins "changed today" lists: structure that changed, not routine placements. */
 const structuralOrigins = "('rebalance', 'audit', 'areas', 'naming', 'human', 'rebuild')";
 /** Notes the tree places: neither discarded nor archived (superseded notes are filtered by the engine). */
@@ -160,14 +214,16 @@ const childrenOf = (parent: string) => `cross join lateral (
          where k.tree_id = $1 and k.parent_id = ${parent} and k.retired_at is null offset 0) c`;
 
 /**
- * $1 tree, `since` the parameter holding the start: the new items (`topicNewItemsSql`) per topic
- * that holds them now, `n` of every kind (the Map counts items) and `notes` (Home counts notes).
- * The fences keep the planner on the change-sets of the window first, whatever it believes about
- * the filters: the events are the largest table here.
+ * $1 tree, `since` the parameter holding the start, `topics` the topics counted (an expression of a
+ * `uuid[]` without repeats): the new items (`topicNewItemsSql`) per topic that holds them now, `n`
+ * of every kind (the Map counts items) and `notes` (Home counts notes).
  */
-const recentPlacementsSql = (since: number) => `select r.topic_id, count(*)::int as n,
+const recentPlacementsSql = (
+  since: number,
+  topics: string
+) => `select r.topic_id, count(*)::int as n,
          (count(*) filter (where r.item_kind = 'note'))::int as notes
-    from (${topicNewItemsSql("$1", `$${since}::timestamptz`)}) r
+    from (${topicNewItemsSql("$1", `$${since}::timestamptz`, topics)}) r
    group by r.topic_id`;
 
 /** $1 tree: primary placements that wait (gate or split check) or lack a vector, per topic. */
@@ -190,7 +246,10 @@ export const topicReadSql = {
      where t.tree_id = $1 and t.parent_id = $2 and t.retired_at is null
        and ($3::int is null or (t.position, t.id) > ($3::int, $4::uuid))
      order by t.position, t.id limit $5`,
-  /** $1 tree, $2 topic IDs, $3 since. One row per topic, in the order of $2. */
+  /**
+   * $1 tree, $2 topic IDs, $3 since (null: no "new this week", read as 0). One row per topic, in
+   * the order of $2. The new items are counted over the topics read and below them, nothing else.
+   */
   nodes: `with recursive tops as (
       select t.id, w.ord from unnest($2::uuid[]) with ordinality as w(id, ord)
         join topics t on t.id = w.id and t.tree_id = $1 and t.retired_at is null
@@ -199,7 +258,7 @@ export const topicReadSql = {
       union all
       select sub.top, c.id from sub
         ${childrenOf("sub.id")}
-    ), recent as (${recentPlacementsSql(3)}),
+    ), recent as (${recentPlacementsSql(3, "(select array_agg(distinct sub.id) from sub)")}),
     flagged as (${flaggedSql}),
     totals as (
       select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent
@@ -459,8 +518,8 @@ export const topicReadSql = {
      where s.health <> 'good' and jsonb_typeof(s.violations) = 'array' and jsonb_typeof(v.value) = 'object'
      order by s.topic_id, v.value ->> 'reason'
      limit $2::int`,
-  /** $1 tree, $2 since. */
-  recent: recentPlacementsSql(2),
+  /** $1 tree, $2 since, $3 topic IDs without repeats. */
+  recent: recentPlacementsSql(2, "$3::uuid[]"),
   flagged: flaggedSql,
   /** $1 tree: the eligible items and the engine's own counts. */
   status: `select
@@ -691,7 +750,8 @@ async function readNodes(
   db: Snapshot,
   tree: ActiveTree,
   ids: readonly string[],
-  since: Date
+  /** Null when the caller shows no "new this week" (read as 0, and not paid for). */
+  since: Date | null
 ): Promise<NodeRow[]> {
   if (ids.length === 0) return [];
   return (await db.query<NodeRow>(topicReadSql.nodes, [tree.id, [...ids], since])).rows;
@@ -742,8 +802,13 @@ async function readChildIds(
 }
 
 /** The `since` of "new this week". */
-const weekStart = (now: Date): Date =>
-  new Date(now.getTime() - topicReadDefaults.recentDays * 24 * 60 * 60 * 1000);
+const weekStart = (now: Date): Date => {
+  // Seven local days, today included (the process's zone, as `topics.history` and Home default
+  // to): the start `topicWindowStartSql` computes, so the navigator, the Map and Home agree.
+  const start = dayStart(now);
+  start.setDate(start.getDate() - (topicReadDefaults.recentDays - 1));
+  return start;
+};
 
 /** The local midnight before `now`. */
 function dayStart(now: Date): Date {
@@ -1191,11 +1256,12 @@ export function createTopicReadRepository(pool: PgPool) {
           const childIds = await readChildIds(db, tree, resolved.id, {
             limit: Math.max(topicReadLimits.subtopicsMax, input.noteLimit)
           });
+          // The children show their items, never their "new this week": not counted again.
           const childRows = await readNodes(
             db,
             tree,
             childIds.ids.slice(0, topicReadLimits.subtopicsMax),
-            since
+            null
           );
           subtopics = childRows.map((row) => ({
             id: row.id,
@@ -1318,10 +1384,12 @@ export function createTopicReadRepository(pool: PgPool) {
         if (!cells) return null;
 
         const recent = new Map(
+          // Over the cells of this read only (a branch counts its own topics).
           (
             await db.query<{ topic_id: string; n: number }>(topicReadSql.recent, [
               tree.id,
-              weekStart(now)
+              weekStart(now),
+              [...new Set(cells.map((cell) => cell.id))]
             ])
           ).rows.map((row) => [row.topic_id, row.n])
         );

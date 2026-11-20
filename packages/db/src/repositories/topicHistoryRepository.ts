@@ -9,7 +9,7 @@
 import { topicReadLimits } from "@app/domain";
 
 import type { PgPool } from "../client.js";
-import { topicNewItemsSql } from "./topicReadRepository.js";
+import { topicNewItemsSql, topicWindowStartSql } from "./topicReadRepository.js";
 
 export interface TopicHistoryInput {
   /** Up to `topicReadLimits.historyTopicsMax` topics; a repeated ID is answered once. */
@@ -53,13 +53,12 @@ export const topicHistorySql = {
         interval '1 day') as g
      order by g`,
   /**
-   * $1 topic IDs, $2 now, $3 zone, $4 days: the new items per topic and day of the window, of the
-   * active tree. The candidates are the placements made in the window (`topicNewItemsSql`), so the
-   * cost follows what arrived in it rather than the size of the tree.
+   * $1 topic IDs without repeats, $2 now, $3 zone, $4 days: the new items per topic and day of the
+   * window, of the active tree, read over those topics only (`topicNewItemsSql` picks the window's
+   * placements or the topics' own, whichever is smaller).
    */
   arrivals: `with w as (
-      select ((date_trunc('day', $2::timestamptz at time zone $3)
-                 - ($4::int - 1) * interval '1 day') at time zone $3) as start,
+      select ${topicWindowStartSql("$2::timestamptz", "$3", "$4::int")} as start,
              ((date_trunc('day', $2::timestamptz at time zone $3)
                  + interval '1 day') at time zone $3) as stop
     )
@@ -67,9 +66,10 @@ export const topicHistorySql = {
            count(*)::int as arrivals
       from (${topicNewItemsSql(
         "(select t.id from topic_trees t where t.status = 'active')",
-        "(select w.start from w)"
+        "(select w.start from w)",
+        "$1::uuid[]"
       )}) r
-     where r.topic_id = any($1::uuid[]) and r.at < (select w.stop from w)
+     where r.at < (select w.stop from w)
      group by r.topic_id, day`
 } as const;
 

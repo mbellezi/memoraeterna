@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   appliedNoteRelationSql,
   currentNoteEndpointsSql,
+  currentNoteJoinSql,
+  currentNoteSql,
   earlierVersionNoteRelationSql,
   legacyCountedNoteRelationSql,
   noteRelationStateLabelSql,
@@ -265,6 +267,28 @@ describe("the visibility predicates (D9)", () => {
         .sort();
       expect(truths, name).toEqual([...expected[name]].sort());
     }
+  });
+
+  it("states a note's currency once, as a lookup or as joins of the same three tests", () => {
+    const lookup = currentNoteSql("n");
+    const joined = currentNoteJoinSql("n");
+    for (const part of [
+      "n.status not in ('rejected','archived')",
+      "n.supersession_status = 'current'",
+      "metadata->>'supersededByDocumentId' is null"
+    ]) {
+      expect(lookup).toContain(part);
+      expect(joined.current).toContain(part);
+    }
+    // A note without its evidence document is not current, as the lookup's coalesce(..., false).
+    expect(joined.current).toContain("n_cur_document.id is not null");
+    expect(joined.joins).toContain(
+      "left join chunks n_cur_chunk on n_cur_chunk.id = n.evidence_chunk_id"
+    );
+    expect(joined.joins).toContain(
+      "left join documents n_cur_document on n_cur_document.id = n_cur_chunk.document_id"
+    );
+    expect(() => currentNoteJoinSql("n; drop")).toThrow("Unsafe SQL alias");
   });
 
   it("requires both endpoints current with current primary evidence", () => {
