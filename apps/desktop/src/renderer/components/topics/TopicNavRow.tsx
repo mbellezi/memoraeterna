@@ -375,6 +375,7 @@ function NameLabel({
       onDropCount={onDropCount}
       keepEnd={keepEnd}
       keepPart={keepPart}
+      contentEnd
       onLastLineRoom={onLastLineRoom}
       {...(className ? { className } : {})}
     />

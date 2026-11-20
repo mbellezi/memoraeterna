@@ -179,10 +179,14 @@ export function wrapInto(
   maxLines: number,
   countRoom = 0,
   keepEnd = false,
-  keepPart = false
+  keepPart = false,
+  contentEnd = false
 ) {
   const measure = measureFor(font, size);
-  if (!keepPart) return fitLinesBesideCount(text, measure, width, maxLines, countRoom, keepEnd);
+  if (!keepPart)
+    return fitLinesBesideCount(text, measure, width, maxLines, countRoom, keepEnd, {
+      contentEnd
+    });
   const beside = partLines(text, measure, width, maxLines);
   if (!beside.cut || countRoom <= 0) return { ...beside, countDropped: false };
   return { ...partLines(text, measure, width + countRoom, maxLines), countDropped: true };
@@ -313,6 +317,11 @@ export interface WrappedLabelProps {
   /** A source part's "<work> › <part>" (Recentes): the work is cut, the part's name stays whole. */
   keepPart?: boolean;
   /**
+   * A clamped last line never ends on a function word before its ellipsis ("vantagens…", not
+   * "vantagens do…"): the navigator's rows (gate U2, 11-20).
+   */
+  contentEnd?: boolean;
+  /**
    * Told the room (px) its last line leaves at the box's end once the count is dropped, so the open
    * row can draw its count there (design record 5.3: the open row keeps its count).
    */
@@ -333,6 +342,7 @@ export function WrappedLabel({
   onDropCount,
   keepEnd = false,
   keepPart = false,
+  contentEnd = false,
   onLastLineRoom
 }: WrappedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
@@ -348,7 +358,17 @@ export function WrappedLabel({
     const { font, size } = fontOf(node);
     // The width beside the count, whether or not the count is in the flow just now.
     const beside = dropped ? width - countRoom : width;
-    const fitted = wrapInto(text, font, size, beside, maxLines, countRoom, keepEnd, keepPart);
+    const fitted = wrapInto(
+      text,
+      font,
+      size,
+      beside,
+      maxLines,
+      countRoom,
+      keepEnd,
+      keepPart,
+      contentEnd
+    );
     const wrapped = fitted.lines;
     setLines((current) => (sameLines(current, wrapped) ? current : wrapped));
     setDropped(fitted.countDropped);
@@ -358,7 +378,7 @@ export function WrappedLabel({
     setLastRoom(
       fitted.countDropped && width > 0 ? Math.max(0, full - measureFor(font, size)(last)) : 0
     );
-  }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd, keepPart]);
+  }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd, keepPart, contentEnd]);
 
   useLayoutEffect(() => {
     onLastLineRoom?.(lastRoom);
