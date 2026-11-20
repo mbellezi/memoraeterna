@@ -350,9 +350,11 @@ describe("the path ribbon", () => {
     expect(draw(true)).not.toContain("também em");
   });
 
-  it("lays the crumbs on the glyph's own line, so a short path never folds under it", () => {
-    // Three crumbs that fit two lines of a 208 px compact panel: a box around the crumbs would be
-    // one flex item as wide as the whole path and drop under the glyph, folding the middle crumb.
+  it("lays the crumbs beside the glyph, wrapping under the first crumb, never under the glyph", () => {
+    // Three crumbs that fit two lines of a 208 px compact panel. Gate U2, sixth reading: in a line
+    // that wraps, a crumb too long for the glyph's line left the glyph alone above it. The glyph
+    // now keeps a column of its own (the line does not wrap) and the path wraps in the column
+    // beside it, a hanging indent; the path's box takes the rest of the line, so it never drops.
     const read = located([
       ref("topic", 1, ""),
       ref("topic", 2, "Life sciences"),
@@ -371,15 +373,22 @@ describe("the path ribbon", () => {
       />
     );
     const line = html.match(/<nav[^>]*><span class="([^"]*)">(.*)<\/span><\/nav>/u);
-    expect(line?.[1]).toContain("flex-wrap");
-    // The line's children are the glyph, then each crumb with the separator that follows it; the
-    // last crumb stands alone. No wrapper holds the whole path, so it never drops under the glyph.
-    const children = (line?.[2] ?? "").replace(/<svg.*?<\/svg>/u, "");
-    expect(children.startsWith('<span class="inline-flex max-w-full')).toBe(true);
+    expect(line?.[1]).not.toContain("flex-wrap");
+    expect(line?.[2]).toMatch(/^<svg[^>]*class="[^"]*flex-none/u);
+    const path = (line?.[2] ?? "").match(
+      /<span data-ribbon-path="" class="([^"]*)">(.*)<\/span>$/u
+    );
+    expect(path?.[1]).toContain("flex-1");
+    expect(path?.[1]).toContain("flex-wrap");
+    // The path's children are each crumb with the separator that follows it; the last crumb
+    // stands alone.
+    const children = path?.[2] ?? "";
+    expect(children.startsWith('<span class="max-w-full')).toBe(true);
     expect(children.match(/data-segment=/gu)).toHaveLength(3);
     // A separator is never the first thing of the line: it comes after the crumb it belongs to.
-    expect(children.match(/<span[^>]*aria-hidden="true"[^>]*>›<\/span>/gu)).toHaveLength(2);
-    expect(children).toMatch(/<\/a><span[^>]*aria-hidden="true"[^>]*>›<\/span><\/span>/u);
+    // It is bound to the crumb's last word, so it follows that word when a long crumb wraps.
+    expect(children.match(/<span[^>]*aria-hidden="true"[^>]*> ›<\/span>/gu)).toHaveLength(2);
+    expect(children).toMatch(/<\/a><span[^>]*aria-hidden="true"[^>]*> ›<\/span><\/span>/u);
     expect(html).not.toContain("Mostrar o caminho inteiro");
   });
 
