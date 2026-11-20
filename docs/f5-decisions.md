@@ -1044,7 +1044,8 @@ weekly. [I] marks the orchestrator's decision.
   `scripts/bench/clone-replay/fixtures/library-0065.ts` (R0's, `a27d34bf`; check:changed never ran that test), and the
   motion-token floor asked for 5 tokenised animations where 4 remain after T157. Both fixed in `72429206` (30 tests of
   the two files green). FULLCHECK2 on `72429206`: **green** (943 files, 11,608 tests, 4 skipped; contrast 394 pairs);
-  P rebuilt there; `npm run screens -- --check`: 960 captures, 0 failures (`.cache/f5/screens/20261118-090538`).
+  P rebuilt there; `npm run screens -- --check`: 960 captures, 0 failures
+  (`memoraeterna-f5-proof/.cache/f5/screens/20261118-090538`).
 - **The journeys on the post-removal build (chains R and S, 04:50 → 06:22).** P built at `78ef2d54` (04:53:22), base
   rec4s. ra1 `…075324Z-ra1` and ra2 `…080704Z-ra2`: J-idle, J1, J2 and J3 (2), 5 passed, twice. rb1 `…080355Z-rb1`:
   J5, J6, J7 and J8 passed, J4 failed ("suggestionLow: the note of the suggestion is the top panel",

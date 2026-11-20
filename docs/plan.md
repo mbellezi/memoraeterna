@@ -397,8 +397,10 @@ call" blocks.
 - **Indexes:** immutable `f_unaccent` wrapper; stored generated text vectors for Ask on chunks (`search_tsv`)
   and notes (`ask_tsv`), `simple` config, a GIN only beside a prefilter (F4 D22); `search_tsv` on topics and
   questions in F5 (no wiki sections exist since migration 0063), no per-row `ts_config` in F5, and a
-  materialized `root_source_id` only if an EXPLAIN gate fails (F5 D27); trigram on titles; partial HNSW per
-  target type; drop unused indexes.
+  materialized `root_source_id` only if an EXPLAIN gate fails (F5 D27); trigram on titles (the omni arms);
+  partial HNSW per target type only if an EXPLAIN gate fails (F5 D27: the partial chunk HNSW is not built; the
+  notes' raw-distance partial HNSW is F3's T49); the two unused chunk indexes dropped (`chunks_content_trgm_idx`,
+  `chunks_content_fts_idx`, migration 0067).
 - **IPC (Zod-validated):** `objects.get`, `objects.resolveMany`, `objects.locate` (primary path, "also in",
   citing pages), `objects.backlinks`, `objects.neighborhood` (DOI-ranked, bounded), and `search.omni` (FTS +
   trigram + ANN per kind, RRF across kinds) replacing the 3-4 current searches.
@@ -899,7 +901,7 @@ Wave 1 (foundations, model-free, no new dependency; gate M at the end):
       cap-bound source on three libraries (`.cache/f5/t122/cap-bound.json`).
 - [x] T123 Remove the cumulative graph-cap settings: `e934e43c`.
 - [x] T138 Screens tool and the four-state check (X5): `e3fd5390`; `npm run screens -- --check` on `72429206`: 960
-      captures, 0 failures (`.cache/f5/screens/20261118-090538`).
+      captures, 0 failures (`memoraeterna-f5-proof/.cache/f5/screens/20261118-090538`).
 - [x] T169 SEED30K as a persistent scratch cluster; the benchmarks' profile server: `b7c146e3`.
 - [x] T170 Wave 1 IPC wiring: `a8341def`.
 
@@ -915,8 +917,8 @@ Wave 2 (services, journey harness and shell; the four new dependencies at its st
 - [x] T132 `entities.page`: `8b1c590c`.
 - [x] T133 `relations.branch`: `9eb5ae30`.
 - [x] T134 `topics.history` and Shape depth 7: `65bfd06b`.
-- [x] T135 Shell chrome: title bar, five-destination rail, navigator host, menu: `646b45ad`; U1 (log 11-11 21:33),
-      U2 workspace (`u2g-1118`).
+- [ ] T135 Shell chrome: title bar, five-destination rail, navigator host, menu: `646b45ad`; U1 passed (log 11-11
+      21:33); U2: workspace group passed (`u2g-1118`), destinations group held.
 - [x] T136 Panel stack with per-panel history and the path ribbon: `488e20d7`; U1 (log 11-11 21:33), U2 workspace
       (`u2g-1118`).
 - [x] T137 Playwright-Electron journey harness, gesture counter, IPC trace, contrast scan: `d5665c42`.

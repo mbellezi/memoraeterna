@@ -136,9 +136,10 @@ empty-library check, the runner:
    `reset: {performed, removedSources, backupPath}` to `summary.json`; then the run continues on the empty
    library. An empty library needs no reset (`performed: false`, no backup path).
 
-The guard proves the sources, not the rest: the reset clears what Settings clears (wiki pages, jobs, AI audit
-and monitoring history; prompts return to their defaults), so use the flag in a profile you use for golden
-runs. The alternative is the UI: back up, reset the library from Settings, then start the same command
+The guard proves the sources, not the rest: the reset clears what Settings clears (every table but the AI
+model, provider and route configuration and the installed local models: sources, notes, topics, relations,
+Questions, jobs, change sets, the AI audit and monitoring history, the Obsidian sync registry; prompts return to
+their defaults), so use the flag in a profile you use for golden runs. The alternative is the UI: back up, reset the library from Settings, then start the same command
 without the flag.
 
 Every AI call is answered from the cassette with the recorded output and token counts; the audit row keeps
