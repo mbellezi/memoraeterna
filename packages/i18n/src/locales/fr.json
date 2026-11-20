@@ -692,7 +692,7 @@
     },
     "states": {
       "ready": "Pret",
-      "loading": "Chargement...",
+      "loading": "Chargement…",
       "empty": "Rien ici pour le moment."
     },
     "toasts": {
@@ -2147,8 +2147,8 @@
       "unsorted": "Sans place",
       "unnamed": "Sujet sans nom",
       "untitled": "Sans titre",
-      "loading": "Chargement des sujets...",
-      "loadingBranch": "Chargement...",
+      "loading": "Chargement des sujets…",
+      "loadingBranch": "Chargement…",
       "error": "Impossible de charger les sujets.",
       "branchError": "Chargement impossible. Réessayer",
       "placesError": "Impossible de charger les éléments épinglés et récents.",
@@ -2180,7 +2180,7 @@
     "status": {
       "label": "État des sujets",
       "building": "Organisation de votre bibliothèque en sujets ({placed} sur {items} placés).",
-      "buildingStart": "Organisation de votre bibliothèque en sujets...",
+      "buildingStart": "Organisation de votre bibliothèque en sujets…",
       "blocked": {
         "no_embedding_route": "Les sujets attendent un modèle d’embedding. Choisissez-en un dans Paramètres.",
         "space_changed": "Le modèle d’embedding a changé. Les sujets reprennent une fois les embeddings de vos notes refaits.",
@@ -2191,7 +2191,7 @@
       "reembed": "Refaire les embeddings de la bibliothèque",
       "reembedAsk": "Refaire les embeddings de {count} notes avec le modèle d’embedding actuel ? Cela peut prendre du temps et utiliser votre fournisseur d’embeddings.",
       "reembedConfirm": "Refaire",
-      "reembedWorking": "Démarrage...",
+      "reembedWorking": "Démarrage…",
       "reembedQueued": "Opération lancée. Les sujets reprennent à la fin.",
       "reembedFailed": "Impossible de refaire les embeddings de la bibliothèque. Réessayez."
     },
@@ -2277,7 +2277,7 @@
       },
       "banner": {
         "undo": "Annuler",
-        "undoing": "Annulation...",
+        "undoing": "Annulation…",
         "undone": "Modification annulée.",
         "blocked": "Impossible de l’annuler maintenant : une modification ultérieure en dépend.",
         "failed": "La modification n’a pas pu être annulée. Réessayez.",
@@ -2557,7 +2557,7 @@
     },
     "ops": {
       "cancel": "Annuler",
-      "working": "Veuillez patienter...",
+      "working": "Veuillez patienter…",
       "errors": {
         "failed": "La modification n’a pas pu être faite. Réessayez."
       },
@@ -2568,7 +2568,7 @@
         "rename": "Renommer",
         "create": "Nouveau sous-sujet",
         "createTop": "Nouveau sujet de premier niveau",
-        "move": "Déplacer vers...",
+        "move": "Déplacer vers…",
         "pin": "Épingler",
         "unpin": "Désépingler",
         "place": "Placer dans un sujet"
@@ -2593,7 +2593,7 @@
         "root": "Tous les sujets",
         "up": "Remonter d’un niveau",
         "filter": "Filtrer les sujets",
-        "loading": "Chargement des sujets...",
+        "loading": "Chargement des sujets…",
         "error": "Les sujets n’ont pas pu être chargés.",
         "none": "Il n’y a pas de sous-sujets ici.",
         "noMatch": "Aucun sujet ne correspond.",
@@ -2990,7 +2990,7 @@
     },
     "whereIsThis": {
       "title": "Où est-ce",
-      "loading": "Recherche de l'emplacement...",
+      "loading": "Recherche de l'emplacement…",
       "missing": "Cet élément n'est plus dans la bibliothèque.",
       "error": "Impossible de charger l'emplacement.",
       "openFailed": "Impossible d'ouvrir cet élément.",
@@ -3162,7 +3162,7 @@
       "contrasts": "contraste",
       "extends": "prolonge",
       "depends_on": "dépend de",
-      "example_of": "exemple de",
+      "example_of": "est un exemple de",
       "similar_to": "similaire à",
       "clarifies": "clarifie",
       "mentions": "mentionne",
@@ -3515,6 +3515,7 @@
         "topics": "Sujets liés"
       },
       "legend": "Les six formes de connexion",
+      "legendLead": "Une connexion peut être :",
       "link": "Relier à une autre note",
       "meta": {
         "alsoInInbox": "aussi dans la Boîte de réception",

@@ -157,8 +157,18 @@ describe("the connections list", () => {
     const html = connections(paged([]));
     expect(html).toContain('data-state="empty"');
     expect(html).toContain("Ainda sem conexões. O Jardineiro procura quando o Mac está ocioso.");
-    for (const word of ["apoia", "contradiz", "estende", "depende de", "exemplo de", "relacionada"])
+    for (const word of [
+      "apoia",
+      "contradiz",
+      "estende",
+      "depende de",
+      "é exemplo de",
+      "relacionada"
+    ])
       expect(html).toContain(word);
+    // A lead-in says what the six words are, before them (gate U2, fifth reading).
+    expect(html.indexOf("Uma conexão pode ser:")).toBeGreaterThan(-1);
+    expect(html.indexOf("Uma conexão pode ser:")).toBeLessThan(html.indexOf("contradiz"));
   });
 
   it("fails in place: one sentence, what is kept, one retry", () => {

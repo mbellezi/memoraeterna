@@ -67,7 +67,7 @@ describe("Note page states", () => {
     const loading = render({ status: "loading" });
     expect(loading).toContain("Back to library");
     expect(loading).toContain('aria-busy="true"');
-    expect(loading).toContain(">Loading...<");
+    expect(loading).toContain(">Loading…<");
     const error = render({ status: "error" });
     expect(error).toContain('role="alert"');
     expect(error).toContain("This note could not be loaded.");

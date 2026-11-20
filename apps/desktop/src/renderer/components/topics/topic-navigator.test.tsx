@@ -208,7 +208,7 @@ describe("the navigator's states", () => {
     const loading = new Map(snapshot.branches);
     loading.set(A, emptyBranch("loading"));
     const loadingHtml = view({ ...snapshot, branches: loading });
-    expect(loadingHtml).toContain("Loading...");
+    expect(loadingHtml).toContain("Loading…");
     expect(loadingHtml).toContain('aria-busy="true"');
   });
 

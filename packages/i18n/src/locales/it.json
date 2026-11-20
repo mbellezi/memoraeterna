@@ -692,7 +692,7 @@
     },
     "states": {
       "ready": "Pronto",
-      "loading": "Caricamento...",
+      "loading": "Caricamento…",
       "empty": "Non c'e ancora nulla qui."
     },
     "toasts": {
@@ -2147,8 +2147,8 @@
       "unsorted": "Senza posto",
       "unnamed": "Argomento senza nome",
       "untitled": "Senza titolo",
-      "loading": "Caricamento degli argomenti...",
-      "loadingBranch": "Caricamento...",
+      "loading": "Caricamento degli argomenti…",
+      "loadingBranch": "Caricamento…",
       "error": "Non è stato possibile caricare gli argomenti.",
       "branchError": "Impossibile caricare. Riprova",
       "placesError": "Non è stato possibile caricare gli elementi fissati e recenti.",
@@ -2180,7 +2180,7 @@
     "status": {
       "label": "Stato degli argomenti",
       "building": "Sto organizzando la tua libreria in argomenti ({placed} di {items} collocati).",
-      "buildingStart": "Sto organizzando la tua libreria in argomenti...",
+      "buildingStart": "Sto organizzando la tua libreria in argomenti…",
       "blocked": {
         "no_embedding_route": "Gli argomenti attendono un modello di embedding. Scegline uno in Impostazioni.",
         "space_changed": "Il modello di embedding è cambiato. Gli argomenti riprendono quando gli embedding delle tue note saranno rifatti.",
@@ -2191,7 +2191,7 @@
       "reembed": "Rifai gli embedding della libreria",
       "reembedAsk": "Rifare gli embedding di {count} note con il modello di embedding attuale? Può richiedere del tempo e usare il tuo provider di embedding.",
       "reembedConfirm": "Rifai",
-      "reembedWorking": "Avvio...",
+      "reembedWorking": "Avvio…",
       "reembedQueued": "Operazione avviata. Gli argomenti riprendono al termine.",
       "reembedFailed": "Non è stato possibile rifare gli embedding della libreria. Riprova."
     },
@@ -2277,7 +2277,7 @@
       },
       "banner": {
         "undo": "Annulla",
-        "undoing": "Annullamento...",
+        "undoing": "Annullamento…",
         "undone": "Modifica annullata.",
         "blocked": "Non si può annullare ora: una modifica successiva ne dipende.",
         "failed": "Non è stato possibile annullare la modifica. Riprova.",
@@ -2557,7 +2557,7 @@
     },
     "ops": {
       "cancel": "Annulla",
-      "working": "Attendi...",
+      "working": "Attendi…",
       "errors": {
         "failed": "Non è stato possibile fare la modifica. Riprova."
       },
@@ -2568,7 +2568,7 @@
         "rename": "Rinomina",
         "create": "Nuovo sottoargomento",
         "createTop": "Nuovo argomento di primo livello",
-        "move": "Sposta in...",
+        "move": "Sposta in…",
         "pin": "Fissa",
         "unpin": "Rimuovi dai fissati",
         "place": "Metti in un argomento"
@@ -2593,7 +2593,7 @@
         "root": "Tutti gli argomenti",
         "up": "Su di un livello",
         "filter": "Filtra gli argomenti",
-        "loading": "Caricamento degli argomenti...",
+        "loading": "Caricamento degli argomenti…",
         "error": "Non è stato possibile caricare gli argomenti.",
         "none": "Qui non ci sono sottoargomenti.",
         "noMatch": "Nessun argomento corrisponde.",
@@ -2990,7 +2990,7 @@
     },
     "whereIsThis": {
       "title": "Dov'è questo",
-      "loading": "Ricerca della posizione...",
+      "loading": "Ricerca della posizione…",
       "missing": "Questo elemento non è più nella libreria.",
       "error": "Impossibile caricare la posizione.",
       "openFailed": "Impossibile aprire quell'elemento.",
@@ -3162,7 +3162,7 @@
       "contrasts": "contrasta",
       "extends": "estende",
       "depends_on": "dipende da",
-      "example_of": "esempio di",
+      "example_of": "è un esempio di",
       "similar_to": "simile a",
       "clarifies": "chiarisce",
       "mentions": "menziona",
@@ -3515,6 +3515,7 @@
         "topics": "Argomenti collegati"
       },
       "legend": "Le sei forme di connessione",
+      "legendLead": "Una connessione può essere:",
       "link": "Collega a un’altra nota",
       "meta": {
         "alsoInInbox": "anche nella Posta in arrivo",

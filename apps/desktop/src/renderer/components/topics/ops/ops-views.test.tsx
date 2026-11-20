@@ -76,7 +76,7 @@ describe("the title editor and the dialogs", () => {
     expect(top).toContain("New top-level topic");
     expect(top).toContain('role="alert"');
     expect(top).toContain("A topic with this name already exists here.");
-    expect(top).toContain("Working...");
+    expect(top).toContain("Working…");
   });
 
   it("limits the count a refusal names to the real limits", () => {
@@ -123,7 +123,7 @@ describe("the Move to dialog", () => {
   it("says it is loading before the first level is read", () => {
     const html = dialog(new TopicPickerController(() => fake().api, null));
     expect(html).toContain("Move Decay");
-    expect(html).toContain("Loading topics...");
+    expect(html).toContain("Loading topics…");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Move here<\/button>/);
   });
 
@@ -296,7 +296,7 @@ describe("the actions menu", () => {
     topicMenuItems(en, row, actions, busy, pinnedItems).map((item) => item.label);
 
   it("offers a topic its four actions, with Pin or Unpin by its protection", () => {
-    expect(labelsOf(topicRow())).toEqual(["Rename", "New subtopic", "Move to...", "Pin"]);
+    expect(labelsOf(topicRow())).toEqual(["Rename", "New subtopic", "Move to…", "Pin"]);
     expect(labelsOf(topicRow("pinned")).at(-1)).toBe("Unpin");
     expect(topicMenuItems(en, topicRow(), actions, true, none).every((item) => item.disabled)).toBe(
       true

@@ -61,7 +61,7 @@ describe("Topic page states", () => {
   it("shows a busy skeleton, a retryable failure and a missing topic", () => {
     const loading = render({ status: "loading" });
     expect(loading).toContain('aria-busy="true"');
-    expect(loading).toContain(">Loading...<");
+    expect(loading).toContain(">Loading…<");
     const error = render({ status: "error" });
     expect(error).toContain('role="alert"');
     expect(error).toContain("This topic could not be loaded.");
@@ -212,7 +212,7 @@ describe("Topic page change banner", () => {
 
   it("disables Undo while it is asked", () => {
     const html = render(ready(), {}, { undo: { status: "pending" } });
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Undoing\.\.\.<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Undoing…<\/button>/);
   });
 
   it("offers no Undo when the change cannot be undone, and says why when a later change blocks it", () => {
