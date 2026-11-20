@@ -57,7 +57,10 @@ export function ToggleGroupItem({
         "text-secondary-foreground outline-none transition-colors hover:text-foreground",
         // `outline-none` sets the outline style to none for good (Tailwind 4 reads it back in `outline-2`), so the ring names its own style.
         "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent",
-        "disabled:cursor-not-allowed disabled:text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0",
+        // A disabled segment reads as off at a glance: the muted colour alone sat one step from the
+        // idle one, so the Grafo's levels deeper than the branch looked offered (gate U2). An
+        // inactive control is exempt from the contrast minimum (WCAG 1.4.3).
+        "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-50 [&>svg]:size-3.5 [&>svg]:shrink-0",
         // A disabled segment keeps no pressed look: the whole control rests, it does not promise a choice.
         "enabled:data-[state=on]:bg-surface enabled:data-[state=on]:font-semibold enabled:data-[state=on]:text-foreground",
         "enabled:data-[state=on]:shadow-[0_0_0_1px_var(--border-strong)]",

@@ -13,6 +13,7 @@ import {
   type InboxState
 } from "./inbox-state";
 import { Excerpt } from "./InboxDetail";
+import { quietFocusAttribute } from "./InboxList";
 import { InboxView, type InboxViewProps } from "./InboxView";
 import { RiskMark } from "./inbox-marks";
 
@@ -472,7 +473,9 @@ describe("the Inbox destination's key bar, risk groups and verdicts (T142 UX rou
 
   it("draws the list's keyboard ring inside the selected row, so no parent clips it", () => {
     const html = view(stateOf(mixed));
-    expect(html).toContain("group-focus-visible:-outline-offset-2");
+    expect(html).toContain(
+      "[.group:focus-visible:not([data-quiet-focus])_&amp;]:-outline-offset-2"
+    );
     expect(html).not.toMatch(/<ul[^>]*focus-visible:outline-offset-2/u);
   });
 
@@ -631,11 +634,14 @@ describe("the Inbox after gate U2", () => {
     const html = view(stateOf(pairs));
     const selected = /<li[^>]*aria-selected="true"[^>]*class="([^"]*)"/u.exec(html)?.[1] ?? "";
     expect(selected).toContain("var(--shadow-sheet)");
-    expect(selected).toContain("inset_3px_0_0_0_var(--accent)");
+    expect(selected).toContain("inset_2px_0_0_0_var(--accent)");
     expect(selected).toContain("bg-surface-selected");
     // The full ring is the list's keyboard focus only, never the selection's look.
     expect(selected).not.toMatch(/(^| )outline-2/u);
-    expect(selected).toContain("group-focus-visible:outline-2");
+    // And not while the list holds only the focus the view took when it was shown (gate U2).
+    expect(selected).toContain(
+      `[.group:focus-visible:not([${quietFocusAttribute}])_&amp;]:outline-2`
+    );
   });
 
   it("filters with the app's own menus at every width, never a system select", () => {

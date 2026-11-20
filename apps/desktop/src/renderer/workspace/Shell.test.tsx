@@ -78,6 +78,9 @@ describe("the rail", () => {
       return (match[1] === "-" ? -1 : 1) * Number(match[3]) * 4;
     };
     const padTop = Number(/\bpy-(\d+)\b/u.exec(railItemClass)?.[1]) * 4;
+    // The rail's gap between items (its `gap-1`).
+    const railGapPx = 4;
+    expect(rail({ status: "ready", value: 3 })).toMatch(/<nav[^>]*class="[^"]*\bgap-1\b/u);
     const icon = 20;
     const labelTop = padTop + icon + 4;
     const cases = [
@@ -103,18 +106,25 @@ describe("the rail", () => {
             : iconRight - spacing(rightToken!) - badgeWidth;
           const box = { top, bottom: top + 16, left, right: left + badgeWidth };
           const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
-          // Never above the item's top edge (the item above, Biblioteca's tile), with its 2 px ring.
-          expect(box.top, where).toBeGreaterThanOrEqual(2);
-          // Inside the item's sides with its ring, so never on the rail's border.
+          // Never above the item's top edge: its 2 px ring stays in the rail's 4 px gap between
+          // items, clear of the item above (Biblioteca's tile).
+          expect(box.top, where).toBeGreaterThanOrEqual(0);
+          expect(railGapPx - 2, where).toBeGreaterThanOrEqual(2);
+          // Inside the item's sides; its ring at most in the rail's 4 px side margin
+          // ((rail - item) / 2 at both tiers), so never on the rail's border.
           expect(box.left, where).toBeGreaterThanOrEqual(2);
-          expect(box.right, where).toBeLessThanOrEqual(itemWidth - 2);
+          expect(box.right, where).toBeLessThanOrEqual(itemWidth);
           // On the icon's corner, clear of the label under it.
           expect(box.right, where).toBeGreaterThan(iconRight);
           expect(box.bottom, where).toBeGreaterThan(padTop);
           expect(box.bottom + 2, where).toBeLessThanOrEqual(labelTop - 4);
-          // It leaves the glyph readable: it covers at most half of the icon's width
-          // (gate U2: the second round's "99+" hid all but the tray's bottom line).
+          // It leaves the glyph readable: up and right of the icon, it covers at most half of the
+          // icon's width and 8 px of its height (gate U2: the second round's "99+" hid all but the
+          // tray's bottom line, the fifth reading's still sat over half of its top).
           expect(iconRight - Math.max(iconLeft, box.left), where).toBeLessThanOrEqual(icon / 2);
+          expect(box.bottom - padTop, where).toBeLessThanOrEqual(8);
+          if (position === railBadgePositions.capped)
+            expect(iconRight - box.left, where).toBeLessThanOrEqual(8);
         }
     }
   });

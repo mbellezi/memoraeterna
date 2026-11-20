@@ -12,6 +12,7 @@ import { LoadingState, Skeleton, SkeletonRows } from "../../../../components/ui/
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
+import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle, topicCellKey } from "./icicle-layout";
 import { drawnTrail } from "./map-icicle";
@@ -330,6 +331,8 @@ function ShapeReady(props: ShapeViewProps & { shape: TopicShape }) {
     [t, layout, wholeTree, levelOffset, growth]
   );
   const warnings = warningViews(t, shape.warnings, layout, wholeTree);
+  // The compact tier's inspector is narrow: its table drops "7 dias" so the names keep their words.
+  const wideInspector = useViewportWidth() >= layoutConfig.compactBelow;
   const here = useMemo(
     () =>
       originKey && layout.byKey.has(originKey)
@@ -462,6 +465,7 @@ function ShapeReady(props: ShapeViewProps & { shape: TopicShape }) {
                 rows={rows}
                 selectedKey={selectedKey}
                 hereKeys={here.table}
+                growthColumn={wideInspector}
                 onSelect={props.onSelect}
               />
             </section>

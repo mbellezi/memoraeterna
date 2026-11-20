@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
@@ -6,14 +6,13 @@ import { cn } from "../../../lib/cn";
 import {
   foldShape,
   segmentFloor,
-  segmentMinWidth,
   shapeSegments,
   tooBigTopics,
   type FoldedShape,
   type ShapeSegment
 } from "./home-model";
 import { countText, pluralKey } from "./home-text";
-import { NameLines, nameLines } from "../fitted-lines";
+import { nameLines, useFittedLines, type Measure } from "../fitted-lines";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
 const nbsp = "\u00a0";
@@ -40,6 +39,21 @@ export function ShapeStrip({
     title: (segment) => segmentTitle(t, segment),
     more: (count, notes) => moreLabel(t, count, notes)
   });
+  // The chips whose count has no room after their name: one of them puts every count under its name.
+  const [needBelow, setNeedBelow] = useState<ReadonlySet<string>>(() => new Set());
+  const onNeedsBelow = useCallback((id: string, needs: boolean) => {
+    setNeedBelow((current) => {
+      if (current.has(id) === needs) return current;
+      const next = new Set(current);
+      if (needs) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const countsBelow = stripCountsBelow(
+    folded.segments.map((segment) => segment.id),
+    needBelow
+  );
   const tooBig = tooBigTopics(shape);
   const summary = [
     t("home.shape.summary", {
@@ -90,7 +104,14 @@ export function ShapeStrip({
       {/* One row once folded, each cell as wide as its share; the wrap only catches a misestimate. */}
       <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
         {folded.segments.map((segment) => (
-          <Segment key={segment.id} t={t} segment={segment} onOpen={onOpenRoot} />
+          <Segment
+            key={segment.id}
+            t={t}
+            segment={segment}
+            countsBelow={countsBelow}
+            onNeedsBelow={onNeedsBelow}
+            onOpen={onOpenRoot}
+          />
         ))}
         {folded.more ? <MoreSegment t={t} more={folded.more} onOpen={onOpenMap} /> : null}
       </ul>
@@ -101,8 +122,17 @@ export function ShapeStrip({
 const segmentTitle = (t: Translator, segment: ShapeSegment) =>
   segment.title === null || segment.title === "" ? t("topics.unnamed") : segment.title;
 
-const moreLabel = (t: Translator, count: number, notes: number) =>
-  `${t("home.shape.more", { values: { count: new Intl.NumberFormat(t.locale).format(count) } })} · ${countText(t, "notes", notes)}`;
+/**
+ * "mais 3 tópicos · 31 notas": its one break falls after the "·" ("mais 3 tópicos ·" / "31
+ * notas"), never inside either part, so the cell's two lines are the two counts.
+ */
+const moreLabel = (t: Translator, count: number, notes: number) => {
+  const bound = (text: string) => text.replace(/ /gu, nbsp);
+  const topics = t("home.shape.more", {
+    values: { count: new Intl.NumberFormat(t.locale).format(count) }
+  });
+  return `${bound(topics)}${nbsp}· ${bound(countText(t, "notes", notes))}`;
+};
 
 /** The strip's own width, read when it changes size (no timer); null until it is laid out. */
 function useStripWidth(): [number | null, (node: HTMLUListElement | null) => void] {
@@ -121,22 +151,121 @@ function useStripWidth(): [number | null, (node: HTMLUListElement | null) => voi
 }
 
 const cellClass = cn(
-  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] bg-soft px-3 py-2 text-left text-sm text-foreground",
+  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] px-3 py-2 text-left text-sm text-foreground",
   "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
+
+/**
+ * A root's chip: in light, a raised sheet on the desk (the soft fill on the light desk read as faint
+ * grey boxes, gate U2); in dark, the soft fill that already stands clear of the desk.
+ */
+const rootChipClass =
+  "bg-surface [box-shadow:var(--shadow-sheet)] dark:bg-soft dark:[box-shadow:none]";
 
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
 
+/** The gap between a name's last line and the count after it, in px (the cell's gap-1.5). */
+const countGapPx = 6;
+
+/**
+ * A root's name and its count in the cell's whole width (gate U2, fifth reading: a count in a
+ * column of its own squeezed the names to "Desenho… / retenção"). The name takes its two lines of
+ * whole words (`nameLines`); the count follows its last line when it fits there, else it takes a
+ * line of its own under the name. The count is never cut.
+ */
+export function segmentLabel(
+  title: string,
+  count: string,
+  measure: Measure,
+  width: number
+): { lines: string[]; countBelow: boolean } | null {
+  const lines = nameLines(title, measure, width);
+  if (lines === null) return null;
+  // A narrower wrap would only lengthen the last line, so the full width's lines are the best.
+  return { lines, countBelow: measure(lines.at(-1) ?? "") + countGapPx + measure(count) > width };
+}
+
+/** The marker `useFittedLines` carries after the name's lines: the count goes under the name. */
+const below = "\u0000below";
+
+/**
+ * Where a strip's counts go, one rule for all its chips (gate U2, fifth reading: some chips carried
+ * the count after the name and others on a line of its own): under the name in every chip as soon
+ * as one chip has no room for it after its name's last line, else after the name in every chip.
+ */
+export function stripCountsBelow(
+  shown: readonly string[],
+  needBelow: ReadonlySet<string>
+): boolean {
+  return shown.some((id) => needBelow.has(id));
+}
+
+function SegmentLabel({
+  title,
+  count,
+  countsBelow,
+  onNeedsBelow
+}: {
+  title: string;
+  count: string;
+  /** The strip's rule: every chip puts its count under its name. */
+  countsBelow: boolean;
+  /** Tells the strip whether this chip's count fits after its name's last line. */
+  onNeedsBelow: (needs: boolean) => void;
+}) {
+  const { box, lines } = useFittedLines(title, (measure, width) => {
+    const label = segmentLabel(title, count, measure, width);
+    return label === null ? null : label.countBelow ? [...label.lines, below] : label.lines;
+  });
+  const needsBelow = lines?.at(-1) === below;
+  useLayoutEffect(() => {
+    if (lines !== null) onNeedsBelow(needsBelow);
+  }, [lines, needsBelow, onNeedsBelow]);
+  const countBelow = needsBelow || countsBelow;
+  const nameLinesShown = lines === null ? null : needsBelow ? lines.slice(0, -1) : lines;
+  const countSpan = <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>;
+  return (
+    <span ref={box} data-name-lines="" className="block min-w-0 flex-1">
+      {nameLinesShown === null ? (
+        // Before the box is laid out: the plain clamp, the count after it.
+        <span className="line-clamp-2 break-normal">
+          {title} {countSpan}
+        </span>
+      ) : (
+        <span aria-hidden="true">
+          {nameLinesShown.map((line, at) => (
+            <span key={at} className="flex min-w-0 items-baseline gap-1.5">
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {line}
+              </span>
+              {!countBelow && at === nameLinesShown.length - 1 ? countSpan : null}
+            </span>
+          ))}
+          {countBelow ? <span className="block">{countSpan}</span> : null}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Segment({
   t,
   segment,
+  countsBelow,
+  onNeedsBelow,
   onOpen
 }: {
   t: Translator;
   segment: ShapeSegment;
+  countsBelow: boolean;
+  onNeedsBelow: (id: string, needs: boolean) => void;
   onOpen?: ((id: string) => void) | undefined;
 }) {
+  const report = useCallback(
+    (needs: boolean) => onNeedsBelow(segment.id, needs),
+    [onNeedsBelow, segment.id]
+  );
   const title = segmentTitle(t, segment);
   const notes = countText(t, "notes", segment.notes);
   const label = [title, notes, segment.tooBig ? t("home.shape.rootTooBig") : null]
@@ -150,7 +279,7 @@ function Segment({
       // so the floor guards a misestimate and never decides a width.
       style={{
         flex: `${Math.max(1, segment.notes)} 1 0%`,
-        minWidth: segmentFloor(title, segment.notes, segment.tooBig)
+        minWidth: segmentFloor(title, segment.tooBig)
       }}
     >
       <button
@@ -161,14 +290,20 @@ function Segment({
         disabled={!onOpen}
         className={cn(
           cellClass,
+          rootChipClass,
           // A hairline frame keeps the cell visible on the light page; too big is the warning one.
           segment.tooBig ? "border-warning" : "border-border"
         )}
       >
         {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
-        {/* The person's title on at most two lines, cut only between words; the count whole. */}
-        <NameLines name={title} />
-        <span className="shrink-0 tabular-nums text-muted-foreground">{segment.notes}</span>
+        {/* The person's title on at most two lines, cut only between words; the count whole
+            after its last line or under it. The button's label says both to a screen reader. */}
+        <SegmentLabel
+          title={title}
+          count={String(segment.notes)}
+          countsBelow={countsBelow}
+          onNeedsBelow={report}
+        />
       </button>
     </li>
   );
@@ -192,7 +327,9 @@ function MoreSegment({
   return (
     <li
       data-shape-more=""
-      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: segmentMinWidth(text) }}
+      // No topic, so no share of the notes: as wide as its own words on two lines (the fold's
+      // width), and the named roots share the rest (gate U2, fifth reading).
+      style={{ flex: `0 0 ${more.width}px` }}
     >
       <button
         type="button"
@@ -200,7 +337,10 @@ function MoreSegment({
         aria-label={label}
         onClick={onOpen}
         disabled={!onOpen}
-        className={cn(cellClass, "border-dashed border-border-strong text-secondary-foreground")}
+        className={cn(
+          cellClass,
+          "border-dashed border-border-strong bg-soft text-secondary-foreground"
+        )}
       >
         <span className="min-w-0 [text-wrap:balance]">{text}</span>
       </button>

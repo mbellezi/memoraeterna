@@ -6,6 +6,7 @@ import { RunningRing, SolidCheck, SolidTriangle } from "../../../components/ui/s
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { cn } from "../../../lib/cn";
+import { isSingular } from "../../../lib/plural";
 import type { LibraryRow } from "../../../../shared/ipc-library";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import {
@@ -112,20 +113,35 @@ const toneWord: Readonly<Record<StatusTone, string>> = {
 
 /**
  * The title cell of a source: glyph, title, then the type and the authors. The title takes two lines
- * in the comfortable density and one in the compact one, cut only after a whole word.
+ * in the comfortable density and one in the compact one, cut only after a whole word. When the
+ * Notas column is dropped (the compact tier), the meta line ends with the note count, kept whole
+ * while the authors give way (gate U2, fifth reading).
  */
 export function SourceTitleCell({
   t,
   row,
   cell,
-  lines = 1
+  lines = 1,
+  notesInMeta = false
 }: {
   t: Translator;
   row: LibraryRow;
   cell: CellState;
   lines?: 1 | 2;
+  notesInMeta?: boolean;
 }) {
   const title = row.title.trim() === "" ? t("panelFrame.untitled") : row.title;
+  const notes =
+    notesInMeta && row.noteCount > 0
+      ? t(
+          isSingular(t.locale, row.noteCount)
+            ? "libraryTable.peek.notesOne"
+            : "libraryTable.peek.notesMany",
+          {
+            values: { count: new Intl.NumberFormat(t.locale).format(row.noteCount) }
+          }
+        )
+      : null;
   return (
     <div className="flex min-w-0 items-start gap-2">
       <ObjectKindGlyph
@@ -141,8 +157,9 @@ export function SourceTitleCell({
           focused={cell.focused}
           className="text-sm leading-5 font-medium text-foreground"
         />
-        <span className="block truncate text-xs leading-5 text-muted-foreground">
-          {sourceMeta(t, row)}
+        <span className="flex min-w-0 text-xs leading-5 text-muted-foreground">
+          <span className="min-w-0 truncate">{sourceMeta(t, row)}</span>
+          {notes === null ? null : <span className="shrink-0 whitespace-pre">{` · ${notes}`}</span>}
         </span>
       </div>
     </div>

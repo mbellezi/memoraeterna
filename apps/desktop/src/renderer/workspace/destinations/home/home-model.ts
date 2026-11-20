@@ -281,30 +281,37 @@ export const shapeLabelMetrics = {
  */
 export function segmentMinWidth(label: string): number {
   const { charPx, insetPx, minPx } = shapeLabelMetrics;
-  const words = label.split(/\s+/u).filter((word) => word !== "");
-  let line = label.length;
+  return Math.max(minPx, Math.ceil(twoLineChars(label) * charPx + insetPx));
+}
+
+/**
+ * The characters of the longer line of a label's best break into two lines at word boundaries
+ * (never fewer than its longest word). Greedy wrapping at that width also takes two lines. A
+ * no-break space binds its words, as it does on screen.
+ */
+export function twoLineChars(label: string): number {
+  const words = label.split(/[^\S\u00a0]+/u).filter((word) => word !== "");
+  let line = words.join(" ").length;
   for (let split = 1; split < words.length; split += 1)
     line = Math.min(
       line,
       Math.max(words.slice(0, split).join(" ").length, words.slice(split).join(" ").length)
     );
-  return Math.max(minPx, Math.ceil(line * charPx + insetPx));
+  return line;
 }
 
 /**
- * The narrowest a root's cell may be. Its width is its share of the notes (design record §7.1), so
- * its label adapts instead: the title takes at most two lines and ends in an ellipsis when it is
- * longer (it is the person's own text; the full name is the cell's hover text and screen-reader
- * name), and the count stays whole beside it. The floor is what keeps that honest: the longest word
- * of the title on one line next to the count, the triangle of a root that is too big, the padding.
+ * The narrowest a root's cell may be: its whole name on two lines of whole words (gate U2, fifth
+ * reading: a floor of the longest word let names fold to "Procedimentos… / reprodução"), the
+ * triangle of a root that is too big, the padding. The count follows the name or takes a line of
+ * its own (the strip decides for all its chips), so it adds no width. A root whose share of the
+ * room is under its floor folds into the "more" cell; the full name stays the cell's hover text.
  */
-export function segmentFloor(title: string, notes: number, tooBig: boolean): number {
-  const { charPx, insetPx, minPx, glyphPx, countGapPx } = shapeLabelMetrics;
-  const word = Math.max(0, ...title.split(/\s+/u).map((part) => part.length));
-  const count = String(notes).length;
+export function segmentFloor(title: string, tooBig: boolean): number {
+  const { charPx, insetPx, minPx, glyphPx } = shapeLabelMetrics;
   return Math.max(
     minPx,
-    Math.ceil((word + count) * charPx + countGapPx + insetPx + (tooBig ? glyphPx : 0))
+    Math.ceil(twoLineChars(title) * charPx + insetPx + (tooBig ? glyphPx : 0))
   );
 }
 
@@ -312,16 +319,18 @@ export function segmentFloor(title: string, notes: number, tooBig: boolean): num
 export interface FoldedShape {
   segments: ShapeSegment[];
   /** The roots folded into "mais N tópicos · X notas", smallest last; null when every root fits. */
-  more: { count: number; notes: number; titles: (string | null)[] } | null;
+  more: { count: number; notes: number; titles: (string | null)[]; width: number } | null;
 }
 
 /**
  * The icicle's rule on Home's strip (design record §7.5: cells too small for their size merge into
- * one "mais N · X notas" cell). Every cell's width is its share of the notes; a root stays only when
- * that share of the room is at least its floor (`segmentFloor`), else the smallest roots fold, two
- * at the least (a single small root keeps its own name), until every kept root holds. The "more"
- * cell takes its own share or its floor, whichever is wider, and the kept roots share the rest in
- * proportion, as flex lays them out. `room` is the strip's width in pixels; null (not measured yet,
+ * one "mais N · X notas" cell). A root's width is its share of the notes (§7.1 binds it for the
+ * root segments); a root stays only when that share of the room is at least its floor
+ * (`segmentFloor`: its name whole on two lines), else the smallest roots fold, two at the least (a
+ * single small root keeps its own name), until every kept root holds. The "more" cell is no topic:
+ * it takes the width of its own words on two lines (gate U2, fifth reading: sized by its notes it
+ * stood half empty beside cut names), and the kept roots share the rest in proportion, as flex lays
+ * them out. `room` is the strip's width in pixels; null (not measured yet,
  * or no layout) folds nothing. `labels` gives a root's title and the "more" cell's words. The order
  * of the roots is kept.
  */
@@ -336,16 +345,16 @@ export function foldShape(
   const all = [...segments];
   if (room === null || all.length < 3) return { segments: all, more: null };
   const { gapPx } = shapeLabelMetrics;
-  const holds = (kept: readonly ShapeSegment[], more: { share: number; floor: number } | null) => {
+  const holds = (kept: readonly ShapeSegment[], more: { floor: number } | null) => {
     const cells = kept.length + (more ? 1 : 0);
     const available = room - gapPx * (cells - 1);
-    const moreWidth = more ? Math.max(more.floor, more.share * available) : 0;
+    const moreWidth = more ? more.floor : 0;
     const keptShare = kept.reduce((sum, segment) => sum + segment.share, 0);
     if (keptShare <= 0) return false;
     return kept.every(
       (segment) =>
         (segment.share / keptShare) * (available - moreWidth) >=
-        segmentFloor(labels.title(segment), segment.notes, segment.tooBig)
+        segmentFloor(labels.title(segment), segment.tooBig)
     );
   };
   if (holds(all, null)) return { segments: all, more: null };
@@ -358,14 +367,16 @@ export function foldShape(
     const kept = all.filter((segment) => !out.has(segment.id));
     const gone = all.filter((segment) => out.has(segment.id));
     const notes = gone.reduce((sum, segment) => sum + segment.notes, 0);
-    const more = {
-      share: gone.reduce((sum, segment) => sum + segment.share, 0),
-      floor: segmentMinWidth(labels.more(folded, notes))
-    };
+    const more = { floor: segmentMinWidth(labels.more(folded, notes)) };
     if (holds(kept, more) || kept.length === 1)
       return {
         segments: kept,
-        more: { count: folded, notes, titles: gone.map((segment) => segment.title) }
+        more: {
+          count: folded,
+          notes,
+          titles: gone.map((segment) => segment.title),
+          width: more.floor
+        }
       };
   }
   return { segments: all, more: null };

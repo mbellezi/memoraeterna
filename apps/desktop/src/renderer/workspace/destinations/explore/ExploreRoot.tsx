@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { Plus } from "lucide-react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
@@ -104,6 +104,14 @@ function Nothing({ t }: { t: Translator }) {
   );
 }
 
+/** A lead's sentences, each ended by its stop: "Escolha… ao lado." and "O que… do outro." */
+export function leadSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+/u)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence !== "");
+}
+
 /**
  * The areas as cards, in the tree's own order: the navigator beside lists the same topics, and two
  * lists of the same names in two orders make the eye hunt (gate U2, 11-17). The Map sorts by size
@@ -127,9 +135,15 @@ export function Areas({
         >
           {t("explore.root.areasTitle")}
         </h2>
-        {/* Balanced: two lines of like length, never a last line of two words ("do outro."). */}
-        <p className="m-0 text-sm leading-6 text-secondary-foreground [text-wrap:balance]">
-          {t("explore.root.areasLead")}
+        {/* One sentence a line, each at the reading measure: balancing the whole lead wrapped it
+            at about 300 px over the wide grid, breaking after "O que" (gate U2, fifth reading). */}
+        <p className="m-0 text-sm leading-6 text-secondary-foreground">
+          {leadSentences(t("explore.root.areasLead")).map((sentence, at) => (
+            <Fragment key={sentence}>
+              {at > 0 ? " " : null}
+              <span className="block [text-wrap:pretty]">{sentence}</span>
+            </Fragment>
+          ))}
         </p>
       </header>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3 p-0">
