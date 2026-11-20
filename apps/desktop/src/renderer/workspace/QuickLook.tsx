@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from "react";
 import { Eye } from "lucide-react";
 import { parseObjectAddress, type ObjectKind } from "@app/domain";
 import type { Translator } from "@app/i18n";
@@ -24,8 +31,11 @@ import {
   isEditableElement,
   quickLook,
   quickLookKey,
+  quickLookRow,
   quickLookTarget,
-  type QuickLookStore
+  sheetPlace,
+  type QuickLookStore,
+  type SheetPlace
 } from "./QuickLookModel";
 
 /**
@@ -244,6 +254,38 @@ export interface QuickLookViewProps {
   onClose: () => void;
   /** Tests and screens render the sheet in place; the app renders it in a portal. */
   portal?: boolean;
+  /**
+   * The row the sheet peeks at: the sheet stands clear of it (`sheetPlace`). Absent, the sheet keeps
+   * its usual place.
+   */
+  anchor?: () => Element | null;
+}
+
+/**
+ * Keeps the sheet clear of the row it peeks at: measured before paint, again when the object read
+ * changes the sheet's height, and when the window is resized.
+ */
+function useSheetPlace(
+  anchor: (() => Element | null) | undefined,
+  sheet: { current: HTMLElement | null },
+  key: string
+): SheetPlace | null {
+  const [place, setPlace] = useState<SheetPlace | null>(null);
+  useLayoutEffect(() => {
+    if (!anchor) return undefined;
+    const measure = () => {
+      const row = anchor()?.getBoundingClientRect() ?? null;
+      const height = sheet.current?.offsetHeight ?? 0;
+      const next = sheetPlace(row, window.innerHeight, height);
+      setPlace((held) =>
+        held?.top === next?.top && held?.maxHeight === next?.maxHeight ? held : next
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [anchor, sheet, key]);
+  return place;
 }
 
 /** The sheet over a read: the head with its keys, the object, the foot that says what stays. */
@@ -252,18 +294,27 @@ export function QuickLookView({
   preview,
   notes = [],
   onClose,
-  portal = true
+  portal = true,
+  anchor
 }: QuickLookViewProps) {
   const ready = preview.state.status === "ready" ? preview.state.item : null;
   const space = t("preview.quickLook.keys.space");
+  const surface = useRef<HTMLDivElement | null>(null);
+  const place = useSheetPlace(
+    anchor,
+    surface,
+    `${ready?.address ?? ""}|${preview.state.status}|${notes.length}`
+  );
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         portal={portal}
         title={ready ? titleOf(ready, t("preview.quickLook.label")) : t("preview.quickLook.label")}
         className="max-h-[calc(100vh-var(--space-24))] overflow-hidden"
+        style={place ? { top: place.top, maxHeight: place.maxHeight } : undefined}
       >
         <div
+          ref={surface}
           data-surface="quick-look"
           data-state={surfaceState(preview.state)}
           className="flex min-h-0 flex-col"
@@ -326,15 +377,29 @@ export interface QuickLookProps {
   portal?: boolean;
   /** Tests and screens: the batcher the sheet reads through. */
   batcher?: PreviewBatcher;
+  /** The row peeked at, which the sheet stands clear of (`QuickLookViewProps.anchor`). */
+  anchor?: () => Element | null;
 }
 
 /** The sheet for one address: it reads the object, and for a source or an entity its first notes. */
-export function QuickLook({ t, address, onClose, portal = true, batcher }: QuickLookProps) {
+export function QuickLook({ t, address, onClose, portal = true, batcher, anchor }: QuickLookProps) {
   const preview = useObjectPreview(address, true, batcher);
   const kind = parseObjectAddress(address)?.kind ?? null;
   const notes = useRelatedNotes(address, kind, preview.state.status === "ready", batcher);
-  return <QuickLookView t={t} preview={preview} notes={notes} onClose={onClose} portal={portal} />;
+  return (
+    <QuickLookView
+      t={t}
+      preview={preview}
+      notes={notes}
+      onClose={onClose}
+      portal={portal}
+      {...(anchor ? { anchor } : {})}
+    />
+  );
 }
+
+/** The row the keyboard is on, by the same rule the peek's address comes from. */
+const rowInDocument = () => quickLookRow(document);
 
 /**
  * The app's one quick-look: it shows the sheet for the address in the store and answers the keys
@@ -424,5 +489,7 @@ export function QuickLookHost({ t, store = quickLook }: { t: Translator; store?:
       document.removeEventListener("focusin", onFocusIn);
     };
   }, [store]);
-  return address ? <QuickLook t={t} address={address} onClose={store.close} /> : null;
+  return address ? (
+    <QuickLook t={t} address={address} onClose={store.close} anchor={rowInDocument} />
+  ) : null;
 }

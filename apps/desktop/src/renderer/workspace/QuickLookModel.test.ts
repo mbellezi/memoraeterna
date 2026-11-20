@@ -4,7 +4,9 @@ import {
   createQuickLookStore,
   isEditableElement,
   quickLookKey,
+  quickLookRow,
   quickLookTarget,
+  sheetPlace,
   toggleQuickLook,
   type QuickLookKey,
   type RowLookup
@@ -149,6 +151,43 @@ describe("which row quick-look peeks at", () => {
   it("never peeks at an address that is not an object's", () => {
     const row = element({ "data-quick-look": "memora://settings" });
     expect(quickLookTarget(lookup({ active: row }))).toBeNull();
+  });
+});
+
+describe("where the sheet stands", () => {
+  // Gate U2, the interactions' first reading (quick-look): pinned at 96 px the sheet covered the
+  // row it peeked at, and the keyboard moved the selection under it.
+  const viewport = 800;
+  const height = 420;
+  const row = (top: number) => ({ top, bottom: top + 40 });
+
+  it("keeps its usual place when the row is clear of it, and without a row", () => {
+    expect(sheetPlace(row(20), viewport, height)).toBeNull();
+    expect(sheetPlace(row(600), viewport, height)).toBeNull();
+    expect(sheetPlace(null, viewport, height)).toBeNull();
+  });
+
+  it("goes under the row when it would cover it, and over it when there is no room under", () => {
+    // The capture's case: the row ends at 104, inside the usual 96 px top.
+    expect(sheetPlace({ top: 64, bottom: 104 }, viewport, height)).toEqual({
+      top: 116,
+      maxHeight: 668
+    });
+    expect(sheetPlace(row(500), viewport, height)).toEqual({ top: 68, maxHeight: 472 });
+  });
+
+  it("takes the roomier side, shortened to it, and keeps its place when neither side has room", () => {
+    // 480 above and 224 below for a 600 px sheet: over the row, from the top margin.
+    expect(sheetPlace(row(508), viewport, 600)).toEqual({ top: 16, maxHeight: 480 });
+    // A row in the middle of a short window: under 240 px either side, so the usual place.
+    expect(sheetPlace(row(200), 500, 400)).toBeNull();
+  });
+
+  it("finds the row by the address rule", () => {
+    const peeked = element({ "data-quick-look": note(1) });
+    const inside = element({}, peeked);
+    expect(quickLookRow(lookup({ active: inside }))).toBe(peeked);
+    expect(quickLookRow(lookup({ active: element({}) }))).toBeNull();
   });
 });
 
