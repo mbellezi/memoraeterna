@@ -7,7 +7,7 @@ import { unsortedKey, type NavRow } from "./topic-navigation";
 export interface RowActionDeps {
   store: Pick<
     TopicNavigatorStore,
-    "expand" | "toggle" | "loadMoreTopics" | "loadMoreItems" | "retryBranch"
+    "expand" | "collapse" | "toggle" | "loadMoreTopics" | "loadMoreItems" | "retryBranch"
   >;
   /** The open topics (and the Unsorted group) as they are now. */
   expanded: ReadonlySet<string>;
@@ -28,8 +28,15 @@ export interface RowActionDeps {
 
 /** The chevron and the arrow keys: opens or closes a branch. Other rows have none. */
 export function toggleRow(row: NavRow, deps: RowActionDeps): void {
-  if (row.type !== "topic" && row.type !== "unsorted") return;
+  if (row.type !== "topic" && row.type !== "unsorted" && row.type !== "unnamed") return;
   if (row.type === "unsorted") return deps.store.toggle(unsortedKey);
+  if (row.type === "unnamed") {
+    if (!row.expanded) return deps.store.expand(row.key);
+    // Closing the fold closes the branches opened inside it, which would hold it open.
+    deps.store.collapse(row.key);
+    for (const id of row.topicIds) if (deps.expanded.has(id)) deps.store.collapse(id);
+    return;
+  }
   if (!deps.expanded.has(row.node.id)) deps.startExpand(row.node.id);
   deps.store.toggle(row.node.id);
 }
@@ -44,6 +51,7 @@ export function activateRow(row: NavRow, deps: RowActionDeps): void {
       deps.onOpenTopic(row.node.id);
       return;
     case "unsorted":
+    case "unnamed":
       return toggleRow(row, deps);
     case "leaf":
       deps.clearOpenFailure();

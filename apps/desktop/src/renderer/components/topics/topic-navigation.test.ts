@@ -22,6 +22,7 @@ import {
   topicRows,
   touchedBranches,
   unreadOpenTopics,
+  unnamedKey,
   unsortedKey,
   unsortedRows,
   viewportByTops,
@@ -213,6 +214,87 @@ describe("the Unsorted group", () => {
     const none = branches([[rootBranchKey, branch({ ...root, unsorted: 0 }, [areaA])]]);
     expect(unsortedRows(none, new Set())).toEqual([]);
     expect(unsortedRows(new Map(), new Set())).toEqual([]);
+  });
+});
+
+// Gate U2, the interactions' first reading (j1/05): while a first import settles, the engine has
+// not named its topics yet and the tree drew five identical "Tópico sem nome" rows. Unnamed
+// siblings now fold into one quiet row that counts them and what they hold.
+describe("the topics not named yet", () => {
+  const unnamed = (n: number, items: number) =>
+    nodeSummary({
+      id: id(n),
+      parentId: id(1),
+      title: null,
+      nameState: "unnamed",
+      items,
+      directItems: items
+    });
+  const tree = (nodes: readonly (typeof root)[]) =>
+    branches([[rootBranchKey, branch(root, nodes)]]);
+  const fold = unnamedKey(rootBranchKey);
+
+  it("fold, when several, into one row that counts them and their items, after the named ones", () => {
+    const rows = topicRows(
+      tree([unnamed(11, 13), areaA, unnamed(12, 17), unnamed(13, 6)]),
+      new Set()
+    );
+    expect(rows.map((row) => row.type)).toEqual(["topic", "unnamed"]);
+    expect(rows[1]).toMatchObject({
+      key: fold,
+      topicIds: [id(11), id(12), id(13)],
+      items: 36,
+      expanded: false,
+      level: 1,
+      posInSet: 2,
+      setSize: 2
+    });
+    expect(isExpandableRow(rows[1]!)).toBe(true);
+  });
+
+  it("open to their own rows, one level in, when the person opens the fold", () => {
+    const rows = topicRows(tree([unnamed(11, 13), unnamed(12, 17)]), new Set([fold]));
+    expect(rows.map((row) => [row.type, row.level, row.parentKey])).toEqual([
+      ["unnamed", 1, null],
+      ["topic", 2, fold],
+      ["topic", 2, fold]
+    ]);
+    expect(rows.slice(1).map((row) => [row.posInSet, row.setSize])).toEqual([
+      [1, 2],
+      [2, 2]
+    ]);
+  });
+
+  it("open on their own when the tree must show what is inside: an open branch or the open topic", () => {
+    const nodes = [unnamed(11, 13), unnamed(12, 17)];
+    expect(topicRows(tree(nodes), new Set([id(12)]))[0]).toMatchObject({ expanded: true });
+    expect(topicRows(tree(nodes), new Set(), null, null, id(11))[0]).toMatchObject({
+      expanded: true
+    });
+    expect(
+      topicRows(tree(nodes), new Set(), null, { topicId: id(12), kind: "note", id: id(90) })[0]
+    ).toMatchObject({ expanded: true });
+  });
+
+  it("keep a lone unnamed topic as its own row: one row is no repetition", () => {
+    const rows = topicRows(tree([areaA, unnamed(11, 13)]), new Set());
+    expect(rows.map((row) => row.type)).toEqual(["topic", "topic"]);
+    expect(rows.some((row) => row.type === "unnamed")).toBe(false);
+  });
+
+  it("are no fold at all when every topic has a name", () => {
+    const rows = topicRows(tree([areaA, areaB]), new Set());
+    expect(rows.map((row) => row.type)).toEqual(["topic", "topic"]);
+  });
+
+  it("let a topic leave the fold once it is named, and the fold goes when one is left", () => {
+    const named = { ...unnamed(12, 17), title: "Serial position", nameState: "named" as const };
+    const two = topicRows(tree([unnamed(11, 13), named, unnamed(13, 6)]), new Set());
+    expect(two.map((row) => row.type)).toEqual(["topic", "unnamed"]);
+    expect(two[0]).toMatchObject({ type: "topic", node: { id: id(12) } });
+    expect(two[1]).toMatchObject({ topicIds: [id(11), id(13)], items: 19 });
+    const one = topicRows(tree([unnamed(11, 13), named]), new Set());
+    expect(one.map((row) => row.type)).toEqual(["topic", "topic"]);
   });
 });
 

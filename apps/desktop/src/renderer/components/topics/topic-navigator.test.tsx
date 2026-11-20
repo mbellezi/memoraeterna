@@ -18,6 +18,7 @@ import {
   branchDataFromTree,
   emptyBranch,
   rootBranchKey,
+  unnamedKey,
   unsortedKey,
   type NavRow
 } from "./topic-navigation";
@@ -278,6 +279,31 @@ describe("the topic tree", () => {
     expect(html).toContain("Unnamed topic");
     // Colour never stands alone: each mark has words, and the glyph itself is hidden from readers.
     expect(html).toContain('class="sr-only">Needs attention');
+  });
+
+  it("folds sibling topics not named yet into one quiet row that opens to them", async () => {
+    // Gate U2, the interactions' first reading (j1/05): five identical "Tópico sem nome" rows.
+    const fake = new FakeTopics({
+      rootId: R,
+      topics: [
+        { id: R, parentId: null, title: null, children: [A, B, C] },
+        { id: A, parentId: R, title: null, leaves: [noteLeaf(1), noteLeaf(2)] },
+        { id: B, parentId: R, title: "Open science", leaves: [noteLeaf(3)] },
+        { id: C, parentId: R, title: null, leaves: [noteLeaf(4), noteLeaf(5), noteLeaf(6)] }
+      ]
+    });
+    const closed = view(await loaded({ fake }), {}, "pt-BR");
+    expect(closed).toContain("Open science");
+    expect(closed).toContain("Organizando · 2 tópicos");
+    expect(closed).toContain(
+      'title="2 tópicos ainda sem nome, com 5 itens. Cada um sai desta linha quando recebe o nome."'
+    );
+    expect(closed).not.toContain("Tópico sem nome");
+    expect(items(closed)).toBe(2);
+    const open = view(await loaded({ fake, expand: [unnamedKey(rootBranchKey)] }), {}, "pt-BR");
+    expect(open).toContain("Tópico sem nome");
+    expect(open).toContain('aria-level="2"');
+    expect(items(open)).toBe(4);
   });
 
   it("marks leaves that also appear in a topic, and gives a source its note count", async () => {
