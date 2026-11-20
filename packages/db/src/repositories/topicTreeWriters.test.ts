@@ -6,11 +6,16 @@ import { describe, expect, it } from "vitest";
 
 // D9: the engine is the single writer of the topic tree. Only `topicTreeRepository.ts` writes the
 // structure tables and the engine's logs; the database guard is the second enforcement. Tests are
-// exempt (they probe the guard); a verify script may probe it only in statements marked as such.
+// exempt (they probe the guard); a verify script may probe it only in statements marked as such, and
+// the topic read bench may age its own throwaway seed (the rebuild-week arm) in a statement marked so.
 const workspace = resolve(import.meta.dirname, "../../../..");
 const writer = "packages/db/src/repositories/topicTreeRepository.ts";
 const probeScript = "packages/db/src/scripts/verify-topic-tree.ts";
 const probeMarker = "D9 guard probe";
+const markedStatements: Readonly<Record<string, string>> = {
+  [probeScript]: probeMarker,
+  "scripts/topics/read-benchmark.ts": "D9 bench seed ageing"
+};
 
 const tables = [
   "topic_trees",
@@ -57,7 +62,8 @@ function topicTableWrites(file: string, text: string): string[] {
   for (const pattern of [sqlWrite, drizzleWrite]) {
     for (const match of text.matchAll(pattern)) {
       const window = text.slice(Math.max(0, (match.index ?? 0) - 160), match.index);
-      if (file === probeScript && window.includes(probeMarker)) continue;
+      const marker = markedStatements[file];
+      if (marker !== undefined && window.includes(marker)) continue;
       const line = text.slice(0, match.index).split("\n").length;
       writes.push(`${file}:${line} ${match[0].replace(/\s+/gu, " ")}`);
     }

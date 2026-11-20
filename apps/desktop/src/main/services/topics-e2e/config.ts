@@ -48,8 +48,8 @@ export const defaultLaneTimeoutMinutes = 15;
 export const e2eRanker = "none" as const;
 
 /**
- * A recording's Codex access token must outlive the light lane's budget by this much more: the
- * import's heavy work (Docling, the summaries, notes and graph of every division) comes first, and
+ * A recording's Codex access token must outlive the light lane's budget by this much more: the heavy
+ * work of the import (Docling, the summaries, notes and graph of every division) comes first, and
  * the harness never refreshes the token.
  */
 export const codexRecordHeavyMarginMinutes = 120;
