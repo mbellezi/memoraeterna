@@ -47,7 +47,7 @@ import {
 const R = "apps/desktop/src/renderer";
 
 export const legacyScope: LegacyScope = {
-  mode: "pre-removal",
+  mode: "post-removal",
   frozenAt: "7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf",
 
   modules: [

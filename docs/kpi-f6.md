@@ -1000,7 +1000,7 @@ orchestrator at O-TAG.
 
 <!-- legacy-scope:removal-scope:start -->
 
-Mode: `pre-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
+Mode: `post-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
 
 **Modules** (13 files, 5170 lines):
 
