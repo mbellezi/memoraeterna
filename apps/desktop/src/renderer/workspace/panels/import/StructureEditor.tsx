@@ -96,6 +96,7 @@ export function StructureEditor({
   fileName,
   byline = [],
   modeName,
+  estimate,
   busy = false,
   onImport,
   onBack,
@@ -114,6 +115,8 @@ export function StructureEditor({
   byline?: readonly string[];
   /** The import mode's name, for the footer's sentence. */
   modeName: string;
+  /** The cost line of a file's import (`ImportEstimate`): the review is where its amount shows. */
+  estimate?: ReactNode;
   busy?: boolean;
   onImport: (divisions: Division[]) => void;
   onBack?: () => void;
@@ -375,17 +378,27 @@ export function StructureEditor({
                 statusTone: firstProblem || failure ? ("warning" as const) : ("neutral" as const)
               }
             : {})}
-          note={
-            <span>
-              {t("import.structureEditor.nextBefore")}{" "}
-              <strong>
-                {count} {unit}
-              </strong>{" "}
-              {t("import.structureEditor.nextAfter", {
-                values: { title: sourceTitle, mode: modeName }
-              })}
-            </span>
-          }
+          note={(() => {
+            const sentence = (
+              <span>
+                {t("import.structureEditor.nextBefore")}{" "}
+                <strong>
+                  {count} {unit}
+                </strong>{" "}
+                {t("import.structureEditor.nextAfter", {
+                  values: { title: sourceTitle, mode: modeName }
+                })}
+              </span>
+            );
+            return estimate ? (
+              <div className="grid gap-1.5">
+                {sentence}
+                {estimate}
+              </div>
+            ) : (
+              sentence
+            );
+          })()}
           actions={
             <>
               {onBack ? (

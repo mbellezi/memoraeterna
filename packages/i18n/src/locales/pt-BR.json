@@ -1374,6 +1374,36 @@
       "nextAs": "Próximo: salvar “{title}” e processar como",
       "savedWhere": "“{title}” já está na Biblioteca."
     },
+    "cost": {
+      "aboutAmount": "{figure} para esta importação.",
+      "aboutAmountEstimated": "{figure} para esta importação (o preço deste modelo é estimado).",
+      "aboutAmountEstimatedNamed": "{figure} para esta importação (o preço de {model} é estimado).",
+      "atLeastAmount": "{figure} para esta importação (só parte do arquivo foi lida).",
+      "atLeastAmountEstimated": "{figure} para esta importação (só parte do arquivo foi lida e o preço deste modelo é estimado).",
+      "atLeastAmountEstimatedNamed": "{figure} para esta importação (só parte do arquivo foi lida e o preço de {model} é estimado).",
+      "error": "Não foi possível estimar o custo. Dá para importar sem ver o valor antes.",
+      "figureAbout": "Cerca de {amount}",
+      "figureAtLeast": "Pelo menos {amount}",
+      "figureUnder": "Menos de {amount}",
+      "loading": "Estimando o custo…",
+      "local": "Roda neste computador. Sem custo.",
+      "meteredChecked": "Este modelo cobra por uso. Você vê a estimativa antes de importar.",
+      "meteredCheckedNamed": "O modelo {model} cobra por uso. Você vê a estimativa antes de importar.",
+      "meteredUnchecked": "Este modelo cobra por uso. Sem a revisão da estrutura, um arquivo é importado sem mostrar o custo antes.",
+      "meteredUncheckedNamed": "O modelo {model} cobra por uso. Sem a revisão da estrutura, um arquivo é importado sem mostrar o custo antes.",
+      "noModel": "Nenhum modelo de escrita está pronto: a fonte fica só pesquisável, sem notas. Sem custo.",
+      "noModelAction": "Configurar modelo",
+      "retry": "Tentar de novo",
+      "searchable": "Este modo não gera notas com IA. Sem custo.",
+      "storeOnly": "Só guardar não usa IA. Sem custo.",
+      "subscription": "Sem custo extra: esta importação usa sua assinatura do ChatGPT.",
+      "title": "Custo estimado",
+      "underCent": "{figure} para esta importação.",
+      "underCentEstimated": "{figure} para esta importação (o preço deste modelo é estimado).",
+      "underCentEstimatedNamed": "{figure} para esta importação (o preço de {model} é estimado).",
+      "unknownSize": "Este modelo cobra por uso. O tamanho da fonte ainda não é conhecido, então não há estimativa.",
+      "unknownSizeNamed": "O modelo {model} cobra por uso. O tamanho da fonte ainda não é conhecido, então não há estimativa."
+    },
     "edit": {
       "changedField": "Alterado",
       "conflictTitle": "Esta fonte mudou desde que você a abriu.",
@@ -1521,6 +1551,7 @@
       "removePlanTitle": "Remover o plano “{name}”?",
       "reviewStructure": "Revisar a estrutura antes de importar",
       "reviewStructureHint": "Para livros e revistas: você confere os capítulos antes de as fontes serem criadas",
+      "reviewStructureCostHint": "Também mostra a estimativa de custo antes de importar.",
       "savePlan": "Salvar plano",
       "savedPlans": "Planos salvos",
       "structureTitle": "Estrutura",
@@ -1857,7 +1888,9 @@
       "forbidden": "O cliente de integração não pode executar esta ação.",
       "notFound": "O endpoint de integração não foi encontrado.",
       "payloadTooLarge": "O conteúdo capturado é muito grande.",
-      "internal": "O desktop não concluiu a solicitação de integração."
+      "internal": "O desktop não concluiu a solicitação de integração.",
+      "originRefused": "A conexão local só responde a apps pareados neste Mac, nunca a uma página da web.",
+      "rateLimited": "Tentativas demais sem sucesso. Espere um pouco e tente de novo."
     }
   },
   "markdown": {
@@ -5574,8 +5607,11 @@
     },
     "gateway": {
       "address": "Endereço",
+      "advanced": "Avançado",
+      "advancedHint": "A mesma conexão em três valores, para um app que pede um de cada vez.",
       "clientType": "Tipo de app",
       "clients": "Quem está pareado",
+      "codeHelp": "Cole na extensão do Chrome: ele reúne o endereço, o ID do cliente e o token. Vale até você revogar a extensão.",
       "copied": "Copiado.",
       "copy": "Copiar",
       "copyFailed": "Não foi possível copiar. Selecione o texto e copie à mão.",
@@ -5590,6 +5626,7 @@
       "metaNone": "Nenhum app · conexão {state}",
       "metaOne": "{count} app · conexão {state}",
       "noClients": "Nenhum app pareado ainda. Pareie a extensão do Chrome ou o plugin do Obsidian.",
+      "obsidianHelp": "No Obsidian, abra Configurações › Memora Eterna e cole cada valor no campo de mesmo nome. Valem até você revogar o plugin.",
       "pair": "Parear um app…",
       "pairFailed": "Não foi possível criar o pareamento. Nada foi guardado.",
       "pairNeedsReady": "Para parear, a conexão local precisa estar pronta.",
@@ -5608,7 +5645,7 @@
       "statusLine": "Conexão local {state}.",
       "today": "hoje",
       "tokenDone": "Já copiei",
-      "tokenTitle": "Código de pareamento",
+      "tokenTitle": "Código de conexão",
       "tokenWarning": "Copie agora: ele aparece só desta vez e não fica guardado aqui."
     },
     "layout": {

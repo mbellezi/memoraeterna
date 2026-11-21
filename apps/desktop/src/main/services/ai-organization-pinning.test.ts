@@ -30,7 +30,6 @@ beforeEach(() => {
   state.select.mockClear();
   state.selection = {
     profileId: randomUUID(),
-    privacyMode: "allow_remote",
     providerConfigId: randomUUID(),
     localModelId: null,
     provider: "test",
@@ -61,7 +60,6 @@ describe("organization profile pinning and shared inference queue", () => {
       privacy: "allow_remote"
     });
     expect(state.select).toHaveBeenCalledWith("structured-output", undefined);
-    state.selection.privacyMode = "offline_only";
     await expect(s.pinOrganizationProfile(state.selection.profileId)).resolves.toMatchObject({
       privacy: "allow_remote"
     });

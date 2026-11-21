@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { safeStorage } from "electron";
 import { z } from "zod";
 import {
+  cleanupLegacyClaimNodes,
   closePgPool,
   createPgPool,
   PostgresSidecarManager,
@@ -222,6 +223,11 @@ export class DatabaseService {
         lifecycleConfig.database.migrationsDeadlineMs,
         "Database migrations timed out."
       );
+      // F6 D31: the graph's legacy Claim vertices, then the Entity vertices whose row is gone,
+      // leave once per start, after the migrations and before any service or worker touches the
+      // graph (they start on "ready"). Batched, bounded by one budget, never throws: a failure or a
+      // cut is logged and the next start goes on.
+      await cleanupLegacyClaimNodes(this.pool, this.logger ? { logger: this.logger } : {});
       if (!this.options.isPackaged) {
         await this.writeDevelopmentConnectionDescriptor(this.connection, sidecarPaths.binDir);
       }

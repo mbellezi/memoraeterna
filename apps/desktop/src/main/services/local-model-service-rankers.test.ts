@@ -1035,7 +1035,6 @@ describe("the first-run ranker on the install path (owner decision 19)", () => {
       expect.objectContaining({
         name: "Qwen3-Reranker-0.6B Q8_0 (GGUF)",
         isDefault: false,
-        privacyMode: "offline_only",
         localModelId: storedRanker(ggufId).id,
         runtime: "gguf",
         capabilities: ["reranking", "offline", "local-files"]

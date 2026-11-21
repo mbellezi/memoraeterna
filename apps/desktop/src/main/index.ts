@@ -707,6 +707,8 @@ void app.whenReady().then(() => {
     workspaceRoot,
     isPackaged: app.isPackaged,
     hierarchicalIngestionService,
+    // CHX-1: a capture is made searchable only by a local embedding model that is ready.
+    captureEmbeddingReady: () => aiService?.localEmbeddingReady() ?? Promise.resolve(false),
     fetchExternalPage: (url, init) =>
       net.fetch(url, { ...init, bypassCustomProtocolHandlers: true })
   });

@@ -181,7 +181,6 @@ describe("the first-run ranker (owner decision 19)", () => {
     expect(w.ai.createProfile).toHaveBeenCalledWith({
       name: "Qwen3-Reranker-0.6B (MLX)",
       isDefault: false,
-      privacyMode: "offline_only",
       outputLanguage: "ui"
     });
     expect(w.ai.updateProfile).toHaveBeenCalledWith({

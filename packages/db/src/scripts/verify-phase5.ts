@@ -58,11 +58,11 @@ try {
     `select table_name from information_schema.tables where table_schema = 'public'
      and table_name in (
        'local_models', 'local_model_files', 'local_model_downloads', 'ai_task_profile_routes',
-       'ai_task_run_sources', 'entities', 'entity_mentions', 'claims', 'claim_entity_links',
-       'entity_relations', 'atomic_note_entity_links'
+       'ai_task_run_sources', 'entities', 'entity_mentions', 'entity_relations',
+       'atomic_note_entity_links'
      ) order by table_name`
   );
-  if (tables.rows.length !== 11) throw new Error("AI or knowledge graph tables are missing.");
+  if (tables.rows.length !== 9) throw new Error("AI or knowledge graph tables are missing.");
   const columns = await pool.query<{ table_name: string; column_name: string }>(
     `select table_name, column_name from information_schema.columns where table_schema = 'public' and (
        (table_name = 'ai_profile_sets' and column_name in (
@@ -134,7 +134,6 @@ try {
   const profile = await ai.createProfile({
     name: "Offline verifier",
     isDefault: true,
-    privacyMode: "offline_only",
     outputLanguage: "pt-BR"
   });
   await ai.updateProfile({
@@ -169,7 +168,6 @@ try {
   );
   if (
     clonedProfile.isDefault ||
-    clonedProfile.privacyMode !== profile.privacyMode ||
     clonedProfile.outputLanguage !== profile.outputLanguage ||
     clonedProfile.localModelId !== model.id ||
     clonedTasks.rows[0]?.status !== "active"
@@ -298,24 +296,6 @@ try {
   ) {
     throw new Error("Knowledge graph SQL persistence failed.");
   }
-  // Claims are no longer extracted: persisting a graph writes none and leaves the existing ones
-  // (read-only legacy data) as they are.
-  if (
-    Number(
-      (
-        await pool.query("select count(*)::int as n from claims where source_item_id = $1", [
-          graphSource.id
-        ])
-      ).rows[0]?.n
-    ) !== 0
-  ) {
-    throw new Error("Knowledge graph persistence wrote claims.");
-  }
-  await pool.query(
-    `insert into claims (source_item_id, evidence_chunk_id, text, content_hash, confidence)
-     values ($1, $2, 'PostgreSQL supports vector search.', 'legacy-claim', 1)`,
-    [graphSource.id, graphChunkId]
-  );
   await graph.replaceSourceExtraction({
     sourceItemId: graphSource.id,
     language: "en",
@@ -352,24 +332,9 @@ try {
       }
     ]
   });
-  if (
-    Number(
-      (
-        await pool.query("select count(*)::int as n from claims where source_item_id = $1", [
-          graphSource.id
-        ])
-      ).rows[0]?.n
-    ) !== 1
-  ) {
-    throw new Error("Knowledge graph persistence removed or wrote claims.");
-  }
   const noteElements = await graph.listAtomicNoteElements([graphNote.id]);
   const extracted = noteElements.get(graphNote.id);
-  if (
-    extracted?.entities.length !== 2 ||
-    extracted.claims.length !== 1 ||
-    extracted.relations.length !== 1
-  ) {
+  if (extracted?.entities.length !== 2 || extracted.relations.length !== 1) {
     throw new Error("Atomic-note graph debug elements are incomplete.");
   }
   await graph.projectSource(graphSource.id);

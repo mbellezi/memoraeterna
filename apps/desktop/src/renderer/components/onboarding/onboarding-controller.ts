@@ -647,7 +647,6 @@ export class OnboardingController {
     this.profile ??= await ai.createProfile({
       name: this.deps.names().profile,
       isDefault: true,
-      privacyMode: "allow_remote",
       outputLanguage: "ui"
     });
     await ai.updateProfile({

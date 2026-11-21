@@ -185,6 +185,25 @@ export function createSourceItemRepository(db: Queryable) {
       return row ? mapSourceItem(row) : null;
     },
 
+    /**
+     * The video already in the Library with this platform video id, whichever address it was
+     * captured or imported from: the id is the video's identity (a capture records it in the source's
+     * metadata, an import in its descriptor).
+     */
+    async findVideoDuplicate(videoId: string): Promise<SourceItemRecord | null> {
+      const result = await db.query<SourceItemRow>(
+        `select ${returning}
+         from source_items
+         where type = 'Video'
+           and (metadata->>'videoId' = $1 or metadata->'descriptor'->>'videoId' = $1)
+         order by updated_at desc
+         limit 1`,
+        [videoId]
+      );
+      const row = result.rows[0];
+      return row ? mapSourceItem(row) : null;
+    },
+
     async findDescriptorDuplicate(input: {
       type: SourceItemType;
       title: string;

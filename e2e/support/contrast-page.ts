@@ -32,7 +32,7 @@ export interface PageStep {
 export async function runInPage(
   html: string,
   steps: readonly PageStep[],
-  options: { timeoutMs?: number } = {}
+  options: { timeoutMs?: number; emulateFocus?: boolean; width?: number; height?: number } = {}
 ): Promise<unknown[]> {
   const binary = electronBinary();
   if (binary === null) throw new Error("Electron is not installed");
@@ -40,7 +40,17 @@ export async function runInPage(
   const planFile = join(folder, "plan.json");
   const out = join(folder, "out.json");
   try {
-    await writeFile(planFile, JSON.stringify({ html, steps, out }));
+    await writeFile(
+      planFile,
+      JSON.stringify({
+        html,
+        steps,
+        out,
+        ...(options.emulateFocus ? { emulateFocus: true } : {}),
+        ...(options.width ? { width: options.width } : {}),
+        ...(options.height ? { height: options.height } : {})
+      })
+    );
     const environment = Object.fromEntries(
       Object.entries(process.env).filter(
         ([name]) => !name.startsWith("MEMORA_") && name !== "ELECTRON_RUN_AS_NODE"

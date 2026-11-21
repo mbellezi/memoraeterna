@@ -1374,6 +1374,36 @@
       "nextAs": "Siguiente: guardar «{title}» y procesarla como",
       "savedWhere": "«{title}» ya está en la Biblioteca."
     },
+    "cost": {
+      "aboutAmount": "{figure} para esta importación.",
+      "aboutAmountEstimated": "{figure} para esta importación (el precio de este modelo es una estimación).",
+      "aboutAmountEstimatedNamed": "{figure} para esta importación (el precio de {model} es una estimación).",
+      "atLeastAmount": "{figure} para esta importación (solo se leyó una parte del archivo).",
+      "atLeastAmountEstimated": "{figure} para esta importación (solo se leyó una parte del archivo y el precio de este modelo es una estimación).",
+      "atLeastAmountEstimatedNamed": "{figure} para esta importación (solo se leyó una parte del archivo y el precio de {model} es una estimación).",
+      "error": "No se pudo estimar el coste. Puedes importar sin ver el importe antes.",
+      "figureAbout": "Unos {amount}",
+      "figureAtLeast": "Al menos {amount}",
+      "figureUnder": "Menos de {amount}",
+      "loading": "Estimando el coste…",
+      "local": "Se ejecuta en este ordenador. Sin coste.",
+      "meteredChecked": "Este modelo cobra por uso. Ves la estimación antes de importar.",
+      "meteredCheckedNamed": "El modelo {model} cobra por uso. Ves la estimación antes de importar.",
+      "meteredUnchecked": "Este modelo cobra por uso. Sin la revisión de la estructura, un archivo se importa sin mostrar antes el coste.",
+      "meteredUncheckedNamed": "El modelo {model} cobra por uso. Sin la revisión de la estructura, un archivo se importa sin mostrar antes el coste.",
+      "noModel": "Ningún modelo de escritura está listo: la fuente solo queda buscable, sin notas. Sin coste.",
+      "noModelAction": "Configurar un modelo",
+      "retry": "Reintentar",
+      "searchable": "Este modo no genera notas con IA. Sin coste.",
+      "storeOnly": "Solo guardar no usa IA. Sin coste.",
+      "subscription": "Sin coste extra: esta importación usa tu suscripción de ChatGPT.",
+      "title": "Coste estimado",
+      "underCent": "{figure} para esta importación.",
+      "underCentEstimated": "{figure} para esta importación (el precio de este modelo es una estimación).",
+      "underCentEstimatedNamed": "{figure} para esta importación (el precio de {model} es una estimación).",
+      "unknownSize": "Este modelo cobra por uso. El tamaño de la fuente aún no se conoce, así que no hay estimación.",
+      "unknownSizeNamed": "El modelo {model} cobra por uso. El tamaño de la fuente aún no se conoce, así que no hay estimación."
+    },
     "edit": {
       "changedField": "Modificado",
       "conflictTitle": "Esta fuente cambió desde que la abriste.",
@@ -1521,6 +1551,7 @@
       "removePlanTitle": "¿Quitar el plan «{name}»?",
       "reviewStructure": "Revisar la estructura antes de importar",
       "reviewStructureHint": "Para libros y revistas: compruebas los capítulos antes de que se creen las fuentes",
+      "reviewStructureCostHint": "También muestra la estimación de coste antes de importar.",
       "savePlan": "Guardar plan",
       "savedPlans": "Planes guardados",
       "structureTitle": "Estructura",
@@ -1857,7 +1888,9 @@
       "forbidden": "El cliente de integración no puede realizar esta acción.",
       "notFound": "No se encontró el endpoint de integración.",
       "payloadTooLarge": "El contenido capturado es demasiado grande.",
-      "internal": "La aplicación no pudo completar la solicitud de integración."
+      "internal": "La aplicación no pudo completar la solicitud de integración.",
+      "originRefused": "La conexión local solo responde a apps emparejadas en este Mac, nunca a una página web.",
+      "rateLimited": "Demasiados intentos fallidos. Espera un momento y vuelve a intentarlo."
     }
   },
   "markdown": {
@@ -5574,8 +5607,11 @@
     },
     "gateway": {
       "address": "Dirección",
+      "advanced": "Avanzado",
+      "advancedHint": "La misma conexión en tres valores, para una app que los pide uno a uno.",
       "clientType": "Tipo de app",
       "clients": "Quién está emparejado",
+      "codeHelp": "Pégalo en la extensión de Chrome: reúne la dirección, el ID del cliente y el token. Sirve hasta que revoques la extensión.",
       "copied": "Copiado.",
       "copy": "Copiar",
       "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo a mano.",
@@ -5590,6 +5626,7 @@
       "metaNone": "Ninguna app · conexión {state}",
       "metaOne": "{count} app · conexión {state}",
       "noClients": "Aún no hay ninguna app emparejada. Empareja la extensión de Chrome o el plugin de Obsidian.",
+      "obsidianHelp": "En Obsidian, abre Ajustes › Memora Eterna y pega cada valor en el campo del mismo nombre. Sirven hasta que revoques el plugin.",
       "pair": "Emparejar una app…",
       "pairFailed": "No se pudo crear el emparejamiento. No se guardó nada.",
       "pairNeedsReady": "Para emparejar, la conexión local tiene que estar lista.",
@@ -5608,7 +5645,7 @@
       "statusLine": "Conexión local {state}.",
       "today": "hoy",
       "tokenDone": "Ya lo copié",
-      "tokenTitle": "Código de emparejamiento",
+      "tokenTitle": "Código de conexión",
       "tokenWarning": "Cópialo ahora: solo aparece esta vez y no se guarda aquí."
     },
     "layout": {

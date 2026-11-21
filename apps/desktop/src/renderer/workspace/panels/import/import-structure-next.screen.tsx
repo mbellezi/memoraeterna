@@ -1,9 +1,16 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import type { ScreenModule } from "../../surfaces";
+import { planOfMode } from "../../add/add-model";
+import { ImportEstimate } from "./ImportEstimate";
 import { ImportErrorPage, StructureSkeleton } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { sertoesMissingParent, sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
+import {
+  estimateFixture,
+  sertoesMissingParent,
+  sertoesStructure,
+  sertoesWithProblem
+} from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 import { StructureEditor } from "./StructureEditor";
 
@@ -19,7 +26,9 @@ const noop = () => undefined;
  *   ("Dividir"), pressed as a person would; the new row opens for renaming;
  * - "stored": a structure kept on its source (a saved book, or "Continuar depois"): no file, the
  *   authorship on the place line, "Continuar depois" beside the import;
- * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal".
+ * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal";
+ * - "estimate": a book file's review with the cost line in the footer (EST: the review is where a
+ *   priced route's amount shows; the file's preview was cut, so the amount reads "pelo menos").
  */
 const variant = screenVariant;
 
@@ -37,7 +46,10 @@ const pairId = (structure: { divisions: Array<{ id: string; title: string }> }) 
 export const fixtures: ScreenModule["fixtures"] = {
   // "Revisar estrutura" (frame 3a): parts nest, a figure skipped, a low-confidence row, a problem
   // that blocks the import, and the "Trecho" sheet at the chosen row's boundary.
-  success: { "ingestion.previewFileStructure": preview },
+  success: {
+    "ingestion.previewFileStructure": preview,
+    "budget.estimateImport": estimateFixture("metered")
+  },
   // A file with no structure to review: it goes in as one document, from the page's own footer.
   empty: {
     "ingestion.previewFileStructure": { rootMarkdown: "", boundaries: [], divisions: [] }
@@ -118,6 +130,19 @@ function StructureScreen() {
                   : { fileName: "os-sertoes.pdf" })}
                 onLater={noop}
                 modeName={t("addFlow.modes.secondBrain.name")}
+                {...(variant === "estimate"
+                  ? {
+                      estimate: (
+                        <ImportEstimate
+                          t={t}
+                          variant="row"
+                          plan={planOfMode("secondBrain")}
+                          basis={{ kind: "atLeast", chunks: 13 }}
+                          model="gpt-4.1"
+                        />
+                      )
+                    }
+                  : {})}
                 onImport={noop}
                 onBack={noop}
               />

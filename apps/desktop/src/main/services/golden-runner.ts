@@ -477,7 +477,11 @@ export interface GoldenRunOptions {
    * and installed models), run while the job supervisor and the local-model service are not started.
    */
   libraryReset?: Pick<LibraryResetService, "reset">;
-  ingestion: Pick<IngestionService, "importFile" | "captureWebPage" | "createContainerSource">;
+  ingestion: Pick<IngestionService, "importFile" | "createContainerSource"> & {
+    captureWebPage(
+      ...args: Parameters<IngestionService["captureWebPage"]>
+    ): Promise<IngestionResult>;
+  };
   hierarchy: Pick<HierarchicalIngestionService, "process" | "getStructure" | "confirmStructure">;
   jobs: Pick<JobSupervisor, "wake" | "cancelBatch" | "start" | "stop">;
   /**
@@ -1924,7 +1928,9 @@ export async function importSources(
             capturedAt: manifest.capturedAt,
             metadata: { language: source.language },
             html
-          })
+          }),
+          // Stored only, as every golden import: the pinned run processes its sources itself.
+          { processing: "import_only" }
         )
       );
       imported.push(document(source.key, result));

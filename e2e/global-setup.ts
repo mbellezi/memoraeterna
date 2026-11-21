@@ -187,7 +187,6 @@ async function signInWriter(
   const profile = await invokeApp<{ id: string }>(session.page, "ai.createProfile", {
     name: "Writer",
     isDefault: true,
-    privacyMode: "allow_remote",
     outputLanguage: "ui"
   });
   await invokeApp(session.page, "ai.updateProfile", {

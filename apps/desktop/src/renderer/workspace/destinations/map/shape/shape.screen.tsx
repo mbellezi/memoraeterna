@@ -40,7 +40,12 @@ export const fixtures: ScreenModule["fixtures"] = {
 export function render() {
   return (
     <AddSourceContext.Provider value={noop}>
-      <ShapeScreen t={t} active onNavigate={noop} />
+      {/* The Map page's chain around the Arvore (MapRoot): the window bounds the page and the lens fills what is left. */}
+      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto bg-background px-6 py-5 max-[1179px]:px-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <ShapeScreen t={t} active onNavigate={noop} />
+        </div>
+      </div>
     </AddSourceContext.Provider>
   );
 }

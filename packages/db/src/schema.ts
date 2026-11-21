@@ -609,56 +609,6 @@ export const entityMentions = pgTable(
   })
 );
 
-export const claims = pgTable(
-  "claims",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    sourceItemId: uuid("source_item_id")
-      .notNull()
-      .references(() => sourceItems.id, { onDelete: "cascade" }),
-    evidenceChunkId: uuid("evidence_chunk_id")
-      .notNull()
-      .references(() => chunks.id, { onDelete: "cascade" }),
-    sourceSpanId: uuid("source_span_id").references(() => sourceSpans.id, { onDelete: "set null" }),
-    text: text("text").notNull(),
-    contentHash: text("content_hash").notNull(),
-    confidence: doublePrecision("confidence").notNull(),
-    metadata: jsonb("metadata")
-      .notNull()
-      .default(sql`'{}'::jsonb`),
-    ...timestamps
-  },
-  (table) => ({
-    sourceIdx: index("claims_source_item_id_idx").on(table.sourceItemId),
-    evidenceIdx: index("claims_evidence_chunk_id_idx").on(table.evidenceChunkId),
-    sourceHashUidx: uniqueIndex("claims_source_content_hash_uidx").on(
-      table.sourceItemId,
-      table.contentHash
-    )
-  })
-);
-
-export const claimEntityLinks = pgTable(
-  "claim_entity_links",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    claimId: uuid("claim_id")
-      .notNull()
-      .references(() => claims.id, { onDelete: "cascade" }),
-    entityId: uuid("entity_id")
-      .notNull()
-      .references(() => entities.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
-  },
-  (table) => ({
-    claimEntityUidx: uniqueIndex("claim_entity_links_claim_entity_uidx").on(
-      table.claimId,
-      table.entityId
-    ),
-    entityIdx: index("claim_entity_links_entity_id_idx").on(table.entityId)
-  })
-);
-
 export const relationTypes = pgTable(
   "relation_types",
   {
@@ -1379,7 +1329,6 @@ export const aiProfileSets = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     isDefault: boolean("is_default").notNull().default(false),
-    privacyMode: text("privacy_mode").notNull().default("allow_remote"),
     outputLanguage: varchar("output_language", { length: 16 }).notNull().default("ui"),
     providerConfigId: uuid("provider_config_id").references(() => aiProviderConfigs.id, {
       onDelete: "set null"
@@ -1407,7 +1356,6 @@ export const aiProfileTasks = pgTable(
     parameters: jsonb("parameters")
       .notNull()
       .default(sql`'{}'::jsonb`),
-    fallbackPolicy: text("fallback_policy").notNull().default("block"),
     status: text("status").notNull().default("active"),
     ...timestamps
   },
@@ -1757,7 +1705,6 @@ export const atomicNoteSourceLinks = pgTable(
       .notNull()
       .references(() => chunks.id, { onDelete: "cascade" }),
     sourceSpanId: uuid("source_span_id").references(() => sourceSpans.id, { onDelete: "set null" }),
-    claimId: uuid("claim_id").references(() => claims.id, { onDelete: "set null" }),
     relationType: text("relation_type").notNull().default("derived_from"),
     confidence: doublePrecision("confidence"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()

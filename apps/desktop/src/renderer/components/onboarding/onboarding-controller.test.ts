@@ -361,8 +361,7 @@ describe("step 2: Hybrid signs in to the writer first", () => {
     expect(recorded.payloads[ipcChannels.aiProfilesCreate]).toEqual([
       expect.objectContaining({
         name: "Writing model",
-        isDefault: true,
-        privacyMode: "allow_remote"
+        isDefault: true
       })
     ]);
     expect(recorded.payloads[ipcChannels.aiProfilesUpdate]).toEqual([

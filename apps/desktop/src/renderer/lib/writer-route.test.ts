@@ -3,7 +3,9 @@ import { supportsTask, type AiCapability } from "@app/domain";
 
 import {
   isWriterRouteReady,
+  loadWriterRoute,
   loadWriterRouteReady,
+  writerRouteModelId,
   writerRouteTasks,
   type WriterRouteClient,
   type WriterRouteInputs
@@ -175,7 +177,6 @@ describe("writer route loading", () => {
               ...profile,
               name: "Profile",
               description: null,
-              privacyMode: "allow_remote",
               outputLanguage: "ui",
               runtime: "remote"
             }) as Awaited<ReturnType<WriterRouteClient["listProfiles"]>>[number]
@@ -233,7 +234,6 @@ describe("writer route loading", () => {
       localModelId: localModel,
       name: "Local",
       description: null,
-      privacyMode: "offline_only",
       outputLanguage: "ui",
       runtime: "mlx"
     } as Awaited<ReturnType<WriterRouteClient["listProfiles"]>>[number];
@@ -247,5 +247,49 @@ describe("writer route loading", () => {
 
     const notReady = vi.fn(async () => [{ id: localModel, status: "downloading" as const }]);
     expect(await loadWriterRouteReady({ ...value, listLocalModelStatuses: notReady })).toBe(false);
+  });
+});
+
+describe("the writing model's name", () => {
+  it("is the default profile's model, or the one a summarization route points at", () => {
+    expect(writerRouteModelId(inputs())).toBe("model");
+    const other = {
+      id: otherProfile,
+      isDefault: false,
+      status: "active",
+      providerConfigId: provider,
+      localModelId: null,
+      modelId: "other",
+      capabilities: writerCapabilities
+    };
+    expect(
+      writerRouteModelId(
+        inputs({
+          profiles: [...inputs().profiles, other],
+          routes: [{ task: "summarization", profileId: otherProfile }]
+        })
+      )
+    ).toBe("other");
+  });
+
+  it("is null without a profile, and rides along with readiness", async () => {
+    expect(writerRouteModelId(inputs({ profiles: [] }))).toBeNull();
+    const base = inputs();
+    const value = {
+      listProfiles: async () => base.profiles,
+      listProfileTasks: async () => base.profileTasks,
+      listTaskRoutes: async () => [],
+      listProviders: async () => base.providers,
+      listLocalModelStatuses: async () => []
+    } as unknown as WriterRouteClient;
+    expect(await loadWriterRoute(value)).toEqual({ ready: true, modelId: "model" });
+    expect(
+      await loadWriterRoute({
+        ...value,
+        listProfiles: async () => {
+          throw new Error("offline");
+        }
+      })
+    ).toEqual({ ready: false, modelId: null });
   });
 });

@@ -123,8 +123,7 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       providerConfigId: provider.id,
       modelId: name,
       runtime: "remote",
-      capabilities,
-      privacyMode: "allow_remote"
+      capabilities
     });
     return profile.id;
   }
@@ -153,14 +152,13 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
 
   async function localProfile(catalogId: string, runtime: "gguf" | "mlx", capabilities: string[]) {
     const model = await installed(catalogId, runtime, capabilities);
-    const profile = await config.createProfile({ name: catalogId, privacyMode: "offline_only" });
+    const profile = await config.createProfile({ name: catalogId });
     await config.updateProfile({
       id: profile.id,
       localModelId: model.id,
       modelId: model.modelId,
       runtime,
-      capabilities,
-      privacyMode: "offline_only"
+      capabilities
     });
     return profile.id;
   }
@@ -194,7 +192,7 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
           createdAt: undefined,
           updatedAt: undefined
         })),
-      createProfile: async (input: { name: string; isDefault?: boolean; privacyMode?: string }) => {
+      createProfile: async (input: { name: string; isDefault?: boolean }) => {
         const profile = await config.createProfile(input);
         return { ...profile, createdAt: undefined, updatedAt: undefined };
       },

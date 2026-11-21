@@ -114,8 +114,226 @@ describe("IngestionService captures", () => {
       })
   } as const;
 
+  /** The stages that call a generative (writing) model; a capture must hold none of them. */
+  const generativeStages = [
+    "summarization",
+    "atomicNotes",
+    "knowledgeGraph",
+    "atomicNoteMatching",
+    "sourceMatching",
+    "aggregateSummarization"
+  ];
+
+  const captureKinds = ["web_page", "selection", "youtube"] as const;
+  it.each(captureKinds.flatMap((kind) => [true, false].map((ready) => [kind, ready] as const)))(
+    "hands the %s capture a searchable plan, never a generative stage (embedding ready: %s)",
+    async (kind, ready) => {
+      const queued = vi
+        .spyOn(
+          HierarchicalIngestionService.prototype as unknown as {
+            queueSources: (...args: unknown[]) => Promise<unknown>;
+          },
+          "queueSources"
+        )
+        .mockImplementation(async (sourceItemIds) => ({
+          batchId: "00000000-0000-4000-8000-0000000000b1",
+          queued: [
+            {
+              sourceItemId: (sourceItemIds as string[])[0],
+              documentId: "00000000-0000-4000-8000-0000000000c1",
+              ingestionRunId: "00000000-0000-4000-8000-0000000000d1",
+              jobId: "00000000-0000-4000-8000-0000000000e1"
+            }
+          ]
+        }));
+      const pool = new CapturePool() as unknown as PgPool;
+      const service = createService(pool, {
+        hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool }),
+        captureEmbeddingReady: async () => ready,
+        youtubeService: new YouTubeService(async () => ({
+          basic_info: { title: "Captured video", author: "Channel" },
+          getTranscript: async () => ({
+            transcript: { segments: [{ start_ms: 0, snippet: { text: "A spoken idea." } }] }
+          })
+        }))
+      });
+
+      const result = (await captures[kind](service)) as { notices: string[] };
+
+      const plan = queued.mock.calls[0]![1] as EffectiveProcessingPlan;
+      expect(plan.effectiveStages.filter((stage) => generativeStages.includes(stage))).toEqual([]);
+      if (ready) {
+        expect(plan.preset).toBe("search_ready");
+        expect(plan.effectiveStages).toEqual([...processingPresetStages.search_ready]);
+        expect(result.notices).toEqual([]);
+      } else {
+        // No embedding model can run now: stored only, and the result says so.
+        expect(plan.preset).toBe("import_only");
+        expect(result.notices).toEqual(["stored_only"]);
+      }
+      expect(queued.mock.calls[0]![3]).toBe("integration");
+    }
+  );
+
+  it("keeps a capture searchable whatever plan the person saved for imports, and the golden runner's store-only", async () => {
+    const queued = vi
+      .spyOn(
+        HierarchicalIngestionService.prototype as unknown as {
+          queueSources: (...args: unknown[]) => Promise<unknown>;
+        },
+        "queueSources"
+      )
+      .mockResolvedValue({
+        batchId: "00000000-0000-4000-8000-0000000000b1",
+        queued: [
+          {
+            sourceItemId: "00000000-0000-4000-8000-000000000001",
+            documentId: "00000000-0000-4000-8000-0000000000c1",
+            ingestionRunId: "00000000-0000-4000-8000-0000000000d1",
+            jobId: "00000000-0000-4000-8000-0000000000e1"
+          }
+        ]
+      });
+    const pool = new CapturePool() as unknown as PgPool;
+    const probe = vi.fn(async () => true);
+    const service = createService(pool, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool }),
+      captureEmbeddingReady: probe
+    });
+    // The import mode lives in the renderer's settings: nothing a capture reads.
+    await captures.web_page(service);
+    expect((queued.mock.calls[0]![1] as EffectiveProcessingPlan).preset).toBe("search_ready");
+    const golden = await service.captureWebPage(
+      {
+        requestId: "00000000-0000-4000-8000-0000000000a9",
+        url: "https://example.com/golden",
+        title: "Golden",
+        capturedAt,
+        markdown: "# Golden\n\nPinned.",
+        metadata: {}
+      },
+      { processing: "import_only" }
+    );
+    expect((queued.mock.calls[1]![1] as EffectiveProcessingPlan).preset).toBe("import_only");
+    expect(golden.notices).toEqual([]);
+    expect(probe).toHaveBeenCalledOnce();
+  });
+
+  it("reads the embedding route from the database when no probe is given, and stores only on a failure", async () => {
+    vi.spyOn(
+      HierarchicalIngestionService.prototype as unknown as {
+        queueSources: (...args: unknown[]) => Promise<unknown>;
+      },
+      "queueSources"
+    ).mockResolvedValue({
+      batchId: "00000000-0000-4000-8000-0000000000b1",
+      queued: [
+        {
+          sourceItemId: "00000000-0000-4000-8000-000000000001",
+          documentId: "00000000-0000-4000-8000-0000000000c1",
+          ingestionRunId: "00000000-0000-4000-8000-0000000000d1",
+          jobId: "00000000-0000-4000-8000-0000000000e1"
+        }
+      ]
+    });
+    const pool = new CapturePool();
+    const typed = pool as unknown as PgPool;
+    const service = createService(typed, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => typed }),
+      captureEmbeddingReady: async () => {
+        throw new Error("probe failed");
+      }
+    });
+    expect((await captures.selection(service)).notices).toEqual(["stored_only"]);
+    const unprobed = createService(typed, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => typed })
+    });
+    expect((await captures.selection(unprobed)).notices).toEqual(["stored_only"]);
+    // The route lookup asked for the embedding task under its class route.
+    expect(pool.routeLookups).toEqual([["embedding", null, ["class:embed", "embedding"]]]);
+  });
+
+  it("stores an Obsidian note only, as before", async () => {
+    const queued = vi
+      .spyOn(
+        HierarchicalIngestionService.prototype as unknown as {
+          queueSources: (...args: unknown[]) => Promise<unknown>;
+        },
+        "queueSources"
+      )
+      .mockResolvedValue({
+        batchId: "00000000-0000-4000-8000-0000000000b1",
+        queued: [
+          {
+            sourceItemId: "00000000-0000-4000-8000-000000000001",
+            documentId: "00000000-0000-4000-8000-0000000000c1",
+            ingestionRunId: "00000000-0000-4000-8000-0000000000d1",
+            jobId: "00000000-0000-4000-8000-0000000000e1"
+          }
+        ]
+      });
+    const pool = new CapturePool() as unknown as PgPool;
+    const service = createService(pool, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool }),
+      captureEmbeddingReady: async () => true
+    });
+    await captures.obsidian_import(service);
+    expect((queued.mock.calls[0]![1] as EffectiveProcessingPlan).preset).toBe("import_only");
+  });
+
+  it("keeps a video whose details cannot be read, and one without a transcript, with notices", async () => {
+    vi.spyOn(
+      HierarchicalIngestionService.prototype as unknown as {
+        queueSources: (...args: unknown[]) => Promise<unknown>;
+      },
+      "queueSources"
+    ).mockResolvedValue({
+      batchId: "00000000-0000-4000-8000-0000000000b1",
+      queued: [
+        {
+          sourceItemId: "00000000-0000-4000-8000-000000000001",
+          documentId: "00000000-0000-4000-8000-0000000000c1",
+          ingestionRunId: "00000000-0000-4000-8000-0000000000d1",
+          jobId: "00000000-0000-4000-8000-0000000000e1"
+        }
+      ]
+    });
+    const pool = new CapturePool();
+    const typed = pool as unknown as PgPool;
+    const failing = createService(typed, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => typed }),
+      captureEmbeddingReady: async () => true,
+      youtubeService: new YouTubeService(async () => {
+        throw new Error("network down");
+      })
+    });
+    const video = {
+      requestId: "00000000-0000-4000-8000-0000000000a3",
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      title: "Visible title",
+      capturedAt,
+      visibleMetadata: {}
+    };
+    expect((await failing.captureYouTube(video)).notices).toEqual([
+      "metadata_unavailable",
+      "no_transcript"
+    ]);
+    // The stub carries the video's id and address: two stubs never share a text.
+    expect(pool.storedText()).toContain("# Visible title");
+    expect(pool.storedText()).toContain(
+      "YouTube video `dQw4w9WgXcQ`: <https://www.youtube.com/watch?v=dQw4w9WgXcQ>"
+    );
+    const silent = createService(typed, {
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => typed }),
+      captureEmbeddingReady: async () => true,
+      youtubeService: new YouTubeService(async () => ({ basic_info: { title: "Silent" } }))
+    });
+    expect((await silent.captureYouTube(video)).notices).toEqual(["no_transcript"]);
+  });
+
   it.each(Object.keys(captures) as Array<keyof typeof captures>)(
-    "hands the %s import-only plan request to hierarchical processing and resolves it",
+    "hands the %s plan request to hierarchical processing and resolves it (no embedding model: store only)",
     async (kind) => {
       // The real HierarchicalIngestionService.process validates and resolves the plan the capture
       // path hands over; only the later queueing against PostgreSQL is replaced.
@@ -537,9 +755,18 @@ class ContainerPool {
 class CapturePool {
   /** Values of every `insert into documents` statement. */
   readonly documentInserts: unknown[][] = [];
+  /** The arguments of every routed-model lookup (`getDefaultTask`); it finds no model. */
+  readonly routeLookups: unknown[][] = [];
 
   async connect() {
     return { query: this.query.bind(this), release: () => undefined };
+  }
+
+  storedText(): string {
+    return this.documentInserts
+      .flat()
+      .filter((value) => typeof value === "string")
+      .join("\n");
   }
 
   async query<T extends QueryResultRow = QueryResultRow>(
@@ -547,6 +774,8 @@ class CapturePool {
     values: unknown[] = []
   ): Promise<QueryResult<T>> {
     if (text.includes("insert into documents")) this.documentInserts.push(values);
+    if (text.includes("chosen_profile") && text.includes('as "routeKey"'))
+      this.routeLookups.push(values);
     const now = new Date(0);
     const rows = text.includes("insert into source_items")
       ? [

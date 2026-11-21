@@ -23,11 +23,24 @@ describe("which runs are harness runs", () => {
       ["--interact", "a=hover:b"],
       ["--contact-sheet"],
       ["--determinism"],
+      ["--contrast"],
       ["--out", "T201"],
       ["--plant-nondeterminism"]
     ])
       expect(isHarnessRun(parseScreensArgs(flag)), flag.join(" ")).toBe(true);
     expect(isHarnessRun(noHarness())).toBe(false);
+  });
+});
+
+describe("--contrast", () => {
+  it("is off by default, on with the flag, and plants one failure of each kind with --plant low-contrast", () => {
+    expect(parseScreensArgs([]).contrast).toBe(false);
+    expect(parseScreensArgs(["--screen", "shell", "--check", "--contrast"])).toMatchObject({
+      contrast: true,
+      check: true,
+      screens: ["shell"]
+    });
+    expect(parseScreensArgs(["--plant", "low-contrast"]).plants).toEqual(["low-contrast"]);
   });
 });
 
@@ -177,6 +190,7 @@ describe("a check that needs the screenshots cannot pass without them", () => {
   it("refuses --no-shots with --determinism, --vision, --interact and --contact-sheet", () => {
     for (const flags of [
       ["--determinism"],
+      ["--contrast"],
       ["--vision", "greyscale"],
       ["--interact", "a=hover:b"],
       ["--contact-sheet"]

@@ -87,11 +87,41 @@ describe("the page-overflow rule", () => {
     expect(judgePageOverflow("x", reading({ stand: null, frame: null })).ok).toBe(true);
   });
 
-  it("starts with no surface registered as a scrolling page, and every entry gives a reason", () => {
-    for (const reason of Object.values(scrollingPages)) expect(reason.trim()).not.toBe("");
+  it("registers only the specimen sheets as scrolling pages, each with a reason a person can read", () => {
+    expect(Object.keys(scrollingPages).sort()).toEqual([
+      "primitives",
+      "primitives-forms",
+      "viz-primitives"
+    ]);
+    for (const reason of Object.values(scrollingPages)) {
+      expect(reason.trim().length).toBeGreaterThan(60);
+      expect(reason).toMatch(/specimen|gallery/u);
+    }
     expect(
       judgePageOverflow("destination-map", reading({ frame: box({ scrollHeight: 2000 }) })).ok
     ).toBe(false);
+  });
+
+  it("passes a specimen sheet that is far taller than its window", () => {
+    const verdict = judgePageOverflow(
+      "viz-primitives",
+      reading({ frame: box({ scrollHeight: 3087, clientHeight: 868 }) })
+    );
+    expect(verdict.ok).toBe(true);
+    expect(verdict.allowedBy).toBe(scrollingPages["viz-primitives"]);
+  });
+
+  it("names the element that reaches furthest when the page outgrows its window", () => {
+    const verdict = judgePageOverflow(
+      "destination-map",
+      reading({
+        stand: box({ scrollHeight: 1248, clientHeight: 900 }),
+        culprits: { "stand.y": "div.max-w-[57rem] (348 px past)", "frame.x": "ignored" }
+      })
+    );
+    expect(overflowFailures(verdict)).toEqual([
+      "the page outgrows its window by 348 px vertically (stand: content 1248 px in 900 px; reaches furthest: div.max-w-[57rem] (348 px past))"
+    ]);
   });
 
   it("passes a registered scrolling page, keeps the numbers and reports it", () => {

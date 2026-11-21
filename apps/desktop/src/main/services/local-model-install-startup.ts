@@ -231,7 +231,6 @@ async function ensureModel(
       (await ai.createProfile({
         name,
         isDefault: profiles.length === 0,
-        privacyMode: "offline_only",
         outputLanguage: "ui"
       }));
     await ai.updateProfile({

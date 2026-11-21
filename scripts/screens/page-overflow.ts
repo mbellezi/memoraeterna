@@ -44,17 +44,33 @@ export interface PageOverflowReading {
   stand: OverflowBox | null;
   /** The surface's root element; null when the page has none. */
   frame: OverflowBox | null;
+  /**
+   * The element that reaches furthest past each place on an axis (not counting what a nearer
+   * scroller already clips), as `tag.class (px past)`, so a failure names what to bound. Optional:
+   * a reading without it still judges.
+   */
+  culprits?: Partial<Record<`${OverflowPlace}.${"x" | "y"}`, string>>;
 }
 
 /** A surface may outgrow its page by this much (a rounding step), never more. */
 export const overflowTolerancePx = 1;
 
 /**
- * The surfaces that are designed to scroll as a page, each with the reason it may. It starts EMPTY:
- * an entry is added only for a surface whose design says its page scrolls (a long document read top
- * to bottom), never to hide a surface that outgrows its window by mistake. Keys are surface ids.
+ * The surfaces that are designed to scroll as a page, each with the reason it may. An entry is
+ * added only for a surface whose design says its page scrolls, never to hide a surface that outgrows
+ * its window by mistake; the app's own screens never qualify (the shell bounds them and each
+ * scrolls inside itself). Today that means the specimen sheets: pages the design system draws to
+ * show many components or states at once, read top to bottom by a person checking the tokens, that
+ * no window of the app ever shows. Keys are surface ids.
  */
-export const scrollingPages: Readonly<Record<string, string>> = {};
+export const scrollingPages: Readonly<Record<string, string>> = {
+  primitives:
+    "The design-system specimen sheet: every first-party primitive of components/ui in its states on one page, a developer reference taller than any window and read top to bottom; no window of the app shows it.",
+  "primitives-forms":
+    "The forms gallery of the design system: the select, field and feedback primitives in each state on one page, a developer reference taller than a window and read top to bottom; not a screen of the app.",
+  "viz-primitives":
+    "The visualization specimen sheet: the chart frame in four states, the LabelBoard's debug overlay at density, the scales and the headline templates stacked on one page, a developer reference far taller than a window; not a screen of the app."
+};
 
 export type OverflowPlace = "document" | "stand" | "frame";
 
@@ -109,9 +125,11 @@ export function judgePageOverflow(
   const describe = (axis: "x" | "y"): string => {
     const place = worst[axis]!;
     const box = reading[place]!;
+    const culprit = reading.culprits?.[`${place}.${axis}`];
+    const named = culprit ? `; reaches furthest: ${culprit}` : "";
     return axis === "y"
-      ? `the page outgrows its window by ${overflowPx.y} px vertically (${place}: content ${box.scrollHeight} px in ${box.clientHeight} px)`
-      : `the page outgrows its window by ${overflowPx.x} px horizontally (${place}: content ${box.scrollWidth} px in ${box.clientWidth} px)`;
+      ? `the page outgrows its window by ${overflowPx.y} px vertically (${place}: content ${box.scrollHeight} px in ${box.clientHeight} px${named})`
+      : `the page outgrows its window by ${overflowPx.x} px horizontally (${place}: content ${box.scrollWidth} px in ${box.clientWidth} px${named})`;
   };
   if (overflowPx.y > tolerancePx) reasons.push(describe("y"));
   if (overflowPx.x > tolerancePx) reasons.push(describe("x"));

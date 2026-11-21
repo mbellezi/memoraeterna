@@ -389,20 +389,7 @@ try {
     "discarded notes are not candidates"
   );
 
-  // 5. Claims are no longer extracted: persisting a graph writes none and leaves stored ones alone.
-  await db.query(
-    `insert into claims (source_item_id, evidence_chunk_id, text, content_hash, confidence)
-     values ($1, $2, 'A claim extracted before they were dropped.', 'legacy-claim', 0.9)`,
-    [source.id, chunkId]
-  );
-  const claimCount = async () =>
-    Number(
-      (
-        await db.query("select count(*)::int as count from claims where source_item_id = $1", [
-          source.id
-        ])
-      ).rows[0]?.count
-    );
+  // 5. Graph persistence stores entities and relations only (claims are no longer extracted).
   const persisted = await createKnowledgeGraphRepository(db).replaceSourceExtraction({
     sourceItemId: source.id,
     language: "en",
@@ -434,7 +421,6 @@ try {
     [2, 1, false],
     "entities and relations are stored, claims are not even counted"
   );
-  assert.equal(await claimCount(), 1, "the stored claim is neither replaced nor removed");
 
   console.info(
     JSON.stringify({
@@ -446,7 +432,7 @@ try {
         "generated notes are active at birth; the review queue offers active and pending notes",
         "an edit invalidates the embedding and queues one deduplicated note-embedding job; approve and discard queue none",
         "active notes are matching candidates next to pending and approved ones; discarded notes are not",
-        "graph persistence stores entities and relations, writes no claim and leaves stored claims untouched"
+        "graph persistence stores entities and relations and counts no claim"
       ],
       migrations: journal.entries.length
     })

@@ -33,7 +33,7 @@ import {
 } from "./determinism";
 import { readEvidence } from "./evidence";
 import { createFakeApi } from "./fake-api";
-import type { OverflowBox, PageOverflowReading } from "./page-overflow";
+import type { OverflowBox, OverflowPlace, PageOverflowReading } from "./page-overflow";
 import { buildVariant, type ScreenVariantPayload } from "./fixtures/variants";
 import {
   resolveFrame,
@@ -113,7 +113,7 @@ export interface MountOptions {
   /**
    * Test-only defects planted after mounting, to prove each check fails on them: `nondeterminism`,
    * `timer-throws`, `click-throws` (a button `[data-planted-click]`), `zero-target`
-   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`; and for the
+   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`, `low-contrast` (a failing sample of each `--contrast` kind); and for the
    * self-test surface `render-throws` and `handler-throws` (read from `window.__screenPlants`).
    */
   plants?: readonly string[];
@@ -324,11 +324,60 @@ const boxOf = (element: Element): OverflowBox => ({
 function readPageOverflow(): PageOverflowReading {
   const stand = host?.querySelector("[data-harness]") ?? null;
   const frame = stand?.querySelector("[data-surface]") ?? null;
+  const places: [OverflowPlace, Element | null][] = [
+    ["document", document.scrollingElement ?? document.documentElement],
+    ["stand", stand],
+    ["frame", frame]
+  ];
+  const culprits: NonNullable<PageOverflowReading["culprits"]> = {};
+  for (const [place, element] of places) {
+    if (!element) continue;
+    for (const axis of ["x", "y"] as const) {
+      const found = furthestElement(element, axis);
+      if (found) culprits[`${place}.${axis}`] = found;
+    }
+  }
   return {
     document: boxOf(document.scrollingElement ?? document.documentElement),
     stand: stand ? boxOf(stand) : null,
-    frame: frame ? boxOf(frame) : null
+    frame: frame ? boxOf(frame) : null,
+    culprits
   };
+}
+
+/**
+ * The element under `root` that reaches furthest past `root`'s own edge on one axis, skipping what a
+ * scroller between it and `root` already clips; written as `tag.class (edge px past)`, or null.
+ */
+function furthestElement(root: Element, axis: "x" | "y"): string | null {
+  const rootRect = root.getBoundingClientRect();
+  const limit = axis === "y" ? rootRect.top + root.clientHeight : rootRect.left + root.clientWidth;
+  let best: { element: Element; edge: number } | null = null;
+  for (const element of root.querySelectorAll("*")) {
+    // A scroller clips what its box contains: an absolutely positioned element is contained by its
+    // nearest positioned ancestor, so only that one and those above it clip it; a fixed one adds no scroll.
+    const position = getComputedStyle(element).position;
+    if (position === "fixed") continue;
+    let skipping = position === "absolute";
+    let clipped = false;
+    for (let up = element.parentElement; up && up !== root; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      if (skipping && (style.position !== "static" || style.transform !== "none")) skipping = false;
+      if (skipping) continue;
+      if ((axis === "y" ? style.overflowY : style.overflowX) !== "visible") {
+        clipped = true;
+        break;
+      }
+    }
+    if (clipped) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const edge = axis === "y" ? rect.bottom : rect.right;
+    if (!best || edge > best.edge) best = { element, edge };
+  }
+  if (!best || best.edge <= limit + 1) return null;
+  const klass = (best.element.getAttribute("class") ?? "").split(/\s+/u).slice(0, 6).join(".");
+  return `${best.element.tagName.toLowerCase()}${klass ? `.${klass}` : ""} (${Math.round(best.edge - limit)} px past)`;
 }
 
 /** Test-only defects, planted after a mount so each check can be shown to fail on one. */
@@ -373,6 +422,32 @@ function plant(stand: HTMLElement, kinds: readonly string[]): void {
     stand.append(cover);
   }
   if (kinds.includes("blank")) stand.style.visibility = "hidden";
+  if (kinds.includes("low-contrast")) {
+    // One failing sample of each kind `--contrast` judges, on a ground of its own: a text at 1.75:1, a
+    // field whose only edge is a 1.35:1 border, a tab stop that shows nothing when focused, and a canvas
+    // (unverifiable). The ground is opaque and set here, so the plant fails whatever the surface is.
+    const planted = document.createElement("div");
+    planted.setAttribute("data-planted", "low-contrast");
+    planted.style.cssText =
+      "position:absolute;right:8px;bottom:8px;width:260px;padding:6px;background:#171e28;color:#e4eaf2";
+    const text = document.createElement("p");
+    text.textContent = "planted low-contrast text";
+    text.style.cssText = "margin:0 0 6px;color:#3a4658";
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "planted weak field");
+    field.style.cssText =
+      "display:block;margin-bottom:6px;background:transparent;border:1px solid #2a3544;outline:none;color:#e4eaf2";
+    const button = document.createElement("button");
+    button.textContent = "planted no ring";
+    button.style.cssText = "background:transparent;border:0;outline:none;color:#e4eaf2";
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "planted canvas");
+    canvas.width = 40;
+    canvas.height = 12;
+    canvas.style.cssText = "display:block;margin-top:6px";
+    planted.append(text, field, button, canvas);
+    stand.append(planted);
+  }
 }
 
 const snapshots: DomSnapshot[] = [];
@@ -430,6 +505,9 @@ async function mount(
   const box = standStyle(module.fullWindow === true);
   stand.style.padding = box.padding;
   stand.style.boxSizing = "border-box";
+  // The window's own box: an absolutely positioned child (an `sr-only` label deep in a scroller) is
+  // contained and clipped here, as the app's `body { overflow: hidden }` does, and adds no page height.
+  stand.style.position = "relative";
   stand.style.overflow = box.overflow;
   host.append(stand);
   root = createRoot(stand);

@@ -73,7 +73,6 @@ describe.skipIf(!sidecarInstalled)("the journeys mode on a real PostgreSQL datab
     const writerProfile = await repository.createProfile({
       name: "Writer",
       isDefault: true,
-      privacyMode: "allow_remote",
       outputLanguage: "ui"
     });
     await repository.updateProfile({

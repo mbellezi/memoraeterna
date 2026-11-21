@@ -111,8 +111,7 @@ describe.skipIf(!sidecarInstalled)("the soak profile setup on a real PostgreSQL 
       providerConfigId: provider.id,
       modelId: name,
       runtime: "remote",
-      capabilities,
-      privacyMode: "allow_remote"
+      capabilities
     });
     return profile.id;
   }

@@ -71,7 +71,7 @@ measured. What each run measures on each profile: section 3, "Run KPIs" (its Pro
   O-L8b, T194b and T245; `exit-runs.md` 7, duty 1), `provision.ts` copies each stopped source base (APFS `cp -cR`) into
   `<runner worktree>/.cache/f6/scratch/nightly-bases/<name>/`, starts it, migrates it with the product's
   `runMigrations`, runs the verify scripts, stops it and records its digest."
-- D31: the AGE `Claim` nodes leave in code; `removeLegacyClaimNodes(client)` is called "by
+- D31: the AGE `Claim` nodes leave in code; `cleanupLegacyClaimNodes(pool)` (as built by T210: the `Claim` vertices and the `Entity` vertices whose row is gone, batched, never throwing) is called "by
   `scripts/nightly/provision.ts`'s base preparation after `runMigrations` (T194b's one-line call, added after T210
   merges)".
 - Every run APFS-clones the provisioned bases into `<runner worktree>/.cache/f6/scratch/nightly/<run-id>/<name>/`,
@@ -1000,7 +1000,7 @@ orchestrator at O-TAG.
 
 <!-- legacy-scope:removal-scope:start -->
 
-Mode: `pre-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
+Mode: `post-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
 
 **Modules** (13 files, 5170 lines):
 
@@ -1092,6 +1092,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/**/*.screen.tsx` | screens | screen modules (the screens tool's entries) |
 | `apps/desktop/src/renderer/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}` | screens | the frames, parts, copy and fake data that screen modules share |
 | `apps/desktop/src/renderer/workspace/screen-locale.ts` | screens | the screens' locale (`screenTranslator`) |
+| `apps/desktop/src/renderer/workspace/panel-body-stand.tsx` | screens | the screens' panel stand (`PanelBodyStand`, OVF-3): a page that lives in a panel is mounted by its `*.screen.tsx` in the bounded body chain PanelFrame gives it, so a capture never outgrows its page |
 | `apps/desktop/src/renderer/workspace/screen-variant.ts` | screens | the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it (T212's dial and small dial first) |
 | `apps/desktop/src/renderer/settings/sections/general/section-screen.tsx` | screens | the Settings sections' screen frame |
 | `apps/desktop/src/renderer/**/*-fixtures.{ts,tsx}` | screens | the fake data of screen modules |
@@ -1112,18 +1113,16 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/workspace/test-dom.ts` | tests | the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom) |
 | `apps/desktop/src/renderer/lib/fake-app-events.ts` | tests | the test double of the app event bus |
 | `apps/desktop/src/renderer/settings/sections/general/test-kit.tsx` | tests | the shared kit of the Settings section tests |
-| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | tests | the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip; owner question 33); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; it goes with its test if the answer is no |
 | `apps/desktop/src/renderer/workspace/test-panels/*.panel.tsx` | tests | the panel the panel-stack tests register; not a surface of the app |
 | `apps/desktop/src/renderer/**/*-fixture{,s}.ts` | tests | test fixtures |
 | `apps/desktop/src/renderer/workspace/palette/omni-latency.ts` | tests | the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26) |
 | `apps/desktop/src/renderer/components/topic-shape/diff-tones.ts` | tests | a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 | `apps/desktop/src/renderer/components/topic-shape/icicle-layout.ts` | nothing | a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 
-**Watch list** (2; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
+**Watch list** (1; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
 
 | Path | Reason |
 | --- | --- |
-| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | reached only by tests since the swap: the rebuilt import draws no cost chip (owner question 33); it goes with its test if the answer is no |
 | `apps/desktop/src/renderer/lib/cover-cache.ts` | reached only through ImportView at writing; the rebuilt composer reads it (`W/panels/import/Composer.tsx`), so it stays |
 
 <!-- legacy-scope:removal-scope:end -->

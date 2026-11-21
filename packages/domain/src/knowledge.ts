@@ -9,20 +9,6 @@ import {
   StableIdSchema
 } from "./primitives.js";
 
-export const ClaimSchema = z
-  .object({
-    id: StableIdSchema,
-    text: NonEmptyStringSchema,
-    sourceItemId: StableIdSchema,
-    evidenceChunkId: StableIdSchema.optional(),
-    sourceSpanId: StableIdSchema.optional(),
-    confidence: ConfidenceScoreSchema.optional(),
-    createdAt: IsoDateTimeSchema
-  })
-  .strict();
-
-export type Claim = z.infer<typeof ClaimSchema>;
-
 export const QuestionStatusSchema = z.enum(["open", "answered", "archived"]);
 
 export type QuestionStatus = z.infer<typeof QuestionStatusSchema>;
@@ -104,7 +90,6 @@ export const AtomicNoteSourceLinkSchema = z
     sourceItemId: StableIdSchema,
     chunkId: StableIdSchema,
     sourceSpanId: StableIdSchema.optional(),
-    claimId: StableIdSchema.optional(),
     relationType: z.string().min(1),
     confidence: ConfidenceScoreSchema.optional(),
     createdAt: IsoDateTimeSchema

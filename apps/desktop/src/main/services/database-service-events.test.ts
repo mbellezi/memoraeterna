@@ -10,6 +10,13 @@ import { DatabaseService } from "./database-service.js";
 
 const fakes = vi.hoisted(() => ({
   runMigrations: vi.fn(async () => ({ seed: { applied: false, seededMigrations: [] } })),
+  cleanupLegacyClaimNodes: vi.fn(async () => ({
+    ok: true,
+    removed: 0,
+    batches: 0,
+    ms: 0,
+    remaining: 0
+  })),
   startFails: false
 }));
 
@@ -22,6 +29,7 @@ vi.mock("electron", () => ({
 }));
 
 vi.mock("@app/db", () => ({
+  cleanupLegacyClaimNodes: fakes.cleanupLegacyClaimNodes,
   closePgPool: vi.fn(async () => undefined),
   createPgPool: () => ({
     query: async (text: string) => {

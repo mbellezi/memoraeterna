@@ -353,12 +353,13 @@ const constants: Constant[] = [
     reads: ["networkConfig.urlPreview.bodyMaxBytes"],
     literal: /5 \* 1024 \* 1024/u
   },
+  // The gateway reads `this.config`, which is `networkConfig.gateway` unless a test passes its own.
   {
     name: "maxBodyBytes (gateway)",
     file: gateway,
     key: "network.gateway.bodyMaxBytes",
     value: 10 * mebibyte,
-    reads: ["networkConfig.gateway.bodyMaxBytes"],
+    reads: ["options.config ?? networkConfig.gateway", "this.config.bodyMaxBytes"],
     literal: /const maxBodyBytes/u
   },
   {
@@ -366,8 +367,116 @@ const constants: Constant[] = [
     file: gateway,
     key: "network.gateway.sessionLifetimeMs",
     value: 24 * 60 * 60 * 1000,
-    reads: ["networkConfig.gateway.sessionLifetimeMs"],
+    reads: ["options.config ?? networkConfig.gateway", "this.config.sessionLifetimeMs"],
     literal: /const sessionLifetimeMs/u
+  },
+  {
+    name: "gateway default port",
+    file: gateway,
+    key: "network.gateway.defaultPort",
+    value: 47_831,
+    reads: ["this.config.defaultPort"],
+    literal: /47_?831/u
+  },
+  {
+    name: "gateway fallback ports",
+    file: gateway,
+    key: "network.gateway.fallbackPortCount",
+    value: 9,
+    reads: ["config.fallbackPortCount"]
+  },
+  {
+    name: "gateway session sweep",
+    file: gateway,
+    key: "network.gateway.sessionSweepIntervalMs",
+    value: 60_000,
+    reads: ["this.config.sessionSweepIntervalMs"]
+  },
+  {
+    name: "gateway sessions per client",
+    file: gateway,
+    key: "network.gateway.sessionsPerClientMax",
+    value: 8,
+    reads: ["this.config.sessionsPerClientMax"]
+  },
+  {
+    name: "gateway failed authentications",
+    file: gateway,
+    key: "network.gateway.authFailureLimit",
+    value: 10,
+    reads: ["this.config.authFailureLimit"]
+  },
+  {
+    name: "gateway failed authentication window",
+    file: gateway,
+    key: "network.gateway.authFailureWindowMs",
+    value: 60_000,
+    reads: ["this.config.authFailureWindowMs"]
+  },
+  {
+    name: "gateway authentication pause",
+    file: gateway,
+    key: "network.gateway.authLockoutMs",
+    value: 30_000,
+    reads: ["this.config.authLockoutMs"]
+  },
+  {
+    name: "gateway remembered failing client ids",
+    file: gateway,
+    key: "network.gateway.authFailureKeysMax",
+    value: 1_000,
+    reads: ["this.config.authFailureKeysMax"]
+  },
+  {
+    name: "gateway job poll",
+    file: gateway,
+    key: "network.gateway.jobPollIntervalMs",
+    value: 500,
+    reads: ["this.config.jobPollIntervalMs"],
+    literal: /scheduleJobPolling\(500\)/u
+  },
+  {
+    name: "gateway followed jobs per session",
+    file: gateway,
+    key: "network.gateway.followedJobsPerSessionMax",
+    value: 200,
+    reads: ["this.config.followedJobsPerSessionMax"]
+  },
+  {
+    name: "gateway refused-request log interval",
+    file: gateway,
+    key: "network.gateway.refusedLogIntervalMs",
+    value: 60_000,
+    reads: ["this.config.refusedLogIntervalMs"]
+  },
+  {
+    name: "gateway reads that may miss a followed job",
+    file: gateway,
+    key: "network.gateway.followedJobMissesMax",
+    value: 2,
+    reads: ["this.config.followedJobMissesMax"]
+  },
+  {
+    name: "YouTube details timeout",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.infoTimeoutMs",
+    value: 15_000,
+    reads: ["networkConfig.youtube", "this.limits.infoTimeoutMs"]
+  },
+  {
+    name: "YouTube transcript timeout",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.transcriptTimeoutMs",
+    value: 15_000,
+    reads: ["networkConfig.youtube", "this.limits.transcriptTimeoutMs"]
+  },
+  {
+    name: "YouTube caption tracks",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.captionTracksMax",
+    value: 20,
+    reads: ["networkConfig.youtube", "this.limits.captionTracksMax"],
+    literal: /const captionTracksMax/u
   },
 
   // Group 4: knowledge and Obsidian.
@@ -481,9 +590,12 @@ const valueAt = (key: string): unknown => {
 const leaves = (module: string, node: unknown, path: string[] = []): string[] =>
   typeof node === "number"
     ? [[module, ...path].join(".")]
-    : Object.entries(node as Record<string, unknown>).flatMap(([part, child]) =>
-        leaves(module, child, [...path, part])
-      );
+    : node !== null && typeof node === "object"
+      ? Object.entries(node as Record<string, unknown>).flatMap(([part, child]) =>
+          leaves(module, child, [...path, part])
+        )
+      : // A word list (the capture identity's dropped parameters) holds no number.
+        [];
 
 /** What a row requires of the text it is read from: every read present, the old literal gone. */
 const holds = (constant: Constant, text: string): boolean =>

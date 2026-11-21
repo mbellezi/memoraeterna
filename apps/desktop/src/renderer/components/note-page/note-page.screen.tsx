@@ -1,5 +1,6 @@
 import type { NotePage, NotePageRelation } from "@app/domain";
 
+import { PanelBodyStand } from "../../workspace/panel-body-stand";
 import { screenLocale, screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { toObjectNeighborhood } from "../viz/__fixtures__/neighbours-fixtures";
@@ -142,15 +143,17 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 export function render() {
   return (
-    <NotePageScreen
-      noteId={fixtureId(1)}
-      active
-      backLabel={words.back}
-      t={t}
-      onBack={noop}
-      onOpenNote={noop}
-      onOpenPassage={noop}
-      onNavigate={noop}
-    />
+    <PanelBodyStand>
+      <NotePageScreen
+        noteId={fixtureId(1)}
+        active
+        backLabel={words.back}
+        t={t}
+        onBack={noop}
+        onOpenNote={noop}
+        onOpenPassage={noop}
+        onNavigate={noop}
+      />
+    </PanelBodyStand>
   );
 }

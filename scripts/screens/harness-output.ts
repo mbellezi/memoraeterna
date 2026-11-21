@@ -17,6 +17,13 @@ import {
   type SheetEntry
 } from "./contact-sheet";
 import type { JobFiles } from "./harness-plan";
+import type { ContrastVerdict } from "../../e2e/support/contrast-surface";
+import {
+  contrastFailures,
+  contrastRunLines,
+  totalContrast,
+  type ContrastTotals
+} from "./contrast-check";
 import { allowedScrollLines, overflowFailures, type PageOverflowVerdict } from "./page-overflow";
 import {
   buildSidecar,
@@ -50,6 +57,12 @@ export interface HarnessOutputInput {
   determinism: readonly DeterminismLine[];
   /** `--determinism` was asked for: every job must leave a determinism line. */
   determinismAsked: boolean;
+  /**
+   * `--contrast` was asked for: the verdict of each capture's reading, by the file the capture wrote
+   * (a vision copy shares its base shot's). A capture that is not a vision copy and has no verdict
+   * fails: asked for, never read, is not a pass.
+   */
+  contrast?: { verdicts: ReadonlyMap<string, ContrastVerdict> };
   /** Overrides for the tests: the registered scrolling pages. */
   scrollingPages?: Readonly<Record<string, string>>;
   /** Overrides for the tests: the commit and dirty flag. */
@@ -69,6 +82,8 @@ export interface HarnessOutputs {
   sheets: SheetJob[];
   /** One line per surface for the console: paint times and the label drift. */
   summary: string[];
+  /** `--contrast`: the run's contrast summed over its captures (null when it was not asked for). */
+  contrast: ContrastTotals | null;
 }
 
 export function repositoryState(root: string): { commit: string | null; dirty: boolean | null } {
@@ -96,6 +111,7 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   const sidecars: Sidecar[] = [];
   const allowedPages: { surface: string; verdict: PageOverflowVerdict }[] = [];
   const bySurface = new Map<string, SheetEntry[]>();
+  const counted: ContrastVerdict[] = [];
 
   for (const capture of input.captures) {
     const result = input.results.get(capture.index);
@@ -103,6 +119,10 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       failures.push(`${capture.file}: written for a job that reported no result`);
       continue;
     }
+    // The verdict of a base shot, interaction state or focus shot; a vision copy carries its base's and reports nothing twice.
+    const contrastVerdict = capture.contrastFile
+      ? (input.contrast?.verdicts.get(capture.contrastFile) ?? null)
+      : null;
     const sidecar = buildSidecar(capture, result, {
       run: input.run,
       commit: state.commit,
@@ -110,7 +130,9 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       locale: input.locale,
       reducedMotion: input.reducedMotion,
       focus: input.focus,
-      ...(input.scrollingPages ? { scrollingPages: input.scrollingPages } : {})
+      ...(input.scrollingPages ? { scrollingPages: input.scrollingPages } : {}),
+      // A vision copy carries its base shot's verdict (so it is not "verified" beside a failing base).
+      ...(input.contrast ? { contrast: contrastVerdict } : {})
     });
     sidecars.push(sidecar);
     const path = join(input.outDirectory, capture.sidecar);
@@ -125,6 +147,16 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       else
         for (const problem of overflowFailures(sidecar.pageOverflow))
           failures.push(`${capture.file}: ${problem}`);
+    }
+    if (input.contrast && capture.kind !== "vision") {
+      if (contrastVerdict) {
+        counted.push(contrastVerdict);
+        for (const line of contrastFailures(contrastVerdict))
+          failures.push(`${capture.file}: ${line}`);
+      } else
+        failures.push(
+          `${capture.file}: the page reported no contrast reading (asked for with --contrast)`
+        );
     }
     if (sidecar.pageOverflow)
       allowedPages.push({ surface: result.surface, verdict: sidecar.pageOverflow });
@@ -144,6 +176,7 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   if (!input.shots) {
     const asked = [
       input.determinismAsked ? "--determinism" : null,
+      input.contrast ? "--contrast" : null,
       input.jobs.some((job) => (job.files?.vision.length ?? 0) > 0) ? "--vision" : null,
       input.jobs.some((job) => (job.files?.interactions.length ?? 0) > 0) ? "--interact" : null,
       input.contactSheet ? "--contact-sheet" : null
@@ -226,5 +259,7 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       });
     }
   }
-  return { sidecars, timings, failures, sheets, summary };
+  const contrast = input.contrast ? totalContrast(counted) : null;
+  if (contrast) summary.push(...contrastRunLines(contrast));
+  return { sidecars, timings, failures, sheets, summary, contrast };
 }

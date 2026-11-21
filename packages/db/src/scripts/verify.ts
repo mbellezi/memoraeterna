@@ -35,8 +35,6 @@ const expectedTables = [
   "similarity_debug_results",
   "entities",
   "entity_mentions",
-  "claims",
-  "claim_entity_links",
   "entity_relations",
   "atomic_note_entity_links"
 ];

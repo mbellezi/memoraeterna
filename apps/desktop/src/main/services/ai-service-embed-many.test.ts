@@ -59,7 +59,6 @@ function routeOf(id: string) {
   return {
     routeKey: "embedding",
     profileId,
-    privacyMode: "allow_remote",
     providerConfigId: id,
     localModelId: null,
     provider: "openai-compatible",

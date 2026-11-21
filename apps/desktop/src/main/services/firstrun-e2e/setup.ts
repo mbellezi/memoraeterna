@@ -189,7 +189,6 @@ export async function signInWriter(input: SetupInput): Promise<AiProfile> {
   const created = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesCreate, {
     name: writerProfileName,
     isDefault: true,
-    privacyMode: "allow_remote",
     outputLanguage: "ui"
   });
   return ipc.invoke<AiProfile>(ipcChannels.aiProfilesUpdate, {

@@ -7,6 +7,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { isWriterStage } from "../../../components/onboarding/import-estimate";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -19,6 +20,7 @@ import {
   type ImportMode
 } from "../../add/add-model";
 import { optionalStages, planWithStageToggled } from "../../add/plan-options";
+import { ImportEstimate, unknownBasis } from "./ImportEstimate";
 import { QuietTag, SectionLabel } from "./page-parts";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Checkbox } from "../../../components/ui/checkbox";
@@ -112,7 +114,8 @@ function OptionCard({
  * "Mais opções de importação" (frames 1d and 1e): each group says its scope. The mode and the
  * review stay for the next imports; the destination and custom stages are for this import only.
  * "Personalizar etapas" sits under the modes it adjusts and always says how many stages the plan
- * runs. Removing a saved plan asks in the confirm dialog (it replaces the old `window.confirm`).
+ * runs, and a line under the modes says what the plan costs (a file's size is known only on the
+ * review, which says it again; the line follows "Revisar a estrutura"). Removing a saved plan asks in the confirm dialog (it replaces the old `window.confirm`).
  */
 export function MoreOptions({
   t,
@@ -123,6 +126,8 @@ export function MoreOptions({
   onReviewStructure,
   customPlan,
   onCustomPlan,
+  onOpenAiSettings,
+  writerModel,
   portal = true,
   initialCustomizeOpen = false,
   initialRemovingId
@@ -136,6 +141,10 @@ export function MoreOptions({
   /** Stages chosen by hand for this import, or null to follow the mode. */
   customPlan: ProcessingPlanRequest | null;
   onCustomPlan: (plan: ProcessingPlanRequest | null) => void;
+  /** Opens Settings › IA from the cost line when no writing model is ready. */
+  onOpenAiSettings?: () => void;
+  /** The writing model's name as Settings shows it, for the cost line. */
+  writerModel?: string | null;
   portal?: boolean;
   /** A screen or a test opens "Personalizar etapas" (frame 1e). */
   initialCustomizeOpen?: boolean;
@@ -148,6 +157,11 @@ export function MoreOptions({
       : ({ status: "ready", writer: writerRouteReady } as const);
   const plan = customPlan ?? planOfMode(mode);
   const effective = resolveProcessingPlan(plan).effectiveStages;
+  // Without a writing model the writing stages complete with nothing written: the count says what
+  // really runs, the same number the searchable mode shows.
+  const running =
+    writerRouteReady === false ? effective.filter((stage) => !isWriterStage(stage)) : effective;
+  const [paid, setPaid] = useState(false);
   const [saved, setSaved] = useState<SavedPlan[]>([]);
   const [savedState, setSavedState] = useState<"loading" | "ready" | "error">("loading");
   const [name, setName] = useState("");
@@ -231,10 +245,21 @@ export function MoreOptions({
             />
           ))}
         </RadioCards>
+        {/* What the chosen plan costs on the writing route: it follows the mode and the stages. */}
+        <ImportEstimate
+          t={t}
+          plan={plan}
+          basis={unknownBasis}
+          variant="caption"
+          review={reviewStructure}
+          model={writerModel ?? null}
+          onPaid={setPaid}
+          {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+        />
         <Disclosure
           summary={t("import.options.customize")}
           meta={t("import.options.stagesInPlan", {
-            values: { count: optionalStages.filter((stage) => effective.includes(stage)).length }
+            values: { count: optionalStages.filter((stage) => running.includes(stage)).length }
           })}
           defaultOpen={initialCustomizeOpen || customPlan !== null}
         >
@@ -325,7 +350,11 @@ export function MoreOptions({
           checked={reviewStructure}
           onCheckedChange={onReviewStructure}
           label={t("import.options.reviewStructure")}
-          description={t("import.options.reviewStructureHint")}
+          description={
+            paid
+              ? `${t("import.options.reviewStructureHint")}. ${t("import.options.reviewStructureCostHint")}`
+              : t("import.options.reviewStructureHint")
+          }
           className="px-1"
         />
       </section>

@@ -7,6 +7,8 @@
 import type { LanguageCode } from "../../packages/i18n/src/index";
 import { describePixelDifference } from "./determinism";
 import type { VisionFilter } from "./filters";
+import type { ContrastVerdict } from "../../e2e/support/contrast-surface";
+import { contrastFailures } from "./contrast-check";
 import { fixtureLanguage } from "./fixtures/lang";
 import type { MountResult, TimingReading } from "./harness";
 import {
@@ -76,6 +78,8 @@ export interface CaptureLine {
   steps?: string;
   /** The page and its content as the page read them after the shot (F6 OVF); absent in older runs. */
   overflow?: PageOverflowReading | null;
+  /** The capture process's reading of the page for `--contrast` (a gzipped file the run judges, then drops). */
+  contrastFile?: string | null;
   size: { width: number; height: number } | null;
   /** The base shot a vision copy derives from. */
   source?: string;
@@ -108,6 +112,8 @@ export interface Sidecar {
   reducedMotion: boolean;
   /** The page-overflow check's reading and verdict for this capture; null when the page read none. */
   pageOverflow: PageOverflowVerdict | null;
+  /** `--contrast`: the capture's contrast verdict (D21), or null when the run did not ask for one or it was not read. */
+  contrast: ContrastVerdict | null;
   /** What the page said it had: language, theme class, viewport, motion preference. */
   rendered: MountResult["rendered"] | null;
   timing: TimingReading | null;
@@ -127,6 +133,8 @@ export interface SidecarContext {
   focus: string | null;
   /** The surfaces registered as scrolling pages (default: `scrollingPages`); the tests hand their own. */
   scrollingPages?: Readonly<Record<string, string>>;
+  /** The capture's contrast verdict when the run asked for `--contrast` and it was read; its failures are the capture's problems. */
+  contrast?: ContrastVerdict | null;
 }
 
 export function buildSidecar(
@@ -143,7 +151,8 @@ export function buildSidecar(
     ),
     ...(result.ok ? [] : result.reasons),
     ...(capture.problems ?? []),
-    ...(pageOverflow ? overflowFailures(pageOverflow) : [])
+    ...(pageOverflow ? overflowFailures(pageOverflow) : []),
+    ...(context.contrast ? contrastFailures(context.contrast) : [])
   ];
   return {
     schema: 1,
@@ -169,6 +178,7 @@ export function buildSidecar(
     derivedFrom: capture.source ? capture.source.slice(capture.source.lastIndexOf("/") + 1) : null,
     reducedMotion: context.reducedMotion,
     pageOverflow,
+    contrast: context.contrast ?? null,
     rendered: result.rendered ?? null,
     timing: result.timing ?? null,
     labelDriftPx: result.driftPx ?? null,
