@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -117,7 +120,14 @@ function fakeDb(overrides: Partial<Record<keyof typeof exportQueries, unknown[]>
       }
     ],
     windowCoverage: [
-      { operations: 2, windows: 5, passages: 9, coverageRepairs: 1, unaccountedPassages: 0 }
+      {
+        operations: 2,
+        receiptsWithoutCoverage: 0,
+        windows: 5,
+        passages: 9,
+        coverageRepairs: 1,
+        unaccountedPassages: 0
+      }
     ],
     ...overrides
   };
@@ -229,6 +239,7 @@ describe("the arm export", () => {
     ]);
     expect(exported.windowCoverage).toEqual({
       operations: 2,
+      receiptsWithoutCoverage: 0,
       windows: 5,
       passages: 9,
       coverageRepairs: 1,
@@ -270,6 +281,35 @@ describe("the arm export", () => {
     ).rejects.toThrow(/share the path root-a\/Same/);
     const stray = fakeDb({ mentions: [{ sourceItemId: "elsewhere", entityId: "e1" }] });
     await expect(readArmExport(stray.db, input)).rejects.toThrow(/outside the run/);
+  });
+
+  it("reads the coverage from the receipts under the very keys the product writes there", () => {
+    // The product persists the coverage on every window receipt (`metadata.window.coverage`, no debug gate) from the
+    // object it also traces: a key renamed there must break this, not silently read as zero.
+    const product = readFileSync(
+      resolve(import.meta.dirname, "../../apps/desktop/src/main/services/knowledge-service.ts"),
+      "utf8"
+    );
+    const block = /const windowCoverage = \{([^}]*)\};/u.exec(product)?.[1] ?? "";
+    const written = [...block.matchAll(/^\s*(\w+):/gmu)].map((match) => match[1]);
+    expect(written).toEqual(
+      expect.arrayContaining([
+        "windows",
+        "passages",
+        "coverage_repairs",
+        "failed_coverage_repairs",
+        "unaccounted_passages",
+        "dropped_entities_at_bounds",
+        "dropped_relations_at_bounds"
+      ])
+    );
+    expect(product).toMatch(/window: \{[^]*?coverage: windowCoverage/u);
+    const read = [...exportQueries.windowCoverage.matchAll(/'coverage'->>'(\w+)'/gu)].map(
+      (match) => match[1]
+    );
+    expect(read.sort()).toEqual(written.filter((key) => key !== "unaccounted_chunk_ids").sort());
+    expect(exportQueries.windowCoverage).toContain("from knowledge_generations");
+    expect(exportQueries.windowCoverage).not.toContain("monitoring_operations");
   });
 
   it("refuses a file that is not an arm export", () => {

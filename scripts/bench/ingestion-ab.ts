@@ -8,9 +8,11 @@
  *
  *   npm run ab:ingestion -- --help
  */
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { listGraphAnswerEntities } from "../golden/graph-salvage-share.ts";
@@ -27,7 +29,13 @@ import {
   type ArmRequest,
   type RunDeps
 } from "./ingestion-ab-arm-runner.ts";
-import { ArmExportError, parseArmExport, readArmExport, type Db } from "./ingestion-ab-export.ts";
+import {
+  ArmExportError,
+  parseArmExport,
+  readArmExport,
+  type ArmExportTool,
+  type Db
+} from "./ingestion-ab-export.ts";
 import {
   buildO1Report,
   checkReferenceSummary,
@@ -98,9 +106,12 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
         a lock another raise holds (one older than 60 s is reported, never taken over) and any run under the paid-route
         stop (exit 6). The cumulative stop is unchanged: a raise that could pass it prints a WARNING line.
 
-  --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2]
+  --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2] [--replace]
         Reads the arm's scratch database (read-only SQL) into its export.json (written once, never overwritten). A
-        --db file must lie inside the arm's own clone.
+        --db file must lie inside the arm's own clone. The export names the checkout that read it (its commit).
+        --replace reads an arm that already has an export again (a later tool): the old export.json is moved to
+        export.<n>.json beside it, never deleted, and the new one and the arm's report say which export it replaced and
+        the two tools' commits.
   --export <label> --summary <golden summary.json> --db <connection.json|postgres url> --out <export.json>
         The same for a recorded run outside an A/B run (F4's GOLDN2, a floor recording), for --o1.
 
@@ -142,6 +153,8 @@ export interface IngestionAbIo {
   /** The worktree's HEAD, injected by tests. */
   head?: string;
   now?: () => Date;
+  /** The commit of the checkout this tool runs from, and whether it has uncommitted changes (tests replace it). */
+  toolCommit?: () => Promise<ArmExportTool>;
 }
 
 export interface IngestionAbResult {
@@ -159,6 +172,7 @@ const options = {
   tokens: { type: "string" },
   "max-wall-minutes": { type: "string" },
   export: { type: "string" },
+  replace: { type: "boolean" },
   "arm-report": { type: "string" },
   "panel-pages": { type: "boolean" },
   "panel-verdict": { type: "boolean" },
@@ -423,6 +437,27 @@ export async function runIngestionAb(
   }
 }
 
+/** The commit of the checkout this file lives in: what a re-read export names as its tool. */
+async function realToolCommit(): Promise<ArmExportTool> {
+  const cwd = dirname(fileURLToPath(import.meta.url));
+  const git = (args: string[]) =>
+    new Promise<string>((resolveOutput, reject) =>
+      execFile("git", args, { cwd }, (error, stdout) =>
+        error ? reject(error) : resolveOutput(stdout.trim())
+      )
+    );
+  try {
+    return {
+      commit: await git(["rev-parse", "HEAD"]),
+      dirty: (await git(["status", "--porcelain", "--untracked-files=no"])) !== ""
+    };
+  } catch {
+    throw new ArmExportError(
+      "the checkout this tool runs from is not a git work tree: an export names the commit that read it"
+    );
+  }
+}
+
 /** An export is written once: the flag refuses a second writer that raced the existence check. */
 async function writeOnce(target: string, text: string): Promise<void> {
   try {
@@ -552,6 +587,7 @@ async function standaloneExportMode(values: Values, io: IngestionAbIo): Promise<
     await readJsonFile(summaryPath, "the golden summary"),
     summaryPath
   );
+  if (values.replace) throw new UsageError("--replace applies to an arm's export, not to --out");
   const target = resolve(need(values.out, "--out"));
   if (existsSync(target))
     throw new ArmExportError(`${target} already exists: an export is never overwritten`);
@@ -564,6 +600,7 @@ async function standaloneExportMode(values: Values, io: IngestionAbIo): Promise<
       })),
       startedAt: new Date(summary.startedAt),
       database: session.info,
+      tool: await (io.toolCommit ?? realToolCommit)(),
       ...(io.now ? { now: io.now } : {})
     });
     await mkdir(dirname(target), { recursive: true });
@@ -572,6 +609,12 @@ async function standaloneExportMode(values: Values, io: IngestionAbIo): Promise<
   } finally {
     await session.close();
   }
+}
+
+/** The first `export.<n>.json` of an arm's folder that does not exist yet. */
+async function nextExportName(folder: string): Promise<string> {
+  for (let n = 1; ; n += 1)
+    if (!existsSync(join(folder, `export.${n}.json`))) return `export.${n}.json`;
 }
 
 async function exportMode(
@@ -589,8 +632,10 @@ async function exportMode(
     summaryPath
   );
   const target = join(folder, "export.json");
-  if (existsSync(target))
-    throw new ArmExportError(`${target} already exists: an export is never overwritten`);
+  if (existsSync(target) && !values.replace)
+    throw new ArmExportError(
+      `${target} already exists: an export is never overwritten (--replace reads the arm again and keeps this one beside it as export.<n>.json)`
+    );
   const db = need(values.db, "--db");
   // A connection file names the clone's own database: one from another folder reads another arm's data (review N2d).
   if (!/^postgres(ql)?:/iu.test(db)) {
@@ -607,6 +652,11 @@ async function exportMode(
         `--db ${db} is not inside ${arm}'s clone ${record.profile}: the export reads the arm's own database`
       );
   }
+  const tool = await (io.toolCommit ?? realToolCommit)();
+  // The export being replaced is read first (it must parse), and moved only once the new one is read.
+  const earlier = existsSync(target)
+    ? parseArmExport(await readJsonFile(target, `${arm}'s export`), target)
+    : null;
   const session = await (io.openDb ?? realOpenDb)(db);
   try {
     const exported = await readArmExport(session.db, {
@@ -616,12 +666,40 @@ async function exportMode(
       })),
       startedAt: new Date(summary.startedAt),
       database: session.info,
+      tool,
+      ...(earlier
+        ? {
+            replaces: {
+              file: await nextExportName(folder),
+              exportedAt: earlier.exportedAt,
+              tool: earlier.tool ?? null
+            }
+          }
+        : {}),
       ...(io.now ? { now: io.now } : {})
     });
-    await writeOnce(target, `${JSON.stringify(exported)}\n`);
+    let kept = "";
+    if (earlier && exported.replaces) {
+      kept = join(folder, exported.replaces.file);
+      await link(target, kept).catch((error: NodeJS.ErrnoException) => {
+        throw error.code === "EEXIST"
+          ? new ArmExportError(`${kept} already exists: an export is never overwritten`)
+          : error;
+      });
+      await unlink(target);
+    }
+    try {
+      await writeOnce(target, `${JSON.stringify(exported)}\n`);
+    } catch (error) {
+      // The new export could not be written: the old one goes back, so the arm is never left without an export.
+      if (kept) await link(kept, target).then(() => unlink(kept));
+      throw error;
+    }
     return (
       `Exported ${arm}${attempt === 2 ? ".2" : ""} to ${target}: ${exported.tree.length} sources, ${exported.calls.length} calls, ` +
-      `${exported.entities.length} entities, ${exported.summaries.length} summaries.\nNext: --arm-report ${arm} --run ${run}`
+      `${exported.entities.length} entities, ${exported.summaries.length} summaries.` +
+      (kept ? `\nThe earlier export is kept as ${kept}.` : "") +
+      `\nNext: --arm-report ${arm} --run ${run}`
     );
   } finally {
     await session.close();

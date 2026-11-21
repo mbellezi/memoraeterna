@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useReducer,
   useRef,
   type FocusEvent,
@@ -33,7 +34,10 @@ import { connectionsDetail, suggestionVerdict } from "../../workspace/context-mo
 import { PathLine, StanceLegend } from "../../workspace/context/context-parts";
 import { useResolved } from "../../workspace/context/context-reads";
 import { relationTypeView } from "../../lib/relation-stance";
-import { EgoGraph } from "../graph/EgoGraph";
+import { buildDialModel } from "../viz/dial/dial-model";
+import { useNeighbourhood } from "../viz/dial/dial-reads";
+import { SmallDial, SmallDialSkeleton } from "../viz/dial/SmallDial";
+import { LoadingState } from "../ui/skeleton";
 import { ObjectKindGlyph } from "../ui/glyphs";
 import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 import { Button } from "../ui/button";
@@ -70,6 +74,55 @@ const focusRing =
 
 export interface RelationsMore {
   status: "idle" | "loading" | "error";
+}
+
+/**
+ * The Note page's Graph tab (F6 T212, design §5.1 "Context-panel variant"): the small dial of the
+ * note's connections, read from `objects.neighborhood` while the page is shown and again on each
+ * revision. A read that fails turns the tab off (the list stays), as the ego graph did.
+ */
+function NoteDial({
+  t,
+  noteId,
+  revision,
+  active,
+  onOpenNote,
+  onUnavailable
+}: {
+  t: Translator;
+  noteId: string;
+  revision: number;
+  active: boolean;
+  onOpenNote: (noteId: string) => void;
+  onUnavailable: () => void;
+}) {
+  const { load } = useNeighbourhood(noteId, active, revision);
+  const model = useMemo(
+    () =>
+      load.status === "ready" ? buildDialModel(load.answer, t("map.grafo.center.untitled")) : null,
+    [load, t]
+  );
+  const failed = load.status === "error" || load.status === "missing";
+  const unavailable = useRef(onUnavailable);
+  useEffect(() => {
+    unavailable.current = onUnavailable;
+  });
+  useEffect(() => {
+    if (failed) unavailable.current();
+  }, [failed]);
+  if (load.status === "loading")
+    return (
+      <LoadingState t={t}>
+        <SmallDialSkeleton />
+      </LoadingState>
+    );
+  if (!model) return null;
+  return (
+    <div data-note-dial="">
+      {/* No "Ver como lista" here: the Lista/Grafo toggle right above already says it (round 4). */}
+      <SmallDial t={t} model={model} onOpenNote={onOpenNote} side />
+    </div>
+  );
 }
 
 /**
@@ -855,7 +908,7 @@ export function NoteRelations({
         {summary ? (
           <RelationSummary t={t} relations={relations} />
         ) : drawing && graph ? (
-          <EgoGraph
+          <NoteDial
             key={thisId}
             t={t}
             noteId={thisId}
@@ -863,10 +916,6 @@ export function NoteRelations({
             active={graph.active}
             onOpenNote={onOpenNote}
             onUnavailable={() => dispatchView({ type: "unavailable" })}
-            onShowList={() => {
-              dispatchView({ type: "choose", view: "list" });
-              listTab.current?.focus();
-            }}
           />
         ) : (
           <>

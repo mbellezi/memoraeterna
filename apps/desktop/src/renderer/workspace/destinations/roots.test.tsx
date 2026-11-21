@@ -128,6 +128,24 @@ describe("a root reports its own surface and state", () => {
     expect(readMapAddress(destinationRoots.map)).toEqual({ lens: "shape", scope: null });
     expect(readMapAddress(destinationRoots.inbox)).toEqual({ lens: "shape", scope: null });
   });
+
+  it("reads the Grafo's centre: a note centres, a topic or no scope does not (F6 T212)", () => {
+    const id = "00000000-0000-4000-8000-000000000007";
+    expect(
+      readMapAddress(formatView({ view: "map", lens: "relations", scope: { kind: "note", id } }))
+    ).toEqual({ lens: "relations", scope: `memora://note/${id}`, center: id });
+    const topic = readMapAddress(
+      formatView({ view: "map", lens: "relations", scope: { kind: "topic", id } })
+    );
+    expect(topic).toEqual({ lens: "relations", scope: `memora://topic/${id}` });
+    expect(topic.center).toBeUndefined();
+    expect(readMapAddress(formatView({ view: "map", lens: "relations" }))).toEqual({
+      lens: "relations",
+      scope: null
+    });
+    for (const malformed of ["", "memora://view/map?lens=relations&scope=note:", "not an address"])
+      expect(readMapAddress(malformed).center).toBeUndefined();
+  });
 });
 
 describe("the side columns of the roots", () => {

@@ -370,10 +370,14 @@ describe("round 3: dangling line ends and header anchors", () => {
         const dangling = layout.labels
           .filter((label) => danglingLineEnds(label.lines, locale) > 0)
           .map((label) => label.lines.join(" / "));
-        // One is left where every other break of three lines strands a word alone on a line.
+        // One is left where every other break of three lines strands a word alone on a line; one
+        // more where three even lines read as one name (T212 round 4: "rápido mesmo sem").
         expect(dangling).toEqual(
           locale === "pt-BR" && list === round3Neighbours11
-            ? ["Sílabas sem sentido / controlam o / conhecimento prévio"]
+            ? [
+                "Reaprender é mais / rápido mesmo sem / lembrança consciente",
+                "Sílabas sem sentido / controlam o / conhecimento prévio"
+              ]
             : []
         );
         expect(layout.stats.oneWordLast).toBe(0);

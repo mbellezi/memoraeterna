@@ -742,7 +742,7 @@ export async function prepareGoldenRun(
  * The record's retry (F6 T182, the first-run harness's FRMISS card): in a recording a transient remote failure is tried
  * again below the cassette and above the provider's adapter, so the product sees one slow call, the work keeps the
  * order a replay follows, and a failed call is not left as a gap in the cassette. The decorator is the harness's
- * cassette.wrap(retry.wrap(adapter)) of firstrun-e2e/run.ts; it adds no field to a request, so the cassette's keys
+ * cassette.wrap(retry.wrap(adapter)) of the first-run harness's run module; it adds no field to a request, so the cassette's keys
  * are the ones cassette.wrap(adapter) gives (asserted in the test). Replays never install it. The decorator is read
  * as an adapter registers (the first call of a remote route), which is after this preparation.
  */

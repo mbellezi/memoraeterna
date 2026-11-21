@@ -50,6 +50,9 @@ export interface ArmShape {
   fingerprint?: string;
   /** Window coverage repairs that failed (T183's `failed_coverage_repairs`): the cassette cannot replay them. */
   failedCoverageRepairs?: number;
+  /** Window receipts that carry no coverage block, and a window total other than the first graph answers'. */
+  receiptsWithoutCoverage?: number;
+  coverageWindows?: number;
 }
 
 let tick = 0;
@@ -87,6 +90,46 @@ function call(
 }
 
 const entityName = (path: string, index: number) => `entity ${path} ${index}`;
+
+/**
+ * The coverage a windowed arm's receipts sum to: one window per succeeded first graph call (the windowed prompt's
+ * answers in the cassette), one coverage block per receipt except the shape's `receiptsWithoutCoverage`. A control has none.
+ */
+function windowCoverageOf(
+  arm: ArmName,
+  shape: ArmShape,
+  calls: readonly ExportCall[],
+  receipts: number
+): ArmExport["windowCoverage"] {
+  if (armSpecs[arm].graphWindow === "off")
+    return {
+      operations: 0,
+      receiptsWithoutCoverage: 0,
+      windows: 0,
+      passages: 0,
+      coverageRepairs: 0,
+      failedCoverageRepairs: 0,
+      unaccountedPassages: 0,
+      droppedEntitiesAtBounds: 0,
+      droppedRelationsAtBounds: 0
+    };
+  const answered = calls.filter(
+    (item) =>
+      item.operation === "graph_source_chunks" && !item.isRepair && item.status === "succeeded"
+  ).length;
+  const without = Math.min(shape.receiptsWithoutCoverage ?? 0, receipts);
+  return {
+    operations: receipts - without,
+    receiptsWithoutCoverage: without,
+    windows: shape.coverageWindows ?? answered,
+    passages: 197,
+    coverageRepairs: shape.failedCoverageRepairs ?? 0,
+    failedCoverageRepairs: shape.failedCoverageRepairs ?? 0,
+    unaccountedPassages: 0,
+    droppedEntitiesAtBounds: 0,
+    droppedRelationsAtBounds: 0
+  };
+}
 
 export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport {
   const fixture: GoldenSmallFixture = goldenSmallNodes();
@@ -184,6 +227,16 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
       skipReason: skip.skipReason
     });
 
+  // T183's receipts: a windowed arm shows its window on every source's graph generation, a control shows none.
+  const windowReceipts =
+    armSpecs[arm].graphWindow === "off" || shape.noWindowReceipts
+      ? (shape.windowReceipts ?? [])
+      : fixture.chapters.map((id) => ({
+          path: byId.get(id)!.path,
+          maxInputCharacters: shape.windowSize ?? Number(armSpecs[arm].graphWindow),
+          promptVersion: "knowledge-graph-window-v1"
+        }));
+
   return {
     format: "memora-ab-arm-export",
     version: 1,
@@ -199,37 +252,8 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
     stages,
     graphPromptFingerprints: [shape.fingerprint ?? "graph-fingerprint-1"],
     noteRelations: shape.noteRelations ?? 30,
-    // T183's receipts: a windowed arm shows its window on every source's graph generation, a control shows none.
-    windowReceipts:
-      armSpecs[arm].graphWindow === "off" || shape.noWindowReceipts
-        ? (shape.windowReceipts ?? [])
-        : fixture.chapters.map((id) => ({
-            path: byId.get(id)!.path,
-            maxInputCharacters: shape.windowSize ?? Number(armSpecs[arm].graphWindow),
-            promptVersion: "knowledge-graph-window-v1"
-          })),
-    windowCoverage:
-      armSpecs[arm].graphWindow === "off"
-        ? {
-            operations: 0,
-            windows: 0,
-            passages: 0,
-            coverageRepairs: 0,
-            failedCoverageRepairs: 0,
-            unaccountedPassages: 0,
-            droppedEntitiesAtBounds: 0,
-            droppedRelationsAtBounds: 0
-          }
-        : {
-            operations: 28,
-            windows: 75,
-            passages: 197,
-            coverageRepairs: shape.failedCoverageRepairs ?? 0,
-            failedCoverageRepairs: shape.failedCoverageRepairs ?? 0,
-            unaccountedPassages: 0,
-            droppedEntitiesAtBounds: 0,
-            droppedRelationsAtBounds: 0
-          }
+    windowReceipts,
+    windowCoverage: windowCoverageOf(arm, shape, calls, windowReceipts.length)
   };
 }
 

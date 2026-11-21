@@ -56,10 +56,24 @@ const entitySchema = z.object({
   aliases: z.array(z.string())
 });
 
+const toolSchema = z.object({ commit: z.string(), dirty: z.boolean() });
+export type ArmExportTool = z.infer<typeof toolSchema>;
+
 export const armExportSchema = z.object({
   format: z.literal("memora-ab-arm-export"),
   version: z.literal(1),
   exportedAt: z.string(),
+  /** The checkout that read this export (the tool's own commit); absent on an export filed before it was recorded. */
+  tool: toolSchema.optional(),
+  /** Set when a later tool read the arm again (`--export --replace`): the export it replaced, kept beside it. */
+  replaces: z
+    .object({
+      file: z.string(),
+      exportedAt: z.string(),
+      /** The replaced export's tool; null when it recorded none (the run's build commit then stood for it). */
+      tool: toolSchema.nullable()
+    })
+    .optional(),
   database: z.object({ host: z.string(), port: z.number().nullable(), name: z.string() }),
   /** The run's start: calls before it belong to earlier work in the same database. */
   startedAt: z.string(),
@@ -102,10 +116,18 @@ export const armExportSchema = z.object({
       })
     )
     .default([]),
-  /** The sum of T183's `graph_window_coverage` operations (windows, passages, coverage repairs, unaccounted). */
+  /**
+   * The sum of T183's coverage blocks (`knowledge_generations.metadata.window.coverage`, one per window receipt):
+   * windows, passages, coverage repairs, unaccounted. They are read from the receipts, which the product persists with
+   * no condition; the `graph_window_coverage` monitoring operation exists only while the profile's debug mode is on,
+   * and an A/B profile runs with it off. `operations` counts the receipts that carry a coverage block (the name is kept
+   * so that exports filed by the earlier tool, which counted monitoring operations, still parse).
+   */
   windowCoverage: z
     .object({
       operations: z.number().int().nonnegative(),
+      /** Window receipts with no coverage block: the contract left no record on them. */
+      receiptsWithoutCoverage: z.number().int().nonnegative().default(0),
       windows: z.number().nonnegative(),
       passages: z.number().nonnegative(),
       /** Coverage repair calls sent, failed ones included. */
@@ -119,6 +141,7 @@ export const armExportSchema = z.object({
     })
     .default({
       operations: 0,
+      receiptsWithoutCoverage: 0,
       windows: 0,
       passages: 0,
       coverageRepairs: 0,
@@ -159,6 +182,10 @@ export interface ExportInput {
   startedAt: Date;
   database: ArmExport["database"];
   now?: () => Date;
+  /** The checkout that reads (recorded in the export). */
+  tool?: ArmExportTool;
+  /** The export this one replaces (`--replace`). */
+  replaces?: ArmExport["replaces"];
 }
 
 const cut = (text: string | null, limit = 300): string | null =>
@@ -226,15 +253,19 @@ export const exportQueries = {
      from knowledge_generations g
      where g.source_item_id = any($1::uuid[]) and g.metadata ? 'window'
      order by g.source_item_id, g.created_at`,
-  windowCoverage: `select count(*)::int as operations,
-            coalesce(sum((m.details->>'windows')::numeric), 0)::float8 as windows,
-            coalesce(sum((m.details->>'passages')::numeric), 0)::float8 as passages,
-            coalesce(sum((m.details->>'coverage_repairs')::numeric), 0)::float8 as "coverageRepairs",
-            coalesce(sum((m.details->>'failed_coverage_repairs')::numeric), 0)::float8 as "failedCoverageRepairs",
-            coalesce(sum((m.details->>'unaccounted_passages')::numeric), 0)::float8 as "unaccountedPassages",
-            coalesce(sum((m.details->>'dropped_entities_at_bounds')::numeric), 0)::float8 as "droppedEntitiesAtBounds",
-            coalesce(sum((m.details->>'dropped_relations_at_bounds')::numeric), 0)::float8 as "droppedRelationsAtBounds"
-     from monitoring_operations m where m.operation = 'graph_window_coverage' and m.started_at >= $1`,
+  // The coverage block the product writes on every window receipt (knowledge-service.ts `windowCoverage`, persisted as
+  // `metadata.window.coverage` with no debug gate), over the same receipts `windowReceipts` lists.
+  windowCoverage: `select count(*) filter (where jsonb_typeof(g.metadata->'window'->'coverage') = 'object')::int as operations,
+            count(*) filter (where jsonb_typeof(g.metadata->'window'->'coverage') is distinct from 'object')::int as "receiptsWithoutCoverage",
+            coalesce(sum((g.metadata->'window'->'coverage'->>'windows')::numeric), 0)::float8 as windows,
+            coalesce(sum((g.metadata->'window'->'coverage'->>'passages')::numeric), 0)::float8 as passages,
+            coalesce(sum((g.metadata->'window'->'coverage'->>'coverage_repairs')::numeric), 0)::float8 as "coverageRepairs",
+            coalesce(sum((g.metadata->'window'->'coverage'->>'failed_coverage_repairs')::numeric), 0)::float8 as "failedCoverageRepairs",
+            coalesce(sum((g.metadata->'window'->'coverage'->>'unaccounted_passages')::numeric), 0)::float8 as "unaccountedPassages",
+            coalesce(sum((g.metadata->'window'->'coverage'->>'dropped_entities_at_bounds')::numeric), 0)::float8 as "droppedEntitiesAtBounds",
+            coalesce(sum((g.metadata->'window'->'coverage'->>'dropped_relations_at_bounds')::numeric), 0)::float8 as "droppedRelationsAtBounds"
+     from knowledge_generations g
+     where g.source_item_id = any($1::uuid[]) and g.metadata ? 'window'`,
   noteRelations: `select count(*)::int as count
      from atomic_note_relations r
      join atomic_notes sn on sn.id = r.source_atomic_note_id
@@ -450,6 +481,7 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
   const coverage = (
     await db.query<{
       operations: number;
+      receiptsWithoutCoverage: number;
       windows: number;
       passages: number;
       coverageRepairs: number;
@@ -457,10 +489,11 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
       unaccountedPassages: number;
       droppedEntitiesAtBounds: number;
       droppedRelationsAtBounds: number;
-    }>(exportQueries.windowCoverage, [input.startedAt])
+    }>(exportQueries.windowCoverage, [treeIds])
   ).rows[0];
   const windowCoverage = {
     operations: Number(coverage?.operations ?? 0),
+    receiptsWithoutCoverage: Number(coverage?.receiptsWithoutCoverage ?? 0),
     windows: Number(coverage?.windows ?? 0),
     passages: Number(coverage?.passages ?? 0),
     coverageRepairs: Number(coverage?.coverageRepairs ?? 0),
@@ -474,6 +507,8 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
     format: "memora-ab-arm-export",
     version: 1,
     exportedAt: (input.now ?? (() => new Date()))().toISOString(),
+    ...(input.tool ? { tool: input.tool } : {}),
+    ...(input.replaces ? { replaces: input.replaces } : {}),
     database: input.database,
     startedAt: input.startedAt.toISOString(),
     tree,

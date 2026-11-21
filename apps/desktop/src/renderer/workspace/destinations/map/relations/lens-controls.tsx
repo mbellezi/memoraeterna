@@ -1,11 +1,18 @@
 import { useState } from "react";
-import { Info, LayoutPanelLeft, Table2 } from "lucide-react";
+import { ChevronDown, Info, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { Button } from "../../../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger
+} from "../../../../components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import type { BranchModel, BranchScope } from "./branch-model";
 import { superNodeRatio } from "./branch-sigma";
@@ -23,6 +30,76 @@ import { branchNotices, groupLinks, outsideTopics } from "./table-model";
 export type BranchChoose = (scope: BranchScope, title: string) => void;
 
 export type RelationsDisplay = "both" | "table";
+
+/** What Grafo draws: the dial around one note, or the branch graph of a topic or source. */
+export type GrafoScope = "center" | "branch";
+
+/**
+ * "Centro: uma nota ▾" or "Ramo: … ▾" (design D-V5, F6 T212): the Grafo's scope picker. Each item
+ * is offered only when there is a target for it: the centre needs a note (the one on screen, or the
+ * note selected on the branch), the branch needs a topic (the centred note's own topic).
+ */
+export function ScopePicker({
+  t,
+  value,
+  branchLabel,
+  onCenter,
+  onBranch,
+  disabled = false
+}: {
+  t: Translator;
+  value: GrafoScope;
+  /** "Ramo: Medida de savings": the branch the other item would show; null while unknown. */
+  branchLabel: string | null;
+  /** Centres on a note; absent when there is no note to centre on. */
+  onCenter?: (() => void) | undefined;
+  /** Shows the branch; absent when there is no branch to show. */
+  onBranch?: (() => void) | undefined;
+  disabled?: boolean;
+}) {
+  const centre = t("map.grafo.center.scope.center");
+  const label = value === "center" ? centre : (branchLabel ?? t("mapRelations.scope.menu"));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="secondary"
+          className="max-w-[min(18rem,100%)]"
+          aria-label={`${label}. ${t("map.grafo.center.scope.menu")}`}
+          disabled={disabled}
+          data-grafo-scope={value}
+        >
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-w-80">
+        <DropdownMenuLabel>{t("map.grafo.center.scope.menu")}</DropdownMenuLabel>
+        <DropdownMenuItem
+          disabled={!onCenter}
+          // Already centred, the item says what it shows; only a branch without a note to centre
+          // on sends the person to a note.
+          description={
+            onCenter || value === "center"
+              ? t("map.grafo.center.scope.centerHint")
+              : t("map.grafo.center.scope.centerNone")
+          }
+          {...(onCenter ? { onSelect: onCenter } : {})}
+        >
+          {centre}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!onBranch}
+          description={t("map.grafo.center.scope.branchHint")}
+          {...(onBranch ? { onSelect: onBranch } : {})}
+        >
+          {branchLabel ?? t("mapRelations.scope.menu")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 /** "Gráfico e tabela | Só tabela": the same switch as the Árvore's, so the two tabs read alike. */
 export function DisplayToggle({

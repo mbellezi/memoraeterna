@@ -364,7 +364,7 @@ export const legacyScope: LegacyScope = {
       pattern: `${R}/workspace/screen-variant.ts`,
       reachedBy: "screens",
       reason:
-        "the screens' fixture variant (`screenVariant`, T201): the `*.screen.tsx` of the Map (T212, T213) read the capture harness's variant through it"
+        "the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it (T212's dial and small dial first)"
     },
     {
       pattern: `${R}/settings/sections/general/section-screen.tsx`,

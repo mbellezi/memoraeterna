@@ -49,6 +49,8 @@ export interface ChartFrameProps {
    */
   headline: string;
   standfirst?: string;
+  /** A line under the standfirst, in success only (the dial's selection when its inspector is below). */
+  subhead?: ReactNode;
   state: ChartState;
   /** The drawing, shown in success with `view` "chart". */
   chart: ReactNode;
@@ -98,6 +100,8 @@ export interface ChartFrameProps {
    * of at the top of an empty card. Without it the block sits at the body's left, as before.
    */
   backdrop?: ReactNode;
+  /** The widest the empty or error block stands over the backdrop (CSS length; default 32rem). */
+  stateMaxWidth?: string;
   className?: string;
 }
 
@@ -116,6 +120,7 @@ export function ChartFrame({
   kicker,
   headline,
   standfirst,
+  subhead,
   state,
   chart,
   table,
@@ -132,6 +137,7 @@ export function ChartFrame({
   announcement,
   reservedHeight,
   backdrop,
+  stateMaxWidth = "32rem",
   className
 }: ChartFrameProps) {
   const bodyId = useId();
@@ -194,6 +200,7 @@ export function ChartFrame({
               {standfirst}
             </p>
           ) : null}
+          {subhead && ready ? subhead : null}
         </header>
         {zoomOut && ready ? (
           <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
@@ -221,7 +228,9 @@ export function ChartFrame({
               >
                 {backdrop}
               </div>
-              <div className="relative w-full max-w-[32rem]">{stateBlock}</div>
+              <div className="relative w-full" style={{ maxWidth: stateMaxWidth }}>
+                {stateBlock}
+              </div>
             </div>
           ) : stateBlock ? (
             stateBlock
@@ -243,7 +252,6 @@ export function ChartFrame({
                 <Button
                   variant="link"
                   size="sm"
-                  className="px-1"
                   aria-controls={bodyId}
                   onClick={() => onViewChange(showsTable ? "chart" : "table")}
                 >

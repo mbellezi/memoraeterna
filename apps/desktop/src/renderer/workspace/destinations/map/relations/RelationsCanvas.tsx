@@ -22,7 +22,7 @@ import {
   captureGraphWheelEvent,
   type GraphHoverTarget
 } from "../../../../components/graph/interaction";
-import { moveEgoCursor } from "../../../../components/graph/ego-graph-model";
+import { moveEgoCursor } from "../../../../components/graph/keyboard-cursor";
 import {
   drawHaloLabel,
   drawPillLabel,

@@ -904,6 +904,47 @@ Candidate summary:
   is told at once and may restore 15 in F7, as F3 re-based X7 to 45 with the owner (`docs/f3-decisions.md:288-291`,
   "quality first"). Gate X reads that record.
 
+### Result: run OAB-1121 (Sat 2026-11-21, holiday window)
+
+Build commit `c4c1430a`; helper `7c390032…`; writer route openai-codex/gpt-5.6-luna; golden-small, 30 sources; records
+under `<proof worktree>/.cache/f6/ab/OAB-1121/` (the proof worktree `memoraeterna-f6-proof`, detached at the build
+commit). Every arm ran once, exited 0, with 0 record retries, 0 failed calls and an equal notes digest (`fb3a32e1…`).
+
+| Arm | Window | Valid | R30 | X7N | Live tokens | Entities | Repair and salvage share | Report |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| A1 (records CA1) | off | yes | 25.83 | 37.1 | 625,712 | 581 | 0.3861 | `A1/report.md` |
+| A2 (control) | off | yes | 26.63 | 37.7 | 445,203 | 588 | 0.3861 | `A2/report.md` |
+| B1 | 10,500 | yes (exported again, D53 R10) | 10.78 | 25.2 | 376,693 | 565 | 0.0000 | `B1/report.md` (`report.void-1.md` kept) |
+| L2a | 7,000 | yes | 13.76 | 27.5 | 395,985 | 635 | 0.0364 | `L2a/report.md` |
+
+Cumulative live tokens 1,843,593 of the 3,500,000 stop; no paid route; B2 and A3 not run (no inconclusive reading).
+
+| Comparison | Floor rec(A2\|A1) | Recall against the bar 0.6058 | Precision against 0.5980 | Entities per source | Panel (26 items, 3 blind judges) | R30 against 15 | Reading |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
+| B1 against A2 | 0.6558 (LOW against 0.85) | 0.5112 (fails) | 0.5257 (fails) | 0.961 × | pass (4 worse for B1, 4 for A2) | 10.78 (holds) | fail: E3 |
+| L2a against A2 | 0.6558 (LOW) | 0.5749 (fails) | 0.5260 (fails) | 1.080 × | pass (6 worse for L2a, 5 for A2) | 13.76 (holds) | fail: E3 |
+
+**Verdict (the tool's, by the registered ladder): red.** Neither window size holds E3: both cut the calls under E2's
+bar with summaries the panel reads as equal to the control's and with full coverage (42 and 55 windows, 0 coverage
+repairs, 0 unaccounted passages), but the entities they extract agree with the reference's less than a second
+no-lever run does. The best step that holds E3 is **L1 alone** (one-call summaries on the remote route; computed R30
+**23.01**, fit against the direct check 21.41 scaled, within 2; premise "B1's summary calls do not depend on the
+window" checked against L2a). **E2: not met at 15, re-based (D16) at R30 23.01** (the automatic resolution the owner
+signed on 2026-11-14; the exit is not held). T211 ships L1 alone as the default; the windowed extraction and the
+identity regroup stay off behind the DEV knob.
+
+What the reading does not say: the floor is low (two no-lever runs agree on 66 % of entities, where the registration
+expected 85 %), so the recall and precision bars sit on a noisy base; they measure agreement with the per-chunk
+reference, not whether the windowed entities are worse. A direct judgment of entity quality was not registered and
+is a candidate for F7, with the windowed lever's saving (R30 10.78, 40 % fewer live tokens) as its prize.
+
+Deviations, all recorded in `docs/f6-decisions.md` D53: the arms ran from a proof worktree with one validated master
+clone seeding every arm clone; the master's ranker was re-validated by one ordinary DEV start; B1's export was read
+again by the corrected instrument (R10: the coverage proof reads the window receipts; B1's void report is kept);
+L2a's export and both panels were read by that same corrected tool (commit `349a9b7f` and later) from the main
+checkout with `--root`; three launches of B1 were refused before anything was written (an app window of a capture
+run was open) and relaunched on fresh clones.
+
 ## 5. Visual acceptance bars (spec 4.4)
 
 Registered at `9207f945`.
@@ -1051,7 +1092,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/**/*.screen.tsx` | screens | screen modules (the screens tool's entries) |
 | `apps/desktop/src/renderer/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}` | screens | the frames, parts, copy and fake data that screen modules share |
 | `apps/desktop/src/renderer/workspace/screen-locale.ts` | screens | the screens' locale (`screenTranslator`) |
-| `apps/desktop/src/renderer/workspace/screen-variant.ts` | screens | the screens' fixture variant (`screenVariant`, T201): the `*.screen.tsx` of the Map (T212, T213) read the capture harness's variant through it |
+| `apps/desktop/src/renderer/workspace/screen-variant.ts` | screens | the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it (T212's dial and small dial first) |
 | `apps/desktop/src/renderer/settings/sections/general/section-screen.tsx` | screens | the Settings sections' screen frame |
 | `apps/desktop/src/renderer/**/*-fixtures.{ts,tsx}` | screens | the fake data of screen modules |
 | `apps/desktop/src/renderer/workspace/surfaces.ts` | screens | the surface registry the screens tool reads |

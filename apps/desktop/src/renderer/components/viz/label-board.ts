@@ -450,6 +450,13 @@ export function wrapTextBalanced(text: string, width: number, options: WrapOptio
 }
 
 /**
+ * How much an uneven wrap of three lines or more costs beside its widest line, per px between its
+ * widest and narrowest line (T212 round 4: "Reaprender é mais / rápido mesmo / sem lembrança consciente" reads as three
+ * fragments; "Reaprender é mais / rápido mesmo sem / lembrança consciente" as one name).
+ */
+export const raggedWeight = 0.5;
+
+/**
  * What a wrapped line ending on a function word ("Savings superestima a / retenção…") costs in the
  * balance, in em of the font: another break of the same line count is taken when it widens the
  * widest line by less than this (T200 review C2-15), and when it adds no one-word line. 3 em (36-39
@@ -475,7 +482,7 @@ export function danglingLineEnds(lines: readonly string[], locale: string): numb
 function lessDangling(base: WrapResult, width: number, options: WrapOptions): WrapResult | null {
   const { measure, font, locale } = options;
   const count = base.lines.length;
-  if (count < 2 || count > 4 || danglingLineEnds(base.lines, locale) === 0) return null;
+  if (count < 2 || count > 4) return null;
   const words = textWords(base.lines.join(" "));
   const reserve = options.lastLineReserve ?? 0;
   const penalty = danglingWordPenaltyEm * font.size;
@@ -489,11 +496,14 @@ function lessDangling(base: WrapResult, width: number, options: WrapOptions): Wr
     }
     return value;
   };
-  const score = (lines: readonly string[], widest: number) =>
-    widest + penalty * danglingLineEnds(lines, locale);
+  const score = (lines: readonly string[], widest: number, narrowest: number) =>
+    widest +
+    penalty * danglingLineEnds(lines, locale) +
+    (count >= 3 ? raggedWeight * (widest - narrowest) : 0);
+  const baseWidths = base.lines.map((line) => measure(line, font));
   let best: { lines: string[]; score: number } = {
     lines: base.lines,
-    score: score(base.lines, Math.max(...base.lines.map((line) => measure(line, font))))
+    score: score(base.lines, Math.max(...baseWidths), Math.min(...baseWidths))
   };
   // The balanced wrap's other promise holds: no more one-word lines than it had ("Sílabas / sem
   // sentido controlam…" is worse than "…controlam o / conhecimento prévio").
@@ -505,8 +515,8 @@ function lessDangling(base: WrapResult, width: number, options: WrapOptions): Wr
       const ends = [...breaks, words.length];
       if (starts.filter((start, index) => ends[index]! - start === 1).length > alone) return;
       const lines = ends.map((end, index) => words.slice(starts[index], end).join(" "));
-      const widest = Math.max(...ends.map((end, index) => lineWidth(starts[index]!, end)));
-      const value = score(lines, widest);
+      const each = ends.map((end, index) => lineWidth(starts[index]!, end));
+      const value = score(lines, Math.max(...each), Math.min(...each));
       if (value < best.score - 1e-6) best = { lines, score: value };
       return;
     }
@@ -1342,12 +1352,23 @@ export interface SweepItem {
   /** 0 for the strongest band: one-line fallbacks take the weakest (largest) first. */
   strength: number;
   selected?: boolean;
+  /**
+   * Drawn after the title's last line and never cut away with it (the dense dial's " ↗" for a
+   * neighbour in another branch, T212 round 3): its width is reserved on the last line.
+   */
+  tail?: string;
 }
 
 /** A sector: its header ("apoiam esta nota · 4") and its items, in sort order. */
+/** How far past the label frame a one-line sector header may run (its view widens to hold it). */
+export const headerOverhang = 48;
+
 export interface SweepGroup {
   id: string;
+  /** One line, never broken inside (T212 round 4). */
   header: string;
+  /** A second line under the header ("1 sugerida"), drawn in the secondary colour. */
+  subheader?: string;
   items: readonly SweepItem[];
 }
 
@@ -1388,6 +1409,11 @@ export interface SweepStyle {
   metaLines: number;
   /** At density a cut one-line title must keep this many words, else it takes two lines. */
   denseMinWords: number;
+  /**
+   * The least gap between two labels of a sector when either has two lines (T212 round 3: stacked
+   * two-line names read as one paragraph). Default `gapItem`.
+   */
+  gapTwoLine?: number;
   /** The leader meets the label this far from its text. */
   anchorGap: number;
   /**
@@ -1462,8 +1488,14 @@ export interface SweepHeader {
   top: number;
   height: number;
   text: string;
-  /** Drawn width of the words, without the glyph. */
+  /** The header's line, then its subheader's when it has one. */
+  lines: string[];
+  /** Whether the second line is a subheader (drawn in the secondary colour). */
+  subheader: boolean;
+  /** Drawn width of the widest line, without the glyph. */
   width: number;
+  /** Drawn width of each line, so the glyph can touch the first. */
+  lineWidths: number[];
   box: Box;
 }
 
@@ -1582,11 +1614,26 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const right: SweepGroup[] = [];
   const left: SweepGroup[] = [];
   let inRight = 0;
+  const half = Math.ceil(total / 2);
   for (const group of groups) {
-    if (inRight < total / 2) {
-      right.push(group);
-      inRight += group.items.length;
-    } else left.push(group);
+    if (inRight >= total / 2) {
+      left.push(group);
+      continue;
+    }
+    // The group that crosses the half splits in two of the same kind, its header on both sides,
+    // when the whole of it would leave one column at least three labels heavier than the other (a
+    // dominant kind on one side: 39 + 1, or one kind alone). T212 round 2.
+    const need = half - inRight;
+    const whole = inRight + group.items.length;
+    const imbalance = Math.abs(whole - (total - whole));
+    if (need >= 1 && need < group.items.length && imbalance >= 3) {
+      right.push({ ...group, items: group.items.slice(0, need) });
+      left.push({ ...group, items: group.items.slice(need) });
+      inRight += need;
+      continue;
+    }
+    right.push(group);
+    inRight += group.items.length;
   }
   left.reverse();
 
@@ -1610,7 +1657,14 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const blocksOf = (list: readonly SweepGroup[], side: SweepSide): Block[] => {
     const blocks: Block[] = [];
     for (const group of list) {
-      blocks.push({ ...blank(group, "head", side), h: s.headerHeight });
+      // The header is one line, never broken inside its phrase; a phrase wider than the label
+      // column takes the column's full width. Its suggestions are a second line (T212 round 4).
+      const headLines = group.subheader ? [group.header, group.subheader] : [group.header];
+      blocks.push({
+        ...blank(group, "head", side),
+        h: s.headerHeight * headLines.length,
+        lines: headLines
+      });
       group.items.forEach((item, index) =>
         blocks.push({
           ...blank(group, "item", side),
@@ -1652,7 +1706,10 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
       block.h = block.lines.length * s.lineHeight + block.meta.length * s.metaLineHeight;
       return;
     }
-    const one = wrapText(item.title, room(block.w), wrapOptions(font, 1));
+    const tail = item.tail ?? "";
+    const withTail = (options: WrapOptions): WrapOptions =>
+      tail ? { ...options, lastLineReserve: measure(tail, font) } : options;
+    const one = wrapText(item.title, room(block.w), withTail(wrapOptions(font, 1)));
     if (
       !block.force2 &&
       (!one.cut || shownWordCount(one.lines) >= s.denseMinWords || block.force1)
@@ -1660,14 +1717,27 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
       block.lines = one.lines;
       block.cut = one.cut;
     } else {
-      const two = wrapTextBalanced(item.title, room(block.w), wrapOptions(font, s.titleLines));
+      const two = wrapTextBalanced(
+        item.title,
+        room(block.w),
+        withTail(wrapOptions(font, s.titleLines))
+      );
       block.lines = two.lines;
       block.cut = two.cut;
     }
+    if (tail && block.lines.length > 0)
+      block.lines = [...block.lines.slice(0, -1), `${block.lines.at(-1)!}${tail}`];
     block.meta = [];
     block.h = block.lines.length * s.lineHeight;
   };
   const position = (blocks: Block[], side: SweepSide): number => {
+    // Two labels of a sector, either of two lines, keep `gapTwoLine` apart.
+    blocks.forEach((block, index) => {
+      const before = blocks[index - 1];
+      if (block.type !== "item" || before?.type !== "item" || before.group !== block.group) return;
+      const wide = block.lines.length > 1 || before.lines.length > 1;
+      block.gapBefore = wide ? Math.max(s.gapItem, s.gapTwoLine ?? s.gapItem) : s.gapItem;
+    });
     const height = blocks.reduce(
       (sum, block) => sum + block.gapBefore + block.h + block.gapAfter,
       0
@@ -1712,13 +1782,33 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
         }
       blocks.forEach(measureBlock);
       let height = position(blocks, side);
-      // Too tall: two-line titles fall back to one line, the weakest first, the longest first.
+      // Too tall: two-line titles fall back to one line, those whose one line keeps at least
+      // `denseMinWords` first (a cut that leaves a 2- or 4-word stub only when nothing else fits;
+      // T212 round 2), then the weakest, the longest.
+      // The words a block's one line would keep (all of them when it is not cut).
+      const oneWords = (block: Block) => {
+        const font = block.item!.selected ? s.labelSelected : s.label;
+        const tail = block.item!.tail;
+        const one = wrapText(block.item!.title, room(block.w), {
+          ...wrapOptions(font, 1),
+          ...(tail ? { lastLineReserve: measure(tail, font) } : {})
+        });
+        return one.cut ? shownWordCount(one.lines) : 99;
+      };
+      // Tiers: a one line that keeps `denseMinWords`, then one that keeps four (round 3: no cut
+      // under four words; a stub is the last resort).
+      const tier = (block: Block) => {
+        const words = oneWords(block);
+        return words >= s.denseMinWords ? 2 : words >= 4 ? 1 : 0;
+      };
       while (height > band) {
         const two = blocks
           .filter((block) => block.type === "item" && block.lines.length > 1 && !block.force1)
           .sort(
             (p, q) =>
+              tier(q) - tier(p) ||
               q.item!.strength - p.item!.strength ||
+              oneWords(q) - oneWords(p) ||
               q.item!.title.length - p.item!.title.length ||
               (p.item!.id < q.item!.id ? -1 : 1)
           );
@@ -1747,6 +1837,37 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
           measureBlock(block);
         }
       }
+      // A stub under four words that found no room: it takes its second line from a two-line
+      // name of the same column whose one line keeps four words or more, the weakest first
+      // (round 3: "take the line from a baixa neighbour of the same column first").
+      const words = (block: Block) => shownWordCount(block.lines);
+      for (const stub of blocks.filter(
+        (block) =>
+          block.type === "item" && block.lines.length === 1 && block.cut && words(block) < 4
+      )) {
+        const donors = blocks
+          .filter(
+            (block) =>
+              block !== stub && block.type === "item" && block.lines.length > 1 && !block.cut
+          )
+          .sort((p, q) => q.item!.strength - p.item!.strength);
+        for (const donor of donors) {
+          donor.force1 = true;
+          donor.force2 = false;
+          measureBlock(donor);
+          if (!donor.cut || words(donor) >= 4) {
+            stub.force2 = true;
+            stub.force1 = false;
+            measureBlock(stub);
+            if (position(blocks, side) <= band && !(stub.cut && words(stub) < 4)) break;
+            stub.force2 = false;
+            measureBlock(stub);
+          }
+          donor.force1 = false;
+          measureBlock(donor);
+        }
+        position(blocks, side);
+      }
     }
     const height = position(blocks, side);
     columnHeight[side] = height;
@@ -1764,7 +1885,9 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   for (const [index, block] of blocks.entries()) {
     const atRight = block.side === "R";
     if (block.type === "head") {
-      const width = measure(block.group.header, s.header);
+      const headLines = block.lines.length > 0 ? block.lines : [block.group.header];
+      const lineWidths = headLines.map((line) => measure(line, s.header));
+      const width = Math.max(...lineWidths);
       const full = width * measureMargin + s.headerGlyph;
       // "column": the x of the group's first label, the block right after its header.
       const first = blocks[index + 1];
@@ -1773,7 +1896,9 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
           ? first.x
           : block.x;
       const avail = atRight ? g.right - x : x - g.left;
-      if (full > avail) defects.push(`header too wide: ${block.group.id}`);
+      // A one-line header may run past the label frame by `headerOverhang` (T212 round 4: a phrase
+      // is never broken; the figure's view is measured from what is drawn, so it widens instead).
+      if (full > avail + headerOverhang) defects.push(`header too wide: ${block.group.id}`);
       block.x = x;
       headers.push({
         groupId: block.group.id,
@@ -1782,7 +1907,10 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
         top: block.top,
         height: block.h,
         text: block.group.header,
+        lines: headLines,
+        subheader: headLines.length > 1,
         width,
+        lineWidths,
         box: atRight
           ? { x0: block.x, y0: block.top, x1: block.x + full, y1: block.top + block.h }
           : { x0: block.x - full, y0: block.top, x1: block.x, y1: block.top + block.h }
@@ -1832,7 +1960,11 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const geo: Geo[] = labels.map((label) => {
     const ax = label.side === "R" ? label.x - s.anchorGap : label.x + s.anchorGap;
     const ay = label.top + s.lineHeight / 2;
-    const ray = Math.atan2(ay - cy, ax - cx);
+    // The left column's rays run through 9 o'clock, where atan2 jumps from π to −π: read them on
+    // [0, 2π) so the column sorts and spreads in one unbroken order (a mark at 9 o'clock was never
+    // pushed off its neighbour across the seam; T212 round 2).
+    const atan = Math.atan2(ay - cy, ax - cx);
+    const ray = label.side === "L" && atan < 0 ? atan + 2 * Math.PI : atan;
     const item = itemOf.get(label.id)!;
     return { label, item, ax, ay, ray, angle: ray, r: item.ring };
   });

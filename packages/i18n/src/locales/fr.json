@@ -3539,7 +3539,7 @@
     },
     "relations": {
       "title": "Relations",
-      "hint": "survolez ou sélectionnez une relation pour voir ses preuves ; conservez ou supprimez les suggestions",
+      "hint": "survolez ou utilisez le clavier pour voir les preuves d’une relation ; conservez ou supprimez les suggestions",
       "empty": "Aucune relation avec d’autres notes n’a été trouvée.",
       "decided": "a décidé",
       "explained": "a expliqué",
@@ -3625,38 +3625,7 @@
       "tabs": "Affichage des connexions",
       "list": "Liste",
       "graph": "Graphe",
-      "unavailable": "Le graphe ne peut pas être dessiné sur cet ordinateur ; les connexions sont donc affichées en liste.",
-      "loading": "Chargement du graphe des connexions…",
-      "error": "Le graphe des connexions n’a pas pu être chargé.",
-      "rereadError": "Le graphe n’a pas pu être mis à jour ; il montre toujours les dernières connexions lues.",
-      "contextLost": "Le graphe a cessé de s’afficher.",
-      "empty": "Cette note n’a pas encore de connexion à dessiner. Elles apparaissent ici quand d’autres notes lui sont liées.",
-      "depthTwo": "Inclure les connexions des notes liées",
-      "showList": "Voir sous forme de liste",
-      "label": "Graphe des connexions : {notes} notes et {relations} connexions. Faites glisser l’arrière-plan pour vous déplacer ; la liste montre en texte les connexions de cette note.",
-      "keyboardHint": "Clavier : Tab jusqu’au graphe ; les flèches passent d’une note ou d’une connexion à l’autre, Entrée ouvre une note et Échap ferme la fiche.",
-      "legend": "Légende",
-      "legendKept": "Trait plein : une connexion que vous avez conservée ou qui a été appliquée",
-      "legendSuggested": "Trait en pointillés : une suggestion que personne n’a encore conservée",
-      "legendArrow": "Flèche : la connexion va d’une note à l’autre",
-      "legendFocus": "Nœud plus grand : cette note",
-      "truncated": "{shown} notes liées affichées sur {total}. La liste les contient toutes.",
-      "omitted": "Connexions entre ces notes qui ne sont pas dessinées : {count}.",
-      "thisNote": "Cette note : {title}",
-      "noteCard": "Note : {title}",
-      "thisNoteHint": "Vous êtes sur cette note.",
-      "openHint": "Cliquez, ou appuyez sur Entrée, pour ouvrir cette note.",
-      "stateSuggested": "Suggestion : personne n’a encore conservé cette connexion.",
-      "stateKept": "Vous avez conservé cette connexion.",
-      "stateApplied": "Cette connexion est appliquée.",
-      "notesOne": "{count} note",
-      "notesMany": "{count} notes",
-      "connectionsOne": "{count} connexion",
-      "connectionsMany": "{count} connexions",
-      "fit": "Ajuster le graphe à la vue",
-      "zoomIn": "Faire un zoom avant",
-      "zoomOut": "Faire un zoom arrière",
-      "layoutError": "Impossible de calculer la disposition du graphe. Réessayez pour reprendre l’interaction."
+      "unavailable": "Le graphe ne peut pas être dessiné sur cet ordinateur ; les connexions sont donc affichées en liste."
     },
     "linkedStance": "liées : {type}",
     "linkedPhrase": {
@@ -4114,8 +4083,7 @@
       "empty": "Rien à dessiner pour l’instant : aucune note n’est reliée à celle-ci.",
       "legend": "Formes de connexion",
       "openMap": "Ouvrir dans la Carte › Graphe",
-      "showList": "Voir sous forme de liste",
-      "unavailable": "Cet ordinateur ne peut pas dessiner le graphe."
+      "showList": "Voir sous forme de liste"
     },
     "headings": {
       "connections": {
@@ -5224,6 +5192,168 @@
       "both": "Graphique et tableau",
       "label": "Affichage",
       "table": "Tableau seul"
+    },
+    "grafo": {
+      "center": {
+        "announce": {
+          "cleared": "Aucune connexion sélectionnée.",
+          "focus": "{title}. {relation}, {confidence}. {index} sur {count}.",
+          "selected": "Sélectionnée : {title}."
+        },
+        "card": {
+          "here": "Vous êtes ici",
+          "thisNote": "cette note"
+        },
+        "chart": {
+          "help": "Les flèches parcourent les connexions dans le sens des aiguilles d’une montre et les sélectionnent ; Page précédente et Page suivante sautent de type ; Entrée ouvre la note. Quand la lecture est sous le dessin, la ligne Sélectionnée vient avant lui dans l’ordre de tabulation.",
+          "label": "Graphe centré sur la note : {connections} par type et par confiance",
+          "listLabel": "Les connexions de cette note"
+        },
+        "footer": {
+          "suggestedOne": "{count} suggérée",
+          "suggestedOther": "dont {count} suggérées",
+          "suggestedZero": "aucune suggérée"
+        },
+        "header": {
+          "dependsOnInOne": "dépend de cette note · {count}",
+          "dependsOnInOther": "dépendent de cette note · {count}",
+          "exampleOfOutOne": "a cette note pour exemple · {count}",
+          "exampleOfOutOther": "ont cette note pour exemple · {count}",
+          "extendsOutOne": "étendue par cette note · {count}",
+          "extendsOutOther": "étendues par cette note · {count}",
+          "mixed": "{kind} · {count}",
+          "supportsOutOne": "appuyée par cette note · {count}",
+          "supportsOutOther": "appuyées par cette note · {count}",
+          "supportsInOne": "soutient cette note · {count}",
+          "supportsInOther": "soutiennent cette note · {count}",
+          "extendsInOne": "prolonge cette note · {count}",
+          "extendsInOther": "prolongent cette note · {count}",
+          "exampleOfInOne": "est un exemple de cette note · {count}",
+          "exampleOfInOther": "sont des exemples de cette note · {count}",
+          "contradictsInOne": "contredit cette note · {count}",
+          "contradictsInOther": "contredisent cette note · {count}",
+          "contradictsOutOne": "cette note contredit · {count}",
+          "contradictsOutOther": "cette note contredit · {count}",
+          "dependsOnOutOne": "cette note dépend de {count}",
+          "dependsOnOutOther": "cette note dépend de {count}",
+          "relatedOne": "liée · {count}",
+          "relatedOther": "liées · {count}",
+          "contradictsNoneOne": "en contradiction avec cette note · {count}",
+          "contradictsNoneOther": "en contradiction avec cette note · {count}",
+          "allSuggestedOne": "{count} suggérée",
+          "allSuggestedOther": "{count} suggérées"
+        },
+        "key": {
+          "arc": "arc = type de connexion",
+          "decided": "décidée (par vous ou par le Jardinier)",
+          "otherBranch": "↗ = autre branche",
+          "ring": "plus près du centre, plus de confiance :",
+          "suggested": "suggérée",
+          "unknown": "confiance inconnue"
+        },
+        "kicker": "Graphe · sujet {topic} · {connections}",
+        "kickerNoPlace": "Graphe · note sans place · {connections}",
+        "kickerPlain": "Graphe · sujet {topic}",
+        "meta": {
+          "inPlace": "dans {place}",
+          "noDirection": "sans direction donnée",
+          "suggested": "suggérée",
+          "unknownConfidence": "confiance inconnue",
+          "unnamedTopic": "sujet sans nom"
+        },
+        "phrase": {
+          "dependsOnIn": "dépend de cette note",
+          "exampleOfOut": "a cette note pour exemple",
+          "extendsOut": "étendue par cette note",
+          "supportsOut": "appuyée par cette note",
+          "contradictsOut": "cette note la contredit",
+          "supportsNone": "liée par un appui à cette note",
+          "contradictsNone": "en contradiction avec cette note",
+          "extendsNone": "liée par un prolongement à cette note",
+          "dependsOnNone": "liée par une dépendance à cette note",
+          "exampleOfNone": "liée comme exemple à cette note"
+        },
+        "readout": {
+          "byKind": "Par type, dans le sens des aiguilles",
+          "centre": "Centrer sur cette note",
+          "confidencePercent": "confiance {band} ({percent})",
+          "decidedByGardener": "décidée par le Jardinier",
+          "keptOn": "gardée par vous le {date}",
+          "list": "Les mêmes connexions en liste",
+          "listConfidence": "confiance",
+          "noData": "inconnue",
+          "noDecider": "aucune trace de qui a décidé",
+          "open": "Ouvrir à côté",
+          "selected": "Sélectionnée",
+          "suggestedByGardener": "Le Jardinier l’a proposée ; pas encore décidée.",
+          "suggestionsBody": "Cercle vide : suggestion du Jardinier, pas encore décidée. Décidez dans les connexions de la note ou dans la Boîte de réception.",
+          "suggestionsInDrawing": "Suggestions dans le dessin",
+          "suggestedUnknown": "Proposée sans trace de son auteur ; pas encore décidée.",
+          "decide": "Décider dans les connexions de la note",
+          "nothingSelected": "Rien de sélectionné",
+          "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin.",
+          "suggestedAs": "suggérée comme {kind}",
+          "selectedStrip": "Sélectionnée :",
+          "nothingStrip": "choisissez une connexion dans le dessin ou dans la liste"
+        },
+        "scope": {
+          "branchHint": "Les notes d’un sujet et les liens entre elles",
+          "center": "Centre : une note",
+          "centerHint": "Le dessin autour d’une note",
+          "centerNone": "Ouvrez le Graphe depuis une note pour le centrer sur elle",
+          "menu": "Choisir ce que montre le Graphe"
+        },
+        "seeAll": "Voir les {count} dans Connexions",
+        "standfirst": {
+          "contradictedBy": "contredite par {count}",
+          "contradicts": "contredit {count}",
+          "none": "Aucun appui ni contradiction décidé",
+          "otherBranchesOne": "liée à {count} autre branche (↗)",
+          "otherBranchesOther": "liée à {count} autres branches (↗)",
+          "pendingOne": "{count} suggestion attend une décision : {kinds}",
+          "pendingOther": "{count} suggestions attendent une décision : {kinds}",
+          "supportedByOne": "appuyée par {count} note",
+          "supportedByOther": "appuyée par {count} notes",
+          "supportsOne": "appuie {count} note",
+          "supportsOther": "appuie {count} notes",
+          "supportsUndirectedOne": "liée par un appui à {count} note",
+          "supportsUndirectedOther": "liée par un appui à {count} notes",
+          "contradictsUndirectedOne": "en contradiction avec {count} note",
+          "contradictsUndirectedOther": "en contradiction avec {count} notes",
+          "separator": " ; ",
+          "otherBranchMark": "{kind} (↗)",
+          "pendingSupportsOne": "{count} appui",
+          "pendingSupportsOther": "{count} appuis",
+          "pendingExtendsOne": "{count} prolongement",
+          "pendingExtendsOther": "{count} prolongements",
+          "pendingExampleOfOne": "{count} exemple",
+          "pendingExampleOfOther": "{count} exemples",
+          "pendingDependsOnOne": "{count} dépendance",
+          "pendingDependsOnOther": "{count} dépendances",
+          "pendingRelatedOne": "{count} liée",
+          "pendingRelatedOther": "{count} liées",
+          "pendingContradictsOne": "{count} contradiction",
+          "pendingContradictsOther": "{count} contradictions"
+        },
+        "states": {
+          "emptyAction": "Ouvrir la note",
+          "emptyBody": "Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes. Sur la page de la note, la section Relations les énumère une à une.",
+          "emptyHeadline": "Cette note n’a pas encore de connexions",
+          "error": "Les connexions de cette note n’ont pas pu être dessinées.",
+          "missing": "Cette note n’est plus dans la bibliothèque",
+          "missingBody": "Ouvrez une autre note dans le Graphe, ou regardez une branche.",
+          "emptyReading": "Rien à lire pour l’instant. Quand il y aura des connexions, la lecture par type apparaîtra ici.",
+          "errorReading": "La lecture par type apparaît quand le dessin se charge."
+        },
+        "truncationOne": "Les {shown} connexions les plus fortes sur {total}. La plus faible n’est pas dessinée ; elle est dans Connexions.",
+        "truncationOther": "Les {shown} connexions les plus fortes sur {total}. Les {rest} plus faibles ne sont pas dessinées ; elles sont toutes dans Connexions.",
+        "kickerPlainNoPlace": "Graphe · note sans place",
+        "connectionsOf": "{shown} sur {total} connexions",
+        "untitled": "Note sans titre",
+        "small": {
+          "drawn": "{count} dans le dessin"
+        }
+      }
     },
     "health": {
       "attention": "demande de l’attention",
@@ -6506,6 +6636,15 @@
       "error": "Ce graphique n’a pas pu être dessiné.",
       "errorKept": "Vos données sont intactes.",
       "zoomOut": "Vous regardez {place}. Échap revient à {back}."
+    }
+  },
+  "context": {
+    "graph": {
+      "hint": "Plus près du centre, plus de confiance.",
+      "listLabel": "Les connexions numérotées",
+      "openMap": "Ouvrir dans la Carte",
+      "showList": "Voir en liste",
+      "suggested": "suggérée"
     }
   }
 }

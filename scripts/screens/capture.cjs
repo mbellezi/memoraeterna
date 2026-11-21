@@ -214,8 +214,38 @@ async function run() {
       scale,
       expectsBlank: Boolean(result.rendered && result.rendered.expectsBlank)
     });
-    return [...problems, ...(await lateErrors(when)), ...(await motionProblems(when))];
+    return [
+      ...problems,
+      ...(await layoutDefects(when)),
+      ...(await lateErrors(when)),
+      ...(await motionProblems(when))
+    ];
   }
+
+  /** A surface that knows its own layout broke says so in `data-layout-defects`; the shot fails. */
+  async function layoutDefects(when) {
+    const found = await evalJs(
+      '[...document.querySelectorAll("[data-layout-defects]")].map((element) => element.getAttribute("data-layout-defects"))'
+    );
+    return found.map((defects) => `the surface reports layout defects ${when}: ${defects}`);
+  }
+
+  /**
+   * Parks the pointer outside the page so a plain frame shows no hover left by the previous shot
+   * (round 2 of T212): a move to the window's corner, then a leave.
+   */
+  async function parkPointer() {
+    window.webContents.sendInputEvent({ type: "mouseMove", x: 0, y: 0 });
+    window.webContents.sendInputEvent({ type: "mouseLeave", x: 0, y: 0 });
+    await sleep(60);
+  }
+
+  /**
+   * An interaction state that comes out byte-identical to its plain frame shows nothing: the steps
+   * reached no state, and the shot fails, unless the interaction says `unchanged` (for the job's
+   * variant, or for all): a step that changes nothing by design (T212 round 3).
+   */
+  const expectsChange = (state) => !state.allowUnchanged;
 
   const modifiersOf = (step) => step.modifiers.map((name) => name.toLowerCase());
 
@@ -238,7 +268,11 @@ async function run() {
       `(() => {
         const el = document.querySelector(${J(step.selector)});
         if (!el) return { error: "no element matches" };
-        el.scrollIntoView({ block: "center", inline: "center" });
+        // A focus step brings its target to the middle (it is how a frame reaches a section); a click
+        // or a hover scrolls only as far as needed, so a target already on screen leaves the page
+        // where it is and the frame shows what the click did, not the harness's scroll (T212 round 4).
+        const where = ${J(step.kind === "focus" ? "center" : "nearest")};
+        el.scrollIntoView({ block: where, inline: where });
         const r = el.getBoundingClientRect();
         const style = getComputedStyle(el);
         if (r.width === 0 || r.height === 0) return { error: "the element has a zero-size box" };
@@ -357,6 +391,8 @@ async function run() {
       }
       await evalJs("window.__screens.forget && window.__screens.forget()");
       reported.clear();
+      // The pointer a previous job's hover left over the page would hover the new mount.
+      if (plan.shots) await parkPointer();
       result = await mountJob(job, Boolean(plan.determinism));
       if (plan.focus) {
         const found = await applyFocus(plan.focus);
@@ -366,7 +402,9 @@ async function run() {
         }
       }
       if (plan.shots) {
+        await parkPointer();
         const image = await shot();
+        const baseBitmap = image.isEmpty() ? null : Buffer.from(image.toBitmap());
         const baseFile = job.files
           ? job.files.base.file
           : `${job.surface}/${job.mode}-${job.theme}-${job.width}${plan.focus ? "-focus" : ""}.png`;
@@ -430,6 +468,7 @@ async function run() {
           const problems = [];
           let stateImage = null;
           try {
+            await parkPointer();
             const mounted = await mountJob(job, false);
             if (!mounted.ok)
               problems.push(
@@ -446,6 +485,15 @@ async function run() {
             stateImage = await shot();
             writeImage(state.file, stateImage);
             problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
+            if (
+              expectsChange(state) &&
+              baseBitmap !== null &&
+              !stateImage.isEmpty() &&
+              Buffer.from(stateImage.toBitmap()).equals(baseBitmap)
+            )
+              problems.push(
+                `${state.name} is byte-identical to its plain frame: the steps changed nothing on screen`
+              );
           } catch (error) {
             problems.push(messageOf(error));
             // A step that threw in the page is the more useful news than the step that stopped.
