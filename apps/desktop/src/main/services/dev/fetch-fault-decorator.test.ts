@@ -484,3 +484,89 @@ describe("what the call's context is told", () => {
     expect(upstream.seen).toHaveLength(1);
   });
 });
+
+describe("a forwarded request the caller cancels in flight (F6 T195, FU-25)", () => {
+  const address = "https://chatgpt.com/backend-api/codex/responses";
+  const hanging = (): typeof fetch => (_input, init) =>
+    new Promise((_resolve, reject) =>
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("The operation was aborted", "AbortError"))
+      )
+    );
+
+  it("leaves an exchange that says the client left, with the bytes it forwarded", async () => {
+    const sink = new MemoryEventSink();
+    const injector = new FetchFaultInjector({ plan: plan(), seed: 1, sink, fetch: hanging() });
+    const controller = new AbortController();
+    const pending = injector.fetch(address, {
+      method: "POST",
+      body: "12345",
+      signal: controller.signal
+    });
+    controller.abort();
+    await expect(pending).rejects.toThrow(/aborted/u);
+    const [exchange] = sink.events.filter(
+      (event): event is ExchangeRecord => event.type === "exchange"
+    );
+    expect(exchange).toMatchObject({
+      kind: "none",
+      injected: false,
+      status: 0,
+      outcome: "client_closed",
+      forwardedBytes: 5
+    });
+    expect(exchange!.closedAfterMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("records a planned stall cancelled before the headers as a plain abandoned forward that names the plan", async () => {
+    const sink = new MemoryEventSink();
+    const injector = new FetchFaultInjector({
+      plan: plan({
+        rates: {
+          rateLimit: 0,
+          unavailable: 0,
+          lateFirstByte: 0,
+          stall: 1,
+          malformed: 0,
+          unauthorized: 0,
+          contextOverflow: 0
+        }
+      }),
+      seed: 1,
+      sink,
+      fetch: hanging()
+    });
+    const controller = new AbortController();
+    const pending = injector.fetch(address, {
+      method: "POST",
+      body: "12345",
+      signal: controller.signal
+    });
+    controller.abort();
+    await expect(pending).rejects.toThrow(/aborted/u);
+    const [exchange] = sink.events.filter(
+      (event): event is ExchangeRecord => event.type === "exchange"
+    );
+    // Not an injected stall: it never took effect, so no stall-bound reading may count it.
+    expect(exchange).toMatchObject({
+      kind: "none",
+      injected: false,
+      status: 0,
+      plannedFault: "stall",
+      outcome: "client_closed",
+      forwardedBytes: 5
+    });
+  });
+
+  it("leaves no record for a request that failed without being cancelled (a transport error)", async () => {
+    const sink = new MemoryEventSink();
+    const failing: typeof fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    const injector = new FetchFaultInjector({ plan: plan(), seed: 1, sink, fetch: failing });
+    await expect(injector.fetch(address, { method: "POST", body: "12345" })).rejects.toThrow(
+      /fetch failed/u
+    );
+    expect(sink.events.filter((event) => event.type === "exchange")).toHaveLength(0);
+  });
+});

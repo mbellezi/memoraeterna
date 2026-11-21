@@ -1889,6 +1889,106 @@ describe("failures and files", () => {
   });
 });
 
+describe("a planned stall the caller cancelled before the headers (F6 T195)", () => {
+  const cancelled = () =>
+    exchange(75 * minute, {
+      kind: "none",
+      injected: false,
+      status: 0,
+      outcome: "client_closed",
+      closedAfterMs: 400,
+      forwardedBytes: 900,
+      plannedFault: "stall"
+    });
+
+  it("leaves the remote-deadlines check exactly as it was before the record existed", () => {
+    const before = analyzeRun(goodRun()).checks.find((check) => check.id === "remote-deadlines")!;
+    const after = analyzeRun(goodRun({ events: [cancelled()] })).checks.find(
+      (check) => check.id === "remote-deadlines"
+    )!;
+    expect(after).toEqual(before);
+    expect(after.status).not.toBe("fail");
+  });
+});
+
+describe("the exit code of a plan with no endState (golden)", () => {
+  // Three fixed runs, their verdicts and exit codes written out: a change of the rule moves them.
+  async function exited(run: LoadedRun) {
+    const directory = await mkdtemp(join(tmpdir(), "soak-golden-"));
+    directories.push(directory);
+    await writeFile(join(directory, soakFiles.meta), JSON.stringify(run.meta));
+    const lines = (records: unknown[]) =>
+      `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+    await writeFile(join(directory, soakFiles.events), lines(run.events));
+    await writeFile(join(directory, soakFiles.samples), lines(run.samples));
+    await writeFile(join(directory, soakFiles.taskRuns), lines(run.rows));
+    const { code } = await runSoakReport([directory]);
+    const report = JSON.parse(await readFile(join(directory, "report.json"), "utf8")) as {
+      verdict: string;
+      styleVerdict: string | null;
+    };
+    return { code, verdict: report.verdict, styleVerdict: report.styleVerdict };
+  }
+
+  it.each([
+    [
+      "a run that passes",
+      () =>
+        goodRun({
+          events: [
+            exchange(70 * minute, {
+              kind: "late_first_byte",
+              injected: true,
+              outcome: "client_closed",
+              closedAfterMs: 30_020
+            }),
+            exchange(72 * minute, {
+              kind: "stall",
+              injected: true,
+              outcome: "client_closed",
+              closedAfterLastWriteMs: 20_020
+            })
+          ]
+        }),
+      { code: 0, verdict: "pass" }
+    ],
+    [
+      "a run with one REVIEW (80 failed calls to audit)",
+      () =>
+        goodRun({
+          rows: Array.from({ length: 80 }, (_, index) =>
+            row(100 * minute + index * 1_000, {
+              status: "failed",
+              error: index % 2 ? "stalled" : "something odd",
+              deadlineOutcome: "met"
+            })
+          )
+        }),
+      { code: 2, verdict: "review" }
+    ],
+    [
+      "a run with one FAIL (a call past its deadline)",
+      () =>
+        goodRun({
+          rows: [
+            row(70 * minute, {
+              lane: "remote:ccc",
+              runtime: "remote",
+              deadlineMs: 120_000,
+              durationMs: 130_000,
+              deadlineOutcome: "aborted",
+              status: "failed",
+              error: "stalled"
+            })
+          ]
+        }),
+      { code: 1, verdict: "fail" }
+    ]
+  ])("%s", async (_name, build, expected) => {
+    expect(await exited(build())).toEqual({ ...expected, styleVerdict: null });
+  });
+});
+
 describe("jobs a blocker set aside (F4 D5)", () => {
   const waitingSamples = (blockedClass: string | null) =>
     samples().map((sample) => ({

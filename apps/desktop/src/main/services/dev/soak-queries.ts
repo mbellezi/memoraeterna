@@ -1,7 +1,7 @@
 import { shownNoteRelationSql, type PgPool } from "@app/db";
 import { relationsDailyCallsSettingKey } from "@app/domain";
 
-import { jobNamingSchema } from "./soak-records.js";
+import { jobAreasSchema, jobNamingSchema } from "./soak-records.js";
 import type {
   JobDoneRecord,
   JobFailureRecord,
@@ -346,6 +346,7 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       quarantinedAt: Date | null;
       undecidedPairs: number | null;
       naming: unknown;
+      areas: unknown;
     }
   >(
     `select id::text as id, type as "jobType", lane, status::text as status, outcome,
@@ -365,6 +366,9 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
                    'reasksBy', result -> 'reasksBy',
                    'reasksWithLaterLevel', result -> 'reasksWithLaterLevel')
             end as naming,
+            case when type = 'topic-areas' and jsonb_typeof(result -> 'calls') = 'number'
+                 then jsonb_build_object('calls', result -> 'calls')
+            end as areas,
             case when status <> 'canceled' then null
                  when result ? 'mergedInto' then 'merged'
                  when payload ? 'sourceItemId' and not exists (
@@ -377,7 +381,7 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
       order by coalesce(finished_at, updated_at), id limit 2000`,
     [new Date(sinceMs)]
   );
-  return result.rows.map(({ undecidedPairs, naming, ...row }) => ({
+  return result.rows.map(({ undecidedPairs, naming, areas, ...row }) => ({
     ...row,
     type: "job_done" as const,
     status: row.status as JobDoneRecord["status"],
@@ -387,7 +391,9 @@ export async function readFinishedJobs(db: Db, sinceMs: number): Promise<JobDone
     // A link job's undecided judge pairs (R2), from its discovery's coverage; absent when none.
     ...(undecidedPairs ? { undecidedPairs } : {}),
     // A topic-naming job's rejection counts (R4); a result that does not read is left out.
-    ...(jobNamingSchema.safeParse(naming).success ? { naming: jobNamingSchema.parse(naming) } : {})
+    ...(jobNamingSchema.safeParse(naming).success ? { naming: jobNamingSchema.parse(naming) } : {}),
+    // A topic-areas job's model calls (the first and its repair), counts only (F6 T195).
+    ...(jobAreasSchema.safeParse(areas).success ? { areas: jobAreasSchema.parse(areas) } : {})
   }));
 }
 

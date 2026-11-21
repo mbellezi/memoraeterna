@@ -37,6 +37,7 @@ import {
   type E1Result,
   type E5Result
 } from "./report-f4.ts";
+import { maxOf } from "./extremes.ts";
 import {
   analyzeRun,
   injectedJobFailures,
@@ -124,7 +125,10 @@ const localsOf = (run: LoadedRun) =>
 const endOf = (run: LoadedRun) =>
   run.meta.endedAt
     ? toMs(run.meta.endedAt)
-    : Math.max(toMs(run.meta.startedAt), ...run.samples.map((sample) => toMs(sample.at)));
+    : maxOf(
+        run.samples.map((sample) => toMs(sample.at)),
+        toMs(run.meta.startedAt)
+      );
 const planOf = (run: LoadedRun) => run.meta.plan as Record<string, unknown> | null | undefined;
 const worstOf = (statuses: readonly CheckStatus[]): CheckStatus =>
   statuses.includes("fail")
@@ -152,7 +156,7 @@ function lastPlanMinute(run: LoadedRun, shiftMinutes: number, tail: boolean): nu
   const minutes = actionsOf(run)
     .filter((action) => !tail || !localActionKinds.has(action.kind))
     .map((action) => (toMs(action.scheduledAt) - start) / minute + shiftMinutes);
-  return minutes.length === 0 ? (tail ? null : 0) : Math.max(...minutes);
+  return minutes.length === 0 ? (tail ? null : 0) : maxOf(minutes);
 }
 
 /**
@@ -407,7 +411,7 @@ function jobsJoined(segments: readonly JoinedSegment[], id: string): Check {
     id === "jobs-blocked"
       ? `${count} candidate(s), ${explained} explained`
       : id === "jobs-inactive"
-        ? `${count} (limit ${Math.max(...checks.map((check) => num(check, "limitSeconds")))} s)`
+        ? `${count} (limit ${maxOf(checks.map((check) => num(check, "limitSeconds")))} s)`
         : `${count}`
   );
 }

@@ -606,7 +606,7 @@ describe("the stop lines of a run that makes no Codex call (D38b, change 9)", ()
   /** The tracked watchdog's stop regex, read from the script: a change there re-runs this audit. */
   const stopRegex = (() => {
     const script = readFileSync(resolve(import.meta.dirname, "watch-soak.sh"), "utf8");
-    const match = /grep -qE "(\^FAIL \([^"]+\))"/u.exec(script);
+    const match = /STOP_RE="(\^FAIL \([^"]+\))"/u.exec(script);
     if (!match) throw new Error("watch-soak.sh has no stop regex");
     return new RegExp(match[1]!, "u");
   })();
