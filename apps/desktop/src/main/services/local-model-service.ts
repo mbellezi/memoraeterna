@@ -104,8 +104,10 @@ export class LocalModelService {
   private readonly queue: string[] = [];
   private activeCatalogId: string | null = null;
   private pumpPromise: Promise<void> | null = null;
-  /** The background re-validation a start began, if any. */
+  /** The background re-validation a start began, then each one a stale call asked for, in turn. */
   private revalidating: Promise<void> | undefined;
+  /** The rankers (model and runtime build) a stale call asked to re-validate in this process. */
+  private readonly staleRevalidations = new Set<string>();
   private stopped = false;
 
   public constructor(private readonly options: LocalModelServiceOptions) {
@@ -157,13 +159,14 @@ export class LocalModelService {
    * within 0.125 log-odds the calibration is reused, beyond it the ranker is uncalibrated and its
    * row says so. A ranker with no stored validation is left to the install and test flows.
    */
-  public async revalidateRankers(): Promise<RankerRevalidation[]> {
+  public async revalidateRankers(only?: { localModelId: string }): Promise<RankerRevalidation[]> {
     const rankerRuntimeBuild = this.options.rankerRuntimeBuild;
     if (!rankerRuntimeBuild) return [];
     const outcomes: RankerRevalidation[] = [];
     const repository = createLocalModelRepository(this.requirePool());
     for (const model of await repository.listModels()) {
       if (this.stopped) break;
+      if (only && model.id !== only.localModelId) continue;
       const entry = findLocalModelCatalogEntry(model.catalogId);
       if (!entry || !isRankerCatalogEntry(entry)) continue;
       if (model.status !== "ready" || !model.managedPath) continue;
@@ -194,6 +197,32 @@ export class LocalModelService {
       outcomes.push({ catalogId: model.catalogId, state });
     }
     return outcomes;
+  }
+
+  /**
+   * A rank call found a ranker's stored validation made on another runtime build than `runtimeBuild`
+   * (the startup re-validation failed, or the build changed later). Where the startup re-validation
+   * runs (a runtime-build reader was given: no golden run, no cassette), that ranker is re-validated
+   * once per model and build in this process, through {@link revalidateRankers} and after any
+   * re-validation already running, never beside it; elsewhere nothing is scheduled. Never awaited
+   * by the caller and never thrown into; true when a re-validation was scheduled.
+   */
+  public requestRankerRevalidation(localModelId: string, runtimeBuild: string): boolean {
+    if (!this.options.rankerRuntimeBuild || this.stopped) return false;
+    const key = `${localModelId}\n${runtimeBuild}`;
+    if (this.staleRevalidations.has(key)) return false;
+    this.staleRevalidations.add(key);
+    const previous = this.revalidating ?? Promise.resolve();
+    this.revalidating = previous
+      .then(() => this.revalidateRankers({ localModelId }))
+      .then((outcomes) => {
+        for (const outcome of outcomes)
+          this.options.logger?.warn(
+            `Ranker ${outcome.catalogId} re-validated after a stale call: ${outcome.state}`
+          );
+      })
+      .catch((error: unknown) => this.options.logger?.error(redactSensitiveText(error)));
+    return true;
   }
 
   /** Readiness only: unlike `list`, this never writes, so a screen can ask on every activation. */

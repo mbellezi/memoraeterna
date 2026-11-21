@@ -301,6 +301,13 @@ export interface AiServiceOptions {
   onBudgetRefusal?: (jobId: string, refusal: RemoteBudgetRefusal) => void;
   /** Hears a job's call held because its routed local model is still arriving (F4 D7, `download`). */
   onDownloadBlock?: (jobId: string, blocker: GardenerBlocker) => void;
+  /**
+   * Hears (once the lane is free, never thrown into) a rank call refused because the ranker's stored
+   * decide validation names another runtime build than the one it was about to run on. The model
+   * service re-validates that ranker once where the startup re-validation runs (no cassette, no
+   * golden run) and ignores it elsewhere.
+   */
+  onStaleRankerValidation?: (localModelId: string, runtimeBuild: string) => void;
 }
 
 /** The `class:decide` route: a validated dedicated ranker (D17, D18). */
@@ -675,6 +682,13 @@ export class AiService {
    * its parity check, before the ranker serves again (D13).
    */
   private readonly validatingRankers = new Map<string, number>();
+  /**
+   * Rankers a rank call refused because their stored validation names another runtime build: the
+   * identity of that stale validation, by model id. Decide stays unavailable on them (both purposes)
+   * until the stored validation changes, so callers take their no-decider path instead of asking
+   * again and writing a failed run each time; read from memory, it costs the route nothing.
+   */
+  private readonly staleRankerValidations = new Map<string, string>();
   private readonly registry = new AiModelRegistry();
   /** What the hot path reads of the configuration, valid for one generation of it (F3 D38). */
   private readonly configCache: AiConfigCache;
@@ -2668,7 +2682,9 @@ export class AiService {
    * `class:decide`, seeded on first use like any route. Throws the localized reason otherwise.
    * The ranker is unavailable while it validates (the caller takes its no-decider path instead of
    * waiting), and, for the `documents` purpose, when its last parity check failed (D13): the topic
-   * gate's calibration was fitted on scores the rebuilt runtime no longer produces.
+   * gate's calibration was fitted on scores the rebuilt runtime no longer produces. It is also
+   * unavailable once a call found its stored validation made on another runtime build, until that
+   * validation changes (a test or a re-validation records a new one).
    */
   private async resolveDecideRoute(
     repository: ReturnType<typeof createAiConfigRepository>,
@@ -2691,9 +2707,26 @@ export class AiService {
     if (!entry || !isRankerCatalogEntry(entry)) throw new Error("errors.ai.unsupportedTask");
     if (!rankerReadyForDecide(model, entry) || this.validatingRankers.has(model.id))
       throw new Error("errors.localModels.rankerNotValidated");
+    if (this.refusedForStaleValidation(model, entry))
+      throw new Error("errors.localModels.rankerNotValidated");
     if (purpose === "documents" && decideValidationParityFailed(model.metadata.decideValidation))
       throw new Error("errors.localModels.rankerNotValidated");
     return { selection: structuredClone(found), model, entry };
+  }
+
+  /**
+   * Whether a rank call refused this ranker's stored validation for another runtime build. A stored
+   * validation that changed since (a test or a re-validation recorded a new one) forgets the refusal.
+   */
+  private refusedForStaleValidation(
+    model: LocalModelRecord,
+    entry: LocalModelCatalogEntry
+  ): boolean {
+    const refused = this.staleRankerValidations.get(model.id);
+    if (refused === undefined) return false;
+    if (refused === storedValidationIdentity(model, entry)) return true;
+    this.staleRankerValidations.delete(model.id);
+    return false;
   }
 
   private async executeRank(
@@ -2763,6 +2796,8 @@ export class AiService {
       }
     }
     const started = Date.now();
+    /** The runtime build that refused the stored validation, if this call found it stale. */
+    let staleBuild: string | undefined;
     // Not awaited on the lane: the entry is completed after the lane is released.
     const capture = this.startMonitoring({
       kind: "ai",
@@ -2807,8 +2842,12 @@ export class AiService {
               artifactSha256: rankerCatalogArtifactSha256(entry),
               runtimeBuild
             })
-          )
+          ) {
+            // Decide stays closed on this validation until it changes: no call asks again.
+            staleBuild = runtimeBuild;
+            this.staleRankerValidations.set(model.id, storedValidationIdentity(model, entry));
             throw new Error("errors.localModels.rankerNotValidated");
+          }
           const descriptor = ranker.adapter.describe();
           const adapter = this.registry.resolve({
             providerId: descriptor.providerId,
@@ -2866,6 +2905,8 @@ export class AiService {
       });
       const durationMs = Date.now() - started;
       return async () => {
+        // Asked once the lane is free, so a re-validation never waits behind this call.
+        if (staleBuild !== undefined) this.noteStaleRankerValidation(model.id, staleBuild);
         const aiTaskRunId = await repository.recordTaskRun({
           ...audit,
           durationMs,
@@ -2883,6 +2924,15 @@ export class AiService {
         if (error instanceof Error) Object.assign(error, { aiTaskRunId });
         throw error;
       };
+    }
+  }
+
+  /** Tells the model service of a stale validation; its failure never reaches the caller. */
+  private noteStaleRankerValidation(localModelId: string, runtimeBuild: string): void {
+    try {
+      this.options.onStaleRankerValidation?.(localModelId, runtimeBuild);
+    } catch (error) {
+      this.options.logger?.error("Stale ranker validation", error);
     }
   }
 
@@ -3950,6 +4000,22 @@ function requestOperation(operation: string | undefined): { operation?: string }
 /** Tasks the settings show; class and operation routes are internal until F3. */
 function isConfigurableTask(task: string): boolean {
   return aiConfigurableTaskSchema.safeParse(task).success;
+}
+
+/**
+ * The identity of a ranker's stored decide validation for this catalog entry: its subject and the
+ * moment it was recorded, which every test or re-validation renews. Empty when none applies.
+ */
+function storedValidationIdentity(model: LocalModelRecord, entry: LocalModelCatalogEntry): string {
+  const validation = decideValidationForCatalogEntry(model.metadata.decideValidation, entry);
+  if (!validation) return "";
+  return [
+    validation.runtime,
+    validation.revision,
+    validation.artifactSha256,
+    validation.runtimeBuild,
+    validation.validatedAt
+  ].join("\n");
 }
 
 /** An installed catalog ranker whose decide validation names this revision and artifact. */
