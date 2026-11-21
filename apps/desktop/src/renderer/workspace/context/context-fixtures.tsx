@@ -336,7 +336,8 @@ const neighborhood = (empty: boolean): ObjectNeighborhood => {
     title,
     ideaStatement: title,
     language: "en",
-    depth
+    depth,
+    place: null
   });
   if (empty)
     return {
@@ -369,7 +370,8 @@ const neighborhood = (empty: boolean): ObjectNeighborhood => {
       direction,
       type,
       state: "applied" as const,
-      band: "apply" as const
+      band: "apply" as const,
+      confidence: "unknown" as const
     };
   };
   return {

@@ -11,7 +11,9 @@ import {
   type OverviewDivergence,
   type RelationDiffItem,
   type TopicDiffChange,
+  type TopicDiffFlow,
   type TopicDiffNode,
+  topicReadLimits,
   type TopicMessageParams,
   type TopicUndoAvailability
 } from "@app/domain";
@@ -31,9 +33,35 @@ export const changeSetRepositoryLimits = {
   topicEvents: 2_000,
   /** Relation events a pass diff reads (its relations are grouped from them). */
   relationEvents: 2_000,
-  /** Ancestors walked above a touched topic (the depth cap of the tree, with the root). */
-  ancestorDepth: 8
+  /**
+   * Ancestors walked above a touched topic, and levels walked below one: the ceiling of the tree's
+   * depth cap, so a chain or a subtree is never cut (the root is level 0).
+   */
+  ancestorDepth: topicReadLimits.depthCeiling
 } as const;
+
+/**
+ * The primary slot of an item (`topic_placements.rank = 0`) as an event leaves it: the topic it was
+ * in before the event and the topic it is in after it, each null when the event does not touch the
+ * primary slot on that side (a place has no `before`, an unplace no `after`, a secondary placement
+ * no primary topic). One item's events collapse to its first `before` and its last `after`: a move
+ * and back, or a place and an unplace, is no net move. `$1` is the change-set; the primary-count
+ * statements below read every event of it through the primary key (`change_set_id, seq`).
+ */
+const netItemsSql = `ev as (
+    select e.item_kind, e.item_id, e.seq,
+           case when (e.before ->> 'rank') = '0' then (e.before ->> 'topicId')::uuid end as pb,
+           case when (e.after ->> 'rank') = '0' then (e.after ->> 'topicId')::uuid end as pa
+      from topic_structure_events e
+     where e.change_set_id = $1::uuid and e.op in ('item.place', 'item.unplace', 'item.move')
+       and e.item_id is not null
+       and ((e.before ->> 'rank') = '0' or (e.after ->> 'rank') = '0')
+  ), net as (
+    select item_kind, item_id,
+           (array_agg(pb order by seq))[1] as from_topic,
+           (array_agg(pa order by seq desc))[1] as to_topic
+      from ev group by item_kind, item_id
+  )`;
 
 export interface ChangeSetListInput {
   kind?: ChangeSetKind;
@@ -49,7 +77,16 @@ export interface ChangeSetPage {
 }
 
 export type ChangeSetDiff =
-  | { kind: "topic"; summary: ChangeSetSummary; nodes: TopicDiffNode[]; hidden: number }
+  | {
+      kind: "topic";
+      summary: ChangeSetSummary;
+      nodes: TopicDiffNode[];
+      hidden: number;
+      flows: TopicDiffFlow[];
+      flowsHidden: number;
+      countsClamped: boolean;
+      siblingsHidden: { topics: number; items: number };
+    }
   | { kind: "relation"; summary: ChangeSetSummary; relations: RelationDiffItem[]; hidden: number }
   | {
       kind: "overview";
@@ -183,28 +220,164 @@ export const changeSetSql = {
       ) t
      group by t.topic_id`,
   /**
-   * $1 topics, $2 depth: the topics with their current parent, title and depth below the root,
-   * and their ancestors (`context`), walking up at most $2 steps.
+   * $1 change-set, $2 pairs kept, $3 the listed topics: the items whose primary topic differs after
+   * the change-set, one row per (from, to) pair whose ends (a null end is no topic) are both listed,
+   * most items first, then `from`, then `to` (nothing first), as one row: `flows` (a JSON array),
+   * `hidden`, the number of items in the pairs not returned (past the cap or with an end that is not
+   * listed; a row even when no pair is returned), and `net`, the items that flow into and out of each
+   * listed topic over every pair, listed or not (one pass over the change-set's events for both).
+   */
+  topicFlows: `with ${netItemsSql},
+    pairs as (
+      select from_topic, to_topic, count(*)::int as items,
+             coalesce(from_topic = any($3::uuid[]), true) and coalesce(to_topic = any($3::uuid[]), true) as listed
+        from net
+       where from_topic is distinct from to_topic group by from_topic, to_topic
+    ), ranked as (
+      select p.*, case when p.listed then row_number() over (
+               partition by p.listed order by p.items desc, p.from_topic nulls first, p.to_topic nulls first) end as rn
+        from pairs p
+    ), by_topic as (
+      select u.topic_id, sum(u.inn)::int as inn, sum(u.out)::int as out from (
+        select to_topic as topic_id, items as inn, 0 as out from pairs where to_topic = any($3::uuid[])
+        union all
+        select from_topic, 0, items from pairs where from_topic = any($3::uuid[])
+      ) u group by u.topic_id
+    )
+    select coalesce((select jsonb_agg(jsonb_build_object('from', r.from_topic, 'to', r.to_topic, 'items', r.items)
+                                       order by r.rn)
+                        from ranked r where r.rn <= $2::int), '[]'::jsonb) as flows,
+           (select coalesce(sum(x.items) filter (where x.rn is null or x.rn > $2::int), 0) from ranked x)::int as hidden,
+           coalesce((select jsonb_agg(jsonb_build_object('topicId', b.topic_id, 'in', b.inn, 'out', b.out)) from by_topic b),
+                    '[]'::jsonb) as net`,
+  /** $1 topics: the items placed first (rank 0) in each, now, directly and not through its subtree. */
+  topicPrimary: `select topic_id as "topicId", count(*)::int as n from topic_placements
+     where topic_id = any($1::uuid[]) and role = 'primary' group by topic_id`,
+  /**
+   * $1 change-set, $2 topics: what the change-sets applied after it did to the primary count of each
+   * topic (an item entering minus one leaving), event by event through the references index. Only
+   * applied and undone change-sets of the same tree later in apply order (`generation`) count.
+   */
+  topicLaterDelta: `with me as (select tree_id, generation from topic_change_sets where id = $1::uuid),
+    later as (
+      select case when (e.before ->> 'rank') = '0' then (e.before ->> 'topicId')::uuid end as pb,
+             case when (e.after ->> 'rank') = '0' then (e.after ->> 'topicId')::uuid end as pa
+        from topic_structure_events e
+        join topic_change_sets c on c.id = e.change_set_id
+        join me on c.tree_id = me.tree_id and c.generation > me.generation
+       where e.ref_topic_ids && $2::uuid[] and e.op in ('item.place', 'item.unplace', 'item.move')
+         and c.status in ('applied', 'undone')
+    )
+    select d.topic_id as "topicId", sum(d.delta)::int as delta
+      from later l
+      cross join lateral (values (l.pb, -1), (l.pa, 1)) as d(topic_id, delta)
+     where l.pb is distinct from l.pa and d.topic_id = any($2::uuid[])
+     group by d.topic_id`,
+  /**
+   * $1 change-set, $2 the listed topics, $3 topics whose own path changed (renamed or moved), $4 the
+   * depth walked, $5 and $6 (topic, parent after the change-set) pairs, so a proposal that is not
+   * applied yet still rolls its notes up through the parents it would give: for each listed topic,
+   * the notes of its subtree whose path changes. A note's path changes when its primary topic does
+   * (a placed or moved note, nothing for one that left the tree) or when a topic of its path was
+   * renamed or moved. Each note is counted once, at its topic, and rolled up to the listed
+   * ancestors; the subtree of a topic of the third list is read by the children index (the tree
+   * first, then the parent) and its notes by the placements' topic index.
+   */
+  topicPathChanged: `with recursive ${netItemsSql},
+    net_notes as (
+      select item_id as note_id, to_topic from net
+       where item_kind = 'note' and from_topic is distinct from to_topic
+    ), psub(id, depth) as (
+      select p, 0 from unnest($3::uuid[]) as p
+      union all
+      select c.id, s.depth + 1 from psub s
+        join topics c on c.tree_id = (select x.tree_id from topic_change_sets x where x.id = $1::uuid)
+                     and c.parent_id = s.id
+       where c.retired_at is null and s.depth < $4::int
+    ), under as (
+      select pl.note_id, pl.topic_id from topic_placements pl
+       where pl.role = 'primary' and pl.item_kind = 'note'
+         and pl.topic_id in (select id from psub)
+         and pl.note_id not in (select note_id from net_notes)
+    ), changed as (
+      select note_id, to_topic as topic_id from net_notes where to_topic is not null
+      union all
+      select note_id, topic_id from under
+    ), direct as (
+      select topic_id, count(*)::int as n from changed group by topic_id
+    ), ov as (
+      select o.id, o.parent_id from unnest($5::uuid[], $6::uuid[]) as o(id, parent_id)
+    ), up(origin, id, step) as (
+      select d.topic_id, d.topic_id, 0 from direct d
+      union all
+      select up.origin, case when ov.id is not null then ov.parent_id else t.parent_id end, up.step + 1
+        from up
+        left join topics t on t.id = up.id
+        left join ov on ov.id = up.id
+       where up.step < $4::int
+         and (case when ov.id is not null then ov.parent_id else t.parent_id end) is not null
+    )
+    select up.id as "topicId", sum(d.n)::int as n
+      from up join direct d on d.topic_id = up.origin
+     where up.id = any($2::uuid[])
+     group by up.id`,
+  /**
+   * $1 change-set, $2 parents, $3 topics already listed, $4 rows: the children of those parents in
+   * the change-set's tree (the topics children index) that the diff does not list, taken round
+   * robin: the first child of every parent in tree order, then the second of every parent, and so
+   * on (parents by ID), so no parent takes the room of the others.
+   */
+  topicSiblings: `select s.id, s.parent_id as "parentId", s.title
+      from (
+        select t.id, t.parent_id, t.title, t.position,
+               row_number() over (partition by t.parent_id order by t.position, t.id) as rk
+          from topics t
+         where t.tree_id = (select c.tree_id from topic_change_sets c where c.id = $1::uuid)
+           and t.parent_id = any($2::uuid[]) and t.retired_at is null and t.id <> all($3::uuid[])
+      ) s
+     order by s.rk, s.parent_id, s.position, s.id
+     limit $4::int`,
+  /**
+   * $1 change-set, $2 parents, $3 topics already listed: every child of those parents the diff does
+   * not list, how many and how many primary placements they hold directly now (for the fold line).
+   */
+  topicSiblingTotals: `select count(*)::int as topics, coalesce(sum(c.n), 0)::int as items
+      from topics t
+      left join lateral (select count(*) as n from topic_placements p
+                          where p.topic_id = t.id and p.role = 'primary') c on true
+     where t.tree_id = (select x.tree_id from topic_change_sets x where x.id = $1::uuid)
+       and t.parent_id = any($2::uuid[]) and t.retired_at is null and t.id <> all($3::uuid[])`,
+  /**
+   * $1 topics, $2 depth, $3 extra context topics: the topics with their current parent, title and
+   * depth below the root, and their ancestors (`context`), walking up at most $2 steps. The third
+   * list (the parents a moved topic left) is read as context too, with its own ancestors.
    */
   topicContext: `with recursive up as (
       select t.id, t.parent_id, 0 as step, true as touched from topics t where t.id = any($1::uuid[])
+      union
+      select t.id, t.parent_id, 0, false from topics t where t.id = any($3::uuid[])
       union
       select p.id, p.parent_id, up.step + 1, false from up
         join topics p on p.id = up.parent_id
        where up.step < $2::int
     ), nodes as (
-      select id, bool_or(touched) as touched from up group by id
-    ), chain as (
-      select n.id as origin, t.parent_id as id, 0 as n
-        from nodes n join topics t on t.id = n.id
+      select u.id, t.parent_id, bool_or(u.touched) as touched
+        from up u join topics t on t.id = u.id group by u.id, t.parent_id
+    ), levels(id, depth) as (
+      -- The depth below the root, top down over the nodes alone (each node once), not a walk up
+      -- from every node counted per node.
+      -- A chain deeper than the ceiling (corrupt data only) is not reached from the root within it and
+      -- reads 0 (the earlier per-node count read ceiling + 1).
+      select n.id, 0 from nodes n where n.parent_id is null
       union all
-      select c.origin, t.parent_id, c.n + 1 from chain c join topics t on t.id = c.id
-       where c.n < 16
+      select n.id, l.depth + 1 from levels l join nodes n on n.parent_id = l.id
+       where l.depth < ${topicReadLimits.depthCeiling}
     )
     select t.id, t.parent_id as "parentId", t.title, t.retired_at is not null as retired,
-           n.touched,
-           (select count(*)::int from chain c where c.origin = n.id and c.id is not null) as depth
-      from nodes n join topics t on t.id = n.id`,
+           n.touched, coalesce(l.depth, 0)::int as depth
+      from nodes n
+      join topics t on t.id = n.id
+      left join levels l on l.id = n.id`,
   /** $1 run, $2 rows: its events in order, with the images' endpoints and visible fields. */
   relationEvents: `select relation_kind as "relationKind", relation_id as "relationId",
          pair_key as "pairKey", kind,
@@ -418,7 +591,10 @@ export function topicDiffNodes(
         titleBefore: row?.title ?? null,
         titleAfter: row?.title ?? null,
         itemsIn: items.get(id)?.in ?? 0,
-        itemsOut: items.get(id)?.out ?? 0
+        itemsOut: items.get(id)?.out ?? 0,
+        itemsBefore: 0,
+        itemsAfter: 0,
+        pathChanged: 0
       };
       nodes.set(id, entry);
     }
@@ -497,18 +673,159 @@ export function topicDiffNodes(
         break;
     }
   }
-  const ordered = [...nodes.values()].sort(
-    (a, b) =>
-      depthOf(a.id) - depthOf(b.id) ||
-      changeRank[a.change] - changeRank[b.change] ||
-      b.itemsIn + b.itemsOut - (a.itemsIn + a.itemsOut) ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  );
+  const ordered = [...nodes.values()].sort(diffNodeOrder(depthOf));
   const kept = ordered.slice(0, Math.max(0, limit));
   return {
     nodes: kept,
     hidden: ordered.length - kept.length
   };
+}
+
+/** The shallowest first (ancestors precede their descendants), then by change, items moved and ID. */
+function diffNodeOrder(depthOf: (id: string) => number) {
+  return (a: TopicDiffNode, b: TopicDiffNode): number =>
+    depthOf(a.id) - depthOf(b.id) ||
+    changeRank[a.change] - changeRank[b.change] ||
+    b.itemsIn + b.itemsOut - (a.itemsIn + a.itemsOut) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** A topic the diff does not list because the change-set left it alone: a child of a listed parent. */
+export interface TopicDiffSibling {
+  id: string;
+  parentId: string;
+  title: string | null;
+}
+
+/**
+ * The parents whose other children the alluvial keeps as "stay" blocks: the parent each changed
+ * topic stands under after the change-set and the one it stood under before it (a moved topic has
+ * both; a topic that is gone, only the second), `context` ancestors left out. Sorted, so the read is
+ * the same twice.
+ */
+export function siblingParentIds(nodes: readonly TopicDiffNode[]): string[] {
+  const parents = new Set<string>();
+  for (const node of nodes) {
+    if (node.change === "context") continue;
+    if (node.existsAfter && node.parentAfter) parents.add(node.parentAfter);
+    if (node.existedBefore && node.parentBefore) parents.add(node.parentBefore);
+  }
+  return [...parents].sort();
+}
+
+/** The parents the topic moves of a change-set left: read as context so their other children can stand as "stay" blocks. */
+export function leftParentIds(events: readonly TopicDiffEvent[]): string[] {
+  const parents = new Set<string>();
+  for (const event of events)
+    if (event.op === "topic.move") {
+      const parent = stringOrNull(event.before?.parentId);
+      if (parent) parents.add(parent);
+    }
+  return [...parents].sort();
+}
+
+/**
+ * Appends the unchanged siblings (`includeSiblings`) as `context` nodes with `itemsBefore =
+ * itemsAfter`, in the room the changed topics leave under `limit` and only under a parent that is
+ * listed (so the tree stays whole); the list is then in the diff's order again. They are not
+ * touched topics, so `hidden` does not count them.
+ */
+export function addSiblingNodes(
+  nodes: readonly TopicDiffNode[],
+  siblings: readonly TopicDiffSibling[],
+  depthOf: (id: string) => number,
+  limit: number = changeSetReadLimits.diffNodesMax
+): TopicDiffNode[] {
+  const listed = new Map(nodes.map((node) => [node.id, depthOf(node.id)]));
+  const extra: TopicDiffNode[] = [];
+  const depths = new Map(listed);
+  for (const sibling of siblings) {
+    if (nodes.length + extra.length >= limit) break;
+    const parentDepth = listed.get(sibling.parentId);
+    if (parentDepth === undefined || depths.has(sibling.id)) continue;
+    depths.set(sibling.id, parentDepth + 1);
+    extra.push({
+      id: sibling.id,
+      change: "context",
+      existedBefore: true,
+      existsAfter: true,
+      parentBefore: sibling.parentId,
+      parentAfter: sibling.parentId,
+      titleBefore: sibling.title,
+      titleAfter: sibling.title,
+      itemsIn: 0,
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0
+    });
+  }
+  return [...nodes, ...extra].sort(diffNodeOrder((id) => depths.get(id) ?? 0));
+}
+
+/**
+ * The topics whose own path changed: they existed on both sides and stand under another parent or
+ * carry another title. The notes below them change path with them.
+ */
+export function pathAffectingTopicIds(nodes: readonly TopicDiffNode[]): string[] {
+  return nodes
+    .filter(
+      (node) =>
+        node.existedBefore &&
+        node.existsAfter &&
+        (node.parentBefore !== node.parentAfter || node.titleBefore !== node.titleAfter)
+    )
+    .map((node) => node.id)
+    .sort();
+}
+
+const byTopic = <T extends { topicId: string }, V>(rows: readonly T[], pick: (row: T) => V) =>
+  new Map<string, V>(rows.map((row) => [row.topicId, pick(row)]));
+
+/** What the counts of a topic diff are made of (each map by topic ID; a topic missing from one reads 0). */
+export interface TopicDiffCounts {
+  /** The items placed first in each topic now (`topicPrimary`). */
+  current: ReadonlyMap<string, number>;
+  /** The items that flow into and out of each topic, net per item (`topicFlows`' `net`). */
+  net: ReadonlyMap<string, { in: number; out: number }>;
+  /** Later applied change-sets' effect on each topic's count (`topicLaterDelta`). */
+  later: ReadonlyMap<string, number>;
+  /** Notes whose path changes in each topic's subtree (`topicPathChanged`). */
+  pathChanged: ReadonlyMap<string, number>;
+  /** True for a change-set that was applied (or applied and undone): its counts are those of its time. */
+  applied: boolean;
+}
+
+/**
+ * `itemsBefore`, `itemsAfter` and `pathChanged` of every node. A change-set not applied (pending or
+ * dismissed) leaves the tree as it is: the count before is the count now and the count after adds
+ * what flows in and subtracts what flows out. An applied one is read back: the count after is the
+ * count now less what later change-sets added (so it is the count at its own apply time) and the
+ * count before subtracts its own net flow. Counts come from the live placements, so an item deleted
+ * since (its placement leaves without an event) shows as drift; a count never goes below zero, and
+ * `clamped` says that one was held there (the flow invariant does not hold for it).
+ */
+export function fillTopicCounts(
+  nodes: readonly TopicDiffNode[],
+  counts: TopicDiffCounts
+): { nodes: TopicDiffNode[]; clamped: boolean } {
+  let clamped = false;
+  const atLeastZero = (value: number): number => {
+    if (value >= 0) return value;
+    clamped = true;
+    return 0;
+  };
+  const filled = nodes.map((node) => {
+    const now = counts.current.get(node.id) ?? 0;
+    const flow = counts.net.get(node.id);
+    const netIn = (flow?.in ?? 0) - (flow?.out ?? 0);
+    const itemsAfter = counts.applied
+      ? atLeastZero(now - (counts.later.get(node.id) ?? 0))
+      : atLeastZero(now + netIn);
+    const itemsBefore = counts.applied ? atLeastZero(itemsAfter - netIn) : now;
+    return { ...node, itemsBefore, itemsAfter, pathChanged: counts.pathChanged.get(node.id) ?? 0 };
+  });
+  return { nodes: filled, clamped };
 }
 
 // ---------------------------------------------------------------------------
@@ -768,7 +1085,11 @@ export function createChangeSetRepository(pool: PgPool) {
     },
 
     /** A bounded diff of one change-set (`changes.diff`); null when it is not in the view. */
-    async diff(kind: ChangeSetKind, id: string): Promise<ChangeSetDiff | null> {
+    async diff(
+      kind: ChangeSetKind,
+      id: string,
+      options: { includeSiblings?: boolean } = {}
+    ): Promise<ChangeSetDiff | null> {
       return snapshot(async (db): Promise<ChangeSetDiff | null> => {
         const row = await getRow(db, kind, id);
         if (!row) return null;
@@ -798,16 +1119,110 @@ export function createChangeSetRepository(pool: PgPool) {
               ...items.keys()
             ])
           ];
-          const current = touched.length
+          // The parents a moved topic left are read only for the siblings' stay blocks.
+          const left = options.includeSiblings ? leftParentIds(events) : [];
+          const current =
+            touched.length > 0
+              ? (
+                  await db.query<TopicDiffCurrent>(changeSetSql.topicContext, [
+                    touched,
+                    changeSetRepositoryLimits.ancestorDepth,
+                    left
+                  ])
+                ).rows
+              : [];
+          const base = topicDiffNodes(events, current, items);
+          const depths = new Map(current.map((entry) => [entry.id, entry.depth]));
+          let listed = base.nodes;
+          const baseIds = new Set(listed.map((node) => node.id));
+          const siblingTotals = { topics: 0, items: 0 };
+          if (options.includeSiblings) {
+            // Only under a parent the diff lists, so the tree stays whole.
+            const siblingParents = siblingParentIds(listed).filter((parent) => baseIds.has(parent));
+            const room = changeSetReadLimits.diffNodesMax - listed.length;
+            if (siblingParents.length > 0) {
+              const listedNow = listed.map((node) => node.id);
+              if (room > 0) {
+                const siblings = (
+                  await db.query<TopicDiffSibling>(changeSetSql.topicSiblings, [
+                    id,
+                    siblingParents,
+                    listedNow,
+                    room
+                  ])
+                ).rows;
+                listed = addSiblingNodes(listed, siblings, (nodeId) => depths.get(nodeId) ?? 0);
+              }
+              const totals = (
+                await db.query<{ topics: number; items: number }>(changeSetSql.topicSiblingTotals, [
+                  id,
+                  siblingParents,
+                  listedNow
+                ])
+              ).rows[0];
+              siblingTotals.topics = totals?.topics ?? 0;
+              siblingTotals.items = totals?.items ?? 0;
+            }
+          }
+          const listedIds = listed.map((node) => node.id);
+          const applied = summary.status === "applied" || summary.status === "undone";
+          const currentCounts = (
+            await db.query<{ topicId: string; n: number }>(changeSetSql.topicPrimary, [listedIds])
+          ).rows;
+          const flowRow = (
+            await db.query<{
+              flows: TopicDiffFlow[];
+              hidden: number;
+              net: Array<{ topicId: string; in: number; out: number }>;
+            }>(changeSetSql.topicFlows, [id, changeSetReadLimits.diffFlowsMax, listedIds])
+          ).rows[0];
+          const netRows = flowRow?.net ?? [];
+          const laterRows = applied
             ? (
-                await db.query<TopicDiffCurrent>(changeSetSql.topicContext, [
-                  touched,
-                  changeSetRepositoryLimits.ancestorDepth
+                await db.query<{ topicId: string; delta: number }>(changeSetSql.topicLaterDelta, [
+                  id,
+                  listedIds
                 ])
               ).rows
             : [];
-          const { nodes, hidden } = topicDiffNodes(events, current, items);
-          return { kind: "topic", summary, nodes, hidden };
+          const affecting = pathAffectingTopicIds(listed);
+          const pathRows = (
+            await db.query<{ topicId: string; n: number }>(changeSetSql.topicPathChanged, [
+              id,
+              listedIds,
+              affecting,
+              changeSetRepositoryLimits.ancestorDepth,
+              listed.filter((node) => node.existsAfter).map((node) => node.id),
+              listed.filter((node) => node.existsAfter).map((node) => node.parentAfter)
+            ])
+          ).rows;
+          const filled = fillTopicCounts(listed, {
+            current: byTopic(currentCounts, (row) => row.n),
+            net: byTopic(netRows, (row) => ({ in: row.in, out: row.out })),
+            later: byTopic(laterRows, (row) => row.delta),
+            pathChanged: byTopic(pathRows, (row) => row.n),
+            applied
+          });
+          const siblingNodes = filled.nodes.filter((node) => !baseIds.has(node.id));
+          // Today's items of the siblings shown, the same base as the total (not the rebuilt counts).
+          const todayOf = byTopic(currentCounts, (row) => row.n);
+          const siblingItems = siblingNodes.reduce(
+            (sum, node) => sum + (todayOf.get(node.id) ?? 0),
+            0
+          );
+          return {
+            kind: "topic",
+            summary,
+            nodes: filled.nodes,
+            hidden: base.hidden,
+            flows: flowRow?.flows ?? [],
+            flowsHidden: flowRow?.hidden ?? 0,
+            countsClamped: filled.clamped,
+            siblingsHidden: {
+              topics: Math.max(0, siblingTotals.topics - siblingNodes.length),
+              items: Math.max(0, siblingTotals.items - siblingItems)
+            }
+          };
         }
         if (row.kind === "relation") {
           const events = (

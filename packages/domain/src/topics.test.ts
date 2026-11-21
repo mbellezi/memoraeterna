@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AtomicNoteRelationTypeSchema } from "./knowledge.js";
+import { TopicTreeConfigSchema } from "./topic-tree/config.js";
 import * as topics from "./topics.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -404,6 +405,14 @@ describe("topics.shape", () => {
     for (const bad of [{ depth: 0 }, { depth: 8 }, { nodeLimit: 2001 }, { nodeLimit: 0 }]) {
       expect(topics.TopicShapeInputSchema.safeParse(bad).success).toBe(false);
     }
+  });
+
+  it("names the ceiling of the tree's depth cap once: the configuration accepts that and no more", () => {
+    const ceiling = topics.topicReadLimits.depthCeiling;
+    expect(ceiling).toBe(16);
+    expect(ceiling).toBeGreaterThan(topics.topicReadLimits.shapeDepthMax);
+    expect(TopicTreeConfigSchema.parse({ depth: { cap: ceiling } }).depth.cap).toBe(ceiling);
+    expect(() => TopicTreeConfigSchema.parse({ depth: { cap: ceiling + 1 } })).toThrow();
   });
 
   it("reaches the tree's hard depth cap (7) and no deeper", () => {

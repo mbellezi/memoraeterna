@@ -1,6 +1,6 @@
 import type { PoolClient, QueryResultRow } from "pg";
 
-import type { NoteRelationBand, NoteRelationDirection } from "@app/domain";
+import { topicReadLimits, type NoteRelationBand, type NoteRelationDirection } from "@app/domain";
 
 import type { PgPool } from "../client.js";
 import {
@@ -59,7 +59,7 @@ export const relationBranchLimits = {
   /** Source levels walked below the scope source. */
   sourceDepthMax: 8,
   /** Topic levels a depth is computed through (the tree is capped well below it). */
-  topicDepthMax: 16,
+  topicDepthMax: topicReadLimits.depthCeiling,
   /** Redirects followed from a retired topic (the bound of `objects.get` and `locate`). */
   redirectMax: 8
 } as const;
