@@ -421,6 +421,39 @@ export const legacyScope: LegacyScope = {
         "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
     },
     {
+      pattern: `${R}/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx`,
+      reachedBy: "screens",
+      reason:
+        "T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216)"
+    },
+    {
+      pattern: `${R}/components/viz/{font-metrics,headline,label-board,scales}.ts`,
+      reachedBy: "screens",
+      reason: "the measure, wording, label placement and scales the sheet lays out with (T200)"
+    },
+    {
+      pattern: `${R}/components/viz/__fixtures__/round3-dial.ts`,
+      reachedBy: "screens",
+      reason: "the sheet's sample data, the design record's round-3 dial (T200)"
+    },
+    {
+      pattern: `${R}/components/viz/{chart-cursor,motion}.ts`,
+      reachedBy: "tests",
+      reason:
+        "viz primitives no surface uses yet: the keyboard cursor and the motion helpers (T200); the chart cards wire them"
+    },
+    {
+      pattern: `${R}/components/viz/__fixtures__/dangling-words.ts`,
+      reachedBy: "tests",
+      reason: "test data for the label wrap's function-word rule (T200)"
+    },
+    {
+      pattern: `${R}/components/viz/index.ts`,
+      reachedBy: "nothing",
+      reason:
+        "the viz primitives' public index, written for the chart cards; nothing imports it until T212, T213 or T216 does (the entry then goes)"
+    },
+    {
       pattern: `${R}/components/ui/{primitives-controls,primitives-settings,primitives-feedback}.tsx`,
       reachedBy: "screens",
       reason: "the controls, settings and feedback galleries their `*.screen.tsx` draw (T199)"

@@ -1033,7 +1033,7 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (22; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1048,6 +1048,12 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
 | `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
 | `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx` | screens | T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216) |
+| `apps/desktop/src/renderer/components/viz/{font-metrics,headline,label-board,scales}.ts` | screens | the measure, wording, label placement and scales the sheet lays out with (T200) |
+| `apps/desktop/src/renderer/components/viz/__fixtures__/round3-dial.ts` | screens | the sheet's sample data, the design record's round-3 dial (T200) |
+| `apps/desktop/src/renderer/components/viz/{chart-cursor,motion}.ts` | tests | viz primitives no surface uses yet: the keyboard cursor and the motion helpers (T200); the chart cards wire them |
+| `apps/desktop/src/renderer/components/viz/__fixtures__/dangling-words.ts` | tests | test data for the label wrap's function-word rule (T200) |
+| `apps/desktop/src/renderer/components/viz/index.ts` | nothing | the viz primitives' public index, written for the chart cards; nothing imports it until T212, T213 or T216 does (the entry then goes) |
 | `apps/desktop/src/renderer/components/ui/{primitives-controls,primitives-settings,primitives-feedback}.tsx` | screens | the controls, settings and feedback galleries their `*.screen.tsx` draw (T199) |
 | `apps/desktop/src/renderer/components/ui/{gallery-format,primitives-controls-copy,primitives-sheet-copy,use-gallery-load}.ts` | screens | what the primitives galleries share: sample copy per language, formatters and the load helper (T199) |
 | `apps/desktop/src/renderer/components/ui/{meter,number-field,slider,table,text-field,toggle-switch}.tsx` | screens | T199's primitives, drawn on the galleries; the app reaches them when T219 moves the Settings kits and the chart and import cards land (the entry then matches nothing and goes) |
