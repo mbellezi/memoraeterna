@@ -3710,8 +3710,11 @@ DROP INDEX IF EXISTS "chunks_content_fts_idx";
 -- drizzle-kit's no-op `DISABLE ROW LEVEL SECURITY` on the two tables is left out. Catalog changes
 -- only: no table is rewritten, so the cost does not grow with the rows. The AGE `Claim` vertices
 -- leave in code (`removeLegacyClaimNodes`), since the graph is created at runtime. Not reversible:
--- going back means restoring a backup. `packages/db/src/scripts/verify-f6-drop.ts` checks it
--- (`npm run db:f6-drop:verify -w @app/db`).
+-- going back means restoring a backup. A build older than T210 that opens a migrated profile fails
+-- as soon as it reads the AI profiles or the claims (`ai_profile_sets.privacy_mode` is gone); no
+-- data is lost or corrupted by that, and the way back is the backup. The app takes no backup of
+-- its own before migrating.
+-- `packages/db/src/scripts/verify-f6-drop.ts` checks it (`npm run db:f6-drop:verify -w @app/db`).
 ALTER TABLE "atomic_note_source_links" DROP CONSTRAINT "atomic_note_source_links_claim_id_claims_id_fk";--> statement-breakpoint
 ALTER TABLE "atomic_note_source_links" DROP COLUMN "claim_id";--> statement-breakpoint
 DROP TABLE "claim_entity_links";--> statement-breakpoint
