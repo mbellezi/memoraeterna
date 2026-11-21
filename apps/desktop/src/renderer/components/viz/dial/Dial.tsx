@@ -922,7 +922,10 @@ function SelectionBlock({
             <span className="font-semibold" style={{ color: scale.color }}>
               {relationPhrase(t, item.kind, item.direction)}
             </span>
-            {` · ${confidenceText(t, item.band, detail?.probability ?? null)}`}
+            {" · "}
+            <span className="whitespace-nowrap">
+              {confidenceText(t, item.band, detail?.probability ?? null)}
+            </span>
           </span>
         </p>
         {verdict ? (
