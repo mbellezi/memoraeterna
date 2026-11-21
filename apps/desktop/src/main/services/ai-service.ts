@@ -1467,7 +1467,6 @@ export class AiService {
 
   public async pinOrganizationProfile(
     profileId: string | undefined,
-    _legacyPrivacy: "offline_only" | "allow_remote",
     route?: { workloadClass?: AiWorkloadClass; operation?: string }
   ): Promise<OrganizationProfile> {
     // The route keys of the stated class and operation apply when no profile is chosen (D18).
@@ -1518,7 +1517,6 @@ export class AiService {
 
   public async runConsultationEmbedding(
     text: string,
-    _legacyPrivacy: "offline_only" | "allow_remote",
     sourceItemIds: string[],
     signal: AbortSignal,
     priority?: AiPriorityInput
@@ -1859,7 +1857,7 @@ export class AiService {
     const batch = admission.inputs;
     try {
       if (pinned) {
-        const current = await this.pinOrganizationProfile(pinned.profileId, pinned.privacy);
+        const current = await this.pinOrganizationProfile(pinned.profileId);
         if (current.identityHash !== pinned.identityHash)
           throw new Error("organization.errors.modelChanged");
       }
@@ -2045,8 +2043,7 @@ export class AiService {
         signal?.throwIfAborted();
         if (
           pinned &&
-          (await this.pinOrganizationProfile(pinned.profileId, pinned.privacy)).identityHash !==
-            pinned.identityHash
+          (await this.pinOrganizationProfile(pinned.profileId)).identityHash !== pinned.identityHash
         )
           throw new Error("organization.errors.modelChanged");
         await onProviderStart?.();
