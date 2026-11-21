@@ -42,15 +42,17 @@ export function VizAnnouncer({
   const current = toAnnouncement(announcement);
   const id = current?.id ?? null;
   const text = current?.text ?? "";
-  const [spoken, setSpoken] = useState("");
+  // What the region last filled in, with the event it belongs to: a new id renders the region empty
+  // at once (derived, no extra render), and the next frame fills it.
+  const [spoken, setSpoken] = useState<VizAnnouncement | null>(null);
   useEffect(() => {
-    setSpoken("");
     if (id === null) return undefined;
-    return nextFrame(() => setSpoken(text));
+    return nextFrame(() => setSpoken({ id, text }));
   }, [id, text]);
+  const shown = spoken !== null && spoken.id === id && spoken.text === text ? text : "";
   return (
     <p className="sr-only" aria-live="polite" aria-atomic="true" data-viz-announcer="">
-      {spoken}
+      {shown}
     </p>
   );
 }

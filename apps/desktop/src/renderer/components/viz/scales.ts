@@ -104,7 +104,7 @@ export function kindPhrase(
   const part = form === "header" ? "Header" : "Chip";
   const number = isSingular(t.locale, count) ? "One" : "Other";
   return t(`viz.kinds.${stem}${part}${number}` as MessageKey, {
-    values: { count: new Intl.NumberFormat(t.locale).format(count).replace(/ /gu, " ") }
+    values: { count: new Intl.NumberFormat(t.locale).format(count).replace(/\u202f/gu, "\u00a0") }
   });
 }
 

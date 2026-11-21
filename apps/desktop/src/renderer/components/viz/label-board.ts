@@ -258,7 +258,7 @@ const unitWords = new Set(
 const currencyWords = new Set("R$ US$ $ € £ ¥ CHF".split(" "));
 
 /** Split on white space other than the no-break spaces, which bind (they are drawn as spaces). */
-const breakingSpace = /[^\S  ]+/u;
+const breakingSpace = /[^\S\u00a0\u202f]+/u;
 
 /**
  * The words of a text, the units it wraps and cuts at. White space splits words (tabs and line

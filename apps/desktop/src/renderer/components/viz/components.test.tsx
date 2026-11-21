@@ -140,13 +140,15 @@ describe("the chart cursor: one tab stop, arrows, Home and End, Enter, Esc (N7)"
       return (
         <svg>
           {ids.map((id) => {
-            const {
-              ref: _ref,
-              onKeyDown: _key,
-              onFocus: _focus,
-              ...attributes
-            } = cursor.itemProps(id);
-            return <g key={id} data-id={id} {...attributes} />;
+            const props = cursor.itemProps(id);
+            return (
+              <g
+                key={id}
+                data-id={id}
+                tabIndex={props.tabIndex}
+                data-cursor={props["data-cursor"]}
+              />
+            );
           })}
         </svg>
       );

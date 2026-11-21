@@ -584,7 +584,9 @@ function standfirstOf(translator: Translator, list: readonly FixtureNeighbour[])
   const suggested = list.filter((item) => item.suggested);
   const byKind = kindOrder.flatMap((k) => {
     const count = suggested.filter((item) => stanceOf[item.kind] === k).length;
-    return count > 0 ? [`${formatCount(locale, count)} ${kindWord(translator, k, count)}`] : [];
+    return count > 0
+      ? [`${formatCount(locale, count)}\u00a0${kindWord(translator, k, count)}`]
+      : [];
   });
   const awaiting =
     suggested.length > 0

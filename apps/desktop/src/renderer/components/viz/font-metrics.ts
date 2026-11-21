@@ -66,7 +66,13 @@ const wideRanges: readonly (readonly [number, number])[] = [
   [0x20000, 0x3fffd]
 ];
 const pictographic = /\p{Extended_Pictographic}/u;
-const zeroWidth = /[\p{M}​-‍⁠︎️]/u;
+const combiningMark = /\p{M}/u;
+/** Zero width space, non-joiner and joiner (U+200B-U+200D), word joiner, variation selectors 15-16. */
+const zeroWidth = (codepoint: number) =>
+  (codepoint >= 0x200b && codepoint <= 0x200d) ||
+  codepoint === 0x2060 ||
+  codepoint === 0xfe0e ||
+  codepoint === 0xfe0f;
 
 /**
  * The advance, in em, of a character no bundled face holds, by class (T200 review M5): 1.0 for
@@ -76,7 +82,7 @@ const zeroWidth = /[\p{M}​-‍⁠︎️]/u;
  */
 export function fallbackAdvanceEmFor(codepoint: number): number {
   const character = String.fromCodePoint(codepoint);
-  if (zeroWidth.test(character)) return 0;
+  if (zeroWidth(codepoint) || combiningMark.test(character)) return 0;
   if (wideRanges.some(([first, last]) => codepoint >= first && codepoint <= last)) return 1;
   if (pictographic.test(character) || (codepoint >= 0x1f1e6 && codepoint <= 0x1f1ff)) return 1.3;
   return fallbackAdvanceEm;

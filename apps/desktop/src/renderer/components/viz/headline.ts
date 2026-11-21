@@ -49,7 +49,7 @@ export type VizCountName = keyof typeof vizHeadlineTemplates;
  * which the bundled faces lack (a system font would draw it): it becomes a no-break space.
  */
 export function formatCount(locale: string, value: number): string {
-  return new Intl.NumberFormat(locale).format(value).replace(/ /gu, " ");
+  return new Intl.NumberFormat(locale).format(value).replace(/\u202f/gu, "\u00a0");
 }
 
 /**
