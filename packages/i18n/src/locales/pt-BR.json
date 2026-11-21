@@ -3403,6 +3403,10 @@
   },
   "ui": {
     "close": "Fechar",
+    "confirm": {
+      "failed": "Não deu certo. Tente de novo ou cancele.",
+      "working": "Trabalhando…"
+    },
     "details": "Detalhes",
     "loading": "Carregando",
     "retry": "Tentar de novo"
