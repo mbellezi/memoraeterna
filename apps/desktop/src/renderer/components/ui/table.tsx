@@ -2,7 +2,6 @@ import {
   useRef,
   useState,
   type ComponentPropsWithRef,
-  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode
