@@ -7,8 +7,9 @@
  * Rule (D29): until the tag `f6-pre-legacy-removal` the list may grow; after it, entries may be
  * added with a reason line, never removed. `mode` flips once, to "post-removal", in T210 commit 3;
  * from then on every listed item still present fails the check. O-TAG freezes the list with
- * `--freeze <tag sha>`: it writes `frozen-scope.json` (every item at the tag) and `frozenAt`, and
- * from then on a test fails when a frozen item leaves the list. `retiredBeforeF6` (F5's deletions,
+ * `--freeze <tag sha>`, run with the tag's commit checked out (the sha must be HEAD, `scripts/legacy`
+ * clean, and the tag, if present, on it): it writes `frozen-scope.json` (every item at the tag) and
+ * `frozenAt`, and from then on a test fails when a frozen item leaves the list. `retiredBeforeF6` (F5's deletions,
  * moved here from `R/legacy-modules.test.ts`) fails in every mode.
  *
  * Usage (from the repository root):
@@ -595,7 +596,6 @@ export const legacyScope: LegacyScope = {
       "apps/desktop/src/renderer/workspace/panels/source/source-relations.tsx",
       "apps/desktop/src/renderer/components/AtomicNoteRelationReferenceText.tsx",
       "apps/desktop/src/renderer/components/AtomicNoteRelationReferenceText.test.tsx",
-      "apps/desktop/src/Old screens",
       "apps/desktop/src/renderer/components/AdvancedMatchingSettings.tsx",
       "apps/desktop/src/renderer/components/AiClassRoutes.test.tsx",
       "apps/desktop/src/renderer/components/AiClassRoutes.tsx",
@@ -736,11 +736,36 @@ const git = (root: string, args: readonly string[]) =>
     .toString()
     .trim();
 
-/** Refuses a freeze commit that is not a full sha, not a commit, or not an ancestor of HEAD. */
+/** O-TAG's tag (D32); the list is frozen at the commit it names. */
+export const freezeTag = "f6-pre-legacy-removal";
+
+/** The commit the freeze tag names in a checkout, or null when the tag is absent there. */
+export function freezeTagCommit(root: string): string | null {
+  try {
+    return git(root, ["rev-parse", "-q", "--verify", `refs/tags/${freezeTag}^{commit}`]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refuses a freeze sha that is not HEAD (the freeze writes the working tree's list, so the list
+ * frozen is the one at that commit only when HEAD is it and `scripts/legacy` has no change), and a
+ * freeze tag that names another commit.
+ */
 export function assertFreezeCommit(root: string, sha: string): void {
   if (!/^[0-9a-f]{40}$/u.test(sha)) throw new Error(`--freeze needs a full commit sha: ${sha}`);
-  git(root, ["cat-file", "-e", `${sha}^{commit}`]);
-  git(root, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+  const head = git(root, ["rev-parse", "HEAD"]);
+  if (sha !== head)
+    throw new Error(`--freeze ${sha} is not HEAD (${head}): check out the tag's commit.`);
+  const changed = git(root, ["status", "--porcelain", "--", "scripts/legacy"]);
+  if (changed !== "")
+    throw new Error(
+      `scripts/legacy has uncommitted changes: the frozen list would not be HEAD's.\n${changed}`
+    );
+  const tagged = freezeTagCommit(root);
+  if (tagged !== null && tagged !== sha)
+    throw new Error(`The tag ${freezeTag} names ${tagged}, not ${sha}.`);
 }
 
 async function freeze(root: string, sha: string): Promise<number> {

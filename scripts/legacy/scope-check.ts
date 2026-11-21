@@ -521,7 +521,13 @@ export function checkScope(scope: LegacyScope, scopeTree: ScopeTree): Finding[] 
     const [table, column] = entry.name.split(".") as [string, string];
     add("column", entry.name, [
       ...(schema.get(table)?.has(column) ? [`column of ${table} in ${layout.schema}`] : []),
-      ...sqlIn(columnSqlPattern(column))
+      ...sqlIn(columnSqlPattern(column)),
+      // A row's field keeps the column's name (`row.claim_id`, `{ claim_id }`).
+      ...(column.includes("_")
+        ? filesWith((facts) => facts.identifiers.has(column), sqlReaders).map(
+            (file) => `identifier in ${file}`
+          )
+        : [])
     ]);
   }
 
@@ -545,8 +551,15 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$
  */
 export function tableSqlPattern(name: string): RegExp {
   const word = escapeRegExp(name);
-  const keyword = `\\b(?:from|join|into|update|table|references)\\s+(?:"?public"?\\.)?"?${word}\\b`;
-  return new RegExp(name.includes("_") ? `${keyword}|\\b${word}\\b` : keyword, "iu");
+  // A schema or an interpolated prefix (`${schema}.` reads as `*.` in the facts) may come first.
+  const prefix = `(?:(?:"?[A-Za-z_][\\w$]*"?|\\*)\\.)?`;
+  const keyword = `\\b(?:from|join|into|update|table|references|truncate|using|only|exists)\\s+${prefix}"?${word}\\b`;
+  // A quoted literal names it too: `to_regclass('public.claims')`, `table_name = 'claims'`.
+  const quoted = `'${prefix}${word}'`;
+  return new RegExp(
+    name.includes("_") ? `${keyword}|${quoted}|\\b${word}\\b` : `${keyword}|${quoted}`,
+    "iu"
+  );
 }
 
 /** A column read in SQL: its bare name, only when it has an underscore (else never matched). */
@@ -592,6 +605,9 @@ export function validateScope(scope: LegacyScope, root: string): string[] {
     if (!sourceExtensions.some((extension) => entry.path.endsWith(extension)))
       problems.push(`module ${entry.path} is not a source file (list a folder file by file)`);
   }
+  for (const file of scope.retiredBeforeF6.files)
+    if (!sourceExtensions.some((extension) => file.endsWith(extension)))
+      problems.push(`retired file ${file} is not a source file (list a folder file by file)`);
   // A missing layout file would make a whole class of findings vanish.
   for (const file of [layout.preloadIndex, layout.sharedIpc, layout.schema, ...layout.locales])
     if (!existsSync(join(root, file)))

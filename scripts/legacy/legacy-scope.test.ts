@@ -1,10 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { frozenScopePath, legacyScope } from "./legacy-scope.ts";
+import {
+  assertFreezeCommit,
+  freezeTag,
+  freezeTagCommit,
+  frozenScopePath,
+  legacyScope
+} from "./legacy-scope.ts";
 import { fixtureTree, type FixtureTree } from "./fixture-tree.ts";
 import {
   checkRetired,
@@ -104,7 +111,14 @@ const sources: Record<string, string> = {
   "apps/desktop/src/main/old-repository.ts": [
     "export const read = (id: string) => sql`select old_column from kept_table where id = ${id}`;",
     'export const drop = "delete from claims where id = $1";',
-    'export const leases = "the worker claims a job";'
+    'export const leases = "the worker claims a job";',
+    "export const row = (r: { old_column: number }) => r.old_column;"
+  ].join("\n"),
+  "apps/desktop/src/main/sql-forms.ts": [
+    'export const a = "truncate only claims";',
+    "export const b = `delete from kept_table using ${schema}.claims c where c.id = kept_table.id`;",
+    "export const c = \"select to_regclass('public.claims')\";",
+    'export const d = "create table if not exists claims (id uuid)";'
   ].join("\n"),
   "apps/desktop/src/main/old-repository.test.ts": `expect(sql).not.toMatch(/old_column/);\nconst t = "select old_column from old_table";\n`,
   "packages/db/src/schema.ts": [
@@ -184,9 +198,13 @@ describe("the legacy scope check on a planted tree", () => {
     tree = fixtureTree(sources);
     const where = whereOf(planted);
     expect(where.get("old_table")).toEqual(["pgTable in packages/db/src/schema.ts"]);
-    expect(where.get("claims")).toEqual(["sql in apps/desktop/src/main/old-repository.ts"]);
+    expect(where.get("claims")).toEqual([
+      "sql in apps/desktop/src/main/old-repository.ts",
+      "sql in apps/desktop/src/main/sql-forms.ts"
+    ]);
     expect(where.get("kept_table.old_column")).toEqual([
       "column of kept_table in packages/db/src/schema.ts",
+      "identifier in apps/desktop/src/main/old-repository.ts",
       "sql in apps/desktop/src/main/old-repository.ts"
     ]);
   });
@@ -295,6 +313,7 @@ describe("the list's own rules", () => {
         identifiers: [entry("oldSchema"), entry("oldSchema")],
         i18nPrefixes: [entry("library")],
         keptNotLegacy: [{ name: "x", file: "package.json", reason: "fixture" }],
+        retiredBeforeF6: { ...empty.retiredBeforeF6, files: ["apps/desktop/src/Old screens"] },
         frozenAt: "abc"
       },
       repoRoot
@@ -302,6 +321,7 @@ describe("the list's own rules", () => {
     expect(problems).toEqual([
       "identifier oldSchema is listed twice",
       `module ${R}/components/topic-shape is not a source file (list a folder file by file)`,
+      "retired file apps/desktop/src/Old screens is not a source file (list a folder file by file)",
       "i18n prefix library is never legacy (D29: kept files read it)",
       "frozenAt abc is not a full commit sha"
     ]);
@@ -339,6 +359,57 @@ describe("the list's own rules", () => {
       "i18n key kept.onlyOld was removed from the list",
       "env name MEMORA_OLD_ENV was removed from the list"
     ]);
+  });
+});
+
+describe("the freeze's guards on a scratch repository", () => {
+  let root = "";
+  const run = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "tag.gpgsign=false",
+        ...args
+      ],
+      { cwd: root }
+    )
+      .toString()
+      .trim();
+  afterEach(() => {
+    // The test's own temporary repository only.
+    if (root !== "") rmSync(root, { recursive: true, force: true });
+    root = "";
+  });
+
+  it("accepts HEAD with a clean scripts/legacy, and refuses another commit, a change or a tag elsewhere", () => {
+    root = mkdtempSync(join(tmpdir(), "memora-freeze-"));
+    run("init", "-q");
+    const list = join(root, "scripts", "legacy");
+    mkdirSync(list, { recursive: true });
+    writeFileSync(join(list, "legacy-scope.ts"), "export const a = 1;\n");
+    run("add", ".");
+    run("commit", "-q", "-m", "one");
+    const first = run("rev-parse", "HEAD");
+    writeFileSync(join(list, "legacy-scope.ts"), "export const a = 2;\n");
+    run("commit", "-q", "-am", "two");
+    const head = run("rev-parse", "HEAD");
+    expect(() => assertFreezeCommit(root, head)).not.toThrow();
+    expect(() => assertFreezeCommit(root, first)).toThrow(/is not HEAD/u);
+    expect(() => assertFreezeCommit(root, "abc")).toThrow(/full commit sha/u);
+    writeFileSync(join(list, "legacy-scope.ts"), "export const a = 3;\n");
+    expect(() => assertFreezeCommit(root, head)).toThrow(/uncommitted changes/u);
+    run("checkout", "-q", "--", ".");
+    expect(freezeTagCommit(root)).toBeNull();
+    run("tag", freezeTag, first);
+    expect(freezeTagCommit(root)).toBe(first);
+    expect(() => assertFreezeCommit(root, head)).toThrow(/names/u);
   });
 });
 
@@ -420,9 +491,13 @@ describe("F6's legacy scope in this repository", () => {
     }
   );
 
-  it.runIf(legacyScope.frozenAt === null)("has no frozen record before the freeze", () => {
-    expect(existsSync(join(repoRoot, frozenScopePath))).toBe(false);
-  });
+  it.runIf(legacyScope.frozenAt === null)(
+    `has no frozen record and no ${freezeTag} tag before the freeze`,
+    () => {
+      expect(existsSync(join(repoRoot, frozenScopePath))).toBe(false);
+      expect(freezeTagCommit(repoRoot)).toBeNull();
+    }
+  );
 
   it.runIf(legacyScope.frozenAt !== null)(
     "still lists every item frozen at the tag, frozen at an ancestor of HEAD",
@@ -436,6 +511,15 @@ describe("F6's legacy scope in this repository", () => {
       execFileSync("git", ["merge-base", "--is-ancestor", frozen.frozenAt, "HEAD"], {
         cwd: repoRoot
       });
+    }
+  );
+
+  // A clone without tags (CI, a fresh worktree fetch) skips this one assertion; it never passes
+  // with a tag that names another commit.
+  it.runIf(legacyScope.frozenAt !== null && freezeTagCommit(repoRoot) !== null)(
+    `has the ${freezeTag} tag on frozenAt (skipped where the tag is absent from the clone)`,
+    () => {
+      expect(freezeTagCommit(repoRoot)).toBe(legacyScope.frozenAt);
     }
   );
 });
