@@ -96,7 +96,6 @@ describe("the preload's window.app (F5 T170)", () => {
       "askAgain",
       "cancel",
       "clear",
-      "delete",
       "get",
       "list"
     ]);
@@ -161,7 +160,6 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
       () => app.topics.history({ topicIds: [id], days: 7 }),
       () => app.questions.get({ id }),
       () => app.questions.list(),
-      () => app.questions.delete({ id }),
       () => app.questions.askAgain({ id }),
       () => app.questions.clear()
     ];
@@ -176,7 +174,6 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
       topicsHistoryChannels.topicsHistory,
       questionsChannels.get,
       questionsChannels.list,
-      questionsChannels.delete,
       questionsChannels.askAgain,
       questionsChannels.clear
     ]);
@@ -280,14 +277,16 @@ describe("the members the legacy sweep removed (F6 T207)", () => {
     ["ai", "setTaskRoute"],
     ["ai", "listModels"],
     ["ai", "getParameterCapabilities"],
-    ["jobs", "delete"]
+    ["jobs", "delete"],
+    ["questions", "delete"]
   ];
   const removedChannels = [
     "changesPendingCounts",
     "aiTaskRouteSet",
     "aiModelsList",
     "aiParameterCapabilitiesGet",
-    "jobsDelete"
+    "jobsDelete",
+    "questionsDelete"
   ];
 
   it("are absent from the exposed app", async () => {

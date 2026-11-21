@@ -587,6 +587,11 @@ void app.whenReady().then(() => {
     },
     // A job's call whose routed local model is still arriving: set aside, likewise (D7).
     onDownloadBlock: (jobId, blocker) => backgroundPolicy?.gate.noteRefusal(jobId, blocker),
+    // A ranker a call found validated on another runtime build re-validates once where the startup
+    // re-validation runs; the model service ignores it in golden and cassette runs (RNKV).
+    onStaleRankerValidation: (localModelId, runtimeBuild) => {
+      localModelService?.requestRankerRevalidation(localModelId, runtimeBuild);
+    },
     // A probe answered: the tasks a provider outage set aside run again (D7, `network_back`).
     onBreakerTransition: (_lane, transition) => {
       if (transition.to === "closed") void backgroundPolicy?.blockers.notify("network_back");

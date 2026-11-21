@@ -4,7 +4,6 @@ import {
   QuestionsAskResultSchema,
   QuestionsCancelInputSchema,
   QuestionsClearResultSchema,
-  QuestionsDeleteResultSchema,
   QuestionsIdInputSchema,
   QuestionsListInputSchema,
   QuestionsListResultSchema,
@@ -38,10 +37,6 @@ export function createQuestionsApi(invoke: QuestionsInvoke): QuestionsApi {
     list: async (input = {}) =>
       QuestionsListResultSchema.parse(
         await invoke(questionsChannels.list, QuestionsListInputSchema.parse(input))
-      ),
-    delete: async (input) =>
-      QuestionsDeleteResultSchema.parse(
-        await invoke(questionsChannels.delete, QuestionsIdInputSchema.parse(input))
       ),
     askAgain: async (input) =>
       QuestionsAskAgainResultSchema.parse(

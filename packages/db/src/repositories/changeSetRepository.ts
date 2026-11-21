@@ -6,7 +6,6 @@ import {
   type ChangeSetRisk,
   type ChangeSetStatus,
   type ChangeSetSummary,
-  type ChangesPendingCounts,
   type OverviewDiffSide,
   type OverviewDivergence,
   type RelationDiffItem,
@@ -185,9 +184,6 @@ export const changeSetSql = {
   /** $1 kinds, $2 IDs, pair by pair. */
   getMany: `select ${changeSetViewColumns} from change_sets
      where (kind, id) in (select * from unnest($1::text[], $2::uuid[]))`,
-  /** Change-sets that wait for the owner, per kind and risk. */
-  pending: `select kind, risk, count(*)::int as n from change_sets
-     where status = 'pending_review' group by kind, risk`,
   /**
    * $1 run IDs: those a later run, not reverted, changed one of the relations of (by ID: the
    * revert's own check also follows a re-created pair; it names every blocker when it runs).
@@ -1064,24 +1060,6 @@ export function createChangeSetRepository(pool: PgPool) {
         ).rows;
         return summaries(db, rows);
       });
-    },
-
-    /** Change-sets that wait for the owner, per store and risk (the Inbox badge). */
-    async pendingCounts(): Promise<ChangesPendingCounts> {
-      const counts: ChangesPendingCounts = {
-        total: 0,
-        byKind: { topic: 0, relation: 0, overview: 0 },
-        byRisk: { low: 0, medium: 0, high: 0 }
-      };
-      const rows = await pool.query<{ kind: ChangeSetKind; risk: ChangeSetRisk; n: number }>(
-        changeSetSql.pending
-      );
-      for (const row of rows.rows) {
-        counts.total += row.n;
-        counts.byKind[row.kind] += row.n;
-        counts.byRisk[row.risk] += row.n;
-      }
-      return counts;
     },
 
     /** A bounded diff of one change-set (`changes.diff`); null when it is not in the view. */

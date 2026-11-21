@@ -541,14 +541,6 @@ export function createHierarchicalIngestionRepository(pool: PgPool) {
       return mapBatch(row);
     },
 
-    async listBatches(limit = 100): Promise<ProcessingBatchRecord[]> {
-      const result = await pool.query<BatchRow>(
-        `select ${batchColumns} from processing_batches order by created_at desc limit $1`,
-        [limit]
-      );
-      return result.rows.map(mapBatch);
-    },
-
     /**
      * Recomputes a batch from its runs. A retired stage (F2 D14) reads as skipped (retired): a run
      * admitted with it neither waits for it nor fails on its stored checkpoint.

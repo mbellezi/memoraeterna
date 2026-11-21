@@ -152,7 +152,6 @@ export const aiConfigRepositoryWriters = [
   "setTaskRoute",
   "deleteTaskRoute",
   "seedTaskRoute",
-  "cacheProviderModelContext",
   "setProfileTask"
 ] as const;
 /** The methods that only read the configuration, or write the audit of a call. */
@@ -444,19 +443,6 @@ function aiConfigMethods(db: Queryable) {
         [task, profileId]
       );
       return Number(result.rows[0]?.count ?? 0) > 0;
-    },
-
-    async cacheProviderModelContext(
-      id: string,
-      provider: string,
-      modelId: string,
-      baseUrl: string | null,
-      limits: JsonObject
-    ): Promise<void> {
-      await db.query(
-        "update ai_provider_configs set metadata=jsonb_set(metadata,'{modelLimits}',$4::jsonb) where id=$1 and metadata->>'modelId'=$2 and base_url is not distinct from $3 and provider=$5",
-        [id, modelId, baseUrl, limits, provider]
-      );
     },
 
     /**

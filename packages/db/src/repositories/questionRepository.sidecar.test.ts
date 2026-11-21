@@ -611,7 +611,7 @@ describe.skipIf(!sidecarInstalled)("question repository on a real PostgreSQL dat
     expect((await questions.list({ query: "unrelated gibberish" })).items).toHaveLength(0);
   });
 
-  it("deletes a question with its answers and citations, and clears them all", async () => {
+  it("clears every question with its answers and citations, and leaves what they cited", async () => {
     await questions.clear();
     const cited = await world();
     const first = await newQuestion("First question");
@@ -625,16 +625,12 @@ describe.skipIf(!sidecarInstalled)("question repository on a real PostgreSQL dat
       Number((await pool.query<{ n: string }>(`select count(*) as n from ${table}`)).rows[0]?.n);
     expect([await count("question_answers"), await count("question_citations")]).toEqual([2, 2]);
 
-    expect(await questions.delete(first.id)).toBe(true);
-    expect(await questions.delete(first.id)).toBe(false);
-    expect([await count("question_answers"), await count("question_citations")]).toEqual([1, 1]);
+    expect(await questions.clear()).toBe(2);
+    expect(await questions.clear()).toBe(0);
     // What a question cited is untouched by deleting the question.
     expect(
       (await pool.query("select 1 from atomic_notes where id = $1", [cited.noteId])).rowCount
     ).toBe(1);
-
-    expect(await questions.clear()).toBe(1);
-    expect(await questions.clear()).toBe(0);
     expect([
       await count("questions"),
       await count("question_answers"),

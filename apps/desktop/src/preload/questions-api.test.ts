@@ -136,22 +136,16 @@ describe("window.app.questions", () => {
     ).rejects.toThrow();
   });
 
-  it("deletes, asks again and clears on their own channels", async () => {
+  it("asks again and clears on their own channels", async () => {
     const id = randomUUID();
     const requestId = randomUUID();
     const invoke = vi.fn(async (channel: string) =>
-      channel === questionsChannels.delete
-        ? { deleted: true }
-        : channel === questionsChannels.askAgain
-          ? { requestId }
-          : { deleted: 4 }
+      channel === questionsChannels.askAgain ? { requestId } : { deleted: 4 }
     );
     const api = createQuestionsApi(invoke);
-    await expect(api.delete({ id })).resolves.toEqual({ deleted: true });
     await expect(api.askAgain({ id })).resolves.toEqual({ requestId });
     await expect(api.clear()).resolves.toEqual({ deleted: 4 });
     expect(invoke.mock.calls).toEqual([
-      [questionsChannels.delete, { id }],
       [questionsChannels.askAgain, { id }],
       [questionsChannels.clear]
     ]);

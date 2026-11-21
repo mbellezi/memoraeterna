@@ -13,6 +13,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { isSingular } from "../../lib/plural";
 import { Button } from "../ui/button";
+import { Meter } from "../ui/meter";
 import { SolidTriangle } from "../ui/solid-glyphs";
 import { LoadingState, SkeletonLines } from "../ui/skeleton";
 import {
@@ -172,13 +173,11 @@ export function SentenceBlock({
 // ---------------------------------------------------------------------------
 // Now
 
-function Bar({ share }: { share: number }) {
-  return (
-    <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-soft">
-      <div className="h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} />
-    </div>
-  );
-}
+/** A share (0-1) as whole percent points on the meter's 0-100 scale. */
+const points = (share: number): number => Math.round(Math.min(1, Math.max(0, share)) * 100);
+
+/** The scale of a limit meter ends past the limit (100) so the tick stands inside the track. */
+const LIMIT_SCALE_END = 125;
 
 const coverageLabels = {
   placed: "activity.now.coverage.placed",
@@ -196,14 +195,12 @@ export function CoverageList({
   return (
     <ul className="grid gap-2">
       {(Object.keys(coverageLabels) as Array<keyof typeof coverageLabels>).map((name) => (
-        <li key={name} className="grid gap-1">
-          <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-secondary-foreground">{t(coverageLabels[name])}</span>
-            <span className="tabular-nums text-foreground">
-              {percentText(t.locale, coverage[name])}
-            </span>
-          </div>
-          <Bar share={coverage[name]} />
+        <li key={name}>
+          <Meter
+            label={t(coverageLabels[name])}
+            value={points(coverage[name])}
+            valueText={percentText(t.locale, coverage[name])}
+          />
         </li>
       ))}
     </ul>
@@ -364,12 +361,15 @@ export function BudgetMeters({ t, budget }: { t: Translator; budget: BudgetSnaps
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <p className="text-sm text-foreground">
-          {t("gardener.status.detail.budget", {
+        <Meter
+          label={t("gardener.status.detail.budget", {
             values: { spent: view.money.spent, cap: view.money.cap }
           })}
-        </p>
-        <Bar share={view.money.share} />
+          value={points(view.money.share)}
+          max={LIMIT_SCALE_END}
+          limit={100}
+          valueText={percentText(t.locale, view.money.share)}
+        />
         <p className={cn("flex items-center gap-1.5 text-xs", state.tone)}>
           <Icon aria-hidden="true" className="size-3.5 shrink-0" />
           {t(state.label)}
@@ -377,13 +377,18 @@ export function BudgetMeters({ t, budget }: { t: Translator; budget: BudgetSnaps
       </div>
       {view.subscription ? (
         <div className="grid gap-1.5">
-          <p className="text-sm text-foreground">{t("activity.budget.subscription")}</p>
+          <Meter
+            label={t("activity.budget.subscription")}
+            value={points(view.subscription.share)}
+            max={LIMIT_SCALE_END}
+            limit={100}
+            valueText={percentText(t.locale, view.subscription.share)}
+          />
           <p className="text-xs text-secondary-foreground">
             {t("activity.budget.allowance", {
               values: { share: percentText(t.locale, view.subscription.share) }
             })}
           </p>
-          <Bar share={view.subscription.share} />
         </div>
       ) : null}
     </div>

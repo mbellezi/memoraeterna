@@ -495,7 +495,11 @@ try {
     after: null
   });
   assert.equal((await changeSets.get("relation", pending.id))?.status, "pending_review");
-  assert.deepEqual((await changeSets.pendingCounts()).byKind.relation, 1, "the badge counts it");
+  assert.equal(
+    (await changeSets.list({ kind: "relation", status: "pending_review", limit: 50 })).items.length,
+    1,
+    "the list shows it"
+  );
   assert.equal((await relationEvents.reviewRun(pending.id, "dismiss")).kind, "dismissed");
   const dismissed = await relationRuns.get(pending.id);
   assert.equal(dismissed?.reviewStatus, "dismissed");

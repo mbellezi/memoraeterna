@@ -44,7 +44,6 @@ import {
   type QuestionsAskResult,
   type QuestionsCancelInput,
   type QuestionsClearResult,
-  type QuestionsDeleteResult,
   type QuestionsListResult,
   type QuestionView
 } from "../../shared/ipc-questions.js";
@@ -72,7 +71,7 @@ import {
  *
  * The reads (T129): `get` returns the Question with every answer version and whether each is stale
  * (a cited target changed or is gone, computed on read), `list` pages the Questions newest first,
- * `delete` and `clear` remove them (publishing `object.changed`, and canceling an Ask that is still
+ * `clear` removes them all (publishing `object.changed`, and canceling an Ask that is still
  * writing one), `askAgain` writes a new answer version for the same Question. A Question that the
  * store holds as running while no Ask of this process writes it (the app quit mid-answer) reads as
  * failed: the status is derived, never written.
@@ -82,8 +81,7 @@ import {
 export type QuestionStore = Pick<QuestionRepository, "create" | "appendAnswer" | "setStatus">;
 
 /** What the reads add to the store. */
-export type QuestionsStore = QuestionStore &
-  Pick<QuestionRepository, "get" | "list" | "delete" | "clear">;
+export type QuestionsStore = QuestionStore & Pick<QuestionRepository, "get" | "list" | "clear">;
 
 /** The message key of a Question that was left running by an app that quit. */
 export const interruptedErrorKey = "questions.errors.interrupted";
@@ -250,19 +248,6 @@ export class QuestionsService {
       })),
       ...(page.nextCursor === null ? {} : { next: page.nextCursor })
     };
-  }
-
-  /**
-   * Deletes the Question with its answers and citations. An Ask still writing it is canceled: it
-   * stores nothing, and says it was canceled.
-   */
-  public async delete(raw: unknown): Promise<QuestionsDeleteResult> {
-    const { id } = QuestionsIdInputSchema.parse(raw);
-    const deleted = await this.repository().delete(id);
-    if (deleted)
-      this.publish({ type: "object.changed", refs: [{ kind: "question", id, change: "deleted" }] });
-    await this.stopAsks((ask) => ask.questionId === id);
-    return { deleted };
   }
 
   /**

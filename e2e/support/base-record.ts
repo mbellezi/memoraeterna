@@ -6,6 +6,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 
+import type { RankerRestampRecord } from "./base-ranker.js";
 import { baseFromKnob, defaultCassette } from "./record.js";
 
 export interface BaseJRecord {
@@ -28,6 +29,13 @@ export interface BaseJRecord {
    * credential replaced by the DEV stub (`stub-base.ts`).
    */
   madeFromRecord?: { run: string; madeAt: string };
+  /**
+   * Present on a borrowed base (MEMORA_JOURNEYS_BASE_FROM) whose ranker validation named another MLX
+   * helper build than this run's: the re-stamp of that validation for this run's helper. The replay
+   * answers the ranker's calls from the cassette; the helper's scores were not checked
+   * (`base-ranker.ts`).
+   */
+  rankerRestamp?: RankerRestampRecord;
 }
 
 /** The record beside a base folder `<run>/profiles/base` (or `<run>/stub/profiles/base`). */

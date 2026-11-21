@@ -504,6 +504,139 @@ describe("re-validating a ranker after a runtime-build change (D13, R1)", () => 
     expect(stopped).toBe(true);
     expect(inner).toHaveBeenCalledOnce();
   });
+
+  describe("asked by a rank call that found the validation stale (RNKV)", () => {
+    const rankerModelId = () => storedRanker(mlxId).id as string;
+
+    it("re-validates that ranker once per model and build, never again for the same build", async () => {
+      const testModel = testing(0.0625);
+      const rankerRuntimeBuild = vi.fn(async () => rebuilt);
+      const service = await installed({ rankerRuntimeBuild, testModel });
+
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(true);
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(false);
+      await vi.waitFor(() => expect(testModel).toHaveBeenCalledOnce());
+      await service.shutdown();
+
+      expect(testModel).toHaveBeenCalledOnce();
+      expect(testModel).toHaveBeenCalledWith(rankerModelId());
+      expect(storedRanker(mlxId).lastError).toBeNull();
+      // The same build asked again later in the process schedules nothing: never a loop.
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(false);
+    });
+
+    it("runs after the startup re-validation, never beside it, and skips a build it repaired", async () => {
+      const gate = Promise.withResolvers<void>();
+      const inner = testing(0);
+      let running = 0;
+      let overlapped = false;
+      const testModel = vi.fn(async (localModelId: string) => {
+        running += 1;
+        overlapped ||= running > 1;
+        await gate.promise;
+        running -= 1;
+        return inner(localModelId);
+      });
+      const rankerRuntimeBuild = vi.fn(async () => rebuilt);
+      const service = await installed({ rankerRuntimeBuild, testModel });
+
+      await service.start();
+      await vi.waitFor(() => expect(testModel).toHaveBeenCalledOnce());
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(testModel).toHaveBeenCalledOnce();
+      expect(rankerRuntimeBuild).toHaveBeenCalledOnce();
+      gate.resolve();
+      // The asked run reads the build again once the startup run ended.
+      await vi.waitFor(() => expect(rankerRuntimeBuild).toHaveBeenCalledTimes(2));
+      await service.shutdown();
+
+      // The startup run stored a validation of the rebuilt helper: the asked one finds it current.
+      expect(overlapped).toBe(false);
+      expect(testModel).toHaveBeenCalledOnce();
+    });
+
+    it("chains the startup run behind one asked for before the start: one test, in order", async () => {
+      const gate = Promise.withResolvers<void>();
+      const inner = testing(0);
+      let running = 0;
+      let overlapped = false;
+      const testModel = vi.fn(async (localModelId: string) => {
+        running += 1;
+        overlapped ||= running > 1;
+        await gate.promise;
+        running -= 1;
+        return inner(localModelId);
+      });
+      const order: string[] = [];
+      const rankerRuntimeBuild = vi.fn(async () => {
+        order.push(`build ${rankerRuntimeBuild.mock.calls.length}`);
+        return rebuilt;
+      });
+      const service = await installed({ rankerRuntimeBuild, testModel });
+
+      // A rank call refused before the model service started (they start side by side).
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(true);
+      await vi.waitFor(() => expect(testModel).toHaveBeenCalledOnce());
+      await service.start();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      // The startup run waits behind the asked one: no second build read, no second test.
+      expect(rankerRuntimeBuild).toHaveBeenCalledOnce();
+      gate.resolve();
+      // Then it runs, and finds the build the asked run validated current.
+      await vi.waitFor(() => expect(rankerRuntimeBuild).toHaveBeenCalledTimes(2));
+      await service.shutdown();
+
+      expect(overlapped).toBe(false);
+      expect(testModel).toHaveBeenCalledOnce();
+      expect(inner).toHaveBeenCalledOnce();
+      expect(order).toEqual(["build 1", "build 2"]);
+    });
+
+    it("makes a shutdown wait for a run asked for before the start", async () => {
+      const gate = Promise.withResolvers<void>();
+      const inner = testing(0);
+      const testModel = vi.fn(async (localModelId: string) => {
+        await gate.promise;
+        return inner(localModelId);
+      });
+      const service = await installed({ rankerRuntimeBuild: async () => rebuilt, testModel });
+
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(true);
+      await vi.waitFor(() => expect(testModel).toHaveBeenCalledOnce());
+      await service.start();
+      let stopped = false;
+      const shutdown = service.shutdown().then(() => {
+        stopped = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(stopped).toBe(false);
+      gate.resolve();
+      await shutdown;
+
+      expect(stopped).toBe(true);
+      expect(inner).toHaveBeenCalledOnce();
+    });
+
+    it("schedules nothing without a runtime-build reader, as in golden runs and cassette runs", async () => {
+      const testModel = testing(0);
+      const service = await installed({ testModel });
+
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(false);
+      await service.shutdown();
+
+      expect(testModel).not.toHaveBeenCalled();
+    });
+
+    it("schedules nothing once the service stopped", async () => {
+      const testModel = testing(0);
+      const service = await installed({ rankerRuntimeBuild: async () => rebuilt, testModel });
+      await service.shutdown();
+
+      expect(service.requestRankerRevalidation(rankerModelId(), rebuilt)).toBe(false);
+      expect(testModel).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("installing a ranker", () => {

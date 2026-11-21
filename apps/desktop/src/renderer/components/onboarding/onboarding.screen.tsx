@@ -7,7 +7,7 @@ import { writerFixtures } from "../../workspace/add/add-screen-fixtures";
 import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
 import { screenVariant } from "../../workspace/panels/import/screen-variant";
 import type { ScreenModule } from "../../workspace/surfaces";
-import { catalogRows, recordedApi, settle } from "./onboarding-fixtures";
+import { catalogRows, downloadEvent, recordedApi, settle } from "./onboarding-fixtures";
 import { screenLocale } from "../../workspace/screen-locale";
 import { OnboardingController } from "./onboarding-controller";
 import { OnboardingView } from "./OnboardingView";
@@ -91,11 +91,16 @@ const failing = () => {
  * run's later frames, which the four modes never reach (they stop on step 2):
  * - "done": the set-up finished, "Tudo pronto" (step 2 checked, no way to skip);
  * - "source": step 3, the drop zone with "Escolher arquivo" (F5 `#empty`);
- * - "importing": step 3 with the chosen file being read.
+ * - "importing": step 3 with the chosen file being read;
+ * - "setup": the set-up step with two model installs under way, the embedder at half (a known
+ *   share) and the ranker with no size yet (an unknown share), for the meters of T217.
  * The first run is driven through the real controller over the onboarding tests' recording stand-in.
  */
 const later =
-  screenVariant === "done" || screenVariant === "source" || screenVariant === "importing"
+  screenVariant === "done" ||
+  screenVariant === "source" ||
+  screenVariant === "importing" ||
+  screenVariant === "setup"
     ? screenVariant
     : null;
 
@@ -169,10 +174,10 @@ function FirstRun() {
  * stand-in goes through the languages and the Hybrid set-up with its writer signed in, then stops
  * on "Tudo pronto" or goes on to step 3, whose body is the step `use-first-run` mounts.
  */
-function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" }) {
-  const [controller] = useState(() => {
-    const recorded = recordedApi({ installs: "instant" });
-    return new OnboardingController({
+function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" | "setup" }) {
+  const [{ controller, recorded }] = useState(() => {
+    const recorded = recordedApi({ installs: step === "setup" ? "manual" : "instant" });
+    const controller = new OnboardingController({
       api: () => recorded.api,
       initial: () => ({ language: screenLocale(), contentLanguage: screenLocale() }),
       names: () => {
@@ -183,6 +188,7 @@ function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" }) {
         };
       }
     });
+    return { controller, recorded };
   });
   useEffect(() => {
     let live = true;
@@ -193,12 +199,22 @@ function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" }) {
       await controller.signInCodex();
       controller.startSetup();
       await settle();
-      if (live && step !== "done") controller.continueToSource();
+      if (step === "setup") {
+        // Two installs under way: the embedder at half, the ranker before its size is known.
+        recorded.emit(
+          downloadEvent(presetCatalogIds.embedding, "downloading", {
+            downloadedBytes: 300 * 1024 ** 2,
+            totalBytes: 600 * 1024 ** 2,
+            etaSeconds: 120
+          })
+        );
+        recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "downloading"));
+      } else if (live && step !== "done") controller.continueToSource();
     })();
     return () => {
       live = false;
     };
-  }, [controller, step]);
+  }, [controller, recorded, step]);
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
