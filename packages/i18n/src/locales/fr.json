@@ -3060,6 +3060,11 @@
     "superseded": "Remplacée · l’historique est conservé",
     "openCurrent": "Ouvrir la note actuelle",
     "openSuccessor": "Ouvrir « {title} »",
+    "gone": {
+      "merged": "Cette note a été fusionnée avec {link} le {date}.",
+      "openCurrent": "Ouvrir la version actuelle",
+      "otherNote": "une autre note"
+    },
     "actions": {
       "markReviewed": "Marquer comme relue",
       "edit": "Modifier"

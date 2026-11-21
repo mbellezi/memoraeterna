@@ -3060,6 +3060,11 @@
     "superseded": "Superada · o histórico foi mantido",
     "openCurrent": "Abrir a nota atual",
     "openSuccessor": "Abrir “{title}”",
+    "gone": {
+      "merged": "Esta nota foi juntada a {link} em {date}.",
+      "openCurrent": "Abrir a versão atual",
+      "otherNote": "outra nota"
+    },
     "actions": {
       "markReviewed": "Marcar como revisada",
       "edit": "Editar"

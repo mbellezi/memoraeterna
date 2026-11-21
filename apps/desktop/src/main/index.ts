@@ -697,7 +697,6 @@ void app.whenReady().then(() => {
     logger: console
   });
   registerWikiIpc(ipcMain, new WikiService(() => databaseService?.getPool() ?? null));
-  registerObjectsIpc(ipcMain, new ObjectsService(() => databaseService?.getPool() ?? null));
   // The W2 read areas (F5 D30, T171): every one reads the open library and writes nothing.
   const readPool = () => databaseService?.getPool() ?? null;
   registerSearchOmniIpc(ipcMain, new SearchOmniService(readPool, aiService));
@@ -721,6 +720,16 @@ void app.whenReady().then(() => {
   registerNotePageIpc(
     ipcMain,
     new NotePageService(
+      () => databaseService?.getPool() ?? null,
+      async () => (await settingsService!.getApp()).contentLanguage,
+      pageExplanationWriter
+    )
+  );
+  // The evidence card judges a stored explanation as the Note page does: by the content language
+  // and the writer of now (T186), so it is registered where both exist.
+  registerObjectsIpc(
+    ipcMain,
+    new ObjectsService(
       () => databaseService?.getPool() ?? null,
       async () => (await settingsService!.getApp()).contentLanguage,
       pageExplanationWriter
