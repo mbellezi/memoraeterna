@@ -46,6 +46,23 @@ const extras: Readonly<Record<string, { percent?: number; keptOn?: string }>> = 
   }
 };
 
+/**
+ * At 24 and 40 the record puts every neighbour in Memória; two of them (three at 40) lie in another
+ * branch here, so the dense dial shows its ↗ after a label (T212 round 3).
+ */
+const denseOtherBranch: Readonly<Record<string, readonly string[]>> = {
+  "Em “A Cartomante”, Camilo volta a crer no que esquecera": [
+    "Literatura brasileira",
+    "Machado de Assis",
+    "A Cartomante"
+  ],
+  "Fermentação lática como saber transmitido de novo": ["Alimentação e cultura"],
+  "Dados FAIR permitem reanalisar as curvas de 1885": [
+    "Ciência aberta",
+    "Princípios FAIR para dados"
+  ]
+};
+
 export type DialSetName = "neighbours-5" | "neighbours-11" | "neighbours-24" | "neighbours-40";
 
 const firstOfEach = (
@@ -91,7 +108,11 @@ export function dialSet(
       kind: kindOf[row.kind],
       title: title(row.title),
       band: bandOf[row.band],
-      path: path(row.path),
+      path: path(
+        (name === "neighbours-24" || name === "neighbours-40") && denseOtherBranch[row.title]
+          ? denseOtherBranch[row.title]!
+          : row.path
+      ),
       suggested: row.suggested,
       confidencePercent: extras[row.title]?.percent ?? null,
       keptOn: extras[row.title]?.keptOn ?? null,
@@ -106,7 +127,7 @@ export function dialNeighbourhood(input: NeighboursFixtureInput): ObjectNeighbor
   return toObjectNeighborhood(input);
 }
 
-const percentOfBand = { high: 0.86, medium: 0.64, low: 0.41 } as const;
+const percentOfBand = { high: 0.86, medium: 0.64, low: 0.41, unknown: null } as const;
 
 /**
  * `objects.relationDetail` for a library input: every asked id that is one of its edges, with the

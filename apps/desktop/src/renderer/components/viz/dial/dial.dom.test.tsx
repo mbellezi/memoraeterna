@@ -22,8 +22,16 @@ const settle = () => dom.act(() => new Promise<void>((resolve) => setTimeout(res
 
 beforeEach(() => {
   relationDetail.mockReset();
+  // The cursor focuses a mark with element.focus(): the test page's focus follows it.
+  dom = undefined as unknown as TestDom;
   opened.length = 0;
   dom = createTestDom();
+  const page = dom;
+  (dom.window.Element.prototype as unknown as { focus: () => void }).focus = function (
+    this: HTMLElement
+  ) {
+    page.focus(this);
+  };
   (dom.window as unknown as { app: unknown }).app = {
     objects: { relationDetail },
     onAppEvent: () => () => undefined
@@ -54,6 +62,18 @@ const selected = () =>
 const readoutTitle = () =>
   dom.document.querySelector("[data-dial-inspector] [data-viz-readout] h2")?.textContent ?? null;
 const live = () => dom.document.querySelector("[data-viz-announcer]")?.textContent ?? "";
+const without = (answer: ObjectNeighborhood, id: string): ObjectNeighborhood => ({
+  ...answer,
+  nodes: answer.nodes.filter((node) => node.id !== id),
+  edges: answer.edges.filter((edge) => edge.lo !== id && edge.hi !== id),
+  neighbourTotal: answer.neighbourTotal - 1
+});
+/** Each drawn mark's centre: a dot's or a disc's cx/cy, a square's x/y. */
+const markPositions = () =>
+  [...dom.document.querySelectorAll("svg [data-dial-item] [data-viz-mark]")].map((mark) => {
+    const shape = mark.hasAttribute("cx") ? mark : (mark.querySelector("circle, rect") ?? mark);
+    return ["cx", "cy", "x", "y"].map((name) => shape.getAttribute(name) ?? "").join(",");
+  });
 const ordered = () => {
   // The keyboard's order is the sweep's: the tab stop first, then the arrows.
   const stop = dom.document.querySelector('svg [data-dial-item][tabindex="0"]')!;
@@ -188,7 +208,7 @@ describe("selection and the keyboard", () => {
     expect(readoutTitle()).not.toBe(title);
   });
 
-  it("falls back to the opening selection when a revision removes the selected neighbour", async () => {
+  it("falls back to the opening selection when a revision removes the selected neighbour, and keeps the focus in the dial", async () => {
     const input = dialSet("neighbours-11");
     const answer = dialNeighbourhood(input);
     await dom.render(view(answer));
@@ -198,32 +218,92 @@ describe("selection and the keyboard", () => {
     await settle();
     const gone = selected()!;
     expect(gone).not.toBe(opening);
-    const next: ObjectNeighborhood = {
-      ...answer,
-      nodes: answer.nodes.filter((node) => node.id !== gone),
-      edges: answer.edges.filter((edge) => edge.lo !== gone && edge.hi !== gone),
-      neighbourTotal: answer.neighbourTotal - 1
-    };
-    await dom.render(view(next));
+    // The arrow moved the focus to the selected mark.
+    expect(dom.document.activeElement?.getAttribute("data-dial-item")).toBe(gone);
+    await dom.render(view(without(answer, gone)));
     await settle();
     expect(items().some((each) => each.getAttribute("data-dial-item") === gone)).toBe(false);
     expect(selected()).toBe(opening);
-    // Focus never lands on body: the tab stop is a drawn mark.
-    expect(ordered()).toBeTruthy();
+    // The focused mark is gone: the focus goes to the cursor's stop, never to the body.
+    const active = dom.document.activeElement!;
+    expect(active).not.toBe(dom.document.body);
+    expect(active.getAttribute("data-dial-item")).toBe(ordered().getAttribute("data-dial-item"));
   });
 
-  it("keeps the marks where they are when the selection moves", async () => {
-    await dom.render(view(dialNeighbourhood(dialSet("neighbours-24"))));
+  it("never takes the focus back once the person left the dial (a click on the page's text)", async () => {
+    const answer = dialNeighbourhood(dialSet("neighbours-11"));
+    await dom.render(view(answer));
     await settle();
-    const positions = () =>
-      [...dom.document.querySelectorAll("svg [data-viz-mark]")].map(
-        (mark) => `${mark.getAttribute("cx")},${mark.getAttribute("cy")}`
-      );
-    const before = positions();
     dom.key(ordered(), "ArrowRight");
     await settle();
+    const mark = dom.document.activeElement!;
+    expect(mark.getAttribute("data-dial-item")).toBeTruthy();
+    // A click on plain text: the mark blurs to nothing, the body has the focus.
+    await dom.act(() => {
+      const event = new dom.window.Event("focusout", { bubbles: true });
+      Object.assign(event, { relatedTarget: null });
+      mark.dispatchEvent(event);
+    });
+    dom.focus(dom.document.body);
+    // A pushed revision that removes another neighbour changes the order.
+    const other = items()
+      .map((each) => each.getAttribute("data-dial-item")!)
+      .find((id) => id !== mark.getAttribute("data-dial-item"))!;
+    await dom.render(view(without(answer, other)));
+    await settle();
+    expect(dom.document.activeElement).toBe(dom.document.body);
+  });
+
+  it("selects the first mark with the first arrow at 13-40, not the one after it", async () => {
+    await dom.render(view(dialNeighbourhood(dialSet("neighbours-24"))));
+    await settle();
+    expect(selected()).toBeNull();
+    const first = ordered().getAttribute("data-dial-item");
+    dom.key(ordered(), "ArrowRight");
+    await settle();
+    expect(selected()).toBe(first);
+  });
+
+  it("keeps the marks where they are with and without a selection drawn", async () => {
+    await dom.render(view(dialNeighbourhood(dialSet("neighbours-24"))));
+    await settle();
+    expect(selected()).toBeNull();
+    const before = markPositions();
+    expect(before.length).toBe(24);
+    expect(before.every((each) => /\d/u.test(each))).toBe(true);
+    dom.key(ordered(), "ArrowRight");
+    dom.key(dom.document.activeElement!, "ArrowRight");
+    await settle();
     expect(selected()).not.toBeNull();
-    expect(positions()).toEqual(before);
+    expect(markPositions()).toEqual(before);
+  });
+
+  it("draws the compact figure in a narrow host, the inspector under it, the text at 12 px", async () => {
+    const real = dom.window.Element.prototype.getBoundingClientRect;
+    dom.window.Element.prototype.getBoundingClientRect = function () {
+      return {
+        width: 860,
+        height: 600,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 860,
+        bottom: 600
+      } as DOMRect;
+    };
+    try {
+      await dom.render(view(dialNeighbourhood(dialSet("neighbours-11"))));
+      await settle();
+      const svg = dom.document.querySelector("svg[data-dial-size]")!;
+      expect(svg.getAttribute("data-dial-size")).toBe("compact");
+      // Drawn at its own size: never wider than the host it sits in.
+      expect(Number(svg.getAttribute("width"))).toBeLessThanOrEqual(860);
+      expect(dom.document.querySelector("[data-dial-beside]")).toBeNull();
+      expect(dom.document.querySelector("[data-layout-defects]")).toBeNull();
+    } finally {
+      dom.window.Element.prototype.getBoundingClientRect = real;
+    }
   });
 });
 

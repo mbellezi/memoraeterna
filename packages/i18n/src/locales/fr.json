@@ -5256,20 +5256,24 @@
           "dependsOnOutOther": "cette note dépend de {count}",
           "relatedOne": "liée · {count}",
           "relatedOther": "liées · {count}",
-          "suggestedOne": "{header} ({count} suggérée)",
-          "suggestedOther": "{header} ({count} suggérées)"
+          "suggestedOne": "{header}, {count} suggérée",
+          "suggestedOther": "{header}, {count} suggérées",
+          "contradictsNoneOne": "en contradiction avec cette note · {count}",
+          "contradictsNoneOther": "en contradiction avec cette note · {count}",
+          "allSuggestedOne": "{count} suggérée",
+          "allSuggestedOther": "{count} suggérées"
         },
         "key": {
           "arc": "arc = type de connexion",
-          "decided": "décidée",
+          "decided": "décidée (par vous ou par le Jardinier)",
           "otherBranch": "↗ = autre branche",
-          "ring": "plus près du centre, plus de confiance",
+          "ring": "plus près du centre, plus de confiance :",
           "suggested": "suggérée",
           "unknown": "confiance inconnue"
         },
-        "kicker": "Graphe · note du sujet {topic} · {connections}",
+        "kicker": "Graphe · sujet {topic} · {connections}",
         "kickerNoPlace": "Graphe · note sans place · {connections}",
-        "kickerPlain": "Graphe · note du sujet {topic}",
+        "kickerPlain": "Graphe · sujet {topic}",
         "meta": {
           "inPlace": "dans {place}",
           "noDirection": "sans direction donnée",
@@ -5282,27 +5286,29 @@
           "exampleOfOut": "a cette note pour exemple",
           "extendsOut": "étendue par cette note",
           "supportsOut": "appuyée par cette note",
-          "contradictsOut": "cette note la contredit"
+          "contradictsOut": "cette note la contredit",
+          "supportsNone": "liée par un appui à cette note",
+          "contradictsNone": "en contradiction avec cette note",
+          "extendsNone": "liée par un prolongement à cette note",
+          "dependsOnNone": "liée par une dépendance à cette note",
+          "exampleOfNone": "liée comme exemple à cette note"
         },
         "readout": {
           "byKind": "Par type, dans le sens des aiguilles",
           "centre": "Centrer sur cette note",
-          "confidencePercent": "confiance {band} ({percent} %)",
+          "confidencePercent": "confiance {band} ({percent})",
           "decidedByGardener": "décidée par le Jardinier",
           "keptOn": "gardée par vous le {date}",
           "list": "Les mêmes connexions en liste",
           "listConfidence": "confiance",
-          "namesBody": "Avec beaucoup de connexions, un long titre tient sur une ou deux lignes. Le titre entier est dans la liste ci-dessous.",
-          "namesInDrawing": "Noms dans le dessin",
           "noData": "inconnue",
           "noDecider": "aucune trace de qui a décidé",
           "open": "Ouvrir à côté",
           "selected": "Sélectionnée",
-          "strongest": "Les mêmes connexions en liste · les plus fortes d’abord",
-          "suggestedByGardener": "suggérée par le Jardinier ; personne n’a encore décidé",
-          "suggestionsBody": "Point creux : le Jardinier l’a suggéré et personne n’a encore décidé. Décidez dans Connexions ou dans la Boîte de réception.",
+          "suggestedByGardener": "Le Jardinier l’a proposée ; pas encore décidée.",
+          "suggestionsBody": "Cercle vide : suggestion du Jardinier, pas encore décidée. Décidez dans les connexions de la note ou dans la Boîte de réception.",
           "suggestionsInDrawing": "Suggestions dans le dessin",
-          "suggestedUnknown": "suggérée ; personne n’a encore décidé",
+          "suggestedUnknown": "Proposée sans trace de son auteur ; pas encore décidée.",
           "decide": "Décider dans les connexions de la note",
           "nothingSelected": "Rien de sélectionné",
           "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin."
@@ -5327,14 +5333,16 @@
           "supportedByOther": "appuyée par {count} notes",
           "supportsOne": "appuie {count} note",
           "supportsOther": "appuie {count} notes",
-          "supportsUndirectedOne": "{count} appui sans direction donnée",
-          "supportsUndirectedOther": "{count} appuis sans direction donnée",
-          "contradictsUndirectedOne": "{count} contradiction sans direction donnée",
-          "contradictsUndirectedOther": "{count} contradictions sans direction donnée"
+          "supportsUndirectedOne": "liée par un appui à {count} note",
+          "supportsUndirectedOther": "liée par un appui à {count} notes",
+          "contradictsUndirectedOne": "en contradiction avec {count} note",
+          "contradictsUndirectedOther": "en contradiction avec {count} notes",
+          "separator": " ; ",
+          "otherBranchMark": "{kind} (↗)"
         },
         "states": {
           "emptyAction": "Ouvrir la note",
-          "emptyBody": "Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes ; la liste les montre aussi.",
+          "emptyBody": "Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes. Sur la page de la note, la section Relations les énumère une à une.",
           "emptyHeadline": "Cette note n’a pas encore de connexions",
           "error": "Les connexions de cette note n’ont pas pu être dessinées.",
           "missing": "Cette note n’est plus dans la bibliothèque",
@@ -5344,7 +5352,10 @@
         "truncationOther": "Les {shown} connexions les plus fortes sur {total}. Les {rest} plus faibles ne sont pas dessinées ; elles sont toutes dans Connexions.",
         "kickerPlainNoPlace": "Graphe · note sans place",
         "connectionsOf": "{shown} sur {total} connexions",
-        "untitled": "Note sans titre"
+        "untitled": "Note sans titre",
+        "small": {
+          "drawn": "{count} dans le dessin"
+        }
       }
     },
     "health": {

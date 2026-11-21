@@ -120,8 +120,8 @@ function NoteDial({
     );
   if (!model) return null;
   return (
-    <div data-note-dial="" className="max-w-[360px]">
-      <SmallDial t={t} model={model} onOpenNote={onOpenNote} onShowList={onShowList} />
+    <div data-note-dial="">
+      <SmallDial t={t} model={model} onOpenNote={onOpenNote} onShowList={onShowList} side />
     </div>
   );
 }

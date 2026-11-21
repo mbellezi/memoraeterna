@@ -5252,24 +5252,28 @@
           "contradictsInOther": "contradicting this note · {count}",
           "contradictsOutOne": "contradicted by this note · {count}",
           "contradictsOutOther": "contradicted by this note · {count}",
-          "dependsOnOutOne": "this note depends on · {count}",
-          "dependsOnOutOther": "this note depends on · {count}",
+          "dependsOnOutOne": "this note depends on {count}",
+          "dependsOnOutOther": "this note depends on {count}",
           "relatedOne": "related · {count}",
           "relatedOther": "related · {count}",
-          "suggestedOne": "{header} ({count} suggested)",
-          "suggestedOther": "{header} ({count} suggested)"
+          "suggestedOne": "{header}, {count} suggested",
+          "suggestedOther": "{header}, {count} suggested",
+          "contradictsNoneOne": "in contradiction with this note · {count}",
+          "contradictsNoneOther": "in contradiction with this note · {count}",
+          "allSuggestedOne": "{count} suggested",
+          "allSuggestedOther": "{count} suggested"
         },
         "key": {
           "arc": "arc = kind of connection",
-          "decided": "decided",
+          "decided": "decided (by you or the Gardener)",
           "otherBranch": "↗ = other branch",
-          "ring": "nearer the centre, more confidence",
+          "ring": "nearer the centre, more confidence:",
           "suggested": "suggested",
           "unknown": "confidence unknown"
         },
-        "kicker": "Graph · note in the topic {topic} · {connections}",
+        "kicker": "Graph · topic {topic} · {connections}",
         "kickerNoPlace": "Graph · note with no place · {connections}",
-        "kickerPlain": "Graph · note in the topic {topic}",
+        "kickerPlain": "Graph · topic {topic}",
         "meta": {
           "inPlace": "in {place}",
           "noDirection": "no direction given",
@@ -5282,27 +5286,29 @@
           "exampleOfOut": "has this note as an example",
           "extendsOut": "extended by this note",
           "supportsOut": "supported by this note",
-          "contradictsOut": "this note contradicts it"
+          "contradictsOut": "this note contradicts it",
+          "supportsNone": "linked by support to this note",
+          "contradictsNone": "in contradiction with this note",
+          "extendsNone": "linked by extension to this note",
+          "dependsOnNone": "linked by dependency to this note",
+          "exampleOfNone": "linked as an example to this note"
         },
         "readout": {
           "byKind": "By kind, clockwise",
           "centre": "Centre on this note",
-          "confidencePercent": "{band} confidence ({percent}%)",
+          "confidencePercent": "{band} confidence ({percent})",
           "decidedByGardener": "decided by the Gardener",
           "keptOn": "kept by you on {date}",
           "list": "The same connections as a list",
           "listConfidence": "confidence",
-          "namesBody": "With many connections, a long title takes one or two lines. The whole title is in the list below.",
-          "namesInDrawing": "Names in the drawing",
           "noData": "unknown",
           "noDecider": "no record of who decided",
           "open": "Open beside",
           "selected": "Selected",
-          "strongest": "The same connections as a list · strongest first",
-          "suggestedByGardener": "suggested by the Gardener; nobody has decided yet",
-          "suggestionsBody": "Open dot: the Gardener suggested it and nobody has decided yet. Decide in Connections or in the Inbox.",
+          "suggestedByGardener": "The Gardener proposed it; not decided yet.",
+          "suggestionsBody": "Open circle: a suggestion from the Gardener, not decided yet. Decide in the note’s connections or in the Inbox.",
           "suggestionsInDrawing": "Suggestions in the drawing",
-          "suggestedUnknown": "suggested; nobody has decided yet",
+          "suggestedUnknown": "Proposed with no record of by whom; not decided yet.",
           "decide": "Decide in the note’s connections",
           "nothingSelected": "Nothing selected",
           "nothingHint": "Pick a connection in the drawing or in the list; the arrow keys move through the drawing too."
@@ -5327,14 +5333,16 @@
           "supportedByOther": "supported by {count} notes",
           "supportsOne": "supports {count} note",
           "supportsOther": "supports {count} notes",
-          "supportsUndirectedOne": "{count} support with no direction given",
-          "supportsUndirectedOther": "{count} supports with no direction given",
-          "contradictsUndirectedOne": "{count} contradiction with no direction given",
-          "contradictsUndirectedOther": "{count} contradictions with no direction given"
+          "supportsUndirectedOne": "linked by support to {count} note",
+          "supportsUndirectedOther": "linked by support to {count} notes",
+          "contradictsUndirectedOne": "in contradiction with {count} note",
+          "contradictsUndirectedOther": "in contradiction with {count} notes",
+          "separator": "; ",
+          "otherBranchMark": "{kind} (↗)"
         },
         "states": {
           "emptyAction": "Open the note",
-          "emptyBody": "They appear when the Gardener suggests a link or when you link two notes; the list shows them too.",
+          "emptyBody": "They appear when the Gardener suggests a link or when you link two notes. On the note’s page, the Relations section lists each one.",
           "emptyHeadline": "This note has no connections yet",
           "error": "The connections of this note could not be drawn.",
           "missing": "This note is no longer in the library",
@@ -5344,7 +5352,10 @@
         "truncationOther": "The {shown} strongest connections of {total}. The {rest} weakest are not drawn; they are all in Connections.",
         "kickerPlainNoPlace": "Graph · note with no place",
         "connectionsOf": "{shown} of {total} connections",
-        "untitled": "Untitled note"
+        "untitled": "Untitled note",
+        "small": {
+          "drawn": "{count} in the drawing"
+        }
       }
     },
     "health": {

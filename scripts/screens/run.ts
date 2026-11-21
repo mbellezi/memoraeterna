@@ -29,7 +29,9 @@
  *   --vision greyscale|deutan|protan|all   an extra PNG per capture through the filter (Machado 2009, severity 1)
  *   --reduced-motion               emulate prefers-reduced-motion: reduce; any transition or animation left fails
  *   --interact <name>=<step>[;…]   an extra success-state PNG after steps: hover:<sel>, click:<sel>, focus:<sel>,
- *                                  key:<Key>[+…], wait:<ms>; repeatable
+ *                                  key:<Key>[+…], wait:<ms>; repeatable. A state byte-identical to its
+ *                                  plain frame fails, unless a step says `unchanged` (every variant) or
+ *                                  `unchanged:<variant>[,…]` (those): a step that changes nothing by design
  *   --determinism                  render every capture twice from scratch, compare the DOM and the pixels,
  *                                  and fail naming the first place they differ
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)

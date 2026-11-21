@@ -33,7 +33,7 @@ export interface NeighbourFixture {
   id: string;
   kind: RelationKind;
   title: string;
-  band: ConfidenceBand;
+  band: ConfidenceBand | "unknown";
   /** Area, topic, subtopic. */
   path: string[];
   /** A connection the Gardener proposed and the person has not decided. */
@@ -78,7 +78,7 @@ type PathNames = readonly Text[];
 interface Row {
   kind: RelationKind;
   title: Text;
-  band: ConfidenceBand;
+  band: ConfidenceBand | "unknown";
   path: PathNames;
   suggested?: true;
   percent?: number;
@@ -211,16 +211,19 @@ const rows11: readonly Row[] = [
   }
 ];
 
-type Short = readonly [Text, ConfidenceBand, true?];
+type Short = readonly [Text, ConfidenceBand, (true | undefined)?, PathNames?];
 
 const group = (kind: RelationKind, list: readonly Short[]): Row[] =>
-  list.map(([title, band, suggested]) => ({
+  list.map(([title, band, suggested, path]) => ({
     kind,
     title,
     band,
-    path: [mem],
+    path: path ?? [mem],
     ...(suggested ? { suggested: true as const } : {})
   }));
+
+/** In another branch at 24 and 40 (T212 round 3), so the dense dial draws its ↗ after a label. */
+const food = [["Alimentação e cultura", "Food and culture"]] as PathNames;
 
 /** The record's `N40`, in its order (13 supports, 7 extends, 4 exampleOf, 5 dependsOn, 8 related, 3 contradicts). */
 const rows40: readonly Row[] = [
@@ -328,7 +331,7 @@ const rows40: readonly Row[] = [
       ["Reaprender o caminho de casa após uma mudança", "Relearning the way home after moving"],
       "low"
     ],
-    [rows11[6]!.title, "low", true]
+    [rows11[6]!.title, "low", true, rows11[6]!.path]
   ]),
   ...group("dependsOn", [
     [rows11[7]!.title, "high"],
@@ -344,7 +347,7 @@ const rows40: readonly Row[] = [
     [["Medir o tempo de cada sessão", "Timing each session"], "low"]
   ]),
   ...group("related", [
-    [rows11[9]!.title, "medium"],
+    [rows11[9]!.title, "medium", undefined, rows11[9]!.path],
     [
       ["Linguagem e memória em falantes de herança", "Language and memory in heritage speakers"],
       "medium"
@@ -355,7 +358,9 @@ const rows40: readonly Row[] = [
         "Fermentação lática como saber transmitido de novo",
         "Lactic fermentation as knowledge passed on again"
       ],
-      "low"
+      "low",
+      undefined,
+      food
     ],
     [["Hábitos de estudo de estudantes de medicina", "Study habits of medical students"], "low"],
     [
@@ -410,6 +415,12 @@ function firstOfEach(rows: readonly Row[], counts: Readonly<Record<RelationKind,
 const picks = (rows: readonly Row[], indexes: readonly number[]): Row[] =>
   indexes.map((index) => rows[index]!);
 
+const withoutPercent = (row: Row): Row => {
+  const copy = { ...row };
+  delete copy.percent;
+  return copy;
+};
+
 export const neighbourSets = {
   // One of five kinds, all three bands, one suggestion: the smallest dial that still has a sector shape.
   "neighbours-5": picks(rows11, [0, 5, 6, 9, 10]),
@@ -423,6 +434,11 @@ export const neighbourSets = {
     contradicts: 3
   }),
   "neighbours-40": rows40,
+  // The record's eleven with three confidences unknown (no calibrated band): the square mark and
+  // its key entry (T212 round 3).
+  "neighbours-unknown": rows11.map((row, index) =>
+    [2, 5, 9].includes(index) ? withoutPercent({ ...row, band: "unknown" }) : row
+  ),
   "panel-8": picks(rows11, [0, 1, 3, 4, 6, 7, 9, 10]),
   "panel-20": firstOfEach(rows40, {
     supports: 6,

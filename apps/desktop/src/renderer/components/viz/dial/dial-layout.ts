@@ -10,6 +10,7 @@ import {
   sweepDialLabels,
   sweepOrder,
   sweepStyles,
+  wrapTextBalanced,
   type Box,
   type PlacedRingWord,
   type Segment,
@@ -21,7 +22,7 @@ import {
   fullRegimeMax,
   headerIsDirected,
   metaLine,
-  otherBranchPrefix,
+  otherBranchTail,
   sectorHeader,
   sectors,
   type DialBand,
@@ -75,6 +76,13 @@ export interface DialGeometry {
 /** The figure's width at which the dial takes its wide geometry (the record's 832 px figure). */
 export const wideFigureWidth = 832;
 
+/**
+ * The narrowest chart host that draws the wide figure at its own size (T212 round 3): the widest
+ * wide view (labels, headers and ring words, padded) of the record's sets in every locale is under
+ * it, so the SVG is never scaled down and no chart text falls under 12 px. Below it, compact.
+ */
+export const wideHostFrom = 872;
+
 const scaled = (value: number, factor: number) => Math.round(value * factor * 2) / 2;
 
 /**
@@ -89,6 +97,8 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
   // Compact (design §5.1): rings and RL × 0.75 with names in full. At density the rings stay the
   // record's: on rings × 0.75 (or × 0.9) 40 dots touch and leaders cross (the sweep's own checks,
   // 1.9-2.2 px apart), and the 800 px figure still leaves each label column 190 px.
+  // Measured in round 3 at a 685 px column: rings × 0.75 at density leave 40 marks touching
+  // (19-28 defects), × 0.85 still 9-10; so density keeps the record's rings.
   const factor = size === "compact" && regime === "full" ? 0.75 : 1;
   const base =
     regime === "full"
@@ -153,6 +163,8 @@ export function dialStyle(regime: DialRegime, count: number): SweepStyle {
     // Above 30 neighbours a label gap of 2 px (the record's 1, T200's 3): the room lets the names
     // whose one line would keep fewer than five words take two (round 2's truncation rule).
     ...(regime === "dense" && count > 30 ? { gapItem: 2, lineHeight: 15 } : {}),
+    // Two stacked two-line names read as one paragraph: 5 px apart at least (round 3).
+    ...(regime === "dense" ? { gapTwoLine: 5 } : {}),
     headerAnchor: "curve"
   };
 }
@@ -164,6 +176,36 @@ export function ringOf(geometry: DialGeometry, value: DialBand): number {
 
 const strengthOf: Readonly<Record<DialBand, number>> = { high: 0, medium: 1, low: 2, unknown: 3 };
 
+/**
+ * Whether the figure's headers say how many of their relations are suggestions (", 1 sugerida"):
+ * decided once per figure (T212 round 3), so every header, and the list twin's, take one form. The
+ * sweep then reserves each header's whole width; when one would not fit its column, none says it.
+ */
+export function headersKeepSuggested(
+  t: Translator,
+  model: Pick<DialModel, "neighbours">,
+  geometry: DialGeometry,
+  measure?: MeasureText
+): boolean {
+  if (!measure) return true;
+  const style = sweepStyles[geometry.regime];
+  const column =
+    Math.min(
+      geometry.width - (geometry.cx + geometry.labelRadius),
+      geometry.cx - geometry.labelRadius
+    ) - style.headerGlyph;
+  // A header may take two balanced lines; the suffix stays only if every header still fits two.
+  return sectors(model).every(
+    ({ kind, members }) =>
+      !wrapTextBalanced(sectorHeader(t, kind, members), column / measureMargin, {
+        measure,
+        font: style.header,
+        locale: t.locale,
+        maxLines: 2
+      }).cut
+  );
+}
+
 /** The sweep's groups: the model's sectors, their headers, their labels and meta lines. */
 export function dialGroups(
   t: Translator,
@@ -171,35 +213,20 @@ export function dialGroups(
   geometry: DialGeometry,
   measure?: MeasureText
 ): SweepGroup[] {
-  // A header keeps "(1 sugerida)" only where its column has room for it (the narrowest column).
-  const style = sweepStyles[geometry.regime];
-  const column =
-    Math.min(
-      geometry.width - (geometry.cx + geometry.labelRadius),
-      geometry.cx - geometry.labelRadius
-    ) - style.headerGlyph;
-  const fits = (text: string) => !measure || measure(text, style.header) * measureMargin <= column;
+  const withSuggested = headersKeepSuggested(t, model, geometry, measure);
   return sectors(model).map(({ kind, members }) => {
     const directed = headerIsDirected(kind, members);
-    const full = sectorHeader(t, kind, members);
-    const plain = sectorHeader(
-      t,
-      kind,
-      members.map((each) => ({ direction: each.direction }))
-    );
     return {
       id: kind,
-      header: fits(full) ? full : plain,
+      header: sectorHeader(t, kind, members, withSuggested),
       items: members.map((each) => {
         const meta = geometry.regime === "full" ? metaLine(t, each, directed) : "";
         return {
           id: each.id,
-          // At density there is no meta line: a neighbour in another branch keeps its ↗ before
-          // the name (drawn as the arrow path; the measure gives it its slot).
-          title:
-            geometry.regime === "dense" && each.otherBranch
-              ? `${otherBranchPrefix}${each.title}`
-              : each.title,
+          // At density there is no meta line: a neighbour in another branch keeps its ↗ after the
+          // name, never cut with it (drawn as the arrow path; the measure gives it its slot).
+          title: each.title,
+          ...(geometry.regime === "dense" && each.otherBranch ? { tail: otherBranchTail } : {}),
           ring: ringOf(geometry, each.band),
           strength: strengthOf[each.band] + (each.suggested ? 0.5 : 0),
           ...(meta ? { meta } : {})
@@ -239,9 +266,14 @@ export interface DialLayout {
   order: string[];
   /** The drawn extent, padded: the SVG's viewBox. */
   view: Box;
+  /** Whether the headers say their suggestions (", 1 sugerida"): the list twin follows it. */
+  headerSuggested: boolean;
   /** Every defect: the sweep's, the ring words' and the dial's own checks. */
   defects: string[];
 }
+
+/** How far past a mark's radius its selection or focus ring reaches (focus ring r + 5, 2 px). */
+export const selectionRingReach = 6;
 
 /** The centre card (design §5.1 round 3): 136 × 60, rx 14, a 6 px halo. */
 export const centreCard = { width: 136, height: 60, radius: 14, halo: 6 } as const;
@@ -269,8 +301,8 @@ export function arcPath(cx: number, cy: number, r: number, from: number, to: num
   return `M${x0} ${y0}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-/** The ring words' face: Inter 11, regular, `--text-tertiary` (the primitives' sheet, ≥4.78:1). */
-export const ringWordFont: VizFont = { family: "ui", size: 11, weight: 400 };
+/** The ring words' face: Inter 12 (no chart text under 12 px, T212 round 3), regular, `--text-tertiary` (the primitives' sheet, ≥4.78:1). */
+export const ringWordFont: VizFont = { family: "ui", size: 12, weight: 400 };
 
 const spokeWidth: Readonly<Record<DialBand, number>> = {
   high: 2.5,
@@ -392,8 +424,11 @@ export function layoutDial({
     }
     return boxes;
   });
+  // Every mark may be drawn selected, hovered or focused: its ring (radius + 3, the focus ring + 5,
+  // stroke included) is occupied, so no ring word sits where a selection would cover it (round 3).
+  const ringed = (regime === "dense" ? 4 : 8) + selectionRingReach;
   const obstacles = {
-    marks: sweep.marks,
+    marks: sweep.marks.map((mark) => ({ ...mark, outer: Math.max(mark.outer, ringed) })),
     leaders: [...sweep.leaders, ...drawnSpokes.map((spoke) => ({ ...spoke, length: 0 }))],
     labels: sweep.labels,
     headers: [
@@ -408,18 +443,23 @@ export function layoutDial({
     low: "--surface-raised"
   } as const;
   // A band word slides up to the primitive's 48 px from 12 o'clock; where 40 leaders crowd the top
-  // (English at compact width) it may slide on to 80 px, still on its own ring.
+  // (English at compact width) it may slide on to 80 px, still on its own ring. Only where no spot
+  // keeps clear of every mark's selection ring does it settle for clearing the marks themselves.
   const bandWord = (value: "high" | "medium" | "low") => {
-    const place = (maxShift: number) =>
+    const place = (maxShift: number, around: typeof obstacles) =>
       placeRingWord(
         t(`viz.bands.${value}`),
         { cx, cy, r: geometry.rings[value] },
-        obstacles,
+        around,
         measure,
         { ...options, maxShift }
       );
-    const near = place(48);
-    return near.defect ? place(80) : near;
+    for (const around of [obstacles, { ...obstacles, marks: sweep.marks }])
+      for (const shift of [48, 80]) {
+        const spot = place(shift, around);
+        if (!spot.defect) return spot;
+      }
+    return place(80, obstacles);
   };
   const ringWords: RingWord[] = (["high", "medium", "low"] as const).map((value) => ({
     ...bandWord(value),
@@ -481,6 +521,7 @@ export function layoutDial({
     ringWords,
     order: sweepOrder(sweep),
     view,
+    headerSuggested: headersKeepSuggested(t, model, geometry, measure),
     defects
   };
 }
@@ -494,8 +535,8 @@ export const smallDial = {
   disc: 101,
   arcRadius: 105,
   arcWidth: 4,
-  /** An 18 px numbered disc. */
-  markRadius: 9,
+  /** A 20 px numbered disc (round 3: 10-12 were cramped in 18 px). */
+  markRadius: 10,
   /** The "esta nota" pill. */
   pill: { width: 76, height: 28 },
   /** The corridor at 12 o'clock, each side. */

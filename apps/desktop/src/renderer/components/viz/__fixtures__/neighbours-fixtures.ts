@@ -22,7 +22,7 @@ export interface NeighbourFixtureInput {
   id: string;
   kind: NeighbourFixtureKind;
   title: string;
-  band: "high" | "medium" | "low";
+  band: "high" | "medium" | "low" | "unknown";
   /** Area, topic, subtopic. */
   path: readonly string[];
   suggested: boolean;

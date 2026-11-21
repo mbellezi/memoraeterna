@@ -5256,20 +5256,24 @@
           "dependsOnOutOther": "esta nota depende de {count}",
           "relatedOne": "relacionada · {count}",
           "relatedOther": "relacionadas · {count}",
-          "suggestedOne": "{header} ({count} sugerida)",
-          "suggestedOther": "{header} ({count} sugeridas)"
+          "suggestedOne": "{header}, {count} sugerida",
+          "suggestedOther": "{header}, {count} sugeridas",
+          "contradictsNoneOne": "en contradicción con esta nota · {count}",
+          "contradictsNoneOther": "en contradicción con esta nota · {count}",
+          "allSuggestedOne": "{count} sugerida",
+          "allSuggestedOther": "{count} sugeridas"
         },
         "key": {
           "arc": "arco = tipo de conexión",
-          "decided": "decidida",
+          "decided": "decidida (por ti o por el Jardinero)",
           "otherBranch": "↗ = otra rama",
-          "ring": "más cerca del centro, más confianza",
+          "ring": "más cerca del centro, más confianza:",
           "suggested": "sugerida",
           "unknown": "confianza desconocida"
         },
-        "kicker": "Grafo · nota del tema {topic} · {connections}",
+        "kicker": "Grafo · tema {topic} · {connections}",
         "kickerNoPlace": "Grafo · nota sin lugar · {connections}",
-        "kickerPlain": "Grafo · nota del tema {topic}",
+        "kickerPlain": "Grafo · tema {topic}",
         "meta": {
           "inPlace": "en {place}",
           "noDirection": "sin dirección dada",
@@ -5282,27 +5286,29 @@
           "exampleOfOut": "tiene esta nota como ejemplo",
           "extendsOut": "extendida por esta nota",
           "supportsOut": "apoyada por esta nota",
-          "contradictsOut": "esta nota la contradice"
+          "contradictsOut": "esta nota la contradice",
+          "supportsNone": "vinculada por apoyo a esta nota",
+          "contradictsNone": "en contradicción con esta nota",
+          "extendsNone": "vinculada por extensión a esta nota",
+          "dependsOnNone": "vinculada por dependencia a esta nota",
+          "exampleOfNone": "vinculada como ejemplo a esta nota"
         },
         "readout": {
           "byKind": "Por tipo, en el sentido del reloj",
           "centre": "Centrar en esta nota",
-          "confidencePercent": "confianza {band} ({percent}%)",
+          "confidencePercent": "confianza {band} ({percent})",
           "decidedByGardener": "decidida por el Jardinero",
           "keptOn": "mantenida por ti el {date}",
           "list": "Las mismas conexiones en lista",
           "listConfidence": "confianza",
-          "namesBody": "Con muchas conexiones, un título largo ocupa una o dos líneas. El título entero está en la lista de abajo.",
-          "namesInDrawing": "Nombres en el dibujo",
           "noData": "sin dato",
           "noDecider": "sin registro de quién decidió",
           "open": "Abrir al lado",
           "selected": "Seleccionada",
-          "strongest": "Las mismas conexiones en lista · las más fuertes primero",
-          "suggestedByGardener": "sugerida por el Jardinero; nadie ha decidido aún",
-          "suggestionsBody": "Punto hueco: el Jardinero lo sugirió y nadie ha decidido aún. Decide en Conexiones o en la Bandeja de entrada.",
+          "suggestedByGardener": "El Jardinero lo propuso; aún sin decisión.",
+          "suggestionsBody": "Círculo vacío: sugerencia del Jardinero, aún sin decisión. Decide en las conexiones de la nota o en la Bandeja de entrada.",
           "suggestionsInDrawing": "Sugerencias en el dibujo",
-          "suggestedUnknown": "sugerida; nadie ha decidido aún",
+          "suggestedUnknown": "Propuesta sin registro de autor; aún sin decisión.",
           "decide": "Decidir en las conexiones de la nota",
           "nothingSelected": "Nada seleccionado",
           "nothingHint": "Elige una conexión en el dibujo o en la lista; las flechas también recorren el dibujo."
@@ -5327,14 +5333,16 @@
           "supportedByOther": "apoyada por {count} notas",
           "supportsOne": "apoya {count} nota",
           "supportsOther": "apoya {count} notas",
-          "supportsUndirectedOne": "{count} apoyo sin dirección dada",
-          "supportsUndirectedOther": "{count} apoyos sin dirección dada",
-          "contradictsUndirectedOne": "{count} contradicción sin dirección dada",
-          "contradictsUndirectedOther": "{count} contradicciones sin dirección dada"
+          "supportsUndirectedOne": "vinculada por apoyo a {count} nota",
+          "supportsUndirectedOther": "vinculada por apoyo a {count} notas",
+          "contradictsUndirectedOne": "en contradicción con {count} nota",
+          "contradictsUndirectedOther": "en contradicción con {count} notas",
+          "separator": "; ",
+          "otherBranchMark": "{kind} (↗)"
         },
         "states": {
           "emptyAction": "Abrir la nota",
-          "emptyBody": "Aparecen cuando el Jardinero sugiere un vínculo o cuando vinculas dos notas; la lista también las muestra.",
+          "emptyBody": "Aparecen cuando el Jardinero sugiere un vínculo o cuando vinculas dos notas. En la página de la nota, la sección Relaciones las enumera una a una.",
           "emptyHeadline": "Esta nota aún no tiene conexiones",
           "error": "No se pudieron dibujar las conexiones de esta nota.",
           "missing": "Esta nota ya no está en la biblioteca",
@@ -5344,7 +5352,10 @@
         "truncationOther": "Las {shown} conexiones más fuertes de {total}. Las {rest} más débiles no entran en el dibujo; están todas en Conexiones.",
         "kickerPlainNoPlace": "Grafo · nota sin lugar",
         "connectionsOf": "{shown} de {total} conexiones",
-        "untitled": "Nota sin título"
+        "untitled": "Nota sin título",
+        "small": {
+          "drawn": "{count} en el dibujo"
+        }
       }
     },
     "health": {

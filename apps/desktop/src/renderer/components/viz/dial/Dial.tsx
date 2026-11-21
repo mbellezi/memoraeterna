@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode
 } from "react";
@@ -17,6 +18,7 @@ import { useObjectChanged } from "../../../lib/object-events";
 import { Button } from "../../ui/button";
 import { StanceGlyph } from "../../ui/glyphs";
 import { Skeleton, skeletonDelayMs, useAfterDelay } from "../../ui/skeleton";
+import { Tooltip } from "../../ui/tooltip";
 import { DialBackdrop } from "../backdrop";
 import { ChartFrame, type ChartState, type ChartView } from "../chart-frame";
 import { cursorStep, useChartCursor } from "../chart-cursor";
@@ -46,7 +48,7 @@ import {
   dialGeometry,
   dialRegime,
   ringWordFont,
-  wideFigureWidth,
+  wideHostFrom,
   layoutDial,
   type DialLayout,
   type DialSize
@@ -201,7 +203,8 @@ function MetaLine({
   measure: MeasureText;
 }) {
   const baseline = round1(baselineOf(top, lineHeight, font));
-  const at = line.indexOf(otherBranchPrefix);
+  // The arrow stands before a meta part ("↗ Ciência aberta") or after a dense name ("Título ↗").
+  const at = line.indexOf(otherBranchPrefix.trim());
   if (at < 0)
     return (
       <text x={round1(x)} y={baseline} textAnchor={align} style={{ ...vizTextStyle(font), fill }}>
@@ -209,7 +212,7 @@ function MetaLine({
       </text>
     );
   const before = line.slice(0, at);
-  const rest = line.slice(at + otherBranchPrefix.length);
+  const rest = line.slice(at + 1).replace(/^ /u, "");
   const slot = tableMeasure(otherBranchPrefix, font);
   const beforeWidth = measure(before, font);
   const total = beforeWidth + slot + measure(rest, font);
@@ -392,24 +395,28 @@ const DialBase = memo(function DialBase({ t, layout }: { t: Translator; layout: 
         const scale = kindScale(header.groupId as DialNeighbour["kind"]);
         const right = header.side === "R";
         const glyphSize = 12;
+        const lineHeight = header.height / header.lines.length;
         return (
           <g key={`${header.groupId}${header.side}`} data-viz-header={header.groupId}>
             <g
               transform={`translate(${round1(right ? header.x : header.box.x0)} ${round1(
-                header.top + (header.height - glyphSize) / 2
+                header.top + (lineHeight - glyphSize) / 2
               )})`}
               style={{ color: scale.color }}
             >
               <StanceGlyph stance={scale.glyph} size={glyphSize} />
             </g>
-            <text
-              x={round1(right ? header.x + style.headerGlyph : header.x)}
-              y={round1(baselineOf(header.top, header.height, style.header))}
-              textAnchor={right ? "start" : "end"}
-              style={{ ...vizTextStyle(style.header), fill: scale.color }}
-            >
-              {header.text}
-            </text>
+            {header.lines.map((line, index) => (
+              <text
+                key={index}
+                x={round1(right ? header.x + style.headerGlyph : header.x)}
+                y={round1(baselineOf(header.top + index * lineHeight, lineHeight, style.header))}
+                textAnchor={right ? "start" : "end"}
+                style={{ ...vizTextStyle(style.header), fill: scale.color }}
+              >
+                {line}
+              </text>
+            ))}
           </g>
         );
       })}
@@ -521,7 +528,9 @@ const DialItem = memo(function DialItem({
     [handlers, item.id]
   );
   const box = label.box;
-  return (
+  // The sweep's own line height (above 30 neighbours it is 15, not the face's 16).
+  const lineHeight = dense ? label.height / Math.max(1, label.lines.length) : style.lineHeight;
+  const group = (
     <g
       ref={ref}
       role="button"
@@ -540,9 +549,6 @@ const DialItem = memo(function DialItem({
       onPointerEnter={() => handlers.onHover(item.id)}
       onPointerLeave={() => handlers.onHover(null)}
     >
-      {label.cut ? (
-        <title>{`${item.title} · ${relationPhrase(t, item.kind, item.direction)} · ${confidenceText(t, item.band, null)}`}</title>
-      ) : null}
       {hovered && !selected ? (
         <rect
           x={round1(box.x0 - 3)}
@@ -587,10 +593,10 @@ const DialItem = memo(function DialItem({
           key={`t${index}`}
           line={line}
           x={label.x}
-          top={label.top + index * style.lineHeight}
+          top={label.top + index * lineHeight}
           align={label.align}
           font={style.label}
-          lineHeight={style.lineHeight}
+          lineHeight={lineHeight}
           fill={ink("--text-primary")}
           measure={measure}
         />
@@ -642,6 +648,14 @@ const DialItem = memo(function DialItem({
       </g>
     </g>
   );
+  // A cut name's whole title in the app's tooltip, on hover and on keyboard focus (round 3).
+  return label.cut ? (
+    <Tooltip label={item.title} side={right ? "right" : "left"}>
+      {group}
+    </Tooltip>
+  ) : (
+    group
+  );
 });
 
 /**
@@ -689,7 +703,7 @@ export function DialFigure({
       width={width}
       height={height}
       viewBox={`${view.x0} ${view.y0} ${width} ${height}`}
-      className="mx-auto block h-auto max-w-full"
+      className="mx-auto block h-auto max-w-none shrink-0"
       data-dial-regime={geometry.regime}
       data-dial-size={geometry.size}
     >
@@ -760,19 +774,21 @@ function trailingWord(t: Translator, item: DialNeighbour): string {
 /** A sector heading in the list: the kind's glyph and the dial's own header words. */
 function SectorHeading({
   t,
-  sector
+  sector,
+  withSuggested
 }: {
   t: Translator;
   sector: ReturnType<typeof sectors>[number];
+  withSuggested: boolean;
 }) {
   const scale = kindScale(sector.kind);
   return (
     <h4
-      className="m-0 flex items-center gap-1.5 px-2 pt-1 text-xs font-semibold"
+      className="m-0 flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold"
       style={{ color: scale.color }}
     >
       <StanceGlyph stance={scale.glyph} size={12} />
-      {sectorHeader(t, sector.kind, sector.members)}
+      {sectorHeader(t, sector.kind, sector.members, withSuggested)}
     </h4>
   );
 }
@@ -785,12 +801,15 @@ export function DialList({
   t,
   model,
   selectedId,
-  onSelect
+  onSelect,
+  withSuggested = true
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours">;
   selectedId: string | null;
   onSelect?: (id: string) => void;
+  /** The figure's one choice of header form (`layout.headerSuggested`). */
+  withSuggested?: boolean;
 }) {
   return (
     <section className="grid min-w-0 gap-2" data-dial-list="">
@@ -804,9 +823,9 @@ export function DialList({
       </div>
       {sectors(model).map((sector) => (
         <div key={sector.kind} className="grid min-w-0 gap-0.5">
-          <SectorHeading t={t} sector={sector} />
+          <SectorHeading t={t} sector={sector} withSuggested={withSuggested} />
           <ReadoutList
-            label={sectorHeader(t, sector.kind, sector.members)}
+            label={sectorHeader(t, sector.kind, sector.members, withSuggested)}
             rows={sector.members.map((item): ReadoutRow => ({
               id: item.id,
               title: item.title,
@@ -912,21 +931,25 @@ function SelectionBlock({
           </p>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* A suggestion's one primary action alone on its row; then open and centre, both from the
+          column's edge (round 3). */}
+      <div className="grid justify-items-start gap-2">
         {item.suggested ? (
-          <Button variant="secondary" onClick={onDecide} data-dial-decide="">
+          <Button onClick={onDecide} data-dial-decide="">
             <ListChecks aria-hidden="true" />
             {t("map.grafo.center.readout.decide")}
           </Button>
         ) : null}
-        <Button variant={item.suggested ? "ghost" : "secondary"} onClick={onOpen}>
-          {t("map.grafo.center.readout.open")}
-          <CornerDownLeft aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" onClick={onCentre}>
-          <Crosshair aria-hidden="true" />
-          {t("map.grafo.center.readout.centre")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2" data-dial-actions="">
+          <Button variant="secondary" onClick={onOpen}>
+            {t("map.grafo.center.readout.open")}
+            <CornerDownLeft aria-hidden="true" />
+          </Button>
+          <Button variant="secondary" onClick={onCentre}>
+            <Crosshair aria-hidden="true" />
+            {t("map.grafo.center.readout.centre")}
+          </Button>
+        </div>
       </div>
     </Readout>
   );
@@ -959,19 +982,16 @@ function DenseReading({
   const bands: DialBand[] = ["high", "medium", "low"];
   if (model.neighbours.some((each) => each.band === "unknown")) bands.push("unknown");
   const suggested = model.neighbours.filter((each) => each.suggested).length;
-  const truncation = truncationNote(t, model);
+  // "40 de 57" is said by the kicker, the footer and the button: not again here (round 3).
   return (
     <section
       aria-label={t("viz.readout.label")}
       className="grid min-w-0 content-start gap-5 border-t border-border pt-4"
       data-dial-reading=""
     >
-      <div className="grid gap-2">
-        <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
-          {t("viz.readout.label").toLocaleUpperCase(t.locale)}
-        </p>
-        {truncation ? <p className="m-0 text-sm text-secondary-foreground">{truncation}</p> : null}
-      </div>
+      <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
+        {t("viz.readout.label").toLocaleUpperCase(t.locale)}
+      </p>
       <table className="w-full border-collapse text-xs">
         <caption className="pb-2 text-left font-semibold text-secondary-foreground">
           {t("map.grafo.center.readout.byKind")}
@@ -995,12 +1015,13 @@ function DenseReading({
               <tr key={sector.kind} className="border-t border-border">
                 <th
                   scope="row"
-                  className="py-1 text-left font-semibold"
+                  className="w-px whitespace-nowrap py-1 pr-3 text-left font-semibold"
                   style={{ color: scale.color }}
                 >
+                  {/* No suggested suffix: "Sugestões no desenho · N" counts them below. */}
                   <span className="inline-flex items-center gap-1.5">
                     <StanceGlyph stance={scale.glyph} size={12} />
-                    {sectorHeader(t, sector.kind, sector.members)}
+                    {sectorHeader(t, sector.kind, sector.members, false)}
                   </span>
                 </th>
                 {bands.map((value) => (
@@ -1026,14 +1047,6 @@ function DenseReading({
           </p>
         </div>
       ) : null}
-      <div className="grid gap-1">
-        <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
-          {t("map.grafo.center.readout.namesInDrawing")}
-        </h3>
-        <p className="m-0 text-sm text-secondary-foreground">
-          {t("map.grafo.center.readout.namesBody")}
-        </p>
-      </div>
       <div>
         <Button variant="secondary" onClick={onShowAll}>
           {t("map.grafo.center.seeAll", {
@@ -1071,24 +1084,32 @@ export function sectorJump(
   );
 }
 
-/** The confidence bands as a borderless three-step strip, the words beside it. */
+/**
+ * The confidence key (round 3): "mais perto do centro, mais confiança:", then the three-step strip
+ * (a 1 px outline, so it holds on the light sheet), then "alta · média · baixa" in the strip's order.
+ */
 function BandSteps({ t }: { t: Translator }) {
   return (
     <span className="inline-flex items-center gap-1.5" data-dial-band-steps="">
-      <svg width={30} height={10} viewBox="0 0 30 10" aria-hidden="true" className="block">
+      <span>{t("map.grafo.center.key.ring")}</span>
+      <svg width={32} height={12} viewBox="0 0 32 12" aria-hidden="true" className="block">
         {(["high", "medium", "low"] as const).map((value, index) => (
           <rect
             key={value}
-            x={index * 10}
-            y={0}
+            x={1 + index * 10}
+            y={1}
             width={10}
             height={10}
-            style={{
-              fill: ink(bandFills[value]),
-              ...(value === "low" ? { stroke: ink("--thread"), strokeWidth: 1 } : {})
-            }}
+            style={{ fill: ink(bandFills[value]) }}
           />
         ))}
+        <rect
+          x={0.5}
+          y={0.5}
+          width={31}
+          height={11}
+          style={{ fill: "none", stroke: ink("--border-strong"), strokeWidth: 1 }}
+        />
       </svg>
       <span>{bandWords(t).join(" · ")}</span>
     </span>
@@ -1124,8 +1145,8 @@ function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: 
     {
       id: "ring",
       mark: <BandSteps t={t} />,
-      markText: bandWords(t).join(", "),
-      text: t("map.grafo.center.key.ring")
+      markText: `${t("map.grafo.center.key.ring")} ${bandWords(t).join(", ")}`,
+      text: ""
     }
   ];
   if (model.neighbours.some((each) => each.band === "unknown"))
@@ -1172,6 +1193,16 @@ export function shownSelection(
 let loggedDefects = "";
 
 /**
+ * The dial's width from which the inspector sits beside the chart (T212 round 3, the one
+ * breakpoint): the chart card must hold the wide figure at its own size (`wideHostFrom`, the card's
+ * 24 px padding and border), then the 24 px gap and the 400 px inspector. Measured on the dial, not
+ * the window. Below it the inspector goes under the chart, which takes the whole width: at 1200 px
+ * a 685 px column cannot hold 40 names at 12 px without defects (measured: 19-28 defects at rings ×
+ * 0.75, 9-10 at × 0.85, one-word cuts at × 1).
+ */
+export const inspectorBesideFrom = wideHostFrom + 2 * 24 + 2 + 24 + 400;
+
+/**
  * The dial for one note's answer, with its inspector: everything but the read. `size` comes from
  * the width the figure is given (wide from 832 px).
  */
@@ -1205,7 +1236,9 @@ export function DialView({
   );
   const { measure, probe } = useVizMeasureState(tableMeasure);
   const [widthRef, width] = useElementWidth<HTMLDivElement>();
-  const size: DialSize = width === 0 || width >= wideFigureWidth ? "wide" : "compact";
+  const size: DialSize = width === 0 || width >= wideHostFrom ? "wide" : "compact";
+  const [outerRef, outerWidth] = useElementWidth<HTMLDivElement>();
+  const beside = outerWidth === 0 || outerWidth >= inspectorBesideFrom;
   const count = model?.neighbours.length ?? 0;
   const focusId = model?.focus.id ?? "";
   const opening =
@@ -1262,7 +1295,6 @@ export function DialView({
   });
   // The last key move: its focus event announces once, not twice.
   const keyMove = useRef<string | null>(null);
-  const hadFocus = useRef(false);
 
   const handlers = useMemo<ItemHandlers>(() => {
     const moveTo = (next: string) => {
@@ -1304,11 +1336,13 @@ export function DialView({
         const step = cursorStep(ids, id, event.key);
         if (step.kind === "move") {
           event.preventDefault();
-          if (step.id !== id || selected !== id) moveTo(step.id);
+          // At 13-40 with nothing selected the first arrow selects the mark that has the focus
+          // (the first one, on the way in), not the one after it.
+          if (selected === null) moveTo(id);
+          else if (step.id !== id || selected !== id) moveTo(step.id);
         }
       },
       onFocus: (id) => {
-        hadFocus.current = true;
         cursorRef.current.setActiveId(id);
         if (keyMove.current === id) {
           keyMove.current = null;
@@ -1320,6 +1354,8 @@ export function DialView({
         announce(`focus-${id}`, focusText(id));
       },
       onPick: (id) => {
+        // A click on a mark that already had the focus fires no focus event to consume it.
+        keyMove.current = null;
         select(id);
         const item = byId.get(id);
         if (item)
@@ -1336,15 +1372,32 @@ export function DialView({
     };
   }, [announce, byId, focusText, onOpenNote, select, t]);
 
-  // A pushed revision that removed the focused neighbour: the focus goes to the cursor's stop,
-  // never to the page's body.
+  // A pushed revision (or a resize across the size threshold) that removed the focused mark: the
+  // focus goes to the cursor's stop, never to the page's body. Only when the focus was inside the
+  // chart: a click on the page's text, then a revision, never pulls the focus back (round 3).
   const svgHost = useRef<HTMLDivElement | null>(null);
+  const focusInside = useRef(false);
+  const onHostFocus = useCallback(() => {
+    focusInside.current = true;
+  }, []);
+  const onHostBlur = useCallback((event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    const host = svgHost.current;
+    // A focused mark that a re-render removed blurs while disconnected: the focus is still "ours".
+    if (!(event.target as Node).isConnected) return;
+    if (!next || !host || !host.contains(next)) focusInside.current = false;
+  }, []);
   useEffect(() => {
-    if (!hadFocus.current || typeof document === "undefined") return;
+    if (!focusInside.current || typeof document === "undefined") return;
     const host = svgHost.current;
     const active = document.activeElement;
-    if (host && active && host.contains(active)) return;
-    if (active && active !== document.body) return;
+    // The focused mark was removed when the focus sits on the body or on a node no longer there.
+    const lost = !active || active === document.body || !active.isConnected;
+    if (!lost && host?.contains(active)) return;
+    if (!lost) {
+      focusInside.current = false;
+      return;
+    }
     const stop = cursorRef.current.stopId;
     if (stop) cursorRef.current.focus(stop);
   }, [order]);
@@ -1364,17 +1417,19 @@ export function DialView({
     if (!layout || !probe) return null;
     const style = sweepStyles[layout.geometry.regime];
     const texts: { text: string; font: VizFont }[] = [
-      ...layout.sweep.headers.map((header) => ({ text: header.text, font: style.header })),
+      ...layout.sweep.headers.flatMap((header) =>
+        header.lines.map((text) => ({ text, font: style.header }))
+      ),
       ...layout.sweep.labels.flatMap((label) => [
         ...label.lines.flatMap((text) =>
           text
-            .split(otherBranchPrefix)
+            .split(/↗ ?/u)
             .filter(Boolean)
             .map((part) => ({ text: part, font: style.label }))
         ),
         ...label.meta.flatMap((text) =>
           text
-            .split(otherBranchPrefix)
+            .split(/↗ ?/u)
             .filter(Boolean)
             .map((part) => ({ text: part, font: style.meta }))
         )
@@ -1477,25 +1532,38 @@ export function DialView({
       )}
       {dense ? <DenseReading t={t} model={model} onShowAll={() => onOpenNote(focusId)} /> : null}
       <div className="border-t border-border pt-3">
-        <DialList t={t} model={model} selectedId={selectedId} onSelect={handlers.onPick} />
+        <DialList
+          t={t}
+          model={model}
+          selectedId={selectedId}
+          onSelect={handlers.onPick}
+          withSuggested={layout?.headerSuggested ?? true}
+        />
       </div>
     </div>
   );
-  const spans = !ready && !loading;
-
+  // One grid in every state (round 3): the inspector beside the chart from `inspectorBesideFrom`,
+  // measured on the dial's own width, else under it (at most 640 px wide, from the left).
   return (
     <div
+      ref={outerRef}
       className={cn(
         "grid min-w-0 gap-6",
-        spans ? "" : "min-[1180px]:grid-cols-[minmax(0,1fr)_25rem]"
+        beside ? "grid-cols-[minmax(0,1fr)_25rem]" : "grid-cols-1"
       )}
       data-dial-state={reported ?? undefined}
+      data-dial-beside={beside ? "" : undefined}
       {...(drift === null ? {} : { "data-label-drift-px": drift.toFixed(2) })}
       {...(defects ? { "data-layout-defects": defects } : {})}
     >
       <div
         ref={svgHost}
-        className="min-w-0 rounded-lg border border-border bg-surface p-6 [box-shadow:var(--shadow-sheet)] max-[1179px]:p-4"
+        onFocus={onHostFocus}
+        onBlur={onHostBlur}
+        className={cn(
+          "min-w-0 rounded-lg border border-border bg-surface [box-shadow:var(--shadow-sheet)]",
+          beside ? "p-6" : "p-4"
+        )}
       >
         <ChartFrame
           t={t}
@@ -1508,7 +1576,9 @@ export function DialView({
           stateMaxWidth="26.25rem"
           backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
           chart={
-            <div ref={widthRef} className="flex w-full flex-1 items-center">
+            // The figure is drawn at its own size, never scaled: a host narrower than it scrolls,
+            // so no chart text falls under 12 px (round 3).
+            <div ref={widthRef} className="flex w-full flex-1 items-center overflow-x-auto">
               {layout && model && measure ? (
                 <DialFigure
                   t={t}
@@ -1526,7 +1596,13 @@ export function DialView({
           }
           table={
             model ? (
-              <DialList t={t} model={model} selectedId={selectedId} onSelect={handlers.onPick} />
+              <DialList
+                t={t}
+                model={model}
+                selectedId={selectedId}
+                onSelect={handlers.onPick}
+                withSuggested={layout?.headerSuggested ?? true}
+              />
             ) : null
           }
           twin="list"
@@ -1540,7 +1616,7 @@ export function DialView({
         />
         <p className="sr-only">{t("map.grafo.center.chart.help")}</p>
       </div>
-      {spans ? null : <aside className="min-w-0">{inspector}</aside>}
+      <aside className={cn("min-w-0", beside ? "" : "max-w-[40rem]")}>{inspector}</aside>
     </div>
   );
 }

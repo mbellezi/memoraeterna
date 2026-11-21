@@ -241,10 +241,11 @@ async function run() {
   }
 
   /**
-   * An interaction state that names a visible change (hover, selected, keyboard) and comes out
-   * byte-identical to its plain frame shows nothing: the steps reached no state, and the shot fails.
+   * An interaction state that comes out byte-identical to its plain frame shows nothing: the steps
+   * reached no state, and the shot fails, unless the interaction says `unchanged` (for the job's
+   * variant, or for all): a step that changes nothing by design (T212 round 3).
    */
-  const expectsChange = (name) => /(^|[.\-_])(hover|selected|keyboard)([.\-_]|$)/u.test(name);
+  const expectsChange = (state) => !state.allowUnchanged;
 
   const modifiersOf = (step) => step.modifiers.map((name) => name.toLowerCase());
 
@@ -481,7 +482,7 @@ async function run() {
             writeImage(state.file, stateImage);
             problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
             if (
-              expectsChange(state.name) &&
+              expectsChange(state) &&
               baseBitmap !== null &&
               !stateImage.isEmpty() &&
               Buffer.from(stateImage.toBitmap()).equals(baseBitmap)

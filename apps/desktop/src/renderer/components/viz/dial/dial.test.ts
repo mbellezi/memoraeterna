@@ -13,10 +13,13 @@ import { dialNeighbourhood, dialSet, type DialSetName } from "./__fixtures__/dia
 import {
   dialGeometry,
   dialRegime,
+  dialStyle,
   layoutDial,
   layoutSmallDial,
   leaderGapFor,
-  ringOf
+  ringOf,
+  ringWordFont,
+  wideHostFrom
 } from "./dial-layout";
 import {
   buildDialModel,
@@ -135,14 +138,15 @@ describe("the dial's model", () => {
     expect([way(2), way(3), way(4), way(5)]).toEqual(["in", "out", "none", "none"]);
     expect(relationPhrase(pt, "contradicts", "in")).toBe("contradiz esta nota");
     expect(relationPhrase(pt, "contradicts", "out")).toBe("esta nota contradiz");
-    expect(relationPhrase(pt, "contradicts", "none")).toBe("contradição");
+    expect(relationPhrase(pt, "contradicts", "none")).toBe("em contradição com esta nota");
     expect(relationPhrase(en, "related", "in")).toBe(relationPhrase(en, "related", "out"));
   });
 
   it("says the kind words in each edge's direction", () => {
     expect(relationPhrase(pt, "supports", "in")).toBe("apoia esta nota");
     expect(relationPhrase(pt, "supports", "out")).toBe("apoiada por esta nota");
-    expect(relationPhrase(pt, "supports", "none")).toBe("apoio");
+    expect(relationPhrase(pt, "supports", "none")).toBe("ligada por apoio a esta nota");
+    expect(relationPhrase(en, "contradicts", "none")).toBe("in contradiction with this note");
     expect(relationPhrase(pt, "depends_on", "out")).toBe("esta nota depende desta");
     expect(relationPhrase(pt, "depends_on", "in")).toBe("depende desta nota");
   });
@@ -169,7 +173,7 @@ describe("the dial's model", () => {
     expect(sectorHeader(en, "extends", into(2))).toBe("extending this note · 2");
     expect(sectorHeader(en, "contradicts", into(3))).toBe("contradicting this note · 3");
     expect(sectorHeader(en, "example_of", into(4))).toBe("examples of this note · 4");
-    expect(sectorHeader(en, "depends_on", out(2))).toBe("this note depends on · 2");
+    expect(sectorHeader(en, "depends_on", out(2))).toBe("this note depends on 2");
     expect(sectorHeader(en, "related", [{ direction: "none" as const }])).toBe("related · 1");
   });
 
@@ -180,8 +184,14 @@ describe("the dial's model", () => {
       { direction: "in" as const, suggested: false },
       { direction: "none" as const, suggested: true }
     ];
-    expect(sectorHeader(pt, "supports", members)).toBe("apoiam esta nota · 4 (1 sugerida)");
-    expect(sectorHeader(en, "supports", members)).toBe("supporting this note · 4 (1 suggested)");
+    expect(sectorHeader(pt, "supports", members)).toBe("apoiam esta nota · 4, 1 sugerida");
+    expect(sectorHeader(en, "supports", members)).toBe("supporting this note · 4, 1 suggested");
+    // Without the suffix (the figure's one choice, and the Leitura table): the count alone.
+    expect(sectorHeader(pt, "supports", members, false)).toBe("apoiam esta nota · 4");
+    // A sector of suggestions only says so in place of its count, never "1 (1 sugerida)".
+    const only = [{ direction: "none" as const, suggested: true }];
+    expect(sectorHeader(pt, "contradicts", only)).toBe("em contradição com esta nota · 1 sugerida");
+    expect(sectorHeader(pt, "example_of", only)).toBe("exemplo · 1 sugerida");
   });
 
   it("puts a kept relation on the alta ring and an unknown confidence on the baixa ring", () => {
@@ -257,12 +267,12 @@ describe("the dial's model", () => {
 
   it("writes the kicker with the topic and the count, '40 de 57' when truncated", () => {
     const model = setModel("neighbours-11");
-    expect(kicker(pt, model)).toBe("Grafo · nota do tópico Medida de savings · 11 conexões");
+    expect(kicker(pt, model)).toBe("Grafo · tópico Medida de savings · 11 conexões");
     expect(kicker(en, setModel("neighbours-11", "en"))).toMatch(
-      /^Graph · note in the topic .+ · 11\sconnections$/u
+      /^Graph · topic .+ · 11\sconnections$/u
     );
     expect(kicker(pt, setModel("neighbours-40"))).toMatch(/· 40 de 57 conexões$/u);
-    expect(plainKicker(pt, model.focus.place)).toBe("Grafo · nota do tópico Medida de savings");
+    expect(plainKicker(pt, model.focus.place)).toBe("Grafo · tópico Medida de savings");
     expect(plainKicker(pt, null)).toBe("Grafo · nota sem lugar");
   });
 });
@@ -277,8 +287,18 @@ describe("the standfirst", () => {
     );
     expect(sf(buildDialModel(answer([edge(2), edge(3)])))).toBe("Apoia 2 notas.");
     expect(sf(buildDialModel(answer([edge(2, { direction: "unknown" })])))).toBe(
-      "1 apoio sem direção dada."
+      "Ligada por apoio a 1 nota."
     );
+  });
+
+  it("reads the record's 40 and 11 as predicates of the note, the ↗ on a suggestion's noun", () => {
+    expect(sf(setModel("neighbours-40"))).toBe(
+      "Apoiada por 11 notas e em contradição com 1 nota; 5 sugestões aguardam decisão: 2 apoios, 1 exemplo, 2 contradições."
+    );
+    // At 11 the suggested example lies in another branch: its noun carries the ↗.
+    expect(sf(setModel("neighbours-11"))).toContain("1 exemplo (↗)");
+    // The separator before the suggestions is the language's (French spaces it).
+    expect(standfirst(createTranslator("fr"), setModel("neighbours-11"))).toContain(" ; ");
   });
 
   it("says contradictions in, out and with no direction", () => {
@@ -289,7 +309,8 @@ describe("the standfirst", () => {
         edge(4, { type: "contradicts", direction: "symmetric" })
       ])
     );
-    expect(sf(model)).toBe("Contradita por 1, contradiz 1 e 1 contradição sem direção dada.");
+    expect(sf(model)).toBe("Contradita por 1, contradiz 1 e em contradição com 1 nota.");
+    expect(sf(model)).not.toContain("sem direção dada");
   });
 
   it("counts other branches at 12 or fewer, never at 13-40", () => {
@@ -361,15 +382,36 @@ describe("the dial's layout", () => {
     expect(at("neighbours-40")).toBeGreaterThanOrEqual(6);
   });
 
-  it("is one layout whatever is selected: the selection draws over it", () => {
-    // layoutDial takes no selection; the marks' positions are a function of the model alone.
-    const model = setModel("neighbours-11");
-    const a = layoutDial({ t: pt, model, size: "wide", measure: tableMeasure });
-    const b = layoutDial({ t: pt, model, size: "wide", measure: tableMeasure });
-    expect(a.sweep.marks.map((mark) => [mark.x, mark.y])).toEqual(
-      b.sweep.marks.map((mark) => [mark.x, mark.y])
-    );
-    // The DOM test (dial.dom.test.tsx) moves the selection and checks the drawn marks stay put.
+  it("draws no chart text under 12 px in either width class, the figure never scaled down", () => {
+    // Every face the figure draws is 12 px or more, and every view fits the narrowest host that
+    // takes its size, so the SVG is drawn at its own size (round 3: 1200 px drew 9.5 px labels).
+    for (const size of ["wide", "compact"] as const)
+      for (const regime of ["full", "dense"] as const) {
+        const style = dialStyle(regime, regime === "dense" ? 40 : 11);
+        for (const font of [style.label, style.meta, style.header, ringWordFont])
+          expect(font.size).toBeGreaterThanOrEqual(12);
+        expect(dialGeometry(size, regime).width).toBeLessThanOrEqual(wideHostFrom);
+      }
+    for (const language of ["pt-BR", "en"] as const)
+      for (const name of [
+        "neighbours-5",
+        "neighbours-11",
+        "neighbours-24",
+        "neighbours-40"
+      ] as const)
+        for (const size of ["wide", "compact"] as const) {
+          const t = language === "en" ? en : pt;
+          const layout = layoutDial({
+            t,
+            model: setModel(name, language),
+            size,
+            measure: tableMeasure
+          });
+          // Compact is the stacked layout's figure at a 960 px window (an 880 px host).
+          expect(layout.view.x1 - layout.view.x0).toBeLessThanOrEqual(
+            size === "wide" ? wideHostFrom : 880
+          );
+        }
   });
 
   const balanced = (model: DialModel, size: "wide" | "compact" = "wide") => {
@@ -463,7 +505,7 @@ describe("the dial's interaction rules", () => {
     ).toBe("mantida por você em 3 de nov.");
     expect(verdictLine(en, { suggested: false }, detail({}))).toBe("decided by the Gardener");
     expect(verdictLine(pt, { suggested: true }, detail({}))).toBe(
-      "sugerida pelo Jardineiro; ninguém decidiu ainda"
+      "O Jardineiro propôs; ainda sem decisão."
     );
     expect(verdictLine(pt, { suggested: true }, undefined)).toBeNull();
   });

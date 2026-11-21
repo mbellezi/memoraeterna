@@ -168,12 +168,12 @@ const stem: Readonly<Record<RelationKind, string>> = {
  * The phrase of one neighbour's relation to this note, by direction (D7's direction words):
  * "apoia esta nota" (in), "apoiada por esta nota" (out), "contradiz esta nota" (in), "esta nota
  * contradiz" (out), "esta nota depende desta" (dependsOn, out). Related reads the same both ways.
- * With no direction given it is the kind's noun ("apoio"): the meta line then says "sem direção
- * dada".
+ * With no direction given it is still a predicate of the note ("ligada por apoio a esta nota",
+ * "em contradição com esta nota"; T212 round 3: one grammar, no bare noun).
  */
 export function relationPhrase(t: Translator, k: RelationKind, direction: DialDirection): string {
   if (k === "related") return kindPhrase(t, k, 1, "readout");
-  if (direction === "none") return kindWord(t, k, 1);
+  if (direction === "none") return t(`map.grafo.center.phrase.${stem[k]}None` as MessageKey);
   if (k === "depends_on")
     return direction === "out"
       ? kindPhrase(t, k, 1, "readout")
@@ -200,24 +200,37 @@ function sectorWay(members: readonly Pick<DialNeighbour, "direction">[]): DialDi
 export function sectorHeader(
   t: Translator,
   k: RelationKind,
-  members: readonly (Pick<DialNeighbour, "direction"> & { suggested?: boolean })[]
+  members: readonly (Pick<DialNeighbour, "direction"> & { suggested?: boolean })[],
+  withSuggested = true
 ): string {
   const count = members.length;
-  const values = { count: formatCount(t.locale, count) };
+  const suggested = members.filter((member) => member.suggested).length;
+  const suggestedText = (n: number) =>
+    t(
+      isSingular(t.locale, n)
+        ? "map.grafo.center.header.allSuggestedOne"
+        : "map.grafo.center.header.allSuggestedOther",
+      { values: { count: formatCount(t.locale, n) } }
+    );
+  // A sector of suggestions only says so in place of its count: "· 1 sugerida", never "1 (1 …)".
+  const all = withSuggested && suggested === count;
+  const values = { count: all ? suggestedText(count) : formatCount(t.locale, count) };
   const n = isSingular(t.locale, count) ? "One" : "Other";
   const way = sectorWay(members);
   const header =
     k === "related"
       ? t(`map.grafo.center.header.related${n}` as MessageKey, { values })
-      : way === null
-        ? t("map.grafo.center.header.mixed", {
-            values: { kind: kindWord(t, k, 1), count: values.count }
-          })
-        : t(`map.grafo.center.header.${stem[k]}${way === "in" ? "In" : "Out"}${n}` as MessageKey, {
-            values
-          });
-  const suggested = members.filter((member) => member.suggested).length;
-  if (suggested === 0) return header;
+      : way === null && k === "contradicts"
+        ? t(`map.grafo.center.header.contradictsNone${n}` as MessageKey, { values })
+        : way === null
+          ? t("map.grafo.center.header.mixed", {
+              values: { kind: kindWord(t, k, 1), count: values.count }
+            })
+          : t(
+              `map.grafo.center.header.${stem[k]}${way === "in" ? "In" : "Out"}${n}` as MessageKey,
+              { values }
+            );
+  if (!withSuggested || suggested === 0 || all) return header;
   return t(
     isSingular(t.locale, suggested)
       ? "map.grafo.center.header.suggestedOne"
@@ -256,6 +269,9 @@ export function itemTitle(t: Translator, item: Pick<DialNeighbour, "title" | "su
 
 /** The prefix of a meta part that names another branch; the dial draws the arrow as a path. */
 export const otherBranchPrefix = "↗ ";
+
+/** The suffix of a dense label whose neighbour lies in another branch (round 3: after the name). */
+export const otherBranchTail = " ↗";
 
 /**
  * A label's meta line (design §5.1 round 4 polish: "sugerida" first in every label): "sugerida",
@@ -354,10 +370,18 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
       : t("map.grafo.center.standfirst.none");
   const suggested = list.filter((each) => each.suggested);
   if (suggested.length === 0) return `${factClause}.`;
+  // Up to 12 a suggestion whose neighbour lies in another branch marks its noun "(\u2197)": the fact
+  // clause counts decided links only, so the \u2197 marks beside the suggestion are accounted for.
+  const full = list.length <= fullRegimeMax;
   const kinds = kindOrder
     .map((k) => {
-      const n = suggested.filter((each) => each.kind === k).length;
-      return n > 0 ? `${formatCount(locale, n)}\u00a0${kindWord(t, k, n)}` : "";
+      const ofKind = suggested.filter((each) => each.kind === k);
+      const n = ofKind.length;
+      if (n === 0) return "";
+      const words = `${formatCount(locale, n)}\u00a0${kindWord(t, k, n)}`;
+      return full && ofKind.some((each) => each.otherBranch)
+        ? t("map.grafo.center.standfirst.otherBranchMark", { values: { kind: words } })
+        : words;
     })
     .filter(Boolean)
     .join(", ");
@@ -367,7 +391,7 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
     suggested.length,
     { kinds }
   );
-  return `${factClause}; ${pending}.`;
+  return `${factClause}${t("map.grafo.center.standfirst.separator")}${pending}.`;
 }
 
 /** "11 conexões", or "40 de 57 conexões" when the dial draws the strongest of more. */
@@ -439,6 +463,13 @@ export function confidenceText(t: Translator, value: DialBand, probability: numb
   return probability === null
     ? t("viz.bands.confidence", { values: { band: word } })
     : t("map.grafo.center.readout.confidencePercent", {
-        values: { band: word, percent: formatCount(t.locale, Math.round(probability * 100)) }
+        values: { band: word, percent: formatPercent(t.locale, probability) }
       });
+}
+
+/** A probability as the language's own percent ("41%", French "41 %"): one style everywhere. */
+export function formatPercent(locale: string, probability: number): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(
+    Math.round(probability * 100) / 100
+  );
 }

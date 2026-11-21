@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link2, Network } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
-import { buildDialModel } from "../../components/viz/dial/dial-model";
+import { buildDialModel, type DialModel } from "../../components/viz/dial/dial-model";
 import { useNeighbourhood, type NeighbourhoodLoad } from "../../components/viz/dial/dial-reads";
 import { SmallDial, SmallDialCounts, SmallDialSkeleton } from "../../components/viz/dial/SmallDial";
 import { Button } from "../../components/ui/button";
@@ -32,10 +32,13 @@ export const tab = "graph";
 export const surface = "context-graph";
 
 /** The state of the graph tab for a note: its read, and whether there is anything to draw. */
-export function graphState(load: NeighbourhoodLoad): PanelLoadState {
+export function graphState(
+  load: NeighbourhoodLoad,
+  model: Pick<DialModel, "neighbours"> | null = null
+): PanelLoadState {
   if (load.status === "loading") return "loading";
   if (load.status === "error" || load.status === "missing") return "error";
-  return buildDialModel(load.answer).neighbours.length === 0 ? "empty" : "success";
+  return (model ?? buildDialModel(load.answer)).neighbours.length === 0 ? "empty" : "success";
 }
 
 export function GraphTab(props: ContextTabProps) {
@@ -62,12 +65,13 @@ export function NoteGraphView({
   /** Starts linking this note to another: what an empty graph offers (the same as an empty Connections). */
   onLink?: () => void;
 }) {
-  const state = graphState(load);
   const model = useMemo(
     () =>
       load.status === "ready" ? buildDialModel(load.answer, t("map.grafo.center.untitled")) : null,
     [load, t]
   );
+  // The model is built once per read, the state from it (round 3: not on every render).
+  const state = graphState(load, model);
   return (
     <ContextFrame surface={surface} state={state}>
       {model && state === "success" ? (
@@ -123,7 +127,8 @@ function NoteGraph(props: ContextTabProps) {
   // A change to the note (a relation kept, removed or found) draws the dial again.
   useObjectChanged([address], () => setRevision((value) => value + 1), active);
   const { load, retry } = useNeighbourhood(id, active, revision);
-  useReportedState(graphState(load), onState);
+  const state = useMemo(() => graphState(load), [load]);
+  useReportedState(state, onState);
   useReportedCount(null, onCount);
   return (
     <NoteGraphView

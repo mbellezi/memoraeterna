@@ -27,6 +27,7 @@ describe("the variant names", () => {
         "neighbours-11",
         "neighbours-24",
         "neighbours-40",
+        "neighbours-unknown",
         "panel-8",
         "panel-20",
         "topics-30",
@@ -98,7 +99,8 @@ describe("the neighbour sets", () => {
     "neighbours-24": 24,
     "neighbours-40": 40,
     "panel-8": 8,
-    "panel-20": 20
+    "panel-20": 20,
+    "neighbours-unknown": 11
   };
   const byKind = (name: NeighboursVariantName) =>
     Object.fromEntries(

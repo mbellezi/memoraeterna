@@ -90,7 +90,13 @@ export interface PlannedFile {
 export interface JobFiles {
   base: PlannedFile;
   vision: (PlannedFile & { filter: VisionFilter })[];
-  interactions: (PlannedFile & { name: string; source: string; steps: Interaction["steps"] })[];
+  interactions: (PlannedFile & {
+    name: string;
+    source: string;
+    steps: Interaction["steps"];
+    /** This job's shot may equal its plain frame (the interaction's `unchanged` step). */
+    allowUnchanged: boolean;
+  })[];
 }
 
 export function plannedFiles(
@@ -125,6 +131,11 @@ export function plannedFiles(
             name: interaction.name,
             source: interaction.source,
             steps: interaction.steps,
+            allowUnchanged:
+              interaction.unchanged === "all" ||
+              (job.variant !== undefined &&
+                job.variant !== null &&
+                interaction.unchanged.includes(job.variant)),
             ...place(shot({ state: interaction.name }))
           }))
         : []

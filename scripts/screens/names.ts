@@ -100,6 +100,12 @@ export interface Interaction {
   /** The steps as typed, kept for the sidecar. */
   source: string;
   steps: InteractionStep[];
+  /**
+   * Where the state may come out byte-identical to its plain frame (a step that changes nothing by
+   * design): `"all"`, or the variants named by an `unchanged:<variant>[,…]` step; none by default,
+   * so an identical shot fails (T212 round 3).
+   */
+  unchanged: "all" | readonly string[];
 }
 
 /** DOM key names to Electron's `sendInputEvent` key codes. */
@@ -175,11 +181,26 @@ export function parseInteraction(argument: string): Interaction {
   if (isVisionFilter(name)) throw new Error(`${name} is a vision filter, not a state name`);
   if (isVariantName(name)) throw new Error(`${name} is a variant name, not a state name`);
   const source = argument.slice(equals + 1).trim();
-  const steps = source
+  const parts = source
     .split(";")
     .map((step) => step.trim())
-    .filter(Boolean)
+    .filter(Boolean);
+  let unchanged: Interaction["unchanged"] = [];
+  const steps = parts
+    .filter((part) => {
+      if (part === "unchanged") unchanged = "all";
+      else if (part.startsWith("unchanged:")) {
+        const named = part
+          .slice("unchanged:".length)
+          .split(",")
+          .map((each) => each.trim());
+        for (const variant of named)
+          if (!isVariantName(variant)) throw new Error(`unchanged: ${variant} is not a variant`);
+        if (unchanged !== "all") unchanged = [...unchanged, ...named];
+      } else return true;
+      return false;
+    })
     .map(parseStep);
   if (steps.length === 0) throw new Error(`The interaction ${name} has no steps`);
-  return { name, source, steps };
+  return { name, source, steps, unchanged };
 }

@@ -28,8 +28,8 @@ import {
  */
 
 const numberFont: VizFont = { family: "ui", size: 12, weight: 650 };
-/** Two digits (10-12) take a smaller face, so they are not cramped in the 18 px disc. */
-const twoDigitFont: VizFont = { family: "ui", size: 10, weight: 650 };
+/** Two digits (10-12) take a smaller, tighter face in the 20 px disc, so they are not cramped. */
+const twoDigitFont: VizFont = { family: "ui", size: 10, weight: 650, tracking: -0.04 };
 const pillFont: VizFont = { family: "ui", size: 12, weight: 550 };
 const ink = (token: string) => `var(${token})`;
 
@@ -97,171 +97,187 @@ export function SmallDial({
   model,
   onOpenNote,
   onOpenMap,
-  onShowList
+  onShowList,
+  side = false
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>;
   onOpenNote: (noteId: string) => void;
   onOpenMap?: () => void;
   onShowList?: () => void;
+  /**
+   * On a wide page (the Note page): the dial at the left, at most 380 px, its rows in the width
+   * left at its right (round 3), from a 640 px container; stacked below that.
+   */
+  side?: boolean;
 }) {
   const layout = useMemo(() => layoutSmallDial(model), [model]);
   const [hover, setHover] = useState<string | null>(null);
   const { size, cx, cy, marks } = layout;
   const s = smallDial;
   return (
-    <div className="grid min-w-0 gap-3" data-small-dial="">
-      <svg
-        aria-hidden="true"
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="mx-auto block max-w-full"
+    <div className={cn("min-w-0", side && "@container")} data-small-dial="">
+      <div
+        className={cn(
+          "grid min-w-0 gap-3",
+          side &&
+            "@min-[640px]:grid-cols-[minmax(0,380px)_minmax(0,1fr)] @min-[640px]:items-start @min-[640px]:gap-x-6"
+        )}
       >
-        <circle
-          cx={cx}
-          cy={cy}
-          r={s.disc}
-          style={{ fill: ink("--surface-raised"), stroke: ink("--thread"), strokeWidth: 1 }}
-        />
-        <circle cx={cx} cy={cy} r={s.bands[1]} style={{ fill: ink("--viz-band-2") }} />
-        <circle cx={cx} cy={cy} r={s.bands[0]} style={{ fill: ink("--viz-band-1") }} />
-        {[s.rings.high, s.rings.medium, s.rings.low].map((r) => (
+        {/* "e mais 8 · Abrir no Mapa" and "Ver como lista" right under the caption, never below the
+          fold (round 3). */}
+        <p className="col-span-full m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {layout.rest > 0 ? (
+            <span className="text-muted-foreground">
+              {t("context.graph.more", { values: { count: formatCount(t.locale, layout.rest) } })}
+            </span>
+          ) : null}
+          {onOpenMap ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+              onClick={onOpenMap}
+            >
+              {t("context.graph.openMap")}
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </button>
+          ) : null}
+          {onShowList ? (
+            <button
+              type="button"
+              className="text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+              onClick={onShowList}
+            >
+              {t("context.graph.showList")}
+            </button>
+          ) : null}
+        </p>
+        <svg
+          aria-hidden="true"
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="mx-auto block max-w-full"
+        >
           <circle
-            key={r}
             cx={cx}
             cy={cy}
-            r={r}
-            style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
+            r={s.disc}
+            style={{ fill: ink("--surface-raised"), stroke: ink("--thread"), strokeWidth: 1 }}
           />
-        ))}
-        {layout.arcs.map((arc) => (
-          <path
-            key={arc.kind}
-            d={arc.d}
-            style={{
-              fill: "none",
-              stroke: kindScale(arc.kind as SmallMark["item"]["kind"]).color,
-              strokeWidth: s.arcWidth
-            }}
+          <circle cx={cx} cy={cy} r={s.bands[1]} style={{ fill: ink("--viz-band-2") }} />
+          <circle cx={cx} cy={cy} r={s.bands[0]} style={{ fill: ink("--viz-band-1") }} />
+          {[s.rings.high, s.rings.medium, s.rings.low].map((r) => (
+            <circle
+              key={r}
+              cx={cx}
+              cy={cy}
+              r={r}
+              style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
+            />
+          ))}
+          {layout.arcs.map((arc) => (
+            <path
+              key={arc.kind}
+              d={arc.d}
+              style={{
+                fill: "none",
+                stroke: kindScale(arc.kind as SmallMark["item"]["kind"]).color,
+                strokeWidth: s.arcWidth
+              }}
+            />
+          ))}
+          {layout.spokes.map((spoke) => (
+            <line
+              key={spoke.id}
+              x1={spoke.x1}
+              y1={spoke.y1}
+              x2={spoke.x2}
+              y2={spoke.y2}
+              style={{
+                stroke: ink(hover === spoke.id ? "--accent" : "--border-strong"),
+                strokeWidth: spoke.width,
+                ...(spoke.dashed ? { strokeDasharray: "4 3" } : {})
+              }}
+            />
+          ))}
+          {marks.map((mark) => (
+            <NumberDisc
+              key={mark.item.id}
+              mark={mark}
+              x={mark.x}
+              y={mark.y}
+              sheet={bandFillAt(mark.ring)}
+              ring={hover === mark.item.id ? "--accent" : null}
+            />
+          ))}
+          <rect
+            x={cx - s.pill.width / 2 - 4}
+            y={cy - s.pill.height / 2 - 4}
+            width={s.pill.width + 8}
+            height={s.pill.height + 8}
+            rx={s.pill.height / 2 + 4}
+            style={{ fill: ink("--surface-selected") }}
           />
-        ))}
-        {layout.spokes.map((spoke) => (
-          <line
-            key={spoke.id}
-            x1={spoke.x1}
-            y1={spoke.y1}
-            x2={spoke.x2}
-            y2={spoke.y2}
-            style={{
-              stroke: ink(hover === spoke.id ? "--accent" : "--border-strong"),
-              strokeWidth: spoke.width,
-              ...(spoke.dashed ? { strokeDasharray: "4 3" } : {})
-            }}
+          <rect
+            x={cx - s.pill.width / 2}
+            y={cy - s.pill.height / 2}
+            width={s.pill.width}
+            height={s.pill.height}
+            rx={s.pill.height / 2}
+            style={{ fill: ink("--surface-raised"), stroke: ink("--accent"), strokeWidth: 2 }}
           />
-        ))}
-        {marks.map((mark) => (
-          <NumberDisc
-            key={mark.item.id}
-            mark={mark}
-            x={mark.x}
-            y={mark.y}
-            sheet={bandFillAt(mark.ring)}
-            ring={hover === mark.item.id ? "--accent" : null}
-          />
-        ))}
-        <rect
-          x={cx - s.pill.width / 2 - 4}
-          y={cy - s.pill.height / 2 - 4}
-          width={s.pill.width + 8}
-          height={s.pill.height + 8}
-          rx={s.pill.height / 2 + 4}
-          style={{ fill: ink("--surface-selected") }}
-        />
-        <rect
-          x={cx - s.pill.width / 2}
-          y={cy - s.pill.height / 2}
-          width={s.pill.width}
-          height={s.pill.height}
-          rx={s.pill.height / 2}
-          style={{ fill: ink("--surface-raised"), stroke: ink("--accent"), strokeWidth: 2 }}
-        />
-        <text
-          x={cx}
-          y={round1(baselineOf(cy - 9, 18, pillFont))}
-          textAnchor="middle"
-          style={{ ...vizTextStyle(pillFont), fill: ink("--text-primary") }}
-        >
-          {t("map.grafo.center.card.thisNote")}
-        </text>
-      </svg>
-      <ol aria-label={t("context.graph.listLabel")} className="m-0 grid list-none gap-0.5 p-0">
-        {marks.map((mark) => {
-          const scale = kindScale(mark.item.kind);
-          const relation = `${relationPhrase(t, mark.item.kind, mark.item.direction)}, ${confidenceText(t, mark.item.band, null)}`;
-          return (
-            <li key={mark.item.id}>
-              <button
-                type="button"
-                className="flex w-full min-w-0 items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
-                title={`${itemTitle(t, mark.item)} · ${relation}`}
-                onClick={() => onOpenNote(mark.item.id)}
-                onPointerEnter={() => setHover(mark.item.id)}
-                onPointerLeave={() => setHover(null)}
-                onFocus={() => setHover(mark.item.id)}
-                onBlur={() => setHover(null)}
-              >
-                <svg
-                  aria-hidden="true"
-                  width={20}
-                  height={20}
-                  viewBox="0 0 20 20"
-                  className="shrink-0"
-                >
-                  <NumberDisc mark={mark} x={10} y={10} sheet="--surface-raised" />
-                </svg>
-                <span
-                  aria-hidden="true"
-                  className="mt-1 inline-flex shrink-0"
-                  style={{ color: scale.color }}
-                >
-                  <StanceGlyph stance={scale.glyph} size={12} />
-                </span>
-                <span className="line-clamp-2 min-w-0 text-xs text-foreground">
-                  {itemTitle(t, mark.item)}
-                  <span className="sr-only">{`, ${relation}`}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        {layout.rest > 0 ? (
-          <span className="text-muted-foreground">
-            {t("context.graph.more", { values: { count: formatCount(t.locale, layout.rest) } })}
-          </span>
-        ) : null}
-        {onOpenMap ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-            onClick={onOpenMap}
+          <text
+            x={cx}
+            y={round1(baselineOf(cy - 9, 18, pillFont))}
+            textAnchor="middle"
+            style={{ ...vizTextStyle(pillFont), fill: ink("--text-primary") }}
           >
-            {t("context.graph.openMap")}
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </button>
-        ) : null}
-        {onShowList ? (
-          <button
-            type="button"
-            className="text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-            onClick={onShowList}
-          >
-            {t("context.graph.showList")}
-          </button>
-        ) : null}
-      </p>
+            {t("map.grafo.center.card.thisNote")}
+          </text>
+        </svg>
+        <ol aria-label={t("context.graph.listLabel")} className="m-0 grid list-none gap-0.5 p-0">
+          {marks.map((mark) => {
+            const scale = kindScale(mark.item.kind);
+            const relation = `${relationPhrase(t, mark.item.kind, mark.item.direction)}, ${confidenceText(t, mark.item.band, null)}`;
+            return (
+              <li key={mark.item.id}>
+                <button
+                  type="button"
+                  className="flex w-full min-w-0 items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                  title={`${itemTitle(t, mark.item)} · ${relation}`}
+                  onClick={() => onOpenNote(mark.item.id)}
+                  onPointerEnter={() => setHover(mark.item.id)}
+                  onPointerLeave={() => setHover(null)}
+                  onFocus={() => setHover(mark.item.id)}
+                  onBlur={() => setHover(null)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width={20}
+                    height={20}
+                    viewBox="0 0 20 20"
+                    className="shrink-0"
+                  >
+                    <NumberDisc mark={mark} x={10} y={10} sheet="--surface-raised" />
+                  </svg>
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 inline-flex shrink-0"
+                    style={{ color: scale.color }}
+                  >
+                    <StanceGlyph stance={scale.glyph} size={12} />
+                  </span>
+                  <span className="line-clamp-2 min-w-0 text-xs text-foreground">
+                    {itemTitle(t, mark.item)}
+                    <span className="sr-only">{`, ${relation}`}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -273,12 +289,20 @@ export function SmallDialCounts({
   className
 }: {
   t: Translator;
-  model: Pick<DialModel, "neighbours">;
+  model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>;
   className?: string;
 }) {
+  // When not everything is drawn: "20 conexões, 1 delas sugerida · 12 no desenho" (round 3).
+  const drawn = Math.min(model.neighbours.length, smallDial.numbered);
+  const total = Math.max(model.total ?? 0, model.neighbours.length);
+  const line = connectionsLine(t, model.neighbours);
   return (
     <p className={cn("m-0 grid text-xs text-muted-foreground", className)}>
-      <span>{connectionsLine(t, model.neighbours)}</span>
+      <span>
+        {drawn < total
+          ? `${line} · ${t("map.grafo.center.small.drawn", { values: { count: formatCount(t.locale, drawn) } })}`
+          : line}
+      </span>
       <span>{t("context.graph.hint")}</span>
     </p>
   );

@@ -1,31 +1,136 @@
+import type { NotePage, NotePageRelation } from "@app/domain";
+
 import { screenLocale, screenTranslator } from "../../workspace/screen-locale";
-import { dialNeighbourhood, dialSet } from "../viz/dial/__fixtures__/dial-fixtures";
 import type { ScreenModule } from "../../workspace/surfaces";
-import { fixtureId, notePage } from "./note-page-fixtures";
-import { NotePage } from "./NotePage";
+import { toObjectNeighborhood } from "../viz/__fixtures__/neighbours-fixtures";
+import { dialSet } from "../viz/dial/__fixtures__/dial-fixtures";
+import { evidenceItem, fixtureAt, fixtureId, notePage, relationItem } from "./note-page-fixtures";
+import { NotePage as NotePageScreen } from "./NotePage";
 
 export const surface = "note-page";
 
 const t = screenTranslator();
 const noop = () => undefined;
 
+/**
+ * One fixture for both tabs of the Relations section (F6 T212 round 3): the record's eleven around
+ * the savings note, in the run's language (pt-BR draws the record's Portuguese, any other language
+ * its English), so the List tab and the Graph tab's small dial show the same relations and a pt-BR
+ * capture holds no English string.
+ */
+const language = screenLocale() === "pt-BR" ? "pt-BR" : "en";
+const set = (() => {
+  const input = dialSet("neighbours-11", language);
+  return { ...input, center: { ...input.center, id: fixtureId(1) } };
+})();
+const pt = language === "pt-BR";
+const words = pt
+  ? {
+      body: "O estudo mediu a economia em vários intervalos.\n\nA curva é íngreme no começo.",
+      source: "Um estudo fictício sobre memória",
+      excerpt: "A retenção caiu rápido na primeira hora e devagar depois.",
+      library: "Exemplos fictícios",
+      also: "Recordação",
+      back: "Voltar à biblioteca",
+      writer: "modelo-escritor",
+      decider: "modelo-decisor"
+    }
+  : {
+      body: "The fictional study measured savings at several delays.\n\nThe curve is steep at first.",
+      source: "A fictional memory study",
+      excerpt: "Retention fell quickly in the first hour and slowly afterwards.",
+      library: "Fictional classics",
+      also: "Recall",
+      back: "Back to library",
+      writer: "writer-model",
+      decider: "decider-model"
+    };
+
+/** The neighbourhood's edges as the page's relations: the same notes, kinds and directions. */
+const answer = toObjectNeighborhood(set);
+const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
+  const otherId = edge.lo === set.center.id ? edge.hi : edge.lo;
+  const other = set.neighbours.find((each) => each.id === otherId)!;
+  const fromThis =
+    edge.direction === "lo_to_hi"
+      ? edge.lo === set.center.id
+      : edge.direction === "hi_to_lo"
+        ? edge.hi === set.center.id
+        : null;
+  return relationItem({
+    id: edge.id,
+    type: edge.type,
+    direction: fromThis === null ? "unknown" : fromThis ? "outgoing" : "incoming",
+    state: edge.state === "kept" ? "kept" : edge.state === "suggested" ? "suggested" : "applied",
+    band: edge.band,
+    decidedBy: { model: words.decider, kind: "local" },
+    other: {
+      ...relationItem().other,
+      id: other.id,
+      title: other.title,
+      ideaStatement: other.title,
+      language: pt ? "pt" : "en",
+      sourceItemId: fixtureId(200 + index),
+      sourceTitle: words.source,
+      passage: null
+    }
+  });
+});
+
+const page = (overrides: Partial<NotePage> = {}): NotePage => {
+  const base = notePage();
+  return notePage({
+    note: {
+      ...base.note,
+      title: set.center.title,
+      ideaStatement: set.center.title,
+      bodyMarkdown: words.body,
+      language: pt ? "pt" : "en",
+      generationModel: words.writer,
+      createdAt: fixtureAt,
+      updatedAt: fixtureAt
+    },
+    evidence: {
+      items: [
+        evidenceItem({
+          sourceTitle: words.source,
+          excerpt: words.excerpt,
+          language: pt ? "pt" : "en"
+        })
+      ],
+      total: 1
+    },
+    placement: {
+      ...base.placement,
+      object: { kind: "note", id: fixtureId(1), title: set.center.title },
+      primaryPath: [
+        { kind: "topic", id: fixtureId(40), title: "" },
+        ...set.center.path.map((title, index) => ({
+          kind: "topic" as const,
+          id: fixtureId(41 + index),
+          title
+        })),
+        { kind: "note", id: fixtureId(1), title: set.center.title }
+      ],
+      alsoIn: [{ kind: "topic", id: fixtureId(7), title: words.also }]
+    },
+    relations: { items: relations, total: relations.length },
+    ...overrides
+  });
+};
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "notes.page": notePage(),
-    "notes.relations": { items: [], total: 0 },
+    "notes.page": page(),
+    "notes.relations": { items: relations, total: relations.length },
     "objects.locate": null,
     "viewHistory.record": null,
     "knowledge.reviewNote": null,
-    // The Relations section's Graph tab draws the small dial (F6 T212): the record's eleven around
-    // this page's note.
-    "objects.neighborhood": () => {
-      const input = dialSet("neighbours-11", screenLocale() === "pt-BR" ? "pt-BR" : "en");
-      return dialNeighbourhood({ ...input, center: { ...input.center, id: fixtureId(1) } });
-    }
+    "objects.neighborhood": () => answer
   },
   empty: {
     // A note that nothing supports or connects yet: no evidence and no relations.
-    "notes.page": notePage({
+    "notes.page": page({
       evidence: { items: [], total: 0 },
       relations: { items: [], total: 0 }
     }),
@@ -37,10 +142,10 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 export function render() {
   return (
-    <NotePage
+    <NotePageScreen
       noteId={fixtureId(1)}
       active
-      backLabel="Back to library"
+      backLabel={words.back}
       t={t}
       onBack={noop}
       onOpenNote={noop}

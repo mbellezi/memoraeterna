@@ -34,7 +34,8 @@ export function selfData(): SelfData {
         dots: data.neighbours.map((item) => ({
           id: item.id,
           kind: item.kind,
-          band: item.band,
+          // The self-test draws three bands; an unknown confidence stands on the lowest.
+          band: item.band === "unknown" ? ("low" as const) : item.band,
           title: item.title
         })),
         bars: [],
