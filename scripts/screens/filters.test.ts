@@ -25,6 +25,12 @@ interface Pixels {
     actual: number[] | null;
   } | null;
   countPixelDifferences(a: Uint8Array, b: Uint8Array): number;
+  comparePixels(
+    a: Uint8Array,
+    b: Uint8Array,
+    width: number,
+    order?: string
+  ): { difference: { reason: string } | null; count: number; maxDelta: number; nearEqual: boolean };
   isFlat(bitmap: Uint8Array): boolean;
   inspectCapture(input: {
     empty: boolean;
@@ -151,6 +157,30 @@ describe("comparing two bitmaps", () => {
       actual: [10, 200, 10, 10]
     });
     expect(pixels.countPixelDifferences(a, b)).toBe(2);
+  });
+
+  // T213 round 6: antialiasing of rounded corners between two renders (22 px a colour unit apart).
+  const touched = (count: number, delta: number) => {
+    const a = solid(40, 10, 100);
+    const b = solid(40, 10, 100);
+    for (let at = 0; at < count; at += 1) b[at * 4 + 2] = 100 + delta;
+    return pixels.comparePixels(a, b, 40, "bgra");
+  };
+  it("calls two equal bitmaps equal, with nothing near about them", () => {
+    expect(touched(0, 1)).toEqual({ difference: null, count: 0, maxDelta: 0, nearEqual: false });
+  });
+  it("calls 22 pixels at one colour unit near-equal, and counts them", () => {
+    const result = touched(22, 1);
+    expect(result.nearEqual).toBe(true);
+    expect(result.count).toBe(22);
+    expect(result.maxDelta).toBe(1);
+  });
+  it("fails 65 pixels at one unit, and one pixel at two", () => {
+    expect(touched(65, 1).nearEqual).toBe(false);
+    expect(touched(64, 1).nearEqual).toBe(true);
+    const two = touched(1, 2);
+    expect(two.nearEqual).toBe(false);
+    expect(two.maxDelta).toBe(2);
   });
 
   it("calls two different sizes a difference", () => {

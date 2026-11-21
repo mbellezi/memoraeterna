@@ -227,11 +227,25 @@ export interface DeterminismLine {
     expected: number[] | null;
     actual: number[] | null;
     count?: number;
+    /** The largest channel difference among the differing pixels. */
+    maxDelta?: number;
+    /** At most 64 pixels, each within 1 per channel: the same render (antialiasing). */
+    nearEqual?: boolean;
   } | null;
   secondOk: boolean;
   secondReasons: string[];
   timing: [TimingReading | null, TimingReading | null];
   same: boolean;
+}
+
+/** One line per capture whose two renders were near-equal: "near-equal: 22 px, max Δ1". */
+export function determinismNearEqual(lines: readonly DeterminismLine[]): string[] {
+  return lines
+    .filter((line) => line.same && line.pixels?.nearEqual)
+    .map(
+      (line) =>
+        `  determinism ${line.surface} ${line.mode} ${line.theme} ${line.width}${line.variant ? ` ${line.variant}` : ""}: near-equal: ${line.pixels!.count ?? 0} px, max Δ${line.pixels!.maxDelta ?? 0}`
+    );
 }
 
 /** One sentence per capture that rendered differently the second time, naming the first place. */

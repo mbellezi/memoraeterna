@@ -20,6 +20,7 @@ import type { JobFiles } from "./harness-plan";
 import {
   buildSidecar,
   determinismFailures,
+  determinismNearEqual,
   timingLines,
   verifyRendered,
   type CaptureLine,
@@ -159,7 +160,7 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   failures.push(...determinismFailures(input.determinism));
 
   const timings = timingLines([...input.results.values()], input.determinism);
-  const summary: string[] = [];
+  const summary: string[] = [...determinismNearEqual(input.determinism)];
   const surfaces = [...new Set(timings.map((line) => line.surface))];
   for (const surface of surfaces) {
     const lines = timings.filter((line) => line.surface === surface);

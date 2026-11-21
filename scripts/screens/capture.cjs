@@ -25,12 +25,7 @@ const {
 } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
-const {
-  applyMatrix,
-  countPixelDifferences,
-  firstPixelDifference,
-  inspectCapture
-} = require("./pixels.cjs");
+const { applyMatrix, comparePixels, inspectCapture } = require("./pixels.cjs");
 
 const plan = JSON.parse(readFileSync(process.argv[process.argv.length - 1], "utf8"));
 const temporary = mkdtempSync(join(tmpdir(), "memora-screens-"));
@@ -349,18 +344,26 @@ async function run() {
       const secondProblems = await checkImage(again, job, second, "in the second render");
       const bitmap = Buffer.from(again.toBitmap());
       const dom = await evalJs("window.__screens.compare()");
-      const difference = firstPixelDifference(firstBitmap, bitmap, width, "bgra");
+      // Near-equal (at most 64 pixels, each within 1 per channel: antialiasing) counts as the same
+      // render, and is reported as such; anything beyond fails.
+      const compared = comparePixels(firstBitmap, bitmap, width, "bgra");
+      const difference = compared.difference;
       const secondReasons = [...second.reasons, ...secondProblems];
       return {
         ...line,
         dom: { same: dom.same, message: dom.message, lines: dom.lines },
         pixels: difference
-          ? { ...difference, count: countPixelDifferences(firstBitmap, bitmap) }
+          ? {
+              ...difference,
+              count: compared.count,
+              maxDelta: compared.maxDelta,
+              nearEqual: compared.nearEqual
+            }
           : null,
         secondOk: secondReasons.length === 0,
         secondReasons,
         timing: [result.timing ?? null, second.timing ?? null],
-        same: dom.same && difference === null && secondReasons.length === 0
+        same: dom.same && (difference === null || compared.nearEqual) && secondReasons.length === 0
       };
     } catch (error) {
       return {
