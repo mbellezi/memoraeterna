@@ -19,6 +19,8 @@ export interface MapTableProps {
   growthColumn?: boolean;
   /** A line under the table ("Todas as 300 linhas da árvore estão em Só tabela."). */
   footer?: string;
+  /** The column heads stay at the top of the scroller the table sits in (the inspector's, F6 OVF). */
+  stickyHead?: boolean;
   /** The whole tree's root row ("Árvore inteira"): selected, it carries the 2 px accent outline. */
   rootRow?: { key: string; name: string; notes: number; grow: number } | null;
   onSelect: (key: string) => void;
@@ -57,10 +59,15 @@ export function MapTable({
   currentKey = null,
   growthColumn = true,
   footer,
+  stickyHead = false,
   rootRow = null,
   onSelect
 }: MapTableProps) {
   const showGrowth = growthColumn && !compact;
+  // A head that stays: its own ground, and its rule as an inset line (a collapsed border would not move).
+  const headCell = stickyHead
+    ? cn(head, "sticky top-0 z-10 bg-background [box-shadow:inset_0_-1px_0_var(--border)]")
+    : head;
   // One tab stop: the selected row, else the first; ↑↓ move between rows.
   const keys = [...(rootRow ? [rootRow.key] : []), ...rows.map((each) => each.key)];
   const stop = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
@@ -144,17 +151,17 @@ export function MapTable({
           {showGrowth ? <col className="w-16" /> : null}
         </colgroup>
         <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className={cn(head, "text-left")}>
+          <tr className={stickyHead ? undefined : "border-b border-border"}>
+            <th scope="col" className={cn(headCell, "text-left")}>
               {t("map.shape.table.name")}
             </th>
-            <th scope="col" className={cn(head, "text-right")}>
+            <th scope="col" className={cn(headCell, "text-right")}>
               {t("map.shape.table.notes")}
             </th>
             {showGrowth ? (
               <th
                 scope="col"
-                className={cn(head, "text-right")}
+                className={cn(headCell, "text-right")}
                 title={t("map.shape.table.growthTip")}
               >
                 <abbr className="no-underline" title={t("map.shape.table.growthTip")}>

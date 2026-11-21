@@ -120,15 +120,18 @@ export function Readout({
 export function ReadoutSection({
   title,
   count,
-  children
+  children,
+  className
 }: {
   title: string;
   /** Printed after the title as " · N", already formatted. */
   count?: string;
   children?: ReactNode;
+  /** More classes for the section (a host that gives it a bounded height). */
+  className?: string;
 }) {
   return (
-    <section className="grid min-w-0 gap-2">
+    <section className={cn("grid min-w-0 gap-2", className)}>
       <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
         {count === undefined ? title : `${title} · ${count}`}
       </h3>

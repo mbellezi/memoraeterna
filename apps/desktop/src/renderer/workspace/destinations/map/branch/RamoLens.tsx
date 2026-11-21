@@ -43,7 +43,9 @@ import { useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
 import { useObjectChanged } from "../../../../lib/object-events";
 import { columnWidth } from "../../columns";
 import { useViewportWidth } from "../../../use-workspace";
+import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { useChartTop } from "../shape/ShapeView";
+import { useHostBottom } from "../shape/use-host-bottom";
 import { MixedGlyph, RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
 import { layoutRamo, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
 import {
@@ -144,44 +146,6 @@ function useWindowHeight(fixed?: number): number {
     return () => window.removeEventListener("resize", read);
   }, [fixed]);
   return fixed ?? height;
-}
-
-/**
- * The bottom of the lens's host, in the same frame as `useChartTop` (the nearest scrolling
- * ancestor's content, or the page): the lens is bounded by its host, never by the window alone
- * (round 3b). Null before the first measure and where nothing is laid out (a DOM test).
- */
-function useHostBottom(): [number | null, (node: HTMLDivElement | null) => void] {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [bottom, setBottom] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!node) return undefined;
-    // From the host's parent, as `useChartTop` searches from the chart's: the host's own scroll
-    // (a narrow host scrolls) never moves its bottom edge (round 4 item 8).
-    let scroller: HTMLElement | null = node.parentElement;
-    while (scroller && scroller !== document.body) {
-      const overflow = getComputedStyle(scroller).overflowY;
-      if (overflow === "auto" || overflow === "scroll") break;
-      scroller = scroller.parentElement;
-    }
-    const read = () => {
-      const rect = node.getBoundingClientRect();
-      if (rect.height <= 0) return;
-      const scrolled =
-        scroller && scroller !== document.body ? scroller.scrollTop : (window.scrollY ?? 0);
-      const next = Math.floor(rect.bottom + scrolled);
-      setBottom((before) => (before === next ? before : next));
-    };
-    read();
-    window.addEventListener("resize", read);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
-    observer?.observe(node);
-    return () => {
-      window.removeEventListener("resize", read);
-      observer?.disconnect();
-    };
-  }, [node]);
-  return [bottom, setNode];
 }
 
 /**
@@ -1127,64 +1091,6 @@ function RamoSkeleton() {
           style={{ marginLeft: `${level * 16 + 4}%`, width: `${share - level * 8}%` }}
         />
       ))}
-    </div>
-  );
-}
-
-/**
- * The readout's lists in their own scroll (round 3b): the native bar hidden, the sheet's 4 px thumb
- * in its place (a mark of where the list is, not a control). Focusable only while it scrolls, so a
- * keyboard reaches what lies below without a row to land on. The scroller is positioned: the rows'
- * screen-reader words (`sr-only`, absolute) then scroll with it, never past the page's end.
- */
-function ReadoutScroll({ label, children }: { label: string; children: ReactNode }) {
-  const scroller = useRef<HTMLDivElement | null>(null);
-  const [thumb, setThumb] = useState<{ top: number; h: number } | null>(null);
-  useLayoutEffect(() => {
-    const node = scroller.current;
-    if (!node) return undefined;
-    const read = () => {
-      const { scrollTop, scrollHeight, clientHeight } = node;
-      const max = scrollHeight - clientHeight;
-      if (clientHeight <= 0 || max <= 1) {
-        setThumb((before) => (before === null ? before : null));
-        return;
-      }
-      const h = Math.max(32, (clientHeight * clientHeight) / scrollHeight);
-      const top = Math.round((scrollTop / max) * (clientHeight - h) * 10) / 10;
-      setThumb((before) => (before && before.top === top && before.h === h ? before : { top, h }));
-    };
-    read();
-    node.addEventListener("scroll", read, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
-    observer?.observe(node);
-    if (node.firstElementChild) observer?.observe(node.firstElementChild);
-    return () => {
-      node.removeEventListener("scroll", read);
-      observer?.disconnect();
-    };
-  }, []);
-  return (
-    <div className="relative min-h-0 flex-1">
-      <div
-        ref={scroller}
-        className="relative h-full overflow-x-hidden overflow-y-auto overscroll-contain pr-3 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
-        data-ramo-readout-scroll=""
-        // Named, so a keyboard that lands on it hears what it holds (round 4 item 8).
-        role="group"
-        aria-label={label}
-        {...(thumb ? { tabIndex: 0 } : {})}
-      >
-        <div className="grid min-w-0 content-start gap-4">{children}</div>
-      </div>
-      {thumb ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 w-1 rounded-sm bg-border-strong"
-          style={{ top: thumb.top, height: thumb.h }}
-          data-thumb=""
-        />
-      ) : null}
     </div>
   );
 }
