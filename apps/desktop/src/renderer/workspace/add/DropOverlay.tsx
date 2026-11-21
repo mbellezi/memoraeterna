@@ -105,7 +105,8 @@ export function DropOverlay({
           </p>
         )}
         <p className="m-0 max-w-prose text-xs text-muted-foreground [text-wrap:balance]">
-          {t(afterDropKeys[mode])}
+          {/* Until the mode is known the line promises nothing a mode decides (gate U2, eighth reading). */}
+          {t(readiness.status === "loading" ? "addFlow.drop.afterNeutral" : afterDropKeys[mode])}
         </p>
       </div>
     </div>

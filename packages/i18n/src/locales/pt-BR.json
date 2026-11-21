@@ -1174,11 +1174,18 @@
     "setup": {
       "title": "Configurando",
       "description": "Cada parte é configurada e verificada em sequência. Os downloads continuam em segundo plano se você sair.",
+      "descriptionDone": "Tudo foi configurado e verificado. Os downloads continuam em segundo plano se você sair.",
       "steps": {
         "writer": "Modelo de escrita",
         "models": "Modelos neste computador",
         "preset": "Aplicando a configuração",
         "tests": "Verificando cada parte"
+      },
+      "stepsDone": {
+        "writer": "Modelo de escrita pronto",
+        "models": "Modelos neste computador prontos",
+        "preset": "Configuração aplicada",
+        "tests": "Cada parte verificada"
       },
       "state": {
         "pending": "Aguardando",
@@ -1191,6 +1198,7 @@
         "title": "Modelos",
         "embedder": "Modelo de busca",
         "ranker": "Ranqueador de relações",
+        "connectionsModel": "Modelo das conexões",
         "writer": "Modelo de escrita neste computador",
         "waiting": "Aguardando para começar",
         "downloading": "Baixando",
@@ -4158,6 +4166,7 @@
       "after": "Depois de soltar, você vai para a primeira fonte em Explorar e vê as notas chegando.",
       "afterSearchable": "Depois de soltar, você vai para a primeira fonte em Explorar e vê os trechos ficando pesquisáveis.",
       "afterStoreOnly": "Depois de soltar, você vai para a primeira fonte em Explorar. Ela fica guardada como está, sem IA.",
+      "afterNeutral": "Depois de soltar, você vai para a primeira fonte em Explorar.",
       "label": "Solte arquivos para adicioná-los",
       "modeError": "Não deu para ver o modo de importação, então os arquivos entram como Pesquisável e organizado.",
       "modeLabel": "Modo",

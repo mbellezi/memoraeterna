@@ -1174,11 +1174,18 @@
     "setup": {
       "title": "Configuration en cours",
       "description": "Chaque partie est configurée puis vérifiée à son tour. Les téléchargements continuent en arrière-plan si vous quittez.",
+      "descriptionDone": "Tout a été configuré et vérifié. Les téléchargements continuent en arrière-plan si vous partez.",
       "steps": {
         "writer": "Modèle de rédaction",
         "models": "Modèles sur cet ordinateur",
         "preset": "Application de la configuration",
         "tests": "Vérification de chaque partie"
+      },
+      "stepsDone": {
+        "writer": "Modèle d’écriture prêt",
+        "models": "Modèles sur cet ordinateur prêts",
+        "preset": "Configuration appliquée",
+        "tests": "Chaque partie vérifiée"
       },
       "state": {
         "pending": "En attente",
@@ -1191,6 +1198,7 @@
         "title": "Modèles",
         "embedder": "Modèle de recherche",
         "ranker": "Classeur des relations",
+        "connectionsModel": "Modèle des connexions",
         "writer": "Modèle de rédaction sur cet ordinateur",
         "waiting": "En attente de démarrage",
         "downloading": "Téléchargement",
@@ -4158,6 +4166,7 @@
       "after": "Après le dépôt, vous allez à la première source dans Explorer et voyez arriver les notes.",
       "afterSearchable": "Après le dépôt, vous allez à la première source dans Explorer et voyez ses passages devenir consultables.",
       "afterStoreOnly": "Après le dépôt, vous allez à la première source dans Explorer. Elle est gardée telle quelle, sans IA.",
+      "afterNeutral": "Après le dépôt, vous allez à la première source dans Explorer.",
       "label": "Déposez des fichiers pour les ajouter",
       "modeError": "Le mode d'importation n'a pas pu être lu, donc les fichiers entrent en Consultable et organisé.",
       "modeLabel": "Mode",

@@ -1174,11 +1174,18 @@
     "setup": {
       "title": "Configurazione in corso",
       "description": "Ogni parte viene configurata e verificata in sequenza. I download proseguono in background se esci.",
+      "descriptionDone": "Tutto è stato configurato e verificato. I download continuano in background se esci.",
       "steps": {
         "writer": "Modello di scrittura",
         "models": "Modelli su questo computer",
         "preset": "Applicazione della configurazione",
         "tests": "Verifica di ogni parte"
+      },
+      "stepsDone": {
+        "writer": "Modello di scrittura pronto",
+        "models": "Modelli su questo computer pronti",
+        "preset": "Configurazione applicata",
+        "tests": "Ogni parte verificata"
       },
       "state": {
         "pending": "In attesa",
@@ -1191,6 +1198,7 @@
         "title": "Modelli",
         "embedder": "Modello di ricerca",
         "ranker": "Classificatore delle relazioni",
+        "connectionsModel": "Modello delle connessioni",
         "writer": "Modello di scrittura su questo computer",
         "waiting": "In attesa di iniziare",
         "downloading": "Download in corso",
@@ -4158,6 +4166,7 @@
       "after": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi arrivare le note.",
       "afterSearchable": "Dopo aver rilasciato, vai alla prima fonte in Esplora e vedi i passaggi diventare ricercabili.",
       "afterStoreOnly": "Dopo aver rilasciato, vai alla prima fonte in Esplora. Resta conservata così com'è, senza IA.",
+      "afterNeutral": "Dopo aver rilasciato, vai alla prima fonte in Esplora.",
       "label": "Rilascia i file per aggiungerli",
       "modeError": "Non è stato possibile leggere la modalità di importazione, quindi i file entrano come Ricercabile e organizzato.",
       "modeLabel": "Modalità",

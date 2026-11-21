@@ -1174,11 +1174,18 @@
     "setup": {
       "title": "Configurando",
       "description": "Cada parte se configura y se comprueba en orden. Las descargas continúan en segundo plano si sales.",
+      "descriptionDone": "Todo quedó configurado y verificado. Las descargas siguen en segundo plano si sales.",
       "steps": {
         "writer": "Modelo de escritura",
         "models": "Modelos en este ordenador",
         "preset": "Aplicando la configuración",
         "tests": "Comprobando cada parte"
+      },
+      "stepsDone": {
+        "writer": "Modelo de escritura listo",
+        "models": "Modelos en este equipo listos",
+        "preset": "Configuración aplicada",
+        "tests": "Cada parte verificada"
       },
       "state": {
         "pending": "En espera",
@@ -1191,6 +1198,7 @@
         "title": "Modelos",
         "embedder": "Modelo de búsqueda",
         "ranker": "Clasificador de relaciones",
+        "connectionsModel": "Modelo de las conexiones",
         "writer": "Modelo de escritura en este ordenador",
         "waiting": "Esperando para empezar",
         "downloading": "Descargando",
@@ -4158,6 +4166,7 @@
       "after": "Al soltar, vas a la primera fuente en Explorar y ves llegar las notas.",
       "afterSearchable": "Al soltar, vas a la primera fuente en Explorar y ves cómo sus fragmentos se vuelven buscables.",
       "afterStoreOnly": "Al soltar, vas a la primera fuente en Explorar. Se guarda tal como está, sin IA.",
+      "afterNeutral": "Al soltar, vas a la primera fuente en Explorar.",
       "label": "Suelta archivos para añadirlos",
       "modeError": "No se pudo ver el modo de importación, así que los archivos entran como Buscable y organizado.",
       "modeLabel": "Modo",

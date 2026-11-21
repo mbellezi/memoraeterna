@@ -1174,11 +1174,18 @@
     "setup": {
       "title": "Setting things up",
       "description": "Each part is set up and checked in turn. Downloads go on in the background if you leave.",
+      "descriptionDone": "Everything was set up and checked. Downloads go on in the background if you leave.",
       "steps": {
         "writer": "Writing model",
         "models": "Models on this computer",
         "preset": "Applying the setup",
         "tests": "Checking each part"
+      },
+      "stepsDone": {
+        "writer": "Writing model ready",
+        "models": "Models on this computer ready",
+        "preset": "Setup applied",
+        "tests": "Each part checked"
       },
       "state": {
         "pending": "Waiting",
@@ -1191,6 +1198,7 @@
         "title": "Models",
         "embedder": "Search model",
         "ranker": "Relations ranker",
+        "connectionsModel": "Connections model",
         "writer": "Writing model on this computer",
         "waiting": "Waiting to start",
         "downloading": "Downloading",
@@ -4158,6 +4166,7 @@
       "after": "After you drop, you go to the first source in Explore and watch the notes arrive.",
       "afterSearchable": "After you drop, you go to the first source in Explore and watch its passages become searchable.",
       "afterStoreOnly": "After you drop, you go to the first source in Explore. It is kept as it is, with no AI.",
+      "afterNeutral": "After you drop, you go to the first source in Explore.",
       "label": "Drop files to add them",
       "modeError": "The import mode could not be read, so the files are saved as Searchable and organized.",
       "modeLabel": "Mode",
