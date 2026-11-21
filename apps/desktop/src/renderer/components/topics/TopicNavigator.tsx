@@ -223,7 +223,7 @@ export function TopicNavigatorView({
     expanded.size > 0 ? (
       <Button
         variant="ghost"
-        className="size-6 min-h-0 px-0"
+        size="iconSm"
         aria-label={t("topics.navigator.collapseAll")}
         title={t("topics.navigator.collapseAll")}
         onClick={onCollapseAll}
@@ -239,13 +239,13 @@ export function TopicNavigatorView({
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
             {t("topics.navigator.title")}
           </h2>
-          <Button variant="ghost" aria-haspopup="dialog" className="min-h-8 px-2" onClick={onAsk}>
+          <Button variant="ghost" size="compact" aria-haspopup="dialog" onClick={onAsk}>
             <MessageCircle aria-hidden="true" />
             {t("consultation.ask")}
           </Button>
           <Button
             variant="ghost"
-            className="size-8 min-h-0 px-0"
+            size="icon"
             aria-label={t("topics.navigator.collapseAll")}
             title={t("topics.navigator.collapseAll")}
             disabled={expanded.size === 0}
@@ -278,7 +278,7 @@ export function TopicNavigatorView({
           <p role="alert" className="m-0 text-xs leading-5 text-muted-foreground">
             {t("topics.navigator.placesError")}
           </p>
-          <Button type="button" variant="link" className="-ml-3 min-h-7" onClick={onRetryPlaces}>
+          <Button type="button" variant="link" size="sm" className="-ml-3" onClick={onRetryPlaces}>
             {t("shell.actions.retry")}
           </Button>
         </div>
@@ -308,7 +308,8 @@ export function TopicNavigatorView({
         >
           <Button
             variant="ghost"
-            className="min-h-7 max-w-full gap-1 px-2 text-xs"
+            size="sm"
+            className="max-w-full gap-1 text-xs"
             onClick={hoist.onExit}
           >
             <ChevronLeft aria-hidden="true" className="size-3.5" />
@@ -338,7 +339,8 @@ export function TopicNavigatorView({
               // when the title is hovered or focused.
               <Button
                 variant="ghost"
-                className="size-6 min-h-0 px-0 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 focus-visible:opacity-100"
+                size="iconSm"
+                className="opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 focus-visible:opacity-100"
                 aria-label={t("topics.ops.actions.createTop")}
                 title={t("topics.ops.actions.createTop")}
                 aria-haspopup="dialog"

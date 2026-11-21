@@ -6,6 +6,7 @@ import {
   libraryRowSorts,
   libraryRowStatuses,
   libraryRowsCursorMax,
+  libraryPartsLimit as dbPartsLimit,
   libraryRowsLimit as dbRowsLimit,
   type LibraryRowsRepository,
   type PgPool
@@ -13,6 +14,8 @@ import {
 
 import {
   libraryChannels,
+  libraryPartsLimit,
+  LibraryPartsResultSchema,
   libraryRowsLimit,
   libraryRowStatuses as sharedStatuses,
   librarySorts,
@@ -43,7 +46,8 @@ function register() {
   const ipc = { handle: (channel: string, handler: never) => handlers.set(channel, handler) };
   const service = {
     rows: vi.fn(async () => ({ rows: [row], total: 1 })),
-    sourceProgress: vi.fn(async () => null)
+    sourceProgress: vi.fn(async () => null),
+    parts: vi.fn(async () => ({ parts: [] }))
   };
   registerLibraryIpc(ipc as unknown as IpcMain, service as never);
   const call = async (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
@@ -106,14 +110,104 @@ describe("the library area over IPC", () => {
     await expect(call(libraryChannels.sourceProgress, { sourceId: rowId })).resolves.toBeNull();
     expect(service.sourceProgress).toHaveBeenCalledWith({ sourceId: rowId });
   });
+
+  it("asks for a container's parts, at most 100 at a time, with an opaque cursor", async () => {
+    const { call, service } = register();
+    await expect(call(libraryChannels.parts, { parentId: "nope" })).rejects.toThrow();
+    await expect(call(libraryChannels.parts, { parentId: rowId, limit: 101 })).rejects.toThrow();
+    await expect(call(libraryChannels.parts, { parentId: rowId, limit: 0 })).rejects.toThrow();
+    await expect(call(libraryChannels.parts, { parentId: rowId, cursor: "" })).rejects.toThrow();
+    await expect(
+      call(libraryChannels.parts, { parentId: rowId, cursor: "not a cursor!" })
+    ).rejects.toThrow();
+    await expect(
+      call(libraryChannels.parts, { parentId: rowId, cursor: "a".repeat(601) })
+    ).rejects.toThrow();
+    await expect(call(libraryChannels.parts, { parentId: rowId, extra: 1 })).rejects.toThrow();
+    expect(service.parts).not.toHaveBeenCalled();
+    await call(libraryChannels.parts, { parentId: rowId, cursor: "abc_-9", limit: 100 });
+    expect(service.parts).toHaveBeenCalledWith({ parentId: rowId, cursor: "abc_-9", limit: 100 });
+  });
+});
+
+describe("library.parts' schemas", () => {
+  it("keeps the page size equal to the repository's and parses a part", () => {
+    expect(libraryPartsLimit).toEqual(dbPartsLimit);
+    const part = {
+      id: randomUUID(),
+      title: "Chapter 1",
+      type: "BookChapter",
+      structurePosition: 0,
+      number: "1",
+      firstPage: "iii",
+      noteCount: 2,
+      processingStatus: "succeeded",
+      createdAt: "2026-01-01T09:00:00.000000Z",
+      updatedAt: "2026-01-01T10:00:00.000000Z"
+    };
+    expect(LibraryPartsResultSchema.parse({ parts: [part] }).parts[0]).toEqual(part);
+    expect(
+      LibraryPartsResultSchema.parse({
+        parts: [{ ...part, structurePosition: null, number: null, firstPage: null }],
+        next: "a".repeat(libraryRowsCursorMax)
+      }).parts
+    ).toHaveLength(1);
+    expect(
+      LibraryPartsResultSchema.safeParse({ parts: [{ ...part, processingStatus: "done" }] }).success
+    ).toBe(false);
+    expect(LibraryPartsResultSchema.safeParse({ parts: [{ ...part, extra: 1 }] }).success).toBe(
+      false
+    );
+    // The strings are bounded as the repository clips them.
+    for (const over of [
+      { title: "t".repeat(1001) },
+      { number: "n".repeat(101) },
+      { firstPage: "p".repeat(101) },
+      { createdAt: "yesterday" }
+    ])
+      expect(LibraryPartsResultSchema.safeParse({ parts: [{ ...part, ...over }] }).success).toBe(
+        false
+      );
+    expect(
+      LibraryPartsResultSchema.safeParse({
+        parts: [{ ...part, title: "t".repeat(1000), number: "n".repeat(100) }]
+      }).success
+    ).toBe(true);
+  });
 });
 
 describe("the library service", () => {
-  const repository = (rows: unknown, sourceProgress: unknown = null) =>
+  const repository = (
+    rows: unknown,
+    sourceProgress: unknown = null,
+    parts: unknown = { parts: [] }
+  ) =>
     ({
       rows: vi.fn(async () => rows),
-      sourceProgress: vi.fn(async () => sourceProgress)
+      sourceProgress: vi.fn(async () => sourceProgress),
+      parts: vi.fn(async () => parts)
     }) as unknown as LibraryRowsRepository;
+
+  it("reads parts through the repository, leaving out what the request left out", async () => {
+    const repo = repository({ rows: [], total: 0 });
+    const service = new LibraryService(
+      () => pool,
+      () => repo
+    );
+    await expect(service.parts({ parentId: rowId })).resolves.toEqual({ parts: [] });
+    expect(repo.parts).toHaveBeenCalledWith({ parentId: rowId });
+    await service.parts({ parentId: rowId, cursor: "abc", limit: 5 });
+    expect(repo.parts).toHaveBeenLastCalledWith({ parentId: rowId, cursor: "abc", limit: 5 });
+    await expect(service.parts({ parentId: rowId, limit: 101 })).rejects.toThrow();
+    const broken = new LibraryService(
+      () => pool,
+      () => repository({}, null, { parts: [{ id: "x" }] })
+    );
+    await expect(broken.parts({ parentId: rowId })).rejects.toThrow();
+    await expect(new LibraryService(() => null).parts({ parentId: rowId })).rejects.toThrow(
+      "errors.database.notReady"
+    );
+  });
   const pool = {} as PgPool;
 
   it("reads through the repository and checks what it answers", async () => {

@@ -84,7 +84,8 @@ export function AskComposer({
       disabled={!canSend}
       aria-busy={busy}
       onClick={onSend}
-      className="h-8 shrink-0 px-2.5"
+      size="compact"
+      className="shrink-0"
     >
       <ArrowUp aria-hidden="true" />
       {roomy ? sendLabel : null}

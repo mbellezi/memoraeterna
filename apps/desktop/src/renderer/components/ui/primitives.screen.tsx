@@ -1,19 +1,17 @@
-import { screenTranslator } from "../../workspace/screen-locale";
+import { screenLocale, screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { PrimitivesSheet, type PrimitiveSample } from "./primitives-sheet";
+import { english, portuguese } from "./primitives-sheet-copy";
 
 export const surface = "primitives";
 
 const t = screenTranslator();
 
-const samples: PrimitiveSample[] = [
-  { id: "s1", title: "Lactic fermentation", meta: "Note · 3 min" },
-  { id: "s2", title: "Salt, acid and the cold chain", meta: "Source · PDF" },
-  { id: "s3", title: "Food preservation", meta: "Topic · 32 notes" },
-  { id: "s4", title: "Microbiology of foods, chapter 3", meta: "Source · EPUB" },
-  { id: "s5", title: "Why vinegar keeps", meta: "Question" },
-  { id: "s6", title: "Brine concentration", meta: "Note · yesterday" }
-];
+// The sheet's sample words in the capture's language (pt-BR, or English for every other locale): a
+// developer reference, not product copy, so they live beside the sheet and not in the locales.
+const copy = screenLocale() === "pt-BR" ? portuguese : english;
+
+const samples: readonly PrimitiveSample[] = copy.samples;
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: { "primitives.samples": samples },
@@ -27,5 +25,5 @@ const load = (): Promise<readonly PrimitiveSample[]> =>
   ).primitives.samples();
 
 export function render() {
-  return <PrimitivesSheet t={t} load={load} />;
+  return <PrimitivesSheet t={t} copy={copy} load={load} />;
 }

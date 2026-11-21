@@ -329,7 +329,8 @@ function TopicMenu({ t, ops, root }: { t: Translator; ops: HeaderOps; root: bool
         <Button
           type="button"
           variant="ghost"
-          className="size-8 min-h-0 shrink-0 px-0"
+          size="icon"
+          className="shrink-0"
           aria-label={t("topics.ops.actions.label")}
           title={t("topics.ops.actions.label")}
         >

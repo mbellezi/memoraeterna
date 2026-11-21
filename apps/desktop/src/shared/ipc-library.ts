@@ -10,7 +10,8 @@ import { z } from "zod";
 /** The channels of the area, `app:library:*`; T171 spreads them into `ipcChannels`. */
 export const libraryChannels = {
   rows: "app:library:rows",
-  sourceProgress: "app:library:source-progress"
+  sourceProgress: "app:library:source-progress",
+  parts: "app:library:parts"
 } as const;
 export type LibraryChannel = (typeof libraryChannels)[keyof typeof libraryChannels];
 
@@ -212,10 +213,64 @@ export const LibrarySourceProgressSchema = z
   .nullable();
 export type LibrarySourceProgress = z.infer<typeof LibrarySourceProgressSchema>;
 
+/** The page size of `library.parts`; it equals the database's `libraryPartsLimit` (a test keeps them so). */
+export const libraryPartsLimit = { default: 50, max: 100 } as const;
+
+/**
+ * The parts of a container source (a book's chapters, a journal's articles), one keyset page in
+ * structure order. The cursor is opaque: pass back `next` with the same `parentId`.
+ */
+export const LibraryPartsInputSchema = z
+  .object({
+    parentId: z.string().uuid(),
+    cursor: z
+      .string()
+      .min(1)
+      .max(cursorLimit)
+      .regex(/^[A-Za-z0-9_-]+$/u)
+      .optional(),
+    limit: z.number().int().min(1).max(libraryPartsLimit.max).optional()
+  })
+  .strict();
+export type LibraryPartsInput = z.infer<typeof LibraryPartsInputSchema>;
+
+export const LibraryPartSchema = z
+  .object({
+    id: z.string().uuid(),
+    title: z.string().max(1000),
+    type: z.enum(librarySourceTypes),
+    /** The place in the container's own latest materialized structure; null when it has none. */
+    structurePosition: z.number().int().min(0).nullable(),
+    /** The descriptor's chapter or section number as written; null when unnumbered. */
+    number: z.string().max(100).nullable(),
+    /** The descriptor's first page as written; null when it has none. */
+    firstPage: z.string().max(100).nullable(),
+    /** Current notes of the part and of its own parts. */
+    noteCount: z.number().int().min(0),
+    /** The latest ingestion run's status; `pending` before any run. */
+    processingStatus: z.enum(["pending", "running", "succeeded", "failed", "canceled"]),
+    /** When the part was created: the order of the parts that have no position. */
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime()
+  })
+  .strict();
+export type LibraryPart = z.infer<typeof LibraryPartSchema>;
+
+/** An empty `parts` for a `parentId` that is no container, does not exist or has no parts. */
+export const LibraryPartsResultSchema = z
+  .object({
+    parts: z.array(LibraryPartSchema).max(libraryPartsLimit.max),
+    next: z.string().min(1).max(cursorLimit).optional()
+  })
+  .strict();
+export type LibraryPartsResult = z.infer<typeof LibraryPartsResultSchema>;
+
 /** `window.app.library` as this area defines it. */
 export interface LibraryApi {
   /** One keyset page of the library's root sources. */
   rows: (input: LibraryRowsInput) => Promise<LibraryRowsResult>;
   /** The generation strip's data for one source. */
   sourceProgress: (input: LibrarySourceProgressInput) => Promise<LibrarySourceProgress>;
+  /** One keyset page of a container's parts (D47); an empty page when it has none. */
+  parts: (input: LibraryPartsInput) => Promise<LibraryPartsResult>;
 }
