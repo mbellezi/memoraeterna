@@ -464,7 +464,11 @@ the sentence. Footer: "11 conexões, 3 delas sugeridas · ↗ = outro ramo · Ve
   name "confiança" stands above the disc, clear of the kind headers.
 - Beyond 40 (IPC cap, verified): "As 40 conexões mais fortes de N", ranked as the IPC ranks, with "Ver as 40 em
   Conexões".
-- Compact (chart 600-700 px, not mocked): rings and RL × 0.75 (outer ring ≥300 px), one-line mode from 9 neighbours.
+- Compact (as built in T212, 2026-11-21; replaces the unmocked "rings × 0.75, one-line mode from 9 neighbours"): the
+  regime follows the neighbour count alone at every width; below 1346 px of dial width the inspector stacks under the
+  chart, capped at 640 px, with a reserved selection summary under the standfirst; the chart keeps 12 px text; the
+  ≤12 regime uses rings × 0.85 on a 540 px band (× 0.75 left an alta mark no room for its spoke; dense at × 0.75
+  measured 19-28 label defects at 40 neighbours).
 
 **Readout.** ≤12: the selected neighbour's title, its path (from the same record as the dial's meta), "apoia esta
 nota · confiança alta (88%)" as one run (round 4: no gap before the separator), "você manteve em 3 nov.", "Abrir ao
