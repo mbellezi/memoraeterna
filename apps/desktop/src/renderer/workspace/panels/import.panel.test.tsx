@@ -6,18 +6,26 @@ import { createTranslator } from "@app/i18n";
 import type { LeaveGuard } from "../panel-guards";
 import { Component, title } from "./import.panel";
 
-// The wizard and the native dialog are not what is tested: the panel's guard is. The stubs expose
-// what the panel gives them.
-let wizard: {
+// The rebuilt panels and the native dialog are not what is tested: the panel's host and its guard
+// are (`ImportHost` is the real one). The stubs expose what the host gives the panels.
+interface Panels {
   onDirtyChange?: (dirty: boolean) => void;
   onSaved?: (id: string) => void;
+  onCancel?: () => void;
   metadataEnrichmentEnabled?: boolean;
-  editing?: unknown;
-} = {};
-vi.mock("../../components/ImportView", () => ({
-  ImportView: (props: typeof wizard) => {
-    wizard = props;
-    return <div data-testid="wizard" />;
+  source?: unknown;
+}
+let panels: Panels = {};
+vi.mock("./import/ImportPanelNext", () => ({
+  ImportPanelNext: (props: Panels) => {
+    panels = props;
+    return <div data-testid="import" />;
+  }
+}));
+vi.mock("./import/SourceEditForm", () => ({
+  SourceEditForm: (props: Panels) => {
+    panels = props;
+    return <div data-testid="edit" />;
   }
 }));
 vi.mock("../../components/note-page/NoteLeaveDialog", () => ({
@@ -30,14 +38,25 @@ vi.mock("../../components/note-page/NoteLeaveDialog", () => ({
 }));
 
 const en = createTranslator("en");
+const sourceId = "00000000-0000-4000-8000-000000000042";
 let dom: TestDom;
 let guard: LeaveGuard | null;
 const onOpen = vi.fn();
+const onClose = vi.fn();
+
+const detail = {
+  id: sourceId,
+  type: "Book",
+  title: "A book",
+  documents: [],
+  metadata: {}
+};
 
 beforeEach(async () => {
   guard = null;
-  wizard = {};
+  panels = {};
   onOpen.mockReset();
+  onClose.mockReset();
   dom = createTestDom();
   (dom.window as unknown as { app: unknown }).app = {
     settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
@@ -52,6 +71,7 @@ beforeEach(async () => {
       onState={() => undefined}
       onPlace={() => undefined}
       onOpen={onOpen}
+      onClose={onClose}
       onLeaveGuard={(next) => {
         guard = next;
       }}
@@ -72,20 +92,18 @@ const press = (id: string) =>
         ?.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
   );
 
-describe("the advanced import panel's title", () => {
-  it("is the edit form's own when the panel edits a source that exists", () => {
-    // Gate U2, the interactions' first reading (import-edit): editing was titled as an import.
+describe("the import panel's title", () => {
+  it("is the form's own when the panel edits a source: editing is not titled as an import", () => {
+    // Gate U2, the interactions' first reading (import-edit).
     const pt = createTranslator("pt-BR");
-    expect(title(null, pt, "memora://import")).toBe("Importação avançada");
-    expect(title(null, pt)).toBe("Importação avançada");
-    expect(title(null, pt, "memora://import?source=00000000-0000-4000-8000-000000000001")).toBe(
-      "Editar fonte"
-    );
+    expect(title(null, pt, "memora://import")).toBe("Importar");
+    expect(title(null, pt)).toBe("Importar");
+    expect(title(null, pt, `memora://import?source=${sourceId}`)).toBe("Editar fonte");
   });
 });
 
-describe("the advanced import panel's leave guard", () => {
-  it("registers a guard, and lets a clean wizard go at once", () => {
+describe("the import panel's leave guard", () => {
+  it("registers a guard, and lets a clean import go at once", () => {
     expect(guard).not.toBeNull();
     const go = vi.fn();
     guard?.(go);
@@ -94,7 +112,7 @@ describe("the advanced import panel's leave guard", () => {
   });
 
   it("asks before an entered form is dropped, and keeps it on Keep working", async () => {
-    await dom.act(() => wizard.onDirtyChange?.(true));
+    await dom.act(() => panels.onDirtyChange?.(true));
     const go = vi.fn();
     await dom.act(() => guard?.(go));
     expect(go).not.toHaveBeenCalled();
@@ -105,7 +123,7 @@ describe("the advanced import panel's leave guard", () => {
   });
 
   it("lets the move go once the person discards", async () => {
-    await dom.act(() => wizard.onDirtyChange?.(true));
+    await dom.act(() => panels.onDirtyChange?.(true));
     const go = vi.fn();
     await dom.act(() => guard?.(go));
     await press("discard");
@@ -114,18 +132,27 @@ describe("the advanced import panel's leave guard", () => {
   });
 
   it("never asks about the move a save makes, and is clean again after it", async () => {
-    await dom.act(() => wizard.onDirtyChange?.(true));
-    await dom.act(() => wizard.onSaved?.("00000000-0000-4000-8000-000000000042"));
-    expect(onOpen).toHaveBeenCalledWith("memora://source/00000000-0000-4000-8000-000000000042", {
-      replace: true
-    });
+    await dom.act(() => panels.onDirtyChange?.(true));
+    await dom.act(() => panels.onSaved?.(sourceId));
+    expect(onOpen).toHaveBeenCalledWith(`memora://source/${sourceId}`, { replace: true });
     const go = vi.fn();
     guard?.(go);
     expect(go).toHaveBeenCalledTimes(1);
   });
+
+  it("closes the panel on Cancel, and asks nothing once the form reported itself clean", async () => {
+    await dom.act(() => panels.onDirtyChange?.(true));
+    await dom.act(() => panels.onDirtyChange?.(false));
+    await dom.act(() => panels.onCancel?.());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const go = vi.fn();
+    guard?.(go);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
 });
 
-describe("the advanced import panel's first read", () => {
+describe("the import panel's first read", () => {
   // The shared setup already mounted a healthy new import: start again on a fresh DOM.
   const setApp = async (app: unknown) => {
     await dom.dispose();
@@ -151,26 +178,46 @@ describe("the advanced import panel's first read", () => {
   };
 
   it("opens a new import with the metadata lookup off when the settings cannot be read", async () => {
-    wizard = {};
+    panels = {};
     await setApp({
       settings: { getApp: failing },
       knowledge: { getSourceDetail: async () => null }
     });
     await mountAt("memora://import");
-    expect(dom.document.querySelector('[data-testid="wizard"]')).not.toBeNull();
-    expect(wizard.metadataEnrichmentEnabled).toBe(false);
+    expect(dom.document.querySelector('[data-testid="import"]')).not.toBeNull();
+    expect(panels.metadataEnrichmentEnabled).toBe(false);
     expect(dom.document.body.textContent).not.toContain("could not be opened");
   });
 
   it("tells a source that cannot be opened for editing only at the edit address", async () => {
-    wizard = {};
+    panels = {};
     await setApp({
       settings: { getApp: failing },
       knowledge: { getSourceDetail: async () => null }
     });
-    await mountAt("memora://import?source=00000000-0000-4000-8000-000000000042");
-    expect(dom.document.querySelector('[data-testid="wizard"]')).toBeNull();
+    await mountAt(`memora://import?source=${sourceId}`);
+    expect(dom.document.querySelector('[data-testid="edit"]')).toBeNull();
+    expect(dom.document.querySelector('[data-testid="import"]')).toBeNull();
     expect(dom.document.body.textContent).toContain("This source could not be opened for editing.");
     expect(dom.document.body.textContent).toContain("Retry");
+  });
+
+  it("opens the edit form on a source that exists, and says when it is gone", async () => {
+    panels = {};
+    await setApp({
+      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
+      knowledge: { getSourceDetail: async () => detail }
+    });
+    await mountAt(`memora://import?source=${sourceId}`);
+    expect(dom.document.querySelector('[data-testid="edit"]')).not.toBeNull();
+    expect(panels.source).toBe(detail);
+
+    await setApp({
+      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
+      knowledge: { getSourceDetail: async () => null }
+    });
+    await mountAt(`memora://import?source=${sourceId}`);
+    expect(dom.document.querySelector('[data-testid="edit"]')).toBeNull();
+    expect(dom.document.body.textContent).toContain("This source no longer exists.");
   });
 });

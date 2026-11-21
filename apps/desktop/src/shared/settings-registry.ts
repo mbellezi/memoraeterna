@@ -685,8 +685,8 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     // marker, no default and no restore (nor in "Restore all"); a plan is deleted one at a time, with its ask.
     reset: "none",
     reader: read(
-      "apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx",
-      "ProcessingPlanPicker"
+      "apps/desktop/src/renderer/workspace/panels/import/MoreOptions.tsx",
+      "MoreOptions"
     ),
     page: "processingPresets",
     category: "preference"
