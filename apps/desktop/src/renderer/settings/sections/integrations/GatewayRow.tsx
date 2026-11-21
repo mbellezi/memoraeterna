@@ -83,9 +83,11 @@ async function copyText(text: string): Promise<boolean> {
 /**
  * The local gateway and the apps paired with it (Settings › Integrations › Local connection), as a
  * page that opens in the row: the address the gateway listens on (this Mac only), the paired apps
- * with "Revoke" (asked first, in the row), and "Pair an app…", which shows one connection code
- * once (the address, client id and token, which stay copyable one by one under "Advanced"). The
- * token works until the app is revoked; it is never kept here after the person is done with it.
+ * with "Revoke" (asked first, in the row), and "Pair an app…", which shows the pairing once: for the
+ * Chrome extension one connection code (the address, client id and token, which stay copyable one
+ * by one under "Advanced"); for the Obsidian plugin, whose settings take three fields, the three
+ * values directly. The token works until the app is revoked; it is never kept here after the
+ * person is done with it.
  */
 export function GatewayRow({
   entry,
@@ -175,6 +177,32 @@ function GatewayPage({
 
   const copy = async (text: string, what: "address" | "token" | "id" | "code" | "endpoint") =>
     setCopied((await copyText(text)) ? what : "failed");
+
+  // The three values, named as the clients' settings name their fields.
+  const values = result ? (
+    <>
+      {result.endpoint ? (
+        <SecretLine
+          t={t}
+          label={t("integrations.gatewayAddress")}
+          value={result.endpoint}
+          onCopy={() => void copy(result.endpoint ?? "", "endpoint")}
+        />
+      ) : null}
+      <SecretLine
+        t={t}
+        label={t("integrations.clientId")}
+        value={result.clientId}
+        onCopy={() => void copy(result.clientId, "id")}
+      />
+      <SecretLine
+        t={t}
+        label={t("integrations.pairingToken")}
+        value={result.token}
+        onCopy={() => void copy(result.token, "token")}
+      />
+    </>
+  ) : null;
 
   const revoke = async (id: string) => {
     setFailed(null);
@@ -323,49 +351,42 @@ function GatewayPage({
         >
           <p className="m-0 font-semibold">{t("settingsIntegrations.gateway.tokenTitle")}</p>
           <p className="m-0 [text-wrap:pretty]">{t("settingsIntegrations.gateway.tokenWarning")}</p>
-          {code ? (
+          {result.kind === "obsidian-plugin" ? (
+            // The plugin's settings take the three values in three fields with these same names.
             <>
               <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
-                {t("settingsIntegrations.gateway.codeHelp")}
+                {t("settingsIntegrations.gateway.obsidianHelp")}
               </p>
-              <SecretLine
-                t={t}
-                label={t("settingsIntegrations.gateway.tokenTitle")}
-                hideLabel
-                value={code}
-                onCopy={() => void copy(code, "code")}
-              />
+              {values}
             </>
-          ) : null}
-          {/* Without a code (an address the code refuses) the three values are the way: open. */}
-          <Disclosure
-            summary={t("settingsIntegrations.gateway.advanced")}
-            defaultOpen={code === null}
-          >
-            <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
-              {t("settingsIntegrations.gateway.advancedHint")}
-            </p>
-            {result.endpoint ? (
-              <SecretLine
-                t={t}
-                label={t("settingsIntegrations.gateway.address")}
-                value={result.endpoint}
-                onCopy={() => void copy(result.endpoint ?? "", "endpoint")}
-              />
-            ) : null}
-            <SecretLine
-              t={t}
-              label={t("integrations.clientId")}
-              value={result.clientId}
-              onCopy={() => void copy(result.clientId, "id")}
-            />
-            <SecretLine
-              t={t}
-              label={t("integrations.pairingToken")}
-              value={result.token}
-              onCopy={() => void copy(result.token, "token")}
-            />
-          </Disclosure>
+          ) : (
+            <>
+              {code ? (
+                <>
+                  <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
+                    {t("settingsIntegrations.gateway.codeHelp")}
+                  </p>
+                  <SecretLine
+                    t={t}
+                    label={t("settingsIntegrations.gateway.tokenTitle")}
+                    hideLabel
+                    value={code}
+                    onCopy={() => void copy(code, "code")}
+                  />
+                </>
+              ) : null}
+              {/* Without a code (an address the code refuses) the three values are the way: open. */}
+              <Disclosure
+                summary={t("settingsIntegrations.gateway.advanced")}
+                defaultOpen={code === null}
+              >
+                <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
+                  {t("settingsIntegrations.gateway.advancedHint")}
+                </p>
+                {values}
+              </Disclosure>
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={done}>
               {t("settingsIntegrations.gateway.tokenDone")}

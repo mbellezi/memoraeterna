@@ -618,14 +618,44 @@ describe("Settings › Integrations", () => {
       token: "t".repeat(40)
     });
     expect(button(/Copy: Connection code/, group)).toBeTruthy();
+    // The code is for the extension: the help names it and no other client.
+    expect(group.textContent).toContain("Paste it into the Chrome extension:");
+    expect(group.textContent).not.toContain("Obsidian");
     // The three values stay reachable, folded under "Advanced".
     const advanced = group.querySelector("details")!;
     expect(advanced.hasAttribute("open")).toBe(false);
     expect(advanced.querySelector("summary")?.textContent).toBe("Advanced");
-    for (const label of ["Copy: Address", "Copy: Client ID", "Copy: Pairing token"])
+    for (const label of ["Copy: Gateway address", "Copy: Client ID", "Copy: Pairing token"])
       expect(button(new RegExp(label), advanced), label).toBeTruthy();
     await click(button("I copied it"));
     expect(row("integrations.gateway").textContent).not.toContain("memora-connect-1.");
+  });
+
+  it("shows the Obsidian plugin its three values directly, named as its settings name them", async () => {
+    await mount();
+    await click(row("integrations.gateway").querySelector("button[aria-expanded]")!);
+    await click(button("Pair an app…"));
+    const form = row("integrations.gateway").querySelector("form") as HTMLFormElement;
+    await prop(form.querySelector("select")!, "onChange", { target: { value: "obsidian-plugin" } });
+    await prop(row("integrations.gateway").querySelector("form") as HTMLFormElement, "onSubmit");
+    expect(called("integrations.createPairing")).toEqual([
+      { clientType: "obsidian-plugin", displayName: "Obsidian plugin" }
+    ]);
+    const group = row("integrations.gateway").querySelector(
+      '[role="group"][aria-label="Connection code"]'
+    )!;
+    // No code the plugin cannot read, and nothing folded away.
+    expect(group.textContent).not.toContain("memora-connect-1.");
+    expect(group.querySelector("details")).toBeNull();
+    expect(group.textContent).toContain("open Settings › Memora Eterna");
+    for (const label of ["Copy: Gateway address", "Copy: Client ID", "Copy: Pairing token"])
+      expect(button(new RegExp(label), group), label).toBeTruthy();
+    const shown = [...group.querySelectorAll("code")].map((node) => node.textContent);
+    expect(shown).toEqual([
+      "http://127.0.0.1:47613",
+      "0b6c9a40-7a41-4f10-8c0b-5a0b7f3a9c99",
+      "t".repeat(40)
+    ]);
   });
 
   it("names the connection code in pt-BR", async () => {
@@ -636,7 +666,8 @@ describe("Settings › Integrations", () => {
     const text = row("integrations.gateway").textContent ?? "";
     expect(text).toContain("Código de conexão");
     expect(text).toContain("Avançado");
-    expect(text).toContain("Vale até você revogar o app.");
+    expect(text).toContain("Cole na extensão do Chrome:");
+    expect(text).toContain("Vale até você revogar a extensão.");
   });
 
   it("draws the page row's focus ring outside its text: the button is inset by its own padding", async () => {
