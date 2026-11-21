@@ -20,11 +20,13 @@ const noop = () => undefined;
 /**
  * The variant this module draws in its success mode (see `screen-variant.ts`):
  * - "1e": "Personalizar etapas" open and the confirmation that removes a saved plan;
- * - the cost line under the modes (EST, owner question 33): "metered" (an amount cannot be said before
- *   a file is read, so the line says its size is not known), "local", "none", "storeOnly" (the mode
- *   that calls no model: no line), "estimateLoading" and "estimateError" (with its retry).
+ * - the cost line under the modes (EST, owner question 33), always one line that follows the mode and
+ *   the review: "metered" (a priced route, "Revisar a estrutura" ticked: the amount shows in the
+ *   review), "meteredNoReview" (the same with the review unticked), "meteredSearchable" ("Pesquisável
+ *   e organizado" chosen on that route), "local", "none" (no writing model: the card says it needs one
+ *   and the line offers Settings), "storeOnly", "estimateLoading" and "estimateError" (with its retry).
  * Null: the sheet as frame 1d draws it, the review ticked and the stages folded, the cost line for a
- * subscription route ("not metered").
+ * subscription route ("sem custo extra").
  */
 const variant = screenVariant;
 
@@ -42,7 +44,7 @@ const savedPlans = [
 ];
 
 const start = {
-  ...writerFixtures(true),
+  ...writerFixtures(variant !== "none"),
   "budget.estimateImport": estimateFixture(variant),
   "library.rows": recentLibraryRows,
   "library.sourceProgress": recentProgress
@@ -64,9 +66,13 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 function OptionsScreen() {
   const [mode, setMode] = useState<ImportMode>(
-    variant === "storeOnly" ? "storeOnly" : "secondBrain"
+    variant === "storeOnly"
+      ? "storeOnly"
+      : variant === "meteredSearchable"
+        ? "searchable"
+        : "secondBrain"
   );
-  const [review, setReview] = useState(true);
+  const [review, setReview] = useState(variant !== "meteredNoReview");
   const [customPlan, setCustomPlan] = useState<ProcessingPlanRequest | null>(null);
   const recents = useRecentImports(true);
   const modeName = t(`addFlow.modes.${mode}.name`);
@@ -99,8 +105,9 @@ function OptionsScreen() {
                   <MoreOptions
                     t={t}
                     mode={mode}
-                    writerRouteReady
+                    writerRouteReady={variant !== "none"}
                     onMode={setMode}
+                    onOpenAiSettings={noop}
                     reviewStructure={review}
                     onReviewStructure={setReview}
                     customPlan={customPlan}

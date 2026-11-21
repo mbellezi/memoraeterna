@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
+import { CircleCheck, CircleHelp, Coins, Info, Laptop } from "lucide-react";
 import type { ProcessingPlanRequest } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import {
+  costLine,
   loadImportEstimate,
   type ChipState,
   type ChunkBasis,
+  type CostKind,
   type EstimateApi
 } from "../../../components/onboarding/import-estimate";
 import { Button } from "../../../components/ui/button";
-import { SolidTriangle } from "../../../components/ui/solid-glyphs";
+import { RunningRing } from "../../../components/ui/solid-glyphs";
+import { cn } from "../../../lib/cn";
 import { planUsesModels } from "../../add/plan-options";
 
 const productApi = (): EstimateApi => window.app.budget;
@@ -18,46 +22,173 @@ const productApi = (): EstimateApi => window.app.budget;
 export const unknownBasis: ChunkBasis = { kind: "unknown" };
 
 /**
- * What the import plan costs on the route that writes (F4 D14, owner question 33): the money for a
- * priced model, "not metered" for a subscription, nothing for a model on this computer. A quiet
- * line under the choice it describes, never a banner: it follows the plan and the size of the
- * source, reads once per change and says so while it waits, and a failed read can be tried again
- * and never stops the import. Storing alone calls no model, so it says nothing at all. The words
- * and the computation are the first run's (`components/onboarding/import-estimate.ts`).
+ * Where the line sits: a `row` on the confirmation, in the glyph column of the duplicate answer
+ * above it (14 px type, 16 px glyph); a `caption` in the options sheet, at the size of the mode
+ * cards' captions.
+ */
+export type EstimateVariant = "row" | "caption";
+
+const rowClass: Record<EstimateVariant, string> = {
+  row: "text-sm",
+  // Two lines of the caption's size are always kept, so a state that wraps does not move what is
+  // under it ("Personalizar etapas").
+  caption: "min-h-10 text-xs leading-5"
+};
+
+type Glyph = "coins" | "check" | "laptop" | "info" | "help" | "ring";
+
+const glyphOfKind: Record<CostKind, Glyph> = {
+  metered: "coins",
+  subscription: "check",
+  searchable: "check",
+  storeOnly: "check",
+  local: "laptop",
+  noModel: "info"
+};
+
+function GlyphMark({ glyph, variant }: { glyph: Glyph; variant: EstimateVariant }) {
+  const size = variant === "row" ? "size-4" : "size-3.5";
+  return (
+    <span
+      data-glyph={glyph}
+      aria-hidden="true"
+      className={cn("inline-flex shrink-0", variant === "row" ? "mt-0.5" : "mt-1")}
+    >
+      {glyph === "coins" ? (
+        <Coins className={size} />
+      ) : glyph === "check" ? (
+        <CircleCheck className={size} />
+      ) : glyph === "laptop" ? (
+        <Laptop className={size} />
+      ) : glyph === "info" ? (
+        <Info className={size} />
+      ) : glyph === "help" ? (
+        <CircleHelp className={size} />
+      ) : (
+        <RunningRing className={cn("mx-0.5", variant === "row" ? "mt-1" : "mt-1.5")} />
+      )}
+    </span>
+  );
+}
+
+function Line({
+  t,
+  variant,
+  glyph,
+  text,
+  action,
+  state
+}: {
+  t: Translator;
+  variant: EstimateVariant;
+  glyph: Glyph;
+  text: string;
+  action?: { label: string; onPress: () => void };
+  state: string;
+}) {
+  return (
+    <section
+      aria-label={t("import.cost.title")}
+      data-cost={state}
+      className={cn(
+        "m-0 flex items-start gap-2 text-secondary-foreground [text-wrap:pretty]",
+        rowClass[variant]
+      )}
+    >
+      <GlyphMark glyph={glyph} variant={variant} />
+      <div className="min-w-0 flex-1">
+        <span role="status" aria-live="polite">
+          {text}
+        </span>
+        {action ? (
+          <>
+            {" "}
+            <Button type="button" variant="link" size="sm" onClick={action.onPress}>
+              {action.label}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * What the import plan costs on the route that writes (F4 D14, owner question 33), in one
+ * vocabulary: "custo". A quiet line under the choice it describes, never a banner: it follows the
+ * plan and the size of the source, reads once per change and says so while it waits. A failed read
+ * is not a failed import: the line says so and offers another try, and the save never waits for it.
+ * Storing alone calls no model and says that. The computation is the first run's
+ * (`components/onboarding/import-estimate.ts`); the words are the import's (`import.cost.*`).
  */
 export function ImportEstimate({
   t,
   plan,
   basis,
+  variant,
+  review,
+  onOpenAiSettings,
   api = productApi
 }: {
   t: Translator;
   plan: ProcessingPlanRequest;
   basis: ChunkBasis;
+  variant: EstimateVariant;
+  /**
+   * "Revisar a estrutura antes de importar", for the options sheet: a priced route with no file read
+   * yet says whether the review will show the amount.
+   */
+  review?: boolean;
+  /** Opens Settings › IA, offered when no writing model is ready. */
+  onOpenAiSettings?: () => void;
   api?: () => EstimateApi;
 }) {
-  return planUsesModels(plan) ? <EstimateLine t={t} plan={plan} basis={basis} api={api} /> : null;
+  return planUsesModels(plan) ? (
+    <EstimateLine
+      t={t}
+      plan={plan}
+      basis={basis}
+      variant={variant}
+      api={api}
+      {...(review === undefined ? {} : { review })}
+      {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+    />
+  ) : (
+    <Line
+      t={t}
+      variant={variant}
+      glyph={glyphOfKind.storeOnly}
+      text={t("import.cost.storeOnly")}
+      state="storeOnly"
+    />
+  );
 }
 
 function EstimateLine({
   t,
   plan,
   basis,
+  variant,
+  review,
+  onOpenAiSettings,
   api
 }: {
   t: Translator;
   plan: ProcessingPlanRequest;
   basis: ChunkBasis;
+  variant: EstimateVariant;
+  review?: boolean;
+  onOpenAiSettings?: () => void;
   api: () => EstimateApi;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; state: ChipState } | null>(null);
   const chunks = basis.kind === "unknown" ? 0 : basis.chunks;
   const stages = plan.requestedStages.join(",");
-  const key = `${attempt}|${t.locale}|${basis.kind}|${chunks}|${plan.preset}|${stages}`;
+  const key = `${attempt}|${basis.kind}|${chunks}|${plan.preset}|${stages}`;
   useEffect(() => {
     let live = true;
-    void loadImportEstimate(api(), plan, basis, t.locale).then((state) => {
+    void loadImportEstimate(api(), plan, basis).then((state) => {
       if (live) setAnswer({ key, state });
     });
     return () => {
@@ -68,32 +199,32 @@ function EstimateLine({
   }, [api, key]);
   const state: ChipState = answer?.key === key ? answer.state : { status: "loading" };
 
+  if (state.status === "loading")
+    return (
+      <Line t={t} variant={variant} glyph="ring" text={t("import.cost.loading")} state="loading" />
+    );
+  if (state.status === "error")
+    return (
+      <Line
+        t={t}
+        variant={variant}
+        glyph="help"
+        text={t("import.cost.error")}
+        action={{ label: t("import.cost.retry"), onPress: () => setAttempt((n) => n + 1) }}
+        state="error"
+      />
+    );
+  const line = costLine(state.reading, basis, t.locale, review);
   return (
-    <section
-      aria-label={t("onboarding.estimate.title")}
-      className="flex flex-wrap items-center gap-x-2 text-xs leading-5 text-secondary-foreground"
-    >
-      <div className="grid min-w-0 gap-0.5" role="status" aria-live="polite">
-        {state.status === "loading" ? (
-          <p className="m-0">{t("onboarding.estimate.loading")}</p>
-        ) : state.status === "error" ? (
-          <p className="m-0 flex items-center gap-1.5">
-            <SolidTriangle className="text-danger" />
-            {t("onboarding.estimate.error")}
-          </p>
-        ) : (
-          state.lines.map((line) => (
-            <p key={line.key} className="m-0">
-              {t(line.key, line.values ? { values: line.values } : undefined)}
-            </p>
-          ))
-        )}
-      </div>
-      {state.status === "error" ? (
-        <Button type="button" variant="link" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-          {t("onboarding.estimate.retry")}
-        </Button>
-      ) : null}
-    </section>
+    <Line
+      t={t}
+      variant={variant}
+      glyph={glyphOfKind[line.kind]}
+      text={t(line.key, line.values ? { values: line.values } : undefined)}
+      state={line.kind}
+      {...(line.kind === "noModel" && onOpenAiSettings
+        ? { action: { label: t("import.cost.noModelAction"), onPress: onOpenAiSettings } }
+        : {})}
+    />
   );
 }

@@ -1374,6 +1374,27 @@
       "nextAs": "Next: save “{title}” and process it as",
       "savedWhere": "“{title}” is already in the Library."
     },
+    "cost": {
+      "aboutAmount": "About {amount} for this import.",
+      "aboutAmountEstimated": "About {amount} for this import (this model's price is an estimate).",
+      "atLeastAmount": "At least {amount} for this import (the file is larger than the part read).",
+      "atLeastAmountEstimated": "At least {amount} for this import (the file is larger than the part read, and this model's price is an estimate).",
+      "error": "The cost could not be estimated. You can still import.",
+      "loading": "Estimating the cost…",
+      "local": "Runs on this computer. No cost.",
+      "meteredNoReview": "This model charges by use. Without the review, the import starts without showing the estimate.",
+      "meteredReview": "This model charges by use. The estimate shows in the review, before importing.",
+      "noModel": "No writing model is ready: this import only makes the source searchable, with no notes. No cost.",
+      "noModelAction": "Set up a model",
+      "retry": "Try again",
+      "searchable": "This mode does not use a writing model. No cost.",
+      "storeOnly": "Just keep it does not use AI. No cost.",
+      "subscription": "No extra cost: this import uses your ChatGPT subscription.",
+      "title": "Estimated cost",
+      "underCent": "Less than {amount} for this import.",
+      "underCentEstimated": "Less than {amount} for this import (this model's price is an estimate).",
+      "unknownSize": "This model charges by use. The size of the source is not known yet, so there is no estimate."
+    },
     "edit": {
       "changedField": "Changed",
       "conflictTitle": "This source changed since you opened it.",

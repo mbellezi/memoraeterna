@@ -26,6 +26,7 @@ import {
   suggestedFileType
 } from "./descriptor-values";
 import { FileImportFailed, FileReadError, FileReading } from "./FileReading";
+import { ImportEstimate } from "./ImportEstimate";
 import { useImportOptions, useSettledPlan } from "./import-options";
 import { readErrorOf, type ReadError } from "./import-model";
 import { ImportStart, type StartOrigin } from "./ImportStart";
@@ -105,6 +106,8 @@ export interface ImportPanelNextProps {
   /** Whether leaving now would lose what was entered (the host's leave guard reads it). */
   onDirtyChange?: (dirty: boolean) => void;
   onOpenSettings?: () => void;
+  /** Opens Settings › IA (the cost line offers it when no writing model is ready). */
+  onOpenAiSettings?: () => void;
   /** Tests and the screens tool render dialogs in place. */
   portal?: boolean;
   /**
@@ -133,6 +136,7 @@ export function ImportPanelNext({
   onOpenSource,
   onDirtyChange,
   onOpenSettings,
+  onOpenAiSettings,
   portal = true,
   onReadState,
   autoChooseFile = false
@@ -151,9 +155,17 @@ export function ImportPanelNext({
     writerRouteReady === null
       ? ({ status: "loading" } as const)
       : ({ status: "ready", writer: writerRouteReady } as const);
+  // "Segundo cérebro" without a writing model ready only makes the source searchable (the writing
+  // stages complete with nothing written), so the footers name what the import does.
+  const doesWrite = !(readiness.status === "ready" && !readiness.writer);
   const modeName = customPlan
     ? t("import.options.customPlanName")
-    : t(modeCopy(options.mode, readiness).name);
+    : t(
+        modeCopy(
+          options.mode === "secondBrain" && !doesWrite ? "searchable" : options.mode,
+          readiness
+        ).name
+      );
 
   const [phase, setPhase] = useState<Phase>(initialKind ? { name: "compose" } : { name: "start" });
   const [composeKind, setComposeKind] = useState<{
@@ -621,6 +633,7 @@ export function ImportPanelNext({
         onReviewStructure={setReviewStructure}
         customPlan={customPlan}
         onCustomPlan={setCustomPlan}
+        {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
         portal={portal}
       />
     </SideSheet>
@@ -773,6 +786,23 @@ export function ImportPanelNext({
             sourceTitle={phase.draft.values.title ?? ""}
             {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
             modeName={modeName}
+            {...(origin.kind === "file"
+              ? {
+                  estimate: (
+                    <ImportEstimate
+                      t={t}
+                      variant="row"
+                      plan={plan}
+                      basis={importChunkBasis({
+                        origin: "file",
+                        content: "",
+                        file: origin.file
+                      })}
+                      {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+                    />
+                  )
+                }
+              : {})}
             busy={busy}
             failure={
               failure ? (
@@ -821,6 +851,7 @@ export function ImportPanelNext({
                 onPolicy={setPolicy}
                 modeName={modeName}
                 estimate={{ plan, basis: confirmBasis }}
+                {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
                 busy={busy}
                 failure={failure ? t(failure) : null}
                 saved={

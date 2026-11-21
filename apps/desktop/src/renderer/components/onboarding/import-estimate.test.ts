@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { defaultProcessingPlan } from "../../workspace/add/plan-options";
 import {
   chunksOfText,
-  estimateLines,
+  costLine,
   importChunkBasis,
   loadImportEstimate,
   planUsesWriter,
@@ -65,107 +65,110 @@ describe("which plans spend anything", () => {
   });
 });
 
-describe("what the chip says of an estimate", () => {
+describe("what the cost line says of an estimate", () => {
   const known = { kind: "known", chunks: 40 } as const;
+  const priced = (usd: number, isKnown = true) =>
+    ({ billing: "per_token", usd, known: isKnown, priceTableVersion: "2026-10" }) as const;
 
-  it("says not metered for a subscription route, without a number", () => {
-    const lines = estimateLines({ billing: "subscription" }, known, "en");
-    expect(lines).toEqual([{ key: "onboarding.estimate.subscription" }]);
-    expect(createTranslator("en")(lines[0]!.key)).toContain("Not metered");
+  it("says a subscription route has no extra cost, without a number", () => {
+    const line = costLine({ billing: "subscription" }, known, "en");
+    expect(line).toEqual({ kind: "subscription", key: "import.cost.subscription" });
+    expect(createTranslator("en")(line.key)).toContain("No extra cost");
   });
 
-  it("says a model on this computer costs nothing, and that no writer means nothing is spent", () => {
-    expect(estimateLines({ billing: "local" }, known, "en")).toEqual([
-      { key: "onboarding.estimate.local" }
-    ]);
-    expect(estimateLines({ billing: "none" }, known, "en")).toEqual([
-      { key: "onboarding.estimate.none" }
-    ]);
+  it("says a model on this computer costs nothing, and that no writing model means no notes", () => {
+    expect(costLine({ billing: "local" }, known, "en")).toEqual({
+      kind: "local",
+      key: "import.cost.local"
+    });
+    expect(costLine({ billing: "none" }, known, "en")).toEqual({
+      kind: "noModel",
+      key: "import.cost.noModel"
+    });
+    expect(costLine({ billing: "unpriced" }, known, "en")).toEqual({
+      kind: "searchable",
+      key: "import.cost.searchable"
+    });
   });
 
   it("gives the amount for a priced route, in the interface language", () => {
-    const estimate = {
-      billing: "per_token",
-      usd: 1.234,
-      known: true,
-      priceTableVersion: "2026-10"
-    } as const;
-    expect(estimateLines(estimate, known, "en")).toEqual([
-      { key: "onboarding.estimate.perToken", values: { amount: "$1.23" } }
-    ]);
-    expect(String(estimateLines(estimate, known, "pt-BR")[0]!.values?.amount)).toMatch(
-      /^US\$\s1,23$/u
+    expect(costLine(priced(1.234), known, "en")).toEqual({
+      kind: "metered",
+      key: "import.cost.aboutAmount",
+      values: { amount: "$1.23" }
+    });
+    expect(String(costLine(priced(1.234), known, "pt-BR").values?.amount)).toMatch(/^US\$\s1,23$/u);
+  });
+
+  it("says one hedge at a time: at least, an estimated price, or both in one sentence", () => {
+    expect(costLine(priced(0.5, false), known, "en").key).toBe("import.cost.aboutAmountEstimated");
+    expect(costLine(priced(0.5), { kind: "atLeast", chunks: 13 }, "en").key).toBe(
+      "import.cost.atLeastAmount"
+    );
+    expect(costLine(priced(0.5, false), { kind: "atLeast", chunks: 13 }, "en").key).toBe(
+      "import.cost.atLeastAmountEstimated"
     );
   });
 
-  it("says at least when the file is larger than what was read, and when the price is an estimate", () => {
-    const estimate = {
-      billing: "per_token",
-      usd: 0.5,
-      known: false,
-      priceTableVersion: "2026-10"
-    } as const;
-    expect(estimateLines(estimate, { kind: "atLeast", chunks: 13 }, "en")).toEqual([
-      { key: "onboarding.estimate.perTokenAtLeast", values: { amount: "$0.50" } },
-      { key: "onboarding.estimate.priceEstimated" }
-    ]);
+  it("says less than a cent instead of an amount that looks free", () => {
+    expect(costLine(priced(0.004), known, "en")).toEqual({
+      kind: "metered",
+      key: "import.cost.underCent",
+      values: { amount: "$0.01" }
+    });
+    expect(costLine(priced(0.004, false), known, "en").key).toBe("import.cost.underCentEstimated");
+    expect(costLine(priced(0.006), known, "en").key).toBe("import.cost.aboutAmount");
   });
 
   it("never invents an amount for a priced route when the size is not known", () => {
-    const estimate = {
-      billing: "per_token",
-      usd: 0,
-      known: true,
-      priceTableVersion: "2026-10"
-    } as const;
-    expect(estimateLines(estimate, { kind: "unknown" }, "en")).toEqual([
-      { key: "onboarding.estimate.unknownSize" }
-    ]);
+    expect(costLine(priced(0), { kind: "unknown" }, "en")).toEqual({
+      kind: "metered",
+      key: "import.cost.unknownSize"
+    });
+  });
+
+  it("says whether the review will show the amount, when the options are open before a file", () => {
+    expect(costLine(priced(0), { kind: "unknown" }, "en", true).key).toBe(
+      "import.cost.meteredReview"
+    );
+    expect(costLine(priced(0), { kind: "unknown" }, "en", false).key).toBe(
+      "import.cost.meteredNoReview"
+    );
+    // A known size needs no promise about the review.
+    expect(costLine(priced(1), known, "en", false).key).toBe("import.cost.aboutAmount");
   });
 });
 
 describe("reading the estimate", () => {
-  it("asks nobody for a plan that spends nothing", async () => {
+  it("asks nobody for a plan that calls no writing model", async () => {
     const estimateImport = vi.fn();
-    const state = await loadImportEstimate(
-      { estimateImport },
-      defaultProcessingPlan("import_only"),
-      { kind: "known", chunks: 10 },
-      "en"
-    );
-    expect(state).toEqual({
-      status: "ready",
-      lines: [{ key: "onboarding.estimate.noWriting" }]
-    });
+    for (const preset of ["import_only", "search_ready"] as const) {
+      const state = await loadImportEstimate({ estimateImport }, defaultProcessingPlan(preset), {
+        kind: "known",
+        chunks: 10
+      });
+      expect(state).toEqual({ status: "ready", reading: { billing: "unpriced" } });
+    }
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
   it("prices the chunk count of the basis, or none when it is unknown", async () => {
     const estimateImport = vi.fn(async () => ({ billing: "subscription" }) as const);
-    await loadImportEstimate(
-      { estimateImport },
-      fullKnowledge,
-      { kind: "known", chunks: 40 },
-      "en"
-    );
-    await loadImportEstimate({ estimateImport }, fullKnowledge, { kind: "unknown" }, "en");
+    await loadImportEstimate({ estimateImport }, fullKnowledge, { kind: "known", chunks: 40 });
+    await loadImportEstimate({ estimateImport }, fullKnowledge, { kind: "unknown" });
     expect(estimateImport.mock.calls).toEqual([[{ chunkCount: 40 }], [{ chunkCount: 0 }]]);
   });
 
-  it("shows the answer for a subscription as not metered", async () => {
+  it("answers with what the main process said", async () => {
     const state = await loadImportEstimate(
       { estimateImport: async () => ({ billing: "subscription" }) },
       fullKnowledge,
-      { kind: "known", chunks: 40 },
-      "en"
+      { kind: "known", chunks: 40 }
     );
-    expect(state).toEqual({
-      status: "ready",
-      lines: [{ key: "onboarding.estimate.subscription" }]
-    });
+    expect(state).toEqual({ status: "ready", reading: { billing: "subscription" } });
   });
 
-  it("reports a read that failed, so the chip can offer another try", async () => {
+  it("reports a read that failed, so the line can offer another try", async () => {
     const state = await loadImportEstimate(
       {
         estimateImport: async () => {
@@ -173,8 +176,7 @@ describe("reading the estimate", () => {
         }
       },
       fullKnowledge,
-      { kind: "known", chunks: 3 },
-      "en"
+      { kind: "known", chunks: 3 }
     );
     expect(state).toEqual({ status: "error" });
   });

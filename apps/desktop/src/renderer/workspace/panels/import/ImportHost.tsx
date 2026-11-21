@@ -121,6 +121,7 @@ export function ImportHost({
     [onDirtyChange, onOpen]
   );
   const openSettings = useCallback(() => onOpen("memora://settings/integrations"), [onOpen]);
+  const openAiSettings = useCallback(() => onOpen("memora://settings/ai"), [onOpen]);
   // A recent import's row opens its source; the start page has nothing to keep.
   const openSource = useCallback(
     (id: string) => onOpen(formatObjectAddress({ kind: "source", id })),
@@ -177,6 +178,7 @@ export function ImportHost({
       metadataEnrichmentEnabled={data.metadataEnrichmentEnabled}
       onSaved={land}
       onOpenSettings={openSettings}
+      onOpenAiSettings={openAiSettings}
       onOpenSource={openSource}
       portal={portal}
       onReadState={setReadState}

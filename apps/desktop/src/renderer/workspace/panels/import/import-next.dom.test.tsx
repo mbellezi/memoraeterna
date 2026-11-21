@@ -1526,17 +1526,27 @@ describe("review round 4", () => {
 describe("the cost line in the import (owner question 33)", () => {
   beforeEach(installStorage);
   const sizes: unknown[] = [];
+  type Answer = { billing: string } & Record<string, unknown>;
+  const subscription: Answer = { billing: "subscription" };
+  const priced: Answer = {
+    billing: "per_token",
+    usd: 0.3,
+    known: true,
+    priceTableVersion: "v1"
+  };
+  let answer: Answer = subscription;
   const estimateImport = vi.fn((input: { chunkCount: number }) => {
     sizes.push(input.chunkCount);
-    return { billing: "subscription" };
+    return answer;
   });
   beforeEach(() => {
     sizes.length = 0;
+    answer = subscription;
     estimateImport.mockClear();
   });
-  const app = (extra: Record<string, unknown> = {}) =>
+  const app = (extra: Record<string, unknown> = {}, writer = true) =>
     installApp({
-      ...writerFixtures(true),
+      ...writerFixtures(writer),
       "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
       "budget.estimateImport": estimateImport,
       ...extra
@@ -1553,8 +1563,18 @@ describe("the cost line in the import (owner question 33)", () => {
       />
     );
   const costLine = () => dom.document.querySelector('section[aria-label="Estimated cost"]');
+  const costText = () => costLine()?.textContent ?? null;
+  const compose = async (props: Partial<Parameters<typeof ImportPanelNext>[0]> = {}) => {
+    await renderPanel({ initialKind: "PersonalNote", ...props });
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Aula 6");
+    await type(dom.document.getElementById("compose-text")!, "a".repeat(4_000));
+    await click(button("Continue")!);
+    await settle(4);
+  };
 
-  it("sits under the modes in “More options”, follows the mode, and keeps the panel clean", async () => {
+  it("sits under the modes in “More options”, says where a priced route's amount shows, and follows the review", async () => {
+    answer = priced;
     app({ "ingestion.extractFileMetadata": alienistaFile });
     const onDirtyChange = vi.fn();
     await renderPanel({ onDirtyChange });
@@ -1563,16 +1583,36 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(estimateImport).not.toHaveBeenCalled();
     await click(button("More options")!);
     await settle();
-    expect(text()).toContain("Not metered: this import uses your ChatGPT subscription");
     // The sheet opens before a file is chosen: no size, no invented number.
     expect(sizes).toEqual([0]);
+    expect(costText()).toBe(
+      "This model charges by use. Without the review, the import starts without showing the estimate."
+    );
+    await click(dom.document.getElementById("options-review")!);
+    await settle();
+    expect(costText()).toBe(
+      "This model charges by use. The estimate shows in the review, before importing."
+    );
+    expect(sizes, "the review is no new question for the price").toEqual([0]);
+    expect(onDirtyChange.mock.calls.every(([dirty]) => dirty === false)).toBe(true);
+  });
+
+  it("follows the selected mode at once, and never goes away", async () => {
+    app();
+    await renderPanel();
+    await settle();
+    await click(button("More options")!);
+    await settle();
+    expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
+    await click(dom.document.getElementById("options-mode-searchable")!);
+    await settle();
+    expect(costText()).toBe("This mode does not use a writing model. No cost.");
     await click(dom.document.getElementById("options-mode-storeOnly")!);
     await settle();
-    expect(costLine(), "storing alone has no cost to say").toBeNull();
+    expect(costText()).toBe("Just keep it does not use AI. No cost.");
     await click(dom.document.getElementById("options-mode-secondBrain")!);
     await settle();
-    expect(costLine()).toBeTruthy();
-    expect(onDirtyChange.mock.calls.every(([dirty]) => dirty === false)).toBe(true);
+    expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
   });
 
   it("says a searchable mode spends nothing, with no call", async () => {
@@ -1582,43 +1622,29 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     await click(button("More options")!);
     await settle();
-    expect(text()).toContain("This plan does not use a writing model. Nothing is spent.");
+    expect(costText()).toBe("This mode does not use a writing model. No cost.");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
   it("prices the confirmation by the text that was written, on the plan chosen", async () => {
     app();
-    await renderPanel({ initialKind: "PersonalNote" });
-    await settle();
-    await type(dom.document.getElementById("compose-title")!, "Aula 6");
-    await type(dom.document.getElementById("compose-text")!, "a".repeat(4_000));
-    await click(button("Continue")!);
-    await settle(4);
-    expect(text()).toContain("Not metered: this import uses your ChatGPT subscription");
+    await compose();
+    expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
     // 4,000 characters are 3 chunks of 1,600.
     expect(sizes.at(-1)).toBe(3);
   });
 
-  it("says nothing on the confirmation of a plan that only stores", async () => {
+  it("says on the confirmation of a plan that only stores that it uses no AI", async () => {
     storage.set("memora.add.importMode", "storeOnly");
     app({ "ingestion.findDuplicate": null });
-    await renderPanel({ initialKind: "PersonalNote" });
-    await settle();
-    await type(dom.document.getElementById("compose-title")!, "Aula 6");
-    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    await click(button("Continue")!);
-    await settle(4);
-    expect(text()).toContain("No similar source in the Library.");
-    expect(costLine()).toBeNull();
+    await compose();
+    expect(costText()).toBe("Just keep it does not use AI. No cost.");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
   it("prices a read file by its preview, as at least what it shows when the preview was cut", async () => {
     storage.set(reviewStructureStorageKey, "true");
-    estimateImport.mockImplementationOnce((input) => {
-      sizes.push(input.chunkCount);
-      return { billing: "per_token", usd: 0.3, known: true, priceTableVersion: "v1" };
-    });
+    answer = priced;
     app({
       "ingestion.extractFileMetadata": {
         ...alienistaFile,
@@ -1631,11 +1657,36 @@ describe("the cost line in the import (owner question 33)", () => {
     await click(button("Continue")!);
     await settle(4);
     expect(sizes.at(-1)).toBe(3);
-    expect(text()).toContain("At least $0.30 for this import.");
-    expect(text()).toContain("The file is larger than the part read so far.");
+    expect(costText()).toBe(
+      "At least $0.30 for this import (the file is larger than the part read)."
+    );
   });
 
-  it("names a failed estimate and still lets the save go ahead", async () => {
+  it("shows a book's amount in its structure review too, where the review lands", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    answer = priced;
+    app({
+      "ingestion.extractFileMetadata": {
+        ...alienistaFile,
+        draft: {
+          ...alienistaFile.draft,
+          values: { ...alienistaFile.draft.values, isbn13: "9788582850350" }
+        },
+        preview: { text: "a".repeat(3_300), truncated: false }
+      },
+      "ingestion.findDuplicate": null,
+      "ingestion.previewFileStructure": sertoesStructure
+    });
+    await renderPanel({ autoChooseFile: true });
+    await settle(6);
+    await click(button("Review structure")!);
+    await settle(6);
+    expect(text()).toContain("chapters to create");
+    expect(costText()).toBe("About $0.30 for this import.");
+    expect(sizes.at(-1)).toBe(3);
+  });
+
+  it("says a failed estimate does not stop the import, and the save goes ahead", async () => {
     estimateImport.mockImplementationOnce(() => {
       throw new Error("offline");
     });
@@ -1647,17 +1698,60 @@ describe("the cost line in the import (owner question 33)", () => {
     }));
     const onSaved = vi.fn();
     app({ "ingestion.findDuplicate": null, "ingestion.createManual": createManual });
-    await renderPanel({ initialKind: "PersonalNote", onSaved });
-    await settle();
+    await compose({ onSaved });
+    expect(costText()).toContain("The cost could not be estimated. You can still import.");
+    expect(button("Try again")).toBeTruthy();
+    expect(button("Save source")!.disabled, "the save does not wait for the estimate").toBe(false);
+    await click(button("Save source")!);
+    await settle(4);
+    expect(createManual).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("opens Settings › IA from the no-model state, and the footer does not promise a second brain", async () => {
+    storage.set("memora.add.importMode", "secondBrain");
+    answer = { billing: "none" };
+    const onOpenAiSettings = vi.fn();
+    app({ "ingestion.findDuplicate": null }, false);
+    await compose({ onOpenAiSettings });
+    expect(costText()).toContain(
+      "No writing model is ready: this import only makes the source searchable, with no notes. No cost."
+    );
+    expect(text()).toContain("process it as Searchable and organized");
+    expect(text()).not.toContain("Second brain");
+    await click(button("Set up a model")!);
+    expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps naming the second brain when a writing model is ready", async () => {
+    storage.set("memora.add.importMode", "secondBrain");
+    app({ "ingestion.findDuplicate": null });
+    await compose();
+    expect(text()).toContain("process it as Second brain");
+  });
+
+  it("the host sends that action to memora://settings/ai", async () => {
+    storage.set("memora.add.importMode", "secondBrain");
+    answer = { billing: "none" };
+    const onOpen = vi.fn();
+    app({ "ingestion.findDuplicate": null }, false);
+    await dom.render(
+      <ImportHost
+        t={en}
+        address="memora://import"
+        active
+        onState={vi.fn()}
+        onOpen={onOpen}
+        portal={false}
+        initialKind="PersonalNote"
+      />
+    );
+    await settle(4);
     await type(dom.document.getElementById("compose-title")!, "Aula 6");
     await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
     await click(button("Continue")!);
     await settle(4);
-    expect(text()).toContain("The cost could not be estimated.");
-    expect(button("Try again")).toBeTruthy();
-    await click(button("Save")!);
-    await settle(4);
-    expect(createManual).toHaveBeenCalledTimes(1);
-    expect(onSaved).toHaveBeenCalled();
+    await click(button("Set up a model")!);
+    expect(onOpen).toHaveBeenCalledWith("memora://settings/ai");
   });
 });

@@ -113,8 +113,8 @@ function OptionCard({
  * "Mais opções de importação" (frames 1d and 1e): each group says its scope. The mode and the
  * review stay for the next imports; the destination and custom stages are for this import only.
  * "Personalizar etapas" sits under the modes it adjusts and always says how many stages the plan
- * runs, and a quiet line under the modes says what the plan costs (a file's size is known only on
- * the confirmation, which says it again). Removing a saved plan asks in the confirm dialog (it replaces the old `window.confirm`).
+ * runs, and a line under the modes says what the plan costs (a file's size is known only on the
+ * review, which says it again; the line follows "Revisar a estrutura"). Removing a saved plan asks in the confirm dialog (it replaces the old `window.confirm`).
  */
 export function MoreOptions({
   t,
@@ -125,6 +125,7 @@ export function MoreOptions({
   onReviewStructure,
   customPlan,
   onCustomPlan,
+  onOpenAiSettings,
   portal = true,
   initialCustomizeOpen = false,
   initialRemovingId
@@ -138,6 +139,8 @@ export function MoreOptions({
   /** Stages chosen by hand for this import, or null to follow the mode. */
   customPlan: ProcessingPlanRequest | null;
   onCustomPlan: (plan: ProcessingPlanRequest | null) => void;
+  /** Opens Settings › IA from the cost line when no writing model is ready. */
+  onOpenAiSettings?: () => void;
   portal?: boolean;
   /** A screen or a test opens "Personalizar etapas" (frame 1e). */
   initialCustomizeOpen?: boolean;
@@ -234,7 +237,14 @@ export function MoreOptions({
           ))}
         </RadioCards>
         {/* What the chosen plan costs on the writing route: it follows the mode and the stages. */}
-        <ImportEstimate t={t} plan={plan} basis={unknownBasis} />
+        <ImportEstimate
+          t={t}
+          plan={plan}
+          basis={unknownBasis}
+          variant="caption"
+          review={reviewStructure}
+          {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+        />
         <Disclosure
           summary={t("import.options.customize")}
           meta={t("import.options.stagesInPlan", {

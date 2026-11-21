@@ -6,12 +6,12 @@ import type { ImportEstimate as Estimate } from "@app/domain";
 
 import type { ChunkBasis } from "../../../components/onboarding/import-estimate";
 import { defaultProcessingPlan } from "../../add/plan-options";
-import { ImportEstimate } from "./ImportEstimate";
+import { ImportEstimate, type EstimateVariant } from "./ImportEstimate";
 
 /**
- * The cost line in each state, over a stub of `budget.estimateImport`: the amount of a priced route,
- * "not metered" on a subscription, nothing to pay on this computer, nothing at all for storing,
- * the wait, and the failure with its retry.
+ * The cost line in each state, over a stub of `budget.estimateImport`: what a priced route asks, no
+ * extra cost on a subscription, nothing to pay on this computer, no writing model, nothing for
+ * storing, the wait, and the failure with its retry. Each state names its sentence and its glyph.
  */
 
 const en = createTranslator("en");
@@ -32,10 +32,12 @@ const settle = async (rounds = 3) => {
 const text = () => dom.document.body.textContent ?? "";
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
-const retry = () =>
+const buttonNamed = (label: string) =>
   [...dom.document.querySelectorAll("button")].find((candidate) =>
-    candidate.textContent?.includes("Try again")
+    candidate.textContent?.includes(label)
   );
+const glyph = () => dom.document.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
+const state = () => dom.document.querySelector("[data-cost]")?.getAttribute("data-cost") ?? null;
 
 const known: ChunkBasis = { kind: "known", chunks: 40 };
 const fullKnowledge = defaultProcessingPlan("full_knowledge");
@@ -58,6 +60,9 @@ async function show(
     plan?: ReturnType<typeof defaultProcessingPlan>;
     basis?: ChunkBasis;
     t?: typeof en;
+    variant?: EstimateVariant;
+    review?: boolean;
+    onOpenAiSettings?: () => void;
   } = {}
 ) {
   await dom.render(
@@ -65,25 +70,44 @@ async function show(
       t={options.t ?? en}
       plan={options.plan ?? fullKnowledge}
       basis={options.basis ?? known}
+      variant={options.variant ?? "row"}
       api={apiOf(estimateImport)}
+      {...(options.review === undefined ? {} : { review: options.review })}
+      {...(options.onOpenAiSettings ? { onOpenAiSettings: options.onOpenAiSettings } : {})}
     />
   );
   await settle();
 }
 
 describe("the import's cost line", () => {
-  it("says the amount a priced route asks for this file, and that an unlisted price is an estimate", async () => {
+  it("says the amount a priced route asks for this file, with a money glyph", async () => {
     const estimateImport = answering({
       billing: "per_token",
       usd: 0.42,
-      known: false,
+      known: true,
       priceTableVersion: "v1"
     });
     await show(estimateImport);
     expect(estimateImport).toHaveBeenCalledWith({ chunkCount: 40 });
-    expect(text()).toContain("About $0.42 for this import.");
-    expect(text()).toContain("This model's price is an estimate.");
+    expect(text()).toBe("About $0.42 for this import.");
+    expect(glyph()).toBe("coins");
+    expect(state()).toBe("metered");
     expect(dom.document.querySelector('section[aria-label="Estimated cost"]')).toBeTruthy();
+  });
+
+  it("puts a guessed price in the same sentence, never in a second line", async () => {
+    await show(
+      answering({ billing: "per_token", usd: 0.42, known: false, priceTableVersion: "v1" })
+    );
+    expect(text()).toBe("About $0.42 for this import (this model's price is an estimate).");
+    expect(dom.document.querySelectorAll("section p").length).toBe(0);
+  });
+
+  it("says less than a cent when the amount would round to nothing", async () => {
+    await show(
+      answering({ billing: "per_token", usd: 0.003, known: true, priceTableVersion: "v1" })
+    );
+    expect(text()).toBe("Less than $0.01 for this import.");
   });
 
   it("says at least the amount when the file is larger than what was read, in the interface language", async () => {
@@ -91,68 +115,111 @@ describe("the import's cost line", () => {
       answering({ billing: "per_token", usd: 1.5, known: true, priceTableVersion: "v1" }),
       { basis: { kind: "atLeast", chunks: 13 }, t: ptBR }
     );
-    expect(text()).toMatch(/Pelo menos US\$\s1,50 para esta importação\./u);
-    expect(text()).toContain("O arquivo é maior que a parte lida até agora.");
-    expect(text()).not.toContain("estimativa");
+    expect(text()).toMatch(
+      /^Pelo menos US\$\s1,50 para esta importação \(o arquivo é maior que a parte lida\)\.$/u
+    );
   });
 
-  it("never invents an amount for a file whose size is not known yet", async () => {
+  it("says a priced route charges by use and where the amount shows, following the review option", async () => {
+    const priced = answering({
+      billing: "per_token",
+      usd: 0,
+      known: true,
+      priceTableVersion: "v1"
+    });
+    await show(priced, { basis: { kind: "unknown" }, review: true, variant: "caption", t: ptBR });
+    expect(text()).toBe(
+      "Este modelo cobra por uso. A estimativa aparece na revisão, antes de importar."
+    );
+    expect(glyph()).toBe("coins");
+    await show(priced, { basis: { kind: "unknown" }, review: false, variant: "caption", t: ptBR });
+    expect(text()).toBe(
+      "Este modelo cobra por uso. Sem a revisão, a importação começa sem mostrar a estimativa."
+    );
+    // The review option is no new question for the price: one read for both.
+    expect(priced).toHaveBeenCalledTimes(1);
+  });
+
+  it("never invents an amount for a file whose size is not known and no review was asked about", async () => {
     await show(answering({ billing: "per_token", usd: 0, known: true, priceTableVersion: "v1" }), {
       basis: { kind: "unknown" }
     });
-    expect(text()).toContain("The size of the source is not known yet");
+    expect(text()).toContain("The size of the source is not known yet, so there is no estimate.");
     expect(text()).not.toContain("$");
   });
 
-  it("says a subscription route is not metered, without a number", async () => {
-    await show(answering({ billing: "subscription" }));
-    expect(text()).toContain("Not metered: this import uses your ChatGPT subscription");
-    expect(text()).not.toMatch(/\$\d/u);
+  it("says a subscription route has no extra cost, with a check glyph and no number", async () => {
+    await show(answering({ billing: "subscription" }), { t: ptBR });
+    expect(text()).toBe("Sem custo extra: esta importação usa sua assinatura do ChatGPT.");
+    expect(text()).not.toMatch(/\d/u);
+    expect(glyph()).toBe("check");
+    expect(state()).toBe("subscription");
   });
 
-  it("says a model on this computer costs nothing", async () => {
-    await show(answering({ billing: "local" }));
-    expect(text()).toContain("Runs on this computer. No cost.");
+  it("says a model on this computer costs nothing, with a laptop", async () => {
+    await show(answering({ billing: "local" }), { t: ptBR });
+    expect(text()).toBe("Roda neste computador. Sem custo.");
+    expect(glyph()).toBe("laptop");
   });
 
-  it("says that no writing model is ready, so nothing is spent", async () => {
+  it("says what really happens when no writing model is ready, and offers Settings › IA", async () => {
+    const onOpenAiSettings = vi.fn();
+    await show(answering({ billing: "none" }), { onOpenAiSettings, t: ptBR });
+    expect(text()).toContain(
+      "Nenhum modelo de escrita está pronto: esta importação só deixa a fonte pesquisável, sem notas. Sem custo."
+    );
+    expect(glyph()).toBe("info");
+    await click(buttonNamed("Configurar modelo")!);
+    expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no action for that state when the host has nowhere to go", async () => {
     await show(answering({ billing: "none" }));
-    expect(text()).toContain("No writing model is ready");
+    expect(buttonNamed("Set up a model")).toBeUndefined();
   });
 
-  it("says a searchable plan spends nothing, and asks no one", async () => {
+  it("says a searchable plan uses no writing model, and asks no one", async () => {
     const estimateImport = answering({ billing: "subscription" });
     await show(estimateImport, { plan: defaultProcessingPlan("search_ready") });
-    expect(text()).toContain("This plan does not use a writing model. Nothing is spent.");
+    expect(text()).toBe("This mode does not use a writing model. No cost.");
+    expect(glyph()).toBe("check");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
-  it("draws nothing at all for storing alone, and asks no one", async () => {
+  it("says storing alone does not use AI, so the line never disappears", async () => {
     const estimateImport = answering({ billing: "subscription" });
-    await show(estimateImport, { plan: defaultProcessingPlan("import_only") });
-    expect(dom.document.body.innerHTML).not.toContain("section");
-    expect(text()).toBe("");
+    await show(estimateImport, { plan: defaultProcessingPlan("import_only"), t: ptBR });
+    expect(text()).toBe("Só guardar não usa IA. Sem custo.");
+    expect(state()).toBe("storeOnly");
+    expect(glyph()).toBe("check");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
-  it("says it is estimating while the price is read", async () => {
-    await show(vi.fn(() => new Promise<Estimate>(() => undefined)));
-    expect(text()).toContain("Estimating the cost…");
+  it("says it is estimating while the price is read, with the running ring", async () => {
+    await show(
+      vi.fn(() => new Promise<Estimate>(() => undefined)),
+      { t: ptBR }
+    );
+    expect(text()).toBe("Estimando o custo…");
+    expect(glyph()).toBe("ring");
+    expect(dom.document.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("names a failed read and reads again on Try again, never stopping anything", async () => {
+  it("says a failed estimate does not stop the import, quietly, and reads again on Try again", async () => {
     const estimateImport = vi
       .fn<() => Promise<Estimate>>()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ billing: "local" });
     await show(estimateImport);
-    expect(text()).toContain("The cost could not be estimated.");
-    expect(retry(), "a retry beside the failure").toBeTruthy();
-    await click(retry()!);
+    expect(text()).toContain("The cost could not be estimated. You can still import.");
+    expect(glyph(), "a quiet question mark, never a red triangle").toBe("help");
+    expect(dom.document.querySelector("section")?.innerHTML).not.toMatch(/danger|triangle/iu);
+    expect(buttonNamed("Try again"), "a retry beside the failure").toBeTruthy();
+    await click(buttonNamed("Try again")!);
     await settle();
     expect(estimateImport).toHaveBeenCalledTimes(2);
     expect(text()).toContain("Runs on this computer. No cost.");
-    expect(retry()).toBeUndefined();
+    expect(buttonNamed("Try again")).toBeUndefined();
   });
 
   it("reads again when the plan changes, and not for the same plan drawn again", async () => {
@@ -162,5 +229,13 @@ describe("the import's cost line", () => {
     expect(estimateImport).toHaveBeenCalledTimes(1);
     await show(estimateImport, { plan: defaultProcessingPlan("summary") });
     expect(estimateImport).toHaveBeenCalledTimes(2);
+  });
+
+  it("is a row on the confirmation and a caption in the sheet, the same words in both", async () => {
+    await show(answering({ billing: "local" }), { variant: "row" });
+    expect(dom.document.querySelector("section")?.className).toContain("text-sm");
+    await show(answering({ billing: "local" }), { variant: "caption" });
+    expect(dom.document.querySelector("section")?.className).toContain("text-xs");
+    expect(text()).toBe("Runs on this computer. No cost.");
   });
 });

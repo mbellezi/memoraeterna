@@ -26,8 +26,10 @@ const noop = () => undefined;
  * - "duplicate": a source like it found, with the three choices, the new source first;
  * - "checkFailed": the duplicate check could not run, and the page says so;
  * - the confirmation's cost line (EST, owner question 33; "confirm" says it for a subscription route,
- *   "not metered"): "metered" and "meteredEstimated" (the amount for this note, the price known or
- *   guessed), "local", "none", "storeOnly" (the mode that calls no model: no line),
+ *   "sem custo extra"): "metered" and "meteredEstimated" (the amount for this note, the price known or
+ *   guessed), "meteredSearchable" (the same route with "Pesquisável e organizado": no writing model,
+ *   no cost), "local", "none" (no writing model is ready: the footer names the searchable mode, since no
+ *   notes are written, and the line offers Settings), "storeOnly" (the mode that uses no AI),
  *   "estimateLoading" and "estimateError" (with its retry).
  */
 const variant = screenVariant;
@@ -37,6 +39,7 @@ const confirming =
   variant === "checkFailed" ||
   variant === "metered" ||
   variant === "meteredEstimated" ||
+  variant === "meteredSearchable" ||
   variant === "local" ||
   variant === "none" ||
   variant === "storeOnly" ||
@@ -53,7 +56,7 @@ const noteValues = {
 export const fixtures: ScreenModule["fixtures"] = {
   // A note written (frames 5b and 5d): the text first, the kind chip, "Detalhes" open as a sheet.
   success: {
-    ...writerFixtures(true),
+    ...writerFixtures(variant !== "none"),
     "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] }
   },
@@ -66,7 +69,12 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 function Confirm() {
-  const storeOnly = variant === "storeOnly";
+  const mode =
+    variant === "storeOnly"
+      ? "storeOnly"
+      : variant === "meteredSearchable" || variant === "none"
+        ? "searchable"
+        : "secondBrain";
   const [policy, setPolicy] = useState<DuplicatePolicy>("version");
   const built = buildDescriptor("PersonalNote", noteValues, null);
   if (!built.success) return null;
@@ -89,13 +97,21 @@ function Confirm() {
       checkFailed={variant === "checkFailed"}
       policy={policy}
       onPolicy={setPolicy}
-      modeName={storeOnly ? t("addFlow.modes.storeOnly.name") : t("addFlow.modes.secondBrain.name")}
+      modeName={
+        mode === "storeOnly"
+          ? t("addFlow.modes.storeOnly.name")
+          : mode === "searchable"
+            ? t("addFlow.modes.searchable.name")
+            : t("addFlow.modes.secondBrain.name")
+      }
       estimate={{
-        plan: planOfMode(storeOnly ? "storeOnly" : "secondBrain"),
+        // No writing model: the plan still asks for the second brain, which writes nothing.
+        plan: planOfMode(variant === "none" ? "secondBrain" : mode),
         basis: importChunkBasis({ origin: "manual", content: lectureNote, file: null })
       }}
       busy={false}
       failure={null}
+      onOpenAiSettings={noop}
       onBack={noop}
       onSave={noop}
       onOpenSource={noop}

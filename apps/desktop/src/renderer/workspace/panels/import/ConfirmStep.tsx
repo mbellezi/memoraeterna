@@ -47,6 +47,7 @@ export function ConfirmStep({
   onPolicy,
   modeName,
   estimate,
+  onOpenAiSettings,
   busy,
   failure,
   saved = null,
@@ -68,6 +69,8 @@ export function ConfirmStep({
    * writing route. Absent, it says nothing.
    */
   estimate?: { plan: ProcessingPlanRequest; basis: ChunkBasis };
+  /** Opens Settings › IA from the cost line when no writing model is ready. */
+  onOpenAiSettings?: () => void;
   busy: boolean;
   failure: string | null;
   /**
@@ -195,7 +198,14 @@ export function ConfirmStep({
             {t("import.confirm.noDuplicate")}
           </p>
         )}
-        {estimate ? <ImportEstimate t={t} {...estimate} /> : null}
+        {estimate ? (
+          <ImportEstimate
+            t={t}
+            variant="row"
+            {...estimate}
+            {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+          />
+        ) : null}
       </div>
     </ImportPageFrame>
   );

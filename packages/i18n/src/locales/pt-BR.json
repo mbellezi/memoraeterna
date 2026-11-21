@@ -1374,6 +1374,27 @@
       "nextAs": "Próximo: salvar “{title}” e processar como",
       "savedWhere": "“{title}” já está na Biblioteca."
     },
+    "cost": {
+      "aboutAmount": "Cerca de {amount} para esta importação.",
+      "aboutAmountEstimated": "Cerca de {amount} para esta importação (o preço deste modelo é estimado).",
+      "atLeastAmount": "Pelo menos {amount} para esta importação (o arquivo é maior que a parte lida).",
+      "atLeastAmountEstimated": "Pelo menos {amount} para esta importação (o arquivo é maior que a parte lida e o preço deste modelo é estimado).",
+      "error": "Não foi possível estimar o custo. Dá para importar assim mesmo.",
+      "loading": "Estimando o custo…",
+      "local": "Roda neste computador. Sem custo.",
+      "meteredNoReview": "Este modelo cobra por uso. Sem a revisão, a importação começa sem mostrar a estimativa.",
+      "meteredReview": "Este modelo cobra por uso. A estimativa aparece na revisão, antes de importar.",
+      "noModel": "Nenhum modelo de escrita está pronto: esta importação só deixa a fonte pesquisável, sem notas. Sem custo.",
+      "noModelAction": "Configurar modelo",
+      "retry": "Tentar de novo",
+      "searchable": "Este modo não usa modelo de escrita. Sem custo.",
+      "storeOnly": "Só guardar não usa IA. Sem custo.",
+      "subscription": "Sem custo extra: esta importação usa sua assinatura do ChatGPT.",
+      "title": "Custo estimado",
+      "underCent": "Menos de {amount} para esta importação.",
+      "underCentEstimated": "Menos de {amount} para esta importação (o preço deste modelo é estimado).",
+      "unknownSize": "Este modelo cobra por uso. O tamanho da fonte ainda não é conhecido, então não há estimativa."
+    },
     "edit": {
       "changedField": "Alterado",
       "conflictTitle": "Esta fonte mudou desde que você a abriu.",
