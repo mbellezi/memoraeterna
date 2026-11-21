@@ -5243,6 +5243,7 @@
     "description": "Conexiones entre las notas de una rama",
     "edge": {
       "description": "«{first}» {verb} «{second}».",
+      "linked": "«{first}» y «{second}»: {linked}.",
       "suggested": "Sugerida: aún sin confirmar."
     },
     "empty": {
@@ -5267,6 +5268,19 @@
     "group": {
       "description": "{topic}. Notas en el grafo: {notes}. Conexiones con otros temas: {count}."
     },
+    "headline": {
+      "one": "{connections} une {notes} en {topics}",
+      "other": "{connections} unen {notes} en {topics}",
+      "plainOne": "{connections} une {notes}",
+      "plainOther": "{connections} unen {notes}"
+    },
+    "key": {
+      "line": "línea = conexión; con el color del tipo al señalarla"
+    },
+    "kicker": {
+      "branch": "Grafo · rama {title}",
+      "source": "Grafo · fuente {title}"
+    },
     "legend": {
       "direct": "{topic} (notas directas)",
       "label": "Leyenda",
@@ -5280,6 +5294,24 @@
       "description": "{title}. Tema: {topic}. Conexiones: {count}.",
       "meta": "Tema: {topic} · Conexiones: {count}"
     },
+    "readout": {
+      "byKind": "Por tipo de conexión",
+      "connectionsOf": "Conexiones de esta nota",
+      "facts": {
+        "connections": "Conexiones",
+        "notes": "Notas",
+        "suggestions": "Sugeridas"
+      },
+      "kicker": {
+        "note": "Nota",
+        "overview": "Lectura",
+        "relation": "Conexión"
+      },
+      "label": "Lectura del grafo",
+      "lists": "Detalles de la rama",
+      "notesOf": "Notas de esta conexión",
+      "pick": "Señala una nota o una conexión en el dibujo, o elige una fila de la tabla, para leer aquí los detalles. Un clic elige; un doble clic abre la nota junto al Mapa."
+    },
     "scope": {
       "above": "Arriba",
       "areas": "Áreas",
@@ -5289,6 +5321,10 @@
       "menu": "Elegir la rama",
       "source": "Fuente: {title}",
       "sourceUnnamed": "esta fuente"
+    },
+    "standfirst": {
+      "one": "{count} sugerencia del Jardinero espera decisión y se dibuja discontinua.",
+      "other": "{count} sugerencias del Jardinero esperan decisión y se dibujan discontinuas."
     },
     "untitledTopic": "Tema sin nombre"
   },
@@ -5323,7 +5359,8 @@
     },
     "suggested": "sugerida",
     "title": "Mismas conexiones en tabla",
-    "to": "A"
+    "to": "A",
+    "topic": "Tema"
   },
   "settingsShell": {
     "navChangedMany": "{count} ajustes cambiados",

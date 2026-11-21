@@ -45,13 +45,49 @@ export interface BranchNode {
   size: number;
 }
 
+/** How a relation reads (F6 ND17): from the first note to the second, both ways, or no direction given. */
+export type BranchDirection = RelationsBranchResult["edges"][number]["direction"];
+
 export interface BranchEdge {
   id: string;
+  /** The endpoints as stored: the lower ID first. */
   a: string;
   b: string;
   type: string;
   stance: RelationBranchStance;
   suggested: boolean;
+  direction: BranchDirection;
+  /**
+   * The subject and the object of a relation whose direction an owner or a decider gave (`lo_to_hi`
+   * reads a to b, `hi_to_lo` b to a); for every other direction the stored order, which says nothing.
+   */
+  from: string;
+  to: string;
+  /** The table's De and Para and the sentence's subject and object are given, not the stored order. */
+  directed: boolean;
+}
+
+/** The two endpoints of a relation in reading order, and whether that order is given. */
+export function readingOrder(edge: { a: string; b: string; direction: BranchDirection }): {
+  from: string;
+  to: string;
+  directed: boolean;
+} {
+  if (edge.direction === "hi_to_lo") return { from: edge.b, to: edge.a, directed: true };
+  return { from: edge.a, to: edge.b, directed: edge.direction === "lo_to_hi" };
+}
+
+/**
+ * A relation seen from one of its notes: "in" when the other note is the subject (it points at this
+ * note), "out" when this note is the subject, "none" when the direction is not given. The dial's
+ * words for it (`relationPhrase`) read the same.
+ */
+export function directionFrom(
+  edge: Pick<BranchEdge, "from" | "to" | "directed">,
+  noteId: string
+): "in" | "out" | "none" {
+  if (!edge.directed) return "none";
+  return edge.from === noteId ? "out" : "in";
 }
 
 export interface BranchSuperEdge {
@@ -227,7 +263,9 @@ export function buildBranchModel(
       b: edge.b,
       type: edge.type,
       stance: edge.stance,
-      suggested: edge.suggested
+      suggested: edge.suggested,
+      direction: edge.direction,
+      ...readingOrder(edge)
     });
   }
 
@@ -313,16 +351,26 @@ export function branchNodeDescription(
   });
 }
 
-/** What a compact card or a screen reader says about one relation: its sentence and its state. */
+/**
+ * What the readout, the table's row and a screen reader say about one relation: its sentence, read
+ * from the subject to the object when a direction was given (F6 ND17), as "one of them ... the other"
+ * for a directed kind nobody gave a direction (the typer's guess is never shown, decision 31b), and
+ * its state.
+ */
 export function branchEdgeDescription(
   edge: BranchEdge,
   titleOf: (id: string) => string,
   t: Translator
 ): string {
   const view = relationTypeView(edge.type);
-  const sentence = t("mapRelations.edge.description", {
-    values: { first: titleOf(edge.a), verb: t(view.verbKey), second: titleOf(edge.b) }
-  });
+  const sentence =
+    edge.direction === "unknown" && view.linkedKey
+      ? t("mapRelations.edge.linked", {
+          values: { first: titleOf(edge.a), second: titleOf(edge.b), linked: t(view.linkedKey) }
+        })
+      : t("mapRelations.edge.description", {
+          values: { first: titleOf(edge.from), verb: t(view.verbKey), second: titleOf(edge.to) }
+        });
   return edge.suggested ? `${sentence} ${t("mapRelations.edge.suggested")}` : sentence;
 }
 

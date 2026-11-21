@@ -193,6 +193,8 @@
     "map.shape.readout.shareNote",
     "map.shape.ruler",
     "map.shape.table.notes",
+    "mapRelations.readout.facts.notes",
+    "mapRelations.readout.kicker.note",
     "markdown.placeholders.code",
     "markdown.placeholders.codeBlock",
     "notePage.band.possible",

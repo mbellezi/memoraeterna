@@ -5243,6 +5243,7 @@
     "description": "Conexões entre as notas de um ramo",
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
+      "linked": "“{first}” e “{second}”: {linked}.",
       "suggested": "Sugerida: ainda não confirmada."
     },
     "empty": {
@@ -5267,6 +5268,19 @@
     "group": {
       "description": "{topic}. Notas no grafo: {notes}. Conexões com outros tópicos: {count}."
     },
+    "headline": {
+      "one": "{connections} liga {notes} em {topics}",
+      "other": "{connections} ligam {notes} em {topics}",
+      "plainOne": "{connections} liga {notes}",
+      "plainOther": "{connections} ligam {notes}"
+    },
+    "key": {
+      "line": "linha = conexão; na cor do tipo ao apontar"
+    },
+    "kicker": {
+      "branch": "Grafo · ramo {title}",
+      "source": "Grafo · fonte {title}"
+    },
     "legend": {
       "direct": "{topic} (notas diretas)",
       "label": "Legenda",
@@ -5280,6 +5294,24 @@
       "description": "{title}. Tópico: {topic}. Conexões: {count}.",
       "meta": "Tópico: {topic} · Conexões: {count}"
     },
+    "readout": {
+      "byKind": "Por tipo de conexão",
+      "connectionsOf": "Conexões desta nota",
+      "facts": {
+        "connections": "Conexões",
+        "notes": "Notas",
+        "suggestions": "Sugeridas"
+      },
+      "kicker": {
+        "note": "Nota",
+        "overview": "Leitura",
+        "relation": "Conexão"
+      },
+      "label": "Leitura do grafo",
+      "lists": "Detalhes do ramo",
+      "notesOf": "Notas desta conexão",
+      "pick": "Aponte para uma nota ou uma conexão no desenho, ou escolha uma linha da tabela, para ler os detalhes aqui. Um clique escolhe; um duplo clique abre a nota ao lado do Mapa."
+    },
     "scope": {
       "above": "Acima",
       "areas": "Áreas",
@@ -5289,6 +5321,10 @@
       "menu": "Escolher o ramo",
       "source": "Fonte: {title}",
       "sourceUnnamed": "esta fonte"
+    },
+    "standfirst": {
+      "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
+      "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
     },
     "untitledTopic": "Tópico sem nome"
   },
@@ -5323,7 +5359,8 @@
     },
     "suggested": "sugerida",
     "title": "Mesmas conexões em tabela",
-    "to": "Para"
+    "to": "Para",
+    "topic": "Tópico"
   },
   "settingsShell": {
     "navChangedMany": "{count} ajustes alterados",

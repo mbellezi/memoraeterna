@@ -44,12 +44,9 @@ describe("the Grafo lens header", () => {
     expect(chip).toMatch(/aria-hidden="true" class="[^"]*w-28/u);
   });
 
-  it("names the colour depth in words and gives its help to the keyboard, not to a hover alone", () => {
+  it("draws no grouping control before the first answer: it waits for the levels the branch has", () => {
     const html = loadingLens();
-    const group = slice(html, 'role="group"', ">");
-    expect(group).toContain(`aria-label="${t("mapRelations.depth.label")}"`);
-    const describedBy = /aria-describedby="([^"]+)"/u.exec(group)?.[1];
-    expect(describedBy).toBeTruthy();
-    expect(html).toContain(`id="${describedBy}" class="sr-only">${t("mapRelations.depth.help")}<`);
+    expect(html).not.toContain(`aria-label="${t("mapRelations.depth.label")}"`);
+    expect(html).not.toContain(t("mapRelations.depth.help"));
   });
 });

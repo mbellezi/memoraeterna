@@ -4,6 +4,8 @@ import { formatView } from "../../route";
 import type { ScreenModule } from "../../surfaces";
 import { AddSourceContext } from "../../workspace-bridge";
 import { MapRoot } from "./MapRoot";
+import { sampleBranch } from "./relations/branch-fixtures";
+import { densityBranch, densityScopeId, settledLayout } from "./relations/screen-support";
 import {
   ramoNeighbourhood,
   ramoNotesPage,
@@ -65,7 +67,13 @@ function ramoVariant(): RamoReads | null {
   }
   return reads;
 }
-const treeVariant = () => (ramoVariant() ? null : arvoreVariant());
+/**
+ * A `density-*` run (`--variant density-10|100|1000`, F6 T214) draws the Map with the Grafo chosen on
+ * the variant's branch: the destination's title, its three lenses in order and the branch scope in
+ * the page.
+ */
+const densityRun = () => anyScreenVariant()?.family === "density";
+const treeVariant = () => (ramoVariant() || densityRun() ? null : arvoreVariant());
 
 /** The Map opened from a note's path: the topic it came from is the origin ("aqui"). */
 const sampleOrigin = { kind: "topic", id: shapeId(sample.forgetting) } as const;
@@ -102,6 +110,8 @@ export const fixtures: ScreenModule["fixtures"] = {
       const reads = ramoVariant();
       return reads ? ramoNeighbourhood(reads, input) : null;
     },
+    "relations.branch": () => densityBranch()?.result ?? sampleBranch(),
+    "settings.getApp": { graphWheelZoomSensitivity: 1 },
     "topics.changeSet": sampleChangeSet(),
     "topics.review": null,
     "topics.undo": { status: "undone" },
@@ -139,11 +149,17 @@ export function render() {
       : variant.originId === null
         ? null
         : ({ kind: "topic", id: variant.originId } as const);
-  const address = ramo
-    ? formatView({ view: "map", lens: "branch", scope: { kind: "note", id: ramo.selectedId } })
-    : formatView(
-        origin ? { view: "map", lens: "shape", scope: origin } : { view: "map", lens: "shape" }
-      );
+  const address = densityRun()
+    ? formatView({
+        view: "map",
+        lens: "relations",
+        scope: { kind: "topic", id: densityScopeId }
+      })
+    : ramo
+      ? formatView({ view: "map", lens: "branch", scope: { kind: "note", id: ramo.selectedId } })
+      : formatView(
+          origin ? { view: "map", lens: "shape", scope: origin } : { view: "map", lens: "shape" }
+        );
   return (
     <AddSourceContext.Provider value={noop}>
       <div className="h-full min-h-[640px] bg-background">
@@ -155,6 +171,7 @@ export function render() {
           onState={noop}
           onPlace={noop}
           onOpen={noop}
+          relationsLayout={settledLayout}
         />
       </div>
     </AddSourceContext.Provider>

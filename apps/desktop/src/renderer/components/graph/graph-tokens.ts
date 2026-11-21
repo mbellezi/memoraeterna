@@ -3,8 +3,10 @@ import { stances, type Stance } from "../../lib/relation-stance";
 /**
  * The colours of a graph, read from the design tokens (`tokens.css`) and never written here. A
  * graph reads the theme (design record 4.1): its canvas is the raised surface, its labels are the
- * primary text, its lines are the stance colours and, on the Map › Grafo, a note's dot is the
- * colour of its topic group (`--graph-topic-1..12`). A canvas cannot use CSS variables, so the
+ * primary text, its lines rest in `--border-strong` and take the stance colour only on emphasis
+ * (F6 D8) and, on the Map › Grafo's branch scope, a note's dot is the colour of its topic group
+ * (`--graph-topic-1..12`). What recedes steps down an ink rank, never an opacity: a receding dot
+ * and label take `--text-tertiary`. A canvas cannot use CSS variables, so the
  * reader resolves them through `getComputedStyle` on the graph's container and hands back
  * `#rrggbb` strings only. Anything that is not exactly `#rrggbb` is refused (Sigma's colour parsing
  * and the blends of `interaction.ts` take no other form), and a token that cannot be read falls
@@ -15,6 +17,12 @@ export const graphTokenNames = {
   canvas: "--surface-raised",
   label: "--text-primary",
   labelMuted: "--text-secondary",
+  /** Lines at rest: the boundary token, 3:1 on the canvas in both themes. */
+  edge: "--border-strong",
+  /** What recedes (a dot or a label while another mark is emphasised): the next ink rank. */
+  quiet: "--text-tertiary",
+  /** The mark of the chosen note: the focus ring every chart draws (design §4.3). */
+  accent: "--accent",
   note: "--object-note"
 } as const;
 
@@ -48,10 +56,16 @@ export function graphTopicTokenName(index: number): string {
 }
 
 export interface GraphPalette {
-  /** The canvas (`--surface-raised`): label halos and faded colours blend into it. */
+  /** The canvas (`--surface-raised`): label plates and a line's knock-out are drawn in it. */
   canvas: string;
   label: string;
   labelMuted: string;
+  /** A relation's line at rest (`--border-strong`). */
+  edge: string;
+  /** What recedes (`--text-tertiary`): a dot or a label that is not part of the emphasis. */
+  quiet: string;
+  /** The chosen note's ring (`--accent`). */
+  accent: string;
   /** The colour of a note (`--object-note`) where no topic colours it. */
   note: string;
   /** The colour of each relation stance (`--stance-*`). */
@@ -65,6 +79,9 @@ export const fallbackGraphPalette: GraphPalette = {
   canvas: "#ffffff",
   label: "#263140",
   labelMuted: "#4a5668",
+  edge: "#78859a",
+  quiet: "#5a6577",
+  accent: "#07707f",
   note: "#527017",
   stance: {
     supports: "#117950",
@@ -124,6 +141,9 @@ export function readGraphPalette(
     canvas: color(graphTokenNames.canvas, fallbackGraphPalette.canvas),
     label: color(graphTokenNames.label, fallbackGraphPalette.label),
     labelMuted: color(graphTokenNames.labelMuted, fallbackGraphPalette.labelMuted),
+    edge: color(graphTokenNames.edge, fallbackGraphPalette.edge),
+    quiet: color(graphTokenNames.quiet, fallbackGraphPalette.quiet),
+    accent: color(graphTokenNames.accent, fallbackGraphPalette.accent),
     note: color(graphTokenNames.note, fallbackGraphPalette.note),
     stance: Object.fromEntries(
       stances.map((stance) => [
@@ -142,6 +162,9 @@ export function samePalette(left: GraphPalette, right: GraphPalette): boolean {
     left.canvas === right.canvas &&
     left.label === right.label &&
     left.labelMuted === right.labelMuted &&
+    left.edge === right.edge &&
+    left.quiet === right.quiet &&
+    left.accent === right.accent &&
     left.note === right.note &&
     stances.every((stance) => left.stance[stance] === right.stance[stance]) &&
     left.topic.length === right.topic.length &&

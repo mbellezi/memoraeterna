@@ -4,8 +4,9 @@ import { createTranslator } from "@app/i18n";
 
 import { branchId, branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
-import { BranchNotices, DisplayToggle, GroupLinks, OutsideTopics } from "./lens-controls";
-import { RelationsAside, RelationsTable } from "./RelationsTable";
+import { DisplayToggle, GroupLinks, OutsideTopics } from "./lens-controls";
+import { connectionColumnPx, RelationsTable, TableKeys } from "./RelationsTable";
+import { branchNotices } from "./table-model";
 
 const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
@@ -77,41 +78,111 @@ describe("the relations table", () => {
     expect(html.match(/var\(--border-strong\)/g)).toHaveLength(4);
   });
 
-  it("says how its keys work, beside the table", () => {
-    const html = renderToString(
-      <RelationsAside
-        t={pt}
-        model={built(pt)}
-        selected={null}
-        onSelect={noop}
-        onOpenNote={noop}
-        onChoose={noop}
-      />
-    );
-    expect(html).toContain("Mesmas conexões em tabela");
-    expect(html).toContain("abrir a primeira nota ao lado");
-    expect(html).toContain("Fora do ramo");
+  it("splits the width as FU-13 says: the connection column about 104 px, De and Para sharing the rest", () => {
+    expect(connectionColumnPx).toBe(104);
+    const narrow = table();
+    expect(narrow).toContain('<col style="width:104px"/>');
+    // De and Para have no width of their own, so a fixed table gives them the same share.
+    expect(narrow.match(/<col\/>/g)).toHaveLength(2);
+    const wide = table({ wide: true });
+    expect(wide).toContain('<col style="width:9rem"/>');
+    expect(wide.match(/<col\/>/g)).toHaveLength(2);
   });
 
-  it("keeps each keycap with its words, so a wrap never strands one (gate U2)", () => {
-    const html = renderToString(
-      <RelationsAside
-        t={pt}
-        model={built(pt)}
-        selected={null}
-        onSelect={noop}
-        onOpenNote={noop}
-        onChoose={noop}
-      />
+  it("says a suggestion as a word of its own under the kind, never after a dot a wrap could strand", () => {
+    const html = table({}, pt);
+    expect(html).toContain("sugerida");
+    expect(html).not.toContain("·&#x27; ");
+    expect(html).not.toMatch(/>· <\/span>sugerida|aria-hidden="true">· </u);
+    // The word stands in its own line of the cell, apart from the kind's glyph and word.
+    expect(html).toMatch(
+      /<span class="text-xs font-normal text-muted-foreground">sugerida<\/span>/u
     );
-    const units = [...html.matchAll(/<span data-key-unit="" class="([^"]*)">(.*?)<\/span>/gu)];
+    expect(html.match(/>sugerida<\/span>/g)).toHaveLength(2);
+  });
+
+  it("names the topic of every note: under the title beside the drawing, in its own column when wide", () => {
+    const narrow = table({}, pt);
+    expect(narrow).not.toContain(">Tópico</th>");
+    // Each note's topic stands under its title with its swatch (the colour is never alone).
+    expect(narrow).toContain("Fermentação lática");
+    expect(narrow).toContain("var(--graph-topic-2)");
+    const wide = table({ wide: true }, pt);
+    expect(wide).toContain(">Tópico</th>");
+    expect(wide).toContain("Fermentação lática");
+    // The wide table does not repeat the topic under each title.
+    expect(wide.match(/size-2 shrink-0/g)!.length).toBeLessThan(
+      narrow.match(/size-2 shrink-0/g)!.length
+    );
+  });
+
+  it("reads De before Para as the subject and the object when a direction was given (ND17)", () => {
+    const answer = sampleBranch();
+    const supports = answer.edges.find((entry) => entry.type === "supports")!;
+    // `hours-acid` is stored with the lower id first: the fixture gives it as `hours` supports `acid`.
+    const row = (html: string, id: string) =>
+      new RegExp(`data-row-id="${id}"[\\s\\S]*?</tr>`, "u").exec(html)![0];
+    const html = table({}, pt);
+    const text = row(html, supports.id);
+    const first = text.indexOf(branchNotes.hours.title);
+    const second = text.indexOf(branchNotes.acid.title);
+    expect(first).toBeGreaterThan(-1);
+    expect(second).toBeGreaterThan(first);
+    // Flip the stored direction: the order flips with it.
+    const flipped = built(pt, {
+      ...answer,
+      edges: answer.edges.map((entry) =>
+        entry.id === supports.id
+          ? {
+              ...entry,
+              direction:
+                entry.direction === "lo_to_hi" ? ("hi_to_lo" as const) : ("lo_to_hi" as const)
+            }
+          : entry
+      )
+    });
+    const after = renderToString(
+      <RelationsTable t={pt} model={flipped} selected={null} onSelect={noop} onOpenNote={noop} />
+    );
+    const turned = row(after, supports.id);
+    expect(turned.indexOf(branchNotes.acid.title)).toBeLessThan(
+      turned.indexOf(branchNotes.hours.title)
+    );
+  });
+
+  it("says a directed kind nobody gave a direction to without an order, and in words", () => {
+    const answer = sampleBranch();
+    const extends_ = answer.edges.find((entry) => entry.type === "extends")!;
+    const model = built(pt, {
+      ...answer,
+      edges: answer.edges.map((entry) =>
+        entry.id === extends_.id ? { ...entry, direction: "unknown" as const } : entry
+      )
+    });
+    const html = renderToString(
+      <RelationsTable t={pt} model={model} selected={null} onSelect={noop} onOpenNote={noop} />
+    );
+    expect(html).toContain("sem direção dada");
+    expect(html).toContain("uma estende a outra");
+  });
+
+  it("says how its keys work, each key a unit with its words, as a pair of keycaps where it has two", () => {
+    const html = renderToString(<TableKeys t={pt} />);
+    expect(html).toContain("abrir a primeira nota ao lado");
+    const units = [
+      ...html.matchAll(
+        /<span data-key-unit="" class="([^"]*)">(.*?)<\/span>(?=<span data-key-unit|<\/p>)/gu
+      )
+    ];
     expect(units).toHaveLength(3);
     for (const [, classes] of units) expect(classes).toContain("whitespace-nowrap");
-    expect(units[2]![2]).toContain("⇧↵");
+    // The move keys and the shifted open are pairs of keycaps in one unit (gate U2).
+    expect(units[0]![2]).toContain("↑");
+    expect(units[0]![2]).toContain("↓");
+    expect(units[2]![2]).toContain("⇧");
     expect(units[2]![2]).toContain("abrir a segunda nota ao lado");
     // No separator between the units: a wrapped line would end on it.
-    const line = html.slice(html.indexOf("data-key-unit"), html.indexOf("abrir a segunda"));
-    expect(line).not.toContain(">·<");
+    expect(html).not.toContain(">·<");
   });
 });
 
@@ -123,14 +194,12 @@ describe("the lens controls", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>(?:(?!<button).)*Só tabela/s);
   });
 
-  it("tells a truncated read quietly, as a note and not a warning", () => {
-    const html = renderToString(
-      <BranchNotices t={pt} model={built(pt, sampleBranch({ truncated: true }))} />
-    );
-    expect(html).toContain('role="note"');
-    expect(html).toContain("Este ramo é maior do que cabe no grafo");
-    expect(html).not.toContain('role="alert"');
-    expect(renderToString(<BranchNotices t={pt} model={built(pt)} />)).toBe("");
+  it("tells what the read left out as notices, one for each, never as a warning", () => {
+    expect(branchNotices(built(pt, sampleBranch({ truncated: true })))).toEqual(["truncated"]);
+    expect(branchNotices(built(pt))).toEqual([]);
+    const capped = built(pt);
+    capped.superEdgesCapped = true;
+    expect(branchNotices(capped)).toEqual(["groupLines"]);
   });
 
   it("names the outside topics with their counts, each a way to its branch, and says when the list is capped", () => {

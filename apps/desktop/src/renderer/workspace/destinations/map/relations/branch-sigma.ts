@@ -2,7 +2,6 @@ import Graph from "graphology";
 
 import type { RelationBranchStance } from "../../../../../shared/ipc-relations-branch";
 import { topicColour, type GraphPalette } from "../../../../components/graph/graph-tokens";
-import { blendGraphColor } from "../../../../components/graph/interaction";
 import {
   graphLayoutRadius,
   graphSeedFraction,
@@ -13,24 +12,30 @@ import type { BranchModel } from "./branch-model";
 
 /**
  * The graphology graph Sigma draws for the Map › Grafo, and the rules that colour it (design record
- * 7.5). Nothing here touches the DOM or WebGL: the colours of a frame come from the palette the
- * reader last returned, so a theme change repaints with `renderer.refresh()` and builds nothing.
+ * 7.5; F6 D6 and D8). Nothing here touches the DOM or WebGL: the colours of a frame come from the
+ * palette the reader last returned, so a theme change repaints with `renderer.refresh()` and builds
+ * nothing. Two hue systems share the canvas and each owns its marks (pinned by `branch-sigma.test.ts`):
  *
- *   - a note is a dot in its topic group's colour (`--graph-topic-*`), sized by its connections;
- *   - a relation is a line in its stance colour with the stance glyph at its midpoint, dashed for
- *     a suggestion; a wider invisible line answers the pointer;
- *   - zoomed out past `branchZoom.superNodes`, each topic group becomes one labelled pill and the
- *     lines between groups one line each, as thick as the connections it stands for.
+ *   - topic hue (`--graph-topic-*`) fills a dot and nothing else: a note's dot, or, zoomed out, the
+ *     disc a topic group stands for; a note with no place has no hue (the ink);
+ *   - relation hue (`--stance-*`) colours a line only while it is emphasised, and its glyph and its
+ *     words always; at rest a line is the boundary token, so the hue never decides the picture
+ *     before the person points at something;
+ *   - what recedes while one note, relation or group is emphasised steps down an ink rank
+ *     (`palette.quiet`, and a dot loses its hue): never an opacity (D6);
+ *   - a suggestion is dashed and a little thinner, never fainter;
+ *   - zoomed out past `branchZoom.superNodes`, each topic group becomes one disc and the lines
+ *     between groups one line each, as thick as the connections it stands for; its name is a label
+ *     of the board like every other.
  */
 
 export const branchEdgeThickness = 2;
 export const branchSuggestionThickness = 1.6;
-/** A suggestion keeps its stance colour at this opacity (3:1 on the canvas: contrast/tokens.test.ts). */
-export const branchSuggestionOpacity = 0.78;
-/** What the rest of the graph fades to while one note, relation or group is emphasised: it recedes, still readable. */
-export const branchBackgroundOpacity = 0.4;
-/** The labels of what recedes keep about 3:1 against the canvas in both themes. */
-export const branchBackgroundLabelOpacity = 0.7;
+/** What an emphasised line grows to, so the hue is not the only thing that sets it apart. */
+export const branchEmphasisGrowth = 1.35;
+export const branchChosenGrowth = 1.8;
+/** A topic group's disc: its radius grows with the square root of its notes, between these. */
+export const branchGroupSize = { min: 8, max: 20, perRootNote: 1.6 } as const;
 
 export const branchZoom = {
   /**
@@ -69,9 +74,9 @@ export interface BranchNodeAttributes {
   /** The topic group (a note's, or the group a super-node stands for); null for an unplaced note. */
   group: string | null;
   colourIndex: number | null;
+  /** Always false: the board draws the labels, not Sigma. */
   forceLabel: boolean;
   hidden?: boolean;
-  labelColor?: string;
   emphasised?: boolean;
   zIndex?: number;
   [key: string]: unknown;
@@ -102,19 +107,25 @@ export type BranchGraph = Graph<BranchNodeAttributes, BranchEdgeAttributes>;
 export const groupNodeKey = (groupId: string) => `group:${groupId}`;
 const superEdgeKey = (a: string, b: string) => `super:${a}:${b}`;
 const hitKey = (edgeId: string) => `hit:${edgeId}`;
+/** Under every visible mark (their z-index is 0 to 3). */
+const hitZIndex = -1;
 
-/** A note's resting colour: its group's topic colour, or the plain note colour when it has none. */
+/** A note's resting colour: its group's topic colour, or the plain ink when it has none. */
 export function noteColour(colourIndex: number | null, palette: GraphPalette): string {
   return colourIndex === null ? palette.labelMuted : topicColour(palette, colourIndex);
 }
 
-export function relationColour(
-  stance: RelationBranchStance,
-  suggested: boolean,
-  palette: GraphPalette
-): string {
-  const base = palette.stance[stance] ?? palette.stance.related;
-  return suggested ? blendGraphColor(base, base, 0, branchSuggestionOpacity) : base;
+/** The hue of a relation's line while it is emphasised: its kind's, a suggestion's included. */
+export function relationColour(stance: RelationBranchStance, palette: GraphPalette): string {
+  return palette.stance[stance] ?? palette.stance.related;
+}
+
+/** The disc a topic group is drawn as when zoomed out, by the notes it stands for. */
+export function groupDotSize(notes: number): number {
+  return Math.min(
+    branchGroupSize.max,
+    branchGroupSize.min + Math.sqrt(Math.max(0, notes)) * branchGroupSize.perRootNote
+  );
 }
 
 /** Thickness of a line between two groups, from its weight against the heaviest one drawn. */
@@ -176,20 +187,20 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
     graph.addNode(groupNodeKey(group.id), {
       x: 0,
       y: 0,
-      size: 4,
+      size: groupDotSize(group.notes),
       label: group.legendLabel,
       color: topicColour(palette, group.colourIndex),
       kind: "group",
       group: group.id,
       colourIndex: group.colourIndex,
-      forceLabel: true,
+      forceLabel: false,
       hidden: true
     });
   for (const edge of model.edges) {
     graph.addUndirectedEdgeWithKey(edge.id, edge.a, edge.b, {
       type: edge.suggested ? "dashed" : "line",
       size: edge.suggested ? branchSuggestionThickness : branchEdgeThickness,
-      color: relationColour(edge.stance, edge.suggested, palette),
+      color: palette.edge,
       kind: "note",
       stance: edge.stance,
       suggested: edge.suggested,
@@ -197,12 +208,14 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       weight: 1,
       forceLabel: true
     });
-    // A dashed or thin line has gaps a pointer would fall through: each relation has an invisible,
-    // wider line of its own that answers hover and click, and stands for the relation.
+    // A dashed or thin line has gaps a pointer would fall through: each relation has a wider line
+    // of its own that answers hover and click, and stands for the relation. It is the canvas
+    // colour and drawn under every visible line (`hitZIndex`), so it never shows: no transparency.
     graph.addUndirectedEdgeWithKey(hitKey(edge.id), edge.a, edge.b, {
       type: "line",
       size: relationHitAreaScreenThickness,
-      color: blendGraphColor(palette.canvas, palette.canvas, 0, 0),
+      color: palette.canvas,
+      zIndex: hitZIndex,
       kind: "note",
       stance: edge.stance,
       suggested: edge.suggested,
@@ -220,7 +233,7 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       {
         type: "line",
         size: superEdgeThickness(edge.weight, heaviest),
-        color: palette.labelMuted,
+        color: palette.edge,
         kind: "super",
         stance: null,
         suggested: false,
@@ -299,7 +312,28 @@ function isEmphasised(
   return graph.extremities(key).includes(target.key);
 }
 
-/** The display attributes of a node this frame. */
+/** What a node is in the emphasis: the target itself (or an end of the relation), connected to it, or apart. */
+export type BranchEmphasis = "none" | "focus" | "near" | "receding";
+
+export function nodeEmphasis(
+  graph: BranchGraph,
+  key: string,
+  target: BranchTarget | null
+): BranchEmphasis {
+  if (!target) return "none";
+  const focus =
+    target.type === "node"
+      ? key === target.key
+      : graph.hasEdge(target.key) && graph.extremities(target.key).includes(key);
+  if (focus) return "focus";
+  return isEmphasised(graph, "node", key, target) ? "near" : "receding";
+}
+
+/**
+ * The display attributes of a node this frame. With nothing emphasised every dot rests in its
+ * topic hue; with something emphasised the dots that are part of it keep their hue and the others
+ * step down to the quiet ink rank, with no hue at all (D6).
+ */
 export function branchNodeDisplay(
   graph: BranchGraph,
   key: string,
@@ -317,17 +351,17 @@ export function branchNodeDisplay(
   const chosen = target?.type === "node" && target.key === key;
   return {
     hidden: false,
-    color: emphasised ? base : blendGraphColor(base, palette.canvas, 0, branchBackgroundOpacity),
-    labelColor: emphasised
-      ? palette.label
-      : blendGraphColor(palette.labelMuted, palette.canvas, 0, branchBackgroundLabelOpacity),
+    color: emphasised ? base : palette.quiet,
     emphasised: chosen,
-    zIndex: chosen ? 3 : emphasised ? 2 : 0,
-    ...(chosen ? { forceLabel: true } : {})
+    zIndex: chosen ? 3 : emphasised ? 2 : 0
   };
 }
 
-/** The display attributes of a line this frame; a hit area never shows. */
+/**
+ * The display attributes of a line this frame; a hit area never shows. A line rests in the
+ * boundary token and takes its kind's hue only while it is part of the emphasis (hover, focus,
+ * selection); its glyph keeps the hue at rest and steps down to the quiet ink while it recedes.
+ */
 export function branchEdgeDisplay(
   graph: BranchGraph,
   key: string,
@@ -338,20 +372,22 @@ export function branchEdgeDisplay(
   const attributes = graph.getEdgeAttributes(key);
   const isSuper = attributes.kind === "super";
   if (isSuper !== zoomedOut) return { hidden: true };
-  if (attributes.interactionTarget !== null) return { hidden: false };
-  if (isSuper) return { hidden: false, color: palette.labelMuted };
+  if (attributes.interactionTarget !== null) return { hidden: false, zIndex: hitZIndex };
+  if (isSuper) return { hidden: false, color: palette.edge };
   const stance = attributes.stance ?? "related";
-  const emphasised = isEmphasised(graph, "edge", key, target);
+  const emphasised = target !== null && isEmphasised(graph, "edge", key, target);
+  const receding = target !== null && !emphasised;
   const chosen = target?.type === "edge" && target.key === key;
   const resting = attributes.suggested ? branchSuggestionThickness : branchEdgeThickness;
-  const colour = emphasised
-    ? relationColour(stance, attributes.suggested, palette)
-    : blendGraphColor(palette.stance[stance], palette.canvas, 0, branchBackgroundOpacity);
   return {
     hidden: false,
-    color: colour,
-    glyphColor: emphasised ? palette.stance[stance] : colour,
-    size: chosen ? resting * 1.8 : resting,
+    color: emphasised ? relationColour(stance, palette) : palette.edge,
+    glyphColor: receding ? palette.quiet : relationColour(stance, palette),
+    size: chosen
+      ? resting * branchChosenGrowth
+      : emphasised
+        ? resting * branchEmphasisGrowth
+        : resting,
     zIndex: chosen ? 3 : emphasised ? 2 : 0
   };
 }

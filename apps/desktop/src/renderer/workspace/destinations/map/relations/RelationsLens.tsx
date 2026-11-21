@@ -1,15 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, ListTree } from "lucide-react";
-import type { MessageKey, Translator } from "@app/i18n";
+import type { Translator } from "@app/i18n";
 import { formatObjectAddress } from "@app/domain";
 
 import type { RelationsBranchResult } from "../../../../../shared/ipc-relations-branch";
 import { useAppEvent } from "../../../../lib/app-events";
-import { cn } from "../../../../lib/cn";
 import { useStableCallback } from "../../../../lib/stable-callback";
-import { relationTypeView, stanceTextClass } from "../../../../lib/relation-stance";
-import { ObjectKindGlyph, StanceGlyph } from "../../../../components/ui/glyphs";
-import { LineSample } from "../../../../components/graph/LineSamples";
+import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { isWebGLAvailable } from "../../../../components/graph/webgl";
 import { Button } from "../../../../components/ui/button";
 import {
@@ -20,11 +17,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "../../../../components/ui/dropdown-menu";
-import { EmptyState } from "../../../../components/ui/empty-state";
-import { ErrorState } from "../../../../components/ui/error-state";
-import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
+import { Skeleton } from "../../../../components/ui/skeleton";
+import { ChartFrame, type ChartState } from "../../../../components/viz";
 import type { PanelLoadState } from "../../../PanelFrame";
+import { columnWidth } from "../../columns";
+import { useViewportWidth } from "../../../use-workspace";
+import { useAddSource } from "../../../workspace-bridge";
 import {
   branchLevels,
   buildBranchModel,
@@ -42,24 +40,26 @@ import {
   type BranchRead
 } from "./branch-reads";
 import { RelationsCanvas, type BranchLayoutFactory } from "./RelationsCanvas";
-import { superNodeRatio } from "./branch-sigma";
-import { BranchNotices, DisplayToggle, ScopePicker, type RelationsDisplay } from "./lens-controls";
-import { RelationsAside, relationsBlockHeight } from "./RelationsTable";
-import { MapEmpty } from "../shape/ShapeView";
+import { BranchReadout } from "./BranchReadout";
+import { BranchKey } from "./branch-key";
+import { branchHeadline, branchKicker, branchStandfirst } from "./branch-words";
+import {
+  DepthControl,
+  DisplayToggle,
+  GroupLinks,
+  OutsideTopics,
+  ScopePicker,
+  type ColourDepth,
+  type RelationsDisplay
+} from "./lens-controls";
+import { RelationsTable, TableKeys } from "./RelationsTable";
+import { branchNotices } from "./table-model";
+import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
 import { useKnownNote, useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
 import { useObjectChanged } from "../../../../lib/object-events";
 
 export const surfaceId = "map-relations";
-
-type ColourDepth = 1 | 2 | 3;
-
-/** The grouping levels the control offers, each with its words. */
-const depthLevels = [
-  [1, "mapRelations.depth.one"],
-  [2, "mapRelations.depth.two"],
-  [3, "mapRelations.depth.three"]
-] as const satisfies readonly (readonly [ColourDepth, MessageKey])[];
 
 type Load =
   | { status: "loading" }
@@ -238,9 +238,13 @@ function CenterLens({
 }
 
 /**
- * The Grafo's branch scope (F5 D19, design record 7.5): the description, the colour depth and the
- * branch picker, then the canvas with its legend. The lens loads only while shown; a pushed change
- * to the notes or the tree reads the branch again in place once the burst settles.
+ * The Grafo's branch scope (F5 D19, design record 7.5; F6 D8): the colour depth, the scope, the
+ * display and the branch picker, then one card with the finding about the branch (kicker, headline),
+ * the canvas and its key, beside the readout of what the pointer is over or what was chosen, with the
+ * table of the same connections and the lists around it. Bounded by its host like the Árvore and
+ * the Ramo: the card and the readout scroll inside it, the page never. The lens loads only while
+ * shown; a pushed change to the notes or the tree reads the branch again in place once the burst
+ * settles.
  */
 function BranchLens({
   t,
@@ -259,11 +263,13 @@ function BranchLens({
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<BranchCursorItem | null>(frame?.selected ?? null);
+  // What the pointer is over: the readout writes it, the drawing never floats a card (D8).
+  const [hovered, setHovered] = useState<BranchCursorItem | null>(null);
   const [display, setDisplay] = useState<RelationsDisplay>(frame?.display ?? "both");
   const [webgl] = useState(() => isWebGLAvailable());
   const [unavailable, setUnavailable] = useState(false);
   const [known, setKnown] = useState<KnownScope | null>(null);
-  const helpId = useId();
+  const viewportWidth = useViewportWidth();
   const sensitivity = useWheelSensitivity(active);
   const scopeKey = scope ? `${scope.kind}:${scope.id}` : "";
   // Another "Open in Map" is another branch: the branch picked here gives way to it.
@@ -382,12 +388,12 @@ function BranchLens({
   const pending = known?.key === wantedKey ? known : null;
 
   // The levels the branch on screen has; while another branch is read the last answer's count
-  // stays, so the control does not flicker. Before any answer every level is offered.
+  // stays, so the control does not flicker. Null before any answer: the control waits.
   const readLevels =
     load.status === "ready"
       ? branchLevels(load.read.answer.topics, load.read.target.kind === "topic" ? 0 : 1)
       : null;
-  const [offeredLevels, setOfferedLevels] = useState(3);
+  const [offeredLevels, setOfferedLevels] = useState<number | null>(null);
   if (readLevels !== null && readLevels !== offeredLevels) setOfferedLevels(readLevels);
 
   const state = relationsState(load, model);
@@ -397,6 +403,7 @@ function BranchLens({
 
   const pick = (next: BranchScope, title: string) => {
     setSelected(null);
+    setHovered(null);
     setChosen(next);
     onScopeChange?.(next);
     setKnown({
@@ -408,9 +415,6 @@ function BranchLens({
 
   // "Só tabela" and a window that cannot draw WebGL read the same table, alone.
   const canvasShown = display === "both" && webgl && !unavailable;
-  // Without the canvas nothing is coloured: the same control groups the topics of the list.
-  const depthLabelKey = canvasShown ? "mapRelations.depth.label" : "mapRelationsTable.groupBy";
-  const depthHelpKey = canvasShown ? "mapRelations.depth.help" : "mapRelationsTable.groupByHelp";
   // With no branch on screen (a failure, a gone scope, no topics) or nothing connected in it, the
   // depth has nothing to colour or group: the control rests instead of promising a change.
   const depthRests =
@@ -418,181 +422,254 @@ function BranchLens({
     load.status === "missing" ||
     load.status === "noTopics" ||
     (model !== null && !hasConnections(model));
-  const aside = model ? (
-    <RelationsAside
+  const chooseItem = (item: BranchCursorItem | null) => {
+    setSelected(item);
+    if (item === null) setHovered(null);
+  };
+
+  // The finding, the key and the states are the card's; the readout is the panel's.
+  const ready = model !== null && hasConnections(model);
+  const frameState: ChartState =
+    load.status === "loading"
+      ? { status: "loading" }
+      : load.status === "error"
+        ? {
+            status: "error",
+            message: t(
+              canvasShown ? "mapRelations.error.message" : "mapRelationsTable.errorMessage"
+            ),
+            kept: t("mapRelations.error.kept"),
+            onRetry: () => setAttempt((value) => value + 1)
+          }
+        : load.status === "noTopics"
+          ? {
+              status: "empty",
+              headline: t("mapRelations.empty.noTopics"),
+              body: t("mapRelations.empty.noTopicsBody"),
+              action: <AddSourceButton t={t} />
+            }
+          : load.status === "missing"
+            ? {
+                status: "empty",
+                headline: t("mapRelations.empty.missing"),
+                body: t("mapRelations.empty.missingBody"),
+                action: <TreeButton t={t} onClick={onShowTree} />
+              }
+            : ready
+              ? { status: "ready" }
+              : {
+                  status: "empty",
+                  headline: t("mapRelations.empty.headline"),
+                  body: t("mapRelations.empty.body"),
+                  action: <TreeButton t={t} onClick={onShowTree} />
+                };
+  const notices = model
+    ? branchNotices(model)
+        .map((notice) =>
+          t(
+            notice === "truncated"
+              ? "mapRelationsTable.notice.truncated"
+              : "mapRelationsTable.notice.groupLines"
+          )
+        )
+        .join(" ")
+    : "";
+  const style = {
+    // At 960 the side panel keeps 288 px so the card keeps its drawing (the Ramo's rule).
+    "--map-inspector-w": `${viewportWidth < 1180 ? 288 : columnWidth("mapInspector", viewportWidth)}px`
+  } as CSSProperties;
+
+  const table = model ? (
+    <div className="grid min-w-0 gap-3">
+      {webgl && !unavailable ? null : (
+        // Not a failure of the person's data: a quiet note, and the table that carries the same.
+        <div className="grid max-w-4xl gap-1 rounded-lg border border-border bg-surface p-4 text-sm">
+          <p className="m-0 font-semibold text-foreground">
+            {t("mapRelations.failure.unavailable")}
+          </p>
+          <p className="m-0 text-secondary-foreground">
+            {t("mapRelations.failure.unavailableBody")}
+          </p>
+        </div>
+      )}
+      <RelationsTable
+        t={t}
+        model={model}
+        selected={selected}
+        onSelect={chooseItem}
+        onOpenNote={onOpenNote}
+        wide
+      />
+      <TableKeys t={t} />
+    </div>
+  ) : null;
+
+  const chart = model ? (
+    <RelationsCanvas
       t={t}
       model={model}
-      selected={selected}
-      onSelect={setSelected}
+      wheelZoomSensitivity={sensitivity}
       onOpenNote={onOpenNote}
-      onChoose={pick}
-      alone={!canvasShown}
+      onUnavailable={() => setUnavailable(true)}
+      selected={selected}
+      onSelect={chooseItem}
+      onInspect={setHovered}
+      {...(createLayout ? { createLayout } : {})}
+      // Stacked it has a height of its own; beside the readout it takes what the card leaves.
+      className="h-[clamp(20rem,52vh,34rem)] flex-1 @3xl:h-auto @3xl:min-h-0"
     />
   ) : null;
 
+  const hasAside = frameState.status === "ready" || frameState.status === "loading";
   return (
     <section
       data-surface={frame?.surface ?? surfaceId}
       data-state={state}
       aria-label={t("map.lens.relations")}
-      className="flex min-w-0 flex-col gap-3"
+      // Bounded by its host: the card and the readout scroll inside, the page never.
+      className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+      style={style}
     >
-      {/* The group's description: what the levels do and, when the branch is shallower than the
-          control, why the deeper ones are off. Radix's roving focus skips a disabled level, so its
-          own title is met by the pointer only; this reaches the keyboard and a screen reader. */}
-      <span id={helpId} className="sr-only">
-        {t(depthHelpKey)}
-        {offeredLevels < depthLevels.length ? `. ${t("mapRelations.depth.offHelp")}` : null}
-      </span>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="m-0 text-sm text-secondary-foreground">{t("mapRelations.description")}</p>
-        {/* With no topic there is nothing to group, show or pick: the controls wait for a tree. */}
+      <div
+        className={`flex flex-wrap items-center justify-end gap-x-3 gap-y-2 ${
+          // With no topic there is nothing to group, show or pick: the controls wait for a tree.
+          load.status === "noTopics" ? "hidden" : ""
+        }`}
+      >
+        <DepthControl
+          t={t}
+          levels={offeredLevels}
+          value={depth}
+          onChange={(next) => {
+            setSelected(null);
+            setHovered(null);
+            setDepth(next);
+          }}
+          canvas={canvasShown}
+          rests={depthRests}
+        />
+        <ScopePicker
+          t={t}
+          value="branch"
+          branchLabel={modelLabel ?? pending?.label ?? null}
+          onCenter={selected?.type === "node" && onCenter ? () => onCenter(selected.id) : undefined}
+        />
+        {/* In every state, so the controls keep one layout and the mode stays readable. */}
+        <DisplayToggle
+          t={t}
+          value={display}
+          onChange={setDisplay}
+          disabled={load.status === "loading"}
+        />
+        <BranchPicker
+          t={t}
+          model={model}
+          label={modelLabel ?? pending?.label ?? null}
+          title={model?.scopeTitle ?? pending?.title ?? null}
+          loading={load.status === "loading"}
+          noTopics={load.status === "noTopics"}
+          wanted={wanted}
+          active={active}
+          onPick={pick}
+        />
+      </div>
+      <div
+        className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:overflow-visible ${
+          hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""
+        } @3xl:grid-rows-[minmax(0,1fr)]`}
+        data-branch-host=""
+      >
         <div
-          className={cn(
-            "flex flex-wrap items-center gap-x-3 gap-y-2",
-            load.status === "noTopics" && "hidden"
-          )}
+          // The Árvore's card, class for class: one sheet for the lenses (round 3b).
+          className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:min-h-0 ${
+            canvasShown ? "@3xl:overflow-hidden" : "@3xl:overflow-y-auto"
+          }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-secondary-foreground" aria-hidden="true">
-              {t(depthLabelKey)}
-            </span>
-            <ToggleGroup
-              label={t(depthLabelKey)}
-              aria-describedby={helpId}
-              title={
-                offeredLevels < depthLevels.length
-                  ? `${t(depthHelpKey)}. ${t("mapRelations.depth.offHelp")}`
-                  : t(depthHelpKey)
-              }
-              disabled={depthRests}
-              // A level deeper than the branch would colour as its deepest does: it reads as that.
-              value={String(Math.min(depth, offeredLevels)) as "1" | "2" | "3"}
-              onValueChange={(value) => {
-                setSelected(null);
-                setDepth(Number(value) as ColourDepth);
-              }}
-            >
-              {depthLevels.map(([level, key]) => {
-                const deeper = level > offeredLevels;
-                return (
-                  <ToggleGroupItem
-                    key={level}
-                    value={String(level)}
-                    disabled={deeper || undefined}
-                    title={deeper ? t("mapRelations.depth.notThatDeep") : undefined}
-                  >
-                    {t(key)}
-                  </ToggleGroupItem>
-                );
-              })}
-            </ToggleGroup>
-          </div>
-          <ScopePicker
+          <ChartFrame
             t={t}
-            value="branch"
-            branchLabel={modelLabel ?? pending?.label ?? null}
-            onCenter={
-              selected?.type === "node" && onCenter ? () => onCenter(selected.id) : undefined
+            label={t("map.lens.relations")}
+            kicker={model ? branchKicker(t, model) : t("map.lens.relations")}
+            headline={
+              frameState.status === "ready" && model
+                ? branchHeadline(t, model)
+                : frameState.status === "loading"
+                  ? ""
+                  : (model?.scopeTitle ?? pending?.title ?? "")
             }
-          />
-          {/* In every state, so the controls keep one layout and the mode stays readable. */}
-          <DisplayToggle
-            t={t}
-            value={display}
-            onChange={setDisplay}
-            disabled={load.status === "loading"}
-          />
-          <BranchPicker
-            t={t}
-            model={model}
-            label={modelLabel ?? pending?.label ?? null}
-            title={model?.scopeTitle ?? pending?.title ?? null}
-            loading={load.status === "loading"}
-            noTopics={load.status === "noTopics"}
-            wanted={wanted}
-            active={active}
-            onPick={pick}
+            {...(frameState.status === "ready" && model && branchStandfirst(t, model)
+              ? { standfirst: branchStandfirst(t, model)! }
+              : {})}
+            state={frameState}
+            chart={chart}
+            table={table}
+            twin="table"
+            view={canvasShown ? "chart" : "table"}
+            onViewChange={(view) => setDisplay(view === "table" ? "table" : "both")}
+            switchLink={false}
+            howToRead={
+              model && canvasShown ? (
+                <BranchKey t={t} model={model} folds={viewportWidth < 1200} />
+              ) : undefined
+            }
+            {...(notices ? { truncation: notices } : {})}
+            skeleton={<RelationsSkeleton />}
+            className="h-full gap-3"
           />
         </div>
-      </div>
-      {load.status === "loading" ? (
-        <RelationsSkeleton t={t} tableOnly={display === "table"} />
-      ) : null}
-      {load.status === "error" ? (
-        <ErrorState
-          t={t}
-          message={t(canvasShown ? "mapRelations.error.message" : "mapRelationsTable.errorMessage")}
-          kept={t("mapRelations.error.kept")}
-          retryLabel={t("shell.actions.retry")}
-          onRetry={() => setAttempt((value) => value + 1)}
-        />
-      ) : null}
-      {load.status === "noTopics" ? (
-        <MapEmpty
-          t={t}
-          headline={t("mapRelations.empty.noTopics")}
-          body={t("mapRelations.empty.noTopicsBody")}
-        />
-      ) : null}
-      {load.status === "missing" ? (
-        <EmptyState
-          headline={t("mapRelations.empty.missing")}
-          className="max-w-xl"
-          action={<TreeButton t={t} onClick={onShowTree} />}
-        >
-          {t("mapRelations.empty.missingBody")}
-        </EmptyState>
-      ) : null}
-      {model && !hasConnections(model) ? (
-        <EmptyState
-          headline={t("mapRelations.empty.headline")}
-          className="max-w-xl"
-          action={<TreeButton t={t} onClick={onShowTree} />}
-        >
-          {t("mapRelations.empty.body")}
-        </EmptyState>
-      ) : null}
-      {model && hasConnections(model) ? (
-        <>
-          <BranchNotices t={t} model={model} />
-          {canvasShown ? (
-            <div className="grid min-w-0 gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_26rem]">
-              <div className="flex min-w-0 flex-col gap-3">
-                <RelationsCanvas
+        {hasAside ? (
+          <aside
+            aria-label={t("mapRelations.readout.label")}
+            className="flex min-h-0 min-w-0 flex-col border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+          >
+            {model && ready ? (
+              <ReadoutScroll label={t("mapRelations.readout.lists")} fade gutter="scrolling">
+                <BranchReadout
                   t={t}
                   model={model}
-                  wheelZoomSensitivity={sensitivity}
+                  item={hovered ?? selected}
+                  onSelect={chooseItem}
                   onOpenNote={onOpenNote}
-                  onUnavailable={() => setUnavailable(true)}
-                  selected={selected}
-                  onSelect={setSelected}
-                  {...(createLayout ? { createLayout } : {})}
-                  className={relationsBlockHeight}
+                  onCenter={onCenter}
                 />
-                <RelationsLegend t={t} model={model} />
+                {canvasShown ? (
+                  <section aria-label={t("mapRelationsTable.title")} className="grid min-w-0 gap-2">
+                    <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
+                      {t("mapRelationsTable.title")}
+                    </h3>
+                    <RelationsTable
+                      t={t}
+                      model={model}
+                      selected={selected}
+                      onSelect={chooseItem}
+                      onOpenNote={onOpenNote}
+                    />
+                    <TableKeys t={t} />
+                  </section>
+                ) : null}
+                <GroupLinks t={t} model={model} />
+                <OutsideTopics t={t} model={model} onChoose={pick} />
+              </ReadoutScroll>
+            ) : (
+              <div className="grid content-start gap-3" aria-hidden="true">
+                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
               </div>
-              {aside}
-            </div>
-          ) : (
-            <div className="grid min-w-0 gap-3">
-              {webgl && !unavailable ? null : (
-                // Not a failure of the person's data: a quiet note, and the table that carries the same.
-                <div className="grid max-w-4xl gap-1 rounded-lg border border-border bg-surface p-4 text-sm">
-                  <p className="m-0 font-semibold text-foreground">
-                    {t("mapRelations.failure.unavailable")}
-                  </p>
-                  <p className="m-0 text-secondary-foreground">
-                    {t("mapRelations.failure.unavailableBody")}
-                  </p>
-                </div>
-              )}
-              {aside}
-            </div>
-          )}
-        </>
-      ) : null}
+            )}
+          </aside>
+        ) : null}
+      </div>
     </section>
+  );
+}
+
+/** "Adicionar uma fonte": with no topic there is no branch, and the way to one is the first source. */
+function AddSourceButton({ t }: { t: Translator }) {
+  const addSource = useAddSource();
+  return (
+    <Button type="button" variant="primary" disabled={!addSource} onClick={addSource ?? undefined}>
+      {t("map.states.emptyAdd")}
+    </Button>
   );
 }
 
@@ -605,94 +682,22 @@ function TreeButton({ t, onClick }: { t: Translator; onClick: () => void }) {
   );
 }
 
-/** Loading keeps the layout: the canvas's block and the legend's two lines. */
-function RelationsSkeleton({ t, tableOnly }: { t: Translator; tableOnly: boolean }) {
-  return (
-    <LoadingState
-      t={t}
-      delayMs={0}
-      className={cn(
-        !tableOnly && "min-[1180px]:grid-cols-[minmax(0,1fr)_26rem] min-[1180px]:gap-4"
-      )}
-    >
-      {tableOnly ? null : (
-        <div className="grid min-w-0 gap-3">
-          <Skeleton className={cn(relationsBlockHeight, "rounded-lg")} />
-          <div className="grid max-w-(--measure) gap-2">
-            <Skeleton className="w-4/5" />
-            <Skeleton className="w-3/5" />
-          </div>
-        </div>
-      )}
-      <div className={cn("grid min-w-0 content-start gap-3", tableOnly && "max-w-4xl")}>
-        <Skeleton className="w-2/5" />
-        <Skeleton className="h-10 rounded-lg" />
-        <Skeleton className="h-10 rounded-lg" />
-        <Skeleton className="h-10 rounded-lg" />
-        <Skeleton className="h-10 rounded-lg" />
-      </div>
-    </LoadingState>
-  );
-}
-
 /**
- * The legend (design record 7.5): each topic colour with its name, each line with its stance glyph
- * and word, the dashed suggestion, and what a line's thickness says zoomed out. Colour is never
- * the only signal: every dot has its name beside it.
+ * Loading keeps the layout (F6 L37): the canvas's own frame, bordered on the card's ground, with
+ * soft bars where the dots and the lines will be, in the height the drawing takes.
  */
-export function RelationsLegend({ t, model }: { t: Translator; model: BranchModel }) {
+function RelationsSkeleton() {
   return (
-    <section
-      aria-label={t("mapRelations.legend.label")}
-      className="grid min-w-0 gap-1.5 text-xs text-secondary-foreground"
+    <div
+      aria-hidden="true"
+      className="grid h-[clamp(20rem,52vh,34rem)] min-h-0 flex-1 content-start gap-3 overflow-hidden rounded-lg border border-border bg-surface-raised p-4 @3xl:h-auto"
     >
-      <ul className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1.5 p-0">
-        <li className="font-semibold text-foreground">{t("mapRelations.legend.topics")}</li>
-        {model.groups.map((group) => (
-          <li key={group.id} className="inline-flex min-w-0 items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ background: `var(--graph-topic-${(group.colourIndex % 12) + 1})` }}
-            />
-            {group.legendLabel}
-          </li>
-        ))}
-        {model.unplaced > 0 ? (
-          <li className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2.5 shrink-0 rounded-full bg-secondary-foreground"
-            />
-            {t("mapRelations.legend.unplaced")}
-          </li>
-        ) : null}
-      </ul>
-      <ul className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1.5 p-0">
-        <li className="font-semibold text-foreground">{t("mapRelations.legend.lines")}</li>
-        {model.stances.map((stance) => (
-          <li
-            key={stance}
-            className={cn("inline-flex items-center gap-1.5", stanceTextClass[stance])}
-          >
-            <StanceGlyph stance={stance} size={12} />
-            <span className="text-secondary-foreground">
-              {/* The legend names the stance, as every connection legend does. */}
-              {t(relationTypeView(stance).wordKey)}
-            </span>
-          </li>
-        ))}
-        {model.hasSuggestions ? (
-          <li className="inline-flex items-center gap-1.5">
-            <LineSample suggested />
-            {t("mapRelations.legend.suggested")}
-          </li>
-        ) : null}
-      </ul>
-      {superNodeRatio(model) !== null ? (
-        <p className="m-0">{t("mapRelations.legend.thickness")}</p>
-      ) : null}
-    </section>
+      <Skeleton className="h-4 w-2/5" />
+      <Skeleton className="h-4 w-3/5" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-4 w-4/5" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
   );
 }
 

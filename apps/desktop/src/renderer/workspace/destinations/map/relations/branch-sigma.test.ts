@@ -5,9 +5,11 @@ import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens"
 import { branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
 import {
-  branchBackgroundLabelOpacity,
-  branchBackgroundOpacity,
   branchEdgeDisplay,
+  branchGroupSize,
+  groupDotSize,
+  nodeEmphasis,
+  relationColour,
   branchNodeDisplay,
   branchZoom,
   branchCarryKey,
@@ -33,13 +35,14 @@ const model = buildBranchModel(sampleBranch(), {
 });
 
 describe("the Grafo's Sigma graph", () => {
-  it("colours each note by its topic group's token and each line by its stance, a suggestion dashed", () => {
+  it("colours each note by its topic group's token and each line at rest in the boundary token, a suggestion dashed", () => {
     const graph = buildBranchSigmaGraph(model, palette);
     // Lática is colour index 1: --graph-topic-2.
     expect(graph.getNodeAttribute(branchNotes.acid.id, "color")).toBe(palette.topic[1]);
     expect(graph.getNodeAttribute(branchNotes.kombucha.id, "color")).toBe(palette.topic[0]);
     const supports = model.edges.find((edge) => edge.stance === "supports")!;
-    expect(graph.getEdgeAttribute(supports.id, "color")).toBe(palette.stance.supports);
+    // The kind's hue is not on the line until it is emphasised (F6 D8).
+    expect(graph.getEdgeAttribute(supports.id, "color")).toBe(palette.edge);
     expect(graph.getEdgeAttribute(supports.id, "type")).toBe("line");
     const suggested = model.edges.find((edge) => edge.suggested)!;
     expect(graph.getEdgeAttribute(suggested.id, "type")).toBe("dashed");
@@ -53,10 +56,16 @@ describe("the Grafo's Sigma graph", () => {
     });
   });
 
-  it("shows notes up close and one labelled pill per topic group zoomed out", () => {
+  it("shows notes up close and one disc per topic group zoomed out, sized by its notes", () => {
     const graph = buildBranchSigmaGraph(model, palette);
     const group = groupNodeKey(branchTopics.lactic);
     expect(graph.getNodeAttribute(group, "label")).toBe("Fermentação lática");
+    expect(graph.getNodeAttribute(group, "size")).toBe(
+      groupDotSize(model.groups.find((entry) => entry.id === branchTopics.lactic)!.notes)
+    );
+    expect(groupDotSize(0)).toBe(branchGroupSize.min);
+    expect(groupDotSize(1_000_000)).toBe(branchGroupSize.max);
+    expect(groupDotSize(40)).toBeGreaterThan(groupDotSize(4));
     expect(branchNodeDisplay(graph, group, null, false, palette).hidden).toBe(true);
     expect(branchNodeDisplay(graph, group, null, true, palette).hidden).toBe(false);
     expect(branchNodeDisplay(graph, branchNotes.acid.id, null, true, palette).hidden).toBe(true);
@@ -100,20 +109,105 @@ describe("the Grafo's Sigma graph", () => {
     expect(superEdgeThickness(5, 40)).toBeGreaterThan(superEdgeThickness(2, 40));
   });
 
-  it("fades what a chosen note does not touch and keeps its relations in their stance colour", () => {
+  it("steps what a chosen note does not touch down an ink rank, with no hue, and gives its relations their kind's hue", () => {
     const graph = buildBranchSigmaGraph(model, palette);
     const target = { type: "node" as const, key: branchNotes.acid.id };
     const chosen = branchNodeDisplay(graph, branchNotes.acid.id, target, false, palette);
-    expect(chosen.forceLabel).toBe(true);
     expect(chosen.emphasised).toBe(true);
+    expect(chosen.color).toBe(palette.topic[1]);
     const far = branchNodeDisplay(graph, branchNotes.yeast.id, target, false, palette);
-    expect(far.color).toMatch(/^rgba\(/u);
+    // A receding dot is the quiet ink: no topic hue, and no alpha form of any colour.
+    expect(far.color).toBe(palette.quiet);
+    expect(palette.topic).not.toContain(far.color);
     const touching = model.edges.find(
       (edge) => edge.a === branchNotes.acid.id || edge.b === branchNotes.acid.id
     )!;
-    expect(branchEdgeDisplay(graph, touching.id, target, false, palette).glyphColor).toBe(
+    const touched = branchEdgeDisplay(graph, touching.id, target, false, palette);
+    expect(touched.color).toBe(palette.stance[touching.stance]);
+    expect(touched.glyphColor).toBe(palette.stance[touching.stance]);
+    const apart = model.edges.find(
+      (edge) => edge.a !== branchNotes.acid.id && edge.b !== branchNotes.acid.id
+    )!;
+    const receding = branchEdgeDisplay(graph, apart.id, target, false, palette);
+    expect(receding.color).toBe(palette.edge);
+    expect(receding.glyphColor).toBe(palette.quiet);
+    // The same note with nothing emphasised: every line at rest, every glyph in its kind's hue.
+    expect(branchEdgeDisplay(graph, touching.id, null, false, palette).color).toBe(palette.edge);
+    expect(branchEdgeDisplay(graph, touching.id, null, false, palette).glyphColor).toBe(
       palette.stance[touching.stance]
     );
+    expect(nodeEmphasis(graph, branchNotes.acid.id, target)).toBe("focus");
+    expect(nodeEmphasis(graph, branchNotes.yeast.id, target)).toBe("receding");
+    expect(nodeEmphasis(graph, branchNotes.yeast.id, null)).toBe("none");
+  });
+
+  it("keeps the two hue systems apart: no line or glyph takes a topic value, no dot a stance value, nothing a translucent form", () => {
+    // Every state the reducers can be asked for: nothing emphasised, each note, each relation, and
+    // each topic group zoomed out; the colours they hand Sigma are read back.
+    const graph = buildBranchSigmaGraph(model, palette);
+    const topics = new Set(palette.topic);
+    // "Related" is a neutral ink (the same grey as `--text-tertiary`): it is no hue, so a receding
+    // dot may share its value; the five kinds with a hue may not be on any dot.
+    const ink = new Set([
+      palette.quiet,
+      palette.labelMuted,
+      palette.label,
+      palette.edge,
+      palette.canvas
+    ]);
+    const stances = new Set(Object.values(palette.stance).filter((color) => !ink.has(color)));
+    const targets = [
+      null,
+      ...model.nodes.map((node) => ({ type: "node" as const, key: node.id })),
+      ...model.edges.map((edge) => ({ type: "edge" as const, key: edge.id })),
+      ...model.groups.map((group) => ({ type: "node" as const, key: groupNodeKey(group.id) }))
+    ];
+    const hex = /^#[0-9a-f]{6}$/u;
+    let seen = 0;
+    for (const zoomedOut of [false, true])
+      for (const target of targets) {
+        graph.forEachNode((key) => {
+          const color = branchNodeDisplay(graph, key, target, zoomedOut, palette).color;
+          if (color === undefined) return;
+          seen += 1;
+          expect(color, `node ${key}`).toMatch(hex);
+          expect(stances.has(color), `node ${key} takes a stance value`).toBe(false);
+        });
+        graph.forEachEdge((key) => {
+          const display = branchEdgeDisplay(graph, key, target, zoomedOut, palette);
+          for (const color of [display.color, display.glyphColor]) {
+            if (color === undefined) continue;
+            seen += 1;
+            expect(color, `edge ${key}`).toMatch(hex);
+            expect(topics.has(color), `edge ${key} takes a topic value`).toBe(false);
+          }
+        });
+      }
+    expect(seen).toBeGreaterThan(500);
+    // The colours the graph is built with obey the same split.
+    graph.forEachNode((key, attributes) => {
+      expect(stances.has(attributes.color), key).toBe(false);
+    });
+    graph.forEachEdge((key, attributes) => {
+      expect(topics.has(attributes.color), key).toBe(false);
+      expect(attributes.color, key).toMatch(hex);
+    });
+    // A kind's hue is the stance token, whatever the suggestion state.
+    expect(relationColour("supports", palette)).toBe(palette.stance.supports);
+  });
+
+  it("answers the pointer with a hit line under every visible mark and in the canvas colour, never translucent", () => {
+    const graph = buildBranchSigmaGraph(model, palette);
+    const edge = model.edges[0]!;
+    const hit = `hit:${edge.id}`;
+    expect(graph.getEdgeAttribute(hit, "color")).toBe(palette.canvas);
+    const display = branchEdgeDisplay(graph, hit, null, false, palette);
+    expect(display.hidden).toBe(false);
+    expect(display.zIndex).toBeLessThan(0);
+    for (const target of [null, { type: "edge" as const, key: edge.id }]) {
+      const visible = branchEdgeDisplay(graph, edge.id, target, false, palette);
+      expect(visible.zIndex!).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it("carries a stance glyph only where the line is long enough on screen, at its midpoint", () => {
@@ -193,7 +287,7 @@ describe("a Grafo built again for the same branch", () => {
     expect(branchCarryKey(deeper)).toBe(branchCarryKey(model));
   });
 
-  it("lets what recedes stay readable: labels at 3:1 on the canvas in both themes, lines and dots still seen", () => {
+  it("lets what recedes stay readable: the quiet ink and the resting line keep their bars on the canvas in both themes", () => {
     const luminance = (hex: string) => {
       const channels = [16, 8, 0].map((shift) => {
         const value = ((Number.parseInt(hex.slice(1), 16) >> shift) & 255) / 255;
@@ -205,21 +299,15 @@ describe("a Grafo built again for the same branch", () => {
       const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
       return (high! + 0.05) / (low! + 0.05);
     };
+    // Light is the fallback palette; dark is tokens.css's own block (a test keeps the fallbacks equal).
     const themes = [
-      { canvas: palette.canvas, text: palette.labelMuted },
-      { canvas: "#171e28", text: "#b6c3d3" }
+      { canvas: palette.canvas, quiet: palette.quiet, edge: palette.edge },
+      { canvas: "#171e28", quiet: "#9daabd", edge: "#7a899f" }
     ];
-    for (const { canvas, text } of themes) {
-      const over = (colour: string, opacity: number) => {
-        const from = Number.parseInt(colour.slice(1), 16);
-        const to = Number.parseInt(canvas.slice(1), 16);
-        const mixed = [16, 8, 0].map((shift) =>
-          Math.round(((from >> shift) & 255) * opacity + ((to >> shift) & 255) * (1 - opacity))
-        );
-        return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-      };
-      expect(ratio(over(text, branchBackgroundLabelOpacity), canvas)).toBeGreaterThanOrEqual(3);
+    for (const { canvas, quiet, edge } of themes) {
+      // A receding dot and label: text size, 4.5:1. A line at rest is a boundary: 3:1.
+      expect(ratio(quiet, canvas)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(edge, canvas)).toBeGreaterThanOrEqual(3);
     }
-    expect(branchBackgroundOpacity).toBeGreaterThanOrEqual(0.35);
   });
 });

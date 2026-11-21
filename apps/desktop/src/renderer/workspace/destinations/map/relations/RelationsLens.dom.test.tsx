@@ -50,12 +50,16 @@ const chip = () =>
   dom.document.querySelector(
     `button[aria-label="${en("mapRelations.scope.menu")}"]`
   ) as HTMLButtonElement | null;
+/** The grouping control, or null: a branch with no levels to choose among has none (FU-13). */
+const depthGroup = () =>
+  dom.document.querySelector(
+    `[role="group"][aria-label="${en("mapRelationsTable.groupBy")}"]`
+  ) as HTMLElement | null;
 const depthRests = () =>
-  [...depthGroup().querySelectorAll("button")].every((item) => item.hasAttribute("disabled"));
-const depthGroup = () => dom.document.querySelector('[role="group"][aria-label]') as HTMLElement;
+  [...depthGroup()!.querySelectorAll("button")].every((item) => item.hasAttribute("disabled"));
 
 describe("the Grafo header when the read fails (the way out stays open)", () => {
-  it("keeps the branch chip enabled, naming what it is for, and rests the depth control", async () => {
+  it("keeps the branch chip enabled, naming what it is for, and draws no grouping control for a branch it never read", async () => {
     branch.mockRejectedValue(new Error("no"));
     await dom.render(lens());
     await settle();
@@ -64,7 +68,7 @@ describe("the Grafo header when the read fails (the way out stays open)", () => 
     expect(button).not.toBeNull();
     expect(button!.disabled).toBe(false);
     expect(button!.textContent).toContain("Choose the branch");
-    expect(depthRests()).toBe(true);
+    expect(depthGroup()).toBeNull();
     // The table alone says connections, not a graph it never drew.
     expect(dom.document.body.textContent).toContain(
       "The connections of this branch could not be loaded."
@@ -72,12 +76,12 @@ describe("the Grafo header when the read fails (the way out stays open)", () => 
     expect(dom.document.body.textContent).not.toContain("The graph could not be loaded.");
   });
 
-  it("rests the depth control and keeps the chip for a branch that is gone", async () => {
+  it("draws no grouping control and keeps the chip for a branch that is gone", async () => {
     branch.mockResolvedValue(null);
     await dom.render(lens());
     await settle();
     expect(chip()!.disabled).toBe(false);
-    expect(depthRests()).toBe(true);
+    expect(depthGroup()).toBeNull();
   });
 
   it("waits only while the first read is under way, and keeps the depth control for a connected branch", async () => {
@@ -100,12 +104,11 @@ describe("the Grafo header when the read fails (the way out stays open)", () => 
   });
 });
 
-describe("the grouping levels a branch has (gate U2)", () => {
+describe("the grouping levels a branch has (gate U2, FU-13)", () => {
   const items = () =>
-    [...depthGroup().querySelectorAll("button")].map((item) => ({
+    [...depthGroup()!.querySelectorAll("button")].map((item) => ({
       text: item.textContent,
       disabled: item.hasAttribute("disabled"),
-      title: item.getAttribute("title"),
       pressed: item.getAttribute("aria-pressed")
     }));
 
@@ -114,41 +117,42 @@ describe("the grouping levels a branch has (gate U2)", () => {
     branch.mockResolvedValue(sampleBranch());
     await dom.render(lens());
     await settle();
-    expect(items().map((item) => item.disabled)).toEqual([false, false, true]);
-    expect(items()[2]!.title).toBe(en("mapRelations.depth.notThatDeep"));
-    expect(items()[1]!.title).toBeNull();
-  });
-
-  it("offers only the first level on a one-level tree, and shows it pressed", async () => {
-    branch.mockResolvedValue(sampleBranch({ topics: sampleBranch().topics.slice(0, 1) }));
-    await dom.render(lens());
-    await settle();
-    expect(items().map((item) => item.disabled)).toEqual([false, true, true]);
+    expect(items().map((item) => item.text)).toEqual(["level 1", "level 2"]);
+    expect(items().every((item) => !item.disabled)).toBe(true);
     expect(items()[0]!.pressed).toBe("true");
   });
 
-  it("says why the deeper levels are off in the group's description, which keyboard and screen readers meet", async () => {
+  it("does not offer a grouping on a one-level tree: nothing to group, no control to promise it", async () => {
     branch.mockResolvedValue(sampleBranch({ topics: sampleBranch().topics.slice(0, 1) }));
     await dom.render(lens());
     await settle();
-    const described = depthGroup().getAttribute("aria-describedby");
-    const description = dom.document.getElementById(described ?? "")?.textContent ?? "";
-    expect(description).toContain(en("mapRelations.depth.offHelp"));
-    expect(depthGroup().getAttribute("title")).toContain(en("mapRelations.depth.offHelp"));
+    expect(dom.document.querySelector("[data-state=success]")).not.toBeNull();
+    expect(depthGroup()).toBeNull();
+    // Nor a "level 2" or "level 3" anywhere on the page.
+    expect(dom.document.body.textContent).not.toContain("level 2");
+    expect(dom.document.body.textContent).not.toContain("level 3");
   });
 
-  it("says nothing of levels turned off when the branch is as deep as the control", async () => {
+  it("offers all three levels on a branch as deep as the control", async () => {
     const deep = sampleBranch();
     const kefir = deep.topics.find((topic) => topic.id === branchTopics.kefir)!;
     deep.topics.push({ ...kefir, id: branchId("topic:kefir-water"), parentId: kefir.id });
     branch.mockResolvedValue(deep);
     await dom.render(lens());
     await settle();
+    expect(items().map((item) => item.text)).toEqual(["level 1", "level 2", "level 3"]);
     expect(items().every((item) => !item.disabled)).toBe(true);
-    const described = depthGroup().getAttribute("aria-describedby");
-    expect(dom.document.getElementById(described ?? "")?.textContent ?? "").not.toContain(
-      en("mapRelations.depth.offHelp")
+  });
+
+  it("gives its help to the keyboard and a screen reader through the group's description", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    const described = depthGroup()!.getAttribute("aria-describedby");
+    expect(dom.document.getElementById(described ?? "")?.textContent).toBe(
+      en("mapRelationsTable.groupByHelp")
     );
+    expect(depthGroup()!.getAttribute("title")).toBe(en("mapRelationsTable.groupByHelp"));
   });
 });
 
@@ -163,7 +167,7 @@ describe("the Grafo with no topic yet (gate U2)", () => {
     await settle();
     expect(dom.document.querySelector("[data-state=empty]")).not.toBeNull();
     // Grouping, the view switch and the branch chip wait for a tree: none is shown.
-    expect(depthGroup().closest(".hidden")).not.toBeNull();
+    expect(depthGroup()).toBeNull();
     expect(chip()!.closest(".hidden")).not.toBeNull();
     const add = [...dom.document.querySelectorAll("button")].find(
       (button) => button.textContent === en("map.states.emptyAdd")

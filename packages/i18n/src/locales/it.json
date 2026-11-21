@@ -5243,6 +5243,7 @@
     "description": "Connessioni tra le note di un ramo",
     "edge": {
       "description": "«{first}» {verb} «{second}».",
+      "linked": "«{first}» e «{second}»: {linked}.",
       "suggested": "Suggerita: non ancora confermata."
     },
     "empty": {
@@ -5267,6 +5268,19 @@
     "group": {
       "description": "{topic}. Note nel grafo: {notes}. Connessioni con altri argomenti: {count}."
     },
+    "headline": {
+      "one": "{connections} collega {notes} in {topics}",
+      "other": "{connections} collegano {notes} in {topics}",
+      "plainOne": "{connections} collega {notes}",
+      "plainOther": "{connections} collegano {notes}"
+    },
+    "key": {
+      "line": "linea = connessione; del colore del tipo al passaggio"
+    },
+    "kicker": {
+      "branch": "Grafo · ramo {title}",
+      "source": "Grafo · fonte {title}"
+    },
     "legend": {
       "direct": "{topic} (note dirette)",
       "label": "Legenda",
@@ -5280,6 +5294,24 @@
       "description": "{title}. Argomento: {topic}. Connessioni: {count}.",
       "meta": "Argomento: {topic} · Connessioni: {count}"
     },
+    "readout": {
+      "byKind": "Per tipo di connessione",
+      "connectionsOf": "Connessioni di questa nota",
+      "facts": {
+        "connections": "Connessioni",
+        "notes": "Note",
+        "suggestions": "Suggerite"
+      },
+      "kicker": {
+        "note": "Nota",
+        "overview": "Lettura",
+        "relation": "Connessione"
+      },
+      "label": "Lettura del grafo",
+      "lists": "Dettagli del ramo",
+      "notesOf": "Note di questa connessione",
+      "pick": "Punta una nota o una connessione nel disegno, o scegli una riga della tabella, per leggere qui i dettagli. Un clic sceglie; un doppio clic apre la nota accanto alla Mappa."
+    },
     "scope": {
       "above": "Sopra",
       "areas": "Aree",
@@ -5289,6 +5321,10 @@
       "menu": "Scegli il ramo",
       "source": "Fonte: {title}",
       "sourceUnnamed": "questa fonte"
+    },
+    "standfirst": {
+      "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
+      "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
     },
     "untitledTopic": "Argomento senza nome"
   },
@@ -5323,7 +5359,8 @@
     },
     "suggested": "suggerita",
     "title": "Stesse connessioni in tabella",
-    "to": "A"
+    "to": "A",
+    "topic": "Argomento"
   },
   "settingsShell": {
     "navChangedMany": "{count} impostazioni modificate",

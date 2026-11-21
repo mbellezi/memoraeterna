@@ -5243,6 +5243,7 @@
     "description": "Connexions entre les notes d’une branche",
     "edge": {
       "description": "« {first} » {verb} « {second} ».",
+      "linked": "« {first} » et « {second} » : {linked}.",
       "suggested": "Suggérée : pas encore confirmée."
     },
     "empty": {
@@ -5267,6 +5268,19 @@
     "group": {
       "description": "{topic}. Notes dans le graphe : {notes}. Connexions avec d’autres thèmes : {count}."
     },
+    "headline": {
+      "one": "{connections} relie {notes} dans {topics}",
+      "other": "{connections} relient {notes} dans {topics}",
+      "plainOne": "{connections} relie {notes}",
+      "plainOther": "{connections} relient {notes}"
+    },
+    "key": {
+      "line": "ligne = connexion ; de la couleur du type au survol"
+    },
+    "kicker": {
+      "branch": "Graphe · branche {title}",
+      "source": "Graphe · source {title}"
+    },
     "legend": {
       "direct": "{topic} (notes directes)",
       "label": "Légende",
@@ -5280,6 +5294,24 @@
       "description": "{title}. Thème : {topic}. Connexions : {count}.",
       "meta": "Thème : {topic} · Connexions : {count}"
     },
+    "readout": {
+      "byKind": "Par type de connexion",
+      "connectionsOf": "Connexions de cette note",
+      "facts": {
+        "connections": "Connexions",
+        "notes": "Notes",
+        "suggestions": "Suggérées"
+      },
+      "kicker": {
+        "note": "Note",
+        "overview": "Lecture",
+        "relation": "Connexion"
+      },
+      "label": "Lecture du graphe",
+      "lists": "Détails de la branche",
+      "notesOf": "Notes de cette connexion",
+      "pick": "Pointez une note ou une connexion dans le dessin, ou choisissez une ligne du tableau, pour lire ici les détails. Un clic choisit ; un double-clic ouvre la note à côté de la Carte."
+    },
     "scope": {
       "above": "Au-dessus",
       "areas": "Domaines",
@@ -5289,6 +5321,10 @@
       "menu": "Choisir la branche",
       "source": "Source : {title}",
       "sourceUnnamed": "cette source"
+    },
+    "standfirst": {
+      "one": "{count} suggestion du Jardinier attend une décision et se dessine en pointillés.",
+      "other": "{count} suggestions du Jardinier attendent une décision et se dessinent en pointillés."
     },
     "untitledTopic": "Thème sans nom"
   },
@@ -5323,7 +5359,8 @@
     },
     "suggested": "suggérée",
     "title": "Mêmes connexions en tableau",
-    "to": "Vers"
+    "to": "Vers",
+    "topic": "Thème"
   },
   "settingsShell": {
     "navChangedMany": "{count} réglages modifiés",
