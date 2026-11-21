@@ -127,9 +127,11 @@ async function run() {
   const hasInteractions = plan.jobs.some((job) => (job.files?.interactions ?? []).length > 0);
   if (plan.focus || hasInteractions || plan.reducedMotion || plan.contrast) {
     window.webContents.debugger.attach("1.3");
-    if (plan.focus || hasInteractions || plan.contrast) {
+    if (plan.focus || hasInteractions) {
       // A window that is not shown has no focus of its own: let the page believe it has it, so a
-      // focused element matches :focus and :focus-visible.
+      // focused element matches :focus and :focus-visible. (`--contrast` turns it on only while it
+      // reads the page: a focused field's caret blinks in a page that believes it has focus, and a
+      // shot taken then would differ from the next one.)
       await window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {
         enabled: true
       });
@@ -202,8 +204,11 @@ async function run() {
    */
   async function readContrast(file, problems) {
     if (!plan.contrast) return null;
+    const emulation = (enabled) =>
+      window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled });
+    const keepsEmulation = Boolean(plan.focus) || hasInteractions;
     try {
-      window.webContents.focus();
+      if (!keepsEmulation) await emulation(true);
       window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Shift" });
       window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Shift" });
       // The transform that built `run.ts` may wrap named functions in a helper the page does not have.
@@ -221,6 +226,8 @@ async function run() {
     } catch (error) {
       problems.push(`the contrast reading failed: ${messageOf(error)}`);
       return null;
+    } finally {
+      if (!keepsEmulation) await emulation(false).catch(() => undefined);
     }
   }
 
