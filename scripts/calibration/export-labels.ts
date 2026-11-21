@@ -756,13 +756,11 @@ export async function runExportCli(argv: readonly string[]): Promise<void> {
 }
 
 if (import.meta.main) {
-  try {
-    await runExportCli(process.argv.slice(2));
-  } catch (error) {
+  runExportCli(process.argv.slice(2)).catch((error: unknown) => {
     // Driver errors can echo the connection string; report only a content-free summary.
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[labels] ${message.replace(/postgres(ql)?:\/\/\S+/giu, "postgres://***")}`);
     console.error("Run with --help for usage.");
     process.exitCode = 1;
-  }
+  });
 }
