@@ -1212,6 +1212,16 @@ build (Wed 12-02 night aggressive, Thu 12-03 night likely).
 *To fill:* one row per change of a step's command, argv, environment or timeout after I-01 — the orchestrator with
 each such change (a defect card's step fix with its test, or a calibration).
 
+### Ingestion A/B rulings added before A1 (D53, section 4)
+
+- *Amended 2026-11-21 before A1 (D53, R6):* R30 counts calls on remote generative lanes. Rows on a local lane (local
+  reranking, embeddings) are not in R30, as in X7 and in today's figure of about 27. "Counted in R30 like any call"
+  applies to a decide or `relation_typing` call when it ran on the remote lane. The arm report keeps listing the local
+  rows per task.
+- *Amended 2026-11-21 before A1 (D53, R7):* `mixedRows` (rows that name chapters together with a single-document root,
+  attributed to the chapters) is printed by O1 and by every arm report. O1's reading must show 0 on the reference run;
+  otherwise the orchestrator decides the attribution before A1.
+
 ### Exit section (T234)
 
 *To fill:* the exit runs' table with the informational runs beside it, the E1-E9 results, the final commit and, if
