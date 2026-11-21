@@ -1,0 +1,16 @@
+{
+  "control": "dead run: the runner died after the first run's step started, leaving its lock line and no log line",
+  "progress": {
+    "schema": "memora-nightly-progress/v1",
+    "runId": "X-01",
+    "kind": "exit",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "pid": 812,
+    "startedAt": "2026-12-03T00:30:00.000Z",
+    "heartbeatAt": "2026-12-03T02:10:00.000Z",
+    "build": "done",
+    "locked": true,
+    "steps": ["static", "firstrun"]
+  },
+  "lock": "nightly:X-01 pid 812 run X-01\n"
+}

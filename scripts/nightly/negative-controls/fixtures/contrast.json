@@ -1,0 +1,7 @@
+{
+  "control": "contrast: the light theme's --text-tertiary lightened under its 4.5:1 minimum",
+  "tokens": "apps/desktop/src/renderer/tokens.css",
+  "find": "--text-tertiary: #5a6577;",
+  "replace": "--text-tertiary: #c9ced6;",
+  "expectFailure": "FAIL light --text-tertiary (#c9ced6)"
+}

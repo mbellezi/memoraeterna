@@ -1,0 +1,8 @@
+{
+  "control": "out of bar: the first run's first replay at 10.5 min against its <=10 bar",
+  "runId": "X-01",
+  "kpi": "firstrun.replay1.minutes",
+  "unit": "firstrun.replay1",
+  "value": 10.5,
+  "inBarValue": 9.5
+}

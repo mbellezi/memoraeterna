@@ -1,0 +1,11 @@
+{
+  "control": "stall: 12 minutes with both clocks advancing together (no sleep), then J1 fails",
+  "stallMinutes": 12,
+  "stall": {
+    "at": "2026-12-03T00:55:00.000Z",
+    "minutes": 12,
+    "evidence": "no heartbeat progress in the step's log"
+  },
+  "failingUnit": "j1",
+  "failure": { "state": "failed", "exitCode": 1 }
+}
