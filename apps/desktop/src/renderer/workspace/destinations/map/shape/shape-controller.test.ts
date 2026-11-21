@@ -125,7 +125,7 @@ describe("showing the shape", () => {
     expect(topicReadLimits.shapeDepthMax).toBe(7);
   });
 
-  it("reads the growth of every topic in the last 7 days, 200 topics at a time", async () => {
+  it("reads 90 days of every topic's arrivals, 200 topics at a time (the 7-day +N and the sparkline)", async () => {
     const nodes = bigNodes(450);
     const h = harness(() => Promise.resolve(sampleShape({ nodes })));
     h.controller.show(true, t);
@@ -134,7 +134,7 @@ describe("showing the shape", () => {
     expect(h.api.history.mock.calls.map(([input]) => input.topicIds.length)).toEqual([
       200, 200, 50
     ]);
-    expect(h.api.history.mock.calls.every(([input]) => input.days === 7)).toBe(true);
+    expect(h.api.history.mock.calls.every(([input]) => input.days === 90)).toBe(true);
     const growth = h.controller.getSnapshot().growth;
     expect(growth.status).toBe("ready");
     // Every topic had one arrival of its own; the root holds all of them.

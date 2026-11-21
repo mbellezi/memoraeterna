@@ -5,7 +5,7 @@ import type { DesktopApi } from "../../../../../shared/ipc";
 import { onTreeChanged, type TreeChangedListener } from "../../../../lib/app-events";
 import { isSilentRefresh, type LoadOutcome } from "../../../../lib/hidden-view";
 import { nextAnnouncement } from "../../../../components/topic-page/topic-page-model";
-import { growthDays, growthRequests, subtreeGrowth } from "./shape-growth";
+import { growthRequests, historyDays, ownDaily, ownGrowth, subtreeSums } from "./shape-growth";
 
 export type ShapeLoad =
   | { status: "loading" }
@@ -36,10 +36,19 @@ export type ChangeDetail =
   | { status: "missing" }
   | { status: "ready"; changeSet: TopicChangeSet };
 
-/** The growth column: notes that arrived in each topic and under it over the last days. */
+/**
+ * The growth: notes that arrived in each topic over the last 90 days. `byTopic` is the 7-day count
+ * of a topic and everything under it ("+N", the fill's share), `own` the topic's own 7-day count
+ * (its direct notes' "+N"), `daily` the topic's own arrivals per day (the sparkline).
+ */
 export type ShapeGrowth =
   | { status: "idle" | "loading" | "error" }
-  | { status: "ready"; byTopic: ReadonlyMap<string, number> };
+  | {
+      status: "ready";
+      byTopic: ReadonlyMap<string, number>;
+      own: ReadonlyMap<string, number>;
+      daily: ReadonlyMap<string, readonly number[]>;
+    };
 
 export interface ShapeSnapshot {
   load: ShapeLoad;
@@ -337,8 +346,8 @@ export class ShapeController {
   }
 
   /**
-   * The growth of every topic read: one `topics.history` per 200 topics, one after the other. A
-   * newer shape drops the answer of an older one, and a failure shows "—" in the column.
+   * The growth of every topic read: one `topics.history` of 90 days per 200 topics, one after the
+   * other. A newer shape drops the answer of an older one, and a failure shows "—" in the column.
    */
   private async loadGrowth(nodes: TopicShape["nodes"]): Promise<void> {
     const token = ++this.growthToken;
@@ -347,11 +356,15 @@ export class ShapeController {
     try {
       const series = [];
       for (const topicIds of growthRequests(nodes)) {
-        const part = await this.deps.api().history({ topicIds, days: growthDays });
+        const part = await this.deps.api().history({ topicIds, days: historyDays });
         if (token !== this.growthToken) return;
         series.push(...part);
       }
-      this.update({ growth: { status: "ready", byTopic: subtreeGrowth(nodes, series) } });
+      const daily = ownDaily(series);
+      const own = ownGrowth(daily);
+      this.update({
+        growth: { status: "ready", byTopic: subtreeSums(nodes, own), own, daily }
+      });
     } catch {
       if (token === this.growthToken && !keep) this.update({ growth: { status: "error" } });
     }

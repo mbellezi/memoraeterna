@@ -226,6 +226,13 @@ export const surfaces: readonly SurfaceEntry[] = [
   contextTab("graph"),
   contextTab("history"),
   contextTab("ask"),
+  // The topic panel's shape block (F6 T213): its subtopics as a list-icicle.
+  entry(
+    "context-topic-shape",
+    "context",
+    "workspace/context/topic-shape-block.tsx",
+    "workspace/context/topic-shape-block.screen.tsx"
+  ),
 
   // Overlays: Cmd-K, the Add menu, the drop overlay and quick-look (a non-modal sheet).
   entry(

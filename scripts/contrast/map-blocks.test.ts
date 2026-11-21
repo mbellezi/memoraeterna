@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { mapBlockFills } from "../../apps/desktop/src/renderer/workspace/destinations/map/shape/icicle-layout.ts";
 import { contrastRatio, parseHexColour, parseTokenSets, type Rgb } from "./contrast.ts";
 
 /**
- * The blocks of Map › Árvore are drawn on a surface mixed onto `--surface-raised`
- * (`mapBlockFill`), which `npm run contrast` cannot see: it checks token pairs on the surfaces.
- * These are the pairs a block adds, on every level's fill and the selected one, in both themes:
- * text (name, count) 4.5:1, glyphs, the "aqui" accent and rings 3:1.
+ * The parts of Map › Árvore (F6 D9, design §5.2) are filled with `--viz-cell-0/1/2`, the step of each
+ * part's own share of notes new in 7 days, and draw on them: names and counts (`--text-primary`, and
+ * `--text-secondary` on the two quieter steps), the direct notes' dashed outline (`--text-secondary`,
+ * 3:1 against every step), the ⚠ (`--state-warning`), the selection and the path (`--accent`), 3:1.
+ * `npm run contrast` checks token pairs on the surfaces; these are the pairs a part adds, both themes.
  */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const tokensCss = readFileSync(resolve(root, "apps/desktop/src/renderer/tokens.css"), "utf8");
@@ -19,42 +19,39 @@ const sets = parseTokenSets(tokensCss);
 
 const theme = (name: "light" | "dark"): ((token: string) => Rgb) => {
   const values = new Map([...sets.light, ...(name === "dark" ? sets.dark : [])]);
-  return (token) => {
-    const rgb = parseHexColour(values.get(token) ?? "");
+  const get = (token: string, seen: readonly string[] = []): Rgb => {
+    const value = (values.get(token) ?? "").trim();
+    const alias = /^var\((--[\w-]+)\)$/u.exec(value);
+    if (alias && !seen.includes(alias[1]!)) return get(alias[1]!, [...seen, token]);
+    const rgb = parseHexColour(value);
     if (!rgb) throw new Error(`${token} is not an opaque colour in the ${name} theme`);
     return rgb;
   };
+  return (token) => get(token);
 };
 
-/** `color-mix(in srgb, from share, onto)` on the 0-255 channels. */
-const mix = (from: Rgb, share: number, onto: Rgb): Rgb => ({
-  r: from.r * share + onto.r * (1 - share),
-  g: from.g * share + onto.g * (1 - share),
-  b: from.b * share + onto.b * (1 - share)
-});
+const cells = ["--viz-cell-0", "--viz-cell-1", "--viz-cell-2"] as const;
 
-describe("Map › Árvore block contrast", () => {
+describe("Map › Árvore part contrast", () => {
   for (const name of ["light", "dark"] as const) {
-    it(`keeps names, counts and glyphs readable on every block fill in the ${name} theme`, () => {
+    it(`keeps names, counts, outlines and marks readable on every cell step in the ${name} theme`, () => {
       const get = theme(name);
-      const fills: Array<[string, Rgb]> = [
-        ["the selected block", get("--surface-selected")],
-        ...mapBlockFills.map(({ surface, share }, at): [string, Rgb] => [
-          `the level ${at + 1} block (${surface} ${share}%)`,
-          mix(get(surface), share / 100, get("--surface-raised"))
-        ])
-      ];
       const failures: string[] = [];
-      for (const [fill, background] of fills) {
-        for (const text of ["--text-primary", "--text-secondary"]) {
+      for (const [step, fill] of cells.entries()) {
+        const background = get(fill);
+        const texts = step === 2 ? ["--text-primary"] : ["--text-primary", "--text-secondary"];
+        for (const text of texts) {
           const ratio = contrastRatio(get(text), background);
           if (ratio < 4.5) failures.push(`${text} on ${fill}: ${ratio.toFixed(2)} < 4.5`);
         }
-        for (const mark of ["--state-warning", "--state-danger", "--accent", "--text-primary"]) {
+        for (const mark of ["--text-secondary", "--state-warning", "--accent"]) {
           const ratio = contrastRatio(get(mark), background);
           if (ratio < 3) failures.push(`${mark} on ${fill}: ${ratio.toFixed(2)} < 3`);
         }
       }
+      // The "aqui" pill: its word on the accent.
+      const pill = contrastRatio(get("--text-on-solid"), get("--accent"));
+      if (pill < 4.5) failures.push(`--text-on-solid on --accent: ${pill.toFixed(2)} < 4.5`);
       expect(failures).toEqual([]);
     });
   }

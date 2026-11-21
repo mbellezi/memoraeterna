@@ -4857,8 +4857,100 @@
       "wholeTree": "Albero intero"
     },
     "shape": {
+      "areasOne": "{count} area",
+      "areasOther": "{count} aree",
+      "chartLabel": "Albero: l’altezza sono le note, la profondità va da sinistra a destra, il colore è la parte arrivata in 7 giorni. Le frecce spostano, Invio apre un ramo.",
       "description": "Dimensione e salute dell’albero: {notes} in {topics}",
-      "descriptionPlain": "Dimensione e salute dell’albero."
+      "descriptionPlain": "Dimensione e salute dell’albero.",
+      "direct": "note dirette {count}",
+      "headline": {
+        "all": "{name} ha ricevuto tutte le {total} note nuove della settimana",
+        "area": "{name} ha ricevuto {count} delle {total} note nuove della settimana",
+        "clauseOne": ", una delle quali in {name}",
+        "clauseOther": ", {count} delle quali in {name}",
+        "noneArea": "Niente di nuovo questa settimana; {name} è l’area più grande, con {notes}",
+        "noneTopic": "Niente di nuovo questa settimana; {name} è l’argomento più grande, con {notes}",
+        "only": "{name} ha ricevuto l’unica nota nuova della settimana"
+      },
+      "key": {
+        "direct": "note dirette nell’argomento",
+        "here": "dove eri, e la strada fin lì",
+        "lead": "altezza = note · colore = parte delle note arrivata in 7 giorni:",
+        "loud": "15 % o più",
+        "none": "nessuna (niente +N)",
+        "openOnly": "sottoargomenti solo in {name} (↵ apre un’altra area)",
+        "openOnlyHere": "sottoargomenti solo in {name}, dove eri (↵ apre un’altra area)",
+        "quiet": "meno del 15 %",
+        "rolledSubtopicsOne": "{count} sottoargomento piccolo appare con altri, per dimensione",
+        "rolledSubtopicsOther": "{count} sottoargomenti piccoli appaiono insieme, per dimensione",
+        "rolledTopicsOne": "{count} argomento piccolo appare con altri, per dimensione",
+        "rolledTopicsOther": "{count} argomenti piccoli appaiono insieme, per dimensione",
+        "warn": "avviso"
+      },
+      "kicker": {
+        "branch": "Albero › {name}",
+        "tree": "Albero"
+      },
+      "level": {
+        "area": "area",
+        "subtopic": "sottoargomento",
+        "topic": "argomento"
+      },
+      "panel": {
+        "empty": "Ancora nessun sottoargomento: le sue {notes} sono nell’argomento stesso.",
+        "error": "Non è stato possibile leggere la forma dell’argomento.",
+        "openBranch": "Apri in Ramo",
+        "openTree": "Apri in Albero",
+        "title": "Dentro di questo argomento"
+      },
+      "plusGroup": "+{count} nel gruppo",
+      "readout": {
+        "byArea": "Note nuove per area, 7 giorni",
+        "byTopic": "Note nuove per argomento, 7 giorni",
+        "directSubtopicsOne": "sottoargomento diretto",
+        "directSubtopicsOther": "sottoargomenti diretti",
+        "directTopicsOne": "argomento diretto",
+        "directTopicsOther": "argomenti diretti",
+        "fanOut": "{count}; il limite è {limit}.",
+        "growth": "in 7 giorni ({share})",
+        "growthZero": "niente di nuovo in 7 giorni",
+        "inArea": "argomento in {name}",
+        "inTopic": "sottoargomento in {name}",
+        "label": "Lettura dell’albero",
+        "limit": "limite {limit}",
+        "meterValue": "{count} · limite {limit}",
+        "noSubtopics": "nessun sottoargomento",
+        "noTopics": "nessun argomento",
+        "notesOne": "nota",
+        "notesOther": "note",
+        "proposals": "Vedi le proposte nella Posta in arrivo",
+        "share": "parte nuova",
+        "sparkLabel": "Note negli ultimi 90 giorni: da {from} a {to}",
+        "sparkStart": "90 giorni fa: {count}",
+        "sparkTitle": "Note negli ultimi 90 giorni",
+        "sparkWeek": "7 giorni: {growth}",
+        "subtopicsLabel": "sottoargomenti",
+        "tooBig": "troppo grande",
+        "topicsLabel": "argomenti",
+        "week": "in 7 giorni"
+      },
+      "rollLabelOne": "{count} argomento piccolo: {names}",
+      "rollLabelOther": "{count} argomenti piccoli insieme: {names}",
+      "ruler": "note",
+      "table": {
+        "allRowsOne": "La {count} riga dell’albero è in Solo tabella.",
+        "allRowsOther": "Tutte le {count} righe dell’albero sono in Solo tabella.",
+        "growth": "7 giorni",
+        "growthTip": "Note arrivate negli ultimi 7 giorni, nell’argomento e sotto",
+        "name": "Area, argomento o sottoargomento",
+        "notes": "Note"
+      },
+      "unsorted": "senza posto {count}",
+      "zoom": {
+        "text": "Stai vedendo {name}. Esc torna a {parent}.",
+        "up": "Torna a {parent}",
+        "whole": "l’albero intero"
+      }
     },
     "states": {
       "empty": "La mappa compare quando ci sono argomenti",

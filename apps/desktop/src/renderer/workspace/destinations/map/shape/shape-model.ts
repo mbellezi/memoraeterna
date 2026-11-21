@@ -3,13 +3,28 @@ import type {
   TopicChangeSetSummary,
   TopicHealth,
   TopicManagement,
+  TopicShapeNode,
   TopicShapeWarning
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { countLabel, type HealthTone } from "../../../../components/topic-page/topic-page-model";
+import { countPhrase, formatCount, sentenceCase } from "../../../../components/viz";
+import { isSingular } from "../../../../lib/plural";
 import { cellTrail, topicCellKey, type IcicleCell, type IcicleLayout } from "./icicle-layout";
-import { growthText } from "./shape-growth";
+import {
+  arvPath,
+  cellStepOf,
+  countTopicsBelow,
+  topicKey,
+  topicsByDepth,
+  type ArvLayout,
+  type ArvNode,
+  type ArvPart,
+  type ArvWords,
+  type CellStep
+} from "./map-icicle";
+import { cumulativeNotes, growthText, subtreeDaily } from "./shape-growth";
 
 /**
  * The decisions of the Shape view that need no renderer: what it calls things, how it counts and
@@ -377,7 +392,7 @@ export interface WarningView {
 const asKnown = <T extends Record<string, MessageKey>>(map: T, key: unknown): keyof T | null =>
   typeof key === "string" && Object.hasOwn(map, key) ? (key as keyof T) : null;
 
-function reasonText(t: Translator, warning: TopicShapeWarning): string {
+export function reasonText(t: Translator, warning: TopicShapeWarning): string {
   const known = asKnown(reasonKeys, warning.code);
   if (known === null)
     return t(
@@ -515,4 +530,544 @@ export function compareView(t: Translator, changeSet: TopicChangeSet): CompareVi
     after: side(changeSet.after),
     partial: changeSet.truncated
   };
+}
+
+// ---------------------------------------------------------------------------
+// The Árvore (F6 D9, design §5.2): words, kicker, headline, key and readouts
+
+/** The words the Árvore's parts say, in the interface language. */
+export function arvWords(t: Translator): ArvWords {
+  const count = (n: number) => formatCount(t.locale, n);
+  return {
+    locale: t.locale,
+    number: count,
+    notes: (n) => countPhrase(t, "notes", n),
+    fold: (n, childDepth) =>
+      childDepth <= 2 ? countPhrase(t, "topics", n) : countPhrase(t, "subtopics", n),
+    andMore: (n) => countPhrase(t, "andMore", n),
+    direct: (n) => t("map.shape.direct", { values: { count: count(n) } }),
+    unsorted: (n) => t("map.shape.unsorted", { values: { count: count(n) } }),
+    plusGroup: (n) => t("map.shape.plusGroup", { values: { count: count(n) } }),
+    here: t("map.chart.here")
+  };
+}
+
+const topicsOf = (node: ArvNode): ArvNode[] =>
+  node.children.filter((child) => child.kind === "topic");
+
+/** The topics under a node by level: the first level below the root, the second, and deeper. */
+function levelCounts(root: ArvNode): { areas: number; topics: number; subtopics: number } {
+  const byDepth = topicsByDepth(root);
+  let subtopics = 0;
+  for (const [depth, n] of byDepth) if (depth >= 3) subtopics += n;
+  return { areas: byDepth.get(1) ?? 0, topics: byDepth.get(2) ?? 0, subtopics };
+}
+
+/** "Árvore · 412 notas · 5 áreas, 17 tópicos, 8 subtópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
+export function arvKicker(t: Translator, root: ArvNode, whole: boolean): string {
+  const { areas, topics, subtopics } = levelCounts(root);
+  const split: string[] = [];
+  if (areas > 0)
+    split.push(
+      t(isSingular(t.locale, areas) ? "map.shape.areasOne" : "map.shape.areasOther", {
+        values: { count: formatCount(t.locale, areas) }
+      })
+    );
+  if (topics > 0 || split.length > 0) split.push(countPhrase(t, "topics", topics));
+  if (subtopics > 0 || split.length > 0) split.push(countPhrase(t, "subtopics", subtopics));
+  const lead = whole
+    ? t("map.shape.kicker.tree")
+    : t("map.shape.kicker.branch", { values: { name: root.name } });
+  return [
+    lead,
+    countPhrase(t, "notes", root.notes),
+    split.join(", "),
+    countPhrase(t, "newThisWeek", root.grow)
+  ]
+    .filter((part) => part.length > 0)
+    .join(" · ");
+}
+
+/** The child with most new notes; ties keep the drawing order (notes, then name). */
+const grower = (node: ArvNode): ArvNode | null =>
+  topicsOf(node).reduce<ArvNode | null>(
+    (best, child) => (best === null || child.grow > best.grow ? child : best),
+    null
+  );
+
+/**
+ * The headline (D9's rule; design §5.2): the part of the first column with most new notes; walking
+ * down to the child with most new notes, the deepest part drawn as its own row that holds at least
+ * half of it is named alone ("Medida de savings recebeu 9 das 25 notas novas da semana"); else the
+ * part and its largest grower ("…, 24 delas em Métodos bayesianos"), the clause dropped when that
+ * grower is not its own row. Nothing new: the largest part and its notes.
+ */
+export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): string {
+  const total = root.grow;
+  const drawnRow = (node: ArvNode) =>
+    layout.parts.some((part) => part.kind === "row" && part.node?.key === node.key);
+  const first = topicsOf(root);
+  if (total <= 0 || first.length === 0) {
+    const largest = first[0];
+    if (!largest) return "";
+    return t(largest.depth <= 1 ? "map.shape.headline.noneArea" : "map.shape.headline.noneTopic", {
+      values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) }
+    });
+  }
+  const area = grower(root)!;
+  let best: ArvNode | null = null;
+  for (let at = grower(area); at !== null && at.grow > 0; at = grower(at))
+    if (at.grow * 2 >= area.grow && drawnRow(at)) best = at;
+  const received = (node: ArvNode) => {
+    const values = {
+      name: node.name,
+      count: formatCount(t.locale, node.grow),
+      total: formatCount(t.locale, total)
+    };
+    if (node.grow === total)
+      return t(total === 1 ? "map.shape.headline.only" : "map.shape.headline.all", { values });
+    return t("map.shape.headline.area", { values });
+  };
+  if (best) return received(best);
+  const sub = grower(area);
+  if (!sub || sub.grow <= 0 || !drawnRow(sub)) return received(area);
+  return (
+    received(area) +
+    t(
+      isSingular(t.locale, sub.grow)
+        ? "map.shape.headline.clauseOne"
+        : "map.shape.headline.clauseOther",
+      {
+        values: { count: formatCount(t.locale, sub.grow), name: sub.name }
+      }
+    )
+  );
+}
+
+/** What the key says beyond its marks: the topics that share a line, and where subtopics open. */
+export function arvKeyNotes(
+  t: Translator,
+  layout: ArvLayout,
+  openOnly: { name: string; here: boolean } | null
+): string[] {
+  let topics = 0;
+  let subtopics = 0;
+  for (const part of layout.parts) {
+    const shared =
+      part.kind === "roll" ? part.members : part.kind === "row" ? (part.inline ?? []) : [];
+    for (const member of shared) {
+      if (member.kind !== "topic") continue;
+      if (member.depth <= 2) topics += 1;
+      else subtopics += 1;
+    }
+  }
+  const notes: string[] = [];
+  const say = (n: number, one: MessageKey, other: MessageKey) => {
+    if (n > 0)
+      notes.push(
+        t(isSingular(t.locale, n) ? one : other, { values: { count: formatCount(t.locale, n) } })
+      );
+  };
+  say(topics, "map.shape.key.rolledTopicsOne", "map.shape.key.rolledTopicsOther");
+  say(subtopics, "map.shape.key.rolledSubtopicsOne", "map.shape.key.rolledSubtopicsOther");
+  if (openOnly)
+    notes.push(
+      t(openOnly.here ? "map.shape.key.openOnlyHere" : "map.shape.key.openOnly", {
+        values: { name: openOnly.name }
+      })
+    );
+  return notes;
+}
+
+/** The level word of a node by its absolute depth: área, tópico, subtópico. */
+export function levelWord(t: Translator, depth: number): string {
+  return t(
+    depth <= 1
+      ? "map.shape.level.area"
+      : depth === 2
+        ? "map.shape.level.topic"
+        : "map.shape.level.subtopic"
+  );
+}
+
+/** "tópicos diretos" / "subtópico direto": the word for a node's children, as the readout counts them. */
+export function directChildrenLabel(t: Translator, count: number, childDepth: number): string {
+  const one = isSingular(t.locale, count);
+  if (childDepth <= 2)
+    return t(one ? "map.shape.readout.directTopicsOne" : "map.shape.readout.directTopicsOther");
+  return t(one ? "map.shape.readout.directSubtopicsOne" : "map.shape.readout.directSubtopicsOther");
+}
+
+const arvHealthWordKeys = {
+  good: "map.health.good",
+  attention: "map.health.attention",
+  violation: "map.health.violation"
+} as const satisfies Record<TopicHealth, MessageKey>;
+
+/** The accessible name of a drawn part: what it is, its notes and growth, and its marks. */
+export function arvPartLabel(t: Translator, part: ArvPart): string {
+  const growth = countPhrase(t, "newThisWeek", part.grow);
+  const words = arvWords(t);
+  if (part.kind === "roll") {
+    const names = part.members
+      .map((member) =>
+        member.kind === "direct"
+          ? member.unsorted
+            ? words.unsorted(member.notes)
+            : words.direct(member.notes)
+          : `${member.name} ${formatCount(t.locale, member.notes)}`
+      )
+      .join(", ");
+    const topics = part.members.filter((member) => member.kind === "topic").length;
+    const head = t(
+      isSingular(t.locale, topics) ? "map.shape.rollLabelOne" : "map.shape.rollLabelOther",
+      {
+        values: { count: formatCount(t.locale, topics), names }
+      }
+    );
+    return `${head}, ${growth}`;
+  }
+  const node = part.node!;
+  const parts = [
+    node.kind === "direct"
+      ? node.unsorted
+        ? words.unsorted(node.notes)
+        : words.direct(node.notes)
+      : node.name,
+    node.kind === "direct" ? null : levelWord(t, node.depth),
+    node.kind === "direct" ? null : countPhrase(t, "notes", node.notes),
+    growth,
+    node.health !== "good" ? t(arvHealthWordKeys[node.health]) : null,
+    part.here ? t("map.chart.here") : null
+  ];
+  return parts.filter((each): each is string => each !== null && each.length > 0).join(", ");
+}
+
+/** A share as the locale prints a percent ("3 %", "18%"). */
+export function percentText(t: Translator, share: number): string {
+  return new Intl.NumberFormat(t.locale, { style: "percent", maximumFractionDigits: 0 })
+    .format(share)
+    .replace(/\u202f/gu, "\u00a0");
+}
+
+export interface ArvFact {
+  id: string;
+  value: string;
+  label: string;
+}
+
+export interface ArvWarningLine {
+  word: string;
+  text: string;
+}
+
+export interface ArvMeter {
+  label: string;
+  value: number;
+  max: number;
+  limit: number;
+  valueText: string;
+}
+
+export interface ArvSpark {
+  values: number[];
+  label: string;
+  start: string;
+  week: string;
+}
+
+export interface ArvNodeReadout {
+  kind: "node";
+  key: string;
+  node: ArvNode;
+  title: string;
+  /** "área · 7 tópicos, nenhum subtópico", "tópico em Memória e aprendizagem · 4 subtópicos". */
+  line: string;
+  facts: ArvFact[];
+  warning: ArvWarningLine | null;
+  meter: ArvMeter | null;
+  spark: ArvSpark | null;
+}
+
+/** The fan-out warning of a topic, with its limit when the read gives one (`params.limit`). */
+function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
+  const warning = warnings.find(
+    (each) =>
+      each.topicId === topicId &&
+      (each.code === "fan-out-outside-range" || each.code === "fan-out-above-hard-max")
+  );
+  if (!warning) return null;
+  const value = warning.params.value;
+  const limit = warning.params.limit;
+  return {
+    warning,
+    value: typeof value === "number" ? value : null,
+    limit: typeof limit === "number" ? limit : null
+  };
+}
+
+/** "área", "tópico em X", "subtópico em Y": where a node sits. */
+function whereText(t: Translator, node: ArvNode, parent: ArvNode | undefined): string {
+  if (node.depth <= 1) return t("map.shape.level.area");
+  return t(node.depth === 2 ? "map.shape.readout.inArea" : "map.shape.readout.inTopic", {
+    values: { name: parent?.name ?? "" }
+  });
+}
+
+const notesFact = (t: Translator, notes: number): ArvFact => ({
+  id: "notes",
+  value: formatCount(t.locale, notes),
+  label: t(
+    isSingular(t.locale, notes) ? "map.shape.readout.notesOne" : "map.shape.readout.notesOther"
+  )
+});
+
+/** The readout of one part of the tree (design §5.2 "Readout"). */
+export function arvNodeReadout(
+  t: Translator,
+  node: ArvNode,
+  path: readonly ArvNode[],
+  input: {
+    warnings: readonly TopicShapeWarning[];
+    nodes: readonly TopicShapeNode[];
+    daily: ReadonlyMap<string, readonly number[]> | null;
+  }
+): ArvNodeReadout {
+  const children = topicsOf(node).length;
+  const deeper = countTopicsBelow(node) - children;
+  const childDepth = node.depth + 1;
+  const counted = (n: number, depth: number) =>
+    n === 0
+      ? t(depth <= 2 ? "map.shape.readout.noTopics" : "map.shape.readout.noSubtopics")
+      : depth <= 2
+        ? countPhrase(t, "topics", n)
+        : countPhrase(t, "subtopics", n);
+  const contents =
+    node.depth <= 1
+      ? `${counted(children, 2)}, ${counted(deeper, 3)}`
+      : counted(children + deeper, 3);
+  const facts: ArvFact[] = [
+    notesFact(t, node.notes),
+    {
+      id: "children",
+      value: formatCount(t.locale, children),
+      label: directChildrenLabel(t, children, childDepth)
+    },
+    node.grow > 0
+      ? {
+          id: "growth",
+          value: `+${formatCount(t.locale, node.grow)}`,
+          label: t("map.shape.readout.growth", {
+            values: { share: percentText(t, node.notes > 0 ? node.grow / node.notes : 0) }
+          })
+        }
+      : { id: "growth", value: formatCount(t.locale, 0), label: t("map.shape.readout.growthZero") }
+  ];
+  let warning: ArvWarningLine | null = null;
+  let meter: ArvMeter | null = null;
+  if (node.health !== "good") {
+    const fan = fanOutOf(input.warnings, node.topicId);
+    const shown = fan?.value ?? children;
+    if (fan && fan.limit !== null) {
+      warning = {
+        word: t("map.shape.readout.tooBig"),
+        text: t("map.shape.readout.fanOut", {
+          values: {
+            count: `${formatCount(t.locale, shown)} ${directChildrenLabel(t, shown, childDepth)}`,
+            limit: formatCount(t.locale, fan.limit)
+          }
+        })
+      };
+      meter = {
+        label: sentenceCase(directChildrenLabel(t, 2, childDepth), t.locale),
+        value: shown,
+        limit: fan.limit,
+        max: Math.max(fan.limit + 2, shown + 1),
+        valueText: t("map.shape.readout.meterValue", {
+          values: { count: formatCount(t.locale, shown), limit: formatCount(t.locale, fan.limit) }
+        })
+      };
+    } else {
+      const own = input.warnings.find((each) => each.topicId === node.topicId);
+      warning = {
+        word: t(arvHealthWordKeys[node.health]),
+        text: own ? reasonText(t, own) : t("topics.shape.warnings.reasons.other")
+      };
+    }
+  }
+  let spark: ArvSpark | null = null;
+  if (input.daily && node.kind === "topic") {
+    const values = cumulativeNotes(
+      node.notes,
+      subtreeDaily(input.nodes, input.daily, node.topicId)
+    );
+    if (values.length > 1) {
+      const from = formatCount(t.locale, values[0]!);
+      const to = formatCount(t.locale, values.at(-1)!);
+      spark = {
+        values,
+        label: t("map.shape.readout.sparkLabel", { values: { from, to } }),
+        start: t("map.shape.readout.sparkStart", { values: { count: from } }),
+        week: t("map.shape.readout.sparkWeek", {
+          values: {
+            growth:
+              node.grow > 0 ? `+${formatCount(t.locale, node.grow)}` : formatCount(t.locale, 0)
+          }
+        })
+      };
+    }
+  }
+  return {
+    kind: "node",
+    key: node.key,
+    node,
+    title: node.name,
+    line: `${whereText(t, node, path.at(-2))} · ${contents}`,
+    facts,
+    warning,
+    meter,
+    spark
+  };
+}
+
+export interface ArvWarningRow {
+  key: string;
+  /** The part it is about. */
+  cellKey: string;
+  name: string;
+  where: string;
+  /** "9 subtópicos · limite 6". */
+  measure: string;
+  tone: "warning" | "danger";
+}
+
+export interface ArvBar {
+  key: string;
+  name: string;
+  grow: number;
+  step: CellStep;
+  share: string;
+}
+
+export interface ArvWholeReadout {
+  kind: "whole";
+  title: string;
+  facts: ArvFact[];
+  warnings: ArvWarningRow[];
+  bars: ArvBar[];
+  /** Areas (the whole tree) or topics (a branch). */
+  barsByArea: boolean;
+}
+
+/** The whole tree's (or a branch's) readout: its numbers, its warnings and new notes by part. */
+export function arvWholeReadout(
+  t: Translator,
+  root: ArvNode,
+  whole: boolean,
+  warnings: readonly TopicShapeWarning[]
+): ArvWholeReadout {
+  const { topics, subtopics } = levelCounts(root);
+  const facts: ArvFact[] = [
+    notesFact(t, root.notes),
+    {
+      id: "topics",
+      value: formatCount(t.locale, topics),
+      label: t("map.shape.readout.topicsLabel")
+    },
+    {
+      id: "subtopics",
+      value: formatCount(t.locale, subtopics),
+      label: t("map.shape.readout.subtopicsLabel")
+    },
+    {
+      id: "growth",
+      value: root.grow > 0 ? `+${formatCount(t.locale, root.grow)}` : formatCount(t.locale, 0),
+      label: root.grow > 0 ? t("map.shape.readout.week") : t("map.shape.readout.growthZero")
+    }
+  ];
+  const rows: ArvWarningRow[] = [];
+  warnings.forEach((warning, index) => {
+    if (warning.topicId === null) return;
+    const path = arvPath(root, topicKey(warning.topicId));
+    const node = path.at(-1);
+    if (!node) return;
+    const fan = fanOutOf([warning], warning.topicId);
+    const shown = fan?.value ?? topicsOf(node).length;
+    const counted =
+      node.depth + 1 <= 2 ? countPhrase(t, "topics", shown) : countPhrase(t, "subtopics", shown);
+    rows.push({
+      key: `${warning.topicId}:${warning.code}:${index}`,
+      cellKey: node.key,
+      name: node.name,
+      where: whereText(t, node, path.at(-2)),
+      measure:
+        fan && fan.limit !== null
+          ? `${counted} · ${t("map.shape.readout.limit", { values: { limit: formatCount(t.locale, fan.limit) } })}`
+          : reasonText(t, warning),
+      tone: warning.params.severity === "hard" ? "danger" : "warning"
+    });
+  });
+  const bars = topicsOf(root)
+    .map((node) => ({
+      key: node.key,
+      name: node.name,
+      grow: node.grow,
+      step: cellStepOf(node.grow, node.notes),
+      share: percentText(t, node.notes > 0 ? node.grow / node.notes : 0)
+    }))
+    .sort((a, b) => b.grow - a.grow);
+  return {
+    kind: "whole",
+    title: whole ? t("map.selected.wholeTree") : root.name,
+    facts,
+    warnings: rows,
+    bars,
+    barsByArea: root.depth === 0
+  };
+}
+
+export interface ArvTableRow {
+  key: string;
+  name: string;
+  /** Indent level below the view's root (0 for its first column). */
+  level: number;
+  notes: number;
+  grow: number;
+  health: TopicHealth;
+  here: boolean;
+}
+
+/**
+ * The table rows of the Árvore: every topic in reading order (`all`), or the inspector's short list:
+ * the first column's parts, the way to where the person was and to the selection, and the
+ * selection's first children.
+ */
+export function arvTableRows(
+  root: ArvNode,
+  options: { selectedKey: string | null; originKey: string | null; all: boolean; limit?: number }
+): ArvTableRow[] {
+  const open = new Set<string>();
+  for (const key of [options.selectedKey, options.originKey])
+    if (key) for (const node of arvPath(root, key)) open.add(node.key);
+  const limit = options.limit ?? Number.POSITIVE_INFINITY;
+  const rows: ArvTableRow[] = [];
+  const emit = (node: ArvNode, level: number) => {
+    if (rows.length >= limit) return;
+    rows.push({
+      key: node.key,
+      name: node.name,
+      level,
+      notes: node.notes,
+      grow: node.grow,
+      health: node.health,
+      here: node.key === options.originKey
+    });
+    const kids = topicsOf(node);
+    if (options.all) for (const child of kids) emit(child, level + 1);
+    else if (node.key === options.selectedKey)
+      for (const child of kids.slice(0, 2)) emit(child, level + 1);
+    else for (const child of kids) if (open.has(child.key)) emit(child, level + 1);
+  };
+  for (const node of topicsOf(root)) emit(node, 0);
+  return rows;
 }

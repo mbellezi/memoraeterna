@@ -134,6 +134,12 @@ const moreLabel = (t: Translator, count: number, notes: number) => {
   return `${bound(topics)}${nbsp}· ${bound(countText(t, "notes", notes))}`;
 };
 
+/** The tile's two lines: "mais 3 tópicos" and "31 notas". */
+const moreParts = (t: Translator, count: number, notes: number): [string, string] => [
+  t("home.shape.more", { values: { count: new Intl.NumberFormat(t.locale).format(count) } }),
+  countText(t, "notes", notes)
+];
+
 /** The strip's own width, read when it changes size (no timer); null until it is laid out. */
 function useStripWidth(): [number | null, (node: HTMLUListElement | null) => void] {
   const [node, setNode] = useState<HTMLUListElement | null>(null);
@@ -342,7 +348,11 @@ function MoreSegment({
           "border-dashed border-border-strong bg-soft text-secondary-foreground"
         )}
       >
-        <span className="min-w-0 [text-wrap:balance]">{text}</span>
+        {/* Two lines, the two counts: no "·" left dangling at the end of the first (T213 polish). */}
+        <span className="grid min-w-0">
+          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[0]}</span>
+          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[1]}</span>
+        </span>
       </button>
     </li>
   );

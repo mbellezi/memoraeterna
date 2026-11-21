@@ -4857,8 +4857,100 @@
       "wholeTree": "Whole tree"
     },
     "shape": {
+      "areasOne": "{count} area",
+      "areasOther": "{count} areas",
+      "chartLabel": "Tree: height is notes, depth runs left to right, colour is the share that arrived in 7 days. Arrows move, Enter opens a branch.",
       "description": "Size and health of the tree: {notes} in {topics}",
-      "descriptionPlain": "Size and health of the tree."
+      "descriptionPlain": "Size and health of the tree.",
+      "direct": "direct notes {count}",
+      "headline": {
+        "all": "{name} received all {total} of the week’s new notes",
+        "area": "{name} received {count} of the week’s {total} new notes",
+        "clauseOne": ", one of them in {name}",
+        "clauseOther": ", {count} of them in {name}",
+        "noneArea": "Nothing new this week; {name} is the largest area, with {notes}",
+        "noneTopic": "Nothing new this week; {name} is the largest topic, with {notes}",
+        "only": "{name} received the week’s only new note"
+      },
+      "key": {
+        "direct": "notes filed on the topic itself",
+        "here": "where you were, and the way there",
+        "lead": "height = notes · colour = share of the notes that arrived in 7 days:",
+        "loud": "15 % or more",
+        "none": "none (no +N)",
+        "openOnly": "subtopics only in {name} (↵ opens another area)",
+        "openOnlyHere": "subtopics only in {name}, where you were (↵ opens another area)",
+        "quiet": "under 15 %",
+        "rolledSubtopicsOne": "{count} small subtopic is named with others, in size order",
+        "rolledSubtopicsOther": "{count} small subtopics appear together, in size order",
+        "rolledTopicsOne": "{count} small topic is named with others, in size order",
+        "rolledTopicsOther": "{count} small topics appear together, in size order",
+        "warn": "warning"
+      },
+      "kicker": {
+        "branch": "Tree › {name}",
+        "tree": "Tree"
+      },
+      "level": {
+        "area": "area",
+        "subtopic": "subtopic",
+        "topic": "topic"
+      },
+      "panel": {
+        "empty": "No subtopics yet: its {notes} sit in the topic itself.",
+        "error": "The topic’s shape could not be read.",
+        "openBranch": "Open in Branch",
+        "openTree": "Open in Tree",
+        "title": "Inside this topic"
+      },
+      "plusGroup": "+{count} in the group",
+      "readout": {
+        "byArea": "New notes by area, 7 days",
+        "byTopic": "New notes by topic, 7 days",
+        "directSubtopicsOne": "direct subtopic",
+        "directSubtopicsOther": "direct subtopics",
+        "directTopicsOne": "direct topic",
+        "directTopicsOther": "direct topics",
+        "fanOut": "{count}; the limit is {limit}.",
+        "growth": "in 7 days ({share})",
+        "growthZero": "nothing new in 7 days",
+        "inArea": "topic in {name}",
+        "inTopic": "subtopic in {name}",
+        "label": "Tree readout",
+        "limit": "limit {limit}",
+        "meterValue": "{count} · limit {limit}",
+        "noSubtopics": "no subtopics",
+        "noTopics": "no topics",
+        "notesOne": "note",
+        "notesOther": "notes",
+        "proposals": "See the proposals in the Inbox",
+        "share": "new share",
+        "sparkLabel": "Notes in the last 90 days: from {from} to {to}",
+        "sparkStart": "90 days ago: {count}",
+        "sparkTitle": "Notes in the last 90 days",
+        "sparkWeek": "7 days: {growth}",
+        "subtopicsLabel": "subtopics",
+        "tooBig": "too large",
+        "topicsLabel": "topics",
+        "week": "in 7 days"
+      },
+      "rollLabelOne": "{count} small topic: {names}",
+      "rollLabelOther": "{count} small topics side by side: {names}",
+      "ruler": "notes",
+      "table": {
+        "allRowsOne": "The tree’s {count} row is in Table only.",
+        "allRowsOther": "All {count} rows of the tree are in Table only.",
+        "growth": "7 days",
+        "growthTip": "Notes that arrived in the last 7 days, in the topic and below it",
+        "name": "Area, topic or subtopic",
+        "notes": "Notes"
+      },
+      "unsorted": "unsorted {count}",
+      "zoom": {
+        "text": "You are seeing {name}. Esc goes back to {parent}.",
+        "up": "Back to {parent}",
+        "whole": "the whole tree"
+      }
     },
     "states": {
       "empty": "The map appears when there are topics",

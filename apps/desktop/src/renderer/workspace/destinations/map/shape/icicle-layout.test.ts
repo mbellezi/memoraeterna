@@ -9,8 +9,6 @@ import {
   cellTrail,
   drawnCells,
   emptyIcicle,
-  mapBlockFill,
-  mapBlockFills,
   minDrawnWidth,
   moveFocus,
   stepZoom,
@@ -367,18 +365,5 @@ describe("a tree at the depth cap (7)", () => {
     expect(layout.order).toHaveLength(nodes.length + 1);
     // The bar is 50 ms; the best of five keeps a loaded machine from deciding it.
     expect(Math.min(...times)).toBeLessThan(50);
-  });
-
-  it("fills every level with a surface of the tokens, never the topic colour (gate U2)", () => {
-    expect(mapBlockFills.length).toBeGreaterThanOrEqual(3);
-    for (const row of [1, 2, 3, 4, 7]) {
-      const fill = mapBlockFill(row);
-      expect(fill).toMatch(
-        /^color-mix\(in srgb, var\(--surface-[a-z]+\) \d+%, var\(--surface-raised\)\)$/u
-      );
-      expect(fill).not.toContain("--object-topic");
-    }
-    expect(mapBlockFill(1)).toContain("--surface-hover");
-    expect(mapBlockFill(4)).toBe(mapBlockFill(3));
   });
 });

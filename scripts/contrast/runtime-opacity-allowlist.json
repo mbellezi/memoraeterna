@@ -93,24 +93,6 @@
       "at": "labels.ts:172-176",
       "owner": "T214",
       "reason": "The graph label's translucent plate; T214 removes it with the branch constants (labels go through the LabelBoard)."
-    },
-    {
-      "path": "apps/desktop/src/renderer/workspace/destinations/map/shape/MapChart.tsx",
-      "lines": [
-        ": `color-mix(in srgb, var(${graphTopicTokenName(colour)}) ${mapTopicTint}%, ${surface})`;"
-      ],
-      "at": "MapChart.tsx:72",
-      "owner": "T213",
-      "reason": "The Árvore block's per-topic tint (F5 2ded374f); T213 removes it with the --viz-cell-* icicle, or keeps the topic tint under D6 and the owner's 'topics stay coloured' with this reason restated."
-    },
-    {
-      "path": "apps/desktop/src/renderer/workspace/destinations/map/shape/icicle-layout.ts",
-      "lines": [
-        "return `color-mix(in srgb, var(${fill.surface}) ${fill.share}%, var(--surface-raised))`;"
-      ],
-      "at": "icicle-layout.ts:337",
-      "owner": "T213",
-      "reason": "mapBlockFill: the Árvore's paler deeper columns, a surface mixed onto --surface-raised (the third level at 50 %); T213 replaces the fills with the --viz-cell-* steps (D9). Found by T197's scan; not in the spec's seed of ten."
     }
   ]
 }

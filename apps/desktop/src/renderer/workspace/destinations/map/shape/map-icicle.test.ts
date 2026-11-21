@@ -1,238 +1,270 @@
 import { describe, expect, it } from "vitest";
-import { createTranslator } from "@app/i18n";
+import type { TopicShapeNode } from "@app/domain";
+import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import { fitMapLabel } from "./icicle-fit";
-import { buildIcicle, mapBlockFill, topicCellKey } from "./icicle-layout";
+import { tableMeasure } from "../../../../components/viz";
 import {
-  fillOf,
-  legendKeys,
-  mapColumnNames,
-  mapNameLines,
-  mapTopicTint,
-  topicEdge
-} from "./MapChart";
-import {
-  drawnTrail,
-  mapBoxes,
-  mapColumnShares,
-  mapColumnSharesFor,
-  mapLevels,
-  mapTopicColours
+  arvoreMove,
+  arvoreRowMin,
+  arvPath,
+  buildArvTree,
+  cellStepOf,
+  layoutArvore,
+  planSiblings,
+  topicKey,
+  type ArvLayout,
+  type ArvNode
 } from "./map-icicle";
-import { bigNodes, oneLevelShape, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
+import {
+  toArvoreFixture,
+  type ArvoreFixture,
+  type TreeFixtureInput
+} from "./__fixtures__/tree-fixtures";
+import { growthRequests, ownGrowth, subtreeDaily } from "./shape-growth";
+import { arvHeadline, arvWords, nodeName } from "./shape-model";
 
-const key = (n: number) => topicCellKey(shapeId(n));
-const size = { widthPx: 640, heightPx: 480 };
+/**
+ * The Árvore's layout on the record's trees (`scripts/screens/fixtures/tree.ts`: topics-30 and
+ * topics-300, the mock's two frames, and the synthetic topics-1975). The renderer does not import
+ * from `scripts/`; the test reads the harness's generator at run time.
+ */
+type Variant = "topics-30" | "topics-300" | "topics-1975";
+const generator = new URL(
+  "../../../../../../../../scripts/screens/fixtures/tree.ts",
+  import.meta.url
+).pathname;
+async function fixture(
+  variant: Variant,
+  language: "pt-BR" | "en" = "pt-BR"
+): Promise<ArvoreFixture> {
+  const module = (await import(/* @vite-ignore */ generator)) as {
+    buildTree: (variant: string, language: string) => TreeFixtureInput;
+  };
+  return toArvoreFixture(module.buildTree(variant, language));
+}
 
-describe("the Map chart's geometry", () => {
-  const layout = buildIcicle(sampleNodes(), { wholeTree: true, sortBySize: true });
-  const { boxes, reachable } = mapBoxes(layout, size);
-  const find = (n: number) => boxes.find((box) => box.id === key(n))!;
+const pt = createTranslator("pt-BR");
 
-  it("runs depth left to right in columns of 25, 37.5 and 37.5 per cent", () => {
-    expect(mapColumnShares).toEqual([0.25, 0.375, 0.375]);
-    expect(find(sample.memory).column).toBe(0);
-    expect(find(sample.memory).x).toBe(0);
-    expect(find(sample.memory).w).toBe(160);
-    expect(find(sample.forgetting).column).toBe(1);
-    expect(find(sample.forgetting).x).toBe(160);
-    expect(find(sample.forgetting).w).toBe(240);
-    expect(find(sample.decay).column).toBe(2);
-    expect(find(sample.decay).x).toBe(400);
+/** The record's frames: 832 px of SVG (48 of gutter), 533 and 550 px of drawing. */
+const frame: Readonly<Record<Variant, { width: number; height: number }>> = {
+  "topics-30": { width: 832, height: 533 },
+  "topics-300": { width: 832, height: 550 },
+  "topics-1975": { width: 832, height: 533 }
+};
+
+interface Built {
+  fx: ArvoreFixture;
+  tree: ArvNode;
+  layout: ArvLayout;
+  ms: number;
+}
+
+async function build(variant: Variant, language: "pt-BR" | "en" = "pt-BR"): Promise<Built> {
+  const fx = await fixture(variant, language);
+  const t = language === "pt-BR" ? pt : createTranslator("en");
+  const tree = buildArvTree(fx.shape.nodes, ownGrowth(fx.daily), (node) =>
+    nodeName(t, node, true)
+  )!;
+  const originKey = fx.originId ? topicKey(fx.originId) : null;
+  const path = originKey ? arvPath(tree, originKey) : [];
+  const pathKeys = new Set(path.map((node) => node.key));
+  const areaKids = new Set((path[1]?.children ?? []).map((node) => node.key));
+  const openAll = variant === "topics-30";
+  const started = performance.now();
+  const layout = layoutArvore({
+    roots: tree.children,
+    ...frame[variant],
+    open: (node, column) => openAll || column === 0 || areaKids.has(node.key),
+    selectedKey: fx.selectedId ? topicKey(fx.selectedId) : null,
+    originKey,
+    pathKeys,
+    measure: tableMeasure,
+    words: arvWords(t)
   });
+  return { fx, tree, layout, ms: performance.now() - started };
+}
 
-  it("makes a block's height proportional to its notes, largest first", () => {
-    const memory = find(sample.memory);
-    expect(memory.h).toBeCloseTo((90 / 161) * 480, 6);
-    expect(memory.y).toBe(0);
-    // Siblings are sorted by size: Memory (90), Literature (58), then Open science (10).
-    expect(find(sample.literature).y).toBeGreaterThan(memory.y);
-    expect(find(sample.science).y).toBeGreaterThan(find(sample.literature).y);
-  });
+const text = (layout: ArvLayout, id: string) =>
+  layout.byId
+    .get(id)!
+    .lines.map((line) => line.runs.map((run) => run.text).join(""))
+    .join(" / ");
+const named = (layout: ArvLayout, name: string) =>
+  layout.parts.find((part) => part.node?.name === name);
 
-  it("does not draw the root", () => {
-    expect(boxes.some((box) => box.id === key(sample.root))).toBe(false);
-  });
-
-  it("reaches only blocks drawn on their own", () => {
-    expect(reachable.has(key(sample.memory))).toBe(true);
-    expect(reachable.has(key(sample.root))).toBe(false);
-  });
-});
-
-describe("the merging of small blocks", () => {
-  // A root with one large topic and ten topics of one note each, in a 400 px tall chart.
-  const nodes = [
-    shapeNode(1, null, 0, null, 150, { directItems: 0, children: 11 }),
-    shapeNode(2, 1, 1, "Large", 100),
-    ...Array.from({ length: 10 }, (_, index) => shapeNode(10 + index, 1, 1, `Small ${index}`, 5))
-  ];
-  const layout = buildIcicle(nodes, { wholeTree: true, sortBySize: true });
-
-  it("puts a run of blocks under 18 px into one dashed block that counts them", () => {
-    const { boxes, reachable } = mapBoxes(layout, { widthPx: 640, heightPx: 400 });
-    const merged = boxes.filter((box) => box.kind === "merged");
-    expect(merged).toHaveLength(1);
-    expect(merged[0]!.members).toHaveLength(10);
-    expect(merged[0]!.items).toBe(50);
-    expect(merged[0]!.h).toBeGreaterThanOrEqual(16);
-    // A block inside the run is in the table, not under an arrow key.
-    expect(reachable.has(topicCellKey(shapeId(10)))).toBe(false);
-    expect(reachable.has(key(2))).toBe(true);
-  });
-
-  it("keeps a single small block, with its own label", () => {
-    const one = buildIcicle(
-      [
-        shapeNode(1, null, 0, null, 101, { directItems: 0, children: 2 }),
-        shapeNode(2, 1, 1, "Large", 100),
-        shapeNode(3, 1, 1, "Small", 1)
-      ],
-      { wholeTree: true, sortBySize: true }
-    );
-    const { boxes } = mapBoxes(one, { widthPx: 640, heightPx: 400 });
-    expect(boxes.filter((box) => box.kind === "merged")).toHaveLength(0);
-    expect(boxes.find((box) => box.id === topicCellKey(shapeId(3)))).toBeDefined();
-  });
-
-  it("merges nothing when every block is tall enough", () => {
-    const { boxes } = mapBoxes(layout, { widthPx: 640, heightPx: 4000 });
-    expect(boxes.some((box) => box.kind === "merged")).toBe(false);
-  });
-});
-
-describe("levels under the third", () => {
-  it("counts the topics only the table and a zoom show", () => {
-    const chain = [
-      shapeNode(1, null, 0, null, 10, { directItems: 0, children: 1 }),
-      shapeNode(2, 1, 1, "A", 10, { directItems: 0, children: 1 }),
-      shapeNode(3, 2, 2, "B", 10, { directItems: 0, children: 1 }),
-      shapeNode(4, 3, 3, "C", 10, { directItems: 0, children: 1 }),
-      shapeNode(5, 4, 4, "D", 10, { directItems: 0, children: 1 }),
-      shapeNode(6, 5, 5, "E", 10)
-    ];
-    const layout = buildIcicle(chain, { wholeTree: false, sortBySize: true });
-    const { boxes, deeper } = mapBoxes(layout, size);
-    expect(boxes.map((box) => box.column).sort()).toEqual([0, 1, 2]);
-    expect(deeper).toBe(2);
-    expect(drawnTrail(layout, topicCellKey(shapeId(3)))).toEqual([
-      topicCellKey(shapeId(2)),
-      topicCellKey(shapeId(3))
-    ]);
-  });
-
-  it("stays fast on a large tree", () => {
-    const layout = buildIcicle(bigNodes(2000, 6), { wholeTree: true, sortBySize: true });
-    const started = performance.now();
-    mapBoxes(layout, size);
-    expect(performance.now() - started).toBeLessThan(250);
+describe("cellStepOf (D9)", () => {
+  it("steps a part's fill by its own share new in 7 days, 15 % the boundary", () => {
+    expect(cellStepOf(0, 40)).toBe(0);
+    expect(cellStepOf(5, 40)).toBe(1);
+    expect(cellStepOf(6, 40)).toBe(2);
+    expect(cellStepOf(14, 100)).toBe(1);
+    expect(cellStepOf(15, 100)).toBe(2);
+    expect(cellStepOf(3, 0)).toBe(0);
   });
 });
 
-describe("a tree with fewer levels than three (gate U2)", () => {
-  // The live library: one level of six topics under the root, every name long.
-  const names = [
-    "Replicação experimental do esquecimento",
-    "Procedimentos de aprendizagem e reprodução",
-    "Desenho experimental da retenção",
-    "Dinâmica temporal e serial do esquecimento",
-    "Modelagem matemática do esquecimento",
-    "Método da economia na memória"
-  ];
-  const sizes = [24, 17, 14, 14, 11, 6];
-  const nodes = [
-    shapeNode(1, null, 0, null, 86, { directItems: 0, children: 6 }),
-    ...names.map((title, index) => shapeNode(10 + index, 1, 1, title, sizes[index]!))
-  ];
-  const layout = buildIcicle(nodes, { wholeTree: true, sortBySize: true });
+describe("layoutArvore on the record's trees", () => {
+  for (const variant of ["topics-30", "topics-300", "topics-1975"] as const) {
+    it(`names every drawn part, none under 16 px alone, and keeps its sums (${variant})`, async () => {
+      const { layout, ms } = await build(variant);
+      expect(layout.stats.unlabelled).toBe(0);
+      expect(layout.stats.aloneSmall).toBe(0);
+      expect(layout.stats.sumErrors).toEqual([]);
+      for (const part of layout.parts) {
+        expect(part.labelled, part.id).toBe(true);
+        expect(part.h, part.id).toBeGreaterThanOrEqual(arvoreRowMin - 2.05);
+        // Every grown part prints its "+N" ("+N no grupo" or bare).
+        if (part.grow > 0) expect(part.printed, part.id).toBe(part.grow);
+        expect(part.step).toBe(cellStepOf(part.grow, part.notes));
+      }
+      // One area-name size for the frame.
+      const areaFonts = new Set(
+        layout.parts
+          .filter((part) => part.kind === "row" && part.node?.depth === 1)
+          .flatMap((part) =>
+            part.lines[0]?.runs[0]?.font.family === "reading"
+              ? [part.lines[0]!.runs[0]!.font.size]
+              : []
+          )
+      );
+      expect(areaFonts.size).toBeLessThanOrEqual(1);
+      expect(ms).toBeLessThan(variant === "topics-1975" ? 400 : 200);
+    });
+  }
 
-  it("draws one column across the whole width, not a 25 per cent one beside two empty ones", () => {
-    expect(mapLevels(layout)).toBe(1);
-    const { boxes, shares } = mapBoxes(layout, size);
-    expect(shares).toEqual([1]);
-    for (const box of boxes) {
-      expect(box.x).toBe(0);
-      expect(box.w).toBe(size.widthPx);
+  it("rolls list their members in size order, the direct notes last, at least two and 16 px", async () => {
+    for (const variant of ["topics-30", "topics-300", "topics-1975"] as const) {
+      const { layout } = await build(variant);
+      for (const part of layout.parts.filter((each) => each.kind === "roll")) {
+        expect(part.members.length, part.id).toBeGreaterThanOrEqual(2);
+        expect(part.h + 2, part.id).toBeGreaterThanOrEqual(arvoreRowMin);
+        const topics = part.members.filter((member) => member.kind === "topic");
+        for (let at = 1; at < topics.length; at += 1)
+          expect(topics[at - 1]!.notes).toBeGreaterThanOrEqual(topics[at]!.notes);
+        const directAt = part.members.findIndex((member) => member.kind === "direct");
+        if (directAt >= 0) expect(directAt).toBe(part.members.length - 1);
+        // A roll names at least one member.
+        expect(part.named, part.id).toBeGreaterThanOrEqual(1);
+      }
     }
-    expect(mapColumnSharesFor(2)).toEqual([0.4, 0.6]);
-    expect(mapColumnSharesFor(3)).toEqual([0.25, 0.375, 0.375]);
   });
 
-  it("names its one column by what it holds", () => {
-    const en = createTranslator("en");
-    expect(mapColumnNames(en, 1, true)).toEqual(["Topics"]);
-    expect(mapColumnNames(en, 2, true)).toEqual(["Areas", "Topics"]);
-    expect(mapColumnNames(en, 3, true)).toEqual(["Areas", "Topics", "Subtopics"]);
-    expect(mapColumnNames(en, 2, false)).toEqual([null, null]);
+  it("draws topics-30 as the record's first frame", async () => {
+    const { layout, fx } = await build("topics-30");
+    expect([17, 15]).toContain(layout.areaSize);
+    const here = layout.byId.get(layout.hereId!)!;
+    expect(here.node!.name).toBe("Medida de savings");
+    expect(here.marks.some((mark) => mark.kind === "aqui")).toBe(true);
+    expect(text(layout, here.id)).toBe("Medida de savings 14");
+    const roll = layout.parts.find(
+      (part) => part.kind === "roll" && part.members[0]?.name === "Sílabas sem sentido"
+    )!;
+    expect(text(layout, roll.id)).toContain("Intervalos de retenção 11");
+    expect(roll.plus!.runs[0]!.text).toBe("+1 no grupo");
+    // The one form of the direct notes.
+    const direct = layout.parts.find((part) => part.kind === "direct" && part.notes === 27)!;
+    expect(text(layout, direct.id)).toBe("notas diretas 27");
+    expect(fx.selectedId).not.toBeNull();
+    expect(named(layout, "Ciência aberta")!.marks.some((mark) => mark.kind === "warn")).toBe(true);
   });
 
-  it("fits a block's name between words, never inside one, in any room it is given", () => {
-    const measure = (text: string) => text.length * 6.6;
-    const count = "24 itens";
-    for (const widthPx of [80, 130, 200, 540])
-      for (const heightPx of [20, 30, 60, 120])
-        for (const name of names) {
-          const form = fitMapLabel({ widthPx, heightPx, name, count, measure });
-          const lines = mapNameLines({
-            form,
-            name,
-            count,
-            widthPx,
-            heightPx,
-            outlinePx: 0,
-            besidePx: 0,
-            measure
-          });
-          const known = new Set(name.split(" "));
-          for (const line of lines)
-            for (const word of line.split(/[\s…]+/u).filter(Boolean))
-              expect(known, `${name} at ${widthPx}×${heightPx}: "${line}"`).toContain(word);
-          // Room for the whole name: it is drawn whole, on as many lines as it needs.
-          if (heightPx >= 60 && widthPx >= 200) expect(lines.join(" ")).toBe(name);
-        }
+  it("states D9's headline on both frames", async () => {
+    const thirty = await build("topics-30");
+    expect(arvHeadline(pt, thirty.tree, thirty.layout)).toBe(
+      "Medida de savings recebeu 9 das 25 notas novas da semana"
+    );
+    const three = await build("topics-300");
+    expect(arvHeadline(pt, three.tree, three.layout)).toBe(
+      "Métodos de pesquisa recebeu 60 das 212 notas novas da semana, 24 delas em Métodos bayesianos"
+    );
+  });
+
+  it("names the path's subtopic with its pill at 300, inside its topic's row or its own", async () => {
+    const { layout } = await build("topics-300");
+    const here = layout.byId.get(layout.hereId!)!;
+    expect(here.marks.some((mark) => mark.kind === "aqui")).toBe(true);
+    expect(text(layout, here.id)).toContain("Modelos da curva do esquecimento");
+  });
+
+  it("lays out the same input to the same parts", async () => {
+    const a = await build("topics-300");
+    const b = await build("topics-300");
+    expect(JSON.stringify(a.layout.parts)).toBe(JSON.stringify(b.layout.parts));
+  });
+
+  it("states the headline in every locale", async () => {
+    for (const code of supportedLanguageCodes) {
+      const t = createTranslator(code);
+      const { tree, layout } = await build("topics-30", code === "pt-BR" ? "pt-BR" : "en");
+      const headline = arvHeadline(t, tree, layout);
+      expect(headline).toMatch(/9/u);
+      expect(headline).not.toMatch(/\{|\}/u);
+    }
   });
 });
 
-describe("the Map chart's topic colours and legend (gate U2, fifth reading)", () => {
-  const layout = buildIcicle(sampleNodes(), { wholeTree: true, sortBySize: true });
-  const colours = mapTopicColours(layout);
-
-  it("colours each first-level topic in the Grafo's order (by title) and its subtopics alike", () => {
-    // Literature, Memory and learning, Open science: by title, as the Grafo numbers its groups.
-    expect(colours.get(key(sample.literature))).toBe(0);
-    expect(colours.get(key(sample.memory))).toBe(1);
-    expect(colours.get(key(sample.science))).toBe(2);
-    expect(colours.get(key(sample.forgetting))).toBe(1);
-    expect(colours.get(key(sample.decay))).toBe(1);
-    expect(colours.get(key(sample.alienist))).toBe(0);
-    // The root and the pseudo blocks take no colour.
-    expect(colours.has(key(sample.root))).toBe(false);
-    expect([...colours.keys()].every((cellKey) => cellKey.startsWith("topic:"))).toBe(true);
+describe("planSiblings", () => {
+  const node = (key: string, notes: number, kind: ArvNode["kind"] = "topic"): ArvNode => ({
+    key,
+    kind,
+    topicId: key,
+    name: key,
+    notes,
+    grow: 0,
+    health: "good",
+    subtopics: 0,
+    children: [],
+    depth: 2,
+    complete: true
   });
 
-  it("tints a block with its topic's token over its column's fill, with an edge in the full colour", () => {
-    expect(fillOf(1, false, 2)).toBe(
-      `color-mix(in srgb, var(--graph-topic-3) ${mapTopicTint}%, ${mapBlockFill(1)})`
-    );
-    expect(fillOf(1, false)).toBe(mapBlockFill(1));
-    expect(fillOf(1, true, 2)).toBe("var(--surface-selected)");
-    expect(topicEdge(13)).toBe("inset 2px 0 0 0 var(--graph-topic-2)");
+  it("gives a lone small tail the smallest named sibling before it, never a kept one", () => {
+    // At 1 px a note: d (3 px drawn 1) cannot stand alone; c (18, drawn 16) can, and joins it.
+    const kids = [node("a", 40), node("b", 20), node("c", 18), node("d", 3)];
+    const plan = planSiblings(kids, 1, () => false);
+    expect(plan.ok).toBe(true);
+    const roll = plan.out.find((item) => item.roll);
+    expect(roll && roll.roll ? roll.run.map((p) => p.node.key) : []).toEqual(["c", "d"]);
+    // A kept c is never rolled: the parent folds instead (no valid roll).
+    const kept = planSiblings(kids, 1, (each) => each.key === "c");
+    const keptRoll = kept.out.find((item) => item.roll);
+    expect(
+      kept.ok && keptRoll && keptRoll.roll ? keptRoll.run.map((p) => p.node.key) : []
+    ).not.toContain("c");
   });
 
-  it("keys only the marks the chart draws", () => {
-    const { boxes } = mapBoxes(layout, size);
-    expect(legendKeys(boxes, key(sample.memory))).toEqual({
-      attention: true,
-      selected: true,
-      direct: true
-    });
-    // The whole tree selected is the undrawn root: no "selected" key.
-    expect(legendKeys(boxes, key(sample.root)).selected).toBe(false);
-    const oneLevel = buildIcicle(oneLevelShape().nodes, { wholeTree: true, sortBySize: true });
-    expect(legendKeys(mapBoxes(oneLevel, size).boxes, oneLevel.rootKey)).toEqual({
-      attention: false,
-      selected: false,
-      direct: false
-    });
+  it("joins the direct notes into the roll when it is too short", () => {
+    const kids = [node("a", 40), node("b", 20), node("direct:x", 3, "direct")];
+    const plan = planSiblings(kids, 1, () => false);
+    const roll = plan.out.find((item) => item.roll);
+    expect(roll && roll.roll ? roll.run.map((p) => p.node.key) : []).toEqual(["b", "direct:x"]);
+  });
+});
+
+describe("the Árvore's keyboard", () => {
+  it("moves along siblings, into the first child and back to the parent", async () => {
+    const { layout } = await build("topics-30");
+    const first = layout.order[0]!;
+    const down = arvoreMove(layout, first, "ArrowDown")!;
+    expect(layout.byId.get(down)!.parentId).toBe(layout.byId.get(first)!.parentId);
+    const child = arvoreMove(layout, first, "ArrowRight")!;
+    expect(layout.byId.get(child)!.parentId).toBe(first);
+    expect(arvoreMove(layout, child, "ArrowLeft")).toBe(first);
+    expect(arvoreMove(layout, first, "ArrowUp")).toBeNull();
+    // The keyboard order follows the drawing: depth first, top to bottom.
+    expect(layout.order.indexOf(child)).toBe(1);
+  });
+});
+
+describe("the growth read", () => {
+  it("asks for 300 topics in two batches and sums each subtree's arrivals", async () => {
+    const fx = await fixture("topics-300");
+    const nodes: TopicShapeNode[] = fx.shape.nodes;
+    expect(growthRequests(nodes).map((batch) => batch.length)).toEqual([200, nodes.length - 200]);
+    const tree = buildArvTree(nodes, ownGrowth(fx.daily), (node) => node.title ?? "")!;
+    for (const area of tree.children.filter((child) => child.kind === "topic")) {
+      const daily = subtreeDaily(nodes, fx.daily, area.topicId);
+      expect(daily.slice(-7).reduce((sum, value) => sum + value, 0)).toBe(area.grow);
+    }
   });
 });

@@ -4857,8 +4857,100 @@
       "wholeTree": "Árvore inteira"
     },
     "shape": {
+      "areasOne": "{count} área",
+      "areasOther": "{count} áreas",
+      "chartLabel": "Árvore: altura é notas, a profundidade vai da esquerda para a direita, a cor é a parte que chegou em 7 dias. Setas movem, Enter abre um ramo.",
       "description": "Tamanho e saúde da árvore: {notes} em {topics}",
-      "descriptionPlain": "Tamanho e saúde da árvore."
+      "descriptionPlain": "Tamanho e saúde da árvore.",
+      "direct": "notas diretas {count}",
+      "headline": {
+        "all": "{name} recebeu todas as {total} notas novas da semana",
+        "area": "{name} recebeu {count} das {total} notas novas da semana",
+        "clauseOne": ", uma delas em {name}",
+        "clauseOther": ", {count} delas em {name}",
+        "noneArea": "Nada novo nesta semana; {name} é a maior área, com {notes}",
+        "noneTopic": "Nada novo nesta semana; {name} é o maior tópico, com {notes}",
+        "only": "{name} recebeu a única nota nova da semana"
+      },
+      "key": {
+        "direct": "notas diretas no tópico",
+        "here": "onde você estava, e o caminho até lá",
+        "lead": "altura = notas · cor = parte das notas que chegou em 7 dias:",
+        "loud": "15 % ou mais",
+        "none": "nenhuma (sem +N)",
+        "openOnly": "subtópicos só em {name} (↵ abre outra área)",
+        "openOnlyHere": "subtópicos só em {name}, onde você estava (↵ abre outra área)",
+        "quiet": "menos de 15 %",
+        "rolledSubtopicsOne": "{count} subtópico pequeno aparece junto a outros, em ordem de tamanho",
+        "rolledSubtopicsOther": "{count} subtópicos pequenos aparecem juntos, em ordem de tamanho",
+        "rolledTopicsOne": "{count} tópico pequeno aparece junto a outros, em ordem de tamanho",
+        "rolledTopicsOther": "{count} tópicos pequenos aparecem juntos, em ordem de tamanho",
+        "warn": "aviso"
+      },
+      "kicker": {
+        "branch": "Árvore › {name}",
+        "tree": "Árvore"
+      },
+      "level": {
+        "area": "área",
+        "subtopic": "subtópico",
+        "topic": "tópico"
+      },
+      "panel": {
+        "empty": "Ainda sem subtópicos: as {notes} estão no próprio tópico.",
+        "error": "Não foi possível ler a forma do tópico.",
+        "openBranch": "Abrir no Ramo",
+        "openTree": "Abrir na Árvore",
+        "title": "Dentro deste tópico"
+      },
+      "plusGroup": "+{count} no grupo",
+      "readout": {
+        "byArea": "Notas novas por área, 7 dias",
+        "byTopic": "Notas novas por tópico, 7 dias",
+        "directSubtopicsOne": "subtópico direto",
+        "directSubtopicsOther": "subtópicos diretos",
+        "directTopicsOne": "tópico direto",
+        "directTopicsOther": "tópicos diretos",
+        "fanOut": "{count}; o limite é {limit}.",
+        "growth": "em 7 dias ({share})",
+        "growthZero": "nada novo em 7 dias",
+        "inArea": "tópico em {name}",
+        "inTopic": "subtópico em {name}",
+        "label": "Leitura da árvore",
+        "limit": "limite {limit}",
+        "meterValue": "{count} · limite {limit}",
+        "noSubtopics": "nenhum subtópico",
+        "noTopics": "nenhum tópico",
+        "notesOne": "nota",
+        "notesOther": "notas",
+        "proposals": "Ver as propostas na Caixa de entrada",
+        "share": "parte nova",
+        "sparkLabel": "Notas nos últimos 90 dias: de {from} a {to}",
+        "sparkStart": "há 90 dias: {count}",
+        "sparkTitle": "Notas nos últimos 90 dias",
+        "sparkWeek": "7 dias: {growth}",
+        "subtopicsLabel": "subtópicos",
+        "tooBig": "grande demais",
+        "topicsLabel": "tópicos",
+        "week": "em 7 dias"
+      },
+      "rollLabelOne": "{count} tópico pequeno: {names}",
+      "rollLabelOther": "{count} tópicos pequenos juntos: {names}",
+      "ruler": "notas",
+      "table": {
+        "allRowsOne": "A {count} linha da árvore está em Só tabela.",
+        "allRowsOther": "Todas as {count} linhas da árvore estão em Só tabela.",
+        "growth": "7 dias",
+        "growthTip": "Notas que chegaram nos últimos 7 dias, no tópico e abaixo dele",
+        "name": "Área, tópico ou subtópico",
+        "notes": "Notas"
+      },
+      "unsorted": "sem lugar {count}",
+      "zoom": {
+        "text": "Você está vendo {name}. Esc volta para {parent}.",
+        "up": "Voltar para {parent}",
+        "whole": "a árvore inteira"
+      }
     },
     "states": {
       "empty": "O mapa aparece quando houver tópicos",
