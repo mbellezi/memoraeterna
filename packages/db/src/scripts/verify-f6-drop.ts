@@ -16,6 +16,7 @@ import {
   legacyClaimCleanupDefaults,
   type PgPool,
   removeLegacyClaimNodes,
+  removeOrphanEntityNodes,
   resolvePostgresSidecarPaths,
   runMigrations
 } from "../index.js";
@@ -428,7 +429,8 @@ async function gateFacts(db: PgPool, dropped: Dropped, journal: Journal) {
       claimOnlyEntities: claimOnly.length,
       nonDefaultTablespaces: tablespaces
     },
-    claimOnly
+    claimOnly,
+    link
   };
 }
 
@@ -521,7 +523,34 @@ async function graphCounts(db: PgPool): Promise<GraphCounts> {
   };
 }
 
-/** Runs the cleanup twice (timed); the first leaves the rest of the graph, the second removes 0. */
+/** `Entity` vertices whose `entities` row is gone, and the edges that touch them. */
+async function orphanEntityCounts(db: PgPool): Promise<{ vertices: number; edges: number }> {
+  const extension = await db.query("select 1 from pg_extension where extname = 'age'");
+  if (extension.rowCount === 0) return { vertices: 0, edges: 0 };
+  const ready = await db.query(
+    `select 1 from ag_catalog.ag_label l join ag_catalog.ag_graph g on g.graphid = l.graph
+      where g.name = $1 and l.name = 'Entity'`,
+    [graphName]
+  );
+  if (ready.rowCount === 0) return { vertices: 0, edges: 0 };
+  const schema = `"${graphName}"`;
+  const ids = `select v.id from ${schema}."Entity" v where not exists (select 1 from public.entities e
+    where e.id::text = trim(both '"' from ag_catalog.agtype_access_operator(v.properties, '"id"'::ag_catalog.agtype)::text))`;
+  const count = async (text: string) =>
+    Number((await db.query<{ n: string }>(`select (${text})::text as n`)).rows[0]?.n ?? 0);
+  return {
+    vertices: await count(`select count(*) from (${ids}) o`),
+    edges: await count(
+      `select count(*) from ${schema}._ag_label_edge
+        where start_id operator(ag_catalog.=) any (${ids}) or end_id operator(ag_catalog.=) any (${ids})`
+    )
+  };
+}
+
+/**
+ * Runs the start's graph cleanup twice (timed): the Claim vertices, then the Entity vertices whose
+ * row is gone. The first run leaves the rest of the graph; the second removes 0.
+ */
 async function verifyClaimCleanup(db: PgPool, label: string, batchSize: number) {
   const before = await graphCounts(db);
   // The whole cleanup, timed: gate M learns whether one start's budget would finish it.
@@ -546,17 +575,42 @@ async function verifyClaimCleanup(db: PgPool, label: string, batchSize: number) 
   );
   assert.equal(again.removed, 0, `${label}: a second run removes 0`);
   assert.deepEqual(await graphCounts(db), after, `${label}: a second run changes nothing`);
+
+  const orphans = await orphanEntityCounts(db);
+  const sweep = await withClient(db, (client) =>
+    removeOrphanEntityNodes(client, { batchSize, budgetMs: Number.POSITIVE_INFINITY })
+  );
+  assert.equal(sweep.removed, orphans.vertices, `${label}: every stale Entity vertex is removed`);
+  const swept = {
+    ...after,
+    vertices: after.vertices - orphans.vertices,
+    edges: after.edges - orphans.edges
+  };
+  assert.deepEqual(
+    await graphCounts(db),
+    swept,
+    `${label}: only the stale Entity vertices and their edges leave the graph`
+  );
+  const sweptAgain = await withClient(db, (client) =>
+    removeOrphanEntityNodes(client, { batchSize, budgetMs: 0 })
+  );
+  assert.equal(sweptAgain.removed, 0, `${label}: a second sweep removes 0`);
+  assert.deepEqual(await graphCounts(db), swept, `${label}: a second sweep changes nothing`);
   return {
+    orphanEntityNodesBefore: orphans.vertices,
+    orphanEntityEdgesBefore: orphans.edges,
+    orphanEntityRemovalMs: sweep.ms,
+    orphanEntityBatches: sweep.batches,
     claimNodesBefore: before.claims,
     claimEdgesBefore: before.claimEdges,
     claimRemovalMs: run.ms,
     claimBatches: run.batches,
     claimBatchSize: batchSize,
-    claimCleanupFitsOneStart: run.ms <= legacyClaimCleanupDefaults.budgetMs
+    claimCleanupFitsOneStart: run.ms + sweep.ms <= legacyClaimCleanupDefaults.budgetMs
   };
 }
 
-/** A graph with two `Claim` vertices (and their edges) beside the vertices that stay. */
+/** A graph with two `Claim` vertices (and their edges), a stale `Entity`, and vertices that stay. */
 async function seedGraph(db: PgPool): Promise<void> {
   await withClient(db, async (client) => {
     await client.query("create extension if not exists age");
@@ -581,6 +635,15 @@ async function seedGraph(db: PgPool): Promise<void> {
       );
     await run(
       `MATCH (c:Claim {id: '00000000-0000-4000-8000-000000000031'}), (e:Entity {id: '${entity}'}) CREATE (c)-[:ABOUT]->(e) RETURN 1`
+    );
+    // Entity 22, which only claim 32 links in the tables, with a stale mention edge: 0068 deletes
+    // its row, and the start's sweep removes the vertex.
+    const claimOnly = "00000000-0000-4000-8000-000000000022";
+    await run(
+      `MATCH (k:Chunk {id: '${chunk}'}) CREATE (:Entity {id: '${claimOnly}'})-[:MENTIONED_IN]->(k) RETURN 1`
+    );
+    await run(
+      `MATCH (c:Claim {id: '00000000-0000-4000-8000-000000000032'}), (e:Entity {id: '${claimOnly}'}) CREATE (c)-[:ABOUT]->(e) RETURN 1`
     );
   });
 }
@@ -673,9 +736,21 @@ async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped
       )
     ).rows[0]?.n ?? 0
   );
+  // What the claim-only delete removed, per table (its cascades included), from the rolled-back run.
+  const claimOnlyDeleteRows = Object.fromEntries(
+    Object.entries(countsBefore)
+      .map(([table, n]) => [table, n - (expectedAfter.counts[table] ?? n)] as const)
+      .filter(([, n]) => n !== 0)
+  );
   return {
     migrationMs,
-    gate: { ...gate.facts, claimOnlyEntitiesLeft },
+    gate: {
+      ...gate.facts,
+      claimOnlyEntitiesLeft,
+      claimOnlyEntitiesDeleted: gate.facts.claimOnlyEntities - claimOnlyEntitiesLeft,
+      claimOnlyDeleteRows,
+      linkTable: gate.link
+    },
     definitionsOnDroppedColumns: on.constraints,
     droppedRows: rowsBefore,
     keptTables: Object.keys(keptCounts).length,
@@ -733,6 +808,14 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
     // The fixture's entity 22 is linked only by claim 32: 0068 deletes it, and keeps entity 21.
     assert.equal(drop.gate.claimOnlyEntities, 1, "the fixture holds one entity only a claim links");
     assert.equal(drop.gate.claimOnlyEntitiesLeft, 0, "0068 deletes that entity");
+    assert.equal(drop.gate.claimOnlyEntitiesDeleted, 1, "0068 deletes one entity");
+    assert.deepEqual(
+      drop.gate.claimOnlyDeleteRows,
+      { entities: 1, [drop.gate.linkTable]: 1 },
+      "the delete takes the entity and its claim link"
+    );
+    assert.equal(graphPresent.orphanEntityNodesBefore, 1, "the sweep removes entity 22's vertex");
+    assert.equal(graphPresent.orphanEntityEdgesBefore, 1, "and its stale mention edge");
 
     // 2. An empty database from the baseline: the same shape, and no graph to clean.
     const empty = await database("memora_f6_drop_empty");
