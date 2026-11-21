@@ -1,5 +1,13 @@
 // Builders shared by the nightly runner's tests and negative controls (T194a). Synthetic only.
-import type { MeasuredTally, PlanJson, RunObservations, UnitObservation } from "./verdict.ts";
+import { measured, missing, type KpiLine } from "../kpi/lines.ts";
+import type { Progress } from "./runlog.ts";
+import {
+  shapeGatedIds,
+  type MeasuredTally,
+  type PlanJson,
+  type RunObservations,
+  type UnitObservation
+} from "./verdict.ts";
 
 export const minute = 60_000;
 export const t0 = Date.parse("2026-12-03T00:30:00.000Z");
@@ -70,7 +78,7 @@ export function ran(units: UnitObservation[], overrides: Partial<Ran> = {}): Ran
   const startedSteps = ["prepare", ...started];
   return {
     outcome: "ran",
-    hardEndAtMs: hardEnd,
+    runEndedAtMs: hardEnd + 10 * minute,
     plannedUnits: units.map((unit) => unit.id),
     units,
     startedSteps,
@@ -82,7 +90,7 @@ export function ran(units: UnitObservation[], overrides: Partial<Ran> = {}): Ran
   };
 }
 
-/** A small registered plan: a gating timing step with two units, a gating journey, a reported step, the soak. */
+/** A small registered plan with the collector's KPI ids. */
 export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
   return {
     schema: "memora-nightly-plan/v1",
@@ -93,28 +101,42 @@ export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
     minFreeDiskGiB: 40,
     steps: [
       {
+        id: "static",
+        profile: "tree",
+        gating: true,
+        timing: false,
+        fatalJobs: [],
+        command: "node",
+        argv: ["scripts/quality-ratchet.mjs"],
+        env: {},
+        timeoutMinutes: 10,
+        kpis: [
+          { id: "rawPaletteClasses", profile: null },
+          { id: "pollers", profile: null }
+        ]
+      },
+      {
         id: "firstrun",
         profile: "fr2",
         gating: true,
         timing: true,
         fatalJobs: ["topic-naming", "relations"],
         units: ["firstrun.replay1", "firstrun.replay2"],
+        longestInformationalMs: {
+          "firstrun.replay1": 10 * minute,
+          "firstrun.replay2": 10 * minute
+        },
         command: "npm",
         argv: ["run", "firstrun:e2e", "--", "--replays", "2"],
         env: { MEMORA_RELATIONS_DRAIN: "1" },
         timeoutMinutes: 180,
         kpis: [
-          {
-            id: "firstrun.replay1.minutes",
-            bar: "<=10",
-            gating: true,
-            gatingUnit: "firstrun.replay1"
-          },
+          { id: "firstrun.replay1.minutes", profile: "fr2", gatingUnit: "firstrun.replay1" },
           {
             id: "firstrun.replay2.minutes",
-            bar: "<=10",
-            gating: true,
-            gatingUnit: "firstrun.replay2"
+            profile: "fr2",
+            gatingUnit: "firstrun.replay2",
+            bar: "<=10"
           }
         ]
       },
@@ -128,7 +150,7 @@ export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
         argv: ["playwright", "test", "e2e/journeys/j1.spec.ts"],
         env: {},
         timeoutMinutes: 30,
-        kpis: [{ id: "j1.gestures", bar: "<=2", gating: true }]
+        kpis: [{ id: "import.gestures", profile: "base-j" }]
       },
       {
         id: "cmdk",
@@ -140,11 +162,11 @@ export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
         argv: ["playwright", "test", "e2e/cmdk-latency.spec.ts"],
         env: {},
         timeoutMinutes: 20,
-        kpis: [{ id: "cmdk.p95", bar: "<=150", gating: false }]
+        kpis: [{ id: "cmdk.p95", profile: "base-j" }]
       },
       {
         id: "soak-style",
-        profile: "soak",
+        profile: "soak-style",
         gating: true,
         timing: false,
         fatalJobs: ["any"],
@@ -153,17 +175,49 @@ export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
         env: {},
         timeoutMinutes: 170,
         kpis: [
-          { id: "soak.stuck", bar: "=0", gating: true },
-          { id: "soak.meanDepth", bar: "<=4.5", gating: "soakStyleShapeGating" },
-          { id: "soak.internal4to9", bar: ">=80", gating: "soakStyleShapeGating" },
-          { id: "soak.singleChildChains", bar: "=0", gating: "soakStyleShapeGating" },
-          { id: "soak.unsorted", bar: "<=2", gating: "soakStyleShapeGating" }
+          { id: "jobs.stuck", profile: "soak-style" },
+          { id: "shape.soak.meanDepth", profile: "soak-style", gating: "soakStyleShapeGating" },
+          {
+            id: "shape.soak.fanOutInTarget",
+            profile: "soak-style",
+            gating: "soakStyleShapeGating"
+          },
+          {
+            id: "shape.soak.singleChildChains",
+            profile: "soak-style",
+            gating: "soakStyleShapeGating"
+          },
+          { id: "unsorted.soak", profile: "soak-style", gating: "soakStyleShapeGating" }
         ]
       }
     ],
     ...overrides
   };
 }
+
+/** Values given to the collector's constructors (percent ids take a share 0 to 1). */
+export const kpiValues: Record<string, number> = {
+  rawPaletteClasses: 150,
+  pollers: 0,
+  "firstrun.replay1.minutes": 7.9,
+  "firstrun.replay2.minutes": 8.1,
+  "import.gestures": 2,
+  "cmdk.p95": 90,
+  "jobs.stuck": 0,
+  "shape.soak.meanDepth": 3.9,
+  "shape.soak.fanOutInTarget": 0.91,
+  "shape.soak.singleChildChains": 0,
+  "unsorted.soak": 0.012
+};
+
+export const digests = (commit: string) => ({
+  head: commit,
+  statusPorcelain: "",
+  newerFiles: [],
+  lockfileSha256: "1".repeat(64),
+  helperSourcesSha256: "2".repeat(64),
+  provisioningDigests: { models: "3".repeat(64), cassettes: "4".repeat(64) }
+});
 
 export interface RecordOptions {
   runId: string;
@@ -172,27 +226,32 @@ export interface RecordOptions {
   provisioned?: unknown;
   /** Overrides applied to unit records by id. */
   units?: Record<string, Record<string, unknown>>;
-  kpis?: Record<
-    string,
-    Partial<{ value: number; within: boolean | null; status: string; bar: string }>
-  >;
+  /** A value per KPI id (null: a missing line). */
+  values?: Record<string, number | null>;
+  /** Edits the built lines (to make one the collector refuses). */
+  patchLines?: (lines: Record<string, unknown>[]) => void;
   hostEvents?: { kind: string; at: string; evidence: string }[];
   byStep?: Record<string, Record<string, number>>;
   afterTally?: unknown;
   refused?: { condition: string; detail: string } | null;
 }
 
-const kpiValues: Record<string, number> = {
-  "firstrun.replay1.minutes": 7.9,
-  "firstrun.replay2.minutes": 8.1,
-  "j1.gestures": 2,
-  "cmdk.p95": 90,
-  "soak.stuck": 0,
-  "soak.meanDepth": 3.9,
-  "soak.internal4to9": 91,
-  "soak.singleChildChains": 0,
-  "soak.unsorted": 1.2
-};
+/** The record's KPI lines for a plan, through the collector's constructors. */
+export function linesFor(plan: PlanJson, values: Record<string, number | null> = {}): KpiLine[] {
+  return plan.steps.flatMap((step) =>
+    step.kpis.map((kpi) => {
+      const value = kpi.id in values ? values[kpi.id] : kpiValues[kpi.id];
+      const context = {
+        step: step.id,
+        profile: kpi.profile,
+        ...(shapeGatedIds.has(kpi.id) ? { gating: plan.soakStyleShapeGating === true } : {})
+      };
+      return value === null || value === undefined
+        ? missing(kpi.id, context, "not produced")
+        : measured(kpi.id, value, context);
+    })
+  );
+}
 
 /**
  * A `memora-nightly/v1` record of a green run of `planFixture()`; its `verdict`/`rule`/`reasons`
@@ -219,7 +278,6 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
         startedAt: isoAt(start),
         endedAt: isoAt(start + 9),
         runningMs: 9 * minute,
-        longestInformationalMs: 10 * minute,
         reportReadable: true,
         failures: [],
         firstFailureAt: null,
@@ -238,24 +296,30 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
       artifacts: []
     };
   });
-  const kpis = plan.steps.flatMap((step) =>
-    step.kpis.map((kpi) => ({
-      id: kpi.id,
-      profile: step.profile,
-      step: step.id,
-      unit: "",
-      bar: kpi.bar,
-      gating:
-        kpi.gating === true ||
-        (kpi.gating === "soakStyleShapeGating" && plan.soakStyleShapeGating === true),
-      status: "measured",
-      value: kpiValues[kpi.id] ?? 0,
-      within: true,
-      reason: null,
-      ...(options.kpis?.[kpi.id] ?? {})
-    }))
+  const kpis = linesFor(plan, options.values) as unknown as Record<string, unknown>[];
+  options.patchLines?.(kpis);
+  const byStep = Object.fromEntries(
+    plan.steps.map((step) => [
+      step.id,
+      {
+        misses: 0,
+        liveLocalMisses: 0,
+        liveRemoteTokens: 0,
+        realRemoteRows: 0,
+        dollars: 0,
+        ...(options.byStep?.[step.id] ?? {})
+      }
+    ])
   );
-  const digests = { headAtLoad: options.commit, statusPorcelain: "", nodeModules: "1".repeat(64) };
+  const totals = Object.fromEntries(
+    ["misses", "liveLocalMisses", "liveRemoteTokens", "realRemoteRows", "dollars"].map((field) => [
+      field,
+      Object.values(byStep).reduce(
+        (sum, entry) => sum + (entry as Record<string, number>)[field]!,
+        0
+      )
+    ])
+  );
   return {
     schema: "memora-nightly/v1",
     runId: options.runId,
@@ -268,7 +332,8 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
       lockAt: isoAt(1),
       firstStepAt: isoAt(5),
       registeredEndAt: isoAt(420),
-      hardEndAt: new Date(hardEnd).toISOString()
+      hardEndAt: new Date(hardEnd).toISOString(),
+      endAt: isoAt(400)
     },
     host: { loadAvgAtStart: 1.2, freeDiskGiB: 151, onAc: true },
     hostEvents: options.hostEvents ?? [],
@@ -276,8 +341,8 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
     refused: options.refused ?? null,
     observed: {
       commit: options.commit,
-      atStart: digests,
-      afterTally: options.afterTally === undefined ? digests : options.afterTally
+      atStart: digests(options.commit),
+      afterTally: options.afterTally === undefined ? digests(options.commit) : options.afterTally
     },
     provisioned: options.provisioned ?? {
       node_modules: "2".repeat(64),
@@ -288,30 +353,33 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
     plan,
     steps,
     kpis,
-    tally: {
-      misses: 0,
-      liveLocalMisses: 0,
-      liveRemoteTokens: 0,
-      realRemoteRows: 0,
-      dollars: 0,
-      unmeasured: [],
-      byStep: Object.fromEntries(
-        plan.steps.map((step) => [
-          step.id,
-          {
-            misses: 0,
-            liveLocalMisses: 0,
-            liveRemoteTokens: 0,
-            realRemoteRows: 0,
-            dollars: 0,
-            ...(options.byStep?.[step.id] ?? {})
-          }
-        ])
-      )
-    },
+    tally: { ...totals, unmeasured: [], byStep },
     rule: null,
     verdict: null,
     reasons: [],
     recovered: false
   };
 }
+
+/** A progress file of a run whose build is done and whose steps started in order. */
+export function progressFixture(
+  runId: string,
+  steps: string[],
+  overrides: Partial<Progress> = {}
+): Progress {
+  return {
+    schema: "memora-nightly-progress/v1",
+    runId,
+    kind: runId.startsWith("X-") ? "exit" : runId.startsWith("F7-") ? "f7" : "informational",
+    commit: commitA,
+    pid: 812,
+    startedAt: new Date(t0).toISOString(),
+    build: "done",
+    locked: true,
+    steps,
+    ...overrides
+  };
+}
+
+/** The steps a `recordFixture` run started (its progress must name the same). */
+export const planStepIds = (plan: PlanJson = planFixture()) => plan.steps.map((step) => step.id);

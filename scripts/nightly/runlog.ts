@@ -1,7 +1,12 @@
 // The run log of the nightly runs (F6 `exit-runs.md` 3.4, 4 and 6; D48; T194a). `runs.jsonl` holds one
 // line per run, written once at its end (or by `recover`) with one `O_APPEND` write and an fsync,
-// never edited: no chain, fold or streak. A torn last line (no newline) goes to `runs.torn` and its
-// run is recovered. `exitPassed` reads E1 off the lines; `gateX` is gate X's instrument (checks a-g).
+// never edited: no chain, fold or streak. Reading, the duplicate check and the append happen under
+// an exclusive lock file (`runs.jsonl.lock`, `wx`). A torn last line (no newline) that is a complete
+// valid line gets its newline; any other torn tail goes to `runs.torn` and its run is recovered.
+// `exitPassed` reads E1 off the lines; `gateX` is gate X's instrument (checks a-g).
+//
+// Durability: Node's `fsync` is libuv's `uv_fs_fsync`, which on macOS issues `fcntl(F_FULLFSYNC)`
+// (falling back to `F_BARRIERFSYNC`, then `fsync`), so the drive's cache is flushed too.
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -11,22 +16,35 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  unlinkSync,
   writeSync
 } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { mainCheckoutRoot } from "../../e2e/support/slots.ts";
-import { ancestors, isLive, processTree, type HostProcess } from "./host.ts";
+import { parseBar } from "../kpi/bar.ts";
+import {
+  ancestors,
+  identity,
+  pidLive,
+  processTree,
+  runsFromWorktree,
+  startResolutionMs,
+  type HostProcess
+} from "./host.ts";
 import { parseLock, releaseLine } from "./lock.ts";
 import {
   canonicalJson,
+  keyLabel,
   kindOfRunId,
-  parseBar,
   readPlan,
   recomputeRecord,
+  recordLines,
   ruleVerdict,
   runIdPattern,
+  shapeGatedIds,
+  soakShapeIds,
   verdict,
   withinBarWithMargin,
   type PlanJson,
@@ -128,7 +146,6 @@ export interface RunLogRead {
   torn: string | null;
 }
 
-/** Reads the log; a complete line that is not a valid line throws (the log was edited). */
 /** The log's bytes split at its last newline (bytes, so a line torn inside a character is cut exactly). */
 function splitLog(logPath: string): { complete: Buffer; torn: Buffer } | null {
   let bytes: Buffer;
@@ -142,6 +159,7 @@ function splitLog(logPath: string): { complete: Buffer; torn: Buffer } | null {
   return { complete: bytes.subarray(0, end + 1), torn: bytes.subarray(end + 1) };
 }
 
+/** Reads the log; a complete line that is not a valid line throws (the log was edited). CRLF is read. */
 export function readRunLog(logPath: string): RunLogRead {
   const split = splitLog(logPath);
   if (split === null) return { lines: [], torn: null };
@@ -152,7 +170,7 @@ export function readRunLog(logPath: string): RunLogRead {
     lines: lines.map((raw, index) => {
       let parsed: unknown;
       try {
-        parsed = JSON.parse(raw);
+        parsed = JSON.parse(raw.replace(/\r$/u, ""));
       } catch {
         throw new RunLogError(`${logPath}:${index + 1} is not JSON: ${raw.slice(0, 120)}`);
       }
@@ -171,27 +189,41 @@ function fsyncDirectory(path: string): void {
   }
 }
 
-/**
- * The torn-line rule (4): the bytes after the last newline are appended to `runs.torn` (fsynced),
- * then the log is cut back to its last newline. Returns the torn bytes, or null when none.
- */
-export function repairTornTail(logPath: string): string | null {
-  const split = splitLog(logPath);
-  if (split === null || split.torn.length === 0) return null;
-  const tornPath = join(dirname(logPath), tornName);
-  const tornFd = openSync(
-    tornPath,
-    constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT,
-    0o644
-  );
+function appendBytes(path: string, buffer: Buffer): void {
+  const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT, 0o644);
   try {
-    const buffer = Buffer.concat([split.torn, Buffer.from("\n")]);
-    if (writeSync(tornFd, buffer) !== buffer.length)
-      throw new RunLogError(`short write to ${tornPath}`);
-    fsyncSync(tornFd);
+    const written = writeSync(fd, buffer);
+    if (written !== buffer.length)
+      throw new RunLogError(`short write to ${path} (${written} of ${buffer.length} bytes)`);
+    fsyncSync(fd);
   } finally {
-    closeSync(tornFd);
+    closeSync(fd);
   }
+}
+
+/**
+ * The torn-line rule (4; S5). A tail that is a complete valid line lacking only its newline gets
+ * the newline (the line stays: dropping a red line would hide it). Any other tail is appended to
+ * `runs.torn` (fsynced), then the log is cut back to its last newline. Returns what was done.
+ */
+export function repairTornTail(
+  logPath: string
+):
+  { action: "none" } | { action: "newline-added"; id: string } | { action: "moved"; torn: string } {
+  const split = splitLog(logPath);
+  if (split === null || split.torn.length === 0) return { action: "none" };
+  const text = split.torn.toString("utf8");
+  let complete: RunLogLine | null;
+  try {
+    complete = validateLine(JSON.parse(text.replace(/\r$/u, "")));
+  } catch {
+    complete = null;
+  }
+  if (complete !== null) {
+    appendBytes(logPath, Buffer.from("\n"));
+    return { action: "newline-added", id: complete.id };
+  }
+  appendBytes(join(dirname(logPath), tornName), Buffer.concat([split.torn, Buffer.from("\n")]));
   const fd = openSync(logPath, "r+");
   try {
     ftruncateSync(fd, split.complete.length);
@@ -199,14 +231,60 @@ export function repairTornTail(logPath: string): string | null {
   } finally {
     closeSync(fd);
   }
-  return split.torn.toString("utf8");
+  return { action: "moved", torn: text };
 }
 
-/**
- * Appends one line: one `O_APPEND` write of the whole line and its newline, then fsync. Refuses a
- * torn log (repair it first) and a run id that already has its line (written once).
- */
-export function appendRunLine(logPath: string, line: RunLogLine): void {
+/** `runs.jsonl.lock`: held (created with `wx`) while the log is read, checked and appended (S12). */
+export const logLockSuffix = ".lock";
+
+function takeLogLock(logPath: string): () => void {
+  const lockPath = `${logPath}${logLockSuffix}`;
+  let fd: number;
+  try {
+    fd = openSync(lockPath, "wx", 0o644);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      let holder: string;
+      try {
+        holder = readFileSync(lockPath, "utf8").trim();
+      } catch {
+        holder = "unreadable";
+      }
+      throw new RunLogError(
+        `${lockPath} is held (${holder}); another append or recover is running, or one died: remove it only when none is live`
+      );
+    }
+    throw error;
+  }
+  try {
+    writeSync(fd, `pid ${process.pid} ${new Date().toISOString()}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  return () => unlinkSync(lockPath);
+}
+
+export function withLogLock<T>(logPath: string, body: () => T): T {
+  const release = takeLogLock(logPath);
+  try {
+    return body();
+  } finally {
+    release();
+  }
+}
+
+export async function withLogLockAsync<T>(logPath: string, body: () => Promise<T>): Promise<T> {
+  const release = takeLogLock(logPath);
+  try {
+    return await body();
+  } finally {
+    release();
+  }
+}
+
+/** The append itself, for a caller that already holds the log lock. */
+function appendUnlocked(logPath: string, line: RunLogLine): void {
   const valid = validateLine(line);
   const ordered = Object.fromEntries(lineKeys.map((key) => [key, valid[key]]));
   const text = `${JSON.stringify(ordered)}\n`;
@@ -214,23 +292,20 @@ export function appendRunLine(logPath: string, line: RunLogLine): void {
   const current = readRunLog(logPath);
   if (current.torn !== null)
     throw new RunLogError(
-      `${logPath} ends in a torn line; move it to ${tornName} and recover its run first`
+      `${logPath} ends in a torn line; repair it (repairTornTail) and recover its run first`
     );
   if (current.lines.some((existing) => existing.id === valid.id))
     throw new RunLogError(`${valid.id} already has its line in ${logPath}`);
-  const fd = openSync(logPath, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT, 0o644);
-  try {
-    const buffer = Buffer.from(text, "utf8");
-    const written = writeSync(fd, buffer);
-    if (written !== buffer.length)
-      throw new RunLogError(
-        `short write to ${logPath} (${written} of ${buffer.length} bytes): the line is torn`
-      );
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
+  appendBytes(logPath, Buffer.from(text, "utf8"));
   fsyncDirectory(dirname(logPath));
+}
+
+/**
+ * Appends one line under the log lock: one `O_APPEND` write of the whole line and its newline,
+ * then fsync. Refuses a torn log and a run id that already has its line (written once).
+ */
+export function appendRunLine(logPath: string, line: RunLogLine): void {
+  withLogLock(logPath, () => appendUnlocked(logPath, line));
 }
 
 /** E1 on the lines (4): two green exit runs on `commit` and no red line of any kind on it. */
@@ -265,6 +340,8 @@ export interface Progress {
   commit: string;
   pid: number;
   startedAt: string;
+  /** Ruling 6: the build's state; a runner that died with it `started` is red when recovered. */
+  build: "not-started" | "started" | "done";
   locked: boolean;
   /** Each step's id, written before it starts (3.4). */
   steps: string[];
@@ -287,12 +364,16 @@ function validateProgress(value: unknown, where: string): Progress {
     bad("commit is not a full sha");
   if (!Number.isInteger(progress.pid) || (progress.pid as number) <= 0) bad("pid is not a pid");
   if (!isIso(progress.startedAt)) bad("startedAt is not an ISO instant");
+  if (!["not-started", "started", "done"].includes(progress.build as string))
+    bad("build must be not-started, started or done");
   if (typeof progress.locked !== "boolean") bad("locked is not a boolean");
   if (
     !Array.isArray(progress.steps) ||
     progress.steps.some((step) => typeof step !== "string" || step === "")
   )
     bad("steps must be step ids");
+  if (progress.build !== "done" && (progress.steps as string[]).length > 0)
+    bad("a step started before the build was done");
   return progress as unknown as Progress;
 }
 
@@ -367,11 +448,14 @@ export function loadRunFolders(logDir: string): RunFolder[] {
   }
   return names.map((runId) => {
     const folder = join(logDir, runId);
-    let progress: Progress | null = null;
+    let progress: Progress | null;
     let progressError: string | null = null;
     try {
       progress = readProgress(folder);
+      if (progress !== null && progress.runId !== runId)
+        throw new RunLogError(`${folder}/${progressName} names ${progress.runId}, not ${runId}`);
     } catch (error) {
+      progress = null;
       progressError = (error as Error).message;
     }
     const records: Record<string, RecordFile> = {};
@@ -397,66 +481,146 @@ export function loadRunFolders(logDir: string): RunFolder[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Gate X (6).
+// The shape flag and the registered part (5.1, 6 (g)).
+
+/** 5.1's margin: in bar with 10 % to spare. */
+export const soakStyleShapeMargin = 0.1;
+
+const asObject = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 
 /**
- * The registered part of a plan (6 (g), spec 3.8): every step's id, gating and timing flags,
- * profile, units and fatal-job declaration, every KPI's id, step, bar, declared gating and unit,
- * and `hardEndOverrunFactor`. Left out, so free to change: a step's command, argv, environment
- * and timeout, the calibrated values (5.1) and documentation fields.
+ * What one informational record says of `soakStyleShapeGating` (5.1, ruling 7): null (undecided)
+ * unless the run ran and its soak-style step's units are all `done`; then true iff each soak-style
+ * shape and Unsorted line its plan places is measured and in bar with a 10 % margin (mean depth ≤
+ * 4.05, internal nodes at 4-9 children ≥ 88 %, 0 single-child chains, Unsorted ≤ 1.8 %), judged on
+ * the collector's bar type.
+ */
+export function soakStyleShapeGatingFromRecord(record: unknown): boolean | null {
+  const value = asObject(record);
+  if (
+    value === null ||
+    typeof value.runId !== "string" ||
+    kindOfRunId(value.runId) !== "informational"
+  )
+    throw new RunLogError("the shape flag comes from an informational run's record");
+  if (value.recovered !== false || value.refused !== null) return null;
+  const plan = readPlan(value.plan, `${value.runId} record.plan`);
+  const shape = plan.steps.flatMap((step) =>
+    step.kpis.filter((kpi) => soakShapeIds.has(kpi.id)).map((kpi) => ({ step, kpi }))
+  );
+  if (shape.length === 0)
+    throw new RunLogError(`${value.runId}'s plan places no soak-style shape or Unsorted KPI`);
+  const stepIds = new Set(shape.map(({ step }) => step.id));
+  if (stepIds.size !== 1)
+    throw new RunLogError("the soak-style shape KPIs span more than one step");
+  const stepId = [...stepIds][0];
+  const steps = Array.isArray(value.steps) ? (value.steps as unknown[]).map(asObject) : [];
+  const stepRecord = steps.find((step) => step?.id === stepId);
+  if (!stepRecord || stepRecord.started !== true || !Array.isArray(stepRecord.units)) return null;
+  const units = (stepRecord.units as unknown[]).map(asObject);
+  if (units.length === 0 || units.some((unit) => unit?.state !== "done")) return null;
+  const lines = recordLines(value.kpis);
+  return shape.every(({ step, kpi }) => {
+    const line = lines.find(
+      (candidate) =>
+        candidate.id === kpi.id && candidate.profile === kpi.profile && candidate.step === step.id
+    );
+    return (
+      line !== undefined &&
+      line.status === "measured" &&
+      withinBarWithMargin(parseBar(line.bar), line.value, soakStyleShapeMargin)
+    );
+  });
+}
+
+function recordOfLine(
+  line: RunLogLine,
+  folders: readonly RunFolder[]
+): Record<string, unknown> | null {
+  const file = folders.find((folder) => folder.runId === line.id)?.records[
+    line.record.slice(line.id.length + 1)
+  ];
+  if (file === undefined || file.error !== null || file.sha256 !== line.recordSha256) return null;
+  return asObject(file.json);
+}
+
+/** Ruling 7: the first informational run in log order whose record decides the flag; null if none yet. */
+export function decideSoakStyleShapeGating(
+  log: RunLogRead,
+  folders: readonly RunFolder[]
+): { value: boolean | null; decidedBy: string | null } {
+  for (const line of log.lines) {
+    if (line.kind !== "informational") continue;
+    const record = recordOfLine(line, folders);
+    if (record === null) continue;
+    const value = soakStyleShapeGatingFromRecord(record);
+    if (value !== null) return { value, decidedBy: line.id };
+  }
+  return { value: null, decidedBy: null };
+}
+
+/**
+ * The bar, unit and table gating of every KPI line of a record, by key. A shape or Unsorted id's
+ * gating is left out: `soakStyleShapeGating` decides it, and gate X compares that apart.
+ */
+export function lineBars(record: unknown): Record<string, string> {
+  const value = asObject(record);
+  const out: Record<string, string> = {};
+  for (const line of recordLines(value?.kpis))
+    out[keyLabel(line)] =
+      `${line.bar} ${line.unit}${shapeGatedIds.has(line.id) ? "" : ` gating=${line.gating}`}`;
+  return out;
+}
+
+/**
+ * The registered part of a plan (6 (g), spec 3.8, ruling 10): every step's id, gating and timing
+ * flags, profile, units and fatal-job declaration, every KPI key it places with its unit and its
+ * declared gating, and `hardEndOverrunFactor`. Left out, so free to change: a step's command,
+ * argv, environment and timeout, the calibrated values (5.1, `longestInformationalMs` included)
+ * and documentation fields. Bars and table gating are compared on the records' lines (`lineBars`).
  */
 export function registeredPart(plan: PlanJson): {
   steps: Record<string, unknown>;
-  kpis: Record<string, unknown>;
   hardEndOverrunFactor: number;
 } {
   const steps: Record<string, unknown> = {};
-  const kpis: Record<string, unknown> = {};
-  for (const step of plan.steps) {
+  for (const step of plan.steps)
     steps[step.id] = {
       gating: step.gating,
       timing: step.timing,
       profile: step.profile,
       units: step.units ?? [step.id],
       fatalJobs: step.fatalJobs ?? null,
-      kpiIds: step.kpis.map((kpi) => kpi.id).sort()
+      kpis: step.kpis
+        .map(
+          (kpi) =>
+            `${kpi.id}|${kpi.profile ?? "-"}|${kpi.gatingUnit ?? "-"}|${kpi.gating === undefined ? "-" : String(kpi.gating)}`
+        )
+        .sort()
     };
-    for (const kpi of step.kpis)
-      kpis[kpi.id] = {
-        step: step.id,
-        bar: kpi.bar,
-        gating: kpi.gating,
-        gatingUnit: kpi.gatingUnit ?? null
-      };
-  }
-  return { steps, kpis, hardEndOverrunFactor: plan.hardEndOverrunFactor };
+  return { steps, hardEndOverrunFactor: plan.hardEndOverrunFactor };
 }
 
 function registeredDifferences(final: PlanJson, i01: PlanJson): string[] {
   const one = registeredPart(final);
   const two = registeredPart(i01);
   const out: string[] = [];
-  const compare = (
-    label: string,
-    finalMap: Record<string, unknown>,
-    i01Map: Record<string, unknown>
-  ) => {
-    for (const id of [...new Set([...Object.keys(finalMap), ...Object.keys(i01Map)])].sort()) {
-      if (!(id in finalMap)) out.push(`${label} ${id} is in I-01's plan only`);
-      else if (!(id in i01Map)) out.push(`${label} ${id} is not in I-01's plan`);
-      else {
-        const finalEntry = finalMap[id] as Record<string, unknown>;
-        const i01Entry = i01Map[id] as Record<string, unknown>;
-        for (const field of Object.keys(finalEntry))
-          if (canonicalJson(finalEntry[field]) !== canonicalJson(i01Entry[field]))
-            out.push(
-              `${label} ${id}: ${field} ${canonicalJson(i01Entry[field])} at I-01, ${canonicalJson(finalEntry[field])} now`
-            );
-      }
+  for (const id of [...new Set([...Object.keys(one.steps), ...Object.keys(two.steps)])].sort()) {
+    if (!(id in one.steps)) out.push(`step ${id} is in I-01's plan only`);
+    else if (!(id in two.steps)) out.push(`step ${id} is not in I-01's plan`);
+    else {
+      const finalEntry = one.steps[id] as Record<string, unknown>;
+      const i01Entry = two.steps[id] as Record<string, unknown>;
+      for (const field of Object.keys(finalEntry))
+        if (canonicalJson(finalEntry[field]) !== canonicalJson(i01Entry[field]))
+          out.push(
+            `step ${id}: ${field} ${canonicalJson(i01Entry[field])} at I-01, ${canonicalJson(finalEntry[field])} now`
+          );
     }
-  };
-  compare("step", one.steps, two.steps);
-  compare("KPI", one.kpis, two.kpis);
+  }
   if (one.hardEndOverrunFactor !== two.hardEndOverrunFactor)
     out.push(
       `hardEndOverrunFactor ${two.hardEndOverrunFactor} at I-01, ${one.hardEndOverrunFactor} now`
@@ -464,58 +628,43 @@ function registeredDifferences(final: PlanJson, i01: PlanJson): string[] {
   return out;
 }
 
-/** 5.1's margin: in bar with 10 % to spare. */
-export const soakStyleShapeMargin = 0.1;
-
-/**
- * `soakStyleShapeGating` from I-01's record alone (5.1): true iff I-01 ended the soak-style step
- * (every unit `done`) with each KPI its plan declares `gating: "soakStyleShapeGating"` (the shape
- * and Unsorted) measured and in bar with a 10 % margin (mean depth ≤ 4.05, internal nodes at 4-9
- * children ≥ 88 %, 0 single-child chains, Unsorted ≤ 1.8 % for the registered bars).
- */
-export function soakStyleShapeGatingFromRecord(i01Record: unknown): boolean {
-  const record = i01Record as Record<string, unknown>;
-  if (record === null || typeof record !== "object" || record.runId !== "I-01")
-    throw new RunLogError("soakStyleShapeGating comes from I-01's record alone");
-  const plan = readPlan(record.plan, "I-01 record.plan");
-  const shape = plan.steps.flatMap((step) =>
-    step.kpis.filter((kpi) => kpi.gating === "soakStyleShapeGating").map((kpi) => ({ step, kpi }))
-  );
-  if (shape.length === 0) throw new RunLogError("I-01's plan declares no soakStyleShapeGating KPI");
-  const stepIds = new Set(shape.map(({ step }) => step.id));
-  if (stepIds.size !== 1)
-    throw new RunLogError("the soakStyleShapeGating KPIs span more than one step");
-  const stepId = [...stepIds][0];
-  if (record.refused !== null || record.recovered !== false || !Array.isArray(record.steps))
-    return false;
-  const stepRecord = (record.steps as Record<string, unknown>[]).find(
-    (step) => step?.id === stepId
-  );
-  if (stepRecord === undefined || stepRecord.started !== true || !Array.isArray(stepRecord.units))
-    return false;
-  const units = stepRecord.units as Record<string, unknown>[];
-  if (units.length === 0 || units.some((unit) => unit?.state !== "done")) return false;
-  const lines = Array.isArray(record.kpis) ? (record.kpis as Record<string, unknown>[]) : [];
-  return shape.every(({ kpi }) => {
-    const matches = lines.filter((line) => line?.id === kpi.id);
-    const line = matches[0];
-    return (
-      matches.length === 1 &&
-      line !== undefined &&
-      line.status === "measured" &&
-      typeof line.value === "number" &&
-      Number.isFinite(line.value) &&
-      withinBarWithMargin(parseBar(kpi.bar), line.value, soakStyleShapeMargin)
-    );
-  });
+function barDifferences(final: Record<string, string>, i01: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const key of [...new Set([...Object.keys(final), ...Object.keys(i01)])].sort())
+    if (final[key] !== i01[key])
+      out.push(`KPI ${key}: ${i01[key] ?? "absent"} at I-01, ${final[key] ?? "absent"} now`);
+  return out;
 }
 
 export interface RegisteredAtI01 {
   /** I-01's commit's `plan.json`. */
   plan: PlanJson;
-  /** What I-01's record gives (`soakStyleShapeGatingFromRecord`). */
-  soakStyleShapeGating: boolean;
+  /** Ruling 7: what the first informational run with a done soak-style unit gives; null = undecided. */
+  soakStyleShapeGating: boolean | null;
+  /** The bars, units and table gating of the first informational ran record's lines (`lineBars`). */
+  lineBars: Record<string, string>;
 }
+
+/** The registered values from the log: I-01's commit's plan, the decided flag, the first ran informational record's bars. */
+export function registeredFromLog(
+  i01Plan: PlanJson,
+  log: RunLogRead,
+  folders: readonly RunFolder[]
+): RegisteredAtI01 {
+  const decided = decideSoakStyleShapeGating(log, folders);
+  let bars: Record<string, string> = {};
+  for (const line of log.lines) {
+    if (line.kind !== "informational") continue;
+    const record = recordOfLine(line, folders);
+    if (record === null || record.recovered !== false || record.refused !== null) continue;
+    bars = lineBars(record);
+    break;
+  }
+  return { plan: i01Plan, soakStyleShapeGating: decided.value, lineBars: bars };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gate X (6).
 
 export type GateCheckId = "a" | "b" | "c" | "d" | "e" | "f" | "g";
 export interface GateCheck {
@@ -527,25 +676,81 @@ export interface GateXResult {
   checks: Record<GateCheckId, GateCheck>;
 }
 
-const asObject = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+/** S7: a record's started steps against its folder's `progress.json`. */
+function progressProblems(
+  line: RunLogLine,
+  record: Record<string, unknown>,
+  folder: RunFolder | undefined
+): string[] {
+  const progress = folder?.progress ?? null;
+  if (record.recovered === true) {
+    if (progress === null)
+      return record.progress === null
+        ? []
+        : [`${line.id}: recovered.json names a progress its folder lacks`];
+    const out: string[] = [];
+    if (canonicalJson(record.progress) !== canonicalJson(progress))
+      out.push(`${line.id}: recovered.json's progress is not the folder's progress.json`);
+    if ((record.startedStep ?? null) !== (progress.steps.at(-1) ?? null))
+      out.push(`${line.id}: recovered.json's startedStep is not progress.json's last step`);
+    if (record.buildInterrupted !== (progress.build === "started"))
+      out.push(
+        `${line.id}: recovered.json's buildInterrupted disagrees with progress.json's build`
+      );
+    return out;
+  }
+  if (record.refused !== null && record.refused !== undefined)
+    return progress !== null && progress.steps.length > 0
+      ? [
+          `${line.id}: a refused run whose progress.json names started steps (${progress.steps.join(", ")})`
+        ]
+      : [];
+  if (progress === null)
+    return [
+      `${line.id}: a run that ran has no readable progress.json (${folder?.progressError ?? "absent"})`
+    ];
+  const started = (Array.isArray(record.steps) ? (record.steps as unknown[]) : [])
+    .map(asObject)
+    .filter((step) => step?.started === true)
+    .map((step) => String(step?.id));
+  if (
+    canonicalJson([...new Set(started)].sort()) !==
+    canonicalJson([...new Set(progress.steps)].sort())
+  )
+    return [
+      `${line.id}: started steps ${started.join(", ")} are not progress.json's ${progress.steps.join(", ")}`
+    ];
+  return [];
+}
+
+const provisioningOf = (record: Record<string, unknown> | undefined): string | null =>
+  record === undefined ||
+  record.provisioned === undefined ||
+  record.bases === undefined ||
+  record.cassettes === undefined
+    ? null
+    : canonicalJson({
+        provisioned: record.provisioned,
+        bases: record.bases,
+        cassettes: record.cassettes
+      });
 
 /**
- * Gate X (6): (a) `exitPassed`; (b) each line on the commit recomputed from its record; (c) the
- * greens built the commit; (d) two greens share one provisioning (`provisioned`, `bases`,
- * `cassettes`); (e) every exit run folder of the commit has its line; (f) no line of any kind on
- * it is red; (g) each green's registered plan equals I-01's commit's, and `soakStyleShapeGating`
- * is what I-01's record gives.
+ * Gate X (6) on the whole read log (ruling 9): (a) `exitPassed`; (b) every line on the commit
+ * recomputed from its record (sha256, run, kind, commit, the record's own verdict, its progress),
+ * no duplicate id, no torn tail; (c) the greens built the commit; (d) two greens share one
+ * provisioning with no line of another provisioning between them; (e) every run folder of the
+ * commit has its line; (f) no line of any kind on it is red; (g) each green's registered plan and
+ * line bars equal I-01's, and `soakStyleShapeGating` is decided and equals what the records give.
  */
 export function gateX(
-  lines: readonly RunLogLine[],
+  log: RunLogRead,
   records: readonly RunFolder[],
   commit: string,
   registeredAtI01: RegisteredAtI01
 ): GateXResult {
   if (!shaPattern.test(commit)) throw new RunLogError(`${commit} is not a full commit sha`);
+  const { lines } = log;
   const checks = {} as Record<GateCheckId, GateCheck>;
   const onCommit = lines.filter((line) => line.commit === commit);
   const tally = exitTally(lines, commit);
@@ -562,12 +767,15 @@ export function gateX(
   const folderById = new Map(records.map((folder) => [folder.runId, folder]));
   const recordOf = new Map<string, Record<string, unknown>>();
   const b: string[] = [];
+  if (log.torn !== null)
+    b.push(`the log ends in a torn line (${log.torn.slice(0, 80)}): repair it and recover its run`);
   const ids = lines.map((line) => line.id);
   for (const id of new Set(ids.filter((value, index) => ids.indexOf(value) !== index)))
     b.push(`${id} has more than one line`);
   for (const line of onCommit) {
     const name = line.record.slice(line.id.length + 1);
-    const file = folderById.get(line.id)?.records[name];
+    const folder = folderById.get(line.id);
+    const file = folder?.records[name];
     if (file === undefined) {
       b.push(`${line.id}: its record ${line.record} is missing`);
       continue;
@@ -592,6 +800,7 @@ export function gateX(
     }
     try {
       const result = recomputeRecord(record);
+      const problems = progressProblems(line, record, folder);
       if (result.verdict !== line.verdict || result.rule !== line.rule)
         b.push(
           `${line.id}: the line reads ${line.verdict} (rule ${line.rule}); its record gives ${result.verdict} (rule ${result.rule})`
@@ -605,6 +814,7 @@ export function gateX(
         (record.verdict !== line.verdict || record.rule !== line.rule)
       )
         b.push(`${line.id}: the record's own verdict differs from its line`);
+      else if (problems.length > 0) b.push(...problems);
       else recordOf.set(line.id, record);
     } catch (error) {
       b.push(`${line.id}: its record cannot be recomputed: ${(error as Error).message}`);
@@ -626,59 +836,56 @@ export function gateX(
   if (greens.length < 2) c.push(`${greens.length} green exit run(s): two must have built it`);
   checks.c = { ok: c.length === 0, reasons: c };
 
-  const groups = new Map<string, string[]>();
-  const d: string[] = [];
-  for (const line of greens) {
-    const record = recordOf.get(line.id);
-    if (record === undefined) continue;
-    if (
-      record.provisioned === undefined ||
-      record.bases === undefined ||
-      record.cassettes === undefined
-    ) {
-      d.push(`${line.id}: its record lacks provisioned, bases or cassettes`);
-      continue;
+  // (d), ruling 8: two greens of one provisioning with no line of another provisioning between them.
+  const pairs: string[] = [];
+  for (let i = 0; i < greens.length; i += 1) {
+    const first = greens[i] as RunLogLine;
+    const key = provisioningOf(recordOf.get(first.id));
+    if (key === null) continue;
+    for (let j = i + 1; j < greens.length; j += 1) {
+      const second = greens[j] as RunLogLine;
+      if (provisioningOf(recordOf.get(second.id)) !== key) continue;
+      const from = lines.indexOf(first);
+      const to = lines.indexOf(second);
+      const between = lines.slice(from + 1, to).filter((line) => line.commit === commit);
+      const other = between.find((line) => {
+        const record = recordOf.get(line.id) ?? recordOfLine(line, records) ?? undefined;
+        const theirs = provisioningOf(record);
+        return theirs !== null && theirs !== key;
+      });
+      if (other === undefined) pairs.push(`${first.id}, ${second.id}`);
     }
-    const key = canonicalJson({
-      provisioned: record.provisioned,
-      bases: record.bases,
-      cassettes: record.cassettes
-    });
-    groups.set(key, [...(groups.get(key) ?? []), line.id]);
   }
-  const shared = [...groups.values()].filter((group) => group.length >= 2);
   checks.d =
-    shared.length > 0
-      ? {
-          ok: true,
-          reasons: [`one provisioning: ${shared.map((group) => group.join(", ")).join("; ")}`]
-        }
+    pairs.length > 0
+      ? { ok: true, reasons: [`one provisioning: ${pairs.join("; ")}`] }
       : {
           ok: false,
           reasons: [
-            ...d,
-            `no two greens share one provisioning (${[...groups.values()].map((group) => group.join(", ")).join(" | ") || "none"})`
+            "no two greens share one provisioning without a line of another provisioning between them"
           ]
         };
 
+  // (e), ruling 9: every run folder of the commit has its line; a folder whose commit cannot be read fails.
   const logged = new Set(lines.map((line) => line.id));
   const e: string[] = [];
   for (const folder of records) {
-    const runJson = asObject(folder.records[recordName]?.json);
-    const kind =
-      (runJson?.kind as string | undefined) ?? folder.progress?.kind ?? kindOfRunId(folder.runId);
-    if (kind !== "exit") continue;
-    const folderCommit = (runJson?.commit as string | undefined) ?? folder.progress?.commit ?? null;
-    if (folderCommit === null) {
-      if (!logged.has(folder.runId))
-        e.push(
-          `${folder.runId}: an exit run folder whose commit cannot be read (${folder.progressError ?? "no progress or record"}) and has no line`
-        );
-      continue;
-    }
-    if (folderCommit === commit && !logged.has(folder.runId))
-      e.push(`${folder.runId}: an exit run folder of the commit without its line (recover it)`);
+    if (logged.has(folder.runId)) continue;
+    const json =
+      asObject(folder.records[recordName]?.json) ?? asObject(folder.records[recoveredName]?.json);
+    const folderCommit =
+      (typeof json?.commit === "string" ? json.commit : undefined) ??
+      folder.progress?.commit ??
+      null;
+    const kind = kindOfRunId(folder.runId);
+    if (folderCommit === null)
+      e.push(
+        `${folder.runId} (${kind}): a run folder whose commit cannot be read (${folder.progressError ?? "no progress or record"}) and has no line`
+      );
+    else if (folderCommit === commit)
+      e.push(`${folder.runId} (${kind}): a run folder of the commit without its line (recover it)`);
   }
+  if (log.torn !== null) e.push("the torn last line is a run without its line");
   checks.e = { ok: e.length === 0, reasons: e };
 
   const reds = onCommit.filter((line) => line.verdict === "red");
@@ -695,7 +902,11 @@ export function gateX(
     g.push(`I-01's plan cannot be read: ${(error as Error).message}`);
   }
   if (typeof registeredAtI01.soakStyleShapeGating !== "boolean")
-    g.push("soakStyleShapeGating from I-01's record must be a boolean");
+    g.push(
+      "soakStyleShapeGating is undecided: no informational run has ended its soak-style step yet"
+    );
+  if (Object.keys(registeredAtI01.lineBars ?? {}).length === 0)
+    g.push("no informational ran record gives the registered bars");
   for (const line of greens) {
     const record = recordOf.get(line.id);
     if (record === undefined || i01Plan === null) continue;
@@ -708,9 +919,12 @@ export function gateX(
     }
     for (const difference of registeredDifferences(plan, i01Plan))
       g.push(`${line.id}: ${difference}`);
+    if (Object.keys(registeredAtI01.lineBars ?? {}).length > 0)
+      for (const difference of barDifferences(lineBars(record), registeredAtI01.lineBars))
+        g.push(`${line.id}: ${difference}`);
     if (plan.soakStyleShapeGating !== registeredAtI01.soakStyleShapeGating)
       g.push(
-        `${line.id}: soakStyleShapeGating ${String(plan.soakStyleShapeGating)}, but I-01's record gives ${String(registeredAtI01.soakStyleShapeGating)}`
+        `${line.id}: soakStyleShapeGating ${String(plan.soakStyleShapeGating)}, but the records give ${String(registeredAtI01.soakStyleShapeGating)}`
       );
   }
   if (greens.length === 0) g.push("no green exit run to compare");
@@ -724,6 +938,8 @@ export function gateX(
 
 export interface ProcessApi {
   rows: () => readonly HostProcess[];
+  /** `process.kill(pid, 0)`: EPERM is alive (`realIsAlive`). */
+  isAlive: (pid: number) => boolean;
   signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
   sleep: (ms: number) => Promise<void>;
 }
@@ -738,7 +954,7 @@ export interface RecoverOptions {
   /** The recovering process (its tree and launchers are never killed). */
   selfPid: number;
   now: () => number;
-  /** Kind and commit when the folder has no `progress.json` (the run died before writing it). */
+  /** Commit and start when the folder has no `progress.json` (the run died before writing it). */
   fallback?: { commit: string; startedAt: string };
   /** SIGTERM, then SIGKILL after this long (3.1: 30 s). */
   killGraceMs?: number;
@@ -747,113 +963,192 @@ export interface RecoverOptions {
 export interface RecoverResult {
   line: RunLogLine;
   killed: string[];
-  lock: "removed" | "absent" | "not-ours";
-  tornMoved: string | null;
+  lock: "removed" | "absent" | "not-ours" | "extra-lines";
+  torn: ReturnType<typeof repairTornTail>;
 }
 
-/** `run.ts recover <run-id>` (3.4): kill C1's leftovers, remove the lock line, append the line. */
+/** `recover` found processes it cannot prove the run's or not: it killed nothing and wrote nothing. */
+export class RecoverAmbiguityError extends RunLogError {
+  public readonly ambiguous: string[];
+  public constructor(ambiguous: string[]) {
+    super(
+      `recover stopped: ${ambiguous.length} process(es) run code of the runner worktree but cannot be proven the run's (an unreadable start, or one outside the run's window); nothing was killed or written:\n  ${ambiguous.join("\n  ")}`
+    );
+    this.name = "RecoverAmbiguityError";
+    this.ambiguous = ambiguous;
+  }
+}
+
+/**
+ * C1's leftover set of a dead run (B3): processes running code of the runner worktree (its
+ * executable, or an interpreter's script, inside it), outside the recovering process's tree, with
+ * a readable start between the run's start (minus 1 s) and the later of its lock line's and its
+ * progress's mtime (plus 1 s), and their descendants with a readable start. Anything else running
+ * code of the worktree is ambiguous.
+ */
+export function leftoverSet(input: {
+  rows: readonly HostProcess[];
+  runnerWorktree: string;
+  selfPid: number;
+  runStartMs: number;
+  windowEndMs: number;
+}): { kill: HostProcess[]; ambiguous: string[] } {
+  const own = new Set([
+    ...processTree(input.rows, input.selfPid),
+    ...ancestors(input.rows, input.selfPid)
+  ]);
+  const lower = input.runStartMs - startResolutionMs;
+  const upper = input.windowEndMs + startResolutionMs;
+  const candidates = input.rows.filter(
+    (row) => !own.has(row.pid) && runsFromWorktree(row.command, input.runnerWorktree)
+  );
+  const confirmed = candidates.filter(
+    (row) => row.startedAtMs !== null && row.startedAtMs >= lower && row.startedAtMs <= upper
+  );
+  const kill = new Map<number, HostProcess>(confirmed.map((row) => [row.pid, row]));
+  const ambiguous = new Map<number, string>();
+  for (const row of confirmed)
+    for (const pid of processTree(input.rows, row.pid)) {
+      if (own.has(pid) || kill.has(pid)) continue;
+      const child = input.rows.find((candidate) => candidate.pid === pid) as HostProcess;
+      if (child.startedAtMs !== null && child.startedAtMs >= lower) kill.set(pid, child);
+      else ambiguous.set(pid, identity(child));
+    }
+  for (const row of candidates) if (!kill.has(row.pid)) ambiguous.set(row.pid, identity(row));
+  return { kill: [...kill.values()], ambiguous: [...ambiguous.values()] };
+}
+
+async function mtimeOrNull(path: string): Promise<number | null> {
+  try {
+    return (await lstat(path)).mtimeMs;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
+ * `run.ts recover <run-id>` (3.4): refuses a live run; under the log lock, repairs a torn tail,
+ * refuses a run that has its line, stops on an ambiguous process, kills the leftover set, removes
+ * the run's lock line and appends the line: red (rule 1) if a step started or the build was
+ * started and not done, else inconclusive `no-step-started`; it reads no tally.
+ */
 export async function recover(options: RecoverOptions): Promise<RecoverResult> {
   const { runId } = options;
   const kind = kindOfRunId(runId);
   const logPath = join(options.logDir, runLogName);
   const runFolder = join(options.logDir, runId);
-  const tornMoved = repairTornTail(logPath);
-  if (readRunLog(logPath).lines.some((line) => line.id === runId))
-    throw new RunLogError(`${runId} already has its line: nothing to recover`);
   const progress = readProgress(runFolder);
+  if (progress !== null && progress.runId !== runId)
+    throw new RunLogError(`${runFolder}/${progressName} names ${progress.runId}, not ${runId}`);
   const commit = progress?.commit ?? options.fallback?.commit;
   const startedAt = progress?.startedAt ?? options.fallback?.startedAt;
   if (commit === undefined || startedAt === undefined)
     throw new RunLogError(`${runFolder} has no ${progressName}: pass the run's commit and start`);
-
-  // No live process (3.4): the runner's pid, from its progress or its lock line, is gone, or now
-  // belongs to a process started after the run did (a pid reused since). An unread start is live.
-  const rows = options.processes.rows();
+  if (!shaPattern.test(commit)) throw new RunLogError(`${commit} is not a full commit sha`);
   const startMs = Date.parse(startedAt);
-  const runnerLive = (pid: number) =>
-    rows.some(
-      (row) =>
-        row.pid === pid &&
-        isLive(row, options.bootTimeMs, options.now()) &&
-        (row.startedAtMs === null || row.startedAtMs <= startMs)
-    );
-  if (progress !== null && runnerLive(progress.pid))
+
+  // No live process (3.4): the runner's pid, from its progress or its lock line, is gone, or its
+  // readable start proves it reused. A pid `ps` hides but `kill -0` finds is live.
+  const rows = options.processes.rows();
+  const live = (pid: number) =>
+    pidLive(pid, {
+      rows,
+      isAlive: options.processes.isAlive,
+      bootTimeMs: options.bootTimeMs,
+      notAfterMs: startMs
+    });
+  if (progress !== null && live(progress.pid))
     throw new RunLogError(`${runId}'s runner pid ${progress.pid} is live`);
-  let lockText: string | null = null;
-  try {
-    lockText = await readFile(options.lockPath, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  const lock = lockText === null ? null : parseLock(lockText);
-  if (lock?.owner === `nightly:${runId}` && lock.pid !== null && runnerLive(lock.pid))
+  const lockStatus = await mtimeOrNull(options.lockPath);
+  let lock: ReturnType<typeof parseLock> | null = null;
+  if (lockStatus !== null && !(await lstat(options.lockPath)).isSymbolicLink())
+    lock = parseLock(await readFile(options.lockPath, "utf8"));
+  const ownsLock = lock?.owner === `nightly:${runId}`;
+  if (ownsLock && lock?.pid !== null && lock?.pid !== undefined && live(lock.pid))
     throw new RunLogError(`${runId}'s lock holder pid ${lock.pid} is live`);
 
-  // C1's leftover set: live processes naming the runner worktree, never this process's own.
-  const own = new Set([...processTree(rows, options.selfPid), ...ancestors(rows, options.selfPid)]);
-  const root = options.runnerWorktree.replace(/\/+$/u, "");
-  const leftovers = rows.filter(
-    (row) =>
-      !own.has(row.pid) &&
-      (row.command.includes(`${root}/`) || row.command.endsWith(root)) &&
-      isLive(row, options.bootTimeMs, options.now())
-  );
-  const killed: string[] = [];
-  for (const row of leftovers) {
-    options.processes.signal(row.pid, "SIGTERM");
-    killed.push(`SIGTERM ${row.pid} ${row.command.slice(0, 160)}`);
-  }
-  if (leftovers.length > 0) {
-    await options.processes.sleep(options.killGraceMs ?? 30_000);
-    const after = options.processes.rows();
-    for (const row of leftovers) {
-      // The same process (pid and start), not a pid reused since.
-      if (after.some((other) => other.pid === row.pid && other.startedAtMs === row.startedAtMs)) {
-        options.processes.signal(row.pid, "SIGKILL");
-        killed.push(`SIGKILL ${row.pid}`);
+  return withLogLockAsync(logPath, async () => {
+    const torn = repairTornTail(logPath);
+    if (readRunLog(logPath).lines.some((line) => line.id === runId))
+      throw new RunLogError(`${runId} already has its line: nothing to recover`);
+
+    const progressMtime = await mtimeOrNull(join(runFolder, progressName));
+    const windowEndMs = Math.max(
+      startMs,
+      ownsLock && lockStatus !== null ? lockStatus : Number.NEGATIVE_INFINITY,
+      progressMtime ?? Number.NEGATIVE_INFINITY
+    );
+    const { kill, ambiguous } = leftoverSet({
+      rows,
+      runnerWorktree: options.runnerWorktree,
+      selfPid: options.selfPid,
+      runStartMs: startMs,
+      windowEndMs
+    });
+    if (ambiguous.length > 0) throw new RecoverAmbiguityError(ambiguous);
+    const killed: string[] = [];
+    for (const row of kill) {
+      options.processes.signal(row.pid, "SIGTERM");
+      killed.push(`SIGTERM ${identity(row)}`);
+    }
+    if (kill.length > 0) {
+      await options.processes.sleep(options.killGraceMs ?? 30_000);
+      const after = options.processes.rows();
+      for (const row of kill) {
+        // The same process: same pid and the same readable start (never SIGKILL on an unread start).
+        if (
+          row.startedAtMs !== null &&
+          after.some((other) => other.pid === row.pid && other.startedAtMs === row.startedAtMs)
+        ) {
+          options.processes.signal(row.pid, "SIGKILL");
+          killed.push(`SIGKILL ${row.pid}`);
+        }
       }
     }
-  }
 
-  const lockResult: RecoverResult["lock"] =
-    lock === null
-      ? "absent"
-      : lock.owner === `nightly:${runId}`
-        ? await releaseLine(options.lockPath, lock.first)
-        : "not-ours";
+    const lockResult: RecoverResult["lock"] =
+      lock === null
+        ? "absent"
+        : ownsLock
+          ? await releaseLine(options.lockPath, lock.first)
+          : "not-ours";
 
-  const startedStep =
-    progress === null || progress.steps.length === 0 ? null : (progress.steps.at(-1) ?? null);
-  const endedAt = new Date(options.now()).toISOString();
-  const recordValue = {
-    schema: "memora-nightly/v1",
-    runId,
-    kind,
-    commit,
-    recovered: true,
-    startedStep,
-    startedAt,
-    recoveredAt: endedAt,
-    progress,
-    killed,
-    lock: lockResult,
-    tornMoved
-  };
-  const recordSha256 = await writeJsonByRename(join(runFolder, recoveredName), recordValue);
-  const result = verdict({ outcome: "recovered", startedStep }, 1);
-  const line: RunLogLine = {
-    id: runId,
-    kind,
-    commit,
-    startedAt,
-    endedAt,
-    verdict: result.verdict,
-    rule: result.rule,
-    reasons: result.reasons,
-    recovered: true,
-    record: `${runId}/${recoveredName}`,
-    recordSha256
-  };
-  appendRunLine(logPath, line);
-  return { line, killed, lock: lockResult, tornMoved };
+    const startedStep =
+      progress === null || progress.steps.length === 0 ? null : (progress.steps.at(-1) ?? null);
+    const buildInterrupted = progress?.build === "started";
+    const endedAt = new Date(options.now()).toISOString();
+    const recordValue = {
+      schema: "memora-nightly/v1",
+      runId,
+      kind,
+      commit,
+      recovered: true,
+      startedStep,
+      buildInterrupted,
+      startedAt,
+      recoveredAt: endedAt,
+      progress,
+      killed,
+      lock: lockResult,
+      torn
+    };
+    const recordSha256 = await writeJsonByRename(join(runFolder, recoveredName), recordValue);
+    const result = verdict({ outcome: "recovered", startedStep, buildInterrupted }, 1);
+    const line: RunLogLine = {
+      id: runId,
+      kind,
+      commit,
+      startedAt,
+      endedAt,
+      verdict: result.verdict,
+      rule: result.rule,
+      reasons: result.reasons,
+      recovered: true,
+      record: `${runId}/${recoveredName}`,
+      recordSha256
+    };
+    appendUnlocked(logPath, line);
+    return { line, killed, lock: lockResult, torn };
+  });
 }

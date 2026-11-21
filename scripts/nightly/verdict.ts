@@ -1,8 +1,24 @@
 // The verdict of a nightly run (F6 `exit-runs.md` section 3, D26; T194a). Pure and total: every
 // observation maps to exactly one unit row (U1-U7) and one run row (1-5), the first matching row
 // winning. Nothing here defaults to green: green is the last row and is asserted, and an input the
-// tables cannot read (an unknown state, a malformed number, a unit the plan does not name) throws
-// `VerdictInputError`, so the run dies without a line and `recover` writes it red (rule 1).
+// tables cannot read (an unknown state, a malformed number, a unit the plan does not name, a KPI
+// line the collector's schema refuses) throws `VerdictInputError`, so the run dies without a line
+// and `recover` writes it red (rule 1).
+//
+// Bars and gating belong to the KPI collector (`scripts/kpi/lines.ts`, T193): its `kpiTable`, its
+// line schema and its `gatingProblems`; its bar parser is `scripts/kpi/bar.ts`. This module parses
+// the record's lines through that schema and maps the collector's problems onto the unit table.
+import { evaluateBar, type Bar } from "../kpi/bar.ts";
+import {
+  KpiLineSchema,
+  gatingProblems,
+  lineKeyOf,
+  tableRow,
+  type KpiLine,
+  type LineKey
+} from "../kpi/lines.ts";
+
+export type { Bar, KpiLine, LineKey };
 
 /** Unit states (`exit-runs.md` 3.1). */
 export const unitStates = [
@@ -59,6 +75,15 @@ export const ruleVerdict: Readonly<Record<RunRule, Verdict>> = {
   5: "green"
 };
 
+/**
+ * 3.1: a survivor is sighted 30 s after a step's main process exits, and SIGKILL follows SIGTERM
+ * after 30 s. A first failure may lie up to this long after its unit's end (the survivor window),
+ * and the event that stopped an interrupted unit may be stamped up to this long after its end
+ * (the runner records it before the kill, but its clock read may land after the exit).
+ */
+export const survivorWindowMs = 30_000;
+export const stopGraceMs = 30_000;
+
 export class VerdictInputError extends Error {
   public constructor(message: string) {
     super(message);
@@ -67,9 +92,9 @@ export class VerdictInputError extends Error {
 }
 
 /**
- * One gating KPI of a unit as the collector gave it (T193's `KpiLine`: `status` and `within`).
- * In bar only when measured with `within === true`; out of bar only when measured with
- * `within === false`; anything else (missing, or measured without a boolean) is unmeasured.
+ * One gating KPI of a unit as the collector judged it. In bar only when measured with
+ * `within === true`; out of bar only when measured with `within === false`; anything else is
+ * unmeasured. `id` is the line key's label (`id / profile / step`).
  */
 export interface KpiReading {
   id: string;
@@ -85,12 +110,13 @@ export interface UnitObservation {
   exitCode: number | null;
   /** null: not read (a pass needs 0, read). */
   fatalJobs: number | null;
-  /** The unit's gating KPIs, each once. */
+  /** The unit's gating KPIs, each once (a not-applicable line is left out). */
   kpis: readonly KpiReading[];
   reportReadable: boolean;
   /**
    * Failures read beside the exit code (3.1): a survivor, a `waiting_for_decider` skip, a
-   * `rankerNotValidated` row, a miss a replay launch left. Any one fails the unit.
+   * `rankerNotValidated` row, a miss a replay launch left, a gating KPI line nobody expected.
+   * Any one fails the unit.
    */
   failures: readonly string[];
   /** For an interrupted unit with a fatal job, an out-of-bar KPI or a failure: the first such instant. */
@@ -99,9 +125,9 @@ export interface UnitObservation {
   endedAtMs: number | null;
   /** Monotonic running time. */
   runningMs: number | null;
-  /** null: none, U1 does not apply. */
+  /** The plan's calibrated longest informational duration; null: none, U1 does not apply. */
   longestInformationalMs: number | null;
-  /** A never-started unit's tEnd is its step's end, or the hard end when the step never ran. */
+  /** A never-started unit's tEnd is its step's end, else the hard-end event, else the run's end. */
   stepEndedAtMs: number | null;
 }
 
@@ -127,15 +153,22 @@ export interface HostEvent {
 
 export type RunObservations =
   | { outcome: "refused"; condition: RefusalCondition; detail: string }
-  | { outcome: "recovered"; startedStep: string | null }
+  | {
+      outcome: "recovered";
+      startedStep: string | null;
+      /** The runner died with the build started and not done (ruling 6: a failed build is red). */
+      buildInterrupted: boolean;
+    }
   | {
       outcome: "ran";
-      hardEndAtMs: number;
+      /** The run's end (the record's `times.endAt`): a never-started unit's last resort tEnd. */
+      runEndedAtMs: number;
       /** Every gating unit of the plan: the units must be exactly these. */
       plannedUnits: readonly string[];
       units: readonly UnitObservation[];
       /** Every started step, gating or reported. */
       startedSteps: readonly string[];
+      /** Every started step's tally (a started step without one is an input error). */
       tally: Readonly<Record<string, StepTally>>;
       /** C7 and C8 repeated after the tally found no difference (2); false: every tally unmeasured. */
       afterTallyClean: boolean;
@@ -220,16 +253,14 @@ function validateUnit(unit: UnitObservation): void {
   }
   if (!isInstant(unit.startedAtMs) || !isInstant(unit.endedAtMs))
     fail(`${where}: a started unit needs startedAtMs and endedAtMs`);
-  if ((unit.endedAtMs as number) < (unit.startedAtMs as number))
-    fail(`${where}: ends before it starts`);
+  const startedAt = unit.startedAtMs as number;
+  const endedAt = unit.endedAtMs as number;
+  if (endedAt < startedAt) fail(`${where}: ends before it starts`);
   if (!(isInstant(unit.runningMs) && unit.runningMs >= 0))
     fail(`${where}: a started unit needs a non-negative runningMs`);
   if (unit.firstFailureAtMs !== null) {
-    if (
-      unit.firstFailureAtMs < (unit.startedAtMs as number) ||
-      unit.firstFailureAtMs > (unit.endedAtMs as number)
-    )
-      fail(`${where}: firstFailureAtMs lies outside the unit`);
+    if (unit.firstFailureAtMs < startedAt || unit.firstFailureAtMs > endedAt + survivorWindowMs)
+      fail(`${where}: firstFailureAtMs lies outside the unit and its survivor window`);
   }
 }
 
@@ -247,13 +278,15 @@ function failureEvidence(unit: UnitObservation): string[] {
 /**
  * The unit table (3.2), first matching row. `tEndMs`: U1 the overrun instant (start + factor ×
  * longest: exact up to the first host event, the only instant it is compared with); an
- * interrupted unit failed by U4/U5/U7 its first failure; a never-started unit its step's end or
- * the hard end; otherwise its end.
+ * interrupted unit failed by U4/U5/U7 its first failure; an interrupted unfinished unit the later
+ * of its end and the event that stopped it; a never-started unit `notStartedEndMs` (its step's
+ * end, else the hard-end event, else the run's end); otherwise its end.
  */
 export function unitOutcome(
   unit: UnitObservation,
   hardEndOverrunFactor: number,
-  hardEndAtMs: number
+  notStartedEndMs: number,
+  stoppedAtMs: number | null = null
 ): { row: UnitRow; outcome: UnitOutcome; tEndMs: number; why: string } {
   validateUnit(unit);
   const evidence = failureEvidence(unit);
@@ -280,8 +313,8 @@ export function unitOutcome(
       outcome: "unfinished",
       tEndMs:
         unit.state === "interrupted"
-          ? (unit.endedAtMs as number)
-          : (unit.stepEndedAtMs ?? hardEndAtMs),
+          ? Math.max(unit.endedAtMs as number, stoppedAtMs ?? Number.NEGATIVE_INFINITY)
+          : (unit.stepEndedAtMs ?? notStartedEndMs),
       why: unit.state
     };
   const failedAt = (): number =>
@@ -324,7 +357,7 @@ export function unitOutcome(
   return { row: "U7", outcome: "fail", tEndMs: failedAt(), why: why.join("; ") };
 }
 
-const tallyFields = [
+export const tallyFields = [
   "misses",
   "liveLocalMisses",
   "liveRemoteTokens",
@@ -332,8 +365,25 @@ const tallyFields = [
   "dollars"
 ] as const;
 
-function validateRan(observations: Extract<RunObservations, { outcome: "ran" }>): void {
-  if (!isInstant(observations.hardEndAtMs)) fail("hardEndAtMs must be an instant");
+type Ran = Extract<RunObservations, { outcome: "ran" }>;
+
+/** The event that stopped an interrupted unit: a hard end or a stopping conflict, up to the stop grace after its end. */
+function stoppingEvent(unit: UnitObservation, hostEvents: readonly HostEvent[]): HostEvent | null {
+  if (unit.state !== "interrupted" || unit.endedAtMs === null) return null;
+  const end = unit.endedAtMs;
+  return (
+    [...hostEvents]
+      .filter(
+        (event) =>
+          (event.kind === "hard-end" || event.kind === "slot-conflict") &&
+          event.atMs <= end + stopGraceMs
+      )
+      .sort((one, two) => one.atMs - two.atMs)[0] ?? null
+  );
+}
+
+function validateRan(observations: Ran): void {
+  if (!isInstant(observations.runEndedAtMs)) fail("runEndedAtMs must be an instant");
   if (!Array.isArray(observations.plannedUnits) || observations.plannedUnits.length === 0)
     fail("a run needs at least one planned gating unit");
   const planned = new Set(observations.plannedUnits);
@@ -346,6 +396,11 @@ function validateRan(observations: Extract<RunObservations, { outcome: "ran" }>)
   if (extra.length > 0) fail(`observed units the plan does not name: ${extra.join(", ")}`);
   if (typeof observations.afterTallyClean !== "boolean") fail("afterTallyClean must be a boolean");
   const started = new Set(observations.startedSteps);
+  for (const step of observations.startedSteps)
+    if (observations.tally[step] === undefined)
+      fail(
+        `started step ${step} has no tally entry: every started step needs tally.byStep or tally.unmeasured`
+      );
   for (const [step, tally] of Object.entries(observations.tally)) {
     if (tally.measured === true) {
       for (const field of tallyFields)
@@ -361,19 +416,14 @@ function validateRan(observations: Extract<RunObservations, { outcome: "ran" }>)
     if (!isInstant(event.atMs)) fail(`host event ${event.kind} needs an instant`);
   }
   for (const unit of observations.units)
-    if (
-      unit.state === "interrupted" &&
-      !observations.hostEvents.some(
-        (event) =>
-          (event.kind === "hard-end" || event.kind === "slot-conflict") &&
-          event.atMs <= (unit.endedAtMs ?? Number.POSITIVE_INFINITY)
-      )
-    )
-      fail(`unit ${unit.id} is interrupted, but no hard end or stopping conflict precedes its end`);
+    if (unit.state === "interrupted" && stoppingEvent(unit, observations.hostEvents) === null)
+      fail(
+        `unit ${unit.id} is interrupted, but no hard end or stopping conflict precedes its end (by up to ${stopGraceMs} ms)`
+      );
 }
 
 /** Row 1's tally reasons: every started step's tally above 0 or unmeasured. */
-function tallyReasons(observations: Extract<RunObservations, { outcome: "ran" }>): string[] {
+function tallyReasons(observations: Ran): string[] {
   const reasons: string[] = [];
   for (const step of observations.startedSteps) {
     if (!observations.afterTallyClean) {
@@ -382,9 +432,8 @@ function tallyReasons(observations: Extract<RunObservations, { outcome: "ran" }>
       );
       continue;
     }
-    const tally = observations.tally[step];
-    if (tally === undefined) reasons.push(`tally of ${step} unmeasured: no tally read`);
-    else if (!tally.measured) reasons.push(`tally of ${step} unmeasured: ${tally.reason}`);
+    const tally = observations.tally[step] as StepTally;
+    if (!tally.measured) reasons.push(`tally of ${step} unmeasured: ${tally.reason}`);
     else
       for (const field of tallyFields)
         if (tally[field] > 0) reasons.push(`tally of ${step}: ${field} ${tally[field]} > 0`);
@@ -393,16 +442,28 @@ function tallyReasons(observations: Extract<RunObservations, { outcome: "ran" }>
 }
 
 /**
- * h* (3.2): the first host event at which a gating unit had not ended (a unit ending at the very
- * instant of the event had not ended; a unit not yet started had not ended). null = ∞.
+ * h* (3.2): the first host event at which a gating unit had not ended. A unit ending at the very
+ * instant of the event had not ended; a unit not yet started had not ended; an interrupted unit
+ * had not ended at the event that stopped it. null = ∞.
  */
 export function firstHostEvent(
   units: readonly UnitObservation[],
   hostEvents: readonly HostEvent[]
 ): HostEvent | null {
+  const effectiveEnd = (unit: UnitObservation): number | null => {
+    if (unit.endedAtMs === null) return null;
+    const stop = stoppingEvent(unit, hostEvents);
+    return stop === null ? unit.endedAtMs : Math.max(unit.endedAtMs, stop.atMs);
+  };
   const sorted = [...hostEvents].sort((one, two) => one.atMs - two.atMs);
   for (const event of sorted)
-    if (units.some((unit) => unit.endedAtMs === null || unit.endedAtMs >= event.atMs)) return event;
+    if (
+      units.some((unit) => {
+        const end = effectiveEnd(unit);
+        return end === null || end >= event.atMs;
+      })
+    )
+      return event;
   return null;
 }
 
@@ -422,17 +483,18 @@ export function verdict(
         ? { verdict: "red", rule: 1, reasons: [reason], units: [], hStarMs: null }
         : { verdict: "inconclusive", rule: 2, reasons: [reason], units: [], hStarMs: null };
     }
-    case "recovered":
+    case "recovered": {
       if (observations.startedStep !== null && typeof observations.startedStep !== "string")
         fail("a recovered run's startedStep must be a step id or null");
-      return observations.startedStep !== null
-        ? {
-            verdict: "red",
-            rule: 1,
-            reasons: [`recovered: the run died after step ${observations.startedStep} started`],
-            units: [],
-            hStarMs: null
-          }
+      if (typeof observations.buildInterrupted !== "boolean")
+        fail("a recovered run's buildInterrupted must be a boolean");
+      const reasons: string[] = [];
+      if (observations.buildInterrupted)
+        reasons.push("recovered: the run died during its build (a failed build is red)");
+      if (observations.startedStep !== null)
+        reasons.push(`recovered: the run died after step ${observations.startedStep} started`);
+      return reasons.length > 0
+        ? { verdict: "red", rule: 1, reasons, units: [], hStarMs: null }
         : {
             verdict: "inconclusive",
             rule: 2,
@@ -440,6 +502,7 @@ export function verdict(
             units: [],
             hStarMs: null
           };
+    }
     case "ran":
       return ranVerdict(observations, hardEndOverrunFactor);
     default:
@@ -449,15 +512,17 @@ export function verdict(
   }
 }
 
-function ranVerdict(
-  observations: Extract<RunObservations, { outcome: "ran" }>,
-  factor: number
-): VerdictResult {
+function ranVerdict(observations: Ran, factor: number): VerdictResult {
   validateRan(observations);
   const hStar = firstHostEvent(observations.units, observations.hostEvents);
   const hStarMs = hStar?.atMs ?? Number.POSITIVE_INFINITY;
+  const hardEndEvent = [...observations.hostEvents]
+    .filter((event) => event.kind === "hard-end")
+    .sort((one, two) => one.atMs - two.atMs)[0];
+  const notStartedEnd = hardEndEvent?.atMs ?? observations.runEndedAtMs;
   const results = observations.units.map((unit) => {
-    const result = unitOutcome(unit, factor, observations.hardEndAtMs);
+    const stop = stoppingEvent(unit, observations.hostEvents);
+    const result = unitOutcome(unit, factor, notStartedEnd, stop?.atMs ?? null);
     const valid =
       result.outcome === "fail" || (result.outcome === "unfinished" && result.tEndMs < hStarMs);
     return { unit, result, valid };
@@ -525,55 +590,24 @@ function ranVerdict(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Bars (a minimal reader for plan bars: T193's parser stays the authority for KPI lines).
-
-export interface Bar {
-  op: "<=" | ">=" | "<" | ">" | "=";
-  value: number;
-}
-
-/** `<=10`, `>=80`, `=0`, `<2`, `>1` (spaces allowed, `==` read as `=`). Anything else throws. */
-export function parseBar(text: string): Bar {
-  const match = /^\s*(<=|>=|==|=|<|>)\s*(-?\d+(?:\.\d+)?)\s*$/u.exec(text);
-  if (match === null) throw new VerdictInputError(`unreadable bar ${JSON.stringify(text)}`);
-  const op = match[1] === "==" ? "=" : (match[1] as Bar["op"]);
-  return { op, value: Number(match[2]) };
-}
-
-export function withinBar(bar: Bar, value: number): boolean {
-  switch (bar.op) {
-    case "<=":
-      return value <= bar.value;
-    case ">=":
-      return value >= bar.value;
-    case "<":
-      return value < bar.value;
-    case ">":
-      return value > bar.value;
-    case "=":
-      return value === bar.value;
-  }
-}
+// The 5.1 margin on the collector's bar type.
 
 /**
- * In bar with a relative margin (`exit-runs.md` 5.1: 10 %): `<=b` needs ≤ b × 0.9, `>=b` needs
- * ≥ b × 1.1, `=b` needs b. Strict bars keep their strictness on the tightened bound.
+ * In bar with a relative margin (`exit-runs.md` 5.1: 10 %), on a bar parsed by the collector's
+ * `parseBar`: `<=b` needs ≤ b × 0.9, `>=b` ≥ b × 1.1, `=b` exactly b (the collector's tolerance).
+ * Any other bar form has no margin rule and throws.
  */
 export function withinBarWithMargin(bar: Bar, value: number, margin: number): boolean {
+  if (bar.kind !== "compare") return fail(`no margin rule for a ${bar.kind} bar`);
   // Rounded to 1e-9 so that 80 × 1.1 is 88, not 88.00000000000001.
-  const bound = (factor: number) => Math.round(bar.value * factor * 1e9) / 1e9;
-  switch (bar.op) {
-    case "<=":
-      return value <= bound(1 - margin);
-    case "<":
-      return value < bound(1 - margin);
-    case ">=":
-      return value >= bound(1 + margin);
-    case ">":
-      return value > bound(1 + margin);
-    case "=":
-      return value === bar.value;
-  }
+  const bound = (factor: number) => Math.round(bar.limit * factor * 1e9) / 1e9;
+  const tightened: Bar =
+    bar.op === "<=" || bar.op === "<"
+      ? { ...bar, limit: bound(1 - margin) }
+      : bar.op === ">=" || bar.op === ">"
+        ? { ...bar, limit: bound(1 + margin) }
+        : bar;
+  return evaluateBar(tightened, value) === true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -589,13 +623,42 @@ export function kindOfRunId(id: string): RunKind {
   return id.startsWith("X-") ? "exit" : id.startsWith("F7-") ? "f7" : "informational";
 }
 
-/** A KPI a step produces. `gating: "soakStyleShapeGating"` resolves to the plan's calibrated flag. */
+/**
+ * The shape and Unsorted ids whose gating the plan's `soakStyleShapeGating` decides. Mirrors the
+ * collector's `shapeOverrideIds` (not exported by `scripts/kpi/lines.ts`); a test proves each id
+ * here is one the collector's schema lets carry either flag.
+ */
+export const shapeGatedIds: ReadonlySet<string> = new Set([
+  "unsorted.tree",
+  "shape.tree.meanDepth",
+  "shape.tree.fanOutInTarget",
+  "shape.tree.singleChildChains",
+  "unsorted.soak",
+  "shape.soak.meanDepth",
+  "shape.soak.fanOutInTarget",
+  "shape.soak.singleChildChains"
+]);
+/** The soak-style end's shape and Unsorted: the lines 5.1's shape flag is decided on. */
+export const soakShapeIds: ReadonlySet<string> = new Set([
+  "unsorted.soak",
+  "shape.soak.meanDepth",
+  "shape.soak.fanOutInTarget",
+  "shape.soak.singleChildChains"
+]);
+
+/**
+ * A KPI line a step produces, keyed `(id, profile, step)` as the collector keys lines. Bars and
+ * gating come from the collector's `kpiTable`; a plan that also writes them must write the table's.
+ */
 export interface PlanKpi {
   id: string;
-  bar: string;
-  gating: boolean | "soakStyleShapeGating";
+  profile: string | null;
   /** The gating unit it belongs to; may be left out when its step has one unit. */
   gatingUnit?: string;
+  /** Optional; if present it must be the table's bar. */
+  bar?: string;
+  /** Optional; if present it must be the table's flag, or `"soakStyleShapeGating"` for a shape id. */
+  gating?: boolean | "soakStyleShapeGating";
 }
 
 export interface PlanStep {
@@ -608,30 +671,17 @@ export interface PlanStep {
   /** The step's gating units (default: one unit named as the step). */
   units?: readonly string[];
   kpis: readonly PlanKpi[];
+  /** Calibrated (5.1), per unit: U1's longest informational duration. Absent before I-01. */
+  longestInformationalMs?: Readonly<Record<string, number>>;
   [field: string]: unknown;
 }
 
 export interface PlanJson {
   steps: readonly PlanStep[];
   hardEndOverrunFactor: number;
-  /** null until I-01's record gives it (5.1). */
+  /** null until an informational run's record gives it (5.1, ruling 7). */
   soakStyleShapeGating: boolean | null;
   [field: string]: unknown;
-}
-
-/** T193's KpiReport v2 line (`scripts/kpi/collect.ts`), defined here until T193 lands on this base. */
-export interface KpiLine {
-  id: string;
-  profile: string;
-  step: string;
-  unit: string;
-  bar: string;
-  gating: boolean;
-  status: "measured" | "missing";
-  value: number | null;
-  within: boolean | null;
-  reason: string | null;
-  detail?: unknown;
 }
 
 /** Recursively key-sorted JSON: equal values give equal text. */
@@ -669,36 +719,74 @@ const numberOrNull = (value: unknown, where: string): number | null =>
       ? value
       : fail(`${where} must be a number or null`);
 
+export const keyLabel = (key: LineKey): string => `${key.id} / ${key.profile ?? "-"} / ${key.step}`;
+
 /** The plan as the verdict and gate X read it; throws on a plan they cannot read. */
 export function readPlan(value: unknown, where = "plan"): PlanJson {
   const plan = objectAt(value, where);
+  const keys = new Set<string>();
   const steps = arrayAt(plan.steps, `${where}.steps`).map((raw, index) => {
     const step = objectAt(raw, `${where}.steps[${index}]`);
     const id = stringAt(step.id, `${where}.steps[${index}].id`);
     if (typeof step.gating !== "boolean") fail(`${where} step ${id}: gating must be a boolean`);
     if (typeof step.timing !== "boolean") fail(`${where} step ${id}: timing must be a boolean`);
     stringAt(step.profile, `${where} step ${id}: profile`);
+    let units: unknown[] = [id];
     if (step.units !== undefined) {
-      const units = arrayAt(step.units, `${where} step ${id}: units`);
+      units = arrayAt(step.units, `${where} step ${id}: units`);
       if (units.length === 0) fail(`${where} step ${id}: units must not be empty`);
       units.forEach((unit, at) => stringAt(unit, `${where} step ${id}: units[${at}]`));
       if (new Set(units).size !== units.length) fail(`${where} step ${id}: a unit appears twice`);
     }
+    if (step.longestInformationalMs !== undefined) {
+      const longest = objectAt(
+        step.longestInformationalMs,
+        `${where} step ${id}: longestInformationalMs`
+      );
+      for (const [unit, ms] of Object.entries(longest)) {
+        if (!units.includes(unit))
+          fail(`${where} step ${id}: longestInformationalMs names ${unit}, not a unit of the step`);
+        if (!(isInstant(ms) && ms > 0))
+          fail(`${where} step ${id}: longestInformationalMs.${unit} must be positive`);
+      }
+    }
     arrayAt(step.kpis, `${where} step ${id}: kpis`).forEach((rawKpi, at) => {
       const kpi = objectAt(rawKpi, `${where} step ${id}: kpis[${at}]`);
       const kpiId = stringAt(kpi.id, `${where} step ${id}: kpis[${at}].id`);
-      parseBar(stringAt(kpi.bar, `${where} kpi ${kpiId}: bar`));
-      if (typeof kpi.gating !== "boolean" && kpi.gating !== "soakStyleShapeGating")
-        fail(`${where} kpi ${kpiId}: gating must be a boolean or "soakStyleShapeGating"`);
-      if (kpi.gatingUnit !== undefined)
-        stringAt(kpi.gatingUnit, `${where} kpi ${kpiId}: gatingUnit`);
+      if (kpi.profile !== null && typeof kpi.profile !== "string")
+        fail(`${where} kpi ${kpiId}: profile must be a string or null`);
+      let row;
+      try {
+        row = tableRow(kpiId);
+      } catch (error) {
+        return fail(`${where} kpi ${kpiId}: ${(error as Error).message}`);
+      }
+      const label = keyLabel({ id: kpiId, profile: kpi.profile as string | null, step: id });
+      if (keys.has(label)) fail(`${where}: KPI ${label} appears twice`);
+      keys.add(label);
+      if (kpi.bar !== undefined && kpi.bar !== row.bar)
+        fail(
+          `${where} kpi ${label}: bar ${JSON.stringify(kpi.bar)} is not the table's ${JSON.stringify(row.bar)}`
+        );
+      if (kpi.gating !== undefined) {
+        const symbolic = kpi.gating === "soakStyleShapeGating";
+        if (symbolic && !shapeGatedIds.has(kpiId))
+          fail(`${where} kpi ${label}: only a shape or Unsorted id gates by soakStyleShapeGating`);
+        if (!symbolic && kpi.gating !== row.gating)
+          fail(
+            `${where} kpi ${label}: gating ${String(kpi.gating)} is not the table's ${String(row.gating)}`
+          );
+      }
+      if (kpi.gatingUnit !== undefined) {
+        const unit = stringAt(kpi.gatingUnit, `${where} kpi ${label}: gatingUnit`);
+        if (!units.includes(unit))
+          fail(`${where} kpi ${label}: gatingUnit ${unit} is not a unit of the step`);
+      }
     });
     return step as PlanStep;
   });
   const ids = steps.map((step) => step.id);
   if (new Set(ids).size !== ids.length) fail(`${where}: a step id appears twice`);
-  const kpiIds = steps.flatMap((step) => step.kpis.map((kpi) => kpi.id));
-  if (new Set(kpiIds).size !== kpiIds.length) fail(`${where}: a KPI id appears twice`);
   if (!(isInstant(plan.hardEndOverrunFactor) && plan.hardEndOverrunFactor > 0))
     fail(`${where}.hardEndOverrunFactor must be a positive number`);
   if (plan.soakStyleShapeGating !== null && typeof plan.soakStyleShapeGating !== "boolean")
@@ -706,65 +794,76 @@ export function readPlan(value: unknown, where = "plan"): PlanJson {
   return plan as PlanJson;
 }
 
+/** A plan KPI's gating: the table's, or for a shape or Unsorted id the plan's calibrated flag. */
 export function resolvedGating(kpi: PlanKpi, plan: PlanJson): boolean {
-  return kpi.gating === "soakStyleShapeGating" ? plan.soakStyleShapeGating === true : kpi.gating;
+  if (shapeGatedIds.has(kpi.id)) return plan.soakStyleShapeGating === true;
+  return tableRow(kpi.id).gating;
 }
 
 export interface GatingUnitPlan {
   step: PlanStep;
   unit: string;
-  kpis: PlanKpi[];
+  kpis: LineKey[];
+  longestInformationalMs: number | null;
 }
 
-/** Each gating step's units, and each unit's gating KPIs (throws on an ambiguous assignment). */
+/** Each gating step's units, and each unit's gating KPI keys (throws on an ambiguous assignment). */
 export function gatingUnitsOf(plan: PlanJson): GatingUnitPlan[] {
   const out: GatingUnitPlan[] = [];
   for (const step of plan.steps) {
     if (!step.gating) continue;
     const units = step.units ?? [step.id];
-    const byUnit = new Map(units.map((unit) => [unit, [] as PlanKpi[]]));
+    const byUnit = new Map(units.map((unit) => [unit, [] as LineKey[]]));
     for (const kpi of step.kpis) {
       if (!resolvedGating(kpi, plan)) continue;
       const unit = kpi.gatingUnit ?? (units.length === 1 ? units[0] : undefined);
       const list = unit === undefined ? undefined : byUnit.get(unit);
       if (list === undefined)
         fail(`plan step ${step.id}: gating KPI ${kpi.id} names no unit of the step`);
-      list?.push(kpi);
+      list?.push({ id: kpi.id, profile: kpi.profile, step: step.id });
     }
-    for (const unit of units) out.push({ step, unit, kpis: byUnit.get(unit) ?? [] });
+    for (const unit of units)
+      out.push({
+        step,
+        unit,
+        kpis: byUnit.get(unit) ?? [],
+        longestInformationalMs: step.longestInformationalMs?.[unit] ?? null
+      });
   }
   return out;
 }
 
-function kpiReading(kpi: PlanKpi, kpiLines: readonly Json[]): KpiReading {
-  const lines = kpiLines.filter((line) => line.id === kpi.id);
-  if (lines.length > 1) fail(`record KPI ${kpi.id} appears ${lines.length} times`);
-  const line = lines[0];
-  if (line === undefined)
-    return { id: kpi.id, status: "missing", within: null, reason: "no KPI line" };
-  if (line.status !== "measured" && line.status !== "missing")
-    fail(`record KPI ${kpi.id}: unknown status ${JSON.stringify(line.status)}`);
-  if (line.bar !== kpi.bar)
-    return {
-      id: kpi.id,
-      status: "missing",
-      within: null,
-      reason: `the line's bar ${JSON.stringify(line.bar)} is not the plan's ${JSON.stringify(kpi.bar)}`
-    };
-  return {
-    id: kpi.id,
-    status: line.status as "measured" | "missing",
-    within: typeof line.within === "boolean" ? line.within : null,
-    ...(typeof line.reason === "string" ? { reason: line.reason } : {})
-  };
+/** The record's KPI lines through the collector's schema (a line it refuses is an input error). */
+export function recordLines(value: unknown): KpiLine[] {
+  return arrayAt(value, "record.kpis").map((raw, index) => {
+    const parsed = KpiLineSchema.safeParse(raw);
+    if (!parsed.success)
+      fail(
+        `record.kpis[${index}] is not a KPI line: ${parsed.error.issues
+          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+          .join("; ")}`
+      );
+    return parsed.data as KpiLine;
+  });
 }
+
+/** The keys C7 and C8 observe at the start and again after the tally (2; S1). */
+export const observedKeys = [
+  "head",
+  "statusPorcelain",
+  "newerFiles",
+  "lockfileSha256",
+  "helperSourcesSha256",
+  "provisioningDigests"
+] as const;
 
 function unitFromRecord(
   unitPlan: GatingUnitPlan,
   stepRecord: Json,
-  kpiLines: readonly Json[]
+  readings: KpiReading[],
+  failures: string[]
 ): UnitObservation {
-  const { step, unit: unitId, kpis } = unitPlan;
+  const { step, unit: unitId } = unitPlan;
   const unitRecords = arrayAt(stepRecord.units, `record step ${step.id}: units`).map((raw) =>
     objectAt(raw, `record step ${step.id}: unit`)
   );
@@ -773,7 +872,7 @@ function unitFromRecord(
     fail(`record step ${step.id}: unit ${unitId} appears ${matches.length} times`);
   const unit = matches[0] as Json;
   const where = `record unit ${unitId}`;
-  const failures = (
+  const recorded = (
     unit.failures === undefined ? [] : arrayAt(unit.failures, `${where}: failures`)
   ).map((raw) => stringAt(objectAt(raw, `${where}: failure`).reason, `${where}: failure reason`));
   if (typeof unit.reportReadable !== "boolean") fail(`${where}: reportReadable must be a boolean`);
@@ -782,65 +881,133 @@ function unitFromRecord(
     state: stringAt(unit.state, `${where}: state`) as UnitState,
     exitCode: numberOrNull(unit.exitCode, `${where}: exitCode`),
     fatalJobs: numberOrNull(unit.fatalJobs, `${where}: fatalJobs`),
-    kpis: kpis.map((kpi) => kpiReading(kpi, kpiLines)),
+    kpis: readings,
     reportReadable: unit.reportReadable as boolean,
-    failures,
+    failures: [...recorded, ...failures],
     firstFailureAtMs: instantOrNull(unit.firstFailureAt, `${where}: firstFailureAt`),
     startedAtMs: instantOrNull(unit.startedAt, `${where}: startedAt`),
     endedAtMs: instantOrNull(unit.endedAt, `${where}: endedAt`),
     runningMs: numberOrNull(unit.runningMs, `${where}: runningMs`),
-    longestInformationalMs: numberOrNull(
-      unit.longestInformationalMs,
-      `${where}: longestInformationalMs`
-    ),
+    longestInformationalMs: unitPlan.longestInformationalMs,
     stepEndedAtMs: instantOrNull(stepRecord.endedAt, `record step ${step.id}: endedAt`)
   };
 }
 
-function tallyFromRecord(
-  value: unknown,
-  startedSteps: readonly string[]
-): Record<string, StepTally> {
+function tallyFromRecord(value: unknown): Record<string, StepTally> {
   const tallyRecord = objectAt(value, "record.tally");
   const byStep = objectAt(tallyRecord.byStep, "record.tally.byStep");
   const unmeasured = new Map<string, string>();
   for (const raw of arrayAt(tallyRecord.unmeasured, "record.tally.unmeasured")) {
     const entry = objectAt(raw, "record.tally.unmeasured[]");
-    unmeasured.set(
-      stringAt(entry.step, "record.tally.unmeasured[].step"),
-      typeof entry.reason === "string" ? entry.reason : "unmeasured"
-    );
+    const step = stringAt(entry.step, "record.tally.unmeasured[].step");
+    if (unmeasured.has(step)) fail(`record.tally.unmeasured names ${step} twice`);
+    unmeasured.set(step, stringAt(entry.reason, `record.tally.unmeasured ${step}: reason`));
   }
   const tally: Record<string, StepTally> = {};
-  for (const step of new Set([...startedSteps, ...Object.keys(byStep), ...unmeasured.keys()])) {
-    const reason = unmeasured.get(step);
-    if (reason !== undefined) {
-      tally[step] = { measured: false, reason };
-      continue;
-    }
-    const entry = byStep[step];
-    if (entry === undefined) continue;
+  const totals = Object.fromEntries(tallyFields.map((field) => [field, 0])) as Record<
+    (typeof tallyFields)[number],
+    number
+  >;
+  for (const [step, entry] of Object.entries(byStep)) {
+    if (unmeasured.has(step)) fail(`record.tally: ${step} is both counted and unmeasured`);
     const counts = objectAt(entry, `record.tally.byStep.${step}`);
-    const absent = tallyFields.filter((field) => !isInstant(counts[field]));
-    tally[step] =
-      absent.length > 0
-        ? { measured: false, reason: `tally fields not read: ${absent.join(", ")}` }
-        : {
-            measured: true,
-            misses: counts.misses as number,
-            liveLocalMisses: counts.liveLocalMisses as number,
-            liveRemoteTokens: counts.liveRemoteTokens as number,
-            realRemoteRows: counts.realRemoteRows as number,
-            dollars: counts.dollars as number
-          };
+    const absent = tallyFields.filter((field) => !(isInstant(counts[field]) && counts[field] >= 0));
+    if (absent.length > 0)
+      fail(
+        `record.tally.byStep.${step} lacks ${absent.join(", ")}: an unread tally goes in tally.unmeasured`
+      );
+    for (const field of tallyFields) totals[field] += counts[field] as number;
+    tally[step] = {
+      measured: true,
+      misses: counts.misses as number,
+      liveLocalMisses: counts.liveLocalMisses as number,
+      liveRemoteTokens: counts.liveRemoteTokens as number,
+      realRemoteRows: counts.realRemoteRows as number,
+      dollars: counts.dollars as number
+    };
+  }
+  for (const [step, reason] of unmeasured) tally[step] = { measured: false, reason };
+  for (const field of tallyFields) {
+    const top = tallyRecord[field];
+    if (!isInstant(top)) fail(`record.tally.${field} must be a number (the sum of byStep)`);
+    if (Math.abs((top as number) - totals[field]) > 1e-9)
+      fail(`record.tally.${field} is ${String(top)}, but byStep sums to ${totals[field]}`);
   }
   return tally;
 }
 
-function changedKeys(before: unknown, after: Json): string[] {
-  const start = isObject(before) ? before : {};
-  const keys = new Set([...Object.keys(start), ...Object.keys(after)]);
-  return [...keys].filter((key) => canonicalJson(start[key]) !== canonicalJson(after[key])).sort();
+function observedClean(value: unknown): { clean: boolean; detail: string } {
+  const observed = objectAt(value, "record.observed");
+  const atStart = objectAt(observed.atStart, "record.observed.atStart");
+  const absentAtStart = observedKeys.filter((key) => atStart[key] === undefined);
+  if (absentAtStart.length > 0) fail(`record.observed.atStart lacks ${absentAtStart.join(", ")}`);
+  const afterTally = observed.afterTally;
+  if (!isObject(afterTally))
+    return { clean: false, detail: "C7/C8 were not repeated after the tally" };
+  const absentAfter = observedKeys.filter((key) => afterTally[key] === undefined);
+  if (absentAfter.length > 0)
+    return { clean: false, detail: `C7/C8 after the tally lack ${absentAfter.join(", ")}` };
+  const changed = observedKeys.filter(
+    (key) => canonicalJson(atStart[key]) !== canonicalJson(afterTally[key])
+  );
+  return changed.length === 0
+    ? { clean: true, detail: "" }
+    : {
+        clean: false,
+        detail: `C7/C8 after the tally differ from the run's start: ${changed.join(", ")}`
+      };
+}
+
+/** The KPI readings of each gating unit, and the failures of lines nobody expected (B5). */
+function kpiJudgement(
+  plan: PlanJson,
+  unitPlans: readonly GatingUnitPlan[],
+  lines: readonly KpiLine[]
+): { readings: Map<string, KpiReading[]>; failures: Map<string, string[]> } {
+  const expected = unitPlans.flatMap((unitPlan) => unitPlan.kpis);
+  let problems;
+  try {
+    problems = gatingProblems(lines, expected, plan.soakStyleShapeGating === true);
+  } catch (error) {
+    return fail(`record.kpis: ${(error as Error).message}`);
+  }
+  const absent = new Set(problems.absent.map(lineKeyOf));
+  const missing = new Map(problems.missing.map((line) => [lineKeyOf(line), line]));
+  const outOfBar = new Set(problems.outOfBar.map(lineKeyOf));
+  const notApplicable = new Set(problems.notApplicable.map(lineKeyOf));
+  const readings = new Map<string, KpiReading[]>();
+  for (const unitPlan of unitPlans) {
+    const list: KpiReading[] = [];
+    for (const key of unitPlan.kpis) {
+      const k = lineKeyOf(key);
+      const id = keyLabel(key);
+      if (notApplicable.has(k)) continue;
+      if (absent.has(k)) list.push({ id, status: "missing", within: null, reason: "no KPI line" });
+      else if (missing.has(k))
+        list.push({
+          id,
+          status: "missing",
+          within: null,
+          reason: missing.get(k)?.reason ?? "missing"
+        });
+      else if (outOfBar.has(k)) list.push({ id, status: "measured", within: false });
+      else list.push({ id, status: "measured", within: true });
+    }
+    readings.set(unitPlan.unit, list);
+  }
+  const failures = new Map<string, string[]>();
+  const place = (line: KpiLine, why: string) => {
+    const owners = unitPlans.filter((unitPlan) => unitPlan.step.id === line.step);
+    const owner = owners.at(-1);
+    if (owner === undefined)
+      fail(`record.kpis: ${keyLabel(line)} is ${why}, and no gating unit of its step can carry it`);
+    failures.set(owner!.unit, [...(failures.get(owner!.unit) ?? []), `${keyLabel(line)} ${why}`]);
+  };
+  for (const line of problems.unexpected)
+    place(line, "is a gating line nobody expected, not within its bar");
+  for (const line of problems.unregistered)
+    place(line, "is measured as reported although soakStyleShapeGating makes it gate");
+  return { readings, failures };
 }
 
 /** The verdict's input from a record: `run.json` (v1) or a `recovered.json`. */
@@ -855,15 +1022,25 @@ export function observationsFromRecord(value: unknown): {
     const startedStep = record.startedStep;
     if (startedStep !== null && typeof startedStep !== "string")
       fail("a recovered record's startedStep must be a step id or null");
+    if (typeof record.buildInterrupted !== "boolean")
+      fail("a recovered record's buildInterrupted must be a boolean");
     // A recovered run reads no plan and no tally (3.4); no row it can reach reads the factor.
     return {
-      observations: { outcome: "recovered", startedStep: startedStep as string | null },
+      observations: {
+        outcome: "recovered",
+        startedStep: startedStep as string | null,
+        buildInterrupted: record.buildInterrupted as boolean
+      },
       hardEndOverrunFactor: 1
     };
   }
   if (record.recovered !== false) fail("record.recovered must be a boolean");
-  const plan = readPlan(record.plan, "record.plan");
+  if (!("refused" in record))
+    fail(
+      "record.refused must be present: null for a run that ran, {condition, detail} for a refusal"
+    );
   if (record.refused !== null) {
+    // A refusal reads no plan (S6): it may come before the plan is read.
     const refused = objectAt(record.refused, "record.refused");
     return {
       observations: {
@@ -871,11 +1048,12 @@ export function observationsFromRecord(value: unknown): {
         condition: stringAt(refused.condition, "record.refused.condition") as RefusalCondition,
         detail: typeof refused.detail === "string" ? refused.detail : ""
       },
-      hardEndOverrunFactor: plan.hardEndOverrunFactor
+      hardEndOverrunFactor: 1
     };
   }
+  const plan = readPlan(record.plan, "record.plan");
   const times = objectAt(record.times, "record.times");
-  const hardEndAtMs = instantAt(times.hardEndAt, "record.times.hardEndAt");
+  const runEndedAtMs = instantAt(times.endAt, "record.times.endAt");
   const steps = arrayAt(record.steps, "record.steps").map((raw, index) =>
     objectAt(raw, `record.steps[${index}]`)
   );
@@ -892,33 +1070,23 @@ export function observationsFromRecord(value: unknown): {
       fail(`record step ${id}: a unit ran, but the step is not marked started`);
     stepById.set(id, step);
   }
-  const kpiLines = arrayAt(record.kpis, "record.kpis").map((raw, index) =>
-    objectAt(raw, `record.kpis[${index}]`)
-  );
+  for (const step of plan.steps)
+    if (!stepById.has(step.id)) fail(`record.steps has no step ${step.id} of the plan (S2)`);
+  const lines = recordLines(record.kpis);
   const unitPlans = gatingUnitsOf(plan);
+  const { readings, failures } = kpiJudgement(plan, unitPlans, lines);
   const units = unitPlans.map((unitPlan) =>
     unitFromRecord(
       unitPlan,
-      stepById.get(unitPlan.step.id) ?? fail(`record has no step ${unitPlan.step.id} of the plan`),
-      kpiLines
+      stepById.get(unitPlan.step.id) as Json,
+      readings.get(unitPlan.unit) ?? [],
+      failures.get(unitPlan.unit) ?? []
     )
   );
   const startedSteps = steps
     .filter((step) => step.started === true)
     .map((step) => step.id as string);
-
-  const observed = objectAt(record.observed, "record.observed");
-  const { atStart, afterTally } = observed;
-  const afterTallyClean =
-    isObject(atStart) &&
-    isObject(afterTally) &&
-    canonicalJson(atStart) === canonicalJson(afterTally);
-  const afterTallyDetail = afterTallyClean
-    ? ""
-    : !isObject(afterTally)
-      ? "C7/C8 were not repeated after the tally"
-      : `C7/C8 after the tally differ from the run's start: ${changedKeys(atStart, afterTally).join(", ")}`;
-
+  const { clean, detail } = observedClean(record.observed);
   const hostEvents: HostEvent[] = arrayAt(record.hostEvents, "record.hostEvents").map(
     (raw, index) => {
       const event = objectAt(raw, `record.hostEvents[${index}]`);
@@ -929,24 +1097,23 @@ export function observationsFromRecord(value: unknown): {
       };
     }
   );
-
   return {
     observations: {
       outcome: "ran",
-      hardEndAtMs,
+      runEndedAtMs,
       plannedUnits: unitPlans.map((unitPlan) => unitPlan.unit),
       units,
       startedSteps,
-      tally: tallyFromRecord(record.tally, startedSteps),
-      afterTallyClean,
-      afterTallyDetail,
+      tally: tallyFromRecord(record.tally),
+      afterTallyClean: clean,
+      afterTallyDetail: detail,
       hostEvents
     },
     hardEndOverrunFactor: plan.hardEndOverrunFactor
   };
 }
 
-/** The verdict a record gives (gate X (b)). */
+/** The verdict a record gives (gate X (b); the runner computes its own line with it, S9). */
 export function recomputeRecord(value: unknown): VerdictResult {
   const { observations, hardEndOverrunFactor } = observationsFromRecord(value);
   return verdict(observations, hardEndOverrunFactor);

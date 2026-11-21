@@ -1,7 +1,9 @@
 // Host checks of a nightly run (F6 `exit-runs.md` 2 start conditions C1-C4, 3.1 host events; T194a).
 // Every reader is injected: the parsers are pure, and `realHostReaders()` (the only code that runs
-// `ps`, `sysctl`, `df`, `pmset`) is what `run.ts` passes in. Thresholds are arguments: their
-// calibrated values live in `plan.json` (5.1); the defaults below are 5.1's registered starting values.
+// `ps`, `sysctl`, `df`, `pmset`, `git worktree list`) is what `run.ts` passes in. Every real reader
+// runs with `LC_ALL=C TZ=UTC`: this Mac's locale is pt_BR (`ps` prints `seg 16 nov …`) and its zone
+// follows the owner's travel; `ps lstart` read in UTC is parsed as UTC. Thresholds are arguments:
+// their calibrated values live in `plan.json` (5.1); the defaults are 5.1's registered values.
 import { execFileSync } from "node:child_process";
 import { loadavg } from "node:os";
 
@@ -14,11 +16,13 @@ export const defaultMinFreeDiskGiB = 40;
 /** 3.1: a heartbeat every 30 s; a sleep is its wall-clock interval over its monotonic one by 60 s. */
 export const heartbeatMs = 30_000;
 export const sleepLeadMs = 60_000;
+/** `ps lstart` has whole seconds: a start time is compared with a 1 s tolerance. */
+export const startResolutionMs = 1_000;
 
 export interface HostProcess {
   pid: number;
   ppid: number;
-  /** Process start (`ps lstart`, whole seconds); null when it could not be read. */
+  /** Process start (`ps lstart`, whole seconds, UTC); null when it could not be read (counts as live). */
   startedAtMs: number | null;
   command: string;
 }
@@ -33,33 +37,41 @@ export interface Refusal {
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** `ps -axo pid=,ppid=,lstart=,command=` (lstart: `Sat Nov 21 05:37:01 2026`, local time). */
+/**
+ * `ps -axo pid=,ppid=,lstart=,command=` run with `LC_ALL=C TZ=UTC` (lstart: `Sat Nov 21 05:37:01
+ * 2026`, read as UTC). A line with a pid and a ppid is always kept: a start in another locale
+ * (`seg 16 nov 14:27:42 2026`) or in no form at all reads as null, which counts as live.
+ */
 export function parsePsRows(text: string): HostProcess[] {
   const rows: HostProcess[] = [];
-  for (const line of text.split("\n")) {
-    const match =
-      /^\s*(\d+)\s+(\d+)\s+\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})\s+(\d{4})\s?(.*)$/u.exec(
-        line
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/u, "");
+    const head = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
+    if (head === null) continue;
+    const rest = head[3] ?? "";
+    let startedAtMs: number | null = null;
+    let command = rest;
+    const english =
+      /^[A-Z][a-z]{2}\s+([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})\s+(\d{4})(?:\s+(.*))?$/u.exec(
+        rest
       );
-    if (match === null) continue;
-    const month = months.indexOf(match[3] ?? "");
-    const startedAtMs =
-      month < 0
-        ? null
-        : new Date(
-            Number(match[8]),
-            month,
-            Number(match[4]),
-            Number(match[5]),
-            Number(match[6]),
-            Number(match[7])
-          ).getTime();
-    rows.push({
-      pid: Number(match[1]),
-      ppid: Number(match[2]),
-      startedAtMs,
-      command: match[9] ?? ""
-    });
+    const month = english === null ? -1 : months.indexOf(english[1] ?? "");
+    if (english !== null && month >= 0) {
+      startedAtMs = Date.UTC(
+        Number(english[6]),
+        month,
+        Number(english[2]),
+        Number(english[3]),
+        Number(english[4]),
+        Number(english[5])
+      );
+      command = english[7] ?? "";
+    } else {
+      // A date in another locale: three words, a time, a year; the start stays unread.
+      const other = /^\S+\s+\S+\s+\S+\s+\d{1,2}:\d{2}:\d{2}\s+\d{4}(?:\s+(.*))?$/u.exec(rest);
+      if (other !== null) command = other[1] ?? "";
+    }
+    rows.push({ pid: Number(head[1]), ppid: Number(head[2]), startedAtMs, command });
   }
   return rows;
 }
@@ -96,6 +108,14 @@ export function parsePowerSource(text: string): PowerSource {
   return "battery";
 }
 
+/** `git worktree list --porcelain`: every worktree's path (the main checkout first). */
+export function parseWorktreeList(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => /^worktree (.+)$/u.exec(line.replace(/\r$/u, ""))?.[1])
+    .filter((path): path is string => path !== undefined);
+}
+
 /** The zone as the record writes it (`-03`, `+00`, `+05:30`) from a UTC offset in minutes. */
 export function zoneLabel(offsetMinutes: number): string {
   const sign = offsetMinutes < 0 ? "-" : "+";
@@ -118,7 +138,7 @@ export interface PmsetSleepLine {
 /**
  * The `Sleep` lines of `pmset -g log` between two instants (3.5: a Sleep line is a host event; a
  * closed lid alone is not). Only the event-type column `Sleep` counts: `DarkWake`, `Wake`,
- * `Notification` and assertion lines naming a clamshell do not.
+ * `Notification` and assertion lines naming a clamshell do not. The line's own offset is used.
  */
 export function pmsetSleepLines(log: string, fromMs: number, toMs: number): PmsetSleepLine[] {
   const out: PmsetSleepLine[] = [];
@@ -179,19 +199,59 @@ export function checkStartConditions(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Processes: C1, the runner's own tree, slot conflicts.
+// Processes: liveness, C1, the runner's own tree, slot conflicts.
 
 /**
- * An Electron main process: the npm `electron` binary or the packaged app, not a `--type=` helper.
- * The same binaries as `e2e/support/slots.ts`, but C1 keeps the bare offscreen tools (`exit-runs.md`
- * 2: "any Electron of the repository, offscreen ones included"), and any npm Electron counts, since
- * an Electron that is not the run's can only make the run inconclusive.
+ * Whether a pid is live (B2, C1): `isAlive` (`process.kill(pid, 0)`; EPERM is alive) says it
+ * exists, and no readable start time proves it a reuse (started before the last boot, or more
+ * than 1 s after `notAfterMs`). A pid `ps` did not list but that is alive is live.
  */
-const electronMain =
-  /(?:\/Electron\.app\/Contents\/MacOS\/Electron|\/Memora Eterna\.app\/Contents\/MacOS\/Memora Eterna)(?:\s|$)/u;
+export function pidLive(
+  pid: number,
+  context: {
+    rows: readonly HostProcess[];
+    isAlive: (pid: number) => boolean;
+    bootTimeMs: number;
+    notAfterMs: number;
+  }
+): boolean {
+  if (!context.isAlive(pid)) return false;
+  const row = context.rows.find((candidate) => candidate.pid === pid);
+  if (row === undefined || row.startedAtMs === null) return true;
+  return (
+    row.startedAtMs > context.bootTimeMs &&
+    row.startedAtMs <= context.notAfterMs + startResolutionMs
+  );
+}
 
-export function isElectronMain(command: string): boolean {
-  return electronMain.test(command) && !command.includes("--type=");
+/** `process.kill(pid, 0)`: true when the process exists (EPERM: it exists, owned by another user). */
+export function realIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** The packaged app's main binary, and the npm Electron's (not their `--type=` helpers). */
+const packagedMemora = /\/Memora Eterna\.app\/Contents\/MacOS\/Memora Eterna(?:\s|$)/u;
+const npmElectron = /\/Electron\.app\/Contents\/MacOS\/Electron(?:\s|$)/u;
+
+/** Whether a command names a path inside one of the roots (`<root>/…`). */
+export function namesRoot(command: string, roots: readonly string[]): boolean {
+  return roots.some((root) => command.includes(`${root.replace(/\/+$/u, "")}/`));
+}
+
+/**
+ * A Memora Electron (ruling 1): the packaged app, or an npm Electron whose command names the main
+ * checkout or one of its worktrees (offscreen tools included). An Electron of another application
+ * is nothing.
+ */
+export function isMemoraElectron(command: string, repositoryRoots: readonly string[]): boolean {
+  if (command.includes("--type=")) return false;
+  if (packagedMemora.test(command)) return true;
+  return npmElectron.test(command) && namesRoot(command, repositoryRoots);
 }
 
 /** The pid and every descendant of it in `rows`. */
@@ -226,10 +286,22 @@ export function runnerOwn(rows: readonly HostProcess[], runnerPid: number): Set<
   return new Set([...processTree(rows, runnerPid), ...ancestors(rows, runnerPid)]);
 }
 
-/** Live (C1): started after the last boot and no later than `beforeMs` (an unread start is live). */
-export function isLive(row: HostProcess, bootTimeMs: number, beforeMs: number): boolean {
-  if (row.startedAtMs === null) return true;
-  return row.startedAtMs > bootTimeMs && row.startedAtMs <= beforeMs;
+const interpreters = new Set(["node", "python", "python3", "bash", "sh", "zsh", "deno", "bun"]);
+
+/**
+ * Whether a process runs code of the worktree (B3): its executable (argv[0]) lies inside it, or it
+ * is an interpreter whose script (its first argument that is not an option) does. An editor, a
+ * pager, `tail -f` or `git -C` naming a file of the worktree is not.
+ */
+export function runsFromWorktree(command: string, worktree: string): boolean {
+  const root = `${worktree.replace(/\/+$/u, "")}/`;
+  const argv = command.trim().split(/\s+/u);
+  const executable = argv[0] ?? "";
+  if (executable.startsWith(root)) return true;
+  const base = executable.slice(executable.lastIndexOf("/") + 1);
+  if (!interpreters.has(base)) return false;
+  const script = argv.slice(1).find((arg) => !arg.startsWith("-"));
+  return script !== undefined && script.startsWith(root);
 }
 
 /** `<pid> started <iso> <command…>` (cut to 200 characters): a process's identity at a sighting. */
@@ -239,9 +311,9 @@ export function identity(row: HostProcess): string {
 }
 
 export interface C1ProcessFindings {
-  /** Electron main processes not the run's: C1, inconclusive (rule 2). */
+  /** Memora Electrons not the run's: C1, inconclusive (rule 2). */
   foreignElectrons: string[];
-  /** Live processes naming the runner worktree, not the run's: C1, red (rule 1). */
+  /** Processes running code of the runner worktree, not the run's, started by the lock: C1, red (rule 1). */
   leftovers: string[];
 }
 
@@ -249,23 +321,27 @@ export interface C1ProcessInput {
   rows: readonly HostProcess[];
   runnerPid: number;
   runnerWorktree: string;
+  /** The main checkout and every worktree of it (`git worktree list`). */
+  repositoryRoots: readonly string[];
   bootTimeMs: number;
-  /** The lock's mtime: a leftover is live when it started before it. */
+  /** The lock's mtime: a leftover started before it (an unread start counts). */
   lockAtMs: number;
 }
 
 /** C1's process part at the lock instant (the holder part is `lock.ts`). */
 export function c1Processes(input: C1ProcessInput): C1ProcessFindings {
   const own = runnerOwn(input.rows, input.runnerPid);
-  const root = input.runnerWorktree.replace(/\/+$/u, "");
   const foreignElectrons: string[] = [];
   const leftovers: string[] = [];
   for (const row of input.rows) {
     if (own.has(row.pid)) continue;
-    if (isElectronMain(row.command)) foreignElectrons.push(identity(row));
-    const namesWorktree = row.command.includes(`${root}/`) || row.command.endsWith(root);
-    if (namesWorktree && isLive(row, input.bootTimeMs, input.lockAtMs))
+    const started =
+      row.startedAtMs === null ||
+      (row.startedAtMs > input.bootTimeMs && row.startedAtMs <= input.lockAtMs + startResolutionMs);
+    if (runsFromWorktree(row.command, input.runnerWorktree) && started)
       leftovers.push(identity(row));
+    else if (isMemoraElectron(row.command, input.repositoryRoots))
+      foreignElectrons.push(identity(row));
   }
   return { foreignElectrons, leftovers };
 }
@@ -281,7 +357,7 @@ export function c1Refusals(findings: C1ProcessFindings): Refusal[] {
   if (findings.foreignElectrons.length > 0)
     refusals.push({
       condition: "C1-electron",
-      detail: `an Electron not the run's: ${findings.foreignElectrons.join(" | ")}`
+      detail: `a Memora Electron not the run's: ${findings.foreignElectrons.join(" | ")}`
     });
   return refusals;
 }
@@ -298,21 +374,20 @@ export interface SlotSighting {
   events: HostEvent[];
   /** Electrons seen without a readable command line: no host event (3.5, red 3 if a unit fails). */
   unreadable: number[];
-  /** Electrons of the runner worktree outside the runner's tree: the run's survivors (3.1), no host event. */
+  /** Processes running code of the runner worktree outside the runner's tree: survivors (3.1), no event. */
   runnerOrphans: string[];
 }
 
 /**
- * A minute check's slot-conflict sighting (3.1): a foreign Electron with a readable command line is
- * a host event whose evidence is its identity at that sighting (pid, start, command).
+ * A minute check's slot-conflict sighting (3.1, ruling 1): a Memora Electron not the run's, with a
+ * readable command line, is a host event whose evidence is its identity at that sighting.
  */
 export function sightSlotConflicts(
   rows: readonly HostProcess[],
-  runner: { pid: number; worktree: string },
+  runner: { pid: number; worktree: string; repositoryRoots: readonly string[] },
   nowMs: number
 ): SlotSighting {
   const own = runnerOwn(rows, runner.pid);
-  const root = runner.worktree.replace(/\/+$/u, "");
   const events: HostEvent[] = [];
   const unreadable: number[] = [];
   const runnerOrphans: string[] = [];
@@ -324,12 +399,11 @@ export function sightSlotConflicts(
       unreadable.push(row.pid);
       continue;
     }
-    // A process of the runner worktree outside the runner's tree is the run's own (a survivor), not a conflict.
-    if (command.includes(`${root}/`) || command.endsWith(root)) {
-      if (isElectronMain(command)) runnerOrphans.push(identity(row));
+    if (runsFromWorktree(command, runner.worktree)) {
+      runnerOrphans.push(identity(row));
       continue;
     }
-    if (isElectronMain(command))
+    if (isMemoraElectron(command, runner.repositoryRoots))
       events.push({ kind: "slot-conflict", atMs: nowMs, evidence: identity(row) });
   }
   return { events, unreadable, runnerOrphans };
@@ -358,24 +432,31 @@ export function checkPower(power: PowerSource, nowMs: number, evidence: string):
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sleep: the wall clock's lead over the monotonic clock across a heartbeat.
+// Sleep: the wall clock's lead over the monotonic clock across a heartbeat, or a pmset Sleep line.
 
 export interface Clocks {
   /** Wall clock, epoch ms (`Date.now`). */
   wall: () => number;
-  /** Monotonic ms that stops while the Mac sleeps (`performance.now`; [I] confirmed with `pmset sleepnow`). */
+  /** Monotonic ms that stops while the Mac sleeps (`performance.now`; [I] owed: confirm on the Mac). */
   monotonic: () => number;
+}
+
+export interface SleepEvent extends HostEvent {
+  kind: "sleep";
+  /** The end of the interval the sleep lies in: the heartbeat that saw it. */
+  wokeAtMs: number;
 }
 
 export interface SleepDetector {
   /** Called every heartbeat: a sleep event when the wall clock led the monotonic one by ≥ 60 s. */
-  beat(): HostEvent | null;
+  beat(): SleepEvent | null;
 }
 
 /**
  * The sleep's instant is the previous beat's wall time: the sleep began somewhere in that interval,
  * and the earliest bound keeps a failure that may follow the sleep from reading red (D26: a host
- * event must not count against the code). A wall clock that steps back is no event.
+ * event must not count against the code). A wall clock that steps back is no event; one that
+ * steps forward by 60 s or more (an NTP correction) reads as a sleep: inconclusive, never red.
  */
 export function createSleepDetector(clocks: Clocks, leadMs = sleepLeadMs): SleepDetector {
   let lastWall = clocks.wall();
@@ -385,11 +466,12 @@ export function createSleepDetector(clocks: Clocks, leadMs = sleepLeadMs): Sleep
       const wall = clocks.wall();
       const mono = clocks.monotonic();
       const lead = wall - lastWall - (mono - lastMono);
-      const event: HostEvent | null =
+      const event: SleepEvent | null =
         lead >= leadMs
           ? {
               kind: "sleep",
               atMs: lastWall,
+              wokeAtMs: wall,
               evidence: `wall ${wall - lastWall} ms over monotonic ${mono - lastMono} ms (lead ${lead} ms) between ${new Date(lastWall).toISOString()} and ${new Date(wall).toISOString()}`
             }
           : null;
@@ -400,24 +482,78 @@ export function createSleepDetector(clocks: Clocks, leadMs = sleepLeadMs): Sleep
   };
 }
 
+/** The pmset Sleep lines of a run as sleep host events (ruling 3: either signal is a sleep). */
+export function sleepEventsFromPmset(log: string, fromMs: number, toMs: number): SleepEvent[] {
+  return pmsetSleepLines(log, fromMs, toMs).map((line) => ({
+    kind: "sleep",
+    atMs: line.atMs,
+    wokeAtMs: line.atMs,
+    evidence: `pmset: ${line.line.slice(0, 200)}`
+  }));
+}
+
+/**
+ * The run's sleep events from both signals (ruling 3): a pmset line inside a heartbeat's interval
+ * is the same sleep, at the earlier of the two instants; every other event of either signal stands.
+ */
+export function mergeSleepEvents(
+  heartbeat: readonly SleepEvent[],
+  pmset: readonly SleepEvent[]
+): SleepEvent[] {
+  const used = new Set<number>();
+  const merged: SleepEvent[] = heartbeat.map((event) => {
+    const inside = pmset
+      .map((line, index) => ({ line, index }))
+      .filter(
+        ({ line, index }) =>
+          !used.has(index) &&
+          line.atMs >= event.atMs - startResolutionMs &&
+          line.atMs <= event.wokeAtMs
+      );
+    for (const { index } of inside) used.add(index);
+    if (inside.length === 0) return event;
+    const earliest = Math.min(event.atMs, ...inside.map(({ line }) => line.atMs));
+    return {
+      ...event,
+      atMs: earliest,
+      evidence: `${event.evidence}; ${inside.map(({ line }) => line.evidence).join("; ")}`
+    };
+  });
+  pmset.forEach((line, index) => {
+    if (!used.has(index)) merged.push(line);
+  });
+  return merged.sort((one, two) => one.atMs - two.atMs);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The real readers (not run by the tests).
 
 export interface HostReaders {
   processes: () => HostProcess[];
+  isAlive: (pid: number) => boolean;
   bootTimeMs: () => number;
   load1: () => number;
   freeDiskGiB: (path: string) => number;
   power: () => { source: PowerSource; text: string };
   pmsetLog: () => string;
+  repositoryRoots: (cwd: string) => string[];
   clocks: Clocks;
 }
 
+/** Every reader runs with `LC_ALL=C TZ=UTC` (B2): English `ps` dates in UTC, whatever the Mac's locale and zone. */
+export const readerEnvironment: Readonly<Record<string, string>> = { LC_ALL: "C", TZ: "UTC" };
+
 export function realHostReaders(): HostReaders {
-  const run = (file: string, args: string[]) =>
-    execFileSync(file, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const run = (file: string, args: string[], cwd?: string) =>
+    execFileSync(file, args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin", ...readerEnvironment },
+      ...(cwd === undefined ? {} : { cwd })
+    });
   return {
     processes: () => parsePsRows(run("ps", ["-axo", "pid=,ppid=,lstart=,command="])),
+    isAlive: realIsAlive,
     bootTimeMs: () => parseBootTime(run("sysctl", ["-n", "kern.boottime"])),
     load1: () => loadavg()[0] ?? Number.NaN,
     freeDiskGiB: (path) => parseDfAvailableGiB(run("df", ["-k", path])),
@@ -426,6 +562,8 @@ export function realHostReaders(): HostReaders {
       return { source: parsePowerSource(text), text };
     },
     pmsetLog: () => run("pmset", ["-g", "log"]),
+    repositoryRoots: (cwd) =>
+      parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], cwd)),
     clocks: { wall: () => Date.now(), monotonic: () => performance.now() }
   };
 }

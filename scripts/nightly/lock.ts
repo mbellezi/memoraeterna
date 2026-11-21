@@ -2,14 +2,17 @@
 // instant the run writes `nightly:<run-id> pid <pid> run <run-id>` as the only line of the main
 // checkout's `.cache/f2/LOCAL_MODEL_BUSY` and passes `MEMORA_SLOT_HOLDER=nightly:<run-id>` to every
 // step; the journeys slot (`e2e/support/slots.ts`) then accepts the lock without rewriting or removing
-// it. The run removes the line after its log line, and only while it is still its own line.
+// it. The run removes the line after its log line, and only while the file is still exactly its line.
 //
-// Stale (C1, D25): a holder whose pid is not live (live: started after the last boot and no later
-// than the lock's mtime), or a pid-less lock that is not `nightly:`. A `nightly:<id>` line whose run
-// has no log line is never stale: that run is recovered first. A stale lock is moved, never deleted,
-// to `<run folder>/stale-lock.txt` (`stale-lock-2.txt` … when one is there).
+// Stale (C1, D25, ruling 2): only a lock proven dead is moved aside. A holder with a pid is dead when
+// `process.kill(pid, 0)` finds no process, or its readable start proves the pid reused (before the
+// last boot, or after the lock's mtime). A lock with no pid at all cannot be judged dead: it is live
+// unless its mtime is older than the last boot. A `nightly:<id>` line whose run has no log line is
+// never stale: that run is recovered first. A stale lock is moved, never deleted, to
+// `<run folder>/stale-lock.txt` (`stale-lock-2.txt` … when one is there). A lock that is a
+// symlink is refused.
 import { closeSync, fsyncSync, openSync, writeSync } from "node:fs";
-import { link, mkdir, readFile, rename, stat, unlink } from "node:fs/promises";
+import { link, lstat, mkdir, readFile, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import {
@@ -19,7 +22,7 @@ import {
   mainCheckoutRoot,
   slotHolderKnob
 } from "../../e2e/support/slots.ts";
-import { isLive, type HostProcess } from "./host.ts";
+import { pidLive, type HostProcess } from "./host.ts";
 import { runIdPattern } from "./verdict.ts";
 
 export { slotHolderKnob };
@@ -51,20 +54,23 @@ export function stepEnvironment(
 
 export interface ParsedLock {
   first: string;
+  /** The first token of the first line. */
   owner: string | null;
+  /** `pid <n>` anywhere in the first line (`T29a calibrate-placement pid 123` has one). */
   pid: number | null;
   run: string | null;
 }
 
-/** The first line of a lock: `<owner>[ pid <pid>][ run <run>]`; anything else has no owner. */
+/** The first line of a lock: its first token is the owner; `pid <n>` and `run <id>` are read anywhere in it. */
 export function parseLock(text: string): ParsedLock {
-  const first = text.split("\n", 1)[0]?.trim() ?? "";
-  const match = /^(\S+)(?: pid (\d+))?(?: run (\S+))?$/u.exec(first);
+  const first = (text.split("\n", 1)[0] ?? "").replace(/\r$/u, "").trim();
+  const pid = /(?:^|\s)pid (\d+)(?:\s|$)/u.exec(first)?.[1];
+  const run = /(?:^|\s)run (\S+)(?:\s|$)/u.exec(first)?.[1];
   return {
     first,
-    owner: match?.[1] ?? null,
-    pid: match?.[2] === undefined ? null : Number(match[2]),
-    run: match?.[3] ?? null
+    owner: /^(\S+)/u.exec(first)?.[1] ?? null,
+    pid: pid === undefined ? null : Number(pid),
+    run: run ?? null
   };
 }
 
@@ -85,16 +91,22 @@ export interface JudgeInput {
   lock: ParsedLock;
   lockMtimeMs: number;
   rows: readonly HostProcess[];
+  isAlive: (pid: number) => boolean;
   bootTimeMs: number;
   /** Run ids with a run-log line. */
   loggedRuns: ReadonlySet<string>;
 }
 
-/** C1's stale rule for a lock that is not this run's. */
+/** C1's stale rule for a lock that is not this run's (ruling 2: never move a lock not proven dead). */
 export function judgeLock(input: JudgeInput): LockJudgement {
   const { lock } = input;
-  const holderLive = (pid: number) =>
-    input.rows.some((row) => row.pid === pid && isLive(row, input.bootTimeMs, input.lockMtimeMs));
+  const live = (pid: number) =>
+    pidLive(pid, {
+      rows: input.rows,
+      isAlive: input.isAlive,
+      bootTimeMs: input.bootTimeMs,
+      notAfterMs: input.lockMtimeMs
+    });
   if (lock.owner?.startsWith("nightly:")) {
     const run = lock.owner.slice("nightly:".length);
     if (!input.loggedRuns.has(run))
@@ -102,21 +114,25 @@ export function judgeLock(input: JudgeInput): LockJudgement {
         stale: false,
         why: `${lock.owner}'s run has no log line: it is never stale; run \`run.ts recover ${run}\` first`
       };
-    if (lock.pid !== null && holderLive(lock.pid))
-      return { stale: false, why: `${lock.owner} pid ${lock.pid} is live` };
-    return {
-      stale: true,
-      why: `${lock.owner} has its log line and ${lock.pid === null ? "no pid" : `pid ${lock.pid} is not live`}`
-    };
   }
-  if (lock.pid === null)
+  if (lock.pid !== null)
+    return live(lock.pid)
+      ? { stale: false, why: `${lock.first.slice(0, 120)}: pid ${lock.pid} is live` }
+      : { stale: true, why: `${lock.first.slice(0, 120)}: pid ${lock.pid} is not live` };
+  if (input.lockMtimeMs < input.bootTimeMs)
     return {
       stale: true,
-      why: `a pid-less lock that is not nightly: (${lock.first.slice(0, 120)})`
+      why: `a pid-less lock written before the last boot (${lock.first.slice(0, 120)})`
     };
-  if (holderLive(lock.pid))
-    return { stale: false, why: `${lock.owner ?? "?"} pid ${lock.pid} is live` };
-  return { stale: true, why: `${lock.owner ?? "?"} pid ${lock.pid} is not live` };
+  return {
+    stale: false,
+    why: `a pid-less lock written since the last boot cannot be judged dead (${lock.first.slice(0, 120) || "empty"})`
+  };
+}
+
+export interface HoldHooks {
+  /** Test seam: runs after the stale lock is linked aside and before it is checked and unlinked. */
+  afterLinkAside?: () => Promise<void>;
 }
 
 export interface HoldOptions {
@@ -126,11 +142,13 @@ export interface HoldOptions {
   /** `<log dir>/<run-id>`: where a stale lock is moved. */
   runFolder: string;
   rows: () => readonly HostProcess[];
+  isAlive: (pid: number) => boolean;
   bootTimeMs: number;
   loggedRuns: ReadonlySet<string>;
+  hooks?: HoldHooks;
 }
 
-export type ReleaseResult = "removed" | "absent" | "not-ours";
+export type ReleaseResult = "removed" | "absent" | "not-ours" | "extra-lines";
 
 export interface DelegatedHold {
   holder: string;
@@ -141,13 +159,13 @@ export interface DelegatedHold {
   /** Where a stale lock was moved, with the rule that made it stale. */
   movedAside: { path: string; why: string; text: string } | null;
   env: Record<string, string>;
-  /** Removes the lock only while its first line is this run's line. */
+  /** Removes the lock only while it is exactly this run's line. */
   release(): Promise<ReleaseResult>;
 }
 
-async function readOrNull(path: string): Promise<string | null> {
+async function lstatOrNull(path: string) {
   try {
-    return await readFile(path, "utf8");
+    return await lstat(path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -155,7 +173,12 @@ async function readOrNull(path: string): Promise<string | null> {
 }
 
 /** A free `stale-lock.txt`, `stale-lock-2.txt`, … in the run folder (never overwrites). */
-async function moveAside(lockPath: string, runFolder: string, expected: string): Promise<string> {
+async function moveAside(
+  lockPath: string,
+  runFolder: string,
+  expected: string,
+  hooks: HoldHooks | undefined
+): Promise<string> {
   await mkdir(runFolder, { recursive: true });
   for (let index = 1; index < 1000; index += 1) {
     const target = join(runFolder, index === 1 ? "stale-lock.txt" : `stale-lock-${index}.txt`);
@@ -166,8 +189,10 @@ async function moveAside(lockPath: string, runFolder: string, expected: string):
       if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
       throw error;
     }
+    await hooks?.afterLinkAside?.();
     const moved = await readFile(target, "utf8");
     if (moved !== expected) {
+      // The link is a second name of the lock: removing it leaves the lock as it is.
       await unlink(target);
       throw new LockRefusal(
         `${lockPath} changed while it was being moved aside; nothing was moved`
@@ -198,16 +223,22 @@ function writeExclusive(path: string, text: string): void {
 }
 
 /**
- * Takes the delegated hold at the lock instant: refuses (C1, `LockRefusal`) on a live holder or a
- * `nightly:` line whose run has no log line; moves a stale lock aside; writes the run's line.
+ * Takes the delegated hold at the lock instant: refuses (C1, `LockRefusal`) on a live holder, a
+ * pid-less lock since the last boot, a symlink or a `nightly:` line whose run has no log line;
+ * moves a lock proven dead aside; writes the run's line.
  */
 export async function acquireDelegatedHold(options: HoldOptions): Promise<DelegatedHold> {
   const holder = holderOf(options.runId);
   const line = delegatedLockLine(options.runId, options.pid);
   await mkdir(dirname(options.lockPath), { recursive: true });
   let movedAside: DelegatedHold["movedAside"] = null;
-  const held = await readOrNull(options.lockPath);
-  if (held !== null) {
+  const status = await lstatOrNull(options.lockPath);
+  if (status !== null) {
+    if (status.isSymbolicLink())
+      throw new LockRefusal(
+        `${options.lockPath} is a symlink; the runner neither follows nor moves it`
+      );
+    const held = await readFile(options.lockPath, "utf8");
     const lock = parseLock(held);
     if (lock.owner === holder)
       throw new LockRefusal(
@@ -217,17 +248,18 @@ export async function acquireDelegatedHold(options: HoldOptions): Promise<Delega
       );
     const judgement = judgeLock({
       lock,
-      lockMtimeMs: (await stat(options.lockPath)).mtimeMs,
+      lockMtimeMs: status.mtimeMs,
       rows: options.rows(),
+      isAlive: options.isAlive,
       bootTimeMs: options.bootTimeMs,
       loggedRuns: options.loggedRuns
     });
     if (!judgement.stale) throw new LockRefusal(`${options.lockPath} is held: ${judgement.why}`);
-    const path = await moveAside(options.lockPath, options.runFolder, held);
+    const path = await moveAside(options.lockPath, options.runFolder, held, options.hooks);
     movedAside = { path, why: judgement.why, text: held };
   }
   writeExclusive(options.lockPath, `${line}\n`);
-  const lockAtMs = (await stat(options.lockPath)).mtimeMs;
+  const lockAtMs = (await lstat(options.lockPath)).mtimeMs;
   return {
     holder,
     line,
@@ -239,25 +271,49 @@ export async function acquireDelegatedHold(options: HoldOptions): Promise<Delega
   };
 }
 
-/** Removes the lock only while its first line is `line` (a rename then unlink would race the same). */
-export async function releaseLine(lockPath: string, line: string): Promise<ReleaseResult> {
-  const text = await readOrNull(lockPath);
-  if (text === null) return "absent";
+const isExactly = (text: string, line: string) => text.replace(/\r?\n$/u, "") === line;
+
+export interface ReleaseHooks {
+  /** Test seam: runs after the lock was read and before it is renamed to its private name. */
+  afterRead?: () => Promise<void>;
+}
+
+/**
+ * Removes the lock only while the file is exactly `line` (and its newline): a file with more lines
+ * is left whole (`extra-lines`), a symlink or another task's lock is left (`not-ours`). The file is
+ * renamed to a private name first and checked again, so a lock written in between survives: it is
+ * linked back without overwriting a newer one.
+ */
+export async function releaseLine(
+  lockPath: string,
+  line: string,
+  hooks?: ReleaseHooks
+): Promise<ReleaseResult> {
+  const status = await lstatOrNull(lockPath);
+  if (status === null) return "absent";
+  if (status.isSymbolicLink()) return "not-ours";
+  const text = await readFile(lockPath, "utf8");
   if (parseLock(text).first !== line) return "not-ours";
-  // Moved to a private name first, so that a lock written between the read and the removal survives.
+  if (!isExactly(text, line)) return "extra-lines";
+  await hooks?.afterRead?.();
   const aside = `${lockPath}.release-${process.pid}-${Date.now()}`;
-  await rename(lockPath, aside);
+  try {
+    await rename(lockPath, aside);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw error;
+  }
   const moved = await readFile(aside, "utf8");
-  if (parseLock(moved).first !== line) {
-    // Put the other task's lock back without overwriting a newer one; if one is there, the moved
-    // lock stays beside it under its private name (moved, never deleted).
+  if (!isExactly(moved, line)) {
+    // Another task's lock: put it back without overwriting a newer one; if one is there, the
+    // moved lock stays beside it under its private name (moved, never deleted).
     try {
       await link(aside, lockPath);
       await unlink(aside);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
-    return "not-ours";
+    return parseLock(moved).first === line ? "extra-lines" : "not-ours";
   }
   await unlink(aside);
   return "removed";

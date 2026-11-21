@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { parseBar } from "../kpi/bar.ts";
+import { KpiLineSchema, measured } from "../kpi/lines.ts";
 import {
   c1Processes,
   c1Refusals,
@@ -11,6 +13,7 @@ import {
 } from "./host.ts";
 import {
   at,
+  commitA,
   hardEnd,
   minute,
   notStartedUnit,
@@ -19,31 +22,36 @@ import {
   ran,
   recordFixture,
   t0,
-  zeroTally,
-  commitA
+  zeroTally
 } from "./test-fixtures.ts";
 import {
   firstHostEvent,
   isRealRemoteRow,
   observationsFromRecord,
-  parseBar,
+  readPlan,
   recomputeRecord,
   refusalConditions,
+  shapeGatedIds,
+  stopGraceMs,
+  survivorWindowMs,
   tallyFromReadAttempts,
   unitOutcome,
   unitStates,
   verdict,
   VerdictInputError,
-  withinBar,
   withinBarWithMargin,
   type HostEvent,
   type KpiReading,
   type RunObservations,
-  type UnitObservation
+  type UnitObservation,
+  type UnitRow,
+  type UnitState
 } from "./verdict.ts";
 
 const factor = 1.5;
 const v = (observations: RunObservations) => verdict(observations, factor);
+const repo = "/Users/x/memoraeterna";
+const npmElectron = `${repo}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`;
 const hardEndEvent: HostEvent = { kind: "hard-end", atMs: hardEnd, evidence: "hard end" };
 /** A unit interrupted at the hard end after `runningMinutes` of a 12-minute longest informational run. */
 const interrupted = (
@@ -64,11 +72,11 @@ const interrupted = (
     stepEndedAtMs: hardEnd,
     ...overrides
   });
+const throwsInput = (fn: () => unknown) => expect(fn).toThrow(VerdictInputError);
 
 describe("the unit table (exit-runs.md 3.2), one case per row", () => {
   it("U1: interrupted past hardEndOverrunFactor × its longest informational duration fails at the overrun", () => {
-    const unit = interrupted("j-idle", 20);
-    expect(unitOutcome(unit, factor, hardEnd)).toMatchObject({
+    expect(unitOutcome(interrupted("j-idle", 20), factor, hardEnd)).toMatchObject({
       row: "U1",
       outcome: "fail",
       tEndMs: hardEnd - 20 * minute + 18 * minute
@@ -76,8 +84,9 @@ describe("the unit table (exit-runs.md 3.2), one case per row", () => {
   });
 
   it("U1 does not apply without a longest informational duration", () => {
-    const unit = interrupted("j-idle", 20, { longestInformationalMs: null });
-    expect(unitOutcome(unit, factor, hardEnd).row).toBe("U2");
+    expect(
+      unitOutcome(interrupted("j-idle", 20, { longestInformationalMs: null }), factor, hardEnd).row
+    ).toBe("U2");
   });
 
   it("U2: interrupted within the factor, or never started, with no failure observed is unfinished", () => {
@@ -86,23 +95,22 @@ describe("the unit table (exit-runs.md 3.2), one case per row", () => {
       outcome: "unfinished",
       tEndMs: hardEnd
     });
-    expect(unitOutcome(notStartedUnit("j2"), factor, hardEnd)).toMatchObject({
+    expect(unitOutcome(notStartedUnit("j2"), factor, hardEnd + 5)).toMatchObject({
       row: "U2",
-      tEndMs: hardEnd
+      tEndMs: hardEnd + 5
     });
     expect(
       unitOutcome(notStartedUnit("j2", { stepEndedAtMs: at(100) }), factor, hardEnd).tEndMs
     ).toBe(at(100));
+    expect(unitOutcome(interrupted("j5", 15), factor, hardEnd, hardEnd + 40).tEndMs).toBe(
+      hardEnd + 40
+    );
   });
 
   it("U3: crashed fails", () => {
     expect(
       unitOutcome(passUnit({ state: "crashed", exitCode: null }), factor, hardEnd)
-    ).toMatchObject({
-      row: "U3",
-      outcome: "fail",
-      tEndMs: at(20)
-    });
+    ).toMatchObject({ row: "U3", outcome: "fail", tEndMs: at(20) });
   });
 
   it("U4: fatal jobs above 0 fail, even with exit 0", () => {
@@ -132,10 +140,6 @@ describe("the unit table (exit-runs.md 3.2), one case per row", () => {
     ["failed", { state: "failed", exitCode: 1 }],
     ["timeout", { state: "timeout", exitCode: null }],
     ["a gating KPI missing", { kpis: [{ id: "k", status: "missing", within: null }] }],
-    [
-      "a gating KPI measured without a within",
-      { kpis: [{ id: "k", status: "measured", within: null }] }
-    ],
     ["no readable report", { reportReadable: false }],
     ["fatal jobs not read", { fatalJobs: null }],
     ["a survivor", { failures: ["survivor: 4242 Electron alive 30 s after exit"] }]
@@ -146,12 +150,17 @@ describe("the unit table (exit-runs.md 3.2), one case per row", () => {
     });
   });
 
-  it("an interrupted unit failed by a fatal job ends at its first failure", () => {
-    const unit = interrupted("j5", 15, { fatalJobs: 1, firstFailureAtMs: hardEnd - 5 * minute });
-    expect(unitOutcome(unit, factor, hardEnd)).toMatchObject({
+  it("ruling 5: an interrupted unit with failure evidence fails at its first failure", () => {
+    const fatal = interrupted("j5", 15, { fatalJobs: 1, firstFailureAtMs: hardEnd - 5 * minute });
+    expect(unitOutcome(fatal, factor, hardEnd)).toMatchObject({
       row: "U4",
       tEndMs: hardEnd - 5 * minute
     });
+    const survivor = interrupted("j5", 15, {
+      failures: ["survivor"],
+      firstFailureAtMs: hardEnd - minute
+    });
+    expect(unitOutcome(survivor, factor, hardEnd)).toMatchObject({ row: "U7", outcome: "fail" });
   });
 });
 
@@ -168,20 +177,10 @@ describe("the run table (exit-runs.md 3.3), one case per row", () => {
     const unit = passUnit();
     expect(
       v(ran([unit], { tally: { prepare: zeroTally, u1: { ...zeroTally, dollars: 0.01 } } }))
-    ).toMatchObject({
-      verdict: "red",
-      rule: 1
-    });
+    ).toMatchObject({ verdict: "red", rule: 1 });
     expect(
       v(ran([unit], { tally: { prepare: zeroTally, u1: { measured: false, reason: "no copy" } } }))
-    ).toMatchObject({
-      verdict: "red",
-      rule: 1
-    });
-    expect(v(ran([unit], { tally: { prepare: zeroTally } }))).toMatchObject({
-      verdict: "red",
-      rule: 1
-    });
+    ).toMatchObject({ verdict: "red", rule: 1 });
   });
 
   it.each(
@@ -198,10 +197,7 @@ describe("the run table (exit-runs.md 3.3), one case per row", () => {
     expect(v(ran([failed]))).toMatchObject({ verdict: "red", rule: 3, hStarMs: null });
     expect(
       v(ran([failed], { hostEvents: [{ kind: "sleep", atMs: at(30), evidence: "z" }] }))
-    ).toMatchObject({
-      verdict: "red",
-      rule: 3
-    });
+    ).toMatchObject({ verdict: "red", rule: 3 });
   });
 
   it("row 3: a never-started unit with no host event is valid unfinished, so red", () => {
@@ -212,29 +208,25 @@ describe("the run table (exit-runs.md 3.3), one case per row", () => {
     const failed = passUnit({ exitCode: 1 });
     expect(
       v(ran([failed], { hostEvents: [{ kind: "battery", atMs: at(15), evidence: "b" }] }))
-    ).toMatchObject({
-      verdict: "inconclusive",
-      rule: 4,
-      hStarMs: at(15)
-    });
+    ).toMatchObject({ verdict: "inconclusive", rule: 4, hStarMs: at(15) });
   });
 
   it("row 5: every unit passed, tally 0, no host event is green", () => {
     expect(
       v(ran([passUnit(), passUnit({ id: "u2", startedAtMs: at(20), endedAtMs: at(30) })]))
-    ).toMatchObject({
-      verdict: "green",
-      rule: 5,
-      hStarMs: null
-    });
+    ).toMatchObject({ verdict: "green", rule: 5, hStarMs: null });
   });
 
-  it("a recovered run is red with a started step, else inconclusive no-step-started", () => {
-    expect(v({ outcome: "recovered", startedStep: "firstrun" })).toMatchObject({
+  it("a recovered run is red with a started step or an unfinished build, else inconclusive", () => {
+    expect(
+      v({ outcome: "recovered", startedStep: "firstrun", buildInterrupted: false })
+    ).toMatchObject({ verdict: "red", rule: 1 });
+    expect(v({ outcome: "recovered", startedStep: null, buildInterrupted: true })).toMatchObject({
       verdict: "red",
-      rule: 1
+      rule: 1,
+      reasons: [expect.stringContaining("build")]
     });
-    expect(v({ outcome: "recovered", startedStep: null })).toMatchObject({
+    expect(v({ outcome: "recovered", startedStep: null, buildInterrupted: false })).toMatchObject({
       verdict: "inconclusive",
       rule: 2,
       reasons: [expect.stringContaining("no-step-started")]
@@ -249,7 +241,7 @@ describe("the run table (exit-runs.md 3.3), one case per row", () => {
   });
 });
 
-describe("h*", () => {
+describe("h* and ties (ruling 3)", () => {
   it("is the first host event at which a gating unit had not ended; a unit ending at that instant had not", () => {
     const unit = passUnit();
     expect(firstHostEvent([unit], [{ kind: "sleep", atMs: at(21), evidence: "" }])).toBeNull();
@@ -273,19 +265,26 @@ describe("h*", () => {
       v(ran([failed], { hostEvents: [{ kind: "sleep", atMs: at(20), evidence: "" }] })).rule
     ).toBe(4);
   });
+
+  it("an interrupted unit had not ended at the event that stopped it, even stamped after its end", () => {
+    const unit = interrupted("j5", 15, { endedAtMs: hardEnd + 10 });
+    const late: HostEvent = { kind: "hard-end", atMs: hardEnd + 50, evidence: "" };
+    expect(firstHostEvent([unit], [late])?.atMs).toBe(hardEnd + 50);
+  });
 });
 
 describe("table-driven cases (exit-runs.md 3.5)", () => {
   describe("red, rule 1", () => {
     it("a miss: hard end during J5", () => {
       const j5 = interrupted("j5", 15);
-      const result = v(
-        ran([j5], {
-          hostEvents: [hardEndEvent],
-          tally: { prepare: zeroTally, j5: { ...zeroTally, misses: 1 } }
-        })
-      );
-      expect(result).toMatchObject({ verdict: "red", rule: 1 });
+      expect(
+        v(
+          ran([j5], {
+            hostEvents: [hardEndEvent],
+            tally: { prepare: zeroTally, j5: { ...zeroTally, misses: 1 } }
+          })
+        )
+      ).toMatchObject({ verdict: "red", rule: 1 });
     });
 
     it("a miss in a reported step", () => {
@@ -327,9 +326,9 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
         runId: "X-01",
         commit: commitA,
         afterTally: {
-          headAtLoad: commitA,
-          statusPorcelain: "?? .cache/models/new.bin",
-          nodeModules: "1".repeat(64)
+          ...(recordFixture({ runId: "X-01", commit: commitA }).observed as { atStart: object })
+            .atStart,
+          statusPorcelain: "?? .cache/models/new.bin"
         }
       });
       expect(recomputeRecord(record)).toMatchObject({
@@ -340,10 +339,9 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
     });
 
     it("a recovered run that started a step (reboot, panic, throw, a hang)", () => {
-      expect(v({ outcome: "recovered", startedStep: "soak-style" })).toMatchObject({
-        verdict: "red",
-        rule: 1
-      });
+      expect(
+        v({ outcome: "recovered", startedStep: "soak-style", buildInterrupted: false })
+      ).toMatchObject({ verdict: "red", rule: 1 });
     });
 
     it("a failed build", () => {
@@ -359,22 +357,18 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
             pid: 900,
             ppid: 1,
             startedAtMs: t0 - 60 * minute,
-            command: "/w/nightly/node_modules/.bin/tsx x"
+            command: "/w/nightly/node_modules/.bin/tsx scripts/x.ts"
           }
         ],
         runnerPid: 1000,
         runnerWorktree: "/w/nightly",
+        repositoryRoots: [repo, "/w/nightly"],
         bootTimeMs: t0 - 600 * minute,
         lockAtMs: t0
       });
       const refusal = firstRefusal(c1Refusals(findings));
       expect(refusal?.condition).toBe("C1-leftover");
-      expect(
-        v({ outcome: "refused", condition: refusal!.condition, detail: refusal!.detail })
-      ).toMatchObject({
-        verdict: "red",
-        rule: 1
-      });
+      expect(v({ outcome: "refused", ...refusal! })).toMatchObject({ verdict: "red", rule: 1 });
     });
   });
 
@@ -401,10 +395,12 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
       expect(v(ran([passUnit({ reportReadable: false })])).rule).toBe(3);
     });
 
-    it("TP-G at 4.4 min under agent load (a timing failure is red at any load)", () => {
+    it("TP-G at 4.4 min under agent load (the collector judges 4.4 against <=4; red at any load)", () => {
+      const line = measured("tpg.minutes", 4.4, { step: "tpg", profile: "env-g" });
+      expect(line.within).toBe(false);
       const tpg = passUnit({
         id: "tpg",
-        kpis: [{ id: "tpg.minutes", status: "measured", within: false }]
+        kpis: [{ id: "tpg.minutes", status: "measured", within: line.within }]
       });
       expect(v(ran([tpg]))).toMatchObject({ verdict: "red", rule: 3 });
     });
@@ -424,11 +420,12 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
     });
 
     it("J2's partial report with 3 gestures", () => {
+      const line = measured("import.gestures", 3, { step: "j2", profile: "base-j" });
       const j2 = passUnit({
         id: "j2",
         state: "timeout",
         exitCode: 1,
-        kpis: [{ id: "j2.gestures", status: "measured", within: false }]
+        kpis: [{ id: "import.gestures", status: "measured", within: line.within }]
       });
       expect(v(ran([j2]))).toMatchObject({ verdict: "red", rule: 3 });
     });
@@ -446,7 +443,7 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
     it("a SlotRefusal naming an unreadable pid", () => {
       const sighting = sightSlotConflicts(
         [{ pid: 4242, ppid: 1, startedAtMs: at(30), command: "(Electron)" }],
-        { pid: 1000, worktree: "/w/nightly" },
+        { pid: 1000, worktree: "/w/nightly", repositoryRoots: [repo] },
         at(31)
       );
       expect(sighting).toEqual({ events: [], unreadable: [4242], runnerOrphans: [] });
@@ -484,12 +481,12 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
             pid: 500,
             ppid: 1,
             startedAtMs: t0 - minute,
-            command:
-              "/Users/x/memoraeterna/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron scripts/screens/capture.cjs"
+            command: `${npmElectron} ${repo}/scripts/screens/capture.cjs`
           }
         ],
         runnerPid: 1000,
         runnerWorktree: "/w/nightly",
+        repositoryRoots: [repo, "/w/nightly"],
         bootTimeMs: t0 - 600 * minute,
         lockAtMs: t0
       });
@@ -509,10 +506,12 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
     });
 
     it("a recovered run with no step", () => {
-      expect(v({ outcome: "recovered", startedStep: null })).toMatchObject({
-        verdict: "inconclusive",
-        rule: 2
-      });
+      expect(v({ outcome: "recovered", startedStep: null, buildInterrupted: false })).toMatchObject(
+        {
+          verdict: "inconclusive",
+          rule: 2
+        }
+      );
     });
   });
 
@@ -543,7 +542,6 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
         verdict: "inconclusive",
         rule: 4
       });
-
       const lidOnly = [
         "2026-12-03 00:41:00 -0300 Notification        \tDisplay is turned off",
         "2026-12-03 00:41:02 -0300 Assertions          \tPID 88(Amphetamine) ClamshellSleep held"
@@ -573,7 +571,7 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
             command: "/Applications/Memora Eterna.app/Contents/MacOS/Memora Eterna"
           }
         ],
-        { pid: 1000, worktree: "/w/nightly" },
+        { pid: 1000, worktree: "/w/nightly", repositoryRoots: [repo] },
         at(30)
       );
       expect(sighting.events).toHaveLength(1);
@@ -588,43 +586,19 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
 
   describe("green, rule 5", () => {
     it("only replayed remote rows", () => {
+      const base = {
+        lane: "remote:codex",
+        baseUrl: "https://api.example",
+        marks: [] as string[],
+        status: "succeeded",
+        tokens: 900,
+        costEstimate: 0.1
+      };
       const rows = [
-        {
-          lane: "remote:codex",
-          baseUrl: "https://api.example",
-          provider: "cassette-replay",
-          marks: [],
-          status: "succeeded",
-          tokens: 900,
-          costEstimate: 0.1
-        },
-        {
-          lane: "remote:codex",
-          baseUrl: "https://api.example",
-          provider: "openai",
-          marks: ["cassette.replayed"],
-          status: "succeeded",
-          tokens: 900,
-          costEstimate: 0
-        },
-        {
-          lane: "remote:codex",
-          baseUrl: "http://127.0.0.1:4010",
-          provider: "openai",
-          marks: [],
-          status: "succeeded",
-          tokens: 1,
-          costEstimate: 0
-        },
-        {
-          lane: "local:mlx",
-          baseUrl: null,
-          provider: "mlx",
-          marks: [],
-          status: "succeeded",
-          tokens: 5,
-          costEstimate: 0
-        }
+        { ...base, provider: "cassette-replay" },
+        { ...base, provider: "openai", marks: ["cassette.replayed"] },
+        { ...base, provider: "openai", baseUrl: "http://127.0.0.1:4010" },
+        { ...base, lane: "local:mlx", provider: "mlx", baseUrl: null }
       ];
       const realRemoteRows = rows.filter(isRealRemoteRow).length;
       expect(realRemoteRows).toBe(0);
@@ -633,10 +607,10 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
           ran([passUnit()], { tally: { prepare: zeroTally, u1: { ...zeroTally, realRemoteRows } } })
         ).verdict
       ).toBe("green");
-      expect(isRealRemoteRow({ ...rows[0]!, provider: "openai" })).toBe(true);
+      expect(isRealRemoteRow({ ...base, provider: "openai" })).toBe(true);
       expect(
         isRealRemoteRow({
-          ...rows[0]!,
+          ...base,
           provider: "openai",
           status: "failed",
           tokens: 0,
@@ -644,13 +618,7 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
         })
       ).toBe(false);
       expect(
-        isRealRemoteRow({
-          ...rows[0]!,
-          provider: "openai",
-          baseUrl: null,
-          status: "failed",
-          tokens: 3
-        })
+        isRealRemoteRow({ ...base, provider: "openai", baseUrl: null, status: "failed", tokens: 3 })
       ).toBe(true);
     });
 
@@ -684,61 +652,59 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
   });
 });
 
-describe("the enumeration state × exit × KPI × fatal jobs × failures × time", () => {
-  type KpiCase = "none" | "in" | "out" | "missing" | "measured-null";
+describe("the enumeration, against literal tables written from exit-runs.md 3.2-3.3", () => {
+  // Each case is described by facts, and the tables below are data: a row matches when every fact
+  // it names has the value it names. Nothing here calls into verdict.ts's branching.
+  type KpiCase = "none" | "in" | "out" | "missing";
   type TimeCase = "none" | "event-before-end" | "event-after-end";
+  interface Facts {
+    state: UnitState;
+    overrun: boolean;
+    evidence: boolean;
+    fatal: boolean;
+    out: boolean;
+    clean: boolean;
+  }
+  const unitTable: {
+    row: UnitRow;
+    outcome: string;
+    when: Partial<Record<keyof Facts, unknown>>;
+  }[] = [
+    { row: "U1", outcome: "fail", when: { state: ["interrupted"], overrun: true } },
+    {
+      row: "U2",
+      outcome: "unfinished",
+      when: { state: ["interrupted", "not-started"], evidence: false }
+    },
+    { row: "U3", outcome: "fail", when: { state: ["crashed"] } },
+    { row: "U4", outcome: "fail", when: { fatal: true } },
+    { row: "U5", outcome: "fail", when: { out: true } },
+    { row: "U6", outcome: "pass", when: { state: ["done"], clean: true } },
+    { row: "U7", outcome: "fail", when: {} }
+  ];
+  const matches = (facts: Facts, when: Partial<Record<keyof Facts, unknown>>) =>
+    Object.entries(when).every(([key, value]) =>
+      Array.isArray(value)
+        ? value.includes(facts[key as keyof Facts])
+        : facts[key as keyof Facts] === value
+    );
+  const runTable: {
+    rule: number;
+    when: (f: { tallyBad: boolean; validBefore: boolean; hStar: boolean }) => boolean;
+  }[] = [
+    { rule: 1, when: (f) => f.tallyBad },
+    { rule: 3, when: (f) => f.validBefore },
+    { rule: 4, when: (f) => f.hStar },
+    { rule: 5, when: () => true }
+  ];
   const kpiCases: Record<KpiCase, KpiReading[]> = {
     none: [],
     in: [{ id: "k", status: "measured", within: true }],
     out: [{ id: "k", status: "measured", within: false }],
-    missing: [{ id: "k", status: "missing", within: null }],
-    "measured-null": [{ id: "k", status: "measured", within: null }]
+    missing: [{ id: "k", status: "missing", within: null }]
   };
 
-  /** The tables restated from the text of 3.2-3.3, independently of verdict.ts's code. */
-  function expected(unit: UnitObservation, events: HostEvent[]) {
-    const out = unit.kpis.some((kpi) => kpi.status === "measured" && kpi.within === false);
-    const fatal = (unit.fatalJobs ?? 0) > 0;
-    const stopped = unit.state === "interrupted" || unit.state === "not-started";
-    let row: string;
-    if (
-      unit.state === "interrupted" &&
-      unit.longestInformationalMs !== null &&
-      unit.runningMs! > factor * unit.longestInformationalMs
-    )
-      row = "U1";
-    else if (stopped && !fatal && !out && unit.failures.length === 0) row = "U2";
-    else if (unit.state === "crashed") row = "U3";
-    else if (fatal) row = "U4";
-    else if (out) row = "U5";
-    else if (
-      unit.state === "done" &&
-      unit.exitCode === 0 &&
-      unit.fatalJobs === 0 &&
-      unit.reportReadable &&
-      unit.failures.length === 0 &&
-      unit.kpis.every((kpi) => kpi.status === "measured" && kpi.within === true)
-    )
-      row = "U6";
-    else row = "U7";
-    const outcome = row === "U6" ? "pass" : row === "U2" ? "unfinished" : "fail";
-    let tEnd: number;
-    if (row === "U1") tEnd = unit.startedAtMs! + factor * unit.longestInformationalMs!;
-    else if (unit.state === "not-started") tEnd = unit.stepEndedAtMs ?? hardEnd;
-    else if (unit.state === "interrupted" && row !== "U2") tEnd = unit.firstFailureAtMs!;
-    else tEnd = unit.endedAtMs!;
-    const hStar = Math.min(
-      ...events
-        .filter((event) => unit.endedAtMs === null || unit.endedAtMs >= event.atMs)
-        .map((event) => event.atMs),
-      Number.POSITIVE_INFINITY
-    );
-    const valid = outcome === "fail" || (outcome === "unfinished" && tEnd < hStar);
-    const rule = valid && tEnd < hStar ? 3 : hStar < Number.POSITIVE_INFINITY ? 4 : 5;
-    return { row, rule };
-  }
-
-  it("maps every valid combination to exactly the row and rule the tables give, and throws on the rest", () => {
+  it("maps every combination to the tables' row and rule, with a second unit beside it, and throws only on impossible inputs", () => {
     let checked = 0;
     let refusedAsInput = 0;
     const mismatches: string[] = [];
@@ -748,209 +714,491 @@ describe("the enumeration state × exit × KPI × fatal jobs × failures × time
           for (const fatalJobs of [null, 0, 2])
             for (const failures of [[], ["survivor"]])
               for (const time of ["none", "event-before-end", "event-after-end"] as TimeCase[])
-                for (const runningMinutes of state === "interrupted" ? [15, 20] : [10]) {
-                  const label = `${state} exit=${exitCode} kpi=${kpiCase} fatal=${fatalJobs} failures=${failures.length} ${time} running=${runningMinutes}`;
-                  const unit: UnitObservation =
-                    state === "not-started"
-                      ? notStartedUnit("u", {
-                          exitCode,
-                          fatalJobs,
-                          kpis: kpiCases[kpiCase],
-                          failures
-                        })
-                      : state === "interrupted"
-                        ? interrupted("u", runningMinutes, {
-                            exitCode,
-                            fatalJobs,
-                            kpis: kpiCases[kpiCase],
-                            failures,
-                            firstFailureAtMs: hardEnd - minute
-                          })
-                        : passUnit({
-                            id: "u",
-                            state,
+                for (const tallyBad of [false, true])
+                  for (const runningMinutes of state === "interrupted" ? [15, 20] : [10]) {
+                    const label = `${state} exit=${exitCode} kpi=${kpiCase} fatal=${fatalJobs} failures=${failures.length} ${time} tally=${tallyBad} running=${runningMinutes}`;
+                    const firstFailure = hardEnd - minute;
+                    const unit: UnitObservation =
+                      state === "not-started"
+                        ? notStartedUnit("u", {
                             exitCode,
                             fatalJobs,
                             kpis: kpiCases[kpiCase],
                             failures
-                          });
-                  const end = unit.endedAtMs ?? hardEnd;
-                  const events: HostEvent[] =
-                    state === "interrupted" || state === "not-started" ? [hardEndEvent] : [];
-                  if (time === "event-before-end")
-                    events.push({
-                      kind: "sleep",
-                      atMs: (unit.startedAtMs ?? at(5)) + 1,
-                      evidence: ""
+                          })
+                        : state === "interrupted"
+                          ? interrupted("u", runningMinutes, {
+                              exitCode,
+                              fatalJobs,
+                              kpis: kpiCases[kpiCase],
+                              failures,
+                              firstFailureAtMs: firstFailure
+                            })
+                          : passUnit({
+                              id: "u",
+                              state,
+                              exitCode,
+                              fatalJobs,
+                              kpis: kpiCases[kpiCase],
+                              failures,
+                              startedAtMs: at(30),
+                              endedAtMs: at(40)
+                            });
+                    const other = passUnit({ id: "other" });
+                    const start = unit.startedAtMs ?? at(25);
+                    const end = unit.endedAtMs ?? hardEnd;
+                    const events: HostEvent[] =
+                      state === "interrupted" || state === "not-started" ? [hardEndEvent] : [];
+                    if (time === "event-before-end")
+                      events.push({ kind: "sleep", atMs: start + 1, evidence: "" });
+                    if (time === "event-after-end")
+                      events.push({ kind: "battery", atMs: end + minute, evidence: "" });
+                    const observations = ran([other, unit], {
+                      hostEvents: events,
+                      tally: {
+                        prepare: zeroTally,
+                        other: zeroTally,
+                        ...(state === "not-started" ? {} : { u: zeroTally }),
+                        ...(tallyBad ? { prepare: { ...zeroTally, misses: 1 } } : {})
+                      }
                     });
-                  if (time === "event-after-end")
-                    events.push({ kind: "battery", atMs: end + minute, evidence: "" });
-                  const observations = ran([unit], { hostEvents: events });
-                  let result: ReturnType<typeof verdict>;
-                  try {
-                    result = v(observations);
-                  } catch (error) {
-                    if (!(error instanceof VerdictInputError)) throw error;
-                    // Only the impossible not-started combinations may be refused as input.
-                    if (state !== "not-started")
-                      mismatches.push(`${label}: threw ${error.message}`);
-                    refusedAsInput += 1;
-                    continue;
-                  }
-                  checked += 1;
-                  const want = expected(unit, events);
-                  const got = { row: result.units[0]?.row, rule: result.rule };
-                  if (got.row !== want.row || got.rule !== want.rule)
-                    mismatches.push(
-                      `${label}: got ${got.row}/rule ${got.rule}, want ${want.row}/rule ${want.rule}`
+                    let result: ReturnType<typeof verdict>;
+                    try {
+                      result = v(observations);
+                    } catch (error) {
+                      if (!(error instanceof VerdictInputError)) throw error;
+                      if (state !== "not-started")
+                        mismatches.push(`${label}: threw ${error.message}`);
+                      refusedAsInput += 1;
+                      continue;
+                    }
+                    checked += 1;
+                    const facts: Facts = {
+                      state,
+                      overrun:
+                        state === "interrupted" && runningMinutes * minute > factor * 12 * minute,
+                      evidence: (fatalJobs ?? 0) > 0 || kpiCase === "out" || failures.length > 0,
+                      fatal: (fatalJobs ?? 0) > 0,
+                      out: kpiCase === "out",
+                      clean:
+                        exitCode === 0 &&
+                        fatalJobs === 0 &&
+                        failures.length === 0 &&
+                        (kpiCase === "in" || kpiCase === "none")
+                    };
+                    const row = unitTable.find((candidate) => matches(facts, candidate.when))!;
+                    // tEnd (3.2) and h* from the text: U1 the overrun; a stopped failure its first
+                    // failure; an unfinished interrupted unit its stop; never started the hard end.
+                    const tEnd =
+                      row.row === "U1"
+                        ? start + factor * 12 * minute
+                        : state === "not-started"
+                          ? hardEnd
+                          : state === "interrupted" && row.outcome === "fail"
+                            ? firstFailure
+                            : end;
+                    const notEnded = (event: HostEvent) =>
+                      state === "not-started" || end >= event.atMs;
+                    const hStar = Math.min(
+                      ...events.filter(notEnded).map((event) => event.atMs),
+                      Number.POSITIVE_INFINITY
                     );
-                  if (result.verdict === "green" && result.units[0]?.outcome !== "pass")
-                    mismatches.push(`${label}: green without a pass`);
-                }
+                    const validBefore =
+                      (row.outcome === "fail" || row.outcome === "unfinished") && tEnd < hStar;
+                    const rule = runTable.find((candidate) =>
+                      candidate.when({
+                        tallyBad,
+                        validBefore,
+                        hStar: hStar < Number.POSITIVE_INFINITY
+                      })
+                    )!.rule;
+                    const got = result.units.find((entry) => entry.id === "u");
+                    if (got?.row !== row.row || result.rule !== rule)
+                      mismatches.push(
+                        `${label}: got ${got?.row}/rule ${result.rule}, want ${row.row}/rule ${rule}`
+                      );
+                    if (result.units.find((entry) => entry.id === "other")?.outcome !== "pass")
+                      mismatches.push(`${label}: the other unit did not pass`);
+                  }
     expect(mismatches).toEqual([]);
-    expect(checked).toBeGreaterThan(1500);
+    expect(checked).toBeGreaterThan(2500);
     expect(refusedAsInput).toBeGreaterThan(0);
+  });
+
+  it("an interrupted unit stopped by a slot conflict beside units that passed and one never started", () => {
+    const conflict: HostEvent = { kind: "slot-conflict", atMs: at(100), evidence: "4000 Memora" };
+    const j5 = passUnit({
+      id: "j5",
+      state: "interrupted",
+      exitCode: null,
+      kpis: [],
+      reportReadable: false,
+      startedAtMs: at(95),
+      endedAtMs: at(100) + 2_000,
+      runningMs: 5 * minute
+    });
+    const jidle = notStartedUnit("jidle");
+    const result = v(
+      ran([passUnit(), j5, jidle], { hostEvents: [conflict], runEndedAtMs: at(101) })
+    );
+    expect(result).toMatchObject({ verdict: "inconclusive", rule: 4, hStarMs: at(100) });
+    expect(result.units.map((unit) => unit.row)).toEqual(["U6", "U2", "U2"]);
   });
 });
 
 describe("inputs the tables cannot read throw instead of defaulting", () => {
-  const throwsInput = (observations: RunObservations, f = factor) =>
-    expect(() => verdict(observations, f)).toThrow(VerdictInputError);
-
   it("an unknown state, refusal, host event or outcome", () => {
-    throwsInput(ran([passUnit({ state: "paused" as never })]));
-    throwsInput({ outcome: "refused", condition: "C9" as never, detail: "" });
-    throwsInput(
-      ran([passUnit()], {
-        hostEvents: [{ kind: "earthquake" as never, atMs: at(1), evidence: "" }]
-      })
+    throwsInput(() => v(ran([passUnit({ state: "paused" as never })])));
+    throwsInput(() => v({ outcome: "refused", condition: "C9" as never, detail: "" }));
+    throwsInput(() =>
+      v(
+        ran([passUnit()], {
+          hostEvents: [{ kind: "earthquake" as never, atMs: at(1), evidence: "" }]
+        })
+      )
     );
-    throwsInput({ outcome: "skipped" } as never);
+    throwsInput(() => v({ outcome: "skipped" } as never));
   });
 
   it("a unit the plan does not name, a planned unit not observed, a unit twice, no planned unit", () => {
-    throwsInput(ran([passUnit()], { plannedUnits: ["u1", "u2"] }));
-    throwsInput(ran([passUnit()], { plannedUnits: ["other"] }));
-    throwsInput(ran([passUnit(), passUnit()], { plannedUnits: ["u1"] }));
-    throwsInput(ran([], { plannedUnits: [] }));
+    throwsInput(() => v(ran([passUnit()], { plannedUnits: ["u1", "u2"] })));
+    throwsInput(() => v(ran([passUnit()], { plannedUnits: ["other"] })));
+    throwsInput(() => v(ran([passUnit(), passUnit()], { plannedUnits: ["u1"] })));
+    throwsInput(() => v(ran([], { plannedUnits: [] })));
   });
 
-  it("malformed numbers and times", () => {
-    throwsInput(ran([passUnit({ exitCode: 0.5 })]));
-    throwsInput(ran([passUnit({ fatalJobs: -1 })]));
-    throwsInput(ran([passUnit({ endedAtMs: at(5) })]));
-    throwsInput(ran([passUnit({ runningMs: Number.NaN })]));
-    throwsInput(
-      ran([passUnit()], { tally: { prepare: zeroTally, u1: { ...zeroTally, misses: Number.NaN } } })
+  it("malformed numbers and times, and a started step without a tally entry (S9)", () => {
+    throwsInput(() => v(ran([passUnit({ exitCode: 0.5 })])));
+    throwsInput(() => v(ran([passUnit({ fatalJobs: -1 })])));
+    throwsInput(() => v(ran([passUnit({ endedAtMs: at(5) })])));
+    throwsInput(() => v(ran([passUnit({ runningMs: Number.NaN })])));
+    throwsInput(() =>
+      v(
+        ran([passUnit()], {
+          tally: { prepare: zeroTally, u1: { ...zeroTally, misses: Number.NaN } }
+        })
+      )
     );
-    throwsInput(ran([passUnit()]), 0);
+    throwsInput(() => v(ran([passUnit()], { tally: { prepare: zeroTally } })));
+    throwsInput(() => verdict(ran([passUnit()]), 0));
   });
 
-  it("an interrupted unit with no hard end before its end, or failed without its first failure", () => {
-    throwsInput(ran([interrupted("j5", 15)]));
-    throwsInput(ran([interrupted("j5", 15, { fatalJobs: 1 })], { hostEvents: [hardEndEvent] }));
-  });
-
-  it("a never-started unit with an exit code, a measured KPI or a tally above 0", () => {
-    throwsInput(ran([notStartedUnit("u", { exitCode: 0 })]));
-    throwsInput(
-      ran([notStartedUnit("u", { kpis: [{ id: "k", status: "measured", within: true }] })])
+  it("an interrupted unit with no stopping event within the stop grace, or failed without its first failure", () => {
+    throwsInput(() => v(ran([interrupted("j5", 15)])));
+    throwsInput(() =>
+      v(
+        ran([interrupted("j5", 15, { endedAtMs: hardEnd - stopGraceMs - 1 })], {
+          hostEvents: [hardEndEvent]
+        })
+      )
     );
-    throwsInput(
-      ran([passUnit(), notStartedUnit("u2")], {
-        tally: { prepare: zeroTally, u1: zeroTally, u2: { ...zeroTally, misses: 1 } }
-      })
+    throwsInput(() =>
+      v(ran([interrupted("j5", 15, { fatalJobs: 1 })], { hostEvents: [hardEndEvent] }))
+    );
+  });
+
+  it("a never-started unit with an exit code, a measured KPI or a tally above 0; a first failure past the survivor window", () => {
+    throwsInput(() => v(ran([notStartedUnit("u", { exitCode: 0 })])));
+    throwsInput(() =>
+      v(ran([notStartedUnit("u", { kpis: [{ id: "k", status: "measured", within: true }] })]))
+    );
+    throwsInput(() =>
+      v(
+        ran([passUnit(), notStartedUnit("u2")], {
+          tally: { prepare: zeroTally, u1: zeroTally, u2: { ...zeroTally, misses: 1 } }
+        })
+      )
+    );
+    throwsInput(() =>
+      v(ran([passUnit({ exitCode: 1, firstFailureAtMs: at(20) + survivorWindowMs + 1 })]))
     );
   });
 });
 
-describe("the record as the verdict reads it", () => {
+describe("the record as the verdict reads it (B5: the collector's schema, table and gatingProblems)", () => {
   it("recomputes a green record of the plan fixture", () => {
     const record = recordFixture({ runId: "X-01", commit: commitA });
-    const { observations } = observationsFromRecord(record);
-    expect(observations).toMatchObject({
+    expect(observationsFromRecord(record).observations).toMatchObject({
       outcome: "ran",
-      plannedUnits: ["firstrun.replay1", "firstrun.replay2", "j1", "soak-style"]
+      plannedUnits: ["static", "firstrun.replay1", "firstrun.replay2", "j1", "soak-style"]
     });
     expect(recomputeRecord(record)).toMatchObject({ verdict: "green", rule: 5 });
   });
 
-  it("resolves soakStyleShapeGating: the shape gates when true and is reported when false", () => {
-    const outOfBar = { kpis: { "soak.meanDepth": { value: 4.8, within: false } } };
+  it("U1 reads the plan's calibrated longest duration, not the unit record (S13)", () => {
+    const record = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      units: {
+        "firstrun.replay1": {
+          state: "interrupted",
+          exitCode: null,
+          runningMs: 16 * minute,
+          longestInformationalMs: 60 * minute,
+          endedAt: new Date(hardEnd).toISOString(),
+          startedAt: new Date(hardEnd - 16 * minute).toISOString()
+        }
+      },
+      hostEvents: [{ kind: "hard-end", at: new Date(hardEnd).toISOString(), evidence: "" }]
+    });
+    const result = recomputeRecord(record);
+    expect(result.units.find((unit) => unit.id === "firstrun.replay1")?.row).toBe("U1");
+  });
+
+  it("the shape gates when soakStyleShapeGating is true and is reported when false", () => {
+    const deep = { "shape.soak.meanDepth": 4.8 };
     expect(
-      recomputeRecord(recordFixture({ runId: "X-01", commit: commitA, ...outOfBar })).verdict
+      recomputeRecord(recordFixture({ runId: "X-01", commit: commitA, values: deep })).verdict
     ).toBe("red");
     const reported = planFixture({ soakStyleShapeGating: false });
     expect(
       recomputeRecord(
-        recordFixture({ runId: "X-01", commit: commitA, plan: reported, ...outOfBar })
+        recordFixture({ runId: "X-01", commit: commitA, plan: reported, values: deep })
       ).verdict
     ).toBe("green");
   });
 
-  it("a KPI line missing, or written against another bar, is unmeasured", () => {
+  it("P3: a line whose bar is not canonical is refused by the collector's schema", () => {
     const record = recordFixture({
       runId: "X-01",
       commit: commitA,
-      kpis: { "j1.gestures": { bar: "<=3" } }
+      patchLines: (lines) => {
+        lines.find((line) => line.id === "import.gestures")!.bar = "<= 2";
+      }
+    });
+    throwsInput(() => recomputeRecord(record));
+  });
+
+  it("P4: empty observed objects are not a clean repeat of C7/C8 (S1)", () => {
+    const record = recordFixture({ runId: "X-01", commit: commitA });
+    Object.assign(record.observed as object, { atStart: {}, afterTally: {} });
+    throwsInput(() => recomputeRecord(record));
+    const after = recordFixture({ runId: "X-01", commit: commitA, afterTally: {} });
+    expect(recomputeRecord(after)).toMatchObject({ verdict: "red", rule: 1 });
+  });
+
+  it("P5: a refused record needs no plan; P5b: a record without `refused` throws a clear error (S6)", () => {
+    const refused = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      refused: { condition: "C7", detail: "dirty" }
+    });
+    refused.plan = null;
+    expect(recomputeRecord(refused)).toMatchObject({ verdict: "inconclusive", rule: 2 });
+    const bare = recordFixture({ runId: "X-01", commit: commitA });
+    delete bare.refused;
+    expect(() => recomputeRecord(bare)).toThrow(/record\.refused must be present/u);
+  });
+
+  it("P6: top-level tally totals that disagree with byStep throw (S3)", () => {
+    const record = recordFixture({ runId: "X-01", commit: commitA });
+    Object.assign(record.tally as object, { misses: 3, dollars: 1.5 });
+    expect(() => recomputeRecord(record)).toThrow(/byStep sums to 0/u);
+  });
+
+  it("P7: a plan step missing from record.steps throws (S2)", () => {
+    const record = recordFixture({ runId: "X-01", commit: commitA });
+    record.steps = (record.steps as { id: string }[]).filter((step) => step.id !== "cmdk");
+    delete (record.tally as { byStep: Record<string, unknown> }).byStep.cmdk;
+    expect(() => recomputeRecord(record)).toThrow(/no step cmdk/u);
+  });
+
+  it("P9: a line whose within disagrees with its value is refused", () => {
+    const record = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        Object.assign(
+          lines.find((line) => line.id === "firstrun.replay1.minutes")!,
+          {
+            value: 12.4,
+            within: true
+          }
+        );
+      }
+    });
+    expect(() => recomputeRecord(record)).toThrow(/within/u);
+  });
+
+  it("P10: a line of another profile or step does not answer the plan's key; another unit is refused", () => {
+    const moved = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        Object.assign(
+          lines.find((line) => line.id === "import.gestures")!,
+          {
+            profile: "env-c",
+            step: "cmdk"
+          }
+        );
+      }
+    });
+    expect(recomputeRecord(moved)).toMatchObject({
+      verdict: "red",
+      rule: 3,
+      reasons: expect.arrayContaining([
+        expect.stringContaining("import.gestures / base-j / j1 unmeasured")
+      ])
+    });
+    const otherUnit = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        lines.find((line) => line.id === "import.gestures")!.unit = "other";
+      }
+    });
+    throwsInput(() => recomputeRecord(otherUnit));
+  });
+
+  it("P11: a survivor sighted within 30 s after an interrupted unit's end reads, inconclusive", () => {
+    const unit = interrupted("j5", 15, {
+      kpis: [],
+      endedAtMs: hardEnd + 1000,
+      failures: ["survivor: 4242 Electron alive 30 s after exit"],
+      firstFailureAtMs: hardEnd + 31_000
+    });
+    expect(v(ran([unit], { hostEvents: [hardEndEvent] }))).toMatchObject({
+      verdict: "inconclusive",
+      rule: 4
+    });
+  });
+
+  it("P16: a hard-end event stamped 50 ms after the interrupted unit's end reads, inconclusive", () => {
+    const unit = interrupted("j5", 15, { kpis: [], endedAtMs: hardEnd + 10 });
+    expect(
+      v(ran([unit], { hostEvents: [{ kind: "hard-end", atMs: hardEnd + 50, evidence: "" }] }))
+    ).toMatchObject({ verdict: "inconclusive", rule: 4 });
+  });
+
+  it("P25: reaching the hard end with a unit never started is inconclusive, the event on time or late (B4)", () => {
+    const j2 = interrupted("j2", 10, {
+      kpis: [],
+      endedAtMs: hardEnd + 1500,
+      stepEndedAtMs: hardEnd + 1500
+    });
+    for (const lateMs of [0, 200])
+      expect(
+        v(
+          ran([passUnit(), j2, notStartedUnit("j5")], {
+            hostEvents: [{ kind: "hard-end", atMs: hardEnd + lateMs, evidence: "" }]
+          })
+        )
+      ).toMatchObject({ verdict: "inconclusive", rule: 4 });
+  });
+
+  it("P26: a KPI id on two steps (two keys) is accepted; the same key twice is not", () => {
+    const plan = planFixture();
+    (plan.steps[2]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "base-j" });
+    (plan.steps[4]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "soak-style" });
+    expect(() => readPlan(plan)).not.toThrow();
+    (plan.steps[4]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "soak-style" });
+    throwsInput(() => readPlan(plan));
+  });
+
+  it("P27: the collector parses its canonical gating bars", () => {
+    for (const bar of ["pass", "=100%", ">=80%", "<=2%", "<=10"])
+      expect(() => parseBar(bar)).not.toThrow();
+  });
+
+  it("P28: a not-applicable line (missing, not gating) for an expected KPI is no problem", () => {
+    const plan = planFixture();
+    (plan.steps[2]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "base-j" });
+    const record = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      plan,
+      patchLines: (lines) => {
+        Object.assign(
+          lines.find((line) => line.id === "reachability.tree")!,
+          {
+            status: "missing",
+            gating: false,
+            value: null,
+            within: null,
+            reason: "a tree with no item: the target does not apply"
+          }
+        );
+      }
+    });
+    expect(recomputeRecord(record)).toMatchObject({ verdict: "green" });
+  });
+
+  it("P29: a started step without a tally entry is a clear error (S9)", () => {
+    const record = recordFixture({ runId: "X-01", commit: commitA });
+    (record.steps as unknown[]).unshift({
+      id: "prepare",
+      profile: "none",
+      started: true,
+      units: [],
+      endedAt: new Date(at(5)).toISOString()
+    });
+    expect(() => recomputeRecord(record)).toThrow(/started step prepare has no tally entry/u);
+  });
+
+  it("a plan bar or gating that is not the table's, or an id the table lacks, is refused (ruling 12)", () => {
+    const bar = planFixture();
+    (bar.steps[2]!.kpis[0] as { bar?: string }).bar = "<=3";
+    throwsInput(() => readPlan(bar));
+    const gating = planFixture();
+    (gating.steps[3]!.kpis[0] as { gating?: boolean }).gating = true;
+    throwsInput(() => readPlan(gating));
+    const unknown = planFixture();
+    (unknown.steps[2]!.kpis as unknown[]).push({ id: "j1.gestures", profile: "base-j" });
+    throwsInput(() => readPlan(unknown));
+  });
+
+  it("a gating line nobody expected, not within its bar, fails the unit of its step", () => {
+    const record = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        lines.push(measured("jobs.stuck", 3, { step: "soak-style", profile: "env-c" }) as never);
+      }
     });
     expect(recomputeRecord(record)).toMatchObject({
       verdict: "red",
       rule: 3,
-      reasons: [expect.stringContaining("bar")]
+      reasons: [expect.stringContaining("nobody expected")]
     });
-    const missing = recordFixture({ runId: "X-01", commit: commitA });
-    missing.kpis = (missing.kpis as { id: string }[]).filter((line) => line.id !== "j1.gestures");
-    expect(recomputeRecord(missing)).toMatchObject({ verdict: "red", rule: 3 });
-  });
-
-  it("a record without a gating step of its plan, or with an unknown schema, throws", () => {
-    const record = recordFixture({ runId: "X-01", commit: commitA });
-    record.steps = (record.steps as { id: string }[]).filter((step) => step.id !== "j1");
-    expect(() => recomputeRecord(record)).toThrow(VerdictInputError);
-    expect(() =>
-      recomputeRecord({ ...recordFixture({ runId: "X-01", commit: commitA }), schema: "v0" })
-    ).toThrow(VerdictInputError);
-  });
-
-  it("a step tally missing a field is unmeasured, so red", () => {
-    const record = recordFixture({ runId: "X-01", commit: commitA });
-    delete (
-      (record.tally as { byStep: Record<string, Record<string, number>> }).byStep.cmdk as Record<
-        string,
-        number
-      >
-    ).dollars;
-    expect(recomputeRecord(record)).toMatchObject({ verdict: "red", rule: 1 });
   });
 
   it("a step whose unit ran but that is not marked started throws (its tally would go unread)", () => {
     const record = recordFixture({ runId: "X-01", commit: commitA });
-    const cmdk = (record.steps as { id: string; started: boolean }[]).find(
+    (record.steps as { id: string; started: boolean }[]).find(
       (step) => step.id === "cmdk"
-    )!;
-    cmdk.started = false;
-    expect(() => recomputeRecord(record)).toThrow(VerdictInputError);
+    )!.started = false;
+    throwsInput(() => recomputeRecord(record));
+  });
+
+  it("every id here is one the collector's schema lets carry either gating flag", () => {
+    for (const id of shapeGatedIds) {
+      const line = measured(id, id.startsWith("shape") && id.endsWith("meanDepth") ? 3 : 0, {
+        step: "s",
+        profile: null,
+        gating: true
+      });
+      expect(KpiLineSchema.safeParse(line).success).toBe(true);
+    }
   });
 });
 
-describe("bars", () => {
-  it("parses the plan's bars and refuses anything else", () => {
-    expect(parseBar("<=10")).toEqual({ op: "<=", value: 10 });
-    expect(parseBar(">= 80")).toEqual({ op: ">=", value: 80 });
-    expect(parseBar("==0")).toEqual({ op: "=", value: 0 });
-    expect(() => parseBar("≤10:00")).toThrow(VerdictInputError);
-    expect(withinBar(parseBar("<=200"), 201)).toBe(false);
-  });
-
-  it("5.1's 10 % margin gives mean depth ≤ 4.05, ≥ 88 % at 4-9 children, 0 chains, Unsorted ≤ 1.8 %", () => {
+describe("the 5.1 margin on the collector's bar type", () => {
+  it("gives mean depth ≤ 4.05, ≥ 88 % at 4-9 children, 0 chains, Unsorted ≤ 1.8 %", () => {
     expect(withinBarWithMargin(parseBar("<=4.5"), 4.05, 0.1)).toBe(true);
     expect(withinBarWithMargin(parseBar("<=4.5"), 4.06, 0.1)).toBe(false);
-    expect(withinBarWithMargin(parseBar(">=80"), 88, 0.1)).toBe(true);
-    expect(withinBarWithMargin(parseBar(">=80"), 87.9, 0.1)).toBe(false);
+    expect(withinBarWithMargin(parseBar(">=80%"), 88, 0.1)).toBe(true);
+    expect(withinBarWithMargin(parseBar(">=80%"), 87.9, 0.1)).toBe(false);
     expect(withinBarWithMargin(parseBar("=0"), 0, 0.1)).toBe(true);
     expect(withinBarWithMargin(parseBar("=0"), 1, 0.1)).toBe(false);
-    expect(withinBarWithMargin(parseBar("<=2"), 1.8, 0.1)).toBe(true);
-    expect(withinBarWithMargin(parseBar("<=2"), 1.81, 0.1)).toBe(false);
+    expect(withinBarWithMargin(parseBar("<=2%"), 1.8, 0.1)).toBe(true);
+    expect(withinBarWithMargin(parseBar("<=2%"), 1.81, 0.1)).toBe(false);
+  });
+
+  it("P21: computed edges (4.5 × 0.9, 81 / 20, 0.8 × 1.1) read as in", () => {
+    expect(withinBarWithMargin(parseBar("<=4.5"), 4.5 * 0.9, 0.1)).toBe(true);
+    expect(withinBarWithMargin(parseBar("<=4.5"), 81 / 20, 0.1)).toBe(true);
+    expect(withinBarWithMargin(parseBar(">=0.8"), 0.8 * 1.1, 0.1)).toBe(true);
+    throwsInput(() => withinBarWithMargin(parseBar("4..9"), 5, 0.1));
   });
 });

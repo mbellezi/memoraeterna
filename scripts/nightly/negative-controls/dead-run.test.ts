@@ -31,7 +31,14 @@ describe("negative control: dead run", () => {
       logDir,
       lockPath,
       runnerWorktree: "/w/memoraeterna-f6-nightly",
-      processes: { rows: () => [], signal: () => undefined, sleep: async () => undefined },
+      processes: {
+        rows: () => [],
+        isAlive: () => false,
+        signal: () => {
+          throw new Error("the control has no process to signal");
+        },
+        sleep: async () => undefined
+      },
       bootTimeMs: startedMs + 3_600_000,
       selfPid: 1,
       now: () => startedMs + 4 * 3_600_000

@@ -7,8 +7,9 @@
     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "pid": 812,
     "startedAt": "2026-12-03T00:30:00.000Z",
+    "build": "done",
     "locked": true,
-    "steps": ["prepare", "static", "firstrun"]
+    "steps": ["static", "firstrun"]
   },
   "lock": "nightly:X-01 pid 812 run X-01\n"
 }

@@ -4,5 +4,5 @@
   "kpi": "firstrun.replay1.minutes",
   "unit": "firstrun.replay1",
   "value": 10.5,
-  "within": false
+  "inBarValue": 9.5
 }
