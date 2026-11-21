@@ -8,6 +8,7 @@ import {
   round3Rings,
   round3TitlesEn
 } from "./__fixtures__/round3-dial";
+import { danglingWords } from "./__fixtures__/dangling-words";
 import { tableMeasure, type MeasureText, type VizFont } from "./font-metrics";
 import {
   LabelBoard,
@@ -43,6 +44,7 @@ const ui12: VizFont = { family: "ui", size: 12, weight: 400 };
 const ui13: VizFont = { family: "ui", size: 13, weight: 400 };
 /** About Inter's average advance at 12 px, so widths read like the canvas's (EGOLBL's fake measure). */
 const fake: MeasureText = (value) => value.length * 6.4;
+const danglingPt = danglingWords["pt-BR"]!;
 const wrapOptions = (maxLines?: number) => ({
   measure: tableMeasure,
   font: ui13,
@@ -678,22 +680,68 @@ describe("the dial's curve-hugging sweep on the record's round-3 fixtures", () =
     expect(auditSweep(layout)).toEqual([]);
   });
 
-  it("draws the 40-neighbour frame as the record does: all named, the shortest cut keeps 4 words", () => {
+  it("draws the 40-neighbour frame: all named, the shortest cut keeps 4 words, labels 3 px apart", () => {
     const layout = sweep(round3Neighbours40);
     expect(layout.defects).toEqual([]);
     expect(layout.labels).toHaveLength(40);
     expect(layout.stats.cutWordsMin).toBeGreaterThanOrEqual(4);
     expect(layout.stats.minWidth).toBeGreaterThanOrEqual(206);
     expect(layout.stats.leaderMax).toBeLessThanOrEqual(140);
-    expect(layout.stats.cut).toBe(19);
-    expect(layout.stats.twoLine).toBe(17);
-    expect(layout.stats.maxShiftAlongRing).toBeCloseTo(13.3, 0);
+    // The dense gap is 3 px (the record's 1 px made a column read as one paragraph): 4 more cut
+    // titles and 4 fewer two-line ones than the record's frame 2.
+    expect(sweepStyles.dense.gapItem).toBe(3);
+    expect(layout.stats.cut).toBe(23);
+    expect(layout.stats.twoLine).toBe(13);
+    expect(layout.stats.maxShiftAlongRing).toBeLessThanOrEqual(13.3);
     expect(auditSweep(layout)).toEqual([]);
     for (const label of layout.labels)
       for (const line of label.lines) {
         if (!line.endsWith("…")) continue;
-        expect(isFunctionWord(line.slice(0, -1).split(" ").at(-1)!, "pt-BR"), line).toBe(false);
+        const last = line.slice(0, -1).split(" ").at(-1)!.toLowerCase();
+        expect(danglingPt.has(last), line).toBe(false);
       }
+  });
+
+  it("reproduces the record's frame 2 numbers with the record's 1 px gap", () => {
+    const layout = sweepDialLabels({
+      groups: round3Groups(round3Neighbours40),
+      geometry: round3Geometry(true),
+      style: { ...sweepStyles.dense, gapItem: 1 },
+      measure: tableMeasure,
+      locale: "pt-BR"
+    });
+    expect(layout.defects).toEqual([]);
+    expect(layout.stats.cut).toBe(19);
+    expect(layout.stats.twoLine).toBe(17);
+    expect(layout.stats.maxShiftAlongRing).toBeCloseTo(13.3, 0);
+    expect(layout.stats.leaderMax).toBeCloseTo(132.8, 0);
+  });
+
+  it("reports the smallest gap between adjacent leaders, and can push leaders apart (Annex E P6)", () => {
+    const loose = sweep(round3Neighbours11);
+    expect(loose.stats.leaderGapMin).toBeGreaterThan(40);
+    const dense = sweep(round3Neighbours40);
+    expect(dense.stats.leaderGapMin).toBeGreaterThan(0);
+    expect(dense.stats.leaderGapMin).toBeLessThan(12);
+    const spread = sweepDialLabels({
+      groups: round3Groups(round3Neighbours40),
+      geometry: round3Geometry(true),
+      style: { ...sweepStyles.dense, leaderGap: 6 },
+      measure: tableMeasure,
+      locale: "pt-BR"
+    });
+    expect(spread.stats.leaderGapMin).toBeGreaterThanOrEqual(6 - 1e-6);
+    for (const mark of spread.marks)
+      expect(Math.hypot(mark.x - 544, mark.y - 540)).toBeCloseTo(mark.ring, 9);
+    // A gap the geometry cannot give is reported, never hidden.
+    const tight = sweepDialLabels({
+      groups: round3Groups(round3Neighbours40),
+      geometry: round3Geometry(true),
+      style: { ...sweepStyles.dense, leaderGap: 12 },
+      measure: tableMeasure,
+      locale: "pt-BR"
+    });
+    expect(tight.defects.length).toBeGreaterThan(0);
   });
 
   it("keeps every mark exactly on its ring", () => {

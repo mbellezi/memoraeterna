@@ -160,38 +160,80 @@ export function distanceToSegment(point: Point, segment: Segment): number {
   return Math.hypot(segment.x1 + t * dx - point.x, segment.y1 + t * dy - point.y);
 }
 
+/** The distance between two segments (0 when they cross or touch). */
+export function segmentDistance(a: Segment, b: Segment): number {
+  if (segmentsCross(a, b)) return 0;
+  return Math.min(
+    distanceToSegment({ x: a.x1, y: a.y1 }, b),
+    distanceToSegment({ x: a.x2, y: a.y2 }, b),
+    distanceToSegment({ x: b.x1, y: b.y1 }, a),
+    distanceToSegment({ x: b.x2, y: b.y2 }, a)
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Text: words, wrapping and cuts
 
 /**
  * Words a cut never ends on ("Savings cresce com o…" becomes "Savings cresce…"), per interface
- * language. The pt list is the record's (`gen-relations.mjs:163`); the others follow the same idea.
+ * language: articles and determiners, prepositions and their contractions, conjunctions, relative
+ * words, possessives and demonstratives, the copula and common auxiliaries, and negation; each
+ * word stands with the word after it. The pt list extends the record's `FN` (`gen-relations.mjs:163`),
+ * which missed "após", "entre", "como" (its frame 2 shows "…de casa após…"; T200 review C1-2).
+ * Elided forms ("l'", "d'") are not listed: they are never a word of their own.
  */
-const functionWords: Readonly<Record<string, ReadonlySet<string>>> = {
-  pt: new Set(
-    "a o as os à às ao aos de da do das dos e em no na nos nas num numa um uma uns umas que com por pela pelo pelas pelos para se sem ou".split(
-      " "
-    )
-  ),
-  en: new Set(
-    "a an the of to in on at by for with and or nor from as into onto than that this but".split(" ")
-  ),
-  es: new Set(
-    "el la los las lo un una unos unas de del a al en y e o u que con por para sin se su sus".split(
-      " "
-    )
-  ),
-  fr: new Set(
-    "le la les l' un une des de du d' à au aux en et ou que qui avec par pour sans sur dans ce".split(
-      " "
-    )
-  ),
-  it: new Set(
-    "il lo la i gli le l' un uno una di del della dei degli delle a al alla da dal in e o che con per su tra fra".split(
-      " "
-    )
-  )
+const functionWordList: Readonly<Record<string, string>> = {
+  pt: [
+    "a o as os à às ao aos um uma uns umas",
+    "de da do das dos em no na nos nas num numa dum duma",
+    "neste nesta nestes nestas nesse nessa nesses nessas naquele naquela",
+    "deste desta destes destas desse dessa desses dessas daquele daquela",
+    "por pela pelo pelas pelos para com sem sob sobre entre após até desde contra durante perante",
+    "e ou mas nem que se como quando porque embora cujo cuja cujos cujas",
+    "seu sua seus suas meu minha teu tua nosso nossa",
+    "este esta estes estas esse essa esses essas aquele aquela aqueles aquelas",
+    "é são ser foi foram era eram está estão estar ter tem têm há não"
+  ].join(" "),
+  en: [
+    "a an the of to in on at by for with from into onto upon via per as than",
+    "after before about above below between among through over under within without",
+    "against during since until toward towards across behind beyond",
+    "and or nor but so if while because although that which who whom whose",
+    "this these those its their his her our your my",
+    "be is are was were been being has have had do does did can could will would should may might must not no"
+  ].join(" "),
+  es: [
+    "el la los las lo un una unos unas",
+    "de del a al en con por para sin sobre entre hasta tras desde hacia contra durante según ante bajo",
+    "y e o u ni pero que si como cuando porque cuyo cuya cuyos cuyas",
+    "su sus mi mis tu tus nuestro nuestra",
+    "este esta estos estas ese esa esos esas aquel aquella",
+    "es son ser fue fueron era está están estar ha han hay no"
+  ].join(" "),
+  fr: [
+    "le la les un une des du de au aux à",
+    "en dans sur sous avec par pour sans entre après avant vers chez contre depuis pendant selon parmi",
+    "et ou mais ni que qui dont si comme quand lorsque car",
+    "ce cet cette ces son sa ses leur leurs mon ma mes notre votre",
+    "être est sont était étaient a ont ne pas"
+  ].join(" "),
+  it: [
+    "il lo la i gli le un uno una",
+    "di del dello della dei degli delle a al allo alla ai agli alle da dal dallo dalla dai dagli dalle",
+    "in nel nello nella nei negli nelle su sul sullo sulla sui sugli sulle con per tra fra",
+    "dopo prima senza verso contro durante presso",
+    "e o ma né che se come quando perché cui",
+    "suo sua suoi sue loro mio mia questo questa questi queste quello quella",
+    "essere è sono era erano ha hanno non"
+  ].join(" ")
 };
+
+const functionWords: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries(
+  Object.entries(functionWordList).map(([language, words]) => [
+    language,
+    new Set(words.split(/\s+/u))
+  ])
+);
 
 function functionWordsOf(locale: string): ReadonlySet<string> {
   return functionWords[locale.slice(0, 2).toLowerCase()] ?? functionWords.en!;
@@ -206,16 +248,33 @@ export function isFunctionWord(word: string, locale: string): boolean {
 /** A word that holds a digit: never split, never cut. */
 const numeric = /\p{Nd}/u;
 
+/** Units a number keeps on its line and in a cut ("15 %", "300 px", "2 h"). */
+const unitWords = new Set(
+  "% ‰ ° °c °f px km m cm mm µm nm kg g mg ml h min s ms µs ns hz khz mhz ghz db kb mb gb tb ×".split(
+    " "
+  )
+);
+/** Currency signs that stand before their number ("R$ 1.500"): never wrapped apart from it. */
+const currencyWords = new Set("R$ US$ $ € £ ¥ CHF".split(" "));
+
+/** Split on white space other than the no-break spaces, which bind (they are drawn as spaces). */
+const breakingSpace = /[^\S  ]+/u;
+
 /**
- * The words of a text, the units it wraps and cuts at. Spaces split words; a no-break space binds
- * (it is drawn as a space); a number keeps the unit after it ("15 %").
+ * The words of a text, the units it wraps and cuts at. White space splits words (tabs and line
+ * breaks too); a no-break space binds; a number keeps the unit after it ("15 %", "300 px") and a
+ * currency sign the number after it ("R$ 1.500"). Applying it to its own joined output gives the
+ * same words.
  */
 export function textWords(text: string): string[] {
-  const raw = text.trim().split(/ +/u).filter(Boolean);
+  const raw = text.trim().split(breakingSpace).filter(Boolean);
   const words: string[] = [];
   for (const word of raw) {
     const last = words.at(-1);
-    if (last !== undefined && numeric.test(last) && /^[%‰]$/u.test(word))
+    const unit = unitWords.has(word.toLowerCase().replace(/[.,;:)]+$/u, ""));
+    if (last !== undefined && numeric.test(last) && unit)
+      words[words.length - 1] = `${last} ${word}`;
+    else if (last !== undefined && currencyWords.has(last) && numeric.test(word))
       words[words.length - 1] = `${last} ${word}`;
     else words.push(word);
   }
@@ -240,14 +299,67 @@ export interface WrapOptions {
 
 const ellipsis = "…";
 
-/** A cut line never ends on a function word or a separator (gen-relations.mjs:165-170). */
-function trimCut(words: string[], locale: string): string[] {
+/**
+ * A cut line never ends on a function word or a separator (gen-relations.mjs:165-170): both are
+ * dropped until neither is left ("Notas de — revisão" cuts to "Notas…", not "Notas de…").
+ */
+function trimCut(words: readonly string[], locale: string): string[] {
   const kept = [...words];
-  while (kept.length > 1 && isFunctionWord(kept.at(-1)!, locale)) kept.pop();
-  const last = kept.at(-1);
-  if (last !== undefined) kept[kept.length - 1] = last.replace(/[,;:·—–-]+$/u, "");
-  return kept.filter((word) => word.length > 0);
+  for (;;) {
+    let changed = false;
+    const last = kept.at(-1);
+    if (last !== undefined) {
+      const bare = last.replace(/[,;:·—–-]+$/u, "");
+      if (bare !== last) {
+        changed = true;
+        if (bare.length > 0) kept[kept.length - 1] = bare;
+        else kept.pop();
+      }
+    }
+    while (kept.length > 1 && isFunctionWord(kept.at(-1)!, locale)) {
+      kept.pop();
+      changed = true;
+    }
+    if (!changed) return kept;
+  }
 }
+
+/** Opening quotes and the closing quote each one wants. */
+const quotePairs: readonly (readonly [string, string])[] = [
+  ["“", "”"],
+  ["«", "»"],
+  ["„", "“"],
+  ["‘", "’"]
+];
+
+/**
+ * The text of a cut line: its words, "…", and the closing quote of a quotation the cut left open
+ * ('Em “A Cartomante…”'), so no quote stands unbalanced.
+ */
+function cutLine(words: readonly string[], locale: string): string {
+  const text = trimCut(words, locale).join(" ");
+  let closers = "";
+  for (const [open, close] of quotePairs) {
+    if (open === "‘") {
+      // ’ is also the apostrophe: close a single quote only when one opens a word.
+      const opened = (text.match(/(^|\s)‘/gu) ?? []).length;
+      const closed = (text.match(/’(?=$|[\s.,;:!?])/gu) ?? []).length;
+      if (opened > closed) closers += close;
+      continue;
+    }
+    const opened = text.split(open).length - 1;
+    const closed = open === close ? 0 : text.split(close).length - 1;
+    if (opened > closed) closers += close.repeat(opened - closed);
+  }
+  if ((text.split('"').length - 1) % 2 === 1) closers += '"';
+  return text + ellipsis + closers;
+}
+
+/**
+ * Widths within this much of the room still fit: the canvas and the table differ by about 0.01 px,
+ * so a wrap decision does not flip between the tested layout and the drawn one (T200 review C1-7).
+ */
+export const wrapEpsilon = 0.05;
 
 /**
  * Greedy word wrap (gen-lib.mjs:212-242), with a tail reserve on the last line. A word wider than
@@ -260,7 +372,7 @@ export function wrapText(text: string, width: number, options: WrapOptions): Wra
   const reserve = options.lastLineReserve ?? 0;
   const words = textWords(text);
   if (words.length === 0) return { lines: [], cut: false };
-  const fits = (line: string, room: number) => measure(line, font) <= room;
+  const fits = (line: string, room: number) => measure(line, font) <= room + wrapEpsilon;
   const lines: string[] = [];
   let current = "";
   for (const word of words) {
@@ -292,11 +404,11 @@ export function wrapText(text: string, width: number, options: WrapOptions): Wra
   let shown: string[] = [];
   for (const word of rest) {
     const candidate = [...shown, word];
-    if (fits(trimCut(candidate, locale).join(" ") + ellipsis, room)) shown = candidate;
+    if (fits(cutLine(candidate, locale), room)) shown = candidate;
     else break;
   }
   if (shown.length === 0) shown = rest.slice(0, 1);
-  kept.push(trimCut(shown, locale).join(" ") + ellipsis);
+  kept.push(cutLine(shown, locale));
   return { lines: kept, cut: true };
 }
 
@@ -323,7 +435,11 @@ export function wrapTextBalanced(text: string, width: number, options: WrapOptio
 
 /** The words a wrapped label shows (an ellipsis is not a word). */
 export function shownWordCount(lines: readonly string[]): number {
-  return lines.join(" ").replace(/…$/u, "").split(" ").filter(Boolean).length;
+  return lines
+    .join(" ")
+    .replace(/…["”»“’]*$/u, "")
+    .split(" ")
+    .filter(Boolean).length;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -361,6 +477,12 @@ export interface TextSpec {
   minCutWords?: number;
   /** A cut form keeps at least this share of the text's characters. Default 0. */
   minCutShare?: number;
+  /**
+   * When no form fits because one word is wider than the room (a URL, a long compound), offer a
+   * last form cut inside that word, at a grapheme, with "…" (never inside a number). The board
+   * turns it on for a `required` label, which must never be refused for that. Default false.
+   */
+  breakLongWords?: boolean;
 }
 
 /** A run placed on its line: `x` from the line's start, widths as drawn (no margin). */
@@ -385,6 +507,8 @@ export interface FittedText {
   height: number;
   lineHeight: number;
   cut: boolean;
+  /** The last-resort form: a word was cut inside (`TextSpec.breakLongWords`). */
+  broken?: boolean;
   /** The whole text (for the accessible name, the readout and the hover). */
   text: string;
 }
@@ -468,17 +592,55 @@ export function textForms(
     if (wrapped.lines.length === 0 && tail.length === 0) continue;
     if (wrapped.cut) {
       if (spec.noCut) continue;
-      const kept = wrapped.lines.join(" ").replace(/…$/u, "").trim();
+      const kept = wrapped.lines
+        .join(" ")
+        .replace(/…["”»“’]*$/u, "")
+        .trim();
       if (shownWordCount(wrapped.lines) < minWords || kept.length < total * minShare) continue;
     }
     const key = wrapped.lines.join("\n");
     if (seen.has(key)) continue;
     seen.add(key);
     const form = formOf(spec, wrapped.lines, wrapped.cut, measure);
-    if (form.width > room + 1e-6) continue;
+    if (form.width > room + wrapEpsilon) continue;
     forms.push(form);
   }
+  if (forms.length === 0 && spec.breakLongWords && !spec.noCut) {
+    const line = brokenLine(
+      spec.text,
+      (text) => measure(text, spec.font) <= room - reserve + wrapEpsilon
+    );
+    if (line !== null) forms.push({ ...formOf(spec, [line], true, measure), broken: true });
+  }
   return forms;
+}
+
+const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
+
+/**
+ * One line of a text whose word is wider than the room: the whole words that fit, then as much of
+ * the long word as fits before "…", cut at a grapheme. A number is never cut: the line stops before
+ * it. Null when not even one grapheme fits.
+ */
+function brokenLine(text: string, fits: (text: string) => boolean): string | null {
+  const words = textWords(text);
+  const shown: string[] = [];
+  for (const word of words) {
+    if (fits([...shown, word].join(" ") + ellipsis)) {
+      shown.push(word);
+      continue;
+    }
+    if (numeric.test(word)) break;
+    let part = "";
+    for (const { segment } of graphemes.segment(word)) {
+      const candidate = [...shown, part + segment].join(" ") + ellipsis;
+      if (!fits(candidate)) break;
+      part += segment;
+    }
+    if (part) shown.push(part);
+    break;
+  }
+  return shown.length > 0 ? shown.join(" ") + ellipsis : null;
 }
 
 /** The best form of a label at a width, or null when no form fits (see `textForms`). */
@@ -526,7 +688,9 @@ export interface LabelRequest {
   target?: Dot;
   /**
    * The subject: always placed, at the least harmful option in order (inside the frame, clear of
-   * labels, cutting no line down to a stub, the fuller form, over fewer marks, over less line).
+   * labels, clear of zones, its leader clear, cutting no line down to a stub, the fuller form, over
+   * fewer marks, over less line). A title one word wider than the room gets a form cut inside that
+   * word (`TextSpec.breakLongWords`) rather than no form.
    */
   required?: boolean;
   /**
@@ -541,6 +705,12 @@ export interface LabelRequest {
   previous?: { anchor: number | string; form: number } | null;
   /** A container the label stays inside. */
   within?: Box;
+  /**
+   * The label's leader for an option's box (from the target's edge to the box). An option whose
+   * leader crosses a foreign label or zone, or passes within `r + 1` of a foreign dot, does not fit;
+   * the placed label's leader is registered as a line of its owner, so later labels keep off it.
+   */
+  leader?: (box: Box) => Segment;
 }
 
 export interface PlacedLabel {
@@ -562,6 +732,8 @@ export interface PlacedLabel {
   /** How far a centred label slid to stay inside the frame. */
   shift: number;
   text: FittedText;
+  /** The leader, when the request has one (`LabelRequest.leader`). */
+  leader?: Segment;
 }
 
 interface Obstacle {
@@ -685,7 +857,10 @@ export class LabelBoard {
     const formsAt = (width: number) => {
       let forms = formsByWidth.get(width);
       if (!forms) {
-        forms = textForms(request.text, width, this.measure, this.locale);
+        const spec = request.required
+          ? { ...request.text, breakLongWords: request.text.breakLongWords ?? true }
+          : request.text;
+        forms = textForms(spec, width, this.measure, this.locale);
         formsByWidth.set(width, forms);
       }
       return forms;
@@ -782,9 +957,29 @@ export class LabelBoard {
     const marksCovered = (option: Option) =>
       marks.filter((mark) =>
         mark.dot
-          ? distanceToBox(mark.dot, option.box) < mark.dot.r + this.clearance - slack(option)
+          ? // The hold relaxes the clearance only: a held label may touch a dot, never cut into it.
+            distanceToBox(mark.dot, option.box) <
+            mark.dot.r + Math.max(0, this.clearance - slack(option))
           : boxesOverlap(option.box, mark.box, Math.max(0, this.clearance - slack(option)))
       ).length;
+    const leaderOf = (option: Option) => request.leader?.(option.box);
+    const leaderClear = (option: Option) => {
+      const segment = leaderOf(option);
+      if (!segment) return true;
+      return (
+        labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0) &&
+        zones.every((zone) => segmentLengthInBox(segment, zone.box, 0) === 0) &&
+        marks.every((mark) =>
+          mark.dot
+            ? // The leader starts at its own target, whoever owns that dot.
+              (request.target !== undefined &&
+                mark.dot.x === request.target.x &&
+                mark.dot.y === request.target.y) ||
+              distanceToSegment(mark.dot, segment) >= mark.dot.r + 1
+            : segmentLengthInBox(segment, mark.box, 0) === 0
+        )
+      );
+    };
     const covered = (option: Option) =>
       lines.reduce(
         (sum, line) =>
@@ -819,6 +1014,7 @@ export class LabelBoard {
       clearOfZones(option) &&
       marksCovered(option) === 0 &&
       covered(option) < labelLineTolerance &&
+      leaderClear(option) &&
       owned(option);
 
     const rank = (list: readonly Option[], score: (option: Option) => number[]) =>
@@ -832,6 +1028,8 @@ export class LabelBoard {
       const ranked = rank(options, (option) => [
         inside(option) ? 0 : 1,
         clearOfLabels(option) ? 0 : 1,
+        clearOfZones(option) ? 0 : 1,
+        leaderClear(option) ? 0 : 1,
         severed(option),
         option.form,
         marksCovered(option),
@@ -851,6 +1049,7 @@ export class LabelBoard {
         (option) => inside(option) && clearOfLabels(option) && clearOfZones(option)
       );
       const ranked = rank(readable, (option) => [
+        leaderClear(option) ? 0 : 1,
         marksCovered(option),
         covered(option),
         option.form
@@ -880,6 +1079,11 @@ export class LabelBoard {
       shift: chosen.shift,
       text: chosen.text
     };
+    const leader = leaderOf(chosen);
+    if (leader) {
+      placed.leader = leader;
+      this.addLine(`leader:${request.id}`, leader, owner);
+    }
     this.labels.push({ id: request.id, owner, box: chosen.box, placed });
     return placed;
   }
@@ -916,8 +1120,14 @@ export class LabelBoard {
       for (const other of this.labels.slice(index + 1))
         if (other.owner !== label.owner && boxesOverlap(label.box, other.box))
           defects.push(`${label.id} overlaps label ${other.id}`);
+      // A dot is judged by its circle, as place() judges it; a box mark by its box.
       for (const mark of this.marks)
-        if (mark.owner !== label.owner && boxesOverlap(label.box, mark.box))
+        if (
+          mark.owner !== label.owner &&
+          (mark.dot
+            ? distanceToBox(mark.dot, label.box) < mark.dot.r
+            : boxesOverlap(label.box, mark.box))
+        )
           defects.push(`${label.id} overlaps mark ${mark.id}`);
       for (const zone of this.zones)
         if (zone.owner !== label.owner && boxesOverlap(label.box, zone.box))
@@ -1092,6 +1302,12 @@ export interface SweepStyle {
   denseMinWords: number;
   /** The leader meets the label this far from its text. */
   anchorGap: number;
+  /**
+   * Adjacent leaders in a column at least this far apart over their run (Annex E P6: 12 px; T212
+   * sets and asserts it): marks are pushed apart along their rings until it holds. Off by default;
+   * `SweepStats.leaderGapMin` reports the separation either way.
+   */
+  leaderGap?: number;
 }
 
 /** Design §5.1's two regimes (round 3): fonts, lines, gaps. */
@@ -1127,7 +1343,10 @@ export const sweepStyles: Readonly<Record<"full" | "dense", SweepStyle>> = {
     headerHeight: 16,
     headerGlyph: 18,
     gapHead: 2,
-    gapItem: 1,
+    // The record has 1 (gen-relations.mjs:222): a label gap equal to the leading inside a two-line
+    // label made a column read as one paragraph (T200 review C1-8). 3 px separates them at the cost,
+    // on the round-3 fixture at 40, of 4 more cut titles and 4 fewer two-line ones.
+    gapItem: 3,
     gapGroup: 9,
     titleLines: 2,
     metaLines: 0,
@@ -1197,6 +1416,8 @@ export interface SweepStats {
   twoLine: number;
   oneWordLast: number;
   columnHeight: Readonly<Record<SweepSide, number>>;
+  /** The smallest distance between two adjacent leaders of a column (Infinity with fewer than two). */
+  leaderGapMin: number;
 }
 
 export interface SweepLayout {
@@ -1510,15 +1731,30 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     const item = itemOf.get(label.id)!;
     return { label, item, ax, ay, ray, angle: ray, r: item.ring };
   });
+  // A leader runs from just outside its mark to its label's anchor.
+  const leaderSegment = (each: Geo): Segment => {
+    const reach = each.r + outerOf(each.item) + 3;
+    return {
+      x1: cx + reach * Math.cos(each.angle),
+      y1: cy + reach * Math.sin(each.angle),
+      x2: each.ax,
+      y2: each.ay
+    };
+  };
   // Crowding is resolved along the ring, never across it: two marks on one ring keep two radii and
-  // 4 px of arc, two on different rings one radius and 5 px at the outer ring.
-  for (const side of ["R", "L"] as const) {
-    const column = geo.filter((each) => each.label.side === side).sort((p, q) => p.ray - q.ray);
+  // 4 px of arc, two on different rings one radius and 5 px at the outer ring. With `leaderGap`,
+  // two neighbouring leaders (in ray order) are also pushed apart until they are that far apart,
+  // a quarter pixel of arc a step, in the same loop, so the mark spacing still holds.
+  const leaderGap = s.leaderGap ?? 0;
+  const columnsByRay = (["R", "L"] as const).map((side) =>
+    geo.filter((each) => each.label.side === side).sort((p, q) => p.ray - q.ray)
+  );
+  for (const column of columnsByRay) {
     const need = (p: Geo, q: Geo) =>
       p.r === q.r
         ? (outerOf(p.item) + outerOf(q.item) + 4) / p.r
         : (Math.max(outerOf(p.item), outerOf(q.item)) + 5) / Math.max(p.r, q.r);
-    for (let pass = 0; pass < 400; pass += 1) {
+    for (let pass = 0; pass < (leaderGap > 0 ? 4000 : 400); pass += 1) {
       let moved = false;
       for (let i = 0; i + 1 < column.length; i += 1) {
         const gap = column[i + 1]!.angle - column[i]!.angle;
@@ -1541,9 +1777,28 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
             moved = true;
           }
         }
+      if (!moved && leaderGap > 0)
+        for (let i = 0; i + 1 < column.length; i += 1) {
+          const p = column[i]!;
+          const q = column[i + 1]!;
+          if (segmentDistance(leaderSegment(p), leaderSegment(q)) < leaderGap - 1e-6) {
+            p.angle -= 0.25 / p.r;
+            q.angle += 0.25 / q.r;
+            moved = true;
+          }
+        }
       if (!moved) break;
     }
   }
+  let leaderGapMin = Number.POSITIVE_INFINITY;
+  for (const column of columnsByRay)
+    for (let i = 0; i + 1 < column.length; i += 1)
+      leaderGapMin = Math.min(
+        leaderGapMin,
+        segmentDistance(leaderSegment(column[i]!), leaderSegment(column[i + 1]!))
+      );
+  if (leaderGap > 0 && leaderGapMin < leaderGap - 1e-6)
+    defects.push(`leaders closer than ${leaderGap}: ${round1(leaderGapMin)}`);
   const marks: SweepMark[] = geo.map((each) => ({
     id: each.item.id,
     angle: each.angle,
@@ -1598,7 +1853,8 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     oneWordLast: labels.filter(
       (label) => label.lines.length > 1 && shownWordCount([label.lines.at(-1)!]) === 1
     ).length,
-    columnHeight
+    columnHeight,
+    leaderGapMin
   };
   return { headers, labels, marks, leaders, stats, defects };
 }
