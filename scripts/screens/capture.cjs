@@ -139,6 +139,9 @@ async function run() {
     }
   }
   console.log("screens-capture ready");
+  // `--plant capture-crash`: the process dies before its first job (proves a run that has no results says so).
+  if ((plan.plants ?? []).includes("capture-crash"))
+    throw new Error("planted: the capture process crashed before its first job");
 
   /** Mounts the job's surface in the page and returns the page's reading of it. */
   async function mountJob(job, snapshot) {
@@ -182,8 +185,10 @@ async function run() {
   const messageOf = (error) => String(error && error.message ? error.message : error);
 
   /** Uncaught errors the page raised since the mount returned: after it, a surface can still throw. */
+  const reported = new Set();
   async function lateErrors(when) {
     const errors = await evalJs("window.__screens.errors ? window.__screens.errors() : []");
+    for (const message of errors) reported.add(message);
     return errors.map((message) => `uncaught page error ${when}: ${message}`);
   }
 
@@ -351,6 +356,7 @@ async function run() {
         await sleep(150);
       }
       await evalJs("window.__screens.forget && window.__screens.forget()");
+      reported.clear();
       result = await mountJob(job, Boolean(plan.determinism));
       if (plan.focus) {
         const found = await applyFocus(plan.focus);
@@ -458,6 +464,19 @@ async function run() {
               problems: [...new Set(problems)]
             }
           });
+        }
+      }
+      if (plan.harness) {
+        // Errors thrown late in the job (a timer after the last mount's check) that no capture reported.
+        const all = await evalJs("window.__screens.jobErrors ? window.__screens.jobErrors() : []");
+        const missed = all.filter((message) => !reported.has(message));
+        if (missed.length > 0) {
+          result.ok = false;
+          result.pageErrors = [...(result.pageErrors ?? []), ...missed];
+          result.reasons = [
+            ...result.reasons,
+            ...missed.map((message) => `uncaught page error late in the job: ${message}`)
+          ];
         }
       }
     } catch (error) {

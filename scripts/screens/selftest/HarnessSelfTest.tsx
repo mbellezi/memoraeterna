@@ -17,6 +17,7 @@
  * The four states come from the fake `window.app`, as for every surface.
  */
 import { useEffect, useState, type KeyboardEvent, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 
 export interface SelfDot {
   id: string;
@@ -70,14 +71,15 @@ export function HarnessSelfTest(): ReactElement {
   const [cursor, setCursor] = useState(0);
 
   const [boom, setBoom] = useState(false);
-  const plants = (globalThis as { __screenPlants?: readonly string[] }).__screenPlants ?? [];
+  const plants = (globalThis as { __screenPlants?: readonly string[] }).__screenPlants;
+  const throwsLater = plants?.includes("render-throws") === true;
 
   // `--plant render-throws`: the surface renders, then a timer makes it throw while rendering.
   useEffect(() => {
-    if (!plants.includes("render-throws")) return undefined;
+    if (!throwsLater) return undefined;
     const timer = setTimeout(() => setBoom(true), 300);
     return () => clearTimeout(timer);
-  }, [plants]);
+  }, [throwsLater]);
   if (boom) throw new Error("planted: the self-test threw while rendering");
 
   useEffect(() => {
@@ -126,6 +128,27 @@ export function HarnessSelfTest(): ReactElement {
     else return;
     event.preventDefault();
   };
+
+  // `--plant motion-after-click`: selecting a dot opens a portal on the body that keeps a transition
+  // (an inline !important beats the app's reduced-motion rule): motion that appears after a step, outside the stand.
+  const motionPortal =
+    plants?.includes("motion-after-click") && selected !== null
+      ? createPortal(
+          <div
+            data-testid="selftest-portal"
+            ref={(element) =>
+              element?.style.setProperty(
+                "transition",
+                "background-color 160ms ease-out",
+                "important"
+              )
+            }
+          >
+            Selected: motion that appeared after a click.
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <section
@@ -176,7 +199,7 @@ export function HarnessSelfTest(): ReactElement {
                     onMouseLeave={() => setHovered(null)}
                     onClick={() => {
                       // `--plant handler-throws`: a click handler that throws.
-                      if (plants.includes("handler-throws"))
+                      if (plants?.includes("handler-throws"))
                         throw new Error("planted: the self-test's click handler threw");
                       setSelected(dot.id);
                     }}
@@ -238,6 +261,7 @@ export function HarnessSelfTest(): ReactElement {
           </p>
         ) : null}
       </div>
+      {motionPortal}
       <p data-testid="selftest-readout" role="status">
         {readout ? `${readout.kind} · ${readout.band} · ${readout.title}` : "no selection"}
       </p>

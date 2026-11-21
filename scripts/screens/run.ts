@@ -35,6 +35,14 @@
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
  *   --list-variants                print the variant names and exit
+ *   --plant <kind>                 test-only: plant a defect in every mount to prove a check fails on it
+ * A harness capture fails, never passes in silence, when: the page rendered another locale, theme, width or
+ * motion setting than asked; the capture is empty, not the window's size, or one flat colour (unless the surface
+ * sets `data-expects-blank`); the surface threw after the mount or during a step; an `--interact` target matches
+ * nothing, has no box or is covered; a check that was asked for left no result for a job. `--no-shots` is refused
+ * with `--determinism`, `--vision`, `--interact` and `--contact-sheet`, and `--interact` with a `--mode` that leaves
+ * success out. `check.json` and `check.<locale>.json` are the latest run's verdict; every run also keeps
+ * `check.<run id>.json`, and the files of the run before move to `<out>/previous/`.
  * Every harness capture also logs its timing (`<surface>/timing.jsonl`, appended by every run: time to the state and to the
  * first paint after it, and the `data-label-drift-px` a surface sets, which fails above 2 px).
  *

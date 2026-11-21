@@ -159,7 +159,12 @@ const nextFrames = (count: number) =>
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 const pageErrors: string[] = [];
-window.addEventListener("error", (event) => pageErrors.push(String(event.message)));
+/** Every uncaught error since the job started, across its mounts (`forget()` starts a job). */
+const jobErrors: string[] = [];
+window.addEventListener("error", (event) => {
+  pageErrors.push(String(event.message));
+  jobErrors.push(String(event.message));
+});
 
 /** The fixture variant of the current mount, and each read of it through `screenVariant()`. */
 const variantState: { current: ScreenVariantPayload | null; reads: VariantRead[] } = {
@@ -305,7 +310,7 @@ function plant(stand: HTMLElement, kinds: readonly string[]): void {
   if (kinds.includes("timer-throws"))
     setTimeout(() => {
       throw new Error("planted: a timer threw after the mount");
-    }, 250);
+    }, 120);
   if (kinds.includes("click-throws"))
     box("data-planted-click", "left:8px;top:8px;width:72px;height:24px", "boom").addEventListener(
       "click",
@@ -498,6 +503,8 @@ export interface ScreensApi {
   forget(): void;
   /** The uncaught errors of the current mount so far (it changes after the mount returns). */
   errors(): string[];
+  /** The uncaught errors since the job started, across all its mounts. */
+  jobErrors(): string[];
   /** What still moves now, over the whole body (portals included). */
   motion(): MotionReading;
 }
@@ -515,7 +522,9 @@ export function registerScreens(
     compare,
     forget: () => {
       snapshots.length = 0;
+      jobErrors.length = 0;
     },
+    jobErrors: () => [...jobErrors],
     errors: () => [...pageErrors],
     motion: () => readMotion(document.body)
   };

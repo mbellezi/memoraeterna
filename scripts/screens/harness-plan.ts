@@ -49,7 +49,9 @@ export const plantKinds = [
   "covered-target",
   "blank",
   "render-throws",
-  "handler-throws"
+  "handler-throws",
+  "motion-after-click",
+  "capture-crash"
 ] as const;
 export type PlantKind = (typeof plantKinds)[number];
 
