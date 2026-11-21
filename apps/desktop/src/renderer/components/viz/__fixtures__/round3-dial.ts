@@ -212,7 +212,17 @@ export const fixtureId = (item: FixtureNeighbour, index: number) =>
  * The sweep's groups for a fixture: sorted by kind, band, then title (pt-BR collation), the first
  * neighbour selected at ≤12 and none at 13-40 (design §5.1, `gen-relations.mjs:803`).
  */
-export function round3Groups(list: readonly FixtureNeighbour[]): SweepGroup[] {
+export function round3Groups(
+  list: readonly FixtureNeighbour[],
+  words: {
+    header?: (kind: FixtureKind, count: number) => string;
+    meta?: (item: FixtureNeighbour) => string;
+    title?: (item: FixtureNeighbour) => string;
+  } = {}
+): SweepGroup[] {
+  const header = words.header ?? headerOf;
+  const meta = words.meta ?? metaOf;
+  const title = words.title ?? ((item: FixtureNeighbour) => item.title);
   const dense = list.length > 12;
   const rings = dense ? round3Rings.dense : round3Rings.full;
   const indexed = list.map((item, index) => ({ item, id: fixtureId(item, index) }));
@@ -228,18 +238,100 @@ export function round3Groups(list: readonly FixtureNeighbour[]): SweepGroup[] {
       );
     if (members.length === 0) continue;
     const items: SweepItem[] = members.map(({ item, id }) => {
-      const meta = dense ? "" : metaOf(item);
+      const metaText = dense ? "" : meta(item);
       const sweepItem: SweepItem = {
         id,
-        title: item.title,
+        title: title(item),
         ring: rings[item.band],
         strength: bandIndex[item.band],
         selected: !dense && first
       };
       first = false;
-      return meta ? { ...sweepItem, meta } : sweepItem;
+      return metaText ? { ...sweepItem, meta: metaText } : sweepItem;
     });
-    groups.push({ id: kind, header: headerOf(kind, members.length), items });
+    groups.push({ id: kind, header: header(kind, members.length), items });
   }
   return groups;
 }
+
+/** The fixture's titles and places in English, for the `en` captures (T201's fixtures do the same). */
+export const round3TitlesEn: Readonly<Record<string, string>> = {
+  "Ebbinghaus reaprendeu listas de sílabas sem sentido":
+    "Ebbinghaus relearned lists of nonsense syllables",
+  "A economia na reaprendizagem cai rápido nas primeiras horas":
+    "The saving in relearning drops fast in the first hours",
+  "Replicação de Murre e Dros confirma a curva de 1885":
+    "Murre and Dros's replication confirms the 1885 curve",
+  "Nelson mediu savings em itens que ninguém lembrava":
+    "Nelson measured savings on items nobody recalled",
+  "A medida independe do material aprendido": "The measure does not depend on the material learned",
+  "Replicações online reproduzem a economia de 1885":
+    "Online replications reproduce the 1885 saving",
+  "Listas longas geram mais economia por item": "Long lists yield more saving per item",
+  "Savings aparece até 30 dias depois da lista": "Savings shows up to 30 days after the list",
+  "Savings é robusto em línguas sem relação com o alemão":
+    "Savings holds in languages unrelated to German",
+  "Savings cresce com o número de repetições iniciais":
+    "Savings grows with the number of first repetitions",
+  "Reaprender é mais rápido mesmo sem lembrança consciente":
+    "Relearning is faster even without conscious recall",
+  "Pacientes amnésicos ainda mostram economia ao reaprender":
+    "Amnesic patients still show a saving when relearning",
+  "A economia aparece também em tarefas motoras": "The saving also appears in motor tasks",
+  "Medidas indiretas detectam memória que a recordação não vê":
+    "Indirect measures detect memory that recall misses",
+  "Curvas de potência ajustam melhor que exponenciais": "Power curves fit better than exponentials",
+  "Espaçar revisões aproveita a economia residual": "Spacing reviews uses the residual saving",
+  "Reaprender fortalece o traço mais que estudar de novo":
+    "Relearning strengthens the trace more than studying again",
+  "Savings orienta o intervalo da próxima revisão": "Savings sets the interval of the next review",
+  "A lei de Jost decorre da economia desigual": "Jost's law follows from the uneven saving",
+  "A economia prevê o esquecimento de longo prazo": "The saving predicts long-term forgetting",
+  "Reaprender a tocar uma peça depois de anos": "Relearning to play a piece after years",
+  "Voltar a falar a língua da infância": "Speaking the language of childhood again",
+  "Reaprender o caminho de casa após uma mudança": "Relearning the way home after a move",
+  "Dados FAIR permitem reanalisar as curvas de 1885":
+    "FAIR data allow the 1885 curves to be reanalysed",
+  "Sílabas sem sentido controlam o conhecimento prévio":
+    "Nonsense syllables control prior knowledge",
+  "Critério de domínio: duas repetições sem erro":
+    "Mastery criterion: two repetitions without error",
+  "Listas equivalentes em dificuldade": "Lists of equal difficulty",
+  "Controle da ordem de apresentação": "Control of the order of presentation",
+  "Medir o tempo de cada sessão": "Timing each session",
+  "Em “A Cartomante”, Camilo volta a crer no que esquecera":
+    "In “A Cartomante”, Camilo comes to believe again what he had forgotten",
+  "Linguagem e memória em falantes de herança": "Language and memory in heritage speakers",
+  "Repetição espaçada no ensino de música": "Spaced repetition in music teaching",
+  "Fermentação lática como saber transmitido de novo":
+    "Lactic fermentation as knowledge passed on again",
+  "Hábitos de estudo de estudantes de medicina": "Study habits of medical students",
+  "Memória coletiva e reaprendizagem de tradições":
+    "Collective memory and the relearning of traditions",
+  "O Alienista e a memória da vila de Itaguaí":
+    "The Alienist and the memory of the town of Itaguaí",
+  "O esquecimento em Borges e a memória total de Funes":
+    "Forgetting in Borges and the total memory of Funes",
+  "Reconhecimento mede outra coisa que a economia":
+    "Recognition measures something other than the saving",
+  "Savings superestima a retenção em listas curtas": "Savings overstates retention in short lists",
+  "A curva de 1885 não vale para material com sentido":
+    "The 1885 curve does not hold for meaningful material"
+};
+
+export const round3PlacesEn: Readonly<Record<string, string>> = {
+  "Memória e aprendizagem": "Memory and learning",
+  "Modelos da curva do esquecimento": "Models of the forgetting curve",
+  "Medida de savings": "The savings measure",
+  "Replicações de Ebbinghaus": "Ebbinghaus replications",
+  "Ajustes exponenciais e de potência": "Exponential and power fits",
+  "Linguagem e memória": "Language and memory",
+  "Repetição espaçada": "Spaced repetition",
+  "Ciência aberta": "Open science",
+  "Princípios FAIR para dados": "FAIR principles for data",
+  "Procedimentos experimentais de memória": "Experimental memory procedures",
+  "Sílabas sem sentido": "Nonsense syllables",
+  "Literatura brasileira": "Brazilian literature",
+  "Machado de Assis": "Machado de Assis",
+  "A Cartomante": "A Cartomante"
+};

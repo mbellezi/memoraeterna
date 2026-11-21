@@ -278,11 +278,13 @@ export function wrapText(text: string, width: number, options: WrapOptions): Wra
     const suffix: string[] = [];
     while (last.length > 0 && fits([last.at(-1)!, ...suffix].join(" "), width - reserve))
       suffix.unshift(last.pop()!);
+    // The tail never stands alone on a line: its last word goes with it, even when that overflows
+    // (the caller then rejects the form).
+    if (suffix.length === 0 && last.length > 0) suffix.unshift(last.pop()!);
     if (last.length > 0) lines.push(last.join(" "));
-    lines.push(suffix.length > 0 ? suffix.join(" ") : "");
+    lines.push(suffix.join(" "));
   }
-  if (lines.length <= maxLines)
-    return { lines: lines.filter((line, i) => line || i === lines.length - 1), cut: false };
+  if (lines.length <= maxLines) return { lines, cut: false };
   // Cut: keep maxLines - 1 lines, then the longest run of the rest that fits with "…".
   const kept = lines.slice(0, maxLines - 1);
   const rest = textWords(lines.slice(maxLines - 1).join(" "));
@@ -522,10 +524,21 @@ export interface LabelRequest {
   anchors: readonly LabelAnchor[];
   /** The dot it names: placed only where that dot is plainly the nearest (EGOLBL ownership). */
   target?: Dot;
-  /** Always placed, at the least harmful option, even over marks (never over another label first placed). */
+  /**
+   * The subject: always placed, at the least harmful option in order (inside the frame, clear of
+   * labels, cutting no line down to a stub, the fuller form, over fewer marks, over less line).
+   */
   required?: boolean;
-  /** Last frame's place: kept, with `labelHold` px of slack, while it still holds (hysteresis). */
-  previous?: { anchor: number; form: number } | null;
+  /**
+   * A note under the pointer, on the keyboard cursor or chosen: named wherever it can be read (inside
+   * the frame, clear of every label and zone), over marks and lines if it must, the least first.
+   */
+  insist?: boolean;
+  /**
+   * Last frame's place: kept, with `labelHold` px of slack, while it still holds (hysteresis). The
+   * anchor is matched by its `name` when a string (stable when the anchor order changes), else by index.
+   */
+  previous?: { anchor: number | string; form: number } | null;
   /** A container the label stays inside. */
   within?: Box;
 }
@@ -535,6 +548,8 @@ export interface PlacedLabel {
   owner: string;
   /** Index into the request's anchors and into the forms at that anchor. */
   anchor: number;
+  /** The anchor's `name`, when it has one (what `previous` should carry). */
+  anchorName?: string;
   form: number;
   /** The label's box, margin included. */
   box: Box;
@@ -600,6 +615,7 @@ interface Option {
   textX: number;
   shift: number;
   align: LabelAnchor["align"];
+  name?: string;
 }
 
 export class LabelBoard {
@@ -717,7 +733,8 @@ export class LabelBoard {
           top,
           textX,
           shift,
-          align: anchor.align
+          align: anchor.align,
+          ...(anchor.name === undefined ? {} : { name: anchor.name })
         });
       });
     return options;
@@ -748,11 +765,13 @@ export class LabelBoard {
     const marks = this.foreign(this.marks, owner);
     const zones = this.foreign(this.zones, owner);
     const lines = this.foreign(this.lines, owner);
+    const previous = request.previous ?? null;
     const held = (option: Option) =>
-      request.previous !== undefined &&
-      request.previous !== null &&
-      request.previous.anchor === option.anchor &&
-      request.previous.form === option.form;
+      previous !== null &&
+      previous.form === option.form &&
+      (typeof previous.anchor === "string"
+        ? previous.anchor === option.name
+        : previous.anchor === option.anchor);
     const slack = (option: Option) => (held(option) ? labelHold : 0);
     const inside = (option: Option) =>
       boxInside(option.box, frame) && (!request.within || boxInside(option.box, request.within));
@@ -802,21 +821,22 @@ export class LabelBoard {
       covered(option) < labelLineTolerance &&
       owned(option);
 
-    let chosen: Option | undefined =
-      options.find((option) => held(option) && fits(option)) ?? options.find(fits);
-    if (!chosen && request.required && options.length > 0) {
-      // The subject is always named: the option that harms least, in order.
-      const score = (option: Option) => [
+    const rank = (list: readonly Option[], score: (option: Option) => number[]) =>
+      list
+        .map((option, order) => ({ option, order, score: score(option) }))
+        .sort((a, b) => compareScores(a.score, b.score) || a.order - b.order);
+    let chosen: Option | undefined;
+    if (request.required && options.length > 0) {
+      // The subject is always named: the option that harms least, in order; last frame's place
+      // stays while it harms no more, but for a little more covered line.
+      const ranked = rank(options, (option) => [
         inside(option) ? 0 : 1,
         clearOfLabels(option) ? 0 : 1,
         severed(option),
         option.form,
         marksCovered(option),
         covered(option)
-      ];
-      const ranked = options
-        .map((option, order) => ({ option, order, score: score(option) }))
-        .sort((a, b) => compareScores(a.score, b.score) || a.order - b.order);
+      ]);
       const best = ranked[0]!;
       const kept = ranked.find(({ option }) => held(option));
       chosen =
@@ -825,6 +845,22 @@ export class LabelBoard {
         kept.score.at(-1)! <= best.score.at(-1)! + labelRequiredHold
           ? kept.option
           : best.option;
+    } else if (request.insist) {
+      // A note the person points at is named wherever it can be read, over the fewest marks.
+      const readable = options.filter(
+        (option) => inside(option) && clearOfLabels(option) && clearOfZones(option)
+      );
+      const ranked = rank(readable, (option) => [
+        marksCovered(option),
+        covered(option),
+        option.form
+      ]);
+      chosen =
+        ranked.find(
+          ({ option, score }) => held(option) && compareScores(score, ranked[0]!.score) <= 0
+        )?.option ?? ranked[0]?.option;
+    } else {
+      chosen = options.find((option) => held(option) && fits(option)) ?? options.find(fits);
     }
     if (!chosen) {
       this.refusedIds.push(request.id);
@@ -834,6 +870,7 @@ export class LabelBoard {
       id: request.id,
       owner,
       anchor: chosen.anchor,
+      ...(chosen.name === undefined ? {} : { anchorName: chosen.name }),
       form: chosen.form,
       box: chosen.box,
       left: chosen.left,
