@@ -9,21 +9,21 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  borrowedRankerCheck,
   buildSha8,
+  currentLine,
   mlxHelperBuild,
   mlxHelperPath,
-  rankerRevalidationLine,
-  rankerRevalidationOutcome,
-  rankerRevalidationRefusal,
-  storedRankerValidation,
-  type RankerRevalidationRecord
+  restampedValidation,
+  restampLine,
+  restampPreflight,
+  restampVerdict
 } from "./base-ranker.js";
 
-const catalogId = "mlx-qwen3-reranker-0.6b";
-const entry = findLocalModelCatalogEntry(catalogId)!;
+const mlx = "mlx-qwen3-reranker-0.6b";
+const gguf = "gguf-qwen3-reranker-0.6b-q8-0";
+const entry = findLocalModelCatalogEntry(mlx)!;
 const older = `memora-mlx-helper@sha256:20153469${"0".repeat(56)}`;
-const helper = `memora-mlx-helper@sha256:7c39aa01${"0".repeat(56)}`;
+const helper = `memora-mlx-helper@sha256:7c390032${"0".repeat(56)}`;
 const smoke = {
   passed: true,
   modelCard: { logOdds: [7.6, -11.4], expected: [7.625, -11.375], maxDelta: 0.03 },
@@ -52,10 +52,19 @@ function validation(runtimeBuild: string, shift?: number) {
       runtimeBuild
     },
     smoke,
-    new Date("2026-11-21T12:00:00Z"),
+    new Date("2026-11-18T12:00:00Z"),
     parity
   );
 }
+
+const verdict = (overrides: Partial<Parameters<typeof restampVerdict>[0]> = {}) =>
+  restampVerdict({
+    recording: false,
+    catalogId: mlx,
+    helper,
+    row: { status: "ready", validation: validation(older, 0.0625) },
+    ...overrides
+  });
 
 describe("the helper a run's launches use", () => {
   it("is the checkout's release build, named by its SHA-256 as the app names it", () => {
@@ -64,121 +73,100 @@ describe("the helper a run's launches use", () => {
     expect(mlxHelperBuild(bytes)).toBe(
       `memora-mlx-helper@sha256:${createHash("sha256").update(bytes).digest("hex")}`
     );
-  });
-
-  it("is shortened to its first eight hex digits in the line", () => {
-    expect(buildSha8(helper)).toBe("7c39aa01");
+    expect(buildSha8(helper)).toBe("7c390032");
     expect(buildSha8("node-llama-cpp@3.19.0")).toBe("node-lla");
-    expect(buildSha8(null)).toBe("none");
   });
 });
 
-describe("the borrowed ranker's stored validation", () => {
-  it("is read for its catalog entry: its build and whether its parity check failed", () => {
-    expect(storedRankerValidation(catalogId, validation(older))).toEqual({
-      runtimeBuild: older,
-      parityFailed: false
-    });
-    expect(storedRankerValidation(catalogId, validation(helper, 1))).toEqual({
-      runtimeBuild: helper,
-      parityFailed: true
-    });
-  });
-
-  it("is none when missing, malformed, or made for another artifact", () => {
-    expect(storedRankerValidation(catalogId, null)).toBeNull();
-    expect(storedRankerValidation(catalogId, { version: 1 })).toBeNull();
-    expect(
-      storedRankerValidation(catalogId, { ...validation(older), artifactSha256: "b".repeat(64) })
-    ).toBeNull();
-    expect(storedRankerValidation("not-in-the-catalog", validation(older))).toBeNull();
-  });
-});
-
-describe("whether the borrowed ranker is re-validated", () => {
-  const stored = (runtimeBuild: string) => ({ runtimeBuild, parityFailed: false });
-
-  it("re-validates a validation of another helper build, or none, for this run's helper", () => {
-    expect(borrowedRankerCheck({ runtime: "mlx", helper, stored: stored(older) })).toEqual({
-      action: "revalidate",
+describe("whether a borrowed base's ranker validation is re-stamped", () => {
+  it("re-stamps a validation of another helper build", () => {
+    expect(verdict()).toEqual({ action: "restamp", helper, was: older });
+    // A validation from before the parity check (none recorded) is not a failed one.
+    expect(verdict({ row: { status: "ready", validation: validation(older) } })).toEqual({
+      action: "restamp",
       helper,
       was: older
     });
-    expect(borrowedRankerCheck({ runtime: "mlx", helper, stored: null })).toEqual({
-      action: "revalidate",
-      helper,
-      was: null
+  });
+
+  it("finds a validation of the same build current", () => {
+    expect(verdict({ row: { status: "ready", validation: validation(helper, 0) } })).toEqual({
+      action: "current",
+      helper
     });
   });
 
-  it("leaves a current validation, a GGUF ranker and a missing helper alone", () => {
-    expect(borrowedRankerCheck({ runtime: "mlx", helper, stored: stored(helper) })).toEqual({
-      action: "none",
-      reason: "current"
-    });
-    expect(borrowedRankerCheck({ runtime: "gguf", helper, stored: stored(older) })).toEqual({
-      action: "none",
-      reason: "gguf"
-    });
-    expect(borrowedRankerCheck({ runtime: "mlx", helper: null, stored: stored(older) })).toEqual({
-      action: "none",
-      reason: "no_helper"
+  it("refuses a record run first, whatever else holds", () => {
+    expect(verdict({ recording: true, catalogId: gguf, helper: null, row: null })).toMatchObject({
+      action: "refuse",
+      reason: expect.stringContaining("a record run never borrows a base")
     });
   });
-});
 
-describe("what the re-validation ended with", () => {
-  it("is revalidated when the new validation names the helper and its parity held", () => {
-    const after = storedRankerValidation(catalogId, validation(helper, 0.0625));
-    expect(rankerRevalidationOutcome({ threw: false, helper, stored: after })).toBe("revalidated");
-  });
-
-  it("is uncalibrated when the new validation names the helper and its parity check failed", () => {
-    const after = storedRankerValidation(catalogId, validation(helper, 1));
-    expect(rankerRevalidationOutcome({ threw: false, helper, stored: after })).toBe("uncalibrated");
-  });
-
-  it("is failed when the test threw or left no validation of the helper", () => {
-    const after = storedRankerValidation(catalogId, validation(helper));
-    expect(rankerRevalidationOutcome({ threw: true, helper, stored: after })).toBe("failed");
-    expect(rankerRevalidationOutcome({ threw: false, helper, stored: null })).toBe("failed");
+  it("refuses a missing or foreign validation, never stamping an unvalidated ranker", () => {
+    expect(verdict({ row: { status: "ready", validation: undefined } })).toMatchObject({
+      action: "refuse",
+      reason: expect.stringContaining("holds no decide validation")
+    });
     expect(
-      rankerRevalidationOutcome({
-        threw: false,
-        helper,
-        stored: storedRankerValidation(catalogId, validation(older))
+      verdict({
+        row: {
+          status: "ready",
+          validation: { ...validation(older), artifactSha256: "b".repeat(64) }
+        }
       })
-    ).toBe("failed");
+    ).toMatchObject({ action: "refuse", reason: expect.stringContaining("no decide validation") });
+  });
+
+  it("refuses a validation whose parity check failed, never stamping an uncalibrated ranker", () => {
+    for (const build of [older, helper])
+      expect(verdict({ row: { status: "ready", validation: validation(build, 1) } })).toMatchObject(
+        { action: "refuse", reason: expect.stringContaining("uncalibrated") }
+      );
+  });
+
+  it("refuses a ranker that is not ready, or a base without its row", () => {
+    expect(verdict({ row: { status: "failed", validation: validation(older, 0) } })).toMatchObject({
+      action: "refuse",
+      reason: `${mlx} is failed, not ready`
+    });
+    expect(verdict({ row: null })).toMatchObject({
+      action: "refuse",
+      reason: expect.stringContaining("has no")
+    });
+  });
+
+  it("refuses a missing helper and a GGUF ranker before reading the base", () => {
+    expect(restampPreflight({ recording: false, catalogId: mlx, helper: null })).toBe(
+      "the MLX helper the launches use is missing"
+    );
+    expect(restampPreflight({ recording: false, catalogId: gguf, helper })).toMatch(
+      /GGUF ranker: its runtime build .* known only by loading the llama\.cpp runtime/u
+    );
+    expect(restampPreflight({ recording: false, catalogId: "not-a-model", helper })).toMatch(
+      /no entry/u
+    );
+    expect(restampPreflight({ recording: false, catalogId: mlx, helper })).toBeNull();
+    expect(verdict({ catalogId: gguf })).toMatchObject({ action: "refuse" });
   });
 });
 
-describe("the setup's line and refusal", () => {
-  const record = (outcome: RankerRevalidationRecord["outcome"], error?: string) => ({
-    catalogId,
-    helper,
-    was: older,
-    outcome,
-    ...(error ? { error } : {})
+describe("the re-stamp", () => {
+  it("changes runtimeBuild alone, keeping the smoke, the parity record and the date", () => {
+    const stored = validation(older, 0.0625);
+    const stamped = restampedValidation(stored, helper);
+    expect(stamped).toEqual({ ...stored, runtimeBuild: helper });
+    // The parity record is the one measured on the older build, unchanged; the input is not mutated.
+    expect(stamped.parity).toBe(stored.parity);
+    expect(stamped.validatedAt).toBe(stored.validatedAt);
+    expect(stored.runtimeBuild).toBe(older);
   });
 
-  it("names both builds and the outcome", () => {
-    expect(rankerRevalidationLine(record("revalidated"))).toBe(
-      "ranker re-validated for helper 7c39aa01 (was 20153469): revalidated"
+  it("is logged in honest words, and a current validation in one short line", () => {
+    expect(restampLine({ helper, was: older })).toBe(
+      "borrowed base's ranker validation re-stamped for helper 7c390032 (was 20153469): replay " +
+        "answers the ranker's calls from the cassette, the helper's scores are NOT checked by this run"
     );
-    expect(rankerRevalidationLine({ helper, was: null, outcome: "uncalibrated" })).toBe(
-      "ranker re-validated for helper 7c39aa01 (was none): uncalibrated"
-    );
-  });
-
-  it("refuses the run only on a failed outcome, with the line and the test's error", () => {
-    expect(rankerRevalidationRefusal(null)).toBeNull();
-    expect(rankerRevalidationRefusal(record("revalidated"))).toBeNull();
-    expect(rankerRevalidationRefusal(record("uncalibrated"))).toBeNull();
-    const refusal = rankerRevalidationRefusal(
-      record("failed", "errors.localModels.rankerSmokeFailed")
-    );
-    expect(refusal).toMatch(
-      /^ranker re-validated for helper 7c39aa01 \(was 20153469\): failed \(errors\.localModels\.rankerSmokeFailed\): /u
-    );
+    expect(currentLine(helper)).toBe("ranker validation current for helper 7c390032");
   });
 });

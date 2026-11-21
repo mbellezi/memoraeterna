@@ -23,8 +23,8 @@
 // (clone it instead of building one; never a record run's own base, which holds a real credential,
 // nor a base whose `base-j.json` names another cassette than the run's: an older record that names
 // none is accepted with a warning only for the default cassette; the path is absolute, resolved with
-// `realpath`, and has its `base-empty` twin beside it; a ranker validated on another MLX helper build is
-// re-validated on the clone once, `support/base-ranker.ts`), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
+// `realpath`, and has its `base-empty` twin beside it; a ranker validation of another MLX helper build is
+// re-stamped on the clone, `support/base-ranker.ts`), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
 // `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
 // record knobs below.
 //
@@ -85,7 +85,7 @@ import {
 } from "./support/record.js";
 import { writeRecordSummary } from "./support/record-summary.js";
 import { readBaseFrom, type BaseFrom, type BaseJRecord } from "./support/base-record.js";
-import { rankerRevalidationRefusal, revalidateBorrowedRanker } from "./support/base-ranker.js";
+import { restampBorrowedRanker } from "./support/base-ranker.js";
 import { makeStubBase } from "./support/stub-base.js";
 import {
   aiConfigRepositoryOn,
@@ -279,14 +279,15 @@ async function buildBaseJ(
       profileDir(run, "base-empty"),
       run.repoRoot
     );
-    // Its ranker validated on another MLX helper build is re-validated on BASE-J (`base-ranker.ts`).
-    const rankerRevalidation = await revalidateBorrowedRanker(run, base, log);
+    // A ranker validation of another MLX helper build is re-stamped on BASE-J (`base-ranker.ts`).
+    const rankerRestamp = await restampBorrowedRanker(run, base, {
+      recording: recordRun !== null,
+      log
+    });
     const record: BaseJRecord = { ...earlierRecord, from };
-    delete record.rankerRevalidation; // what an earlier borrow did is not this run's
-    if (rankerRevalidation) record.rankerRevalidation = rankerRevalidation;
+    delete record.rankerRestamp; // what an earlier borrow did is not this run's
+    if (rankerRestamp) record.rankerRestamp = rankerRestamp;
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
-    const refusal = rankerRevalidationRefusal(rankerRevalidation);
-    if (refusal) throw new Error(refusal);
     log(
       `BASE-J cloned from ${from}` +
         (earlierRecord.madeFromRecord

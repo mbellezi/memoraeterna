@@ -1,11 +1,15 @@
 // A borrowed BASE-J's ranker (RNKV): MEMORA_JOURNEYS_BASE_FROM clones an earlier run's base, whose
-// ranker validation was recorded on the MLX helper of that run. When it names another helper build
-// than the one this run's launches use, every rank call is refused (the app's cassette launches never
-// re-validate at start), so the global setup re-validates the ranker ON BASE-J once, before any journey
-// clones it, through the product's own model test (`localModels.test`) under the run's cassette, logs
-// one line and writes the outcome into the run's `base-j.json`. A `failed` outcome refuses the run.
-// The judging is pure (`borrowedRankerCheck`, `rankerRevalidationOutcome`); the launch is in
-// `revalidateBorrowedRanker`, which runs inside the journeys' slots like the record path's validation.
+// ranker validation names the MLX helper build of that run. A replay never runs a local model (the
+// cassette answers every rank call, and the borrowed row's `managed_path` names the record run's
+// folder), yet `executeRank` refuses every call whose stored validation names another helper build
+// than the one the launch runs. So the global setup re-stamps the run's own BASE-J, before any
+// journey clones it and without launching the app: it starts BASE-J's database on its scratch path
+// (`startProfileServer`), and when the stored validation names another build it writes the same
+// validation back with only `runtimeBuild` replaced, through the product's repository. That says
+// nothing about the new helper's scores: the log line and `base-j.json` (`rankerRestamp`) say so.
+// It refuses a record run, a GGUF ranker, a missing helper, a ranker that is not ready and an
+// unvalidated or uncalibrated ranker (`restampVerdict`). `base-empty` is left alone: its library is
+// empty, so nothing on it ever ranks.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,24 +19,21 @@ import {
   decideValidationParityFailed,
   findLocalModelCatalogEntry
 } from "@app/ai";
+import { closePgPool, createLocalModelRepository, createPgPool } from "@app/db";
 
-import { firstRunModelIds, invokeApp, launchMemora, waitForDatabase } from "./app.js";
-import { openProfileDb, type ProfileDb } from "./db.js";
+import { startProfileServer } from "../../scripts/lib/profile-server.js";
+import { firstRunModelIds } from "./app.js";
 import type { JourneysRun } from "./profile.js";
 
-/** What a borrowed base's ranker re-validation ended with (written into `base-j.json`). */
-export type RankerRevalidationOutcome = "revalidated" | "uncalibrated" | "failed";
-
-/** The `base-j.json` field of a borrowed base whose ranker was re-validated for this run's helper. */
-export interface RankerRevalidationRecord {
+/** The `base-j.json` field of a borrowed base whose ranker validation was re-stamped. */
+export interface RankerRestampRecord {
   catalogId: string;
-  /** The helper build this run's launches use. */
+  /** The helper build this run's launches use, now named by the stored validation. */
   helper: string;
-  /** The build the borrowed validation named, or null when it held none. */
-  was: string | null;
-  outcome: RankerRevalidationOutcome;
-  /** The test's error key when it threw. */
-  error?: string;
+  /** The build the borrowed validation named. */
+  was: string;
+  /** When the setup re-stamped it (ISO). */
+  at: string;
 }
 
 /** The MLX helper the built app runs from a checkout (`resolveMlxHelperPath`, unpackaged). */
@@ -45,149 +46,164 @@ export function mlxHelperBuild(bytes: Uint8Array): string {
   return `memora-mlx-helper@sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
-/** The first 8 hex digits of a build's SHA-256, its first 8 characters otherwise, or `none`. */
-export function buildSha8(build: string | null): string {
-  if (build === null) return "none";
+/** The first 8 hex digits of a build's SHA-256, else its first 8 characters. */
+export function buildSha8(build: string): string {
   return /sha256:([0-9a-f]{8})/u.exec(build)?.[1] ?? build.slice(0, 8);
 }
 
-/** The stored decide validation, as far as the check reads it. */
-export interface StoredRankerValidation {
-  runtimeBuild: string;
-  parityFailed: boolean;
+/** What the verdict reads of the ranker's row (null: the base has no row for it). */
+export interface RankerRowFacts {
+  status: string;
+  /** The row's `metadata.decideValidation`, as stored. */
+  validation: unknown;
 }
 
-/** The ranker's stored decide validation for its catalog entry, or null when none applies. */
-export function storedRankerValidation(
-  catalogId: string,
-  value: unknown
-): StoredRankerValidation | null {
-  const entry = findLocalModelCatalogEntry(catalogId);
-  if (!entry) return null;
-  const validation = decideValidationForCatalogEntry(value, entry);
-  return validation
-    ? { runtimeBuild: validation.runtimeBuild, parityFailed: decideValidationParityFailed(value) }
-    : null;
-}
+export type RestampVerdict =
+  | { action: "current"; helper: string }
+  | { action: "restamp"; helper: string; was: string }
+  | { action: "refuse"; reason: string };
 
 /**
- * Whether the borrowed ranker must be re-validated for this run's helper: when the helper is known
- * and the stored validation names another build or none. A GGUF ranker (its build is known only once
- * the model loads) and a missing helper are not checked; a matching build is current.
+ * The refusals reached before the base is read, in this order: a record run (it never borrows a
+ * base); a ranker outside the catalog; a GGUF ranker (its build,
+ * `node-llama-cpp@<version>+llama.cpp@<release>/<gpu>/<build type>`, is known only by loading the
+ * llama.cpp runtime, which the setup does not do, so it cannot tell whether the stored build
+ * matches); a missing MLX helper. Null when none applies.
  */
-export function borrowedRankerCheck(input: {
-  runtime: "mlx" | "gguf";
+export function restampPreflight(input: {
+  recording: boolean;
+  catalogId: string;
   helper: string | null;
-  stored: StoredRankerValidation | null;
-}):
-  | { action: "revalidate"; helper: string; was: string | null }
-  | { action: "none"; reason: "current" | "gguf" | "no_helper" } {
-  if (input.runtime !== "mlx") return { action: "none", reason: "gguf" };
-  if (input.helper === null) return { action: "none", reason: "no_helper" };
-  if (input.stored?.runtimeBuild === input.helper) return { action: "none", reason: "current" };
-  return { action: "revalidate", helper: input.helper, was: input.stored?.runtimeBuild ?? null };
+}): string | null {
+  if (input.recording)
+    return "a record run never borrows a base (MEMORA_JOURNEYS_BASE_FROM is refused)";
+  const entry = findLocalModelCatalogEntry(input.catalogId);
+  if (!entry) return `the local model catalog has no entry ${input.catalogId}`;
+  if (entry.runtime !== "mlx")
+    return (
+      `${input.catalogId} is a GGUF ranker: its runtime build (node-llama-cpp version, llama.cpp ` +
+      "release, GPU and build type) is known only by loading the llama.cpp runtime, which the " +
+      "setup does not do, so it cannot tell whether the borrowed validation matches"
+    );
+  if (input.helper === null) return "the MLX helper the launches use is missing";
+  return null;
 }
 
 /**
- * What the model test left: `revalidated` when the stored validation now names the helper and its
- * parity check held, `uncalibrated` when it names the helper and the parity check failed (the ranker
- * still serves pairs, not the topic gate's calibrated scores), `failed` when the test threw or left
- * no validation of the helper.
+ * Whether the borrowed base's ranker validation may be re-stamped for this run's helper: the
+ * preflight refusals first, then a missing row or one that is not `ready`, then a missing validation
+ * or one whose parity check failed (a re-stamp never turns an unvalidated or uncalibrated ranker
+ * into a validated one). A validation that names the helper is current; another build is re-stamped.
  */
-export function rankerRevalidationOutcome(input: {
-  threw: boolean;
-  helper: string;
-  stored: StoredRankerValidation | null;
-}): RankerRevalidationOutcome {
-  if (input.threw || input.stored?.runtimeBuild !== input.helper) return "failed";
-  return input.stored.parityFailed ? "uncalibrated" : "revalidated";
+export function restampVerdict(input: {
+  recording: boolean;
+  catalogId: string;
+  helper: string | null;
+  row: RankerRowFacts | null;
+}): RestampVerdict {
+  const refuse = (reason: string): RestampVerdict => ({ action: "refuse", reason });
+  const early = restampPreflight(input);
+  if (early !== null) return refuse(early);
+  const entry = findLocalModelCatalogEntry(input.catalogId)!;
+  const helper = input.helper!;
+  if (!input.row) return refuse(`the base has no ${input.catalogId} row`);
+  if (input.row.status !== "ready")
+    return refuse(`${input.catalogId} is ${input.row.status}, not ready`);
+  const validation = decideValidationForCatalogEntry(input.row.validation, entry);
+  if (!validation)
+    return refuse(`${input.catalogId} holds no decide validation of its revision and artifact`);
+  if (decideValidationParityFailed(input.row.validation))
+    return refuse(`${input.catalogId}'s validation is uncalibrated (its parity check failed)`);
+  if (validation.runtimeBuild === helper) return { action: "current", helper };
+  return { action: "restamp", helper, was: validation.runtimeBuild };
 }
 
-/** The setup's line (after its `journeys setup: ` prefix). */
-export function rankerRevalidationLine(
-  record: Pick<RankerRevalidationRecord, "helper" | "was" | "outcome">
-): string {
-  return `ranker re-validated for helper ${buildSha8(record.helper)} (was ${buildSha8(record.was)}): ${record.outcome}`;
+/** The stored validation, the same in every field but `runtimeBuild`. */
+export function restampedValidation(
+  validation: Readonly<Record<string, unknown>>,
+  helper: string
+): Record<string, unknown> {
+  return { ...validation, runtimeBuild: helper };
 }
 
-/** The refusal of a run whose borrowed ranker could not be re-validated, or null. */
-export function rankerRevalidationRefusal(record: RankerRevalidationRecord | null): string | null {
-  if (record?.outcome !== "failed") return null;
+/** The setup's line for a re-stamp (after its `journeys setup: ` prefix). */
+export function restampLine(record: Pick<RankerRestampRecord, "helper" | "was">): string {
   return (
-    `${rankerRevalidationLine(record)}${record.error ? ` (${record.error})` : ""}: ` +
-    "a run whose ranker cannot rank does not replay what its cassette recorded; " +
-    "rebuild the helper or borrow a base validated on it"
+    `borrowed base's ranker validation re-stamped for helper ${buildSha8(record.helper)} ` +
+    `(was ${buildSha8(record.was)}): replay answers the ranker's calls from the cassette, ` +
+    "the helper's scores are NOT checked by this run"
   );
 }
 
-async function readStored(db: ProfileDb, catalogId: string) {
-  const rows = await db.query<{ validation: unknown }>(
-    "select metadata -> 'decideValidation' as validation from local_models where catalog_id = $1",
-    [catalogId]
-  );
-  return storedRankerValidation(catalogId, rows[0]?.validation ?? null);
+/** The setup's line when the borrowed validation already names the helper. */
+export function currentLine(helper: string): string {
+  return `ranker validation current for helper ${buildSha8(helper)}`;
+}
+
+const refusal = (reason: string) =>
+  new Error(`journeys setup: the borrowed base's ranker is refused: ${reason}`);
+
+type LocalModelQueryable = Parameters<typeof createLocalModelRepository>[0];
+
+/**
+ * Judges the ranker's row on an open profile database and, when it names another helper build,
+ * writes the same validation back with only `runtimeBuild` replaced, through the product's own
+ * repository writer (`updateModel`, which the model test stores a validation with). Throws the
+ * refusal. Returns the record for `base-j.json`, or null when the validation was current.
+ */
+export async function restampRankerOn(
+  db: LocalModelQueryable,
+  input: { recording: boolean; catalogId: string; helper: string | null; now?: () => Date }
+): Promise<RankerRestampRecord | null> {
+  const models = createLocalModelRepository(db);
+  const model = await models.findByCatalogId(input.catalogId);
+  const verdict = restampVerdict({
+    recording: input.recording,
+    catalogId: input.catalogId,
+    helper: input.helper,
+    row: model ? { status: model.status, validation: model.metadata.decideValidation } : null
+  });
+  if (verdict.action === "refuse") throw refusal(verdict.reason);
+  if (verdict.action === "current" || !model) return null;
+  const stored = model.metadata.decideValidation as Record<string, unknown>;
+  await models.updateModel(model.id, {
+    metadata: {
+      ...model.metadata,
+      decideValidation: restampedValidation(stored, verdict.helper)
+    } as typeof model.metadata
+  });
+  return {
+    catalogId: input.catalogId,
+    helper: verdict.helper,
+    was: verdict.was,
+    at: (input.now?.() ?? new Date()).toISOString()
+  };
 }
 
 /**
- * Re-validates the borrowed BASE-J's ranker for this run's MLX helper when its stored validation
- * names another build (`borrowedRankerCheck`): one launch of BASE-J under the run's cassette (its
- * Knowledge controls are paused, so nothing else runs), the product's model test, the outcome read
- * back from the profile. Returns the record to write into `base-j.json`, or null when nothing was
- * re-validated; logs one line either way. Never runs outside the journeys' slots.
+ * Re-stamps the run's own BASE-J (`base`, a closed clone under the run's scratch folder; never the
+ * borrowed source, which `startProfileServer` refuses outside this checkout's `.cache/f<N>/scratch/`)
+ * for this run's MLX helper. Starts and stops its database itself; logs one line when it wrote or
+ * found the validation current; throws the refusal otherwise. Runs inside the journeys' slots.
  */
-export async function revalidateBorrowedRanker(
+export async function restampBorrowedRanker(
   run: JourneysRun,
   base: string,
-  log: (message: string) => void
-): Promise<RankerRevalidationRecord | null> {
+  options: { recording: boolean; log: (message: string) => void }
+): Promise<RankerRestampRecord | null> {
   const catalogId = firstRunModelIds().ranker;
-  const entry = findLocalModelCatalogEntry(catalogId);
-  if (!entry) throw new Error(`The local model catalog has no entry ${catalogId}`);
-  if (entry.runtime !== "mlx") {
-    log(`ranker validation not checked: ${catalogId} is a GGUF ranker (its build needs a load)`);
-    return null;
-  }
-  const helperPath = mlxHelperPath(run.repoRoot);
-  const helper = await readFile(helperPath).then(mlxHelperBuild, () => null);
-  if (helper === null) {
-    log(`ranker validation not checked: no MLX helper at ${helperPath}`);
-    return null;
-  }
-  const session = await launchMemora({ run, userDataDir: base });
-  let db: ProfileDb | null = null;
+  const helper = await readFile(mlxHelperPath(run.repoRoot)).then(mlxHelperBuild, () => null);
+  // The refusals that need no database come first, before PostgreSQL starts.
+  const early = restampPreflight({ recording: options.recording, catalogId, helper });
+  if (early !== null || helper === null) throw refusal(early ?? "no helper");
+  const server = await startProfileServer(base, { repoRoot: run.repoRoot, allowIncomplete: true });
+  const pool = createPgPool({ connectionString: server.connectionString, max: 2 });
   try {
-    await waitForDatabase(session.page, 3 * 60_000);
-    db = await openProfileDb(base);
-    const check = borrowedRankerCheck({
-      runtime: entry.runtime,
-      helper,
-      stored: await readStored(db, catalogId)
-    });
-    if (check.action === "none") {
-      log(`ranker validation current for helper ${buildSha8(helper)}`);
-      return null;
-    }
-    let error: string | undefined;
-    try {
-      await invokeApp(session.page, "localModels.test", catalogId);
-    } catch (caught) {
-      error = (caught instanceof Error ? caught.message : "unknown").slice(0, 300);
-    }
-    const record: RankerRevalidationRecord = {
-      catalogId,
-      helper: check.helper,
-      was: check.was,
-      outcome: rankerRevalidationOutcome({
-        threw: error !== undefined,
-        helper: check.helper,
-        stored: await readStored(db, catalogId)
-      }),
-      ...(error !== undefined ? { error } : {})
-    };
-    log(rankerRevalidationLine(record));
+    const record = await restampRankerOn(pool, { recording: options.recording, catalogId, helper });
+    options.log(record ? restampLine(record) : currentLine(helper));
     return record;
   } finally {
-    await db?.close();
-    await session.close();
+    await closePgPool(pool).catch(() => undefined);
+    await server.stop();
   }
 }
