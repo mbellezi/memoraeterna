@@ -64,8 +64,9 @@ export function NoteGraphView({
 }) {
   const state = graphState(load);
   const model = useMemo(
-    () => (load.status === "ready" ? buildDialModel(load.answer) : null),
-    [load]
+    () =>
+      load.status === "ready" ? buildDialModel(load.answer, t("map.grafo.center.untitled")) : null,
+    [load, t]
   );
   return (
     <ContextFrame surface={surface} state={state}>

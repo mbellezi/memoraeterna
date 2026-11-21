@@ -1,6 +1,6 @@
 import type { Translator } from "@app/i18n";
 
-import { withArrowSlot, type MeasureText, type VizFont } from "../font-metrics";
+import { measureMargin, withArrowSlot, type MeasureText, type VizFont } from "../font-metrics";
 import { confidenceWord } from "../scales";
 import {
   boxesOverlap,
@@ -21,6 +21,7 @@ import {
   fullRegimeMax,
   headerIsDirected,
   metaLine,
+  otherBranchPrefix,
   sectorHeader,
   sectors,
   type DialBand,
@@ -81,7 +82,7 @@ const scaled = (value: number, factor: number) => Math.round(value * factor * 2)
  * dense columns get 32 px more, since their labels are 16 px narrower (fewer cut names).
  */
 export const denseHeight = 560;
-export const compactDenseHeight = 592;
+export const compactDenseHeight = 560;
 
 /** The record's rings, bands, disc and arcs for a regime and size (design §5.1 "Density"). */
 export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
@@ -149,6 +150,9 @@ export function dialStyle(regime: DialRegime, count: number): SweepStyle {
     // not move when the person selects (design §4.4: labels never move after rest).
     labelSelected: base.label,
     leaderGap: leaderGapFor(regime, count),
+    // Above 30 neighbours a label gap of 2 px (the record's 1, T200's 3): the room lets the names
+    // whose one line would keep fewer than five words take two (round 2's truncation rule).
+    ...(regime === "dense" && count > 30 ? { gapItem: 2, lineHeight: 15 } : {}),
     headerAnchor: "curve"
   };
 }
@@ -165,21 +169,39 @@ export function dialGroups(
   t: Translator,
   model: Pick<DialModel, "neighbours">,
   geometry: DialGeometry,
-  selectedId: string | null
+  measure?: MeasureText
 ): SweepGroup[] {
+  // A header keeps "(1 sugerida)" only where its column has room for it (the narrowest column).
+  const style = sweepStyles[geometry.regime];
+  const column =
+    Math.min(
+      geometry.width - (geometry.cx + geometry.labelRadius),
+      geometry.cx - geometry.labelRadius
+    ) - style.headerGlyph;
+  const fits = (text: string) => !measure || measure(text, style.header) * measureMargin <= column;
   return sectors(model).map(({ kind, members }) => {
     const directed = headerIsDirected(kind, members);
+    const full = sectorHeader(t, kind, members);
+    const plain = sectorHeader(
+      t,
+      kind,
+      members.map((each) => ({ direction: each.direction }))
+    );
     return {
       id: kind,
-      header: sectorHeader(t, kind, members),
+      header: fits(full) ? full : plain,
       items: members.map((each) => {
         const meta = geometry.regime === "full" ? metaLine(t, each, directed) : "";
         return {
           id: each.id,
-          title: each.title,
+          // At density there is no meta line: a neighbour in another branch keeps its ↗ before
+          // the name (drawn as the arrow path; the measure gives it its slot).
+          title:
+            geometry.regime === "dense" && each.otherBranch
+              ? `${otherBranchPrefix}${each.title}`
+              : each.title,
           ring: ringOf(geometry, each.band),
           strength: strengthOf[each.band] + (each.suggested ? 0.5 : 0),
-          selected: each.id === selectedId,
           ...(meta ? { meta } : {})
         };
       })
@@ -200,7 +222,6 @@ export interface DialSpoke extends Segment {
   id: string;
   width: number;
   dashed: boolean;
-  selected: boolean;
 }
 
 export interface RingWord extends PlacedRingWord {
@@ -260,20 +281,19 @@ const spokeWidth: Readonly<Record<DialBand, number>> = {
 
 /**
  * The whole dial for a model: the sweep (labels first), the arcs, the spokes and the ring words.
- * `selectedId` gives that neighbour its accent ring (the sweep keeps room for it) and its spoke.
+ * It knows no selection (T212 round 2): marks, labels and leaders never move when the person
+ * selects or hovers; the figure draws the selection's ring and spoke over this layout.
  */
 export function layoutDial({
   t,
   model,
   size,
-  measure,
-  selectedId
+  measure
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours">;
   size: DialSize;
   measure: MeasureText;
-  selectedId: string | null;
 }): DialLayout {
   const count = model.neighbours.length;
   const regime = dialRegime(count, size);
@@ -281,7 +301,7 @@ export function layoutDial({
   const { cx, cy } = geometry;
   const style = dialStyle(regime, count);
   const sweep = sweepDialLabels({
-    groups: dialGroups(t, model, geometry, selectedId),
+    groups: dialGroups(t, model, geometry, measure),
     geometry: {
       cx,
       cy,
@@ -335,18 +355,18 @@ export function layoutDial({
     }
   }
 
-  // Spokes: every neighbour at ≤12 (band weight, dashed for a suggestion), only the selected one at
-  // density; from the card's halo to just short of the mark.
+  // Spokes: one per neighbour, from the card's halo to just short of the mark's selection ring (band
+  // weight, dashed for a suggestion). The figure draws all of them at ≤12 and only the selected
+  // one at density, so at density they are no obstacle for the ring words.
   const spokes: DialSpoke[] = [];
+  const ringRoom = style.markRadius + 4;
   for (const { mark, item } of marks) {
-    const selected = item.id === selectedId;
-    if (regime === "dense" && !selected) continue;
     const cos = Math.cos(mark.angle);
     const sin = Math.sin(mark.angle);
     const from = cardEdge(cos, sin, 4);
-    const to = mark.ring - mark.outer - 2;
+    const to = mark.ring - Math.max(mark.outer, ringRoom) - 2;
     if (to - from < 4) {
-      defects.push(`spoke too short: ${item.id}`);
+      if (regime === "full") defects.push(`spoke too short: ${item.id}`);
       continue;
     }
     spokes.push({
@@ -355,11 +375,11 @@ export function layoutDial({
       y1: round1(cy + from * sin),
       x2: round1(cx + to * cos),
       y2: round1(cy + to * sin),
-      width: selected ? 2.5 : spokeWidth[item.band],
-      dashed: item.suggested,
-      selected
+      width: spokeWidth[item.band],
+      dashed: item.suggested
     });
   }
+  const drawnSpokes = regime === "full" ? spokes : [];
 
   // The confidence words at 12 o'clock, clear of marks, leaders, spokes, labels, headers and arcs.
   const arcBoxes = arcs.flatMap((arc) => {
@@ -374,7 +394,7 @@ export function layoutDial({
   });
   const obstacles = {
     marks: sweep.marks,
-    leaders: [...sweep.leaders, ...spokes.map((spoke) => ({ ...spoke, length: 0 }))],
+    leaders: [...sweep.leaders, ...drawnSpokes.map((spoke) => ({ ...spoke, length: 0 }))],
     labels: sweep.labels,
     headers: [
       ...sweep.headers,
@@ -409,8 +429,21 @@ export function layoutDial({
   // (8 instead of 12), clear of the kind arcs; where leaders cross 12 o'clock (density in English,
   // "confidence" is longer) it steps up the 12 o'clock corridor, 4 px at a time, to the first
   // clear row, so it still stands over the rings it names.
+  // It keeps 8 px more from the kind arcs' ends than the ring words do (round 2).
+  const headingObstacles = {
+    ...obstacles,
+    headers: [
+      ...sweep.headers,
+      ...arcBoxes.map(
+        (box) =>
+          ({
+            box: { x0: box.x0 - 8, y0: box.y0 - 8, x1: box.x1 + 8, y1: box.y1 + 8 }
+          }) as unknown as (typeof sweep.headers)[number]
+      )
+    ]
+  };
   const heading = (y: number) =>
-    placeRingWord(confidenceWord(t), { cx, y }, obstacles, measure, {
+    placeRingWord(confidenceWord(t), { cx, y }, headingObstacles, measure, {
       ...options,
       maxShift: 32
     });
@@ -514,7 +547,9 @@ export function strongest(list: readonly DialNeighbour[], limit: number): DialNe
  * The small dial: the twelve strongest neighbours (all when there are 12 or fewer), spread evenly
  * clockwise in the dial's order with a corridor at 12 o'clock, each on its band's ring and numbered.
  */
-export function layoutSmallDial(model: Pick<DialModel, "neighbours">): SmallDialLayout {
+export function layoutSmallDial(
+  model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>
+): SmallDialLayout {
   const s = smallDial;
   const size = (s.arcRadius + s.arcWidth) * 2 + 8;
   const cx = size / 2;
@@ -554,23 +589,26 @@ export function layoutSmallDial(model: Pick<DialModel, "neighbours">): SmallDial
     low: 1.5,
     unknown: 1.5
   };
-  const spokes: DialSpoke[] = marks.map((mark) => {
+  const spokes: DialSpoke[] = marks.flatMap((mark) => {
     const cos = Math.cos(mark.angle);
     const sin = Math.sin(mark.angle);
     const tx = Math.abs(cos) < 1e-9 ? Infinity : (s.pill.width / 2 + 4) / Math.abs(cos);
     const ty = Math.abs(sin) < 1e-9 ? Infinity : (s.pill.height / 2 + 4) / Math.abs(sin);
     const from = Math.min(tx, ty);
     const to = mark.ring - s.markRadius - 2;
-    return {
-      id: mark.item.id,
-      x1: round1(cx + from * cos),
-      y1: round1(cy + from * sin),
-      x2: round1(cx + to * cos),
-      y2: round1(cy + to * sin),
-      width: widths[mark.item.band],
-      dashed: mark.item.suggested,
-      selected: false
-    };
+    // A mark beside the pill (3 and 9 o'clock on the alta ring) leaves no room: no spoke.
+    if (to <= from) return [];
+    return [
+      {
+        id: mark.item.id,
+        x1: round1(cx + from * cos),
+        y1: round1(cy + from * sin),
+        x2: round1(cx + to * cos),
+        y2: round1(cy + to * sin),
+        width: widths[mark.item.band],
+        dashed: mark.item.suggested
+      }
+    ];
   });
   return {
     size,
@@ -579,7 +617,8 @@ export function layoutSmallDial(model: Pick<DialModel, "neighbours">): SmallDial
     marks,
     arcs,
     spokes,
-    rest: model.neighbours.length - drawn.length,
+    // Every related note not drawn: the ones past the twelve and the ones the read left out.
+    rest: Math.max(model.total ?? 0, model.neighbours.length) - drawn.length,
     defects
   };
 }

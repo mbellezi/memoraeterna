@@ -1,6 +1,7 @@
 import { toObjectNeighborhood } from "../../components/viz/__fixtures__/neighbours-fixtures";
 import type { NeighboursFixtureInput } from "../../components/viz/__fixtures__/neighbours-fixtures";
 import { dialSet } from "../../components/viz/dial/__fixtures__/dial-fixtures";
+import { screenLocale } from "../screen-locale";
 import { screenVariant } from "../screen-variant";
 import type { ScreenModule } from "../surfaces";
 import { ContextColumn, contextFixtures, focusedNote, t } from "./context-fixtures";
@@ -14,7 +15,8 @@ export const surface = "context-graph";
  * draws the record's eleven.
  */
 const library = (): NeighboursFixtureInput =>
-  screenVariant<NeighboursFixtureInput>("panel")?.data ?? dialSet("neighbours-11");
+  screenVariant<NeighboursFixtureInput>("panel")?.data ??
+  dialSet("neighbours-11", screenLocale() === "pt-BR" ? "pt-BR" : "en");
 
 const base = contextFixtures(false);
 

@@ -60,8 +60,11 @@ export interface DialModel {
   truncated: boolean;
 }
 
-/** The kinds a relation is drawn in whose direction is never told (it reads the same both ways). */
-const undirectedKinds: ReadonlySet<RelationKind> = new Set(["related", "contradicts"]);
+/**
+ * The kinds a relation is drawn in whose direction is never told (it reads the same both ways).
+ * A contradiction has a direction ("contradiz esta nota" / "esta nota contradiz"; T212 round 2).
+ */
+const undirectedKinds: ReadonlySet<RelationKind> = new Set(["related"]);
 
 const bandOrder: Readonly<Record<DialBand, number>> = { high: 0, medium: 1, low: 2, unknown: 3 };
 
@@ -88,7 +91,7 @@ export function compareNeighbours(a: DialNeighbour, b: DialNeighbour, locale = "
  * spec 3.1 "Depth"); an edge between two neighbours is not the focus's, so it is not drawn either.
  * When the focus and a neighbour share several edges, the strongest one (the read's order) stands.
  */
-export function buildDialModel(answer: ObjectNeighborhood): DialModel {
+export function buildDialModel(answer: ObjectNeighborhood, untitled = "—"): DialModel {
   // An answer without its focus node (nothing to draw) still names the focus by its id.
   const focusNode = answer.nodes.find((node) => node.id === answer.focus) ?? {
     id: answer.focus,
@@ -100,7 +103,8 @@ export function buildDialModel(answer: ObjectNeighborhood): DialModel {
   const neighbours: DialNeighbour[] = [];
   for (const edge of answer.edges) {
     const other = edge.lo === answer.focus ? edge.hi : edge.hi === answer.focus ? edge.lo : null;
-    if (other === null || seen.has(other)) continue;
+    // A self-edge (the focus related to itself) is no neighbour.
+    if (other === null || other === answer.focus || seen.has(other)) continue;
     const node = nodes.get(other);
     if (!node) continue;
     seen.add(other);
@@ -115,7 +119,8 @@ export function buildDialModel(answer: ObjectNeighborhood): DialModel {
       band: edge.state === "kept" ? "high" : edge.confidence,
       suggested: edge.state === "suggested",
       kept: edge.state === "kept",
-      title: node.title,
+      // A title of spaces would draw an empty label: the placeholder names it.
+      title: node.title.trim() === "" ? untitled : node.title,
       place: node.place,
       otherBranch:
         node.place !== null && focusPlace !== null && node.place.areaId !== focusPlace.areaId,
@@ -161,12 +166,13 @@ const stem: Readonly<Record<RelationKind, string>> = {
 
 /**
  * The phrase of one neighbour's relation to this note, by direction (D7's direction words):
- * "apoia esta nota" (in), "apoiada por esta nota" (out), "esta nota depende desta" (dependsOn,
- * out). Related and contradicts read the same both ways. With no direction given it is the kind's
- * noun ("apoio"): the meta line then says "sem direção dada".
+ * "apoia esta nota" (in), "apoiada por esta nota" (out), "contradiz esta nota" (in), "esta nota
+ * contradiz" (out), "esta nota depende desta" (dependsOn, out). Related reads the same both ways.
+ * With no direction given it is the kind's noun ("apoio"): the meta line then says "sem direção
+ * dada".
  */
 export function relationPhrase(t: Translator, k: RelationKind, direction: DialDirection): string {
-  if (k === "related" || k === "contradicts") return kindPhrase(t, k, 1, "readout");
+  if (k === "related") return kindPhrase(t, k, 1, "readout");
   if (direction === "none") return kindWord(t, k, 1);
   if (k === "depends_on")
     return direction === "out"
@@ -176,37 +182,48 @@ export function relationPhrase(t: Translator, k: RelationKind, direction: DialDi
   return t(`map.grafo.center.phrase.${stem[k]}Out` as MessageKey);
 }
 
+/** The one direction every edge of a sector whose direction is known points, or null. */
+function sectorWay(members: readonly Pick<DialNeighbour, "direction">[]): DialDirection | null {
+  const ways = new Set(members.map((member) => member.direction).filter((way) => way !== "none"));
+  return ways.size === 1 ? [...ways][0]! : null;
+}
+
 /**
- * The sector header (D7, design D-V12 round 4): the plural phrase with the count when every edge
- * whose direction is known points the same way ("apoiam esta nota · 4"; a suggestion's unknown
- * direction does not split it), else the kind's noun and count ("apoio · 4"), each label then
- * saying its own direction. dependsOn out carries its count inside ("esta nota depende de 5").
+ * The sector header (D7, design D-V12 round 4; T212 round 2): the phrase with the count when every
+ * edge whose direction is known points the same way ("apoiam esta nota · 4"; an unknown direction
+ * does not split it), else the kind's noun and count ("apoio · 4"), each label then saying its own
+ * direction. dependsOn out carries its count inside ("esta nota depende de 5"). A sector holding
+ * suggestions says how many ("apoiam esta nota · 4 (1 sugerida)"), so the header and the
+ * standfirst, which counts decided connections only, never look contradictory. English uses
+ * participles ("supporting this note · 4"): a bare plural verb reads as a command.
  */
 export function sectorHeader(
   t: Translator,
   k: RelationKind,
-  members: readonly Pick<DialNeighbour, "direction">[]
+  members: readonly (Pick<DialNeighbour, "direction"> & { suggested?: boolean })[]
 ): string {
   const count = members.length;
-  const ways = new Set(members.map((member) => member.direction).filter((way) => way !== "none"));
-  if (k === "related" || k === "contradicts") return kindPhrase(t, k, count, "header");
-  if (ways.size !== 1)
-    return t("map.grafo.center.header.mixed", {
-      values: { kind: kindWord(t, k, 1), count: formatCount(t.locale, count) }
-    });
-  const way = [...ways][0]!;
+  const values = { count: formatCount(t.locale, count) };
   const n = isSingular(t.locale, count) ? "One" : "Other";
-  if (k === "depends_on")
-    return way === "out"
-      ? kindPhrase(t, k, count, "header")
-      : t(`map.grafo.center.header.dependsOnIn${n}` as MessageKey, {
-          values: { count: formatCount(t.locale, count) }
-        });
-  return way === "in"
-    ? kindPhrase(t, k, count, "header")
-    : t(`map.grafo.center.header.${stem[k]}Out${n}` as MessageKey, {
-        values: { count: formatCount(t.locale, count) }
-      });
+  const way = sectorWay(members);
+  const header =
+    k === "related"
+      ? t(`map.grafo.center.header.related${n}` as MessageKey, { values })
+      : way === null
+        ? t("map.grafo.center.header.mixed", {
+            values: { kind: kindWord(t, k, 1), count: values.count }
+          })
+        : t(`map.grafo.center.header.${stem[k]}${way === "in" ? "In" : "Out"}${n}` as MessageKey, {
+            values
+          });
+  const suggested = members.filter((member) => member.suggested).length;
+  if (suggested === 0) return header;
+  return t(
+    isSingular(t.locale, suggested)
+      ? "map.grafo.center.header.suggestedOne"
+      : "map.grafo.center.header.suggestedOther",
+    { values: { header, count: formatCount(t.locale, suggested) } }
+  );
 }
 
 /** Whether a sector's header carries its direction (so its labels need not say theirs). */
@@ -214,10 +231,7 @@ export function headerIsDirected(
   k: RelationKind,
   members: readonly Pick<DialNeighbour, "direction">[]
 ): boolean {
-  if (k === "related" || k === "contradicts") return true;
-  return (
-    new Set(members.map((member) => member.direction).filter((way) => way !== "none")).size === 1
-  );
+  return k === "related" || sectorWay(members) !== null;
 }
 
 /** The members of each sector, in the dial's order. */
@@ -282,8 +296,9 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
   const supportsIn = count((each) => each.kind === "supports" && each.direction === "in");
   const supportsOut = count((each) => each.kind === "supports" && each.direction === "out");
   const supportsNone = count((each) => each.kind === "supports" && each.direction === "none");
-  const contradictsIn = count((each) => each.kind === "contradicts" && each.direction !== "out");
+  const contradictsIn = count((each) => each.kind === "contradicts" && each.direction === "in");
   const contradictsOut = count((each) => each.kind === "contradicts" && each.direction === "out");
+  const contradictsNone = count((each) => each.kind === "contradicts" && each.direction === "none");
   const branches =
     list.length <= fullRegimeMax
       ? new Set(decided.filter((each) => each.otherBranch).map((each) => each.place!.areaId)).size
@@ -319,6 +334,13 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
         })
       : "",
     phrase(
+      contradictsNone,
+      pick(
+        "map.grafo.center.standfirst.contradictsUndirectedOne",
+        "map.grafo.center.standfirst.contradictsUndirectedOther"
+      )
+    ),
+    phrase(
       branches,
       pick(
         "map.grafo.center.standfirst.otherBranchesOne",
@@ -348,9 +370,32 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
   return `${factClause}; ${pending}.`;
 }
 
-/** "Grafo · nota em Medida de savings · 11 conexões". */
-export function kicker(t: Translator, model: Pick<DialModel, "focus" | "neighbours">): string {
-  const connections = countPhrase(t, "connections", model.neighbours.length);
+/** "11 conexões", or "40 de 57 conexões" when the dial draws the strongest of more. */
+export function connectionsCount(
+  t: Translator,
+  model: Pick<DialModel, "neighbours" | "total">
+): string {
+  const shown = model.neighbours.length;
+  return model.total > shown
+    ? t("map.grafo.center.connectionsOf", {
+        values: { shown: formatCount(t.locale, shown), total: formatCount(t.locale, model.total) }
+      })
+    : countPhrase(t, "connections", shown);
+}
+
+/** The kicker of a state with no drawing: the note's topic when it is known, never "uma nota". */
+export function plainKicker(t: Translator, place: ObjectNeighborhoodPlace | null): string {
+  return place
+    ? t("map.grafo.center.kickerPlain", { values: { topic: topicName(t, place.topicTitle) } })
+    : t("map.grafo.center.kickerPlainNoPlace");
+}
+
+/** "Grafo · nota do tópico Medida de savings · 11 conexões" ("40 de 57 conexões" when truncated). */
+export function kicker(
+  t: Translator,
+  model: Pick<DialModel, "focus" | "neighbours" | "total">
+): string {
+  const connections = connectionsCount(t, model);
   const place = model.focus.place;
   return place
     ? t("map.grafo.center.kicker", {

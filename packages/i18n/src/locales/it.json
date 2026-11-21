@@ -3629,38 +3629,7 @@
       "tabs": "Vista delle connessioni",
       "list": "Elenco",
       "graph": "Grafo",
-      "unavailable": "Il grafo non può essere disegnato su questo computer, quindi le connessioni sono mostrate in elenco.",
-      "loading": "Caricamento del grafo delle connessioni…",
-      "error": "Impossibile caricare il grafo delle connessioni.",
-      "rereadError": "Impossibile aggiornare il grafo; mostra ancora le ultime connessioni lette.",
-      "contextLost": "Il grafo ha smesso di essere disegnato.",
-      "empty": "Questa nota non ha ancora connessioni da disegnare. Compaiono qui quando altre note vengono collegate a essa.",
-      "depthTwo": "Includi le connessioni delle note collegate",
-      "showList": "Vedi come elenco",
-      "label": "Grafo delle connessioni: {notes} note e {relations} connessioni. Trascina lo sfondo per spostarti; l’elenco mostra come testo le connessioni di questa nota.",
-      "keyboardHint": "Tastiera: raggiungi il grafo con Tab; le frecce passano tra note e connessioni, Invio apre una nota e Esc chiude la scheda.",
-      "legend": "Legenda",
-      "legendKept": "Linea continua: una connessione che hai mantenuto o che è stata applicata",
-      "legendSuggested": "Linea tratteggiata: un suggerimento che nessuno ha ancora mantenuto",
-      "legendArrow": "Freccia: la connessione va da una nota all’altra",
-      "legendFocus": "Nodo più grande: questa nota",
-      "truncated": "Mostrate {shown} di {total} note collegate. L’elenco le contiene tutte.",
-      "omitted": "Connessioni tra queste note che non sono disegnate: {count}.",
-      "thisNote": "Questa nota: {title}",
-      "noteCard": "Nota: {title}",
-      "thisNoteHint": "Sei su questa nota.",
-      "openHint": "Fai clic, o premi Invio, per aprire questa nota.",
-      "stateSuggested": "Suggerimento: nessuno ha ancora mantenuto questa connessione.",
-      "stateKept": "Hai mantenuto questa connessione.",
-      "stateApplied": "Questa connessione è applicata.",
-      "notesOne": "{count} nota",
-      "notesMany": "{count} note",
-      "connectionsOne": "{count} connessione",
-      "connectionsMany": "{count} connessioni",
-      "fit": "Adatta il grafo alla vista",
-      "zoomIn": "Aumenta zoom",
-      "zoomOut": "Riduci zoom",
-      "layoutError": "Impossibile calcolare la disposizione del grafo. Riprova per riprendere l’interazione."
+      "unavailable": "Il grafo non può essere disegnato su questo computer, quindi le connessioni sono mostrate in elenco."
     },
     "linkedStance": "collegate: {type}",
     "linkedPhrase": {
@@ -4118,8 +4087,7 @@
       "empty": "Non c’è ancora nulla da disegnare: nessuna nota è collegata a questa.",
       "legend": "Forme di connessione",
       "openMap": "Apri nella Mappa › Grafo",
-      "showList": "Vedi come elenco",
-      "unavailable": "Questo computer non riesce a disegnare il grafo."
+      "showList": "Vedi come elenco"
     },
     "headings": {
       "connections": {
@@ -5255,7 +5223,7 @@
           "thisNote": "questa nota"
         },
         "chart": {
-          "help": "Le frecce scorrono le connessioni in senso orario; Pag su e Pag giù cambiano tipo; Invio apre la nota; Spazio la seleziona; Esc cancella.",
+          "help": "Le frecce percorrono le connessioni in senso orario e le selezionano; Pagina su e Pagina giù saltano di tipo; Invio apre la nota.",
           "label": "Grafo centrato sulla nota: {connections} per tipo e confidenza",
           "listLabel": "Le connessioni di questa nota"
         },
@@ -5273,19 +5241,35 @@
           "extendsOutOther": "estese da questa nota · {count}",
           "mixed": "{kind} · {count}",
           "supportsOutOne": "sostenuta da questa nota · {count}",
-          "supportsOutOther": "sostenute da questa nota · {count}"
+          "supportsOutOther": "sostenute da questa nota · {count}",
+          "supportsInOne": "sostiene questa nota · {count}",
+          "supportsInOther": "sostengono questa nota · {count}",
+          "extendsInOne": "estende questa nota · {count}",
+          "extendsInOther": "estendono questa nota · {count}",
+          "exampleOfInOne": "è un esempio di questa nota · {count}",
+          "exampleOfInOther": "sono esempi di questa nota · {count}",
+          "contradictsInOne": "contraddice questa nota · {count}",
+          "contradictsInOther": "contraddicono questa nota · {count}",
+          "contradictsOutOne": "questa nota contraddice · {count}",
+          "contradictsOutOther": "questa nota contraddice · {count}",
+          "dependsOnOutOne": "questa nota dipende da {count}",
+          "dependsOnOutOther": "questa nota dipende da {count}",
+          "relatedOne": "collegata · {count}",
+          "relatedOther": "collegate · {count}",
+          "suggestedOne": "{header} ({count} suggerita)",
+          "suggestedOther": "{header} ({count} suggerite)"
         },
         "key": {
           "arc": "arco = tipo di connessione",
           "decided": "decisa",
-          "otherBranch": "altro ramo",
+          "otherBranch": "↗ = altro ramo",
           "ring": "più vicino al centro, più confidenza",
           "suggested": "suggerita",
           "unknown": "confidenza sconosciuta"
         },
-        "kicker": "Grafo · nota in {topic} · {connections}",
+        "kicker": "Grafo · nota dell’argomento {topic} · {connections}",
         "kickerNoPlace": "Grafo · nota senza posto · {connections}",
-        "kickerPlain": "Grafo · una nota",
+        "kickerPlain": "Grafo · nota dell’argomento {topic}",
         "meta": {
           "inPlace": "in {place}",
           "noDirection": "senza direzione data",
@@ -5297,14 +5281,15 @@
           "dependsOnIn": "dipende da questa nota",
           "exampleOfOut": "ha questa nota come esempio",
           "extendsOut": "estesa da questa nota",
-          "supportsOut": "sostenuta da questa nota"
+          "supportsOut": "sostenuta da questa nota",
+          "contradictsOut": "questa nota la contraddice"
         },
         "readout": {
           "byKind": "Per tipo, in senso orario",
           "centre": "Centra su questa nota",
           "confidencePercent": "confidenza {band} ({percent}%)",
-          "decidedByGardener": "il Giardiniere l’ha decisa",
-          "keptOn": "l’hai tenuta il {date}",
+          "decidedByGardener": "decisa dal Giardiniere",
+          "keptOn": "mantenuta da te il {date}",
           "list": "Le stesse connessioni in elenco",
           "listConfidence": "confidenza",
           "namesBody": "Con molte connessioni, un titolo lungo occupa una o due righe. Il titolo intero è nell’elenco qui sotto.",
@@ -5314,9 +5299,13 @@
           "open": "Apri accanto",
           "selected": "Selezionata",
           "strongest": "Le stesse connessioni in elenco · le più forti prima",
-          "suggestedByGardener": "il Giardiniere l’ha suggerita; nessuno ha ancora deciso",
+          "suggestedByGardener": "suggerita dal Giardiniere; nessuno ha ancora deciso",
           "suggestionsBody": "Punto vuoto: il Giardiniere l’ha suggerito e nessuno ha ancora deciso. Decidi in Connessioni o nella Posta in arrivo.",
-          "suggestionsInDrawing": "Suggerimenti nel disegno"
+          "suggestionsInDrawing": "Suggerimenti nel disegno",
+          "suggestedUnknown": "suggerita; nessuno ha ancora deciso",
+          "decide": "Decidere nelle connessioni della nota",
+          "nothingSelected": "Niente di selezionato",
+          "nothingHint": "Scegli una connessione nel disegno o nell’elenco; anche le frecce percorrono il disegno."
         },
         "scope": {
           "branchHint": "Le note di un argomento e i legami tra loro",
@@ -5339,7 +5328,9 @@
           "supportsOne": "sostiene {count} nota",
           "supportsOther": "sostiene {count} note",
           "supportsUndirectedOne": "{count} sostegno senza direzione data",
-          "supportsUndirectedOther": "{count} sostegni senza direzione data"
+          "supportsUndirectedOther": "{count} sostegni senza direzione data",
+          "contradictsUndirectedOne": "{count} contraddizione senza direzione data",
+          "contradictsUndirectedOther": "{count} contraddizioni senza direzione data"
         },
         "states": {
           "emptyAction": "Apri la nota",
@@ -5350,7 +5341,10 @@
           "missingBody": "Apri un’altra nota nel Grafo, o guarda un ramo."
         },
         "truncationOne": "Le {shown} connessioni più forti su {total}. La più debole non è disegnata; è in Connessioni.",
-        "truncationOther": "Le {shown} connessioni più forti su {total}. Le {rest} più deboli non sono disegnate; sono tutte in Connessioni."
+        "truncationOther": "Le {shown} connessioni più forti su {total}. Le {rest} più deboli non sono disegnate; sono tutte in Connessioni.",
+        "kickerPlainNoPlace": "Grafo · nota senza posto",
+        "connectionsOf": "{shown} di {total} connessioni",
+        "untitled": "Nota senza titolo"
       }
     },
     "health": {
@@ -6531,15 +6525,12 @@
   },
   "context": {
     "graph": {
-      "chipsNote": "L’elenco completo, con il percorso di ogni nota, è accanto in Connessioni; il disegno, nel Grafo.",
       "hint": "Più vicino al centro, più confidenza.",
-      "label": "Grafo di questa nota: {connections}, numerate",
       "listLabel": "Le connessioni numerate",
       "more": "e altre {count}",
       "openMap": "Apri nella Mappa",
       "showList": "Vedi come elenco",
-      "suggested": "suggerita",
-      "title": "Grafo di questa nota"
+      "suggested": "suggerita"
     }
   }
 }

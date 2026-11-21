@@ -88,6 +88,8 @@ export interface ChartFrameProps {
    * of at the top of an empty card. Without it the block sits at the body's left, as before.
    */
   backdrop?: ReactNode;
+  /** The widest the empty or error block stands over the backdrop (CSS length; default 32rem). */
+  stateMaxWidth?: string;
   className?: string;
 }
 
@@ -120,6 +122,7 @@ export function ChartFrame({
   announcement,
   reservedHeight,
   backdrop,
+  stateMaxWidth = "32rem",
   className
 }: ChartFrameProps) {
   const bodyId = useId();
@@ -202,7 +205,9 @@ export function ChartFrame({
               >
                 {backdrop}
               </div>
-              <div className="relative w-full max-w-[32rem]">{stateBlock}</div>
+              <div className="relative w-full" style={{ maxWidth: stateMaxWidth }}>
+                {stateBlock}
+              </div>
             </div>
           ) : stateBlock ? (
             stateBlock

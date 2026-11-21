@@ -1582,11 +1582,26 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const right: SweepGroup[] = [];
   const left: SweepGroup[] = [];
   let inRight = 0;
+  const half = Math.ceil(total / 2);
   for (const group of groups) {
-    if (inRight < total / 2) {
-      right.push(group);
-      inRight += group.items.length;
-    } else left.push(group);
+    if (inRight >= total / 2) {
+      left.push(group);
+      continue;
+    }
+    // The group that crosses the half splits in two of the same kind, its header on both sides,
+    // when the whole of it would leave one column at least three labels heavier than the other (a
+    // dominant kind on one side: 39 + 1, or one kind alone). T212 round 2.
+    const need = half - inRight;
+    const whole = inRight + group.items.length;
+    const imbalance = Math.abs(whole - (total - whole));
+    if (need >= 1 && need < group.items.length && imbalance >= 3) {
+      right.push({ ...group, items: group.items.slice(0, need) });
+      left.push({ ...group, items: group.items.slice(need) });
+      inRight += need;
+      continue;
+    }
+    right.push(group);
+    inRight += group.items.length;
   }
   left.reverse();
 
@@ -1712,12 +1727,23 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
         }
       blocks.forEach(measureBlock);
       let height = position(blocks, side);
-      // Too tall: two-line titles fall back to one line, the weakest first, the longest first.
+      // Too tall: two-line titles fall back to one line, those whose one line keeps at least
+      // `denseMinWords` first (a cut that leaves a 2- or 4-word stub only when nothing else fits;
+      // T212 round 2), then the weakest, the longest.
+      const keepsWords = (block: Block) => {
+        const one = wrapText(
+          block.item!.title,
+          room(block.w),
+          wrapOptions(block.item!.selected ? s.labelSelected : s.label, 1)
+        );
+        return !one.cut || shownWordCount(one.lines) >= s.denseMinWords;
+      };
       while (height > band) {
         const two = blocks
           .filter((block) => block.type === "item" && block.lines.length > 1 && !block.force1)
           .sort(
             (p, q) =>
+              Number(keepsWords(q)) - Number(keepsWords(p)) ||
               q.item!.strength - p.item!.strength ||
               q.item!.title.length - p.item!.title.length ||
               (p.item!.id < q.item!.id ? -1 : 1)
@@ -1832,7 +1858,11 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const geo: Geo[] = labels.map((label) => {
     const ax = label.side === "R" ? label.x - s.anchorGap : label.x + s.anchorGap;
     const ay = label.top + s.lineHeight / 2;
-    const ray = Math.atan2(ay - cy, ax - cx);
+    // The left column's rays run through 9 o'clock, where atan2 jumps from π to −π: read them on
+    // [0, 2π) so the column sorts and spreads in one unbroken order (a mark at 9 o'clock was never
+    // pushed off its neighbour across the seam; T212 round 2).
+    const atan = Math.atan2(ay - cy, ax - cx);
+    const ray = label.side === "L" && atan < 0 ? atan + 2 * Math.PI : atan;
     const item = itemOf.get(label.id)!;
     return { label, item, ax, ay, ray, angle: ray, r: item.ring };
   });

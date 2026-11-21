@@ -64,6 +64,10 @@ export interface ChartCursor {
   setActiveId: (id: string | null) => void;
   /** Spread on each mark (an SVG `<g>` or an HTML row). */
   itemProps: (id: string) => CursorItemProps;
+  /** The tab stop: the cursor's mark, or the first one. */
+  stopId: string | null;
+  /** Focuses a mark through the cursor's own elements (never a document query). */
+  focus: (id: string) => void;
 }
 
 /**
@@ -120,5 +124,5 @@ export function useChartCursor({
       else elements.current.delete(id);
     }
   });
-  return { activeId, setActiveId, itemProps };
+  return { activeId, setActiveId, itemProps, stopId: stop, focus };
 }

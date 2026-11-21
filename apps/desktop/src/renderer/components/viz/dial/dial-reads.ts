@@ -65,50 +65,65 @@ export function useNeighbourhood(
   return { load, retry };
 }
 
+/** What a set of details belongs to: the note they are read from and the neighbourhood answer. */
+interface DetailScope {
+  note: string;
+  generation: unknown;
+}
+
+const sameScope = (a: DetailScope, b: DetailScope) =>
+  a.note === b.note && a.generation === b.generation;
+
 /**
- * The details of `edgeIds` read from `noteId`'s side, in batches of at most 20, each id once. The
- * map grows as answers arrive; an id that failed is not asked again until the note changes.
+ * The details of `edgeIds` read from `noteId`'s side, in batches of at most 20, each id once per
+ * scope. The scope is the note and `generation` (the neighbourhood answer they belong to): a new
+ * answer (the owner kept a suggestion, a relation went) starts over, so the readout never keeps a
+ * stale decider. An answer is never discarded because the effect re-ran (StrictMode, a hover that
+ * moved on): the setter keeps it while its scope is current. An id whose read failed is asked again
+ * the next time the wanted ids change.
  */
 export function useRelationDetails(
   edgeIds: readonly string[],
   noteId: string,
-  active: boolean
+  active: boolean,
+  generation: unknown = null
 ): ReadonlyMap<string, RelationDetail> {
-  // Kept per note: a detail is read from the note's side, so another note starts empty.
   const [details, setDetails] = useState<{
-    note: string;
+    scope: DetailScope;
     map: ReadonlyMap<string, RelationDetail>;
-  }>({ note: noteId, map: new Map() });
-  const asked = useRef({ note: noteId, ids: new Set<string>() });
+  }>({ scope: { note: noteId, generation }, map: new Map() });
+  const asked = useRef<{ scope: DetailScope; ids: Set<string> }>({
+    scope: { note: noteId, generation },
+    ids: new Set()
+  });
   const key = edgeIds.join(",");
   useEffect(() => {
-    if (!active || typeof window === "undefined" || !window.app) return undefined;
-    if (asked.current.note !== noteId) asked.current = { note: noteId, ids: new Set() };
-    const wanted = edgeIds.filter((id) => !asked.current.ids.has(id));
-    if (wanted.length === 0) return undefined;
-    let live = true;
+    if (!active || typeof window === "undefined" || !window.app) return;
+    const scope: DetailScope = { note: noteId, generation };
+    if (!sameScope(asked.current.scope, scope)) asked.current = { scope, ids: new Set() };
+    const mine = asked.current;
+    const wanted = edgeIds.filter((id) => !mine.ids.has(id));
     for (let start = 0; start < wanted.length; start += relationDetailLimits.ids) {
       const batch = wanted.slice(start, start + relationDetailLimits.ids);
-      for (const id of batch) asked.current.ids.add(id);
+      for (const id of batch) mine.ids.add(id);
       window.app.objects.relationDetail({ relationIds: batch, noteId }).then(
-        (answer) => {
-          if (!live) return;
+        (answer) =>
           setDetails((previous) => {
-            const next = new Map(previous.note === noteId ? previous.map : []);
+            // An answer for a scope that is no longer asked about is dropped; any other is kept.
+            if (asked.current !== mine) return previous;
+            const next = new Map(sameScope(previous.scope, scope) ? previous.map : []);
             for (const relation of answer.relations) next.set(relation.id, relation);
-            return { note: noteId, map: next };
-          });
-        },
-        () => undefined
+            return { scope, map: next };
+          }),
+        () => {
+          for (const id of batch) mine.ids.delete(id);
+        }
       );
     }
-    return () => {
-      live = false;
-    };
     // `edgeIds` is keyed by `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, noteId, active]);
-  return details.note === noteId ? details.map : noDetails;
+  }, [key, noteId, active, generation]);
+  return sameScope(details.scope, { note: noteId, generation }) ? details.map : noDetails;
 }
 
 const noDetails: ReadonlyMap<string, RelationDetail> = new Map();

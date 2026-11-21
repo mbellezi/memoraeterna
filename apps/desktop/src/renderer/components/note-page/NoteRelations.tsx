@@ -100,8 +100,9 @@ function NoteDial({
 }) {
   const { load } = useNeighbourhood(noteId, active, revision);
   const model = useMemo(
-    () => (load.status === "ready" ? buildDialModel(load.answer) : null),
-    [load]
+    () =>
+      load.status === "ready" ? buildDialModel(load.answer, t("map.grafo.center.untitled")) : null,
+    [load, t]
   );
   const failed = load.status === "error" || load.status === "missing";
   const unavailable = useRef(onUnavailable);

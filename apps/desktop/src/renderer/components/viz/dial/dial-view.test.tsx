@@ -50,6 +50,14 @@ describe("the small dial's rows", () => {
     const html = renderToString(<SmallDial t={pt} model={model} onOpenNote={noop} />);
     expect(html).toContain(">12<");
     expect(html).not.toContain(">13<");
-    expect(html).toContain("28");
+    // 57 related, 12 drawn: the line names the 45 not drawn, the truncated total included.
+    expect(html).toContain("e mais 45");
+  });
+
+  it("draws the record's sets without a layout defect", () => {
+    for (const name of ["neighbours-5", "neighbours-11", "neighbours-24", "neighbours-40"] as const)
+      expect(view({ status: "ready", answer: dialNeighbourhood(dialSet(name)) })).not.toContain(
+        "data-layout-defects"
+      );
   });
 });

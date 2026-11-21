@@ -6,10 +6,17 @@ import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
 import { Skeleton } from "../../ui/skeleton";
 import { baselineOf, vizTextStyle, type VizFont } from "../font-metrics";
+import { formatCount } from "../headline";
 import { round1 } from "../label-board";
 import { kind as kindScale } from "../scales";
 import { layoutSmallDial, smallDial, type SmallMark } from "./dial-layout";
-import { connectionsLine, itemTitle, type DialModel } from "./dial-model";
+import {
+  confidenceText,
+  connectionsLine,
+  itemTitle,
+  relationPhrase,
+  type DialModel
+} from "./dial-model";
 
 /**
  * The small dial (F6 T212; design §5.1 "Context-panel variant", mock frame 3): the Map dial's bands,
@@ -21,6 +28,8 @@ import { connectionsLine, itemTitle, type DialModel } from "./dial-model";
  */
 
 const numberFont: VizFont = { family: "ui", size: 12, weight: 650 };
+/** Two digits (10-12) take a smaller face, so they are not cramped in the 18 px disc. */
+const twoDigitFont: VizFont = { family: "ui", size: 10, weight: 650 };
 const pillFont: VizFont = { family: "ui", size: 12, weight: 550 };
 const ink = (token: string) => `var(${token})`;
 
@@ -70,10 +79,10 @@ function NumberDisc({
       )}
       <text
         x={x}
-        y={round1(baselineOf(y - 8, 16, numberFont))}
+        y={round1(baselineOf(y - 8, 16, mark.number > 9 ? twoDigitFont : numberFont))}
         textAnchor="middle"
         style={{
-          ...vizTextStyle(numberFont),
+          ...vizTextStyle(mark.number > 9 ? twoDigitFont : numberFont),
           fill: ink(mark.item.suggested ? "--text-primary" : sheet)
         }}
       >
@@ -91,7 +100,7 @@ export function SmallDial({
   onShowList
 }: {
   t: Translator;
-  model: Pick<DialModel, "neighbours">;
+  model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>;
   onOpenNote: (noteId: string) => void;
   onOpenMap?: () => void;
   onShowList?: () => void;
@@ -189,11 +198,13 @@ export function SmallDial({
       <ol aria-label={t("context.graph.listLabel")} className="m-0 grid list-none gap-0.5 p-0">
         {marks.map((mark) => {
           const scale = kindScale(mark.item.kind);
+          const relation = `${relationPhrase(t, mark.item.kind, mark.item.direction)}, ${confidenceText(t, mark.item.band, null)}`;
           return (
             <li key={mark.item.id}>
               <button
                 type="button"
                 className="flex w-full min-w-0 items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                title={`${itemTitle(t, mark.item)} · ${relation}`}
                 onClick={() => onOpenNote(mark.item.id)}
                 onPointerEnter={() => setHover(mark.item.id)}
                 onPointerLeave={() => setHover(null)}
@@ -216,11 +227,9 @@ export function SmallDial({
                 >
                   <StanceGlyph stance={scale.glyph} size={12} />
                 </span>
-                <span
-                  className="line-clamp-2 min-w-0 text-xs text-foreground"
-                  title={itemTitle(t, mark.item)}
-                >
+                <span className="line-clamp-2 min-w-0 text-xs text-foreground">
                   {itemTitle(t, mark.item)}
+                  <span className="sr-only">{`, ${relation}`}</span>
                 </span>
               </button>
             </li>
@@ -230,7 +239,7 @@ export function SmallDial({
       <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {layout.rest > 0 ? (
           <span className="text-muted-foreground">
-            {t("context.graph.more", { values: { count: String(layout.rest) } })}
+            {t("context.graph.more", { values: { count: formatCount(t.locale, layout.rest) } })}
           </span>
         ) : null}
         {onOpenMap ? (
@@ -275,14 +284,34 @@ export function SmallDialCounts({
   );
 }
 
-/** Loading in the small dial's shape: the disc and four rows. */
+/**
+ * Loading in the small dial's shape and at its success height: the 202 px disc in the figure's
+ * square, and six rows of a numbered disc and two lines of title.
+ */
 export function SmallDialSkeleton() {
+  const box = (smallDial.arcRadius + smallDial.arcWidth) * 2 + 8;
   return (
     <div className="grid gap-3" aria-hidden="true" data-small-dial-skeleton="">
-      <Skeleton className="mx-auto size-[218px]" style={{ borderRadius: "50%" }} />
-      {[0, 1, 2, 3].map((row) => (
-        <Skeleton key={row} className="h-8 w-full" />
-      ))}
+      <div className="mx-auto grid place-items-center" style={{ width: box, height: box }}>
+        <Skeleton
+          className="h-auto"
+          style={{ width: smallDial.disc * 2, height: smallDial.disc * 2, borderRadius: "50%" }}
+        />
+      </div>
+      <div className="grid gap-0.5">
+        {["w-4/5", "w-3/4", "w-5/6", "w-2/3", "w-4/5", "w-3/5"].map((width, row) => (
+          <div key={row} className="flex items-start gap-2 px-1 py-1">
+            <Skeleton
+              className="h-auto shrink-0"
+              style={{ width: 18, height: 18, borderRadius: "50%" }}
+            />
+            <div className="grid min-w-0 flex-1 gap-1.5 pt-0.5">
+              <Skeleton className={cn("h-3", width)} />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

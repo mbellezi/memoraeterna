@@ -78,8 +78,10 @@ export function ScopePicker({
         <DropdownMenuLabel>{t("map.grafo.center.scope.menu")}</DropdownMenuLabel>
         <DropdownMenuItem
           disabled={!onCenter}
+          // Already centred, the item says what it shows; only a branch without a note to centre
+          // on sends the person to a note.
           description={
-            onCenter
+            onCenter || value === "center"
               ? t("map.grafo.center.scope.centerHint")
               : t("map.grafo.center.scope.centerNone")
           }

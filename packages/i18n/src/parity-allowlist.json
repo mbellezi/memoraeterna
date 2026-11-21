@@ -212,8 +212,6 @@
     "notePage.card.sentence",
     "notePage.evidence.page",
     "notePage.evidence.passage",
-    "notePage.graph.notesMany",
-    "notePage.graph.notesOne",
     "notePage.kind",
     "notePage.relations.title",
     "objects.kinds.note",
