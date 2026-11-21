@@ -173,6 +173,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/destinations/map/relations/RelationsTable.tsx",
     "workspace/destinations/map/relations/relations-table.screen.tsx"
   ),
+  // Map › Ramo (F6 T216): one branch as an outline, the selected note's connections in the gutter.
+  entry(
+    "map-ramo",
+    "destination",
+    "workspace/destinations/map/branch/RamoLens.tsx",
+    "workspace/destinations/map/branch/ramo.screen.tsx"
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),

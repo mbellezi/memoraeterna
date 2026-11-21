@@ -4,15 +4,17 @@ import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
 import { formatView, parseViewAddress, type MapLens } from "../../route";
+import { RamoLens, type RamoScope } from "./branch/RamoLens";
 import type { BranchScope } from "./relations/branch-model";
 import { RelationsLens } from "./relations/RelationsLens";
 import { ShapeScreen } from "./shape/ShapeScreen";
 import { panelDomId, tabDomId, ViewSwitch } from "./shape/ViewSwitch";
 
 /**
- * The Map destination's root (design record §7.5): the title, the two views of the tree and the
- * view itself. The tab is part of the root's address (`memora://view/map/<lens>`), so the stack
- * remembers it. "Árvore" (`shape`) is the size and health of the tree; "Grafo" (`relations`) is the
+ * The Map destination's root (design record §7.5): the title, the three lenses of the tree and the
+ * lens itself. The tab is part of the root's address (`memora://view/map/<lens>`), so the stack
+ * remembers it. "Árvore" (`shape`) is the size and health of the tree; "Ramo" (`branch`, F6 T216)
+ * one branch as an outline with the selected note's connections; "Grafo" (`relations`) the
  * connections among the notes of one branch (a topic, or the source the Map was opened for). As
  * the previous panel the root shows the tree's table whatever the tab. The root
  * reports its own `data-surface` and `data-state`, as the stack draws no frame around a root.
@@ -85,9 +87,14 @@ export function MapRoot({
   const prefix = useId();
   const [shapeState, setShapeState] = useState<PanelLoadState>("loading");
   const [relationsState, setRelationsState] = useState<PanelLoadState>("loading");
+  const [branchState, setBranchState] = useState<PanelLoadState>("loading");
   const compact = mode === "compact";
   const showsTree = lens === "shape" || compact;
-  const state: PanelLoadState = showsTree ? shapeState : relationsState;
+  const state: PanelLoadState = showsTree
+    ? shapeState
+    : lens === "branch"
+      ? branchState
+      : relationsState;
   useEffect(() => {
     onState(state);
   }, [onState, state]);
@@ -127,8 +134,10 @@ export function MapRoot({
             label={t("map.lens.label")}
             value={lens}
             idPrefix={prefix}
+            // The mock's order: Árvore · Ramo · Grafo (F6 T216).
             items={[
               { id: "shape", label: t("map.lens.shape") },
+              { id: "branch", label: t("map.lens.branch") },
               { id: "relations", label: t("map.lens.relations") }
             ]}
             onChange={openLens}
@@ -163,6 +172,24 @@ export function MapRoot({
             onOpenInbox={() => onOpen(formatView({ view: "inbox" }))}
             onBack={() => originTopic && onOpen(originTopic)}
           />
+        ) : lens === "branch" ? (
+          <RamoLens
+            t={t}
+            active={active}
+            scope={ramoScope(scope)}
+            onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+            onOpenTopic={(topicId) => onOpen(formatObjectAddress({ kind: "topic", id: topicId }))}
+            onCenter={(noteId) =>
+              onOpen(
+                formatView({ view: "map", lens: "relations", scope: { kind: "note", id: noteId } })
+              )
+            }
+            onShowTree={() => openLens("shape")}
+            onScopeChange={(next) =>
+              onOpen(formatView({ view: "map", lens: "branch", scope: next }), { replace: true })
+            }
+            onState={setBranchState}
+          />
         ) : (
           <RelationsLens
             t={t}
@@ -192,6 +219,14 @@ const readTopicId = (address: string): string | null => {
   const parsed = parseObjectAddress(address);
   return parsed?.kind === "topic" ? parsed.id : null;
 };
+
+/** Ramo's scope: a topic (its branch) or a note (its area, the note selected); else none. */
+function ramoScope(scope: string | null): RamoScope | null {
+  const parsed = scope ? parseObjectAddress(scope) : null;
+  if (parsed?.kind === "topic" || parsed?.kind === "note")
+    return { kind: parsed.kind, id: parsed.id };
+  return null;
+}
 
 /** The Grafo's branch: the topic or source of the root's address; any other object picks none. */
 function branchScope(scope: string | null): BranchScope | null {

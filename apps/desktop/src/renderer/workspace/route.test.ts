@@ -48,6 +48,16 @@ describe("parseAddress", () => {
       ["memora://inbox", { view: "inbox" }],
       [`memora://inbox?kind=${inboxKinds[0]}`, { view: "inbox", kind: inboxKinds[0] }],
       ["memora://map/relations", { view: "map", lens: "relations" }],
+      // Ramo (F6 T216): a topic's branch, and a note's (its area, the note selected).
+      ["memora://map/branch", { view: "map", lens: "branch" }],
+      [
+        `memora://map/branch?scope=${encodeURIComponent(`memora://topic/${topic}`)}`,
+        { view: "map", lens: "branch", scope: { kind: "topic", id: topic } }
+      ],
+      [
+        `memora://map/branch?scope=${encodeURIComponent(`memora://note/${id}`)}`,
+        { view: "map", lens: "branch", scope: { kind: "note", id } }
+      ],
       [
         `memora://map/shape?scope=${encodeURIComponent(`memora://topic/${topic}`)}`,
         { view: "map", lens: "shape", scope: { kind: "topic", id: topic } }
@@ -103,6 +113,8 @@ describe("parseAddress", () => {
       "memora://map",
       "memora://map/atlas",
       "memora://map/relations/extra",
+      "memora://map/branch/extra",
+      "memora://map/ramo",
       `memora://map/relations?scope=memora://topic/${topic}#passage=${id}`,
       `memora://map/relations?scope=${encodeURIComponent(`memora://topic/${topic}#passage=${id}`)}`,
       "memora://map/relations?scope=memora%3A%2F%2Fwiki%2Fx",
@@ -160,6 +172,10 @@ describe("formatView", () => {
     // The Grafo centred on one note (F6 T212).
     { view: "map", lens: "relations", scope: { kind: "note", id } },
     { view: "map", lens: "shape", scope: { kind: "topic", id: topic } },
+    // Ramo (F6 T216).
+    { view: "map", lens: "branch" },
+    { view: "map", lens: "branch", scope: { kind: "topic", id: topic } },
+    { view: "map", lens: "branch", scope: { kind: "note", id } },
     { view: "settings" },
     ...settingsSectionIds.map((section) => ({ view: "settings", section }) as ViewAddress),
     { view: "settings", section: "advanced", setting: "graphWheelZoomSensitivity" },

@@ -1,0 +1,286 @@
+import { describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
+
+import type { DialNeighbour } from "../../../../components/viz/dial/dial-model";
+import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
+import { ramoFrame40, toRamoReads, type RamoFixtureInput } from "./__fixtures__/ramo-fixtures";
+import {
+  columnHead,
+  defaultOpen,
+  drawnRootOf,
+  listedNotes,
+  phraseRuns,
+  plainPhrase,
+  ramoHeadline,
+  ramoKicker,
+  ramoLevels,
+  ramoPhrase,
+  ramoTopicsOf,
+  targetOf
+} from "./ramo-model";
+
+const pt = createTranslator("pt-BR");
+const en = createTranslator("en");
+/** A count held to its noun (the messages' no-break space). */
+const nb = (text: string) => text.replace(/(\d) /gu, "$1 ");
+
+/** The accepted 40-topic frame, read as the lens reads it. */
+const frame = toRamoReads(ramoFrame40("pt-BR"), "pt-BR");
+const model = ramoModelOf(frame, pt);
+const titleOf = (key: string) => model.byKey.get(key)?.title;
+
+describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () => {
+  it("draws 7 topics, 29 subtopics and 4 at the third level below the area, the root in the crumb", () => {
+    expect(model.drawnRootId).toBe(frame.areaId);
+    expect(model.crumb.map((topic) => topic.title)).toEqual(["Memória e aprendizagem"]);
+    expect(model.levels).toBe(3);
+    expect(model.branch).toEqual({ notes: 405, topics: 7, subtopics: 33 });
+    const topicRows = model.flat.filter((row) => row.kind === "topic");
+    expect(topicRows).toHaveLength(40);
+    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 7 tópicos e 33 subtópicos"));
+  });
+
+  it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {
+    expect(model.counts).toEqual({ listed: 3, collapsed: 11, outside: 1, total: 15, unread: 0 });
+    expect(ramoHeadline(pt, model)).toBe(
+      "Esta nota tem 15 conexões: 3 com notas listadas, 11 com tópicos recolhidos e 1 fora deste ramo".replace(
+        /(\d+) /gu,
+        "$1 "
+      )
+    );
+    expect(ramoHeadline(en, ramoModelOf(toRamoReads(ramoFrame40("en"), "en"), en))).toContain(
+      "15 connections"
+    );
+  });
+
+  it("ends each connection on the deepest drawn row of its way: notes listed, else the collapsed topic", () => {
+    const ends = model.targets.map((row) => [
+      row.title,
+      row.target!.kind,
+      row.target!.members.length
+    ]);
+    expect(ends).toEqual([
+      ["Ebbinghaus reaprendeu listas de sílabas sem sentido", "depends_on", 1],
+      ["Listas reaprendidas após 24 horas pouparam um terço das repetições", "example_of", 1],
+      ["Savings superestima a retenção em listas curtas", "contradicts", 1],
+      ["Savings em textos com sentido", "extends", 2],
+      ["Sílabas sem sentido", "depends_on", 2],
+      ["Flashcards e Anki", "related", 3],
+      ["Efeito de teste", "supports", 2],
+      ["Estudo para concursos", "example_of", 2]
+    ]);
+    // "fora deste ramo": the one note of another area, named by its place.
+    expect(model.outside.map((each) => each.placeTitle)).toEqual(["Machado de Assis"]);
+  });
+
+  it("marks the selected note's way to the root, and only it", () => {
+    const path = model.flat.filter((row) => row.onPath).map((row) => row.title);
+    expect(path).toEqual([
+      "Modelos da curva do esquecimento",
+      "Medida de savings",
+      "Savings em listas de sílabas",
+      "A medida de savings estima quanto a aprendizagem anterior facilita a reaprendizagem"
+    ]);
+    expect(model.selectedKey).toBe(`note:${frame.selectedId}`);
+    expect(titleOf(model.selectedKey!)).toMatch(/^A medida de savings/u);
+  });
+
+  it('lists the remainder of an open topic as one row: "+10 notas" or the direct-notes box', () => {
+    const listsTopic = model.flat.find((row) => row.title === "Savings em listas de sílabas")!;
+    expect(listsTopic.children.map((row) => row.kind)).toEqual([
+      "note",
+      "note",
+      "note",
+      "note",
+      "more"
+    ]);
+    expect(listsTopic.children.at(-1)!.count).toBe(10);
+    const savings = model.flat.find((row) => row.title === "Medida de savings")!;
+    expect(savings.children.at(-1)).toMatchObject({ kind: "direct", count: 6 });
+  });
+});
+
+describe("the hoist rule", () => {
+  /** The frame with one more level: the selected note in a fourth-level topic. */
+  const deeper = (): RamoFixtureInput => {
+    const input = ramoFrame40("pt-BR");
+    const lists = input.root.children[0]!.children[0]!.children[0]!;
+    const notes = lists.children;
+    const fourth = {
+      ...lists,
+      id: "00000000-0000-4000-8000-000000079999",
+      name: "Listas de treze sílabas",
+      notes: 6,
+      children: notes
+    };
+    (lists as { children: unknown }).children = [fourth];
+    return input;
+  };
+
+  it("keeps the area as the drawn root while the note's topic is within three levels", () => {
+    const topics = ramoTopicsOf(frame.shape.nodes);
+    const selected = {
+      id: frame.selectedId,
+      title: "",
+      place: frame.neighbourhood.nodes[0]!.place
+    };
+    expect(drawnRootOf(topics, frame.areaId, selected)).toBe(frame.areaId);
+  });
+
+  it("re-roots three levels above a deeper note's topic; the crumb names the way from the area", () => {
+    const reads = toRamoReads(deeper(), "pt-BR");
+    const hoisted = ramoModelOf(reads, pt);
+    expect(hoisted.crumb.map((topic) => topic.title)).toEqual([
+      "Memória e aprendizagem",
+      "Modelos da curva do esquecimento"
+    ]);
+    expect(hoisted.rootDepth).toBe(2);
+    expect(hoisted.levels).toBe(ramoLevels);
+    expect(columnHead(pt, hoisted.rootDepth + 1)).toBe("Subtópicos");
+    expect(columnHead(pt, hoisted.rootDepth + 3)).toBe("4º nível");
+    // The selected note is drawn; the other topics of the area are outside the drawn root.
+    expect(hoisted.selectedKey).not.toBeNull();
+    expect(hoisted.outside.length).toBeGreaterThan(model.outside.length);
+  });
+
+  it("never hides the selected note, at any depth, over 200 generated branches", () => {
+    let hoisted = 0;
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const branch = generatedBranch(seed);
+      const each = ramoModelOf(branch.reads, pt, branch.useDefaultOpen ? null : undefined);
+      expect(each.selectedKey, `seed ${seed}`).not.toBeNull();
+      if (each.drawnRootId !== each.rootId) hoisted += 1;
+      // The drawn branch holds three levels at most.
+      expect(each.levels).toBeLessThanOrEqual(ramoLevels);
+      // Every connection is counted once: on a row, or outside.
+      const onRows = each.targets.reduce((sum, row) => sum + row.target!.members.length, 0);
+      expect(onRows + each.outside.length).toBe(each.counts.total);
+    }
+    expect(hoisted).toBeGreaterThan(10);
+  });
+});
+
+describe("the default open rule", () => {
+  it("opens the selected note's way and the first level's topics that have subtopics", () => {
+    const topics = ramoTopicsOf(frame.shape.nodes);
+    const selected = {
+      id: frame.selectedId,
+      title: "",
+      place: frame.neighbourhood.nodes[0]!.place
+    };
+    const open = defaultOpen(topics, frame.areaId, selected);
+    // The frame's own open topics are this rule's.
+    expect([...open].sort()).toEqual([...frame.open].sort());
+  });
+});
+
+describe("listed notes", () => {
+  const note = (id: string, title: string) => ({ id, title });
+  it("lists the connected ones by title, then fills from the page up to two", () => {
+    expect(
+      listedNotes(
+        [note("b", "Beta")],
+        [note("a", "Alfa"), note("c", "Gama"), note("b", "Beta")],
+        9,
+        "pt-BR"
+      )
+    ).toEqual([note("b", "Beta"), note("a", "Alfa")]);
+    expect(
+      listedNotes([note("z", "Zeta"), note("y", "Ípsilon")], [note("a", "Alfa")], 9, "pt-BR")
+    ).toEqual([note("y", "Ípsilon"), note("z", "Zeta")]);
+    // A topic with one note lists one.
+    expect(listedNotes([], [note("a", "Alfa"), note("c", "Gama")], 1, "pt-BR")).toEqual([
+      note("a", "Alfa")
+    ]);
+  });
+});
+
+describe("one arc per row", () => {
+  const member = (
+    kind: DialNeighbour["kind"],
+    direction: DialNeighbour["direction"],
+    suggested = false
+  ) => ({ kind, direction, suggested }) as DialNeighbour;
+  it("is mixed when kinds differ, directed only when every member agrees, suggested when all are", () => {
+    expect(targetOf([member("supports", "in"), member("supports", "in")])).toMatchObject({
+      kind: "supports",
+      direction: "in",
+      suggested: false
+    });
+    expect(targetOf([member("supports", "in"), member("contradicts", "in", true)])).toMatchObject({
+      kind: "mixed",
+      direction: "none",
+      suggestions: 1,
+      suggested: false
+    });
+    expect(targetOf([member("extends", "in", true), member("extends", "out", true)])).toMatchObject(
+      {
+        kind: "extends",
+        direction: "none",
+        suggested: true
+      }
+    );
+  });
+});
+
+describe("the phrases", () => {
+  const target = (
+    kind: DialNeighbour["kind"] | "mixed",
+    direction: DialNeighbour["direction"],
+    count = 1
+  ) => ({
+    kind,
+    direction,
+    suggested: false,
+    suggestions: 0,
+    members: Array.from({ length: count }, () => ({}) as DialNeighbour)
+  });
+  const say =
+    (t: typeof pt, ...args: Parameters<typeof target>) =>
+    (compact: boolean) =>
+      plainPhrase(ramoPhrase(t, target(...args), compact));
+
+  it("names the subject by direction, wide and compact (960)", () => {
+    expect(say(pt, "supports", "in")(false)).toBe("apoia esta nota");
+    expect(say(pt, "depends_on", "out")(false)).toBe("esta nota depende desta");
+    expect(say(pt, "depends_on", "out", 2)(false)).toBe("esta nota depende de 2");
+    expect(say(pt, "extends", "in", 2)(false)).toBe(nb("2 estendem esta nota"));
+    expect(say(pt, "depends_on", "out")(true)).toBe("esta depende desta");
+    expect(say(pt, "depends_on", "out", 2)(true)).toBe("esta depende de 2");
+    expect(say(pt, "contradicts", "in")(true)).toBe("contradiz");
+    expect(say(pt, "example_of", "in")(true)).toBe("é exemplo");
+    expect(say(pt, "extends", "in", 2)(true)).toBe(nb("2 estendem"));
+    expect(say(pt, "supports", "in", 2)(true)).toBe(nb("2 apoiam"));
+    expect(say(en, "depends_on", "out")(true)).toBe("this one depends on it");
+    expect(say(en, "depends_on", "out", 2)(true)).toBe("this one depends on 2");
+  });
+
+  it('marks "esta nota" as its own run, in the secondary tone', () => {
+    expect(phraseRuns("apoia [esta nota]")).toEqual([
+      { text: "apoia ", tone: "kind" },
+      { text: "esta nota", tone: "note" }
+    ]);
+    expect(ramoPhrase(pt, target("supports", "in"), false).at(-1)).toEqual({
+      text: "esta nota",
+      tone: "note"
+    });
+  });
+
+  it("holds every count to its noun with a no-break space", () => {
+    for (const compact of [false, true])
+      for (const kind of [
+        "supports",
+        "extends",
+        "example_of",
+        "depends_on",
+        "related",
+        "contradicts",
+        "mixed"
+      ] as const)
+        for (const direction of ["in", "out", "none"] as const)
+          for (const t of [pt, en]) {
+            const text = say(t, kind, direction, 3)(compact);
+            expect(text, `${t.locale} ${kind} ${direction}`).not.toMatch(/\b3 /u);
+          }
+  });
+});

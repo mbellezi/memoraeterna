@@ -73,6 +73,25 @@ describe("the Grafo's picked branch lives in the Map's address", () => {
   });
 });
 
+describe("the Map's three lenses (F6 T216)", () => {
+  it("names them in the mock's order, Árvore · Ramo · Grafo, and opens Ramo by its address", async () => {
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const en = createTranslator("en");
+    const tabs = [...dom.document.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      en("map.lens.shape"),
+      en("map.lens.branch"),
+      en("map.lens.relations")
+    ]);
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(dom.document.querySelector('[data-surface="map-ramo"]')).toBeTruthy();
+    // The Grafo's tab goes to its own address.
+    await dom.act(() => void (tabs[2] as HTMLButtonElement).click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
+  });
+});
+
 describe("where the Map lands (gate U2)", () => {
   it("reads an address with no Map view as the tree, the first tab, never the denser graph", () => {
     expect(readMapAddress(formatView({ view: "home" })).lens).toBe("shape");

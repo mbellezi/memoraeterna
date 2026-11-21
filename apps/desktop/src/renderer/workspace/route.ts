@@ -47,7 +47,8 @@ export const libraryStatuses = ["processing", "ready", "failed", "needsYou", "st
 export type LibraryStatus = (typeof libraryStatuses)[number];
 export const libraryTabs = ["sources", "questions"] as const;
 export type LibraryTab = (typeof libraryTabs)[number];
-export const mapLenses = ["relations", "shape"] as const;
+/** The Map's lenses: "Grafo" (`relations`), "Árvore" (`shape`) and "Ramo" (`branch`, F6 T216). */
+export const mapLenses = ["relations", "shape", "branch"] as const;
 export type MapLens = (typeof mapLenses)[number];
 
 /**
