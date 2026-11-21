@@ -2,7 +2,7 @@
 // while another Memora Electron runs or another task holds LOCAL_MODEL_BUSY), builds the app, and
 // makes BASE-J, the profile every spec clones:
 //
-//   an empty userData at `.cache/f5/scratch/journeys/<run>/profiles/base`, the first run in Hybrid
+//   an empty userData at `.cache/<phase>/scratch/journeys/<run>/profiles/base`, the first run in Hybrid
 //   played in the built app through `window.app` (the onboarding's own calls, in the order of
 //   `S/first-run-sequence.ts`), the writer signed in with the DEV Codex credential stub (the one
 //   step a harness cannot play: a browser sign-in), the two first-run models installed from the DEV
@@ -39,7 +39,7 @@
 // worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
 // (default `firstrun-hybrid-f4`); MEMORA_JOURNEYS_BASE_FROM is refused. Every launch records on the
 // run's clone of that cassette; the source is never written. It leaves, under
-// `.cache/f5/scratch/journeys/<run>/`: `cassettes/<name>/`, the take (the calls the source held plus
+// `.cache/<phase>/scratch/journeys/<run>/`: `cassettes/<name>/`, the take (the calls the source held plus
 // every new one); `record.json`, what each launch served and recorded per task type, the live tokens,
 // failed AI calls, failed or repeated jobs and its `void` list (promote the take only when it is
 // empty); `profiles/` (they hold the real credential, encrypted: never reuse them, delete them after

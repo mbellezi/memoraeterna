@@ -1,8 +1,9 @@
 // Scratch profiles of the journeys (F5 T137, spec 5.1 and 5.3). Every profile a journey starts lives
-// under `<repo>/.cache/f5/scratch/journeys/<run>/profiles/<name>`, made by an APFS clone (`cp -cR`)
+// under `<repo>/.cache/<phase>/scratch/journeys/<run>/profiles/<name>`, made by an APFS clone (`cp -cR`)
 // of BASE-J or of a named source; nothing else is accepted, so a journey can never start the owner's
 // profiles, `.cache/profiles/*` or the default userData. The run's screenshots and reports go to
-// `<repo>/.cache/f5/journeys/<run>/`.
+// `<repo>/.cache/<phase>/journeys/<run>/`. The phase is a parameter (F6 D27): `f6` by default, so the
+// evidence of F6's runs lands under `.cache/f6/`.
 //
 // Profiles sit in a `profiles/` folder of the run because the DEV fake remote providers
 // (`MEMORA_FAKE_REMOTE`) only start on a profile inside `<MEMORA_SOAK_DATA_ROOT>/profiles/`.
@@ -24,12 +25,27 @@ export const runKnob = "MEMORA_JOURNEYS_RUN";
 export const runIdPattern = /^\d{8}T\d{6}Z(?:-[a-z0-9]{1,24})?$/u;
 const profileNamePattern = /^[a-z0-9][a-z0-9-]{0,47}$/u;
 
-export function journeysScratchRoot(repoRoot: string): string {
-  return join(repoRoot, ".cache", "f5", "scratch", "journeys");
+/** The phase whose `.cache/<phase>/` folders a journeys run uses unless it names another. */
+export const currentJourneysPhase = "f6";
+const phasePattern = /^f\d+$/u;
+
+function checkedPhase(phase: string): string {
+  if (!phasePattern.test(phase)) throw new Error(`A journeys phase looks like f6: ${phase}`);
+  return phase;
 }
 
-export function journeysEvidenceRoot(repoRoot: string): string {
-  return join(repoRoot, ".cache", "f5", "journeys");
+export function journeysScratchRoot(
+  repoRoot: string,
+  phase: string = currentJourneysPhase
+): string {
+  return join(repoRoot, ".cache", checkedPhase(phase), "scratch", "journeys");
+}
+
+export function journeysEvidenceRoot(
+  repoRoot: string,
+  phase: string = currentJourneysPhase
+): string {
+  return join(repoRoot, ".cache", checkedPhase(phase), "journeys");
 }
 
 /** A run id from the clock (UTC, to the second). */
@@ -40,10 +56,12 @@ export function newRunId(now: Date = new Date()): string {
 export interface JourneysRun {
   id: string;
   repoRoot: string;
-  /** `.cache/f5/scratch/journeys/<run>`: the data root of the run (profiles, cassettes). */
+  /** The phase folder the run lives in (`f6`). */
+  phase: string;
+  /** `.cache/<phase>/scratch/journeys/<run>`: the data root of the run (profiles, cassettes). */
   scratchDir: string;
   profilesDir: string;
-  /** `.cache/f5/journeys/<run>`: screenshots, contrast scans, reports. */
+  /** `.cache/<phase>/journeys/<run>`: screenshots, contrast scans, reports. */
   evidenceDir: string;
 }
 
@@ -54,20 +72,22 @@ export interface JourneysRun {
 export function journeysRun(
   env: Record<string, string | undefined> = process.env,
   repoRoot: string = repositoryRoot,
-  now: Date = new Date()
+  now: Date = new Date(),
+  phase: string = currentJourneysPhase
 ): JourneysRun {
   const given = env[runKnob]?.trim();
   if (given && !runIdPattern.test(given))
     throw new Error(`${runKnob} must look like 20261116T120000Z (optionally -suffix)`);
   const id = given || newRunId(now);
   env[runKnob] = id;
-  const scratchDir = join(journeysScratchRoot(repoRoot), id);
+  const scratchDir = join(journeysScratchRoot(repoRoot, phase), id);
   return {
     id,
     repoRoot,
+    phase,
     scratchDir,
     profilesDir: join(scratchDir, "profiles"),
-    evidenceDir: join(journeysEvidenceRoot(repoRoot), id)
+    evidenceDir: join(journeysEvidenceRoot(repoRoot, phase), id)
   };
 }
 
@@ -89,18 +109,22 @@ async function realpathOfNearestAncestor(path: string): Promise<string> {
 
 /**
  * Returns the real path of `path` when it is a folder strictly inside one run's folder,
- * `<repo>/.cache/f5/scratch/journeys/<run>/…`; throws otherwise. Symbolic links are resolved first,
+ * `<repo>/.cache/<phase>/scratch/journeys/<run>/…`; throws otherwise. Symbolic links are resolved first,
  * so a link out of the scratch tree does not pass. The message names the path, never a credential.
  */
-export async function assertJourneysScratchPath(path: string, repoRoot: string): Promise<string> {
+export async function assertJourneysScratchPath(
+  path: string,
+  repoRoot: string,
+  phase: string = currentJourneysPhase
+): Promise<string> {
   const refusal = () =>
     new Error(
       `Refusing ${path}: a journeys profile must be an absolute folder inside ` +
-        `${join(journeysScratchRoot(repoRoot), "<run>")}${sep}`
+        `${join(journeysScratchRoot(repoRoot, phase), "<run>")}${sep}`
     );
   if (!isAbsolute(path) || path.split(/[\\/]/u).includes("..")) throw refusal();
   const real = await realpathOfNearestAncestor(path);
-  const root = await realpathOfNearestAncestor(journeysScratchRoot(repoRoot));
+  const root = await realpathOfNearestAncestor(journeysScratchRoot(repoRoot, phase));
   const inside = relative(root, real);
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) throw refusal();
   const [run, ...rest] = inside.split(sep);
@@ -131,9 +155,10 @@ export function profileDir(run: Pick<JourneysRun, "profilesDir">, name: string):
 export async function cloneProfile(
   source: string,
   target: string,
-  repoRoot: string = repositoryRoot
+  repoRoot: string = repositoryRoot,
+  phase: string = currentJourneysPhase
 ): Promise<string> {
-  const realTarget = await assertJourneysScratchPath(target, repoRoot);
+  const realTarget = await assertJourneysScratchPath(target, repoRoot, phase);
   if (existsSync(realTarget)) throw new Error(`Refusing to clone over ${target}: it exists`);
   if (!isAbsolute(source)) throw new Error(`The clone source must be absolute: ${source}`);
   const realSource = await realpath(source);
@@ -147,8 +172,12 @@ export async function cloneProfile(
 }
 
 /** Creates an empty profile folder inside a run (an empty `userData`: the app starts from nothing). */
-export async function emptyProfile(target: string, repoRoot: string = repositoryRoot) {
-  const real = await assertJourneysScratchPath(target, repoRoot);
+export async function emptyProfile(
+  target: string,
+  repoRoot: string = repositoryRoot,
+  phase: string = currentJourneysPhase
+) {
+  const real = await assertJourneysScratchPath(target, repoRoot, phase);
   if (existsSync(real)) throw new Error(`Refusing ${target}: it exists`);
   await mkdir(real, { recursive: true });
   return real;

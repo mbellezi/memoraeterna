@@ -49,7 +49,7 @@ export function stubBaseDir(run: Pick<JourneysRun, "scratchDir">): string {
  * run's folder, a deeper one, a link out of the run, the record's own `profiles/`).
  */
 export async function assertStubTarget(
-  run: Pick<JourneysRun, "repoRoot" | "scratchDir">,
+  run: Pick<JourneysRun, "repoRoot" | "scratchDir"> & Partial<Pick<JourneysRun, "phase">>,
   dir: string
 ): Promise<string> {
   const refusal = () =>
@@ -57,7 +57,7 @@ export async function assertStubTarget(
       `Refusing to stub ${dir}: it must be a profile folder directly inside ${join(stubBaseDir(run), "profiles")}${sep}`
     );
   if (!isAbsolute(dir)) throw refusal();
-  const real = await assertJourneysScratchPath(dir, run.repoRoot);
+  const real = await assertJourneysScratchPath(dir, run.repoRoot, run.phase);
   const profiles = join(stubBaseDir(run), "profiles");
   if (!existsSync(profiles)) throw refusal();
   const inside = relative(await realpath(profiles), real);
@@ -113,7 +113,8 @@ export interface StubBaseOptions {
  * the record is written only after both swaps succeeded. Returns the stub base's folder and record.
  */
 export async function makeStubBase(
-  run: Pick<JourneysRun, "id" | "repoRoot" | "scratchDir" | "profilesDir">,
+  run: Pick<JourneysRun, "id" | "repoRoot" | "scratchDir" | "profilesDir"> &
+    Partial<Pick<JourneysRun, "phase">>,
   options: StubBaseOptions
 ): Promise<{ base: string; record: string }> {
   const recordPath = join(run.scratchDir, "base-j.json");
@@ -132,7 +133,7 @@ export async function makeStubBase(
     options.runOneShot ?? ((dir) => runElectronOneShot(run, dir, options.timeoutMs ?? 60_000));
   for (const name of stubProfiles) {
     const target = join(stub, "profiles", name);
-    await cloneProfile(join(run.profilesDir, name), target, run.repoRoot);
+    await cloneProfile(join(run.profilesDir, name), target, run.repoRoot, run.phase);
     await runOneShot(await assertStubTarget(run, target));
   }
   const written = join(stub, "base-j.json");

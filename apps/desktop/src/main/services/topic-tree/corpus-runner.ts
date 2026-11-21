@@ -41,7 +41,7 @@ import {
 import type { PgPool, TopicLoadSpace } from "@app/db";
 import { z } from "zod";
 
-import { isMeasurementProfilePath, profilesDirectory } from "../profile-reset.js";
+import { isScratchProfilePath } from "../matching-profile.js";
 import { resolveWorkspaceRoot } from "../workspace-paths.js";
 import {
   loadCorpus,
@@ -151,7 +151,7 @@ export function readCorpusConfig(
   if (!userData)
     throw new CorpusRefusal(
       "outsideProfiles",
-      `${corpusKnobs.corpus} needs MEMORA_USER_DATA_DIR to name a profile under .cache/profiles/`
+      `${corpusKnobs.corpus} needs MEMORA_USER_DATA_DIR to name a scratch profile (under .cache/profiles/ or .cache/f<N>/scratch/)`
     );
   const stageValue = env[corpusKnobs.stage]?.trim() || "all";
   const named =
@@ -514,10 +514,10 @@ export class CorpusRunner {
 
   private async preflight(stages: ReadonlySet<CorpusStage>): Promise<void> {
     const { config } = this.options;
-    if (!(await isMeasurementProfilePath(config.userDataPath, config.workspaceRoot)))
+    if (!(await isScratchProfilePath(config.userDataPath, config.workspaceRoot)))
       throw new CorpusRefusal(
         "outsideProfiles",
-        `${corpusKnobs.corpus} only fills a profile inside ${profilesDirectory.join("/")}/ (set MEMORA_USER_DATA_DIR)`
+        `${corpusKnobs.corpus} only fills a scratch profile inside .cache/profiles/ or .cache/f<N>/scratch/ (set MEMORA_USER_DATA_DIR)`
       );
     const descriptor = z
       .object({ developmentOnly: z.literal(true) })

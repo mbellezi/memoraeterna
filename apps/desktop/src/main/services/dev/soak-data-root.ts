@@ -16,8 +16,8 @@ import { SoakKnobRefusal } from "./soak-refusal.js";
 
 export const soakDataRootKnobName = "MEMORA_SOAK_DATA_ROOT";
 
-/** Which phase's run folder a plan profile writes to: F3's `f3/soak/<run>` or F4's `f4/soak/<run>`. */
-export type SoakRunFamily = "f3" | "f4";
+/** Which phase's run folder a plan profile writes to: `f3/soak/<run>`, `f4/soak/<run>` or `f6/soak/<run>`. */
+export type SoakRunFamily = "f3" | "f4" | "f6";
 
 export interface SoakPaths {
   /** The folder with `profiles/`, `corpus/`, `f2/` and the run folders. */
