@@ -1,14 +1,6 @@
 {
   "hierarchy": {
-    "counts": "{workTargets} alvos de trabalho · {structuralAncestors} ancestrais necessários · {changedPages} páginas alteradas",
-    "root": "Raiz",
-    "entityBinding": "Entidade canônica",
-    "link": {
-      "reading": "Link de leitura",
-      "subtopic": "Índice de leitura subordinado",
-      "source": "Link de fonte",
-      "related": "Link relacionado"
-    }
+    "root": "Raiz"
   },
   "home": {
     "arrived": {
@@ -241,8 +233,7 @@
     "pill": {
       "label": "Atividade: {status}",
       "loading": "Verificando a atividade…",
-      "unavailable": "Atividade indisponível",
-      "badge": "{count} aguardando sua revisão"
+      "unavailable": "Atividade indisponível"
     },
     "drawer": {
       "close": "Fechar atividade",
@@ -269,7 +260,6 @@
       }
     },
     "waiting": {
-      "empty": "Nada está em espera.",
       "jobsMany": "{count} tarefas esperam a vez. Motivo: as tarefas rodam uma após a outra.",
       "jobsOne": "1 tarefa espera a vez. Motivo: as tarefas rodam uma após a outra."
     },
@@ -316,9 +306,7 @@
     "summaryOne": "1 decisão aguardando você",
     "title": "Caixa de entrada",
     "description": "As decisões que precisam do seu julgamento, a mais arriscada primeiro.",
-    "badge": "{count} aguardando",
     "states": {
-      "loading": "Carregando sua caixa de entrada...",
       "error": "Não foi possível carregar sua caixa de entrada.",
       "empty": {
         "title": "Nada precisa de você",
@@ -622,9 +610,6 @@
       "policy": "A política automática foi pausada, alterada ou não permite esta operação."
     }
   },
-  "relationLabel": {
-    "missing": "Descrição ainda não gerada"
-  },
   "app": {
     "title": "Memora Eterna",
     "tagline": "Memória local-first para fontes, notas e evidências.",
@@ -670,14 +655,7 @@
     "changeFailed": "Não foi possível salvar a alteração."
   },
   "shell": {
-    "navigation": {
-      "label": "Navegação principal",
-      "knowledgeGraph": "Grafo do Conhecimento",
-      "settings": "Ajustes"
-    },
     "actions": {
-      "expandNavigation": "Expandir menu principal",
-      "collapseNavigation": "Recolher menu principal",
       "save": "Salvar",
       "cancel": "Cancelar",
       "close": "Fechar",
@@ -687,9 +665,7 @@
       "disconnect": "Desconectar"
     },
     "states": {
-      "ready": "Pronto",
-      "loading": "Carregando…",
-      "empty": "Nada por aqui ainda."
+      "loading": "Carregando…"
     },
     "toasts": {
       "settingsSaved": "Ajustes salvos.",
@@ -1003,103 +979,14 @@
     }
   },
   "jobs": {
-    "title": "Tarefas",
     "progress": {
       "processingSource": "Processando {title}"
-    },
-    "stages": {
-      "chunking": "Divisao em trechos",
-      "embedding": "Embedding",
-      "summarization": "Resumo",
-      "atomicNotes": "Notas atomicas",
-      "knowledgeGraph": "Grafo de conhecimento",
-      "atomicNoteMatching": "Conexao de notas",
-      "sourceMatching": "Relações entre fontes"
-    },
-    "stageStatus": {
-      "pending": "Pendente",
-      "running": "Em execucao",
-      "completed": "Concluida",
-      "failed": "Falhou",
-      "canceled": "Cancelada",
-      "skipped": "Ignorada"
-    },
-    "empty": "Nenhuma tarefa ainda.",
-    "actions": {
-      "clearCompletedOrFailed": "Limpar concluidas e falhas",
-      "clearCompletedOrFailedConfirm": "Remover todas as tarefas concluidas e que falharam?"
-    }
-  },
-  "legacy": {
-    "errors": {
-      "retired": "Os recursos da wiki antiga, do curador e da manutenção foram aposentados. Suas fontes e notas não foram afetadas."
     }
   },
   "tagInput": {
     "placeholder": "Adicionar tag",
     "hint": "Pressione Tab ou Enter para adicionar.",
     "remove": "Remover tag {tag}"
-  },
-  "intake": {
-    "confirmSelection": "Confirmar seleção ({count})",
-    "rootOnly": "Nenhum subitem selecionado. Somente a fonte completa será importada.",
-    "structureLoadFailed": "A fonte foi salva, mas não foi possível carregar a estrutura. Tente novamente sem refazer a importação.",
-    "retryStructure": "Tentar carregar subitens novamente",
-    "fileReviewHint": "Revise os capítulos e seções antes de confirmar a importação.",
-    "fileTypeHint": "Para capítulos ou seções, escolha Livro, Artigo acadêmico ou Edição de periódico acima.",
-    "detectingStructure": "Detectando capítulos e seções…",
-    "parentFirst": "Primeiro selecione ou crie a fonte mãe para continuar.",
-    "fixedParent": "Fonte mãe já vinculada",
-    "parentSearch": "Buscar pelo título (pelo menos 2 caracteres)",
-    "parentSelected": "Fonte mãe: {title}",
-    "parentEmpty": "Nenhuma fonte encontrada. Busque outro título ou crie uma nova.",
-    "parentError": "Não foi possível buscar fontes. Altere a busca para tentar novamente.",
-    "originTitle": "Como você quer começar?",
-    "originHint": "Escolha primeiro a origem. O tipo de fonte será definido junto ao conteúdo.",
-    "studio": "Escreva ou cole seu conteúdo",
-    "properties": "Propriedades",
-    "titleHint": "Se o título estiver vazio, sugerimos a primeira linha ao sair do editor.",
-    "fileStep": "Arquivo",
-    "steps": "Etapas de adição de conteúdo",
-    "processing": "Opções de processamento",
-    "sourceView": "Fonte",
-    "subitemsView": "Subitens",
-    "viewLabel": "Visão do conteúdo",
-    "viewHint": "Alterne sem perder os rascunhos de nenhuma visão.",
-    "metadataTitle": "Confira os metadados",
-    "metadataHint": "Os metadados geralmente estão no começo. Confira o texto e corrija os campos ao lado.",
-    "previewTitle": "Início do texto",
-    "previewTruncated": "A prévia mostra apenas o começo. A fonte completa é preservada.",
-    "previewEmpty": "A prévia do texto não está disponível. Você pode preencher os metadados manualmente.",
-    "captureHint": "Selecione um trecho no texto, escolha o campo de destino e aplique. Apenas esse campo será substituído.",
-    "captureField": "Usar seleção como",
-    "captureApply": "Aplicar seleção",
-    "viewOrigin": "Localizar {field} no texto",
-    "creators": "Autoria",
-    "creatorName": "Nome",
-    "creatorRole": "Papel",
-    "affiliation": "Afiliação (opcional)",
-    "addCreator": "Adicionar pessoa",
-    "removeCreator": "Remover pessoa",
-    "subitemsTitle": "Escolha o que vira subitem",
-    "subitemsHint": "Marque os itens para criá-los. Clique no título para conferir o texto e os metadados.",
-    "selectMain": "Capítulos / artigos / seções",
-    "selectAll": "Todos",
-    "selectNone": "Nenhum",
-    "filterSubitems": "Filtrar subitens",
-    "selectionOptions": "Seleção por nível",
-    "subitemActions": "Ações do subitem",
-    "adjustSubitem": "Título, autoria e limites",
-    "sourcePreviewHint": "Esta é a fonte completa. Volte a Subitens para continuar revisando sua seleção.",
-    "roles": {
-      "author": "Autor",
-      "editor": "Editor",
-      "translator": "Tradutor",
-      "organizer": "Organizador",
-      "channel": "Canal",
-      "host": "Apresentador",
-      "contributor": "Colaborador"
-    }
   },
   "onboarding": {
     "skip": "Pular a configuração",
@@ -1245,8 +1132,7 @@
       "titleDoneProblems": "Configuração concluída"
     },
     "source": {
-      "title": "Adicione sua primeira fonte",
-      "description": "Adicione um arquivo, cole um texto ou um link. O Memora Eterna lê a fonte, organiza em tópicos e começa a conectar ideias."
+      "title": "Adicione sua primeira fonte"
     },
     "estimate": {
       "title": "Custo estimado",
@@ -1273,39 +1159,6 @@
   },
   "import": {
     "unspecifiedLanguage": "Não especificado",
-    "modes": {
-      "manual": "Conteúdo manual",
-      "file": "Arquivo local"
-    },
-    "steps": {
-      "type": "Tipo",
-      "origin": "Origem",
-      "metadata": "Metadados",
-      "content": "Conteúdo",
-      "confirm": "Confirmar",
-      "structure": "Estrutura"
-    },
-    "searchTypes": "Buscar tipos de fonte",
-    "groups": {
-      "notes": "Notas",
-      "publications": "Publicações",
-      "media": "Web, video e arquivos"
-    },
-    "badges": {
-      "container": "Coleção",
-      "child": "Exige fonte-mãe"
-    },
-    "hierarchyHint": "Este tipo pode detectar capítulos, artigos e seções antes do processamento.",
-    "fields": {
-      "sourceType": "Tipo de fonte",
-      "title": "Título",
-      "content": "Conteúdo",
-      "originalUri": "URL original",
-      "workTitle": "Obra relacionada",
-      "isbn": "ISBN",
-      "doi": "DOI",
-      "pages": "Páginas"
-    },
     "sourceTypes": {
       "PersonalNote": "Nota pessoal",
       "DailyNote": "Nota diária",
@@ -1318,23 +1171,6 @@
       "DocumentSection": "Seção de documento",
       "Video": "Vídeo",
       "GenericDocument": "Documento genérico"
-    },
-    "sourceDescriptions": {
-      "PersonalNote": "Um pensamento, trecho ou nota escrita por você.",
-      "DailyNote": "Um registro de diario vinculado a uma data.",
-      "WebArticle": "Um artigo capturado com seu endereço web original.",
-      "Book": "Um livro completo, com capítulos adicionados agora ou depois.",
-      "BookChapter": "Um capítulo vinculado a um livro da biblioteca.",
-      "StandaloneArticle": "Um artigo avulso ou vinculado a uma edição de periódico.",
-      "PeriodicalIssue": "Uma edição de revista, jornal ou periódico que pode conter artigos.",
-      "AcademicPaper": "Um trabalho acadêmico com DOI, veículo, autores e seções.",
-      "DocumentSection": "Uma seção vinculada a um trabalho acadêmico.",
-      "Video": "Um vídeo com canal, plataforma, duração e miniatura.",
-      "GenericDocument": "Qualquer outro documento ou arquivo sem um tipo mais específico."
-    },
-    "originDescriptions": {
-      "manual": "Preencha os metadados e cole o conteúdo. Coleções podem ser salvas sem conteúdo.",
-      "file": "Selecione um arquivo, extraia metadados localmente e revise tudo antes de importar."
     },
     "metadataFields": {
       "title": "Título",
@@ -1378,80 +1214,7 @@
       "creationDate": "Data de criação",
       "mimeType": "Tipo MIME"
     },
-    "parent": {
-      "label": "Fonte-mãe",
-      "create": "Criar fonte-mãe",
-      "createTitle": "Crie a fonte-mãe sem sair desta importação"
-    },
-    "enrichment": {
-      "title": "Metadados sugeridos",
-      "waiting": "As sugestões aparecem automaticamente quando houver título, ISBN ou DOI.",
-      "apply": "Aplicar sugestão"
-    },
-    "content": {
-      "hint": "O conteúdo Markdown será preservado como documento da fonte.",
-      "containerHint": "Componha os subitens aqui ou alterne para um documento único. Você revisará a estrutura detectada antes de salvar.",
-      "editingHierarchyHint": "Esta edição altera o documento da fonte atual. Os subitens existentes mantêm conteúdo próprio e podem ser editados individualmente na biblioteca.",
-      "modeLabel": "Organização do conteúdo",
-      "modes": {
-        "subitems": "Compor subitens",
-        "document": "Documento único"
-      },
-      "modeDescriptions": {
-        "subitems": "Escreva capítulos, artigos ou seções separadamente e organize a ordem.",
-        "document": "Escreva ou cole um documento Markdown e detecte os títulos automaticamente."
-      },
-      "labels": {
-        "chapters": "Capítulos",
-        "articles": "Artigos",
-        "sections": "Seções"
-      },
-      "placeholders": {
-        "chapter": "Título do capítulo",
-        "article": "Título do artigo",
-        "section": "Título da seção"
-      },
-      "subitemsCount": "{count} subitens",
-      "untitledSubitem": "Subitem sem título",
-      "addSubitem": "Adicionar subitem",
-      "subitemTitle": "Título do subitem",
-      "subitemContent": "Conteúdo do subitem",
-      "moveUp": "Mover para cima",
-      "moveDown": "Mover para baixo",
-      "removeSubitem": "Remover subitem",
-      "noSubitems": "Adicione um subitem ou continue com uma coleção de catálogo vazia."
-    },
-    "confirmation": {
-      "origin": "Origem",
-      "content": "Conteúdo",
-      "container": "Coleção somente com metadados"
-    },
-    "duplicate": {
-      "found": "Uma possível duplicata foi encontrada: {title}",
-      "none": "Nenhuma duplicata foi detectada.",
-      "ignore": "Manter existente",
-      "update": "Atualizar existente",
-      "version": "Criar nova versão"
-    },
-    "validation": {
-      "chooseFile": "Escolha um arquivo antes de continuar.",
-      "contentRequired": "Este tipo de fonte exige conteúdo.",
-      "subitemsIncomplete": "Todo subitem iniciado precisa de título e conteúdo."
-    },
-    "actions": {
-      "queue": "Enfileirar importação",
-      "chooseFile": "Escolher arquivo",
-      "changeFile": "Trocar arquivo",
-      "back": "Voltar",
-      "continue": "Continuar",
-      "import": "Importar fonte"
-    },
-    "file": {
-      "title": "Escolha o arquivo original",
-      "description": "O original será preservado. Em livros, periódicos e artigos, você revisa a estrutura detectada antes de qualquer processamento com IA."
-    },
     "progress": {
-      "title": "Preparando seu arquivo",
       "stages": {
         "selectingFile": "Selecionando o arquivo local…",
         "inspectingFile": "Verificando o arquivo…",
@@ -1463,20 +1226,13 @@
         "storingCover": "Salvando a capa incorporada…",
         "completed": "Preparação do arquivo concluída"
       },
-      "percent": "{percent}%",
-      "pagesProcessed": "{completed} de {total} páginas processadas",
-      "pagesFound": "{total} páginas encontradas",
-      "keepOpen": "Mantenha esta tela aberta; páginas digitalizadas podem levar mais tempo."
+      "percent": "{percent}%"
     },
-    "startedAt": "Iniciado às {time}",
     "status": {
       "queued": "Importação enfileirada.",
-      "canceled": "Seleção de arquivo cancelada.",
       "saved": "Fonte salva sem processamento em segundo plano.",
-      "metadataExtracted": "Metadados extraídos localmente. Revise-os antes de continuar.",
       "duplicateHandled": "Política de duplicata aplicada.",
       "reviewStructure": "Estrutura detectada. Revise-a antes de continuar.",
-      "draftSaved": "Rascunho da estrutura salvo.",
       "queuedChildren": "Estrutura confirmada e itens selecionados enfileirados.",
       "savedChildren": "Estrutura confirmada e itens selecionados salvos."
     },
@@ -1888,16 +1644,7 @@
     }
   },
   "processing": {
-    "invalidPlan": "Confira as opções de processamento antes de continuar.",
-    "title": "Escolha até onde processar",
-    "aiOptional": "IA é opcional",
-    "description": "Importe primeiro e gere apenas os artefatos de que precisa. As dependências são incluídas automaticamente.",
-    "customize": "Personalizar etapas",
-    "includedDependency": "Incluída porque outra etapa precisa dela",
     "stageCount": "{count} etapas neste plano",
-    "profileNotice": "Usa seu perfil de IA configurado",
-    "noAiNotice": "Nenhuma chamada de IA é necessária",
-    "writerRouteMissing": "Nenhum modelo de IA está pronto para escrever, então o processamento padrão torna as fontes pesquisáveis. Configure um modelo em Ajustes para construir seu segundo cérebro.",
     "presets": {
       "import_only": {
         "title": "Só guardar",
@@ -1918,45 +1665,6 @@
     }
   },
   "structure": {
-    "eyebrow": "Ponto de revisão humana",
-    "title": "Revise a estrutura detectada",
-    "description": "Revise os segmentos, encaixe suas fronteiras e escolha quais viram sub-elementos.",
-    "treeTitle": "Estrutura do documento",
-    "selectedCount": "{count} itens a criar",
-    "fields": {
-      "title": "Título",
-      "kind": "Tipo",
-      "range": "Intervalo da fonte",
-      "behavior": "Incluir e processar",
-      "metadata": "Sub-elemento",
-      "creators": "Criadores (papel: nome | afiliação)"
-    },
-    "cutoffLevel": "Criar até o nível",
-    "createSubelement": "Criar como sub-elemento",
-    "createSubelementHint": "Este segmento vira uma fonte-filha com documento próprio.",
-    "previewTitle": "Prévia do conteúdo do segmento",
-    "previewUnavailable": "Não há prévia textual para este segmento baseado em páginas.",
-    "splitBoundary": "Dividir na fronteira detectada",
-    "boundaryStart": "Fronteira inicial",
-    "boundaryEnd": "Fronteira final",
-    "boundaryPage": "Página {page} · {label}",
-    "pageRange": "Páginas {start}-{end}",
-    "offsetRange": "Texto {start}-{end}",
-    "includeNavigation": "Manter este item",
-    "includeNavigationHint": "Itens excluídos não são materializados nem exibidos na navegação.",
-    "processable": "Criar uma fonte independente",
-    "processableHint": "Transforma esta divisao em um item selecionavel da biblioteca.",
-    "evidenceTitle": "Por que esta divisao foi detectada",
-    "evidence": "{source} · {score}% de confiança",
-    "noSelection": "Selecione um item da estrutura para revisá-lo.",
-    "blockingIssues": "Resolva {count} problemas na estrutura antes de continuar.",
-    "selectAtLeastOne": "Selecione ao menos um item para criar como fonte independente.",
-    "ready": "A estrutura é válida e está pronta para confirmar.",
-    "confidence": {
-      "high": "Alta",
-      "medium": "Revisar",
-      "low": "Baixa"
-    },
     "kinds": {
       "part": "Parte",
       "chapter": "Capítulo",
@@ -1967,18 +1675,6 @@
       "backmatter": "Elementos finais",
       "appendix": "Apêndice",
       "unknown": "Outro"
-    },
-    "actions": {
-      "undo": "Desfazer",
-      "redo": "Refazer",
-      "restore": "Restaurar versão detectada",
-      "split": "Dividir",
-      "mergePrevious": "Unir ao anterior",
-      "moveUp": "Mover para cima",
-      "moveDown": "Mover para baixo",
-      "saveDraft": "Salvar rascunho",
-      "confirm": "Confirmar e continuar",
-      "confirmCount": "Importar fonte com {count} sub-elementos"
     }
   },
   "library": {
@@ -2052,12 +1748,10 @@
     }
   },
   "settings": {
-    "title": "Configuracoes",
     "dashboard": {
       "summary": {
         "knowledgeMatching": "Preset de matching"
-      },
-      "autoSaveHint": "As mudancas sao salvas automaticamente."
+      }
     },
     "language": {
       "title": "Idioma",
@@ -2066,70 +1760,26 @@
     "storage": {
       "obsidianVaultPath": "Caminho do vault Obsidian"
     },
-    "integrations": {
-      "title": "Integracoes"
-    },
     "matching": {
       "savedAutomatically": "Este valor é aplicado automaticamente ao ser alterado."
     },
     "ai": {
       "provider": "Provedor",
       "google": "Google Gemini",
-      "sections": {
-        "providersDescription": "Credenciais remotas e padroes",
-        "profilesDescription": "Privacidade, modelo e parametros",
-        "routingDescription": "Escolha o modelo de cada carga"
-      },
       "openAiCompatible": "Compativel com OpenAI",
       "openAiCodex": "Assinatura ChatGPT (OAuth)",
       "baseUrl": "URL base",
       "model": "Modelo",
       "apiKey": "Chave de API",
-      "saveProvider": "Salvar provedor",
-      "profiles": "Perfis",
-      "defaultProfile": "Padrao",
-      "cloneProfile": "Clonar perfil",
-      "outputLanguage": "Idioma das respostas",
-      "selectProfile": "Selecione um perfil",
       "classes": {
         "setup": {
           "local": "Local",
           "hybrid": "Híbrida",
-          "cloud": "Nuvem",
-          "localHint": "Tudo roda neste Mac: embeddings, ranqueamento e escrita.",
-          "hybridHint": "Embeddings e ranqueamento rodam neste Mac; a escrita e as respostas usam seu modelo remoto.",
-          "cloudHint": "A escrita e as respostas usam seu modelo remoto. As relações usam o ranqueador local quando há um instalado, e o juiz generativo caso contrário."
-        },
-        "classes": {
-          "embed": {
-            "name": "Embeddings"
-          },
-          "decide": {
-            "name": "Ranqueamento"
-          },
-          "writeFast": {
-            "name": "Escrita rápida"
-          },
-          "writeQuality": {
-            "name": "Escrita cuidadosa"
-          },
-          "answer": {
-            "name": "Respostas"
-          }
-        },
-        "judge": {
-          "title": "Juiz generativo"
+          "cloud": "Nuvem"
         },
         "errors": {
           "invalidOutput": "O modelo respondeu, mas não no formato que o teste espera."
         }
-      },
-      "privacy": {
-        "allowRemote": "Permitir modelos remotos",
-        "offlineOnly": "Somente modelos locais"
-      },
-      "languages": {
-        "interface": "Mesmo idioma da interface"
       },
       "oauth": {
         "callbackSuccessTitle": "ChatGPT conectado",
@@ -2184,8 +1834,6 @@
     }
   },
   "integrations": {
-    "title": "Integracoes",
-    "chromeExtension": "Extensao do Chrome",
     "desktopGateway": "Gateway do desktop",
     "gatewayAddress": "Endereco do gateway",
     "clientId": "ID do cliente",
@@ -2197,17 +1845,10 @@
     },
     "states": {
       "connected": "Conectado",
-      "disconnected": "Desconectado",
-      "paired": "Pareado",
-      "unpaired": "Nao pareado"
+      "disconnected": "Desconectado"
     },
     "messages": {
-      "desktopUnavailable": "O desktop Memora Eterna nao esta disponivel.",
-      "pairingCode": "Codigo de pareamento: {code}",
-      "clientAuthorized": "{client} esta autorizado.",
-      "clientRevoked": "{client} foi revogado.",
-      "noteSent": "A nota foi enviada ao Memora Eterna.",
-      "reconciliationComplete": "As notas gerenciadas foram reconciliadas."
+      "noteSent": "A nota foi enviada ao Memora Eterna."
     },
     "errors": {
       "invalidRequest": "A solicitacao de integracao e invalida.",
@@ -2257,21 +1898,8 @@
     }
   },
   "sourceWorkspace": {
-    "fetchUrl": "Buscar metadados e conteúdo",
-    "save": "Salvar alterações",
-    "addChild": "Adicionar subitem",
-    "moreMetadata": "Metadados adicionais",
-    "enrichmentEmpty": "Nenhum resultado. Refine o título ou use ISBN / DOI. Você pode continuar manualmente.",
-    "enrichmentError": "A consulta ao catálogo está indisponível. Você pode continuar manualmente.",
-    "editHint": "Ao salvar, o conteúdo anterior e as evidências revisadas são preservados. Depois, processe a fonte alterada para atualizar os resultados gerados.",
     "conflict": "Esta fonte mudou desde que você a abriu. Abra novamente antes de salvar.",
-    "processing": "Aguarde o processamento ativo desta fonte terminar antes de editar.",
-    "effectiveModel": "Modelo efetivo",
-    "newModel": "Novo modelo",
-    "savedPresets": "Meus presets de processamento",
-    "presetName": "Nome do preset",
-    "savePreset": "Salvar preset",
-    "removePreset": "Remover este preset?"
+    "processing": "Aguarde o processamento ativo desta fonte terminar antes de editar."
   },
   "sourcePage": {
     "actions": {
@@ -2573,13 +2201,10 @@
       "unsorted": "Sem lugar",
       "unnamed": "Tópico sem nome",
       "untitled": "Sem título",
-      "loading": "Carregando tópicos…",
       "loadingBranch": "Carregando…",
-      "error": "Não foi possível carregar os tópicos.",
       "branchError": "Não foi possível carregar. Tentar novamente",
       "placesError": "Não foi possível carregar os itens fixados e recentes.",
       "preparing": "Sua árvore de tópicos está sendo preparada.",
-      "empty": "Nada foi organizado ainda. Os tópicos aparecem aqui conforme as notas criadas a partir das suas fontes são colocadas.",
       "moreTopics": "Mostrar mais tópicos",
       "moreInTopic": "mais {count} no tópico",
       "moreItems": "Mostrar mais · {count} itens",
@@ -2747,83 +2372,20 @@
       }
     },
     "shape": {
-      "title": "Mapa",
-      "lens": {
-        "label": "Lente",
-        "shape": "Forma",
-        "atlas": "Atlas",
-        "later": "mais tarde"
-      },
-      "intro": "Forma mostra o tamanho, a profundidade e a saúde da árvore de tópicos. Selecione um bloco para ver os detalhes. Atlas, todas as notas organizadas por significado, chega numa fase posterior.",
-      "loading": "Carregando a árvore de tópicos...",
-      "error": "Não foi possível carregar a árvore de tópicos.",
       "missing": "Este ramo não existe mais. Ele pode ter sido unido a outro ou removido.",
       "backToTree": "Voltar para a árvore inteira",
-      "empty": "Nada foi organizado ainda. O mapa aparece conforme os tópicos são criados a partir das suas notas.",
       "summary": {
         "label": "Forma da árvore",
-        "items": "Itens",
-        "topics": "Tópicos",
-        "meanDepth": "Profundidade média",
-        "reachable": "Alcançáveis",
-        "warnings": "Avisos",
         "warningsValue": "{soft} leves · {hard} graves"
       },
-      "display": {
-        "label": "Gráfico ou tabela",
-        "chart": "Gráfico",
-        "table": "Tabela"
-      },
-      "zoom": {
-        "out": "Reduzir",
-        "in": "Ampliar",
-        "fit": "Ajustar",
-        "level": "Zoom {percent}"
-      },
-      "branch": {
-        "label": "Ramo ampliado",
-        "zoomedIn": "Ampliado em",
-        "wholeTree": "· a árvore inteira"
-      },
       "chart": {
-        "label": "Icicle da árvore de tópicos. Cada bloco é um botão que seleciona um tópico.",
-        "level": "Nível {level}",
         "cell": "{title}, {items}, nível {level}, saúde: {health}",
-        "cellPlain": "{title}, {items}, nível {level}",
-        "legendWidth": "Largura = itens · linha = nível",
-        "legendAttention": "precisa de atenção",
-        "legendSelected": "selecionado",
-        "legendDirect": "itens colocados diretamente no tópico",
-        "legendNew": "+n = itens novos nesta semana",
-        "truncated": "Os níveis mais profundos não são desenhados. Amplie um ramo para vê-los.",
-        "pruned": "Blocos muito estreitos não são desenhados aqui. A tabela lista todos os tópicos."
-      },
-      "table": {
-        "caption": "A árvore de tópicos como tabela, uma linha por tópico, de cima para baixo",
-        "topic": "Tópico",
-        "level": "Nível",
-        "items": "Itens",
-        "direct": "Diretos",
-        "subtopics": "Subtópicos",
-        "week": "Na semana",
-        "coherence": "Coerência",
-        "health": "Saúde"
+        "cellPlain": "{title}, {items}, nível {level}"
       },
       "panel": {
         "label": "Tópico selecionado",
-        "selected": "Tópico selecionado",
-        "selectedUnsorted": "Itens esperando um lugar",
-        "items": "Itens",
-        "level": "Nível",
-        "children": "Filhos",
         "childrenMixed": "{subtopics} + {direct} diretos",
-        "childrenDirect": "{direct} diretos",
-        "week": "Na semana",
-        "coherence": "Coerência",
-        "health": "Saúde",
-        "open": "Abrir tópico",
-        "zoomIn": "Ampliar este ramo",
-        "unsortedNote": "Estes itens estão diretamente na raiz e esperam um tópico."
+        "childrenDirect": "{direct} diretos"
       },
       "health": {
         "good": "Boa",
@@ -2860,7 +2422,6 @@
           "other": "Este tópico precisa de atenção."
         },
         "apply": "Aplicar",
-        "dismiss": "Descartar",
         "working": "Aguarde...",
         "applied": "Mudança aplicada.",
         "dismissed": "Proposta dispensada.",
@@ -3338,10 +2899,6 @@
     "sampleProgress": "{completed}/{total} casos validados · {calls}/256 chamadas usadas",
     "partial": "Este lote terminou. Execute outro lote para continuar a validação salva."
   },
-  "automaticWiki": {
-    "assessment": "Rascunho de IA — referências originais verificadas estruturalmente; o suporte semântico ainda não foi verificado por uma pessoa.",
-    "modelAssessment": "Rascunho de IA — referências originais e suporte semântico verificados pelo modelo selecionado; ainda sem revisão humana."
-  },
   "obsidianLayout": {
     "apply": "Aplicar / retomar migração",
     "rollback": "Reverter migração",
@@ -3370,44 +2927,6 @@
     "legacyConnected": "Feche ou atualize o plugin antigo conectado do Obsidian antes de migrar. As edições offline na fila permanecem preservadas.",
     "rollbackPending": "A reversão aguarda a revisão dos arquivos alterados. O conteúdo atual deles foi preservado.",
     "migrationPending": "Alguns arquivos ainda precisam de revisão para concluir a migração."
-  },
-  "knowledgeEvolution": {
-    "title": "Interpretação e evolução das notas",
-    "permission": "Interpretações temporais e procedimentos de experiências fornecidas compartilham os limites desta política. Mesclar, dividir e criar notas entre fontes exige revisão e preserva originais e identidades anteriores.",
-    "temporal": "Interpretar datas e mudanças",
-    "procedure": "Aprender um procedimento",
-    "merge": "Mesclar notas selecionadas",
-    "split": "Dividir a nota selecionada",
-    "cross_source": "Criar nota entre fontes",
-    "enableMemory": "Permitir interpretação temporal e de experiências",
-    "enableNotes": "Permitir evolução revisada de notas",
-    "context": "Contexto",
-    "current": "Interpretação atual",
-    "historical": "Contexto histórico",
-    "uncertain": "Contexto incerto",
-    "user_statement": "Declaração do usuário",
-    "attributed_statement": "Declaração atribuída",
-    "ai_interpretation": "Interpretação da IA",
-    "eventTime": "Data do evento",
-    "validFrom": "Válido desde",
-    "validUntil": "Válido até",
-    "publicationTime": "Data de publicação",
-    "recordedAt": "Registro/importação",
-    "revisedAt": "Revisão da interpretação",
-    "unknown": "Desconhecida",
-    "workedWhen": "Quando funcionou",
-    "assumptions": "Pressupostos",
-    "limits": "Limites",
-    "corrections": "Correções",
-    "steps": "Etapas",
-    "relationships": "Relações entre interpretações",
-    "supports": "Sustenta",
-    "contradicts": "Contradiz",
-    "supersedes": "Substitui a interpretação atual",
-    "evidence": "Experiências e originais de apoio",
-    "review": "Revise a alteração completa, incluindo identidades das notas e índices de leitura afetados.",
-    "noteDate": "Data registrada pelo autor",
-    "openRevision": "Abrir esta revisão"
   },
   "objects": {
     "kinds": {
@@ -3528,7 +3047,6 @@
       "hint": "o trecho e o intervalo exatos que sustentam a nota",
       "passage": "trecho {number}",
       "page": "p. {page}",
-      "range": "intervalo {start}–{end}",
       "open": "Abrir no trecho",
       "showMore": "Mostrar mais",
       "showLess": "Mostrar menos",
@@ -4313,8 +3831,7 @@
         "discard": "Descartar e sair",
         "keep": "Continuar aqui",
         "title": "Sair sem salvar?"
-      },
-      "title": "Importação avançada"
+      }
     },
     "menu": {
       "file": "Escolher arquivo…",
@@ -5882,7 +5399,6 @@
       "on": "Ligada",
       "paused": "Pausada",
       "pausedNote": "Pausada: o Memora guarda tudo e não sincroniza até você ligar de novo.",
-      "readFailed": "Não foi possível ler o estado da sincronização.",
       "reviewMany": "{count} esperando revisão",
       "reviewOne": "{count} esperando revisão",
       "runFailed": "Não foi possível iniciar a sincronização.",
@@ -6387,8 +5903,7 @@
         "running": "Em andamento",
         "succeeded": "Concluída"
       },
-      "showMore": "Mostrar mais",
-      "title": "Registro de chamadas de IA"
+      "showMore": "Mostrar mais"
     },
     "debug": {
       "captureBody": "Os prompts e as respostas inteiros ficam neste banco local. Podem conter o texto inteiro das fontes e ocupar bastante espaço.",
@@ -6399,7 +5914,6 @@
     },
     "errorKept": "Os registros continuam guardados; nada foi apagado.",
     "errorTitle": "Não deu para ler o diagnóstico.",
-    "intro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos.",
     "jobTypes": {
       "assetStorage": "Guardando arquivos",
       "atomicNoteGeneration": "Escrita das notas",
@@ -6490,10 +6004,8 @@
         "graphIncomplete": "Concluído, sem o grafo",
         "succeeded": "Concluído"
       },
-      "title": "Histórico de trabalhos",
       "waiting": "Aparece quando a leitura voltar."
     },
-    "title": "Diagnóstico",
     "when": {
       "yesterday": "ontem {time}"
     }
