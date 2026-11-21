@@ -560,9 +560,26 @@ function ConfirmBlock({
           ) : undefined}
         </ConfirmDialogStage>
       </Stage>
-      <p className="m-0 text-xs text-muted-foreground">{copy.run.caption}</p>
+    </Block>
+  );
+}
+
+/**
+ * A run in progress (the loading frame) or ready (the others), at the default `sm` width with a long
+ * action name and the default working words: the buttons sit in the same place in both.
+ */
+function RunBlock({
+  t,
+  copy,
+  state
+}: {
+  t: Translator;
+  copy: FormsGalleryCopy["confirm"];
+  state: RecordsState;
+}) {
+  return (
+    <Block title={copy.heading} meta={copy.run.caption}>
       <Stage sample="run">
-        {/* A run in progress (loading frame) or ready (the others), at `sm`, with the default words. */}
         <ConfirmDialogStage
           t={t}
           open
@@ -572,7 +589,7 @@ function ConfirmBlock({
           title={copy.run.title}
           description={copy.run.description}
           confirmLabel={copy.run.action}
-          busy={loading}
+          busy={state.status === "loading"}
           onConfirm={noop}
           className={staged}
         />
@@ -605,6 +622,7 @@ export function PrimitivesForms({
         <CheckboxBlock copy={copy.checkbox} />
         <RadioBlock copy={copy.radio} />
         <ConfirmBlock t={t} copy={copy.confirm} state={state} retry={retry} />
+        <RunBlock t={t} copy={copy.confirm} state={state} />
         <TextareaBlock copy={copy.textarea} />
         <DisclosureBlock copy={copy.disclosure} />
       </div>

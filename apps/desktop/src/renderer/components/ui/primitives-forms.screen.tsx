@@ -100,7 +100,7 @@ const english: FormsGalleryCopy = {
     emptyTitle: "Nothing to delete",
     emptyDescription: "No record is older than the date you chose.",
     run: {
-      caption: "A long action with the default working words",
+      caption: "long action, default words",
       title: "Erase everything and start over?",
       description: "The library, the notes and the settings leave this Mac.",
       action: "Erase everything and start over"
@@ -205,7 +205,7 @@ const portuguese: FormsGalleryCopy = {
     emptyTitle: "Nada para apagar",
     emptyDescription: "Nenhum registro é mais antigo que a data escolhida.",
     run: {
-      caption: "Uma ação longa com as palavras padrão",
+      caption: "ação longa, palavras padrão",
       title: "Apagar tudo e recomeçar?",
       description: "A biblioteca, as notas e os ajustes saem deste Mac.",
       action: "Apagar tudo e recomeçar"
