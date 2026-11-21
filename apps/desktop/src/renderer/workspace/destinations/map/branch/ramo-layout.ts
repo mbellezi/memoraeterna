@@ -223,18 +223,11 @@ export interface RamoArc {
   endDashed: boolean;
   /**
    * "⊕ ×12" on a merged trunk: the kind glyph at `x`, the connections it holds after it; a box
-   * `w` wide from `x - 2`, 16 high centred on `y`, in the count column (the count rule). A lane of
-   * one row that carries two or more connections says "×2" with no glyph (`glyph` false): its row
-   * already names the kind, and the 1440 frame keeps its columns (round 4 item 6).
+   * `w` wide from `x - 2`, 16 high centred on `y`, in the count column (the count rule). Only a
+   * merged trunk (two rows or more) counts, always with its glyph; a lane of one row carries none,
+   * its row's phrase says the number (round 4b ruling).
    */
-  count: {
-    text: string;
-    x: number;
-    y: number;
-    w: number;
-    connections: number;
-    glyph: boolean;
-  } | null;
+  count: { text: string; x: number; y: number; w: number; connections: number } | null;
 }
 
 export interface RamoHead {
@@ -1189,18 +1182,14 @@ export interface ArcEnd {
 export const ramoLanes = { first: 8, gap: 7, corner: 6 } as const;
 /** The count column: this far right of the outermost lane; counts at least `countGap` apart. */
 export const countGap = 18;
-const countLead = 4;
+const countLead = 6;
 const countGlyph = 12;
 /** A count's box ends this far left of the figure's edge: its words 14 px clear (round 4 item 2). */
 export const ramoCountClear = 12;
 
-/**
- * A count's box width: the kind glyph and a 3 px gap (`glyph`), "×N" at 12 px (tabular), 2 px
- * each side.
- */
-export function countWidth(count: number, locale: string, glyph = true): number {
-  const digits = new Intl.NumberFormat(locale).format(count).length;
-  return 2 + (glyph ? countGlyph + 3 : 0) + 7.5 * (1 + digits) + 2;
+/** A count's box width: the kind glyph, a 3 px gap and "×N" at 12 px (tabular), 2 px each side. */
+export function countWidth(count: number, locale: string): number {
+  return 2 + countGlyph + 3 + 7.5 * (1 + new Intl.NumberFormat(locale).format(count).length) + 2;
 }
 
 interface ArcGroup {
@@ -1280,10 +1269,8 @@ export function arcPlan(
     0,
     ...(["above", "below"] as const).map((side) => groups.filter((x) => x.side === side).length)
   );
-  // A count on every lane that carries two or more connections (round 4 item 6).
-  const merged = groups.filter(
-    (group) => group.members.reduce((sum, each) => sum + each.weight, 0) > 1
-  );
+  // A count on a merged trunk only: a lane that ends on two rows or more (round 4b).
+  const merged = groups.filter((group) => group.members.length > 1);
   return {
     lanes,
     merged: merged.length > 0,
@@ -1292,8 +1279,7 @@ export function arcPlan(
       ...merged.map((group) =>
         countWidth(
           group.members.reduce((sum, each) => sum + each.weight, 0),
-          "en",
-          group.members.length > 1
+          "en"
         )
       )
     )
@@ -1378,8 +1364,8 @@ export function layoutArcs(
     const last = group.members.at(-1)!;
     const to = round1(last.y);
     const connections = group.members.reduce((sum, each) => sum + each.weight, 0);
-    // "×N" on every lane that carries two or more connections, merged or not (round 4 item 6).
-    const merged = connections > 1;
+    // "×N" on a merged trunk only, with its glyph (round 4b).
+    const merged = group.members.length > 1;
     const [dLane, dEnd] = trunkParts(arcX, port, to, b);
     return {
       key: last.key,
@@ -1400,9 +1386,8 @@ export function layoutArcs(
             text: `×${new Intl.NumberFormat(locale).format(connections)}`,
             x: round1(arcX + outer + countLead + 2),
             y: round1(port + Math.sign(to - port) * 14),
-            w: countWidth(connections, locale, group.members.length > 1),
-            connections,
-            glyph: group.members.length > 1
+            w: countWidth(connections, locale),
+            connections
           }
         : null
     };
@@ -1835,6 +1820,21 @@ export function ramoRingBox(
     }
   }
   return { x, y, w, h };
+}
+
+/**
+ * Which of a trunk's row marks are drawn in a view (round 4b): a tick, and the end's run and dot,
+ * only for a row counted in view. A row under a plate or a strip is not readable, so nothing
+ * reaches it; its lane just passes (the end's lane stops at its row's height).
+ */
+export function arcMarksInView(
+  arc: Pick<RamoArc, "rows" | "ticks">,
+  where: ReadonlyMap<string, "in" | "above" | "below">
+): { ticks: boolean[]; end: boolean } {
+  return {
+    ticks: arc.ticks.map((_, index) => where.get(arc.rows[index]!) === "in"),
+    end: where.get(arc.rows.at(-1)!) === "in"
+  };
 }
 
 /** The scroll that brings a row into the viewport's readable part (a third from its top). */

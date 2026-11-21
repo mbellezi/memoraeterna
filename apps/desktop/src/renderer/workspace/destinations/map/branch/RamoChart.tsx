@@ -20,6 +20,7 @@ import {
 } from "../../../../components/viz";
 import type { RamoTargetKind } from "./ramo-model";
 import {
+  arcMarksInView,
   ramoBandStrip,
   ramoFade,
   ramoFadeShort,
@@ -233,7 +234,16 @@ function KindGlyph({ kind, x, y }: { kind: RelationKind; x: number; y: number })
 }
 
 /** A row's own marks and words (no hit area): the band, the elbow's end, the text and the phrase. */
-function RowMarks({ entry, arcX }: { entry: RamoLayoutRow; arcX: number }) {
+function RowMarks({
+  entry,
+  arcX,
+  reached
+}: {
+  entry: RamoLayoutRow;
+  arcX: number;
+  /** Its connection reaches it in this view: a row not in view gets no end dot (round 4b). */
+  reached: boolean;
+}) {
   const { row, phrase } = entry;
   return (
     <>
@@ -345,23 +355,25 @@ function RowMarks({ entry, arcX }: { entry: RamoLayoutRow; arcX: number }) {
             y2={round1(phrase.y)}
             style={{ stroke: "var(--thread)", strokeWidth: 1 }}
           />
-          {/* The end dot: hollow for a suggestion. */}
-          <circle
-            aria-hidden="true"
-            data-mark="end"
-            cx={round1(arcX)}
-            cy={round1(phrase.y)}
-            r={phrase.dashed ? 2.25 : 2.5}
-            style={
-              phrase.dashed
-                ? {
-                    fill: "var(--surface-canvas)",
-                    stroke: kindColour(phrase.kind),
-                    strokeWidth: 1.25
-                  }
-                : { fill: kindColour(phrase.kind) }
-            }
-          />
+          {/* The end dot: hollow for a suggestion; none while the row is not in view. */}
+          {reached ? (
+            <circle
+              aria-hidden="true"
+              data-mark="end"
+              cx={round1(arcX)}
+              cy={round1(phrase.y)}
+              r={phrase.dashed ? 2.25 : 2.5}
+              style={
+                phrase.dashed
+                  ? {
+                      fill: "var(--surface-canvas)",
+                      stroke: kindColour(phrase.kind),
+                      strokeWidth: 1.25
+                    }
+                  : { fill: kindColour(phrase.kind) }
+              }
+            />
+          ) : null}
         </g>
       ) : null}
     </>
@@ -755,7 +767,11 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                         style={{ fill: "none", pointerEvents: "all" }}
                         data-hit=""
                       />
-                      <RowMarks entry={entry} arcX={layout.arcX} />
+                      <RowMarks
+                        entry={entry}
+                        arcX={layout.arcX}
+                        reached={view.where.get(entry.key) === "in"}
+                      />
                     </g>
                   );
                 })}
@@ -770,59 +786,72 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                     style={{ stroke: "var(--accent)", strokeWidth: 1 }}
                   />
                 ) : null}
-                {/* Pass 1: every trunk. */}
-                {layout.arcs.map((arc) => (
-                  <g
-                    key={arc.key}
-                    data-arc={arc.kind}
-                    {...(arc.dashed ? { "data-suggested": "" } : {})}
-                  >
-                    {arc.kind === "mixed" ? (
-                      // Mixed kinds: a neutral double hairline (two 1 px rails 3 px apart, the
-                      // sheet between) and a small diamond where it leaves the ports.
-                      <>
-                        <path
-                          d={arc.d}
-                          style={{
-                            fill: "none",
-                            stroke: kindColour(arc.kind),
-                            strokeWidth: 4,
-                            strokeDasharray: arc.dashed ? "4 3" : "none"
-                          }}
-                        />
-                        <path
-                          d={arc.d}
-                          data-mark="mixed-lane"
-                          style={{
-                            fill: "none",
-                            stroke: "var(--surface-canvas)",
-                            strokeWidth: 2
-                          }}
-                        />
-                        <path
-                          d={mixedDiamond(layout.arcX + Math.min(5, arc.bulge / 2), arc.port)}
-                          data-mark="mixed-origin"
-                          style={{
-                            fill: "var(--surface-canvas)",
-                            stroke: kindColour(arc.kind),
-                            strokeWidth: 1,
-                            strokeLinejoin: "round"
-                          }}
-                        />
-                      </>
-                    ) : arc.endDashed ? (
-                      <>
-                        <path d={arc.dLane} style={trunkStyle(arc.kind, false)} />
-                        <path d={arc.dEnd} style={trunkStyle(arc.kind, true)} data-suggested="" />
-                      </>
-                    ) : (
-                      <path d={arc.d} style={trunkStyle(arc.kind, arc.dashed)} />
-                    )}
-                  </g>
-                ))}
+                {/* Pass 1: every trunk; an end that is not in view gets no run (round 4b). */}
+                {layout.arcs.map((arc) => {
+                  const marks = arcMarksInView(arc, view.where);
+                  const whole = marks.end ? arc.d : arc.dLane;
+                  return (
+                    <g
+                      key={arc.key}
+                      data-arc={arc.kind}
+                      {...(arc.dashed ? { "data-suggested": "" } : {})}
+                    >
+                      {arc.kind === "mixed" ? (
+                        // Mixed kinds: a neutral double hairline (two 1 px rails 3 px apart, the
+                        // sheet between) and a small diamond where it leaves the ports.
+                        <>
+                          <path
+                            d={whole}
+                            style={{
+                              fill: "none",
+                              stroke: kindColour(arc.kind),
+                              strokeWidth: 4,
+                              strokeDasharray: arc.dashed ? "4 3" : "none"
+                            }}
+                          />
+                          <path
+                            d={whole}
+                            data-mark="mixed-lane"
+                            style={{
+                              fill: "none",
+                              stroke: "var(--surface-canvas)",
+                              strokeWidth: 2
+                            }}
+                          />
+                          <path
+                            d={mixedDiamond(layout.arcX + Math.min(5, arc.bulge / 2), arc.port)}
+                            data-mark="mixed-origin"
+                            style={{
+                              fill: "var(--surface-canvas)",
+                              stroke: kindColour(arc.kind),
+                              strokeWidth: 1,
+                              strokeLinejoin: "round"
+                            }}
+                          />
+                        </>
+                      ) : arc.endDashed ? (
+                        <>
+                          <path d={arc.dLane} style={trunkStyle(arc.kind, false)} />
+                          {marks.end ? (
+                            <path
+                              d={arc.dEnd}
+                              style={trunkStyle(arc.kind, true)}
+                              data-suggested=""
+                            />
+                          ) : null}
+                        </>
+                      ) : (
+                        <path d={whole} style={trunkStyle(arc.kind, arc.dashed)} />
+                      )}
+                    </g>
+                  );
+                })}
                 {/* Pass 2: every tick over a halo of the sheet, a dot where it meets its lane. */}
-                {layout.arcs.map((arc) =>
-                  arc.ticks.map((y, index) => {
+                {layout.arcs.map((arc) => {
+                  const marks = arcMarksInView(arc, view.where);
+                  return arc.ticks.map((y, index) => {
+                    // A row that is not in view gets no tick: nothing reaches a blank (round 4b).
+                    if (!marks.ticks[index]) return null;
                     const lane = round1(layout.arcX + arc.bulge);
                     const dashed = arc.dashed || arc.ticksDashed[index] === true;
                     return (
@@ -851,8 +880,8 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                         />
                       </g>
                     );
-                  })
-                )}
+                  });
+                })}
                 {layout.ports ? (
                   <path
                     d={`M${round1(layout.arcX)} ${round1(layout.ports.y1)}V${round1(layout.ports.y2)}`}
@@ -970,13 +999,13 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                 if (!arc.count || y === undefined) return null;
                 return (
                   <g key={`count:${arc.key}`} data-arc-count={arc.kind}>
-                    {!arc.count.glyph ? null : arc.kind === "mixed" ? (
+                    {arc.kind === "mixed" ? (
                       <MixedGlyph x={arc.count.x} y={round1(y - 6)} />
                     ) : (
                       <KindGlyph kind={arc.kind} x={arc.count.x} y={round1(y - 6)} />
                     )}
                     <text
-                      x={round1(arc.count.x + (arc.count.glyph ? 15 : 0))}
+                      x={round1(arc.count.x + 15)}
                       y={round1(baselineOf(y - 8, 16, countFont))}
                       style={{
                         ...vizTextStyle(countFont),

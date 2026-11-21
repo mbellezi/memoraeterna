@@ -5,6 +5,7 @@ import { tableMeasure } from "../../../../components/viz";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads } from "./__fixtures__/ramo-fixtures";
 import {
+  arcMarksInView,
   arcPoint,
   countGap,
   gutterOf,
@@ -287,9 +288,9 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(wideFits(893, 3)).toBe(true);
     expect(wideFits(530, 3)).toBe(false);
     const [c1, c2, c3] = wide.columns;
-    // The first column takes what the gutter (lanes, counts, then 14 px clear of the thumb) leaves,
-    // up to 30 (round 4: every lane of two connections or more carries its count).
-    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch);
+    // The first column takes what the gutter (lanes, then 14 px + a stroke's half clear of the
+    // thumb) leaves, up to 30: 22 here (round 4b).
+    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch + 20);
     expect(c2! - c1!).toBeLessThanOrEqual(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
@@ -362,16 +363,9 @@ describe("the accepted 40-topic frame at 1440", () => {
     const below = wide.arcs.filter((arc) => arc.to > sy).sort((a, b) => a.to - b.to);
     // The nearest below takes the lowest port… of those below, the outermost (largest y).
     expect(below[0]!.port).toBe(Math.max(...below.map((arc) => arc.port)));
-    // "×N" on each lane that carries two or more connections, none on a lane of one (item 6).
-    for (const arc of wide.arcs) {
-      const connections = arc.rows.reduce(
-        (sum, key) => sum + (wide.byKey.get(key)!.row.target?.members.length ?? 1),
-        0
-      );
-      expect(arc.count?.connections ?? 1).toBe(connections);
-      expect(arc.count !== null).toBe(connections > 1);
-    }
-    expect(wide.arcs.some((arc) => arc.count)).toBe(true);
+    // "×N" only on a merged trunk (two rows or more); a lane of one row says its number in its
+    // row's phrase (round 4b).
+    expect(wide.arcs.every((arc) => arc.count === null)).toBe(true);
   });
 
   it("writes no chart text under 12 px", () => {
@@ -432,7 +426,7 @@ describe("arcs past eight merge per kind and side, with a count", () => {
         );
     // The lanes, the count's lead and box, its words 14 px clear of the edge (round 4 item 2).
     expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(
-      8 + 7 * 5 + 4 + 60 + ramoCountClear
+      8 + 7 * 5 + 6 + 60 + ramoCountClear
     );
     expect(gutterOf({ lanes: 8, merged: false, widest: 0 })).toBe(8 + 7 * 7 + ramoThumbClear);
     expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(ramoGeometry.arcRight);
@@ -748,6 +742,22 @@ describe("plates and the rows under them (round 4 item 1)", () => {
       taken += view.covers.length;
     }
     expect(taken).toBeGreaterThan(0);
+  });
+
+  it("draws a tick and an end only to a row counted in view; a count only on a merged trunk", () => {
+    let hidden = 0;
+    for (const { layout, view } of views()) {
+      for (const arc of layout.arcs) {
+        expect(arc.count !== null, arc.key).toBe(arc.rows.length > 1);
+        const marks = arcMarksInView(arc, view.where);
+        arc.rows.forEach((key, index) => {
+          const drawn = index === arc.rows.length - 1 ? marks.end : marks.ticks[index]!;
+          expect(drawn, key).toBe(view.where.get(key) === "in");
+          if (!drawn) hidden += 1;
+        });
+      }
+    }
+    expect(hidden).toBeGreaterThan(0);
   });
 
   it("never ends the stack inside a row's label: a label is clear of the plates or wholly under", () => {
