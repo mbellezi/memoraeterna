@@ -69,7 +69,9 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
   24 h re-run and the close.
 - [f5-decisions.md](f5-decisions.md) — the binding F5 decisions (D1-D34), the owner answers of 2026-11-11, the gates
   D, M, U, J and X, the exit bars X1-X12, the slot plan and the budget; the dated records of the nights and mornings of
-  11-16 to 11-18 (gate J, LIVE-R1, the removal chain, gate U2's readings) and the SOAK24B repairs R0-R7.
+  11-16 to 11-18 (gate J, LIVE-R1, the removal chain, gate U2's readings), the SOAK24B repairs R0-R7 and the exit
+  batch of 11-20 (gate U2 passed, BRANCHNULL, BGWIN, the official exit run on 81283b1c).
+- [kpi-f5.md](kpi-f5.md) — F5 measurements: gate X (X1-X12), gates D/M/J/U, the non-regression list, R1, Atlas and the close.
 - [spikes/atlas-f5.md](spikes/atlas-f5.md) — F5 T153, record only: whether a 2-D UMAP map of the topic tree keeps its
   branches together and stable across seeds; no-go on the frozen criterion (contiguity met, seed disparity not).
 - [design/f5-workspace.md](design/f5-workspace.md) — the binding F5 workspace design (gate D): layout, tokens,

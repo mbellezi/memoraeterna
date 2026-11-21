@@ -17,7 +17,7 @@ its branch 96% of the time, more than its 10 nearest neighbours in the 1024-d sp
 0.73 and 0.91 on ENV-C). A map whose layout changes at every redraw cannot be a place the person learns. The criterion
 was frozen before the first run and is applied as written; "Reading" below says what the failure does and does not mean.
 
-## Frozen criterion (registered 2026-11-11, commit d6058f49, before any run)
+## Frozen criterion (registered 2026-11-11, commit bdf58900, before any run)
 
 `scripts/spikes/atlas/criterion.ts` holds the thresholds and the statistic of each; the test `metrics.test.ts` pins them.
 
