@@ -1888,7 +1888,9 @@
       "forbidden": "El cliente de integración no puede realizar esta acción.",
       "notFound": "No se encontró el endpoint de integración.",
       "payloadTooLarge": "El contenido capturado es demasiado grande.",
-      "internal": "La aplicación no pudo completar la solicitud de integración."
+      "internal": "La aplicación no pudo completar la solicitud de integración.",
+      "originRefused": "La conexión local solo responde a apps emparejadas en este Mac, nunca a una página web.",
+      "rateLimited": "Demasiados intentos fallidos. Espera un momento y vuelve a intentarlo."
     }
   },
   "markdown": {
@@ -5542,8 +5544,11 @@
     },
     "gateway": {
       "address": "Dirección",
+      "advanced": "Avanzado",
+      "advancedHint": "La misma conexión en tres valores, para una app que los pide uno a uno.",
       "clientType": "Tipo de app",
       "clients": "Quién está emparejado",
+      "codeHelp": "Pégalo en la extensión de Chrome: reúne la dirección, el ID del cliente y el token. Sirve hasta que revoques la extensión.",
       "copied": "Copiado.",
       "copy": "Copiar",
       "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo a mano.",
@@ -5558,6 +5563,7 @@
       "metaNone": "Ninguna app · conexión {state}",
       "metaOne": "{count} app · conexión {state}",
       "noClients": "Aún no hay ninguna app emparejada. Empareja la extensión de Chrome o el plugin de Obsidian.",
+      "obsidianHelp": "En Obsidian, abre Ajustes › Memora Eterna y pega cada valor en el campo del mismo nombre. Sirven hasta que revoques el plugin.",
       "pair": "Emparejar una app…",
       "pairFailed": "No se pudo crear el emparejamiento. No se guardó nada.",
       "pairNeedsReady": "Para emparejar, la conexión local tiene que estar lista.",
@@ -5576,7 +5582,7 @@
       "statusLine": "Conexión local {state}.",
       "today": "hoy",
       "tokenDone": "Ya lo copié",
-      "tokenTitle": "Código de emparejamiento",
+      "tokenTitle": "Código de conexión",
       "tokenWarning": "Cópialo ahora: solo aparece esta vez y no se guarda aquí."
     },
     "layout": {

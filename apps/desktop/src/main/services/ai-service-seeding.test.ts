@@ -206,3 +206,49 @@ describe("seeding stays on this machine when the default profile does", () => {
     expect(routes.summarization).toBe(otherId);
   });
 });
+
+describe("whether a capture can be made searchable (CHX-1: a local embedding model only)", () => {
+  const localSelection = () => ({
+    ...selection(["embedding"]),
+    profileId: localId,
+    providerConfigId: null,
+    localModelId: "local-model",
+    provider: "local-mlx",
+    runtime: "mlx",
+    baseUrl: null
+  });
+
+  it("says yes when the routed embedding model is local and ready", async () => {
+    repository.getDefaultTask.mockResolvedValue(localSelection());
+    await expect(newService().localEmbeddingReady()).resolves.toBe(true);
+    expect(repository.getDefaultTask).toHaveBeenCalledWith("embedding", undefined, [
+      "class:embed",
+      "embedding"
+    ]);
+  });
+
+  it("says no when the routed embedding model is a remote provider", async () => {
+    repository.getDefaultTask.mockResolvedValue(selection(["embedding"]));
+    await expect(newService().localEmbeddingReady()).resolves.toBe(false);
+  });
+
+  it("seeds the routes of a library that has none yet and then says yes for a ready local model", async () => {
+    const routed = new Set<string>();
+    repository.listProfiles.mockResolvedValue([local({ isDefault: true })]);
+    repository.seedTaskRoute.mockImplementation(async (task: string) => {
+      routed.add(task);
+      return true;
+    });
+    repository.getDefaultTask.mockImplementation(async (task: string) =>
+      routed.has(task) ? localSelection() : null
+    );
+    await expect(newService().localEmbeddingReady()).resolves.toBe(true);
+    expect(Object.fromEntries(repository.seedTaskRoute.mock.calls).embedding).toBe(localId);
+  });
+
+  it("says no when no embedding model can be routed at all", async () => {
+    repository.listProfiles.mockResolvedValue([]);
+    repository.getDefaultTask.mockResolvedValue(null);
+    await expect(newService().localEmbeddingReady()).resolves.toBe(false);
+  });
+});

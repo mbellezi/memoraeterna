@@ -1888,7 +1888,9 @@
       "forbidden": "O cliente de integração não pode executar esta ação.",
       "notFound": "O endpoint de integração não foi encontrado.",
       "payloadTooLarge": "O conteúdo capturado é muito grande.",
-      "internal": "O desktop não concluiu a solicitação de integração."
+      "internal": "O desktop não concluiu a solicitação de integração.",
+      "originRefused": "A conexão local só responde a apps pareados neste Mac, nunca a uma página da web.",
+      "rateLimited": "Tentativas demais sem sucesso. Espere um pouco e tente de novo."
     }
   },
   "markdown": {
@@ -5542,8 +5544,11 @@
     },
     "gateway": {
       "address": "Endereço",
+      "advanced": "Avançado",
+      "advancedHint": "A mesma conexão em três valores, para um app que pede um de cada vez.",
       "clientType": "Tipo de app",
       "clients": "Quem está pareado",
+      "codeHelp": "Cole na extensão do Chrome: ele reúne o endereço, o ID do cliente e o token. Vale até você revogar a extensão.",
       "copied": "Copiado.",
       "copy": "Copiar",
       "copyFailed": "Não foi possível copiar. Selecione o texto e copie à mão.",
@@ -5558,6 +5563,7 @@
       "metaNone": "Nenhum app · conexão {state}",
       "metaOne": "{count} app · conexão {state}",
       "noClients": "Nenhum app pareado ainda. Pareie a extensão do Chrome ou o plugin do Obsidian.",
+      "obsidianHelp": "No Obsidian, abra Configurações › Memora Eterna e cole cada valor no campo de mesmo nome. Valem até você revogar o plugin.",
       "pair": "Parear um app…",
       "pairFailed": "Não foi possível criar o pareamento. Nada foi guardado.",
       "pairNeedsReady": "Para parear, a conexão local precisa estar pronta.",
@@ -5576,7 +5582,7 @@
       "statusLine": "Conexão local {state}.",
       "today": "hoje",
       "tokenDone": "Já copiei",
-      "tokenTitle": "Código de pareamento",
+      "tokenTitle": "Código de conexão",
       "tokenWarning": "Copie agora: ele aparece só desta vez e não fica guardado aqui."
     },
     "layout": {

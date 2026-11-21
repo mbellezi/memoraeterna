@@ -433,6 +433,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/ui/primitives-feedback.tsx",
     "components/ui/primitives-feedback.screen.tsx"
+  ),
+
+  // The local connection right after a pairing: the one connection code, shown once (CHX-1).
+  entry(
+    "settings-integrations-pairing",
+    "settings",
+    "settings/sections/integrations/GatewayRow.tsx",
+    "settings/sections/integrations/integrations-pairing.screen.tsx"
   )
 ];
 

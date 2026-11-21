@@ -2604,20 +2604,36 @@ export class AiService {
     return (await this.routedEmbedding())?.spaceKey ?? null;
   }
 
+  /**
+   * Whether embeddings run on this machine now (CHX-1): the routed embedding model, resolved as every
+   * embedding caller resolves it (routes seeded when none exists yet), is a local model that is
+   * installed and ready. A capture nobody saw start is made searchable only then: its text never
+   * leaves the machine and it never waits for a download.
+   */
+  public async localEmbeddingReady(): Promise<boolean> {
+    const selection = await this.embeddingSelection();
+    return Boolean(
+      selection && (selection.localModelId || selection.provider.startsWith("local-"))
+    );
+  }
+
+  /** The routed embedding model; the task routes are seeded first when it has none yet. */
+  private async embeddingSelection(): Promise<TaskSelection | null> {
+    // The keys every embedding caller resolves: its class route first, then the task route (D34).
+    const keys = aiRouteKeys("embedding", { workloadClass: "embed" });
+    const selection = await this.defaultTask("embedding", undefined, keys);
+    if (selection) return selection;
+    await this.seedTaskRoutes(createAiConfigRepository(this.requirePool()));
+    return this.defaultTask("embedding", undefined, keys);
+  }
+
   /** The routed embedding model, its call parameters and its space key, without an AI call. */
   private async routedEmbedding(): Promise<{
     selection: TaskSelection;
     parameters: JsonObject;
     spaceKey: string;
   } | null> {
-    const repository = createAiConfigRepository(this.requirePool());
-    // The keys every embedding caller resolves: its class route first, then the task route (D34).
-    const keys = aiRouteKeys("embedding", { workloadClass: "embed" });
-    let selection = await this.defaultTask("embedding", undefined, keys);
-    if (!selection) {
-      await this.seedTaskRoutes(repository);
-      selection = await this.defaultTask("embedding", undefined, keys);
-    }
+    const selection = await this.embeddingSelection();
     if (!selection) return null;
     const parameters = await this.embeddingCallParameters(selection);
     const spaceKey = embeddingSpaceKey(
