@@ -1,6 +1,17 @@
 import { z } from "zod";
 
-export const integrationContractVersion = "1.0.0";
+/**
+ * The gateway's contract. Compatibility is by major version: a minor release only adds optional
+ * response fields, enum values in responses and events, and new routes.
+ *
+ * Reading rule for clients: request schemas are strict (the gateway refuses unknown keys), while
+ * responses and events must be read tolerantly. A client ignores keys it does not know and treats an
+ * unknown enum value as the closest documented fallback; it parses with the `parseIntegration*`
+ * readers of `./client-readers.js`, never with the strict response schemas, which describe exactly
+ * what this gateway version sends. 1.1.0 added `notices` to command results, the error codes
+ * `payload_too_large` and `rate_limited`, the job error codes and the connection code.
+ */
+export const integrationContractVersion = "1.1.0";
 export const integrationContractVersionSchema = z.string().regex(/^\d+\.\d+\.\d+$/);
 export type IntegrationContractVersion = z.infer<typeof integrationContractVersionSchema>;
 
@@ -233,6 +244,19 @@ export const obsidianReconciliationRequestSchema = z
   .strict();
 export type ObsidianReconciliationRequest = z.infer<typeof obsidianReconciliationRequestSchema>;
 
+/**
+ * Why a job a client started did not succeed (1.1.0). The gateway maps the job's stored error to one
+ * of these codes and never sends the error's text, which can hold paths or provider messages.
+ */
+export const integrationJobErrorCodeSchema = z.enum([
+  "processing_failed",
+  "conversion_failed",
+  "model_unavailable",
+  "interrupted",
+  "canceled"
+]);
+export type IntegrationJobErrorCode = z.infer<typeof integrationJobErrorCodeSchema>;
+
 export const jobProgressEventSchema = z
   .object({
     eventId: requestIdSchema,
@@ -241,21 +265,40 @@ export const jobProgressEventSchema = z
     status: z.enum(["queued", "running", "succeeded", "failed", "canceled"]),
     progress: z.number().min(0).max(1),
     emittedAt: z.string().datetime(),
+    /** One of `integrationJobErrorCodeSchema` since 1.1.0; read as an open string for tolerance. */
     errorCode: z.string().min(1).optional()
   })
   .strict();
 export type JobProgressEvent = z.infer<typeof jobProgressEventSchema>;
 
+/**
+ * The error codes of the gateway's error body, with the HTTP status each one is sent with. A client
+ * maps the code; `messageKey` refines it (for example `errors.conversion.emptyResult` under
+ * `invalid_request`) and `retryable` says whether the same request may succeed later.
+ */
 export const integrationErrorCodeSchema = z.enum([
+  /** 400, or 422 for a capture that holds no text. */
   "invalid_request",
+  /** 409: the client's contract major is not this gateway's. */
   "incompatible_contract",
+  /** 401: no, an unknown, a revoked or an expired token; the client handshakes again. */
   "unauthorized",
+  /** 403: the capability is not granted, or the request's Host or Origin is not allowed. */
   "forbidden",
+  /** 404. */
   "not_found",
+  /** 409. */
   "conflict",
+  /** Never sent by the gateway: what a client reports when it cannot reach it. */
   "desktop_unavailable",
-  "internal_error"
+  /** 500. */
+  "internal_error",
+  /** 413 (1.1.0): the body is larger than the gateway reads. */
+  "payload_too_large",
+  /** 429 (1.1.0): too many failed authentications; retry after a pause. */
+  "rate_limited"
 ]);
+export type IntegrationErrorCode = z.infer<typeof integrationErrorCodeSchema>;
 
 export const integrationErrorSchema = z
   .object({
@@ -267,6 +310,22 @@ export const integrationErrorSchema = z
   .strict();
 export type IntegrationError = z.infer<typeof integrationErrorSchema>;
 
+/**
+ * What a capture tells the client beside its ids (1.1.0): `stored_only` (kept but not made
+ * searchable: no embedding model is ready), `no_transcript` (a video kept without its transcript),
+ * `metadata_unavailable` (the video's details could not be read; it is kept with what the page gave).
+ */
+export const integrationCaptureNoticeSchema = z.enum([
+  "stored_only",
+  "no_transcript",
+  "metadata_unavailable"
+]);
+export type IntegrationCaptureNotice = z.infer<typeof integrationCaptureNoticeSchema>;
+
+/**
+ * A command's result. `duplicate: true` means the source was already in the Library (same address,
+ * same content or same video): nothing was stored again and the ids are the existing source's.
+ */
 export const integrationCommandResultSchema = z
   .object({
     requestId: requestIdSchema,
@@ -276,7 +335,9 @@ export const integrationCommandResultSchema = z
     ingestionRunId: z.string().uuid().optional(),
     jobId: z.string().uuid().optional(),
     duplicate: z.boolean().optional(),
-    syncStatus: z.enum(["synced", "conflict", "deleted", "ignored"]).optional()
+    syncStatus: z.enum(["synced", "conflict", "deleted", "ignored"]).optional(),
+    /** Sent only when not empty (1.1.0). */
+    notices: z.array(integrationCaptureNoticeSchema).min(1).max(8).optional()
   })
   .strict();
 export type IntegrationCommandResult = z.infer<typeof integrationCommandResultSchema>;
@@ -316,3 +377,7 @@ export function normalizeIntegrationError(error: unknown): IntegrationError {
 export * from "./obsidian-editing.js";
 
 export * from "./obsidian-layout.js";
+
+export * from "./connection-code.js";
+
+export * from "./client-readers.js";

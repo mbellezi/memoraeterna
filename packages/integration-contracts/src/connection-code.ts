@@ -1,0 +1,88 @@
+import { z } from "zod";
+
+/**
+ * The one connection code a person copies from the desktop into a client (1.1.0): the gateway's
+ * address, the client id and the pairing token in one string. It is the versioned prefix followed by
+ * the base64url of the JSON of `integrationConnectionSchema`. It holds the pairing token, so it is a
+ * secret: the desktop shows it once and never stores it.
+ */
+export const integrationConnectionCodePrefix = "memora-connect-1.";
+
+const loopbackHosts: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
+
+/**
+ * A gateway address a client may send its token to: `http://` on a loopback host with an explicit
+ * port, and nothing else (no path, query, fragment or credentials).
+ */
+export function isLoopbackGatewayUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "http:" &&
+    loopbackHosts.includes(url.hostname) &&
+    url.port !== "" &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash
+  );
+}
+
+export const integrationConnectionSchema = z
+  .object({
+    v: z.literal(1),
+    kind: z.enum(["chrome-extension", "obsidian-plugin"]),
+    endpoint: z
+      .string()
+      .refine(isLoopbackGatewayUrl, "The endpoint must be a loopback http address with a port.")
+      .transform((value) => new URL(value).origin),
+    clientId: z.string().uuid(),
+    token: z.string().min(32).max(512)
+  })
+  .strict();
+export type IntegrationConnection = z.output<typeof integrationConnectionSchema>;
+
+export function encodeIntegrationConnectionCode(
+  connection: Omit<z.input<typeof integrationConnectionSchema>, "v">
+): string {
+  const parsed = integrationConnectionSchema.parse({ v: 1, ...connection });
+  return `${integrationConnectionCodePrefix}${toBase64Url(JSON.stringify(parsed))}`;
+}
+
+/**
+ * Reads a connection code; surrounding whitespace is ignored. Throws `invalid_connection_code` for
+ * anything that is not a complete, valid code of this version.
+ */
+export function parseIntegrationConnectionCode(code: string): IntegrationConnection {
+  const trimmed = code.trim();
+  if (!trimmed.startsWith(integrationConnectionCodePrefix))
+    throw new Error("invalid_connection_code");
+  try {
+    return integrationConnectionSchema.parse(
+      JSON.parse(fromBase64Url(trimmed.slice(integrationConnectionCodePrefix.length)))
+    );
+  } catch {
+    throw new Error("invalid_connection_code");
+  }
+}
+
+// btoa and atob work on binary strings; the JSON is UTF-8 encoded first, so any text survives.
+function toBase64Url(text: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(value: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid_connection_code");
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    Uint8Array.from(binary, (character) => character.charCodeAt(0))
+  );
+}
