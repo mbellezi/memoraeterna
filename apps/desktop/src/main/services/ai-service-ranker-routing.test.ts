@@ -717,6 +717,31 @@ describe("a ranker refused for another runtime build (RNKV)", () => {
     expect(onStaleRankerValidation).toHaveBeenCalledWith(model.id, rebuilt);
   });
 
+  it("opens the route again once the re-validation reads the stored build (a helper swapped back)", async () => {
+    const { ai, model, stale, runtimeBuild } = staleRanker();
+    await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_validated");
+
+    // The helper the validation names is back: a fresh load reads the stored build, as the model
+    // service's re-validation does before it finds the ranker current and writes nothing.
+    runtimeBuild.mockResolvedValue(mlxBuild);
+    await ai.releaseLocalRuntime(true);
+    await expect(ai.rankerRuntimeBuild(model.id)).resolves.toBe(mlxBuild);
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    await expect(ai.rank(gateInput)).resolves.toMatchObject({ runtimeBuild: mlxBuild });
+    expect(stale.run).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the route closed when the re-validation still reads the refusing build", async () => {
+    const { ai, model } = staleRanker();
+    await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
+
+    await expect(ai.rankerRuntimeBuild(model.id)).resolves.toBe(rebuilt);
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_validated");
+  });
+
   it("never asks while the build matches, and a listener that throws never reaches the caller", async () => {
     addRanker("mlx", { route: true });
     const quiet = vi.fn(() => {

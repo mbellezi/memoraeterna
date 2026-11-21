@@ -18,7 +18,7 @@ Load for providers, routing, parameters, local models, prompts or AI audit.
   header, or MLX config and architecture) and a smoke test scored a relevant pair clearly above an
   irrelevant one; the result is stored with the model and re-checked when the artifact or runtime changes.
   A runtime-build change re-validates it and checks score parity; drifted scores leave it uncalibrated.
-  A call that finds it made on another build closes decide on it until a new validation is stored.
+  A call that finds it made on another build closes decide on it in that process until a new one is stored.
 - Canonical parameter names are owned by the domain; adapters translate them and
   never forward unknown keys. The model's parameter descriptor drives both the
   settings UI and runtime normalization.

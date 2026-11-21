@@ -3314,7 +3314,15 @@ export class AiService {
     const model = await createLocalModelRepository(this.requirePool()).findById(localModelId);
     if (!model) throw new Error("errors.common.notFound");
     const ranker = await this.residentRanker(model);
-    return this.rankerBuild(ranker);
+    const build = await this.rankerBuild(ranker);
+    // The build reads as the stored validation's again (a helper swapped back): a call refused on
+    // another build no longer keeps decide closed, since the re-validation finds it current.
+    const entry = findLocalModelCatalogEntry(model.catalogId);
+    const validation = entry
+      ? decideValidationForCatalogEntry(model.metadata.decideValidation, entry)
+      : null;
+    if (validation?.runtimeBuild === build) this.staleRankerValidations.delete(model.id);
+    return build;
   }
 
   /** The resident ranker's build, read once while it stays resident; a failed read is retried. */

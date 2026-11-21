@@ -133,9 +133,11 @@ export class LocalModelService {
       });
       this.schedule(model.catalogId);
     }
-    // Never awaited: a start does not wait for a model run, and a failure never stops it.
+    // Never awaited: a start does not wait for a model run, and a failure never stops it. It runs
+    // after a re-validation a stale call asked for before the start, never beside it.
     if (this.options.rankerRuntimeBuild) {
-      this.revalidating = this.revalidateRankers()
+      this.revalidating = (this.revalidating ?? Promise.resolve())
+        .then(() => this.revalidateRankers())
         .then(() => undefined)
         .catch((error: unknown) => this.options.logger?.error(redactSensitiveText(error)));
     }
