@@ -6,12 +6,15 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ipcChannels, type DesktopApi } from "../shared/ipc.js";
 import { dropChannels } from "../shared/ipc-drop.js";
 import { entitiesChannels } from "../shared/ipc-entities.js";
+import { changesObjectChannels } from "../shared/ipc-changes-object.js";
 import { homeChannels } from "../shared/ipc-home.js";
+import { inboxResolvedChannels } from "../shared/ipc-inbox.js";
 import { libraryChannels } from "../shared/ipc-library.js";
 import { objectsIpcChannels } from "../shared/ipc-objects.js";
 import { questionsChannels } from "../shared/ipc-questions.js";
 import { relationsBranchChannels } from "../shared/ipc-relations-branch.js";
 import { searchIpcChannels } from "../shared/ipc-search.js";
+import { settingsDescribeChannels } from "../shared/ipc-settings-describe.js";
 import { topicsHistoryChannels } from "../shared/ipc-topics-history.js";
 
 const electron = vi.hoisted(() => {
@@ -205,8 +208,103 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
   });
 });
 
+describe("the preload's window.app, W1 members (F6 T192)", () => {
+  let app: DesktopApi;
+  beforeAll(async () => {
+    await import("./index.js");
+    app = electron.exposed.app as DesktopApi;
+  });
+  const since = "2026-11-20T03:00:00.000Z";
+
+  it("keeps the Inbox's three verbs and adds the resolved read beside them", () => {
+    expect(Object.keys(app.inbox).sort()).toEqual(["act", "counts", "list", "resolved"]);
+  });
+
+  it("exposes changes.forObject and settings.describe and reset beside their neighbours", () => {
+    expect(Object.keys(app.changes)).toEqual(expect.arrayContaining(["list", "forObject"]));
+    expect(Object.keys(app.settings)).toEqual(expect.arrayContaining(["get", "describe", "reset"]));
+  });
+
+  it("sends inbox.resolved, changes.forObject, settings.describe and reset on their channels", async () => {
+    electron.invoke.mockClear();
+    // The mocked answers are not valid: only where each request went is under test here.
+    const asks = [
+      () => app.inbox.resolved({ since }),
+      () => app.changes.forObject({ kind: "note", id: "00000000-0000-4000-8000-000000000001" }),
+      () => app.settings.describe(),
+      () => app.settings.reset({ id: "language" })
+    ];
+    for (const ask of asks) await ask().catch(() => undefined);
+    const sent = electron.invoke.mock.calls.map((call) => call[0]);
+    expect(sent.slice(0, 3)).toEqual([
+      inboxResolvedChannels.resolved,
+      changesObjectChannels.forObject,
+      settingsDescribeChannels.describe
+    ]);
+    expect(sent.slice(0, 3)).toEqual([
+      ipcChannels.inboxResolved,
+      ipcChannels.changesForObject,
+      ipcChannels.settingsDescribe
+    ]);
+  });
+
+  it("sends the Inbox's request with its limit defaulted, and validates the answer", async () => {
+    electron.invoke.mockClear();
+    electron.invoke.mockResolvedValueOnce({ items: [], total: 0, omitted: 0 });
+    await expect(app.inbox.resolved({ since })).resolves.toEqual({
+      items: [],
+      total: 0,
+      omitted: 0
+    });
+    expect(electron.invoke).toHaveBeenLastCalledWith(inboxResolvedChannels.resolved, {
+      since,
+      limit: 50
+    });
+    electron.invoke.mockResolvedValueOnce({ unexpected: true });
+    await expect(app.inbox.resolved({ since })).rejects.toThrow();
+  });
+
+  it("refuses a malformed request before anything is sent", async () => {
+    electron.invoke.mockClear();
+    await expect(app.inbox.resolved({ since: "today" })).rejects.toThrow();
+    await expect(app.inbox.resolved({ since, limit: 51 })).rejects.toThrow();
+    expect(electron.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("the members the legacy sweep removed (F6 T207)", () => {
+  // Each was a preload member with no caller in the renderer, e2e or scripts; `monitoring.detail`
+  // is not one of them (kept, D30).
+  const removed: ReadonlyArray<readonly [area: string, member: string]> = [
+    ["changes", "pendingCounts"],
+    ["ai", "setTaskRoute"],
+    ["ai", "listModels"],
+    ["ai", "getParameterCapabilities"],
+    ["jobs", "delete"]
+  ];
+  const removedChannels = [
+    "changesPendingCounts",
+    "aiTaskRouteSet",
+    "aiModelsList",
+    "aiParameterCapabilitiesGet",
+    "jobsDelete"
+  ];
+
+  it("are absent from the exposed app", async () => {
+    await import("./index.js");
+    const app = electron.exposed.app as Record<string, Record<string, unknown>>;
+    for (const [area, member] of removed)
+      expect(Object.keys(app[area]!), `${area}.${member}`).not.toContain(member);
+  });
+
+  it("leave no channel in the contract", () => {
+    for (const channel of removedChannels)
+      expect(Object.keys(ipcChannels), channel).not.toContain(channel);
+  });
+});
+
 describe("the area channels in ipcChannels", () => {
-  it("hold every channel of the objects, questions and W2 areas, once", () => {
+  it("hold every channel of the objects, questions, W2 and W1 areas, once", () => {
     const values = Object.values(ipcChannels);
     for (const channel of [
       ...Object.values(objectsIpcChannels),
@@ -216,7 +314,11 @@ describe("the area channels in ipcChannels", () => {
       ...Object.values(libraryChannels),
       ...Object.values(entitiesChannels),
       ...Object.values(relationsBranchChannels),
-      ...Object.values(topicsHistoryChannels)
+      ...Object.values(topicsHistoryChannels),
+      // W1 (F6 T192).
+      ...Object.values(inboxResolvedChannels),
+      ...Object.values(changesObjectChannels),
+      ...Object.values(settingsDescribeChannels)
     ])
       expect(values.filter((value) => value === channel)).toHaveLength(1);
     expect(new Set(values).size).toBe(values.length);

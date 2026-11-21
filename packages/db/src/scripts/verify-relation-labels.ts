@@ -13,7 +13,6 @@ import {
   createDocumentRepository,
   createChunkRepository,
   createKnowledgeGraphRepository,
-  createKnowledgeGraphDashboardRepository,
   createJobRepository
 } from "../index.js";
 
@@ -145,17 +144,12 @@ try {
     elements.sourceConnections.find((row) => row.predicate !== "shared_entity")?.displayLabel,
     "Was used to accuse"
   );
-  const dashboard = createKnowledgeGraphDashboardRepository(pool);
-  const details = await dashboard.getSourceConnectionDetails(source.id, other.id);
-  assert.equal(details.relations[0]?.label, "Was used to accuse");
-  assert(details.semanticRelations.every((value) => value.includes("Was used to accuse")));
-  await dashboard.get("sources");
   await graph.searchElements({ text: "Evidence", limit: 10 });
   const history = await pool.query(
     "select count(*)::int as count from drizzle.__drizzle_migrations"
   );
   console.log(
-    `Verified real PostgreSQL: ${history.rows[0].count} baseline migrations; description persistence, missing/all selection, duplicate job prevention, restart checkpoints, preserved IDs/evidence, source details and dashboard queries.`
+    `Verified real PostgreSQL: ${history.rows[0].count} baseline migrations; description persistence, missing/all selection, duplicate job prevention, restart checkpoints, preserved IDs/evidence, source details.`
   );
 } finally {
   if (pool) await closePgPool(pool);

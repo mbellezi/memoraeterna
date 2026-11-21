@@ -606,7 +606,7 @@ export const legacyScope: LegacyScope = {
       name: "The empty Help menu",
       file: "apps/desktop/src/main/application-menu.ts",
       reason:
-        "role `help` with no items is macOS's menu-search menu (T207's default: keep, with a test that pins it)"
+        "role `help` with no items is macOS's menu-search menu; `application-menu.test.ts` pins it (T207)"
     }
   ],
 

@@ -142,7 +142,6 @@ describe("the AI service drops its cache after every write of the configuration"
         "setTaskRoute",
         "setProfileTask",
         "seedTaskRoutes",
-        "listModels",
         "executeRankerValidation"
       ])
     );

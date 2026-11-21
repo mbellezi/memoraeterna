@@ -35,9 +35,6 @@ vi.mock("@app/db", async (original) => ({
   createAtomicNoteRepository: () => mocks.notes,
   createAtomicNoteRelationRepository: () => mocks.relations,
   createSourceSummaryRepository: () => ({ listBySourceItem: async () => [] }),
-  createKnowledgeGraphRepository: () => ({
-    listSourceElements: async () => ({ entities: [], relations: [], sourceConnections: [] })
-  }),
   createHierarchicalIngestionRepository: () => ({ getBreadcrumbs: async () => new Map() })
 }));
 

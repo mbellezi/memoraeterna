@@ -87,7 +87,6 @@ import {
   ChangesDiffSchema,
   ChangesListInputSchema,
   ChangesListSchema,
-  ChangesPendingCountsSchema,
   ChangesReviewInputSchema,
   ChangesReviewResultSchema,
   ChangesUndoInputSchema,
@@ -115,6 +114,7 @@ import { createChangesObjectApi } from "./changes-object-api.js";
 import { createDropApi } from "./drop-api.js";
 import { createEntitiesApi } from "./entities-api.js";
 import { createHomeApi } from "./home-api.js";
+import { createInboxResolvedApi } from "./inbox-api.js";
 import { createLibraryApi } from "./library-api.js";
 import { createRelationsBranchApi } from "./relations-branch-api.js";
 import { createSearchApi } from "./search-api.js";
@@ -124,7 +124,6 @@ import type {
   AiProfileCreate,
   AiProfileUpdate,
   AiProfileTaskInput,
-  AiTaskRoute,
   AiApplyPresetInput,
   AiClassRouteTarget,
   AiSetClassRouteInput,
@@ -426,8 +425,6 @@ const api: DesktopApi = {
       ChangesListSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesList, ChangesListInputSchema.parse(input ?? {}))
       ),
-    pendingCounts: async () =>
-      ChangesPendingCountsSchema.parse(await ipcRenderer.invoke(ipcChannels.changesPendingCounts)),
     undo: async (input) =>
       ChangesUndoResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesUndo, ChangesUndoInputSchema.parse(input))
@@ -451,7 +448,8 @@ const api: DesktopApi = {
     act: async (input) =>
       InboxActResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.inboxAct, InboxActInputSchema.parse(input))
-      )
+      ),
+    ...createInboxResolvedApi((channel, ...args) => ipcRenderer.invoke(channel, ...args))
   },
   wiki: {
     search: async (input) =>
@@ -990,9 +988,6 @@ const api: DesktopApi = {
       return aiTaskRouteSchema
         .array()
         .parse(await ipcRenderer.invoke(ipcChannels.aiTaskRoutesList));
-    },
-    async setTaskRoute(input: AiTaskRoute) {
-      await ipcRenderer.invoke(ipcChannels.aiTaskRouteSet, aiTaskRouteSchema.parse(input));
     },
     async classRoutes() {
       return aiClassRoutesSchema.parse(await ipcRenderer.invoke(ipcChannels.aiClassRoutes));

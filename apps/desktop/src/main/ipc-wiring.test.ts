@@ -8,11 +8,17 @@ import { ipcChannels } from "../shared/ipc.js";
 import { objectsIpcChannels } from "../shared/ipc-objects.js";
 import { questionsChannels } from "../shared/ipc-questions.js";
 import { entitiesChannels } from "../shared/ipc-entities.js";
+import { changesObjectChannels } from "../shared/ipc-changes-object.js";
 import { homeChannels } from "../shared/ipc-home.js";
+import { inboxResolvedChannels } from "../shared/ipc-inbox.js";
 import { libraryChannels } from "../shared/ipc-library.js";
 import { relationsBranchChannels } from "../shared/ipc-relations-branch.js";
 import { searchIpcChannels } from "../shared/ipc-search.js";
+import { settingsDescribeChannels } from "../shared/ipc-settings-describe.js";
 import { topicsHistoryChannels } from "../shared/ipc-topics-history.js";
+import { registerChangesObjectIpc, type ChangesObjectService } from "./services/changes-ipc.js";
+import { registerInboxIpc, type InboxPort } from "./services/gardener/inbox-ipc.js";
+import { registerSettingsDescribeIpc } from "./services/settings-describe-ipc.js";
 import { registerEntitiesIpc } from "./services/entities-ipc.js";
 import { registerHomeIpc } from "./services/home-ipc.js";
 import type { HomeService } from "./services/home-service.js";
@@ -131,6 +137,49 @@ describe("the W2 read areas wiring (F5 T171)", () => {
   });
 });
 
+describe("the W1 areas wiring (F6 T192)", () => {
+  const cases: [string, string[], string[]][] = [
+    [
+      "inbox",
+      registered((ipc) =>
+        registerInboxIpc(ipc, {
+          list: vi.fn(),
+          counts: vi.fn(),
+          act: vi.fn(),
+          resolved: vi.fn()
+        } as unknown as InboxPort)
+      ),
+      [
+        ipcChannels.inboxList,
+        ipcChannels.inboxCounts,
+        ipcChannels.inboxAct,
+        ...Object.values(inboxResolvedChannels)
+      ]
+    ],
+    [
+      "changes.forObject",
+      registered((ipc) =>
+        registerChangesObjectIpc(ipc, { forObject: vi.fn() } as unknown as ChangesObjectService)
+      ),
+      Object.values(changesObjectChannels)
+    ],
+    [
+      "settings.describe",
+      registered((ipc) => registerSettingsDescribeIpc(ipc, { describe: vi.fn(), reset: vi.fn() })),
+      Object.values(settingsDescribeChannels)
+    ]
+  ];
+
+  it.each(cases)("%s registers exactly its channels, all in ipcChannels", (_area, got, wanted) => {
+    expect(got).toEqual([...wanted].sort());
+    for (const channel of got) expect(Object.values(ipcChannels)).toContain(channel);
+  });
+
+  it("names the Inbox's resolved read in ipcChannels as the area's channel", () => {
+    expect(ipcChannels.inboxResolved).toBe(inboxResolvedChannels.resolved);
+  });
+});
+
 describe("the entry files", () => {
   const main = readFileSync(join(import.meta.dirname, "index.ts"), "utf8");
   const handlers = readFileSync(join(import.meta.dirname, "ipc.ts"), "utf8");
@@ -154,7 +203,11 @@ describe("the entry files", () => {
       /registerLibraryIpc\(\s*ipcMain,/u,
       /registerEntitiesIpc\(\s*ipcMain,/u,
       /registerRelationsBranchIpc\(\s*ipcMain,/u,
-      /registerTopicsHistoryIpc\(\s*ipcMain,/u
+      /registerTopicsHistoryIpc\(\s*ipcMain,/u,
+      // W1 (F6 T192): the Inbox's resolved read rides `registerInboxIpc`; the two others are areas of their own.
+      /registerInboxIpc\(\s*ipcMain,/u,
+      /registerChangesObjectIpc\(\s*ipcMain,/u,
+      /registerSettingsDescribeIpc\(\s*ipcMain,/u
     ])
       expect(main).toMatch(register);
   });

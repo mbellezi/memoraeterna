@@ -180,7 +180,6 @@ describe("create", () => {
         MEMORA_GOLDEN_RUN: "m.json",
         MEMORA_GOLDEN_RESET: "1",
         MEMORA_GOLDEN_TOPICS: "full",
-        MEMORA_LEGACY_WIPE: "preview",
         MEMORA_AI_CASSETTE: "record",
         MEMORA_AI_CASSETTE_DIR: "x",
         MEMORA_MATCHING_PILOT: "1",

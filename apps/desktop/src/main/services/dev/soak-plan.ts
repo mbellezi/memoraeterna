@@ -51,7 +51,6 @@ export const discoveryNeighboursKnobName = "MEMORA_RELATIONS_DISCOVERY_NEIGHBOUR
 /** Other DEV knobs that change what a call does or own the library, which a soak would then measure. */
 export const soakConflictingKnobs = [
   "MEMORA_AI_CASSETTE",
-  "MEMORA_LEGACY_WIPE",
   "MEMORA_PROFILE_RESET",
   "MEMORA_GOLDEN_RUN",
   "MEMORA_GOLDEN_SOURCE_PAIRS",

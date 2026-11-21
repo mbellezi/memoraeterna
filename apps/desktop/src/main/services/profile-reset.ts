@@ -14,7 +14,7 @@ import type { LibraryResetResult } from "./library-reset-service.js";
  * routes, credentials and installed models, writes `profile-reset.json` and quits. A cloned profile
  * holds the owner's library, so the golden reset (which only empties golden sources) cannot do it.
  *
- * It is a one-shot like `MEMORA_LEGACY_WIPE`: refused when packaged, with any other DEV knob that
+ * It is a one-shot: refused when packaged, with any other DEV knob that
  * changes the library, with a value other than `1`, and unless the profile folder is inside
  * `<repository>/.cache/profiles/` after symbolic links are resolved, so the owner's own profile can
  * never be reset by it. It runs after the knowledge defaults and before the local models, the job
@@ -27,7 +27,6 @@ export const profileResetMarkerFile = "profile-reset.json";
 
 /** DEV knobs that import, wipe or reset a library; the profile reset never runs beside one. */
 export const profileResetConflictingKnobs = [
-  "MEMORA_LEGACY_WIPE",
   "MEMORA_GOLDEN_RUN",
   "MEMORA_GOLDEN_SOURCE_PAIRS",
   "MEMORA_GOLDEN_RESET",

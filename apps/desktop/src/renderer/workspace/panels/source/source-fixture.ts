@@ -94,11 +94,6 @@ export function sourceFixture() {
         updatedAt: "2026-10-14T10:00:00.000Z"
       }
     ],
-    graph: {
-      entities: [{ id: id(81), type: "Concept", name: "An entity", confidence: 0.8 }],
-      relations: [],
-      sourceConnections: []
-    },
     relations: [
       {
         id: sourceFixtureIds.relation,
