@@ -17,7 +17,7 @@ import {
  * notes and on collapsed topics, some of them suggestions, and a few notes outside the branch.
  * Titles mix short and long, accented words, so names wrap and cut. Round 2 widens it (`traits`):
  * the selected note's way closed at some topic (the anchor is a collapsed topic), heavy branches
- * (collapsed topics ending 5-60 connections each, up to ~300 in all), notes listed again as
+ * (collapsed topics ending 5-60 connections each, up to ~3,000 in all), notes listed again as
  * secondary placements (the selected note among them), blank titles and unbreakable tokens.
  */
 export function mulberry32(seed: number): () => number {
