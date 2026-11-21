@@ -109,6 +109,8 @@ export const armRecordSchema = z.object({
   /** The wall-clock stop in force, and how the app ended: exit, done, wall-clock, signal:<name>, arm-finish. */
   maxWallMinutes: z.number().positive().optional(),
   stoppedBy: z.string().nullable().optional(),
+  /** The app's process group (the child is its own group leader), filed at launch: --arm-finish refuses while it lives. */
+  pgid: z.number().int().positive().nullable().optional(),
   cumulativeBefore: z.number().int().nonnegative(),
   cumulativeStopTokens: z.number().int().positive(),
   startedAt: z.string(),
@@ -229,6 +231,22 @@ export async function assertRealClone(
           `${relative(root, join(folder, entry))} is a symbolic link inside the clone: a link there can point the database at another profile`
         );
     }
+  }
+  // PostgreSQL rewrites its data files in place: a hard-linked file writes into the source profile (an APFS clone, cp -c,
+  // has a link count of 1 and is safe), and a symlinked WAL folder writes the log into another profile (round 2, item 8).
+  const database = join(profile, "database");
+  for (const entry of await readdir(database).catch(() => [] as string[])) {
+    const dataDir = join(database, entry);
+    const control = await lstat(join(dataDir, "global", "pg_control")).catch(() => null);
+    if (control && control.nlink > 1)
+      throw new ArmRunnerError(
+        `${relative(root, join(dataDir, "global", "pg_control"))} has ${control.nlink} hard links: the database was hard-linked from another profile, and PostgreSQL would write into it (clone with cp -c or a full copy)`
+      );
+    const wal = await lstat(join(dataDir, "pg_wal")).catch(() => null);
+    if (wal?.isSymbolicLink())
+      throw new ArmRunnerError(
+        `${relative(root, join(dataDir, "pg_wal"))} is a symbolic link: the WAL would be written into another folder`
+      );
   }
 }
 
@@ -703,6 +721,8 @@ export interface RunDeps {
     logPath: string;
     maxWallMs: number;
     summaryReady: () => Promise<boolean>;
+    /** Called with the child's pid (its process group id) as soon as it is spawned. */
+    onSpawn?: (pid: number) => Promise<void> | void;
   }) => Promise<AppOutcome>;
   /** Other local-model processes and Memora apps on the machine (default none: tests; the real deps probe `ps`). */
   otherModelJobs?: () => string[];
@@ -716,6 +736,8 @@ export interface SuperviseOptions {
   logPath: string;
   maxWallMs: number;
   summaryReady: () => Promise<boolean>;
+  /** Called with the child's pid as soon as it is spawned (the runner files it as the group id). */
+  onSpawn?: ((pid: number) => Promise<void> | void) | undefined;
   pollMs?: number;
   /** How long a summary stands before the app is told to stop (the app should exit by itself: MEMORA_GOLDEN_EXIT=1). */
   doneGraceMs?: number;
@@ -751,6 +773,8 @@ export async function superviseChild(options: SuperviseOptions): Promise<AppOutc
         detached: true,
         stdio: ["ignore", log, log]
       });
+      if (child.pid !== undefined)
+        void Promise.resolve(options.onSpawn?.(child.pid)).catch(() => undefined);
       let stoppedBy: string | null = null;
       let killTimer: NodeJS.Timeout | null = null;
       let doneSince: number | null = null;
@@ -783,6 +807,8 @@ export async function superviseChild(options: SuperviseOptions): Promise<AppOutc
               doneSince ??= Date.now();
               if (Date.now() - doneSince >= doneGraceMs) stop("SIGTERM", "done");
             }
+          } catch {
+            // A poll that fails (a file system hiccup) is tried again at the next tick; it never ends the runner.
           } finally {
             polling = false;
           }
@@ -832,7 +858,8 @@ export const realRunDeps: RunDeps = {
       env: input.env,
       logPath: input.logPath,
       maxWallMs: input.maxWallMs,
-      summaryReady: input.summaryReady
+      summaryReady: input.summaryReady,
+      onSpawn: input.onSpawn
     })
 };
 
@@ -913,9 +940,15 @@ export async function findGoldenSummary(root: string, since: Date): Promise<stri
   for (const name of await readdir(runs)) {
     const path = join(runs, name, "summary.json");
     if (!existsSync(path)) continue;
-    const startedAt = Date.parse(
-      (JSON.parse(await readFile(path, "utf8")) as { startedAt?: string }).startedAt ?? ""
-    );
+    // The golden runner writes its summary without a rename: a file that does not parse yet is not there yet.
+    let startedAt = Number.NaN;
+    try {
+      startedAt = Date.parse(
+        (JSON.parse(await readFile(path, "utf8")) as { startedAt?: string }).startedAt ?? ""
+      );
+    } catch {
+      continue;
+    }
     if (Number.isFinite(startedAt) && startedAt >= since.getTime() - 1_000)
       found.push({ path, at: startedAt });
   }
@@ -971,13 +1004,22 @@ export async function runArm(
     await writeFile(join(plan.folder, "arm.json"), `${JSON.stringify(record, null, 2)}\n`);
     const logPath = join(plan.folder, "app.log");
     let outcome: AppOutcome;
+    let pgid: number | null = null;
     try {
       outcome = await deps.startApp({
         cwd: root,
         env: plan.childEnv,
         logPath,
         maxWallMs: (plan.record.maxWallMinutes ?? defaultMaxWallMinutes) * 60_000,
-        summaryReady: async () => (await findGoldenSummary(root, startedAt)) !== null
+        summaryReady: async () => (await findGoldenSummary(root, startedAt)) !== null,
+        // The group id is filed the moment the app exists, so --arm-finish can tell a live app from a dead one.
+        onSpawn: async (pid) => {
+          pgid = pid;
+          await writeFile(
+            join(plan.folder, "arm.json"),
+            `${JSON.stringify({ ...record, pgid: pid }, null, 2)}\n`
+          );
+        }
       });
     } catch (error) {
       outcome = {
@@ -995,7 +1037,7 @@ export async function runArm(
     }
     await writeFile(
       join(plan.folder, "arm.json"),
-      `${JSON.stringify({ ...record, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
+      `${JSON.stringify({ ...record, pgid, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
     );
     if (!copied) {
       await fileNoSummary(plan.folder, `the app ended by ${stoppedBy} (exit ${outcome.exitCode})`);
@@ -1026,6 +1068,20 @@ export interface FinishRequest {
   now?: (() => Date) | undefined;
   /** Whether a process lives (tests replace it). */
   alive?: ((pid: number) => boolean) | undefined;
+  /** Whether a process group has a live process (tests replace it). */
+  groupAlive?: ((pgid: number) => boolean) | undefined;
+  /** Other Memora apps and local-model jobs, for a record without a group id (tests replace it). */
+  otherJobs?: (() => string[]) | undefined;
+}
+
+/** True while the process group has a member (signal 0 to the negative id). */
+export function groupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 /**
@@ -1059,6 +1115,20 @@ export async function finishArm(
         );
       ownLock = true;
     }
+  }
+  // The runner's death does not stop the app: refuse while its process group still has a member (a filed void arm that
+  // keeps spending would be the worst case), or, for a record without a group id, while another Memora app runs.
+  if (record.pgid) {
+    if ((request.groupAlive ?? groupAlive)(record.pgid))
+      throw new ArmRunnerError(
+        `${request.arm}'s app (process group ${record.pgid}) is still running and spending: stop it (kill -TERM -${record.pgid}) before finishing the arm`
+      );
+  } else {
+    const others = (request.otherJobs ?? realOtherModelJobs)();
+    if (others.length > 0)
+      throw new ArmRunnerError(
+        `${request.arm}'s record names no process group and another Memora app or local-model job runs (${others.join("; ")}): stop it before finishing the arm`
+      );
   }
   const startedAt = new Date(record.startedAt);
   const found = await findGoldenSummary(root, startedAt);

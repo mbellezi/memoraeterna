@@ -119,6 +119,9 @@ export interface IngestionAbIo {
   commitHasLevers?: (root: string, commit: string) => Promise<boolean>;
   /** Whether a process lives, for --arm-finish (tests replace it). */
   alive?: (pid: number) => boolean;
+  /** Whether the app's process group lives, and other Memora apps, for --arm-finish (tests replace them). */
+  groupAlive?: (pgid: number) => boolean;
+  otherJobs?: () => string[];
   /** The worktree's HEAD, injected by tests. */
   head?: string;
   now?: () => Date;
@@ -316,7 +319,9 @@ export async function runIngestionAb(
         attempt: await attemptOf(root, run, arm, values.attempt),
         lockFile: values["lock-file"],
         now: io.now,
-        alive: io.alive
+        alive: io.alive,
+        groupAlive: io.groupAlive,
+        otherJobs: io.otherJobs
       });
       return ok(finished.message);
     }

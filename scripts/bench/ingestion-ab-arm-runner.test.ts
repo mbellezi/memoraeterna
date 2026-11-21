@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -666,6 +666,21 @@ describe("finding the golden summary of an arm", () => {
     expect(await findGoldenSummary(root, new Date("2026-11-23T23:30:00Z"))).toBeNull();
   });
 
+  it("treats a truncated or half-written summary as not there yet, and finds the whole one beside it", async () => {
+    const runs = join(root, ".cache", "golden", "runs");
+    await mkdir(join(runs, "half"), { recursive: true });
+    await writeFile(join(runs, "half", "summary.json"), '{"startedAt": "2026-11-23T23:10:00.0');
+    expect(await findGoldenSummary(root, new Date("2026-11-23T23:00:00Z"))).toBeNull();
+    await mkdir(join(runs, "whole"), { recursive: true });
+    await writeFile(
+      join(runs, "whole", "summary.json"),
+      JSON.stringify({ startedAt: "2026-11-23T23:05:00.000Z" })
+    );
+    expect(await findGoldenSummary(root, new Date("2026-11-23T23:00:00Z"))).toBe(
+      join(runs, "whole", "summary.json")
+    );
+  });
+
   it("reads the run record and refuses a malformed one", async () => {
     await writeRun();
     expect(runRecordSchema.parse(await readRunRecord(root, run))).toMatchObject({
@@ -787,6 +802,28 @@ describe("the clone is a real folder with no link on the way (review M1)", () =>
     await expect(planArm(requestFor("A1"))).rejects.toThrow(
       /data is a symbolic link inside the clone/
     );
+  });
+
+  it("refuses a hard-linked database file and a symlinked WAL folder; a database of its own files passes (round 2, item 8)", async () => {
+    await writeRun();
+    const clone = await makeScratch("A1");
+    const data = join(clone, "database", "postgres-data");
+    await mkdir(join(data, "global"), { recursive: true });
+    await mkdir(join(data, "pg_wal"), { recursive: true });
+    await writeFile(join(data, "global", "pg_control"), "control");
+    // Its own files, link count 1 (what an APFS clone or a full copy gives): accepted.
+    await expect(planArm(requestFor("A1"))).resolves.toBeDefined();
+    // Hard-linked to a file somewhere else: the second name makes the count 2.
+    const elsewhere = join(root, "source-profile-pg_control");
+    await link(join(data, "global", "pg_control"), elsewhere);
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(/pg_control has 2 hard links/);
+    await rm(elsewhere);
+    await expect(planArm(requestFor("A1"))).resolves.toBeDefined();
+    // The WAL folder as a link to another folder.
+    await rm(join(data, "pg_wal"), { recursive: true });
+    await mkdir(join(root, "other-wal"));
+    await symlink(join(root, "other-wal"), join(data, "pg_wal"));
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(/pg_wal is a symbolic link/);
   });
 
   it("refuses a root that sits under .cache/profiles/", async () => {
@@ -1058,6 +1095,21 @@ describe("supervising the app's process group (review S2)", () => {
       expect(host.listenerCount(signal)).toBe(0);
   });
 
+  it("goes on when the poll itself throws (a summary file that cannot be read)", async () => {
+    let polls = 0;
+    const outcome = await superviseChild(
+      options("setInterval(() => {}, 1000)", {
+        maxWallMs: 400,
+        summaryReady: async () => {
+          polls += 1;
+          throw new Error("Unexpected end of JSON input");
+        }
+      })
+    );
+    expect(polls).toBeGreaterThan(1);
+    expect(outcome.stoppedBy).toBe("wall-clock");
+  });
+
   it("kills a child that ignores the stop after the grace period", async () => {
     const outcome = await superviseChild(
       options("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", {
@@ -1112,7 +1164,8 @@ describe("--arm-finish: an arm whose runner died (review S2)", () => {
       arm: "A1",
       attempt: 1,
       lockFile,
-      alive: () => false
+      alive: () => false,
+      otherJobs: () => []
     });
     expect(result.summary).toBe(true);
     const record = armRecordSchema.parse(
@@ -1122,8 +1175,83 @@ describe("--arm-finish: an arm whose runner died (review S2)", () => {
     expect(record.finishedAt).not.toBeNull();
     expect(existsSync(lockFile)).toBe(false);
     await expect(
-      finishArm({ root, run, arm: "A1", attempt: 1, lockFile, alive: () => false })
+      finishArm({
+        root,
+        run,
+        arm: "A1",
+        attempt: 1,
+        lockFile,
+        alive: () => false,
+        otherJobs: () => []
+      })
     ).rejects.toThrow(/already finished/);
+  });
+
+  it("refuses while the app's process group lives after the runner died, and files it once the group is gone (round 2, item 5)", async () => {
+    const folder = await unfinished();
+    const armPath = join(folder, "arm.json");
+    await writeFile(
+      armPath,
+      JSON.stringify({ ...JSON.parse(await readFile(armPath, "utf8")), pgid: 5151 })
+    );
+    const base = {
+      root,
+      run,
+      arm: "A1" as const,
+      attempt: 1 as const,
+      lockFile,
+      alive: () => false
+    };
+    await expect(finishArm({ ...base, groupAlive: () => true })).rejects.toThrow(
+      /process group 5151\) is still running and spending/
+    );
+    expect(JSON.parse(await readFile(armPath, "utf8")).finishedAt).toBeNull();
+    const seen: number[] = [];
+    await finishArm({
+      ...base,
+      groupAlive: (pgid) => {
+        seen.push(pgid);
+        return false;
+      }
+    });
+    expect(seen).toEqual([5151]);
+  });
+
+  it("without a filed group id it falls back to the other-Memora-app probe", async () => {
+    await unfinished();
+    await expect(
+      finishArm({
+        root,
+        run,
+        arm: "A1",
+        attempt: 1,
+        lockFile,
+        alive: () => false,
+        otherJobs: () => ["99 /x/memoraeterna/node_modules/electron/dist/Electron"]
+      })
+    ).rejects.toThrow(/names no process group and another Memora app/);
+  });
+
+  it("the runner files the group id the moment the app exists, and keeps it in the finished record", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    let filedWhileRunning: unknown = null;
+    await runArm(requestFor("A1"), {
+      now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+      pid: () => 4242,
+      startApp: async ({ logPath, onSpawn }) => {
+        await onSpawn?.(4321);
+        filedWhileRunning = JSON.parse(
+          await readFile(join(abFolder(root, run), "A1", "arm.json"), "utf8")
+        ).pgid;
+        await writeFile(logPath, "log\n");
+        return { exitCode: 0 };
+      }
+    });
+    expect(filedWhileRunning).toBe(4321);
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, run), "A1", "arm.json"), "utf8")).pgid
+    ).toBe(4321);
   });
 
   it("files the arm void when no summary was left, and never touches another holder's lock", async () => {
@@ -1135,7 +1263,8 @@ describe("--arm-finish: an arm whose runner died (review S2)", () => {
       arm: "A1",
       attempt: 1,
       lockFile,
-      alive: () => false
+      alive: () => false,
+      otherJobs: () => []
     });
     expect(result.summary).toBe(false);
     expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8"))).toMatchObject({
