@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, CircleHelp, Coins, Info, Laptop } from "lucide-react";
+import { CircleCheck, CircleHelp, CircleDollarSign, Info, Laptop } from "lucide-react";
 import type { ProcessingPlanRequest } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -11,7 +11,6 @@ import {
   type CostKind,
   type EstimateApi
 } from "../../../components/onboarding/import-estimate";
-import { Button } from "../../../components/ui/button";
 import { RunningRing } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import { planUsesModels } from "../../add/plan-options";
@@ -35,10 +34,10 @@ const rowClass: Record<EstimateVariant, string> = {
   caption: "min-h-10 text-xs leading-5"
 };
 
-type Glyph = "coins" | "check" | "laptop" | "info" | "help" | "ring";
+type Glyph = "money" | "check" | "laptop" | "info" | "help" | "ring";
 
 const glyphOfKind: Record<CostKind, Glyph> = {
-  metered: "coins",
+  metered: "money",
   subscription: "check",
   searchable: "check",
   storeOnly: "check",
@@ -54,8 +53,8 @@ function GlyphMark({ glyph, variant }: { glyph: Glyph; variant: EstimateVariant 
       aria-hidden="true"
       className={cn("inline-flex shrink-0", variant === "row" ? "mt-0.5" : "mt-1")}
     >
-      {glyph === "coins" ? (
-        <Coins className={size} />
+      {glyph === "money" ? (
+        <CircleDollarSign className={size} />
       ) : glyph === "check" ? (
         <CircleCheck className={size} />
       ) : glyph === "laptop" ? (
@@ -65,7 +64,7 @@ function GlyphMark({ glyph, variant }: { glyph: Glyph; variant: EstimateVariant 
       ) : glyph === "help" ? (
         <CircleHelp className={size} />
       ) : (
-        <RunningRing className={cn("mx-0.5", variant === "row" ? "mt-1" : "mt-1.5")} />
+        <RunningRing className={cn("mx-0.5", variant === "row" && "mt-0.5")} />
       )}
     </span>
   );
@@ -103,9 +102,14 @@ function Line({
         {action ? (
           <>
             {" "}
-            <Button type="button" variant="link" size="sm" onClick={action.onPress}>
+            {/* A link inside the sentence: the shared button's height would add a line's worth. */}
+            <button
+              type="button"
+              onClick={action.onPress}
+              className="inline rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
               {action.label}
-            </Button>
+            </button>
           </>
         ) : null}
       </div>

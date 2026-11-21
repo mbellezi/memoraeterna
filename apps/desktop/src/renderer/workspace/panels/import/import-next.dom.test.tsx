@@ -1606,10 +1606,10 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
     await click(dom.document.getElementById("options-mode-searchable")!);
     await settle();
-    expect(costText()).toBe("This mode does not use a writing model. No cost.");
+    expect(costText()).toBe("This mode does not use a writing model. No\u00a0cost.");
     await click(dom.document.getElementById("options-mode-storeOnly")!);
     await settle();
-    expect(costText()).toBe("Just keep it does not use AI. No cost.");
+    expect(costText()).toBe("Just keep it does not use AI. No\u00a0cost.");
     await click(dom.document.getElementById("options-mode-secondBrain")!);
     await settle();
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
@@ -1622,7 +1622,7 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     await click(button("More options")!);
     await settle();
-    expect(costText()).toBe("This mode does not use a writing model. No cost.");
+    expect(costText()).toBe("This mode does not use a writing model. No\u00a0cost.");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -1638,7 +1638,7 @@ describe("the cost line in the import (owner question 33)", () => {
     storage.set("memora.add.importMode", "storeOnly");
     app({ "ingestion.findDuplicate": null });
     await compose();
-    expect(costText()).toBe("Just keep it does not use AI. No cost.");
+    expect(costText()).toBe("Just keep it does not use AI. No\u00a0cost.");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -1715,7 +1715,7 @@ describe("the cost line in the import (owner question 33)", () => {
     app({ "ingestion.findDuplicate": null }, false);
     await compose({ onOpenAiSettings });
     expect(costText()).toContain(
-      "No writing model is ready: this import only makes the source searchable, with no notes. No cost."
+      "No writing model is ready: the source is only made searchable, with no notes. No\u00a0cost."
     );
     expect(text()).toContain("process it as Searchable and organized");
     expect(text()).not.toContain("Second brain");

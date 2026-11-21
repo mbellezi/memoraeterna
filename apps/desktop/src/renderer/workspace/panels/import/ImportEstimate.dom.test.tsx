@@ -90,7 +90,7 @@ describe("the import's cost line", () => {
     await show(estimateImport);
     expect(estimateImport).toHaveBeenCalledWith({ chunkCount: 40 });
     expect(text()).toBe("About $0.42 for this import.");
-    expect(glyph()).toBe("coins");
+    expect(glyph()).toBe("money");
     expect(state()).toBe("metered");
     expect(dom.document.querySelector('section[aria-label="Estimated cost"]')).toBeTruthy();
   });
@@ -131,7 +131,7 @@ describe("the import's cost line", () => {
     expect(text()).toBe(
       "Este modelo cobra por uso. A estimativa aparece na revisão, antes de importar."
     );
-    expect(glyph()).toBe("coins");
+    expect(glyph()).toBe("money");
     await show(priced, { basis: { kind: "unknown" }, review: false, variant: "caption", t: ptBR });
     expect(text()).toBe(
       "Este modelo cobra por uso. Sem a revisão, a importação começa sem mostrar a estimativa."
@@ -158,7 +158,7 @@ describe("the import's cost line", () => {
 
   it("says a model on this computer costs nothing, with a laptop", async () => {
     await show(answering({ billing: "local" }), { t: ptBR });
-    expect(text()).toBe("Roda neste computador. Sem custo.");
+    expect(text()).toBe("Roda neste computador. Sem\u00a0custo.");
     expect(glyph()).toBe("laptop");
   });
 
@@ -166,7 +166,7 @@ describe("the import's cost line", () => {
     const onOpenAiSettings = vi.fn();
     await show(answering({ billing: "none" }), { onOpenAiSettings, t: ptBR });
     expect(text()).toContain(
-      "Nenhum modelo de escrita está pronto: esta importação só deixa a fonte pesquisável, sem notas. Sem custo."
+      "Nenhum modelo de escrita está pronto: a fonte fica só pesquisável, sem notas. Sem\u00a0custo."
     );
     expect(glyph()).toBe("info");
     await click(buttonNamed("Configurar modelo")!);
@@ -181,7 +181,7 @@ describe("the import's cost line", () => {
   it("says a searchable plan uses no writing model, and asks no one", async () => {
     const estimateImport = answering({ billing: "subscription" });
     await show(estimateImport, { plan: defaultProcessingPlan("search_ready") });
-    expect(text()).toBe("This mode does not use a writing model. No cost.");
+    expect(text()).toBe("This mode does not use a writing model. No\u00a0cost.");
     expect(glyph()).toBe("check");
     expect(estimateImport).not.toHaveBeenCalled();
   });
@@ -189,7 +189,7 @@ describe("the import's cost line", () => {
   it("says storing alone does not use AI, so the line never disappears", async () => {
     const estimateImport = answering({ billing: "subscription" });
     await show(estimateImport, { plan: defaultProcessingPlan("import_only"), t: ptBR });
-    expect(text()).toBe("Só guardar não usa IA. Sem custo.");
+    expect(text()).toBe("Só guardar não usa IA. Sem\u00a0custo.");
     expect(state()).toBe("storeOnly");
     expect(glyph()).toBe("check");
     expect(estimateImport).not.toHaveBeenCalled();
@@ -218,7 +218,7 @@ describe("the import's cost line", () => {
     await click(buttonNamed("Try again")!);
     await settle();
     expect(estimateImport).toHaveBeenCalledTimes(2);
-    expect(text()).toContain("Runs on this computer. No cost.");
+    expect(text()).toContain("Runs on this computer. No\u00a0cost.");
     expect(buttonNamed("Try again")).toBeUndefined();
   });
 
@@ -236,6 +236,6 @@ describe("the import's cost line", () => {
     expect(dom.document.querySelector("section")?.className).toContain("text-sm");
     await show(answering({ billing: "local" }), { variant: "caption" });
     expect(dom.document.querySelector("section")?.className).toContain("text-xs");
-    expect(text()).toBe("Runs on this computer. No cost.");
+    expect(text()).toBe("Runs on this computer. No\u00a0cost.");
   });
 });
