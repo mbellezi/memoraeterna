@@ -2,7 +2,7 @@ import { createTestDom, type TestDom } from "../../workspace/test-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Switch } from "./switch";
+import { Switch } from "./toggle-switch";
 
 const noop = () => undefined;
 

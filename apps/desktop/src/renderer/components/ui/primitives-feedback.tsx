@@ -8,7 +8,7 @@ import type { ControlsGalleryCopy } from "./primitives-controls";
 import { Block } from "./primitives-forms";
 import { LoadingState, SkeletonRows } from "./skeleton";
 import { Slider } from "./slider";
-import { Switch } from "./switch";
+import { Switch } from "./toggle-switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 import { FieldDescription, Field } from "./text-field";
 import { ToastCard, type ToastItem } from "./toast";

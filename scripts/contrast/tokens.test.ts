@@ -235,7 +235,7 @@ describe("control boundaries", () => {
       "radio-group.tsx",
       "number-field.tsx",
       "slider.tsx",
-      "switch.tsx",
+      "toggle-switch.tsx",
       "text-field.tsx",
       "tag-input.tsx",
       "toast.tsx"

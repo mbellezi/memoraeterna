@@ -15,7 +15,8 @@ export type SwitchProps = Omit<
 };
 
 /**
- * The switch (D17), for a setting that takes effect at once (a checkbox is for a choice made with a
+ * The switch (D17; the file is `toggle-switch.tsx` because F5 retired the path `ui/switch.tsx`, which the
+ * legacy scope keeps retired), for a setting that takes effect at once (a checkbox is for a choice made with a
  * form's submit): role `switch` on a button, `aria-checked`, Space and Enter toggle it. The state is
  * said three ways: the word beside the track, the thumb's side and the track's fill (accent when on,
  * the soft well with the strong boundary when off). Disabled has no opacity: the track keeps the
