@@ -47,7 +47,7 @@ export interface SourceNode {
   key?: string | null | undefined;
   chunks: number;
   /** Characters of each chunk, in order (O1's forecast); absent when the export did not carry them. */
-  chunkChars?: readonly number[] | undefined;
+  chunkChars?: number[] | undefined;
 }
 
 /** One call: an `ai_task_runs` row with its `monitoring_operations` operation and sources. */
