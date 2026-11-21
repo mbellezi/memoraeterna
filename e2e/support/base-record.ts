@@ -6,6 +6,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 
+import type { RankerRevalidationRecord } from "./base-ranker.js";
 import { baseFromKnob, defaultCassette } from "./record.js";
 
 export interface BaseJRecord {
@@ -28,6 +29,11 @@ export interface BaseJRecord {
    * credential replaced by the DEV stub (`stub-base.ts`).
    */
   madeFromRecord?: { run: string; madeAt: string };
+  /**
+   * Present on a borrowed base (MEMORA_JOURNEYS_BASE_FROM) whose ranker validation named another MLX
+   * helper build than this run's: the setup's re-validation and its outcome (`base-ranker.ts`).
+   */
+  rankerRevalidation?: RankerRevalidationRecord;
 }
 
 /** The record beside a base folder `<run>/profiles/base` (or `<run>/stub/profiles/base`). */
