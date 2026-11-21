@@ -1,7 +1,6 @@
 import type { TopicShape } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { cell, countPhrase, formatCount } from "../../components/viz";
 import { buildArvTree, cellStepOf, type ArvNode } from "../destinations/map/shape/map-icicle";
@@ -30,6 +29,28 @@ export interface TopicShapeBlockProps {
   onOpen: (address: string) => void;
   /** Set on the block's own surface: it then reports its state as a context frame. */
   surface?: string;
+  /** The topic's level, for the heading ("Dentro desta área", "Dentro deste tópico"). */
+  level?: "area" | "topic";
+  /** The subtopics the topic is known to have: the loading rows are as many (8 at most). */
+  childCount?: number;
+}
+
+/**
+ * A link-style control that needs no padding class: its words sit where the rows' words start, so
+ * the block's links align with its rows (round 3, §5).
+ */
+const blockLinkClass = [
+  "cursor-pointer rounded-sm border-0 bg-transparent p-0 text-xs font-medium text-accent",
+  "hover:text-accent-hover hover:underline",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+].join(" ");
+
+function BlockLink({ children, onClick }: { children: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={blockLinkClass}>
+      {children}
+    </button>
+  );
 }
 
 /** Up to this many rows; the rest are counted on the last one. */
@@ -43,8 +64,12 @@ export function TopicShapeBlock({
   treeAddress,
   branchAddress = null,
   onOpen,
-  surface
+  surface,
+  level = "topic",
+  childCount
 }: TopicShapeBlockProps) {
+  const heading = t(level === "area" ? "map.shape.panel.titleArea" : "map.shape.panel.title");
+  const loadingRows = Math.max(1, Math.min(blockRows, childCount ?? 3));
   const { read, retry } = useContextRead<TopicShape | null>({
     key: `topic-shape:${id}`,
     active,
@@ -66,19 +91,13 @@ export function TopicShapeBlock({
           ? "success"
           : "empty";
   const block = (
-    <section
-      aria-label={t("map.shape.panel.title")}
-      className="mb-4 grid min-w-0 gap-2"
-      data-topic-shape=""
-    >
-      <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
-        {t("map.shape.panel.title")}
-      </h3>
+    <section aria-label={heading} className="mb-4 grid min-w-0 gap-2" data-topic-shape="">
+      <h3 className="m-0 text-xs font-semibold text-secondary-foreground">{heading}</h3>
       {read.status === "loading" ? (
         // The rows' own layout (name and count over a 4 px bar), so nothing moves when they arrive.
-        <ul className="m-0 grid min-w-0 list-none gap-1.5 p-0" aria-busy="true">
-          {[0.9, 0.6, 0.4].map((share, row) => (
-            <li key={row} className="grid min-w-0 gap-1">
+        <ul className="m-0 grid min-w-0 list-none gap-1 p-0" aria-busy="true">
+          {Array.from({ length: loadingRows }, (_, row) => 0.9 * 0.72 ** row).map((share, row) => (
+            <li key={row} className="grid min-w-0 gap-1 rounded-sm bg-soft px-2 py-1.5">
               <span className="flex items-center justify-between gap-2">
                 <Skeleton className="h-4 rounded-sm" style={{ width: `${share * 70}%` }} />
                 <Skeleton className="h-3 w-6 rounded-sm" />
@@ -93,22 +112,18 @@ export function TopicShapeBlock({
           role="alert"
         >
           {t("map.shape.panel.error")}
-          <Button variant="link" size="sm" className="px-0" onClick={retry}>
-            {t("shell.actions.retry")}
-          </Button>
+          <BlockLink onClick={retry}>{t("shell.actions.retry")}</BlockLink>
         </p>
       ) : tree ? (
-        <ShapeRows t={t} tree={tree} />
+        <ShapeRows t={t} tree={tree} label={heading} />
       ) : null}
       {/* The Map opens in this window: no "↗" (that mark means another window). */}
-      <p className="m-0 flex flex-wrap gap-x-3 text-xs">
-        <Button variant="link" size="sm" className="px-0" onClick={() => onOpen(treeAddress)}>
-          {t("map.shape.panel.openTree")}
-        </Button>
+      <p className="m-0 flex flex-wrap gap-x-4 px-2 text-xs">
+        <BlockLink onClick={() => onOpen(treeAddress)}>{t("map.shape.panel.openTree")}</BlockLink>
         {branchAddress ? (
-          <Button variant="link" size="sm" className="px-0" onClick={() => onOpen(branchAddress)}>
+          <BlockLink onClick={() => onOpen(branchAddress)}>
             {t("map.shape.panel.openBranch")}
-          </Button>
+          </BlockLink>
         ) : null}
       </p>
     </section>
@@ -129,7 +144,7 @@ export function TopicShapeBlock({
  * step of new notes; the direct notes last, in the dashed outline. Past `blockRows` the smallest
  * subtopics are counted on one row ("e mais 3"); the direct row is never counted as a subtopic.
  */
-function ShapeRows({ t, tree }: { t: Translator; tree: ArvNode }) {
+function ShapeRows({ t, tree, label }: { t: Translator; tree: ArvNode; label: string }) {
   const topics = tree.children.filter((child) => child.kind === "topic");
   const direct = tree.children.find((child) => child.kind === "direct") ?? null;
   if (topics.length === 0)
@@ -158,7 +173,18 @@ function ShapeRows({ t, tree }: { t: Translator; tree: ArvNode }) {
     grow: number,
     options: { dashed?: boolean; health?: ArvNode["health"]; muted?: boolean }
   ) => (
-    <li key={key} className="grid min-w-0 gap-1">
+    // The row's own background carries its step of new notes (round 3, §5); the bar its share.
+    <li
+      key={key}
+      className="grid min-w-0 gap-1 rounded-sm px-2 py-1.5"
+      data-step={cellStepOf(grow, notes)}
+      style={{
+        background: `var(${cell(cellStepOf(grow, notes))})`,
+        ...(options.dashed
+          ? { outline: "1px dashed var(--text-secondary)", outlineOffset: -1 }
+          : {})
+      }}
+    >
       <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-sm">
         <span
           className={
@@ -192,22 +218,14 @@ function ShapeRows({ t, tree }: { t: Translator; tree: ArvNode }) {
           rx={1}
           height={5}
           width={`${Math.max(2, (notes / total) * 100)}%`}
-          style={{
-            fill: `var(${cell(cellStepOf(grow, notes))})`,
-            stroke: options.dashed ? "var(--text-secondary)" : "var(--thread)",
-            strokeWidth: 1,
-            strokeDasharray: options.dashed ? "3 2" : "none"
-          }}
+          style={{ fill: "var(--text-tertiary)", stroke: "none" }}
         />
       </svg>
     </li>
   );
   return (
     <div className="grid min-w-0 gap-2">
-      <ul
-        className="m-0 grid min-w-0 list-none gap-1.5 p-0"
-        aria-label={t("map.shape.panel.title")}
-      >
+      <ul className="m-0 grid min-w-0 list-none gap-1 p-0" aria-label={label}>
         {shown.map((child) =>
           row(child.key, child.name, child.notes, child.grow, { health: child.health })
         )}

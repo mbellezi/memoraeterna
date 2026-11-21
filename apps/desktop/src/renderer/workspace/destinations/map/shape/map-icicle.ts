@@ -240,6 +240,8 @@ export interface ArvRun {
   text: string;
   font: VizFont;
   ink: ArvInk;
+  /** Room for a drawn mark (the direct notes' dashed mini-swatch); its x is in the line's `swatches`. */
+  swatch?: "direct";
 }
 
 export interface ArvLine {
@@ -251,6 +253,8 @@ export interface ArvLine {
   /** Drawn width of the runs, no margin. */
   width: number;
   anchor: "start" | "end";
+  /** Where each swatch run starts (x), for the drawing. */
+  swatches?: number[];
 }
 
 export interface ArvMark {
@@ -300,6 +304,8 @@ export interface ArvPart {
   selected: boolean;
   /** A name had to be cut with "…" (the person's own text; whole on hover and focus). */
   cut: boolean;
+  /** A folded row's subtopic strip is drawn under its words (round 3, §2). */
+  strip: boolean;
   /** The part has words drawn in it. */
   labelled: boolean;
 }
@@ -371,6 +377,11 @@ export interface ArvInput {
   pathKeys: ReadonlySet<string>;
   /** Other parts drawn as their own blocks (the ones the headline names). */
   alsoKeep?: ReadonlySet<string>;
+  /**
+   * Parts drawn as blocks of their own, never rolled, though they open only by the view's rule (the
+   * topics of the areas the headline names and where the person was, round 3, §1).
+   */
+  blocks?: ReadonlySet<string>;
   measure: MeasureText;
   words: ArvWords;
   /** At most this many columns (2 in a narrow frame, so the first keeps 40 % of the width). */
@@ -388,6 +399,8 @@ export const arvorePillFont = ui(12, 550);
 const pillFont = arvorePillFont;
 const areaFont = (size: number): VizFont => ({ family: "reading", size, weight: 550 });
 const areaLineHeight: Readonly<Record<17 | 15 | 13, number>> = { 17: 22, 15: 20, 13: 18 };
+/** An area row's least height: its serif name at 13 px on one line (round 3, §4). */
+const areaRowMin = areaLineHeight[13] + 2;
 const separator = " · ";
 const small = (drawn: number) => drawn < arvoreRowMin - 0.05;
 
@@ -470,6 +483,9 @@ export function planSiblings(
   return { ok: true, out, whole };
 }
 
+/** The room before inline direct notes where the drawing puts their dashed mini-swatch. */
+export const directSwatchRoom = "\u00a0\u00a0\u00a0\u00a0\u00a0";
+
 /** A run list's width, no margin. */
 const runsWidth = (runs: readonly ArvRun[], measure: MeasureText) =>
   runs.reduce((sum, run) => sum + measure(run.text, run.font), 0);
@@ -504,6 +520,7 @@ function layoutList(
   const memberPart = (member: ArvNode): ListPart =>
     member.kind === "direct"
       ? part([
+          { text: directSwatchRoom, font: metaFont, ink: options.ink, swatch: "direct" },
           {
             text: member.unsorted ? words.unsorted(member.notes) : words.direct(member.notes),
             font: metaFont,
@@ -563,7 +580,21 @@ function line(
   measure: MeasureText,
   anchor: "start" | "end" = "start"
 ): ArvLine {
-  return { x: round1(x), top: round1(top), lh, runs, width: runsWidth(runs, measure), anchor };
+  const swatches: number[] = [];
+  let at = 0;
+  for (const run of runs) {
+    if (run.swatch) swatches.push(round1(x + at));
+    at += measure(run.text, run.font);
+  }
+  return {
+    x: round1(x),
+    top: round1(top),
+    lh,
+    runs,
+    width: runsWidth(runs, measure),
+    anchor,
+    ...(swatches.length > 0 && anchor === "start" ? { swatches } : {})
+  };
 }
 
 /** "+N" (or "+N no grupo") at the right end of a part, on a 16 px line from `top`. */
@@ -756,6 +787,14 @@ function pathChildOf(part: ArvPart, pathKeys: ReadonlySet<string>): ArvNode | nu
   return part.node?.children.find((child) => pathKeys.has(child.key)) ?? null;
 }
 
+/** The strip under a folded row 24 px or taller (its subtopics' notes, round 3, §2): 8 px kept. */
+export const arvoreStripMin = 24;
+export function arvStripRoom(part: ArvPart): number {
+  const node = part.node;
+  if (part.kind !== "row" || !node || !part.leaf || part.h < arvoreStripMin) return 0;
+  return node.children.some((child) => child.kind === "topic" && child.notes > 0) ? 8 : 0;
+}
+
 /**
  * A topic or subtopic row: its name (13/18 from 22 px, else 12/16 centred) with its count after it
  * on its last line; a folded row adds " · N subtópicos"; a row that names its children lists them
@@ -787,6 +826,26 @@ function labelRow(
   pathKeys: ReadonlySet<string>,
   stats: ArvLayoutStats
 ): void {
+  // The strip is drawn only where the words keep whole above it; a name never yields to it.
+  if (arvStripRoom(part) > 0) {
+    labelRowIn(part, measure, words, pathKeys, stats, true);
+    if (!part.cut) {
+      part.strip = true;
+      return;
+    }
+    Object.assign(part, { lines: [], marks: [], plus: null, printed: 0, named: 0, cut: false });
+  }
+  labelRowIn(part, measure, words, pathKeys, stats, false);
+}
+
+function labelRowIn(
+  part: ArvPart,
+  measure: MeasureText,
+  words: ArvWords,
+  pathKeys: ReadonlySet<string>,
+  stats: ArvLayoutStats,
+  withStrip: boolean
+): void {
   const node = part.node!;
   const ink = metaInk(part.step);
   const weight = part.column === 0 ? 550 : node.depth <= 2 ? 550 : 500;
@@ -798,8 +857,12 @@ function labelRow(
   const pathChild = part.leaf && !part.inline && part.here ? pathChildOf(part, pathKeys) : null;
   const plusW = plusWidth(part.grow, words, measure);
   const room = part.w - 2 * arvorePad - plusW - marksWidth(part, words, measure);
+  // A folded row 24 px or taller keeps its bottom 8 px for the subtopic strip (round 3, §2): its
+  // words sit at the top of what is left.
+  const strip = withStrip ? arvStripRoom(part) : 0;
+  const rowH = part.h - strip;
   const sizes: [number, number][] =
-    part.h >= arvoreTallRow
+    rowH >= arvoreTallRow
       ? [
           [13, 18],
           [12, 16]
@@ -834,7 +897,7 @@ function labelRow(
     for (const [size, lh] of sizes) {
       const font = ui(size, weight);
       // Up to three lines where the row is tall enough (a long name in a narrow column, 960 px).
-      const maxNameLines = Math.max(1, Math.min(3, Math.floor((part.h - 2) / lh)));
+      const maxNameLines = Math.max(1, Math.min(3, Math.floor((rowH - 2) / lh)));
       for (let nameLines = 1; nameLines <= maxNameLines; nameLines += 1) {
         let wrapped = wrapTextBalanced(node.name, room / measureMargin, {
           measure,
@@ -853,7 +916,7 @@ function labelRow(
         let list: ListLayout | null = null;
         let below = false;
         if (part.inline) {
-          const linesBelow = Math.floor((part.h - 2 - blockH) / 16);
+          const linesBelow = Math.floor((rowH - 2 - blockH) / 16);
           if (linesBelow >= 1) {
             list = layoutList(
               part.inline,
@@ -884,12 +947,14 @@ function labelRow(
           }
         }
         const totalH = blockH + (below && list ? list.lines.length * 16 : 0);
-        if (totalH > part.h + 0.5) continue;
+        if (totalH > rowH + 0.5) continue;
         const top =
           part.y +
-          (part.h < arvoreTallRow
-            ? (part.h - totalH) / 2
-            : Math.max(0, Math.min(6, (part.h - totalH) / 2)));
+          (strip > 0
+            ? Math.max(0, Math.min(4, (rowH - totalH) / 2))
+            : rowH < arvoreTallRow
+              ? (rowH - totalH) / 2
+              : Math.max(0, Math.min(6, (rowH - totalH) / 2)));
         const lines: ArvLine[] = wrapped.lines.map((text, index) => {
           const runs: ArvRun[] = [{ text, font, ink: "primary" }];
           if (index === nameLines - 1) {
@@ -926,7 +991,7 @@ function labelRow(
   }
   // The whole name alone before any cut (S2): the count stays in the readout and the table.
   const font = ui(12, weight);
-  const aloneLines = Math.max(1, Math.min(3, Math.floor((part.h - 2) / 16)));
+  const aloneLines = Math.max(1, Math.min(3, Math.floor((rowH - 2) / 16)));
   const alone = wrapTextBalanced(node.name, room / measureMargin, {
     measure,
     font,
@@ -934,7 +999,7 @@ function labelRow(
     maxLines: aloneLines
   });
   if (!alone.cut && alone.lines.length > 0) {
-    const top = part.y + Math.max(0, (part.h - alone.lines.length * 16) / 2);
+    const top = part.y + Math.max(0, (rowH - alone.lines.length * 16) / 2);
     part.lines = alone.lines.map((text, index) =>
       line(part.x + arvorePad, top + index * 16, 16, [{ text, font, ink: "primary" }], measure)
     );
@@ -956,7 +1021,7 @@ function labelRow(
     locale: words.locale,
     maxLines: 1
   });
-  const top = part.y + Math.max(0, (part.h - 16) / 2);
+  const top = part.y + Math.max(0, (rowH - 16) / 2);
   // Never a bare "…": at least the first word stands before it.
   const head = cut.lines[0] ?? "";
   const named = head === "" || head === "…" ? `${node.name.split(" ")[0] ?? node.name}…` : head;
@@ -995,19 +1060,9 @@ function areaFits(
   const inlineWidth = (measure(node.name, font) + 8) * measureMargin + countWidth + plusW;
   if (part.inline) {
     if (!(inlineWidth <= room && lh + 2 <= part.h)) return null;
-    // The children are named: on a line below, or all of them after a colon on the name's line.
-    if (lh + 18 <= part.h) return { form: "inline", lines: [node.name], lh };
-    const kids = part.inline.filter((child) => child.kind === "topic").length;
-    const lead =
-      inlineWidth +
-      measure(`${separator}${words.fold(kids, node.depth + 1)}: `, metaFont) * measureMargin;
-    const list = layoutList(
-      part.inline,
-      { first: room - lead, rest: 0, maxLines: 1, ink: "secondary" },
-      measure,
-      words
-    );
-    return list && list.shown === list.total ? { form: "inline", lines: [node.name], lh } : null;
+    // The children are named on a line below, or all of them after a colon on the name's line
+    // (`labelArea`); where neither fits the row keeps the one area form and they are counted.
+    return { form: "inline", lines: [node.name], lh };
   }
   for (const count of [1, 2]) {
     const wrapped = wrapTextBalanced(node.name, room / measureMargin, {
@@ -1053,12 +1108,17 @@ function labelArea(
         measure
       )
     );
-    const last = part.lines.at(-1)!;
-    part.marks = marksAfter(part, last.x + last.width + 6, last.top, fit.lh, words, measure);
     const countTop = top + fit.lines.length * fit.lh;
-    part.lines.push(
-      line(part.x + arvorePad, countTop, 16, [{ text: count, font: metaFont, ink }], measure)
+    const countLine = line(
+      part.x + arvorePad,
+      countTop,
+      16,
+      [{ text: count, font: metaFont, ink }],
+      measure
     );
+    part.lines.push(countLine);
+    // An area's ⚠ sits right after its "N notas" (round 3, §4).
+    part.marks = marksAfter(part, countLine.x + countLine.width + 6, countTop, 16, words, measure);
     if (part.grow > 0) {
       part.plus = plusLine(part, countTop, plusText(part.grow, words), measure);
       part.printed = part.grow;
@@ -1067,19 +1127,15 @@ function labelArea(
     return true;
   }
   const lh = fit.lh;
-  const kids = part.inline ? part.inline.filter((child) => child.kind === "topic").length : 0;
+  // Every area row has one form, the serif name and "N notas" (round 3, §4); its marks follow the
+  // count, with room kept before a list on the same line.
+  const marksW = marksWidth(part, words, measure);
+  const spacer =
+    marksW > 0 ? "\u00a0".repeat(Math.ceil(marksW / Math.max(1, measure("\u00a0", metaFont)))) : "";
   const head = (colon: boolean): ArvRun[] => [
     { text: node.name, font, ink: "primary" },
-    { text: `  ${count}`, font: metaFont, ink },
-    ...(part.inline
-      ? [
-          {
-            text: `${separator}${words.fold(kids, node.depth + 1)}${colon ? ":" : ""}`,
-            font: metaFont,
-            ink
-          }
-        ]
-      : [])
+    { text: `  ${count}${colon ? ":" : ""}`, font: metaFont, ink },
+    ...(colon && spacer ? [{ text: spacer, font: metaFont, ink }] : [])
   ];
   const plusW = plusWidth(part.grow, words, measure);
   let list: ListLayout | null = null;
@@ -1116,7 +1172,8 @@ function labelArea(
       : head(false);
   const first = line(part.x + arvorePad, top, lh, runs, measure);
   part.lines = [first];
-  part.marks = marksAfter(part, first.x + first.width + 6, top, lh, words, measure);
+  const countEnd = first.x + runsWidth(head(false), measure);
+  part.marks = marksAfter(part, countEnd + 6, top, lh, words, measure);
   if (below && list)
     for (const [index, members] of list.lines.entries())
       part.lines.push(
@@ -1284,6 +1341,10 @@ export function layoutArvore(input: ArvInput): ArvLayout {
   let keptLevels = Number.POSITIVE_INFINITY;
   const rootDepth = roots[0]?.depth ?? 1;
   const keep = (node: ArvNode) => keptKeys.has(node.key) && node.depth - rootDepth < keptLevels;
+  const blocks = input.blocks ?? new Set<string>();
+  /** Never rolled: kept, or a block of its own (until the needs pass the frame). */
+  const block = (node: ArvNode) =>
+    keep(node) || (blocks.has(node.key) && node.depth - rootDepth < keptLevels);
 
   const parts: ArvPart[] = [];
   const newPart = (
@@ -1324,6 +1385,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       here: false,
       selected: node !== null && node.key === input.selectedKey,
       cut: false,
+      strip: false,
       labelled: false
     };
   };
@@ -1393,7 +1455,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         h >= arvoreOpenMin &&
         (input.open(node, column) || keep(node));
       let sub: Plan | null = canOpen
-        ? planSiblings(kids, k, keep, false, allowShort || keep(node))
+        ? planSiblings(kids, k, block, false, allowShort || keep(node))
         : null;
       if (sub && !sub.ok) sub = null;
       const inline = sub?.whole ? kids : null;
@@ -1423,6 +1485,9 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         // A row is never small: a kept row (the selection, the origin, the way there) or a lone small
         // sibling gets 16 px.
         thin.push({ a: start, b: start + notes, need });
+      } else if (node.depth === 1 && part.h < areaRowMin) {
+        // An area row holds its serif name at the smallest size, so every area keeps one form.
+        thin.push({ a: start, b: start + notes, need: areaRowMin + arvoreGap });
       }
       if (sub) place(sub.out, column + 1, base + item.p.off, part.id);
     }
@@ -1451,7 +1516,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       rolls: 0,
       sumErrors: []
     });
-    place(planSiblings(roots, k, keep, true, allowShort).out, 0, 0, null);
+    place(planSiblings(roots, k, block, true, allowShort).out, 0, 0, null);
   };
   const spanOf = (part: ArvPart) => partSpans.get(part.id) ?? null;
   const label = () => {

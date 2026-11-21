@@ -4,7 +4,14 @@ import { createTranslator, messages, supportedLanguageCodes, type LanguageCode }
 
 import { topicCellKey } from "./icicle-layout";
 import type { ChangeAction, ChangeDetail, ShapeSnapshot } from "./shape-controller";
-import { sample, sampleChangeSet, sampleNodes, sampleShape, shapeId } from "./shape-fixtures";
+import {
+  sample,
+  sampleChange,
+  sampleChangeSet,
+  sampleNodes,
+  sampleShape,
+  shapeId
+} from "./shape-fixtures";
 import { escapeStep, ShapeView, tableFooter, type ShapeViewProps } from "./ShapeView";
 
 const noop = () => undefined;
@@ -77,9 +84,11 @@ describe("the Árvore", () => {
     );
     expect(html).toContain("received");
     expect(html).toContain("How to read");
-    expect(html).toContain("height = notes · colour = share new in 7 days:");
+    expect(html).toContain("height = notes · colour = % of the notes that arrived in 7 days:");
     expect(html).toContain("none (no +N)");
     expect(html).toContain("The same numbers as a table");
+    // The header's toggle switches to the table: the frame has no "Show as table" link (round 3).
+    expect(html).not.toContain("Show as table");
     expect(html).toContain('aria-label="Display"');
     expect(html).not.toContain("[[missing");
   });
@@ -113,7 +122,8 @@ describe("the Árvore", () => {
   it("reads the selected topic out: its level, notes, growth and next steps", () => {
     const html = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
     expect(html).toContain("Forgetting curve");
-    expect(html).toContain("in 7 days (");
+    expect(html).toContain("in 7 days");
+    expect(html).toMatch(/\(31\s?%\)/u);
     expect(html).toContain("Open topic");
     expect(html).toContain("Notes in the last 90 days");
   });
@@ -157,12 +167,12 @@ describe("round 2: level-aware actions, the footer, the key and the empty tree",
   });
 
   it("counts the table's rows with their root row, in the branch's words in a branch (S7)", () => {
-    expect(tableFooter(pt, 18, null)).toBe("Todas as 18 linhas da árvore estão em Só tabela.");
+    expect(tableFooter(pt, 31, null)).toBe("Veja as 31 linhas em Só tabela.");
     expect(tableFooter(pt, 7, "Memória e aprendizagem")).toBe(
-      "Todas as 7 linhas de Memória e aprendizagem estão em Só tabela."
+      "Veja as 7 linhas de Memória e aprendizagem em Só tabela."
     );
     expect(tableFooter(en, 1, "Ciência aberta")).toBe(
-      "The 1 row of Ciência aberta is in Table only."
+      "See the 1 row of Ciência aberta in Table only."
     );
   });
 
@@ -170,17 +180,22 @@ describe("round 2: level-aware actions, the footer, the key and the empty tree",
     const html = view(snapshot());
     const items = html.split("data-viz-how-to-read-item").length - 1;
     expect(items).toBeGreaterThanOrEqual(3);
-    expect(html).toMatch(/height = notes · colour = share new in 7 days:<\/span>/u);
+    expect(html).toMatch(
+      /height = notes · colour = % of the notes that arrived in 7 days:<\/span>/u
+    );
+    // Two lines at most: the encodings, then the marks drawn and the one merged sentence.
+    expect(html.split("data-viz-how-to-read=").length - 1).toBeLessThanOrEqual(2);
     // One percent style, through the formatter: "15%" in English.
     expect(html).toContain("15% or more");
     expect(html).toContain("under 15%");
   });
 
-  it("says the whole-tree band in the frame, once, with Esc and the origin (§3)", () => {
+  it("puts the whole tree's way back on the kicker line, a link, with no band row (round 3, §1)", () => {
     const origin = { topicId: shapeId(sample.forgetting), title: "Forgetting curve" };
     const html = view(snapshot(), { origin, onBack: noop });
-    expect(html.match(/You are seeing the whole tree\./gu)).toHaveLength(1);
-    expect(html).toContain("Esc goes back to Forgetting curve, where you were.");
+    expect(html.match(/Back to Forgetting curve · Esc/gu)).toHaveLength(1);
+    expect(html).toContain('data-band="whole"');
+    expect(html).not.toContain("You are seeing the whole tree.");
   });
 
   it("shows the empty state for notes with no topic yet (S8)", () => {
@@ -200,16 +215,15 @@ describe("the zoom-out band and Esc", () => {
 
   it("names where the person was and marks the way there and the deepest part on it", () => {
     const html = view(snapshot(), { origin, onBack: noop });
-    expect(html).toContain("You are seeing the whole tree.");
-    expect(html).toContain("goes back to Forgetting curve, where you were.");
+    expect(html).toContain("Back to Forgetting curve · Esc");
     expect(html).toContain('data-mark="aqui"');
     expect(html.match(/data-here=""/gu)).toHaveLength(1);
     expect(html).toContain('data-mark="path"');
     expect(html).toContain("where you were, and the way there");
   });
 
-  it("shows no band when the person did not come from an object", () => {
-    expect(view(snapshot())).not.toContain("You are seeing the whole tree.");
+  it("shows no way back when the person did not come from an object", () => {
+    expect(view(snapshot())).not.toContain('data-band="whole"');
   });
 
   it("zooms out one step, then leaves, and only when it came from an object", () => {
@@ -298,10 +312,36 @@ describe("warnings and proposals", () => {
 });
 
 describe("what changed today", () => {
-  it("draws no list of the day's changes (the 7-day change list is a later card's)", () => {
+  it("lists a change with its time, its before and after and an Undo, in the whole tree's readout", () => {
     const html = view(snapshot());
-    expect(html).not.toContain("8 items moved when the structure was rebalanced");
-    expect(html).not.toContain(">Undo<");
+    expect(html).toContain("Changed today");
+    expect(html).toContain("8 items moved when the structure was rebalanced");
+    expect(html).toMatch(/· \d{1,2}:\d{2}/);
+    expect(html).toContain(">Undo<");
+    // Under the warnings, inside the readout.
+    const readout = html.slice(html.indexOf("data-viz-readout"));
+    expect(readout.indexOf("Changed today")).toBeGreaterThan(-1);
+  });
+
+  it("offers no Undo for a change that cannot be undone, and says why when a later change depends on it", () => {
+    const html = (undo: "blocked" | "unavailable") =>
+      view(
+        snapshot({
+          load: { status: "ready", shape: sampleShape({ changedToday: [sampleChange({ undo })] }) }
+        })
+      );
+    expect(html("unavailable")).not.toContain(">Undo<");
+    expect(html("blocked")).toContain("It cannot be undone now: a later change depends on it.");
+  });
+
+  it("says when nothing changed today, and while an Undo is under way", () => {
+    expect(
+      view(snapshot({ load: { status: "ready", shape: sampleShape({ changedToday: [] }) } }))
+    ).toContain("Nothing changed today.");
+    const id = sampleChange().id;
+    expect(view(snapshot({ actions: { [id]: { kind: "undo", status: "pending" } } }))).toContain(
+      "Undoing..."
+    );
   });
 });
 

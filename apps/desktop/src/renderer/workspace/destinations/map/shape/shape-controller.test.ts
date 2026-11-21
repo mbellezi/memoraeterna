@@ -231,30 +231,48 @@ describe("zooming into a branch", () => {
 
   it("drops a growth read when the zoom changes or the view is disposed (S9)", async () => {
     const h = harness();
-    let release: () => void = () => undefined;
+    // Every history read waits until the test answers it, in the order it was asked.
+    const pending: ((arrivals: number) => void)[] = [];
     h.api.history.mockImplementation(
       (input) =>
         new Promise((resolve) => {
-          release = () =>
+          pending.push((arrivals) =>
             resolve(
               input.topicIds.map((topicId) => ({
                 topicId,
-                daily: [{ day: "2026-10-15", arrivals: 5 }]
+                daily: [{ day: "2026-10-15", arrivals }]
               }))
-            );
+            )
+          );
         })
     );
     h.controller.show(true, t);
     await settle();
     expect(h.controller.getSnapshot().growth.status).toBe("loading");
+    const treeReads = pending.length;
+    expect(treeReads).toBeGreaterThan(0);
     h.controller.zoomInto(shapeId(sample.memory), "Memory and learning", 1);
-    release();
     await settle();
-    // The old tree's answer never lands on the branch (its own read starts with it).
+    // The old tree's answer arrives after the zoom: it never lands on the branch.
+    for (const answer of pending.slice(0, treeReads)) answer(5);
+    await settle();
+    expect(h.controller.getSnapshot().growth.status).toBe("loading");
+    // The branch's own read lands: its numbers (7), none of the old tree's (5).
+    expect(pending.length).toBeGreaterThan(treeReads);
+    for (const answer of pending.slice(treeReads)) answer(7);
+    await settle();
     const growth = h.controller.getSnapshot().growth;
-    if (growth.status === "ready") expect(growth.byTopic.has(shapeId(sample.root))).toBe(false);
+    expect(growth.status).toBe("ready");
+    const days = growth.status === "ready" ? [...growth.daily.values()].flat() : [];
+    expect(days).toContain(7);
+    expect(days).not.toContain(5);
+    // A read still out when the view is disposed never lands either.
+    const branchReads = pending.length;
+    h.controller.zoomInto(shapeId(sample.forgetting), "Forgetting curve", 1);
+    await settle();
+    expect(pending.length).toBeGreaterThan(branchReads);
     h.controller.dispose();
-    release();
+    for (const answer of pending.slice(branchReads)) answer(9);
     await settle();
     expect(h.controller.getSnapshot().growth.status).not.toBe("ready");
   });

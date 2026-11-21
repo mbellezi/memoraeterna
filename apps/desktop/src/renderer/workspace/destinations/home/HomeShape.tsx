@@ -55,17 +55,15 @@ export function ShapeStrip({
     needBelow
   );
   const tooBig = tooBigTopics(shape);
+  // The tree's size alone: no depth and no week count over tiles that show no growth (T213).
   const summary = [
     t("home.shape.summary", {
       values: {
         notes: countText(t, "notes", shape.notes),
         topics: countText(t, "topics", shape.topics)
       }
-    }),
-    shape.depth > 0 ? countText(t, "levels", shape.depth) : null,
-    // No week count over tiles that show no growth: the Home read carries none per root (T213).
-    null
-  ].filter((part): part is string => part !== null);
+    })
+  ];
   return (
     <section aria-label={t("home.shape.label")} className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -347,8 +345,9 @@ function MoreSegment({
         disabled={!onOpen}
         className={cn(
           cellClass,
-          // A solid chip: the dashed outline means notes filed on a topic itself, on the Map.
-          "border-border-strong bg-soft text-secondary-foreground"
+          // The siblings' own chip and border (round 3, §5); its words in the secondary ink.
+          rootChipClass,
+          "border-border text-secondary-foreground"
         )}
       >
         {/* Two lines, the two counts: no "·" left dangling at the end of the first (T213 polish). */}

@@ -61,14 +61,95 @@ describe("the Árvore's words", () => {
       daily: null
     });
     expect(readout.facts.map((fact) => fact.value)).toEqual(["26", "2", "+8"]);
-    expect(readout.facts[2]!.label).toMatch(/^em 7\sdias \(31\s?%\)$/u);
+    // The label "em 7 dias" on one line, the share under the value (round 3, §4).
+    expect(readout.facts[2]!.label).toBe("em 7 dias");
+    expect(readout.facts[2]!.note).toMatch(/^\(31\s?%\)$/u);
     const quiet = findArvNode(root, topicKey(shapeId(sample.science)))!;
     const still = arvNodeReadout(pt, quiet, arvPath(root, quiet.key), {
       warnings: [],
       nodes: shape.nodes,
       daily: null
     });
-    expect(still.facts[2]).toMatchObject({ value: "0", label: "nada novo em 7 dias" });
+    expect(still.facts[2]).toMatchObject({ value: "nada novo", label: "em 7 dias" });
+    expect(still.facts[2]!.note).toBeUndefined();
+  });
+
+  it("gives a subtopic no subtopic line or figure", () => {
+    const root = tree();
+    const leaf = findArvNode(root, topicKey(shapeId(sample.decay)))!;
+    expect(leaf.depth).toBeGreaterThanOrEqual(3);
+    const readout = arvNodeReadout(pt, leaf, arvPath(root, leaf.key), {
+      warnings: [],
+      nodes: shape.nodes,
+      daily: null
+    });
+    expect(readout.facts.map((fact) => fact.id)).toEqual(["notes", "growth"]);
+    expect(readout.line).not.toMatch(/\d\ssubtópico/u);
+  });
+
+  it("draws the Meter in its minimum form, and says the next step with the part's own numbers", () => {
+    const root = tree();
+    const node = findArvNode(root, topicKey(shapeId(sample.memory)))!;
+    const lone = {
+      ...node,
+      health: "attention" as const,
+      subtopics: 1,
+      children: [
+        node.children.find((child) => child.kind === "topic")!,
+        { ...node.children[0]!, key: "direct:x", kind: "direct" as const, name: "", notes: 12 }
+      ]
+    };
+    const readout = arvNodeReadout(pt, lone, arvPath(root, node.key), {
+      warnings: [
+        {
+          topicId: node.topicId,
+          code: "fan-out-outside-range",
+          params: { value: 1, severity: "soft" },
+          changeSetId: null,
+          pendingReview: false
+        }
+      ],
+      nodes: shape.nodes,
+      daily: null
+    });
+    expect(readout.warning?.text).toBe("1 tópico direto; o mínimo é 2.");
+    expect(readout.meter).toMatchObject({ value: 1, limit: 2, valueText: "1 · mínimo 2" });
+    expect(readout.nextStep?.replace(/\u00a0/gu, " ")).toBe(
+      `${node.name} tem 1 tópico e 12 notas diretas. Veja se as notas diretas formam um segundo tópico.`
+    );
+    const en = createTranslator("en");
+    const english = arvNodeReadout(en, lone, arvPath(root, node.key), {
+      warnings: [
+        {
+          topicId: node.topicId,
+          code: "fan-out-outside-range",
+          params: { value: 1, severity: "soft" },
+          changeSetId: null,
+          pendingReview: false
+        }
+      ],
+      nodes: shape.nodes,
+      daily: null
+    });
+    expect(english.warning?.text.replace(/\u00a0/gu, " ")).toBe(
+      "1 direct topic; the minimum is 2."
+    );
+  });
+
+  it("takes the sparkline's +N from the line's own read", () => {
+    const root = tree();
+    const node = findArvNode(root, topicKey(shapeId(sample.forgetting)))!;
+    const days = Array.from({ length: 90 }, (_, day) => (day >= 85 ? 1 : 0));
+    const readout = arvNodeReadout(pt, node, arvPath(root, node.key), {
+      warnings: [],
+      nodes: shape.nodes,
+      daily: new Map([[node.topicId, days]])
+    });
+    // Five arrivals in the line's last week, whatever the block's own "+N" says.
+    expect(readout.spark?.week).toBe(5);
+    expect(readout.spark?.range.replace(/\u00a0/gu, " ")).toBe(
+      `há 90 dias: ${node.notes - 5} · hoje: ${node.notes} (+5 em 7 dias)`
+    );
   });
 
   it("measures a fan-out warning against the configuration's limit (S5: never the read's)", () => {

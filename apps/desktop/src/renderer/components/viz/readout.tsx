@@ -16,6 +16,8 @@ export interface ReadoutFact {
   label: string;
   /** The number as printed, in the locale's digits. */
   value: string;
+  /** A small line under the value ("(21 %)"). */
+  note?: string;
 }
 
 export interface ReadoutProps {
@@ -88,10 +90,14 @@ export function Readout({
         <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
           {facts.map((fact) => (
             <div key={fact.id} className="grid min-w-0 gap-0.5">
-              <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+              {/* Labels on one line, so the values share one baseline. */}
+              <dt className="text-xs whitespace-nowrap text-muted-foreground">{fact.label}</dt>
               <dd className="m-0 text-xl font-semibold tabular-nums text-foreground">
                 {fact.value}
               </dd>
+              {fact.note ? (
+                <dd className="m-0 text-xs tabular-nums text-secondary-foreground">{fact.note}</dd>
+              ) : null}
             </div>
           ))}
         </dl>

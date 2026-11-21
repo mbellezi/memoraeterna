@@ -20,7 +20,11 @@ const topicId = shapeId(sample.memory);
  * With a `topics` variant (`--variant topics-30`) the block reads a branch of the record's tree in
  * the run's language ("Memória e aprendizagem" in pt-BR): the area with the most subtopics.
  */
-function variantTopic(): { id: string; whole: ReturnType<typeof sampleShape> } | null {
+function variantTopic(): {
+  id: string;
+  whole: ReturnType<typeof sampleShape>;
+  children: number;
+} | null {
   const variant = screenVariant<TreeFixtureInput>("topics");
   if (!variant) return null;
   const { shape } = toArvoreFixture(variant.data);
@@ -29,7 +33,7 @@ function variantTopic(): { id: string; whole: ReturnType<typeof sampleShape> } |
     (best, node) => (node.children > best.children ? node : best),
     areas[0]!
   );
-  return { id: area.id, whole: shape };
+  return { id: area.id, whole: shape, children: area.children };
 }
 
 function branch(): ReturnType<typeof sampleShape> {
@@ -76,6 +80,8 @@ export function render() {
         })}
         onOpen={noop}
         surface={surface}
+        level="area"
+        childCount={variantTopic()?.children ?? 6}
       />
     </ContextColumn>
   );

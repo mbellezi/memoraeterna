@@ -1,0 +1,183 @@
+import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
+
+import { topicCellKey } from "./icicle-layout";
+import type { ShapeSnapshot } from "./shape-controller";
+import { sample, sampleShape, shapeId } from "./shape-fixtures";
+import { ShapeView, type ShapeDisplay } from "./ShapeView";
+
+/**
+ * The Árvore in a real DOM (round 3, §5): keys, focus and pointer events, which static markup cannot
+ * prove. The view is driven as the Map drives it: the selection and the display live above it.
+ */
+
+const t = createTranslator("en");
+const noop = () => undefined;
+
+function snapshot(selectedKey: string | null): ShapeSnapshot {
+  return {
+    load: { status: "ready", shape: sampleShape() },
+    growth: { status: "ready", byTopic: new Map(), own: new Map(), daily: new Map() },
+    zoom: [{ id: null, title: null, depth: 0 }],
+    selectedKey,
+    actions: {},
+    details: {},
+    announcement: "",
+    readAt: Date.UTC(2026, 9, 15, 18, 0, 0)
+  };
+}
+
+function Harness({ initial = null }: { initial?: string | null }) {
+  const [selected, setSelected] = useState<string | null>(initial);
+  const [display, setDisplay] = useState<ShapeDisplay>("chart");
+  return (
+    <ShapeView
+      t={t}
+      snapshot={snapshot(selected)}
+      display={display}
+      onDisplay={setDisplay}
+      onRetry={noop}
+      onSelect={setSelected}
+      onZoomInto={noop}
+      onZoomTo={noop}
+      onOpenTopic={noop}
+      onReview={noop}
+      onUndo={noop}
+      onToggleDetails={noop}
+      onRetryDetails={noop}
+    />
+  );
+}
+
+enableFocus();
+let dom: TestDom;
+const forgetting = topicCellKey(shapeId(sample.forgetting));
+const memory = topicCellKey(shapeId(sample.memory));
+
+beforeEach(() => {
+  dom = createTestDom();
+  // The page's size: the drawing reads its width from its box and its height from the window.
+  Object.assign(dom.window, { innerWidth: 1440, innerHeight: 900 });
+  for (const proto of [dom.window.HTMLElement.prototype, dom.window.Element.prototype])
+    Object.defineProperty(proto, "getBoundingClientRect", {
+      value: () => ({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 900,
+        bottom: 600,
+        width: 900,
+        height: 600
+      }),
+      configurable: true,
+      writable: true
+    });
+});
+
+afterEach(async () => {
+  await dom.dispose();
+});
+
+const $ = <T extends Element = HTMLElement>(selector: string) =>
+  dom.document.querySelector(selector) as T | null;
+// A chart part is an SVG `g`; the page's focus helpers take it as any focusable element.
+const part = (key: string) => $(`[data-part="${key}"]`);
+const readoutTitle = () => $("[data-viz-readout] h2")?.textContent ?? null;
+const tableSelected = () =>
+  [...dom.document.querySelectorAll("button[data-row][aria-pressed='true']")].map((button) =>
+    button.getAttribute("data-row")
+  );
+const chartSelected = () =>
+  [...dom.document.querySelectorAll("[data-part][data-selected]")].map((each) =>
+    each.getAttribute("data-part")
+  );
+const click = async (target: Element) =>
+  dom.act(() => {
+    target.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+  });
+const pointer = async (target: Element) =>
+  dom.act(() => {
+    target.dispatchEvent(new dom.window.Event("pointermove", { bubbles: true }));
+  });
+
+async function settle() {
+  // The measure falls back (no canvas here) and the box is read: a few turns of effects.
+  for (let turn = 0; turn < 4; turn += 1) await dom.act(() => Promise.resolve());
+}
+
+describe("the Árvore in a DOM", () => {
+  it("never writes the readout on hover: the pointer darkens an edge, the readout keeps the selection", async () => {
+    await dom.render(<Harness />);
+    await settle();
+    expect(part(forgetting)).not.toBeNull();
+    expect(readoutTitle()).toBe("Whole tree");
+    await pointer(part(forgetting)!);
+    expect(readoutTitle()).toBe("Whole tree");
+    await click(part(forgetting)!);
+    expect(readoutTitle()).toBe("Forgetting curve");
+    await pointer(part(memory)!);
+    expect(readoutTitle()).toBe("Forgetting curve");
+  });
+
+  it("keeps one selection in the readout, the chart and the table across zoom in, out and back", async () => {
+    await dom.render(<Harness />);
+    await settle();
+    await click(part(forgetting)!);
+    const same = () => {
+      expect(readoutTitle()).toBe("Forgetting curve");
+      expect(chartSelected()).toEqual([forgetting]);
+      expect(tableSelected()).toContain(forgetting);
+      expect(tableSelected()).toHaveLength(1);
+    };
+    same();
+    // Zoom in: Enter on the area that holds the selection opens it alone; the selection stays.
+    dom.focus(part(memory)!);
+    dom.key($("[data-arvore]")!, "Enter");
+    await settle();
+    expect($("[data-arvore]")).not.toBeNull();
+    same();
+    // Zoom out with Esc, then back in.
+    dom.key(part(forgetting) ?? $("[data-arvore]")!, "Escape");
+    await settle();
+    same();
+    dom.focus(part(memory)!);
+    dom.key($("[data-arvore]")!, "Enter");
+    await settle();
+    same();
+  });
+
+  it("keeps the focus in the chart through Enter and Esc", async () => {
+    await dom.render(<Harness />);
+    await settle();
+    dom.focus(part(memory)!);
+    dom.key($("[data-arvore]")!, "Enter");
+    await settle();
+    const svg = $("[data-arvore]")!;
+    expect(svg.contains(dom.document.activeElement)).toBe(true);
+    expect(dom.document.activeElement?.getAttribute("data-part")).not.toBeNull();
+    dom.key(dom.document.activeElement!, "Escape");
+    await settle();
+    expect($("[data-arvore]")!.contains(dom.document.activeElement)).toBe(true);
+  });
+
+  it("does not pull the focus back after a click on the page when a refresh arrives", async () => {
+    await dom.render(<Harness initial={forgetting} />);
+    await settle();
+    dom.focus(part(memory)!);
+    // A click on the page: the focus leaves the chart for the body.
+    await dom.act(() => {
+      (dom.document.activeElement as HTMLElement).blur();
+    });
+    // A selection elsewhere lays the tree out again (a refresh in the background does the same).
+    await click(part(memory)!);
+    await dom.act(() => {
+      (dom.document.activeElement as HTMLElement).blur();
+    });
+    await dom.render(<Harness initial={memory} />);
+    await settle();
+    expect(dom.document.activeElement).toBe(dom.document.body);
+  });
+});

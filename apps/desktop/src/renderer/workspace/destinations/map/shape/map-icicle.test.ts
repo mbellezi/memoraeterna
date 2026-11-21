@@ -232,11 +232,11 @@ describe("layoutArvore on the record's trees", () => {
   it("states D9's headline on both frames", async () => {
     const thirty = await build("topics-30");
     expect(arvHeadline(pt, thirty.tree, thirty.layout)).toBe(
-      "Medida de savings recebeu 9 das 25 notas novas da semana"
+      "Medida de savings recebeu 9 das 25 notas novas nos últimos 7 dias"
     );
     const three = await build("topics-300");
     expect(arvHeadline(pt, three.tree, three.layout)).toBe(
-      "Métodos de pesquisa recebeu 60 das 212 notas novas da semana, 24 delas em Métodos bayesianos"
+      "Métodos de pesquisa recebeu 60 das 212 notas novas nos últimos 7 dias, 24 delas em Métodos bayesianos"
     );
   });
 
@@ -271,6 +271,15 @@ describe("layoutArvore on the record's trees", () => {
     const path = originKey ? arvPath(tree, originKey) : [];
     const root = variant === "topics-1975" ? path[1]! : tree;
     const areaKids = new Set((path[1]?.children ?? []).map((node) => node.key));
+    const pathKeys = new Set(path.map((node) => node.key));
+    const headline = arvHeadlineKeys(root);
+    // As ShapeView: the topics of the headline's area and of the origin's area are blocks.
+    const blocks = new Set(
+      root.children
+        .filter((child) => headline.has(child.key) || pathKeys.has(child.key))
+        .flatMap((area) => area.children.filter((child) => child.kind === "topic"))
+        .map((child) => child.key)
+    );
     return layoutArvore({
       roots: root.children,
       width,
@@ -278,8 +287,9 @@ describe("layoutArvore on the record's trees", () => {
       open: (node, column) => variant === "topics-30" || column === 0 || areaKids.has(node.key),
       selectedKey: null,
       originKey,
-      pathKeys: new Set(path.map((node) => node.key)),
-      alsoKeep: arvHeadlineKeys(root),
+      pathKeys,
+      alsoKeep: headline,
+      blocks,
       measure: tableMeasure,
       words: arvWords(t),
       maxLevels: width < 640 ? 2 : 3

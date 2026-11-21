@@ -712,6 +712,10 @@ function TopicConnections(props: ContextTabProps) {
           address={address}
           treeAddress={formatView({ view: "map", lens: "shape", scope: { kind: "topic", id } })}
           onOpen={onOpen}
+          // The path runs root first, the topic last: an area sits right under the root.
+          {...(read.status === "ready" && read.value
+            ? { level: read.value.path.length <= 2 ? ("area" as const) : ("topic" as const) }
+            : {})}
         />
       }
     />

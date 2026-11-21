@@ -29,10 +29,16 @@ export const rowIndent = (level: number): number => 8 + 12 * Math.min(Math.max(l
 
 const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whitespace-nowrap";
 // The selected row: 2 px accent inset all round, as the chart's selected block (never a left bar,
-// which is the path's mark). Focus: a 2 px accent ring just outside the row, apart from selection.
+// which is the path's mark). The outline means the selection only (round 3, §3): the keyboard's
+// focus is the hover fill and a 2 px accent underline under the row's name.
 const selectedRow = "bg-surface-selected [box-shadow:inset_0_0_0_2px_var(--accent)]";
-const focusRing =
-  "has-[:focus-visible]:[outline:2px_solid_var(--accent)] has-[:focus-visible]:[outline-offset:-1px]";
+const focusRing = [
+  "has-[:focus-visible]:bg-surface-hover",
+  "[&_button:focus-visible_[data-row-name]]:underline",
+  "[&_button:focus-visible_[data-row-name]]:decoration-accent",
+  "[&_button:focus-visible_[data-row-name]]:decoration-2",
+  "[&_button:focus-visible_[data-row-name]]:underline-offset-4"
+].join(" ");
 
 const growthText = (t: Translator, grow: number) =>
   grow > 0 ? `+${formatCount(t.locale, grow)}` : formatCount(t.locale, 0);
@@ -100,7 +106,10 @@ export function MapTable({
             style={{ paddingLeft: rowIndent(level) }}
             onClick={() => onSelect(key)}
           >
-            <span className={cn("min-w-0 [overflow-wrap:anywhere]", extra.root && "font-semibold")}>
+            <span
+              data-row-name=""
+              className={cn("min-w-0 [overflow-wrap:anywhere]", extra.root && "font-semibold")}
+            >
               {name}
               <span className="sr-only">{`, ${t("map.shape.table.level", { values: { level: formatCount(t.locale, level + 1) } })}`}</span>
             </span>

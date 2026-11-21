@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -9,7 +10,14 @@ import {
   type ReactNode
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, LayoutDashboard, LayoutPanelLeft, Table2, ZoomIn } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  LayoutDashboard,
+  LayoutPanelLeft,
+  Table2,
+  ZoomIn
+} from "lucide-react";
 import type { TopicShape, TopicShapeNode } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -69,6 +77,7 @@ import {
   type ArvNodeReadout,
   type ArvWholeReadout
 } from "./shape-model";
+import { ShapeChanges } from "./ShapeChanges";
 import { ShapeWarnings } from "./ShapeWarnings";
 
 /** "Gráfico e tabela" shows the chart with its table beside it; "Só tabela" gives the table the room. */
@@ -117,10 +126,12 @@ export const arvoreTwoLevelWidth = 640;
 /** The chart's height: the viewport less the page around it, within these bounds. */
 const chartHeightMin = 320;
 const chartHeightMax = 900;
-/** The page around the drawing: the header, the band, the frame's words and the key. */
-const chartChrome = 367;
-/** Room kept under the card once the page around the drawing is measured (the page's padding). */
-const chartGap = 24;
+/**
+ * The page around the drawing (the Map's header, the frame's kicker and headline, the key's two
+ * lines): one fixed reserve, so the drawing's height, and so its blocks, never depend on the words of
+ * a language (round 3, §1). 1440×900 draws 580 px.
+ */
+export const chartReserve = 320;
 
 /**
  * The Map lens "Árvore" (F6 D9, design §5.2): the topic tree as an icicle (depth left to right, one
@@ -402,11 +413,15 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const [measuredWidth, chartRef] = useElementWidth();
   // Without a page (a server render, a test) the drawing takes the record's 832 px.
   const chartWidth = measuredWidth ?? (typeof document === "undefined" ? 832 : null);
-  const [hoverId, setHoverId] = useState<string | null>(null);
-  /** The keyboard's part: it writes the readout as the pointer does. */
-  const [focusId, setFocusId] = useState<string | null>(null);
-  // The frame's region is the view's only one: it says the focused or selected part, and what the
-  // controller reports (an undo) once that is newer (`base` is the controller's sentence then).
+  /** A keyboard action changed the view (Enter, Esc): the chart takes the focus once redrawn (S9). */
+  const focusIntent = useRef(false);
+  const takeFocus = useCallback(() => {
+    const intent = focusIntent.current;
+    focusIntent.current = false;
+    return intent;
+  }, []);
+  // The frame's region is the view's only one: it says the selection and the actions (never the
+  // focus, round 3, §5), and what the controller reports (an undo) once that is newer.
   const [spoken, setSpoken] = useState<{ id: string; text: string; base: string } | null>(null);
   const setAnnouncement = (next: { id: string; text: string }) =>
     setSpoken({ ...next, base: snapshot.announcement });
@@ -463,25 +478,23 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     () => new Set((openArea?.children ?? []).map((node) => node.key)),
     [openArea]
   );
-  // The drawing takes the window less what is above it and the frame's words under it (the key),
-  // measured once drawn, so "Como ler" stays on screen (round 2, §3); the record's 367 px before.
-  const [chrome, setChrome] = useState<{ top: number; below: number } | null>(null);
-  const chartBoxRef = useRef<HTMLDivElement | null>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const chartHeight = Math.round(
-    Math.min(
-      chartHeightMax,
-      Math.max(
-        chartHeightMin,
-        viewportHeight - (chrome ? chrome.top + chrome.below + chartGap : chartChrome)
-      )
-    )
-  );
+  const chartHeight = arvoreChartHeight(viewportHeight);
 
   const headlineKeys = useMemo(
     () => (viewRoot ? arvHeadlineKeys(viewRoot) : new Set<string>()),
     [viewRoot]
   );
+  // The areas the headline names and where the person was open into topic blocks (round 3, §1).
+  const blockKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!viewRoot) return keys;
+    const areas = viewRoot.children.filter(
+      (child) => headlineKeys.has(child.key) || pathKeys.has(child.key)
+    );
+    for (const each of areas)
+      for (const child of each.children) if (child.kind === "topic") keys.add(child.key);
+    return keys;
+  }, [viewRoot, headlineKeys, pathKeys]);
   const layoutInput = useMemo(
     () =>
       viewRoot && measure && chartWidth !== null
@@ -494,6 +507,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             originKey,
             pathKeys,
             alsoKeep: headlineKeys,
+            blocks: blockKeys,
             measure,
             words: arvWords(t),
             maxLevels: chartWidth < arvoreTwoLevelWidth ? 2 : 3
@@ -509,6 +523,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       originKey,
       pathKeys,
       headlineKeys,
+      blockKeys,
       t
     ]
   );
@@ -526,23 +541,6 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   );
   const layout = selectionLayout ?? baseLayout;
 
-  useLayoutEffect(() => {
-    const box = chartBoxRef.current;
-    const card = cardRef.current;
-    if (!box || !card || typeof window === "undefined") return;
-    const boxRect = box.getBoundingClientRect();
-    const cardRect = card.getBoundingClientRect();
-    // From the top of the scrolling page, not the window: a scroll never changes it, so the
-    // measure settles in one step and two renders of one state end at one height.
-    const scroller = card.closest<HTMLElement>("[data-surface]");
-    const next = {
-      top: Math.round(boxRect.top + (scroller?.scrollTop ?? 0)),
-      below: Math.round(cardRect.bottom - boxRect.bottom)
-    };
-    if (next.top > 0 && (!chrome || chrome.top !== next.top || chrome.below !== next.below))
-      setChrome(next);
-  }, [chrome, layout, viewportHeight, snapshot.load.status]);
-
   const readoutInput = useMemo(
     () => ({
       warnings: shape?.warnings ?? [],
@@ -556,20 +554,29 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     const part = layout?.byId.get(id);
     if (part?.kind === "roll") return;
     props.onSelect(id);
-    if (part) setAnnouncement({ id: `select:${id}`, text: arvPartLabel(t, part) });
+    const node = tree ? findArvNode(tree, id) : null;
+    const text = part ? arvPartLabel(t, part) : node?.name;
+    if (text) setAnnouncement({ id: `select:${id}`, text });
   };
   const open = (id: string) => {
     const part = layout?.byId.get(id);
     if (part?.kind === "roll" && tree) {
-      // S10: Enter on a roll opens the part that holds its members, where they get rows of their own.
-      const member = part.members[0];
+      // S10: Enter on a roll opens the part that holds its members, where they get rows of their own;
+      // a roll of the first column (its holder is the view) opens the table at its first member.
+      const member = part.members.find((each) => each.kind === "topic") ?? part.members[0];
       const holder = member ? arvPath(tree, member.key).at(-2) : undefined;
       if (holder && holder !== viewRoot && holder.kind === "topic") open(holder.key);
+      else if (member) {
+        props.onSelect(member.key);
+        props.onDisplay("table");
+        setAnnouncement({ id: `table:${member.key}`, text: arvPartLabel(t, part) });
+      }
       return;
     }
     const node = tree ? findArvNode(tree, id) : null;
     if (!node || node.kind !== "topic" || !node.children.some((child) => child.kind === "topic"))
       return;
+    focusIntent.current = true;
     if (node.complete) {
       setViewKey(node.key);
       // S3: the selection stays when it is inside the opened part, else its first row is selected.
@@ -597,27 +604,12 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     if (target.closest('input, textarea, select, [role="dialog"], [role="menu"], [role="listbox"]'))
       return;
     event.preventDefault();
+    focusIntent.current = target.closest("[data-arvore]") !== null;
     viewUp();
   };
 
-  // The readout follows the pointer, else the keyboard's part, else the selection.
-  const shownKey =
-    hoverId ?? (focusId !== null && layout?.byId.has(focusId) ? focusId : null) ?? selectedKey;
-  const shownPart = shownKey && layout ? layout.byId.get(shownKey) : undefined;
-  // A roll reads out the part that holds its members (the view itself in the first column).
-  const rollHolder =
-    tree && shownPart?.kind === "roll" && shownPart.members[0]
-      ? arvPath(tree, shownPart.members[0].key).at(-2)
-      : undefined;
-  const shownNode = !tree
-    ? null
-    : rollHolder
-      ? rollHolder === viewRoot
-        ? null
-        : rollHolder
-      : shownKey
-        ? findArvNode(tree, shownKey)
-        : null;
+  // The readout says the selection only: hover and focus never write it (round 3, §3).
+  const shownNode = tree && selectedKey ? findArvNode(tree, selectedKey) : null;
   const readout: ArvNodeReadout | ArvWholeReadout | null =
     tree && viewRoot
       ? shownNode && shownNode.kind === "topic"
@@ -654,7 +646,12 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           : ({ status: "ready" } as const);
 
   const whole = atRoot && (data?.whole ?? true);
-  const kicker = viewRoot ? arvKicker(t, viewRoot, whole) : t("map.shape.kicker.tree");
+  // The view's own warning: ⚠ right after its name in the kicker (round 3, §2).
+  const kicker = viewRoot
+    ? !atRoot && viewRoot.health !== "good"
+      ? arvKicker(t, viewRoot, whole).replace(viewRoot.name, `${viewRoot.name} \u26a0\ufe0e`)
+      : arvKicker(t, viewRoot, whole)
+    : t("map.shape.kicker.tree");
   const headline = viewRoot && layout ? arvHeadline(t, viewRoot, layout) : "";
   const parentName = (() => {
     const parent = viewPath.at(-2);
@@ -690,7 +687,16 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         ? props.onBack
         : viewUp;
   const zoomOut =
-    band && onBand ? { text: band.text, action: band.action, onAction: onBand } : undefined;
+    band && band.kind !== "whole" && onBand
+      ? { text: band.text, action: band.action, onAction: onBand }
+      : undefined;
+  const kickerAside =
+    band?.kind === "whole" && onBand ? (
+      <Button type="button" variant="link" onClick={onBand} data-band="whole">
+        <ArrowLeft aria-hidden="true" />
+        {band.text}
+      </Button>
+    ) : null;
 
   const allRows = useMemo(
     () => (viewRoot ? arvTableRows(viewRoot, { selectedKey, originKey, all: true }) : []),
@@ -722,7 +728,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           })
       : [];
 
+  // The key in two lines at most (round 3, §1): the encodings, then the marks drawn and one
+  // sentence for what shares a line.
   const keyItems: HowToReadItem[] = [];
+  const keyMore: HowToReadItem[] = [];
   if (layout) {
     // The lead words sit in the first item, before its swatch, so no " · " follows "7 dias:".
     const lead = t("map.shape.key.lead");
@@ -750,14 +759,17 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         text: t("map.shape.key.loud", { values: share })
       }
     );
-    // S11: the key lists only the marks drawn (a direct part dashed; a roll names its direct
-    // notes in words, with no dashed box).
-    if (layout.parts.some((part) => part.kind === "direct"))
+    // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too).
+    if (
+      layout.parts.some(
+        (part) => part.kind === "direct" || part.lines.some((line) => line.swatches?.length)
+      )
+    )
       keyItems.push({ id: "direct", mark: <DashedSwatch />, text: t("map.shape.key.direct") });
     if (layout.parts.some((part) => part.path))
-      keyItems.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
+      keyMore.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
     if (layout.parts.some((part) => part.marks.some((mark) => mark.kind === "warn")))
-      keyItems.push({ id: "warn", mark: <WarnSwatch />, text: t("map.shape.key.warn") });
+      keyMore.push({ id: "warn", mark: <WarnSwatch />, text: t("map.shape.key.warn") });
     for (const [index, note] of arvKeyNotes(
       t,
       layout,
@@ -765,12 +777,12 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         ? { name: openArea.name, here: originKey !== null && pathKeys.has(openArea.key) }
         : null
     ).entries())
-      keyItems.push({ id: `note-${index}`, text: note });
+      keyMore.push({ id: `note-${index}`, text: note });
   }
 
   const chart =
     layout && viewRoot ? (
-      <div ref={chartBoxRef} className="min-w-0">
+      <div className="min-w-0">
         <MapChart
           layout={layout}
           label={t("map.shape.chartLabel")}
@@ -782,12 +794,9 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           selectedId={selectedKey}
           onSelect={select}
           onOpen={open}
-          onHover={setHoverId}
-          onFocusPart={(id) => {
-            const part = layout.byId.get(id);
-            setFocusId(id);
-            if (part) setAnnouncement({ id: `focus:${id}`, text: arvPartLabel(t, part) });
-          }}
+          rollTip={(part) => arvRollTip(t, part)}
+          originKey={originKey}
+          takeFocus={takeFocus}
         />
       </div>
     ) : null;
@@ -806,10 +815,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     <div className="flex min-w-0 flex-col gap-4" onKeyDown={onKeyDown}>
       <div className="grid min-w-0 gap-6 @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <div
-            ref={cardRef}
-            className="min-w-0 rounded-lg border border-border bg-surface-raised p-6"
-          >
+          <div className="min-w-0 rounded-lg border border-border bg-surface-raised p-5">
             {/* The headline wraps at the frame's width, not balanced to half of it (round 2, §3). */}
             <div ref={chartRef} className="min-w-0 [&_h2]:[text-wrap:pretty]">
               <ChartFrame
@@ -817,19 +823,33 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                 label={t("map.shape.chartLabel")}
                 kicker={state.status === "loading" ? "" : kicker}
                 headline={state.status === "ready" ? headline : ""}
-                state={state}
+                state={
+                  state.status === "empty" ? { ...state, action: <AddSourceButton t={t} /> } : state
+                }
                 chart={chart}
                 table={table}
                 twin="table"
                 view={display}
                 onViewChange={props.onDisplay}
+                switchLink={false}
                 howToRead={
                   keyItems.length > 0 ? (
-                    <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+                    <div className="grid min-w-0 gap-0.5" data-arvore-key="">
+                      <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+                      {keyMore.length > 0 ? (
+                        <HowToRead
+                          label={t("viz.howToRead.label")}
+                          items={keyMore}
+                          className="[&>span:first-child]:hidden"
+                        />
+                      ) : null}
+                    </div>
                   ) : undefined
                 }
                 {...(zoomOut ? { zoomOut } : {})}
+                {...(kickerAside ? { kickerAside } : {})}
                 skeleton={<ArvoreSkeleton height={chartHeight} />}
+                className="gap-3 [&>[aria-hidden]:empty]:hidden"
                 announcement={announcement}
                 reservedHeight={chartHeight + 150}
               />
@@ -844,10 +864,25 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             <ArvReadout
               t={t}
               readout={readout}
+              viewKey={viewRoot?.key ?? null}
+              originKey={originKey}
               onOpenTopic={props.onOpenTopic}
               onOpen={open}
               onOpenInbox={warnings.length > 0 ? props.onOpenInbox : undefined}
-              onSelect={props.onSelect}
+              onSelect={select}
+              changes={
+                shape ? (
+                  <ShapeChanges
+                    t={t}
+                    changes={shape.changedToday}
+                    actions={snapshot.actions}
+                    details={snapshot.details}
+                    onUndo={props.onUndo}
+                    onToggleDetails={props.onToggleDetails}
+                    onRetryDetails={props.onRetryDetails}
+                  />
+                ) : null
+              }
             />
           ) : state.status === "loading" ? (
             <div className="grid content-start gap-3" aria-hidden="true">
@@ -932,10 +967,11 @@ export function zoomBand(
       action: t("map.shape.zoom.up", { values: { parent } })
     };
   }
+  // The whole tree: no band row, a link on the kicker line (round 3, §1).
   if (input.originName !== null)
     return {
       kind: "whole",
-      text: t("map.shape.band.whole", { values: { name: input.originName } }),
+      text: t("map.shape.band.back", { values: { name: input.originName } }),
       action: t("map.band.action")
     };
   return null;
@@ -1012,21 +1048,30 @@ function levelOf(depth: number): "area" | "topic" | "subtopic" {
 function ArvReadout({
   t,
   readout,
+  viewKey,
+  originKey,
   onOpenTopic,
   onOpen,
   onOpenInbox,
-  onSelect
+  onSelect,
+  changes
 }: {
   t: Translator;
   readout: ArvNodeReadout | ArvWholeReadout;
+  /** The part the chart shows: its own "Ver só" is hidden. */
+  viewKey: string | null;
+  originKey: string | null;
   onOpenTopic: (topicId: string) => void;
   onOpen: (key: string) => void;
   onOpenInbox: (() => void) | undefined;
   onSelect: (key: string) => void;
+  /** The day's changes with Undo, under the whole tree's warnings. */
+  changes: ReactNode;
 }) {
   const [width, widthRef] = useElementWidth();
-  // Four figures in one row (round 2, §3).
-  const factsRow = "[&_dl]:grid-cols-4 [&_dl]:gap-2";
+  // The figures in one row, each as wide as its words: labels on one line, values on one baseline.
+  const factsRow =
+    "[&_dl]:flex [&_dl]:flex-wrap [&_dl]:items-start [&_dl]:justify-between [&_dl]:gap-x-4 [&_dl]:gap-y-2";
   if (readout.kind === "whole") {
     const title = t(readout.barsByArea ? "map.shape.readout.byArea" : "map.shape.readout.byTopic");
     return (
@@ -1059,7 +1104,10 @@ function ArvReadout({
                     <th scope="row" className="py-0.5 text-left font-normal text-foreground">
                       <span className="flex min-w-0 items-center gap-2">
                         <SwatchBox token={`--viz-cell-${bar.step}`} outlined />
-                        <span className="min-w-0 [overflow-wrap:break-word]">{bar.name}</span>
+                        <span className="min-w-0 [overflow-wrap:break-word]">
+                          {bar.name}
+                          {bar.key === originKey ? <HerePill t={t} /> : null}
+                        </span>
                       </span>
                     </th>
                     <td className="py-0.5 pl-3 text-right tabular-nums text-secondary-foreground">
@@ -1102,13 +1150,14 @@ function ArvReadout({
             ) : null}
           </ReadoutSection>
         ) : null}
+        {changes}
       </Readout>
     );
   }
   const { node } = readout;
   const level = levelOf(node.depth);
-  // A leaf has nothing below it to show alone: no zoom button (round 2, §3).
-  const canOpen = node.children.some((child) => child.kind === "topic");
+  // A leaf has nothing below it to show alone, nor the part already shown (round 3, §3).
+  const canOpen = node.children.some((child) => child.kind === "topic") && node.key !== viewKey;
   return (
     <Readout
       label={t("map.shape.readout.label")}
@@ -1117,20 +1166,8 @@ function ArvReadout({
       lines={[readout.line]}
       facts={readout.facts}
       className={factsRow}
-      actions={
-        <>
-          <Button type="button" variant="primary" onClick={() => onOpenTopic(node.topicId)}>
-            {t(`map.shape.readout.open.${level}`)}
-          </Button>
-          {canOpen ? (
-            <Button type="button" onClick={() => onOpen(node.key)}>
-              <ZoomIn aria-hidden="true" />
-              {t(level === "area" ? "map.shape.readout.only.area" : "map.shape.readout.only.topic")}
-            </Button>
-          ) : null}
-        </>
-      }
     >
+      {/* The order: the warning, its Meter, the next step, then the buttons (round 3, §4). */}
       {readout.warning ? (
         <p className="m-0 flex items-start gap-2 text-sm text-foreground">
           <span className="mt-1 shrink-0">
@@ -1153,6 +1190,28 @@ function ArvReadout({
           kind="measure"
         />
       ) : null}
+      {readout.nextStep ? (
+        <ReadoutSection title={t("map.inspector.next")}>
+          <p className="m-0 text-sm text-foreground">{readout.nextStep}</p>
+          {onOpenInbox ? (
+            <Button type="button" variant="link" className="justify-start" onClick={onOpenInbox}>
+              {t("map.inspector.nextInbox")}
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          ) : null}
+        </ReadoutSection>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="primary" onClick={() => onOpenTopic(node.topicId)}>
+          {t(`map.shape.readout.open.${level}`)}
+        </Button>
+        {canOpen ? (
+          <Button type="button" onClick={() => onOpen(node.key)}>
+            <ZoomIn aria-hidden="true" />
+            {t(level === "area" ? "map.shape.readout.only.area" : "map.shape.readout.only.topic")}
+          </Button>
+        ) : null}
+      </div>
       {readout.spark ? (
         <ReadoutSection title={t("map.shape.readout.sparkTitle")}>
           <div ref={widthRef} className="grid min-w-0 gap-1">
@@ -1163,25 +1222,48 @@ function ArvReadout({
               width={width ?? 240}
               height={40}
             />
-            <p className="m-0 flex justify-between text-xs tabular-nums text-muted-foreground">
-              <span>{readout.spark.start}</span>
-              <span>{readout.spark.week}</span>
-            </p>
           </div>
         </ReadoutSection>
       ) : null}
-      {readout.warning ? (
-        <ReadoutSection title={t("map.inspector.next")}>
-          {onOpenInbox ? (
-            <Button type="button" variant="link" className="justify-start" onClick={onOpenInbox}>
-              {t("map.inspector.nextInbox")}
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          ) : (
-            <p className="m-0 text-sm text-foreground">{t("map.shape.readout.nextStep")}</p>
-          )}
-        </ReadoutSection>
-      ) : null}
     </Readout>
+  );
+}
+
+/** The drawing's height for a window's height: the window less the fixed reserve, within bounds. */
+export function arvoreChartHeight(viewportHeight: number): number {
+  return Math.round(
+    Math.min(chartHeightMax, Math.max(chartHeightMin, viewportHeight - chartReserve))
+  );
+}
+
+/** A roll's tooltip: "Dom Casmurro 19 · A Cartomante 14 +2" (its members, then its "+N"). */
+export function arvRollTip(t: Translator, part: ArvLayout["parts"][number]): string {
+  const members = part.members
+    .filter((member) => member.notes > 0 || member.kind === "topic")
+    .map((member) =>
+      member.kind === "direct"
+        ? arvWords(t).direct(member.notes)
+        : `${member.name} ${formatCount(t.locale, member.notes)}`
+    )
+    .join(" · ");
+  return part.grow > 0 ? `${members} +${formatCount(t.locale, part.grow)}` : members;
+}
+
+/** "aqui" after the origin's own name in a list (round 3, §3). */
+function HerePill({ t }: { t: Translator }) {
+  return (
+    <span className="ml-1.5 inline-flex rounded-full bg-accent px-1.5 text-xs font-semibold text-accent-foreground">
+      {t("map.chart.here")}
+    </span>
+  );
+}
+
+/** The empty state's one action: add a source, through the app's own Add when the Map can reach it. */
+function AddSourceButton({ t }: { t: Translator }) {
+  const addSource = useAddSource();
+  return (
+    <Button type="button" variant="primary" disabled={!addSource} onClick={addSource ?? undefined}>
+      {t("map.states.emptyAdd")}
+    </Button>
   );
 }

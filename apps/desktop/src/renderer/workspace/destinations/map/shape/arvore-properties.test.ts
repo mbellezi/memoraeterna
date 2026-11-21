@@ -417,9 +417,13 @@ describe("the review's cases (B3, S1, S2)", () => {
       expect(said.startsWith("Procedimentos")).toBe(true);
       expect(said).not.toMatch(/(^|\s)…/u);
       // At 24 px one line cannot hold the name: it is cut at a word, and the fold words went first.
-      // From 40 px the name wraps whole.
+      // From 40 px the name wraps whole, and the subtopic strip yields to it where both cannot fit.
       expect(drawn.cut, `${h}: ${said}`).toBe(h < 40);
       if (h < 40) expect(said).not.toMatch(/subtópicos/u);
+      if (drawn.strip) {
+        const bottom = Math.max(...drawn.lines.map((line) => line.top + line.lh));
+        expect(bottom).toBeLessThanOrEqual(drawn.y + drawn.h - 8 + 0.5);
+      }
       for (const line of drawn.lines)
         expect(line.x + line.width).toBeLessThanOrEqual(drawn.x + drawn.w + 0.5);
     }

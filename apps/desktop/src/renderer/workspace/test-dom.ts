@@ -70,10 +70,65 @@ Object.defineProperty(globalThis, "cancelAnimationFrame", {
 });
 
 let focused: HTMLElement | null = null;
+/** Whether `focus()` moves the focus and a detached element loses it (`enableFocus`). */
+let realFocus = false;
 Object.defineProperty(document, "activeElement", {
-  get: () => focused ?? document.body,
+  get: () =>
+    realFocus && focused && !focused.isConnected ? document.body : (focused ?? document.body),
   configurable: true
 });
+
+/** Moves the focus as the browser does: `focusout` on the old element, `focusin` on the new. */
+function moveFocus(target: HTMLElement | null): void {
+  const before = focused && focused.isConnected ? focused : null;
+  if (before === target) return;
+  focused = target;
+  if (before) {
+    const out = new window.Event("focusout", { bubbles: true });
+    Object.assign(out, { relatedTarget: target });
+    before.dispatchEvent(out);
+  }
+  if (target) {
+    const into = new window.Event("focusin", { bubbles: true });
+    Object.assign(into, { relatedTarget: before });
+    target.dispatchEvent(into);
+  }
+}
+
+/**
+ * Opt in, for a test that follows the focus (the Map's chart, T213): `element.focus()` and `blur()`
+ * move `activeElement` (linkedom's do nothing), for HTML and SVG; a focused element that leaves the
+ * page leaves the focus on the body, as a browser does; and `CSS.escape` exists. Other tests keep
+ * linkedom's focus, which their components' own focus calls rely on being inert.
+ */
+export function enableFocus(): void {
+  realFocus = true;
+  for (const name of ["Element", "HTMLElement", "SVGElement"] as const) {
+    const proto = (window as unknown as Record<string, { prototype: object } | undefined>)[name]
+      ?.prototype;
+    if (!proto) continue;
+    Object.defineProperty(proto, "focus", {
+      value(this: HTMLElement) {
+        moveFocus(this);
+      },
+      configurable: true,
+      writable: true
+    });
+    Object.defineProperty(proto, "blur", {
+      value(this: HTMLElement) {
+        if (focused === this) moveFocus(null);
+      },
+      configurable: true,
+      writable: true
+    });
+  }
+  if (!(globalThis as { CSS?: unknown }).CSS)
+    Object.defineProperty(globalThis, "CSS", {
+      value: { escape: (value: string) => value.replace(/[^\w-]/gu, (char) => `\\${char}`) },
+      configurable: true,
+      writable: true
+    });
+}
 
 export interface TestDom {
   window: Window & typeof globalThis;
@@ -123,9 +178,12 @@ export function createTestDom(): TestDom {
     key: (target, key, init = {}) => dispatch("keydown", target, key, init),
     keyUp: (target, key) => dispatch("keyup", target, key, {}),
     focus(target) {
-      focused = target;
       act(() => {
-        target.dispatchEvent(new window.Event("focusin", { bubbles: true }));
+        if (realFocus) moveFocus(target);
+        else {
+          focused = target;
+          target.dispatchEvent(new window.Event("focusin", { bubbles: true }));
+        }
       });
     },
     async dispose() {

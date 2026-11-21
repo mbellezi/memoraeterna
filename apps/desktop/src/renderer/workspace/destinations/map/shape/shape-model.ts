@@ -678,14 +678,13 @@ export function arvKeyNotes(
     }
   }
   const notes: string[] = [];
-  const say = (n: number, one: MessageKey, other: MessageKey) => {
-    if (n > 0)
-      notes.push(
-        t(isSingular(t.locale, n) ? one : other, { values: { count: formatCount(t.locale, n) } })
-      );
-  };
-  say(topics, "map.shape.key.rolledTopicsOne", "map.shape.key.rolledTopicsOther");
-  say(subtopics, "map.shape.key.rolledSubtopicsOne", "map.shape.key.rolledSubtopicsOther");
+  // One sentence for every small part shown together (round 3, §1).
+  const counts = [
+    topics > 0 ? countPhrase(t, "topics", topics) : "",
+    subtopics > 0 ? countPhrase(t, "subtopics", subtopics) : ""
+  ].filter((each) => each.length > 0);
+  if (counts.length > 0)
+    notes.push(t("map.shape.key.rolled", { values: { counts: counts.join(", ") } }));
   if (openOnly)
     notes.push(
       t(openOnly.here ? "map.shape.key.openOnlyHere" : "map.shape.key.openOnly", {
@@ -777,6 +776,8 @@ export interface ArvFact {
   id: string;
   value: string;
   label: string;
+  /** A small line under the value ("(21 %)"). */
+  note?: string;
 }
 
 export interface ArvWarningLine {
@@ -795,10 +796,10 @@ export interface ArvMeter {
 export interface ArvSpark {
   values: number[];
   label: string;
-  /** "41 → 64", printed above the line. */
+  /** "há 90 dias: 46 · hoje: 74 (+7 em 7 dias)", printed above the line, from the line's own read. */
   range: string;
-  start: string;
-  week: string;
+  /** The "+N" in 7 days the line itself shows (its last week). */
+  week: number;
 }
 
 export interface ArvNodeReadout {
@@ -811,6 +812,8 @@ export interface ArvNodeReadout {
   facts: ArvFact[];
   warning: ArvWarningLine | null;
   meter: ArvMeter | null;
+  /** The next step in plain words, with the part's own numbers (a part with a warning). */
+  nextStep: string | null;
   spark: ArvSpark | null;
 }
 
@@ -822,6 +825,8 @@ export interface ArvNodeReadout {
  * the configuration's; the read's warnings carry the value only (S5).
  */
 export const fanOutLimits = { min: 2, max: 12, hardMax: 16 } as const;
+/** The areas band (`defaultTopicTreeConfig.areas`), mirrored the same way: the root's fan-out. */
+export const areaLimits = { min: 7, max: 16 } as const;
 
 function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
   const warning = warnings.find(
@@ -856,6 +861,23 @@ function whereText(t: Translator, node: ArvNode, parent: ArvNode | undefined): s
   });
 }
 
+/** "em 7 dias": "+7" with "(21 %)" under it, or "nada novo" (round 3, §4). */
+const growthFact = (t: Translator, grow: number, notes: number): ArvFact =>
+  grow > 0
+    ? {
+        id: "growth",
+        value: `+${formatCount(t.locale, grow)}`,
+        label: t("map.shape.readout.week"),
+        note: t("map.shape.readout.shareNote", {
+          values: { share: percentText(t, notes > 0 ? grow / notes : 0) }
+        })
+      }
+    : {
+        id: "growth",
+        value: t("map.shape.readout.nothingNew"),
+        label: t("map.shape.readout.week")
+      };
+
 const notesFact = (t: Translator, notes: number): ArvFact => ({
   id: "notes",
   value: formatCount(t.locale, notes),
@@ -879,6 +901,8 @@ export function arvNodeReadout(
   const children = node.subtopics;
   const deeper = Math.max(0, countTopicsBelow(node) - topicsOf(node).length);
   const childDepth = node.depth + 1;
+  // A subtopic's readout has no subtopic line or figure (round 3, §4).
+  const subtopic = node.depth >= 3 && children === 0;
   const counted = (n: number, depth: number) =>
     n === 0
       ? t(depth <= 2 ? "map.shape.readout.noTopics" : "map.shape.readout.noSubtopics")
@@ -891,23 +915,23 @@ export function arvNodeReadout(
       : counted(children + deeper, 3);
   const facts: ArvFact[] = [
     notesFact(t, node.notes),
-    {
-      id: "children",
-      value: formatCount(t.locale, children),
-      label: directChildrenLabel(t, children, childDepth)
-    },
-    node.grow > 0
-      ? {
-          id: "growth",
-          value: `+${formatCount(t.locale, node.grow)}`,
-          label: t("map.shape.readout.growth", {
-            values: { share: percentText(t, node.notes > 0 ? node.grow / node.notes : 0) }
-          })
-        }
-      : { id: "growth", value: formatCount(t.locale, 0), label: t("map.shape.readout.growthZero") }
+    ...(subtopic
+      ? []
+      : [
+          {
+            id: "children",
+            value: formatCount(t.locale, children),
+            label: directChildrenLabel(t, children, childDepth)
+          }
+        ]),
+    growthFact(t, node.grow, node.notes)
   ];
+  const childrenPhrase = (n: number) =>
+    childDepth <= 2 ? countPhrase(t, "topics", n) : countPhrase(t, "subtopics", n);
+  const direct = node.children.find((child) => child.kind === "direct")?.notes ?? 0;
   let warning: ArvWarningLine | null = null;
   let meter: ArvMeter | null = null;
+  let nextStep: string | null = null;
   if (node.health !== "good") {
     // A leaf has no children to count: it prints no fan-out line (S6).
     const fan = children > 0 ? fanOutOf(input.warnings, node.topicId) : null;
@@ -922,23 +946,38 @@ export function arvNodeReadout(
           }
         })
       };
-    }
-    if (fan && !fan.low) {
+      // The Meter in both forms: "Tópicos diretos · 15 · limite 12", "1 · mínimo 2" (round 3, §4).
       meter = {
         label: sentenceCase(directChildrenLabel(t, 2, childDepth), t.locale),
         value: shown,
         limit: fan.limit,
         max: Math.max(fan.limit + 2, shown + 1),
-        valueText: t("map.shape.readout.meterValue", {
+        valueText: t(fan.low ? "map.shape.readout.meterValueLow" : "map.shape.readout.meterValue", {
           values: { count: formatCount(t.locale, shown), limit: formatCount(t.locale, fan.limit) }
         })
       };
-    } else if (!fan) {
+      const values = {
+        name: node.name,
+        children: childrenPhrase(shown),
+        direct: t(
+          isSingular(t.locale, direct)
+            ? "map.shape.readout.directNotesOne"
+            : "map.shape.readout.directNotesOther",
+          { values: { count: formatCount(t.locale, direct) } }
+        )
+      };
+      nextStep = fan.low
+        ? t(direct > 0 ? "map.shape.readout.nextStepLowDirect" : "map.shape.readout.nextStepLow", {
+            values
+          })
+        : t("map.shape.readout.nextStepHigh", { values });
+    } else {
       const own = input.warnings.find((each) => each.topicId === node.topicId);
       warning = {
         word: t(arvHealthWordKeys[node.health]),
         text: own ? reasonText(t, own) : t("topics.shape.warnings.reasons.other")
       };
+      nextStep = t("map.shape.readout.nextStep");
     }
   }
   let spark: ArvSpark | null = null;
@@ -950,17 +989,19 @@ export function arvNodeReadout(
     if (values.length > 1) {
       const from = formatCount(t.locale, values[0]!);
       const to = formatCount(t.locale, values.at(-1)!);
+      // The "+N" comes from the line's own read (its last 7 days), never from another count.
+      const week = values.at(-1)! - (values.at(-8) ?? values[0]!);
       spark = {
         values,
         label: t("map.shape.readout.sparkLabel", { values: { from, to } }),
-        range: `${from} → ${to}`,
-        start: t("map.shape.readout.sparkStart", { values: { count: from } }),
-        week: t("map.shape.readout.sparkWeek", {
+        range: t("map.shape.readout.sparkRange", {
           values: {
-            growth:
-              node.grow > 0 ? `+${formatCount(t.locale, node.grow)}` : formatCount(t.locale, 0)
+            from,
+            to,
+            growth: week > 0 ? `+${formatCount(t.locale, week)}` : formatCount(t.locale, 0)
           }
-        })
+        }),
+        week
       };
     }
   }
@@ -969,10 +1010,13 @@ export function arvNodeReadout(
     key: node.key,
     node,
     title: node.name,
-    line: `${whereText(t, node, path.at(-2))} · ${contents}`,
+    line: subtopic
+      ? whereText(t, node, path.at(-2))
+      : `${whereText(t, node, path.at(-2))} · ${contents}`,
     facts,
     warning,
     meter,
+    nextStep,
     spark
   };
 }
@@ -1026,14 +1070,31 @@ export function arvWholeReadout(
       value: formatCount(t.locale, subtopics),
       label: t("map.shape.readout.subtopicsLabel")
     },
-    {
-      id: "growth",
-      value: root.grow > 0 ? `+${formatCount(t.locale, root.grow)}` : formatCount(t.locale, 0),
-      label: root.grow > 0 ? t("map.shape.readout.week") : t("map.shape.readout.growthZero")
-    }
+    growthFact(t, root.grow, root.notes)
   ];
   const rows: ArvWarningRow[] = [];
   warnings.forEach((warning, index) => {
+    // The root's own fan-out (topicId null) is measured against the areas band.
+    const isRoot = warning.topicId === null || warning.topicId === root.topicId;
+    if (isRoot && root.depth === 0) {
+      const value = warning.params.value;
+      const areas = typeof value === "number" ? value : topicsOf(root).length;
+      const low = areas < areaLimits.min;
+      rows.push({
+        key: `root:${warning.code}:${index}`,
+        cellKey: root.key,
+        name: t("map.selected.wholeTree"),
+        where: t("map.chart.columns.areas"),
+        measure: t(low ? "map.shape.readout.fanOutLow" : "map.shape.readout.fanOut", {
+          values: {
+            count: `${formatCount(t.locale, areas)} ${t("map.chart.columns.areas").toLocaleLowerCase(t.locale)}`,
+            limit: formatCount(t.locale, low ? areaLimits.min : areaLimits.max)
+          }
+        }),
+        tone: warning.params.severity === "hard" ? "danger" : "warning"
+      });
+      return;
+    }
     if (warning.topicId === null) return;
     const path = arvPath(root, topicKey(warning.topicId));
     const node = path.at(-1);

@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 
+import { Tooltip } from "../../../../components/ui/tooltip";
 import {
   baselineOf,
   cell,
@@ -31,12 +32,14 @@ import {
  * word was fitted from the committed metrics table before it is drawn here, so the drawing adds no
  * text of its own and two renders of one layout are one picture. Fills are `--viz-cell-0/1/2`, the
  * step of each part's own share of notes that arrived in 7 days; the direct notes are a dashed
- * `--text-secondary` outline; the selected part a 2 px `--accent` inset; the way to where the person
- * was a 3 px `--accent` bar and the "aqui" pill; a warning the ⚠ in `--state-warning`.
+ * `--text-secondary` outline; the selected part a 2 px `--accent` inset line with a
+ * `--surface-selected` tint inside it (the fill keeps its step); the keyboard's focus a 2 px ring
+ * outside the block with a gap; the way to where the person was a 3 px `--accent` bar and the "aqui"
+ * pill; a warning the ⚠ in `--state-warning`.
  *
  * One tab stop: the arrows move along the structure (↑↓ siblings, → first child, ← parent, Home and
- * End), Space or a click selects, Enter opens a branch. Hover and focus write the readout (through
- * `onHover`); the frame's live region speaks focus and selection (`onFocusPart`).
+ * End), Space or a click selects, Enter opens a branch. Hover never writes the readout (round 3,
+ * §3): it darkens the block's edge, and a roll shows its members in the app's tooltip.
  */
 export interface MapChartProps {
   layout: ArvLayout;
@@ -54,10 +57,16 @@ export interface MapChartProps {
   onSelect: (id: string) => void;
   /** Enter on a row with children: open it alone. */
   onOpen: (id: string) => void;
-  /** Pointer over a part, or off the chart (null). */
-  onHover: (id: string | null) => void;
-  /** The keyboard cursor moved to a part. */
-  onFocusPart: (id: string) => void;
+  /** A roll's tooltip: its members and their "+N" ("Dom Casmurro 19 · A Cartomante 14 +2"). */
+  rollTip: (part: ArvPart) => string;
+  /** Where the person was: its segment of a subtopic strip is outlined. */
+  originKey: string | null;
+  /**
+   * Asked when a new layout is drawn (or the chart mounts): true when the person's last keyboard
+   * action changed the view and the focus should land on the new current part (S9, a server zoom
+   * remounts the chart).
+   */
+  takeFocus: () => boolean;
 }
 
 const inkToken: Readonly<Record<ArvInk, string>> = {
@@ -73,18 +82,42 @@ function Line({ line }: { line: ArvLine }) {
   const font = line.runs[0]?.font;
   if (!font) return null;
   return (
-    <text
-      x={line.x}
-      y={round1(baselineOf(line.top, line.lh, font))}
-      textAnchor={line.anchor}
-      data-w={round1(line.width)}
-    >
-      {line.runs.map((run, index) => (
-        <tspan key={index} style={{ ...vizTextStyle(run.font), fill: `var(${inkToken[run.ink]})` }}>
-          {run.text}
-        </tspan>
+    <>
+      <text
+        x={line.x}
+        y={round1(baselineOf(line.top, line.lh, font))}
+        textAnchor={line.anchor}
+        data-w={round1(line.width)}
+      >
+        {line.runs.map((run, index) => (
+          <tspan
+            key={index}
+            style={{ ...vizTextStyle(run.font), fill: `var(${inkToken[run.ink]})` }}
+          >
+            {run.text}
+          </tspan>
+        ))}
+      </text>
+      {/* Inline direct notes: the dashed mini-swatch in the room the words kept for it. */}
+      {(line.swatches ?? []).map((x, index) => (
+        <rect
+          key={`s${index}`}
+          aria-hidden="true"
+          data-mark="direct-swatch"
+          x={round1(x + 2)}
+          y={round1(line.top + (line.lh - 8) / 2)}
+          width={10}
+          height={8}
+          rx={1.5}
+          style={{
+            fill: "none",
+            stroke: "var(--text-secondary)",
+            strokeWidth: 1,
+            strokeDasharray: "2.5 1.5"
+          }}
+        />
       ))}
-    </text>
+    </>
   );
 }
 
@@ -150,16 +183,17 @@ interface PartAria {
 }
 
 /**
- * Under a row whose subtopics are not drawn (the hoisted view's other topics), a 6 px strip split by
- * its subtopics' notes, each filled with its own step: the row's inside at a glance (round 2, §3 b).
+ * On a folded row 24 px or taller, a 6 px strip at its bottom split by its subtopics' notes, each
+ * segment filled with its own step and 1 px apart; the segment of where the person was is outlined
+ * in `--accent` (round 3, §2). The row's words keep the 8 px it needs (`arvStripRoom`), and a
+ * row whose name would be cut above it draws none (`part.strip`).
  */
-function SubtopicStrip({ part }: { part: ArvPart }) {
+function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string | null }) {
   const node = part.node;
-  if (part.kind !== "row" || !node || part.folded === 0) return null;
+  if (!node || !part.strip) return null;
   const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
-  const bottom = Math.max(part.y, ...part.lines.map((line) => line.top + line.lh));
-  const y = part.y + part.h - 9;
-  if (kids.length < 2 || y - bottom < 2) return null;
+  if (kids.length === 0) return null;
+  const y = part.y + part.h - 7;
   const x0 = part.x + arvorePad;
   const width = part.w - 2 * arvorePad;
   const total = kids.reduce((sum, child) => sum + child.notes, 0);
@@ -173,18 +207,20 @@ function SubtopicStrip({ part }: { part: ArvPart }) {
         const w = (child.notes / total) * width;
         const x = starts[index]!;
         if (w < 2) return null;
+        const origin = child.key === originKey;
         return (
           <rect
             key={child.key}
-            x={round1(x)}
-            y={round1(y)}
-            width={round1(Math.max(1, w - 1))}
-            height={6}
+            x={round1(x + 0.5)}
+            y={round1(y + 0.5)}
+            width={round1(Math.max(1, w - 2))}
+            height={5}
+            {...(origin ? { "data-origin": "" } : {})}
             style={{
               fill: `var(${cell(cellStepOf(child.grow, child.notes))})`,
               // Outlined: a no-growth segment has the block's own fill, so its edge is what shows.
-              stroke: "var(--border-strong)",
-              strokeWidth: 1
+              stroke: origin ? "var(--accent)" : "var(--border-strong)",
+              strokeWidth: origin ? 1.5 : 1
             }}
           />
         );
@@ -201,7 +237,10 @@ function Part({
   label,
   title,
   aria,
-  selected
+  selected,
+  originKey,
+  tip,
+  hovered
 }: {
   part: ArvPart;
   here: string;
@@ -211,9 +250,13 @@ function Part({
   title: string;
   aria: PartAria | undefined;
   selected: boolean;
+  originKey: string | null;
+  /** A roll's tooltip words; shown while the pointer is on it. */
+  tip: string | null;
+  hovered: boolean;
 }) {
   const direct = part.kind === "direct";
-  return (
+  const block = (
     <g
       data-part={part.id}
       data-kind={part.kind}
@@ -252,7 +295,7 @@ function Part({
         }
         style={{ fill: `var(${cell(part.step)})`, strokeWidth: direct ? 0 : 1 }}
       />
-      <SubtopicStrip part={part} />
+      <SubtopicStrip part={part} originKey={originKey} />
       {direct ? (
         <rect
           x={round1(part.x + 0.5)}
@@ -279,15 +322,25 @@ function Part({
         />
       ) : null}
       {selected ? (
-        <rect
-          x={round1(part.x + 1)}
-          y={round1(part.y + 1)}
-          width={round1(Math.max(0, part.w - 2))}
-          height={round1(Math.max(0, part.h - 2))}
-          rx={2}
-          style={{ fill: "none", stroke: "var(--accent)", strokeWidth: 2 }}
-          data-mark="selected"
-        />
+        <g data-mark="selected">
+          {/* The tint inside the line: the block's fill keeps its step, so the colour still reads. */}
+          <rect
+            x={round1(part.x + 3)}
+            y={round1(part.y + 3)}
+            width={round1(Math.max(0, part.w - 6))}
+            height={round1(Math.max(0, part.h - 6))}
+            rx={1}
+            style={{ fill: "none", stroke: "var(--surface-selected)", strokeWidth: 2 }}
+          />
+          <rect
+            x={round1(part.x + 1)}
+            y={round1(part.y + 1)}
+            width={round1(Math.max(0, part.w - 2))}
+            height={round1(Math.max(0, part.h - 2))}
+            rx={2}
+            style={{ fill: "none", stroke: "var(--accent)", strokeWidth: 2 }}
+          />
+        </g>
       ) : null}
       {part.lines.map((line, index) => (
         <Line key={index} line={line} />
@@ -302,6 +355,23 @@ function Part({
       )}
     </g>
   );
+  if (tip === null) return block;
+  // The app's tooltip, opened by the pointer on the roll (never by the keyboard's focus: the
+  // part's label says the same).
+  return (
+    <Tooltip label={tip} side="top" open={hovered}>
+      {block}
+    </Tooltip>
+  );
+}
+
+/** Whether the focus is the keyboard's (a page without the selector says no). */
+function focusVisible(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return false;
+  }
 }
 
 export function MapChart({
@@ -314,14 +384,16 @@ export function MapChart({
   selectedId,
   onSelect,
   onOpen,
-  onHover,
-  onFocusPart,
+  rollTip,
+  originKey,
+  takeFocus,
   here
 }: MapChartProps & { here: string }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const first = layout.order[0] ?? null;
   const [cursor, setCursor] = useState<string | null>(null);
   const [ring, setRing] = useState(false);
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const current =
     cursor !== null && layout.byId.has(cursor)
       ? cursor
@@ -346,21 +418,34 @@ export function MapChart({
   // B2: a new layout (Enter opened a part, Esc went back, a zoom read arrived, the band's button)
   // drops the old cursor and ring; when the focus was in the chart, or fell to the page because its
   // part is gone, it moves to the new current part, so Esc and the arrows keep working.
+  // A focus moved by code never scrolls the page (round 3, §3).
+  const focusPart = (id: string) =>
+    svgRef.current
+      ?.querySelector<SVGGElement>(`[data-part="${CSS.escape(id)}"]`)
+      ?.focus({ preventScroll: true });
   const hadFocus = useRef(false);
-  const shownLayout = useRef(layout);
+  const shownLayout = useRef<ArvLayout | null>(null);
   useLayoutEffect(() => {
     if (shownLayout.current === layout) return;
+    const mounted = shownLayout.current === null;
     shownLayout.current = layout;
-    setCursor(null);
-    setRing(false);
+    if (!mounted) {
+      setCursor(null);
+      setRing(false);
+    }
     const svg = svgRef.current;
-    if (!svg || !hadFocus.current) return;
+    // The view's intent (a keyboard action changed the view: Enter, Esc, a zoom read that remounts
+    // the chart) or focus that was in the chart and fell with its part.
+    const intent = takeFocus();
+    if (!svg || (!hadFocus.current && !intent)) return;
     const active = document.activeElement;
-    if (active !== null && active !== document.body && !svg.contains(active)) return;
+    // A detached element (its part unmounted) counts as lost focus.
+    const lost = active === null || active === document.body || !active.isConnected;
+    if (!intent && !lost && !svg.contains(active)) return;
     const target =
       selectedId !== null && layout.order.includes(selectedId) ? selectedId : layout.order[0];
-    if (target) svg.querySelector<SVGGElement>(`[data-part="${CSS.escape(target)}"]`)?.focus();
-  }, [layout, selectedId]);
+    if (target) focusPart(target);
+  }, [layout, selectedId, takeFocus]);
 
   const aria = useMemo(() => {
     const byParent = new Map<string | null, ArvPart[]>();
@@ -388,8 +473,7 @@ export function MapChart({
   const moveTo = (id: string) => {
     setCursor(id);
     setRing(true);
-    onFocusPart(id);
-    svgRef.current?.querySelector<SVGGElement>(`[data-part="${CSS.escape(id)}"]`)?.focus();
+    focusPart(id);
   };
 
   const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
@@ -434,16 +518,18 @@ export function MapChart({
         const id = (event.target as Element).closest<SVGGElement>("[data-part]")?.dataset.part;
         if (id && id !== current) setCursor(id);
         // The ring shows for the keyboard only (focus-visible), never after a click.
-        setRing((event.target as Element).matches(":focus-visible"));
+        setRing(focusVisible(event.target as Element));
       }}
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;
-        if (!svgRef.current?.contains(next)) setRing(false);
-        // Focus that went elsewhere on purpose stays there; a part that vanished drops it to null.
-        if (next !== null && !svgRef.current?.contains(next)) hadFocus.current = false;
+        if (svgRef.current?.contains(next)) return;
+        setRing(false);
+        // A real blur (a click on the page, Tab away) leaves the chart: a later refresh never pulls
+        // the focus back. A part that unmounts fires no blur, so its focus is found lost above.
+        hadFocus.current = false;
       }}
-      onPointerMove={(event) => onHover(partAt(event))}
-      onPointerLeave={() => onHover(null)}
+      onPointerMove={(event) => setHoverId(partAt(event))}
+      onPointerLeave={() => setHoverId(null)}
       onClick={(event) => {
         const id = (event.target as Element).closest<SVGGElement>("[data-part]")?.dataset.part;
         if (!id || layout.byId.get(id)?.kind === "direct") return;
@@ -519,6 +605,9 @@ export function MapChart({
             title={partTitle(part)}
             aria={aria.get(part.id)}
             selected={part.id === selectedId}
+            originKey={originKey}
+            tip={part.kind === "roll" ? rollTip(part) : null}
+            hovered={part.id === hoverId}
           />
         ))}
       </g>
