@@ -163,7 +163,7 @@ export interface HomeDigestRecord {
   gardener: { count: number; top: HomeGardenerChange[] };
 }
 
-const dayMs = 24 * 60 * 60 * 1000;
+const msPerDay = 24 * 60 * 60 * 1000;
 
 /** The active tree's placements: the one a library has (a partial unique index holds it). */
 const activeTreeId = "(select t.id from topic_trees t where t.status = 'active')";
@@ -500,7 +500,7 @@ export function createHomeDigestRepository(pool: PgPool) {
     async digest(input: HomeDigestInput): Promise<HomeDigestRecord> {
       const now = input.now ?? new Date();
       const since =
-        input.since ?? new Date(now.getTime() - homeDigestLimits.defaultSinceDays * dayMs);
+        input.since ?? new Date(now.getTime() - homeDigestLimits.defaultSinceDays * msPerDay);
       return snapshot(async (db) => {
         const reads = digestReads(db);
         const treeResult = await db.query<{ id: string; rootId: string }>(topicReadSql.activeTree);

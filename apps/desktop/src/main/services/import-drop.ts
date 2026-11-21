@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 
+import { importMaxBytes } from "../config/import.js";
 import type { DroppedFile, DroppedKind, DroppedRefusal } from "../../shared/ipc-drop.js";
 import { validateAbsolutePath } from "./path-validation.js";
 
@@ -33,12 +34,6 @@ const acceptedExtensions: Readonly<Record<string, DroppedKind>> = {
 };
 
 export const acceptedDropExtensions: readonly string[] = Object.keys(acceptedExtensions);
-
-/** The size cap the dialog path applies (`MEMORA_MAX_IMPORT_BYTES`), 512 MiB by default. */
-export function importMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
-  const parsed = Number(env.MEMORA_MAX_IMPORT_BYTES);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 512 * 1024 * 1024;
-}
 
 /** What validation reads of the file system: `lstat`, which does not follow a symlink. */
 export interface DropFileStats {

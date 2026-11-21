@@ -14,6 +14,7 @@ import {
   type MetadataEnrichmentQuery
 } from "@app/domain";
 
+import { networkConfig } from "../config/network.js";
 import { AssetStorageService } from "./asset-storage-service.js";
 
 type Provider = EnrichmentCandidate["provider"];
@@ -68,8 +69,8 @@ export class MetadataEnrichmentService {
 
   public constructor(private readonly options: MetadataEnrichmentServiceOptions) {
     this.fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.timeoutMs = options.timeoutMs ?? 5_000;
-    this.cacheTtlMs = options.cacheTtlMs ?? 24 * 60 * 60_000;
+    this.timeoutMs = options.timeoutMs ?? networkConfig.enrichment.requestTimeoutMs;
+    this.cacheTtlMs = options.cacheTtlMs ?? networkConfig.enrichment.cacheTtlMs;
     this.cachePath = join(options.userDataPath, "metadata-enrichment-cache.json");
   }
 
@@ -142,10 +143,10 @@ export class MetadataEnrichmentService {
     const url = validateCoverUrl(coverUrl);
     const response = await this.request(url);
     const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > 10 * 1024 * 1024)
+    if (Number.isFinite(contentLength) && contentLength > networkConfig.enrichment.coverMaxBytes)
       throw new Error("metadata_cover_too_large");
     const data = new Uint8Array(await response.arrayBuffer());
-    if (data.byteLength === 0 || data.byteLength > 10 * 1024 * 1024)
+    if (data.byteLength === 0 || data.byteLength > networkConfig.enrichment.coverMaxBytes)
       throw new Error("metadata_cover_too_large");
     const mimeType = response.headers.get("content-type")?.split(";", 1)[0]?.trim() || "image/jpeg";
     if (!mimeType.startsWith("image/")) throw new Error("metadata_cover_invalid_type");
@@ -188,7 +189,8 @@ export class MetadataEnrichmentService {
   ): Promise<EnrichmentCandidate[]> {
     return Promise.all(
       candidates.map(async (candidate, index) => {
-        if (!candidate.coverUrl || index >= 5) return candidate;
+        if (!candidate.coverUrl || index >= networkConfig.enrichment.coverPreviewCandidates)
+          return candidate;
         try {
           return {
             ...candidate,
@@ -196,7 +198,7 @@ export class MetadataEnrichmentService {
           };
         } catch {
           this.coverPreviewCache.set(candidate.coverUrl, {
-            expiresAt: Date.now() + 5 * 60_000,
+            expiresAt: Date.now() + networkConfig.enrichment.failedPreviewTtlMs,
             dataUrl: null
           });
           return candidate;
@@ -213,12 +215,15 @@ export class MetadataEnrichmentService {
     }
     const response = await this.request(validateCoverUrl(coverUrl));
     const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > 2 * 1024 * 1024)
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > networkConfig.enrichment.coverPreviewMaxBytes
+    )
       throw new Error("metadata_cover_preview_too_large");
     const mimeType = response.headers.get("content-type")?.split(";", 1)[0]?.trim() || "";
     if (!mimeType.startsWith("image/")) throw new Error("metadata_cover_invalid_type");
     const data = new Uint8Array(await response.arrayBuffer());
-    if (data.byteLength === 0 || data.byteLength > 2 * 1024 * 1024)
+    if (data.byteLength === 0 || data.byteLength > networkConfig.enrichment.coverPreviewMaxBytes)
       throw new Error("metadata_cover_preview_too_large");
     const dataUrl = `data:${mimeType};base64,${Buffer.from(data).toString("base64")}`;
     this.coverPreviewCache.set(coverUrl, { expiresAt: Date.now() + this.cacheTtlMs, dataUrl });
@@ -230,7 +235,9 @@ export class MetadataEnrichmentService {
     if (isOpenLibrary) {
       const now = Date.now();
       const startAt = Math.max(now, this.nextOpenLibraryRequestAt);
-      this.nextOpenLibraryRequestAt = startAt + (this.options.openLibraryIntervalMs ?? 1_000);
+      this.nextOpenLibraryRequestAt =
+        startAt +
+        (this.options.openLibraryIntervalMs ?? networkConfig.enrichment.openLibraryIntervalMs);
       if (startAt > now) await new Promise((resolve) => setTimeout(resolve, startAt - now));
     }
     this.options.logger?.debug(
@@ -248,7 +255,9 @@ export class MetadataEnrichmentService {
     try {
       response = await this.fetch(requestUrl, {
         signal: AbortSignal.timeout(
-          isOpenLibrary ? (this.options.timeoutMs ?? 15_000) : this.timeoutMs
+          isOpenLibrary
+            ? (this.options.timeoutMs ?? networkConfig.enrichment.openLibraryRequestTimeoutMs)
+            : this.timeoutMs
         ),
         redirect: requestUrl.searchParams.has("key") ? "error" : "follow",
         headers: { "User-Agent": "MemoraEterna/0.1 (mailto:metadata@memora.local)" }

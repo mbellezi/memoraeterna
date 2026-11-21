@@ -1,9 +1,9 @@
+import { defaultChunkingConfig } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 import { describe, expect, it, vi } from "vitest";
 
 import { defaultProcessingPlan } from "../../workspace/add/plan-options";
 import {
-  charactersPerChunk,
   chunksOfText,
   estimateLines,
   importChunkBasis,
@@ -16,7 +16,7 @@ const fullKnowledge = defaultProcessingPlan("full_knowledge");
 
 describe("how big an import is", () => {
   it("counts text in the pipeline's chunks of 1,600 characters, and nothing for no text", () => {
-    expect(charactersPerChunk).toBe(1_600);
+    expect(defaultChunkingConfig.targetCharacters).toBe(1_600);
     expect(chunksOfText("")).toBe(0);
     expect(chunksOfText("   \n")).toBe(0);
     expect(chunksOfText("a".repeat(1_600))).toBe(1);

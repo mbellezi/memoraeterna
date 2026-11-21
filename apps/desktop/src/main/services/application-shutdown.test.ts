@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { lifecycleConfig } from "../config/lifecycle.js";
 import {
   createApplicationShutdown,
   describeLanes,
   runShutdownSteps,
   shutdownBoundMs,
-  shutdownExitGraceMs,
   type ShutdownLogger,
   type ShutdownStep
 } from "./application-shutdown.js";
@@ -170,7 +170,7 @@ describe("the application's quit", () => {
     });
     void shutdown.begin();
     const bound = shutdownBoundMs(steps);
-    expect(bound).toBe(30_000 + 45_000 + shutdownExitGraceMs);
+    expect(bound).toBe(30_000 + 45_000 + lifecycleConfig.shutdown.exitGraceMs);
     await vi.advanceTimersByTimeAsync(bound - 1);
     expect(exit).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
