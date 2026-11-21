@@ -13,6 +13,7 @@ import { tableMeasure, type MeasureText, type VizFont } from "./font-metrics";
 import {
   LabelBoard,
   anchorsAround,
+  bindFunctionWords,
   boxesOverlap,
   distanceToBox,
   fitText,
@@ -827,4 +828,20 @@ describe("density: zero overlaps at 10, 100 and 400 dots", () => {
         JSON.stringify([...placed.entries()].sort())
       );
     });
+});
+
+describe("bindFunctionWords (T200 review round 4, item 8)", () => {
+  it("joins each function word to the word after it with a no-break space", () => {
+    expect(bindFunctionWords("Sílabas sem sentido controlam o conhecimento", "pt-BR")).toBe(
+      "Sílabas sem sentido controlam o conhecimento"
+    );
+    expect(bindFunctionWords("Spacing beats massing in the lab", "en")).toBe(
+      "Spacing beats massing in the lab"
+    );
+  });
+
+  it("never binds the last word to nothing", () => {
+    expect(bindFunctionWords("a ideia de", "pt-BR").endsWith("de")).toBe(true);
+    expect(bindFunctionWords("a ideia de", "pt-BR")).not.toMatch(/\s$/u);
+  });
 });

@@ -245,6 +245,21 @@ export function isFunctionWord(word: string, locale: string): boolean {
   return functionWordsOf(locale).has(bare);
 }
 
+/**
+ * The text with a no-break space after each function word, for text the browser wraps (a list
+ * row's title): no line then ends on a function word, as the board's own wrap promises (T200
+ * review round 4, item 8). The last word is never bound to nothing.
+ */
+export function bindFunctionWords(text: string, locale: string): string {
+  const words = text.split(" ");
+  return words
+    .map((word, index) =>
+      index < words.length - 1 && isFunctionWord(word, locale) ? `${word}\u00a0` : `${word} `
+    )
+    .join("")
+    .trimEnd();
+}
+
 /** A word that holds a digit: never split, never cut. */
 const numeric = /\p{Nd}/u;
 
