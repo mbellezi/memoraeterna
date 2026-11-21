@@ -1,5 +1,5 @@
 {
-  "$comment": "Runtime-opacity uses left in the renderer (F6 D6, spec 3.5, rule runtimeOpacityAllowlist in contrast.ts). Receding marks step down the ink ranks instead. Removal-only: each owner deletes its own entries with the code (T212 four, T213 two, T214 five); the list is empty at F6's exit. An entry that matches nothing fails the check, so it goes with its code.",
+  "$comment": "Runtime-opacity uses left in the renderer (F6 D6, spec 3.5, rule runtimeOpacityAllowlist in contrast.ts). Receding marks step down the ink ranks instead. Removal-only: each owner deletes its own entries with the code (T212 six, T213 two, T214 seven); the list is empty at F6's exit. An entry that matches nothing fails the check, so it goes with its code.",
   "entries": [
     {
       "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
@@ -55,7 +55,37 @@
       "lines": ["return `rgba(${channels.join(\", \")}, ${opacity})`;"],
       "at": "interaction.ts:204 (the spec cites :232)",
       "owner": "T214",
-      "reason": "blendGraphColor's alpha output, which carries the six sigma constants into the canvas; T214 removes it with the branch constants."
+      "reason": "blendGraphColor's alpha output: the sink of every 4th (opacity) argument, the six sigma constants and the literal ones listed below; T214 removes it with the branch constants."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "lines": [": blendGraphColor(palette.labelMuted, palette.canvas, 0.7, 0.4),"],
+      "at": "ego-graph-sigma.ts:146",
+      "owner": "T212",
+      "reason": "The sigma ego graph's muted label at a literal 0.4 opacity; T212 deletes the ego sigma code (D7). Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/EgoGraph.tsx",
+      "lines": [
+        "<div className=\"absolute inset-0 grid place-content-center gap-2 bg-surface/95 p-4 text-sm text-foreground\">"
+      ],
+      "at": "EgoGraph.tsx:756",
+      "owner": "T212",
+      "reason": "The ego graph's failure overlay, a full-size scrim at 95 % of --surface-raised (not a receding mark); T212 deletes the sigma ego graph for the dial (D7). Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
+      "lines": ["color: blendGraphColor(palette.canvas, palette.canvas, 0, 0),"],
+      "at": "branch-sigma.ts:205",
+      "owner": "T214",
+      "reason": "The branch scope's invisible hit-area line (opacity 0); T214 restyles the branch canvas. Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/labels.ts",
+      "lines": ["plateOpacity: 0.9,"],
+      "at": "labels.ts:21",
+      "owner": "T214",
+      "reason": "The graph label plate's opacity, consumed by the globalAlpha lines below; T214 removes it with them. Found by T197's review round."
     },
     {
       "path": "apps/desktop/src/renderer/components/graph/labels.ts",

@@ -80,16 +80,17 @@
   /*
    * Visualization scales (design record F6 3.3). Sequential steps 1-5 (5 is the accent), loss
    * steps, the Árvore cells (nothing new, under 15 %, 15 % or more) and the dial's leader. The
-   * band and stay-ribbon tokens are aliases of base tokens, chosen per theme.
+   * band and stay-ribbon tokens, seq-5 (= accent) and light cell-0 (= soft) are aliases of base
+   * tokens, chosen per theme.
    */
   --viz-seq-1: #cdeaf0;
   --viz-seq-2: #8ccad6;
   --viz-seq-3: #3fa0b1;
   --viz-seq-4: #178495;
-  --viz-seq-5: #07707f;
+  --viz-seq-5: var(--accent);
   --viz-loss-1: #c07a49;
   --viz-loss-2: #9a5317;
-  --viz-cell-0: #eef2f6;
+  --viz-cell-0: var(--surface-soft);
   --viz-cell-1: #bfe6ef;
   --viz-cell-2: #7fcbdb;
   --viz-band-1: var(--border-subtle);
@@ -236,7 +237,7 @@
   --viz-seq-2: #185a66;
   --viz-seq-3: #0f7e8c;
   --viz-seq-4: #22a7b8;
-  --viz-seq-5: #65d6e8;
+  --viz-seq-5: var(--accent);
   --viz-loss-1: #b4744a;
   --viz-loss-2: #f2a066;
   --viz-cell-0: #1d2632;
@@ -316,7 +317,7 @@
     --viz-seq-2: #185a66;
     --viz-seq-3: #0f7e8c;
     --viz-seq-4: #22a7b8;
-    --viz-seq-5: #65d6e8;
+    --viz-seq-5: var(--accent);
     --viz-loss-1: #b4744a;
     --viz-loss-2: #f2a066;
     --viz-cell-0: #1d2632;

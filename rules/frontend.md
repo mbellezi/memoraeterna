@@ -21,10 +21,10 @@ accessibility, visualizations or user-visible backend messages.
 - Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`,
   `--viz-cell-*` and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal:
   pair it with a glyph, icon or label. Receding marks step down the ink ranks, never a runtime opacity.
-- Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in
-  light and dark; `npm run contrast` (part of `npm run check`) enforces it for
-  every token pair. Fields and buttons bound themselves with `--border-strong`,
-  never `--border-subtle`. The graph and canvases read colours from tokens.
+- Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in light and dark; `npm run contrast`
+  (part of `npm run check`) enforces it for every token pair and prints D21's one registered exception (the dial's
+  13-40 leaders at 2:1) apart. Fields and buttons bound themselves with `--border-strong`, never `--border-subtle`.
+  The graph and canvases read colours from tokens.
 - Inter (interface) and Source Serif 4 (reading surfaces) are bundled offline; no
   remote font or stylesheet is used. Motion is short and functional; durations
   are tokens, zero under `prefers-reduced-motion`.

@@ -189,14 +189,14 @@ describe("control boundaries", () => {
     new RegExp(`(^|[\\s"'\`:])${utility}(?=[\\s"'\`/]|$)`, "u").test(classes);
   const secondaryButton = /secondary:\s*"([^"]*)"/u.exec(ui("button.tsx"))?.[1] ?? "";
 
-  it("exempt only the decorative separators, the two lowest scale steps and the stay ribbon", () => {
-    expect([...decorativeTokens]).toEqual([
+  it("exempt only the decorative separators and the two lowest scale steps, each with a reason", () => {
+    expect([...decorativeTokens.keys()]).toEqual([
       "--border-subtle",
       "--thread",
       "--viz-seq-1",
-      "--viz-seq-2",
-      "--viz-flow-stay"
+      "--viz-seq-2"
     ]);
+    for (const [name, reason] of decorativeTokens) expect(reason.length, name).toBeGreaterThan(10);
   });
 
   it("are drawn by Input and the secondary Button with the checked token, never the exempt one", () => {
@@ -253,13 +253,16 @@ describe("control boundaries", () => {
         (pair) => pair.theme === theme && pair.foreground === "--border-strong"
       );
       // bg-surface (raised) and disabled/hover bg-soft are the fills; the canvas and cards host
-      // them; a hovered or selected row hosts them too (F6 D21, borderStrongOnSurfaces).
+      // them; a hovered or selected row hosts them too, and the dial's bands carry its spokes
+      // (F6 D21, borderStrongOnSurfaces; light band-1 is the lowest ground, R1-1).
       expect(pairs.map((pair) => pair.background).sort()).toEqual([
         "--surface-canvas",
         "--surface-hover",
         "--surface-raised",
         "--surface-selected",
-        "--surface-soft"
+        "--surface-soft",
+        "--viz-band-1",
+        "--viz-band-2"
       ]);
       for (const pair of pairs)
         expect(pair.ratio, `${theme} ${pair.background}`).toBeGreaterThanOrEqual(3);
@@ -491,20 +494,17 @@ describe("the F5 token additions (T124, design record 4.10)", () => {
 describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => {
   /** The design record's values (round 4), copied exactly; an alias names the token it follows. */
   const design: Record<string, { light: string; dark: string }> = {
-    "--stance-supports": { light: "#117950", dark: "#4fd0a0" },
-    "--stance-contradicts": { light: "#9a1f29", dark: "#ff8c72" },
-    "--stance-extends": { light: "#2b5ac3", dark: "#6aa3f5" },
-    "--stance-depends-on": { light: "#945e02", dark: "#ebcd68" },
-    "--stance-example-of": { light: "#6a3378", dark: "#f4b9ee" },
+    // The five re-pointed kinds are pinned once, in contrast.test.ts's kind table (a palette
+    // round edits it there); related never moves (D6).
     "--stance-related": { light: "#5a6577", dark: "#9daabd" },
     "--viz-seq-1": { light: "#cdeaf0", dark: "#1c3f47" },
     "--viz-seq-2": { light: "#8ccad6", dark: "#185a66" },
     "--viz-seq-3": { light: "#3fa0b1", dark: "#0f7e8c" },
     "--viz-seq-4": { light: "#178495", dark: "#22a7b8" },
-    "--viz-seq-5": { light: "#07707f", dark: "#65d6e8" },
+    "--viz-seq-5": { light: "var(--accent)", dark: "var(--accent)" },
     "--viz-loss-1": { light: "#c07a49", dark: "#b4744a" },
     "--viz-loss-2": { light: "#9a5317", dark: "#f2a066" },
-    "--viz-cell-0": { light: "#eef2f6", dark: "#1d2632" },
+    "--viz-cell-0": { light: "var(--surface-soft)", dark: "#1d2632" },
     "--viz-cell-1": { light: "#bfe6ef", dark: "#193233" },
     "--viz-cell-2": { light: "#7fcbdb", dark: "#01555d" },
     "--viz-band-1": { light: "var(--border-subtle)", dark: "var(--surface-hover)" },
@@ -513,7 +513,7 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
     "--viz-leader": { light: "#95a1b2", dark: "#56647a" }
   };
 
-  it("declares every new and re-pointed token in all three theme blocks with the design's value", () => {
+  it("declares every new token in all three theme blocks with the design's value", () => {
     for (const [name, value] of Object.entries(design)) {
       expect(sets.light.get(name), `${name} in :root`).toBe(value.light);
       expect(sets.dark.get(name), `${name} in .dark`).toBe(value.dark);
@@ -550,6 +550,10 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
     ).toBe(0);
     // Every entry names the card that removes it (T212, T213 or T214; empty at F6's exit).
     for (const entry of allowlist.entries) expect(entry.owner).toMatch(/^T21[234]$/u);
+    // The list only shrinks: a new entry or use needs a visible edit of these caps (F6 of T197's
+    // review; seed: 15 entries, 16 uses). Lower them as T212, T213 and T214 delete their code.
+    expect(allowlist.entries.length).toBeLessThanOrEqual(15);
+    expect(result.findings.length).toBeLessThanOrEqual(16);
   });
 
   it("resolves each alias to the base token it names in that theme", () => {
@@ -561,6 +565,10 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
     expect(dark.get("--viz-band-1")).toBe("#283548");
     expect(dark.get("--viz-band-2")).toBe("#202b39");
     expect(dark.get("--viz-flow-stay")).toBe("#283548");
+    // The ramp's top step is the accent and the light quiet cell is the soft surface, by alias.
+    expect(light.get("--viz-seq-5")).toBe(light.get("--accent"));
+    expect(dark.get("--viz-seq-5")).toBe(dark.get("--accent"));
+    expect(light.get("--viz-cell-0")).toBe(light.get("--surface-soft"));
   });
 
   it("registers the F6 contrast rules, each over the tokens it names", () => {
@@ -579,7 +587,20 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
       expect(pairsOf("accentOnStateSoft", theme)).toEqual(
         states.map((state) => `--accent on --state-${state}-soft`).sort()
       );
-      expect(pairsOf("dangerPair", theme)).toEqual(["--text-on-solid on --state-danger"]);
+      // D21's "danger pair" (the danger button's label on its fill) is text-on-solid's own pair.
+      expect(pairsOf("text-on-solid", theme)).toContain("--text-on-solid on --state-danger");
+      expect(pairsOf("vizNamesOnSheet", theme)).toEqual([
+        "--text-primary on --surface-raised",
+        "--text-secondary on --surface-raised"
+      ]);
+      expect(pairsOf("vizCellCounts", theme)).toEqual([
+        "--text-secondary on --viz-cell-0",
+        "--text-secondary on --viz-cell-1"
+      ]);
+      expect(pairsOf("vizCellMarks", theme)).toEqual([
+        "--accent on --viz-cell-2",
+        "--state-warning on --viz-cell-2"
+      ]);
       expect(pairsOf("vizSeqMarks", theme)).toEqual(
         ["--viz-loss-1", "--viz-loss-2", "--viz-seq-3", "--viz-seq-4", "--viz-seq-5"].map(
           (name) => `${name} on --surface-raised`
