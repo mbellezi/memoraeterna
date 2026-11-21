@@ -108,6 +108,12 @@ function paint(state: PopupState): void {
     nodes.pairingToken.placeholder = t("codeSaved");
   } else {
     nodes.pairingToken.placeholder = "";
+    // Disconnecting forgets the values, so the fields forget them too (a failed attempt keeps
+    // what the person typed).
+    if (state.phase === "unpaired") {
+      nodes.gatewayBaseUrl.value = "";
+      nodes.clientId.value = "";
+    }
   }
 }
 
