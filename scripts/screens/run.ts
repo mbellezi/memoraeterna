@@ -21,7 +21,7 @@
  * (`<out>` is `--out`, default the run id; found from the git common directory, so a worktree's
  * captures land where the orchestrator looks), names each file by every dimension it rendered
  * (`<mode>-<theme>-<width>.<locale>[.<variant>][.<state>][.<motion>][.<vision>].png`) and writes a
- * `.json` sidecar of the same stem with what the page reported it rendered.
+ * `.json` sidecar of the same stem with what the page reported it rendered; `check.json` is the latest run and `check.<locale>.json` each language's.
  *   --variant <name|family-*>[,…]  render a named fixture variant (`neighbours-5|11|24|40`, `panel-8|20`,
  *                                  `topics-30|300|1975`, `ramo-19|40topics|300rows`, `diff-6|12`,
  *                                  `density-10|100|1000`); an unknown name is refused, and a surface
@@ -35,7 +35,7 @@
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
  *   --list-variants                print the variant names and exit
- * Every harness capture also logs its timing (`<surface>/timing.jsonl`: time to the state and to the
+ * Every harness capture also logs its timing (`<surface>/timing.jsonl`, appended by every run: time to the state and to the
  * first paint after it, and the `data-label-drift-px` a surface sets, which fails above 2 px).
  *
  * One capture runs at a time on the machine: the lock file lives in the repository's shared git
@@ -544,39 +544,39 @@ export async function main(argv: readonly string[]): Promise<number> {
       harnessSummary = written.summary;
       timings = written.timings;
     }
-    writeFileSync(
-      join(outDirectory, "check.json"),
-      `${JSON.stringify(
-        {
-          run,
-          locale: args.locale,
-          surfaces: selected.map((entry) => entry.id),
-          ...summary,
-          blockedRequests: captured.blocked,
-          results: captured.results,
-          ...(harness
-            ? {
-                harness: {
-                  variants: args.variants,
-                  vision: args.vision,
-                  reducedMotion: args.reducedMotion,
-                  interactions: args.interactions.map(({ name, source }) => ({
-                    name,
-                    steps: source
-                  })),
-                  determinism: args.determinism,
-                  contactSheet: args.contactSheet
-                },
-                captures: captured.captures,
-                determinismResults: captured.determinism,
-                timings
-              }
-            : {})
-        },
-        null,
-        2
-      )}\n`
-    );
+    const checkText = `${JSON.stringify(
+      {
+        run,
+        locale: args.locale,
+        surfaces: selected.map((entry) => entry.id),
+        ...summary,
+        blockedRequests: captured.blocked,
+        results: captured.results,
+        ...(harness
+          ? {
+              harness: {
+                variants: args.variants,
+                vision: args.vision,
+                reducedMotion: args.reducedMotion,
+                interactions: args.interactions.map(({ name, source }) => ({
+                  name,
+                  steps: source
+                })),
+                determinism: args.determinism,
+                contactSheet: args.contactSheet
+              },
+              captures: captured.captures,
+              determinismResults: captured.determinism,
+              timings
+            }
+          : {})
+      },
+      null,
+      2
+    )}\n`;
+    writeFileSync(join(outDirectory, "check.json"), checkText);
+    // A harness folder collects runs in several languages: each keeps its own check file.
+    if (harness) writeFileSync(join(outDirectory, `check.${args.locale}.json`), checkText);
     console.log(
       `screens: ${summary.failed} failure(s) in ${summary.total} capture(s); ${outDirectory}`
     );

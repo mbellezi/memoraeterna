@@ -116,6 +116,8 @@ describe("what a harness run writes", () => {
       .trim()
       .split("\n");
     expect(JSON.parse(log[0]!)).toMatchObject({
+      run: "r1",
+      locale: "pt-BR",
       layoutMs: 30,
       labelDriftPx: 0.5,
       variant: "neighbours-40"

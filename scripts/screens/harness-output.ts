@@ -5,7 +5,7 @@
  * interaction step that did not run, a render that was not deterministic).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 import type { LanguageCode } from "../../packages/i18n/src/index";
@@ -144,7 +144,11 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
     const lines = timings.filter((line) => line.surface === surface);
     const path = join(input.outDirectory, surface, "timing.jsonl");
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+    // The log accumulates: every run of the folder appends its lines, each with its run and language.
+    appendFileSync(
+      path,
+      `${lines.map((line) => JSON.stringify({ run: input.run, locale: input.locale, ...line })).join("\n")}\n`
+    );
     const paints = lines.flatMap((line) => (line.layoutMs === null ? [] : [line.layoutMs]));
     const drifts = lines.flatMap((line) => (line.labelDriftPx === null ? [] : [line.labelDriftPx]));
     summary.push(
