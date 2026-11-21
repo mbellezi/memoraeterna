@@ -219,6 +219,56 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/import-scroller.tsx",
     "workspace/panels/import-edit.screen.tsx"
   ),
+  // The rebuilt import (T202) beside the old one until T208 retires it: the new import, the source
+  // edit form, the parts of the new import in its panel frame, and the first run's import step.
+  entry(
+    "import-next",
+    "panel",
+    "workspace/panels/import/ImportHost.tsx",
+    "workspace/panels/import/import-next.screen.tsx"
+  ),
+  entry(
+    "import-edit-next",
+    "panel",
+    "workspace/panels/import/SourceEditForm.tsx",
+    "workspace/panels/import/import-edit-next.screen.tsx"
+  ),
+  entry(
+    "import-options-next",
+    "panel",
+    "workspace/panels/import/MoreOptions.tsx",
+    "workspace/panels/import/import-options-next.screen.tsx"
+  ),
+  entry(
+    "import-reading-next",
+    "panel",
+    "workspace/panels/import/FileReading.tsx",
+    "workspace/panels/import/import-reading-next.screen.tsx"
+  ),
+  entry(
+    "import-structure-next",
+    "panel",
+    "workspace/panels/import/StructureEditor.tsx",
+    "workspace/panels/import/import-structure-next.screen.tsx"
+  ),
+  entry(
+    "import-compose-next",
+    "panel",
+    "workspace/panels/import/Composer.tsx",
+    "workspace/panels/import/import-compose-next.screen.tsx"
+  ),
+  entry(
+    "import-catalogue-next",
+    "panel",
+    "workspace/panels/import/CatalogueBlock.tsx",
+    "workspace/panels/import/import-catalogue-next.screen.tsx"
+  ),
+  entry(
+    "first-import-step",
+    "hosted",
+    "workspace/panels/import/FirstImportStep.tsx",
+    "workspace/panels/import/first-import-step.screen.tsx"
+  ),
 
   // The context panel and its six tabs (D31).
   entry(

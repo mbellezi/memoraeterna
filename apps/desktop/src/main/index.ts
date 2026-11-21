@@ -121,6 +121,7 @@ import {
   ingestionConfigForRun,
   type IngestionConfig
 } from "./config/ingestion-levers.js";
+import { lifecycleConfig } from "./config/lifecycle.js";
 import { explainProbeRequested, runExplainProbe } from "./services/dev/explain-probe.js";
 import { prepareSoak, type SoakPreparation } from "./services/dev/soak-startup.js";
 import { readSoakSetupKnob, runSoakSetup } from "./services/dev/soak-setup.js";
@@ -1568,10 +1569,11 @@ const applicationShutdown = createApplicationShutdown({
 });
 
 function shutdownSteps(): ShutdownStep[] {
+  const budgets = lifecycleConfig.shutdown.stepBudgetsMs;
   return [
     {
       name: "window and tray",
-      timeoutMs: 2_000,
+      timeoutMs: budgets.windowAndTray,
       run: () => {
         activeMainWindow?.destroy();
         activeMainWindow = null;
@@ -1582,7 +1584,7 @@ function shutdownSteps(): ShutdownStep[] {
     {
       name: "service startup",
       // A quit during the first start waits for the migrations the start runs, not for ever.
-      timeoutMs: 300_000,
+      timeoutMs: budgets.serviceStartup,
       run: async () => {
         await serviceStartupPromise;
         serviceStartupPromise = null;
@@ -1590,7 +1592,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "soak driver and fake providers",
-      timeoutMs: 10_000,
+      timeoutMs: budgets.soakDriver,
       run: async () => {
         await soakPreparation?.stop();
         soakPreparation = null;
@@ -1598,7 +1600,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "integration gateway",
-      timeoutMs: 10_000,
+      timeoutMs: budgets.integrationGateway,
       run: async () => {
         await integrationGateway?.stop();
         integrationGateway = null;
@@ -1606,7 +1608,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "job supervisor",
-      timeoutMs: 30_000,
+      timeoutMs: budgets.jobSupervisor,
       run: async () => {
         await jobSupervisor?.stop();
         jobSupervisor = null;
@@ -1618,7 +1620,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "topic tree",
-      timeoutMs: 5_000,
+      timeoutMs: budgets.topicTree,
       run: () => {
         topicTreeServices?.dispose();
         topicTreeServices = null;
@@ -1626,7 +1628,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "local models",
-      timeoutMs: 15_000,
+      timeoutMs: budgets.localModels,
       run: async () => {
         await localModelService?.shutdown();
         localModelService = null;
@@ -1637,7 +1639,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "Obsidian sync",
-      timeoutMs: 15_000,
+      timeoutMs: budgets.obsidianSync,
       run: async () => {
         await obsidianSyncService?.shutdown();
         obsidianSyncService = null;
@@ -1648,7 +1650,7 @@ function shutdownSteps(): ShutdownStep[] {
     {
       // An Ask that is writing stores its answer or its end before the AI runtime goes away.
       name: "questions",
-      timeoutMs: 10_000,
+      timeoutMs: budgets.questions,
       run: async () => {
         await questionsService?.idle();
         questionsService = null;
@@ -1656,7 +1658,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "AI runtime",
-      timeoutMs: 15_000,
+      timeoutMs: budgets.aiRuntime,
       run: async () => {
         await aiService?.dispose();
       },
@@ -1664,7 +1666,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "settings",
-      timeoutMs: 5_000,
+      timeoutMs: budgets.settings,
       run: async () => {
         aiService = null;
         await settingsService?.dispose();
@@ -1673,7 +1675,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "event bus",
-      timeoutMs: 2_000,
+      timeoutMs: budgets.eventBus,
       run: () => {
         gardenerStatus?.stop();
         gardenerStatus = null;
@@ -1688,7 +1690,7 @@ function shutdownSteps(): ShutdownStep[] {
     },
     {
       name: "database",
-      timeoutMs: 45_000,
+      timeoutMs: budgets.database,
       run: async () => {
         await databaseService?.stop();
         databaseService = null;

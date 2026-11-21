@@ -1,0 +1,117 @@
+{
+  "rawColourClassesAll": [],
+  "untypedTunables": [
+    {
+      "path": "packages/ai/src/local-runtime-protocol.ts",
+      "reason": "protocol: the largest batch the local-runtime wire protocol carries (D34 leaves protocol constants out)"
+    },
+    {
+      "path": "packages/ai/src/provider-error.ts",
+      "reason": "guard: the clamp on a provider's retry-after header, not a tunable (D34 leaves guards out)"
+    },
+    {
+      "path": "packages/conversion/src/metadata-extraction.ts",
+      "reason": "guard: EPUB archive entry and total size caps against archive bombs (D34 leaves guards out)"
+    },
+    {
+      "path": "packages/conversion/src/structure-detection.ts",
+      "reason": "guard: EPUB archive entry and total size caps against archive bombs (D34 leaves guards out)"
+    },
+    {
+      "path": "packages/db/src/client.ts",
+      "reason": "package default; the DB package cannot read main's config"
+    },
+    {
+      "path": "packages/domain/src/change-sets.ts",
+      "reason": "guard: the largest count a contract carries, far above any library (D34 leaves guards out)"
+    },
+    {
+      "path": "packages/domain/src/objects.ts",
+      "reason": "guard: contract bounds of the objects API (batch of addresses, backlinks page), as LIMIT-style input bounds"
+    },
+    {
+      "path": "packages/domain/src/object-address.ts",
+      "reason": "guard: locator list and path bounds, as LIMIT-style input bounds and walk-depth guards"
+    },
+    {
+      "path": "packages/db/src/repositories/entityPageRepository.ts",
+      "reason": "repository input default: page and co-mention limits and a parent-walk depth guard; the DB package cannot read M/config"
+    },
+    {
+      "path": "packages/db/src/repositories/noteSuccessor.ts",
+      "reason": "guard: depth bound of the successor chain walk"
+    },
+    {
+      "path": "packages/db/src/repositories/objectReadRepository.ts",
+      "reason": "guard: depth bound of the redirect chain walk"
+    },
+    {
+      "path": "packages/db/src/repositories/objectLocateRepository.ts",
+      "reason": "repository input default: LIMITs of the locator queries and a redirect depth guard"
+    },
+    {
+      "path": "packages/db/src/repositories/relationEventRepository.ts",
+      "reason": "repository input default: statement batch size"
+    },
+    {
+      "path": "packages/db/src/repositories/jobActivityRepository.ts",
+      "reason": "repository input default: the most ids one read returns"
+    },
+    {
+      "path": "packages/db/src/repositories/topicNamingRepository.ts",
+      "reason": "repository input default: item ids per statement"
+    },
+    {
+      "path": "packages/db/src/repositories/gardenerFindingRepository.ts",
+      "reason": "repository input default: page and batch caps of the findings store"
+    },
+    {
+      "path": "packages/db/src/repositories/topicReadRepository.ts",
+      "reason": "repository input default: the undo check's scan limit"
+    },
+    {
+      "path": "packages/db/src/repositories/libraryRowsRepository.ts",
+      "reason": "repository input default: page cursor, ruler sections and clipping bounds of the Library rows (the library page default of libraryRepository.ts:243 is the same kind)"
+    },
+    {
+      "path": "packages/db/src/repositories/sourceTreeSql.ts",
+      "reason": "guard: how deep parts nest under a source"
+    },
+    {
+      "path": "apps/desktop/src/main/services/hardware/commands.ts",
+      "reason": "a probe timeout and an output cap on the hardware commands: tunables outside D34's four groups (hardware probe, not lifecycle, import, network or knowledge)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/verify-ai-ranker.ts",
+      "reason": "DEV tooling: a gate's latency bar (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/verify-job-lanes.ts",
+      "reason": "DEV tooling: a gate's latency bar (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/firstrun-e2e/run.ts",
+      "reason": "DEV tooling: the first-run harness (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/dev/relations-rematch.ts",
+      "reason": "DEV tooling (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/dev/relations-rematch-composites.ts",
+      "reason": "DEV tooling (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/dev/soak-workers.ts",
+      "reason": "DEV tooling: the soak driver (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "apps/desktop/src/main/services/dev/soak-windows.ts",
+      "reason": "DEV tooling: the soak driver (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "packages/db/src/sidecar/manager.ts",
+      "reason": "package default; the DB package cannot read main's config"
+    }
+  ]
+}

@@ -8,6 +8,8 @@
  * does not complete after the services are down.
  */
 
+import { lifecycleConfig } from "../config/lifecycle.js";
+
 /** The logger of the quit path (the main process passes `console`). */
 export interface ShutdownLogger {
   info(message: string): void;
@@ -30,11 +32,11 @@ export interface ShutdownStepOutcome {
   ms: number;
 }
 
-/** After the last step the platform still has to close its windows and exit. */
-export const shutdownExitGraceMs = 15_000;
-
 /** The longest a quit can take: every step at its bound, then the platform's own exit. */
-export function shutdownBoundMs(steps: readonly ShutdownStep[], graceMs = shutdownExitGraceMs) {
+export function shutdownBoundMs(
+  steps: readonly ShutdownStep[],
+  graceMs = lifecycleConfig.shutdown.exitGraceMs
+) {
   return steps.reduce((total, step) => total + step.timeoutMs, graceMs);
 }
 

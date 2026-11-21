@@ -39,7 +39,7 @@
 //   MEMORA_AI_LANES=serial|product              serial by default in a re-match run
 //
 // DEV only: refused when packaged, beside another DEV measurement knob, on a profile outside
-// `.cache/profiles/`, without a cassette, and when the library's notes are not the pinned ones.
+// `.cache/profiles/` or `.cache/f<N>/scratch/` (a scratch profile, D27), without a cassette, and when the library's notes are not the pinned ones.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -50,7 +50,7 @@ import { createAtomicNoteRepository, createJobRepository, type PgPool } from "@a
 import { relationsConfig } from "@app/domain";
 
 import type { KnowledgeService } from "../knowledge-service.js";
-import { isMeasurementProfilePath } from "../profile-reset.js";
+import { isScratchProfilePath } from "../matching-profile.js";
 import { setRelationLinkRuntime } from "../relations/link-runtime.js";
 import { enqueueRematchLink, type StoredDecidedNote } from "../relations/relation-link.js";
 import {
@@ -572,10 +572,10 @@ export async function prepareRelationsRematch(
       "invalidValue",
       `${rematchKnob}_P0_PROBE_MS needs the AI service's embedding port`
     );
-  if (!(await isMeasurementProfilePath(options.userDataPath, options.workspaceRoot)))
+  if (!(await isScratchProfilePath(options.userDataPath, options.workspaceRoot)))
     throw new RematchRefusal(
       "outsideProfiles",
-      `${rematchKnob} only runs on a clone inside .cache/profiles/ (set MEMORA_USER_DATA_DIR)`
+      `${rematchKnob} only runs on a scratch profile inside .cache/profiles/ or .cache/f<N>/scratch/ (set MEMORA_USER_DATA_DIR)`
     );
   const descriptor = z
     .object({ developmentOnly: z.literal(true) })

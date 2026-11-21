@@ -946,21 +946,20 @@ orchestrator at O-TAG.
 
 <!-- legacy-scope:removal-scope:start -->
 
-Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
+Mode: `pre-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
 
-**Modules** (14 files, 5294 lines):
+**Modules** (13 files, 5170 lines):
 
 | Path | Lines | Removed by | Reason |
 | --- | --- | --- | --- |
 | `apps/desktop/src/renderer/components/ImportView.tsx` | 2470 | T208 | the old import screen (F5 D32), replaced by T202's rebuild |
 | `apps/desktop/src/renderer/components/StructureReview.tsx` | 796 | T208 | ImportView's structure step |
-| `apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx` | 392 | T208 | ImportView's plan picker; `defaultProcessingPlan` is re-pointed for `add-model.ts` and `source-controller.ts` |
+| `apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx` | 305 | T208 | ImportView's plan picker; `defaultProcessingPlan` is re-pointed for `add-model.ts` and `source-controller.ts` |
 | `apps/desktop/src/renderer/components/ManualContentComposer.tsx` | 278 | T208 | ImportView's manual text composer |
 | `apps/desktop/src/renderer/components/SourceMetadataPreview.tsx` | 127 | T208 | ImportView's and StructureReview's metadata preview |
 | `apps/desktop/src/renderer/components/CreatorFields.tsx` | 126 | T208 | ImportView's and StructureReview's creator fields |
 | `apps/desktop/src/renderer/components/ManualContentComposer.test.tsx` | 74 | T208 | the own test of a deleted module |
 | `apps/desktop/src/renderer/components/StructureReview.test.tsx` | 85 | T208 | the own test of a deleted module |
-| `apps/desktop/src/renderer/components/processing-plan-picker.test.ts` | 37 | T208 | the own test of a deleted module |
 | `apps/desktop/src/renderer/components/inbox/use-inbox-total.ts` | 14 | T206 | dead: no importer (reachability) |
 | `apps/desktop/src/renderer/components/inbox/inbox-badge.ts` | 60 | T206 | dead: imported only by `use-inbox-total.ts` and its own test (reachability) |
 | `apps/desktop/src/renderer/components/inbox/inbox-badge.test.ts` | 94 | T206 | the own test of a deleted module |
@@ -998,17 +997,16 @@ Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 | --- | --- | --- |
 | `sourceDetailSchema.graph` | T207 | no renderer reads it since F5's T157 (`S/ipc.ts:1074`) |
 
-**i18n keys** (101, listed key by key in `scripts/legacy/legacy-scope.ts`; removed by T209), by namespace:
+**i18n keys** (90, listed key by key in `scripts/legacy/legacy-scope.ts`; removed by T209), by namespace:
 
 | Namespace | Keys |
 | --- | --- |
 | `intake.*` | 50 |
 | `processing.*` | 9 |
 | `shell.*` | 1 |
-| `sourceWorkspace.*` | 11 |
 | `structure.*` | 30 |
 
-sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f15123a7b224bb2dae85f12ef5a066`.
+sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42c2223c9d1f46be84b01299ba9a`.
 
 **i18n prefixes:** none.
 
@@ -1033,7 +1031,7 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (30; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1048,6 +1046,8 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
 | `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
 | `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/workspace/panels/import/{CatalogueBlock,Composer,ComposerParts,ConfirmStep,FieldGrid,FileReading,FirstImportStep,ImportHost,ImportPanelNext,ImportStart,ImportTextEditor,KindChip,MoreOptions,RecentImports,SourceEditForm,StructureEditor,StructureRow,page-parts}.tsx` | screens | T202's rebuilt import, drawn by its `*-next` screens; the app reaches it when T208 switches the import panel (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/workspace/panels/import/{descriptor-values,field-registry,import-model,import-options,screen-variant,structure-model}.ts` | screens | the rebuilt import's models and page parts (T202), reached with it at T208 |
 | `apps/desktop/src/renderer/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx` | screens | T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216) |
 | `apps/desktop/src/renderer/components/viz/{font-metrics,headline,label-board,scales}.ts` | screens | the measure, wording, label placement and scales the sheet lays out with (T200) |
 | `apps/desktop/src/renderer/components/viz/__fixtures__/round3-dial.ts` | screens | the sheet's sample data, the design record's round-3 dial (T200) |
@@ -1187,10 +1187,23 @@ Registered at `9207f945`.
   and T181 (scope list) merge and before T206; kept until F7 closes; pushed only on the owner's request
   (`RULES.md:86-87`; the owner approved the tag, `docs/plan.md:184-186`).
 
-*To fill:* for ENV-G, ENV-F, ENV-C and the soak-style base, the clone, dump and cold-copy paths, the restore root,
-the compared counts (clone and restore), the `runMigrations` result and the hashes; the tag's commit; the link to
-`.cache/f6/proofs/o-tag/<date>/` — the orchestrator at O-TAG (chain link 3), Sat 11-21 (by day or night) or Sun 11-22, after T180 and T181
-merge. On a failure there is no tag and the failing base is re-cloned once (spec 6.1, O-TAG).
+**O-TAG, done Sat 2026-11-21 (the backups 00:21 to 00:26 -03, the tag 04:20 -03).** The four bases were backed up
+with `npx tsx scripts/legacy/backup-references.ts --all` (a clone, a dump, a cold copy, a restore of the dump into a
+scratch cluster, `runMigrations` on the restore, counts and fingerprints compared); every base reads `ok`, 0 problems.
+Each base's files are under `.cache/f6/scratch/backup/<name>/` (`clone/`, `dump/memora-backup-<time>/database.dump`,
+`cold/`, `result.json`), the restores under `.cache/f0/scratch-f6-backup-<name>/` (left stopped), the logs under
+`.cache/f6/otag/`.
+
+| Base | Sources / chunks / notes (clone = restore) | Differences | Fingerprints (source before, clone, source after, cold) | `runMigrations` on the restore | Areas job | Dump sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ENV-G (`env-g`) | 30 / 197 / 160 | 0 | equal (`b5af509136b5…`) | 56 → 68 (ok) | succeeded, not_due, repair revision 1 | `c35415025c53…` (11,914,672 bytes) |
+| ENV-F (`env-f`) | 82 / 82 / 138 | 0 | equal (`3670910d6419…`) | 56 → 68 (ok) | succeeded, not_due, repair revision 1 | `ff0ae48d3e7a…` (15,013,747 bytes) |
+| ENV-C (`env-c`) | 800 / 18,632 / 18,632 | 0 | equal (`ae4f8bcfe338…`) | 56 → 68 (ok) | succeeded, rejected, repair revision 1 | `3fe28249eb28…` (556,493,851 bytes) |
+| soak-style base (`env-g-local-m2b`) | 30 / 197 / 160 | 0 | equal (`333572262225…`) | 60 → 68 (ok) | succeeded, not_due, repair revision 1 | `c87598671f35…` (12,024,290 bytes) |
+
+The tag `f6-pre-legacy-removal` is on `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf` (the merge of T202, the commit before
+this record; local only, pushed only on the owner's request). The removal scope is frozen at that commit
+(`scripts/legacy/frozen-scope.json`).
 
 ### Rollback recipe (D32)
 
@@ -1203,8 +1216,9 @@ merge. On a failure there is no tag and the failing base is re-cloned once (spec
   (`rules/data.md:55-56`) and drops `claims` there; its rollback is that backup or F4 Q9's `dev-database-pre-f4` cold
   copy (`docs/plan.md:993-995`).
 
-*To fill:* the tag's commit and the four backups' paths — the orchestrator at O-TAG (Sat 11-21, by day or night, or Sun 11-22). The range
-stays named by its cards, T206 … T210 (D32).
+The tag's commit is `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`; the four backups are
+`.cache/f6/scratch/backup/{env-g,env-f,env-c,env-g-local-m2b}/` (the table above). The range stays named by its cards,
+T206 … T210 (D32).
 
 ### Calibrated values after I-01 (`exit-runs.md` 5.1)
 
