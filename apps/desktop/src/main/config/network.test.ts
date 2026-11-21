@@ -36,7 +36,7 @@ describe("the network caps (F6 D34, T190)", () => {
         jobPollIntervalMs: 500,
         followedJobsPerSessionMax: 200
       },
-      youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000 }
+      youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
     });
     expect(Object.isFrozen(networkConfig)).toBe(true);
   });

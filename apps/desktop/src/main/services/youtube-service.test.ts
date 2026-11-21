@@ -81,12 +81,13 @@ describe("YouTubeService", () => {
     const never = new Promise<never>(() => undefined);
     const slowInfo = new YouTubeService(async () => never, {
       infoTimeoutMs: 20,
-      transcriptTimeoutMs: 20
+      transcriptTimeoutMs: 20,
+      captionTracksMax: 20
     });
     await expect(slowInfo.capture("dQw4w9WgXcQ")).rejects.toThrow("errors.youtube.timeout");
     const slowTranscript = new YouTubeService(
       async () => ({ basic_info: { title: "Slow" }, getTranscript: () => never }),
-      { infoTimeoutMs: 1_000, transcriptTimeoutMs: 20 }
+      { infoTimeoutMs: 1_000, transcriptTimeoutMs: 20, captionTracksMax: 20 }
     );
     const result = await slowTranscript.capture("dQw4w9WgXcQ");
     expect(result.transcriptAvailable).toBe(false);

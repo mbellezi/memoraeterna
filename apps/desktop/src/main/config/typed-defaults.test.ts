@@ -440,14 +440,22 @@ const constants: Constant[] = [
     file: `${services}youtube-service.ts`,
     key: "network.youtube.infoTimeoutMs",
     value: 15_000,
-    reads: ["networkConfig.youtube", "this.timeouts.infoTimeoutMs"]
+    reads: ["networkConfig.youtube", "this.limits.infoTimeoutMs"]
   },
   {
     name: "YouTube transcript timeout",
     file: `${services}youtube-service.ts`,
     key: "network.youtube.transcriptTimeoutMs",
     value: 15_000,
-    reads: ["networkConfig.youtube", "this.timeouts.transcriptTimeoutMs"]
+    reads: ["networkConfig.youtube", "this.limits.transcriptTimeoutMs"]
+  },
+  {
+    name: "YouTube caption tracks",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.captionTracksMax",
+    value: 20,
+    reads: ["networkConfig.youtube", "this.limits.captionTracksMax"],
+    literal: /const captionTracksMax/u
   },
 
   // Group 4: knowledge and Obsidian.

@@ -79,7 +79,9 @@ export const NetworkConfigSchema = z
         /** The bound on reading a video's details. */
         infoTimeoutMs: ms,
         /** The bound on reading its transcript. */
-        transcriptTimeoutMs: ms
+        transcriptTimeoutMs: ms,
+        /** The caption tracks of a video read and recorded at most. */
+        captionTracksMax: positive(1_000)
       })
       .strict()
   })
@@ -125,6 +127,6 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       jobPollIntervalMs: 500,
       followedJobsPerSessionMax: 200
     },
-    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000 }
+    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
   })
 );

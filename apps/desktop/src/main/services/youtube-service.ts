@@ -17,9 +17,11 @@ interface YouTubeInfoLike {
 
 export type YouTubeInfoLoader = (videoId: string) => Promise<YouTubeInfoLike>;
 
-export interface YouTubeTimeouts {
+export interface YouTubeLimits {
   infoTimeoutMs: number;
   transcriptTimeoutMs: number;
+  /** The caption tracks of a video read and recorded at most. */
+  captionTracksMax: number;
 }
 
 /** A caption track as the platform lists it: its language and whether it is automatic ("asr"). */
@@ -28,12 +30,10 @@ interface CaptionTrack {
   kind: "asr" | "standard";
 }
 
-const captionTracksMax = 20;
-
 export class YouTubeService {
   public constructor(
     private readonly loadInfo: YouTubeInfoLoader = loadYoutubeInfo,
-    private readonly timeouts: YouTubeTimeouts = networkConfig.youtube
+    private readonly limits: YouTubeLimits = networkConfig.youtube
   ) {}
 
   /**
@@ -42,7 +42,7 @@ export class YouTubeService {
    * leaves the capture without it (`transcriptAvailable: false`).
    */
   public async capture(videoId: string, fallbackTitle?: string): Promise<YouTubeCaptureResult> {
-    const info = await withTimeout(this.loadInfo(videoId), this.timeouts.infoTimeoutMs);
+    const info = await withTimeout(this.loadInfo(videoId), this.limits.infoTimeoutMs);
     const basic = info.basic_info ?? {};
     const title = readString(basic.title) ?? fallbackTitle ?? videoId;
     const channel =
@@ -54,12 +54,12 @@ export class YouTubeService {
     const channelId = readString(channel.id) ?? readString(basic.channel_id);
     const durationSeconds = readNumber(basic.duration);
     const shortDescription = readString(basic.short_description);
-    const tracks = readCaptionTracks(info.captions?.caption_tracks);
+    const tracks = readCaptionTracks(info.captions?.caption_tracks, this.limits.captionTracksMax);
     let transcriptSegments: string[] = [];
     if (info.getTranscript) {
       try {
         transcriptSegments = collectTranscriptText(
-          await withTimeout(info.getTranscript(), this.timeouts.transcriptTimeoutMs)
+          await withTimeout(info.getTranscript(), this.limits.transcriptTimeoutMs)
         );
       } catch {
         transcriptSegments = [];
@@ -106,10 +106,10 @@ function spokenLanguage(tracks: readonly CaptionTrack[]): string {
   return tracks.find((track) => track.kind === "asr")?.languageCode ?? "und";
 }
 
-function readCaptionTracks(value: unknown): CaptionTrack[] {
+function readCaptionTracks(value: unknown, max: number): CaptionTrack[] {
   if (!Array.isArray(value)) return [];
   const tracks: CaptionTrack[] = [];
-  for (const entry of value.slice(0, captionTracksMax)) {
+  for (const entry of value.slice(0, max)) {
     if (!entry || typeof entry !== "object") continue;
     const record = entry as Record<string, unknown>;
     const languageCode = readString(record.language_code);
