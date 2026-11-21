@@ -3,8 +3,9 @@
   "compilerOptions": {
     "composite": true,
     "rootDir": "src",
-    "outDir": "dist",
-    "tsBuildInfoFile": "dist/.tsbuildinfo"
+    "types": ["node"],
+    "outDir": "out/tsc",
+    "tsBuildInfoFile": "out/tsc/.tsbuildinfo"
   },
   "include": ["src/**/*.ts"],
   "references": [{ "path": "../../packages/integration-contracts" }]

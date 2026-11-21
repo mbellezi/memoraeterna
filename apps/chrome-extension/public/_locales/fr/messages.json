@@ -1,17 +1,161 @@
 {
-  "extensionName": { "message": "Capture Memora Eterna" },
-  "extensionDescription": {
-    "message": "Capturez des pages, des sélections et des vidéos YouTube dans Memora Eterna."
+  "extensionName": {
+    "message": "Capture Memora Eterna"
   },
-  "gatewayAddress": { "message": "Passerelle desktop" },
-  "clientId": { "message": "ID client" },
-  "pairingToken": { "message": "Jeton d'association" },
-  "saveConnection": { "message": "Enregistrer et connecter" },
-  "capturePage": { "message": "Capturer la page" },
-  "captureSelection": { "message": "Capturer la sélection" },
-  "statusWorking": { "message": "Traitement…" },
-  "statusConnected": { "message": "Connecté au desktop." },
-  "statusCaptured": { "message": "Capture envoyée a Memora Eterna." },
-  "statusPairingRequired": { "message": "Associez d'abord l'extension dans les réglages desktop." },
-  "statusDesktopUnavailable": { "message": "Le desktop Memora Eterna est indisponible." }
+  "extensionDescription": {
+    "message": "Enregistrez des pages web, des sélections et des vidéos YouTube dans la Bibliothèque de Memora Eterna."
+  },
+  "commandCapturePage": {
+    "message": "Capturer cette page dans Memora"
+  },
+  "contextMenuCaptureSelection": {
+    "message": "Capturer la sélection dans Memora"
+  },
+  "popupTitle": {
+    "message": "Memora Eterna"
+  },
+  "codeLabel": {
+    "message": "Collez le code de connexion"
+  },
+  "codeHint": {
+    "message": "Dans Memora : Réglages › Intégrations › Apps associées › Associer une app…"
+  },
+  "connect": {
+    "message": "Se connecter"
+  },
+  "advanced": {
+    "message": "Avancé"
+  },
+  "gatewayAddress": {
+    "message": "Adresse de Memora"
+  },
+  "clientId": {
+    "message": "ID du client"
+  },
+  "pairingToken": {
+    "message": "Jeton d’association"
+  },
+  "codeSaved": {
+    "message": "code enregistré"
+  },
+  "saveConnection": {
+    "message": "Enregistrer et se connecter"
+  },
+  "disconnect": {
+    "message": "Se déconnecter"
+  },
+  "capturePage": {
+    "message": "Capturer la page"
+  },
+  "captureSelection": {
+    "message": "Capturer la sélection"
+  },
+  "youtubeNote": {
+    "message": "Sur YouTube, c’est Memora lui-même, et non le navigateur, qui récupère la transcription."
+  },
+  "stateConnected": {
+    "message": "Connecté"
+  },
+  "stateConnectedPort": {
+    "message": "Connecté · port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateMemoraClosed": {
+    "message": "Memora n’est pas ouvert"
+  },
+  "stateChecking": {
+    "message": "Vérification…"
+  },
+  "statusWorking": {
+    "message": "Capture en cours…"
+  },
+  "statusConnecting": {
+    "message": "Connexion…"
+  },
+  "statusDisconnecting": {
+    "message": "Déconnexion…"
+  },
+  "statusSlow": {
+    "message": "Cela prend plus de temps que d’habitude. Memora travaille toujours ; vous pouvez laisser cette fenêtre ouverte."
+  },
+  "resultStored": {
+    "message": "Enregistrée dans la Bibliothèque"
+  },
+  "resultDuplicate": {
+    "message": "Déjà dans la Bibliothèque"
+  },
+  "openInMemora": {
+    "message": "Ouvrir dans Memora"
+  },
+  "noticeStoredOnly": {
+    "message": "Enregistrée sans indexation : Memora n’a pas de modèle de recherche local prêt."
+  },
+  "noticeNoTranscript": {
+    "message": "La vidéo a été enregistrée sans sa transcription."
+  },
+  "noticeMetadataUnavailable": {
+    "message": "Les détails de la vidéo n’ont pas pu être lus ; elle a été enregistrée avec ce que la page affichait."
+  },
+  "noticeTextOnly": {
+    "message": "La page était très volumineuse ; seul son texte a été enregistré."
+  },
+  "errorNotPaired": {
+    "message": "Cette extension n’est pas encore connectée à Memora. Collez le code de connexion (Réglages › Intégrations › Apps associées)."
+  },
+  "errorTokenRejected": {
+    "message": "Memora a refusé cette connexion : elle a été révoquée ou n’est plus valide. Créez un nouveau code de connexion dans Réglages › Intégrations › Apps associées et collez-le ici."
+  },
+  "errorDesktopClosed": {
+    "message": "Memora n’est pas ouvert. Ouvrez-le et réessayez."
+  },
+  "errorOtherPort": {
+    "message": "Memora semble être sur un autre port ($PORT$). Créez un nouveau code de connexion dans Réglages › Intégrations › Apps associées et collez-le ici.",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "errorTimeout": {
+    "message": "Memora n’a pas répondu à temps. La capture a peut-être été enregistrée : vérifiez la Bibliothèque avant de réessayer."
+  },
+  "errorNoSelection": {
+    "message": "Rien n’est sélectionné sur cette page. Sélectionnez du texte et réessayez."
+  },
+  "errorNoText": {
+    "message": "Cette page n’a pas de texte à enregistrer."
+  },
+  "errorCannotCapturePage": {
+    "message": "Cette page ne peut pas être capturée (les pages du navigateur, la boutique d’extensions et les lecteurs PDF ne le permettent pas)."
+  },
+  "errorTooLarge": {
+    "message": "Cette page est trop volumineuse pour être envoyée à Memora."
+  },
+  "errorIncompatible": {
+    "message": "Cette extension et Memora sont dans des versions incompatibles. Mettez les deux à jour."
+  },
+  "errorRateLimited": {
+    "message": "Trop de tentatives de connexion ont échoué. Attendez une minute et réessayez."
+  },
+  "errorFailed": {
+    "message": "La capture n’a pas pu être terminée. Réessayez ; si cela continue, redémarrez Memora."
+  },
+  "errorEndpointRefused": {
+    "message": "L’adresse doit être locale (http://127.0.0.1 avec un port). Le code de connexion n’est jamais envoyé à une autre adresse."
+  },
+  "errorInvalidCode": {
+    "message": "Cela ne ressemble pas à un code de connexion Memora. Copiez-le de nouveau depuis Réglages › Intégrations › Apps associées."
+  },
+  "errorWrongClient": {
+    "message": "Ce code est destiné à une autre app (le plugin Obsidian). Créez un code pour l’extension Chrome."
+  },
+  "errorMissingFields": {
+    "message": "Renseignez l’adresse, l’ID du client et le jeton."
+  }
 }

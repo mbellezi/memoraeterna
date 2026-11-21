@@ -1,19 +1,161 @@
 {
-  "extensionName": { "message": "Captura Memora Eterna" },
+  "extensionName": {
+    "message": "Captura de Memora Eterna"
+  },
   "extensionDescription": {
-    "message": "Captura páginas, selecciones y vídeos de YouTube en Memora Eterna."
+    "message": "Guarda páginas web, selecciones y vídeos de YouTube en la Biblioteca de Memora Eterna."
   },
-  "gatewayAddress": { "message": "Gateway de escritorio" },
-  "clientId": { "message": "ID del cliente" },
-  "pairingToken": { "message": "Token de emparejamiento" },
-  "saveConnection": { "message": "Guardar y conectar" },
-  "capturePage": { "message": "Capturar página" },
-  "captureSelection": { "message": "Capturar selección" },
-  "statusWorking": { "message": "Procesando…" },
-  "statusConnected": { "message": "Conectado al escritorio." },
-  "statusCaptured": { "message": "Captura enviada a Memora Eterna." },
-  "statusPairingRequired": {
-    "message": "Primero empareja la extensión en Ajustes del escritorio."
+  "commandCapturePage": {
+    "message": "Capturar esta página en Memora"
   },
-  "statusDesktopUnavailable": { "message": "El escritorio Memora Eterna no está disponible." }
+  "contextMenuCaptureSelection": {
+    "message": "Capturar selección en Memora"
+  },
+  "popupTitle": {
+    "message": "Memora Eterna"
+  },
+  "codeLabel": {
+    "message": "Pega el código de conexión"
+  },
+  "codeHint": {
+    "message": "En Memora: Ajustes › Integraciones › Apps emparejadas › Emparejar una app…"
+  },
+  "connect": {
+    "message": "Conectar"
+  },
+  "advanced": {
+    "message": "Avanzado"
+  },
+  "gatewayAddress": {
+    "message": "Dirección de Memora"
+  },
+  "clientId": {
+    "message": "ID de cliente"
+  },
+  "pairingToken": {
+    "message": "Token de emparejamiento"
+  },
+  "codeSaved": {
+    "message": "código guardado"
+  },
+  "saveConnection": {
+    "message": "Guardar y conectar"
+  },
+  "disconnect": {
+    "message": "Desconectar"
+  },
+  "capturePage": {
+    "message": "Capturar página"
+  },
+  "captureSelection": {
+    "message": "Capturar selección"
+  },
+  "youtubeNote": {
+    "message": "En YouTube, la transcripción la obtiene el propio Memora, no el navegador."
+  },
+  "stateConnected": {
+    "message": "Conectado"
+  },
+  "stateConnectedPort": {
+    "message": "Conectado · puerto $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateMemoraClosed": {
+    "message": "Memora no está abierto"
+  },
+  "stateChecking": {
+    "message": "Comprobando…"
+  },
+  "statusWorking": {
+    "message": "Capturando…"
+  },
+  "statusConnecting": {
+    "message": "Conectando…"
+  },
+  "statusDisconnecting": {
+    "message": "Desconectando…"
+  },
+  "statusSlow": {
+    "message": "Está tardando más de lo normal. Memora sigue trabajando; puedes dejar esta ventana abierta."
+  },
+  "resultStored": {
+    "message": "Guardada en la Biblioteca"
+  },
+  "resultDuplicate": {
+    "message": "Ya estaba en la Biblioteca"
+  },
+  "openInMemora": {
+    "message": "Abrir en Memora"
+  },
+  "noticeStoredOnly": {
+    "message": "Guardada sin indexar: Memora no tiene un modelo de búsqueda local listo."
+  },
+  "noticeNoTranscript": {
+    "message": "El vídeo se guardó sin su transcripción."
+  },
+  "noticeMetadataUnavailable": {
+    "message": "No se pudieron leer los detalles del vídeo; se guardó con lo que mostraba la página."
+  },
+  "noticeTextOnly": {
+    "message": "La página era muy grande; solo se guardó su texto."
+  },
+  "errorNotPaired": {
+    "message": "Esta extensión aún no está conectada a Memora. Pega el código de conexión (Ajustes › Integraciones › Apps emparejadas)."
+  },
+  "errorTokenRejected": {
+    "message": "Memora rechazó esta conexión: se revocó o ya no es válida. Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí."
+  },
+  "errorDesktopClosed": {
+    "message": "Memora no está abierto. Ábrelo e inténtalo de nuevo."
+  },
+  "errorOtherPort": {
+    "message": "Memora parece estar en otro puerto ($PORT$). Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí.",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "errorTimeout": {
+    "message": "Memora no respondió a tiempo. Puede que la captura se haya guardado: revisa la Biblioteca antes de intentarlo de nuevo."
+  },
+  "errorNoSelection": {
+    "message": "No hay nada seleccionado en esta página. Selecciona un fragmento de texto e inténtalo de nuevo."
+  },
+  "errorNoText": {
+    "message": "Esta página no tiene texto que guardar."
+  },
+  "errorCannotCapturePage": {
+    "message": "Esta página no se puede capturar (las páginas del navegador, la tienda de extensiones y los visores de PDF no lo permiten)."
+  },
+  "errorTooLarge": {
+    "message": "Esta página es demasiado grande para enviarla a Memora."
+  },
+  "errorIncompatible": {
+    "message": "Esta extensión y Memora tienen versiones incompatibles. Actualiza ambos."
+  },
+  "errorRateLimited": {
+    "message": "Demasiados intentos de conexión fallidos. Espera un minuto e inténtalo de nuevo."
+  },
+  "errorFailed": {
+    "message": "No se pudo completar la captura. Inténtalo de nuevo; si sigue ocurriendo, reinicia Memora."
+  },
+  "errorEndpointRefused": {
+    "message": "La dirección debe ser local (http://127.0.0.1 con un puerto). El código de conexión nunca se envía a otra dirección."
+  },
+  "errorInvalidCode": {
+    "message": "Eso no parece un código de conexión de Memora. Cópialo de nuevo desde Ajustes › Integraciones › Apps emparejadas."
+  },
+  "errorWrongClient": {
+    "message": "Este código es de otra app (el plugin de Obsidian). Crea un código para la extensión de Chrome."
+  },
+  "errorMissingFields": {
+    "message": "Rellena la dirección, el ID de cliente y el token."
+  }
 }
