@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Copy, ShieldX } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
+import { encodeIntegrationConnectionCode } from "@app/integration-contracts";
 
 import type {
   IntegrationClient,
@@ -9,6 +10,7 @@ import type {
 } from "../../../../shared/ipc";
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { Disclosure } from "../../../components/ui/disclosure";
 import { Input } from "../../../components/ui/input";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { PageRow } from "../../PageRow";
@@ -19,6 +21,12 @@ import { clientKindLabel, gatewayMeta } from "./integrations-model";
 import type { GatewayHandle } from "./use-integrations-data";
 
 type ClientType = "chrome-extension" | "obsidian-plugin";
+
+/** What a pairing gave, with the kind and the address it was made for; never stored. */
+export type GatewayPairing = IntegrationPairingResult & {
+  kind: ClientType;
+  endpoint: string | null;
+};
 
 const stateTone: Readonly<Record<IntegrationGatewayStatus["state"], StatusTone>> = {
   ready: "ok",
@@ -40,6 +48,29 @@ function pairedSince(t: Translator, client: IntegrationClient, now: Date): strin
   return t("settingsIntegrations.gateway.pairedSince", { values: { since } });
 }
 
+/**
+ * The one code a person pastes into the client: the address, the client id and the token together
+ * (`@app/integration-contracts`). Null when the address is not a loopback one the code accepts; the
+ * three values under "Advanced" still serve then.
+ */
+function connectionCode(
+  pairing: IntegrationPairingResult,
+  kind: ClientType,
+  endpoint: string | null
+): string | null {
+  if (!endpoint) return null;
+  try {
+    return encodeIntegrationConnectionCode({
+      kind,
+      endpoint,
+      clientId: pairing.clientId,
+      token: pairing.token
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -52,18 +83,22 @@ async function copyText(text: string): Promise<boolean> {
 /**
  * The local gateway and the apps paired with it (Settings › Integrations › Local connection), as a
  * page that opens in the row: the address the gateway listens on (this Mac only), the paired apps
- * with "Revoke" (asked first, in the row), and "Pair an app…", which shows the pairing token once.
- * The gateway answers only paired apps; the token is never kept after the person is done with it.
+ * with "Revoke" (asked first, in the row), and "Pair an app…", which shows one connection code
+ * once (the address, client id and token, which stay copyable one by one under "Advanced"). The
+ * token works until the app is revoked; it is never kept here after the person is done with it.
  */
 export function GatewayRow({
   entry,
   handle,
-  initialOpen = false
+  initialOpen = false,
+  initialPairing
 }: {
   entry: SettingEntryV2;
   handle: GatewayHandle;
   /** The row starts open (the screens tool shows the address and the paired apps this way). */
   initialOpen?: boolean;
+  /** A pairing just made, shown with its connection code (the screens tool's pairing screen). */
+  initialPairing?: GatewayPairing;
 }) {
   const { t } = useSettings();
   const { gateway } = handle;
@@ -103,6 +138,7 @@ export function GatewayRow({
           gateway={gateway.value.status}
           clients={gateway.value.clients}
           reload={handle.reload}
+          {...(initialPairing ? { initialPairing } : {})}
         />
       )}
     </PageRow>
@@ -113,24 +149,31 @@ function GatewayPage({
   t,
   gateway,
   clients,
-  reload
+  reload,
+  initialPairing
 }: {
   t: Translator;
   gateway: IntegrationGatewayStatus;
   clients: IntegrationClient[];
   reload: () => void;
+  initialPairing?: GatewayPairing;
 }) {
-  const [copied, setCopied] = useState<"address" | "token" | "id" | "failed" | null>(null);
+  const [copied, setCopied] = useState<
+    "address" | "token" | "id" | "code" | "endpoint" | "failed" | null
+  >(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [failed, setFailed] = useState<"revoke" | "pair" | null>(null);
   const [pairing, setPairing] = useState<"closed" | "form" | "working">("closed");
   const [clientType, setClientType] = useState<ClientType>("chrome-extension");
   const [name, setName] = useState("");
-  const [result, setResult] = useState<IntegrationPairingResult | null>(null);
+  // What the pairing gave, with the kind and the address it was made for: the code is built from
+  // them while it is shown and never stored.
+  const [result, setResult] = useState<GatewayPairing | null>(initialPairing ?? null);
   const now = new Date();
   const paired = clients.filter((client) => client.status === "paired");
+  const code = result ? connectionCode(result, result.kind, result.endpoint) : null;
 
-  const copy = async (text: string, what: "address" | "token" | "id") =>
+  const copy = async (text: string, what: "address" | "token" | "id" | "code" | "endpoint") =>
     setCopied((await copyText(text)) ? what : "failed");
 
   const revoke = async (id: string) => {
@@ -155,7 +198,8 @@ function GatewayPage({
             ? "settingsIntegrations.gateway.kinds.chromeExtension"
             : "settingsIntegrations.gateway.kinds.obsidianPlugin"
         );
-      setResult(await window.app.integrations.createPairing({ clientType, displayName }));
+      const created = await window.app.integrations.createPairing({ clientType, displayName });
+      setResult({ ...created, kind: clientType, endpoint: gateway.baseUrl });
       setPairing("closed");
       setName("");
       reload();
@@ -279,23 +323,54 @@ function GatewayPage({
         >
           <p className="m-0 font-semibold">{t("settingsIntegrations.gateway.tokenTitle")}</p>
           <p className="m-0 [text-wrap:pretty]">{t("settingsIntegrations.gateway.tokenWarning")}</p>
-          <SecretLine
-            t={t}
-            label={t("integrations.clientId")}
-            value={result.clientId}
-            onCopy={() => void copy(result.clientId, "id")}
-          />
-          <SecretLine
-            t={t}
-            label={t("integrations.pairingToken")}
-            value={result.token}
-            onCopy={() => void copy(result.token, "token")}
-          />
+          {code ? (
+            <>
+              <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
+                {t("settingsIntegrations.gateway.codeHelp")}
+              </p>
+              <SecretLine
+                t={t}
+                label={t("settingsIntegrations.gateway.tokenTitle")}
+                hideLabel
+                value={code}
+                onCopy={() => void copy(code, "code")}
+              />
+            </>
+          ) : null}
+          {/* Without a code (an address the code refuses) the three values are the way: open. */}
+          <Disclosure
+            summary={t("settingsIntegrations.gateway.advanced")}
+            defaultOpen={code === null}
+          >
+            <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
+              {t("settingsIntegrations.gateway.advancedHint")}
+            </p>
+            {result.endpoint ? (
+              <SecretLine
+                t={t}
+                label={t("settingsIntegrations.gateway.address")}
+                value={result.endpoint}
+                onCopy={() => void copy(result.endpoint ?? "", "endpoint")}
+              />
+            ) : null}
+            <SecretLine
+              t={t}
+              label={t("integrations.clientId")}
+              value={result.clientId}
+              onCopy={() => void copy(result.clientId, "id")}
+            />
+            <SecretLine
+              t={t}
+              label={t("integrations.pairingToken")}
+              value={result.token}
+              onCopy={() => void copy(result.token, "token")}
+            />
+          </Disclosure>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={done}>
               {t("settingsIntegrations.gateway.tokenDone")}
             </Button>
-            {copied === "token" || copied === "id" ? (
+            {copied === "token" || copied === "id" || copied === "code" || copied === "endpoint" ? (
               <span role="status" className="text-xs text-secondary-foreground">
                 {t("settingsIntegrations.gateway.copied")}
               </span>
@@ -389,17 +464,22 @@ function GatewayPage({
 function SecretLine({
   t,
   label,
+  hideLabel = false,
   value,
   onCopy
 }: {
   t: Translator;
   label: string;
+  /** The group's title already names the value; the label then only names its copy button. */
+  hideLabel?: boolean;
   value: string;
   onCopy: () => void;
 }) {
   return (
     <div className="grid gap-1">
-      <span className="text-xs font-medium text-secondary-foreground">{label}</span>
+      {hideLabel ? null : (
+        <span className="text-xs font-medium text-secondary-foreground">{label}</span>
+      )}
       <span className="flex min-w-0 items-start gap-2">
         <code className="min-w-0 flex-1 rounded-md bg-surface p-2 text-xs text-foreground [overflow-wrap:anywhere]">
           {value}

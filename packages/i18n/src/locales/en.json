@@ -1888,7 +1888,9 @@
       "forbidden": "The integration client cannot perform this action.",
       "notFound": "The integration endpoint was not found.",
       "payloadTooLarge": "The captured content is too large.",
-      "internal": "The desktop could not complete the integration request."
+      "internal": "The desktop could not complete the integration request.",
+      "originRefused": "The gateway answers only paired apps on this Mac, never a web page.",
+      "rateLimited": "Too many failed attempts. Wait a moment and try again."
     }
   },
   "markdown": {
@@ -5542,8 +5544,11 @@
     },
     "gateway": {
       "address": "Address",
+      "advanced": "Advanced",
+      "advancedHint": "The same connection as three values, for an app that asks for them one by one.",
       "clientType": "Kind of app",
       "clients": "Who is paired",
+      "codeHelp": "Paste it into the Chrome extension or the Obsidian plugin: it holds the address, the client ID and the token. It works until you revoke the app.",
       "copied": "Copied.",
       "copy": "Copy",
       "copyFailed": "Could not copy. Select the text and copy it by hand.",
@@ -5576,7 +5581,7 @@
       "statusLine": "Local connection {state}.",
       "today": "today",
       "tokenDone": "I copied it",
-      "tokenTitle": "Pairing code",
+      "tokenTitle": "Connection code",
       "tokenWarning": "Copy it now: it shows only this once and is not kept here."
     },
     "layout": {

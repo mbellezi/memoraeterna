@@ -1888,7 +1888,9 @@
       "forbidden": "Le client d'intégration ne peut pas effectuer cette action.",
       "notFound": "Le point d'accès d'intégration est introuvable.",
       "payloadTooLarge": "Le contenu capturé est trop volumineux.",
-      "internal": "L'application n'a pas pu terminer la requête d'intégration."
+      "internal": "L'application n'a pas pu terminer la requête d'intégration.",
+      "originRefused": "La connexion locale ne répond qu’aux apps associées sur ce Mac, jamais à une page web.",
+      "rateLimited": "Trop de tentatives échouées. Patientez un instant et réessayez."
     }
   },
   "markdown": {
@@ -5542,8 +5544,11 @@
     },
     "gateway": {
       "address": "Adresse",
+      "advanced": "Avancé",
+      "advancedHint": "La même connexion en trois valeurs, pour une app qui les demande une par une.",
       "clientType": "Type d’app",
       "clients": "Qui est associé",
+      "codeHelp": "Collez-le dans l’extension Chrome ou le plugin Obsidian : il réunit l’adresse, l’ID client et le jeton. Il reste valable jusqu’à ce que vous révoquiez l’app.",
       "copied": "Copié.",
       "copy": "Copier",
       "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le à la main.",
@@ -5576,7 +5581,7 @@
       "statusLine": "Connexion locale {state}.",
       "today": "aujourd’hui",
       "tokenDone": "Je l’ai copié",
-      "tokenTitle": "Code d’association",
+      "tokenTitle": "Code de connexion",
       "tokenWarning": "Copiez-le maintenant : il ne s’affiche qu’une fois et n’est pas conservé ici."
     },
     "layout": {

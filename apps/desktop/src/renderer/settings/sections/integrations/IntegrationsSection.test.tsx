@@ -2,6 +2,7 @@
 import { createTestDom, type TestDom } from "../../../workspace/test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
+import { parseIntegrationConnectionCode } from "@app/integration-contracts";
 
 import { settingsRegistryV2 } from "../../../../shared/settings-registry";
 import { entriesOf } from "../../settings-model";
@@ -596,6 +597,46 @@ describe("Settings › Integrations", () => {
     expect(row("integrations.gateway").textContent).toContain("shows only this once");
     await click(button("I copied it"));
     expect(row("integrations.gateway").textContent).not.toContain("t".repeat(40));
+  });
+
+  it("shows one connection code that holds the address, client id and token, the three values under Advanced", async () => {
+    await mount();
+    await click(row("integrations.gateway").querySelector("button[aria-expanded]")!);
+    await click(button("Pair an app…"));
+    await prop(row("integrations.gateway").querySelector("form") as HTMLFormElement, "onSubmit");
+    const page = row("integrations.gateway");
+    const group = page.querySelector('[role="group"][aria-label="Connection code"]')!;
+    const code = [...group.querySelectorAll("code")]
+      .map((node) => node.textContent ?? "")
+      .find((text) => text.startsWith("memora-connect-1."));
+    expect(code).toBeDefined();
+    expect(parseIntegrationConnectionCode(code!)).toEqual({
+      v: 1,
+      kind: "chrome-extension",
+      endpoint: "http://127.0.0.1:47613",
+      clientId: "0b6c9a40-7a41-4f10-8c0b-5a0b7f3a9c99",
+      token: "t".repeat(40)
+    });
+    expect(button(/Copy: Connection code/, group)).toBeTruthy();
+    // The three values stay reachable, folded under "Advanced".
+    const advanced = group.querySelector("details")!;
+    expect(advanced.hasAttribute("open")).toBe(false);
+    expect(advanced.querySelector("summary")?.textContent).toBe("Advanced");
+    for (const label of ["Copy: Address", "Copy: Client ID", "Copy: Pairing token"])
+      expect(button(new RegExp(label), advanced), label).toBeTruthy();
+    await click(button("I copied it"));
+    expect(row("integrations.gateway").textContent).not.toContain("memora-connect-1.");
+  });
+
+  it("names the connection code in pt-BR", async () => {
+    await mount(ptBR);
+    await click(row("integrations.gateway").querySelector("button[aria-expanded]")!);
+    await click(button("Parear um app…"));
+    await prop(row("integrations.gateway").querySelector("form") as HTMLFormElement, "onSubmit");
+    const text = row("integrations.gateway").textContent ?? "";
+    expect(text).toContain("Código de conexão");
+    expect(text).toContain("Avançado");
+    expect(text).toContain("Vale até você revogar o app.");
   });
 
   it("draws the page row's focus ring outside its text: the button is inset by its own padding", async () => {

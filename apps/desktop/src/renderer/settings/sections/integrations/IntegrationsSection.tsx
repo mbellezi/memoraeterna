@@ -8,7 +8,7 @@ import { useSettings } from "../../settings-context";
 import { groupLabelOf, groupsOf } from "../../settings-model";
 import { requestSettingsTarget } from "../../settings-target";
 import { BookLookupRow, GoogleBooksKeyRow } from "./BookRows";
-import { GatewayRow } from "./GatewayRow";
+import { GatewayRow, type GatewayPairing } from "./GatewayRow";
 import { AttachmentsRow } from "./ObsidianLayoutRow";
 import { SyncRow, VaultRow } from "./ObsidianRows";
 import { ObsidianReview, reviewCount } from "./ObsidianReview";
@@ -29,7 +29,14 @@ import {
  * Registry-driven: one row for each entry of the section, in the registry's groups. Each status is
  * read once and follows the bus; a read that fails says so in its row, with the way to try again.
  */
-export function IntegrationsSection({ gatewayOpen = false }: { gatewayOpen?: boolean }) {
+export function IntegrationsSection({
+  gatewayOpen = false,
+  gatewayPairing
+}: {
+  gatewayOpen?: boolean;
+  /** A pairing just made, shown in the open gateway row (the screens tool's pairing screen). */
+  gatewayPairing?: GatewayPairing;
+}) {
   const { t, section } = useSettings();
   const storage = useStorage();
   const sync = useSyncStatus();
@@ -88,7 +95,14 @@ export function IntegrationsSection({ gatewayOpen = false }: { gatewayOpen?: boo
       case "metadata:google-books":
         return <GoogleBooksKeyRow entry={entry} />;
       case "integrations.gateway":
-        return <GatewayRow entry={entry} handle={gateway} initialOpen={gatewayOpen} />;
+        return (
+          <GatewayRow
+            entry={entry}
+            handle={gateway}
+            initialOpen={gatewayOpen}
+            {...(gatewayPairing ? { initialPairing: gatewayPairing } : {})}
+          />
+        );
       default:
         // A setting added to this section that the section does not draw yet still shows its value.
         return <RegistryRow entry={entry} control={<ReadOnlyValue entry={entry} />} />;
