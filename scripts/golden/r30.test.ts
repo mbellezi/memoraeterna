@@ -69,6 +69,20 @@ describe("attribution (4.3)", () => {
     expect(result.attributedCalls).toBe(2);
   });
 
+  it("counts calls on remote generative lanes only: a local generative row that is no ranker is not in R30 (D53 R6)", () => {
+    const result = attributeCalls(tree, [
+      row("graph_source_chunks", ["a1"], { lane: "remote:codex" }),
+      row("relation_typing", ["a1"], { lane: "local" }),
+      row("graph_source_chunks", ["a2"], { lane: "local:mlx" }),
+      row("graph_source_chunks", ["a2"])
+    ]);
+    // The remote row and the row with no lane count; both local rows are left out, ranker flag or not.
+    expect(result.generativeRows).toBe(2);
+    expect(result.attributedCalls).toBe(2);
+    expect(callsOf(result, "root-a/One")).toBe(1);
+    expect(callsOf(result, "root-a/Two")).toBe(1);
+  });
+
   it("amortizes a root row over the root's chapters by chunk share (a two-chapter root: 4/10 and 6/10)", () => {
     const result = attributeCalls(tree, [row("hierarchy_summary", ["root-a"])]);
     expect(callsOf(result, "root-a/One")).toBeCloseTo(0.4);

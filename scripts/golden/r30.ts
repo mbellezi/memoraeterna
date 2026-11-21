@@ -59,6 +59,8 @@ export interface CallRow {
   taskType: string;
   /** A dedicated ranker served the call (it writes no text). */
   ranker?: boolean | undefined;
+  /** The call's lane (`remote:<provider>`, `local`, ...): a row on a local lane is not in R30 (D53 R6). */
+  lane?: string | null | undefined;
   /** `monitoring_operations.sources[].id`. */
   sources: readonly string[];
   /** The source item of the call's job (`ai_task_runs.job_id`), when the exporter resolved one. */
@@ -212,8 +214,12 @@ export function attributeCalls(tree: Tree, rows: readonly CallRow[]): Attributio
   };
   for (const row of rows) {
     if (
-      classify({ operation: row.operation, task: row.taskType, ranker: row.ranker }) !==
-      "generative"
+      classify({
+        operation: row.operation,
+        task: row.taskType,
+        ranker: row.ranker,
+        local: isLocalLane(row.lane)
+      }) !== "generative"
     )
       continue;
     result.generativeRows += 1;
@@ -328,11 +334,14 @@ export interface R30Result {
   x7n: CallsPerChapter;
 }
 
+/** A lane that is local: `local`, `local:embed`, ... (D53 R6). */
+const isLocalLane = (lane: string | null | undefined): boolean => (lane ?? "").startsWith("local");
+
 /** Counts of generative calls by operation and task for `summarizeCallsPerChapter` (X7N): every row, resolved or not. */
 export function operationCounts(rows: readonly CallRow[]): OperationCount[] {
   const grouped = new Map<string, OperationCount>();
   for (const row of rows) {
-    const key = `${row.operation ?? ""}|${row.taskType}|${row.ranker ? "r" : ""}`;
+    const key = `${row.operation ?? ""}|${row.taskType}|${row.ranker ? "r" : ""}|${isLocalLane(row.lane) ? "l" : ""}`;
     const found = grouped.get(key);
     if (found) found.calls += 1;
     else
@@ -340,7 +349,8 @@ export function operationCounts(rows: readonly CallRow[]): OperationCount[] {
         operation: row.operation,
         task: row.taskType,
         calls: 1,
-        ...(row.ranker ? { ranker: true } : {})
+        ...(row.ranker ? { ranker: true } : {}),
+        ...(isLocalLane(row.lane) ? { local: true } : {})
       });
   }
   return [...grouped.values()];
@@ -570,6 +580,7 @@ export const callRowSchema = z.object({
   operation: z.string().nullable(),
   taskType: z.string().min(1),
   ranker: z.boolean().optional(),
+  lane: z.string().nullable().optional(),
   sources: z.array(z.string()),
   jobSourceItemId: z.string().nullable().optional()
 });

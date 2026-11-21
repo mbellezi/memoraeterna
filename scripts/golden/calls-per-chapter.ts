@@ -32,6 +32,11 @@ export interface OperationCount {
    * note decide keeps its `relation_decide` operation on the ranker, so the operation alone cannot tell.
    */
   ranker?: boolean | undefined;
+  /**
+   * The calls ran on a local lane (a local writer, ranker or embedder): R30 counts calls on remote generative lanes
+   * only, as X7 does (D53 R6), so a local row is excluded whatever its task or operation.
+   */
+  local?: boolean | undefined;
 }
 
 const rate = z.number().nullable();
@@ -61,9 +66,12 @@ const excludedOperation =
 const topicOperation = /^topic_/u;
 
 export function classify(
-  row: Pick<OperationCount, "operation" | "task"> & { ranker?: boolean | undefined }
+  row: Pick<OperationCount, "operation" | "task"> & {
+    ranker?: boolean | undefined;
+    local?: boolean | undefined;
+  }
 ): CallClass {
-  if (row.ranker || excludedTasks.has(row.task)) return "excluded";
+  if (row.ranker || row.local || excludedTasks.has(row.task)) return "excluded";
   if (row.operation) {
     if (excludedOperation.test(row.operation)) return "excluded";
     if (topicOperation.test(row.operation)) return "topic";
@@ -83,7 +91,7 @@ export function summarizeCallsPerChapter(
   const grouped = new Map<string, ChapterRow>();
   for (const count of counts) {
     const name = count.operation ?? count.task;
-    const key = count.ranker ? `${name} (ranker)` : name;
+    const key = count.ranker ? `${name} (ranker)` : count.local ? `${name} (local)` : name;
     const cls = classify(count);
     const existing = grouped.get(key);
     const replayed = count.replayed === undefined ? null : count.replayed;
