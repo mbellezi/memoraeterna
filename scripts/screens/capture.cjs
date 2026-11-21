@@ -214,8 +214,37 @@ async function run() {
       scale,
       expectsBlank: Boolean(result.rendered && result.rendered.expectsBlank)
     });
-    return [...problems, ...(await lateErrors(when)), ...(await motionProblems(when))];
+    return [
+      ...problems,
+      ...(await layoutDefects(when)),
+      ...(await lateErrors(when)),
+      ...(await motionProblems(when))
+    ];
   }
+
+  /** A surface that knows its own layout broke says so in `data-layout-defects`; the shot fails. */
+  async function layoutDefects(when) {
+    const found = await evalJs(
+      '[...document.querySelectorAll("[data-layout-defects]")].map((element) => element.getAttribute("data-layout-defects"))'
+    );
+    return found.map((defects) => `the surface reports layout defects ${when}: ${defects}`);
+  }
+
+  /**
+   * Parks the pointer outside the page so a plain frame shows no hover left by the previous shot
+   * (round 2 of T212): a move to the window's corner, then a leave.
+   */
+  async function parkPointer() {
+    window.webContents.sendInputEvent({ type: "mouseMove", x: 0, y: 0 });
+    window.webContents.sendInputEvent({ type: "mouseLeave", x: 0, y: 0 });
+    await sleep(60);
+  }
+
+  /**
+   * An interaction state that names a visible change (hover, selected, keyboard) and comes out
+   * byte-identical to its plain frame shows nothing: the steps reached no state, and the shot fails.
+   */
+  const expectsChange = (name) => /(^|[.\-_])(hover|selected|keyboard)([.\-_]|$)/u.test(name);
 
   const modifiersOf = (step) => step.modifiers.map((name) => name.toLowerCase());
 
@@ -366,7 +395,9 @@ async function run() {
         }
       }
       if (plan.shots) {
+        await parkPointer();
         const image = await shot();
+        const baseBitmap = image.isEmpty() ? null : Buffer.from(image.toBitmap());
         const baseFile = job.files
           ? job.files.base.file
           : `${job.surface}/${job.mode}-${job.theme}-${job.width}${plan.focus ? "-focus" : ""}.png`;
@@ -430,6 +461,7 @@ async function run() {
           const problems = [];
           let stateImage = null;
           try {
+            await parkPointer();
             const mounted = await mountJob(job, false);
             if (!mounted.ok)
               problems.push(
@@ -446,6 +478,15 @@ async function run() {
             stateImage = await shot();
             writeImage(state.file, stateImage);
             problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
+            if (
+              expectsChange(state.name) &&
+              baseBitmap !== null &&
+              !stateImage.isEmpty() &&
+              Buffer.from(stateImage.toBitmap()).equals(baseBitmap)
+            )
+              problems.push(
+                `${state.name} is byte-identical to its plain frame: the steps changed nothing on screen`
+              );
           } catch (error) {
             problems.push(messageOf(error));
             // A step that threw in the page is the more useful news than the step that stopped.
