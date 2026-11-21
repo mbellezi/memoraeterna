@@ -57,11 +57,14 @@ const leverSchema = z.object({ enabled: z.boolean() }).strict();
  * prompt budget instead of the fixed 12,000 characters, so a source that fits is one call. Both leave
  * local writers and pinned runs as they are. `coverageRepair.maxRounds` bounds the calls that ask a
  * window again for the passages its answer left unaccounted for (only those, `rules/ai.md`).
+ * `identityRegroup` (T184) lets a remote writer's identity calls carry `regroupedRemoteIdentityGroup`
+ * instead of 24 rows; a local writer and a pinned run never take it.
  */
 export const ingestionLeversSchema = z
   .object({
     windowedExtraction: leverSchema,
     summaryOneCallOnRemote: leverSchema,
+    identityRegroup: leverSchema,
     coverageRepair: z.object({ maxRounds: z.number().int().min(0).max(3) }).strict()
   })
   .strict();
@@ -70,6 +73,7 @@ export type IngestionLevers = z.infer<typeof ingestionLeversSchema>;
 export const defaultIngestionLevers: IngestionLevers = ingestionLeversSchema.parse({
   windowedExtraction: { enabled: false },
   summaryOneCallOnRemote: { enabled: false },
+  identityRegroup: { enabled: false },
   coverageRepair: { maxRounds: 1 }
 });
 
@@ -101,6 +105,15 @@ export function knowledgeGraphBatchFor(
 /** The most rows one identity call may ask about: the confirmation answer's contract allows this many. */
 export const maxIdentityGroupRows = 24;
 
+/**
+ * The most rows and characters a regrouped remote identity call may carry (F6 T184). The answer
+ * contract above (`maxIdentityGroupRows`) stays 24: it is the static grammar of local and pinned
+ * calls, and a remote writer is never sent it (its tuple answer stays prompt-level); the row reader
+ * `parseRelationMatchesTolerant` has no row limit.
+ */
+export const maxRegroupedIdentityGroupRows = 48;
+export const maxRegroupedIdentityGroupCharacters = 48_000;
+
 const identityGroupSchema = z
   .object({
     /** Rows (an entity or relation type with at least one candidate) one identity call asks about. */
@@ -128,16 +141,35 @@ export const defaultIdentityGrouping: IdentityGrouping = identityGroupingSchema.
 });
 
 /**
+ * The remote identity group with the regroup lever on (F6 T184, D15): twice the rows and twice the
+ * characters, so the row cap can bind before the character cap does on rows of the usual size.
+ */
+export const regroupedRemoteIdentityGroup: IdentityGroupLimits = z
+  .object({
+    maxRows: z.number().int().min(1).max(maxRegroupedIdentityGroupRows),
+    maxCharacters: z.number().int().min(2_000).max(maxRegroupedIdentityGroupCharacters)
+  })
+  .strict()
+  .parse({
+    maxRows: maxRegroupedIdentityGroupRows,
+    maxCharacters: maxRegroupedIdentityGroupCharacters
+  });
+
+/**
  * The identity group of a writer (Q4's reading with D20). A remote writer takes the typed remote group
  * whatever is stored; a local writer, or one nothing is known about, takes the stored values capped
- * at the typed local group, so a stored 24,000 characters still gives local groups of 12,000.
+ * at the typed local group, so a stored 24,000 characters still gives local groups of 12,000. With
+ * `regrouped` (the T184 lever) a remote writer takes `regroupedRemoteIdentityGroup`; every other
+ * writer is unchanged.
  */
 export function identityGroupFor(
   locality: "local" | "remote" | null,
   stored: { confirmationBatchSize: number; confirmationMaxCharacters: number },
-  config: IdentityGrouping = defaultIdentityGrouping
+  config: IdentityGrouping = defaultIdentityGrouping,
+  options: { regrouped?: boolean } = {}
 ): IdentityGroupLimits {
-  if (locality === "remote") return config.remote;
+  if (locality === "remote")
+    return options.regrouped ? regroupedRemoteIdentityGroup : config.remote;
   return {
     maxRows: Math.max(1, Math.min(config.local.maxRows, Math.floor(stored.confirmationBatchSize))),
     maxCharacters: Math.min(

@@ -405,7 +405,7 @@ void app.whenReady().then(() => {
     return;
   }
   // DEV (the A/B, F6 D15/D16): MEMORA_GRAPH_WINDOW names the arm of a measurement run; a packaged app
-  // takes the typed levers (both off) whatever its environment holds. A refused value stops the app
+  // takes the typed levers (all off) whatever its environment holds. A refused value stops the app
   // before anything starts, so a run never measures one arm while believing it measures another.
   let ingestionConfig: IngestionConfig;
   try {
