@@ -17,6 +17,18 @@ describe("guardTestsFor", () => {
     }
   });
 
+  it("names the token tests for the stylesheets, the graph token reader and the allowlist", () => {
+    const tokens = "scripts/contrast/tokens.test.ts";
+    const contrast = "scripts/contrast/contrast.test.ts";
+    expect(guardTestsFor(["apps/desktop/src/renderer/tokens.css"])).toEqual([tokens, contrast]);
+    for (const file of [
+      "apps/desktop/src/renderer/styles.css",
+      "apps/desktop/src/renderer/components/graph/graph-tokens.ts",
+      "scripts/contrast/runtime-opacity-allowlist.json"
+    ])
+      expect(guardTestsFor([file]), file).toEqual([tokens]);
+  });
+
   it("names nothing for files outside the preload's reach and lists a test once", () => {
     expect(guardTestsFor(["apps/desktop/src/renderer/App.tsx", "docs/plan.md"])).toEqual([]);
     expect(
