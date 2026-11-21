@@ -33,7 +33,8 @@ import {
   inboxKindOfVerdict,
   isScratchConnectionFile,
   openReadOnlyClient,
-  parseExportArgs
+  parseExportArgs,
+  scratchCloneRoot
 } from "./export-labels.js";
 import { parseLabels, type LabelsDocument } from "./labels-format.js";
 
@@ -107,16 +108,30 @@ describe("the export's own rules", () => {
     expect(gapOutcome(["findings: missing table x"], true).lines[0]).toMatch(/warning/u);
   });
 
-  it("accepts a connection file only under .cache/f<N>/scratch/ and a URL only on loopback", () => {
+  it("accepts a connection file only under this repository's .cache/f<N>/scratch/, and a URL only on loopback", () => {
     expect(
-      isScratchConnectionFile("/repo/.cache/f6/scratch/env-f/database/dev-connection.json")
+      isScratchConnectionFile("/repo/.cache/f6/scratch/env-f/database/dev-connection.json", "/repo")
     ).toBe(true);
-    expect(isScratchConnectionFile("/repo/.cache/f0/scratch-env-c.json")).toBe(true);
+    expect(isScratchConnectionFile("/repo/.cache/f0/scratch-env-c.json", "/repo")).toBe(true);
     expect(
-      isScratchConnectionFile("/repo/.cache/profiles/env-c/database/dev-connection.json")
+      isScratchConnectionFile("/repo/.cache/profiles/env-c/database/dev-connection.json", "/repo")
     ).toBe(false);
-    expect(isScratchConnectionFile("/Users/x/Library/Application Support/Memora/c.json")).toBe(
-      false
+    expect(
+      isScratchConnectionFile("/Users/x/Library/Application Support/Memora/c.json", "/repo")
+    ).toBe(false);
+    // Anchored to the repository: the same shape anywhere else on disk is not a scratch file.
+    expect(
+      isScratchConnectionFile("/elsewhere/.cache/f6/scratch/x/dev-connection.json", "/repo")
+    ).toBe(false);
+    expect(isScratchConnectionFile("/repo-copy/.cache/f6/scratch/x/c.json", "/repo")).toBe(false);
+    expect(isScratchConnectionFile("/repo/x/.cache/f6/scratch/x/c.json", "/repo")).toBe(false);
+    expect(scratchCloneRoot("/repo/.cache/f6/scratch/env-f/database/c.json", "/repo")).toBe(
+      "/repo/.cache/f6/scratch/env-f"
+    );
+    // F0's flat file is for the reader only.
+    expect(scratchCloneRoot("/repo/.cache/f0/scratch-env-c.json", "/repo")).toBeNull();
+    expect(scratchCloneRoot("/repo/.cache/f0/scratch-env-c.json", "/repo", true)).toBe(
+      "/repo/.cache/f0/scratch-env-c"
     );
     expect(() => assertLoopbackConnection("postgresql://u:p@127.0.0.1:5432/db")).not.toThrow();
     expect(() => assertLoopbackConnection("postgresql://u:p@[::1]:5432/db")).not.toThrow();
@@ -125,6 +140,22 @@ describe("the export's own rules", () => {
       /only loopback/u
     );
     expect(() => assertLoopbackConnection("not a url")).toThrow();
+  });
+
+  it("refuses a loopback URL whose query string sends pg elsewhere", () => {
+    for (const query of [
+      "host=remote.example.com",
+      "hostaddr=10.0.0.5",
+      "port=5999",
+      "service=prod",
+      "sslmode=disable&host=remote.example.com"
+    ])
+      expect(() => assertLoopbackConnection(`postgresql://u:p@127.0.0.1:5432/db?${query}`)).toThrow(
+        /Refusing a connection string with a "(host|hostaddr|port|service)" parameter/u
+      );
+    expect(() =>
+      assertLoopbackConnection("postgresql://u:p@127.0.0.1:5432/db?sslmode=disable")
+    ).not.toThrow();
   });
 
   it("describes a refused connection by its code, never by an empty message or a URL", () => {

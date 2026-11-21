@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { promisify } from "node:util";
@@ -83,7 +84,9 @@ export const exportUsage = `Usage: npx tsx scripts/calibration/export-labels.ts 
   --allow-gaps        A section that could not be read (a missing table, a failed or timed-out statement) is a
                       warning, not a failure (default: it is printed and the exit code is 1; nothing is written).
   --allow-outside-scratch
-                      Accept a connection file outside .cache/f<N>/scratch/ (default: refused).
+                      Accept a connection file outside this repository's .cache/f<N>/scratch/, and a server
+                      that is not that file's own cluster (default: refused; the data directory the server
+                      reports must be the file's dataDir, else postgres-data beside it).
   --help              Show this text.
 
 The document holds ids, scores and hashes only. The password in a connection file or URL is never printed.`;
@@ -761,25 +764,125 @@ export function describeError(error: unknown): string {
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
-/** Refuses a connection that does not name a loopback host: the export reads scratch clones only. */
+/** Query-string parameters that make `pg` connect somewhere other than the URL's host. */
+const redirectingParameters = ["host", "hostaddr", "port", "service"] as const;
+
+/**
+ * Refuses a connection that does not name a loopback host: the export reads scratch clones only. The
+ * URL's `hostname` is not enough: `pg` also takes `host`, `hostaddr` and `port` from the query string
+ * and they win, so a URL that names 127.0.0.1 and `?host=remote.example.com` would connect elsewhere.
+ */
 export function assertLoopbackConnection(connectionString: string): void {
-  let host: string;
+  let url: URL;
   try {
-    host = new URL(connectionString).hostname;
+    url = new URL(connectionString);
   } catch {
     throw new Error("The connection string is not a valid postgres:// URL.");
   }
+  const host = url.hostname;
   if (!loopbackHosts.has(host))
     throw new Error(`Refusing a database on ${host || "an unnamed host"}: only loopback is read.`);
+  for (const name of redirectingParameters)
+    if (url.searchParams.has(name))
+      throw new Error(
+        `Refusing a connection string with a "${name}" parameter: it can send the connection elsewhere.`
+      );
+}
+
+/** The repository this script runs from: the directory above `scripts/`, with links resolved. */
+export const repositoryRoot: string = realpathSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
+);
+
+const posix = (path: string): string => path.split("\\").join("/");
+
+/**
+ * The clone folder a connection file belongs to, or null: `<repo>/.cache/f<N>/scratch/<name>` for a file
+ * inside it, and (the reader only, `flat`) `<repo>/.cache/f<N>/scratch-<name>` for F0's
+ * `.cache/f<N>/scratch-<name>.json`. Anchored to `repo` (default: this repository's real root), so
+ * `<anywhere>/.cache/f6/scratch/x/c.json` is not a scratch file. `path` should already be resolved.
+ */
+export function scratchCloneRoot(
+  path: string,
+  repo: string = repositoryRoot,
+  flat = false
+): string | null {
+  const base = `${posix(repo).replace(/\/+$/u, "")}/.cache/`;
+  const normal = posix(path);
+  if (!normal.startsWith(base)) return null;
+  const rest = normal.slice(base.length);
+  const inside = /^(f\d+\/scratch\/[^/]+)\/./u.exec(rest);
+  if (inside) return `${base}${inside[1]}`;
+  const flatForm = /^(f\d+\/scratch-[^/]+)\.json$/u.exec(rest);
+  if (flat && flatForm) return `${base}${flatForm[1]}`;
+  return null;
 }
 
 /**
- * A connection file is a scratch clone's when it sits under `.cache/f<N>/scratch/` (or is one of F0's
- * `.cache/f<N>/scratch-<name>.json` files); anything else may be a real profile.
+ * A connection file is a scratch clone's when it sits under THIS repository's `.cache/f<N>/scratch/`
+ * (or is one of F0's `.cache/f<N>/scratch-<name>.json` files, which only a reader opens); anything
+ * else may be a real profile. Pass the file's real path where links matter.
  */
-export function isScratchConnectionFile(path: string): boolean {
-  const normal = resolve(path).split("\\").join("/");
-  return /\/\.cache\/f\d+\/(scratch\/|scratch-[^/]+\.json$)/u.test(normal);
+export function isScratchConnectionFile(path: string, repo: string = repositoryRoot): boolean {
+  return scratchCloneRoot(resolve(path), repo, true) !== null;
+}
+
+/** Where a connection file says its cluster's data directory is: its `dataDir`, else `postgres-data` beside it. */
+async function declaredDataDir(realFile: string): Promise<string> {
+  let declared: unknown;
+  try {
+    declared = (JSON.parse(await readFile(realFile, "utf8")) as { dataDir?: unknown }).dataDir;
+  } catch {
+    throw new Error("Cannot read the connection file.");
+  }
+  return typeof declared === "string" && declared.length > 0
+    ? resolve(dirname(realFile), declared)
+    : join(dirname(realFile), "postgres-data");
+}
+
+/**
+ * The server that answers must be the cluster of the connection file's own clone folder, not just a
+ * process on a loopback port (a file under scratch can name the port of a live profile, and a stale
+ * port may now serve another cluster). Asks the server for its `data_directory` and requires its real
+ * path to equal the real path of the file's `dataDir` (else `postgres-data` beside the file) and that
+ * to sit inside the file's `.cache/f<N>/scratch/<name>/` folder. Throws, with no connection detail,
+ * when it does not or cannot be told.
+ */
+export async function assertClusterOwnsConnectionFile(
+  db: Db,
+  file: string,
+  repo: string = repositoryRoot
+): Promise<void> {
+  let real: string;
+  try {
+    real = await realpath(resolve(file));
+  } catch {
+    throw new Error("Cannot read the connection file.");
+  }
+  const clone = scratchCloneRoot(real, repo, true);
+  if (!clone)
+    throw new Error("Refusing a connection file outside this repository's scratch clones.");
+  let expected: string;
+  try {
+    expected = await realpath(await declaredDataDir(real));
+  } catch {
+    throw new Error("Refusing: the connection file's data directory does not exist.");
+  }
+  if (!`${expected}${sep}`.startsWith(`${clone}${sep}`))
+    throw new Error("Refusing: the connection file's data directory is outside its clone folder.");
+  let actual: string;
+  try {
+    const { rows } = await db.query<{ dir: string }>(
+      "select current_setting('data_directory') as dir"
+    );
+    actual = await realpath(rows[0]?.dir ?? "");
+  } catch {
+    throw new Error("Refusing: the server's data directory could not be read to verify it.");
+  }
+  if (actual !== expected)
+    throw new Error(
+      "Refusing: the server that answers is not the cluster of the connection file's clone folder."
+    );
 }
 
 /**
@@ -889,28 +992,53 @@ async function headCommit(): Promise<string> {
 }
 
 /** Runs the command line; resolves to the exit code. */
-export async function runExportCli(argv: readonly string[]): Promise<number> {
+export async function runExportCli(
+  argv: readonly string[],
+  cli: { readonly repoRoot?: string } = {}
+): Promise<number> {
+  const repo = cli.repoRoot ?? repositoryRoot;
   const command = parseExportArgs(argv);
   if (command.kind === "help") {
     console.info(exportUsage);
     return 0;
   }
   const isUrl = /^postgres(ql)?:\/\//iu.test(command.db);
-  if (!isUrl && !command.allowOutsideScratch && !isScratchConnectionFile(command.db))
-    throw new Error(
-      "Refusing a connection file outside .cache/f<N>/scratch/ (it may be a real profile); " +
-        "--allow-outside-scratch accepts it."
-    );
+  if (!isUrl && !command.allowOutsideScratch) {
+    const real = await realpath(resolve(command.db)).catch(() => null);
+    if (
+      !isScratchConnectionFile(command.db, repo) ||
+      (real !== null && !isScratchConnectionFile(real, repo))
+    )
+      throw new Error(
+        "Refusing a connection file outside this repository's .cache/f<N>/scratch/ (it may be a real " +
+          "profile); --allow-outside-scratch accepts it."
+      );
+  }
   const connection = await resolveConnection(command.db);
   assertLoopbackConnection(connection.connectionString);
   const profile = command.profile ?? connection.label ?? connection.info.name;
   console.error(
     `[labels] reading ${connection.info.host}:${connection.info.port ?? "?"}/${connection.info.name}`
   );
-  const document = await exportLabelsFromConnection(connection.connectionString, {
-    profile,
-    commit: command.commit ?? (await headCommit())
-  });
+  const client = await openReadOnlyClient(connection.connectionString);
+  let document: LabelsDocument;
+  try {
+    // A file's own cluster must be the one that answers; a URL names no file to compare with.
+    if (!isUrl) {
+      try {
+        await assertClusterOwnsConnectionFile(client, command.db, repo);
+      } catch (error) {
+        if (!command.allowOutsideScratch) throw error;
+        console.error(`[labels] warning: ${describeError(error)}`);
+      }
+    }
+    document = await exportLabels(client, {
+      profile,
+      commit: command.commit ?? (await headCommit())
+    });
+  } finally {
+    await client.end();
+  }
   const outcome = gapOutcome(document.gaps, command.allowGaps);
   for (const line of outcome.lines) console.error(line);
   if (outcome.exitCode !== 0) return outcome.exitCode;
