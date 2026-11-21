@@ -689,6 +689,33 @@ describe("the run summary", () => {
     });
   });
 
+  it("carries the cap record and the refusals of a recording with a cap file (F6 D54)", async () => {
+    const tokenCap = {
+      file: "/repo/cap",
+      start: 40_000,
+      final: 90_000,
+      capRaises: [{ at: "2026-10-17T10:00:05.000Z", from: 40_000, to: 90_000, liveTokens: 39_000 }]
+    };
+    const h = harness({
+      cassette: () => ({
+        mode: "record",
+        directory: "/repo/.cache/golden/cassettes/x",
+        served: 0,
+        recorded: 3,
+        misses: 0,
+        liveTokens: 41_000,
+        maxLiveTokens: 90_000,
+        byTask: {},
+        missDetails: [],
+        tokenLimitRefusals: 1,
+        tokenCap
+      })
+    });
+    const summary = await runRematch(h.ports, input(h, buildRematchPlan(library(), arrival)));
+    expect(RematchSummarySchema.parse(JSON.parse(JSON.stringify(summary)))).toEqual(summary);
+    expect(summary.cassette).toMatchObject({ tokenLimitRefusals: 1, tokenCap });
+  });
+
   it("names a seeded order and survives facts that cannot be read", async () => {
     const h = harness({
       facts: async () => {

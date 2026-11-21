@@ -1,0 +1,59 @@
+{
+  "bar": {
+    "p95Ms": 100
+  },
+  "profile": "env-c-cmdk",
+  "queries": 150,
+  "report": {
+    "keys": 878,
+    "resolved": 878,
+    "unresolved": 0,
+    "latency": {
+      "count": 878,
+      "p50": 17.600000143051147,
+      "p95": 73.39999985694885,
+      "max": 3133.7999999523163
+    },
+    "queueWait": {
+      "count": 878,
+      "p50": 1.5,
+      "p95": 2.6000001430511475,
+      "max": 11.200000047683716
+    },
+    "service": {
+      "count": 903,
+      "p50": 9,
+      "p95": 64,
+      "max": 292
+    },
+    "sent": 878,
+    "neverSentShare": 0
+  },
+  "idleKeys": 31,
+  "byKeyPosition": {
+    "first": {
+      "count": 150,
+      "p50": 68.2,
+      "p95": 88.8,
+      "max": 3133.8
+    },
+    "second": {
+      "count": 145,
+      "p50": 33.3,
+      "p95": 70.7,
+      "max": 2733.1
+    },
+    "later": {
+      "count": 583,
+      "p50": 15.2,
+      "p95": 27.5,
+      "max": 300
+    },
+    "firstRequestRoundTrip": {
+      "count": 150,
+      "p50": 66.7,
+      "p95": 87.6,
+      "max": 2592.3
+    }
+  }
+}

@@ -76,7 +76,8 @@ export const soakActionKinds = [
   "topic_open",
   "contention_burst",
   "burst_edit",
-  "edit_wave"
+  "edit_wave",
+  "undo_drill"
 ] as const;
 export type SoakActionKind = (typeof soakActionKinds)[number];
 
@@ -108,6 +109,8 @@ const exchangeRecord = z
     forwardedBytes: milliseconds.optional(),
     /** The reply was built by the harness from our parser's patterns, not recorded from a provider. */
     synthetic: z.boolean().optional(),
+    /** The fault planned for a request the client cancelled before it took effect (`stall`); never injected. */
+    plannedFault: z.string().max(40).optional(),
     /** `soak-injected` on every exchange the fetch layer injected. */
     tag: z.literal(injectedTag).optional(),
     /** The window that caused it, when one did. */
@@ -232,6 +235,41 @@ export const jobNamingSchema = z
   })
   .strict();
 
+/**
+ * What a `topic-areas` job recorded of its calls (F6 T195, plan 4.5): how many model calls it made
+ * (2 is the first call and its repair). Counts only.
+ */
+export const jobAreasSchema = z.object({ calls: z.number().int().nonnegative() }).strict();
+
+/**
+ * The end state of a soak-style run (F6 T195): the active topic tree's shape as `topics.shape`
+ * reads it, counted into the figures the plan's bars name; null when no tree is active or the
+ * read failed (`error` says which). Counts only: never a topic's title.
+ */
+const endStateRecord = z
+  .object({
+    type: z.literal("end_state"),
+    at: iso,
+    shape: z
+      .object({
+        /** Primary placements below the root, and the live topics below it. */
+        items: z.number().int().nonnegative(),
+        topics: z.number().int().nonnegative(),
+        meanDepth: z.number().nonnegative(),
+        unsortedShare: z.number().min(0).max(1),
+        /** Topics with at least one child; how many have 4 to 9; the ones with exactly one. */
+        internalNodes: z.number().int().nonnegative(),
+        internalAt4to9: z.number().int().nonnegative(),
+        singleChildChains: z.number().int().nonnegative(),
+        /** The read cut the tree short (its node limit): the counts are of what it listed. */
+        truncated: z.boolean()
+      })
+      .strict()
+      .nullable(),
+    error: z.string().max(200).optional()
+  })
+  .strict();
+
 /** A job that reached a final state (F4 E3): the collector writes one record per terminal job. */
 const jobDoneRecord = z
   .object({
@@ -265,7 +303,9 @@ const jobDoneRecord = z
      */
     undecidedPairs: z.number().int().positive().optional(),
     /** A named topic-naming job's rejection counts (R4); absent on other jobs and before it. */
-    naming: jobNamingSchema.optional()
+    naming: jobNamingSchema.optional(),
+    /** A topic-areas job's model calls (F6 T195); absent on other jobs, when it asked nothing, and before it. */
+    areas: jobAreasSchema.optional()
   })
   .strict();
 
@@ -334,7 +374,8 @@ export const soakEventSchema = z.discriminatedUnion("type", [
   capRecord,
   dropStepRecord,
   jobDoneRecord,
-  outcomeRecord
+  outcomeRecord,
+  endStateRecord
 ]);
 export type SoakEvent = z.infer<typeof soakEventSchema>;
 export type ExchangeRecord = z.infer<typeof exchangeRecord>;
@@ -348,6 +389,7 @@ export type CapRecord = z.infer<typeof capRecord>;
 export type DropStepRecord = z.infer<typeof dropStepRecord>;
 export type JobDoneRecord = z.infer<typeof jobDoneRecord>;
 export type OutcomeRecord = z.infer<typeof outcomeRecord>;
+export type EndStateRecord = z.infer<typeof endStateRecord>;
 
 const laneSample = z
   .object({

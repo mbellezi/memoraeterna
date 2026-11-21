@@ -17,7 +17,8 @@
  *     another order, `firstrun-e2e/assertions.ts`).
  * It is REFUSED, not judged, when the arm's record is not what it claims: a run that failed or diverged, a replay
  * instead of a record, a cap that is not the registered one (or its double after a `token_limit`), a cap the run did
- * not run under, or a summary without the digests the guards read.
+ * not run under, or a summary without the digests the guards read. A cap raised while the arm ran (F6 D54, a cap file)
+ * is neither: the run starts under the registered cap and its summary lists the raises; the arm stays valid.
  */
 import { defaultDecisionsLimits } from "@app/ai";
 
@@ -104,9 +105,25 @@ export const goldenSummaryFactsSchema = z
         liveTokens: z.number(),
         /** The paid Decisions route's tokens, which neither cap counts: any above 0 refuses the arm. */
         liveDecisionsTokens: z.number().optional(),
-        maxLiveTokens: z.number().nullable()
+        maxLiveTokens: z.number().nullable(),
+        /** Calls the cassette refused at the cap (F6 D54); present only when above 0: the stop is final. */
+        tokenLimitRefusals: z.number().int().nonnegative().optional()
       })
       .passthrough(),
+    /** A record with a cap file (F6 D54): the start cap, the cap in force at the end and every raise the app read. */
+    tokenCap: z
+      .object({
+        file: z.string(),
+        start: z.number().nullable(),
+        final: z.number().nullable(),
+        capRaises: z.array(
+          z
+            .object({ at: z.string(), from: z.number(), to: z.number(), liveTokens: z.number() })
+            .passthrough()
+        )
+      })
+      .passthrough()
+      .optional(),
     recordRetries: z
       .object({
         calls: z.number(),
@@ -449,7 +466,27 @@ export function requireArmRecord(facts: ArmFacts): void {
       `${facts.arm}: the cap ${facts.cap} is not the registered ${allowed}` +
         `${facts.capDoubled ? " (doubled after a token_limit)" : ""}`
     );
-  if (summary.cassette.maxLiveTokens !== facts.cap)
+  // A raised cap is the arm's own (D54): the run started under the registered cap and ended under the last raise it read.
+  // The runner refreshes the cassette's facts when it files the cap record, but a cassette snapshot taken earlier in the
+  // run may show a cap between the two: anything from the start cap up to the final one is the run's own.
+  if (summary.tokenCap) {
+    const { start, final } = summary.tokenCap;
+    if (start !== facts.cap)
+      throw new ArmConfigurationError(
+        `${facts.arm}: the run's summary says it started under a cap of ${start}, not ${facts.cap}`
+      );
+    const reported = summary.cassette.maxLiveTokens;
+    if (
+      final === null ||
+      final < start ||
+      reported === null ||
+      reported < start ||
+      reported > final
+    )
+      throw new ArmConfigurationError(
+        `${facts.arm}: the run's summary ends under a cap of ${final} but its cassette reports ${reported}, outside ${start}..${final}`
+      );
+  } else if (summary.cassette.maxLiveTokens !== facts.cap)
     throw new ArmConfigurationError(
       `${facts.arm}: the run's summary says it ran under a cap of ${summary.cassette.maxLiveTokens}, not ${facts.cap}`
     );
@@ -515,7 +552,10 @@ export function classifyArm(facts: ArmFacts): ArmValidity {
       count: incident.count,
       source: incident.source
     });
-  if (summary.status === "token_limit") reasons.push({ kind: "token_limit" });
+  // A call the cassette refused at the cap is a stop already taken (D54): a raise read after it does not undo it, so a
+  // summary with refusals is a token_limit whatever status it carries.
+  if (summary.status === "token_limit" || (summary.cassette.tokenLimitRefusals ?? 0) > 0)
+    reasons.push({ kind: "token_limit" });
 
   const failedCalls: Record<string, number> = {};
   for (const call of calls)

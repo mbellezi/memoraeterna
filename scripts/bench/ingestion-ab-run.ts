@@ -16,10 +16,13 @@ import {
   armFolderName,
   configRefusedFileName,
   armRecordSchema,
+  capRaisesFileName,
   cassetteSpent,
+  readCapRaises,
   readRunRecord,
   writePaidRoute,
   runRecordSchema,
+  type ArmCapRaise,
   type ArmRecord,
   type RunRecord
 } from "./ingestion-ab-arm-runner.ts";
@@ -192,11 +195,38 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
 
 // --- Evidence -------------------------------------------------------------------------------------------------------------
 
+/** A raise the app read from its cap file, as its golden summary lists it (`tokenCap.capRaises`, F6 D54). */
+export type AppCapRaise = ArmCapRaise & { liveTokens: number };
+
 export interface LoadedAttempt {
   dir: string;
   record: ArmRecord;
   /** A read attempt (valid, or void with its metrics unread) or a void placeholder that holds its place in the slot. */
   attempt: SlotAttempt;
+  /** The raises `--raise-cap` filed in `cap-raises.json` (none when the file is absent). */
+  capRaisesFiled?: ArmCapRaise[];
+  /** The raises the app recorded in its summary's `tokenCap`; absent when the summary has no cap record. */
+  capRaisesRead?: AppCapRaise[];
+}
+
+/** The two lists of raises of an attempt: what `--raise-cap` filed and what the app recorded it read. */
+async function capRaisesOf(
+  dir: string,
+  summary: { tokenCap?: { capRaises: AppCapRaise[] } | undefined } | null
+): Promise<Pick<LoadedAttempt, "capRaisesFiled" | "capRaisesRead">> {
+  return {
+    capRaisesFiled: await readCapRaises(dir),
+    ...(summary?.tokenCap
+      ? {
+          capRaisesRead: summary.tokenCap.capRaises.map(({ at, from, to, liveTokens }) => ({
+            at,
+            from,
+            to,
+            liveTokens
+          }))
+        }
+      : {})
+  };
 }
 
 const placeholderOf = (
@@ -241,6 +271,7 @@ export async function loadAttempt(
     return {
       dir,
       record,
+      ...(await capRaisesOf(dir, null)),
       attempt: placeholderOf(
         arm,
         attempt,
@@ -260,6 +291,7 @@ export async function loadAttempt(
     ),
     `${arm}'s golden summary`
   );
+  const raises = await capRaisesOf(dir, summary);
   const exported = parseArmExport(
     await readJson(join(dir, "export.json"), `${arm}'s export (run --export)`),
     `${arm}'s export`
@@ -293,6 +325,7 @@ export async function loadAttempt(
     return {
       dir,
       record,
+      ...raises,
       attempt: placeholderOf(
         arm,
         attempt,
@@ -332,7 +365,7 @@ export async function loadAttempt(
       else throw error;
     }
   }
-  return { dir, record, attempt: read };
+  return { dir, record, ...raises, attempt: read };
 }
 
 export interface RunEvidence {
@@ -548,6 +581,12 @@ export interface ArmReport {
   commit: string;
   helperSha256: string;
   cap: number;
+  /** The raises of the cap the APP recorded it read while the arm ran (summary `tokenCap`, F6 D54); only when any. */
+  capRaises?: AppCapRaise[];
+  /** The raises `--raise-cap` filed (`cap-raises.json`); only when any. */
+  capRaisesFiled?: ArmCapRaise[];
+  /** Set when the two lists differ (the caps raised to, in order): what differs, in words. */
+  capRaisesDiffer?: string;
   graphWindow: string;
   validity: ArmValidity;
   liveTokens: number;
@@ -612,6 +651,29 @@ const noWindow: ArmReport["window"] = {
   droppedAtBounds: { entities: 0, relations: 0 }
 };
 
+/**
+ * The raises of an attempt for its report: the app's own list is the record (it lists every raise it read); the filed
+ * list is shown beside it, and any difference in the caps raised to is flagged. A raise filed after the stop, or two
+ * raises between two of the app's checks, are the usual causes; both are information, never a token_limit.
+ */
+function capRaisesReport(
+  loaded: LoadedAttempt
+): Pick<ArmReport, "capRaises" | "capRaisesFiled" | "capRaisesDiffer"> {
+  const read = loaded.capRaisesRead ?? [];
+  const filed = loaded.capRaisesFiled ?? [];
+  const caps = (raises: ArmCapRaise[]) => raises.map((raise) => raise.to).join(", ") || "none";
+  const differ = caps(read) !== caps(filed);
+  return {
+    ...(read.length > 0 ? { capRaises: read } : {}),
+    ...(filed.length > 0 ? { capRaisesFiled: filed } : {}),
+    ...(differ
+      ? {
+          capRaisesDiffer: `the app recorded raises to ${caps(read)}${loaded.capRaisesRead ? "" : " (its summary has no cap record)"}, ${capRaisesFileName} files raises to ${caps(filed)}`
+        }
+      : {})
+  };
+}
+
 export function buildArmReport(loaded: LoadedAttempt): ArmReport {
   const read = loaded.attempt;
   const base = {
@@ -620,6 +682,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     commit: loaded.record.commit,
     helperSha256: loaded.record.helperSha256,
     cap: loaded.record.cap,
+    ...capRaisesReport(loaded),
     graphWindow: loaded.record.graphWindow,
     validity: read.validity,
     recordRetries: read.validity.recordRetries,
@@ -727,6 +790,21 @@ export function renderArmMarkdown(report: ArmReport): string {
     `# ${report.arm}${report.attempt === 2 ? " (rerun)" : ""}: ${v.valid ? "valid" : "VOID"}`,
     "",
     `Build commit ${report.commit.slice(0, 8)}; helper sha256 ${report.helperSha256}; window ${report.graphWindow}; cap ${report.cap}; live tokens ${report.liveTokens}.`,
+    ...(report.capRaises?.length
+      ? [
+          `Cap raised while the arm ran, as the app recorded it (D54, not a token_limit): ${report.capRaises
+            .map(
+              (raise) =>
+                `${raise.from} -> ${raise.to} at ${raise.at} (${raise.liveTokens} live tokens spent)`
+            )
+            .join("; ")}.`
+        ]
+      : []),
+    ...(report.capRaisesDiffer
+      ? [
+          `WARNING: the raises filed by --raise-cap differ from the app's: ${report.capRaisesDiffer} (a raise filed after the stop or between two checks is not read; look before trusting either).`
+        ]
+      : []),
     ...(v.valid
       ? []
       : ["", "Void because:", ...v.reasons.map((reason) => `- ${describeVoid(reason)}`)]),

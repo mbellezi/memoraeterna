@@ -132,6 +132,80 @@ describe("a token_limit stop", () => {
   });
 });
 
+describe("a cap raised while the arm ran (F6 D54)", () => {
+  const raised = (start: number, final: number, cassetteCap = final): ArmFacts => {
+    const facts = armFactsFixture("B1");
+    return {
+      ...facts,
+      summary: {
+        ...facts.summary,
+        cassette: { ...facts.summary.cassette, maxLiveTokens: cassetteCap },
+        tokenCap: {
+          file: "/root/.cache/f6/ab/r/B1/cap",
+          start,
+          final,
+          capRaises: [
+            { at: "2026-11-25T22:00:00.000Z", from: start, to: final, liveTokens: 850_000 }
+          ]
+        }
+      }
+    };
+  };
+
+  it("is valid: a raise is not a token_limit and the run started under the registered cap", () => {
+    const verdict = classifyArm(raised(900_000, 1_400_000));
+    expect(verdict.valid).toBe(true);
+    expect(verdict.reasons).toEqual([]);
+  });
+
+  it("still voids a run that stopped at the raised cap, and refuses a start that is not the registered cap", () => {
+    const stopped = raised(900_000, 1_400_000);
+    expect(
+      classifyArm({ ...stopped, summary: { ...stopped.summary, status: "token_limit" } }).reasons
+    ).toEqual([{ kind: "token_limit" }]);
+    expect(() => classifyArm(raised(1_000_000, 1_400_000))).toThrow(
+      /started under a cap of 1000000, not 900000/
+    );
+    // A cassette snapshot outside start..final is not the run's own cap.
+    for (const reported of [800_000, 1_500_000])
+      expect(() => classifyArm(raised(900_000, 1_400_000, reported))).toThrow(
+        new RegExp(
+          `ends under a cap of 1400000 but its cassette reports ${reported}, outside 900000\\.\\.1400000`
+        )
+      );
+  });
+
+  it("accepts a cassette snapshot taken before the last raise (between the start and the final cap)", () => {
+    // The runner refreshes the cassette's facts when it files the cap record; an older snapshot is still the run's own.
+    expect(classifyArm(raised(900_000, 1_400_000, 1_200_000)).valid).toBe(true);
+    expect(classifyArm(raised(900_000, 1_400_000, 900_000)).valid).toBe(true);
+  });
+
+  it("calls a run token_limit when the cassette refused a call at the cap, whatever its status after a raise", () => {
+    const facts = raised(900_000, 1_400_000);
+    const refused: ArmFacts = {
+      ...facts,
+      summary: {
+        ...facts.summary,
+        status: "completed",
+        cassette: { ...facts.summary.cassette, tokenLimitRefusals: 2 }
+      }
+    };
+    const verdict = classifyArm(refused);
+    expect(verdict.valid).toBe(false);
+    expect(verdict.reasons).toEqual([{ kind: "token_limit" }]);
+    expect(parseGoldenSummary(refused.summary).cassette.tokenLimitRefusals).toBe(2);
+    // No refusal and no token_limit status: the raise kept the run going, it is valid.
+    expect(classifyArm(facts).valid).toBe(true);
+  });
+
+  it("reads a summary with and without the cap record", () => {
+    const parsed = parseGoldenSummary(raised(900_000, 1_400_000).summary);
+    expect(parsed.tokenCap?.capRaises).toHaveLength(1);
+    expect(parseGoldenSummary(summaryFixture("B1")).tokenCap).toBeUndefined();
+  });
+});
+
 describe("a clean deadline failure", () => {
   const aborted = (id: string, error: string | null, lane = "remote:codex") => ({
     id,

@@ -631,3 +631,131 @@ describe("the edit waves and the listed helper kills (F4 D38b)", () => {
     ]);
   });
 });
+
+describe("a soak-style run (F6 T195)", () => {
+  // The 12 minute day with the exact-undo drill every 4 minutes from minute 3 (3, 7, 11), and the
+  // end-state read the plan asks for.
+  const styleProfile: SoakProfile = soakProfileSchema.parse({
+    ...profile,
+    runFolder: "f6",
+    driver: { ...profile.driver, undoDrill: { everyMinutes: 4, offsetMinutes: 3 } },
+    endState: {}
+  });
+
+  it("puts the undo drill on the timeline, in its own slot of the order", () => {
+    const drills = buildTimeline(styleProfile).filter((entry) => entry.kind === "undo_drill");
+    expect(drills.map((entry) => entry.atMs / minute)).toEqual([3, 7, 11]);
+    expect(drills.map((entry) => entry.index)).toEqual([0, 1, 2]);
+    // A plan without the step has none.
+    expect(buildTimeline(profile).some((entry) => entry.kind === "undo_drill")).toBe(false);
+  });
+
+  it("plays the drill on its port, records a skipped one when the tree is not there, and a failure", async () => {
+    const outcomes = ["exact", "no_tree", "boom"];
+    let next = 0;
+    const { ports: driverPorts } = ports({
+      undoDrill: async () => {
+        const outcome = outcomes[next++]!;
+        if (outcome === "boom")
+          throw new SoakActionFailure("The undo did not restore the stored records of the tree", {
+            outcome: "not_exact"
+          });
+        return { outcome };
+      }
+    });
+    const { clock, sink, done } = await start(driverPorts, { profile: styleProfile });
+    await clock.advance(13 * minute);
+    await done;
+    const drills = actions(sink).filter((action) => action.kind === "undo_drill");
+    expect(drills.map((action) => [action.index, action.status, action.detail.outcome])).toEqual([
+      [0, "ok", "exact"],
+      [1, "skipped", "no_tree"],
+      [2, "failed", "not_exact"]
+    ]);
+  });
+
+  it("fails a drill the run has no port for, and goes on", async () => {
+    const { ports: driverPorts } = ports();
+    const { clock, sink, done } = await start(driverPorts, { profile: styleProfile });
+    await clock.advance(13 * minute);
+    await done;
+    const drills = actions(sink).filter((action) => action.kind === "undo_drill");
+    expect(drills).toHaveLength(3);
+    expect(drills.every((action) => action.status === "failed")).toBe(true);
+    expect(drills[0]!.error).toContain("no undo-drill port");
+  });
+
+  it("reads the end state once, after the last action and before the last collection", async () => {
+    const calls: string[] = [];
+    const { ports: driverPorts } = ports({
+      endState: async () => {
+        calls.push("endState");
+        return {
+          type: "end_state" as const,
+          at: "2026-10-20T08:12:00.000Z",
+          shape: null,
+          error: "no tree"
+        };
+      },
+      taskRuns: async () => (calls.push("collect"), [])
+    });
+    const { clock, sink, done } = await start(driverPorts, { profile: styleProfile });
+    await clock.advance(13 * minute);
+    await done;
+    expect(sink.events.filter((event) => event.type === "end_state")).toHaveLength(1);
+    expect(calls.filter((call) => call === "endState")).toHaveLength(1);
+    // The last collection comes after the read, so nothing the read started goes unrecorded.
+    expect(calls.lastIndexOf("collect")).toBeGreaterThan(calls.indexOf("endState"));
+  });
+
+  it("goes on when the end-state read throws", async () => {
+    const { ports: driverPorts } = ports({
+      endState: async () => {
+        throw new Error("shape unavailable");
+      }
+    });
+    const { clock, sink, done } = await start(driverPorts, { profile: styleProfile });
+    await clock.advance(13 * minute);
+    const outcome = await done;
+    expect(outcome.reason).toBe("duration");
+    expect(sink.events.some((event) => event.type === "end_state")).toBe(false);
+  });
+
+  it("keeps the job ledger (E2, E3) without an f4 section when the ports have one", async () => {
+    const finished = {
+      type: "job_done" as const,
+      id: "j1",
+      jobType: "topic-areas",
+      lane: "light",
+      status: "succeeded" as const,
+      outcome: "done",
+      scopeKey: null,
+      subjectKey: null,
+      attempts: 1,
+      createdAt: "2026-10-20T08:01:00.000Z",
+      finishedAt: "2026-10-20T08:02:00.000Z",
+      quarantinedAt: null,
+      resultStatus: "applied",
+      areas: { calls: 2 }
+    };
+    const { ports: driverPorts } = ports({
+      finishedJobs: async () => [finished],
+      outcomeChanges: async () => []
+    });
+    const { clock, sink, done } = await start(driverPorts, { profile: styleProfile });
+    await clock.advance(13 * minute);
+    await done;
+    // Read again at every collection, written once.
+    expect(sink.events.filter((event) => event.type === "job_done")).toEqual([finished]);
+  });
+
+  it("collects no ledger for a run whose ports have none (F3's soaks)", async () => {
+    const { ports: driverPorts } = ports();
+    const { clock, sink, done } = await start(driverPorts);
+    await clock.advance(13 * minute);
+    await done;
+    expect(sink.events.some((event) => event.type === "job_done" || event.type === "outcome")).toBe(
+      false
+    );
+  });
+});

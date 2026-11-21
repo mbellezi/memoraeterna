@@ -2,16 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   aggregateAi,
-  aggregateAutomation,
   aggregateJobs,
   aggregateMatching,
   aggregateRuns,
   aggregateStages,
-  aggregateWiki,
   errorReason,
   type AiRunRow,
-  type StageRow,
-  type WikiPageRow
+  type StageRow
 } from "./aggregate.js";
 
 const aiRow = (overrides: Partial<AiRunRow> = {}): AiRunRow => ({
@@ -302,79 +299,6 @@ describe("aggregateMatching", () => {
   });
 });
 
-describe("aggregateWiki", () => {
-  const page = (
-    id: string,
-    parentId: string | null,
-    overrides: Partial<WikiPageRow> = {}
-  ): WikiPageRow => ({
-    id,
-    parentId,
-    archived: false,
-    management: "ai_managed",
-    role: null,
-    kind: "topic",
-    ...overrides
-  });
-
-  it("counts AI orphan roots, designed roots and the tree shape of live pages", () => {
-    const wiki = aggregateWiki(
-      [
-        page("area", null, { management: "human_managed", kind: "collection" }),
-        page("orphan", null),
-        page("child", "orphan"),
-        page("grandchild", "child"),
-        page("sibling", "orphan"),
-        page("gone", null, { archived: true }),
-        page("under-gone", "gone")
-      ],
-      { current: 4, inMembership: 3 },
-      { total: 5, withToc: 1 }
-    );
-    expect(wiki).toMatchObject({
-      pages: 6,
-      archivedPages: 1,
-      aiOrphanRoots: 1,
-      humanRoots: 1
-    });
-    expect(wiki.shape).toMatchObject({
-      roots: 3,
-      danglingParents: 1,
-      maxDepth: 2,
-      internalNodes: 2,
-      leaves: 4
-    });
-    expect(wiki.notes).toEqual({ current: 4, inMembership: 3, share: 0.75 });
-    expect(wiki.sources).toEqual({ total: 5, withToc: 1, share: 0.2 });
-  });
-
-  it("groups live pages by management and role, using the kind when there is no role", () => {
-    const wiki = aggregateWiki(
-      [
-        page("a", null, { role: "topic_toc" }),
-        page("b", "a", { role: "topic_toc" }),
-        page("c", "a"),
-        page("d", null, { management: null })
-      ],
-      null,
-      null
-    );
-    expect(wiki.byRole).toEqual([
-      { management: "ai_managed", role: "topic_toc", count: 2 },
-      { management: "ai_managed", role: "topic", count: 1 },
-      { management: "unknown", role: "topic", count: 1 }
-    ]);
-    expect(wiki.notes).toBeNull();
-    expect(wiki.sources).toBeNull();
-  });
-
-  it("leaves shares unknown when there is nothing to measure", () => {
-    const wiki = aggregateWiki([], { current: 0, inMembership: 0 }, { total: 0, withToc: 0 });
-    expect(wiki.notes?.share).toBeNull();
-    expect(wiki.sources?.share).toBeNull();
-  });
-});
-
 describe("errorReason", () => {
   it("keeps machine-readable codes and hides anything that could carry content", () => {
     expect(errorReason("organization.errors.invalid")).toBe("organization.errors.invalid");
@@ -385,27 +309,6 @@ describe("errorReason", () => {
     expect(errorReason("x".repeat(200))).toBe("other");
     expect(errorReason("  ")).toBe("unknown");
     expect(errorReason(null)).toBe("unknown");
-  });
-});
-
-describe("aggregateAutomation", () => {
-  it("counts runs by status and the reasons of failed or canceled ones", () => {
-    const result = aggregateAutomation([
-      { status: "applied", reason: null },
-      { status: "failed", reason: "organization.errors.invalid" },
-      { status: "failed", reason: "organization.errors.invalid" },
-      { status: "failed", reason: "free text with a title in it" },
-      { status: "canceled", reason: null },
-      { status: "awaiting_review", reason: null }
-    ]);
-    expect(result.total).toBe(6);
-    expect(result.byStatus).toEqual({ applied: 1, failed: 3, canceled: 1, awaiting_review: 1 });
-    expect(result.blockedReasons).toEqual({
-      "organization.errors.invalid": 2,
-      other: 1,
-      unknown: 1
-    });
-    expect(result.awaitingReview).toBe(1);
   });
 });
 

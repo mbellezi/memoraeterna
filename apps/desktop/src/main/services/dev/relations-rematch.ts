@@ -93,6 +93,11 @@ import {
 } from "./relations-rematch-state.js";
 import { rematchJobType, type RematchJobSlot } from "./relations-rematch-slot.js";
 import type { RematchSummary } from "./relations-rematch-summary.js";
+import {
+  createLiveTokenCap,
+  readLiveTokenCapFile,
+  type LiveTokenCap
+} from "../golden-token-cap.js";
 
 export const rematchKnob = "MEMORA_RELATIONS_REMATCH";
 
@@ -387,6 +392,8 @@ export interface RematchPortsOptions {
   pool: PgPool;
   knowledge: Pick<KnowledgeService, "currentRelationDeciderKey" | "matchAtomicNotes">;
   cassette: Pick<AiCassette, "stats"> | null;
+  /** The live-token cap (F6 D54): its record joins the summary's cassette facts when a cap file was given. */
+  tokenCap?: LiveTokenCap;
   wake: (lane: "heavy" | "light") => void;
   /** The composite backfill of hierarchy roots (T53f): the job supervisor's queue and its gap count. */
   composites: {
@@ -495,8 +502,11 @@ export function createRematchPorts(options: RematchPortsOptions): RematchPorts {
       }),
     cassette: (): CassetteFacts | null => {
       const stats = options.cassette?.stats();
+      const capRecord = options.tokenCap?.record() ?? null;
       return stats
         ? {
+            ...(capRecord ? { tokenCap: capRecord } : {}),
+            ...(stats.tokenLimitRefusals ? { tokenLimitRefusals: stats.tokenLimitRefusals } : {}),
             mode: stats.mode,
             directory: stats.directory,
             timing: stats.timing,
@@ -596,13 +606,25 @@ export async function prepareRelationsRematch(
       "cassetteRequired",
       `${rematchKnob} needs MEMORA_AI_CASSETTE=record or replay`
     );
+  // F6 D54: MEMORA_GOLDEN_MAX_TOKENS_FILE raises the cap while the re-match records; a replay ignores it.
+  let capFile: string | null;
+  try {
+    capFile = readLiveTokenCapFile(options.env, options);
+  } catch (error) {
+    throw new RematchRefusal("invalidValue", (error as Error).message);
+  }
+  const tokenCap = createLiveTokenCap({
+    start: environment.maxLiveTokens,
+    filePath: cassette.mode === "record" ? capFile : null,
+    log: (event, data) => options.logger.info(`RELATIONS_REMATCH ${event}`, data)
+  });
   if (cassette.mode === "record") {
     if (environment.maxLiveTokens === null)
       throw new RematchRefusal(
         "tokenCapRequired",
         "Recording spends the configured remote route: set MEMORA_GOLDEN_MAX_TOKENS to a positive cap on live tokens"
       );
-    options.cassette.limitLiveTokens(environment.maxLiveTokens);
+    options.cassette.limitLiveTokens(tokenCap.limit());
   }
   const profile = await readProfileRecord(options.userDataPath);
   const expected = await resolveExpectedDigest({
@@ -636,6 +658,7 @@ export async function prepareRelationsRematch(
     pool: options.pool,
     knowledge: options.knowledge,
     cassette: options.cassette,
+    tokenCap,
     wake: (lane) => options.jobs.wake(lane),
     composites: {
       ensure: ({ full }) => options.jobs.ensureCompositeBackfill({ always: full }),

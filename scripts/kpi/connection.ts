@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 
 import { z } from "zod";
 
+import type { KpiReadOptions } from "./collect.js";
 import type { DatabaseInfo } from "./report.js";
 
 export const kpiUsage = `Usage: npx tsx scripts/kpi/kpi.ts --db <connection.json | postgres url> [options]
@@ -13,6 +14,11 @@ export const kpiUsage = `Usage: npx tsx scripts/kpi/kpi.ts --db <connection.json
   --label <text>        Name for the report header (default: the connection file's slug or the database name).
   --as-of <iso|now>     Instant that "now" means for stuck jobs (default: the latest recorded activity).
   --stuck-minutes <n>   Minutes without progress before a job counts as stuck (default: 15).
+  --kpi-step <id>       Also read KPI lines (report.kpis): the step of plan.json that leaves this database.
+  --kpi-profile <name>  The profile read (env-c, env-g, env-f, soak-style, fr2, base-j); needed with --kpi-step.
+  --kpi-shape-gating    Shape and Unsorted gate on this database (the soak-style end, when the plan says so).
+  --kpi-stuck-jobs      Also read jobs.stuck.db: jobs stuck 60 minutes in this database (reported).
+  --kpi-inbox           Also time the Inbox count (ENV-C, Q38).
   --help                Show this text.
 
 The report holds aggregates only. The password in a connection file or URL is never printed.`;
@@ -24,6 +30,8 @@ export interface KpiArgs {
   readonly label: string | null;
   readonly asOf: Date | "now" | null;
   readonly stuckMinutes: number;
+  /** The KPI lines to read into the report, or null for the sections only. */
+  readonly kpis: KpiReadOptions | null;
 }
 
 export type KpiCommand = { readonly kind: "help" } | ({ readonly kind: "run" } & KpiArgs);
@@ -38,6 +46,11 @@ export function parseKpiArgs(argv: readonly string[]): KpiCommand {
       label: { type: "string" },
       "as-of": { type: "string" },
       "stuck-minutes": { type: "string" },
+      "kpi-step": { type: "string" },
+      "kpi-profile": { type: "string" },
+      "kpi-shape-gating": { type: "boolean" },
+      "kpi-stuck-jobs": { type: "boolean" },
+      "kpi-inbox": { type: "boolean" },
       help: { type: "boolean", short: "h" }
     },
     strict: true,
@@ -61,6 +74,24 @@ export function parseKpiArgs(argv: readonly string[]): KpiCommand {
   if (!Number.isInteger(stuckMinutes) || stuckMinutes < 1 || stuckMinutes > 10_080)
     throw new Error(`--stuck-minutes must be an integer between 1 and 10080, got "${stuckText}".`);
 
+  const wantsKpis =
+    values["kpi-step"] !== undefined ||
+    values["kpi-profile"] !== undefined ||
+    values["kpi-shape-gating"] === true ||
+    values["kpi-stuck-jobs"] === true ||
+    values["kpi-inbox"] === true;
+  if (wantsKpis && (!values["kpi-step"] || !values["kpi-profile"]))
+    throw new Error("The --kpi-* flags need both --kpi-step and --kpi-profile.");
+  const kpis: KpiReadOptions | null = wantsKpis
+    ? {
+        step: values["kpi-step"] as string,
+        profile: values["kpi-profile"] as string,
+        ...(values["kpi-shape-gating"] ? { shapeGating: true } : {}),
+        ...(values["kpi-stuck-jobs"] ? { stuckJobs: true } : {}),
+        ...(values["kpi-inbox"] ? { inboxCount: true } : {})
+      }
+    : null;
+
   return {
     kind: "run",
     db: values.db,
@@ -68,7 +99,8 @@ export function parseKpiArgs(argv: readonly string[]): KpiCommand {
     json: values.json ?? null,
     label: values.label ?? null,
     asOf,
-    stuckMinutes
+    stuckMinutes,
+    kpis
   };
 }
 

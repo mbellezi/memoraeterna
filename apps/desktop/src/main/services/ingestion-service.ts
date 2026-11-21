@@ -308,7 +308,8 @@ export class IngestionService {
     reportFileImportProgress(onProgress, { stage: "inspecting_file", progress: 0.02 });
     const file = await stat(path);
     assertImportSize(file.size, importMaxBytes());
-    const fileName = basename(path);
+    // NFC at the boundary: macOS hands names decomposed (NFD). `path` stays byte-exact for opening.
+    const fileName = basename(path).normalize("NFC");
     const extension = extname(fileName).toLowerCase();
     const isPdf = extension === ".pdf";
     const totalPages = isPdf ? await readPdfPageCount(path).catch(() => undefined) : undefined;
@@ -643,7 +644,12 @@ export class IngestionService {
     const documents = createDocumentRepository(pool);
     const runs = createIngestionRunRepository(pool);
     // Descriptor text can come from a document's own metadata; U+0000 must not reach any query.
-    const descriptor = sanitizeStoredValue(input.descriptor);
+    const sanitized = sanitizeStoredValue(input.descriptor);
+    // A title is stored NFC whatever its origin (file name, pasted text, document metadata).
+    const descriptor = {
+      ...sanitized,
+      title: sanitized.title.normalize("NFC")
+    } as typeof sanitized;
     if ("parentSourceItemId" in descriptor && descriptor.parentSourceItemId) {
       const parent = await createSourceItemRepository(this.requirePool()).findById(
         descriptor.parentSourceItemId
