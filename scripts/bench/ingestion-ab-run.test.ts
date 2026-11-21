@@ -424,6 +424,7 @@ describe("an arm report", () => {
     // D53 R4/R5: the retries, the routes, the window proof and the failed rows by lane are printed.
     expect(markdown).toContain("Record retries: none recorded");
     expect(markdown).toContain("Failed rows by task and lane: none");
+    expect(markdown).toMatch(/Rows on a local lane, not in R30 \(D53 R6\): embedding \d+/);
     expect(markdown).toContain("Live embeddings that are not the note layer's");
   });
 

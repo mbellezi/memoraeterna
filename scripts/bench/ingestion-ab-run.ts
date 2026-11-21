@@ -520,6 +520,8 @@ export interface ArmReport {
   liveOtherEmbeddings: Record<string, number>;
   /** The distinct writer providers and models of the remote generative calls. */
   remoteRoutes: string[];
+  /** Rows on a local lane (reranking, embeddings), by task: not in R30, listed beside it (D53 R6). */
+  localRowsByTask: Record<string, number>;
   /** T183's proof: receipts, the sizes they name, answers to the windowed prompt, coverage operations. */
   window: {
     receipts: number;
@@ -533,6 +535,14 @@ export interface ArmReport {
     droppedAtBounds: { entities: number; relations: number };
   };
 }
+
+/** The export's rows on a local lane, by task type (D53 R6: not in R30, as in X7). */
+const localRowsOf = (attempt: ArmAttempt): Record<string, number> => {
+  const rows: Record<string, number> = {};
+  for (const call of attempt.facts.export.calls)
+    if ((call.lane ?? "").startsWith("local")) rows[call.taskType] = (rows[call.taskType] ?? 0) + 1;
+  return rows;
+};
 
 const noWindow: ArmReport["window"] = {
   receipts: 0,
@@ -557,7 +567,8 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     validity: read.validity,
     recordRetries: read.validity.recordRetries,
     liveOtherEmbeddings: read.validity.liveOtherEmbeddings,
-    remoteRoutes: read.validity.remoteRoutes
+    remoteRoutes: read.validity.remoteRoutes,
+    localRowsByTask: isPlaceholder(read) ? {} : localRowsOf(read)
   };
   // A placeholder holds no calls; a void attempt keeps its counts but no measure: its input guards may be the very
   // reason it is void, and computing them would refuse the whole report (round 2, item 6).
@@ -674,6 +685,11 @@ export function renderArmMarkdown(report: ArmReport): string {
     `Live embeddings that are not the note layer's (expected, D53 R1): ${
       Object.entries(report.liveOtherEmbeddings)
         .map(([operation, calls]) => `${operation} ${calls}`)
+        .join(", ") || "none"
+    }`,
+    `Rows on a local lane, not in R30 (D53 R6): ${
+      Object.entries(report.localRowsByTask)
+        .map(([task, calls]) => `${task} ${calls}`)
         .join(", ") || "none"
     }`,
     `Failed rows by task and lane: ${v.failedRows.map((row) => `${row.task} on ${row.lane} ${row.calls}`).join(", ") || "none"}`,
