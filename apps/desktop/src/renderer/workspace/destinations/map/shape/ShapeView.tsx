@@ -972,76 +972,85 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         </div>
         <aside
           aria-label={t("topics.shape.panel.label")}
-          className="relative flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+          className="relative flex min-h-0 min-w-0 flex-col border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
         >
-          {readout ? (
-            <ArvReadout
-              t={t}
-              readout={readout}
-              viewKey={viewRoot?.key ?? null}
-              originKey={originKey}
-              onOpenTopic={props.onOpenTopic}
-              onOpen={(id) => open(id)}
-              onOpenInbox={warnings.length > 0 ? props.onOpenInbox : undefined}
-              onSelect={select}
-              changes={
-                shape ? (
-                  <ShapeChanges
+          {/* The inspector scrolls whole when its readout leaves the table less than 12 rem: the same
+              4 px thumb as the lens's other scrollers and a fade at the foot while more lies below. */}
+          <ReadoutScroll
+            label={t("topics.shape.panel.label")}
+            fade
+            gutter="scrolling"
+            className="flex h-full min-w-0 flex-col gap-6"
+          >
+            {readout ? (
+              <ArvReadout
+                t={t}
+                readout={readout}
+                viewKey={viewRoot?.key ?? null}
+                originKey={originKey}
+                onOpenTopic={props.onOpenTopic}
+                onOpen={(id) => open(id)}
+                onOpenInbox={warnings.length > 0 ? props.onOpenInbox : undefined}
+                onSelect={select}
+                changes={
+                  shape ? (
+                    <ShapeChanges
+                      t={t}
+                      changes={shape.changedToday}
+                      actions={snapshot.actions}
+                      details={snapshot.details}
+                      onUndo={props.onUndo}
+                      onToggleDetails={props.onToggleDetails}
+                      onRetryDetails={props.onRetryDetails}
+                    />
+                  ) : null
+                }
+              />
+            ) : state.status === "loading" ? (
+              <div className="grid content-start gap-3" aria-hidden="true">
+                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
+              </div>
+            ) : null}
+            {display === "chart" && viewRoot && state.status === "ready" ? (
+              // The heading stays; the rows scroll under it, in the room the readout leaves (never less
+              // than 12 rem: the aside itself scrolls then).
+              <ReadoutSection
+                title={t("map.inspector.table")}
+                className="min-h-48 flex-1 grid-rows-[auto_minmax(0,1fr)]"
+              >
+                <ReadoutScroll label={t("map.inspector.table")}>
+                  <MapTable
                     t={t}
-                    changes={shape.changedToday}
-                    actions={snapshot.actions}
-                    details={snapshot.details}
-                    onUndo={props.onUndo}
-                    onToggleDetails={props.onToggleDetails}
-                    onRetryDetails={props.onRetryDetails}
+                    rows={inspectorRows}
+                    rootRow={rootRow}
+                    selectedKey={selectedKey ?? rootRow?.key ?? null}
+                    growthColumn={wideInspector}
+                    stickyHead
+                    onSelect={props.onSelect}
+                    footer={tableFooter(
+                      t,
+                      allRows.length + (rootRow ? 1 : 0),
+                      atRoot && data?.whole ? null : viewRoot.name
+                    )}
                   />
-                ) : null
-              }
-            />
-          ) : state.status === "loading" ? (
-            <div className="grid content-start gap-3" aria-hidden="true">
-              <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="mt-4 h-48 w-full rounded-lg" />
-            </div>
-          ) : null}
-          {display === "chart" && viewRoot && state.status === "ready" ? (
-            // The heading stays; the rows scroll under it, in the room the readout leaves (never less
-            // than 12 rem: the aside itself scrolls then).
-            <ReadoutSection
-              title={t("map.inspector.table")}
-              className="min-h-48 flex-1 grid-rows-[auto_minmax(0,1fr)]"
-            >
-              <ReadoutScroll label={t("map.inspector.table")}>
-                <MapTable
-                  t={t}
-                  rows={inspectorRows}
-                  rootRow={rootRow}
-                  selectedKey={selectedKey ?? rootRow?.key ?? null}
-                  growthColumn={wideInspector}
-                  stickyHead
-                  onSelect={props.onSelect}
-                  footer={tableFooter(
-                    t,
-                    allRows.length + (rootRow ? 1 : 0),
-                    atRoot && data?.whole ? null : viewRoot.name
-                  )}
-                />
-              </ReadoutScroll>
-            </ReadoutSection>
-          ) : null}
-          {warnings.length > 0 ? (
-            <ShapeWarnings
-              t={t}
-              warnings={warnings}
-              actions={snapshot.actions}
-              details={snapshot.details}
-              onSelect={props.onSelect}
-              onReview={props.onReview}
-              onToggleDetails={props.onToggleDetails}
-              onRetryDetails={props.onRetryDetails}
-            />
-          ) : null}
+                </ReadoutScroll>
+              </ReadoutSection>
+            ) : null}
+            {warnings.length > 0 ? (
+              <ShapeWarnings
+                t={t}
+                warnings={warnings}
+                actions={snapshot.actions}
+                details={snapshot.details}
+                onSelect={props.onSelect}
+                onReview={props.onReview}
+                onToggleDetails={props.onToggleDetails}
+                onRetryDetails={props.onRetryDetails}
+              />
+            ) : null}
+          </ReadoutScroll>
         </aside>
       </div>
     </div>

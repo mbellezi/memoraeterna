@@ -236,20 +236,78 @@ describe("the inspector and the card scroll inside the page (F6 OVF)", () => {
   it("puts the inspector's table in its own scroller under a heading that stays, with its column heads sticky", async () => {
     await dom.render(<Harness />);
     await settle();
-    const scroller = $("aside [data-readout-scroll]");
-    expect(scroller).not.toBeNull();
-    expect(scroller!.getAttribute("role")).toBe("group");
-    const table = scroller!.querySelector("[data-map-table]");
+    const table = $("aside [data-map-table]");
     expect(table).not.toBeNull();
+    const scroller = table!.closest("[data-readout-scroll]");
+    expect(scroller!.getAttribute("role")).toBe("group");
+    expect(scroller!.getAttribute("aria-label")).toBe(t("map.inspector.table"));
     // The section holds the heading and the scroller only; it takes the room the readout leaves.
     const section = scroller!.parentElement!.parentElement!;
     expect(section.querySelector("h3")?.textContent).toBe(t("map.inspector.table"));
     for (const name of ["flex-1", "min-h-48"]) expect(tokens(section)).toContain(name);
     for (const head of table!.querySelectorAll("thead th"))
       expect(tokens(head)).toContain("sticky");
-    // The inspector is bounded by its row and scrolls whole only when its readout leaves no room.
+    // The inspector is bounded by its row; the whole of it is a scroller of the same kind.
     expect(tokens($("aside"))).toContain("min-h-0");
-    expect(tokens($("aside"))).toContain("@3xl:overflow-y-auto");
+    expect($("aside > div > [data-readout-scroll]")?.getAttribute("aria-label")).toBe(
+      t("topics.shape.panel.label")
+    );
+  });
+
+  /** A box that holds more than it shows: the scroll sizes the scrollers read (no layout in a DOM). */
+  function scrollMetrics(scrollHeight: number, clientHeight: number) {
+    const top = new WeakMap<Element, number>();
+    Object.defineProperties(dom.window.HTMLElement.prototype, {
+      scrollHeight: { get: () => scrollHeight, configurable: true },
+      clientHeight: { get: () => clientHeight, configurable: true },
+      scrollTop: {
+        get(this: Element) {
+          return top.get(this) ?? 0;
+        },
+        set(this: Element, value: number) {
+          top.set(this, value);
+        },
+        configurable: true
+      }
+    });
+  }
+
+  it("cues a panel that scrolls whole: the thumb, a fade at the foot and a focusable, named scroller", async () => {
+    scrollMetrics(1000, 400);
+    await dom.render(<Harness />);
+    await settle();
+    const scroller = $<HTMLElement>("aside > div > [data-readout-scroll]")!;
+    const cue = scroller.parentElement!;
+    expect(scroller.getAttribute("role")).toBe("group");
+    expect(scroller.getAttribute("aria-label")).toBe(t("topics.shape.panel.label"));
+    // It scrolls: it can take focus, and the 4 px thumb and the 24 px fade are drawn.
+    expect(scroller.getAttribute("tabindex")).toBe("0");
+    expect(cue.querySelector(":scope > [data-thumb]")).not.toBeNull();
+    const fade = cue.querySelector(":scope > [data-fade]");
+    expect(fade).not.toBeNull();
+    expect(fade!.getAttribute("aria-hidden")).toBe("true");
+    expect(tokens(fade)).toContain("h-6");
+    // The thumb's 12 px gutter is taken only while it scrolls.
+    expect(tokens(scroller)).toContain("pr-3");
+    // At the end the fade goes; the thumb stays.
+    scroller.scrollTop = 600;
+    await dom.act(() => {
+      scroller.dispatchEvent(new dom.window.Event("scroll"));
+    });
+    expect(cue.querySelector(":scope > [data-fade]")).toBeNull();
+    expect(cue.querySelector(":scope > [data-thumb]")).not.toBeNull();
+  });
+
+  it("draws no cue, takes no focus and keeps its width while the panel fits", async () => {
+    scrollMetrics(400, 400);
+    await dom.render(<Harness />);
+    await settle();
+    const scroller = $<HTMLElement>("aside > div > [data-readout-scroll]")!;
+    expect(scroller.hasAttribute("tabindex")).toBe(false);
+    expect(
+      scroller.parentElement!.querySelector(":scope > [data-fade], :scope > [data-thumb]")
+    ).toBeNull();
+    expect(tokens(scroller)).not.toContain("pr-3");
   });
 
   it('scrolls the card on "Só tabela", and the table there keeps its plain heads', async () => {
@@ -263,7 +321,7 @@ describe("the inspector and the card scroll inside the page (F6 OVF)", () => {
     );
     await click(only!);
     await settle();
-    expect($("aside [data-readout-scroll]")).toBeNull();
+    expect($("aside [data-map-table]")).toBeNull();
     const table = $("[data-map-table]")!;
     const tableCard = table.closest(".rounded-lg");
     expect(tokens(tableCard)).toContain("@3xl:overflow-y-auto");
