@@ -5223,6 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "Las flechas recorren las notas y luego las conexiones; Enter abre la nota; Esc limpia.",
+      "hintTopics": "Las flechas recorren los temas; Intro elige un tema y, otra vez, muestra sus notas; Esc limpia.",
       "label": "Grafo de {scope}: {notes} notas y {relations} conexiones."
     },
     "controls": {
@@ -5261,17 +5262,30 @@
       "unavailable": "Esta ventana no puede dibujar el grafo.",
       "unavailableBody": "La tabla muestra las mismas conexiones."
     },
+    "filter": {
+      "showAll": "Mostrar todas las conexiones",
+      "showSuggestions": "Mostrar solo las sugerencias"
+    },
     "group": {
       "description": "{topic}. Notas en el grafo: {notes}. Conexiones con otros temas: {count}."
     },
     "headline": {
+      "capped": "las {drawn} notas más conectadas de {total}",
+      "ofNotes": "{linked} de las {total}",
       "one": "{connections} une {notes} en {topics}",
       "other": "{connections} unen {notes} en {topics}",
       "plainOne": "{connections} une {notes}",
       "plainOther": "{connections} unen {notes}"
     },
     "key": {
-      "line": "línea = conexión, del color del tipo al señalar"
+      "arrow": "la punta señala la nota de destino",
+      "disc": "disco = tema, área = número de notas",
+      "hueShared": "Hay más temas que colores: algunos repiten un color y los nombres los distinguen.",
+      "line": "línea = conexión, del color del tipo al señalar",
+      "rim": "punto diminuto = nota sin conexión en esta rama",
+      "size": "tamaño del punto = número de conexiones",
+      "topicLine": "línea entre discos: grosor = número de conexiones, el número en el medio",
+      "views": "Temas: un disco por tema · Notas: un punto por nota"
     },
     "kicker": {
       "branch": "Grafo · rama {title}",
@@ -5293,23 +5307,33 @@
       "connectionsOf": "Conexiones de esta nota",
       "facts": {
         "connections": "Conexiones",
+        "inside": "Dentro del tema",
+        "links": "Con otros temas",
         "notes": "Notas",
+        "ofTotal": "de {total}",
         "suggestions": "Sugeridas"
       },
+      "filterHint": "Elige un tipo para ver solo esas conexiones, en el dibujo y en la tabla. Esc limpia.",
       "kicker": {
         "note": "Nota",
         "overview": "Lectura",
-        "relation": "Conexión"
+        "relation": "Conexión",
+        "topic": "Tema"
       },
       "label": "Lectura del grafo",
       "lists": "Detalles de la rama",
       "notesOf": "Notas de esta conexión",
-      "pick": "Señala una nota o una conexión en el dibujo, o elige una fila de la tabla, para leer aquí los detalles. Un clic elige; un doble clic abre la nota junto al Mapa."
+      "pick": "Señala una nota o una conexión en el dibujo, o elige una fila de la tabla, para leer aquí los detalles. Un clic elige; un doble clic abre la nota junto al Mapa.",
+      "showTopic": "Ver las notas de este tema",
+      "suggestionsMeta": "aún sin decisión",
+      "suggestionsRow": "Sugerencias",
+      "topicLinks": "Vínculos con otros temas"
     },
     "scope": {
       "above": "Arriba",
       "areas": "Áreas",
       "beside": "Al lado",
+      "current": "Alcance: rama",
       "inside": "Dentro",
       "label": "Rama: {title}",
       "menu": "Elegir la rama",
@@ -5320,7 +5344,15 @@
       "one": "{count} sugerencia del Jardinero espera decisión y se dibuja discontinua.",
       "other": "{count} sugerencias del Jardinero esperan decisión y se dibujan discontinuas."
     },
-    "untitledTopic": "Tema sin nombre"
+    "topic": {
+      "description": "{topic}. Notas: {notes}."
+    },
+    "untitledTopic": "Tema sin nombre",
+    "view": {
+      "label": "Ver por",
+      "notes": "Notas",
+      "topics": "Temas"
+    }
   },
   "mapRelationsTable": {
     "caption": "Las mismas conexiones del grafo, una fila por conexión",
@@ -6239,6 +6271,10 @@
       "showChart": "Ver el gráfico",
       "showList": "Ver como lista",
       "showTable": "Ver como tabla"
+    },
+    "fullWindow": {
+      "enter": "Ocupar toda la ventana",
+      "exit": "Volver al tamaño normal"
     },
     "headline": {
       "andMoreOne": "y {count} más",

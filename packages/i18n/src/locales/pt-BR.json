@@ -5223,6 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "As setas percorrem as notas e depois as conexões; Enter abre a nota; Esc limpa.",
+      "hintTopics": "As setas percorrem os tópicos; Enter escolhe um tópico e, de novo, mostra as notas dele; Esc limpa.",
       "label": "Grafo de {scope}: {notes} notas e {relations} conexões."
     },
     "controls": {
@@ -5261,17 +5262,30 @@
       "unavailable": "Esta janela não consegue desenhar o grafo.",
       "unavailableBody": "A tabela traz as mesmas conexões."
     },
+    "filter": {
+      "showAll": "Mostrar todas as conexões",
+      "showSuggestions": "Mostrar só as sugestões"
+    },
     "group": {
       "description": "{topic}. Notas no grafo: {notes}. Conexões com outros tópicos: {count}."
     },
     "headline": {
+      "capped": "as {drawn} notas mais ligadas de {total}",
+      "ofNotes": "{linked} das {total}",
       "one": "{connections} liga {notes} em {topics}",
       "other": "{connections} ligam {notes} em {topics}",
       "plainOne": "{connections} liga {notes}",
       "plainOther": "{connections} ligam {notes}"
     },
     "key": {
-      "line": "linha = conexão, na cor do tipo ao apontar"
+      "arrow": "a ponta indica a nota de destino",
+      "disc": "disco = tópico, área = número de notas",
+      "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
+      "line": "linha = conexão, na cor do tipo ao apontar",
+      "rim": "ponto minúsculo = nota sem conexão neste ramo",
+      "size": "tamanho do ponto = número de conexões",
+      "topicLine": "linha entre discos: espessura = número de conexões, o número no meio",
+      "views": "Tópicos: um disco por tópico · Notas: um ponto por nota"
     },
     "kicker": {
       "branch": "Grafo · ramo {title}",
@@ -5293,23 +5307,33 @@
       "connectionsOf": "Conexões desta nota",
       "facts": {
         "connections": "Conexões",
+        "inside": "Dentro do tópico",
+        "links": "Com outros tópicos",
         "notes": "Notas",
+        "ofTotal": "de {total}",
         "suggestions": "Sugeridas"
       },
+      "filterHint": "Escolha um tipo para ver só essas conexões, no desenho e na tabela. Esc limpa.",
       "kicker": {
         "note": "Nota",
         "overview": "Leitura",
-        "relation": "Conexão"
+        "relation": "Conexão",
+        "topic": "Tópico"
       },
       "label": "Leitura do grafo",
       "lists": "Detalhes do ramo",
       "notesOf": "Notas desta conexão",
-      "pick": "Aponte para uma nota ou uma conexão no desenho, ou escolha uma linha da tabela, para ler os detalhes aqui. Um clique escolhe; um duplo clique abre a nota ao lado do Mapa."
+      "pick": "Aponte para uma nota ou uma conexão no desenho, ou escolha uma linha da tabela, para ler os detalhes aqui. Um clique escolhe; um duplo clique abre a nota ao lado do Mapa.",
+      "showTopic": "Ver as notas deste tópico",
+      "suggestionsMeta": "ainda sem decisão",
+      "suggestionsRow": "Sugestões",
+      "topicLinks": "Ligações com outros tópicos"
     },
     "scope": {
       "above": "Acima",
       "areas": "Áreas",
       "beside": "Ao lado",
+      "current": "Escopo: ramo",
       "inside": "Dentro",
       "label": "Ramo: {title}",
       "menu": "Escolher o ramo",
@@ -5320,7 +5344,15 @@
       "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
       "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
     },
-    "untitledTopic": "Tópico sem nome"
+    "topic": {
+      "description": "{topic}. Notas: {notes}."
+    },
+    "untitledTopic": "Tópico sem nome",
+    "view": {
+      "label": "Ver por",
+      "notes": "Notas",
+      "topics": "Tópicos"
+    }
   },
   "mapRelationsTable": {
     "caption": "As mesmas conexões do grafo, uma linha por conexão",
@@ -6239,6 +6271,10 @@
       "showChart": "Ver o gráfico",
       "showList": "Ver como lista",
       "showTable": "Ver como tabela"
+    },
+    "fullWindow": {
+      "enter": "Ocupar a janela inteira",
+      "exit": "Voltar ao tamanho normal"
     },
     "headline": {
       "andMoreOne": "e mais {count}",

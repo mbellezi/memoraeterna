@@ -9,6 +9,7 @@ export * from "./backdrop";
 export * from "./chart-cursor";
 export * from "./chart-frame";
 export * from "./focus-ring";
+export * from "./full-window";
 export * from "./font-metrics";
 export * from "./headline";
 export * from "./how-to-read";

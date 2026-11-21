@@ -5223,6 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "Le frecce scorrono le note e poi le connessioni; Invio apre la nota; Esc azzera.",
+      "hintTopics": "Le frecce scorrono gli argomenti; Invio sceglie un argomento e, di nuovo, ne mostra le note; Esc cancella.",
       "label": "Grafo di {scope}: {notes} note e {relations} connessioni."
     },
     "controls": {
@@ -5261,17 +5262,30 @@
       "unavailable": "Questa finestra non può disegnare il grafo.",
       "unavailableBody": "La tabella riporta le stesse connessioni."
     },
+    "filter": {
+      "showAll": "Mostra tutte le connessioni",
+      "showSuggestions": "Mostra solo i suggerimenti"
+    },
     "group": {
       "description": "{topic}. Note nel grafo: {notes}. Connessioni con altri argomenti: {count}."
     },
     "headline": {
+      "capped": "le {drawn} note più connesse su {total}",
+      "ofNotes": "{linked} delle {total}",
       "one": "{connections} collega {notes} in {topics}",
       "other": "{connections} collegano {notes} in {topics}",
       "plainOne": "{connections} collega {notes}",
       "plainOther": "{connections} collegano {notes}"
     },
     "key": {
-      "line": "linea = connessione, del colore del tipo al passaggio"
+      "arrow": "la punta indica la nota di destinazione",
+      "disc": "disco = argomento, area = numero di note",
+      "hueShared": "Ci sono più argomenti che colori: alcuni ripetono un colore e i nomi li distinguono.",
+      "line": "linea = connessione, del colore del tipo al passaggio",
+      "rim": "puntino = nota senza connessioni in questo ramo",
+      "size": "dimensione del punto = numero di connessioni",
+      "topicLine": "linea tra dischi: spessore = numero di connessioni, il numero a metà",
+      "views": "Argomenti: un disco per argomento · Note: un punto per nota"
     },
     "kicker": {
       "branch": "Grafo · ramo {title}",
@@ -5293,23 +5307,33 @@
       "connectionsOf": "Connessioni di questa nota",
       "facts": {
         "connections": "Connessioni",
+        "inside": "Dentro l’argomento",
+        "links": "Con altri argomenti",
         "notes": "Note",
+        "ofTotal": "su {total}",
         "suggestions": "Suggerite"
       },
+      "filterHint": "Scegli un tipo per vedere solo quelle connessioni, nel disegno e nella tabella. Esc cancella.",
       "kicker": {
         "note": "Nota",
         "overview": "Lettura",
-        "relation": "Connessione"
+        "relation": "Connessione",
+        "topic": "Argomento"
       },
       "label": "Lettura del grafo",
       "lists": "Dettagli del ramo",
       "notesOf": "Note di questa connessione",
-      "pick": "Punta una nota o una connessione nel disegno, o scegli una riga della tabella, per leggere qui i dettagli. Un clic sceglie; un doppio clic apre la nota accanto alla Mappa."
+      "pick": "Punta una nota o una connessione nel disegno, o scegli una riga della tabella, per leggere qui i dettagli. Un clic sceglie; un doppio clic apre la nota accanto alla Mappa.",
+      "showTopic": "Vedi le note di questo argomento",
+      "suggestionsMeta": "ancora senza decisione",
+      "suggestionsRow": "Suggerimenti",
+      "topicLinks": "Collegamenti con altri argomenti"
     },
     "scope": {
       "above": "Sopra",
       "areas": "Aree",
       "beside": "Accanto",
+      "current": "Ambito: ramo",
       "inside": "Dentro",
       "label": "Ramo: {title}",
       "menu": "Scegli il ramo",
@@ -5320,7 +5344,15 @@
       "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
       "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
     },
-    "untitledTopic": "Argomento senza nome"
+    "topic": {
+      "description": "{topic}. Note: {notes}."
+    },
+    "untitledTopic": "Argomento senza nome",
+    "view": {
+      "label": "Vedi per",
+      "notes": "Note",
+      "topics": "Argomenti"
+    }
   },
   "mapRelationsTable": {
     "caption": "Le stesse connessioni del grafo, una riga per connessione",
@@ -6239,6 +6271,10 @@
       "showChart": "Mostra il grafico",
       "showList": "Mostra come elenco",
       "showTable": "Mostra come tabella"
+    },
+    "fullWindow": {
+      "enter": "Riempi la finestra",
+      "exit": "Torna alla dimensione normale"
     },
     "headline": {
       "andMoreOne": "e {count} in più",
