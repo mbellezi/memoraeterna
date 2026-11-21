@@ -477,8 +477,8 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
       assert.ok(n > 0, `the fixture puts rows in ${object}`);
     await seedGraph(history);
     const drop = await verifyDrop(history, journal, workDir, dropped);
-    const withGraph = await verifyClaimCleanup(history, "with the graph");
-    assert.equal(withGraph.claimNodesBefore, 2, "the graph held two Claim vertices");
+    const graphPresent = await verifyClaimCleanup(history, "with the graph");
+    assert.equal(graphPresent.claimNodesBefore, 2, "the graph held two Claim vertices");
 
     // 2. An empty database from the baseline: the same shape, and no graph to clean.
     const empty = await database("memora_f6_drop_empty");
@@ -490,7 +490,7 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
     const seededShape = await shape(empty);
     for (const key of Object.keys(final) as Array<keyof Shape>)
       assertSameLines(seededShape[key], final[key], `baseline and pending paths agree: ${key}`);
-    const withoutGraph = await verifyClaimCleanup(empty, "without the graph");
+    const graphAbsent = await verifyClaimCleanup(empty, "without the graph");
     assert.equal((await graphCounts(empty)).graph, false, "the cleanup creates no graph");
 
     return {
@@ -501,8 +501,8 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
       keptTables: drop.keptTables,
       keptTablesWithRows: drop.keptTablesWithRows,
       migrationMs: drop.migrationMs,
-      withGraph,
-      withoutGraph
+      graphPresent,
+      graphAbsent
     };
   } finally {
     for (const pool of pools.reverse()) await closePgPool(pool).catch(() => undefined);
