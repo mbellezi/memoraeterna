@@ -56,6 +56,7 @@ import { readE1Extras } from "./soak-queries.js";
 import { decisionsOptInProblem, realWriterProblems } from "./soak-real-writer.js";
 import { fileEventSink, soakFiles } from "./soak-records.js";
 import { findRealRemoteReach, realRemoteProblem } from "./soak-routes.js";
+import { repositoryDigest, type SoakStyleDeps } from "./soak-style.js";
 import { HarnessTokenCap, composeAdapterDecorators } from "./soak-token-cap.js";
 import { settleMs, WindowRunner, type ControlsChange, type WindowPorts } from "./soak-windows.js";
 import { workerPredicateVersion } from "./soak-workers.js";
@@ -151,6 +152,11 @@ export interface SoakDriverDeps {
   jobs: { wake(): void };
   /** F4 (the 7-day profile). */
   f4?: SoakF4Deps;
+  /**
+   * F6 (a soak-style profile, T195): the topic services of the exact-undo drill and the end-state
+   * read: `topicTreeServices.service`'s `mutate` and `undo`, and `topicTreeServices.read`'s `shape`.
+   */
+  style?: Pick<SoakStyleDeps, "topics">;
 }
 
 function stamp(now: Date): string {
@@ -361,6 +367,9 @@ export function prepareSoak(
         faults,
         jobs: deps.jobs,
         logger: console_,
+        ...(deps.style
+          ? { style: { topics: deps.style.topics, digest: repositoryDigest(deps.pool) } }
+          : {}),
         ...(f4Plan && f4Deps && cap
           ? {
               f4: {

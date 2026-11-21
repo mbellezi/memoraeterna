@@ -14,6 +14,8 @@ export type SoakKnobRefusalCode =
   | "catalogHeadersOff"
   | "invalidValue"
   | "dataRoot"
+  | "wrongBase"
+  | "localWriter"
   | "realWriter"
   | "decisions"
   | "capture"

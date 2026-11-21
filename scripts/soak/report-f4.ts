@@ -39,6 +39,7 @@ import type {
   TaskRunRecord
 } from "../../apps/desktop/src/main/services/dev/soak-records.ts";
 import { e1RunLines } from "./report-e1.ts";
+import { maxOf, minOf } from "./extremes.ts";
 import type { Check, CheckStatus, LoadedRun } from "./report.ts";
 
 const minute = 60_000;
@@ -672,7 +673,8 @@ export function e2Check(run: LoadedRun, context: F4Context): Check {
     bar: "<= 1 % of distinct (kind, subject, fingerprint) inputs with a non-skipped attempt (inputs whose failures were all injected are left out of both)",
     status: inputs.length === 0 ? "review" : rate <= 0.01 ? "pass" : "fail",
     value: `${counted.length} quarantined of ${inputs.length} input(s) = ${pct(counted.length, inputs.length)}; ${[...attempts.keys()].filter(excluded).length} injected-only input(s) left out`,
-    details: counted.slice(0, 12).map((key) => key.replaceAll("\u0000", " ").trimEnd())
+    details: counted.slice(0, 12).map((key) => key.replaceAll("\u0000", " ").trimEnd()),
+    data: { quarantined: counted.length, inputs: inputs.length }
   };
 }
 
@@ -1082,8 +1084,11 @@ export function e4Check(run: LoadedRun): Check {
     const from = first ? toMs(first.at) : 0;
     const to = end ? toMs(end.at) : runEnd(run);
     const inWindow = samples.filter((s) => toMs(s.at) >= from && toMs(s.at) <= to && s.budget);
-    const capUsd = Math.min(...inWindow.map((s) => s.budget!.capUsd));
-    const spent = Math.max(0, ...inWindow.map((s) => s.budget!.spentUsd));
+    const capUsd = minOf(inWindow.map((s) => s.budget!.capUsd));
+    const spent = maxOf(
+      inWindow.map((s) => s.budget!.spentUsd),
+      0
+    );
     // One attempt's estimate: the window's own (the cap is set from it), or the largest priced
     // background attempt in the window (the fake bills what the budget reserved for it), plus the
     // estimate its audit row kept for usage it did not report. A row's `budgetEstimateUsd` alone
@@ -1109,7 +1114,7 @@ export function e4Check(run: LoadedRun): Check {
               1_000_000
             : 0) + (row.budgetEstimateUsd ?? 0)
       );
-    const attempt = Math.max(planned, ...billed);
+    const attempt = maxOf(billed, planned);
     const over = spent - capUsd;
     const seen80 = money.some((truth) => truth.id.endsWith("#80") && truth.phase === "start");
     const seen100 = money.some((truth) => truth.id.endsWith("#100") && truth.phase === "start");
@@ -1451,6 +1456,15 @@ type LaneFailure = "unauthorized" | "unreachable" | "unavailable";
  */
 function exchangeFailure(exchange: ExchangeRecord): LaneFailure | "answer" | null {
   if (exchange.outcome === "server_stopped") return null;
+  // A request the caller cancelled in flight says nothing of the provider (it neither failed nor
+  // answered): it must not reset the lane's remembered failure (F6 T195, FU-25).
+  if (
+    exchange.outcome === "client_closed" &&
+    exchange.status === 0 &&
+    exchange.kind === "none" &&
+    !exchange.injected
+  )
+    return null;
   if (exchange.kind === "enotfound") return "unreachable";
   if (["refused", "stall", "late_first_byte"].includes(exchange.kind)) return "unavailable";
   if (exchange.status === 401 || exchange.status === 403) return "unauthorized";
@@ -1682,8 +1696,7 @@ export function computeE5(run: LoadedRun): E5Result {
     // (ii) after the settle of every transition so far.
     if (!status) continue;
     const happened = transitions.filter((entry) => entry.at <= at);
-    if (happened.length > 0 && at < Math.max(...happened.map((entry) => entry.settleUntil)))
-      continue;
+    if (happened.length > 0 && at < maxOf(happened.map((entry) => entry.settleUntil))) continue;
     const active = new Map<string, GroundTruthRecord>();
     for (const entry of happened) {
       if (entry.record.phase === "start") active.set(entry.record.id, entry.record);

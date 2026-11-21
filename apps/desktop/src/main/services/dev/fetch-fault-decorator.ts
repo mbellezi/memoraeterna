@@ -182,6 +182,8 @@ interface ExchangeNote {
   /** Bytes of the request body forwarded to the provider. */
   forwarded?: number;
   synthetic?: boolean;
+  /** The fault the schedule planned for a request that never met it (a cancelled planned stall). */
+  plannedFault?: string;
   retryAfterSeconds?: number;
   /** When the client left (epoch ms), and when the last piece of the body was written. */
   closedAt?: number;
@@ -293,6 +295,7 @@ export class FetchFaultInjector {
         plannedMs: note.plannedMs ?? null,
         forwardedBytes: note.forwarded ?? 0,
         ...(note.synthetic ? { synthetic: true } : {}),
+        ...(note.plannedFault ? { plannedFault: note.plannedFault } : {}),
         ...(note.injected ? { tag: injectedTag } : {}),
         ...(window ? { window: window.id } : {})
       });
@@ -397,7 +400,25 @@ export class FetchFaultInjector {
     // The request goes to the provider (once the cap admitted it); a planned stall wraps the answer.
     call?.beforeForward?.();
     if (call) call.forwardedRequests += 1;
-    const response = await this.real(input, init);
+    let response: Response;
+    try {
+      response = await this.real(input, init);
+    } catch (error) {
+      // The caller cancelled the request in flight (its deadline, a stop): the provider may have
+      // received it, so the ledger keeps an exchange that says the client left (F6 T195, FU-25).
+      if (signal?.aborted)
+        // Never an injected exchange (the planned stall did not take effect before the client left),
+        // so no injected-fault or stall-bound reading counts it; `plannedFault` shows what was planned.
+        record("none", {
+          status: 0,
+          injected: false,
+          ...(fault?.kind === "stall" ? { plannedFault: "stall" } : {}),
+          outcome: "client_closed",
+          forwarded: requestBytes,
+          closedAt: this.now()
+        });
+      throw error;
+    }
     // A refusal by the provider (an HTTP error) bills nothing.
     if (call && !response.ok) call.refusedRequests += 1;
     if (fault?.kind !== "stall" || !response.body || !response.ok) {
