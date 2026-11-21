@@ -5223,7 +5223,7 @@
           "thisNote": "esta nota"
         },
         "chart": {
-          "help": "As setas percorrem as conexões no sentido do relógio e as selecionam; Page Up e Page Down saltam de tipo; Enter abre a nota.",
+          "help": "As setas percorrem as conexões no sentido do relógio e as selecionam; Page Up e Page Down saltam de tipo; Enter abre a nota. Quando a leitura fica sob o desenho, a linha Selecionada vem antes dele no Tab.",
           "label": "Grafo centrado na nota: {connections} por tipo e confiança",
           "listLabel": "As conexões desta nota"
         },
@@ -5311,7 +5311,8 @@
           "nothingSelected": "Nada selecionado",
           "nothingHint": "Escolha uma conexão no desenho ou na lista; as setas também percorrem o desenho.",
           "suggestedAs": "sugerida como {kind}",
-          "selectedStrip": "Selecionada:"
+          "selectedStrip": "Selecionada:",
+          "nothingStrip": "escolha uma conexão no desenho ou na lista"
         },
         "scope": {
           "branchHint": "As notas de um tópico e as ligações entre elas",

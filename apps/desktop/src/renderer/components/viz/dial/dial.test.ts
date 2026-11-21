@@ -19,6 +19,7 @@ import {
   leaderGapFor,
   ringOf,
   ringWordFont,
+  viewMaxWidth,
   wideHostFrom
 } from "./dial-layout";
 import {
@@ -316,6 +317,22 @@ describe("a suggestion with and without a direction (round 4)", () => {
     );
   });
 
+  it("keeps a directed suggestion's direction on its label in a mixed sector (round 5)", () => {
+    const model = buildDialModel(
+      answer([
+        edge(2, { direction: "hi_to_lo" }),
+        edge(3, { direction: "lo_to_hi" }),
+        edge(4, { direction: "hi_to_lo", state: "suggested" })
+      ])
+    );
+    const sector = sectors(model).find((each) => each.kind === "supports")!;
+    expect(sectorHeader(pt, "supports", sector.members)).toBe("apoio · 3");
+    const suggestion = model.neighbours.find((each) => each.suggested)!;
+    expect(metaLine(pt, suggestion, false)).toBe("sugerida · apoia esta nota");
+    // Under a directed header it says "sugerida" alone.
+    expect(metaLine(pt, suggestion, true)).toBe("sugerida");
+  });
+
   it("says what an undirected suggestion was suggested as, never 'ligada por apoio'", () => {
     const item = supportsSuggestion(setModel("neighbours-11"));
     expect(item.direction).toBe("none");
@@ -447,6 +464,64 @@ describe("the dial's layout", () => {
         .leaderGapMin;
     expect(at("neighbours-11")).toBeGreaterThanOrEqual(12);
     expect(at("neighbours-40")).toBeGreaterThanOrEqual(6);
+  });
+
+  it("keeps every view inside its host in five languages, a long phrase falling back to its noun", () => {
+    // The verifier's inputs (round 5): 5 and 12 of one undirected kind, half suggested; 12
+    // outgoing examples; and the record's sets.
+    const undirected = (count: number, type: string) =>
+      buildDialModel(
+        answer(
+          Array.from({ length: count }, (_, index) =>
+            edge(index + 2, {
+              type,
+              direction: "unknown",
+              ...(index % 2 === 0 ? { state: "suggested" as const } : {})
+            })
+          )
+        )
+      );
+    const outgoing = (count: number, type: string) =>
+      buildDialModel(
+        answer(
+          Array.from({ length: count }, (_, index) =>
+            edge(index + 2, { type, direction: "lo_to_hi" })
+          )
+        )
+      );
+    const models: [string, (language: "pt-BR" | "en") => DialModel][] = [
+      ...(["neighbours-5", "neighbours-11", "neighbours-24", "neighbours-40"] as const).map(
+        (name): [string, (language: "pt-BR" | "en") => DialModel] => [
+          name,
+          (language) => setModel(name, language)
+        ]
+      ),
+      ...[5, 12].flatMap((count) =>
+        ["contradicts", "supports", "extends", "example_of", "depends_on"].map(
+          (type): [string, () => DialModel] => [
+            `${count} undirected ${type}`,
+            () => undirected(count, type)
+          ]
+        )
+      ),
+      ["12 outgoing examples", () => outgoing(12, "example_of")],
+      ["12 contradictions", () => outgoing(12, "contradicts")]
+    ];
+    for (const locale of ["pt-BR", "en", "es", "fr", "it"] as const) {
+      const t = createTranslator(locale);
+      for (const [name, model] of models)
+        for (const size of ["wide", "compact"] as const) {
+          const layout = layoutDial({
+            t,
+            model: model(locale === "pt-BR" ? "pt-BR" : "en"),
+            size,
+            measure: tableMeasure
+          });
+          const width = layout.view.x1 - layout.view.x0;
+          expect([name, locale, size, layout.defects]).toEqual([name, locale, size, []]);
+          expect(width).toBeLessThanOrEqual(viewMaxWidth);
+        }
+    }
   });
 
   it("draws no chart text under 12 px in either width class, the figure never scaled down", () => {

@@ -183,14 +183,16 @@ const strengthOf: Readonly<Record<DialBand, number>> = { high: 0, medium: 1, low
 export function dialGroups(
   t: Translator,
   model: Pick<DialModel, "neighbours">,
-  geometry: DialGeometry
+  geometry: DialGeometry,
+  nounHeaders: ReadonlySet<string> = new Set()
 ): SweepGroup[] {
   return sectors(model).map(({ kind, members }) => {
-    const directed = headerIsDirected(kind, members);
+    // A noun header says no direction, so its labels say theirs.
+    const directed = !nounHeaders.has(kind) && headerIsDirected(kind, members);
     const subheader = sectorSuggested(t, members);
     return {
       id: kind,
-      header: sectorHeader(t, kind, members),
+      header: sectorHeader(t, kind, members, nounHeaders.has(kind) ? "noun" : "phrase"),
       ...(subheader ? { subheader } : {}),
       items: members.map((each) => {
         const meta = geometry.regime === "full" ? metaLine(t, each, directed) : "";
@@ -287,16 +289,55 @@ const spokeWidth: Readonly<Record<DialBand, number>> = {
  * It knows no selection (T212 round 2): marks, labels and leaders never move when the person
  * selects or hovers; the figure draws the selection's ring and spoke over this layout.
  */
-export function layoutDial({
+/**
+ * The widest view any figure may take (T212 round 5): the narrowest host that draws the wide size,
+ * for both sizes, so the SVG never scrolls inside its card.
+ */
+export const viewMaxWidth = wideHostFrom;
+
+/**
+ * The whole dial for a model. A sector phrase that would push the view past `viewMaxWidth`, or
+ * past its column and the overhang a header may take, falls back to its noun form ("contraddizione
+ * · 5"), widest first, until the view fits (T212 round 5).
+ */
+export function layoutDial(input: {
+  t: Translator;
+  model: Pick<DialModel, "neighbours">;
+  size: DialSize;
+  measure: MeasureText;
+}): DialLayout {
+  const noun = new Set<string>();
+  for (;;) {
+    const layout = placeDial({ ...input, nounHeaders: noun });
+    const tooWide = layout.defects
+      .filter((each) => each.startsWith("header too wide: "))
+      .map((each) => each.slice("header too wide: ".length));
+    const overflow = layout.view.x1 - layout.view.x0 > viewMaxWidth;
+    const candidates = layout.sweep.headers
+      .filter((header) => header.groupId !== "related" && !noun.has(header.groupId))
+      .filter((header) => tooWide.length === 0 || tooWide.includes(header.groupId))
+      .sort((a, b) => b.box.x1 - b.box.x0 - (a.box.x1 - a.box.x0));
+    if ((tooWide.length === 0 && !overflow) || candidates.length === 0) {
+      if (overflow)
+        layout.defects.push(`view wider than its host: ${layout.view.x1 - layout.view.x0}`);
+      return layout;
+    }
+    noun.add(candidates[0]!.groupId);
+  }
+}
+
+function placeDial({
   t,
   model,
   size,
-  measure
+  measure,
+  nounHeaders
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours">;
   size: DialSize;
   measure: MeasureText;
+  nounHeaders: ReadonlySet<string>;
 }): DialLayout {
   const count = model.neighbours.length;
   const regime = dialRegime(count);
@@ -304,7 +345,7 @@ export function layoutDial({
   const { cx, cy } = geometry;
   const style = dialStyle(regime, count);
   const sweep = sweepDialLabels({
-    groups: dialGroups(t, model, geometry),
+    groups: dialGroups(t, model, geometry, nounHeaders),
     geometry: {
       cx,
       cy,

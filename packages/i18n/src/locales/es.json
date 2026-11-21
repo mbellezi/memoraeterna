@@ -5223,7 +5223,7 @@
           "thisNote": "esta nota"
         },
         "chart": {
-          "help": "Las flechas recorren las conexiones en el sentido del reloj y las seleccionan; Re Pág y Av Pág saltan de tipo; Intro abre la nota.",
+          "help": "Las flechas recorren las conexiones en el sentido del reloj y las seleccionan; Re Pág y Av Pág saltan de tipo; Intro abre la nota. Cuando la lectura queda bajo el dibujo, la línea Seleccionada va antes en el orden del Tab.",
           "label": "Grafo centrado en la nota: {connections} por tipo y confianza",
           "listLabel": "Las conexiones de esta nota"
         },
@@ -5311,7 +5311,8 @@
           "nothingSelected": "Nada seleccionado",
           "nothingHint": "Elige una conexión en el dibujo o en la lista; las flechas también recorren el dibujo.",
           "suggestedAs": "sugerida como {kind}",
-          "selectedStrip": "Seleccionada:"
+          "selectedStrip": "Seleccionada:",
+          "nothingStrip": "elige una conexión en el dibujo o en la lista"
         },
         "scope": {
           "branchHint": "Las notas de un tema y los vínculos entre ellas",

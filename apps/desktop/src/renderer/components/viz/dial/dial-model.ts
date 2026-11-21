@@ -227,12 +227,19 @@ function sectorWay(members: readonly Pick<DialNeighbour, "direction">[]): DialDi
 export function sectorHeader(
   t: Translator,
   k: RelationKind,
-  members: readonly Pick<DialNeighbour, "direction">[]
+  members: readonly Pick<DialNeighbour, "direction">[],
+  form: "phrase" | "noun" = "phrase"
 ): string {
   const count = members.length;
   const values = { count: formatCount(t.locale, count) };
   const n = isSingular(t.locale, count) ? "One" : "Other";
-  const way = sectorWay(members);
+  const way = form === "noun" ? null : sectorWay(members);
+  // The noun form ("contraddizione · 5") is the chart's fallback where the phrase would push the
+  // figure past its host (T212 round 5); related has one form.
+  if (form === "noun" && k !== "related")
+    return t("map.grafo.center.header.mixed", {
+      values: { kind: kindWord(t, k, 1), count: values.count }
+    });
   return k === "related"
     ? t(`map.grafo.center.header.related${n}` as MessageKey, { values })
     : way === null && k === "contradicts"
@@ -307,8 +314,13 @@ export const otherBranchTail = " ↗";
  */
 export function metaLine(t: Translator, item: DialNeighbour, directedHeader: boolean): string {
   const parts: string[] = [];
-  if (item.suggested) parts.push(t("map.grafo.center.meta.suggested"));
-  else if (!directedHeader && item.direction === "none")
+  if (item.suggested) {
+    parts.push(t("map.grafo.center.meta.suggested"));
+    // In a sector whose header says no direction, a suggestion the decider gave one says it
+    // (T212 round 5: "sugerida · apoia esta nota").
+    if (!directedHeader && item.direction !== "none")
+      parts.push(relationPhrase(t, item.kind, item.direction));
+  } else if (!directedHeader && item.direction === "none")
     parts.push(t("map.grafo.center.meta.noDirection"));
   else if (!directedHeader) parts.push(relationPhrase(t, item.kind, item.direction));
   if (item.band === "unknown") parts.push(t("map.grafo.center.meta.unknownConfidence"));

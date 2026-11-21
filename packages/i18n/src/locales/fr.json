@@ -5223,7 +5223,7 @@
           "thisNote": "cette note"
         },
         "chart": {
-          "help": "Les flèches parcourent les connexions dans le sens des aiguilles d’une montre et les sélectionnent ; Page précédente et Page suivante sautent de type ; Entrée ouvre la note.",
+          "help": "Les flèches parcourent les connexions dans le sens des aiguilles d’une montre et les sélectionnent ; Page précédente et Page suivante sautent de type ; Entrée ouvre la note. Quand la lecture est sous le dessin, la ligne Sélectionnée vient avant lui dans l’ordre de tabulation.",
           "label": "Graphe centré sur la note : {connections} par type et par confiance",
           "listLabel": "Les connexions de cette note"
         },
@@ -5311,7 +5311,8 @@
           "nothingSelected": "Rien de sélectionné",
           "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin.",
           "suggestedAs": "suggérée comme {kind}",
-          "selectedStrip": "Sélectionnée :"
+          "selectedStrip": "Sélectionnée :",
+          "nothingStrip": "choisissez une connexion dans le dessin ou dans la liste"
         },
         "scope": {
           "branchHint": "Les notes d’un sujet et les liens entre elles",

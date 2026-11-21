@@ -9,6 +9,7 @@ import { dialNeighbourhood, dialRelationDetail, dialSet } from "./__fixtures__/d
 import { DialView } from "./Dial";
 import { SmallDial, SmallDialCounts } from "./SmallDial";
 import { buildDialModel } from "./dial-model";
+import { useKnownNote } from "./dial-reads";
 
 // The dial in a real DOM (round 2, item 9): the reads, the keyboard, the selection and the live
 // region run their effects here.
@@ -304,6 +305,92 @@ describe("selection and the keyboard", () => {
     } finally {
       dom.window.Element.prototype.getBoundingClientRect = real;
     }
+  });
+
+  it("keeps the stacked selection line two lines high before and after a selection (round 5)", async () => {
+    const real = dom.window.Element.prototype.getBoundingClientRect;
+    dom.window.Element.prototype.getBoundingClientRect = function () {
+      return {
+        width: 860,
+        height: 600,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 860,
+        bottom: 600
+      } as DOMRect;
+    };
+    try {
+      await dom.render(view(dialNeighbourhood(dialSet("neighbours-40"))));
+      await settle();
+      const strip = () => dom.document.querySelector("[data-dial-selected-strip]")!;
+      expect(strip().textContent).toContain("Nada selecionado");
+      expect(strip().className).toContain("min-h-10");
+      await dom.act(() => {
+        items()[0]!.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+      });
+      await settle();
+      expect(strip().textContent).toContain("Selecionada:");
+      expect(strip().className).toContain("min-h-10");
+      expect(strip().querySelector("p")!.className).toContain("line-clamp-2");
+      expect(strip().querySelector("p")!.getAttribute("title")).toContain("Selecionada:");
+    } finally {
+      dom.window.Element.prototype.getBoundingClientRect = real;
+    }
+  });
+});
+
+describe("the note's heading when its neighbourhood fails (useKnownNote)", () => {
+  function Probe({ noteId, wanted }: { noteId: string; wanted: boolean }) {
+    const known = useKnownNote(noteId, wanted);
+    return <p data-known="">{known ? `${known.title} | ${known.topicTitle ?? ""}` : "none"}</p>;
+  }
+  const located = (id: string) => ({
+    object: { kind: "note", id, title: "A nota" },
+    primaryPath: [
+      { kind: "topic", id: "00000000-0000-4000-8000-000000000071", title: "Área" },
+      { kind: "topic", id: "00000000-0000-4000-8000-000000000072", title: "Tópico" },
+      { kind: "note", id, title: "A nota" }
+    ],
+    alsoIn: [],
+    citedBy: [],
+    counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 0, children: 0 }
+  });
+  const note = "00000000-0000-4000-8000-000000000070";
+
+  it("reads the note once when wanted, never when not, and survives an unmount", async () => {
+    const locate = vi.fn(async ({ address }: { address: string }) =>
+      located(address.split("/").at(-1)!)
+    );
+    (dom.window as unknown as { app: { objects: Record<string, unknown> } }).app.objects.locate =
+      locate;
+    await dom.render(<Probe noteId={note} wanted={false} />);
+    await settle();
+    expect(locate).not.toHaveBeenCalled();
+    await dom.render(<Probe noteId={note} wanted />);
+    await settle();
+    expect(locate).toHaveBeenCalledTimes(1);
+    expect(locate).toHaveBeenCalledWith({ address: `memora://note/${note}` });
+    expect(dom.document.querySelector("[data-known]")!.textContent).toBe("A nota | Tópico");
+    // A re-render with the same input (a retry that fails again) reads nothing more.
+    await dom.render(<Probe noteId={note} wanted />);
+    await settle();
+    expect(locate).toHaveBeenCalledTimes(1);
+    await dom.render(<p />);
+    await settle();
+  });
+
+  it("stays silent when the note itself cannot be read", async () => {
+    const locate = vi.fn(async () => {
+      throw new Error("gone");
+    });
+    (dom.window as unknown as { app: { objects: Record<string, unknown> } }).app.objects.locate =
+      locate;
+    await dom.render(<Probe noteId={note} wanted />);
+    await settle();
+    expect(locate).toHaveBeenCalledTimes(1);
+    expect(dom.document.querySelector("[data-known]")!.textContent).toBe("none");
   });
 });
 

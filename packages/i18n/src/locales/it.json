@@ -5223,7 +5223,7 @@
           "thisNote": "questa nota"
         },
         "chart": {
-          "help": "Le frecce percorrono le connessioni in senso orario e le selezionano; Pagina su e Pagina giù saltano di tipo; Invio apre la nota.",
+          "help": "Le frecce percorrono le connessioni in senso orario e le selezionano; Pagina su e Pagina giù saltano di tipo; Invio apre la nota. Quando la lettura sta sotto il disegno, la riga Selezionata viene prima nell’ordine del Tab.",
           "label": "Grafo centrato sulla nota: {connections} per tipo e confidenza",
           "listLabel": "Le connessioni di questa nota"
         },
@@ -5311,7 +5311,8 @@
           "nothingSelected": "Niente di selezionato",
           "nothingHint": "Scegli una connessione nel disegno o nell’elenco; anche le frecce percorrono il disegno.",
           "suggestedAs": "suggerita come {kind}",
-          "selectedStrip": "Selezionata:"
+          "selectedStrip": "Selezionata:",
+          "nothingStrip": "scegli una connessione nel disegno o nell’elenco"
         },
         "scope": {
           "branchHint": "Le note di un argomento e i legami tra loro",

@@ -1015,9 +1015,14 @@ function SelectionBlock({
 }
 
 /**
- * The selection above the fold when the inspector sits under the chart (T212 round 4): one line
+ * The selection above the fold when the inspector sits under the chart (T212 rounds 4-5): one line
  * under the standfirst, "Selecionada: <título> · apoia esta nota · confiança média (64%)", with
- * "Abrir ao lado" as a link. Absent when the inspector sits beside the chart.
+ * "Abrir ao lado" as a link; "Nada selecionado · escolha …" before the first selection at 13-40.
+ * It is always there while stacked and ready and always two lines high (clamped, the whole text in
+ * its `title`), so a selection never moves the chart. It stays in the header, before the chart in
+ * the DOM: a screen reader reads the standfirst, then what is selected, then the figure, and Tab
+ * reaches "Abrir ao lado" before the marks (the keyboard hint says so). Absent when the inspector
+ * sits beside the chart.
  */
 function SelectedStrip({
   t,
@@ -1026,27 +1031,41 @@ function SelectedStrip({
   onOpen
 }: {
   t: Translator;
-  item: DialNeighbour;
+  item: DialNeighbour | undefined;
   detail: RelationDetail | undefined;
   onOpen: () => void;
 }) {
+  if (!item)
+    return (
+      <div className="min-h-10 text-sm text-secondary-foreground" data-dial-selected-strip="">
+        <p className="m-0 line-clamp-2">
+          <span className="text-muted-foreground">
+            {t("map.grafo.center.readout.nothingSelected")}
+          </span>
+          {` · ${t("map.grafo.center.readout.nothingStrip")}`}
+        </p>
+      </div>
+    );
   const scale = kindScale(item.kind);
   const words = selectionPhrase(t, item);
+  const confidence = confidenceText(t, item.band, detail?.probability ?? null);
+  const label = t("map.grafo.center.readout.selectedStrip");
   return (
     <div
-      className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-secondary-foreground"
+      className="grid min-h-10 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm text-secondary-foreground"
       data-dial-selected-strip=""
     >
-      <p className="m-0 min-w-0">
-        <span className="text-muted-foreground">{t("map.grafo.center.readout.selectedStrip")}</span>{" "}
+      <p
+        className="m-0 line-clamp-2 min-w-0"
+        title={`${label} ${item.title} · ${words.prefix}${words.phrase} · ${confidence}`}
+      >
+        <span className="text-muted-foreground">{label}</span>{" "}
         <span className="font-semibold text-foreground">{item.title}</span>
         {" · "}
         {words.prefix}
         <span style={{ color: scale.color }}>{words.phrase}</span>
         {" · "}
-        <span className="whitespace-nowrap">
-          {confidenceText(t, item.band, detail?.probability ?? null)}
-        </span>
+        <span className="whitespace-nowrap">{confidence}</span>
       </p>
       <button
         type="button"
@@ -1693,14 +1712,14 @@ export function DialView({
             kicker={kicker}
             headline={headline}
             standfirst={model && ready ? standfirst(t, model) : ""}
-            {...(!beside && selected
+            {...(!beside && model
               ? {
                   subhead: (
                     <SelectedStrip
                       t={t}
                       item={selected}
-                      detail={details.get(selected.edgeId)}
-                      onOpen={() => onOpenNote(selected.id)}
+                      detail={selected ? details.get(selected.edgeId) : undefined}
+                      onOpen={() => (selected ? onOpenNote(selected.id) : undefined)}
                     />
                   )
                 }

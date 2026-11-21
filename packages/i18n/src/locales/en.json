@@ -5223,7 +5223,7 @@
           "thisNote": "this note"
         },
         "chart": {
-          "help": "Arrows move through the connections clockwise and select them; Page Up and Page Down jump between kinds; Enter opens the note.",
+          "help": "Arrows move through the connections clockwise and select them; Page Up and Page Down jump between kinds; Enter opens the note. When the reading sits under the drawing, the Selected line comes before it in the Tab order.",
           "label": "Graph centred on the note: {connections} by kind and confidence",
           "listLabel": "The connections of this note"
         },
@@ -5311,7 +5311,8 @@
           "nothingSelected": "Nothing selected",
           "nothingHint": "Pick a connection in the drawing or in the list; the arrow keys move through the drawing too.",
           "suggestedAs": "suggested as {kind}",
-          "selectedStrip": "Selected:"
+          "selectedStrip": "Selected:",
+          "nothingStrip": "pick a connection in the drawing or in the list"
         },
         "scope": {
           "branchHint": "The notes of one topic and the links among them",
