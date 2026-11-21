@@ -11,8 +11,8 @@
 // an unparsable address.
 //
 // A prevented navigation is never opened outside the app: Electron gives `will-navigate` no user
-// gesture, and the one external-open policy the app has (`setWindowOpenHandler`, below) belongs to
-// `window.open` and `target="_blank"` links, which carry a gesture. It is kept exactly as it was.
+// gesture. The one external-open path is `window.open` and `target="_blank"` links (they carry a
+// gesture), and it hands the system only the schemes of `externalOpenSchemes`.
 import { pathToFileURL } from "node:url";
 
 import type { WebContents } from "electron";
@@ -34,6 +34,31 @@ export function navigationEntryFor(input: {
     return origin && origin !== "null" ? { kind: "dev-server", origin } : { kind: "none" };
   }
   return { kind: "file", pathname: pathToFileURL(input.rendererFile).pathname };
+}
+
+/** The schemes `window.open` and `target="_blank"` may hand to the system; nothing else leaves the app. */
+export const externalOpenSchemes: readonly string[] = [
+  // Web links: Markdown links in notes, the local-model licence link, "Open original" of a web source.
+  "http:",
+  "https:",
+  // Mail links in rendered content.
+  "mailto:",
+  // "Open original" of an Obsidian-captured source (`obsidian://…`, ingestion-service).
+  "obsidian:"
+];
+
+export type ExternalOpenDecision =
+  | { open: true }
+  /** `scheme` is the bare scheme, or `unparsable`: safe to log. */
+  | { open: false; scheme: string };
+
+/** Whether a `window.open` address may go to the system: it must parse and use an allowed scheme. */
+export function decideExternalOpen(target: string): ExternalOpenDecision {
+  const url = parseUrl(target);
+  if (!url) return { open: false, scheme: "unparsable" };
+  return externalOpenSchemes.includes(url.protocol)
+    ? { open: true }
+    : { open: false, scheme: url.protocol };
 }
 
 export type NavigationDecision =
@@ -83,8 +108,8 @@ export interface NavigationGuardOptions {
 /**
  * Guards one window's `webContents`: `will-navigate` and `will-redirect` allow only the entry,
  * `will-attach-webview` is refused (the app has no `<webview>`), and a new window is never created:
- * `window.open` and `target="_blank"` go to the external-open helper, as they did before the guard.
- * A prevented navigation is logged once per origin.
+ * `window.open` and `target="_blank"` go to the external-open helper only for `externalOpenSchemes`.
+ * A prevented navigation is logged once per origin, a refused external open once per scheme.
  */
 export function installNavigationGuard(
   contents: Pick<WebContents, "on" | "setWindowOpenHandler">,
@@ -108,8 +133,15 @@ export function installNavigationGuard(
     event.preventDefault();
     log("Webview refused");
   });
+  const loggedSchemes = new Set<string>();
   contents.setWindowOpenHandler(({ url }) => {
-    options.openExternal(url).catch(() => log("External open failed"));
+    const decision = decideExternalOpen(url);
+    if (decision.open) {
+      options.openExternal(url).catch(() => log("External open failed"));
+    } else if (!loggedSchemes.has(decision.scheme)) {
+      loggedSchemes.add(decision.scheme);
+      log(`External open refused: ${decision.scheme}`);
+    }
     return { action: "deny" };
   });
 }

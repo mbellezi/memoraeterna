@@ -5,7 +5,9 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  decideExternalOpen,
   decideNavigation,
+  externalOpenSchemes,
   installNavigationGuard,
   navigationEntryFor,
   type NavigationEntry
@@ -99,6 +101,26 @@ describe("decideNavigation, development (dev-server entry)", () => {
   });
 });
 
+describe("decideExternalOpen", () => {
+  it("allows exactly the named schemes", () => {
+    expect(externalOpenSchemes).toEqual(["http:", "https:", "mailto:", "obsidian:"]);
+    expect(decideExternalOpen("https://example.org/a?b=c")).toEqual({ open: true });
+    expect(decideExternalOpen("HTTPS://EXAMPLE.ORG/")).toEqual({ open: true });
+    expect(decideExternalOpen("mailto:a@example.org")).toEqual({ open: true });
+    expect(decideExternalOpen("obsidian://open?vault=x")).toEqual({ open: true });
+  });
+
+  it("refuses the rest, naming the scheme alone", () => {
+    expect(decideExternalOpen("file:///etc/hosts")).toEqual({ open: false, scheme: "file:" });
+    expect(decideExternalOpen("javascript:alert(1)")).toEqual({
+      open: false,
+      scheme: "javascript:"
+    });
+    expect(decideExternalOpen("ftp://example.org/x")).toEqual({ open: false, scheme: "ftp:" });
+    expect(decideExternalOpen("not a url")).toEqual({ open: false, scheme: "unparsable" });
+  });
+});
+
 describe("what a refusal exposes", () => {
   it("names the origin of a network address and only the scheme of anything else", () => {
     expect(decideNavigation(fileEntry, "https://example.org/a/b?token=secret#frag")).toEqual({
@@ -178,12 +200,31 @@ describe("installNavigationGuard", () => {
     expect(emit("will-attach-webview")).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the external-open behaviour of window.open and denies the window", async () => {
-    const { open, openExternal } = guarded();
-    expect(open("https://example.org/license")).toEqual({ action: "deny" });
-    expect(open("obsidian://open?vault=notes&file=a")).toEqual({ action: "deny" });
-    expect(openExternal).toHaveBeenNthCalledWith(1, "https://example.org/license");
-    expect(openExternal).toHaveBeenNthCalledWith(2, "obsidian://open?vault=notes&file=a");
+  it.each([
+    "https://example.org/license",
+    "http://example.org/",
+    "mailto:someone@example.org",
+    "obsidian://open?vault=notes&file=a"
+  ])("hands %s to the system and denies the window", (target) => {
+    const { open, openExternal, log } = guarded();
+    expect(open(target)).toEqual({ action: "deny" });
+    expect(openExternal).toHaveBeenCalledWith(target);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a local path", "file:///Users/me/Private/diary.pdf", "file:"],
+    ["javascript:", "javascript:alert(1)", "javascript:"],
+    ["data:", "data:text/html,<h1>x</h1>", "data:"],
+    ["memora:", "memora://note/6f1f2f0e-2f0a-4c6e-9a54-0d1a3a1e7a11", "memora:"],
+    ["an unknown scheme", "smb://server/share?token=secret", "smb:"],
+    ["an unparsable address", "::not a url::", "unparsable"]
+  ])("refuses %s, still denies the window and logs the scheme only", (_name, target, scheme) => {
+    const { open, openExternal, log } = guarded();
+    expect(open(target)).toEqual({ action: "deny" });
+    expect(open(target)).toEqual({ action: "deny" });
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([[`External open refused: ${scheme}`]]);
   });
 
   it("logs a failed external open without its address", async () => {
