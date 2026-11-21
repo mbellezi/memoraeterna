@@ -593,6 +593,17 @@ height; in the dark capture a reviewer names the headline's area by colour alone
 
 ### 5.3 Ramo (new lens)
 
+> **As built (T216, 2026-11-21; replaces "margin arcs" below wherever they differ).** Connections are orthogonal
+> lanes, one per kind, leaving the bracket on the selected row; each row a lane reaches gets a tick with a junction
+> dot and an end dot (hollow and dashed when suggested). Lanes stand 7 px apart and keep 14 px plus their half stroke
+> from the scroll thumb. A lane reaching two or more rows carries "×N" with its kind glyph in a pinned column; a
+> collapsed row holding several kinds reads its breakdown ("⊕ 2 · ⊂⊃ 1 · ⟋ 1  4 conexões") and rides a neutral
+> double rail with a ◇. Edge bands count connections and sit in their own strips, drawn only when something is out
+> of view. A row whose label would pass under a stuck plate is taken whole and counted above. The key is one line
+> at 1440 and a "Como ler ›" disclosure under 1200 px. Both critics preferred lanes to arcs at density, and one form
+> at every count was preferred to switching between 8 and 9 connections.
+
+
 **Encoding (round 3).**
 
 | Mark | Meaning |
