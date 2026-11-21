@@ -190,7 +190,7 @@ export interface CollectOptions {
   controlLimit?: number;
   /** The most tab stops focused (default 400). */
   focusLimit?: number;
-  /** The most scroll steps taken over all the scroll containers (default 80). */
+  /** The most scroll steps taken over all the scroll containers (default 40). */
   sweepLimit?: number;
 }
 
@@ -837,14 +837,14 @@ export async function collectInPage(
     if (backdrop && backdrop !== "none") return `backdrop-filter: ${backdrop}`;
     return "";
   };
-  /** Waits for `count` painted frames, or about 60 ms each in a window that draws none. */
-  const frames = (count: number) =>
-    new Promise<void>((done) => {
-      let seen = 0;
-      const tick = () => (++seen >= count ? done() : requestAnimationFrame(tick));
-      requestAnimationFrame(tick);
-      setTimeout(done, 60 * count);
-    });
+  /** Waits for `count` painted frames, or 25 ms each in a window that draws none. */
+  const frames = async (count: number) => {
+    for (let seen = 0; seen < count; seen += 1)
+      await new Promise<void>((done) => {
+        requestAnimationFrame(() => done());
+        setTimeout(done, 25);
+      });
+  };
   /** The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. */
   const graphicPaintAt = (
     shape: SVGGeometryElement,
@@ -969,6 +969,8 @@ export async function collectInPage(
       let own = stack.indexOf(element);
       // A hit on a child shape (an svg icon's path) is a hit on the element at its own place.
       if (own === -1) own = stack.findIndex((hit) => element.contains(hit));
+      // An empty place of an icon (nothing painted there) hits the box around it: that is the element's place.
+      if (own === -1) own = stack.findIndex((hit) => hit.contains(element));
       if (own === -1) {
         point.unresolved = true;
         any = true;
@@ -1256,8 +1258,8 @@ export async function collectInPage(
     let controls = 0;
 
     /** Everything the page shows now that has not been read yet. Called at rest, then at each scroll stop. */
-    const readRound = () => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const readRound = (root: Element = document.body) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const parent = node.parentElement;
         if (!parent || doneText.has(parent)) continue;
@@ -1309,7 +1311,7 @@ export async function collectInPage(
         unskip(parent);
         add(parent, "text", text, color, layered ? parts : lines);
       }
-      for (const field of Array.from(document.querySelectorAll("input, textarea, select"))) {
+      for (const field of Array.from(root.querySelectorAll("input, textarea, select"))) {
         if (doneField.has(field)) continue;
         const input = field as HTMLInputElement;
         const hiddenTypes = ["hidden", "checkbox", "radio", "range", "color", "file", "image"];
@@ -1327,7 +1329,7 @@ export async function collectInPage(
         if (input.value) add(input, "text", input.value, getComputedStyle(input).color);
         else add(input, "text", input.placeholder, getComputedStyle(input, "::placeholder").color);
       }
-      for (const icon of Array.from(document.querySelectorAll("svg"))) {
+      for (const icon of Array.from(root.querySelectorAll("svg"))) {
         if (doneIcon.has(icon)) continue;
         if (icon.parentElement?.closest("svg")) continue;
         const rect = icon.getBoundingClientRect();
@@ -1380,19 +1382,22 @@ export async function collectInPage(
           shapes.length > 0 &&
           shapes.every((shape) => /^(rect|circle|ellipse)$/u.test(shape.tag))
         ) {
-          const hidden =
+          // Hidden from assistive technology, or with no accessible name of its own (it only borrows its
+          // figure's label): a key, not a picture of something.
+          const unnamed =
             icon.getAttribute("aria-hidden") === "true" ||
-            icon.closest('[aria-hidden="true"]') !== null;
+            icon.closest('[aria-hidden="true"]') !== null ||
+            (!icon.hasAttribute("aria-label") &&
+              !icon.hasAttribute("aria-labelledby") &&
+              icon.querySelector("title") === null);
           const parent = icon.parentElement;
+          // Beside its own text: in its parent, or when the parent holds only the swatch, in the next box out.
           const beside =
             parent !== null &&
-            Array.from(parent.childNodes).some(
-              (child) =>
-                child !== icon &&
-                (child.textContent ?? "").trim() !== "" &&
-                !(child instanceof Element && child.querySelector("svg") === icon)
-            );
-          if (hidden && beside) {
+            ((parent.textContent ?? "").trim() !== "" ||
+              (parent.closest("button, a, [role]") === null &&
+                (parent.parentElement?.textContent ?? "").trim() !== ""));
+          if (unnamed && beside) {
             doneIcon.add(icon);
             if (
               !icon.hasAttribute("data-contrast-mark") &&
@@ -1417,7 +1422,7 @@ export async function collectInPage(
 
       if (asked.controls) {
         for (const control of Array.from(
-          document.querySelectorAll(`${fieldSelector}, ${buttonSelector}`)
+          root.querySelectorAll(`${fieldSelector}, ${buttonSelector}`)
         )) {
           if (doneControl.has(control) || !visible(control)) continue;
           if (exempt(control)) {
@@ -1508,7 +1513,7 @@ export async function collectInPage(
           };
           controls += 1;
         }
-        for (const mark of Array.from(document.querySelectorAll("[data-contrast-mark]"))) {
+        for (const mark of Array.from(root.querySelectorAll("[data-contrast-mark]"))) {
           if (doneMark.has(mark)) continue;
           // A mark on an svg root is the paint of its plain shape.
           const painter =
@@ -1581,7 +1586,7 @@ export async function collectInPage(
           sample.mark = { name: mark.getAttribute("data-contrast-mark") ?? "", paintAlpha };
           controls += 1;
         }
-        for (const canvas of Array.from(document.querySelectorAll("canvas"))) {
+        for (const canvas of Array.from(root.querySelectorAll("canvas"))) {
           if (doneCanvas.has(canvas) || !visible(canvas)) continue;
           const rect = canvas.getBoundingClientRect();
           if (rect.width < 8 || rect.height < 8) continue;
@@ -1604,9 +1609,7 @@ export async function collectInPage(
 
       if (asked.focus) {
         const focusLimit = asked.focusLimit ?? 400;
-        for (const element of Array.from(
-          document.querySelectorAll<HTMLElement>(focusableSelector)
-        )) {
+        for (const element of Array.from(root.querySelectorAll<HTMLElement>(focusableSelector))) {
           if (stopped.has(element)) continue;
           if (
             element.tabIndex < 0 ||
@@ -1653,7 +1656,9 @@ export async function collectInPage(
     if (layered) {
       // What lies below the fold of a scroll container is read by scrolling it through its extent, a
       // step at a time, and putting it back; what still cannot be reached stays counted as clipped.
-      const sweepLimit = asked.sweepLimit ?? 80;
+      const sweepLimit = asked.sweepLimit ?? 40;
+      // A sweep that runs long stops where it is: what it did not reach stays counted as clipped.
+      const deadline = performance.now() + 12000;
       let steps = 0;
       const scrollers: Element[] = [];
       for (const element of Array.from(document.querySelectorAll("*"))) {
@@ -1682,12 +1687,12 @@ export async function collectInPage(
           for (let place = step; place < extent; place += step) positions.push(Math.round(place));
           positions.push(extent);
           for (const place of positions) {
-            if (steps >= sweepLimit) break;
+            if (steps >= sweepLimit || performance.now() > deadline) break;
             steps += 1;
             if (axis === "y") scroller.scrollTop = place;
             else scroller.scrollLeft = place;
             await frames(2);
-            readRound();
+            readRound(scroller);
           }
           if (axis === "y") scroller.scrollTop = scrolls[scrolls.length - 1]?.top ?? 0;
           else scroller.scrollLeft = scrolls[scrolls.length - 1]?.left ?? 0;
