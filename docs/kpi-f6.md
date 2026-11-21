@@ -1141,6 +1141,16 @@ effective temperature of 0.7. A Local-preset value compared with a reference mea
 is also marked "text assembly (R6)" (D51): invalid_json and repair rates drop partly because the helper no longer
 loses characters.
 
+**SOAK24B R3b (T244), recorded 2026-11-21: not shipped (D52).** Gate `.cache/f6/t244/gate/report.md` (code head
+`695b8470` on `worktree-t244-build`, helper `memora-mlx-helper@sha256:7c390032…`, 01:17 to 03:51 -03, no sleep, no
+errored call, 0 Codex tokens). Failed: Codex-3+ (S 72.0 % against U 80.8 % on 125 prompts, bar −7 points) and B5'
+(forbidden judged related S 17 against U 13 of 80, bar U + 2; expected judged related S 84 against U 58 of 124).
+Passed: G-SR 0 same_root refusals over 1,617 S calls; McNemar-3+ re-asks 5 against 104 of 250 (p 1.58e-30); R-3+ both
+seeds; B1' call wall S/U 1.192 (3+-source) and 1.106 (all 300); B4' 71.3 % against 73.3 %; m4b 94 against 63 of 125;
+P3-agree 59 of 63; B7. Reported: undecided 3+-source pairs S 0 and 1 against U 42 and 45; first-pass clean 98.4 % and
+97.6 % against 60.0 % and 56.8 %; P3 Codex U1 1, S1 4; S1 = U1 on 175 of 175 one-plus-one prompts. The local judge
+keeps today's shape; the F7 triage entry is D52's last paragraph.
+
 **SOAK24B C4 / R6 (T245), recorded 2026-11-20.** Graph: on the soak's failed job the old helper (`20153469`) gave
 invalid_json 3 of 3 with the quote dropped before `<`; the new helper 0 of 3 (G2b on the build `f242c618` of the same
 sources: 3 of 3 parse and need no repair at 1,020 input tokens; the two `<` sources 14 of 14 and 2 of 2; a mechanism
