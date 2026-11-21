@@ -3403,6 +3403,10 @@
   },
   "ui": {
     "close": "Chiudi",
+    "confirm": {
+      "failed": "Non ha funzionato. Riprova o annulla.",
+      "working": "In corso…"
+    },
     "details": "Dettagli",
     "loading": "Caricamento in corso",
     "retry": "Riprova"

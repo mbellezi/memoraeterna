@@ -3403,6 +3403,10 @@
   },
   "ui": {
     "close": "Cerrar",
+    "confirm": {
+      "failed": "No funcionó. Inténtalo de nuevo o cancela.",
+      "working": "En curso…"
+    },
     "details": "Detalles",
     "loading": "Cargando",
     "retry": "Reintentar"
