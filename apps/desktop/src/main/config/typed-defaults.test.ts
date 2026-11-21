@@ -353,12 +353,13 @@ const constants: Constant[] = [
     reads: ["networkConfig.urlPreview.bodyMaxBytes"],
     literal: /5 \* 1024 \* 1024/u
   },
+  // The gateway reads `this.config`, which is `networkConfig.gateway` unless a test passes its own.
   {
     name: "maxBodyBytes (gateway)",
     file: gateway,
     key: "network.gateway.bodyMaxBytes",
     value: 10 * mebibyte,
-    reads: ["networkConfig.gateway.bodyMaxBytes"],
+    reads: ["options.config ?? networkConfig.gateway", "this.config.bodyMaxBytes"],
     literal: /const maxBodyBytes/u
   },
   {
@@ -366,8 +367,87 @@ const constants: Constant[] = [
     file: gateway,
     key: "network.gateway.sessionLifetimeMs",
     value: 24 * 60 * 60 * 1000,
-    reads: ["networkConfig.gateway.sessionLifetimeMs"],
+    reads: ["options.config ?? networkConfig.gateway", "this.config.sessionLifetimeMs"],
     literal: /const sessionLifetimeMs/u
+  },
+  {
+    name: "gateway default port",
+    file: gateway,
+    key: "network.gateway.defaultPort",
+    value: 47_831,
+    reads: ["this.config.defaultPort"],
+    literal: /47_?831/u
+  },
+  {
+    name: "gateway fallback ports",
+    file: gateway,
+    key: "network.gateway.fallbackPortCount",
+    value: 9,
+    reads: ["config.fallbackPortCount"]
+  },
+  {
+    name: "gateway session sweep",
+    file: gateway,
+    key: "network.gateway.sessionSweepIntervalMs",
+    value: 60_000,
+    reads: ["this.config.sessionSweepIntervalMs"]
+  },
+  {
+    name: "gateway sessions per client",
+    file: gateway,
+    key: "network.gateway.sessionsPerClientMax",
+    value: 8,
+    reads: ["this.config.sessionsPerClientMax"]
+  },
+  {
+    name: "gateway failed authentications",
+    file: gateway,
+    key: "network.gateway.authFailureLimit",
+    value: 10,
+    reads: ["this.config.authFailureLimit"]
+  },
+  {
+    name: "gateway failed authentication window",
+    file: gateway,
+    key: "network.gateway.authFailureWindowMs",
+    value: 60_000,
+    reads: ["this.config.authFailureWindowMs"]
+  },
+  {
+    name: "gateway authentication pause",
+    file: gateway,
+    key: "network.gateway.authLockoutMs",
+    value: 30_000,
+    reads: ["this.config.authLockoutMs"]
+  },
+  {
+    name: "gateway job poll",
+    file: gateway,
+    key: "network.gateway.jobPollIntervalMs",
+    value: 500,
+    reads: ["this.config.jobPollIntervalMs"],
+    literal: /scheduleJobPolling\(500\)/u
+  },
+  {
+    name: "gateway followed jobs per session",
+    file: gateway,
+    key: "network.gateway.followedJobsPerSessionMax",
+    value: 200,
+    reads: ["this.config.followedJobsPerSessionMax"]
+  },
+  {
+    name: "YouTube details timeout",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.infoTimeoutMs",
+    value: 15_000,
+    reads: ["networkConfig.youtube", "this.timeouts.infoTimeoutMs"]
+  },
+  {
+    name: "YouTube transcript timeout",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.transcriptTimeoutMs",
+    value: 15_000,
+    reads: ["networkConfig.youtube", "this.timeouts.transcriptTimeoutMs"]
   },
 
   // Group 4: knowledge and Obsidian.

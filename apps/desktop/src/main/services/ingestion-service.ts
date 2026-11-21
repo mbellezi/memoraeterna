@@ -5,6 +5,8 @@ import { basename, extname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import {
+  aiRouteKeys,
+  createAiConfigRepository,
   createBibliographicRepository,
   createDocumentAssetRepository,
   createDocumentRepository,
@@ -47,7 +49,8 @@ import type {
   CaptureSelectionRequest,
   CaptureWebPageRequest,
   CaptureYouTubeVideoRequest,
-  ImportObsidianNoteRequest
+  ImportObsidianNoteRequest,
+  IntegrationCaptureNotice
 } from "@app/integration-contracts";
 import type {
   SourceEditInput,
@@ -87,6 +90,24 @@ export interface IngestionServiceOptions {
   youtubeService?: YouTubeService;
   hierarchicalIngestionService?: HierarchicalIngestionService;
   fetchExternalPage: ExternalPageFetch;
+  /**
+   * Whether an embedding model can run now, which decides a capture's plan. Without it the routed
+   * embedding model is read from the database (the route the embedding stage resolves).
+   */
+  captureEmbeddingReady?: () => Promise<boolean>;
+}
+
+export type CaptureNotice = IntegrationCaptureNotice;
+
+/** What a capture returns: the stored (or existing) source's ids and what the client should know. */
+export type CaptureResult = IngestionResult & { notices: CaptureNotice[] };
+
+export interface CaptureOptions {
+  /**
+   * `searchable` (the default) is a capture's plan; `import_only` stores it only, for the golden
+   * runner, whose pinned run processes its imports itself.
+   */
+  processing?: "searchable" | "import_only";
 }
 
 interface PreparedFileImport {
@@ -519,17 +540,59 @@ export class IngestionService {
     throw new Error("errors.conversion.emptyResult");
   }
 
-  public async captureWebPage(input: CaptureWebPageRequest): Promise<IngestionResult> {
+  /**
+   * The plan of a capture (CHX-1): searchable processing (chunks and embeddings, never a writing or
+   * any other generative stage) whatever mode the person saved for imports, because nobody saw the
+   * capture start. With no embedding model ready to run now the capture is stored only and says so
+   * (`stored_only`): a searchable plan would end with no vectors or wait for a download.
+   */
+  private async capturePlan(
+    options: CaptureOptions
+  ): Promise<{ plan: ProcessingPlanRequest; notices: CaptureNotice[] }> {
+    if (options.processing === "import_only") return { plan: importOnlyPlan(), notices: [] };
+    return (await this.captureEmbeddingReady())
+      ? { plan: searchablePlan(), notices: [] }
+      : { plan: importOnlyPlan(), notices: ["stored_only"] };
+  }
+
+  private async captureEmbeddingReady(): Promise<boolean> {
+    try {
+      if (this.options.captureEmbeddingReady) return await this.options.captureEmbeddingReady();
+      // The route the embedding stage resolves (its class route, then the task route); a route is
+      // returned only when its provider is configured or its local model is installed and ready.
+      return Boolean(
+        await createAiConfigRepository(this.requirePool()).getDefaultTask(
+          "embedding",
+          undefined,
+          aiRouteKeys("embedding", { workloadClass: "embed" })
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Stores a captured web page. Its identity is its address or its content, never its title: a page
+   * already in the Library (same address or same text) is not stored again and the result says
+   * `duplicate` with the existing ids.
+   */
+  public async captureWebPage(
+    input: CaptureWebPageRequest,
+    options: CaptureOptions = {}
+  ): Promise<CaptureResult> {
     const conversion = await this.convertWebCapture(input);
     const descriptor = descriptorDraftFromWebMetadata({
       title: input.title,
       url: input.url,
       metadata: { ...input.metadata, ...conversion.metadata }
     });
-    return this.persist({
+    const { plan, notices } = await this.capturePlan(options);
+    const result = await this.persist({
       descriptor: descriptorFromDraft(descriptor, readMetadataLanguage(input.metadata)),
       sourceOrigin: "web_capture",
       duplicatePolicy: "ignore",
+      duplicateMatch: "identity",
       metadata: {
         ...input.metadata,
         capturedAt: input.capturedAt,
@@ -537,11 +600,20 @@ export class IngestionService {
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
       conversion,
-      processingPlan: importOnlyPlan()
+      processingPlan: plan
     });
+    return captureResult(result, notices);
   }
 
-  public async captureSelection(input: CaptureSelectionRequest): Promise<IngestionResult> {
+  /**
+   * Stores a selection as its own source: its address is the page's with the request id
+   * (`#selection=<id>`), so two selections of one page, or a page and a selection of it, are distinct
+   * sources; the same selected text again is a duplicate by content.
+   */
+  public async captureSelection(
+    input: CaptureSelectionRequest,
+    options: CaptureOptions = {}
+  ): Promise<CaptureResult> {
     const markdown = [
       `# ${input.title}`,
       `> ${input.selection.replace(/\n/g, "\n> ")}`,
@@ -550,7 +622,8 @@ export class IngestionService {
     ]
       .filter(Boolean)
       .join("\n\n");
-    return this.persist({
+    const { plan, notices } = await this.capturePlan(options);
+    const result = await this.persist({
       descriptor: SourceDescriptorSchema.parse({
         type: "WebArticle",
         title: input.title,
@@ -563,14 +636,48 @@ export class IngestionService {
       sourceOrigin: "web_capture",
       sourceUriOverride: `${input.url}#selection=${input.requestId}`,
       duplicatePolicy: "ignore",
+      duplicateMatch: "identity",
       metadata: { ...input.metadata, capturedAt: input.capturedAt, selectionCapture: true },
       conversion: markdownResult(markdown, "chrome-selection"),
-      processingPlan: importOnlyPlan()
+      processingPlan: plan
     });
+    return captureResult(result, notices);
   }
 
-  public async captureYouTube(input: CaptureYouTubeVideoRequest): Promise<IngestionResult> {
-    const captured = await this.youtube.capture(input.videoId, input.title);
+  /**
+   * Stores a YouTube video. Its identity is the video id: a video already in the Library (captured
+   * or imported, from any of its addresses) is not read or stored again. A video whose details or
+   * transcript cannot be read is still stored, with what the page gave and a notice that says so.
+   */
+  public async captureYouTube(
+    input: CaptureYouTubeVideoRequest,
+    options: CaptureOptions = {}
+  ): Promise<CaptureResult> {
+    const existing = await createSourceItemRepository(this.requirePool()).findVideoDuplicate(
+      input.videoId
+    );
+    if (existing) return captureResult(await this.duplicateResult(existing), []);
+    const notices: CaptureNotice[] = [];
+    let captured: Awaited<ReturnType<YouTubeService["capture"]>>;
+    try {
+      captured = await this.youtube.capture(input.videoId, input.title);
+    } catch {
+      notices.push("metadata_unavailable");
+      const title = input.title ?? input.videoId;
+      captured = {
+        title,
+        markdown: `# ${title}`,
+        language: "und",
+        transcriptAvailable: false,
+        metadata: {
+          videoId: input.videoId,
+          platform: "youtube",
+          transcriptAvailable: false,
+          transcriptOrigin: "none"
+        }
+      };
+    }
+    if (!captured.transcriptAvailable) notices.push("no_transcript");
     const descriptor = descriptorDraftFromVideoMetadata({
       title: captured.title,
       url: input.url,
@@ -581,22 +688,31 @@ export class IngestionService {
         platform: "youtube"
       }
     });
-    return this.persist({
+    const { plan, notices: planNotices } = await this.capturePlan(options);
+    const result = await this.persist({
       descriptor: descriptorFromDraft(descriptor, captured.language),
       sourceOrigin: "youtube",
       duplicatePolicy: "ignore",
+      duplicateMatch: "identity",
       metadata: {
         ...input.visibleMetadata,
         ...captured.metadata,
+        videoId: input.videoId,
+        platform: "youtube",
         capturedAt: input.capturedAt,
         captureRequestId: input.requestId,
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
       conversion: markdownResult(captured.markdown, "youtubei.js"),
-      processingPlan: importOnlyPlan()
+      processingPlan: plan
     });
+    return captureResult(result, [...planNotices, ...notices]);
   }
 
+  /**
+   * Stores a note the person sends from Obsidian, store-only as before. Its identity is its vault
+   * path or its content: two notes with one file name in two folders are two sources.
+   */
   public async importObsidianNote(input: ImportObsidianNoteRequest): Promise<IngestionResult> {
     return this.persist({
       descriptor: SourceDescriptorSchema.parse({
@@ -610,6 +726,7 @@ export class IngestionService {
       sourceOrigin: "obsidian",
       sourceUriOverride: `obsidian://${input.relativePath}`,
       duplicatePolicy: "ignore",
+      duplicateMatch: "identity",
       metadata: { obsidianRelativePath: input.relativePath, obsidianMtimeMs: input.mtimeMs },
       conversion: markdownResult(input.markdown, "obsidian"),
       processingPlan: importOnlyPlan()
@@ -631,6 +748,12 @@ export class IngestionService {
     sourceOrigin: string;
     sourceUriOverride?: string | null;
     duplicatePolicy: DuplicatePolicy;
+    /**
+     * What makes a duplicate: by default the address or content, then the descriptor (type and
+     * title, or an identifier). `identity` uses the address or content alone: a capture's title
+     * (a page's `<title>`, a video's name, a note's file name) never identifies it.
+     */
+    duplicateMatch?: "descriptor" | "identity";
     metadata?: Record<string, unknown>;
     conversion: MarkdownConversionResult;
     originalAsset?: { data?: Uint8Array; sourcePath?: string; fileName: string; mimeType: string };
@@ -641,8 +764,6 @@ export class IngestionService {
     assertConversionHasText(input.conversion);
     const pool = this.requirePool();
     const sources = createSourceItemRepository(pool);
-    const documents = createDocumentRepository(pool);
-    const runs = createIngestionRunRepository(pool);
     // Descriptor text can come from a document's own metadata; U+0000 must not reach any query.
     const sanitized = sanitizeStoredValue(input.descriptor);
     // A title is stored NFC whatever its origin (file name, pasted text, document metadata).
@@ -665,38 +786,16 @@ export class IngestionService {
     const sourceUri = input.sourceUriOverride ?? descriptorSourceUri(descriptor);
     const duplicate =
       (await sources.findDuplicate({ sourceUri, contentHash: input.conversion.contentHash })) ??
-      (await sources.findDescriptorDuplicate({
-        type: descriptor.type,
-        title: descriptor.title,
-        identifiers: descriptorIdentifiers(descriptor),
-        parentSourceItemId:
-          "parentSourceItemId" in descriptor ? (descriptor.parentSourceItemId ?? null) : null
-      }));
-    if (duplicate && input.duplicatePolicy === "ignore") {
-      const existingDocuments = await documents.listBySourceItem(duplicate.id);
-      const existingRuns = await runs.listBySourceItem(duplicate.id);
-      const document = existingDocuments[0];
-      const run = existingRuns[0];
-      if (document) {
-        const structureResult = await pool.query<{ id: string; status: string }>(
-          `select id, status::text from document_structures where root_source_item_id = $1 order by revision desc limit 1`,
-          [duplicate.id]
-        );
-        const existingStructure = structureResult.rows[0];
-        return {
-          sourceItemId: duplicate.id,
-          documentId: document.id,
-          ingestionRunId: run?.id ?? null,
-          jobId: run?.jobId ?? null,
-          batchId: run?.batchId ?? null,
-          structureId: existingStructure?.id ?? null,
-          requiresStructureReview:
-            existingStructure?.status === "draft" || existingStructure?.status === "in_review",
-          duplicate: true
-        };
-      }
-      return containerResult(duplicate.id, true);
-    }
+      (input.duplicateMatch === "identity"
+        ? null
+        : await sources.findDescriptorDuplicate({
+            type: descriptor.type,
+            title: descriptor.title,
+            identifiers: descriptorIdentifiers(descriptor),
+            parentSourceItemId:
+              "parentSourceItemId" in descriptor ? (descriptor.parentSourceItemId ?? null) : null
+          }));
+    if (duplicate && input.duplicatePolicy === "ignore") return this.duplicateResult(duplicate);
 
     const updating = Boolean(duplicate && input.duplicatePolicy === "update");
     // Slow file copies happen before the transaction; the files this import created are removed
@@ -758,6 +857,32 @@ export class IngestionService {
       structureId: null,
       requiresStructureReview: false,
       duplicate: Boolean(duplicate)
+    };
+  }
+
+  /** The result for a source already in the Library: its own ids, nothing stored or queued. */
+  private async duplicateResult(duplicate: SourceItemRecord): Promise<IngestionResult> {
+    const pool = this.requirePool();
+    const existingDocuments = await createDocumentRepository(pool).listBySourceItem(duplicate.id);
+    const existingRuns = await createIngestionRunRepository(pool).listBySourceItem(duplicate.id);
+    const document = existingDocuments[0];
+    const run = existingRuns[0];
+    if (!document) return containerResult(duplicate.id, true);
+    const structureResult = await pool.query<{ id: string; status: string }>(
+      `select id, status::text from document_structures where root_source_item_id = $1 order by revision desc limit 1`,
+      [duplicate.id]
+    );
+    const existingStructure = structureResult.rows[0];
+    return {
+      sourceItemId: duplicate.id,
+      documentId: document.id,
+      ingestionRunId: run?.id ?? null,
+      jobId: run?.jobId ?? null,
+      batchId: run?.batchId ?? null,
+      structureId: existingStructure?.id ?? null,
+      requiresStructureReview:
+        existingStructure?.status === "draft" || existingStructure?.status === "in_review",
+      duplicate: true
     };
   }
 
@@ -1164,6 +1289,19 @@ function importOnlyPlan(): ProcessingPlanRequest {
     forceRegeneration: false,
     previousArtifactPolicy: "reuse_valid"
   };
+}
+
+/**
+ * A capture's plan when an embedding model is ready: `search_ready` (chunks and embeddings). It holds
+ * no generative stage, so it stays within what an unseen capture may start.
+ */
+function searchablePlan(): ProcessingPlanRequest {
+  return { ...importOnlyPlan(), preset: "search_ready" };
+}
+
+function captureResult(result: IngestionResult, notices: CaptureNotice[]): CaptureResult {
+  // A duplicate stored nothing, so nothing about this capture's storing applies to it.
+  return { ...result, notices: result.duplicate ? [] : [...new Set(notices)] };
 }
 
 function isHierarchicalSourceType(

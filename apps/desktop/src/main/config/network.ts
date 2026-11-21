@@ -1,5 +1,5 @@
 // The caps and clocks of what main fetches and serves (F6 D34, T190): metadata enrichment (book and
-// cover lookups), the URL preview of a page, and the integration gateway. Values unchanged; no
+// cover lookups), the URL preview of a page, the integration gateway and YouTube capture. No
 // environment override exists for them (the services' constructor options still override the
 // enrichment clocks, as before).
 import { z } from "zod";
@@ -52,7 +52,34 @@ export const NetworkConfigSchema = z
         /** The largest request body the integration gateway reads. */
         bodyMaxBytes: bytes,
         /** How long a gateway session lasts. */
-        sessionLifetimeMs: ms
+        sessionLifetimeMs: ms,
+        /** The port the gateway listens on unless one is configured. */
+        defaultPort: positive(65_535),
+        /**
+         * The ports after the default one tried in order when it is taken, before any free port, so
+         * a client can find the gateway by probing this short range.
+         */
+        fallbackPortCount: positive(100),
+        /** How often expired sessions are dropped. */
+        sessionSweepIntervalMs: ms,
+        /** The live sessions one paired client keeps; a new handshake drops its oldest beyond. */
+        sessionsPerClientMax: positive(1_000),
+        /** Failed authentications within the window after which the gateway refuses for a pause. */
+        authFailureLimit: positive(10_000),
+        authFailureWindowMs: ms,
+        authLockoutMs: ms,
+        /** How often the jobs a client started are read while it listens for their progress. */
+        jobPollIntervalMs: ms,
+        /** The jobs one session follows; the oldest are dropped beyond. */
+        followedJobsPerSessionMax: positive(10_000)
+      })
+      .strict(),
+    youtube: z
+      .object({
+        /** The bound on reading a video's details. */
+        infoTimeoutMs: ms,
+        /** The bound on reading its transcript. */
+        transcriptTimeoutMs: ms
       })
       .strict()
   })
@@ -85,6 +112,19 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       loginTimeoutMs: 5 * 60_000,
       tokenResponseMaxBytes: 1024 * 1024
     },
-    gateway: { bodyMaxBytes: 10 * 1024 * 1024, sessionLifetimeMs: 24 * 60 * 60 * 1000 }
+    gateway: {
+      bodyMaxBytes: 10 * 1024 * 1024,
+      sessionLifetimeMs: 24 * 60 * 60 * 1000,
+      defaultPort: 47_831,
+      fallbackPortCount: 9,
+      sessionSweepIntervalMs: 60_000,
+      sessionsPerClientMax: 8,
+      authFailureLimit: 10,
+      authFailureWindowMs: 60_000,
+      authLockoutMs: 30_000,
+      jobPollIntervalMs: 500,
+      followedJobsPerSessionMax: 200
+    },
+    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000 }
   })
 );

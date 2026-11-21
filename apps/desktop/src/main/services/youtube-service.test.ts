@@ -31,5 +31,65 @@ describe("YouTubeService", () => {
     const result = await service.capture("dQw4w9WgXcQ");
     expect(result.markdown).toBe("# No captions");
     expect(result.metadata.transcriptAvailable).toBe(false);
+    expect(result.metadata.transcriptOrigin).toBe("none");
+  });
+
+  it("records the video id, platform, channel, spoken language and transcript origin", async () => {
+    const service = new YouTubeService(async () => ({
+      basic_info: {
+        title: "A talk",
+        author: "Author name",
+        channel: { id: "UC123", name: "The channel" },
+        duration: 90
+      },
+      captions: {
+        caption_tracks: [
+          { language_code: "en", kind: undefined },
+          { language_code: "pt-BR", kind: "asr" },
+          { language_code: "../bad", kind: "asr" }
+        ]
+      },
+      getTranscript: async () => ({ segments: [{ start_ms: 0, snippet: { text: "Olá." } }] })
+    }));
+    const result = await service.capture("dQw4w9WgXcQ");
+    expect(result.language).toBe("pt-BR");
+    expect(result.metadata).toMatchObject({
+      videoId: "dQw4w9WgXcQ",
+      platform: "youtube",
+      channel: "The channel",
+      channelId: "UC123",
+      author: "Author name",
+      durationSeconds: 90,
+      transcriptAvailable: true,
+      transcriptOrigin: "youtube_captions",
+      captionTracks: [
+        { languageCode: "en", kind: "standard" },
+        { languageCode: "pt-BR", kind: "asr" }
+      ]
+    });
+  });
+
+  it("leaves the language unknown without an automatic caption track", async () => {
+    const service = new YouTubeService(async () => ({
+      basic_info: { title: "Manual captions" },
+      captions: { caption_tracks: [{ language_code: "fr" }] }
+    }));
+    expect((await service.capture("dQw4w9WgXcQ")).language).toBe("und");
+  });
+
+  it("bounds reading the details and the transcript", async () => {
+    const never = new Promise<never>(() => undefined);
+    const slowInfo = new YouTubeService(async () => never, {
+      infoTimeoutMs: 20,
+      transcriptTimeoutMs: 20
+    });
+    await expect(slowInfo.capture("dQw4w9WgXcQ")).rejects.toThrow("errors.youtube.timeout");
+    const slowTranscript = new YouTubeService(
+      async () => ({ basic_info: { title: "Slow" }, getTranscript: () => never }),
+      { infoTimeoutMs: 1_000, transcriptTimeoutMs: 20 }
+    );
+    const result = await slowTranscript.capture("dQw4w9WgXcQ");
+    expect(result.transcriptAvailable).toBe(false);
+    expect(result.markdown).toBe("# Slow");
   });
 });
