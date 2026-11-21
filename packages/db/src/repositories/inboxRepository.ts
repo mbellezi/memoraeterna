@@ -279,14 +279,18 @@ const resolvedSql = `
      and (j.payload ->> 'inboxDismissedAt')::timestamptz >= $1::timestamptz
      and (j.payload ->> 'inboxDismissedAt')::timestamptz >= o.quarantined_at`;
 
-/** Newest first, then the key: the order of "Resolvidas hoje"; `$2` is the page's size. */
+/**
+ * Newest first, then the key: the order of "Resolvidas hoje"; `$2` is the page's size. One
+ * statement, so the rows and the total are from one moment: `total` is `count(*) over ()` of the
+ * set before the limit. A page with no rows has no total to carry, and the set is then empty (there
+ * is no offset): the reader says 0.
+ */
 export const resolvedPageSql = `
-  select x.kind, x.id, x.resolution, x.by, ${utc("x.at")} as at, x.hint
+  select x.kind, x.id, x.resolution, x.by, ${utc("x.at")} as at, x.hint,
+         (count(*) over ())::int as total
     from (${resolvedSql}) x
    order by x.at desc, (x.kind || ':' || x.id) collate "C"
    limit $2::int`;
-
-export const resolvedCountSql = `select count(*)::int as n from (${resolvedSql}) x`;
 
 /** Risk then age: high first, the oldest first, then the key in byte order (`collate "C"`). */
 const rankSql = `(case items.risk when 'high' then 0 when 'medium' then 1 else 2 end)`;
@@ -376,11 +380,21 @@ export function createInboxRepository(db: Queryable) {
         1,
         Math.min(inboxResolvedLimits.max, Math.trunc(input.limit ?? inboxResolvedLimits.default))
       );
-      const [page, total] = await Promise.all([
-        db.query<InboxResolvedRow>(resolvedPageSql, [input.since, limit]),
-        db.query<{ n: number }>(resolvedCountSql, [input.since])
+      const page = await db.query<InboxResolvedRow & { total: number }>(resolvedPageSql, [
+        input.since,
+        limit
       ]);
-      return { rows: page.rows, total: Number(total.rows[0]?.n ?? 0) };
+      return {
+        rows: page.rows.map((row): InboxResolvedRow => ({
+          kind: row.kind,
+          id: row.id,
+          resolution: row.resolution,
+          by: row.by,
+          at: row.at,
+          hint: row.hint
+        })),
+        total: Number(page.rows[0]?.total ?? 0)
+      };
     },
 
     /**

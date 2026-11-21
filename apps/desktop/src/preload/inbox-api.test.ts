@@ -11,7 +11,11 @@ describe("window.app.inbox.resolved (FU-10)", () => {
   it("validates the request before it leaves and sends it on the area's own channel", async () => {
     const invoke = vi.fn(async () => ({ items: [], total: 0 }));
     const api = createInboxResolvedApi(invoke);
-    await expect(api.resolved({ since })).resolves.toEqual({ items: [], total: 0 });
+    await expect(api.resolved({ since })).resolves.toEqual({
+      items: [],
+      total: 0,
+      omitted: 0
+    });
     expect(invoke).toHaveBeenLastCalledWith(inboxResolvedChannels.resolved, { since, limit: 50 });
     await expect(api.resolved({ since: "today" })).rejects.toThrow();
     await expect(api.resolved({ since, limit: 51 })).rejects.toThrow();
@@ -32,7 +36,7 @@ describe("window.app.inbox.resolved (FU-10)", () => {
     };
     await expect(
       createInboxResolvedApi(async () => ({ items: [item], total: 1 })).resolved({ since })
-    ).resolves.toEqual({ items: [item], total: 1 });
+    ).resolves.toEqual({ items: [item], total: 1, omitted: 0 });
     await expect(
       createInboxResolvedApi(async () => ({
         items: [{ ...item, resolution: "gone" }],

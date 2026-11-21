@@ -285,7 +285,8 @@ export class InboxService {
       since: new Date(parsed.since),
       limit: parsed.limit
     });
-    return InboxResolvedSchema.parse({ items: await inboxResolvedItems(pool, rows), total });
+    const items = await inboxResolvedItems(pool, rows);
+    return InboxResolvedSchema.parse({ items, total, omitted: rows.length - items.length });
   }
 
   /** Posts the MATCH backlog's offer for the decider of now, at most once a minute; never throws. */

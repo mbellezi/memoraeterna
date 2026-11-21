@@ -1106,7 +1106,140 @@ describe.skipIf(!sidecarInstalled)("the Inbox on a real PostgreSQL database", ()
         id
       ]);
       expect(events.rowCount).toBe(1);
-      expect(await inbox.resolved({ since: hourAgo() })).toEqual({ items: [], total: 0 });
+      expect(await inbox.resolved({ since: hourAgo() })).toEqual({
+        items: [],
+        total: 0,
+        omitted: 0
+      });
+    });
+
+    it("reads a Divergence the owner applied as resolved, by nobody known, and not undoable", async () => {
+      const topicId = (await seedTopics()).sleep;
+      const overviews = createTopicOverviewRepository(pool!);
+      await overviews.write(overview(topicId, ["Naps help."]));
+      await overviews.write(
+        overview(
+          topicId,
+          ["Naps help.", "Long naps can hurt."],
+          [{ existing: "1", new: "2", summary: "Long naps can leave a person groggy." }]
+        )
+      );
+      const item = (await inbox.list({ kinds: ["contradiction"] })).items[0]!;
+      expect(item.id).toMatch(/^divergence:/u);
+      expect(await inbox.act({ kind: "contradiction", id: item.id, action: "apply" })).toEqual({
+        status: "done",
+        undoable: false
+      });
+      const resolved = await inbox.resolved({ since: hourAgo() });
+      expect(resolved.items).toHaveLength(1);
+      expect(resolved.items[0]).toMatchObject({
+        kind: "contradiction",
+        id: item.id,
+        resolution: "resolved",
+        by: null,
+        variant: "divergence",
+        undoable: false,
+        objects: [{ kind: "topic", id: topicId, title: "Sleep" }]
+      });
+    });
+
+    it("counts the rows left out of the page when their subject is gone, and total stays the store's", async () => {
+      await finding("duplicate", "dup:1", { reason: "title" });
+      const real = await openFindingId("duplicate");
+      await inbox.act({ kind: "duplicate", id: real, action: "dismiss" });
+      // A row the stores hold for a finding that no longer exists when the page is worded: the
+      // statement answers it (from the same moment as the total), the lookup finds nothing.
+      const gone = randomUUID();
+      const racing = new Proxy(pool!, {
+        get(target, property, receiver) {
+          if (property !== "query") return Reflect.get(target, property, receiver);
+          return async (text: unknown, ...rest: unknown[]) => {
+            const result = await (target.query as (...args: unknown[]) => Promise<never>)(
+              text,
+              ...rest
+            );
+            if (typeof text === "string" && text.includes("count(*) over ()")) {
+              const answer = result as unknown as { rows: Array<Record<string, unknown>> };
+              answer.rows.push({
+                kind: "duplicate",
+                id: gone,
+                resolution: "dismissed",
+                by: "owner",
+                at: "2026-11-21T00:00:00.000000Z",
+                hint: null,
+                total: 0
+              });
+              for (const row of answer.rows) row.total = answer.rows.length;
+            }
+            return result;
+          };
+        }
+      });
+      const service = build({ getPool: () => racing });
+      const page = await service.resolved({ since: hourAgo() });
+      service.dispose();
+      expect(page.total).toBe(2);
+      expect(page.omitted).toBe(1);
+      expect(page.items.map((item) => item.id)).toEqual([real]);
+      expect(page.items.length + page.omitted).toBe(page.total);
+      // Without the race nothing is omitted.
+      expect(await inbox.resolved({ since: hourAgo() })).toMatchObject({ total: 1, omitted: 0 });
+    });
+
+    it("reads rows and total in one statement, an empty page as total 0", async () => {
+      const made = await seedSuggestion("supports", 0.5);
+      await inbox.act({ kind: "suggestion", id: made.id, action: "apply" });
+      const statements: string[] = [];
+      const watching = new Proxy(pool!, {
+        get(target, property, receiver) {
+          if (property !== "query") return Reflect.get(target, property, receiver);
+          return (text: unknown, ...rest: unknown[]) => {
+            if (typeof text === "string") statements.push(text);
+            return (target.query as (...args: unknown[]) => unknown)(text, ...rest);
+          };
+        }
+      });
+      const service = build({ getPool: () => watching });
+      const page = await service.resolved({ since: hourAgo() });
+      service.dispose();
+      expect(page.total).toBe(1);
+      expect(statements.filter((text) => text.includes("relation_match_runs run"))).toHaveLength(1);
+      expect(statements.filter((text) => text.includes("count(*) over ()"))).toHaveLength(1);
+      const empty = await inbox.resolved({ since: new Date(Date.now() + 60_000).toISOString() });
+      expect(empty).toEqual({ items: [], total: 0, omitted: 0 });
+    });
+
+    it("reads the findings of a page in one statement, the same records one by one would", async () => {
+      const [noteA, noteB] = [await seedNote("Nap"), await seedNote("Sleep")];
+      await finding("duplicate", "dup:1", { reason: "vector", cosine: 0.9 }, [
+        `memora://note/${noteA.id}`,
+        `memora://note/${noteB.id}`
+      ]);
+      await finding("backlog", "match:abc", { task: "match", notes: 3 });
+      await finding("budget", "money_80:2026-10", { month: "2026-10" });
+      const repository = createGardenerFindingRepository(pool!);
+      const stored = await pool!.query<{ id: string }>(
+        "select id from gardener_findings order by created_at, id"
+      );
+      const ids = stored.rows.map((row) => row.id);
+      const many = await repository.getMany([...ids, ids[0]!, randomUUID()]);
+      const single = await Promise.all(ids.map((id) => repository.get(id)));
+      expect(many).toHaveLength(ids.length);
+      const byId = (a: { id: string } | null, b: { id: string } | null) =>
+        (a?.id ?? "") < (b?.id ?? "") ? -1 : 1;
+      expect([...many].sort(byId)).toEqual([...single].sort(byId));
+      expect(await repository.getMany([])).toEqual([]);
+      // The open list words the same findings from them, whatever the order they come back in.
+      const listed = (await inbox.list({ kinds: ["duplicate", "backlog", "budget"] })).items;
+      expect(listed.map((item) => item.kind).sort()).toEqual(["backlog", "budget", "duplicate"]);
+      expect(listed.find((item) => item.kind === "duplicate")).toMatchObject({
+        variant: "vector",
+        params: { cosine: 0.9 },
+        objects: [
+          { kind: "note", id: noteA.id, title: "Nap" },
+          { kind: "note", id: noteB.id, title: "Sleep" }
+        ]
+      });
     });
 
     it("lists nothing before the moment, honours the page's size and keeps the exact total", async () => {
@@ -1115,7 +1248,7 @@ describe.skipIf(!sidecarInstalled)("the Inbox on a real PostgreSQL database", ()
       await inbox.act({ kind: "suggestion", id: first.id, action: "apply" });
       await inbox.act({ kind: "suggestion", id: second.id, action: "dismiss" });
       const none = await inbox.resolved({ since: new Date(Date.now() + 60_000).toISOString() });
-      expect(none).toEqual({ items: [], total: 0 });
+      expect(none).toEqual({ items: [], total: 0, omitted: 0 });
       const page = await inbox.resolved({ since: hourAgo(), limit: 1 });
       expect(page.items).toHaveLength(1);
       expect(page.total).toBe(2);
@@ -1138,7 +1271,11 @@ describe.skipIf(!sidecarInstalled)("the Inbox on a real PostgreSQL database", ()
       await inbox.act({ kind: "duplicate", id, action: "dismiss" });
       expect((await inbox.resolved({ since: hourAgo() })).total).toBe(1);
       await inbox.act({ kind: "duplicate", id, action: "undo" });
-      expect(await inbox.resolved({ since: hourAgo() })).toEqual({ items: [], total: 0 });
+      expect(await inbox.resolved({ since: hourAgo() })).toEqual({
+        items: [],
+        total: 0,
+        omitted: 0
+      });
       expect((await inbox.counts()).byKind.duplicate).toBe(1);
     });
 

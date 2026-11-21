@@ -14,7 +14,7 @@ function register() {
     list: vi.fn<InboxPort["list"]>(async () => ({ items: [], nextCursor: null })),
     counts: vi.fn<InboxPort["counts"]>(async () => emptyInboxCounts()),
     act: vi.fn<InboxPort["act"]>(async () => ({ status: "done", undoable: false })),
-    resolved: vi.fn<InboxPort["resolved"]>(async () => ({ items: [], total: 0 }))
+    resolved: vi.fn<InboxPort["resolved"]>(async () => ({ items: [], total: 0, omitted: 0 }))
   };
   registerInboxIpc(
     { handle: (channel, handler) => void handlers.set(channel, handler as Handler) },

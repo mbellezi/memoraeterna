@@ -315,13 +315,13 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
   const [quarantined, relations, findingRecords] = await Promise.all([
     inbox.quarantined(subjects),
     inbox.relations(relationIds),
-    Promise.all(findingIds.map((id) => findings.get(id)))
+    findings.getMany(findingIds)
   ]);
   // The change-sets of the reviews, and of the overview patches whose Divergences wait.
   const changeRefs = [
     ...ofKind("review").flatMap((row) => parseChangeSetItemId(row.id) ?? []),
     ...findingRecords.flatMap((record) =>
-      record?.kind === "divergence" && typeof record.params.changeSetId === "string"
+      record.kind === "divergence" && typeof record.params.changeSetId === "string"
         ? [{ kind: "overview" as const, id: record.params.changeSetId }]
         : []
     )
@@ -335,9 +335,7 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
       quarantined.map((record) => [`${record.kind}|${record.subjectKey}`, record])
     ),
     relations: new Map(relations.map((relation) => [relation.id, relation])),
-    findings: new Map(
-      findingRecords.flatMap((record) => (record ? [[record.id, record] as const] : []))
-    )
+    findings: new Map(findingRecords.map((record) => [record.id, record]))
   };
 
   const notes = new Set<string>();
@@ -355,7 +353,7 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
     if (subject?.kind === "source") sources.add(subject.id);
   }
   for (const record of findingRecords)
-    for (const address of record?.objectRefs ?? []) {
+    for (const address of record.objectRefs) {
       const id = noteAddress(address);
       if (id) notes.add(id);
       const topic = topicAddress(address);
@@ -409,12 +407,10 @@ export async function inboxResolvedItems(
   const subjects = rows.filter((row) => row.kind === "quarantined");
   const [relations, findingRecords] = await Promise.all([
     inbox.relations(rows.filter(isRelation).map((row) => row.id)),
-    Promise.all(rows.filter(isFinding).map((row) => findings.get(findingId(row))))
+    findings.getMany(rows.filter(isFinding).map(findingId))
   ]);
   const relationOf = new Map(relations.map((relation) => [relation.id, relation]));
-  const findingOf = new Map(
-    findingRecords.flatMap((record) => (record ? [[record.id, record] as const] : []))
-  );
+  const findingOf = new Map(findingRecords.map((record) => [record.id, record]));
 
   const notes = new Set<string>();
   const topics = new Set<string>();

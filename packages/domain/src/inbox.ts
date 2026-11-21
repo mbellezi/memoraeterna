@@ -247,12 +247,15 @@ export function inboxTime(date: Date): string {
 // ---------------------------------------------------------------------------
 // inbox.resolved (FU-10): what was decided since a moment, for "Resolvidas hoje" and "Ver resolvidas"
 
-/** The most items one `inbox.resolved` answer lists; the total is exact. */
+/** The most items one `inbox.resolved` answer lists; `total` is exact. */
 export const inboxResolvedLimits = { default: 50, max: 50 } as const;
 
 /**
- * How an item was closed: the owner kept or removed a relation, or dismissed an item; a finding
- * that stopped holding was `resolved`. Nothing is struck through: the list says who decided.
+ * How an item was closed: `kept` or `removed` (the owner's verdict on a relation), `dismissed` (an
+ * item set aside) or `resolved` (a finding that is closed for another reason). The findings table
+ * records that a finding closed and when, not who closed it: an owner-applied Divergence, an
+ * accepted MATCH backlog and a finding that stopped holding all read `resolved`, so `resolved` says
+ * nothing of who decided.
  */
 export const inboxResolutions = ["kept", "removed", "dismissed", "resolved"] as const;
 export const InboxResolutionSchema = z.enum(inboxResolutions);
@@ -272,8 +275,10 @@ export type InboxResolvedInput = z.input<typeof InboxResolvedInputSchema>;
 
 /**
  * One closed item. `kind`, `id`, `variant`, `params` and `objects` are what the open item had, so
- * the interface words it from the same message keys; `by` is `owner` for a verdict a person gave and
- * null when the store does not say who closed it (unknown stays unknown).
+ * the interface words it from the same message keys. `by` is `owner` only for a verdict the store
+ * records as the owner's (a relation's Keep or Remove, a dismissal); `null` means unknown, never "the
+ * Gardener" (the findings table does not record who closed a finding). A consumer shows a `null`
+ * with neutral wording (the item and when it closed, no actor).
  */
 export const InboxResolvedItemSchema = z
   .object({
@@ -288,7 +293,7 @@ export const InboxResolvedItemSchema = z
     /**
      * `inbox.act` with `undo` takes the dismissal back: true for the owner's dismissal of a finding
      * or a quarantined subject, false for a relation's Keep or Remove (final, I-R3) and for a
-     * finding that stopped holding.
+     * `resolved` finding.
      */
     undoable: z.boolean()
   })
@@ -298,8 +303,16 @@ export type InboxResolvedItem = z.infer<typeof InboxResolvedItemSchema>;
 export const InboxResolvedSchema = z
   .object({
     items: z.array(InboxResolvedItemSchema).max(inboxResolvedLimits.max),
-    /** Every item closed since, whatever the page. */
-    total: count
+    /**
+     * What the stores hold since `since`, whatever the page, from the same moment as the page:
+     * `items.length + omitted` is the page.
+     */
+    total: count,
+    /**
+     * Rows of the page left out of `items` because their subject no longer exists (a deleted note or
+     * finding). A payload that predates the field reads 0.
+     */
+    omitted: count.default(0)
   })
   .strict();
 export type InboxResolved = z.infer<typeof InboxResolvedSchema>;

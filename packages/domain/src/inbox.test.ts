@@ -144,10 +144,14 @@ describe("inbox.resolved (FU-10)", () => {
   });
 
   it("answers closed items with how they were closed, who decided and whether undo applies", () => {
+    // A payload that predates `omitted` reads 0.
     expect(InboxResolvedSchema.parse({ items: [closed], total: 1 })).toEqual({
       items: [closed],
-      total: 1
+      total: 1,
+      omitted: 0
     });
+    expect(InboxResolvedSchema.parse({ items: [], total: 3, omitted: 3 }).omitted).toBe(3);
+    expect(InboxResolvedSchema.safeParse({ items: [], total: 0, omitted: -1 }).success).toBe(false);
     // A store that does not say who closed an item says null, never a guess.
     expect(
       InboxResolvedSchema.parse({
