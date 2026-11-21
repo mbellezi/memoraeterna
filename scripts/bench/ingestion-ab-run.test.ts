@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
 import { abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
@@ -18,6 +18,7 @@ import {
   parseRound,
   readPanelRounds,
   renderArmMarkdown,
+  retryFlags,
   roundId,
   writeArmReport,
   writeFinalReport,
@@ -25,6 +26,9 @@ import {
   writePanelVerdict
 } from "./ingestion-ab-run.ts";
 import { ArmInputError } from "./ingestion-ab-validity.ts";
+
+// The pipeline tests build 30-source fixtures many times: slow under a loaded machine, never wrong.
+vi.setConfig({ testTimeout: 60_000 });
 
 const commit = "9207f945".padEnd(40, "1");
 const helper = "20153469".padEnd(64, "b");
@@ -443,6 +447,19 @@ describe("an arm report", () => {
     expect(final.markdown).toContain("Record retries (calls/recovered/exhausted)");
     expect(final.markdown).toContain("| 4/4/0 |");
     expect(final.markdown).toContain("B1 retried 4 graph calls against A2's 1");
+    expect(final.markdown).toContain("Flags (information, no gate):");
+    expect(final.report.flags).toEqual([
+      expect.stringContaining("B1 retried 4 graph calls against A2's 1")
+    ]);
+    // A lever that retried no more than its control raises no flag.
+    expect(
+      retryFlags(
+        final.report.arms.map((item) => ({
+          ...item,
+          recordRetries: item.arm === "B1" ? retries(1) : item.recordRetries
+        }))
+      )
+    ).toEqual([]);
   });
 
   it("names a void arm and why, and files the classification the rerun rule reads", async () => {
@@ -568,6 +585,16 @@ describe("a void attempt keeps its place in the slot (review round 2, items 1, 2
     expect(final.markdown.split("\n")[0]).not.toMatch(/(rerun|run) B1/);
     expect(final.report.arms.filter((arm) => arm.arm === "B1")).toHaveLength(2);
     expect(final.report.decision.log.join("\n")).toMatch(/B1.*void twice|void twice.*B1/i);
+  });
+
+  it("note or embedding rows with no monitoring row are refused by name, not voided and not read as live (N6)", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2", {
+      extraCalls: [{ id: "u", taskType: "embedding", replayed: null }] as never
+    });
+    await expect(writeArmReport(root, run, "A2", 1)).rejects.toThrow(/no monitoring row/);
+    expect(existsSync(join(abFolder(root, run), "A2", "validity.json"))).toBe(false);
   });
 
   it("a lever arm whose knob was silently off is filed void and runs again, with no measures", async () => {

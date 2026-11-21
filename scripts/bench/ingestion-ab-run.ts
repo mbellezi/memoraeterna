@@ -42,6 +42,7 @@ import {
   classifyArm,
   describeVoid,
   parseGoldenSummary,
+  UnrecordedCallsError,
   voidValidity,
   withRefusal,
   type ArmFacts,
@@ -239,7 +240,7 @@ export async function loadAttempt(
     validity = classifyArm(facts);
   } catch (error) {
     // A record that is not an arm's (a replay, a cap that is not the registered one): void, and it runs again once.
-    if (!(error instanceof ArmInputError)) throw error;
+    if (!(error instanceof ArmInputError) || error instanceof UnrecordedCallsError) throw error;
     return {
       dir,
       record,
@@ -502,6 +503,8 @@ export interface ArmReport {
     within: boolean;
     x7n: number | null;
     unresolved: number;
+    /** Rows that name chapters with a single-document root, attributed to the chapters (D53 R7). */
+    mixedRows: number;
   } | null;
   notesDigest: string | null;
   entities: number | null;
@@ -607,7 +610,8 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
       scaled: r30.direct.scaledTo30,
       within: r30.check.within,
       x7n: r30.x7n.generative.perChapter,
-      unresolved: r30.attribution.unresolved.length
+      unresolved: r30.attribution.unresolved.length,
+      mixedRows: r30.attribution.mixedRows
     },
     notesDigest: metrics.notes.sha256,
     entities: metrics.entityTotal,
@@ -659,7 +663,7 @@ export function renderArmMarkdown(report: ArmReport): string {
     "",
     ...(report.r30 && report.share
       ? [
-          `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}`,
+          `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}; mixed rows ${report.r30.mixedRows}`,
           `Notes digest ${report.notesDigest}; entities ${report.entities}; repair and salvage share ${fixed(report.share.value)} (${report.share.repairCalls} repairs + ${report.share.salvageKept} salvaged over ${report.share.firstCalls} first calls)`
         ]
       : [
@@ -729,12 +733,15 @@ export interface FinalReport {
   floorSource: string;
   helperSha256: string;
   arms: ArmReport[];
+  /** Information flags, no gate: a lever whose record retries on graph calls exceed its control's (D53 R4). */
+  flags: string[];
   decision: AbDecision;
   panelRounds: Array<{ candidate: ArmName; control: ArmName; items: number }>;
 }
 
 export function buildFinalReport(evidence: RunEvidence): FinalReport {
   const decision = decideAb(toAbEvidence(evidence));
+  const arms = Object.values(evidence.slots).flatMap((loaded) => loaded!.map(buildArmReport));
   return {
     format: "memora-ab-report",
     version: 1,
@@ -743,7 +750,8 @@ export function buildFinalReport(evidence: RunEvidence): FinalReport {
     floorThreshold: evidence.run.floorThreshold,
     floorSource: evidence.run.floorSource,
     helperSha256: evidence.run.helperSha256,
-    arms: Object.values(evidence.slots).flatMap((loaded) => loaded!.map(buildArmReport)),
+    arms,
+    flags: retryFlags(arms),
     decision,
     panelRounds: evidence.panelRounds.map((round) => ({
       candidate: round.candidate,
@@ -779,8 +787,8 @@ export function renderFinalMarkdown(report: FinalReport): string {
         `| ${arm.arm} | ${arm.attempt} | ${arm.validity.valid ? "yes" : `VOID: ${arm.validity.reasons.map(describeVoid).join("; ")}`} | ${fixed(arm.r30?.fit, 2)} (${fixed(arm.r30?.e2Reading, 2)}) | ${fixed(arm.r30?.scaled, 2)} | ${fixed(arm.r30?.x7n, 1)} | ${arm.liveTokens} | ${fixed(arm.share?.value)} | ${arm.entities ?? "n/a"} | ${arm.recordRetries ? `${arm.recordRetries.calls}/${arm.recordRetries.recovered}/${arm.recordRetries.exhausted}` : "none"} |`
     ),
     "",
-    ...(retryFlags(report.arms).length > 0
-      ? ["Flags:", ...retryFlags(report.arms).map((flag) => `- ${flag}`), ""]
+    ...(report.flags.length > 0
+      ? ["Flags (information, no gate):", ...report.flags.map((flag) => `- ${flag}`), ""]
       : []),
     "## Comparisons",
     ""

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { R30InputError } from "../golden/r30.ts";
+import { summaryBudget } from "../../apps/desktop/src/main/services/summary-batching.ts";
 import { armExportFixture, summaryFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import {
   buildO1Report,
+  defaultSummaryBudgetCharacters,
   checkReferenceSummary,
   floorEstimate,
   floorIneligibility,
@@ -38,7 +40,7 @@ const recording = (shape: ArmShape = {}) => armExportFixture("A1", shape);
 
 describe("the R30 forecast of L1 + L2b", () => {
   it("replaces the summaries by one call and the graph calls by windows of 10,500 characters", () => {
-    const forecast = forecastR30(recording());
+    const forecast = forecastR30(recording(), { summaryBudgetCharacters: null });
     // Per chapter: one note call kept, one summary, ceil(chunks / 5) windows (5 x 2,000 = 10,000): about 8 at 30.
     expect(forecast.r30).toBeGreaterThan(7.5);
     expect(forecast.r30).toBeLessThan(9.5);
@@ -47,6 +49,19 @@ describe("the R30 forecast of L1 + L2b", () => {
     expect(row).toMatchObject({ windows: 2, summaryCalls: 1, repairCalls: 0 });
     expect(row.forecast).toBe(1 + 1 + 2);
     expect(row.recorded).toBe(10 + 2 + 1);
+  });
+
+  it("takes the writer's summary budget from the product's own function by default, so the forecast is not optimistic (N7)", () => {
+    expect(defaultSummaryBudgetCharacters).toBe(summaryBudget(null).bytes);
+    const byDefault = forecastR30(recording());
+    const unbounded = forecastR30(recording(), { summaryBudgetCharacters: null });
+    // A 30-chunk chapter of 2,000-character chunks (60,000) exceeds the budget: map and reduce, not one call.
+    expect(byDefault.r30).toBeGreaterThan(unbounded.r30);
+    expect(byDefault.assumptions.join(" ")).toContain("the product's summaryBudget fallback");
+    // The flag stays an override.
+    const given = forecastR30(recording(), { summaryBudgetCharacters: 1_000_000 });
+    expect(given.r30).toBeCloseTo(unbounded.r30);
+    expect(given.assumptions.join(" ")).toContain("(given)");
   });
 
   it("checks its own model against the recorded calls: today's batch gives the recorded graph calls", () => {

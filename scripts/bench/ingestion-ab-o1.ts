@@ -29,6 +29,7 @@ import {
   type ExtractedName
 } from "../golden/mention-recall.ts";
 import type { ArmExport } from "./ingestion-ab-export.ts";
+import { summaryBudget } from "../../apps/desktop/src/main/services/summary-batching.ts";
 import { entitiesByPath, leafPaths } from "./ingestion-ab-verdict.ts";
 import {
   graphExtractionOperation,
@@ -49,13 +50,17 @@ export interface ForecastOptions {
   /** Today's batch (pinned and remote: 3,500), the model's own check against the recorded calls. */
   todayCharacters?: number;
   /**
-   * The most characters one L1 summary call may take (the writer's budget, `summaryBudgetFor`); null when the writer's
-   * budget is not exceeded by any source (one call per chapter), which the report states as an assumption.
+   * The most characters one L1 summary call may take. Left out, the product's own `summaryBudget(null)` (the
+   * conservative fallback of a route that states no window, in bytes, used as characters) applies, so the forecast is
+   * not optimistic by default (T182 review N7); a figure overrides it, and null says no source is cut (one call each).
    */
   summaryBudgetCharacters?: number | null;
 }
 
 const defaults = { windowCharacters: 10_500, todayCharacters: 3_500 } as const;
+
+/** The product's own default summary budget (bytes of the prompt of a route with no stated window). */
+export const defaultSummaryBudgetCharacters = summaryBudget(null).bytes;
 
 /** Greedy windows at chunk boundaries: a chunk larger than the window is a window of its own. */
 export function windowsOf(chunkChars: readonly number[], limit: number): number {
@@ -131,7 +136,10 @@ export function forecastR30(exported: ArmExport, options: ForecastOptions = {}):
     const total = chars.reduce((sum, value) => sum + value, 0);
     modelledFirst += windowsOf(chars, today);
     const windows = windowsOf(chars, window);
-    const budget = options.summaryBudgetCharacters ?? null;
+    const budget =
+      options.summaryBudgetCharacters === undefined
+        ? defaultSummaryBudgetCharacters
+        : options.summaryBudgetCharacters;
     const summaryCalls = budget === null || total <= budget ? 1 : Math.ceil(total / budget) + 1;
     const repairCalls = (repairRate ?? 0) * windows;
     const kept = Object.entries(entry.byOperation)
@@ -170,9 +178,9 @@ export function forecastR30(exported: ArmExport, options: ForecastOptions = {}):
     assumptions: [
       `graph calls: windows of ${window} characters at chunk boundaries over the recorded chunk sizes`,
       `coverage repairs: the recorded repair rate (${repairRate === null ? "none recorded" : repairRate.toFixed(4)}) on each window`,
-      options.summaryBudgetCharacters == null
-        ? "summaries: one call per chapter (no chapter exceeds the writer's budget)"
-        : `summaries: one call per chapter within ${options.summaryBudgetCharacters} characters, else map and reduce`,
+      options.summaryBudgetCharacters === null
+        ? "summaries: one call per chapter (stated: no chapter exceeds the writer's budget)"
+        : `summaries: one call per chapter within ${options.summaryBudgetCharacters ?? defaultSummaryBudgetCharacters} characters${options.summaryBudgetCharacters === undefined ? " (the product's summaryBudget fallback, summary-batching.ts)" : " (given)"}, else map and reduce`,
       "every other recorded call (notes, typing, judge, identity, hierarchy summary) is kept as recorded",
       "the identity regroup of T184 is not applied (that is the lever this forecast decides)"
     ]
@@ -341,6 +349,8 @@ export interface O1Report {
     check: R30Result["check"];
     x7n: number | null;
     unresolvedRows: number;
+    /** Rows naming chapters together with a single-document root (D53 R7): 0 on the reference, else the orchestrator decides. */
+    mixedRows: number;
     named: string;
   };
   forecast: Forecast;
@@ -401,6 +411,7 @@ export function buildO1Report(input: {
       check: dry.check,
       x7n: dry.x7n.generative.perChapter,
       unresolvedRows: dry.attribution.unresolved.length,
+      mixedRows: dry.attribution.mixedRows,
       named: `no-lever R30 of a recorded golden-small run (pin ${input.referenceSummary.pin}; ${input.referenceSummary.id}, started ${input.referenceSummary.startedAt}), not an arm`
     },
     forecast,
@@ -421,7 +432,7 @@ export function renderO1Markdown(report: O1Report): string {
     "",
     "## Dry run on the recorded run (the no-lever R30)",
     "",
-    `- R30 ${report.dryRun.r30.toFixed(2)}; E2 would read ${report.dryRun.e2Reading.value.toFixed(2)} (${report.dryRun.e2Reading.basis}); X7N ${report.dryRun.x7n === null ? "unknown" : report.dryRun.x7n.toFixed(1)}; unresolved rows ${report.dryRun.unresolvedRows}`,
+    `- R30 ${report.dryRun.r30.toFixed(2)}; E2 would read ${report.dryRun.e2Reading.value.toFixed(2)} (${report.dryRun.e2Reading.basis}); X7N ${report.dryRun.x7n === null ? "unknown" : report.dryRun.x7n.toFixed(1)}; unresolved rows ${report.dryRun.unresolvedRows}; mixed rows (chapters with a single-document root) ${report.dryRun.mixedRows}${report.dryRun.mixedRows === 0 ? "" : " - NOT 0: the orchestrator decides the attribution before A1 (D53 R7)"}`,
     `- ${report.dryRun.named}`,
     "",
     "## R30 forecast of L1 + L2b",

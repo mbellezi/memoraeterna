@@ -38,6 +38,17 @@ export class ArmInputError extends Error {
   }
 }
 
+/**
+ * A note or embedding call with no monitoring row: whether the cassette served it is unknown, so the arm is neither
+ * void nor valid. The tools refuse to read it (the monitoring gap is looked at, not rerun away).
+ */
+export class UnrecordedCallsError extends ArmInputError {
+  public constructor(message: string) {
+    super(message);
+    this.name = "UnrecordedCallsError";
+  }
+}
+
 const digestSchema = z
   .object({ count: z.number().int().nonnegative(), sha256: z.string() })
   .passthrough();
@@ -413,7 +424,7 @@ export function requireArmRecord(facts: ArmFacts): void {
       (call.taskType === "embedding" || call.taskType === "atomic-note-generation")
   ).length;
   if (unrecordedNote > 0)
-    throw new ArmInputError(
+    throw new UnrecordedCallsError(
       `${facts.arm}: ${unrecordedNote} note or embedding calls have no monitoring row, so whether the cassette served them is unknown`
     );
 }
