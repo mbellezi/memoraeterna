@@ -10,12 +10,13 @@ const never = () => new Promise<never>(() => undefined);
 
 describe("the controls gallery", () => {
   const html = renderToStaticMarkup(
-    <PrimitivesControls t={createTranslator("pt-BR")} copy={portuguese} />
+    <PrimitivesControls t={createTranslator("pt-BR")} copy={portuguese} load={never} />
   );
 
   it("shows every control it names, each in its states", () => {
     expect(html).toContain('data-surface="primitives-controls"');
-    expect(html).toContain('data-state="success"');
+    // The tag field is live: until its load answers, the frame says loading.
+    expect(html).toContain('data-state="loading"');
     expect(html).toContain('role="spinbutton"');
     // Buttons: rest and disabled for every variant, the working one and the unavailable one.
     expect(html.match(/ disabled=""/g)!.length).toBeGreaterThanOrEqual(10);

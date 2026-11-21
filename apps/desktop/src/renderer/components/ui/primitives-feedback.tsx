@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 import { Button } from "./button";
 import { EmptyState } from "./empty-state";
@@ -12,6 +12,7 @@ import { Switch } from "./switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 import { FieldDescription, Field } from "./text-field";
 import { ToastCard, type ToastItem } from "./toast";
+import { galleryFrame, useGalleryLoad, type GalleryLoad } from "./use-gallery-load";
 
 /**
  * The settings and feedback gallery (T199): the slider and the switch, the Meter in each state it can
@@ -29,30 +30,6 @@ export interface TableRecord {
   notes: number;
   updated: string;
 }
-
-type RowsState =
-  { status: "loading" } | { status: "error" } | { status: "ready"; rows: readonly TableRecord[] };
-
-function useRows(load: () => Promise<readonly TableRecord[]>) {
-  const [state, setState] = useState<RowsState>({ status: "loading" });
-  const fetchRows = useCallback(() => {
-    load().then(
-      (rows) => setState({ status: "ready", rows }),
-      () => setState({ status: "error" })
-    );
-  }, [load]);
-  useEffect(() => {
-    fetchRows();
-  }, [fetchRows]);
-  const retry = useCallback(() => {
-    setState({ status: "loading" });
-    fetchRows();
-  }, [fetchRows]);
-  return { state, retry };
-}
-
-const frameState = (state: RowsState): "loading" | "error" | "empty" | "success" =>
-  state.status === "ready" ? (state.rows.length === 0 ? "empty" : "success") : state.status;
 
 const noop = () => undefined;
 
@@ -165,7 +142,13 @@ function ToggleBlock({ copy }: { copy: ControlsGalleryCopy["toggle"] }) {
   );
 }
 
-function MeterBlock({ copy, state }: { copy: ControlsGalleryCopy["meter"]; state: RowsState }) {
+function MeterBlock({
+  copy,
+  state
+}: {
+  copy: ControlsGalleryCopy["meter"];
+  state: GalleryLoad<TableRecord>;
+}) {
   return (
     <Block title={copy.heading}>
       {/* The first meter follows the load: unknown share while counting, the measured share when ready. */}
@@ -221,15 +204,15 @@ function TableBlock({
 }: {
   t: Translator;
   copy: ControlsGalleryCopy["table"];
-  state: RowsState;
+  state: GalleryLoad<TableRecord>;
   retry: () => void;
 }) {
   const [selected, setSelected] = useState("r2");
   const [descending, setDescending] = useState(true);
-  const shown = frameState(state);
+  const shown = galleryFrame(state);
   const rows =
     state.status === "ready"
-      ? [...state.rows].sort((a, b) => (descending ? b.notes - a.notes : a.notes - b.notes))
+      ? [...state.items].sort((a, b) => (descending ? b.notes - a.notes : a.notes - b.notes))
       : [];
   return (
     <Block title={copy.heading} meta={copy.states[shown]}>
@@ -323,11 +306,11 @@ export function PrimitivesFeedback({
   copy: ControlsGalleryCopy;
   load: () => Promise<readonly TableRecord[]>;
 }): ReactNode {
-  const { state, retry } = useRows(load);
+  const { state, retry } = useGalleryLoad(load);
   return (
     <div
       data-surface="primitives-feedback"
-      data-state={frameState(state)}
+      data-state={galleryFrame(state)}
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.feedbackTitle}</h1>

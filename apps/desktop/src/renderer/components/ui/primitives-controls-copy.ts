@@ -135,6 +135,9 @@ export const english: ControlsGalleryCopy = {
   tags: {
     heading: "Tags",
     label: "Tags",
+    states: { loading: "loading", error: "failed", empty: "none yet", success: "ready" },
+    errorMessage: "The tags did not load.",
+    errorKept: "Nothing was changed.",
     values: ["fermentation", "error", "danger", "microbiology"],
     off: "Tags of the source",
     offValues: ["imported", "pdf"],
@@ -281,6 +284,9 @@ export const portuguese: ControlsGalleryCopy = {
   tags: {
     heading: "Etiquetas",
     label: "Etiquetas",
+    states: { loading: "carregando", error: "falhou", empty: "nenhuma", success: "pronta" },
+    errorMessage: "As etiquetas não carregaram.",
+    errorKept: "Nada foi alterado.",
     values: ["fermentação", "erro", "perigo", "microbiologia"],
     off: "Etiquetas da fonte",
     offValues: ["importada", "pdf"],

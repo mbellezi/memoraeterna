@@ -1,12 +1,15 @@
 import { useId, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 import { Button } from "./button";
+import { ErrorState } from "./error-state";
 import { Input } from "./input";
 import { NumberField } from "./number-field";
 import { Block } from "./primitives-forms";
 import { Select } from "./select";
+import { LoadingState, SkeletonRows } from "./skeleton";
 import { RunningRing } from "./solid-glyphs";
 import { TagInput } from "./tag-input";
+import { galleryFrame, useGalleryLoad, type GalleryLoad } from "./use-gallery-load";
 import { Field, FieldDescription, FieldError, TextField } from "./text-field";
 
 /**
@@ -16,7 +19,8 @@ import { Field, FieldDescription, FieldError, TextField } from "./text-field";
  * nothing imports it except its screen module, and its words come from that module
  * (`ControlsGalleryCopy`, in the capture's language), not from the product's locales.
  *
- * Nothing loads here: every control rests in its states at once, so the frame is always "success".
+ * The tag field is live: it loads the source's tags and shows the state that load is in, which is what
+ * the frame reports (loading, failed, no tags yet, the tags); every other control rests in its states at once.
  * The sliders, switches, Meter, table and toasts are in the feedback gallery (`primitives-feedback.tsx`).
  */
 /** Every word the gallery shows. */
@@ -139,6 +143,9 @@ export interface ControlsGalleryCopy {
   tags: {
     heading: string;
     label: string;
+    states: { loading: string; error: string; empty: string; success: string };
+    errorMessage: string;
+    errorKept: string;
     values: readonly string[];
     off: string;
     offValues: readonly string[];
@@ -452,19 +459,39 @@ function NumberBlock({ copy, locale }: { copy: ControlsGalleryCopy["number"]; lo
   );
 }
 
-function TagsBlock({ t, copy }: { t: Translator; copy: ControlsGalleryCopy["tags"] }) {
+function TagsBlock({
+  t,
+  copy,
+  state,
+  retry
+}: {
+  t: Translator;
+  copy: ControlsGalleryCopy["tags"];
+  state: GalleryLoad<string>;
+  retry: () => void;
+}) {
   const id = useId();
-  const [tags, setTags] = useState<string[]>([...copy.values]);
+  const [added, setAdded] = useState<string[] | null>(null);
   const offHelpId = useId();
+  const tags = added ?? (state.status === "ready" ? [...state.items] : []);
   return (
-    <Block title={copy.heading}>
+    <Block title={copy.heading} meta={copy.states[galleryFrame(state)]}>
       <div className="grid min-w-0 content-start gap-1.5">
         <label htmlFor={id} className="text-xs font-medium text-secondary-foreground">
           {copy.label}
         </label>
-        <div data-sample="tags" className="min-w-0">
-          <TagInput id={id} value={tags} onChange={setTags} t={t} />
-        </div>
+        {/* The tags of the source are read first: loading, failed, none yet, or the tags. */}
+        {state.status === "loading" ? (
+          <LoadingState t={t}>
+            <SkeletonRows rows={2} className="h-16" />
+          </LoadingState>
+        ) : state.status === "error" ? (
+          <ErrorState t={t} message={copy.errorMessage} kept={copy.errorKept} onRetry={retry} />
+        ) : (
+          <div data-sample="tags" className="min-w-0">
+            <TagInput id={id} value={tags} onChange={setAdded} t={t} />
+          </div>
+        )}
       </div>
       <div className="grid min-w-0 content-start gap-1.5">
         <label htmlFor={`${id}-off`} className="text-xs font-medium text-secondary-foreground">
@@ -487,15 +514,18 @@ function TagsBlock({ t, copy }: { t: Translator; copy: ControlsGalleryCopy["tags
 /** The form controls: buttons, text and number fields, sliders, switches and the tag field. */
 export function PrimitivesControls({
   t,
-  copy
+  copy,
+  load
 }: {
   t: Translator;
   copy: ControlsGalleryCopy;
+  load: () => Promise<readonly string[]>;
 }): ReactNode {
+  const { state, retry } = useGalleryLoad(load);
   return (
     <div
       data-surface="primitives-controls"
-      data-state="success"
+      data-state={galleryFrame(state)}
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.title}</h1>
@@ -504,7 +534,7 @@ export function PrimitivesControls({
         <ButtonsBlock copy={copy.buttons} />
         <TextBlock copy={copy.text} />
         <NumberBlock copy={copy.number} locale={copy.locale} />
-        <TagsBlock t={t} copy={copy.tags} />
+        <TagsBlock t={t} copy={copy.tags} state={state} retry={retry} />
       </div>
     </div>
   );

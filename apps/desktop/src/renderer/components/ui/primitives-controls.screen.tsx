@@ -9,9 +9,17 @@ const t = screenTranslator();
 
 const copy = screenLocale() === "pt-BR" ? portuguese : english;
 
-/** Nothing loads here: every control rests in its states at once, so every mode shows the same page. */
-export const fixtures: ScreenModule["fixtures"] = { success: {}, empty: {} };
+export const fixtures: ScreenModule["fixtures"] = {
+  success: { "primitivesControls.tags": copy.tags.values },
+  empty: { "primitivesControls.tags": [] }
+};
+
+/** A call path the typed `window.app` does not have: only the fake one of the screens tool answers it. */
+const load = (): Promise<readonly string[]> =>
+  (
+    window.app as unknown as { primitivesControls: { tags(): Promise<readonly string[]> } }
+  ).primitivesControls.tags();
 
 export function render() {
-  return <PrimitivesControls t={t} copy={copy} />;
+  return <PrimitivesControls t={t} copy={copy} load={load} />;
 }
