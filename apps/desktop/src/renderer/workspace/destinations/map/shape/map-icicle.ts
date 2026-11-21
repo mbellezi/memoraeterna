@@ -1176,26 +1176,81 @@ function labelRow(
     Object.assign(part, { lines: [], marks: [], plus: null, printed: 0, named: 0, cut: false });
     stats.inlineCounted = counted;
   };
-  // A row shows its subtopics' names or their strip, not both (round 5, §1): names first where
-  // they fit.
+  // One rule for a row's detail (round 7, §1). A topic row with subtopics, 24 px or taller:
+  // 1. names its subtopics where they fit;
+  // 2. else carries their strip where its whole name leaves 12 px under the drawn name block (the
+  //    8 px track and 4 px);
+  // 3. a row whose own name is cut keeps it on one line and carries the strip.
+  // The only rows with neither are those under 24 px, or whose whole name leaves less than 12 px.
   if (part.inline && arvStripRoom(part) > 0) {
     labelRowIn(part, measure, words, pathKeys, stats, false, whole);
     if (part.named > 0) return;
     reset();
   }
-  // The strip is drawn only where the words keep whole above it; a name never yields to it.
   if (arvStripRoom(part) > 0) {
     labelRowIn(part, measure, words, pathKeys, stats, true, whole);
-    // ...and only where the row keeps its count beside its name.
-    const count = ` ${words.number(part.node!.notes)}`;
-    const keepsCount = part.lines.some((each) => each.runs.some((run) => run.text === count));
-    if (!part.cut && part.named === 0 && keepsCount) {
+    // Names that fit only over the strip (a smaller size) do not take it: the strip counts them.
+    if (part.named > 0) {
+      reset();
+      labelRowIn(part, measure, words, pathKeys, stats, true, whole, true);
+    }
+    if (part.named === 0 && !part.cut) {
       part.strip = true;
       return;
     }
+    const cutAbove = part.named === 0 && part.cut;
     reset();
+    // A name never yields to the strip: where it is whole without it, it keeps the row.
+    labelRowIn(part, measure, words, pathKeys, stats, false, whole);
+    if (!cutAbove || !part.cut) return;
+    reset();
+    labelRowIn(part, measure, words, pathKeys, stats, true, whole);
+    // ...unless the "aqui" pill cannot keep its 3 px above the track there (round 7, §2).
+    const track = part.y + part.h - arvStripRoom(part);
+    if (
+      part.marks.some(
+        (mark) =>
+          mark.kind === "aqui" && (mark.y < part.y + pillClear - 0.05 || mark.y + mark.h > track)
+      )
+    ) {
+      reset();
+      labelRowIn(part, measure, words, pathKeys, stats, false, whole);
+      return;
+    }
+    part.strip = true;
+    return;
   }
   labelRowIn(part, measure, words, pathKeys, stats, false, whole);
+}
+
+/** The "aqui" pill's least distance to its row's edges (round 7, §2). */
+const pillClear = 3;
+/**
+ * The room a name block of `count` lines of `lh` px keeps above and below itself so the "aqui" pill,
+ * centred on its last line, stays `pillClear` from the row's edges (over a strip, the track is below
+ * the block: only the top counts).
+ */
+function pillRoom(
+  part: ArvPart,
+  lh: number,
+  count: number,
+  strip: number
+): { top: number; bottom: number } {
+  if (!part.here) return { top: 0, bottom: 0 };
+  const inset = (lh - Math.min(13, lh)) / 2;
+  return {
+    top: Math.max(0, pillClear - inset - (count - 1) * lh),
+    bottom: strip > 0 ? 0 : Math.max(0, pillClear - inset)
+  };
+}
+/** How far a name block may overrun its row: half a pixel, none where it carries the pill. */
+function pillSlack(part: ArvPart): number {
+  return part.here ? 0.05 : 0.5;
+}
+/** A block's top inside its row: `wanted`, moved to keep the pill's room (`pillRoom`). */
+function pillTop(wanted: number, room: { top: number; bottom: number }, free: number): number {
+  if (room.top === 0 && room.bottom === 0) return wanted;
+  return Math.max(room.top, Math.min(wanted, free - room.bottom));
 }
 
 function labelRowIn(
@@ -1205,7 +1260,8 @@ function labelRowIn(
   pathKeys: ReadonlySet<string>,
   stats: ArvLayoutStats,
   withStrip: boolean,
-  whole = false
+  whole = false,
+  counted = false
 ): void {
   const node = part.node!;
   // Three lines at most, but the origin and the selection take every line their block holds (S2).
@@ -1224,16 +1280,25 @@ function labelRowIn(
   // words sit at the top of what is left.
   const strip = withStrip ? arvStripRoom(part) : 0;
   const rowH = part.h - strip;
-  const sizes: [number, number][] =
-    rowH >= arvoreTallRow
-      ? [
+  const sizes: [number, number][] = [
+    ...(rowH >= arvoreTallRow
+      ? ([
           [13, 18],
           [12, 16]
-        ]
+        ] as [number, number][])
       : // A thin row over its strip (24 px: the name line, the 8 px track, 4 px): one 12 px line.
         rowH >= 16 || strip === 0
-        ? [[12, 16]]
-        : [[12, 12]];
+        ? ([[12, 16]] as [number, number][])
+        : ([[12, 12]] as [number, number][])),
+    // Over a strip, a name of two lines or more may close to 14 px lines (round 7, §1), and a one-line
+    // name with the pill to a 12 px line.
+    ...(strip > 0 && rowH >= 16
+      ? ([
+          [12, 14],
+          [12, 12]
+        ] as [number, number][])
+      : [])
+  ];
   const tailRuns = (colon: boolean, withChild: boolean, withFold = true): ArvRun[] => [
     { text: ` ${words.number(node.notes)}`, font: metaFont, ink },
     ...(foldWords && withFold
@@ -1263,7 +1328,10 @@ function labelRowIn(
     for (const [size, lh] of sizes) {
       const font = ui(size, weight);
       // Up to three lines where the row is tall enough (a long name in a narrow column, 960 px).
-      const maxNameLines = Math.max(1, Math.min(lineCap, Math.floor((rowH - 2) / lh)));
+      const maxNameLines = Math.max(
+        1,
+        lh === 12 ? 1 : Math.min(lineCap, Math.floor((rowH - (lh === 14 ? 0 : 2)) / lh))
+      );
       for (let nameLines = 1; nameLines <= maxNameLines; nameLines += 1) {
         let wrapped = wrapTextBalanced(node.name, room / measureMargin, {
           measure,
@@ -1281,7 +1349,7 @@ function labelRowIn(
         const blockH = nameLines * lh;
         let list: ListLayout | null = null;
         let below = false;
-        if (part.inline) {
+        if (part.inline && !counted) {
           const linesBelow = Math.floor((rowH - 2 - blockH) / 16);
           if (linesBelow >= 1) {
             list = layoutList(
@@ -1313,14 +1381,19 @@ function labelRowIn(
           }
         }
         const totalH = blockH + (below && list ? list.lines.length * 16 : 0);
-        if (totalH > rowH + 0.5) continue;
+        const pill = pillRoom(part, lh, nameLines, strip);
+        if (totalH + pill.top + pill.bottom > rowH + pillSlack(part)) continue;
         const top =
           part.y +
-          (strip > 0
-            ? Math.max(rowH < 16 ? 1 : 0, Math.min(4, (rowH - totalH) / 2))
-            : rowH < arvoreTallRow
-              ? (rowH - totalH) / 2
-              : Math.max(0, Math.min(6, (rowH - totalH) / 2)));
+          pillTop(
+            strip > 0
+              ? Math.max(rowH < 16 ? 1 : 0, Math.min(4, (rowH - totalH) / 2))
+              : rowH < arvoreTallRow
+                ? (rowH - totalH) / 2
+                : Math.max(0, Math.min(6, (rowH - totalH) / 2)),
+            pill,
+            rowH - totalH
+          );
         const lines: ArvLine[] = wrapped.lines.map((text, index) => {
           const runs: ArvRun[] = [{ text, font, ink: "primary" }];
           if (index === nameLines - 1) {
@@ -1364,13 +1437,46 @@ function labelRowIn(
     locale: words.locale,
     maxLines: aloneLines
   });
-  if (!alone.cut && alone.lines.length > 0) {
-    const top = part.y + Math.max(0, (rowH - alone.lines.length * 16) / 2);
-    part.lines = alone.lines.map((text, index) =>
-      line(part.x + arvorePad, top + index * 16, 16, [{ text, font, ink: "primary" }], measure)
+  // The whole name in 16 px lines, else (over a strip, or to keep the pill's 3 px) 14 px lines;
+  // 12 px in a thin row over a strip (round 7, §1-2).
+  const fitsAlone = (count: number, lh: number) => {
+    const pill = pillRoom(part, lh, count, strip);
+    return count * lh + pill.top + pill.bottom <= rowH + pillSlack(part);
+  };
+  const aloneLh = (count: number) =>
+    strip === 0
+      ? part.here && !fitsAlone(count, 16) && fitsAlone(count, 14)
+        ? 14
+        : 16
+      : ((rowH < 16 ? [12] : count === 1 ? [16, 14, 12] : [16, 14]).find((lh) =>
+          fitsAlone(count, lh)
+        ) ?? 0);
+  const aloneOver =
+    strip > 0
+      ? wrapTextBalanced(node.name, room / measureMargin, {
+          measure,
+          font,
+          locale: words.locale,
+          maxLines: Math.max(1, Math.min(lineCap, Math.floor((rowH + 0.5) / 14)))
+        })
+      : alone;
+  if (!aloneOver.cut && aloneOver.lines.length > 0 && aloneLh(aloneOver.lines.length) > 0) {
+    const lh = aloneLh(aloneOver.lines.length);
+    const blockH = aloneOver.lines.length * lh;
+    const top =
+      part.y +
+      pillTop(
+        strip > 0
+          ? Math.max(rowH < 16 ? 1 : 0, Math.min(4, (rowH - blockH) / 2))
+          : Math.max(0, (rowH - blockH) / 2),
+        pillRoom(part, lh, aloneOver.lines.length, strip),
+        rowH - blockH
+      );
+    part.lines = aloneOver.lines.map((text, index) =>
+      line(part.x + arvorePad, top + index * lh, lh, [{ text, font, ink: "primary" }], measure)
     );
     const shown = part.lines.at(-1)!;
-    part.marks = marksAfter(part, shown.x + shown.width + 6, shown.top, 16, words, measure);
+    part.marks = marksAfter(part, shown.x + shown.width + 6, shown.top, lh, words, measure);
     part.labelled = true;
     if (part.inline) stats.inlineCounted += 1;
     if (part.grow > 0) {
@@ -1379,8 +1485,9 @@ function labelRowIn(
     }
     return;
   }
-  // Nothing whole fits in two lines or more: the name fills every line, cut last (round 5, B).
-  if (aloneLines >= 2 && alone.lines.length > 0) {
+  // Nothing whole fits in two lines or more: the name fills every line, cut last (round 5, B). Over
+  // a strip a cut name keeps one line (round 7, §1).
+  if (strip === 0 && aloneLines >= 2 && alone.lines.length > 0) {
     const top = part.y + Math.max(0, (rowH - alone.lines.length * 16) / 2);
     part.lines = alone.lines.map((text, index) =>
       line(part.x + arvorePad, top + index * 16, 16, [{ text, font, ink: "primary" }], measure)
@@ -1404,16 +1511,28 @@ function labelRowIn(
     locale: words.locale,
     maxLines: 1
   });
-  const top = part.y + Math.max(0, (rowH - 16) / 2);
+  const cutLh = strip > 0 && rowH < 16 ? 12 : 16;
+  const top =
+    part.y +
+    pillTop(
+      strip > 0
+        ? Math.max(rowH < 16 ? 1 : 0, Math.min(4, (rowH - cutLh) / 2))
+        : Math.max(0, (rowH - 16) / 2),
+      pillRoom(part, cutLh, 1, strip),
+      rowH - cutLh
+    );
   // Never a bare "…": at least the first word stands before it.
   const head = cut.lines[0] ?? "";
   const named = head === "" || head === "…" ? `${node.name.split(" ")[0] ?? node.name}…` : head;
   const runs: ArvRun[] = [{ text: named, font, ink: "primary" }, ...tail];
-  const shown = line(part.x + arvorePad, top, 16, runs, measure);
+  const shown = line(part.x + arvorePad, top, cutLh, runs, measure);
   part.lines = [shown];
-  part.marks = marksAfter(part, shown.x + shown.width + 6, top, 16, words, measure);
+  part.marks = marksAfter(part, shown.x + shown.width + 6, top, cutLh, words, measure);
   part.labelled = true;
-  part.cut = cut.cut;
+  // Over a strip, a line that cannot keep the pill's 3 px counts as cut: the row goes without the
+  // strip unless its name is cut there too (`labelRow`).
+  const pillRoomCut = pillRoom(part, cutLh, 1, strip);
+  part.cut = cut.cut || (strip > 0 && cutLh + pillRoomCut.top > rowH + pillSlack(part));
   if (part.inline) stats.inlineCounted += 1;
   if (part.grow > 0) {
     part.plus = plusLine(part, top, plusText(part.grow, words), measure);
@@ -1708,8 +1827,9 @@ export function layoutArvore(input: ArvInput): ArvLayout {
           : node.depth === 1
             ? areaRowMin + arvoreGap
             : arvoreRowMin + arvoreGap,
-        // The origin and the selection keep 20 px, so the "aqui" pill clears the selection's line.
-        own && node.kind !== "direct" ? ownRowMin + arvoreGap : 0,
+        // The origin, the selection and every cell on the origin's way keep 20 px: whichever of
+        // them is drawn deepest carries the "aqui" pill, 3 px clear of its edges (round 7, §2).
+        (own || input.pathKeys.has(node.key)) && node.kind !== "direct" ? ownRowMin + arvoreGap : 0,
         headed ? arvoreStripMin + arvoreGap : 0
       );
       // Only the origin and the selection take their name's lines: a lifted row cannot open, and the

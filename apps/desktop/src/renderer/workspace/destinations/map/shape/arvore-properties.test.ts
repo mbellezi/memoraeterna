@@ -6,6 +6,9 @@ import {
   arvoreGap,
   arvoreHeadHeight,
   arvoreRowMin,
+  arvoreStripBottom,
+  arvoreStripMin,
+  arvoreStripTrack,
   arvPath,
   layoutArvore,
   type ArvLayout,
@@ -381,6 +384,81 @@ function checkScale(
   return worst;
 }
 
+/** Why a topic row with subtopics shows what it shows (round 7, §1). */
+interface DetailCounts {
+  names: number;
+  strip: number;
+  /** A cut name on one line, over its strip. */
+  cutStrip: number;
+  /** Neither: under 24 px. */
+  under24: number;
+  /** Neither: the whole name leaves less than 12 px under its block. */
+  whole: number;
+  /** Neither: a one-line name with the "aqui" pill, whose 3 px leave less than 12 px. */
+  pill: number;
+}
+
+/**
+ * One rule for a row's detail (round 7, §1), read from the drawing: a topic row with subtopics names
+ * them where they fit; else carries their strip where its name block leaves 12 px (the 8 px track
+ * and 4 px); a row whose own name is cut keeps it on one line over the strip from 24 px. The only
+ * rows with neither are under 24 px, or keep a whole name whose least block (one 12 px line, or
+ * 14 px lines, with the pill's 3 px above it) leaves less than 12 px. And the "aqui" pill keeps 3 px
+ * to its row's edges, above the track in a strip row (§2). Areas keep their serif form.
+ */
+function checkDetail(layout: ArvLayout, label: string, counts: DetailCounts): void {
+  const under = arvoreStripTrack + arvoreStripBottom;
+  for (const part of layout.parts) {
+    for (const mark of part.marks) {
+      if (mark.kind !== "aqui") continue;
+      expect(mark.y, `${label} ${part.id} pill top`).toBeGreaterThanOrEqual(part.y + 3 - 0.05);
+      expect(mark.y + mark.h, `${label} ${part.id} pill bottom`).toBeLessThanOrEqual(
+        part.y + part.h - (part.strip ? under : 3) + 0.05
+      );
+    }
+    const node = part.node;
+    if (part.kind !== "row" || !node || !part.leaf || node.depth === 1) continue;
+    if (!node.children.some((child) => child.kind === "topic" && child.notes > 0)) continue;
+    const at = `${label} ${node.name} h=${part.h}`;
+    expect(part.strip && part.named > 0, `${at} strip and names`).toBe(false);
+    if (part.named > 0) counts.names += 1;
+    else if (part.strip) {
+      expect(part.h, `${at} strip`).toBeGreaterThanOrEqual(arvoreStripMin - 0.05);
+      if (part.cut) {
+        expect(part.lines.length, `${at} cut over a strip`).toBe(1);
+        counts.cutStrip += 1;
+      } else counts.strip += 1;
+      for (const line of part.lines)
+        expect(line.top + line.lh, `${at} words over the track`).toBeLessThanOrEqual(
+          part.y + part.h - under + 1.05
+        );
+    } else if (part.h < arvoreStripMin - 0.05) counts.under24 += 1;
+    else {
+      // A cut name takes the strip, but where the pill's 3 px over one 12 px line leave no 12 px.
+      if (part.cut)
+        expect(part.here && 12 + 3 > part.h - under + 0.05, `${at}: a cut name`).toBe(true);
+      const count = part.cut ? 1 : part.lines.length;
+      const block = count === 1 ? 12 : count * 14;
+      const pill = part.here && count === 1 ? 3 : 0;
+      // Half a pixel of slack, none for the pill's row.
+      expect(block + pill, `${at}: ${count} lines leave 12 px`).toBeGreaterThan(
+        part.h - under + (part.here ? 0.05 : 0.5)
+      );
+      if (block > part.h - under + 0.5) counts.whole += 1;
+      else counts.pill += 1;
+    }
+  }
+}
+
+const noDetail = (): DetailCounts => ({
+  names: 0,
+  strip: 0,
+  cutStrip: 0,
+  under24: 0,
+  whole: 0,
+  pill: 0
+});
+
 /** The record's trees (`scripts/screens/fixtures/tree.ts`), read at run time as the screens do. */
 type Variant = "topics-30" | "topics-300" | "topics-1975";
 const generator = new URL(
@@ -449,6 +527,43 @@ describe("layoutArvore over generated trees", () => {
       }
     }
   });
+
+  it("shows each topic row's subtopics by one rule, and keeps the pill 3 px clear (round 7)", () => {
+    // 300 seeded trees at three widths and varied heights, with an origin and, for a third, a
+    // selection.
+    const counts = noDetail();
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const tree = generated(seed);
+      const topics: ArvNode[] = [];
+      const walk = (each: ArvNode) => {
+        if (each.kind === "topic" && each.notes > 0) topics.push(each);
+        each.children.forEach(walk);
+      };
+      tree.roots.forEach(walk);
+      const selected =
+        seed % 3 === 0 ? (topics[(seed * 7) % Math.max(1, topics.length)] ?? null) : null;
+      for (const [width, levels] of [
+        [832, 3],
+        [560, 2],
+        [521, 2]
+      ] as const) {
+        const height = 320 + ((seed * 37 + width) % 580);
+        const layout = lay(tree.roots, {
+          width,
+          height,
+          levels,
+          originKey: tree.originKey,
+          pathKeys: tree.pathKeys,
+          selectedKey: selected?.key ?? null
+        });
+        checkDetail(layout, `seed ${seed} (${tree.shape}) ${width}x${height}`, counts);
+      }
+    }
+    // Rows of every kind were met.
+    expect(counts.names).toBeGreaterThan(0);
+    expect(counts.strip).toBeGreaterThan(0);
+    expect(counts.under24).toBeGreaterThan(0);
+  }, 60_000);
 
   it("prints a growth that adds up to the kicker's in the first column", () => {
     for (const seed of seeds) {
@@ -719,22 +834,9 @@ describe("the record's trees at the one scale (round 4, §1)", () => {
         checkScale(layout, root.children, [originKey, ...headline], label);
         expect(layout.stats.cutNames, label).toBe(0);
         expect(layout.stats.unlabelled, label).toBe(0);
-        // One rule for a row's detail (round 6, §2): a folded row with subtopics names them or
-        // carries their strip from 24 px; under 24 px it shows neither.
-        for (const part of layout.parts) {
-          const node = part.node;
-          // Areas keep their serif form (name, count and list), with no strip.
-          if (part.kind !== "row" || !node || !part.leaf || node.depth === 1) continue;
-          if (!node.children.some((child) => child.kind === "topic" && child.notes > 0)) continue;
-          const detail = part.strip || part.named > 0;
-          if (part.h >= 24 - 0.05) expect(detail, `${label} ${node.name} h=${part.h}`).toBe(true);
-          else expect(part.strip, `${label} ${node.name} h=${part.h}`).toBe(false);
-          // The origin's and the selection's "aqui" pill stays 1 px clear of a 2 px selection line.
-          for (const mark of part.marks)
-            if (mark.kind === "aqui") {
-              expect(mark.y, `${label} pill`).toBeGreaterThanOrEqual(part.y + 3 - 0.05);
-              expect(mark.y + mark.h).toBeLessThanOrEqual(part.y + part.h - 3 + 0.05);
-            }
-        }
+        // The record's trees: every row 24 px or taller with subtopics shows them.
+        const counts = noDetail();
+        checkDetail(layout, label, counts);
+        expect(counts.whole + counts.pill + counts.cutStrip, label).toBe(0);
       });
 });
