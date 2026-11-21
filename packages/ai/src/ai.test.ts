@@ -569,7 +569,14 @@ describe("AI adapters", () => {
     };
     expect((await gguf.run(request)).output).toBe("gguf");
     expect((await gguf.run(request)).inputTokens).toBe(2);
-    expect((await mlx.run(request)).output).toBe("mlx");
+    // The reasoning before `</think>` is stripped as thinking was asked for (F5 R6).
+    expect((await mlx.run({ ...request, parameters: { reasoningLevel: "low" } })).output).toBe(
+      "mlx"
+    );
+    // Thinking off (the default): an answer that does not start with a tag is kept whole.
+    expect((await mlx.run(request)).output).toBe(
+      "Thinking Process:\nprivate reasoning\n</think>\n\nmlx"
+    );
     expect(gguf.describe().capabilities).toContain("offline");
     expect(mlx.describe().providerId).toBe("local-mlx");
     const rerankRequest = {
