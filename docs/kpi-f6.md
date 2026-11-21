@@ -1028,7 +1028,7 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (16; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (18; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1040,6 +1040,8 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | `apps/desktop/src/renderer/workspace/surfaces.ts` | screens | the surface registry the screens tool reads |
 | `apps/desktop/src/renderer/components/ui/primitives-sheet.tsx` | screens | the primitives sheet that `primitives.screen.tsx` draws |
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
+| `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
+| `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
 | `apps/desktop/src/renderer/workspace/test-dom.ts` | tests | the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom) |
 | `apps/desktop/src/renderer/lib/fake-app-events.ts` | tests | the test double of the app event bus |
 | `apps/desktop/src/renderer/settings/sections/general/test-kit.tsx` | tests | the shared kit of the Settings section tests |
