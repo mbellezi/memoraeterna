@@ -71,7 +71,8 @@ export const goldenSummaryFactsSchema = z
         calls: z.number(),
         retries: z.number(),
         recovered: z.number(),
-        exhausted: z.number()
+        exhausted: z.number(),
+        byTask: z.record(z.string(), z.number()).optional()
       })
       .passthrough()
       .optional(),

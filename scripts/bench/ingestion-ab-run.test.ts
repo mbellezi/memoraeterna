@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { catalogWithWindows, renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
+import { overrideGraphCatalogForTests } from "../golden/graph-salvage-share.ts";
 import { abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
 import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import { PanelInputError } from "./ingestion-ab-panel.ts";
@@ -31,8 +33,11 @@ let root = "";
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "memora-ab-run-"));
+  // The build under test may not hold T183's window templates yet (the coordinator drops this at T183's merge).
+  overrideGraphCatalogForTests(catalogWithWindows());
 });
 afterEach(async () => {
+  overrideGraphCatalogForTests(null);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -53,7 +58,12 @@ const entityJson = (key: string) => ({
 });
 
 /** A cassette whose first extraction answers match the arm's succeeded first calls; some kept only by salvage. */
-async function writeCassette(directory: string, firstAnswers: number, salvageKept: number) {
+async function writeCassette(
+  directory: string,
+  firstAnswers: number,
+  salvageKept: number,
+  windowed = false
+) {
   await mkdir(join(directory, "entries", "00"), { recursive: true });
   await writeFile(
     join(directory, "cassette.json"),
@@ -90,9 +100,10 @@ async function writeCassette(directory: string, firstAnswers: number, salvageKep
         key,
         taskType: "knowledge-graph-generation",
         request: {
-          input:
-            `Extract knowledge graph elements only from the source excerpts below.\n` +
-            `The only allowed evidence aliases in this batch are: ["c1"]. Never output any other alias. #${index}`
+          input: windowed
+            ? renderWindowPrompt('["c1"]', ` #${index}`)
+            : `Extract knowledge graph elements only from the source excerpts below.\n` +
+              `The only allowed evidence aliases in this batch are: ["c1"]. Never output any other alias. #${index}`
         },
         responses: [{ output: JSON.stringify(output) }]
       })
@@ -154,7 +165,12 @@ async function fileArm(arm: ArmName, filing: Filing = {}) {
     (call) =>
       call.operation === "graph_source_chunks" && !call.isRepair && call.status === "succeeded"
   ).length;
-  await writeCassette(join(root, cassette), first, filing.salvageKept ?? 0);
+  await writeCassette(
+    join(root, cassette),
+    first,
+    filing.salvageKept ?? 0,
+    armSpecs[arm].graphWindow !== "off"
+  );
   return folder;
 }
 
@@ -332,6 +348,32 @@ describe("an arm report", () => {
     expect(markdown).toContain(`helper sha256 ${helper}`);
     expect(markdown).toContain("| graph_source_chunks | 197 |");
     expect(markdown).toContain("X7N");
+    // D53 R4/R5: the retries, the routes, the window proof and the failed rows by lane are printed.
+    expect(markdown).toContain("Record retries: none recorded");
+    expect(markdown).toContain("Failed rows by task and lane: none");
+    expect(markdown).toContain("Live embeddings that are not the note layer's");
+  });
+
+  it("prints the record's retries and flags a lever that retried more graph calls than its control", async () => {
+    await init();
+    const retries = (graph: number) => ({
+      calls: graph,
+      retries: graph,
+      recovered: graph,
+      exhausted: 0,
+      byTask: { "knowledge-graph-generation": graph }
+    });
+    await fileArm("A1");
+    await fileArm("A2", { recordRetries: retries(1) } as Filing);
+    await fileArm("B1", { ...lever(), recordRetries: retries(4) } as Filing);
+    const { report } = await writeArmReport(root, run, "B1", 1);
+    expect(renderArmMarkdown(report)).toContain(
+      "Record retries: 4 calls failed transiently, 4 retries, 4 recovered, 0 exhausted (by task: knowledge-graph-generation 4)"
+    );
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown).toContain("Record retries (calls/recovered/exhausted)");
+    expect(final.markdown).toContain("| 4/4/0 |");
+    expect(final.markdown).toContain("B1 retried 4 graph calls against A2's 1");
   });
 
   it("names a void arm and why, and files the classification the rerun rule reads", async () => {

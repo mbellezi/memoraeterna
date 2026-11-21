@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import type { PanelRound } from "./ingestion-ab-panel.ts";
-import type { ArmName } from "./ingestion-ab-registration.ts";
+import { armSpecs, type ArmName } from "./ingestion-ab-registration.ts";
 import {
   compare,
   decideAb,
@@ -29,6 +29,7 @@ interface Build extends ArmShape {
   /** Cassette answers that disagree with the call rows (a stale cassette). */
   cassetteSkew?: number;
   unrecognized?: number;
+  windowAnswers?: number;
 }
 
 /** An arm as the tools read it: facts, classification and what its cassette says of its extraction answers. */
@@ -49,7 +50,10 @@ function arm(name: ArmName, build: Build = {}): ArmAttempt {
     share: {
       cassetteFirstAnswers: succeededFirst + (build.cassetteSkew ?? 0),
       salvageKeptFirstAnswers: build.salvageKept ?? 0,
-      unrecognized: build.unrecognized ?? 0
+      unrecognized: build.unrecognized ?? 0,
+      // A lever arm's extraction answers are all to the windowed prompt, a control's none (T183's receipts agree).
+      windowAnswers:
+        build.windowAnswers ?? (armSpecs[name].graphWindow === "off" ? 0 : succeededFirst)
     }
   };
 }
@@ -791,6 +795,43 @@ describe("the premise that summaries do not depend on the window (review S8)", (
     );
     expect(decision.summaryIndependence).toMatchObject({ checked: true, independent: true });
     expect(decision.e2?.step).toBe("L1-alone");
+  });
+});
+
+describe("each arm proves its window: lever arms windowed at their size, controls not (review S6)", () => {
+  it("accepts a lever arm with receipts at its registered size and a control with none", () => {
+    for (const name of ["A1", "A2", "A3"] as const)
+      expect(() => metricsOf(arm(name))).not.toThrow();
+    expect(() => metricsOf(arm("B1", lever()))).not.toThrow();
+    expect(() => metricsOf(arm("B2", lever()))).not.toThrow();
+    expect(() => metricsOf(arm("L2a", lever()))).not.toThrow();
+  });
+
+  it("refuses a lever arm that shows no windowed extraction: the build may not know MEMORA_GRAPH_WINDOW", () => {
+    expect(() => metricsOf(arm("B1", lever({ noWindowReceipts: true })))).toThrow(
+      /B1 should have run windowed \(MEMORA_GRAPH_WINDOW=10500\).*0 window receipts.*the build may not know the knob/
+    );
+    expect(() => metricsOf(arm("B1", lever({ windowAnswers: 0 })))).toThrow(/0 window answers/);
+  });
+
+  it("refuses L2a at another size than 7000 and B1 at another size than 10500", () => {
+    expect(() => metricsOf(arm("L2a", lever({ windowSize: 10500 })))).toThrow(
+      /L2a ran windows of 10500 characters, not the registered 7000/
+    );
+    expect(() => metricsOf(arm("B1", lever({ windowSize: 7000 })))).toThrow(
+      /B1 ran windows of 7000 characters, not the registered 10500/
+    );
+  });
+
+  it("refuses a control that shows windowed extraction, by receipts or by window answers", () => {
+    expect(() =>
+      metricsOf(
+        arm("A2", {
+          windowReceipts: [{ path: "x", maxInputCharacters: 10500, promptVersion: "v" }]
+        })
+      )
+    ).toThrow(/A2 is a control \(MEMORA_GRAPH_WINDOW=off\) but shows windowed extraction/);
+    expect(() => metricsOf(arm("A3", { windowAnswers: 4 }))).toThrow(/4 window answers/);
   });
 });
 

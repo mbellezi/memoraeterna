@@ -46,6 +46,7 @@ import { panelOutcome, type PanelOutcome, type PanelRound } from "./ingestion-ab
 import {
   epsilon,
   graphExtractionOperation,
+  armSpecs,
   graphRepairOperation,
   maxUnresolvedGenerativeRows,
   registeredWriterProvider,
@@ -62,6 +63,8 @@ export interface ShareInputs {
   salvageKeptFirstAnswers: number;
   /** Extraction entries no prompt id claimed: the share cannot be computed with any. */
   unrecognized: number;
+  /** First answers to the windowed prompt (`graph.source_window`) in the arm's cassette. */
+  windowAnswers: number;
 }
 
 export interface ArmAttempt {
@@ -158,6 +161,42 @@ export function entitiesByPath(exported: ArmExport): Map<string, SourceEntities>
 const failedStage = (stage: { stage: string; status: string }) =>
   stage.stage === "knowledgeGraph" && ["failed", "canceled"].includes(stage.status);
 
+/**
+ * Proof that a lever arm ran windowed, at its registered size, and that a control did not (review S6): T183's receipts on
+ * the graph generations, its coverage operation and the windowed prompt's answers in the cassette. Without it a build
+ * that ignores MEMORA_GRAPH_WINDOW would make B1 a second A2 and the ladder would re-base E2 for nothing.
+ */
+export function proveWindow(attempt: ArmAttempt): void {
+  const { arm } = attempt.facts;
+  const registered = armSpecs[arm].graphWindow;
+  const exported = attempt.facts.export;
+  const receipts = exported.windowReceipts;
+  if (registered === "off") {
+    if (
+      receipts.length > 0 ||
+      attempt.share.windowAnswers > 0 ||
+      exported.windowCoverage.operations > 0
+    )
+      throw new ArmInputError(
+        `${arm} is a control (MEMORA_GRAPH_WINDOW=off) but shows windowed extraction (${receipts.length} window receipts, ${attempt.share.windowAnswers} window answers, ${exported.windowCoverage.operations} coverage operations)`
+      );
+    return;
+  }
+  if (receipts.length === 0 || attempt.share.windowAnswers === 0)
+    throw new ArmInputError(
+      `${arm} should have run windowed (MEMORA_GRAPH_WINDOW=${registered}) but shows ${receipts.length} window receipts and ${attempt.share.windowAnswers} window answers: the build may not know the knob`
+    );
+  const sizes = [...new Set(receipts.map((receipt) => receipt.maxInputCharacters))];
+  if (sizes.length !== 1 || sizes[0] !== Number(registered))
+    throw new ArmInputError(
+      `${arm} ran windows of ${sizes.join(", ")} characters, not the registered ${registered}`
+    );
+  if (exported.windowCoverage.operations === 0)
+    throw new ArmInputError(
+      `${arm} left no graph_window_coverage operation: the coverage contract did not run`
+    );
+}
+
 /** R30 over the succeeded, non-repair requests only (the summary-independence premise reads its summary rows). */
 export function succeededR30(attempt: ArmAttempt): R30Result {
   const exported = attempt.facts.export;
@@ -193,6 +232,7 @@ export function requireSameWriterRoute(
 
 export function metricsOf(attempt: ArmAttempt): ArmMetrics {
   const { facts } = attempt;
+  proveWindow(attempt);
   const exported = facts.export;
   const r30 = computeR30(buildTree(exported.tree), exported.calls);
   // Generative rows that resolve to no source leave the fit and make the arm look cheaper: the registration's [I] check.

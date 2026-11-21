@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
-import { measureGraphShare } from "../golden/graph-salvage-share.ts";
+import { measureGraphShare, windowedPromptIds } from "../golden/graph-salvage-share.ts";
 import type { R30Result } from "../golden/r30.ts";
 import {
   ArmRunnerError,
@@ -29,7 +29,12 @@ import {
   type PanelKeyEntry,
   type PanelRound
 } from "./ingestion-ab-panel.ts";
-import { armNames, cumulativeStopTokens, type ArmName } from "./ingestion-ab-registration.ts";
+import {
+  armNames,
+  armSpecs,
+  cumulativeStopTokens,
+  type ArmName
+} from "./ingestion-ab-registration.ts";
 import {
   ArmInputError,
   classifyArm,
@@ -156,7 +161,10 @@ export async function loadAttempt(
   const cassette = join(resolve(root), record.cassette);
   if (!existsSync(join(cassette, "cassette.json")))
     throw new ArmInputError(`${arm}'s cassette is missing: ${record.cassette}`);
-  const share = await measureGraphShare(cassette);
+  // A windowed arm needs a build whose catalog holds T183's window ids; a build without them is refused here.
+  const share = await measureGraphShare(cassette, {
+    requireIds: armSpecs[arm].graphWindow === "off" ? [] : windowedPromptIds
+  });
   return {
     dir,
     record,
@@ -166,7 +174,8 @@ export async function loadAttempt(
       share: {
         cassetteFirstAnswers: share.totals.firstAnswers,
         salvageKeptFirstAnswers: share.totals.firstSalvageKept,
-        unrecognized: share.unrecognized.count
+        unrecognized: share.unrecognized.count,
+        windowAnswers: share.byPrompt["graph.source_window"]?.firstAnswers ?? 0
       }
     }
   };
@@ -176,6 +185,30 @@ export interface RunEvidence {
   run: RunRecord;
   slots: Partial<Record<ArmName, LoadedAttempt[]>>;
   panelRounds: PanelRound[];
+}
+
+/** An attempt's note relations (the export's count or the golden summary's digest, the larger). */
+const noteRelationsOf = (attempt: ArmAttempt): number =>
+  Math.max(attempt.facts.export.noteRelations, attempt.facts.summary.outputs.noteRelations.count);
+
+/**
+ * One attempt of one arm, loaded alone (A1's valid attempt first when the arm is not A1, for its note relations): an
+ * arm report never waits on, or fails with, another arm's files (review S1).
+ */
+export async function loadSingleAttempt(
+  root: string,
+  run: string,
+  arm: ArmName,
+  attempt: 1 | 2
+): Promise<LoadedAttempt | null> {
+  let reference: { noteRelations: number } | undefined;
+  if (arm !== "A1") {
+    for (const first of [1, 2] as const) {
+      const a1 = await loadAttempt(root, run, "A1", first, undefined);
+      if (a1?.attempt.validity.valid) reference = { noteRelations: noteRelationsOf(a1.attempt) };
+    }
+  }
+  return loadAttempt(root, run, arm, attempt, reference);
 }
 
 /** Everything filed under a run: each arm's attempts (A1 first, so the others read its note relations). */
@@ -192,10 +225,7 @@ export async function loadEvidence(root: string, run: string): Promise<RunEviden
     if (attempts.length > 0) slots[arm] = attempts;
     if (arm === "A1") {
       const valid = attempts.find((item) => item.attempt.validity.valid);
-      if (valid) {
-        const metrics = metricsOf(valid.attempt);
-        reference = { noteRelations: metrics.noteRelations };
-      }
+      if (valid) reference = { noteRelations: noteRelationsOf(valid.attempt) };
     }
     if (arm === "A1" && !reference && Object.keys(slots).length === 1) {
       // A1 void (or absent): a stripped arm cannot be read against it.
@@ -377,6 +407,19 @@ export interface ArmReport {
   notesDigest: string;
   entities: number;
   share: { firstCalls: number; repairCalls: number; salvageKept: number; value: number | null };
+  /** The record's retries of transient failures (D53 R4): calls, retries, recovered, exhausted, by task. */
+  recordRetries: ArmValidity["recordRetries"];
+  /** Live embeddings that are not the note layer's, per operation (D53 R1). */
+  liveOtherEmbeddings: Record<string, number>;
+  /** The distinct writer providers and models of the remote generative calls. */
+  remoteRoutes: string[];
+  /** T183's proof: receipts, the sizes they name, answers to the windowed prompt, coverage operations. */
+  window: {
+    receipts: number;
+    sizes: Array<number | null>;
+    answers: number;
+    coverageOperations: number;
+  };
 }
 
 export function buildArmReport(loaded: LoadedAttempt): ArmReport {
@@ -402,8 +445,52 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     },
     notesDigest: metrics.notes.sha256,
     entities: metrics.entityTotal,
-    share: metrics.share
+    share: metrics.share,
+    recordRetries: loaded.attempt.validity.recordRetries,
+    liveOtherEmbeddings: loaded.attempt.validity.liveOtherEmbeddings,
+    remoteRoutes: loaded.attempt.validity.remoteRoutes,
+    window: {
+      receipts: loaded.attempt.facts.export.windowReceipts.length,
+      sizes: [
+        ...new Set(
+          loaded.attempt.facts.export.windowReceipts.map((receipt) => receipt.maxInputCharacters)
+        )
+      ],
+      answers: loaded.attempt.share.windowAnswers,
+      coverageOperations: loaded.attempt.facts.export.windowCoverage.operations
+    }
   };
+}
+
+/** The record's retries as a line: calls that failed transiently, retries, recovered, exhausted, and by task. */
+export function retriesText(retries: ArmReport["recordRetries"]): string {
+  if (!retries) return "none recorded";
+  const byTask = Object.entries(retries.byTask ?? {})
+    .map(([task, count]) => `${task} ${count}`)
+    .join(", ");
+  return `${retries.calls} calls failed transiently, ${retries.retries} retries, ${retries.recovered} recovered, ${retries.exhausted} exhausted${byTask ? ` (by task: ${byTask})` : ""}`;
+}
+
+/**
+ * A lever whose retried graph calls exceed its control's is flagged (D53 R4: information, no gate): the windows may
+ * provoke stalls the record's retry absorbs, and nothing else would say so.
+ */
+export function retryFlags(arms: readonly ArmReport[]): string[] {
+  const pairs: Array<[ArmName, ArmName]> = [
+    ["B1", "A2"],
+    ["B2", "A3"],
+    ["L2a", "A2"]
+  ];
+  const graphRetries = (arm: ArmReport | undefined) =>
+    Number(arm?.recordRetries?.byTask?.["knowledge-graph-generation"] ?? 0);
+  const last = (name: ArmName) => arms.filter((arm) => arm.arm === name).at(-1);
+  return pairs.flatMap(([lever, control]) =>
+    last(lever) && last(control) && graphRetries(last(lever)) > graphRetries(last(control))
+      ? [
+          `${lever} retried ${graphRetries(last(lever))} graph calls against ${control}'s ${graphRetries(last(control))}: the windows may provoke stalls the record's retry absorbs (information, no gate)`
+        ]
+      : []
+  );
 }
 
 export function renderArmMarkdown(report: ArmReport): string {
@@ -418,6 +505,14 @@ export function renderArmMarkdown(report: ArmReport): string {
     "",
     `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}`,
     `Notes digest ${report.notesDigest}; entities ${report.entities}; repair and salvage share ${fixed(report.share.value)} (${report.share.repairCalls} repairs + ${report.share.salvageKept} salvaged over ${report.share.firstCalls} first calls)`,
+    `Record retries: ${retriesText(report.recordRetries)}`,
+    `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers, ${report.window.coverageOperations} coverage operations`,
+    `Live embeddings that are not the note layer's (expected, D53 R1): ${
+      Object.entries(report.liveOtherEmbeddings)
+        .map(([operation, calls]) => `${operation} ${calls}`)
+        .join(", ") || "none"
+    }`,
+    `Failed rows by task and lane: ${v.failedRows.map((row) => `${row.task} on ${row.lane} ${row.calls}`).join(", ") || "none"}`,
     `Failed AI calls ${JSON.stringify(v.failedCalls)}; replayable ${v.replayable}; incidents ${v.incidents.length === 0 ? "none" : v.incidents.map((i) => `${i.kind} x${i.count}`).join(", ")}; clean deadline failures ${v.deadlineFailuresWithoutIncident}`,
     "",
     "## Live calls by operation",
@@ -442,14 +537,16 @@ export async function writeArmReport(
   arm: ArmName,
   attempt: 1 | 2
 ): Promise<{ report: ArmReport; folder: string }> {
-  const evidence = await loadEvidence(root, run);
-  const loaded = evidence.slots[arm]?.find((item) => item.attempt.facts.attempt === attempt);
+  await readRunRecord(root, run);
+  const loaded = await loadSingleAttempt(root, run, arm, attempt);
   if (!loaded) throw new ArmInputError(`${arm} attempt ${attempt} is not filed under ${run}`);
-  const report = buildArmReport(loaded);
+  // The classification is filed first: a guard input that cannot be computed (an unresolved row, a window that did
+  // not run) refuses the report below but never leaves the arm unclassified, which would block every later arm.
   await writeFile(
     join(loaded.dir, "validity.json"),
-    `${JSON.stringify(report.validity, null, 2)}\n`
+    `${JSON.stringify(loaded.attempt.validity, null, 2)}\n`
   );
+  const report = buildArmReport(loaded);
   await writeFile(join(loaded.dir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await writeFile(join(loaded.dir, "report.md"), renderArmMarkdown(report));
   return { report, folder: loaded.dir };
@@ -507,13 +604,16 @@ export function renderFinalMarkdown(report: FinalReport): string {
     "",
     "## Arms",
     "",
-    "| Arm | Attempt | Valid | R30 (E2 reads) | Direct x30/32 | X7N | Live tokens | Share | Entities |",
-    "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Arm | Attempt | Valid | R30 (E2 reads) | Direct x30/32 | X7N | Live tokens | Share | Entities | Record retries (calls/recovered/exhausted) |",
+    "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ...report.arms.map(
       (arm) =>
-        `| ${arm.arm} | ${arm.attempt} | ${arm.validity.valid ? "yes" : `VOID: ${arm.validity.reasons.map(describeVoid).join("; ")}`} | ${fixed(arm.r30.fit, 2)} (${fixed(arm.r30.e2Reading, 2)}) | ${fixed(arm.r30.scaled, 2)} | ${fixed(arm.r30.x7n, 1)} | ${arm.liveTokens} | ${fixed(arm.share.value)} | ${arm.entities} |`
+        `| ${arm.arm} | ${arm.attempt} | ${arm.validity.valid ? "yes" : `VOID: ${arm.validity.reasons.map(describeVoid).join("; ")}`} | ${fixed(arm.r30.fit, 2)} (${fixed(arm.r30.e2Reading, 2)}) | ${fixed(arm.r30.scaled, 2)} | ${fixed(arm.r30.x7n, 1)} | ${arm.liveTokens} | ${fixed(arm.share.value)} | ${arm.entities} | ${arm.recordRetries ? `${arm.recordRetries.calls}/${arm.recordRetries.recovered}/${arm.recordRetries.exhausted}` : "none"} |`
     ),
     "",
+    ...(retryFlags(report.arms).length > 0
+      ? ["Flags:", ...retryFlags(report.arms).map((flag) => `- ${flag}`), ""]
+      : []),
     "## Comparisons",
     ""
   ];
