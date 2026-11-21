@@ -1153,7 +1153,7 @@ Each kept shim or decision with its file and reason (spec section 1.1; D30 for t
 | `monitoring.detail` | `apps/desktop/src/preload/index.ts` | the owner's answer to Q2 (D30): kept, gains a Diagnostics caller (T203 part b) |
 | `knowledge.deleteSource` | `apps/desktop/src/preload/index.ts` | D30: the Source panel's delete action calls it (F5) |
 | `ai.disconnectOpenAiCodex` | `apps/desktop/src/preload/index.ts` | D30: Settings › AI's provider row calls it (F5) |
-| The empty Help menu | `apps/desktop/src/main/application-menu.ts` | role `help` with no items is macOS's menu-search menu (T207's default: keep, with a test that pins it) |
+| The empty Help menu | `apps/desktop/src/main/application-menu.ts` | role `help` with no items is macOS's menu-search menu; `application-menu.test.ts` pins it (T207) |
 
 <!-- legacy-scope:kept:end -->
 
