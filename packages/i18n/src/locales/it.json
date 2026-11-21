@@ -5223,8 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "Le frecce scorrono le note e poi le connessioni; Invio apre la nota; Esc azzera.",
-      "label": "Grafo di {scope}: {notes} note e {relations} connessioni.",
-      "openHint": "Fai clic per aprire la nota accanto alla Mappa."
+      "label": "Grafo di {scope}: {notes} note e {relations} connessioni."
     },
     "controls": {
       "fit": "Inquadra",
@@ -5234,13 +5233,10 @@
     "depth": {
       "help": "Quale livello di sottoargomenti raggruppa i punti e colora ogni gruppo",
       "label": "Raggruppa per",
-      "notThatDeep": "Questo ramo non ha argomenti a questo livello",
-      "offHelp": "I livelli in cui questo ramo non ha argomenti sono disattivati",
       "one": "1º livello",
       "three": "3º livello",
       "two": "2º livello"
     },
-    "description": "Connessioni tra le note di un ramo",
     "edge": {
       "description": "«{first}» {verb} «{second}».",
       "linked": "«{first}» e «{second}»: {linked}.",
@@ -5284,15 +5280,13 @@
     "legend": {
       "direct": "{topic} (note dirette)",
       "label": "Legenda",
-      "lines": "Linea = connessione:",
       "suggested": "tratteggiata = suggerita",
       "thickness": "Da lontano, lo spessore della linea conta le connessioni.",
       "topics": "Colore del punto = argomento:",
       "unplaced": "senza posto nell’albero"
     },
     "node": {
-      "description": "{title}. Argomento: {topic}. Connessioni: {count}.",
-      "meta": "Argomento: {topic} · Connessioni: {count}"
+      "description": "{title}. Argomento: {topic}. Connessioni: {count}."
     },
     "readout": {
       "byKind": "Per tipo di connessione",

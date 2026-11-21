@@ -260,7 +260,13 @@ export function BranchKey({
   const items = branchKeyItems(t, model, width, !folds);
   const topics = <TopicKey t={t} model={model} width={width} />;
   return (
-    <div ref={ref} className="grid min-w-0 gap-1.5" data-branch-key="">
+    <div
+      ref={ref}
+      role="group"
+      aria-label={t("mapRelations.legend.label")}
+      className="grid min-w-0 gap-1.5"
+      data-branch-key=""
+    >
       {folds ? (
         <KeyDisclosure
           label={label}

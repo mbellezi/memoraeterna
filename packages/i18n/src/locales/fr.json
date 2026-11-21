@@ -5223,8 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "Les flèches parcourent les notes puis les connexions ; Entrée ouvre la note ; Échap efface.",
-      "label": "Graphe de {scope} : {notes} notes et {relations} connexions.",
-      "openHint": "Cliquez pour ouvrir la note à côté de la Carte."
+      "label": "Graphe de {scope} : {notes} notes et {relations} connexions."
     },
     "controls": {
       "fit": "Cadrer",
@@ -5234,13 +5233,10 @@
     "depth": {
       "help": "Quel niveau de sous-thèmes regroupe les points et colore chaque groupe",
       "label": "Grouper par",
-      "notThatDeep": "Cette branche n’a pas de thèmes à ce niveau",
-      "offHelp": "Les niveaux où cette branche n’a pas de thèmes sont désactivés",
       "one": "1er niveau",
       "three": "3e niveau",
       "two": "2e niveau"
     },
-    "description": "Connexions entre les notes d’une branche",
     "edge": {
       "description": "« {first} » {verb} « {second} ».",
       "linked": "« {first} » et « {second} » : {linked}.",
@@ -5284,15 +5280,13 @@
     "legend": {
       "direct": "{topic} (notes directes)",
       "label": "Légende",
-      "lines": "Ligne = connexion :",
       "suggested": "pointillés = suggérée",
       "thickness": "De loin, l’épaisseur de la ligne compte les connexions.",
       "topics": "Couleur du point = thème :",
       "unplaced": "sans place dans l’arbre"
     },
     "node": {
-      "description": "{title}. Thème : {topic}. Connexions : {count}.",
-      "meta": "Thème : {topic} · Connexions : {count}"
+      "description": "{title}. Thème : {topic}. Connexions : {count}."
     },
     "readout": {
       "byKind": "Par type de connexion",

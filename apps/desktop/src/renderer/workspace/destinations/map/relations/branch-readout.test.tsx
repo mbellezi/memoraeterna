@@ -50,7 +50,7 @@ describe("the Grafo's words, from its own numbers (A9)", () => {
     // One connection: the verb agrees ("1 conexão liga 2 notas em 1 tópico").
     const answer = sampleBranch();
     const one = built(pt, { ...answer, edges: answer.edges.slice(0, 1) });
-    expect(branchHeadline(pt, one)).toMatch(/^1 conexão liga 2 notas em/u);
+    expect(branchHeadline(pt, one)).toMatch(/^1\u00a0conexão liga 2\u00a0notas em/u);
   });
 
   it("names the kicker for a branch or for a source, and says suggestions once, apart from the connections", () => {

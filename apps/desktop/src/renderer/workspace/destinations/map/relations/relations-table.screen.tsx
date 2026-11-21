@@ -3,7 +3,7 @@ import type { ScreenModule } from "../../../surfaces";
 import { branchTopics, largeBranch, unconnectedBranch } from "./branch-fixtures";
 import { RelationsLens } from "./RelationsLens";
 import { tableSurfaceId } from "./RelationsTable";
-import { densityBranch, densityScopeId } from "./screen-support";
+import { densityBranch, densityScopeId } from "./screen-fixtures";
 
 export const surface = tableSurfaceId;
 

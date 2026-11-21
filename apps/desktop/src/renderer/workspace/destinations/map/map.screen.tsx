@@ -5,7 +5,7 @@ import type { ScreenModule } from "../../surfaces";
 import { AddSourceContext } from "../../workspace-bridge";
 import { MapRoot } from "./MapRoot";
 import { sampleBranch } from "./relations/branch-fixtures";
-import { densityBranch, densityScopeId, settledLayout } from "./relations/screen-support";
+import { densityBranch, densityScopeId, settledLayout } from "./relations/screen-fixtures";
 import {
   ramoNeighbourhood,
   ramoNotesPage,

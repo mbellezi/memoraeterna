@@ -2,7 +2,7 @@ import { screenTranslator } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
 import { branchTopics, sampleBranch, unconnectedBranch } from "./branch-fixtures";
 import { RelationsLens, surfaceId } from "./RelationsLens";
-import { densityBranch, densityScopeId, settledLayout } from "./screen-support";
+import { densityBranch, densityScopeId, settledLayout } from "./screen-fixtures";
 
 export const surface = surfaceId;
 

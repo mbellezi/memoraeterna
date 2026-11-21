@@ -494,6 +494,21 @@ note page's "Conexões" chips use the short forms ("4 apoiam", "2 estendem", "1 
 LabelBoard; the legend keeps the topic swatches in a group apart from the kind key; no opacity. d3-force stays seeded
 (map §1.1).
 
+*As built (T214, 2026-11-21).* The scope is one card in the Árvore's and Ramo's sheet (kicker "Grafo · ramo …", a
+headline from its own numbers, the canvas, "Como ler") beside the readout of §4.3, bounded by its host like them.
+A resting line is `--border-strong`; the kind hue (`--stance-*`) is on a line only while it is emphasised, and on the
+kind glyph at its midpoint and every kind word always; a dot is its topic hue and nothing else, and a receding dot
+steps down to `--border-strong`, a receding glyph or label to `--text-tertiary` (the ground of the canvas is the
+page's own, `--surface-canvas`; labels have an opaque plate in it, and the pointer's hit line is the same colour
+under every visible mark). Pointing writes the readout (overview, note or relation); a click chooses, a double click
+opens the note. Zoomed out, a topic is a disc in its hue, named in ink, and the discs are kept apart by
+`branchGroupSpread` of the layout's radius. The key is the kind key (the grey line and its hue on emphasis, each kind's
+glyph and word, the dashed suggestion, the zoom note) and, in a group of its own, the topic swatches; under 1200 px the
+Ramo's "Como ler ›" disclosure. The table reads De before Para as the subject and the object when a direction was given
+(ND17), says a directed kind with none as "uma estende a outra" and "sem direção dada", names each note's topic (a
+column of its own when wide, under the title beside the drawing), and stacks De over Para under 1180 px; "Agrupar por"
+offers only the levels the branch has and is absent on a one-level tree.
+
 **Primitives.** LabelBoard (curve-hugging two-column sweep, along-ring relaxation), Readout ("Leitura", list twin by
 kind), HowToRead (disc and spoke "decidida", dashed "sugerida", two-colour arc "arco = tipo de conexão", a three-step
 band strip "mais perto do centro, mais confiança", round 4), `kind` scale, FocusRing, ChartFrame with the truncation

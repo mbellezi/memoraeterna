@@ -5223,8 +5223,7 @@
   "mapRelations": {
     "canvas": {
       "hint": "Las flechas recorren las notas y luego las conexiones; Enter abre la nota; Esc limpia.",
-      "label": "Grafo de {scope}: {notes} notas y {relations} conexiones.",
-      "openHint": "Haz clic para abrir la nota junto al Mapa."
+      "label": "Grafo de {scope}: {notes} notas y {relations} conexiones."
     },
     "controls": {
       "fit": "Encuadrar",
@@ -5234,13 +5233,10 @@
     "depth": {
       "help": "Qué nivel de subtemas agrupa los puntos y da color a cada grupo",
       "label": "Agrupar por",
-      "notThatDeep": "Esta rama no tiene temas en este nivel",
-      "offHelp": "Los niveles en los que esta rama no tiene temas quedan desactivados",
       "one": "1.er nivel",
       "three": "3.er nivel",
       "two": "2.º nivel"
     },
-    "description": "Conexiones entre las notas de una rama",
     "edge": {
       "description": "«{first}» {verb} «{second}».",
       "linked": "«{first}» y «{second}»: {linked}.",
@@ -5284,15 +5280,13 @@
     "legend": {
       "direct": "{topic} (notas directas)",
       "label": "Leyenda",
-      "lines": "Línea = conexión:",
       "suggested": "discontinua = sugerida",
       "thickness": "De lejos, el grosor de la línea cuenta las conexiones.",
       "topics": "Color del punto = tema:",
       "unplaced": "sin lugar en el árbol"
     },
     "node": {
-      "description": "{title}. Tema: {topic}. Conexiones: {count}.",
-      "meta": "Tema: {topic} · Conexiones: {count}"
+      "description": "{title}. Tema: {topic}. Conexiones: {count}."
     },
     "readout": {
       "byKind": "Por tipo de conexión",
