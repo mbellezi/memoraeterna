@@ -51,6 +51,7 @@
     "db:changes:verify": "tsx src/scripts/verify-change-sets.ts",
     "db:divergence-findings:verify": "tsx src/scripts/verify-divergence-findings.ts",
     "db:legacy-drop:verify": "tsx src/scripts/verify-legacy-drop.ts",
+    "db:f6-drop:verify": "tsx src/scripts/verify-f6-drop.ts",
     "db:questions:verify": "tsx src/scripts/verify-questions.ts",
     "db:search-indexes:verify": "tsx src/scripts/verify-object-search-indexes.ts"
   },

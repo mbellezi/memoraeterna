@@ -1,0 +1,642 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { PoolClient } from "pg";
+import { z } from "zod";
+
+import {
+  closePgPool,
+  createPgPool,
+  PostgresSidecarManager,
+  type PgPool,
+  removeLegacyClaimNodes,
+  resolvePostgresSidecarPaths,
+  runMigrations
+} from "../index.js";
+
+/**
+ * Real-database check of migration `0068_f6_legacy_drop` (F6 D31, T210; spec 3.7).
+ *
+ *   npm run db:f6-drop:verify -w @app/db                     a temporary sidecar of its own
+ *   npm run db:f6-drop:verify -w @app/db -- --profile <dir>  gate M: a scratch clone of a base
+ *
+ * What it drops is read from the migration's own statements (`DROP TABLE`, `DROP COLUMN`,
+ * `DROP CONSTRAINT`), so the check follows the file it verifies and names no dropped object itself.
+ * Each run: before (the rows in each dropped table and column), the migration (timed), after (the
+ * dropped objects are gone, no foreign key references a dropped table, every kept table's columns,
+ * constraints, indexes, triggers, functions, views and enums are equal minus the dropped columns and
+ * the definitions on them, every kept table's row count is equal), then `removeLegacyClaimNodes`
+ * (timed) leaves 0 `Claim` vertices and the rest of the graph as it was, and a second run removes
+ * nothing. The sidecar mode seeds rows (`verify-f6-drop.seed.sql`) and a graph with claims, and also
+ * checks an empty database seeded from the baseline (no graph there: the cleanup removes nothing and
+ * creates nothing). The profile mode starts PostgreSQL only on a clone strictly inside
+ * `<repo>/.cache/f6/scratch/` whose cluster already exists; it applies any earlier pending
+ * migration first, never a later one, and leaves the clone migrated. Exit 0 or 1 with one JSON line;
+ * the clone's password is never printed.
+ */
+const migrationName = "0068_f6_legacy_drop";
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const workspaceRoot = resolve(packageRoot, "../..");
+const migrationsFolder = resolve(packageRoot, "drizzle");
+const seedFolder = resolve(packageRoot, "seed");
+const fixtureFile = resolve(dirname(fileURLToPath(import.meta.url)), "verify-f6-drop.seed.sql");
+const graphName = "memora_knowledge";
+
+interface Journal {
+  entries: Array<{ tag: string }>;
+}
+
+interface Dropped {
+  tables: string[];
+  columns: Array<{ table: string; column: string }>;
+  constraints: Array<{ table: string; name: string }>;
+}
+
+/** The objects 0068 drops, from its statements; refuses a `CASCADE` in any statement. */
+export function droppedBy(sql: string): Dropped {
+  const statements = sql
+    .split("\n")
+    .filter((line) => !line.startsWith("--"))
+    .join("\n");
+  assert.doesNotMatch(statements, /\bcascade\b/iu, "0068 uses no CASCADE");
+  const all = (pattern: RegExp) => [...statements.matchAll(pattern)];
+  return {
+    tables: all(/^DROP TABLE "([a-z_]+)";/gmu).map((match) => match[1]!),
+    columns: all(/^ALTER TABLE "([a-z_]+)" DROP COLUMN "([a-z_]+)";/gmu).map((match) => ({
+      table: match[1]!,
+      column: match[2]!
+    })),
+    constraints: all(/^ALTER TABLE "([a-z_]+)" DROP CONSTRAINT "([a-z0-9_]+)";/gmu).map(
+      (match) => ({ table: match[1]!, name: match[2]! })
+    )
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shape and counts
+
+async function tableNames(db: PgPool): Promise<string[]> {
+  const result = await db.query<{ name: string }>(
+    `select relname as name from pg_class
+      where relnamespace = 'public'::regnamespace and relkind in ('r', 'p') order by relname`
+  );
+  return result.rows.map((row) => row.name);
+}
+
+async function tableCounts(db: PgPool): Promise<Record<string, number>> {
+  const names = await tableNames(db);
+  const result = await db.query<Record<string, number>>(
+    `select ${names.map((name) => `(select count(*) from "${name}")::int as "${name}"`).join(", ")}`
+  );
+  return result.rows[0]!;
+}
+
+interface Shape {
+  tables: string[];
+  columns: string[];
+  constraints: string[];
+  indexes: string[];
+  triggers: string[];
+  functions: string[];
+  views: string[];
+  enums: string[];
+}
+
+/** Everything a migration could touch in `public`, as sorted lines (column order is not shape). */
+async function shape(db: PgPool): Promise<Shape> {
+  const lines = async (text: string) =>
+    (await db.query<{ line: string }>(text)).rows.map((row) => row.line);
+  return {
+    tables: await tableNames(db),
+    columns: await lines(
+      `select table_name || '.' || column_name || ' ' || udt_name || ' ' || is_nullable || ' '
+              || coalesce(column_default, '') as line
+         from information_schema.columns where table_schema = 'public' order by 1`
+    ),
+    constraints: await lines(
+      `select conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) as line
+         from pg_constraint where connamespace = 'public'::regnamespace order by 1`
+    ),
+    indexes: await lines(
+      `select indexname || ' ' || indexdef as line from pg_indexes where schemaname = 'public' order by 1`
+    ),
+    triggers: await lines(
+      `select tgrelid::regclass::text || ' ' || tgname || ' ' || pg_get_triggerdef(t.oid) as line
+         from pg_trigger t join pg_class c on c.oid = t.tgrelid
+        where not tgisinternal and c.relnamespace = 'public'::regnamespace order by 1`
+    ),
+    functions: await lines(
+      `select proname as line from pg_proc where pronamespace = 'public'::regnamespace order by 1`
+    ),
+    views: await lines(
+      `select viewname || ' ' || definition as line from pg_views where schemaname = 'public' order by 1`
+    ),
+    enums: await lines(
+      `select t.typname || ' ' || string_agg(e.enumlabel, ',' order by e.enumsortorder) as line
+         from pg_type t join pg_enum e on e.enumtypid = t.oid
+        where t.typnamespace = 'public'::regnamespace group by t.typname order by 1`
+    )
+  };
+}
+
+const word = (name: string) => new RegExp(`\\b${name}\\b`, "u");
+
+/** The shape before minus what 0068 drops: the dropped tables, columns and definitions on them. */
+function withoutDropped(before: Shape, dropped: Dropped): Shape {
+  const droppedTable = (table: string) => dropped.tables.includes(table);
+  const columnsOf = (table: string) =>
+    dropped.columns.filter((entry) => entry.table === table).map((entry) => entry.column);
+  // A line `<table> <rest>` (or `<table>.<column> …`) of a dropped table, or one whose definition
+  // names a dropped column of its own table.
+  const gone = (table: string, definition: string) =>
+    droppedTable(table) || columnsOf(table).some((column) => word(column).test(definition));
+  const head = (line: string) => line.split(" ")[0]!;
+  const indexTable = (line: string) => / ON (?:ONLY )?public\.([a-z_0-9]+) /u.exec(line)?.[1] ?? "";
+  return {
+    tables: before.tables.filter((table) => !droppedTable(table)),
+    columns: before.columns.filter((line) => {
+      const [table, column] = head(line).split(".") as [string, string];
+      return !droppedTable(table) && !columnsOf(table).includes(column);
+    }),
+    constraints: before.constraints.filter((line) => {
+      const table = head(line);
+      return !gone(table, line.slice(table.length));
+    }),
+    indexes: before.indexes.filter((line) => !gone(indexTable(line), line)),
+    triggers: before.triggers.filter((line) => !droppedTable(head(line))),
+    functions: before.functions,
+    views: before.views,
+    enums: before.enums
+  };
+}
+
+function assertSameLines(actual: string[], expected: string[], message: string): void {
+  const extra = actual.filter((line) => !expected.includes(line));
+  const missing = expected.filter((line) => !actual.includes(line));
+  assert.ok(
+    extra.length === 0 && missing.length === 0,
+    `${message}\n  only after: ${JSON.stringify(extra)}\n  only before: ${JSON.stringify(missing)}`
+  );
+}
+
+/** The rows each dropped table holds and the non-null values each dropped column holds. */
+async function droppedRows(db: PgPool, dropped: Dropped): Promise<Record<string, number>> {
+  const rows: Record<string, number> = {};
+  for (const table of dropped.tables)
+    rows[table] = (
+      await db.query<{ n: number }>(`select count(*)::int as n from "${table}"`)
+    ).rows[0]!.n;
+  for (const { table, column } of dropped.columns)
+    rows[`${table}.${column}`] = (
+      await db.query<{ n: number }>(
+        `select count(*)::int as n from "${table}" where "${column}" is not null`
+      )
+    ).rows[0]!.n;
+  return rows;
+}
+
+/** The dropped objects exist before the migration, and nothing outside them references a table. */
+async function verifyBefore(db: PgPool, dropped: Dropped): Promise<void> {
+  const before = await shape(db);
+  for (const table of dropped.tables)
+    assert.ok(before.tables.includes(table), `${table} exists before the migration`);
+  for (const { table, column } of dropped.columns)
+    assert.ok(
+      before.columns.some((line) => line.startsWith(`${table}.${column} `)),
+      `${table}.${column} exists before the migration`
+    );
+  // Every foreign key into a dropped table sits on a dropped table or a dropped column: without
+  // CASCADE, anything else would fail the migration.
+  const into = await db.query<{ owner: string; definition: string }>(
+    `select conrelid::regclass::text as owner, pg_get_constraintdef(oid) as definition
+       from pg_constraint where contype = 'f' and confrelid::regclass::text = any($1::text[])`,
+    [dropped.tables]
+  );
+  for (const row of into.rows) {
+    const onDroppedColumn = dropped.columns.some(
+      (entry) =>
+        entry.table === row.owner && row.definition.startsWith(`FOREIGN KEY (${entry.column})`)
+    );
+    assert.ok(
+      dropped.tables.includes(row.owner) || onDroppedColumn,
+      `a kept reference into a dropped table: ${row.owner} ${row.definition}`
+    );
+  }
+}
+
+async function verifyAfter(db: PgPool, dropped: Dropped, label: string): Promise<void> {
+  for (const table of dropped.tables) {
+    const found = await db.query<{ name: string | null }>("select to_regclass($1)::text as name", [
+      `public.${table}`
+    ]);
+    assert.equal(found.rows[0]?.name, null, `${label}: ${table} is gone`);
+  }
+  for (const { table, column } of dropped.columns) {
+    const found = await db.query(
+      `select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = $1 and column_name = $2`,
+      [table, column]
+    );
+    assert.equal(found.rowCount, 0, `${label}: ${table}.${column} is gone`);
+  }
+  for (const { name } of dropped.constraints) {
+    const found = await db.query("select 1 from pg_constraint where conname = $1", [name]);
+    assert.equal(found.rowCount, 0, `${label}: constraint ${name} is gone`);
+  }
+  const references = await db.query<{ line: string }>(
+    `select conrelid::regclass::text || ' ' || pg_get_constraintdef(oid) as line
+       from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace`
+  );
+  const named = references.rows.filter((row) =>
+    dropped.tables.some((table) =>
+      new RegExp(`REFERENCES (?:public\\.)?${table}\\(`, "u").test(row.line)
+    )
+  );
+  assert.deepEqual(named, [], `${label}: no foreign key references a dropped table`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Graph
+
+interface GraphCounts {
+  graph: boolean;
+  claims: number;
+  claimEdges: number;
+  vertices: number;
+  edges: number;
+}
+
+async function withClient<T>(db: PgPool, run: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await db.connect();
+  try {
+    return await run(client);
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * The graph's vertices and edges, and the `Claim` vertices with their edges (all 0 without the
+ * graph), read in SQL from AGE's label tables: an unlabelled Cypher pattern over a large graph
+ * plans nested loops (minutes on a clone), and the counts must stay cheap on the reference bases.
+ * Every label table inherits `_ag_label_vertex` or `_ag_label_edge`, so the parents count them all.
+ */
+async function graphCounts(db: PgPool): Promise<GraphCounts> {
+  const extension = await db.query("select 1 from pg_extension where extname = 'age'");
+  const graph =
+    extension.rowCount !== 0 &&
+    (await db.query("select 1 from ag_catalog.ag_graph where name = $1", [graphName])).rowCount !==
+      0;
+  if (!graph) return { graph: false, claims: 0, claimEdges: 0, vertices: 0, edges: 0 };
+  const count = async (text: string) =>
+    Number((await db.query<{ n: string }>(`select (${text})::text as n`)).rows[0]?.n ?? 0);
+  const schema = `"${graphName}"`;
+  const label = await db.query(
+    `select 1 from ag_catalog.ag_label l join ag_catalog.ag_graph g on g.graphid = l.graph
+      where g.name = $1 and l.name = 'Claim'`,
+    [graphName]
+  );
+  const claimIds = `select id from ${schema}."Claim"`;
+  return {
+    graph: true,
+    claims: label.rowCount === 0 ? 0 : await count(`select count(*) from ${schema}."Claim"`),
+    claimEdges:
+      label.rowCount === 0
+        ? 0
+        : await count(
+            `select count(*) from ${schema}._ag_label_edge
+              where start_id operator(ag_catalog.=) any (${claimIds})
+                 or end_id operator(ag_catalog.=) any (${claimIds})`
+          ),
+    vertices: await count(`select count(*) from ${schema}._ag_label_vertex`),
+    edges: await count(`select count(*) from ${schema}._ag_label_edge`)
+  };
+}
+
+/** Runs the cleanup twice (timed); the first leaves the rest of the graph, the second removes 0. */
+async function verifyClaimCleanup(db: PgPool, label: string) {
+  const before = await graphCounts(db);
+  const started = performance.now();
+  const removed = await withClient(db, removeLegacyClaimNodes);
+  const claimRemovalMs = Math.round(performance.now() - started);
+  const after = await graphCounts(db);
+  assert.equal(removed, before.claims, `${label}: every Claim vertex is removed`);
+  assert.deepEqual(
+    after,
+    {
+      graph: before.graph,
+      claims: 0,
+      claimEdges: 0,
+      vertices: before.vertices - before.claims,
+      edges: before.edges - before.claimEdges
+    },
+    `${label}: only the Claim vertices and their edges leave the graph`
+  );
+  assert.equal(await withClient(db, removeLegacyClaimNodes), 0, `${label}: a second run removes 0`);
+  assert.deepEqual(await graphCounts(db), after, `${label}: a second run changes nothing`);
+  return { claimNodesBefore: before.claims, claimEdgesBefore: before.claimEdges, claimRemovalMs };
+}
+
+/** A graph with two `Claim` vertices (and their edges) beside the vertices that stay. */
+async function seedGraph(db: PgPool): Promise<void> {
+  await withClient(db, async (client) => {
+    await client.query("create extension if not exists age");
+    await client.query("load 'age'");
+    await client.query(`set search_path = ag_catalog, "$user", public`);
+    await client.query("select ag_catalog.create_graph($1)", [graphName]);
+    const run = (statement: string) =>
+      client.query(`select * from cypher('${graphName}', $$ ${statement} $$) as (v agtype)`);
+    const chunk = "00000000-0000-4000-8000-000000000003";
+    const entity = "00000000-0000-4000-8000-000000000021";
+    await run(`CREATE (:Chunk {id: '${chunk}'}) RETURN 1`);
+    await run(`CREATE (:Entity {id: '${entity}'}) RETURN 1`);
+    await run(
+      `MATCH (e:Entity {id: '${entity}'}) CREATE (:AtomicNote {id: '00000000-0000-4000-8000-000000000011'})-[:ABOUT]->(e) RETURN 1`
+    );
+    for (const claim of [
+      "00000000-0000-4000-8000-000000000031",
+      "00000000-0000-4000-8000-000000000032"
+    ])
+      await run(
+        `MATCH (k:Chunk {id: '${chunk}'}) CREATE (:Claim {id: '${claim}'})-[:SUPPORTED_BY]->(k) RETURN 1`
+      );
+    await run(
+      `MATCH (c:Claim {id: '00000000-0000-4000-8000-000000000031'}), (e:Entity {id: '${entity}'}) CREATE (c)-[:ABOUT]->(e) RETURN 1`
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Migration steps
+
+/**
+ * Applies the journal up to the migration before 0068 (`through: false`) or through it, from a copy
+ * of the folder in `workDir`; returns the number of journal entries applied.
+ */
+async function migrateTo(
+  db: PgPool,
+  journal: Journal,
+  workDir: string,
+  through: boolean
+): Promise<number> {
+  const folder = join(workDir, through ? "migrations-through" : "migrations-before");
+  await cp(migrationsFolder, folder, { recursive: true });
+  const position = journal.entries.findIndex((entry) => entry.tag === migrationName);
+  assert.ok(position > 0, "0068 is in the journal");
+  const count = position + (through ? 1 : 0);
+  await writeFile(
+    join(folder, "meta/_journal.json"),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, count) }, null, 2)
+  );
+  await runMigrations(db, folder);
+  return count;
+}
+
+async function historyCount(db: PgPool): Promise<number> {
+  const result = await db.query<{ count: string }>(
+    "select count(*)::text as count from drizzle.__drizzle_migrations"
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+/** Before, migrate (timed), after, on a database already at the migration before 0068. */
+async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped: Dropped) {
+  await verifyBefore(db, dropped);
+  const before = await shape(db);
+  const countsBefore = await tableCounts(db);
+  const rowsBefore = await droppedRows(db, dropped);
+  const historyBefore = await historyCount(db);
+
+  const started = performance.now();
+  const through = await migrateTo(db, journal, workDir, true);
+  const migrationMs = Math.round(performance.now() - started);
+  assert.equal(await historyCount(db), historyBefore + 1, "only 0068 ran");
+  assert.equal(historyBefore + 1, through, "the history holds every migration through 0068");
+  await verifyAfter(db, dropped, "migrated");
+
+  const countsAfter = await tableCounts(db);
+  const keptCounts = Object.fromEntries(
+    Object.entries(countsBefore).filter(([table]) => !dropped.tables.includes(table))
+  );
+  assert.deepEqual(countsAfter, keptCounts, "the row count of every kept table is equal");
+  const after = await shape(db);
+  const expected = withoutDropped(before, dropped);
+  for (const key of Object.keys(expected) as Array<keyof Shape>)
+    assertSameLines(after[key], expected[key], `only the dropped definitions left: ${key}`);
+  return {
+    migrationMs,
+    droppedRows: rowsBefore,
+    keptTables: Object.keys(keptCounts).length,
+    keptRows: Object.values(keptCounts).reduce((sum, n) => sum + n, 0),
+    keptTablesWithRows: Object.values(keptCounts).filter((n) => n > 0).length,
+    final: after
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Modes
+
+async function sidecarMode(journal: Journal, dropped: Dropped) {
+  const workDir = await mkdtemp(join(tmpdir(), "memora-f6-drop-db-"));
+  const sidecar = resolvePostgresSidecarPaths({ cwd: workspaceRoot, env: process.env });
+  const manager = new PostgresSidecarManager({
+    binDir: sidecar.binDir,
+    dataDir: join(workDir, "data"),
+    database: "memora_f6_drop",
+    user: "memora_f6_drop",
+    password: `f6-drop-${randomUUID()}`,
+    startupTimeoutMs: 30_000,
+    shutdownTimeoutMs: 10_000
+  });
+  const pools: PgPool[] = [];
+  try {
+    const connection = await manager.start();
+    const admin = createPgPool({ connectionString: connection.connectionString, max: 2 });
+    pools.push(admin);
+    const database = async (name: string) => {
+      await admin.query(`create database ${name}`);
+      const url = new URL(connection.connectionString);
+      url.pathname = `/${name}`;
+      const pool = createPgPool({ connectionString: url.toString(), max: 4 });
+      pools.push(pool);
+      return pool;
+    };
+
+    // 1. A database with history: every earlier migration, a row in each dropped table and
+    // column, and a graph holding claims.
+    const history = await database("memora_f6_drop_history");
+    await migrateTo(history, journal, workDir, false);
+    await history.query(await readFile(fixtureFile, "utf8"));
+    const seeded = await droppedRows(history, dropped);
+    for (const [object, n] of Object.entries(seeded))
+      assert.ok(n > 0, `the fixture puts rows in ${object}`);
+    await seedGraph(history);
+    const drop = await verifyDrop(history, journal, workDir, dropped);
+    const withGraph = await verifyClaimCleanup(history, "with the graph");
+    assert.equal(withGraph.claimNodesBefore, 2, "the graph held two Claim vertices");
+
+    // 2. An empty database from the baseline: the same shape, and no graph to clean.
+    const empty = await database("memora_f6_drop_empty");
+    const baseline = await runMigrations(empty, migrationsFolder, { seedFolder });
+    assert.ok(baseline.seed.seededMigrations.includes(migrationName), "the baseline carries 0068");
+    await verifyAfter(empty, dropped, "baseline");
+    await runMigrations(history, migrationsFolder, { seedFolder });
+    const final = await shape(history);
+    const seededShape = await shape(empty);
+    for (const key of Object.keys(final) as Array<keyof Shape>)
+      assertSameLines(seededShape[key], final[key], `baseline and pending paths agree: ${key}`);
+    const withoutGraph = await verifyClaimCleanup(empty, "without the graph");
+    assert.equal((await graphCounts(empty)).graph, false, "the cleanup creates no graph");
+
+    return {
+      mode: "sidecar",
+      migrations: journal.entries.length,
+      dropped,
+      droppedRows: drop.droppedRows,
+      keptTables: drop.keptTables,
+      keptTablesWithRows: drop.keptTablesWithRows,
+      migrationMs: drop.migrationMs,
+      withGraph,
+      withoutGraph
+    };
+  } finally {
+    for (const pool of pools.reverse()) await closePgPool(pool).catch(() => undefined);
+    await manager.stop().catch(() => undefined);
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+/** The real path of a clone strictly inside `<repo>/.cache/f6/scratch/`, or a refusal. */
+export async function scratchClone(path: string, root = workspaceRoot): Promise<string> {
+  const scratch = join(root, ".cache", "f6", "scratch");
+  const refusal = (why: string) =>
+    new Error(
+      `Refusing ${path}: ${why} (a clone must be a folder strictly inside ${scratch}${sep})`
+    );
+  if (!isAbsolute(path) || path.split(/[\\/]/u).includes(".."))
+    throw refusal("not a plain absolute path");
+  if (!existsSync(path)) throw refusal("it does not exist");
+  const real = await realpath(path);
+  const realScratch = existsSync(scratch) ? await realpath(scratch) : scratch;
+  const inside = relative(realScratch, real);
+  if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
+    throw refusal("outside the scratch folder");
+  // The cluster and the descriptor must be the clone's own files, never a symlink out of it.
+  for (const part of [
+    "database",
+    join("database", "postgres-data"),
+    join("database", "dev-connection.json")
+  ]) {
+    const full = join(real, part);
+    if (!existsSync(full)) throw refusal(`it has no ${part}`);
+    if ((await realpath(full)) !== full) throw refusal(`${part} resolves outside the clone`);
+  }
+  if (!existsSync(join(real, "database", "postgres-data", "PG_VERSION")))
+    throw refusal("its cluster has no PG_VERSION (it would be created, not verified)");
+  return real;
+}
+
+const descriptorSchema = z
+  .object({ database: z.string().min(1), user: z.string().min(1), password: z.string().min(1) })
+  .passthrough();
+
+async function profileMode(path: string, journal: Journal, dropped: Dropped) {
+  const clone = await scratchClone(path);
+  // A parse error could quote the file, which holds the password: the message says only which file.
+  let descriptor: z.infer<typeof descriptorSchema>;
+  try {
+    descriptor = descriptorSchema.parse(
+      JSON.parse(await readFile(join(clone, "database", "dev-connection.json"), "utf8"))
+    );
+  } catch {
+    throw new Error(`The clone has no readable database/dev-connection.json: ${clone}`);
+  }
+  const workDir = await mkdtemp(join(tmpdir(), "memora-f6-drop-profile-"));
+  const sidecar = resolvePostgresSidecarPaths({ cwd: workspaceRoot, env: process.env });
+  const manager = new PostgresSidecarManager({
+    binDir: sidecar.binDir,
+    dataDir: join(clone, "database", "postgres-data"),
+    database: descriptor.database,
+    user: descriptor.user,
+    password: descriptor.password,
+    startupTimeoutMs: 120_000,
+    shutdownTimeoutMs: 60_000
+  });
+  let pool: PgPool | null = null;
+  try {
+    const connection = await manager.start();
+    pool = createPgPool({ connectionString: connection.connectionString, max: 4 });
+    const position = journal.entries.findIndex((entry) => entry.tag === migrationName);
+    const historyAtStart = await historyCount(pool);
+    assert.ok(
+      historyAtStart <= position,
+      `the clone already holds ${historyAtStart} migrations (0068 is number ${position + 1}): clone the base again`
+    );
+    const started = performance.now();
+    await migrateTo(pool, journal, workDir, false);
+    const earlierMs = Math.round(performance.now() - started);
+    const drop = await verifyDrop(pool, journal, workDir, dropped);
+    const cleanup = await verifyClaimCleanup(pool, "clone");
+    return {
+      mode: "profile",
+      profile: relative(workspaceRoot, clone),
+      migrations: journal.entries.length,
+      historyAtStart,
+      earlierPending: position - historyAtStart,
+      earlierMs,
+      dropped,
+      droppedRows: drop.droppedRows,
+      keptTables: drop.keptTables,
+      keptTablesWithRows: drop.keptTablesWithRows,
+      keptRows: drop.keptRows,
+      migrationMs: drop.migrationMs,
+      graph: (await graphCounts(pool)).graph,
+      ...cleanup
+    };
+  } finally {
+    if (pool) await closePgPool(pool).catch(() => undefined);
+    await manager.stop().catch(() => undefined);
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+async function main(argv: readonly string[]): Promise<number> {
+  const started = performance.now();
+  try {
+    const flag = argv.indexOf("--profile");
+    const profile = flag >= 0 ? argv[flag + 1] : undefined;
+    if (flag >= 0 && !profile) throw new Error("--profile needs the clone's absolute path");
+    const journal = JSON.parse(
+      await readFile(join(migrationsFolder, "meta/_journal.json"), "utf8")
+    ) as Journal;
+    const dropped = droppedBy(
+      await readFile(join(migrationsFolder, `${migrationName}.sql`), "utf8")
+    );
+    assert.equal(dropped.tables.length, 2, "0068 drops two tables");
+    assert.equal(dropped.columns.length, 3, "0068 drops three columns");
+    const result = profile
+      ? await profileMode(profile, journal, dropped)
+      : await sidecarMode(journal, dropped);
+    console.info(
+      JSON.stringify({ ok: true, ...result, totalMs: Math.round(performance.now() - started) })
+    );
+    return 0;
+  } catch (error) {
+    console.info(
+      JSON.stringify({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        totalMs: Math.round(performance.now() - started)
+      })
+    );
+    return 1;
+  }
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = await main(process.argv.slice(2));
