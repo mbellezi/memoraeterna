@@ -82,6 +82,7 @@ export function StructureEditor({
   t,
   structure,
   initialDivisions,
+  initialSelectedId,
   sourceTitle,
   fileName,
   modeName,
@@ -93,6 +94,8 @@ export function StructureEditor({
   t: Translator;
   structure: FileStructurePreview;
   initialDivisions?: Division[];
+  /** A screen or a test starts on this row (the design's chosen row). */
+  initialSelectedId?: string;
   sourceTitle: string;
   fileName?: string;
   /** The import mode's name, for the footer's sentence. */
@@ -107,7 +110,7 @@ export function StructureEditor({
   const [index, setIndex] = useState(0);
   const divisions = history[index] ?? original;
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => (initialDivisions ?? original)[0]?.id ?? null
+    () => initialSelectedId ?? (initialDivisions ?? original)[0]?.id ?? null
   );
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -503,10 +506,15 @@ export function StructureEditor({
                   <div
                     role="group"
                     aria-label={t("import.structureEditor.rowActions")}
-                    className="relative flex flex-wrap items-center gap-1 border-b border-border bg-surface-selected py-1 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+                    className="relative flex flex-wrap items-center gap-0 border-b border-border bg-surface-selected py-1 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
                     style={{ paddingLeft: `${2.25 + depth * 1.5}rem` }}
                   >
-                    <Button variant="ghost" size="sm" onClick={() => setRenaming(division.id)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="px-2"
+                      onClick={() => setRenaming(division.id)}
+                    >
                       <PencilLine aria-hidden="true" />
                       {t("import.structureEditor.rename")}
                       <Kbd>↵</Kbd>
@@ -514,6 +522,7 @@ export function StructureEditor({
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="px-2"
                       disabled={boundaries.length === 0}
                       onClick={splitHere}
                     >
@@ -523,6 +532,7 @@ export function StructureEditor({
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="px-2"
                       disabled={divisions[0]?.id === division.id}
                       onClick={() => {
                         const before = divisions.findIndex((item) => item.id === division.id) - 1;
@@ -538,6 +548,7 @@ export function StructureEditor({
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="px-1.5"
                         aria-label={t("import.structureEditor.moveUp")}
                         onClick={() => commit(move(divisions, division.id, -1))}
                       >
@@ -548,6 +559,7 @@ export function StructureEditor({
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="px-1.5"
                         aria-label={t("import.structureEditor.moveDown")}
                         onClick={() => commit(move(divisions, division.id, 1))}
                       >
@@ -557,6 +569,7 @@ export function StructureEditor({
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="px-2"
                       onClick={() => commit(setSkipped(divisions, division.id, !skip))}
                     >
                       <CircleSlash aria-hidden="true" />

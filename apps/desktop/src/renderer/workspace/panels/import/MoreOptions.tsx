@@ -203,7 +203,7 @@ export function MoreOptions({
                     onCheckedChange={() => onCustomPlan(planWithStageToggled(plan, stage))}
                   />
                   <label htmlFor={id} className="cursor-pointer text-sm text-foreground">
-                    {t(`jobs.stages.${stage}` as MessageKey)}
+                    {t(`import.options.stages.${stage}` as MessageKey)}
                   </label>
                 </div>
               );

@@ -1509,6 +1509,7 @@
       "panelTitle": "Nuova nota",
       "panelTitleBook": "Nuovo libro",
       "destination": "Va in Senza posizione finché non riceve un argomento",
+      "destinationSource": "Il posto nell’albero viene dalle note, quando c’è del testo",
       "titlePlaceholder": "Titolo (segue la prima riga)",
       "filledOne": "{count} compilato",
       "filled": "{count} compilati",
@@ -1676,7 +1677,16 @@
       "savedPlans": "Piani salvati",
       "stageCount": "· {count} fasi in questo piano",
       "structureTitle": "Struttura",
-      "thisImportOnly": "· solo questa importazione"
+      "thisImportOnly": "· solo questa importazione",
+      "stages": {
+        "chunking": "Divisione in brani",
+        "embedding": "Brani per la ricerca",
+        "summarization": "Riassunto",
+        "atomicNotes": "Note brevi",
+        "knowledgeGraph": "Grafo della conoscenza",
+        "atomicNoteMatching": "Connessioni tra note",
+        "sourceMatching": "Relazioni tra fonti"
+      }
     },
     "readError": {
       "lead": "Non è stato possibile leggere questo file.",

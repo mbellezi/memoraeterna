@@ -1509,6 +1509,7 @@
       "panelTitle": "Nouvelle note",
       "panelTitleBook": "Nouveau livre",
       "destination": "Va dans Sans emplacement jusqu’à recevoir un sujet",
+      "destinationSource": "La place dans l’arbre vient des notes, quand il y a du texte",
       "titlePlaceholder": "Titre (suit la première ligne)",
       "filledOne": "{count} rempli",
       "filled": "{count} remplis",
@@ -1676,7 +1677,16 @@
       "savedPlans": "Plans enregistrés",
       "stageCount": "· {count} étapes dans ce plan",
       "structureTitle": "Découpage",
-      "thisImportOnly": "· cette importation seulement"
+      "thisImportOnly": "· cette importation seulement",
+      "stages": {
+        "chunking": "Découpage en passages",
+        "embedding": "Passages pour la recherche",
+        "summarization": "Résumé",
+        "atomicNotes": "Notes courtes",
+        "knowledgeGraph": "Graphe de connaissances",
+        "atomicNoteMatching": "Connexions entre notes",
+        "sourceMatching": "Relations entre sources"
+      }
     },
     "readError": {
       "lead": "Ce fichier n’a pas pu être lu.",

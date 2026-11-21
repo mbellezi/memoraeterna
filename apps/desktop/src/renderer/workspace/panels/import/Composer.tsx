@@ -475,7 +475,13 @@ export function Composer({
                     <span>{t("import.flow.readHere")}</span>
                   </>
                 ) : (
-                  <span>{t("import.composer.destination")}</span>
+                  <span>
+                    {t(
+                      kind === "PersonalNote" || kind === "DailyNote"
+                        ? "import.composer.destination"
+                        : "import.composer.destinationSource"
+                    )}
+                  </span>
                 )}
               </PlaceLine>
               <label htmlFor="compose-title" className="sr-only">

@@ -38,14 +38,17 @@ export function ImportPageFrame({
       data-import-page={surface}
       className="@container/import relative -mx-(--top-pl) -mb-12 -mt-5 flex h-[calc(100%+4.25rem)] min-h-0 flex-col"
     >
-      <ScrollArea
-        className="min-h-0 flex-1"
-        viewportClassName="[&>div]:block!"
-        {...(viewportRef ? { viewportRef } : {})}
-      >
-        <div className="px-(--top-pl) pb-8 pt-6">{children}</div>
-      </ScrollArea>
-      {sheet}
+      {/* The sheet sits over the page and ends at the footer, however tall the footer grows. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportClassName="[&>div]:block!"
+          {...(viewportRef ? { viewportRef } : {})}
+        >
+          <div className="px-(--top-pl) pb-8 pt-6">{children}</div>
+        </ScrollArea>
+        {sheet}
+      </div>
       {footer}
     </div>
   );
@@ -197,9 +200,9 @@ export function SideSheet({
         }
       }}
       className={cn(
-        "absolute inset-x-0 bottom-0 z-20 flex max-h-[70%] flex-col border-t border-border-strong bg-surface shadow-[var(--shadow-pop)]",
-        "@min-[57rem]/import:inset-x-auto @min-[57rem]/import:bottom-auto @min-[57rem]/import:right-0 @min-[57rem]/import:top-0",
-        "@min-[57rem]/import:h-[calc(100%-4.5rem)] @min-[57rem]/import:max-h-none @min-[57rem]/import:w-[23rem] @min-[57rem]/import:border-l @min-[57rem]/import:border-t-0"
+        "absolute inset-x-0 bottom-0 z-20 flex max-h-[55%] flex-col border-t border-border-strong bg-surface shadow-[var(--shadow-pop)]",
+        "@min-[57rem]/import:inset-x-auto @min-[57rem]/import:right-0 @min-[57rem]/import:top-0",
+        "@min-[57rem]/import:bottom-0 @min-[57rem]/import:max-h-none @min-[57rem]/import:w-[23rem] @min-[57rem]/import:border-l @min-[57rem]/import:border-t-0"
       )}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-5 py-3">
@@ -207,9 +210,7 @@ export function SideSheet({
           {title}
         </h2>
         {detail ? (
-          <span className="min-w-0 flex-1 truncate text-sm text-secondary-foreground">
-            · {detail}
-          </span>
+          <span className="min-w-0 flex-1 text-sm text-secondary-foreground">· {detail}</span>
         ) : (
           <span className="flex-1" />
         )}

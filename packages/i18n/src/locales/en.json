@@ -1509,6 +1509,7 @@
       "panelTitle": "New note",
       "panelTitleBook": "New book",
       "destination": "Goes to No place until it gets a topic",
+      "destinationSource": "The place in the tree comes from the notes, when there is text",
       "titlePlaceholder": "Title (follows the first line)",
       "filledOne": "{count} filled",
       "filled": "{count} filled",
@@ -1676,7 +1677,16 @@
       "savedPlans": "Saved plans",
       "stageCount": "· {count} stages in this plan",
       "structureTitle": "Structure",
-      "thisImportOnly": "· this import only"
+      "thisImportOnly": "· this import only",
+      "stages": {
+        "chunking": "Split into passages",
+        "embedding": "Passages for search",
+        "summarization": "Summary",
+        "atomicNotes": "Short notes",
+        "knowledgeGraph": "Knowledge graph",
+        "atomicNoteMatching": "Connections between notes",
+        "sourceMatching": "Relations between sources"
+      }
     },
     "readError": {
       "lead": "This file could not be read.",

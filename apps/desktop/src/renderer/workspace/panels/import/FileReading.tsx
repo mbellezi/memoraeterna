@@ -165,7 +165,7 @@ export function FileReadError({
         </PlaceLine>
         <PageTitle>{fileName ?? t("import.readError.title")}</PageTitle>
         <p
-          role="alert"
+          role={reason === "noText" ? "status" : "alert"}
           className="m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
         >
           <AlertTriangle aria-hidden="true" />

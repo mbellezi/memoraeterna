@@ -138,6 +138,7 @@ export function FirstImportStep({
   return (
     <div
       className="grid gap-7"
+      aria-busy={writerReady === null || undefined}
       data-surface="first-import-step"
       data-state={
         failure !== null
@@ -193,7 +194,7 @@ export function FirstImportStep({
           </div>
         ) : failure ? (
           <p
-            role="alert"
+            role={failure === "noText" ? "status" : "alert"}
             className="m-0 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
           >
             <AlertTriangle aria-hidden="true" />

@@ -1509,6 +1509,7 @@
       "panelTitle": "Nueva nota",
       "panelTitleBook": "Nuevo libro",
       "destination": "Va a Sin lugar hasta tener un tema",
+      "destinationSource": "El lugar en el árbol viene de las notas, cuando haya texto",
       "titlePlaceholder": "Título (sigue la primera línea)",
       "filledOne": "{count} completado",
       "filled": "{count} completados",
@@ -1676,7 +1677,16 @@
       "savedPlans": "Planes guardados",
       "stageCount": "· {count} etapas en este plan",
       "structureTitle": "Estructura",
-      "thisImportOnly": "· solo esta importación"
+      "thisImportOnly": "· solo esta importación",
+      "stages": {
+        "chunking": "División en fragmentos",
+        "embedding": "Fragmentos para búsqueda",
+        "summarization": "Resumen",
+        "atomicNotes": "Notas cortas",
+        "knowledgeGraph": "Grafo de conocimiento",
+        "atomicNoteMatching": "Conexiones entre notas",
+        "sourceMatching": "Relaciones entre fuentes"
+      }
     },
     "readError": {
       "lead": "No se pudo leer este archivo.",
