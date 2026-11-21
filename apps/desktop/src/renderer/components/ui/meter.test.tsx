@@ -131,6 +131,14 @@ describe("meter markup", () => {
     expect(html).toContain('aria-describedby="why"');
   });
 
+  it("centres the label and the value (with its glyph) on one line", () => {
+    const html = renderToStaticMarkup(
+      <Meter label="x" value={7} max={12} limit={6} valueText="7 · limite 6" stateWord="Acima" />
+    );
+    expect(html).toMatch(/<div class="flex min-w-0 items-center justify-between gap-3"><span id/u);
+    expect(html).not.toContain("items-baseline");
+  });
+
   it("draws with tokens only: a 6 px soft track, no opacity", () => {
     const html = renderToStaticMarkup(
       <Meter label="x" value={5} max={10} limit={8} valueText="5" />

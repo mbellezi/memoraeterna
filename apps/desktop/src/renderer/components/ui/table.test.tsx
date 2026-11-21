@@ -56,6 +56,15 @@ describe("table markup", () => {
     expect(html).toContain("Registros");
   });
 
+  it("a header that sorts and one that does not share one baseline", () => {
+    const html = renderToStaticMarkup(sample());
+    expect(html).toContain("align-middle");
+    expect(html).not.toContain("align-bottom");
+    // The plain header's text has the padding the sort button has, so both lines are as tall.
+    expect(html).toMatch(/<span class="inline-flex items-center gap-1 py-0\.5">Notas/u);
+    expect(html).toMatch(/<button[^>]*py-0\.5/u);
+  });
+
   it("a sorted column says so by aria-sort and an arrow; an unsorted sortable one says none", () => {
     const sorted = renderToStaticMarkup(sample({ sort: "ascending" }));
     expect(sorted).toContain('aria-sort="ascending"');

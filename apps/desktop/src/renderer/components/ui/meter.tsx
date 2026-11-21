@@ -119,7 +119,7 @@ export function Meter({
   else if (done) glyph = <SolidCheck className="size-3 text-success" />;
   return (
     <div className={cn("grid min-w-0 gap-1.5", className)}>
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
+      <div className="flex min-w-0 items-center justify-between gap-3">
         <span
           id={labelId}
           className={

@@ -98,13 +98,31 @@ describe("content tags", () => {
     expect(html).toContain('aria-describedby="tags-hint tags-error"');
   });
 
-  it("disables input and removal while unavailable, with the dashed soft look and no opacity", () => {
+  it("disabled, it looks and acts uneditable: no remove buttons, no hint, the dashed soft look, no opacity", () => {
+    const t = createTranslator("en");
     const html = renderToStaticMarkup(
-      <TagInput id="tags" value={["tag"]} onChange={() => {}} t={createTranslator("en")} disabled />
+      <TagInput
+        id="tags"
+        value={["tag"]}
+        onChange={() => {}}
+        t={t}
+        disabled
+        aria-describedby="why"
+      />
     );
-    expect(html.match(/disabled=""/g)).toHaveLength(2);
+    expect(html.match(/disabled=""/g)).toHaveLength(1);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain(t("tagInput.hint"));
+    expect(html).not.toContain("tags-hint");
+    expect(html).toContain('aria-describedby="why"');
+    expect(html).not.toContain("placeholder");
+    // The chips stay readable.
+    expect(html).toContain(">tag<");
     expect(html).toContain("border-dashed");
     expect(html).toContain("bg-soft");
     expect(html).not.toContain("opacity");
+    expect(
+      renderToStaticMarkup(<TagBadges tags={["tag"]} t={t} onRemove={() => {}} disabled />)
+    ).not.toContain("<button");
   });
 });

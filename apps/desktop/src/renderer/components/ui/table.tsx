@@ -8,11 +8,12 @@ import { cn } from "../../lib/cn";
  * The header is the quiet 12 px medium line on a `--border-strong` rule; rows are separated by the
  * subtle line (decorative: the words carry the structure), take `--surface-hover` under the pointer and
  * `--surface-selected` with a 3 px accent bar on their first cell when selected. A row the person can
- * act on shows its focus as an accent outline drawn 2 px inside (`-outline-offset-2`), because a row
- * has no room around it for the +2 ring.
+ * act on shows its focus as an accent outline drawn 2 px inside (`-outline-offset-2`) BY DESIGN, not for want
+ * of a ring: a row has no room around it for the +2 ring that fields and buttons draw. A header cell
+ * that sorts and one that does not share one baseline (the sort button's padding is on the plain one too).
  */
 export const tableHeadClass =
-  "border-b border-border-strong px-3 py-2 text-left align-bottom text-xs font-medium text-secondary-foreground";
+  "border-b border-border-strong px-3 py-2 text-left align-middle text-xs font-medium text-secondary-foreground";
 export const tableRowClass = cn(
   "border-b border-border last:border-b-0 transition-colors",
   "hover:bg-surface-hover aria-selected:bg-accent-soft",
@@ -140,7 +141,7 @@ export function TableHead({
           {glyph}
         </button>
       ) : (
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex items-center gap-1 py-0.5">
           {children}
           {glyph}
         </span>

@@ -11,12 +11,12 @@ describe("button markup", () => {
     expect(renderToStaticMarkup(<Button>Salvar</Button>)).not.toContain("min-h-[34px]");
   });
 
-  it("wraps at words and breaks a longer one with hyphens, not anywhere", () => {
+  it("wraps at word boundaries only: no automatic hyphenation, break-word as the last resort", () => {
     const html = renderToStaticMarkup(<Button>Apagar tudo e recomeçar</Button>);
     expect(html).toContain("break-words");
-    expect(html).toContain("hyphens-auto");
-    // Only a long word is hyphenated: "anexos" moves to the next line whole.
-    expect(html).toContain("hyphenate-limit-chars:9_4_4");
+    expect(html).toContain("hyphens-manual");
+    expect(html).not.toContain("hyphens-auto");
+    expect(html).not.toContain("hyphenate-limit-chars");
     expect(html).toContain("whitespace-normal");
     expect(html).not.toContain("overflow-wrap:anywhere");
   });
@@ -57,7 +57,6 @@ describe("button markup", () => {
       "primary",
       "secondary",
       "ghost",
-      "link",
       "danger",
       "danger-outline",
       "chip"
@@ -78,6 +77,61 @@ describe("button markup", () => {
       // The variant's colours are replaced whole, so none races the disabled ones by stylesheet order.
       expect(html, variant).not.toMatch(/\b(?:bg-accent|bg-danger|bg-surface|bg-transparent)\b/u);
     }
+  });
+
+  it("a disabled ghost keeps its dashed box; a disabled link has none: secondary ink and a dashed underline", () => {
+    const ghost = renderToStaticMarkup(
+      <Button variant="ghost" disabled>
+        Mostrar mais
+      </Button>
+    );
+    expect(ghost).toContain("border-dashed");
+    expect(ghost).toContain("bg-soft");
+    const link = renderToStaticMarkup(
+      <Button variant="link" disabled>
+        Saiba mais
+      </Button>
+    );
+    expect(link).toContain("border-transparent");
+    expect(link).toContain("bg-transparent");
+    expect(link).toContain("text-secondary-foreground");
+    expect(link).toContain("underline");
+    expect(link).toContain("decoration-dashed");
+    expect(link).toContain("cursor-not-allowed");
+    expect(link).not.toContain("border-dashed");
+    expect(link).not.toContain("bg-soft");
+    expect(link).not.toContain("opacity");
+    expect(link).not.toContain("hover:");
+  });
+
+  it("a selected chip draws a 12 px check before its label, in any state; an unselected one does not", () => {
+    const pressed = renderToStaticMarkup(
+      <Button variant="chip" aria-pressed="true">
+        Livros
+      </Button>
+    );
+    expect(pressed).toMatch(
+      /<span aria-hidden="true" class="[^"]*size-3[^"]*"><svg[^>]*lucide-check/u
+    );
+    expect(pressed.indexOf("<svg")).toBeLessThan(pressed.indexOf("Livros"));
+    const pressedOff = renderToStaticMarkup(
+      <Button variant="chip" aria-pressed={true} disabled>
+        Livros
+      </Button>
+    );
+    expect(pressedOff).toContain("lucide-check");
+    for (const unselected of [
+      <Button key="a" variant="chip" aria-pressed="false">
+        Livros
+      </Button>,
+      <Button key="b" variant="chip">
+        Livros
+      </Button>,
+      <Button key="c" variant="secondary" aria-pressed="true">
+        Livros
+      </Button>
+    ])
+      expect(renderToStaticMarkup(unselected)).not.toContain("<svg");
   });
 
   it("unavailable is the same look with aria-disabled and no disabled attribute, so it stays focusable", () => {

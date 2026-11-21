@@ -140,7 +140,9 @@ export function NumberField({
     if (next !== value) onValueChange(next);
   };
   const spoken =
-    value === null ? undefined : `${prefix ?? ""}${write(value)}${suffix ? ` ${suffix}` : ""}`;
+    value === null
+      ? undefined
+      : `${prefix ?? ""}${write(value)}${suffix ? (/^[%‰°\s]/u.test(suffix) ? suffix : ` ${suffix}`) : ""}`;
   const isInvalid = invalid || unreadable;
   const describedBy =
     [unreadable ? messageId : null, callerDescribedBy].filter(Boolean).join(" ") || undefined;
@@ -219,7 +221,14 @@ export function NumberField({
           className="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-right tabular-nums text-inherit outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
         />
         {suffix ? (
-          <span aria-hidden="true" className="shrink-0 text-secondary-foreground">
+          <span
+            aria-hidden="true"
+            // A bare symbol ("%") hugs the number ("80%"); a word or a suffix that starts with its own space keeps the gap.
+            className={cn(
+              "shrink-0 text-secondary-foreground",
+              /^[%‰°]/u.test(suffix) && "-ml-1.5"
+            )}
+          >
             {suffix}
           </span>
         ) : null}

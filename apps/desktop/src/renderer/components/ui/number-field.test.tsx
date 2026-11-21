@@ -60,6 +60,25 @@ describe("number field markup", () => {
     expect(html).toContain('inputMode="decimal"');
   });
 
+  it("a percent sign hugs the number and a unit word keeps its gap, in the spoken value too", () => {
+    const render = (suffix: string) =>
+      renderToStaticMarkup(
+        <NumberField
+          aria-label="Confiança"
+          value={80}
+          onValueChange={noop}
+          suffix={suffix}
+          invalidMessage="x"
+        />
+      );
+    expect(render("%")).toContain('aria-valuetext="80%"');
+    expect(render("%")).toContain("-ml-1.5");
+    expect(render("\u202f%")).toContain('aria-valuetext="80\u202f%"');
+    expect(render("\u202f%")).not.toContain("-ml-1.5");
+    expect(render("pág.")).toContain('aria-valuetext="80 pág."');
+    expect(render("pág.")).not.toContain("-ml-1.5");
+  });
+
   it("an empty field has no value attributes", () => {
     const html = renderToStaticMarkup(
       <NumberField aria-label="Ano" value={null} onValueChange={noop} invalidMessage="x" />

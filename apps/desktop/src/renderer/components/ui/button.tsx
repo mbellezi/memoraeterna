@@ -1,10 +1,15 @@
 import type { ComponentPropsWithRef } from "react";
+import { Check } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 /** A native button; `ref` reaches it (React 19 passes refs as props). */
 type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: "primary" | "secondary" | "ghost" | "link" | "danger" | "danger-outline" | "chip";
-  /** `sm` is the 28 px button of a dense row of chips (design record 5.11); the default is 36, the height of a field. */
+  /**
+   * `sm` is the 28 px button of a dense row of chips (design record 5.11); the default is 36, the height
+   * of a field. A button beside a field (an input, a select, a number field in one row) is always the
+   * default size: the small one is never placed next to a field, because their edges would not line up.
+   */
   size?: "default" | "sm";
   /**
    * Not available now, but the person is on it: the disabled look (soft fill, dashed `--border-strong`
@@ -41,8 +46,8 @@ const variants = {
   "danger-outline": "border-danger bg-surface text-danger hover:bg-danger-soft",
   // A filter or prefix chip that toggles (`aria-pressed`): bounded by `--border-strong` like every
   // control, and the pressed one is soft-filled, semibold and ringed a second time, as the segmented
-  // control's pressed segment is (design record 5.11); accent colour stays with links, focus and the
-  // selection bar.
+  // control's pressed segment is (design record 5.11), with a 12 px check before the label; accent colour
+  // stays with links, focus and the selection bar.
   chip: cn(
     "border-border-strong bg-transparent text-secondary-foreground hover:bg-surface-hover hover:text-foreground",
     "aria-pressed:bg-soft aria-pressed:font-semibold aria-pressed:text-foreground",
@@ -53,7 +58,15 @@ const variants = {
 // The one disabled language of the form primitives, with no opacity: the soft well, the strong
 // boundary drawn dashed (the cue that needs no hue or luminance step), secondary ink. It replaces
 // the variant's colours whole (the classes would otherwise race by stylesheet order), a pressed chip
-// keeps its semibold, and nothing hovers.
+// keeps its semibold, and nothing hovers. Every variant keeps the box, the ghost included: a button that
+// cannot be used is still shown as a button; only the link variant differs (below).
+// A link sits in running text, so a boxed disabled link would break the line: it keeps no box, takes
+// secondary ink and a dashed underline (dashed still means "cannot be used").
+const unavailableLinkLook = cn(
+  "cursor-not-allowed border-transparent bg-transparent text-secondary-foreground",
+  "underline decoration-dashed underline-offset-4"
+);
+
 const unavailableLook = cn(
   "cursor-not-allowed border-dashed border-border-strong bg-soft text-secondary-foreground",
   "aria-pressed:font-semibold"
@@ -73,10 +86,14 @@ export function Button({
   unavailable = false,
   busy = false,
   onClick,
+  children,
   ...props
 }: ButtonProps) {
   // `disabled` stays in `props`, where the caller wrote it: the markup keeps its attribute order.
   const off = (props.disabled === true || unavailable) && !busy;
+  // A selected chip says so with a check before its label as well as the fill and the edge: never a tint alone.
+  const selected =
+    variant === "chip" && (props["aria-pressed"] === true || props["aria-pressed"] === "true");
   return (
     <button
       type={type}
@@ -89,18 +106,27 @@ export function Button({
       }}
       className={cn(
         "inline-flex min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg border",
-        "whitespace-normal break-words hyphens-auto [hyphenate-limit-chars:9_4_4]",
+        // Labels break at word boundaries only, never inside a word by hyphenation; a single word longer than
+        // the button is the last resort for `break-words`.
+        "whitespace-normal break-words hyphens-manual",
         "text-xs font-medium leading-5 transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "[&>svg]:size-3.5 [&>svg]:shrink-0",
         sizes[size],
-        off ? unavailableLook : variants[variant],
+        off ? (variant === "link" ? unavailableLinkLook : unavailableLook) : variants[variant],
         busy ? "cursor-wait" : null,
         className
       )}
       {...props}
       {...(unavailable || busy ? { "aria-disabled": true } : {})}
       {...(busy ? { "data-busy": "true" } : {})}
-    />
+    >
+      {selected ? (
+        <span aria-hidden="true" className="inline-flex size-3 shrink-0">
+          <Check className="size-full" strokeWidth={3} />
+        </span>
+      ) : null}
+      {children}
+    </button>
   );
 }
