@@ -35,7 +35,7 @@ How to read this file:
 
 ## 1. Profiles (D23)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 - ENV-G = golden-small (10 roots, 197 chunks, 160 pinned notes; `docs/f2-decisions.md:128`); ENV-F = the matching
   fixture (60 roots, 138 pinned notes; `:129`); ENV-C = the corpus clone (17,735 notes at F4/F5,
@@ -83,7 +83,7 @@ measured. What each run measures on each profile: section 3, "Run KPIs" (its Pro
 
 ## 2. Counted paths (D24; descriptive)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 Descriptive since D48: nothing resets, freezes or waits on this list, and no digest is computed (no restart rule).
 
@@ -143,7 +143,7 @@ Everything else is not counted. D24 as signed:
 
 ## 3. Run procedure (D25, D26, D48)
 
-Registered at `<commit>`. Deadline: at W0's merge (from the night of Fri 11-20, after F5's close) as planned, at the
+Registered at `9207f945`. Deadline: at W0's merge (from the night of Fri 11-20, after F5's close) as planned, at the
 latest before the rehearsal I-01
 (the night of Fri 11-27, start about 00:30 Sat 11-28); the step
 table follows with T194b's merge, before provisioning.
@@ -682,7 +682,7 @@ missing report, exit 1 with passing replays, a SIGKILL, a survivor → fail.
 
 ## 4. Ingestion A/B (spec 4.3; D14, D15, D16)
 
-Registered at `<commit>`. Deadline: before O-AB's first arm (the night of Mon 11-23).
+Registered at `9207f945`. Deadline: before O-AB's first arm (the night of Mon 11-23).
 
 ### Protocol (spec 4.3)
 
@@ -874,7 +874,7 @@ Candidate summary:
 
 ## 5. Visual acceptance bars (spec 4.4)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 Gate V1; design §4.2-§4.5 and each §5.x "Acceptance"; map visualizations §5.2. The design record is
 `docs/design/f6-visualizations.md` (T179).
@@ -896,7 +896,7 @@ Gate V1; design §4.2-§4.5 and each §5.x "Acceptance"; map visualizations §5.
 
 ## 6. Atlas gate (D12)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 - The Atlas gate is frozen in `docs/spikes/atlas-f6.md`, written by T228 in its own commit before any run (D12; the
   gate design §5.4 pre-registers). No Atlas lens in F6 either way (D12).
@@ -905,7 +905,7 @@ Registered at `<commit>`.
 
 ## 7. Removal scope and "Kept, not legacy" (D29)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 - **Pre-registration:** `docs/kpi-f6.md` gets a "Removal scope" section generated from the same list with sizes, the
   commit at which it was frozen, and the rule "until the tag the list may grow; after the tag entries may be added with
@@ -931,7 +931,7 @@ O-TAG (Sat 11-21, by day or night, or Sun 11-22, holiday window).
 
 ## 8. Exit registrations E1-E9 (spec 4.1)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 | Id | Exit bar (`docs/plan.md:970-973`) | Method | Data | Command | Pass / fail / inconclusive |
 | --- | --- | --- | --- | --- | --- |
@@ -947,7 +947,7 @@ Registered at `<commit>`.
 
 ## 9. Reported values (spec 4.5)
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 X7N (expected about 26); per-source recall; the summary panel's "better" share; the windowed p50/p99 latencies; the
 Atlas gate numbers (record); the sigma 4 spike's diff and hack deletions (record); the recalibration proposal; the
@@ -967,7 +967,7 @@ effective temperature of 0.7.
 
 ## 10. Placeholders filled later
 
-Registered at `<commit>`.
+Registered at `9207f945`.
 
 ### Backups and the tag (D32)
 
