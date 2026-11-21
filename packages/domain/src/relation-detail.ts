@@ -32,10 +32,23 @@ export const relationDetailLimits = {
 
 const boundedText = (max: number) => z.string().refine((value) => withinCharacters(value, max));
 
+/** An id as the store keeps it: lower case, so `A1` and `a1` are one id (as `parseObjectAddress` reads it). */
+const lowerUuid = z
+  .string()
+  .uuid()
+  .transform((value) => value.toLowerCase());
+
+/**
+ * The stored relation type, bounded as the Note page's relation rows bound it
+ * (`NotePageRelationSchema`), so the two reads cannot disagree. The database holds only the closed
+ * vocabulary (a check on `relation_type`), every value of which is within the bound.
+ */
+export const RelationDetailTypeSchema = z.string().min(1).max(40);
+
 export const RelationDetailInputSchema = z
   .object({
     relationIds: z
-      .array(z.string().uuid())
+      .array(lowerUuid)
       .min(1)
       .max(relationDetailLimits.ids)
       .refine((ids) => new Set(ids).size === ids.length, {
@@ -45,7 +58,7 @@ export const RelationDetailInputSchema = z
      * The note the card is read from (optional): `otherPath` is the path of the endpoint that is
      * not this note. Without it, or when it is no endpoint of the relation, `otherPath` is null.
      */
-    noteId: z.string().uuid().optional()
+    noteId: lowerUuid.optional()
   })
   .strict();
 export type RelationDetailInput = z.input<typeof RelationDetailInputSchema>;
@@ -95,15 +108,15 @@ export const RelationDetailSchema = z
     /** The direction it may be shown in (decision 31b): a typer's guess reads as `unknown`. */
     direction: NoteRelationDirectionSchema,
     /** The stored type; a relation with none reads `related`. */
-    type: z.string().min(1).max(40),
+    type: RelationDetailTypeSchema,
     state: ObjectNeighborhoodEdgeStateSchema,
     /** `confidenceBand(probability)`: `unknown` when no probability is stored. */
     confidence: z.enum(relationConfidenceWords),
     /** The stored calibrated probability, shown only as a rounded percentage; null when none. */
     probability: z.number().min(0).max(1).nullable(),
     decider: RelationDeciderSchema,
-    /** The time of the owner's latest keep or removal, else null. */
-    decidedAt: z.string().datetime().nullable(),
+    /** The latest time the owner kept or removed this relation; null when the owner never did. */
+    ownerVerdictAt: z.string().datetime().nullable(),
     /** The evidence on both endpoints (`lo` is the lower ID's note); null when a note has none. */
     passages: z
       .object({

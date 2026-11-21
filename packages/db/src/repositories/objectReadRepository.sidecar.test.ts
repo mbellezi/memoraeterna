@@ -1179,7 +1179,15 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
       archivedEnd: randomUUID(),
       current: randomUUID(),
       other: randomUUID(),
-      untouched: randomUUID()
+      untouched: randomUUID(),
+      evolved: randomUUID(),
+      evolvedTo: randomUUID(),
+      mixed: randomUUID(),
+      mixedMid: randomUUID(),
+      mixedEnd: randomUUID(),
+      /** n0 .. n8 are superseded; `deepEnd` is live: n0 is nine hops away, n1 eight. */
+      deep: Array.from({ length: 9 }, () => randomUUID()),
+      deepEnd: randomUUID()
     };
     const evolve = (previous: string, next: string, at: string, kind = "merge") =>
       pool.query(
@@ -1210,17 +1218,31 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
         [e.archivedEnd, "Archived end", true],
         [e.current, "Current", false],
         [e.other, "Other", false],
-        [e.untouched, "Untouched", true]
+        [e.untouched, "Untouched", true],
+        [e.evolved, "Evolved", true],
+        [e.evolvedTo, "Evolved to", false],
+        [e.mixed, "Mixed", true],
+        [e.mixedMid, "Mixed middle", true],
+        [e.mixedEnd, "Mixed end", false],
+        [e.deepEnd, "Deep end", false]
       ] as const)
         await make(id, title, superseded);
+      for (const [index, id] of e.deep.entries()) await make(id, `Deep ${index}`, true);
       await evolve(e.merged, e.live, "2026-11-09 12:00:00+00");
       await evolve(e.first, e.second, "2026-11-02 08:00:00+00");
-      await evolve(e.second, e.end, "2026-11-05 09:30:00+00", "evolve");
+      await evolve(e.second, e.end, "2026-11-05 09:30:00+00");
       await evolve(e.split, e.halfA, "2026-11-06 10:00:00+00", "split");
       await evolve(e.split, e.halfB, "2026-11-06 10:00:00+00", "split");
       await evolve(e.loopA, e.loopB, "2026-11-07 10:00:00+00");
       await evolve(e.loopB, e.loopA, "2026-11-07 11:00:00+00");
       await evolve(e.dead, e.archivedEnd, "2026-11-08 10:00:00+00");
+      // A single handover that is no merge says nothing of a merge, however far it goes.
+      await evolve(e.evolved, e.evolvedTo, "2026-11-03 10:00:00+00", "evolve");
+      await evolve(e.mixed, e.mixedMid, "2026-11-03 11:00:00+00");
+      await evolve(e.mixedMid, e.mixedEnd, "2026-11-03 12:00:00+00", "evolve");
+      // Nine hops from `deep[0]` to the live end, eight from `deep[1]`: the walk's bound is eight.
+      for (const [index, id] of e.deep.entries())
+        await evolve(id, e.deep[index + 1] ?? e.deepEnd, `2026-10-${10 + index} 10:00:00+00`);
       // A current note that has a handover row is still current: it points nowhere.
       await evolve(e.current, e.other, "2026-11-08 12:00:00+00");
     });
@@ -1252,6 +1274,31 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
       }
       expect((await read(e.split)).status).toBe("retired");
       expect((await read(e.current)).status).toBe("current");
+    });
+
+    it("names nothing for a handover that is not a merge, so the Note page keeps its plain line", async () => {
+      for (const id of [e.evolved, e.mixed]) {
+        const summary = await read(id);
+        expect(summary, id).toMatchObject({ status: "retired" });
+        expect(summary, id).not.toHaveProperty("redirectTo");
+        expect(summary, id).not.toHaveProperty("mergedAt");
+      }
+      // The middle of the mixed chain merged into a note it then evolved away from: it has none.
+      const locate = createObjectLocateRepository(pool);
+      for (const id of [e.evolved, e.mixed]) {
+        const located = await locate.locateNote(id);
+        expect(located, id).not.toHaveProperty("redirectTo");
+      }
+    });
+
+    it("follows at most eight hops: a chain of nine has no successor, one of eight has", async () => {
+      expect(await read(e.deep[0]!)).not.toHaveProperty("redirectTo");
+      expect(await read(e.deep[1]!)).toMatchObject({
+        redirectTo: at("note", e.deepEnd),
+        mergedAt: "2026-10-11T10:00:00.000Z"
+      });
+      const located = await createObjectLocateRepository(pool).locateNote(e.deep[0]!);
+      expect(located).not.toHaveProperty("redirectTo");
     });
 
     it("answers a batch in one read and locates the same successor", async () => {

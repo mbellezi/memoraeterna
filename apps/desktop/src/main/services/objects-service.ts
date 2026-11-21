@@ -3,7 +3,8 @@ import {
   createObjectNeighborhoodRepository,
   createObjectReadRepository,
   createRelationDetailRepository,
-  type PgPool
+  type PgPool,
+  type RelationExplanationWriter
 } from "@app/db";
 import {
   decodeBacklinkCursor,
@@ -36,7 +37,13 @@ import {
  * `memora://<kind>/<uuid>`. Nothing here calls AI or writes.
  */
 export class ObjectsService {
-  constructor(private readonly getPool: () => PgPool | null) {}
+  constructor(
+    private readonly getPool: () => PgPool | null,
+    /** The content language explanations are written in now (settings); absent, none counts as current. */
+    private readonly getContentLanguage?: () => Promise<string>,
+    /** Who writes an explanation now; absent or null, an explanation of the same facts counts. */
+    private readonly resolveWriter?: () => Promise<RelationExplanationWriter | null>
+  ) {}
 
   /**
    * Where an object is, in one read (D24): its primary path (the topics from the root of the topic
@@ -141,8 +148,18 @@ export class ObjectsService {
    */
   async relationDetail(input: unknown): Promise<RelationDetailResult> {
     const { relationIds, noteId } = RelationDetailInputSchema.parse(input);
+    const pool = this.pool();
+    // As the Note page asks (F3 D22): a written explanation counts only for the language and the
+    // writer of now. A writer that cannot be resolved is an unknown one, never a failed card.
+    const [contentLanguage, explanationWriter] = await Promise.all([
+      this.getContentLanguage ? this.getContentLanguage().catch(() => null) : null,
+      this.resolveWriter ? this.resolveWriter().catch(() => null) : null
+    ]);
     return RelationDetailResultSchema.parse(
-      await createRelationDetailRepository(this.pool()).read({ relationIds, noteId })
+      await createRelationDetailRepository(pool).read(
+        { relationIds, noteId },
+        { contentLanguage, explanationWriter }
+      )
     );
   }
 

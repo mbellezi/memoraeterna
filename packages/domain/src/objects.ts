@@ -58,7 +58,13 @@ export const ObjectSummarySchema = z
     updatedAt: z.string(),
     counts: z.record(z.string(), z.number().int().nonnegative()).optional()
   })
-  .strict();
+  .strict()
+  // A handover time belongs to a successor: `mergedAt` needs its `redirectTo`. A redirected topic
+  // has a `redirectTo` and no `mergedAt`, so the reverse is allowed.
+  .refine((value) => value.mergedAt === undefined || value.redirectTo !== undefined, {
+    message: "mergedAt needs redirectTo.",
+    path: ["mergedAt"]
+  });
 export type ObjectSummary = z.infer<typeof ObjectSummarySchema>;
 
 export const ObjectGetInputSchema = z.object({ address: ObjectAddressTextSchema }).strict();
@@ -82,7 +88,7 @@ export const ObjectResolveManyInputSchema = z
 export type ObjectResolveManyInput = z.input<typeof ObjectResolveManyInputSchema>;
 
 /** The summary of one address; `path` (the topics above it) only when the request asked for it. */
-export const ObjectResolvedSchema = ObjectSummarySchema.extend({
+export const ObjectResolvedSchema = ObjectSummarySchema.safeExtend({
   path: z.array(PathSegmentSchema).max(objectLocateTopicPathLimit).optional()
 }).strict();
 export type ObjectResolved = z.infer<typeof ObjectResolvedSchema>;

@@ -466,7 +466,7 @@ describe("ObjectsService.relationDetail and its IPC registration (F6 ND14)", () 
     reviewed: false,
     deciderKey: "decider-key",
     storedExplanation: "knowledge.relations.explanations.pending",
-    decidedAt: null,
+    ownerVerdictAt: null,
     loNote: { title: "A", ideaStatement: "Idea A.", passageHash: "ha" },
     hiNote: { title: "B", ideaStatement: "Idea B.", passageHash: "hb" },
     loPassage: { sourceId: ids.book, chunkId: ids.chunk, raw: "A **passage**." },
@@ -498,7 +498,7 @@ describe("ObjectsService.relationDetail and its IPC registration (F6 ND14)", () 
           confidence: "high",
           probability: 0.91,
           decider: { key: "decider-key", kind: "model" },
-          decidedAt: null,
+          ownerVerdictAt: null,
           passages: {
             lo: {
               sourceId: ids.book,
@@ -523,6 +523,30 @@ describe("ObjectsService.relationDetail and its IPC registration (F6 ND14)", () 
       "commit"
     ]);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the content language and the writer of now, and never fails the card on the writer", async () => {
+    const language = vi.fn(async () => "pt-BR");
+    const writer = vi.fn(async () => {
+      throw new Error("no writer");
+    });
+    const query = vi.fn(async (text: string) =>
+      /^(begin|commit|rollback)/u.test(text) ? { rows: [] } : { rows: [detailRow] }
+    );
+    const pool = { connect: async () => ({ query, release: vi.fn() }) } as unknown as PgPool;
+    const service = new ObjectsService(() => pool, language, writer);
+    const answer = await service.relationDetail({ relationIds: [relationId] });
+    expect(answer.relations).toHaveLength(1);
+    expect(language).toHaveBeenCalledTimes(1);
+    expect(writer).toHaveBeenCalledTimes(1);
+    // Neither a failed writer nor a failed language read blocks the card.
+    const failing = new ObjectsService(
+      () => pool,
+      async () => {
+        throw new Error("no settings");
+      }
+    );
+    expect((await failing.relationDetail({ relationIds: [relationId] })).relations).toHaveLength(1);
   });
 
   it("refuses a request out of its bounds and an unavailable database before reading", async () => {

@@ -107,7 +107,7 @@ describe("createObjectsApi", () => {
       confidence: "high",
       probability: 0.91,
       decider: { key: "decider-key", kind: "model" },
-      decidedAt: null,
+      ownerVerdictAt: null,
       passages: {
         lo: { sourceId: lo, chunkId: hi, excerpt: "A passage.", anchor: `passage=${hi}` },
         hi: null

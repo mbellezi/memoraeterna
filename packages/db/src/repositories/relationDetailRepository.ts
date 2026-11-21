@@ -22,7 +22,8 @@ import {
 } from "./note-relation-sql.js";
 import {
   relationExplanationIsCurrent,
-  relationExplanationPlan
+  relationExplanationPlan,
+  type RelationExplanationWriter
 } from "./relationExplanationRepository.js";
 
 /**
@@ -41,11 +42,15 @@ import {
  *               `confidenceBand(probability)`, so null reads `unknown`
  *   decider     the owner when a human verdict stands; else a model decider with its stored key;
  *               else `unknown` with the key `unknown` (a row from before the decider was recorded)
- *   decidedAt   the latest `kept` or `removed` event of the relation; null when none is recorded
+ *   ownerVerdictAt the latest time the owner kept or removed the relation (its latest `kept` or
+ *               `removed` event); null when the owner never did
  *   passages    each endpoint's primary evidence chunk (current for a shown relation)
- *   explanation the written explanation while its inputs are unchanged (the Note page's rule, the
- *               language it was written in), else the decider's stored text when it is real
- *               prose; the sentinel and message keys are none
+ *   explanation the Note page's rule (F3 D22), judged here for real: a written explanation counts
+ *               only while both notes' ideas and passages, the type and the direction are unchanged
+ *               AND it was written in the current content language and, when the writer is known,
+ *               by the prompt and model that would write it now; a stale one, the sentinel row and a
+ *               read without a content language read as none (never rewritten here). Without a
+ *               written row, the decider's stored text counts when it is real prose
  *   writer      who wrote a written explanation (local for mlx or gguf runtimes, remote for the
  *               remote one) and when; null when none is stored, for the decider's own stored text
  *               (its runtime is not recorded) and for an unknown runtime: unknown stays unknown
@@ -73,7 +78,7 @@ interface DetailRow extends QueryResultRow {
   reviewed: boolean;
   deciderKey: string | null;
   storedExplanation: string | null;
-  decidedAt: Date | null;
+  ownerVerdictAt: Date | null;
   loNote: { title: string; ideaStatement: string; passageHash: string | null };
   hiNote: { title: string; ideaStatement: string; passageHash: string | null };
   loPassage: PassageRow | null;
@@ -106,7 +111,7 @@ select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
        r.probability, ${noteRelationStateSql.reviewed("r")} as reviewed,
        r.decider_key as "deciderKey", r.explanation as "storedExplanation",
        (select max(e.at) from relation_events e
-         where e.relation_id = r.id and e.relation_kind = 'note' and e.kind in ('kept', 'removed')) as "decidedAt",
+         where e.relation_id = r.id and e.relation_kind = 'note' and e.kind in ('kept', 'removed')) as "ownerVerdictAt",
        jsonb_build_object('title', a.title, 'ideaStatement', a.idea_statement, 'passageHash', ac.content_hash) as "loNote",
        jsonb_build_object('title', b.title, 'ideaStatement', b.idea_statement, 'passageHash', bc.content_hash) as "hiNote",
        case when ac.id is null then null else jsonb_build_object(
@@ -168,12 +173,25 @@ function writerOf(written: NonNullable<DetailRow["written"]>): RelationDetail["w
   };
 }
 
+/** What judges a written explanation current (the Note page's inputs, F3 D22). */
+export interface RelationDetailOptions {
+  /** The content language explanations are written in now; absent, a written one reads as none. */
+  contentLanguage?: string | null | undefined;
+  /** Who would write one now; absent or null, an explanation of the same facts counts. */
+  explanationWriter?: RelationExplanationWriter | null | undefined;
+}
+
 /** The explanation to show and its writer: the current written one, else the decider's stored prose. */
-function explanationOf(row: DetailRow): Pick<RelationDetail, "explanation" | "writer"> {
+function explanationOf(
+  row: DetailRow,
+  options: RelationDetailOptions
+): Pick<RelationDetail, "explanation" | "writer"> {
   const written = row.written;
   if (written) {
     // A row that caches the writer's verdict that the notes are unrelated is not an explanation.
     if (written.text === relationExplanationSentinel) return { explanation: null, writer: null };
+    // Without the content language the explanation's currency cannot be judged: it reads as none.
+    if (!options.contentLanguage) return { explanation: null, writer: null };
     const fact = (id: string, note: DetailRow["loNote"]) => ({
       id,
       title: note.title,
@@ -183,15 +201,19 @@ function explanationOf(row: DetailRow): Pick<RelationDetail, "explanation" | "wr
     const plan = relationExplanationPlan({
       type: row.type,
       semanticSourceId: row.semanticSourceId,
-      language: written.language,
+      language: options.contentLanguage,
+      writer: options.explanationWriter,
       a: fact(row.lo, row.loNote),
       b: fact(row.hi, row.hiNote)
     });
-    if (relationExplanationIsCurrent(written.inputHash, plan))
-      return {
-        explanation: clipCharacters(written.text, relationDetailLimits.explanationCharacters),
-        writer: writerOf(written)
-      };
+    // A stale written explanation is none: the Note page reads it the same way, and opening the
+    // relation writes it again. Nothing here writes.
+    return relationExplanationIsCurrent(written.inputHash, plan)
+      ? {
+          explanation: clipCharacters(written.text, relationDetailLimits.explanationCharacters),
+          writer: writerOf(written)
+        }
+      : { explanation: null, writer: null };
   }
   return isRealRelationExplanation(row.storedExplanation)
     ? {
@@ -244,10 +266,10 @@ export function createRelationDetailRepository(pool: PgPool) {
      * The detail of each shown relation among `relationIds`, in the order asked; the others are
      * `missing`. `noteId` names the note the card is read from (see `otherPath`).
      */
-    read(input: {
-      relationIds: readonly string[];
-      noteId?: string | undefined;
-    }): Promise<RelationDetailResult> {
+    read(
+      input: { relationIds: readonly string[]; noteId?: string | undefined },
+      options: RelationDetailOptions = {}
+    ): Promise<RelationDetailResult> {
       return inSnapshot(pool, async (client) => {
         const rows = (await client.query<DetailRow>(detailSql, [[...input.relationIds]])).rows;
         const byId = new Map(rows.map((row) => [row.id, row]));
@@ -284,9 +306,9 @@ export function createRelationDetailRepository(pool: PgPool) {
             confidence: confidenceBand(probability),
             probability,
             decider: deciderOf(row),
-            decidedAt: row.decidedAt ? new Date(row.decidedAt).toISOString() : null,
+            ownerVerdictAt: row.ownerVerdictAt ? new Date(row.ownerVerdictAt).toISOString() : null,
             passages: { lo: passageOf(row.loPassage), hi: passageOf(row.hiPassage) },
-            ...explanationOf(row),
+            ...explanationOf(row, options),
             directionShown: row.direction === "lo_to_hi" || row.direction === "hi_to_lo",
             otherPath: paths.get(row.id) ?? null
           };

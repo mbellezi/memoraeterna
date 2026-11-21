@@ -4,14 +4,21 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { RelationDetailResultSchema, relationExplanationSentinel } from "@app/domain";
+import {
+  RelationDetailInputSchema,
+  RelationDetailResultSchema,
+  relationExplanationSentinel
+} from "@app/domain";
 import { itemKey, placementRecord, topicRecord } from "@app/domain/topic-tree";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
-import { relationExplanationPlan } from "./relationExplanationRepository.js";
+import {
+  relationExplanationPlan,
+  relationExplanationWriterHash
+} from "./relationExplanationRepository.js";
 import {
   createRelationDetailRepository,
   relationDetailStatements
@@ -369,7 +376,7 @@ describe.skipIf(!sidecarInstalled)("objects.relationDetail on a real database", 
   const missingId = randomUUID();
 
   it("answers a kept relation with both passages, the stored writer and probability 0.91", async () => {
-    const answer = await detail.read({ relationIds: [rel.kept!] });
+    const answer = await detail.read({ relationIds: [rel.kept!] }, { contentLanguage: "en" });
     expect(answer.missing).toEqual([]);
     const relation = answer.relations[0]!;
     const [lo, hi] = n.a < n.b ? (["a", "b"] as const) : (["b", "a"] as const);
@@ -384,7 +391,7 @@ describe.skipIf(!sidecarInstalled)("objects.relationDetail on a real database", 
       confidence: "high",
       probability: 0.91,
       decider: { key: "owner", kind: "owner" },
-      decidedAt: "2026-11-10T10:00:00.000Z",
+      ownerVerdictAt: "2026-11-10T10:00:00.000Z",
       explanation: "A restores what B says.",
       writer: { kind: "local", model: "qwen-local", writtenAt: "2026-11-19T23:14:00.000Z" },
       directionShown: true,
@@ -414,7 +421,7 @@ describe.skipIf(!sidecarInstalled)("objects.relationDetail on a real database", 
       // The sentinel row caches the writer's verdict, it is no explanation.
       explanation: null,
       writer: null,
-      decidedAt: null,
+      ownerVerdictAt: null,
       decider: { key: "decider-suggested-key", kind: "model" }
     });
   });
@@ -445,7 +452,7 @@ describe.skipIf(!sidecarInstalled)("objects.relationDetail on a real database", 
       probability: null,
       confidence: "unknown",
       decider: { key: "unknown", kind: "unknown" },
-      decidedAt: null,
+      ownerVerdictAt: null,
       explanation: "Legacy prose written by the first matcher.",
       writer: null
     });
@@ -547,5 +554,141 @@ describe.skipIf(!sidecarInstalled)("objects.relationDetail on a real database", 
     } finally {
       client.release();
     }
+  });
+
+  describe("a written explanation counts only while it is current (F3 D22, judged here as the Note page does)", () => {
+    const explanation = async (options: Parameters<typeof detail.read>[1]) =>
+      (await detail.read({ relationIds: [rel.kept!] }, options)).relations[0]!;
+    const subject = () => (n.a < n.b ? "a" : "b");
+    const setKey = (key: string) =>
+      pool.query(
+        "update atomic_note_relation_explanations set input_hash = $2 where relation_id = $1",
+        [rel.kept, key]
+      );
+    const writerA = { promptRevision: "prompt-1", model: "model-1" };
+    const writerB = { promptRevision: "prompt-1", model: "model-2" };
+
+    it("reads a current one, and the same facts from any writer while the writer is unknown", async () => {
+      expect(await explanation({ contentLanguage: "en" })).toMatchObject({
+        explanation: "A restores what B says.",
+        writer: { kind: "local", model: "qwen-local" }
+      });
+      expect(await explanation({ contentLanguage: "en", explanationWriter: null })).toMatchObject({
+        explanation: "A restores what B says."
+      });
+    });
+
+    it("reads one written in another content language as none", async () => {
+      expect(await explanation({ contentLanguage: "pt-BR" })).toMatchObject({
+        explanation: null,
+        writer: null
+      });
+    });
+
+    it("reads one as none when the content language is not known", async () => {
+      expect(await explanation({})).toMatchObject({ explanation: null, writer: null });
+      expect(await explanation({ contentLanguage: null })).toMatchObject({
+        explanation: null,
+        writer: null
+      });
+    });
+
+    it("reads one by another writer as none, and by the writer of now as current", async () => {
+      const original = keyFor(rel.kept!, "a", "b", subject());
+      await setKey(`${original}.${relationExplanationWriterHash(writerA)}`);
+      try {
+        expect(
+          await explanation({ contentLanguage: "en", explanationWriter: writerA })
+        ).toMatchObject({ explanation: "A restores what B says." });
+        expect(
+          await explanation({ contentLanguage: "en", explanationWriter: writerB })
+        ).toMatchObject({ explanation: null, writer: null });
+        // A key that names no writer (a facts-only key) is not the key of a known writer either.
+        await setKey(original);
+        expect(
+          await explanation({ contentLanguage: "en", explanationWriter: writerA })
+        ).toMatchObject({ explanation: null, writer: null });
+      } finally {
+        await setKey(original);
+      }
+    });
+
+    it("never writes or rewrites: the stored row is as it was after every read", async () => {
+      const before = await pool.query(
+        "select * from atomic_note_relation_explanations order by relation_id"
+      );
+      await explanation({ contentLanguage: "pt-BR" });
+      await explanation({ contentLanguage: "en", explanationWriter: writerB });
+      const after = await pool.query(
+        "select * from atomic_note_relation_explanations order by relation_id"
+      );
+      expect(after.rows).toEqual(before.rows);
+    });
+  });
+
+  it("finds a relation and its other path by upper-case ids, which the input reads as lower case", async () => {
+    const input = RelationDetailInputSchema.parse({
+      relationIds: [rel.kept!.toUpperCase()],
+      noteId: n.b.toUpperCase()
+    });
+    expect(input).toEqual({ relationIds: [rel.kept], noteId: n.b });
+    const answer = await detail.read(input);
+    expect(answer.missing).toEqual([]);
+    expect(answer.relations[0]).toMatchObject({ id: rel.kept, otherPath: ["Alpha area", "Gamma"] });
+    // An id that is no relation is echoed in lower case.
+    const absent = RelationDetailInputSchema.parse({ relationIds: [missingId.toUpperCase()] });
+    expect((await detail.read(absent)).missing).toEqual([missingId]);
+  });
+
+  it("gives the latest time the owner kept or removed a relation, whatever the order of the events", async () => {
+    await relate({
+      key: "verdicts",
+      x: "d",
+      y: "e",
+      type: "same_as",
+      direction: "symmetric",
+      directionSource: null,
+      band: "apply",
+      probability: 0.7
+    });
+    try {
+      const run = await pool.query<{ id: string }>(
+        "insert into relation_match_runs (kind) values ('review') returning id"
+      );
+      // Inserted out of order; a later automatic event does not count.
+      for (const [kind, at] of [
+        ["kept", "2026-11-06 10:00:00+00"],
+        ["removed", "2026-11-04 10:00:00+00"],
+        ["kept", "2026-11-02 10:00:00+00"],
+        ["suggested", "2026-11-20 10:00:00+00"]
+      ] as const)
+        await pool.query(
+          `insert into relation_events (run_id, relation_kind, relation_id, pair_key, kind, at)
+           values ($1, 'note', $2, 'v', $3, $4::timestamptz)`,
+          [run.rows[0]!.id, rel.verdicts, kind, at]
+        );
+      const [relation] = (await detail.read({ relationIds: [rel.verdicts!] })).relations;
+      expect(relation!.ownerVerdictAt).toBe("2026-11-06T10:00:00.000Z");
+    } finally {
+      await pool.query("delete from relation_events where relation_id = $1", [rel.verdicts]);
+      await pool.query("delete from atomic_note_relations where id = $1", [rel.verdicts]);
+    }
+  });
+
+  it("holds the type within the bound the Note page uses: the database refuses any other", async () => {
+    // `relation_type` is checked against the closed vocabulary, so no stored type can exceed the
+    // schema's 40 characters and sink the rest of a batch.
+    await expect(
+      relate({
+        key: "oddType",
+        x: "c",
+        y: "e",
+        type: "x".repeat(41),
+        direction: "symmetric",
+        directionSource: null,
+        band: "apply",
+        probability: 0.5
+      })
+    ).rejects.toThrow(/atomic_note_relations_values|check constraint/u);
   });
 });

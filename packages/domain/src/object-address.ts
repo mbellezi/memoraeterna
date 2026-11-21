@@ -248,5 +248,10 @@ export const ObjectLocateResultSchema = z
       })
       .strict()
   })
-  .strict();
+  .strict()
+  // A handover time belongs to a successor: `mergedAt` needs its `redirectTo`.
+  .refine((value) => value.mergedAt === undefined || value.redirectTo !== undefined, {
+    message: "mergedAt needs redirectTo.",
+    path: ["mergedAt"]
+  });
 export type ObjectLocateResult = z.infer<typeof ObjectLocateResultSchema>;
