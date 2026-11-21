@@ -163,6 +163,7 @@ import {
   navigationDirectionFromSwipe,
   type WindowNavigationDirection
 } from "./window-navigation.js";
+import { installNavigationGuard, navigationEntryFor } from "./window-navigation-guard.js";
 import {
   mainWindowOptions,
   readWindowBackgroundKnob,
@@ -253,9 +254,12 @@ function createMainWindow(): BrowserWindow {
     }
   });
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
-    return { action: "deny" };
+  // NAVG: the window never leaves its own entry; `window.open` and `target="_blank"` keep going to
+  // the system, no window is created, no `<webview>` attaches.
+  const rendererFile = join(__dirname, "../renderer/index.html");
+  installNavigationGuard(mainWindow.webContents, {
+    entry: navigationEntryFor({ rendererUrl: process.env.ELECTRON_RENDERER_URL, rendererFile }),
+    openExternal: (url) => shell.openExternal(url)
   });
 
   // A window that has just loaded learns the sticky states (database, loaded models, Gardener) at
@@ -296,7 +300,7 @@ function createMainWindow(): BrowserWindow {
   if (process.env.ELECTRON_RENDERER_URL) {
     void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    void mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+    void mainWindow.loadFile(rendererFile);
   }
 
   return mainWindow;
