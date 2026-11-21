@@ -256,7 +256,8 @@ table follows with T194b's merge, before provisioning.
   so a rank on another build throws `rankerNotValidated` (`M/services/ai-service.ts:1035,2746-2748,2864`) and the
   matching stage is skipped for `waiting_for_decider` with no failure listed (X7c2's void first pass on 11-16,
   `docs/f5-decisions.md:205-215`; the F5N1116b golden-small replays made 0 note relations). Each base names its build
-  (`env-g-m2b` 44d081e0, `env-g` 54c193c0, the main checkout 20153469). The runner builds its own helper, so
+  (`env-g-m2b` 44d081e0, `env-g` 54c193c0, the main checkout 20153469 until T245's R6M on 2026-11-20, then
+  `7c390032`, section 9). The runner builds its own helper, so
   `provision.ts` re-validates each provisioned base's installed ranker, and O-AB's base, on the provisioned helper by
   the LocalModelService path (smoke plus the 64-pair parity) on the base's own database with no app start, so that no
   topic job and no live Codex call runs [I: T194b confirms the service runs outside Electron as `verify-ai-ranker.ts`
@@ -268,7 +269,8 @@ table follows with T194b's merge, before provisioning.
   `topic-tree/index.ts:500-501`, `topic-ai.ts:25`); golden steps never ask, and the soak-style step would ask at its
   first start in every run, since per-run clones never keep the answer; so if `env-g-local-m2b` qualifies,
   provisioning asks once on the provisioned soak base (one non-golden start under its Local preset with the fake
-  remotes [I]), which also re-decides the decider cache once; otherwise the step records the job as expected (the
+  remotes [I]), which also re-validates the ranker on that base's helper build (D51: the decider cache is re-keyed and
+  nothing is re-decided by itself); otherwise the step records the job as expected (the
   owner wants the ask, F6 `RUN.md` 338-346). The `node_modules` digest is the sha256 of the sorted list of
   (relative path, `name@version`) of every `package.json` under the cloned `node_modules` trees, not following symbolic
   links and skipping `.vite/` and `.cache/`, plus the newer-file list and the hidden lockfile's hash (checked against
@@ -1106,7 +1108,20 @@ of a Local-preset run compared with a reference measured before F5's R7 (the not
 `atomicNotesCallSchema`), R1c (`topicAreasCallContract`) or R5 (`topicNamingCallContract`) is marked "grammar
 narrowed" (R7) or "call grammar" (R1c, R5) beside the value, as `docs/f5-decisions.md:979` requires for R7 (R5 at
 `:938`, R1 at `:952`, R7 at `:967`); the F4 and E1 references predate all three, and F5's soak rows ran at an
-effective temperature of 0.7.
+effective temperature of 0.7. A Local-preset value compared with a reference measured before T245's R6M (2026-11-20)
+is also marked "text assembly (R6)" (D51): invalid_json and repair rates drop partly because the helper no longer
+loses characters.
+
+**SOAK24B C4 / R6 (T245), recorded 2026-11-20.** Graph: on the soak's failed job the old helper (`20153469`) gave
+invalid_json 3 of 3 with the quote dropped before `<`; the new helper 0 of 3 (G2b on the build `f242c618` of the same
+sources: 3 of 3 parse and need no repair at 1,020 input tokens; the two `<` sources 14 of 14 and 2 of 2; a mechanism
+proof, not a rate). The 19 controls at temperature 0 are byte-identical between the two helpers. **Helper of record
+after R6M: `memora-mlx-helper@sha256:7c390032d09e420fdfbff1749ed1bc95483b6c41b0e615294a8d05100c814fe1`** (the main
+checkout, built by D25's route (b) with no download; metallib `b17a6b40…eae14` of 2026-10-13); 64-pair ranker parity
+max |delta| 0 against the baseline build `54c193c0`; cancel p95 18.2 ms (bar 200 ms). A build's sha256 depends on its
+folder, so each checkout's build has its own; before any step that ranks, the binary's sha256 is compared with the
+helper that step's base was validated on. The closed records `docs/kpi-f5.md` (R6 "waits for the helper's rebuild")
+and `docs/kpi-f4.md` (C4) stay as written; D51 and this paragraph carry the outcome.
 
 ## 10. Placeholders filled later
 

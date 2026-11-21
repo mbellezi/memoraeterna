@@ -281,10 +281,85 @@ describe("the answer text of a local call", () => {
     expect(seen).toContainEqual({ progress: 0.65, messageKey: "localModels.progress.generating" });
     expect(executions).toEqual([{ stream: true, stallMs: 60_000 }]);
     // Without streaming the same text comes back whole.
-    expect((await adapter.run(request)).output).toBe("mlx answer");
+    expect(
+      (await adapter.run({ ...request, parameters: { maxTokens: 64, reasoningLevel: "low" } }))
+        .output
+    ).toBe("mlx answer");
     expect(executions[1]).toEqual({ stream: false, stallMs: undefined });
-    expect(stripThinkingOutput("a</think> b")).toBe("b");
+    expect(stripThinkingOutput("a</think> b", true)).toBe("b");
   });
+
+  it("keeps a `</think>` inside an MLX answer when thinking is off (F5 R6)", async () => {
+    const answer = '{"a":"</think>","b":"x"}';
+    const adapter = new MlxAdapter(
+      {
+        ...base,
+        capabilities: ["text-generation", "supports-progress-events"],
+        helperPath: "/managed/helper"
+      },
+      async (input) => {
+        input.onDelta?.('{"a":"</think');
+        input.onDelta?.('>","b":"x"}');
+        return { output: answer, durationMs: 3 };
+      }
+    );
+    expect((await adapter.run(request)).output).toBe(answer);
+    const seen: AiProgressEvent[] = [];
+    const streamed = await adapter.runStreaming(request, undefined, (event) => seen.push(event));
+    expect(streamed.output).toBe(answer);
+    expect(wordsOf(seen).join("")).toBe(answer);
+    // Thinking off: only an answer that starts with a reasoning block loses it.
+    expect(stripThinkingOutput(answer, false)).toBe(answer);
+    expect(stripThinkingOutput(" <think>plan</think>\n{}", false)).toBe("{}");
+    expect(stripThinkingOutput("<think>plan, never closed", false)).toBe(
+      "<think>plan, never closed"
+    );
+    // A stray `</think>` that starts the answer is dropped, as the stream drops it.
+    expect(stripThinkingOutput("\n</think>\n{}", false)).toBe("{}");
+    expect(stripThinkingOutput("Thinking Process: x\n</think>\n\ny", false)).toBe(
+      "Thinking Process: x\n</think>\n\ny"
+    );
+    // Thinking on: everything up to the first `</think>` is reasoning.
+    expect(stripThinkingOutput("plan</think> {}", true)).toBe("{}");
+    expect(stripThinkingOutput(" no closing tag ", true)).toBe("no closing tag");
+  });
+
+  it.each([
+    { thinking: false, deltas: ["</think>", "\n\n", '{"a":1}'], answer: '{"a":1}' },
+    { thinking: false, deltas: ["\n", "</think>", '{"a":1}'], answer: '{"a":1}' },
+    { thinking: false, deltas: ["<", "/think>", "{}"], answer: "{}" },
+    { thinking: false, deltas: ["</", "think>", "{}"], answer: "{}" },
+    { thinking: false, deltas: ['{"a":"x</think>y"}'], answer: '{"a":"x</think>y"}' },
+    { thinking: false, deltas: [" <think>plan", "</think>\n", "{}"], answer: "{}" },
+    { thinking: false, deltas: ["</b> and ", "</think> later"], answer: "</b> and </think> later" },
+    { thinking: true, deltas: ["<thi", "nk>plan</th", "ink>\n\n", "{}"], answer: "{}" },
+    { thinking: true, deltas: ["plan, still ", "thinking</think>", " yes"], answer: "yes" }
+  ])(
+    "streams the text it stores for MLX deltas $deltas (thinking $thinking, F5 R6)",
+    async ({ thinking, deltas, answer }) => {
+      const parameters = { maxTokens: 64, reasoningLevel: thinking ? "low" : "off" };
+      const adapter = new MlxAdapter(
+        {
+          ...base,
+          capabilities: ["text-generation", "supports-progress-events"],
+          helperPath: "/managed/helper"
+        },
+        async (input) => {
+          for (const delta of deltas) input.onDelta?.(delta);
+          return { output: deltas.join(""), durationMs: 3 };
+        }
+      );
+      const seen: AiProgressEvent[] = [];
+      const streamed = await adapter.runStreaming({ ...request, parameters }, undefined, (event) =>
+        seen.push(event)
+      );
+      const stream = mlxAnswerStream(thinking);
+      const pushed = [...deltas.map((delta) => stream.push(delta)), stream.end()].join("");
+      expect(pushed).toBe(stripThinkingOutput(deltas.join(""), thinking));
+      expect(wordsOf(seen).join("")).toBe(streamed.output);
+      expect(streamed.output).toBe(answer);
+    }
+  );
 
   it("holds an MLX answer back only while it may be a reasoning block", () => {
     const off = mlxAnswerStream(false);
