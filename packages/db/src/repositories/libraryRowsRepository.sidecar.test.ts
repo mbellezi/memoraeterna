@@ -427,8 +427,9 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
     // A source placed only in a topic's child is in the topic's territory, not in the sibling.
     expect(biology.rows.map((row) => row.id)).not.toContain(s.basics);
 
+    // The text also finds the sources placed in or below a topic of that name (the place crumbs).
     const query = await all({ filter: { query: "NUTRICAO" } });
-    expect(query.rows.map((row) => row.id)).toEqual([s.basics]);
+    expect(query.rows.map((row) => row.id).sort()).toEqual([s.basics, s.article].sort());
     const partial = await all({ filter: { query: " aliment " } });
     expect(partial.rows.map((row) => row.id)).toEqual([s.article]);
     // The wildcards of a title search are text.
@@ -439,6 +440,105 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
       filter: { kinds: ["Book"], status: "ready", topicId: topic.nutrition }
     });
     expect(combined.rows.map((row) => row.id)).toEqual([s.basics]);
+  });
+
+  it("filters the sources with no place, the ones the territory bar calls Sem lugar (ND4)", async () => {
+    const unplaced = [s.ferment, s.lesson, s.stored, s.queued, s.tentative, s.noRun].sort();
+    const none = await all({ filter: { place: "none" } });
+    expect(none.rows.map((row) => row.id).sort()).toEqual(unplaced);
+    expect(none.total).toBe(6);
+    // A tentative place (where most of its notes sit) does not place a source: still listed, still
+    // marked tentative.
+    expect(byId(none, s.tentative!).place).toMatchObject({ tentative: true });
+    // The filter and the facet are one count: no place equals the territory bar's last entry.
+    const facets = (await all({ facets: true })).facets!;
+    expect(facets.territories.at(-1)).toEqual({ topic: null, count: none.total });
+
+    // It composes with the other filters, and the statuses follow it while the bar keeps every area.
+    const failed = await all({ filter: { place: "none", status: "failed" } });
+    expect(failed.rows.map((row) => row.id)).toEqual([s.ferment]);
+    const books = await all({ filter: { place: "none", kinds: ["Book"] } });
+    expect(books.rows.map((row) => row.id).sort()).toEqual(
+      [s.ferment, s.queued, s.tentative].sort()
+    );
+    const queued = await all({ filter: { place: "none", query: "fila" } });
+    expect(queued.rows.map((row) => row.id)).toEqual([s.queued]);
+    const withFacets = (await all({ filter: { place: "none" }, facets: true })).facets!;
+    expect(withFacets.territories).toEqual(facets.territories);
+    expect(withFacets.statuses).toEqual({
+      processing: 1,
+      ready: 1,
+      failed: 1,
+      needsYou: 2,
+      storedOnly: 1
+    });
+
+    // Paged, in the sort's order, with no row lost or repeated.
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await library.rows({
+        sort: "title",
+        limit: 2,
+        filter: { place: "none" },
+        ...(cursor ? { cursor } : {})
+      });
+      seen.push(...page.rows.map((row) => row.title));
+      cursor = page.next;
+    } while (cursor);
+    expect(seen).toEqual([
+      "Aula quatro",
+      "Fermentação",
+      "Fila bloqueada",
+      "Guardada",
+      "Notas colocadas",
+      "Sem execução"
+    ]);
+  });
+
+  it("reads a source placed on the tree's root as having no place (the tree's Unsorted)", async () => {
+    const move = (to: string) =>
+      pool.query(
+        "update topic_placements set topic_id = $2 where item_kind = 'source' and source_item_id = $1 and rank = 0",
+        [s.article, to]
+      );
+    expect((await move(rootId)).rowCount).toBe(1);
+    try {
+      const none = await all({ filter: { place: "none" }, facets: true });
+      expect(none.rows.map((row) => row.id)).toContain(s.article);
+      expect(byId(none, s.article!).place).toBeNull();
+      // The same source is one of the territory bar's "Sem lugar".
+      expect(none.facets!.territories.at(-1)).toEqual({ topic: null, count: none.total });
+      expect(none.total).toBe(7);
+    } finally {
+      await move(topic.nutrition);
+    }
+    expect((await all({ filter: { place: "none" } })).total).toBe(6);
+  });
+
+  it("matches the creators and the place crumbs as well as the title (ND4)", async () => {
+    const ids = async (query: string) =>
+      (await all({ filter: { query } })).rows.map((row) => row.id).sort();
+    // Creators: any role, ignoring accents and case; the stored JSON's keys are not text to match.
+    expect(await ids("ana")).toEqual([s.basics]);
+    expect(await ids("SOUZA")).toEqual([s.basics]);
+    expect(await ids("bia")).toEqual([s.cell]);
+    expect(await ids("editor")).toEqual([s.cell]);
+    expect(await ids("author")).toEqual([]);
+    // Crumbs: a source placed in or below a topic whose title matches, beside the title matches.
+    expect(await ids("biologia")).toEqual([s.cell, s.cellTwin, s.book].sort());
+    expect(await ids("basica")).toEqual([s.basics]);
+    expect(await ids("nutricao")).toEqual([s.basics, s.article].sort());
+    // A source with no place has no crumbs: it is found by its title or creators only.
+    expect(await ids("fila")).toEqual([s.queued]);
+    // The wildcards are text in every part of the match.
+    expect(await ids("%")).toEqual([]);
+    expect(await ids("_")).toEqual([]);
+    // The territory bar and the chips follow the text.
+    const found = (await all({ filter: { query: "nutricao" }, facets: true })).facets!;
+    expect(found.territories).toEqual([
+      { topic: { id: topic.nutrition, title: "Nutrição" }, count: 2 }
+    ]);
   });
 
   it("counts the territories and the statuses, adding up to the total", async () => {
@@ -856,6 +956,18 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
         () => library.rows({ filter: { query: "synthetic 4242" }, limit: 50 }),
         15
       ),
+      unplaced: await measure(
+        "no place, first page",
+        floor.added,
+        () => library.rows({ filter: { place: "none" }, limit: 50 }),
+        15
+      ),
+      creators: await measure(
+        "text over title, creators and place crumbs",
+        floor.query,
+        () => library.rows({ filter: { query: "author 42" }, limit: 50 }),
+        15
+      ),
       processing: await measure(
         "status filter processing (no note read)",
         floor.derived,
@@ -894,6 +1006,10 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
     expect(ratio.added).toBeLessThan(8);
     expect(ratio.title).toBeLessThan(8);
     expect(ratio.query).toBeLessThan(8);
+    // The place filter counts every match and the text query reads each source's creators and the
+    // topics' titles: a few floors more than the title alone, never a pass per source.
+    expect(ratio.unplaced).toBeLessThan(20);
+    expect(ratio.creators).toBeLessThan(20);
     // The derived-first reads are a multiple of a pass over the notes: a regression to a probe per
     // run or per note of every source passes this bar's slack, a hash of every note does not.
     for (const derived of [ratio.processing, ratio.notes, ratio.ready, ratio.status, ratio.facets])
