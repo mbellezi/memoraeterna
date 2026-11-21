@@ -1,0 +1,1567 @@
+import { measureMargin, type MeasureText, type VizFont } from "./font-metrics";
+
+/**
+ * The LabelBoard: where every chart label is placed (F6 T200, D17; design D-V11 and §4.6). Labels
+ * are placed, never hoped for: each is a measured box (through the `MeasureText` port, grown by the
+ * 3 % margin), placed by priority, and refused wherever it would overlap a label, a mark, a line or
+ * a zone it does not own. A name is wrapped before it is cut, in balanced lines; a cut ends at a word
+ * with "…", never after a function word; a number is never cut and a label's count and separators
+ * (its tail) are never cut or wrapped apart from the end of its name. The full text always stays in
+ * the readout, the list twin and the accessible name.
+ *
+ * Everything here is a pure function of its input: no DOM, no timer, no random choice, and ties are
+ * broken by plain string order, so two renders of the same data place the same labels byte for byte.
+ * The design record's generators (`docs/design/f6-mockups/gen-*.mjs`) are its reference behaviour,
+ * and the placement rules of the EGOLBL branch (ownership, segment clipping, hysteresis, no
+ * one-word stubs) are carried over with their tests.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Geometry
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface Segment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** A dot: its centre and radius. */
+export interface Dot extends Point {
+  r: number;
+}
+
+/** The space kept between a label and anything it may not touch, in CSS pixels. */
+export const labelClearance = 2;
+/** From where a label meets its dot, every other dot is at least this many times as far… */
+export const labelOwnership = 2.5;
+/** …and no other dot comes nearer the label's box than this, in CSS pixels. */
+export const labelForeignGap = 8;
+/** The slack, in CSS pixels, a label keeps its previous place with (hysteresis). */
+export const labelHold = 3;
+/** A label may cover less than this much of a foreign line, in CSS pixels (rounding). */
+export const labelLineTolerance = 0.5;
+/** A label's previous place may cover a relation's line this much more to keep it, in CSS pixels. */
+export const labelRequiredHold = 8;
+/** A line a required label covers keeps at least this much of itself in sight, in CSS pixels. */
+export const labelLineLeft = 12;
+
+/** One decimal, the precision every chart writes into its SVG (no float noise in the markup). */
+export function round1(value: number): number {
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function boxWidth(box: Box): number {
+  return box.x1 - box.x0;
+}
+
+export function boxHeight(box: Box): number {
+  return box.y1 - box.y0;
+}
+
+/** A box around a dot. */
+export function dotBox(dot: Dot, pad = 0): Box {
+  return {
+    x0: dot.x - dot.r - pad,
+    y0: dot.y - dot.r - pad,
+    x1: dot.x + dot.r + pad,
+    y1: dot.y + dot.r + pad
+  };
+}
+
+/** Whether two boxes overlap when each is grown by `clearance` / 2 (touching is not overlapping). */
+export function boxesOverlap(a: Box, b: Box, clearance = 0): boolean {
+  return (
+    a.x0 < b.x1 + clearance &&
+    b.x0 < a.x1 + clearance &&
+    a.y0 < b.y1 + clearance &&
+    b.y0 < a.y1 + clearance
+  );
+}
+
+/** Whether `inner` lies inside `outer` (half a pixel of rounding allowed). */
+export function boxInside(inner: Box, outer: Box): boolean {
+  return (
+    inner.x0 >= outer.x0 - 0.5 &&
+    inner.y0 >= outer.y0 - 0.5 &&
+    inner.x1 <= outer.x1 + 0.5 &&
+    inner.y1 <= outer.y1 + 0.5
+  );
+}
+
+/** How far a point is from a box (0 inside it). */
+export function distanceToBox(point: Point, box: Box): number {
+  const dx = Math.max(box.x0 - point.x, 0, point.x - box.x1);
+  const dy = Math.max(box.y0 - point.y, 0, point.y - box.y1);
+  return Math.hypot(dx, dy);
+}
+
+/** The length of a segment inside a box grown by `clearance` (Liang-Barsky clipping). */
+export function segmentLengthInBox(segment: Segment, box: Box, clearance = labelClearance): number {
+  const dx = segment.x2 - segment.x1;
+  const dy = segment.y2 - segment.y1;
+  let low = 0;
+  let high = 1;
+  const edges: [number, number][] = [
+    [-dx, segment.x1 - (box.x0 - clearance)],
+    [dx, box.x1 + clearance - segment.x1],
+    [-dy, segment.y1 - (box.y0 - clearance)],
+    [dy, box.y1 + clearance - segment.y1]
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return 0;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) low = Math.max(low, t);
+    else high = Math.min(high, t);
+    if (low > high) return 0;
+  }
+  return (high - low) * Math.hypot(dx, dy);
+}
+
+/** Whether two segments cross properly (a shared end point is not a crossing). */
+export function segmentsCross(a: Segment, b: Segment): boolean {
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) =>
+    (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = side(b.x1, b.y1, b.x2, b.y2, a.x1, a.y1);
+  const d2 = side(b.x1, b.y1, b.x2, b.y2, a.x2, a.y2);
+  const d3 = side(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1);
+  const d4 = side(a.x1, a.y1, a.x2, a.y2, b.x2, b.y2);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** The distance from a point to a segment. */
+export function distanceToSegment(point: Point, segment: Segment): number {
+  const dx = segment.x2 - segment.x1;
+  const dy = segment.y2 - segment.y1;
+  const length = dx * dx + dy * dy;
+  const t =
+    length === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(1, ((point.x - segment.x1) * dx + (point.y - segment.y1) * dy) / length)
+        );
+  return Math.hypot(segment.x1 + t * dx - point.x, segment.y1 + t * dy - point.y);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text: words, wrapping and cuts
+
+/**
+ * Words a cut never ends on ("Savings cresce com o…" becomes "Savings cresce…"), per interface
+ * language. The pt list is the record's (`gen-relations.mjs:163`); the others follow the same idea.
+ */
+const functionWords: Readonly<Record<string, ReadonlySet<string>>> = {
+  pt: new Set(
+    "a o as os à às ao aos de da do das dos e em no na nos nas num numa um uma uns umas que com por pela pelo pelas pelos para se sem ou".split(
+      " "
+    )
+  ),
+  en: new Set(
+    "a an the of to in on at by for with and or nor from as into onto than that this but".split(" ")
+  ),
+  es: new Set(
+    "el la los las lo un una unos unas de del a al en y e o u que con por para sin se su sus".split(
+      " "
+    )
+  ),
+  fr: new Set(
+    "le la les l' un une des de du d' à au aux en et ou que qui avec par pour sans sur dans ce".split(
+      " "
+    )
+  ),
+  it: new Set(
+    "il lo la i gli le l' un uno una di del della dei degli delle a al alla da dal in e o che con per su tra fra".split(
+      " "
+    )
+  )
+};
+
+function functionWordsOf(locale: string): ReadonlySet<string> {
+  return functionWords[locale.slice(0, 2).toLowerCase()] ?? functionWords.en!;
+}
+
+/** Whether a word is a function word of the locale (articles, prepositions, conjunctions). */
+export function isFunctionWord(word: string, locale: string): boolean {
+  const bare = word.toLocaleLowerCase(locale).replace(/^[«“"‘(]+|[»”"’),;:.]+$/gu, "");
+  return functionWordsOf(locale).has(bare);
+}
+
+/** A word that holds a digit: never split, never cut. */
+const numeric = /\p{Nd}/u;
+
+/**
+ * The words of a text, the units it wraps and cuts at. Spaces split words; a no-break space binds
+ * (it is drawn as a space); a number keeps the unit after it ("15 %").
+ */
+export function textWords(text: string): string[] {
+  const raw = text.trim().split(/ +/u).filter(Boolean);
+  const words: string[] = [];
+  for (const word of raw) {
+    const last = words.at(-1);
+    if (last !== undefined && numeric.test(last) && /^[%‰]$/u.test(word))
+      words[words.length - 1] = `${last} ${word}`;
+    else words.push(word);
+  }
+  return words;
+}
+
+export interface WrapResult {
+  lines: string[];
+  /** The text was cut: the last line ends with "…" and words are missing. */
+  cut: boolean;
+}
+
+export interface WrapOptions {
+  measure: MeasureText;
+  font: VizFont;
+  locale: string;
+  /** Most lines; a text that needs more is cut on its last line. Default unbounded. */
+  maxLines?: number;
+  /** Width the last line must leave free (a tail that follows it: " · 4"). */
+  lastLineReserve?: number;
+}
+
+const ellipsis = "…";
+
+/** A cut line never ends on a function word or a separator (gen-relations.mjs:165-170). */
+function trimCut(words: string[], locale: string): string[] {
+  const kept = [...words];
+  while (kept.length > 1 && isFunctionWord(kept.at(-1)!, locale)) kept.pop();
+  const last = kept.at(-1);
+  if (last !== undefined) kept[kept.length - 1] = last.replace(/[,;:·—–-]+$/u, "");
+  return kept.filter((word) => word.length > 0);
+}
+
+/**
+ * Greedy word wrap (gen-lib.mjs:212-242), with a tail reserve on the last line. A word wider than
+ * the width is never cut inside: it stands alone and overflows (a caller rejects that form). A text
+ * longer than `maxLines` is cut at a word on the last line with "…", trimmed of function words.
+ */
+export function wrapText(text: string, width: number, options: WrapOptions): WrapResult {
+  const { measure, font, locale } = options;
+  const maxLines = options.maxLines ?? Number.POSITIVE_INFINITY;
+  const reserve = options.lastLineReserve ?? 0;
+  const words = textWords(text);
+  if (words.length === 0) return { lines: [], cut: false };
+  const fits = (line: string, room: number) => measure(line, font) <= room;
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || fits(candidate, width)) current = candidate;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  lines.push(current);
+  // The last line must leave room for the tail: move its end to a line of its own if needed.
+  if (reserve > 0 && !fits(lines.at(-1)!, width - reserve)) {
+    const last = textWords(lines.pop()!);
+    const suffix: string[] = [];
+    while (last.length > 0 && fits([last.at(-1)!, ...suffix].join(" "), width - reserve))
+      suffix.unshift(last.pop()!);
+    if (last.length > 0) lines.push(last.join(" "));
+    lines.push(suffix.length > 0 ? suffix.join(" ") : "");
+  }
+  if (lines.length <= maxLines)
+    return { lines: lines.filter((line, i) => line || i === lines.length - 1), cut: false };
+  // Cut: keep maxLines - 1 lines, then the longest run of the rest that fits with "…".
+  const kept = lines.slice(0, maxLines - 1);
+  const rest = textWords(lines.slice(maxLines - 1).join(" "));
+  const room = width - reserve;
+  let shown: string[] = [];
+  for (const word of rest) {
+    const candidate = [...shown, word];
+    if (fits(trimCut(candidate, locale).join(" ") + ellipsis, room)) shown = candidate;
+    else break;
+  }
+  if (shown.length === 0) shown = rest.slice(0, 1);
+  kept.push(trimCut(shown, locale).join(" ") + ellipsis);
+  return { lines: kept, cut: true };
+}
+
+/**
+ * Balanced wrap (gen-lib.mjs:246-263): the greedy line count at the narrowest width that keeps it,
+ * so lines come out even and no last line is one word where another split fits. A cut text stays
+ * greedy.
+ */
+export function wrapTextBalanced(text: string, width: number, options: WrapOptions): WrapResult {
+  const greedy = wrapText(text, width, options);
+  if (greedy.cut || greedy.lines.length < 2) return greedy;
+  const count = greedy.lines.length;
+  const unbounded = { ...options, maxLines: Number.POSITIVE_INFINITY };
+  let low = Math.max(...textWords(text).map((word) => options.measure(word, options.font)));
+  let high = width;
+  for (let step = 0; step < 24; step += 1) {
+    const mid = (low + high) / 2;
+    if (wrapText(text, mid, unbounded).lines.length <= count) high = mid;
+    else low = mid;
+  }
+  const balanced = wrapText(text, high + 0.01, options);
+  return balanced.lines.length === count && !balanced.cut ? balanced : greedy;
+}
+
+/** The words a wrapped label shows (an ellipsis is not a word). */
+export function shownWordCount(lines: readonly string[]): number {
+  return lines.join(" ").replace(/…$/u, "").split(" ").filter(Boolean).length;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Labels as runs
+
+/** What a run of a label says: the person's text, a count, a separator, meta or a mark word. */
+export type LabelRole = "name" | "count" | "separator" | "meta" | "mark";
+
+/** A piece of a label in one font and ink. Its text carries its own spaces (" · 4"). */
+export interface LabelRun {
+  text: string;
+  font: VizFont;
+  role: LabelRole;
+  /** The token it is drawn in (`--text-secondary`), for the renderer; the board ignores it. */
+  ink?: string;
+}
+
+export interface TextSpec {
+  /** The person's text: wrapped, and cut at a word only when it needs more than `maxLines`. */
+  text: string;
+  font: VizFont;
+  /** Runs after the text on its last line, in one text element: never cut, never wrapped apart. */
+  tail?: readonly LabelRun[];
+  /** The ink of the text run. */
+  ink?: string;
+  lineHeight: number;
+  maxLines: number;
+  /** Width of the label; an anchor may narrow it. */
+  maxWidth: number;
+  /** Balanced lines (design D-V11). Default true. */
+  balanced?: boolean;
+  /** Never cut (a fitted name in a cell, a selected note): only whole forms are offered. */
+  noCut?: boolean;
+  /** A cut form keeps at least this many words, or it is not offered (no one-word stub). Default 2. */
+  minCutWords?: number;
+  /** A cut form keeps at least this share of the text's characters. Default 0. */
+  minCutShare?: number;
+}
+
+/** A run placed on its line: `x` from the line's start, widths as drawn (no margin). */
+export interface FittedRun extends LabelRun {
+  x: number;
+  width: number;
+}
+
+export interface FittedLine {
+  runs: FittedRun[];
+  /** Drawn width of the line, no margin: where a mark after the runs sits (design §4.1). */
+  width: number;
+}
+
+/** One form of a label's text. */
+export interface FittedText {
+  lines: FittedLine[];
+  /** Drawn width of the widest line, no margin. */
+  width: number;
+  /** The box width: `width` × the 3 % margin. */
+  boxWidth: number;
+  height: number;
+  lineHeight: number;
+  cut: boolean;
+  /** The whole text (for the accessible name, the readout and the hover). */
+  text: string;
+}
+
+function runsWidth(runs: readonly LabelRun[], measure: MeasureText): number {
+  return runs.reduce((sum, run) => sum + measure(run.text, run.font), 0);
+}
+
+function fittedLine(runs: readonly LabelRun[], measure: MeasureText): FittedLine {
+  let x = 0;
+  const placed = runs.map((run) => {
+    const width = measure(run.text, run.font);
+    const fitted = { ...run, x, width };
+    x += width;
+    return fitted;
+  });
+  return { runs: placed, width: x };
+}
+
+function formOf(
+  spec: TextSpec,
+  lines: readonly string[],
+  cut: boolean,
+  measure: MeasureText
+): FittedText {
+  const tail = spec.tail ?? [];
+  const nameRun = (text: string): LabelRun =>
+    spec.ink === undefined
+      ? { text, font: spec.font, role: "name" }
+      : { text, font: spec.font, role: "name", ink: spec.ink };
+  const fitted = lines.map((line, index) => {
+    const runs: LabelRun[] = line ? [nameRun(line)] : [];
+    if (index === lines.length - 1) runs.push(...tail);
+    return fittedLine(runs, measure);
+  });
+  const width = Math.max(0, ...fitted.map((line) => line.width));
+  return {
+    lines: fitted,
+    width,
+    boxWidth: width * measureMargin,
+    height: fitted.length * spec.lineHeight,
+    lineHeight: spec.lineHeight,
+    cut,
+    text: spec.text
+  };
+}
+
+/**
+ * The forms of a label at a width, preferred first: the whole text wrapped in up to `maxLines`
+ * (balanced; cut on its last line only when it needs more), then shorter cut forms with fewer
+ * lines, each offered only when it keeps `minCutWords` words and `minCutShare` of the text. A form
+ * whose line is wider than the width (one long word) is never offered: words are not cut inside.
+ */
+export function textForms(
+  spec: TextSpec,
+  width: number,
+  measure: MeasureText,
+  locale: string
+): FittedText[] {
+  const tail = spec.tail ?? [];
+  const reserve = runsWidth(tail, measure);
+  // Measured without the margin; the margin is the box's, so the drawn width fits the room.
+  const room = width / measureMargin;
+  const options = (maxLines: number): WrapOptions => ({
+    measure,
+    font: spec.font,
+    locale,
+    maxLines,
+    lastLineReserve: reserve
+  });
+  const minWords = spec.minCutWords ?? 2;
+  const minShare = spec.minCutShare ?? 0;
+  const total = spec.text.trim().replace(/\s+/gu, " ").length;
+  const forms: FittedText[] = [];
+  const seen = new Set<string>();
+  for (let lines = spec.maxLines; lines >= 1; lines -= 1) {
+    const wrapped =
+      (spec.balanced ?? true)
+        ? wrapTextBalanced(spec.text, room, options(lines))
+        : wrapText(spec.text, room, options(lines));
+    if (wrapped.lines.length === 0 && tail.length === 0) continue;
+    if (wrapped.cut) {
+      if (spec.noCut) continue;
+      const kept = wrapped.lines.join(" ").replace(/…$/u, "").trim();
+      if (shownWordCount(wrapped.lines) < minWords || kept.length < total * minShare) continue;
+    }
+    const key = wrapped.lines.join("\n");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const form = formOf(spec, wrapped.lines, wrapped.cut, measure);
+    if (form.width > room + 1e-6) continue;
+    forms.push(form);
+  }
+  return forms;
+}
+
+/** The best form of a label at a width, or null when no form fits (see `textForms`). */
+export function fitText(
+  spec: TextSpec,
+  width: number,
+  measure: MeasureText,
+  locale: string
+): FittedText | null {
+  return textForms(spec, width, measure, locale)[0] ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The board
+
+/** Where a label may stand: a point, how the text hangs from it, and the room it has. */
+export interface LabelAnchor {
+  x: number;
+  y: number;
+  /** The text starts at x, is centred on it, or ends at it. */
+  align: "start" | "middle" | "end";
+  /** y is the block's top, middle or bottom. */
+  vertical: "top" | "middle" | "bottom";
+  /** Narrower room than the spec's `maxWidth` at this place. */
+  maxWidth?: number;
+  /**
+   * A centred label may slide sideways this far to stay inside the frame, as long as it still
+   * spans its target (a name over or under a dot near the edge).
+   */
+  slide?: number;
+  /** A name for the debug overlay ("right", "below"). */
+  name?: string;
+}
+
+export interface LabelRequest {
+  id: string;
+  /** Marks, lines, zones and labels of the same owner may touch this label. Default: the id. */
+  owner?: string;
+  /** Lower first; ties by id (plain string order). */
+  priority?: number;
+  text: TextSpec;
+  /** Tried in order, for each form (the whole form at every anchor before a shorter one). */
+  anchors: readonly LabelAnchor[];
+  /** The dot it names: placed only where that dot is plainly the nearest (EGOLBL ownership). */
+  target?: Dot;
+  /** Always placed, at the least harmful option, even over marks (never over another label first placed). */
+  required?: boolean;
+  /** Last frame's place: kept, with `labelHold` px of slack, while it still holds (hysteresis). */
+  previous?: { anchor: number; form: number } | null;
+  /** A container the label stays inside. */
+  within?: Box;
+}
+
+export interface PlacedLabel {
+  id: string;
+  owner: string;
+  /** Index into the request's anchors and into the forms at that anchor. */
+  anchor: number;
+  form: number;
+  /** The label's box, margin included. */
+  box: Box;
+  /** The text block's left and top; draw each line at `top + i·lineHeight`. */
+  left: number;
+  top: number;
+  /** Where the text is anchored when drawn (`text-anchor`): x for start, middle or end. */
+  textX: number;
+  align: LabelAnchor["align"];
+  /** How far a centred label slid to stay inside the frame. */
+  shift: number;
+  text: FittedText;
+}
+
+interface Obstacle {
+  id: string;
+  owner: string;
+  box: Box;
+}
+
+interface LineObstacle {
+  id: string;
+  owner: string;
+  segment: Segment;
+  /** Length of the line not drawn (under its end marks), for the required label's "line left" rule. */
+  hidden: number;
+}
+
+export interface LabelBoardOptions {
+  width: number;
+  height: number;
+  measure: MeasureText;
+  locale: string;
+  /** Clear band kept along the frame's edges. Default 0. */
+  margin?: number;
+  /** Space between a label and what it may not touch. Default `labelClearance`. */
+  clearance?: number;
+}
+
+export type DebugKind = "label" | "fixed-label" | "mark" | "line" | "zone";
+
+export interface LabelBoardDebugItem {
+  kind: DebugKind;
+  id: string;
+  owner: string;
+  box?: Box;
+  segment?: Segment;
+}
+
+export interface LabelBoardDebug {
+  items: LabelBoardDebugItem[];
+  /** Requests no option could hold (named on hover, in the readout and the list). */
+  refused: string[];
+}
+
+interface Option {
+  anchor: number;
+  form: number;
+  text: FittedText;
+  box: Box;
+  left: number;
+  top: number;
+  textX: number;
+  shift: number;
+  align: LabelAnchor["align"];
+}
+
+export class LabelBoard {
+  readonly width: number;
+  readonly height: number;
+  readonly measure: MeasureText;
+  readonly locale: string;
+  readonly margin: number;
+  readonly clearance: number;
+  private readonly labels: (Obstacle & { placed?: PlacedLabel })[] = [];
+  private readonly marks: (Obstacle & { dot?: Dot })[] = [];
+  private readonly zones: Obstacle[] = [];
+  private readonly lines: LineObstacle[] = [];
+  private readonly refusedIds: string[] = [];
+
+  constructor(options: LabelBoardOptions) {
+    this.width = options.width;
+    this.height = options.height;
+    this.measure = options.measure;
+    this.locale = options.locale;
+    this.margin = options.margin ?? 0;
+    this.clearance = options.clearance ?? labelClearance;
+  }
+
+  /** A mark (a dot, a glyph, a plate): no foreign label touches it. A dot also counts for ownership. */
+  addMark(id: string, shape: Box | Dot, owner = id): void {
+    if ("r" in shape) this.marks.push({ id, owner, box: dotBox(shape), dot: shape });
+    else this.marks.push({ id, owner, box: shape });
+  }
+
+  /** A drawn line (a leader, a spoke, an edge): no foreign label covers it. */
+  addLine(id: string, segment: Segment, owner = id, hidden = 0): void {
+    this.lines.push({ id, owner, segment, hidden });
+  }
+
+  /** An area labels stay out of (a filled block, the zoom controls). */
+  addZone(id: string, box: Box, owner = id): void {
+    this.zones.push({ id, owner, box });
+  }
+
+  /** A label placed by other geometry (a sweep column, a header): later labels keep off it. */
+  addLabel(id: string, box: Box, owner = id): void {
+    this.labels.push({ id, owner, box });
+  }
+
+  /** The labels this board placed, in placement order. */
+  get placed(): readonly PlacedLabel[] {
+    return this.labels.flatMap((label) => (label.placed ? [label.placed] : []));
+  }
+
+  /** The ids of the requests no option could hold. */
+  get refused(): readonly string[] {
+    return this.refusedIds;
+  }
+
+  private frame(): Box {
+    return {
+      x0: this.margin,
+      y0: this.margin,
+      x1: this.width - this.margin,
+      y1: this.height - this.margin
+    };
+  }
+
+  private optionsOf(request: LabelRequest): Option[] {
+    const formsByWidth = new Map<number, FittedText[]>();
+    const formsAt = (width: number) => {
+      let forms = formsByWidth.get(width);
+      if (!forms) {
+        forms = textForms(request.text, width, this.measure, this.locale);
+        formsByWidth.set(width, forms);
+      }
+      return forms;
+    };
+    const perAnchor = request.anchors.map((anchor) =>
+      formsAt(Math.min(anchor.maxWidth ?? request.text.maxWidth, request.text.maxWidth))
+    );
+    const deepest = Math.max(0, ...perAnchor.map((forms) => forms.length));
+    const options: Option[] = [];
+    const frame = this.frame();
+    for (let form = 0; form < deepest; form += 1)
+      request.anchors.forEach((anchor, index) => {
+        const text = perAnchor[index]![form];
+        if (!text) return;
+        const w = text.boxWidth;
+        const h = text.height;
+        let left =
+          anchor.align === "start"
+            ? anchor.x
+            : anchor.align === "end"
+              ? anchor.x - w
+              : anchor.x - w / 2;
+        const top =
+          anchor.vertical === "top"
+            ? anchor.y
+            : anchor.vertical === "bottom"
+              ? anchor.y - h
+              : anchor.y - h / 2;
+        let shift = 0;
+        if (anchor.align === "middle" && anchor.slide !== undefined) {
+          if (left < frame.x0) shift = frame.x0 - left;
+          else if (left + w > frame.x1) shift = frame.x1 - w - left;
+          const reach = (request.target?.r ?? 0) + this.clearance;
+          if (Math.abs(shift) > Math.min(anchor.slide, w / 2 - reach)) return;
+          left += shift;
+        }
+        const textX =
+          anchor.align === "start" ? left : anchor.align === "end" ? left + w : left + w / 2;
+        options.push({
+          anchor: index,
+          form,
+          text,
+          box: { x0: left, y0: top, x1: left + w, y1: top + h },
+          left,
+          top,
+          textX,
+          shift,
+          align: anchor.align
+        });
+      });
+    return options;
+  }
+
+  private foreign<T extends { owner: string }>(list: readonly T[], owner: string): T[] {
+    return list.filter((item) => item.owner !== owner);
+  }
+
+  /** Where a label meets its target: the middle of the box edge that faces it. */
+  private meetingPoint(option: Option, target: Dot): Point {
+    const { box } = option;
+    const x = Math.max(box.x0, Math.min(box.x1, target.x));
+    const y = Math.max(box.y0, Math.min(box.y1, target.y));
+    if (target.x < box.x0) return { x: box.x0, y: (box.y0 + box.y1) / 2 };
+    if (target.x > box.x1) return { x: box.x1, y: (box.y0 + box.y1) / 2 };
+    if (target.y < box.y0) return { x, y: box.y0 };
+    if (target.y > box.y1) return { x, y: box.y1 };
+    return { x, y };
+  }
+
+  /** Place one label; null when no option holds (and the request is not required). */
+  place(request: LabelRequest): PlacedLabel | null {
+    const owner = request.owner ?? request.id;
+    const options = this.optionsOf(request);
+    const frame = this.frame();
+    const labels = this.foreign(this.labels, owner);
+    const marks = this.foreign(this.marks, owner);
+    const zones = this.foreign(this.zones, owner);
+    const lines = this.foreign(this.lines, owner);
+    const held = (option: Option) =>
+      request.previous !== undefined &&
+      request.previous !== null &&
+      request.previous.anchor === option.anchor &&
+      request.previous.form === option.form;
+    const slack = (option: Option) => (held(option) ? labelHold : 0);
+    const inside = (option: Option) =>
+      boxInside(option.box, frame) && (!request.within || boxInside(option.box, request.within));
+    const clearOfLabels = (option: Option) =>
+      labels.every((other) => !boxesOverlap(option.box, other.box, this.clearance));
+    const clearOfZones = (option: Option) =>
+      zones.every((zone) => !boxesOverlap(option.box, zone.box, 0));
+    const marksCovered = (option: Option) =>
+      marks.filter((mark) =>
+        mark.dot
+          ? distanceToBox(mark.dot, option.box) < mark.dot.r + this.clearance - slack(option)
+          : boxesOverlap(option.box, mark.box, Math.max(0, this.clearance - slack(option)))
+      ).length;
+    const covered = (option: Option) =>
+      lines.reduce(
+        (sum, line) =>
+          sum +
+          segmentLengthInBox(line.segment, option.box, Math.max(0, this.clearance - slack(option))),
+        0
+      );
+    const severed = (option: Option) =>
+      lines.filter((line) => {
+        const under = segmentLengthInBox(line.segment, option.box, this.clearance);
+        const { x1, y1, x2, y2 } = line.segment;
+        return under > 0 && Math.hypot(x2 - x1, y2 - y1) - line.hidden - under < labelLineLeft;
+      }).length;
+    const owned = (option: Option) => {
+      const target = request.target;
+      if (!target) return true;
+      const meet = this.meetingPoint(option, target);
+      const own = Math.hypot(meet.x - target.x, meet.y - target.y) - target.r;
+      return marks.every((mark) => {
+        if (!mark.dot) return true;
+        const dot = mark.dot;
+        return (
+          Math.hypot(meet.x - dot.x, meet.y - dot.y) - dot.r + slack(option) * 2 >=
+            own * labelOwnership &&
+          distanceToBox(dot, option.box) - dot.r + slack(option) >= labelForeignGap
+        );
+      });
+    };
+    const fits = (option: Option) =>
+      inside(option) &&
+      clearOfLabels(option) &&
+      clearOfZones(option) &&
+      marksCovered(option) === 0 &&
+      covered(option) < labelLineTolerance &&
+      owned(option);
+
+    let chosen: Option | undefined =
+      options.find((option) => held(option) && fits(option)) ?? options.find(fits);
+    if (!chosen && request.required && options.length > 0) {
+      // The subject is always named: the option that harms least, in order.
+      const score = (option: Option) => [
+        inside(option) ? 0 : 1,
+        clearOfLabels(option) ? 0 : 1,
+        severed(option),
+        option.form,
+        marksCovered(option),
+        covered(option)
+      ];
+      const ranked = options
+        .map((option, order) => ({ option, order, score: score(option) }))
+        .sort((a, b) => compareScores(a.score, b.score) || a.order - b.order);
+      const best = ranked[0]!;
+      const kept = ranked.find(({ option }) => held(option));
+      chosen =
+        kept &&
+        compareScores(kept.score.slice(0, -1), best.score.slice(0, -1)) === 0 &&
+        kept.score.at(-1)! <= best.score.at(-1)! + labelRequiredHold
+          ? kept.option
+          : best.option;
+    }
+    if (!chosen) {
+      this.refusedIds.push(request.id);
+      return null;
+    }
+    const placed: PlacedLabel = {
+      id: request.id,
+      owner,
+      anchor: chosen.anchor,
+      form: chosen.form,
+      box: chosen.box,
+      left: chosen.left,
+      top: chosen.top,
+      textX: chosen.textX,
+      align: chosen.align,
+      shift: chosen.shift,
+      text: chosen.text
+    };
+    this.labels.push({ id: request.id, owner, box: chosen.box, placed });
+    return placed;
+  }
+
+  /** Place labels by priority (lower first), ties by id; the input order never matters. */
+  placeAll(requests: readonly LabelRequest[]): ReadonlyMap<string, PlacedLabel> {
+    const ordered = [...requests].sort(
+      (a, b) =>
+        Number(b.required ?? false) - Number(a.required ?? false) ||
+        (a.priority ?? 0) - (b.priority ?? 0) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    );
+    const result = new Map<string, PlacedLabel>();
+    for (const request of ordered) {
+      const placed = this.place(request);
+      if (placed) result.set(request.id, placed);
+    }
+    return result;
+  }
+
+  /**
+   * Every overlap between a label and a label, mark, zone or line of another owner, and every label
+   * outside the frame, as sentences; empty for a clean board. Judged without clearance (the
+   * acceptance bar: zero overlaps), so it also audits labels added by other geometry.
+   */
+  audit(): string[] {
+    const defects: string[] = [];
+    const frame = this.frame();
+    const fmt = (box: Box) =>
+      `[${round1(box.x0)},${round1(box.y0)} ${round1(box.x1)},${round1(box.y1)}]`;
+    this.labels.forEach((label, index) => {
+      if (!boxInside(label.box, frame))
+        defects.push(`${label.id} outside the frame ${fmt(label.box)}`);
+      for (const other of this.labels.slice(index + 1))
+        if (other.owner !== label.owner && boxesOverlap(label.box, other.box))
+          defects.push(`${label.id} overlaps label ${other.id}`);
+      for (const mark of this.marks)
+        if (mark.owner !== label.owner && boxesOverlap(label.box, mark.box))
+          defects.push(`${label.id} overlaps mark ${mark.id}`);
+      for (const zone of this.zones)
+        if (zone.owner !== label.owner && boxesOverlap(label.box, zone.box))
+          defects.push(`${label.id} overlaps zone ${zone.id}`);
+      for (const line of this.lines)
+        if (line.owner !== label.owner && segmentLengthInBox(line.segment, label.box, -0.5) > 0)
+          defects.push(`line ${line.id} crosses ${label.id}`);
+    });
+    return defects;
+  }
+
+  /** What the debug overlay draws: every box and line the board knows, and the refused ids. */
+  debug(): LabelBoardDebug {
+    return {
+      items: [
+        ...this.zones.map((zone) => ({
+          kind: "zone" as const,
+          id: zone.id,
+          owner: zone.owner,
+          box: zone.box
+        })),
+        ...this.marks.map((mark) => ({
+          kind: "mark" as const,
+          id: mark.id,
+          owner: mark.owner,
+          box: mark.box
+        })),
+        ...this.lines.map((line) => ({
+          kind: "line" as const,
+          id: line.id,
+          owner: line.owner,
+          segment: line.segment
+        })),
+        ...this.labels.map((label) => ({
+          kind: label.placed ? ("label" as const) : ("fixed-label" as const),
+          id: label.id,
+          owner: label.owner,
+          box: label.box
+        }))
+      ],
+      refused: [...this.refusedIds]
+    };
+  }
+}
+
+function compareScores(a: readonly number[], b: readonly number[]): number {
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Anchors around a dot
+
+export type LabelSide = "right" | "below" | "left" | "above";
+
+const sideOrder: readonly LabelSide[] = ["below", "above", "right", "left"];
+const sideAngle: Readonly<Record<LabelSide, number>> = {
+  right: 0,
+  below: Math.PI / 2,
+  left: Math.PI,
+  above: -Math.PI / 2
+};
+
+/** The sides facing away from `angle` (radians, y down) first; under the dot on a tie (EGOLBL). */
+export function sidesOutward(angle: number): LabelSide[] {
+  const facing = (side: LabelSide) => Math.cos(angle - sideAngle[side]);
+  return [...sideOrder].sort((a, b) => {
+    const difference = facing(b) - facing(a);
+    return Math.abs(difference) > 1e-6 ? difference : sideOrder.indexOf(a) - sideOrder.indexOf(b);
+  });
+}
+
+/** The sides with the fewest of a dot's own lines first; under it on a tie (EGOLBL). */
+export function sidesByClearance(edgeAngles: readonly number[]): LabelSide[] {
+  const load = (side: LabelSide) =>
+    edgeAngles.reduce((sum, angle) => sum + Math.max(0, Math.cos(angle - sideAngle[side])), 0);
+  return [...sideOrder].sort((a, b) => {
+    const difference = load(a) - load(b);
+    return Math.abs(difference) > 1e-6 ? difference : sideOrder.indexOf(a) - sideOrder.indexOf(b);
+  });
+}
+
+/**
+ * The anchors of a label beside a dot, one per side in the order given: right and left hang the
+ * text from the dot's middle; above and below centre it on the dot and let it slide to stay inside.
+ */
+export function anchorsAround(
+  dot: Dot,
+  options: { sides: readonly LabelSide[]; gap?: number; maxWidth?: number; slide?: number }
+): LabelAnchor[] {
+  const gap = dot.r + (options.gap ?? 4);
+  const extra = options.maxWidth === undefined ? {} : { maxWidth: options.maxWidth };
+  return options.sides.map((side): LabelAnchor => {
+    if (side === "right")
+      return { x: dot.x + gap, y: dot.y, align: "start", vertical: "middle", name: side, ...extra };
+    if (side === "left")
+      return { x: dot.x - gap, y: dot.y, align: "end", vertical: "middle", name: side, ...extra };
+    return {
+      x: dot.x,
+      y: side === "below" ? dot.y + gap : dot.y - gap,
+      align: "middle",
+      vertical: side === "below" ? "top" : "bottom",
+      slide: options.slide ?? Number.POSITIVE_INFINITY,
+      name: side,
+      ...extra
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The dial's curve-hugging two-column sweep (design §5.1 round 3, gen-relations.mjs:194-400)
+
+export interface SweepItem {
+  id: string;
+  /** The person's title. */
+  title: string;
+  /** The meta line ("sugerida · em Medida de savings"): split at " · " before it is wrapped. */
+  meta?: string;
+  /** The radius of the ring the mark sits on, exactly. */
+  ring: number;
+  /** 0 for the strongest band: one-line fallbacks take the weakest (largest) first. */
+  strength: number;
+  selected?: boolean;
+}
+
+/** A sector: its header ("apoiam esta nota · 4") and its items, in sort order. */
+export interface SweepGroup {
+  id: string;
+  header: string;
+  items: readonly SweepItem[];
+}
+
+export interface SweepGeometry {
+  cx: number;
+  cy: number;
+  /** The column band: labels stay between top and bottom, left and right. */
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  /** Labels are pulled toward the centre as far as this circle allows at their height (RL). */
+  labelRadius: number;
+  /** Half-width of the corridors kept clear at 12 and 6 o'clock. */
+  corridor: number;
+  /** A label's widest line. */
+  maxWidth: number;
+}
+
+export interface SweepStyle {
+  /** ≤12 neighbours: up to three balanced lines and a meta; 13-40: one or two lines, no meta. */
+  mode: "full" | "dense";
+  /** The mark's radius (a 16 px disc: 8; an 8 px dot: 4); the selected mark's ring adds 4. */
+  markRadius: number;
+  label: VizFont;
+  labelSelected: VizFont;
+  meta: VizFont;
+  header: VizFont;
+  lineHeight: number;
+  metaLineHeight: number;
+  headerHeight: number;
+  /** Room the header's glyph takes before its words. */
+  headerGlyph: number;
+  gapHead: number;
+  gapItem: number;
+  gapGroup: number;
+  titleLines: number;
+  metaLines: number;
+  /** At density a cut one-line title must keep this many words, else it takes two lines. */
+  denseMinWords: number;
+  /** The leader meets the label this far from its text. */
+  anchorGap: number;
+}
+
+/** Design §5.1's two regimes (round 3): fonts, lines, gaps. */
+export const sweepStyles: Readonly<Record<"full" | "dense", SweepStyle>> = {
+  full: {
+    mode: "full",
+    markRadius: 8,
+    label: { family: "ui", size: 13, weight: 400 },
+    labelSelected: { family: "ui", size: 13, weight: 550 },
+    meta: { family: "ui", size: 12, weight: 400 },
+    header: { family: "ui", size: 12, weight: 550 },
+    lineHeight: 19.5,
+    metaLineHeight: 16,
+    headerHeight: 16,
+    headerGlyph: 18,
+    gapHead: 4,
+    gapItem: 10,
+    gapGroup: 16,
+    titleLines: 3,
+    metaLines: 2,
+    denseMinWords: 5,
+    anchorGap: 6
+  },
+  dense: {
+    mode: "dense",
+    markRadius: 4,
+    label: { family: "ui", size: 12, weight: 400 },
+    labelSelected: { family: "ui", size: 12, weight: 550 },
+    meta: { family: "ui", size: 12, weight: 400 },
+    header: { family: "ui", size: 12, weight: 550 },
+    lineHeight: 16,
+    metaLineHeight: 16,
+    headerHeight: 16,
+    headerGlyph: 18,
+    gapHead: 2,
+    gapItem: 1,
+    gapGroup: 9,
+    titleLines: 2,
+    metaLines: 0,
+    denseMinWords: 5,
+    anchorGap: 6
+  }
+};
+
+export type SweepSide = "R" | "L";
+
+export interface SweepHeader {
+  groupId: string;
+  side: SweepSide;
+  /** The column's anchor x: text starts here on the right, ends here on the left. */
+  x: number;
+  top: number;
+  height: number;
+  text: string;
+  /** Drawn width of the words, without the glyph. */
+  width: number;
+  box: Box;
+}
+
+export interface SweepLabel {
+  id: string;
+  groupId: string;
+  side: SweepSide;
+  x: number;
+  top: number;
+  align: "start" | "end";
+  /** The width the label was wrapped to. */
+  width: number;
+  lines: string[];
+  meta: string[];
+  height: number;
+  box: Box;
+  cut: boolean;
+  selected: boolean;
+}
+
+export interface SweepMark {
+  id: string;
+  /** The angle on the ring (radians, y down) after the spread, and the label ray's angle before it. */
+  angle: number;
+  rayAngle: number;
+  ring: number;
+  x: number;
+  y: number;
+  /** The mark's outer radius (the selected mark's accent ring included). */
+  outer: number;
+}
+
+export interface SweepLeader extends Segment {
+  id: string;
+  length: number;
+}
+
+export interface SweepStats {
+  minWidth: number;
+  maxWidth: number;
+  leaderMax: number;
+  leaderMedian: number;
+  minMarkDistance: number;
+  maxShiftAlongRing: number;
+  cut: number;
+  cutWordsMin: number;
+  twoLine: number;
+  oneWordLast: number;
+  columnHeight: Readonly<Record<SweepSide, number>>;
+}
+
+export interface SweepLayout {
+  headers: SweepHeader[];
+  labels: SweepLabel[];
+  marks: SweepMark[];
+  leaders: SweepLeader[];
+  stats: SweepStats;
+  /** The record generator's checks: empty on a good layout. */
+  defects: string[];
+}
+
+export interface SweepInput {
+  /** Sectors in clockwise order from 12 o'clock; the right column fills first. */
+  groups: readonly SweepGroup[];
+  geometry: SweepGeometry;
+  style: SweepStyle;
+  measure: MeasureText;
+  locale: string;
+}
+
+interface Block {
+  type: "head" | "item";
+  group: SweepGroup;
+  item?: SweepItem;
+  h: number;
+  gapBefore: number;
+  gapAfter: number;
+  w: number;
+  lines: string[];
+  meta: string[];
+  cut: boolean;
+  force1: boolean;
+  force2: boolean;
+  top: number;
+  x: number;
+  avail: number;
+  side: SweepSide;
+}
+
+/**
+ * The dial's labels, placed first, and the marks that follow them: the sectors fill the right
+ * column clockwise until it holds half, the rest stack on the left bottom-up; each column is
+ * centred on the dial and every block is pulled toward the centre as far as the label circle allows
+ * at its height (corridors at 12 and 6 o'clock); labels wrap in balanced lines to the width left at
+ * their height, a too-tall column takes its weakest two-line titles to one line, spare height gives
+ * cut titles a second line; each label's anchor defines a ray, its mark sits where the ray meets its
+ * ring and is then spread along that ring (never off it) to a minimum gap.
+ */
+export function sweepDialLabels(input: SweepInput): SweepLayout {
+  const { geometry: g, style: s, measure, locale } = input;
+  const { cx, cy } = g;
+  const defects: string[] = [];
+  const minWidth = Math.floor(
+    Math.min(g.right - (cx + g.labelRadius), cx - g.labelRadius - g.left)
+  );
+  const wrapOptions = (font: VizFont, maxLines: number): WrapOptions => ({
+    measure,
+    font,
+    locale,
+    maxLines
+  });
+  const groups = input.groups.filter((group) => group.items.length > 0);
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const right: SweepGroup[] = [];
+  const left: SweepGroup[] = [];
+  let inRight = 0;
+  for (const group of groups) {
+    if (inRight < total / 2) {
+      right.push(group);
+      inRight += group.items.length;
+    } else left.push(group);
+  }
+  left.reverse();
+
+  const blank = (group: SweepGroup, type: Block["type"], side: SweepSide): Block => ({
+    type,
+    group,
+    h: 0,
+    gapBefore: 0,
+    gapAfter: 0,
+    w: minWidth,
+    lines: [],
+    meta: [],
+    cut: false,
+    force1: false,
+    force2: false,
+    top: 0,
+    x: 0,
+    avail: 0,
+    side
+  });
+  const blocksOf = (list: readonly SweepGroup[], side: SweepSide): Block[] => {
+    const blocks: Block[] = [];
+    for (const group of list) {
+      blocks.push({ ...blank(group, "head", side), h: s.headerHeight });
+      group.items.forEach((item, index) =>
+        blocks.push({
+          ...blank(group, "item", side),
+          item,
+          gapBefore: index === 0 ? s.gapHead : s.gapItem
+        })
+      );
+      blocks[blocks.length - 1]!.gapAfter = s.gapGroup;
+    }
+    if (blocks.length > 0) blocks[blocks.length - 1]!.gapAfter = 0;
+    return blocks;
+  };
+  const room = (width: number) => width / measureMargin;
+  const measureBlock = (block: Block) => {
+    if (block.type !== "item" || !block.item) return;
+    const item = block.item;
+    const font = item.selected ? s.labelSelected : s.label;
+    if (s.mode === "full") {
+      const title = wrapTextBalanced(item.title, room(block.w), wrapOptions(font, s.titleLines));
+      block.lines = title.lines;
+      block.cut = title.cut;
+      const meta = item.meta ?? "";
+      let metaLines: string[] = [];
+      if (meta) {
+        const pieces = meta.split(" · ");
+        if (measure(meta, s.meta) <= room(block.w)) metaLines = [meta];
+        else if (
+          pieces.length > 1 &&
+          pieces.every((piece) => measure(piece, s.meta) <= room(block.w))
+        )
+          metaLines = pieces;
+        else {
+          const wrapped = wrapTextBalanced(meta, room(block.w), wrapOptions(s.meta, s.metaLines));
+          metaLines = wrapped.lines;
+          block.cut ||= wrapped.cut;
+        }
+      }
+      block.meta = metaLines;
+      block.h = block.lines.length * s.lineHeight + block.meta.length * s.metaLineHeight;
+      return;
+    }
+    const one = wrapText(item.title, room(block.w), wrapOptions(font, 1));
+    if (
+      !block.force2 &&
+      (!one.cut || shownWordCount(one.lines) >= s.denseMinWords || block.force1)
+    ) {
+      block.lines = one.lines;
+      block.cut = one.cut;
+    } else {
+      const two = wrapTextBalanced(item.title, room(block.w), wrapOptions(font, s.titleLines));
+      block.lines = two.lines;
+      block.cut = two.cut;
+    }
+    block.meta = [];
+    block.h = block.lines.length * s.lineHeight;
+  };
+  const position = (blocks: Block[], side: SweepSide): number => {
+    const height = blocks.reduce(
+      (sum, block) => sum + block.gapBefore + block.h + block.gapAfter,
+      0
+    );
+    let y = Math.max(g.top, Math.min(g.bottom - height, Math.round(cy - height / 2)));
+    for (const block of blocks) {
+      y += block.gapBefore;
+      block.top = y;
+      y += block.h + block.gapAfter;
+      const y0 = block.top;
+      const y1 = block.top + block.h;
+      const nearest = y0 <= cy && cy <= y1 ? 0 : Math.min(Math.abs(y0 - cy), Math.abs(y1 - cy));
+      const offset = Math.max(
+        g.corridor,
+        Math.sqrt(Math.max(0, g.labelRadius ** 2 - nearest ** 2))
+      );
+      block.x = side === "R" ? cx + offset : cx - offset;
+      block.avail = side === "R" ? g.right - block.x : block.x - g.left;
+      block.side = side;
+    }
+    return height;
+  };
+  const band = g.bottom - g.top;
+  const columns: [Block[], SweepSide][] = [
+    [blocksOf(right, "R"), "R"],
+    [blocksOf(left, "L"), "L"]
+  ];
+  const columnHeight: Record<SweepSide, number> = { R: 0, L: 0 };
+  for (const [blocks, side] of columns) {
+    if (blocks.length === 0) continue;
+    blocks.forEach(measureBlock);
+    position(blocks, side);
+    for (let pass = 0; pass < 10; pass += 1) {
+      let changed = false;
+      for (const block of blocks)
+        if (block.type === "item") {
+          const width = Math.min(g.maxWidth, Math.floor(block.avail));
+          if (width !== block.w) {
+            block.w = width;
+            changed = true;
+          }
+        }
+      blocks.forEach(measureBlock);
+      let height = position(blocks, side);
+      // Too tall: two-line titles fall back to one line, the weakest first, the longest first.
+      while (height > band) {
+        const two = blocks
+          .filter((block) => block.type === "item" && block.lines.length > 1 && !block.force1)
+          .sort(
+            (p, q) =>
+              q.item!.strength - p.item!.strength ||
+              q.item!.title.length - p.item!.title.length ||
+              (p.item!.id < q.item!.id ? -1 : 1)
+          );
+        if (two.length === 0) break;
+        two[0]!.force1 = true;
+        measureBlock(two[0]!);
+        height = position(blocks, side);
+      }
+      if (!changed) break;
+    }
+    // Room left (density only): cut one-line titles take a second line, the strongest first.
+    if (s.mode === "dense") {
+      const cutOnes = blocks
+        .filter((block) => block.type === "item" && block.lines.length === 1 && block.cut)
+        .sort(
+          (p, q) =>
+            Number(shownWordCount(p.lines) >= s.denseMinWords) -
+              Number(shownWordCount(q.lines) >= s.denseMinWords) ||
+            p.item!.strength - q.item!.strength
+        );
+      for (const block of cutOnes) {
+        block.force2 = true;
+        measureBlock(block);
+        if (position(blocks, side) > band) {
+          block.force2 = false;
+          measureBlock(block);
+        }
+      }
+    }
+    const height = position(blocks, side);
+    columnHeight[side] = height;
+    if (height > band)
+      defects.push(`column ${side} too tall: ${round1(height)} in ${round1(band)}`);
+    for (const block of blocks)
+      if (block.type === "item" && s.mode === "full" && block.cut)
+        defects.push(`label cut in full mode: ${block.item!.id}`);
+  }
+  const blocks = columns.flatMap(([list]) => list);
+
+  // Headers and labels as boxes.
+  const headers: SweepHeader[] = [];
+  const labels: SweepLabel[] = [];
+  for (const block of blocks) {
+    const atRight = block.side === "R";
+    if (block.type === "head") {
+      const width = measure(block.group.header, s.header);
+      const full = width * measureMargin + s.headerGlyph;
+      if (full > block.avail) defects.push(`header too wide: ${block.group.id}`);
+      headers.push({
+        groupId: block.group.id,
+        side: block.side,
+        x: block.x,
+        top: block.top,
+        height: block.h,
+        text: block.group.header,
+        width,
+        box: atRight
+          ? { x0: block.x, y0: block.top, x1: block.x + full, y1: block.top + block.h }
+          : { x0: block.x - full, y0: block.top, x1: block.x, y1: block.top + block.h }
+      });
+      continue;
+    }
+    const item = block.item!;
+    const font = item.selected ? s.labelSelected : s.label;
+    const widths = [
+      ...block.lines.map((line) => measure(line, font)),
+      ...block.meta.map((line) => measure(line, s.meta))
+    ];
+    const drawn = Math.max(0, ...widths) * measureMargin;
+    labels.push({
+      id: item.id,
+      groupId: block.group.id,
+      side: block.side,
+      x: block.x,
+      top: block.top,
+      align: atRight ? "start" : "end",
+      width: block.w,
+      lines: block.lines,
+      meta: block.meta,
+      height: block.h,
+      box: atRight
+        ? { x0: block.x, y0: block.top, x1: block.x + drawn, y1: block.top + block.h }
+        : { x0: block.x - drawn, y0: block.top, x1: block.x, y1: block.top + block.h },
+      cut: block.cut,
+      selected: item.selected ?? false
+    });
+  }
+
+  // Rays from the label anchors; each mark starts on its ring at its ray's angle.
+  const outerOf = (item: SweepItem) => (item.selected ? s.markRadius + 4 : s.markRadius);
+  interface Geo {
+    label: SweepLabel;
+    item: SweepItem;
+    ax: number;
+    ay: number;
+    ray: number;
+    angle: number;
+    r: number;
+  }
+  const itemOf = new Map(
+    groups.flatMap((group) => group.items.map((item) => [item.id, item] as const))
+  );
+  const geo: Geo[] = labels.map((label) => {
+    const ax = label.side === "R" ? label.x - s.anchorGap : label.x + s.anchorGap;
+    const ay = label.top + s.lineHeight / 2;
+    const ray = Math.atan2(ay - cy, ax - cx);
+    const item = itemOf.get(label.id)!;
+    return { label, item, ax, ay, ray, angle: ray, r: item.ring };
+  });
+  // Crowding is resolved along the ring, never across it: two marks on one ring keep two radii and
+  // 4 px of arc, two on different rings one radius and 5 px at the outer ring.
+  for (const side of ["R", "L"] as const) {
+    const column = geo.filter((each) => each.label.side === side).sort((p, q) => p.ray - q.ray);
+    const need = (p: Geo, q: Geo) =>
+      p.r === q.r
+        ? (outerOf(p.item) + outerOf(q.item) + 4) / p.r
+        : (Math.max(outerOf(p.item), outerOf(q.item)) + 5) / Math.max(p.r, q.r);
+    for (let pass = 0; pass < 400; pass += 1) {
+      let moved = false;
+      for (let i = 0; i + 1 < column.length; i += 1) {
+        const gap = column[i + 1]!.angle - column[i]!.angle;
+        const wanted = need(column[i]!, column[i + 1]!);
+        if (gap < wanted - 1e-6) {
+          const push = (wanted - gap) / 2;
+          column[i]!.angle -= push;
+          column[i + 1]!.angle += push;
+          moved = true;
+        }
+      }
+      for (let i = 0; i < column.length; i += 1)
+        for (let j = i + 2; j < column.length && j < i + 6; j += 1) {
+          const p = column[i]!;
+          const q = column[j]!;
+          if (p.r === q.r && q.angle - p.angle < need(p, q)) {
+            const push = (need(p, q) - (q.angle - p.angle)) / 2;
+            p.angle -= push;
+            q.angle += push;
+            moved = true;
+          }
+        }
+      if (!moved) break;
+    }
+  }
+  const marks: SweepMark[] = geo.map((each) => ({
+    id: each.item.id,
+    angle: each.angle,
+    rayAngle: each.ray,
+    ring: each.r,
+    x: cx + each.r * Math.cos(each.angle),
+    y: cy + each.r * Math.sin(each.angle),
+    outer: outerOf(each.item)
+  }));
+  let minMarkDistance = Number.POSITIVE_INFINITY;
+  let maxShiftAlongRing = 0;
+  marks.forEach((mark, i) => {
+    maxShiftAlongRing = Math.max(
+      maxShiftAlongRing,
+      Math.abs(mark.angle - mark.rayAngle) * mark.ring
+    );
+    for (const other of marks.slice(i + 1)) {
+      const distance = Math.hypot(mark.x - other.x, mark.y - other.y);
+      minMarkDistance = Math.min(minMarkDistance, distance);
+      if (distance < 2 * s.markRadius + 2) defects.push(`marks touch: ${mark.id} / ${other.id}`);
+    }
+  });
+  // Leaders: from just outside the mark to the label's anchor.
+  const leaders: SweepLeader[] = [];
+  geo.forEach((each, index) => {
+    const mark = marks[index]!;
+    const x1 = mark.x + (mark.outer + 3) * Math.cos(mark.angle);
+    const y1 = mark.y + (mark.outer + 3) * Math.sin(mark.angle);
+    const length = Math.hypot(each.ax - x1, each.ay - y1);
+    if (length > 4) leaders.push({ id: mark.id, x1, y1, x2: each.ax, y2: each.ay, length });
+  });
+  leaders.forEach((leader, i) => {
+    for (const other of leaders.slice(i + 1))
+      if (segmentsCross(leader, other)) defects.push(`leaders cross: ${leader.id} / ${other.id}`);
+    for (const mark of marks)
+      if (mark.id !== leader.id && distanceToSegment(mark, leader) < s.markRadius + 1)
+        defects.push(`leader over a mark: ${leader.id} / ${mark.id}`);
+  });
+  const lengths = leaders.map((leader) => leader.length).sort((a, b) => a - b);
+  const cutLabels = labels.filter((label) => label.cut);
+  const stats: SweepStats = {
+    minWidth: Math.min(...labels.map((label) => label.width)),
+    maxWidth: Math.max(...labels.map((label) => label.width)),
+    leaderMax: lengths.at(-1) ?? 0,
+    leaderMedian: lengths[Math.floor(lengths.length / 2)] ?? 0,
+    minMarkDistance: Number.isFinite(minMarkDistance) ? minMarkDistance : 0,
+    maxShiftAlongRing,
+    cut: cutLabels.length,
+    cutWordsMin:
+      cutLabels.length > 0 ? Math.min(...cutLabels.map((label) => shownWordCount(label.lines))) : 0,
+    twoLine: labels.filter((label) => label.lines.length === 2).length,
+    oneWordLast: labels.filter(
+      (label) => label.lines.length > 1 && shownWordCount([label.lines.at(-1)!]) === 1
+    ).length,
+    columnHeight
+  };
+  return { headers, labels, marks, leaders, stats, defects };
+}

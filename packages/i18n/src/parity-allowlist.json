@@ -285,6 +285,12 @@
     "topics.page.counts.sourcesOne",
     "topics.shape.lens.atlas",
     "topics.shape.zoom.level",
+    "viz.headline.notesOne",
+    "viz.headline.notesOther",
+    "viz.headline.suggestionsOne",
+    "viz.headline.suggestionsOther",
+    "viz.kinds.contradictsOne",
+    "viz.kinds.contradictsOther",
     "wiki.title"
   ],
   "it": [

@@ -5845,5 +5845,79 @@
     "when": {
       "yesterday": "ieri {time}"
     }
+  },
+  "viz": {
+    "chart": {
+      "showChart": "Mostra il grafico",
+      "showList": "Mostra come elenco",
+      "showTable": "Mostra come tabella"
+    },
+    "headline": {
+      "andMoreOne": "e {count} in più",
+      "andMoreOther": "e {count} in più",
+      "connectionsOne": "{count} connessione",
+      "connectionsOther": "{count} connessioni",
+      "newThisWeekOne": "+{count} in 7 giorni",
+      "newThisWeekOther": "+{count} in 7 giorni",
+      "notesOne": "{count} nota",
+      "notesOther": "{count} note",
+      "subtopicsOne": "{count} sottotema",
+      "subtopicsOther": "{count} sottotemi",
+      "suggestionsOne": "{count} suggerimento",
+      "suggestionsOther": "{count} suggerimenti",
+      "topicsOne": "{count} tema",
+      "topicsOther": "{count} temi"
+    },
+    "howToRead": {
+      "label": "Come leggere"
+    },
+    "kinds": {
+      "contradictsOne": "contraddizione",
+      "contradictsOther": "contraddizioni",
+      "dependsOnOne": "dipendenza",
+      "dependsOnOther": "dipendenze",
+      "exampleOfOne": "esempio",
+      "exampleOfOther": "esempi",
+      "extendsOne": "estensione",
+      "extendsOther": "estensioni",
+      "relatedOne": "collegata",
+      "relatedOther": "collegate",
+      "supportsOne": "sostegno",
+      "supportsOther": "sostegni"
+    },
+    "readout": {
+      "label": "Lettura"
+    },
+    "sample": {
+      "blocks": {
+        "board": "Il LabelBoard in densità: i riquadri che ha misurato",
+        "chart": "La cornice del grafico",
+        "details": "Lettura, minigrafico e anello di focus",
+        "headlines": "Modelli di titolo con 0, 1, 2 e 40",
+        "scales": "Scale: tipo, rampa, celle e variazione"
+      },
+      "debugLabels": "riquadri delle etichette",
+      "debugLines": "linee",
+      "debugMarks": "segni",
+      "decided": "decisa",
+      "drift": "Massima differenza tra il canvas e la tabella: {px} px",
+      "focus": "Anello di focus: 2 px di accento dopo 2 px di spazio",
+      "headlineOne": "{suggestions} attende una decisione tra {connections}",
+      "headlineOther": "{suggestions} attendono una decisione tra {connections}",
+      "kicker": "Campione · {connections}",
+      "listLabel": "Le connessioni del campione",
+      "ring": "più vicino al centro, più fiducia",
+      "sparkline": "90 giorni, da {first} a {last} note al giorno",
+      "standfirst": "Ogni etichetta è stata misurata e collocata senza toccare un’altra etichetta, un segno o una linea.",
+      "suggested": "suggerita",
+      "title": "Primitive di visualizzazione"
+    },
+    "states": {
+      "emptyBody": "Il disegno compare quando ci sono dati per esso; l’elenco mostrerà lo stesso.",
+      "emptyHeadline": "Ancora niente da disegnare",
+      "error": "Non è stato possibile disegnare questo grafico.",
+      "errorKept": "I tuoi dati sono intatti.",
+      "zoomOut": "Stai guardando {place}. Esc torna a {back}."
+    }
   }
 }

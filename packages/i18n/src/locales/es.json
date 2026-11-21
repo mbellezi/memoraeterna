@@ -5845,5 +5845,79 @@
     "when": {
       "yesterday": "ayer {time}"
     }
+  },
+  "viz": {
+    "chart": {
+      "showChart": "Ver el gráfico",
+      "showList": "Ver como lista",
+      "showTable": "Ver como tabla"
+    },
+    "headline": {
+      "andMoreOne": "y {count} más",
+      "andMoreOther": "y {count} más",
+      "connectionsOne": "{count} conexión",
+      "connectionsOther": "{count} conexiones",
+      "newThisWeekOne": "+{count} en 7 días",
+      "newThisWeekOther": "+{count} en 7 días",
+      "notesOne": "{count} nota",
+      "notesOther": "{count} notas",
+      "subtopicsOne": "{count} subtema",
+      "subtopicsOther": "{count} subtemas",
+      "suggestionsOne": "{count} sugerencia",
+      "suggestionsOther": "{count} sugerencias",
+      "topicsOne": "{count} tema",
+      "topicsOther": "{count} temas"
+    },
+    "howToRead": {
+      "label": "Cómo leer"
+    },
+    "kinds": {
+      "contradictsOne": "contradicción",
+      "contradictsOther": "contradicciones",
+      "dependsOnOne": "dependencia",
+      "dependsOnOther": "dependencias",
+      "exampleOfOne": "ejemplo",
+      "exampleOfOther": "ejemplos",
+      "extendsOne": "extensión",
+      "extendsOther": "extensiones",
+      "relatedOne": "relacionada",
+      "relatedOther": "relacionadas",
+      "supportsOne": "apoyo",
+      "supportsOther": "apoyos"
+    },
+    "readout": {
+      "label": "Lectura"
+    },
+    "sample": {
+      "blocks": {
+        "board": "El LabelBoard en densidad: las cajas que midió",
+        "chart": "El marco del gráfico",
+        "details": "Lectura, minigráfico y anillo de foco",
+        "headlines": "Plantillas de titular con 0, 1, 2 y 40",
+        "scales": "Escalas: tipo, rampa, celdas y variación"
+      },
+      "debugLabels": "cajas de etiqueta",
+      "debugLines": "líneas",
+      "debugMarks": "marcas",
+      "decided": "decidida",
+      "drift": "Mayor diferencia entre el canvas y la tabla: {px} px",
+      "focus": "Anillo de foco: 2 px de acento tras 2 px de margen",
+      "headlineOne": "{suggestions} espera una decisión entre {connections}",
+      "headlineOther": "{suggestions} esperan una decisión entre {connections}",
+      "kicker": "Muestra · {connections}",
+      "listLabel": "Las conexiones de la muestra",
+      "ring": "más cerca del centro, más confianza",
+      "sparkline": "90 días, de {first} a {last} notas al día",
+      "standfirst": "Cada etiqueta se midió y se colocó sin tocar otra etiqueta, marca ni línea.",
+      "suggested": "sugerida",
+      "title": "Primitivas de visualización"
+    },
+    "states": {
+      "emptyBody": "El dibujo aparece cuando haya datos para él; la lista mostrará lo mismo.",
+      "emptyHeadline": "Todavía no hay nada que dibujar",
+      "error": "No se pudo dibujar este gráfico.",
+      "errorKept": "Tus datos siguen intactos.",
+      "zoomOut": "Estás viendo {place}. Esc vuelve a {back}."
+    }
   }
 }

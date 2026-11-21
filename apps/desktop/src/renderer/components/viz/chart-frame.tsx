@@ -1,0 +1,183 @@
+import { useId, type ReactNode } from "react";
+import type { Translator } from "@app/i18n";
+
+import { cn } from "../../lib/cn";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
+import { ErrorState } from "../ui/error-state";
+import { LoadingState, Skeleton } from "../ui/skeleton";
+
+/**
+ * The chart frame (F6 T200, D17; design §1, §4.2 and §4.5): every chart is a figure on the sheet.
+ * A tracked-caps kicker, a serif headline that states the finding (two lines at most), an optional
+ * standfirst, the chart, one "Como ler" line, and the switch to its list or table twin ("Ver como
+ * lista"), with a truncation note when the drawing holds fewer items than the data. It owns the
+ * chart's four states: loading (bars in the chart's own shape, in a busy status region), empty (why,
+ * and what to do), error (the sentence and "Tentar de novo") and success; and the zoomed-out band
+ * ("Você está vendo …. Esc volta para …"). The frame reports its state as `data-viz-state`; the
+ * surface around it (a panel, a destination) reports `data-state` for the screens tool.
+ */
+export type ChartState =
+  | { status: "loading" }
+  | { status: "empty"; headline: string; body?: string; action?: ReactNode }
+  | { status: "error"; message: string; kept?: string; details?: string; onRetry: () => void }
+  | { status: "ready" };
+
+export type ChartView = "chart" | "table";
+
+export interface ChartZoomOut {
+  /** "Você está vendo Memória e aprendizagem. Esc volta para a árvore inteira." */
+  text: string;
+  /** The button's words ("Ver a árvore inteira"). */
+  action: string;
+  onAction: () => void;
+}
+
+export interface ChartFrameProps {
+  t: Translator;
+  /** The figure's accessible name. */
+  label: string;
+  /** Drawn in capitals (uppercased in code, in the interface language). Empty while loading. */
+  kicker: string;
+  /** The finding, from the chart's own numbers (`headline.ts`). Empty while loading. */
+  headline: string;
+  standfirst?: string;
+  state: ChartState;
+  /** The drawing, shown in success with `view` "chart". */
+  chart: ReactNode;
+  /** The twin with the same numbers, shown with `view` "table". */
+  table: ReactNode;
+  /** Whether the twin is a list or a table (the switch's words). */
+  twin: "list" | "table";
+  view: ChartView;
+  onViewChange: (view: ChartView) => void;
+  /** The "Como ler" line (`<HowToRead>`), under the drawing. */
+  howToRead?: ReactNode;
+  /** "As 40 conexões mais fortes de 63. …": the drawing holds fewer than the data. */
+  truncation?: string;
+  zoomOut?: ChartZoomOut;
+  /** Bars in the chart's own shape for the loading state (rings and two label columns; tree rows). */
+  skeleton?: ReactNode;
+  /** A short line before the switch ("11 conexões, 3 delas sugeridas"). */
+  footer?: string;
+  className?: string;
+}
+
+function HeaderSkeleton() {
+  return (
+    <div className="grid gap-2" aria-hidden="true">
+      <Skeleton className="w-40" />
+      <Skeleton className="h-5 w-3/4" />
+    </div>
+  );
+}
+
+export function ChartFrame({
+  t,
+  label,
+  kicker,
+  headline,
+  standfirst,
+  state,
+  chart,
+  table,
+  twin,
+  view,
+  onViewChange,
+  howToRead,
+  truncation,
+  zoomOut,
+  skeleton,
+  footer,
+  className
+}: ChartFrameProps) {
+  const bodyId = useId();
+  const ready = state.status === "ready";
+  const showsTable = ready && view === "table";
+  const switchText = showsTable
+    ? t("viz.chart.showChart")
+    : twin === "list"
+      ? t("viz.chart.showList")
+      : t("viz.chart.showTable");
+  return (
+    <figure
+      aria-label={label}
+      data-viz-state={state.status}
+      className={cn("m-0 grid min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4", className)}
+    >
+      <header className="grid min-w-0 gap-2">
+        {kicker ? (
+          <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
+            {kicker.toLocaleUpperCase(t.locale)}
+          </p>
+        ) : null}
+        {headline ? (
+          <h2 className="m-0 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
+            {headline}
+          </h2>
+        ) : null}
+        {standfirst ? (
+          <p className="m-0 text-base text-secondary-foreground [text-wrap:pretty]">{standfirst}</p>
+        ) : null}
+      </header>
+      {zoomOut && ready ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
+          <span className="min-w-0 flex-1">{zoomOut.text}</span>
+          <Button variant="secondary" size="sm" onClick={zoomOut.onAction}>
+            {zoomOut.action}
+          </Button>
+        </div>
+      ) : (
+        <div aria-hidden="true" />
+      )}
+      <div id={bodyId} className="min-h-0 min-w-0">
+        {state.status === "loading" ? (
+          <LoadingState t={t}>
+            {kicker || headline ? null : <HeaderSkeleton />}
+            {skeleton ?? <Skeleton className="h-48 w-full" />}
+          </LoadingState>
+        ) : state.status === "empty" ? (
+          <EmptyState headline={state.headline} action={state.action}>
+            {state.body}
+          </EmptyState>
+        ) : state.status === "error" ? (
+          <ErrorState
+            t={t}
+            message={state.message}
+            kept={state.kept}
+            onRetry={state.onRetry}
+            retryLabel={t("shell.actions.retry")}
+            {...(state.details === undefined ? {} : { details: state.details })}
+          />
+        ) : showsTable ? (
+          table
+        ) : (
+          chart
+        )}
+      </div>
+      {ready ? (
+        <footer className="grid min-w-0 gap-2">
+          {howToRead && !showsTable ? howToRead : null}
+          {truncation ? (
+            <p className="m-0 text-xs text-secondary-foreground">{truncation}</p>
+          ) : null}
+          <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+            {footer ? <span>{`${footer} ·`}</span> : null}
+            <Button
+              variant="link"
+              size="sm"
+              className="px-1"
+              aria-controls={bodyId}
+              aria-pressed={showsTable}
+              onClick={() => onViewChange(showsTable ? "chart" : "table")}
+            >
+              {switchText}
+            </Button>
+          </p>
+        </footer>
+      ) : (
+        <div aria-hidden="true" />
+      )}
+    </figure>
+  );
+}

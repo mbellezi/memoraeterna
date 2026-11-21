@@ -5845,5 +5845,79 @@
     "when": {
       "yesterday": "yesterday {time}"
     }
+  },
+  "viz": {
+    "chart": {
+      "showChart": "Show the chart",
+      "showList": "Show as a list",
+      "showTable": "Show as a table"
+    },
+    "headline": {
+      "andMoreOne": "and {count} more",
+      "andMoreOther": "and {count} more",
+      "connectionsOne": "{count} connection",
+      "connectionsOther": "{count} connections",
+      "newThisWeekOne": "+{count} in 7 days",
+      "newThisWeekOther": "+{count} in 7 days",
+      "notesOne": "{count} note",
+      "notesOther": "{count} notes",
+      "subtopicsOne": "{count} subtopic",
+      "subtopicsOther": "{count} subtopics",
+      "suggestionsOne": "{count} suggestion",
+      "suggestionsOther": "{count} suggestions",
+      "topicsOne": "{count} topic",
+      "topicsOther": "{count} topics"
+    },
+    "howToRead": {
+      "label": "How to read"
+    },
+    "kinds": {
+      "contradictsOne": "contradiction",
+      "contradictsOther": "contradictions",
+      "dependsOnOne": "dependency",
+      "dependsOnOther": "dependencies",
+      "exampleOfOne": "example",
+      "exampleOfOther": "examples",
+      "extendsOne": "extension",
+      "extendsOther": "extensions",
+      "relatedOne": "related",
+      "relatedOther": "related",
+      "supportsOne": "support",
+      "supportsOther": "supports"
+    },
+    "readout": {
+      "label": "Reading"
+    },
+    "sample": {
+      "blocks": {
+        "board": "The LabelBoard at density: the boxes it measured",
+        "chart": "The chart frame",
+        "details": "Readout, sparkline and focus ring",
+        "headlines": "Headline templates at 0, 1, 2 and 40",
+        "scales": "Scales: kind, ramp, cells and change"
+      },
+      "debugLabels": "label boxes",
+      "debugLines": "lines",
+      "debugMarks": "marks",
+      "decided": "decided",
+      "drift": "Largest gap between the canvas and the table: {px} px",
+      "focus": "Focus ring: 2 px of accent after a 2 px gap",
+      "headlineOne": "{suggestions} awaits a decision among {connections}",
+      "headlineOther": "{suggestions} await a decision among {connections}",
+      "kicker": "Sample · {connections}",
+      "listLabel": "The sample’s connections",
+      "ring": "nearer the centre, more confidence",
+      "sparkline": "90 days, from {first} to {last} notes a day",
+      "standfirst": "Every label was measured and placed without touching another label, a mark or a line.",
+      "suggested": "suggested",
+      "title": "Visualization primitives"
+    },
+    "states": {
+      "emptyBody": "The drawing appears when there is data for it; the list will show the same.",
+      "emptyHeadline": "Nothing to draw yet",
+      "error": "This chart could not be drawn.",
+      "errorKept": "Your data is untouched.",
+      "zoomOut": "You are looking at {place}. Esc goes back to {back}."
+    }
   }
 }
