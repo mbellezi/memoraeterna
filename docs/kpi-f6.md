@@ -71,7 +71,7 @@ measured. What each run measures on each profile: section 3, "Run KPIs" (its Pro
   O-L8b, T194b and T245; `exit-runs.md` 7, duty 1), `provision.ts` copies each stopped source base (APFS `cp -cR`) into
   `<runner worktree>/.cache/f6/scratch/nightly-bases/<name>/`, starts it, migrates it with the product's
   `runMigrations`, runs the verify scripts, stops it and records its digest."
-- D31: the AGE `Claim` nodes leave in code; `removeLegacyClaimNodes(client)` is called "by
+- D31: the AGE `Claim` nodes leave in code; `cleanupLegacyClaimNodes(pool)` (as built by T210: the `Claim` vertices and the `Entity` vertices whose row is gone, batched, never throwing) is called "by
   `scripts/nightly/provision.ts`'s base preparation after `runMigrations` (T194b's one-line call, added after T210
   merges)".
 - Every run APFS-clones the provisioned bases into `<runner worktree>/.cache/f6/scratch/nightly/<run-id>/<name>/`,

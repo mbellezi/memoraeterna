@@ -12,12 +12,15 @@ import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/
 import {
   cleanupLegacyClaimNodes,
   createKnowledgeGraphRepository,
-  removeLegacyClaimNodes
+  removeLegacyClaimNodes,
+  removeOrphanEntityNodes
 } from "./knowledgeGraphRepository.js";
 
 // The legacy `Claim` vertices leave in code, not in migration 0068 (F6 D31, T210): the graph is
 // created at runtime. `removeLegacyClaimNodes` is idempotent with and without the graph, and the
 // start runs it once, batched and bounded (`cleanupLegacyClaimNodes`), never failing its caller.
+// The same start then sweeps the `Entity` vertices whose `entities` row is gone (0068 deletes the
+// entities only a claim linked).
 const workspace = resolve(import.meta.dirname, "../../../..");
 const sidecar = resolvePostgresSidecarPaths({ cwd: workspace, env: process.env });
 const sidecarInstalled = existsSync(join(sidecar.binDir, "postgres"));
@@ -71,6 +74,44 @@ async function counts(client: PoolClient) {
 }
 
 const kept = { notes: 1, entities: 1, chunks: 1 };
+
+/**
+ * An `entities` table with one live row, and a graph with its vertex (a note about it, a mention
+ * in a chunk) and three vertices whose rows are gone: one the note is about, one mentioned in the
+ * chunk, one bare.
+ */
+async function seedEntityGraph(client: PoolClient): Promise<string> {
+  await client.query("create table public.entities (id uuid primary key)");
+  const [live, chunk, note, ...gone] = Array.from({ length: 6 }, () => randomUUID());
+  await client.query("insert into public.entities (id) values ($1)", [live]);
+  await loadAge(client);
+  await client.query("select ag_catalog.create_graph($1)", [graph]);
+  await cypher(client, `CREATE (:Chunk {id: '${chunk}'}) RETURN 1`);
+  await cypher(client, `CREATE (:AtomicNote {id: '${note}'}) RETURN 1`);
+  for (const id of [live, ...gone]) await cypher(client, `CREATE (:Entity {id: '${id}'}) RETURN 1`);
+  for (const id of [live, gone[0]])
+    await cypher(
+      client,
+      `MATCH (n:AtomicNote {id: '${note}'}), (e:Entity {id: '${id}'}) CREATE (n)-[:ABOUT {confidence: 0.9}]->(e) RETURN 1`
+    );
+  for (const id of [live, gone[1]])
+    await cypher(
+      client,
+      `MATCH (e:Entity {id: '${id}'}), (c:Chunk {id: '${chunk}'}) CREATE (e)-[:MENTIONED_IN]->(c) RETURN 1`
+    );
+  return live;
+}
+
+async function entityGraph(client: PoolClient) {
+  await loadAge(client);
+  return {
+    entities: await cypher(client, "MATCH (e:Entity) RETURN count(e)"),
+    about: await cypher(client, "MATCH ()-[r:ABOUT]->() RETURN count(r)"),
+    mentioned: await cypher(client, "MATCH ()-[r:MENTIONED_IN]->() RETURN count(r)"),
+    notes: await cypher(client, "MATCH (n:AtomicNote) RETURN count(n)"),
+    chunks: await cypher(client, "MATCH (c:Chunk) RETURN count(c)")
+  };
+}
 
 describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", () => {
   let workDir = "";
@@ -144,7 +185,11 @@ describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", 
     });
     const graphs = await pool.query("select 1 from ag_catalog.ag_graph where name = $1", [graph]);
     expect(graphs.rowCount).toBe(0);
-    expect(await cleanupLegacyClaimNodes(pool)).toMatchObject({ ok: true, ...nothing });
+    expect(await cleanupLegacyClaimNodes(pool)).toMatchObject({
+      ok: true,
+      ...nothing,
+      orphanEntities: { ok: true, ...nothing }
+    });
   });
 
   it("removes nothing from a graph that never held a claim", async () => {
@@ -252,6 +297,112 @@ describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", 
       about: 1,
       ...kept
     });
+  });
+
+  it("removes the Entity vertices whose row is gone, with their edges, keeps the live one, twice", async () => {
+    const pool = await database();
+    const live = await withClient(pool, seedEntityGraph);
+    expect(await withClient(pool, entityGraph)).toEqual({
+      entities: 4,
+      about: 2,
+      mentioned: 2,
+      notes: 1,
+      chunks: 1
+    });
+    // Batches of one: three full batches, then an empty lookup ends it.
+    expect(result(await withClient(pool, (c) => removeOrphanEntityNodes(c, one)))).toEqual({
+      removed: 3,
+      batches: 3,
+      remaining: 0
+    });
+    const after = { entities: 1, about: 1, mentioned: 1, notes: 1, chunks: 1 };
+    expect(await withClient(pool, entityGraph)).toEqual(after);
+    expect(
+      await withClient(pool, async (client) => {
+        await loadAge(client);
+        return cypher(client, `MATCH (e:Entity {id: '${live}'}) RETURN count(e)`);
+      })
+    ).toBe(1);
+    expect(result(await withClient(pool, (c) => removeOrphanEntityNodes(c, one)))).toEqual(nothing);
+    expect(await withClient(pool, entityGraph)).toEqual(after);
+    // Without the table the sweep cannot tell, so it removes nothing.
+    await pool.query("alter table public.entities rename to entities_away");
+    await withClient(pool, async (client) => {
+      await loadAge(client);
+      await cypher(client, `CREATE (:Entity {id: '${randomUUID()}'}) RETURN 1`);
+    });
+    expect(result(await withClient(pool, (c) => removeOrphanEntityNodes(c, one)))).toEqual(nothing);
+  });
+
+  it("the start sweeps stale Entity vertices after the claims, within the budget, logging one line", async () => {
+    const pool = await database();
+    await withClient(pool, seedEntityGraph);
+    const info: string[] = [];
+    const logger = {
+      info: (line: string) => info.push(line),
+      warn: (line: string) => info.push(line)
+    };
+    const cut = await cleanupLegacyClaimNodes(pool, { batchSize: 1, budgetMs: 0, logger });
+    expect(cut).toMatchObject({
+      ok: true,
+      ...nothing,
+      orphanEntities: { ok: true, removed: 1, remaining: 2 }
+    });
+    expect(info).toEqual([
+      expect.stringMatching(
+        /^Orphan Entity vertices: 1 removed in 1 batches, \d+ ms, 2 left \(the next start continues\)$/u
+      )
+    ]);
+    const next = await cleanupLegacyClaimNodes(pool, { logger });
+    expect(next.orphanEntities).toMatchObject({ ok: true, removed: 2, batches: 1, remaining: 0 });
+    expect(info[1]).toMatch(/^Orphan Entity vertices: 2 removed in 1 batches, \d+ ms, 0 left$/u);
+    // A clean graph logs nothing.
+    expect(await cleanupLegacyClaimNodes(pool, { logger })).toMatchObject({
+      ok: true,
+      orphanEntities: { ok: true, removed: 0 }
+    });
+    expect(info).toHaveLength(2);
+    expect((await withClient(pool, entityGraph)).entities).toBe(1);
+  });
+
+  it("a failed Entity sweep does not throw, and the next start finishes it", async () => {
+    const pool = await database();
+    await withClient(pool, seedEntityGraph);
+    // A session whose Entity delete fails; it gets its own query back when released to the pool.
+    const failing = {
+      connect: async () => {
+        const client = await pool.connect();
+        const original = client.query;
+        const release = client.release.bind(client);
+        const query = client.query.bind(client) as (...args: unknown[]) => Promise<unknown>;
+        const patched = client as unknown as { query: unknown; release: unknown };
+        patched.query = (...args: unknown[]) =>
+          typeof args[0] === "string" && args[0].includes("MATCH (e:Entity)")
+            ? Promise.reject(new Error("Entity could not be locked for updating"))
+            : query(...args);
+        patched.release = () => {
+          patched.query = original;
+          patched.release = release;
+          release();
+        };
+        return client;
+      }
+    } as unknown as PgPool;
+    const warnings: string[] = [];
+    const logger = { info: () => undefined, warn: (line: string) => warnings.push(line) };
+    const failed = await cleanupLegacyClaimNodes(failing, { logger });
+    expect(failed).toMatchObject({ ok: false, orphanEntities: { ok: false, removed: 0 } });
+    expect(warnings).toEqual([
+      expect.stringMatching(
+        /^Orphan Entity vertex cleanup failed after 0 removed in 0 batches, \d+ ms \(the next start runs it again\): Entity could not be locked/u
+      )
+    ]);
+    expect((await withClient(pool, entityGraph)).entities).toBe(4);
+    expect(await cleanupLegacyClaimNodes(pool, { logger })).toMatchObject({
+      ok: true,
+      orphanEntities: { ok: true, removed: 3 }
+    });
+    expect((await withClient(pool, entityGraph)).entities).toBe(1);
   });
 
   it("a graph statement does not start a cleanup of its own", async () => {
