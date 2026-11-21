@@ -13,5 +13,5 @@
   "statusConnected": { "message": "Connesso al desktop." },
   "statusCaptured": { "message": "Cattura inviata a Memora Eterna." },
   "statusPairingRequired": { "message": "Associa prima l'estensione nelle impostazioni desktop." },
-  "statusDesktopUnavailable": { "message": "Il desktop Memora Eterna non e disponibile." }
+  "statusDesktopUnavailable": { "message": "Il desktop Memora Eterna non è disponibile." }
 }
