@@ -374,6 +374,10 @@ describe.skipIf(!sidecarInstalled)("changes.* on a real PostgreSQL database", ()
     expect(
       await call(ipcChannels.changesReview, { kind: "overview", id: moved.id, verdict: "apply" })
     ).toEqual({ status: "stale" });
-    expect((await createChangeSetRepository(pool!).pendingCounts()).byKind.overview).toBe(1);
+    const waiting = (await call(ipcChannels.changesList, {
+      kind: "overview",
+      status: "pending_review"
+    })) as { items: unknown[] };
+    expect(waiting.items).toHaveLength(1);
   });
 });

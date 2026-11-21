@@ -715,7 +715,9 @@ describe.skipIf(!sidecarInstalled)("change-sets on a real PostgreSQL database", 
     expect((await events().reviewRun(dismissed, "dismiss")).kind).toBe("dismissed");
     const human = await pass("review", [randomUUID()]);
     const open = await pass("link", [randomUUID()], { finish: false });
-    expect(await changeSets().pendingCounts()).toMatchObject({ byKind: { relation: 1 } });
+    expect(
+      (await changeSets().list({ kind: "relation", status: "pending_review", limit: 50 })).items
+    ).toHaveLength(1);
     let deleted = 0;
     for (let batch = -1; batch !== 0; deleted += batch)
       batch = await events().pruneRuns({ before: new Date(Date.now() + 60_000), limit: 3 });
