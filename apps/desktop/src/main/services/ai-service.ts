@@ -159,7 +159,6 @@ import type {
   AiProviderConfig,
   AiProviderConfigInput,
   AiModelDiscoveryInput,
-  AiParameterCapabilitiesInput,
   LocalEmbeddingLoadStatus
 } from "../../shared/ipc.js";
 import { aiConfigurableTaskSchema, aiModelParametersSchema } from "../../shared/ipc.js";
@@ -892,37 +891,6 @@ export class AiService {
     return true;
   }
 
-  public async listModels(providerId: string): Promise<string[]> {
-    const adapter = await this.createAdapter(providerId);
-    const models = (await adapter.listModels?.()) ?? [],
-      repository = createAiConfigRepository(this.requirePool()),
-      config = (await repository.listProviders()).find((p) => p.id === providerId);
-    if (config) {
-      for (const model of models) {
-        const limits = discoveredModelLimits(model.limits);
-        if (discoveredContextWindow({ modelLimits: limits }))
-          this.discoveredContexts.set(
-            this.contextKey(config.provider, config.baseUrl, model.modelId),
-            limits
-          );
-      }
-      const known = this.discoveredContexts.get(
-        this.contextKey(config.provider, config.baseUrl, String(config.metadata.modelId))
-      );
-      if (known) {
-        await repository.cacheProviderModelContext(
-          config.id,
-          config.provider,
-          String(config.metadata.modelId),
-          config.baseUrl,
-          known
-        );
-        this.configCache.invalidate();
-      }
-    }
-    return models.map((model) => model.modelId);
-  }
-
   public async discoverModels(input: AiModelDiscoveryInput): Promise<string[]> {
     const baseUrl = input.baseUrl ?? defaultBaseUrl(input.provider);
     const adapter =
@@ -954,24 +922,6 @@ export class AiService {
     }
     const modelIds = models.map((model) => model.modelId);
     return [...new Set(modelIds)].sort((left, right) => left.localeCompare(right));
-  }
-
-  public getParameterCapabilities(
-    input: AiParameterCapabilitiesInput
-  ): AiModelParameterCapabilities {
-    const result = providerParameterCapabilities({
-      provider: input.provider,
-      modelId: input.modelId,
-      baseUrl: input.baseUrl ?? defaultBaseUrl(input.provider),
-      capabilities: input.capabilities
-    });
-    const known = discoveredContextWindow({
-      modelLimits: this.discoveredContexts.get(
-        this.contextKey(input.provider, input.baseUrl ?? null, input.modelId)
-      )
-    });
-    if (known && result.contextWindow) result.contextWindow.max = known;
-    return result;
   }
 
   public async connectOpenAiCodex(): Promise<string[]> {

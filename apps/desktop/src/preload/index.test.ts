@@ -277,9 +277,18 @@ describe("the members the legacy sweep removed (F6 T207)", () => {
   // is not one of them (kept, D30).
   const removed: ReadonlyArray<readonly [area: string, member: string]> = [
     ["changes", "pendingCounts"],
-    ["ai", "setTaskRoute"]
+    ["ai", "setTaskRoute"],
+    ["ai", "listModels"],
+    ["ai", "getParameterCapabilities"],
+    ["jobs", "delete"]
   ];
-  const removedChannels = ["changesPendingCounts", "aiTaskRouteSet"];
+  const removedChannels = [
+    "changesPendingCounts",
+    "aiTaskRouteSet",
+    "aiModelsList",
+    "aiParameterCapabilitiesGet",
+    "jobsDelete"
+  ];
 
   it("are absent from the exposed app", async () => {
     await import("./index.js");

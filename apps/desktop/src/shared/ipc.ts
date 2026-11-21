@@ -1182,15 +1182,6 @@ export const aiModelDiscoveryInputSchema = z
     }
   });
 
-export const aiParameterCapabilitiesInputSchema = z
-  .object({
-    provider: aiProviderKindSchema,
-    modelId: z.string().trim().min(1),
-    baseUrl: z.string().url().nullable().optional(),
-    capabilities: z.array(AiCapabilitySchema).default([])
-  })
-  .strict();
-
 export const aiModelListSchema = z.array(z.string().min(1));
 
 export const aiProviderConfigSchema = aiProviderConfigInputSchema
@@ -1575,7 +1566,6 @@ export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
 export type AiProviderConfigInput = z.infer<typeof aiProviderConfigInputSchema>;
 export type AiProviderConfig = z.infer<typeof aiProviderConfigSchema>;
 export type AiModelDiscoveryInput = z.infer<typeof aiModelDiscoveryInputSchema>;
-export type AiParameterCapabilitiesInput = z.infer<typeof aiParameterCapabilitiesInputSchema>;
 export type AiProfile = z.infer<typeof aiProfileSchema>;
 export type AiProfileCreate = z.infer<typeof aiProfileCreateSchema>;
 export type AiProfileUpdate = z.infer<typeof aiProfileUpdateSchema>;
