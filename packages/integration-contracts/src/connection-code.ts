@@ -8,6 +8,13 @@ import { z } from "zod";
  */
 export const integrationConnectionCodePrefix = "memora-connect-1.";
 
+/**
+ * Where a client looks for the gateway without a code (1.1.0): the default port, then the next
+ * ports in order, which the gateway tries when the default one is taken before any free port.
+ * A gateway on a configured or free port outside this range is reached only through its code.
+ */
+export const integrationGatewayPortRange = { first: 47_831, last: 47_840 } as const;
+
 const loopbackHosts: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
 
 /**

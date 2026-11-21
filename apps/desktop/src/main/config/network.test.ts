@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { integrationGatewayPortRange } from "@app/integration-contracts";
 
 import { NetworkConfigSchema, networkConfig } from "./network.js";
 
@@ -39,6 +40,13 @@ describe("the network caps (F6 D34, T190)", () => {
       youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
     });
     expect(Object.isFrozen(networkConfig)).toBe(true);
+  });
+
+  it("tries exactly the port range the contract tells clients to probe", () => {
+    const { defaultPort, fallbackPortCount } = networkConfig.gateway;
+    expect({ first: defaultPort, last: defaultPort + fallbackPortCount }).toEqual(
+      integrationGatewayPortRange
+    );
   });
 
   it("refuses a zero, a fraction and a stray key", () => {
