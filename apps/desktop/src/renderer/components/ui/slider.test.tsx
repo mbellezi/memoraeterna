@@ -166,6 +166,26 @@ describe("slider behaviour", () => {
     expect(onValueCommit).toHaveBeenCalledTimes(1);
   });
 
+  it("formats by default in the interface language (<html lang>), not the system's", () => {
+    const root = dom.document.documentElement;
+    const before = root.lang;
+    try {
+      root.lang = "pt-BR";
+      const html = renderToStaticMarkup(
+        <Slider aria-label="x" value={1234.5} min={0} max={2000} onValueChange={noop} />
+      );
+      expect(html).toContain('aria-valuetext="1.234,5"');
+      root.lang = "en";
+      expect(
+        renderToStaticMarkup(
+          <Slider aria-label="x" value={1234.5} min={0} max={2000} onValueChange={noop} />
+        )
+      ).toContain('aria-valuetext="1,234.5"');
+    } finally {
+      root.lang = before;
+    }
+  });
+
   it("hides the visible value from assistive technology (aria-valuetext says it) and formats in the platform's language by default", () => {
     const html = renderToStaticMarkup(
       <Slider aria-label="x" value={1234.5} min={0} max={2000} onValueChange={noop} />

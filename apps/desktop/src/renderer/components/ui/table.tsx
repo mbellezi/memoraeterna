@@ -80,7 +80,7 @@ export type TableRowProps = Omit<ComponentPropsWithRef<"tr">, "onClick"> & {
 
 /** What inside a row is a control of its own: a click there does not activate the row. */
 const ownControl =
-  'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"]';
+  'a[href], button, label, input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"]';
 
 export function TableRow({
   selected,

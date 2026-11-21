@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
+import { BookOpen, FileText, Mic, Video } from "lucide-react";
 import type { Translator } from "@app/i18n";
 import { Button } from "./button";
-import { ObjectKindGlyph, objectKindTextClass } from "./glyphs";
 import { ErrorState } from "./error-state";
 import { Input } from "./input";
 import { Block } from "./primitives-forms";
@@ -226,53 +226,51 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
         <div className="contents">
           <div className="grid min-w-0 gap-2">
             <Caption>{chips.heading}</Caption>
-            {/* Each chip carries the name of its state under it, as the columns above name theirs. */}
-            <div className="grid min-w-0 grid-cols-[auto_auto_auto_auto] items-start justify-between gap-x-2 gap-y-1">
-              <Button
-                variant="chip"
-                size="sm"
-                data-sample="chip"
-                aria-pressed={books}
-                onClick={() => setBooks((value) => !value)}
-                className="justify-self-start"
-              >
-                <ObjectKindGlyph kind="source" size={14} className={objectKindTextClass.source} />
-                {chips.books}
-              </Button>
-              <Button
-                variant="chip"
-                size="sm"
-                aria-pressed={articles}
-                onClick={() => setArticles((value) => !value)}
-                className="justify-self-start"
-              >
-                {chips.articles}
-              </Button>
-              <Button
-                variant="chip"
-                size="sm"
-                aria-pressed="false"
-                disabled
-                className="justify-self-start"
-              >
-                {chips.videos}
-              </Button>
-              <Button
-                variant="chip"
-                size="sm"
-                aria-pressed="true"
-                disabled
-                className="justify-self-start"
-              >
-                <ObjectKindGlyph kind="topic" size={14} className={objectKindTextClass.topic} />
-                {chips.podcasts}
-              </Button>
-              <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
-              <span className="text-xs text-muted-foreground">{chips.states.rest}</span>
-              <span className="text-xs text-muted-foreground">{chips.states.disabled}</span>
-              <span className="text-xs text-muted-foreground [text-wrap:balance]">
-                {chips.states.disabledSelected}
-              </span>
+            {/* One row at the chips' own gap; each chip carries the name of its state under it, as the
+                columns above name theirs. The caption is as wide as its chip and wraps there. All four
+                chips have one neutral icon: a disabled chip draws it in its own ink. */}
+            <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-2">
+              <div className="grid w-fit gap-1">
+                <Button
+                  variant="chip"
+                  size="sm"
+                  data-sample="chip"
+                  aria-pressed={books}
+                  onClick={() => setBooks((value) => !value)}
+                >
+                  <BookOpen aria-hidden="true" />
+                  {chips.books}
+                </Button>
+                <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
+              </div>
+              <div className="grid w-fit gap-1">
+                <Button
+                  variant="chip"
+                  size="sm"
+                  aria-pressed={articles}
+                  onClick={() => setArticles((value) => !value)}
+                >
+                  <FileText aria-hidden="true" />
+                  {chips.articles}
+                </Button>
+                <span className="text-xs text-muted-foreground">{chips.states.rest}</span>
+              </div>
+              <div className="grid w-fit gap-1">
+                <Button variant="chip" size="sm" aria-pressed="false" disabled>
+                  <Video aria-hidden="true" />
+                  {chips.videos}
+                </Button>
+                <span className="text-xs text-muted-foreground">{chips.states.disabled}</span>
+              </div>
+              <div className="grid w-fit gap-1">
+                <Button variant="chip" size="sm" aria-pressed="true" disabled>
+                  <Mic aria-hidden="true" />
+                  {chips.podcasts}
+                </Button>
+                <span className="w-0 min-w-full text-xs text-muted-foreground [text-wrap:balance]">
+                  {chips.states.disabledSelected}
+                </span>
+              </div>
             </div>
           </div>
           <div className="grid min-w-0 grid-cols-2 items-start gap-x-3">

@@ -190,6 +190,7 @@ describe("table rows that roam", () => {
             <TableRow key={id} {...roving.getRowProps(index)} onActivate={() => onActivate(id)}>
               <TableCell>
                 {id}
+                <label htmlFor={`box-${id}`}>marcar {id}</label>
                 <button type="button">abrir {id}</button>
               </TableCell>
             </TableRow>
@@ -232,6 +233,9 @@ describe("table rows that roam", () => {
     const onActivate = vi.fn();
     await dom.render(<Roaming onActivate={onActivate} />);
     await dom.act(() => rows()[0]!.querySelector<HTMLButtonElement>("button")!.click());
+    expect(onActivate).not.toHaveBeenCalled();
+    // A label belongs to its field: a click on it is not the row's either.
+    await dom.act(() => rows()[0]!.querySelector<HTMLElement>("label")!.click());
     expect(onActivate).not.toHaveBeenCalled();
     await dom.act(() => rows()[1]!.querySelector<HTMLElement>("td")!.click());
     expect(onActivate).toHaveBeenCalledWith("b");

@@ -27,8 +27,8 @@ describe("button markup", () => {
     expect(html("default")).toContain("min-h-9");
     expect(html("compact")).toContain("min-h-8");
     expect(html("sm")).toContain("min-h-7");
-    expect(html("icon")).toMatch(/size-8 p-0/u);
-    expect(html("iconSm")).toMatch(/size-6 p-0/u);
+    expect(html("icon")).toMatch(/size-8 shrink-0 p-0/u);
+    expect(html("iconSm")).toMatch(/size-6 shrink-0 p-0/u);
     for (const size of ["icon", "iconSm"] as const) expect(html(size)).not.toContain("min-h-");
   });
 
@@ -143,6 +143,24 @@ describe("button markup", () => {
       </Button>
     ])
       expect(renderToStaticMarkup(unselected)).not.toContain("<svg");
+  });
+
+  it("a disabled or unavailable button draws every icon in its own ink, whatever colour the caller gave the icon", () => {
+    const coloured = (props: object, variant?: "link" | "chip" | "primary") =>
+      renderToStaticMarkup(
+        <Button variant={variant ?? "secondary"} {...props}>
+          <svg className="text-warning" />
+          Podcasts
+        </Button>
+      );
+    for (const props of [{ disabled: true }, { unavailable: true }])
+      for (const variant of ["primary", "chip", "link"] as const)
+        expect(coloured(props, variant), `${JSON.stringify(props)} ${variant}`).toContain(
+          "[&amp;_svg]:text-secondary-foreground"
+        );
+    // An available or a busy button leaves the caller's colour alone.
+    expect(coloured({})).not.toContain("[&amp;_svg]:text-secondary-foreground");
+    expect(coloured({ busy: true })).not.toContain("[&amp;_svg]:text-secondary-foreground");
   });
 
   it("unavailable is the same look with aria-disabled and no disabled attribute, so it stays focusable", () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ComponentPropsWithRef, type CSSProperties } from "react";
 import { cn } from "../../lib/cn";
+import { interfaceLanguage } from "../../lib/document-language";
 
 export type SliderProps = Omit<
   ComponentPropsWithRef<"input">,
@@ -16,14 +17,15 @@ export type SliderProps = Omit<
   min: number;
   max: number;
   step?: number;
-  /** The value in words, shown beside the bar and spoken as its value text ("0,35", "45 s"). Default: the number in the platform's number format. */
+  /** The value in words, shown beside the bar and spoken as its value text ("0,35", "45 s"). Default: the number in the interface language's format (`<html lang>`). */
   format?: (value: number) => string;
   /** Classes for the whole control (its width: the bar fills what the readout leaves). */
   className?: string;
 };
 
-/** The number in the platform's language ("0,35" in pt-BR). */
-const defaultFormat = (value: number): string => new Intl.NumberFormat().format(value);
+/** The number in the interface language ("0,35" in pt-BR), never the operating system's. */
+const defaultFormat = (value: number): string =>
+  new Intl.NumberFormat(interfaceLanguage()).format(value);
 
 /** The share of the range, 0-100, drawn as the accent fill. */
 export const sliderFill = (value: number, min: number, max: number): number =>

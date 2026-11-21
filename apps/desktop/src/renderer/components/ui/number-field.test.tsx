@@ -357,6 +357,25 @@ describe("number field behaviour", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(0.0000002);
   });
 
+  it("with no locale prop writes and reads in the interface language (<html lang>)", async () => {
+    const root = dom.document.documentElement;
+    const before = root.lang;
+    try {
+      root.lang = "pt-BR";
+      const { onValueChange, element } = mount({ max: 100000 });
+      await dom.render(element(0.35));
+      expect(input().value).toBe("0,35");
+      await type("1.000");
+      await blur();
+      expect(onValueChange).toHaveBeenLastCalledWith(1000);
+      root.lang = "en";
+      await dom.render(element(0.5));
+      expect(input().value).toBe("0.5");
+    } finally {
+      root.lang = before;
+    }
+  });
+
   it("reads what is typed in the field's own locale", async () => {
     const { onValueChange, element } = mount({ locale: "pt-BR", max: 100000 });
     await dom.render(element(10));

@@ -8,6 +8,7 @@ import {
   type KeyboardEvent
 } from "react";
 import { cn } from "../../lib/cn";
+import { interfaceLanguage } from "../../lib/document-language";
 import { FieldError } from "./text-field";
 
 export type NumberFieldProps = Omit<
@@ -62,7 +63,7 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
  * three ("1.000" and "1.234,5" in pt-BR; "1,234.5" in en; "12 345,6" in fr, whose group mark is a narrow
  * no-break space, also accepted as a plain space or a no-break space). A minus is `-`, U+2212 or the
  * locale's own; a leading `+` is allowed. Anything else, including the other language's decimal mark ("12.5"
- * in pt-BR), is not a number: the caller says so. `locale` defaults to the platform's.
+ * in pt-BR), is not a number: the caller says so. `locale` defaults to the interface language (`<html lang>`), never the operating system's.
  */
 export function parseNumber(text: string, locale?: string): number | null {
   const parts = new Intl.NumberFormat(locale).formatToParts(-12345.6);
@@ -121,7 +122,7 @@ export function NumberField({
   suffix,
   format,
   parse: parseText,
-  locale,
+  locale: localeProp,
   invalidMessage,
   invalid = false,
   disabled,
@@ -133,6 +134,8 @@ export function NumberField({
   "aria-describedby": callerDescribedBy,
   ...props
 }: NumberFieldProps) {
+  // The interface language (`<html lang>`) unless the caller says another: never the operating system's.
+  const locale = localeProp ?? interfaceLanguage();
   const write =
     format ??
     ((number: number) =>

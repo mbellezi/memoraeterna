@@ -7,8 +7,8 @@ export const buttonSizes = {
   default: "min-h-9 px-3 py-1.5",
   compact: "min-h-8 px-2.5 py-1",
   sm: "min-h-7 px-2.5 py-0.5",
-  icon: "size-8 p-0",
-  iconSm: "size-6 p-0"
+  icon: "size-8 shrink-0 p-0",
+  iconSm: "size-6 shrink-0 p-0"
 } as const;
 
 export type ButtonSize = keyof typeof buttonSizes;
@@ -74,16 +74,22 @@ const variants = {
 // the variant's colours whole (the classes would otherwise race by stylesheet order), a pressed chip
 // keeps its semibold, and nothing hovers. Every variant keeps the box, the ghost included: a button that
 // cannot be used is still shown as a button; only the link variant differs (below).
+// A button that cannot be used draws every icon in its own ink, whatever colour class the caller put on
+// the icon (a category hue would read as a live signal): the descendant selector outweighs a utility class.
+const inkOnIcons = "[&_svg]:text-secondary-foreground";
+
 // A link sits in running text, so a boxed disabled link would break the line: it keeps no box, takes
 // secondary ink and a dashed underline (dashed still means "cannot be used").
 const unavailableLinkLook = cn(
   "cursor-not-allowed border-transparent bg-transparent text-secondary-foreground",
-  "underline decoration-dashed underline-offset-4"
+  "underline decoration-dashed underline-offset-4",
+  inkOnIcons
 );
 
 const unavailableLook = cn(
   "cursor-not-allowed border-dashed border-border-strong bg-soft text-secondary-foreground",
-  "aria-pressed:font-semibold"
+  "aria-pressed:font-semibold",
+  inkOnIcons
 );
 
 export function Button({

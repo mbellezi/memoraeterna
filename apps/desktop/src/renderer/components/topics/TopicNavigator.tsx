@@ -306,7 +306,12 @@ export function TopicNavigatorView({
           aria-label={t("explore.navigator.branchLabel")}
           className="sticky top-0 z-[1] -mx-1 mt-2 flex items-center gap-1 bg-background px-1 pb-1"
         >
-          <Button variant="ghost" size="sm" className="max-w-full text-xs" onClick={hoist.onExit}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="max-w-full gap-1 text-xs"
+            onClick={hoist.onExit}
+          >
             <ChevronLeft aria-hidden="true" className="size-3.5" />
             {t("explore.navigator.wholeTree")}
           </Button>
