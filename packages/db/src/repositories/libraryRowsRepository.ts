@@ -318,13 +318,15 @@ export interface LibraryStatementScope {
 const queryPattern = `'%' || replace(replace(replace(f_unaccent($2::text), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'`;
 
 /**
- * The names of a source's creators as one text, for the query to match: every creator, whatever the
- * role (a row shows its authors, or every creator when none is an author).
+ * True when one of the source's creators has a name that matches the text query: every creator,
+ * whatever the role (a row shows its authors, or every creator when none is an author), each name
+ * on its own, so a query never matches across two creators' names.
  */
-const creatorNamesSql = (source: string) => `coalesce((
-      select string_agg(c.value ->> 'name', ' ')
+const creatorMatchSql = (source: string) => `exists (
+      select 1
         from jsonb_array_elements(case when jsonb_typeof(${source}.metadata #> '{descriptor,creators}') = 'array'
-                                       then ${source}.metadata #> '{descriptor,creators}' else '[]'::jsonb end) c), '')`;
+                                       then ${source}.metadata #> '{descriptor,creators}' else '[]'::jsonb end) c
+       where f_unaccent(c.value ->> 'name') ilike ${queryPattern})`;
 
 /** True when the source has a primary placement on a live topic below the tree's root. */
 const placedSql = (source: string) => `exists (
@@ -369,7 +371,7 @@ const candidatesCte = (scope: LibraryStatementScope, inline = false) => `candida
      and ($2::text is null or f_unaccent(s.title) ilike ${queryPattern}${
        scope.query
          ? `
-          or f_unaccent(${creatorNamesSql("s")}) ilike ${queryPattern}
+          or ${creatorMatchSql("s")}
           or s.id in (select id from query_place_sources)`
          : ""
      })${scope.topic ? "\n     and s.id in (select id from topic_primary_sources)" : ""}${

@@ -516,6 +516,39 @@ describe.skipIf(!sidecarInstalled)("the Library's read model on a real database"
     expect((await all({ filter: { place: "none" } })).total).toBe(6);
   });
 
+  it("reads a source whose only primary placement is on a retired topic as having no place, in the filter and the facet", async () => {
+    await pool.query("update topics set retired_at = now(), redirect_to = $2 where id = $1", [
+      topic.nutrition,
+      topic.biology
+    ]);
+    try {
+      const none = await all({ filter: { place: "none" }, facets: true });
+      expect(none.rows.map((row) => row.id)).toContain(s.article);
+      expect(none.total).toBe(7);
+      expect(none.facets!.territories.at(-1)).toEqual({ topic: null, count: none.total });
+      // The row says the same: no place.
+      expect(byId(none, s.article!).place).toBeNull();
+    } finally {
+      await pool.query("update topics set retired_at = null, redirect_to = null where id = $1", [
+        topic.nutrition
+      ]);
+    }
+    expect((await all({ filter: { place: "none" } })).total).toBe(6);
+  });
+
+  it("tests each creator's name on its own: a query never spans two names", async () => {
+    const ids = async (query: string) =>
+      (await all({ filter: { query } })).rows.map((row) => row.id).sort();
+    // "Editor", "Bia" and "Caio" are the creators of one source: each name alone is found ...
+    expect(await ids("caio")).toEqual([s.cell]);
+    expect(await ids("bia")).toEqual([s.cell]);
+    // ... and a query that would need two of them at once is not (names joined by a space before).
+    expect(await ids("editor bia")).toEqual([]);
+    expect(await ids("bia caio")).toEqual([]);
+    expect(await ids("ana souza")).toEqual([s.basics]);
+    expect(await ids("souza ana")).toEqual([]);
+  });
+
   it("matches the creators and the place crumbs as well as the title (ND4)", async () => {
     const ids = async (query: string) =>
       (await all({ filter: { query } })).rows.map((row) => row.id).sort();
