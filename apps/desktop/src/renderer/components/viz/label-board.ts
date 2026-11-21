@@ -437,9 +437,10 @@ export function wrapTextBalanced(text: string, width: number, options: WrapOptio
 /**
  * What a wrapped line ending on a function word ("Savings superestima a / retenção…") costs in the
  * balance, in em of the font: another break of the same line count is taken when it widens the
- * widest line by less than this (T200 review C2-15). 3 em (36-39 px at 12-13 px, under a fifth of a
- * dial label's width) clears every such end on the round-3 fixture at 11 and 40 in pt-BR and en;
- * 1 em left three, 2 em one ("Collective memory and / the relearning…").
+ * widest line by less than this (T200 review C2-15), and when it adds no one-word line. 3 em (36-39
+ * px at 12-13 px, under a fifth of a dial label's width) leaves one such end on the round-3 fixture
+ * at 11 and 40 in pt-BR and en ("Sílabas sem sentido / controlam o / conhecimento prévio", where
+ * every other three-line break strands a word); 1 em and 2 em left more.
  */
 export const danglingWordPenaltyEm = 3;
 
@@ -479,19 +480,17 @@ function lessDangling(base: WrapResult, width: number, options: WrapOptions): Wr
     lines: base.lines,
     score: score(base.lines, Math.max(...base.lines.map((line) => measure(line, font))))
   };
-  // The balanced wrap's other promise holds: no one-word last line where it had none.
-  const lastAlone = textWords(base.lines.at(-1)!).length === 1;
+  // The balanced wrap's other promise holds: no more one-word lines than it had ("Sílabas / sem
+  // sentido controlam…" is worse than "…controlam o / conhecimento prévio").
+  const alone = base.lines.filter((line) => textWords(line).length === 1).length;
   const search = (from: number, left: number, breaks: number[]) => {
     if (left === 1) {
       if (lineWidth(from, words.length) > width - reserve + wrapEpsilon) return;
-      if (!lastAlone && words.length - from === 1) return;
+      const starts = [0, ...breaks];
       const ends = [...breaks, words.length];
-      const lines = ends.map((end, index) =>
-        words.slice(index === 0 ? 0 : ends[index - 1], end).join(" ")
-      );
-      const widest = Math.max(
-        ...ends.map((end, index) => lineWidth(index === 0 ? 0 : ends[index - 1]!, end))
-      );
+      if (starts.filter((start, index) => ends[index]! - start === 1).length > alone) return;
+      const lines = ends.map((end, index) => words.slice(starts[index], end).join(" "));
+      const widest = Math.max(...ends.map((end, index) => lineWidth(starts[index]!, end)));
       const value = score(lines, widest);
       if (value < best.score - 1e-6) best = { lines, score: value };
       return;
