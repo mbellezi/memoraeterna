@@ -5,6 +5,8 @@ import {
   buildSidecar,
   determinismFailures,
   determinismNearEqual,
+  determinismNearEqualTotal,
+  determinismNearEqualWords,
   labelDriftLimitPx,
   timingLines,
   verifyRendered,
@@ -305,6 +307,35 @@ describe("the timing log and the determinism verdicts", () => {
       "  determinism dial success dark 1440 neighbours-40: near-equal: 22 px, max Δ1"
     ]);
     expect(determinismNearEqual([line()])).toEqual([]);
+  });
+
+  it("totals the near-equal pairs for the top of check.json and the summary line (round 7)", () => {
+    const near = (count: number) =>
+      line({
+        pixels: {
+          reason: "pixel",
+          x: 0,
+          y: 0,
+          expected: null,
+          actual: null,
+          count,
+          maxDelta: 1,
+          nearEqual: true
+        }
+      });
+    const failed = line({
+      same: false,
+      pixels: { reason: "pixel", x: 0, y: 0, expected: null, actual: null, count: 9, maxDelta: 4 }
+    });
+    const total = determinismNearEqualTotal([near(22), line(), near(5), failed]);
+    expect(total).toEqual({ jobs: 2, pixels: 27, largest: 22 });
+    expect(determinismNearEqualWords(total)).toBe(
+      "; determinism near-equal: 2 jobs, 27 px (largest 22)"
+    );
+    expect(determinismNearEqualTotal([line()])).toEqual({ jobs: 0, pixels: 0, largest: 0 });
+    expect(determinismNearEqualWords({ jobs: 1, pixels: 22, largest: 22 })).toBe(
+      "; determinism near-equal: 1 job, 22 px (largest 22)"
+    );
   });
 });
 

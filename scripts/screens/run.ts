@@ -105,6 +105,7 @@ import {
   validateOutName,
   writeChecks
 } from "./outputs";
+import { determinismNearEqualTotal, determinismNearEqualWords } from "./verify";
 import type { CaptureLine, DeterminismLine } from "./verify";
 
 export const allThemes: readonly ScreenTheme[] = ["light", "dark"];
@@ -599,12 +600,16 @@ export async function main(argv: readonly string[]): Promise<number> {
       harnessSummary = written.summary;
       timings = written.timings;
     }
+    // The near-equal pairs at the top of the record and in the summary line (round 7, §3).
+    const nearEqual =
+      harness && args.determinism ? determinismNearEqualTotal(captured.determinism) : null;
     const checkText = `${JSON.stringify(
       {
         run,
         locale: args.locale,
         surfaces: selected.map((entry) => entry.id),
         ...summary,
+        ...(nearEqual ? { determinism: { nearEqual } } : {}),
         blockedRequests: captured.blocked,
         results: captured.results,
         ...(harness
@@ -633,7 +638,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     // A harness folder collects runs: each keeps its own check file, and `check.<locale>.json` is the latest in that language.
     if (harness) writeChecks(outDirectory, run, args.locale, checkText);
     console.log(
-      `screens: ${summary.failed} failure(s) in ${summary.total} capture(s); ${outDirectory}`
+      `screens: ${summary.failed} failure(s) in ${summary.total} capture(s)${nearEqual ? determinismNearEqualWords(nearEqual) : ""}; ${outDirectory}`
     );
     for (const line of harnessSummary) console.log(line);
     for (const failure of summary.failures.slice(0, 30)) console.log(`  FAIL ${failure}`);
