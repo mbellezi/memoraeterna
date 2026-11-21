@@ -1,21 +1,25 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createTranslator } from "@app/i18n";
+import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { toAnnouncement, VizAnnouncer } from "./announcer";
 import { cursorStep, useChartCursor } from "./chart-cursor";
 import { ChartFrame, type ChartState } from "./chart-frame";
 import { tableMeasure } from "./font-metrics";
 import { growShape, SvgFocusRing } from "./focus-ring";
-import { HowToRead, SwatchDot } from "./how-to-read";
+import { countPhrase } from "./headline";
+import { HowToRead, SwatchDot, SwatchKindMark } from "./how-to-read";
 import { Readout, ReadoutBars, ReadoutList } from "./readout";
 import { Sparkline, sparklinePaths } from "./sparkline";
 import {
   DialSample,
+  emptySample,
   fullSample,
   labelDrift,
   sampleLayout,
-  VizPrimitivesSheet
+  standfirstOf,
+  VizPrimitivesSheet,
+  type VizSample
 } from "./viz-primitives-sheet";
 
 const pt = createTranslator("pt-BR", { missingKeyBehavior: "throw" });
@@ -310,5 +314,143 @@ describe("determinism (A7): two renders of the same input are the same bytes", (
     expect(first).toContain('data-state="loading"');
     expect(first).not.toContain("data-label-drift-px");
     expect(render()).toBe(first);
+  });
+});
+
+describe("the primitives sheet, round 3 of the review", () => {
+  const sheet = (translator = pt, preloaded: VizSample | Error = fullSample) =>
+    renderToStaticMarkup(
+      <VizPrimitivesSheet
+        translator={translator}
+        load={() => new Promise(() => undefined)}
+        preloaded={preloaded}
+      />
+    );
+  const stanceOfKind = {
+    sup: "supports",
+    ext: "extends",
+    exa: "example_of",
+    dep: "depends_on",
+    rel: "related",
+    con: "contradicts"
+  } as const;
+
+  it("every mark of the 11-neighbour sample carries its kind glyph; the dense board draws dots (item 1)", () => {
+    for (const translator of [pt, en]) {
+      const list = fullSample.neighbours11;
+      const html = renderToStaticMarkup(
+        <DialSample
+          layout={sampleLayout(translator, list, tableMeasure)}
+          list={list}
+          label="dial"
+          measure={tableMeasure}
+        />
+      );
+      const marks = [...html.matchAll(/data-viz-mark="([a-z_]+)"/gu)].map((match) => match[1]);
+      const glyphs = [...html.matchAll(/data-viz-mark-glyph="([a-z_]+)"/gu)].map(
+        (match) => match[1]
+      );
+      expect(marks).toHaveLength(list.length);
+      expect(glyphs).toEqual(marks);
+      expect([...marks].sort()).toEqual(list.map((item) => stanceOfKind[item.kind]).sort());
+      expect(html.match(/data-viz-mark-hollow=""/gu) ?? []).toHaveLength(
+        list.filter((item) => item.suggested).length
+      );
+      const dense = fullSample.neighbours40;
+      const board = renderToStaticMarkup(
+        <DialSample
+          layout={sampleLayout(translator, dense, tableMeasure)}
+          list={dense}
+          label="board"
+          measure={tableMeasure}
+        />
+      );
+      expect(board).not.toContain("data-viz-mark=");
+    }
+    // The primitive knocks the glyph out in the sheet colour, and draws it in the hue when hollow.
+    const solid = renderToStaticMarkup(<SwatchKindMark kind="extends" />);
+    expect(solid).toContain("color:var(--surface-raised)");
+    const hollow = renderToStaticMarkup(<SwatchKindMark kind="extends" hollow />);
+    expect(hollow).toMatch(/color:var\(--stance-[a-z-]+\)/u);
+  });
+
+  it("stands each header on its column's text edge, at 11 and at 40 (item 2)", () => {
+    for (const translator of [pt, en])
+      for (const list of [fullSample.neighbours11, fullSample.neighbours40]) {
+        const layout = sampleLayout(translator, list, tableMeasure);
+        expect(layout.defects).toEqual([]);
+        for (const header of layout.headers) {
+          const first = layout.labels.find(
+            (label) => label.groupId === header.groupId && label.side === header.side
+          )!;
+          expect(header.x).toBe(first.x);
+          // The words' edge meets the labels' edge: left on the right side, right on the left.
+          if (header.side === "R") expect(header.box.x0).toBe(first.box.x0);
+          else expect(header.box.x1).toBe(first.box.x1);
+        }
+      }
+  });
+
+  it("the reading panel shows what its count says: five rows and 'e mais 6 · Ver como lista' (item 3)", () => {
+    for (const translator of [pt, en]) {
+      const html = sheet(translator);
+      const label = translator("viz.sample.listLabel");
+      const start = html.indexOf(`<ul aria-label="${label}"`);
+      expect(start).toBeGreaterThan(0);
+      const list = html.slice(start, html.indexOf("</ul>", start));
+      const shown = (list.match(/<li /gu) ?? []).length;
+      const more = /data-viz-readout-more="">(.*?)<\/p>/su.exec(html)?.[1] ?? "";
+      const rest = fullSample.neighbours11.length - shown;
+      expect(shown).toBe(5);
+      expect(more).toContain(countPhrase(translator, "andMore", rest));
+      expect(more).toContain(translator("viz.chart.showList"));
+      expect(html).toContain(`${label} · ${fullSample.neighbours11.length}<`);
+    }
+  });
+
+  it("the standfirst adds to the headline in five languages, zero parts dropped (item 4)", () => {
+    const list = fullSample.neighbours11;
+    const decidedOnly = list.filter((item) => !item.suggested);
+    const sameBranch = list.filter((item) => item.path[0] === list[0]!.path[0]);
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale, { missingKeyBehavior: "throw" });
+      const full = standfirstOf(t, list);
+      const pendingWord = t("viz.sample.pending", { values: { kinds: "" } }).trim();
+      expect(full, locale).toContain(pendingWord);
+      // It never repeats the headline's "N sugestões aguardam decisão".
+      expect(full).not.toContain(countPhrase(t, "suggestions", 3));
+      expect(full).toMatch(/\.$/u);
+      // No suggestion pending: no "pendentes" part.
+      expect(standfirstOf(t, decidedOnly)).not.toContain(pendingWord);
+      expect(standfirstOf(t, decidedOnly).length).toBeGreaterThan(1);
+      // No other branch: no "ligada a 0 outros ramos".
+      const noBranch = standfirstOf(t, sameBranch);
+      expect(noBranch).not.toMatch(/(^|\s)0(\s|$)/u);
+      expect(noBranch).not.toBe(full);
+      expect(standfirstOf(t, [])).toBe("");
+    }
+    expect(standfirstOf(pt, list)).toBe(
+      "Apoiada por 3 notas e ligada a 2 outros ramos; pendentes: 1 apoio, 1 exemplo, 1 contradição."
+    );
+  });
+
+  it("in empty and error no card claims a drawing it does not show (item 6)", () => {
+    for (const translator of [pt, en]) {
+      const empty = sheet(translator, emptySample);
+      const failed = sheet(translator, new Error("offline"));
+      expect(empty).toContain('data-state="empty"');
+      expect(failed).toContain('data-state="error"');
+      for (const [html, key] of [
+        [empty, "viz.sample.stateEmpty"],
+        [failed, "viz.sample.stateError"]
+      ] as const) {
+        expect(html).not.toContain(translator("viz.sample.boardNote"));
+        // The board card and the reading card each say it.
+        expect(html.split(translator(key)).length - 1).toBe(2);
+      }
+      const ready = sheet(translator);
+      expect(ready).toContain(translator("viz.sample.boardNote"));
+      expect(ready).not.toContain("data-viz-state-line");
+    }
   });
 });

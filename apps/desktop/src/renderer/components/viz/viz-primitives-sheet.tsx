@@ -40,9 +40,10 @@ import {
 import {
   BandStrip,
   HowToRead,
+  KindMark,
   SwatchArc,
   SwatchBox,
-  SwatchDot,
+  SwatchKindMark,
   SwatchLine,
   SwatchOtherBranch,
   SwatchSpoke,
@@ -92,10 +93,12 @@ export interface VizSample {
   sparkline: readonly number[];
 }
 
-/** A fixed 90-day series (no random numbers): a slow rise with a weekly peak. */
-export const sampleSparkline: readonly number[] = Array.from(
-  { length: 90 },
-  (_, day) => Math.round(2 + day / 12) + (day % 7 === 0 ? 2 : 0)
+/**
+ * A fixed 90-day series (no random numbers) whose shape reads at a glance: from 1 note a day to 9,
+ * rising faster in the last month, with a small slow wobble (never a weekly saw-tooth).
+ */
+export const sampleSparkline: readonly number[] = Array.from({ length: 90 }, (_, day) =>
+  Math.max(0, Math.round(1 + 8 * (day / 89) ** 1.5 + 0.6 * Math.sin(day / 4)))
 );
 
 /** The record's round-3 neighbours and the series: what the success fixture answers. */
@@ -155,7 +158,8 @@ export function sampleLayout(
   return sweepDialLabels({
     groups,
     geometry: round3Geometry(dense),
-    style: sweepStyles[dense ? "dense" : "full"],
+    // No kind arcs here: each header stands on its column's text edge (round 3, item 2).
+    style: { ...sweepStyles[dense ? "dense" : "full"], headerAnchor: "column" },
     measure,
     locale: translator.locale
   });
@@ -281,7 +285,8 @@ export function DialSample({
       ))}
       {layout.marks.map((mark) => {
         const item = kinds.get(mark.id);
-        const hue = kind(stanceOf[item?.kind ?? "rel"]).color;
+        const relation = stanceOf[item?.kind ?? "rel"];
+        const hue = kind(relation).color;
         const selected = layout.labels.find((each) => each.id === mark.id)?.selected ?? false;
         const r = style.markRadius;
         return (
@@ -294,16 +299,22 @@ export function DialSample({
                 style={{ fill: ink("--surface-raised"), stroke: ink("--accent"), strokeWidth: 2 }}
               />
             ) : null}
-            {item?.suggested ? (
+            {/* ≤12: the disc carries its kind glyph (knocked out, or in the hue when hollow); at
+                13-40 the record draws an 8 px dot with no glyph (design §5.1 round 3). */}
+            {!dense ? (
+              <KindMark
+                kind={relation}
+                cx={mark.x}
+                cy={mark.y}
+                r={r}
+                hollow={item?.suggested ?? false}
+              />
+            ) : item?.suggested ? (
               <circle
                 cx={round1(mark.x)}
                 cy={round1(mark.y)}
                 r={r - 1}
-                style={{
-                  fill: ink("--surface-raised"),
-                  stroke: hue,
-                  strokeWidth: dense ? 1.75 : 2
-                }}
+                style={{ fill: ink("--surface-raised"), stroke: hue, strokeWidth: 1.75 }}
               />
             ) : (
               <circle cx={round1(mark.x)} cy={round1(mark.y)} r={r} style={{ fill: hue }} />
@@ -515,7 +526,11 @@ function Block({
   );
 }
 
-/** Loading in the dial's own shape and size: two label columns around the 424 px disc (C1-13). */
+/**
+ * Loading in the dial's own shape and size: the standfirst's line, two label columns around the
+ * 424 px disc (C1-13), and the "Como ler" and footer lines, so the frame keeps the loaded height
+ * (round 3, item 15: it was 35 px short) and nothing below it jumps.
+ */
 function DialSkeleton() {
   const column = (side: string) => (
     <div className={`grid w-48 content-center gap-5 ${side}`}>
@@ -525,10 +540,15 @@ function DialSkeleton() {
     </div>
   );
   return (
-    <div className="flex h-[560px] items-center justify-center gap-6">
-      {column("justify-items-end")}
-      <Skeleton className="h-[424px] w-[424px] shrink-0" style={{ borderRadius: "50%" }} />
-      {column("justify-items-start")}
+    <div className="grid gap-3" data-viz-dial-skeleton="">
+      <Skeleton className="h-4 w-3/5" />
+      <div className="flex h-[518px] items-center justify-center gap-6">
+        {column("justify-items-end")}
+        <Skeleton className="h-[424px] w-[424px] shrink-0" style={{ borderRadius: "50%" }} />
+        {column("justify-items-start")}
+      </div>
+      <Skeleton className="h-3 w-2/5" />
+      <Skeleton className="h-3 w-1/4" />
     </div>
   );
 }
@@ -547,12 +567,11 @@ function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): Read
     (a, b) => order.indexOf(fixtureId(a.item, a.index)) - order.indexOf(fixtureId(b.item, b.index))
   );
   return indexed.map(({ item, index }) => {
-    const hue = kind(stanceOf[item.kind]).token;
     const bandWord = translator(bandWordKey[item.band]);
     return {
       id: fixtureId(item, index),
       title: titleIn(translator.locale, item.title),
-      lead: <SwatchDot token={hue} hollow={item.suggested} />,
+      lead: <SwatchKindMark kind={stanceOf[item.kind]} hollow={item.suggested} />,
       meta: kindWord(translator, stanceOf[item.kind], 1),
       trailing: item.suggested ? `${translator("viz.sample.suggested")} · ${bandWord}` : bandWord
     };
@@ -560,10 +579,11 @@ function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): Read
 }
 
 /**
- * The standfirst from the sample's own numbers (C1-10): "Apoiada por 3 notas e ligada a 1 outro
- * ramo; 3 sugestões aguardam decisão: 1 apoio, 1 exemplo, 1 contradição."
+ * The standfirst from the sample's own numbers (C1-10), adding to the headline, never repeating it
+ * (round 3, item 4): "Apoiada por 3 notas e ligada a 2 outros ramos; pendentes: 1 apoio, 1
+ * exemplo, 1 contradição." Each part drops when its count is zero; with nothing to say it is "".
  */
-function standfirstOf(translator: Translator, list: readonly FixtureNeighbour[]): string {
+export function standfirstOf(translator: Translator, list: readonly FixtureNeighbour[]): string {
   const { locale } = translator;
   const supports = list.filter((item) => item.kind === "sup" && !item.suggested).length;
   const branches = new Set(list.filter(isCross).map((item) => item.path[0])).size;
@@ -588,19 +608,12 @@ function standfirstOf(translator: Translator, list: readonly FixtureNeighbour[])
       ? [`${formatCount(locale, count)}\u00a0${kindWord(translator, k, count)}`]
       : [];
   });
-  const awaiting =
-    suggested.length > 0
-      ? pluralize(
-          translator,
-          { one: "viz.sample.awaitingOne", other: "viz.sample.awaitingOther" },
-          suggested.length,
-          {
-            suggestions: countPhrase(translator, "suggestions", suggested.length),
-            kinds: byKind.join(", ")
-          }
-        )
+  const pending =
+    byKind.length > 0
+      ? translator("viz.sample.pending", { values: { kinds: byKind.join(", ") } })
       : "";
-  return `${sentenceCase([facts, awaiting].filter(Boolean).join("; "), locale)}.`;
+  const text = [facts, pending].filter(Boolean).join("; ");
+  return text ? `${sentenceCase(text, locale)}.` : "";
 }
 
 function ScalesBlock({ translator }: { translator: Translator }) {
@@ -609,106 +622,138 @@ function ScalesBlock({ translator }: { translator: Translator }) {
     { step: 1, key: "viz.sample.cellSome" },
     { step: 2, key: "viz.sample.cellMany" }
   ] as const;
+  const deltaFont: VizFont = { family: "ui", size: 12, weight: 400 };
   return (
-    <Block title={translator("viz.sample.blocks.scales")}>
-      {/* The kinds in the dial's clockwise order, read down each column (C1-11). */}
-      <ul className="m-0 grid list-none grid-flow-col grid-rows-3 gap-x-4 gap-y-2 p-0 text-sm">
-        {kindOrder.map((k) => {
-          const scale = kind(k);
-          return (
-            <li key={k} className="flex items-center gap-2">
-              <span aria-hidden="true" className="inline-flex" style={{ color: scale.color }}>
-                <StanceGlyph stance={scale.glyph} />
-              </span>
-              <span style={{ color: scale.color }}>{kindWord(translator, k, 1)}</span>
-              <SwatchLine token={scale.token} />
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex flex-wrap items-start gap-6 text-xs text-secondary-foreground">
-        <figure className="m-0 grid gap-1">
-          <span className="inline-flex items-center gap-1" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((step) => (
-              <SwatchBox key={step} token={seq(step)} outlined={step < 3} width={22} height={14} />
-            ))}
-          </span>
-          <figcaption>{translator("viz.sample.ramp")}</figcaption>
-        </figure>
-        <figure className="m-0 grid gap-1">
-          <span className="inline-flex items-start gap-2">
-            {cells.map(({ step, key }) => (
-              <span key={step} className="grid justify-items-center gap-1">
-                <SwatchBox token={cell(step)} outlined width={22} height={14} />
-                <span>{translator(key)}</span>
-              </span>
-            ))}
-          </span>
-          <figcaption>{translator("viz.sample.cells")}</figcaption>
-        </figure>
-      </div>
-      <ul className="m-0 grid list-none gap-1 p-0">
-        {[3, -2, 0].map((value) => {
-          const change = delta(value, { locale: translator.locale });
-          const zero = 40;
-          return (
-            <li
-              key={value}
-              className="flex items-center gap-2 text-xs tabular-nums text-secondary-foreground"
-            >
-              <svg aria-hidden="true" width={80} height={12} className="block">
-                <line
-                  x1={zero}
-                  y1={0}
-                  x2={zero}
-                  y2={12}
-                  style={{ stroke: "var(--text-tertiary)", strokeWidth: 1 }}
-                />
-                {change.token ? (
-                  <rect
-                    x={change.sign > 0 ? zero : zero - change.length}
-                    y={3}
-                    width={change.length}
-                    height={6}
-                    style={{ fill: `var(${change.token})` }}
+    <Block title={translator("viz.sample.blocks.scales")} className="@container">
+      {/* Two columns once the card is wide (960 px, the card alone on its row); one at 1440. */}
+      <div className="grid min-w-0 content-start gap-4 @3xl:grid-cols-2 @3xl:gap-x-8">
+        <div className="grid min-w-0 content-start gap-4">
+          {/* The kinds in the dial's clockwise order, read down each column (C1-11). */}
+          <ul className="m-0 grid list-none grid-flow-col grid-rows-3 gap-x-4 gap-y-2 p-0 text-sm">
+            {kindOrder.map((k) => {
+              const scale = kind(k);
+              return (
+                <li key={k} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="inline-flex" style={{ color: scale.color }}>
+                    <StanceGlyph stance={scale.glyph} />
+                  </span>
+                  <span style={{ color: scale.color }}>{kindWord(translator, k, 1)}</span>
+                  <SwatchLine token={scale.token} />
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-start gap-6 text-xs text-secondary-foreground">
+            <figure className="m-0 grid gap-1">
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((step) => (
+                  <SwatchBox
+                    key={step}
+                    token={seq(step)}
+                    outlined={step < 3}
+                    width={22}
+                    height={14}
                   />
-                ) : null}
-              </svg>
-              <span>{change.text}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="grid gap-1 border-t border-border pt-3">
-        <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
-          {translator("viz.sample.blocks.legend")}
-        </h3>
-        <HowToRead
-          label={translator("viz.howToRead.label")}
-          items={[
-            {
-              id: "decided",
-              mark: <SwatchSpoke token={kind("supports").token} />,
-              text: translator("viz.sample.decided")
-            },
-            {
-              id: "suggested",
-              mark: <SwatchSpoke token={kind("supports").token} dashed />,
-              text: translator("viz.sample.suggested")
-            },
-            {
-              id: "arc",
-              mark: <SwatchArc tokens={[kind("supports").token, kind("contradicts").token]} />,
-              text: translator("viz.sample.arc")
-            },
-            { id: "band", mark: <BandStrip />, text: translator("viz.sample.ring") },
-            {
-              id: "branch",
-              mark: <SwatchOtherBranch />,
-              text: translator("viz.sample.otherBranch")
-            }
-          ]}
-        />
+                ))}
+              </span>
+              <figcaption>{translator("viz.sample.ramp")}</figcaption>
+            </figure>
+            <figure className="m-0 grid gap-1">
+              {/* Equal columns, so each word sits under its own cell; every key cell keeps the 1 px
+              `--thread` outline the record prescribes, "nenhuma" (1.10:1) included. */}
+              <span className="grid grid-cols-[repeat(3,4rem)] items-start">
+                {cells.map(({ step, key }) => (
+                  <span key={step} className="grid justify-items-center gap-1">
+                    <SwatchBox token={cell(step)} outlined width={22} height={14} />
+                    <span>{translator(key)}</span>
+                  </span>
+                ))}
+              </span>
+              <figcaption>{translator("viz.sample.cells")}</figcaption>
+            </figure>
+          </div>
+          <figure className="m-0 grid gap-1 text-xs text-secondary-foreground">
+            {/* Each number stands at its bar's end: right of a rise, left of a fall, beside zero. */}
+            <svg
+              aria-hidden="true"
+              width={160}
+              height={54}
+              viewBox="0 0 160 54"
+              className="block"
+              data-viz-delta=""
+            >
+              <line
+                x1={80}
+                y1={0}
+                x2={80}
+                y2={54}
+                style={{ stroke: "var(--text-tertiary)", strokeWidth: 1 }}
+              />
+              {[3, -2, 0].map((value, row) => {
+                const change = delta(value, { locale: translator.locale, pxPerUnit: 12 });
+                const y = row * 18;
+                const end = change.sign > 0 ? 80 + change.length : 80 - change.length;
+                return (
+                  <g key={value}>
+                    {change.token ? (
+                      <rect
+                        x={change.sign > 0 ? 80 : end}
+                        y={y + 5}
+                        width={change.length}
+                        height={8}
+                        style={{ fill: `var(${change.token})` }}
+                      />
+                    ) : null}
+                    <text
+                      x={change.sign < 0 ? end - 4 : end + 4}
+                      y={y + 13}
+                      textAnchor={change.sign < 0 ? "end" : "start"}
+                      style={{
+                        ...vizTextStyle(deltaFont),
+                        fill: "var(--text-secondary)",
+                        fontVariantNumeric: "tabular-nums"
+                      }}
+                    >
+                      {change.text}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+            <figcaption>{translator("viz.sample.delta")}</figcaption>
+          </figure>
+        </div>
+        <div className="grid content-start gap-1 border-t border-border pt-3 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">
+          <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
+            {translator("viz.sample.blocks.legend")}
+          </h3>
+          <HowToRead
+            label={translator("viz.howToRead.label")}
+            items={[
+              {
+                id: "decided",
+                mark: <SwatchSpoke token={kind("supports").token} />,
+                text: translator("viz.sample.decided")
+              },
+              {
+                id: "suggested",
+                mark: <SwatchSpoke token={kind("supports").token} dashed />,
+                text: translator("viz.sample.suggested")
+              },
+              {
+                id: "arc",
+                mark: <SwatchArc tokens={[kind("supports").token, kind("contradicts").token]} />,
+                text: translator("viz.sample.arc")
+              },
+              { id: "band", mark: <BandStrip />, text: translator("viz.sample.ring") },
+              {
+                id: "branch",
+                mark: <SwatchOtherBranch />,
+                text: translator("viz.sample.otherBranch")
+              }
+            ]}
+          />
+        </div>
       </div>
     </Block>
   );
@@ -726,12 +771,22 @@ function HeadlinesBlock({ translator }: { translator: Translator }) {
   ];
   return (
     <Block title={translator("viz.sample.blocks.headlines")}>
-      <table className="w-full border-collapse text-xs text-secondary-foreground">
+      {/* Four equal columns; the card's height is its content's (round 3, item 13). */}
+      <table className="w-full table-fixed border-collapse text-xs text-secondary-foreground">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground">
+            {[0, 1, 2, 40].map((count) => (
+              <th key={count} scope="col" className="w-1/4 py-1 pr-3 font-normal tabular-nums">
+                {formatCount(translator.locale, count)}
+              </th>
+            ))}
+          </tr>
+        </thead>
         <tbody>
           {names.map((name) => (
             <tr key={name} className="border-b border-border last:border-b-0">
               {[0, 1, 2, 40].map((count) => (
-                <td key={count} className="py-1 pr-3 tabular-nums">
+                <td key={count} className="py-1 pr-3 align-top tabular-nums">
                   {pluralize(translator, vizHeadlineTemplates[name], count) || "—"}
                 </td>
               ))}
@@ -743,20 +798,90 @@ function HeadlinesBlock({ translator }: { translator: Translator }) {
   );
 }
 
+/**
+ * The reading panel while the sample loads, in the loaded panel's shape and height (title, path,
+ * kind line, five rows, the "e mais" line, the sparkline), so the row it shares with the frame
+ * does not grow when the sample arrives (round 3, item 15).
+ */
+function ReadoutSkeleton() {
+  return (
+    <div className="grid content-start gap-3" aria-hidden="true">
+      <Skeleton className="h-5 w-11/12" />
+      <Skeleton className="h-5 w-3/5" />
+      <Skeleton className="h-3 w-4/5" />
+      <Skeleton className="h-3 w-3/5" />
+      <Skeleton className="mt-2 h-3 w-1/2" />
+      <Skeleton className="mt-4 h-3 w-2/5" />
+      {[0, 1, 2, 3, 4].map((row) => (
+        <Skeleton key={row} className="h-14 w-full" />
+      ))}
+      <Skeleton className="h-3 w-2/5" />
+      <Skeleton className="mt-4 h-6 w-3/4" />
+    </div>
+  );
+}
+
+/** The reading panel lists this many rows, then "e mais N · Ver como lista". */
+const readoutRows = 5;
+
+/**
+ * What a card that shows the sample says when the sample has nothing to show (round 3, item 6): a
+ * skeleton while it loads, its own line when it is empty or failed, so no caption claims a drawing
+ * that is not there.
+ */
+function StateLine({
+  translator,
+  status,
+  skeleton
+}: {
+  translator: Translator;
+  status: ChartState["status"];
+  skeleton?: ReactNode;
+}) {
+  if (status === "ready") return null;
+  if (status === "loading")
+    return (
+      skeleton ?? (
+        <div className="grid gap-2" aria-hidden="true">
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-3 w-3/5" />
+          <Skeleton className="h-3 w-2/3" />
+        </div>
+      )
+    );
+  return (
+    <p className="m-0 text-sm text-secondary-foreground" data-viz-state-line={status}>
+      {translator(status === "empty" ? "viz.sample.stateEmpty" : "viz.sample.stateError")}
+    </p>
+  );
+}
+
 type SampleState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; sample: VizSample };
 
-/** The sheet. `load` answers the sample (the screen module's fake `window.app`). */
+/**
+ * The sheet. `load` answers the sample (the screen module's fake `window.app`). `preloaded` starts
+ * it in the ready (a sample) or error (an Error) state without loading, so a server render shows
+ * that state (the tests'; the screen never passes it).
+ */
 export function VizPrimitivesSheet({
   translator,
-  load: loadSample
+  load: loadSample,
+  preloaded
 }: {
   translator: Translator;
   load: () => Promise<VizSample>;
+  preloaded?: VizSample | Error;
 }) {
-  const [state, setState] = useState<SampleState>({ status: "loading" });
+  const [state, setState] = useState<SampleState>(() =>
+    preloaded === undefined
+      ? { status: "loading" }
+      : preloaded instanceof Error
+        ? { status: "error", message: preloaded.message }
+        : { status: "ready", sample: preloaded }
+  );
   const [view, setView] = useState<ChartView>("chart");
   const { measure, source } = useVizMeasureState(tableMeasure);
   // The canvas failed in a renderer (not a server render, where the table is the measure).
@@ -771,9 +896,10 @@ export function VizPrimitivesSheet({
         })
     );
   }, [loadSample]);
+  const loadOnMount = preloaded === undefined;
   useEffect(() => {
-    fetchSample();
-  }, [fetchSample]);
+    if (loadOnMount) fetchSample();
+  }, [fetchSample, loadOnMount]);
   const retry = useCallback(() => {
     setState({ status: "loading" });
     fetchSample();
@@ -895,7 +1021,16 @@ export function VizPrimitivesSheet({
             state={chartState}
             chart={
               layouts && measure ? (
-                <DialSample layout={layouts.full} list={list} label={headline} measure={measure} />
+                // At least the skeleton's dial height, so a shorter layout (en) does not shrink
+                // the frame when it arrives (round 3, item 15).
+                <div className="flex min-h-[510px] items-center">
+                  <DialSample
+                    layout={layouts.full}
+                    list={list}
+                    label={headline}
+                    measure={measure}
+                  />
+                </div>
               ) : null
             }
             table={<ReadoutList label={translator("viz.sample.listLabel")} rows={rows} />}
@@ -908,12 +1043,12 @@ export function VizPrimitivesSheet({
                 items={[
                   {
                     id: "decided",
-                    mark: <SwatchDot token={kind("supports").token} />,
+                    mark: <SwatchKindMark kind="supports" />,
                     text: translator("viz.sample.decided")
                   },
                   {
                     id: "suggested",
-                    mark: <SwatchDot token={kind("supports").token} hollow />,
+                    mark: <SwatchKindMark kind="supports" hollow />,
                     text: translator("viz.sample.suggested")
                   },
                   { id: "ring", mark: <BandStrip />, text: translator("viz.sample.ring") },
@@ -930,64 +1065,98 @@ export function VizPrimitivesSheet({
           />
         </Block>
         <Block title={translator("viz.sample.blocks.details")}>
-          {selected && layouts ? (
-            <Readout
-              label={translator("viz.readout.label")}
-              title={titleIn(translator.locale, selected.title)}
-              path={selected.path.map((place) => placeIn(translator.locale, place))}
-              lines={[
-                `${kindPhrase(translator, stanceOf[selected.kind], 1, "readout")} · ${translator(
-                  "viz.sample.confidence",
-                  { values: { band: translator(bandWordKey[selected.band]) } }
-                )}`
-              ]}
-            >
-              <ReadoutSection
-                title={translator("viz.sample.listLabel")}
-                count={formatCount(translator.locale, rows.length)}
+          {/* As tall as its loading skeleton in every language, so nothing moves on arrival. */}
+          <div
+            className={
+              chartState.status === "ready" || chartState.status === "loading"
+                ? "grid min-h-[670px] content-start gap-3"
+                : "grid content-start gap-3"
+            }
+          >
+            {selected && layouts ? (
+              <Readout
+                label={translator("viz.readout.label")}
+                title={titleIn(translator.locale, selected.title)}
+                path={selected.path.map((place) => placeIn(translator.locale, place))}
+                lines={[
+                  `${kindPhrase(translator, stanceOf[selected.kind], 1, "readout")} · ${translator(
+                    "viz.sample.confidence",
+                    { values: { band: translator(bandWordKey[selected.band]) } }
+                  )}`
+                ]}
               >
-                <p className="m-0 text-xs tabular-nums text-secondary-foreground">
-                  {`${pluralize(
-                    translator,
-                    { one: "viz.sample.decidedCountOne", other: "viz.sample.decidedCountOther" },
-                    list.length - suggestions
-                  )} · ${pluralize(
-                    translator,
-                    {
-                      one: "viz.sample.suggestedCountOne",
-                      other: "viz.sample.suggestedCountOther"
-                    },
-                    suggestions
-                  )}`}
-                </p>
-                <ReadoutList
-                  label={translator("viz.sample.listLabel")}
-                  rows={rows.slice(0, 5)}
-                  selectedId={selectedId}
-                />
-              </ReadoutSection>
-            </Readout>
-          ) : null}
-          {sample && sample.sparkline.length > 0 ? (
-            <figure className="m-0 grid gap-1">
-              <Sparkline
-                values={sample.sparkline}
-                label={translator("viz.sample.sparkline", {
-                  values: {
-                    first: formatCount(translator.locale, sample.sparkline[0] ?? 0),
-                    last: formatCount(translator.locale, lastValue)
-                  }
-                })}
-                lastText={translator("viz.sample.today", {
-                  values: { count: formatCount(translator.locale, lastValue) }
-                })}
-                width={220}
+                <ReadoutSection
+                  title={translator("viz.sample.listLabel")}
+                  count={formatCount(translator.locale, rows.length)}
+                >
+                  <p className="m-0 text-xs tabular-nums text-secondary-foreground">
+                    {`${pluralize(
+                      translator,
+                      { one: "viz.sample.decidedCountOne", other: "viz.sample.decidedCountOther" },
+                      list.length - suggestions
+                    )} · ${pluralize(
+                      translator,
+                      {
+                        one: "viz.sample.suggestedCountOne",
+                        other: "viz.sample.suggestedCountOther"
+                      },
+                      suggestions
+                    )}`}
+                  </p>
+                  <ReadoutList
+                    label={translator("viz.sample.listLabel")}
+                    rows={rows.slice(0, readoutRows)}
+                    selectedId={selectedId}
+                  />
+                  {rows.length > readoutRows ? (
+                    // The rest is one switch away: the same twin switch as the frame's footer, so
+                    // the count in the section's title and what shows agree (round 3, item 3).
+                    <p
+                      className="m-0 flex flex-wrap items-center gap-x-1 px-2 text-xs text-secondary-foreground"
+                      data-viz-readout-more=""
+                    >
+                      <span>{countPhrase(translator, "andMore", rows.length - readoutRows)}</span>
+                      <span aria-hidden="true">·</span>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="px-1"
+                        onClick={() => setView("table")}
+                      >
+                        {translator("viz.chart.showList")}
+                      </Button>
+                    </p>
+                  ) : null}
+                </ReadoutSection>
+              </Readout>
+            ) : (
+              <StateLine
+                translator={translator}
+                status={chartState.status}
+                skeleton={<ReadoutSkeleton />}
               />
-              <figcaption className="text-xs text-secondary-foreground">
-                {translator("viz.sample.sparklineCaption")}
-              </figcaption>
-            </figure>
-          ) : null}
+            )}
+            {sample && sample.sparkline.length > 0 ? (
+              <figure className="m-0 grid gap-1">
+                <Sparkline
+                  values={sample.sparkline}
+                  label={translator("viz.sample.sparkline", {
+                    values: {
+                      first: formatCount(translator.locale, sample.sparkline[0] ?? 0),
+                      last: formatCount(translator.locale, lastValue)
+                    }
+                  })}
+                  lastText={translator("viz.sample.today", {
+                    values: { count: formatCount(translator.locale, lastValue) }
+                  })}
+                  width={220}
+                />
+                <figcaption className="text-xs text-secondary-foreground">
+                  {translator("viz.sample.sparklineCaption")}
+                </figcaption>
+              </figure>
+            ) : null}
+          </div>
           <figure className="m-0 flex items-center gap-3 text-xs text-secondary-foreground">
             <svg aria-hidden="true" width={48} height={48} viewBox="0 0 48 48" className="block">
               <circle cx={24} cy={24} r={8} style={{ fill: kind("extends").color }} />
@@ -1000,8 +1169,16 @@ export function VizPrimitivesSheet({
       <Block
         id="viz-label-board"
         title={translator("viz.sample.blocks.board")}
-        note={translator("viz.sample.boardNote")}
+        // The note claims the drawing below: only when it is drawn (round 3, item 6).
+        {...(layouts && measure ? { note: translator("viz.sample.boardNote") } : {})}
       >
+        {!(layouts && measure) ? (
+          <StateLine
+            translator={translator}
+            status={chartState.status === "ready" ? "loading" : chartState.status}
+            skeleton={<Skeleton className="h-[480px] w-full" />}
+          />
+        ) : null}
         {layouts && measure ? (
           <>
             <DialSample
@@ -1021,7 +1198,18 @@ export function VizPrimitivesSheet({
                 },
                 {
                   id: "marks",
-                  mark: <SwatchLine token="--border-strong" strokeWidth={1} />,
+                  // The square the board draws around each mark.
+                  mark: (
+                    <svg width={12} height={12} viewBox="0 0 12 12" className="block">
+                      <rect
+                        x={2.5}
+                        y={2.5}
+                        width={7}
+                        height={7}
+                        style={{ fill: "none", stroke: "var(--border-strong)", strokeWidth: 1 }}
+                      />
+                    </svg>
+                  ),
                   text: translator("viz.sample.debugMarks")
                 },
                 {
@@ -1042,7 +1230,7 @@ export function VizPrimitivesSheet({
       <div
         id="viz-lower"
         tabIndex={-1}
-        className="grid min-w-0 gap-4 focus:outline-none xl:grid-cols-2"
+        className="grid min-w-0 items-start gap-4 focus:outline-none xl:grid-cols-2"
       >
         <ScalesBlock translator={translator} />
         <HeadlinesBlock translator={translator} />

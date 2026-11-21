@@ -256,6 +256,7 @@ export function round3Groups(
 
 /** The fixture's titles and places in English, for the `en` captures (T201's fixtures do the same). */
 export const round3TitlesEn: Readonly<Record<string, string>> = {
+  [round3Centre.title]: "The savings measure estimates how much earlier learning eases relearning",
   "Ebbinghaus reaprendeu listas de sílabas sem sentido":
     "Ebbinghaus relearned lists of nonsense syllables",
   "A economia na reaprendizagem cai rápido nas primeiras horas":
