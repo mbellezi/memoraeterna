@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
+import { cn } from "../../lib/cn";
 import { Button } from "./button";
 import { Dialog, DialogContent } from "./dialog";
 import { RunningRing, SolidTriangle } from "./solid-glyphs";
@@ -42,6 +43,12 @@ export interface ConfirmDialogProps {
   danger?: boolean;
   /** The caller's own work is running: nothing can be pressed and Esc, the scrim and × do not close it. */
   busy?: boolean;
+  /**
+   * The caller is still preparing (counting what the action would touch): the ring and these words on
+   * the status line, where the working words show; the action stays at half strength through
+   * `canConfirm`. Cancel, Esc and × still close. While the action runs, its working words win.
+   */
+  pending?: string | null;
   /** A failure the caller holds (its own work failed); shown where `onConfirm`'s sentence shows. */
   error?: string | null;
   /** False while the children are not filled in well enough to confirm: the action rests at half strength. */
@@ -96,6 +103,7 @@ function ConfirmDialogBody({
   onConfirm,
   danger = false,
   busy = false,
+  pending,
   error = null,
   canConfirm = true,
   size = "sm",
@@ -111,6 +119,7 @@ function ConfirmDialogBody({
   const sessionRef = useRef(0);
   const working = busy || running;
   const shownFailure = failure ?? error;
+  const statusWords = working ? (busyLabel ?? t("ui.confirm.working")) : (pending ?? null);
 
   // Opening and closing both start clean: no failure, no run (adjusted while rendering, not in an effect).
   const [shownOpen, setShownOpen] = useState(open);
@@ -181,29 +190,34 @@ function ConfirmDialogBody({
             {children}
           </div>
         ) : null}
-        {shownFailure ? (
-          <p
-            role="alert"
-            className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm font-semibold text-foreground [text-wrap:pretty]"
-          >
-            <SolidTriangle className="mt-0.5 text-danger" />
-            <span className="min-w-0">{shownFailure}</span>
-          </p>
-        ) : null}
-        {/* The status line has a row of its own above the buttons, its height kept while empty, so
-            the buttons never move when the words arrive: long words wrap in the line, not the row. */}
-        <div className="mt-1 grid min-w-0 gap-2">
+        {/* The footer's first row says what is going on: the failure, or the status line (preparing
+            or working). The status line keeps its height while empty, and a one-line failure takes
+            that same row, so the buttons sit at one offset in ready, preparing, working and failed;
+            long words wrap in their row, never into the buttons' row. */}
+        {/* A flex column, not a grid: a grid row would ignore the empty line's negative margin. */}
+        <div className="flex min-w-0 flex-col gap-2">
+          {shownFailure ? (
+            <p
+              role="alert"
+              className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm font-semibold text-foreground [text-wrap:pretty]"
+            >
+              <SolidTriangle className="mt-0.5 text-danger" />
+              <span className="min-w-0">{shownFailure}</span>
+            </p>
+          ) : null}
           {/* Always mounted, so a screen reader hears the words when they arrive. */}
           <p
             role="status"
-            className="m-0 flex min-h-5 min-w-0 items-center gap-2 text-sm text-secondary-foreground"
+            className={cn(
+              "m-0 flex min-w-0 items-center gap-2 text-sm text-secondary-foreground",
+              // The failure takes the reserved row; an empty line beside it gives back its gap too.
+              !shownFailure ? "min-h-5" : statusWords === null ? "-mt-2" : null
+            )}
           >
-            {working ? (
+            {statusWords !== null ? (
               <>
                 <RunningRing />
-                <span className="min-w-0 [text-wrap:balance]">
-                  {busyLabel ?? t("ui.confirm.working")}
-                </span>
+                <span className="min-w-0 [text-wrap:balance]">{statusWords}</span>
               </>
             ) : null}
           </p>
@@ -246,7 +260,7 @@ function ConfirmDialogBody({
  * in the dialog as a sentence with the danger triangle (`role="alert"`), focus still on the action,
  * so Enter tries again. The failure clears when the dialog opens or closes or the action runs again;
  * a run that settles after its dialog closed is ignored. `canConfirm={false}` is the other look: the action
- * at half strength. `danger` colours the action with the danger tokens and never gives it the first
+ * at half strength; with `pending` the status line also says what is still being prepared. `danger` colours the action with the danger tokens and never gives it the first
  * focus, so Enter never erases by reflex. Always modal.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {

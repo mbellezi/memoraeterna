@@ -327,6 +327,40 @@ describe("the confirm dialog", () => {
     expect(statusText()).toBe("");
   });
 
+  it("says what the caller is still preparing on the status line, closable, the action waiting", async () => {
+    const onOpenChange = vi.fn();
+    await dom.render(
+      dialog({ pending: "Contando os registros…", canConfirm: false, onOpenChange })
+    );
+    expect(statusText()).toBe("Contando os registros…");
+    expect(dom.host.querySelector('[role="status"] [aria-hidden="true"]')).not.toBeNull();
+    expect(dom.host.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(action().disabled).toBe(true);
+    expect(cancel().hasAttribute("aria-disabled")).toBe(false);
+    expect(dom.host.querySelector('[role="dialog"]')?.hasAttribute("data-busy")).toBe(false);
+    // × hides only while working, so it stays while preparing.
+    expect(dom.host.querySelector(`[aria-label="${t("ui.close")}"]`)).not.toBeNull();
+    await press(cancel());
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    // While the action runs, its working words win over the preparing ones.
+    await dom.render(dialog({ pending: "Contando os registros…", busy: true }));
+    expect(statusText()).toBe(t("ui.confirm.working"));
+  });
+
+  it("puts a failure in the status line's row, so the buttons keep their offset", async () => {
+    await dom.render(dialog({ error: "A contagem falhou." }));
+    const alert = dom.host.querySelector('[role="alert"]')!;
+    const status = dom.host.querySelector('[role="status"]')!;
+    // One footer: the failure, then the status line (still mounted, without its reserved height).
+    expect(alert.parentElement).toBe(status.parentElement);
+    expect(alert.nextElementSibling).toBe(status);
+    expect(status.className).not.toContain("min-h-5");
+    // The empty line gives back the row gap, so the failure stands exactly where the line stood.
+    expect(status.className).toContain("-mt-2");
+    await dom.render(dialog());
+    expect(dom.host.querySelector('[role="status"]')?.className).toContain("min-h-5");
+  });
+
   it("forgets a failure once it closes", async () => {
     await dom.render(dialog({ onConfirm: () => "Não deu certo." }));
     await press(action());
