@@ -37,6 +37,9 @@ describe("F6 legacy drop (migration 0068)", () => {
           table: "atomic_note_source_links",
           name: "atomic_note_source_links_claim_id_claims_id_fk"
         }
+      ],
+      deletes: [
+        { link: "claim_entity_links", statement: expect.stringMatching(/^DELETE FROM "entities"/u) }
       ]
     });
     // The reference goes first, then the link table, then the table it links (no CASCADE).
@@ -76,8 +79,22 @@ describe("F6 legacy drop (migration 0068)", () => {
     expect(droppedBy(`-- header\n\n${breakpoint}DROP TABLE "claims";${breakpoint}`)).toEqual({
       tables: ["claims"],
       columns: [],
-      constraints: []
+      constraints: [],
+      deletes: []
     });
+    // The claim-only delete is recognised only whole, and only before the tables go.
+    const deleteStatement = migration
+      .split(breakpoint.trim())
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("DELETE FROM"))!;
+    expect(() =>
+      droppedBy(
+        deleteStatement.replace(/ AND NOT EXISTS \(SELECT 1 FROM "entity_mentions"[^)]*\)/u, "")
+      )
+    ).toThrow(/does not recognise/u);
+    expect(() => droppedBy(`DROP TABLE "claims";${breakpoint}${deleteStatement}`)).toThrow(
+      /before the link table/u
+    );
   });
 
   it("follows 0067 in the journal and closes the seed manifest", async () => {

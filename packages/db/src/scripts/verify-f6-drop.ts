@@ -56,12 +56,23 @@ interface Dropped {
   tables: string[];
   columns: Array<{ table: string; column: string }>;
   constraints: Array<{ table: string; name: string }>;
+  /** The claim-only entity delete, with the dropped link table it reads. */
+  deletes: Array<{ link: string; statement: string }>;
 }
 
 const statementForms = {
   table: /^DROP TABLE "([a-z_]+)";?$/u,
   column: /^ALTER TABLE "([a-z_]+)" DROP COLUMN "([a-z_]+)";?$/u,
-  constraint: /^ALTER TABLE "([a-z_]+)" DROP CONSTRAINT "([a-z0-9_]+)";?$/u
+  constraint: /^ALTER TABLE "([a-z_]+)" DROP CONSTRAINT "([a-z0-9_]+)";?$/u,
+  claimOnlyEntities: new RegExp(
+    [
+      '^DELETE FROM "entities" e WHERE EXISTS \\(SELECT 1 FROM "([a-z_]+)" l WHERE l\\.entity_id = e\\.id\\)',
+      'AND NOT EXISTS \\(SELECT 1 FROM "entity_mentions" m WHERE m\\.entity_id = e\\.id\\)',
+      'AND NOT EXISTS \\(SELECT 1 FROM "atomic_note_entity_links" n WHERE n\\.entity_id = e\\.id\\)',
+      'AND NOT EXISTS \\(SELECT 1 FROM "entity_relations" r WHERE r\\.subject_entity_id = e\\.id OR r\\.object_entity_id = e\\.id\\);?$'
+    ].join(" "),
+    "u"
+  )
 } as const;
 
 /**
@@ -69,7 +80,7 @@ const statementForms = {
  * left out) must be one of the three forms above: an unrecognised one, or a `CASCADE`, fails.
  */
 export function droppedBy(sql: string): Dropped {
-  const dropped: Dropped = { tables: [], columns: [], constraints: [] };
+  const dropped: Dropped = { tables: [], columns: [], constraints: [], deletes: [] };
   for (const part of sql.split("--> statement-breakpoint")) {
     const statement = part
       .split("\n")
@@ -82,8 +93,12 @@ export function droppedBy(sql: string): Dropped {
     const table = statementForms.table.exec(statement);
     const column = statementForms.column.exec(statement);
     const constraint = statementForms.constraint.exec(statement);
+    const claimOnly = statementForms.claimOnlyEntities.exec(statement);
     if (table) dropped.tables.push(table[1]!);
-    else if (column) dropped.columns.push({ table: column[1]!, column: column[2]! });
+    else if (claimOnly) {
+      assert.equal(dropped.tables.length, 0, "the claim-only entities go before the link table");
+      dropped.deletes.push({ link: claimOnly[1]!, statement });
+    } else if (column) dropped.columns.push({ table: column[1]!, column: column[2]! });
     else if (constraint) dropped.constraints.push({ table: constraint[1]!, name: constraint[2]! });
     else assert.fail(`0068 holds a statement the verifier does not recognise: ${statement}`);
   }
@@ -93,7 +108,7 @@ export function droppedBy(sql: string): Dropped {
 // ---------------------------------------------------------------------------------------------
 // Shape and counts
 
-async function tableNames(db: PgPool): Promise<string[]> {
+async function tableNames(db: Queryable): Promise<string[]> {
   const result = await db.query<{ name: string }>(
     `select relname as name from pg_class
       where relnamespace = 'public'::regnamespace and relkind in ('r', 'p') order by relname`
@@ -101,7 +116,9 @@ async function tableNames(db: PgPool): Promise<string[]> {
   return result.rows.map((row) => row.name);
 }
 
-async function tableCounts(db: PgPool): Promise<Record<string, number>> {
+type Queryable = Pick<PoolClient, "query">;
+
+async function tableCounts(db: Queryable): Promise<Record<string, number>> {
   const names = await tableNames(db);
   const result = await db.query<Record<string, number>>(
     `select ${names.map((name) => `(select count(*) from "${name}")::int as "${name}"`).join(", ")}`
@@ -316,7 +333,7 @@ export const checksumRowBound = 1_000_000;
  * 64-bit hash of each row's JSON without the dropped columns), for tables at or under the bound.
  */
 async function keptChecksums(
-  db: PgPool,
+  db: Queryable,
   dropped: Dropped,
   counts: Record<string, number>
 ): Promise<{ sums: Record<string, string>; skipped: Array<{ table: string; rows: number }> }> {
@@ -608,6 +625,21 @@ async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped
   const before = await shape(db);
   const countsBefore = await tableCounts(db);
   const sumsBefore = await keptChecksums(db, dropped, countsBefore);
+  // What the kept tables must hold after: before, or, when 0068 deletes the claim-only entities,
+  // the state after its delete statements (and their cascades), measured in a rolled-back
+  // transaction.
+  const expectedAfter = dropped.deletes.length
+    ? await withClient(db, async (client) => {
+        await client.query("begin");
+        try {
+          for (const { statement } of dropped.deletes) await client.query(statement);
+          const counts = await tableCounts(client);
+          return { counts, sums: (await keptChecksums(client, dropped, counts)).sums };
+        } finally {
+          await client.query("rollback");
+        }
+      })
+    : { counts: countsBefore, sums: sumsBefore.sums };
   const rowsBefore = await droppedRows(db, dropped);
   const historyBefore = await historyCount(db);
 
@@ -620,11 +652,15 @@ async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped
 
   const countsAfter = await tableCounts(db);
   const keptCounts = Object.fromEntries(
-    Object.entries(countsBefore).filter(([table]) => !dropped.tables.includes(table))
+    Object.entries(expectedAfter.counts).filter(([table]) => !dropped.tables.includes(table))
   );
-  assert.deepEqual(countsAfter, keptCounts, "the row count of every kept table is equal");
+  assert.deepEqual(countsAfter, keptCounts, "the row count of every kept table is as expected");
   const sumsAfter = await keptChecksums(db, dropped, countsAfter);
-  assert.deepEqual(sumsAfter.sums, sumsBefore.sums, "every kept table's rows are equal (checksum)");
+  assert.deepEqual(
+    sumsAfter.sums,
+    expectedAfter.sums,
+    "every kept table's rows are as expected (checksum)"
+  );
   const after = await shape(db);
   const expected = withoutDropped(before, dropped, on);
   for (const key of Object.keys(expected) as Array<keyof Shape>)
@@ -694,9 +730,9 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
     // Batches of one: the loop runs, not only the first statement.
     const graphPresent = await verifyClaimCleanup(history, "with the graph", 1);
     assert.equal(graphPresent.claimNodesBefore, 2, "the graph held two Claim vertices");
-    // The fixture's entity 22 is linked only by claim 32: 0068 keeps it (item 5 is not applied).
+    // The fixture's entity 22 is linked only by claim 32: 0068 deletes it, and keeps entity 21.
     assert.equal(drop.gate.claimOnlyEntities, 1, "the fixture holds one entity only a claim links");
-    assert.equal(drop.gate.claimOnlyEntitiesLeft, 1, "0068 keeps that entity");
+    assert.equal(drop.gate.claimOnlyEntitiesLeft, 0, "0068 deletes that entity");
 
     // 2. An empty database from the baseline: the same shape, and no graph to clean.
     const empty = await database("memora_f6_drop_empty");
