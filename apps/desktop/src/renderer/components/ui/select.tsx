@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 /** One choice of a `Select`. */
@@ -38,9 +38,12 @@ const isGroup = <T extends string>(
 /**
  * The select (D17): a native `<select>` on the tokens, so the list, typing to jump and the keyboard
  * are the platform's own and the popup follows the theme (`color-scheme`). The field boundary is
- * `--border-strong`; invalid swaps it for `--state-danger`; disabled is visibly off (half strength on
- * the soft fill). The 2 px accent ring sits outside (+2). Name it with a `<label htmlFor>` or
- * `aria-label`; `ref`, `id`, `name` and `aria-*` reach the `<select>`.
+ * `--border-strong`; invalid swaps it for `--state-danger` (the reason is the caller's text, linked
+ * with `aria-describedby`). Disabled keeps the strong boundary and sits on the soft fill with its
+ * value in `--text-secondary`, so a locked value never reads as the quieter placeholder
+ * (`--text-tertiary`), and a tertiary lock takes the chevron's place: it cannot open. The 2 px accent ring sits outside
+ * (+2). Name it with a `<label htmlFor>` or `aria-label`; `ref`, `id`, `name` and `aria-*` reach
+ * the `<select>`.
  */
 export function Select<T extends string = string>({
   value,
@@ -61,7 +64,7 @@ export function Select<T extends string = string>({
     <span
       className={cn(
         "relative inline-flex w-full min-w-0",
-        disabled ? "cursor-not-allowed opacity-50" : null,
+        disabled ? "cursor-not-allowed" : null,
         className
       )}
     >
@@ -72,12 +75,17 @@ export function Select<T extends string = string>({
         aria-invalid={invalid || undefined}
         onChange={(event) => onValueChange(event.currentTarget.value as T)}
         className={cn(
-          "h-9 w-full min-w-0 appearance-none truncate rounded-md border bg-surface py-0 pl-3 pr-8 text-sm text-foreground",
+          "h-9 w-full min-w-0 appearance-none truncate rounded-md border bg-surface py-0 pl-3 pr-8 text-sm",
           "transition-colors hover:bg-surface-hover",
           "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent",
           "disabled:pointer-events-none disabled:bg-soft",
           invalid ? "border-danger" : "border-border-strong",
-          value === null ? "text-muted-foreground" : null
+          // One colour each, never two that win by stylesheet order: placeholder, locked value, value.
+          value === null
+            ? "text-muted-foreground"
+            : disabled
+              ? "text-secondary-foreground"
+              : "text-foreground"
         )}
       >
         {placeholder !== undefined || value === null ? (
@@ -95,10 +103,18 @@ export function Select<T extends string = string>({
           )
         )}
       </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground"
-      />
+      {/* A locked select cannot open: the chevron that promises a list gives way to a lock. */}
+      {disabled ? (
+        <Lock
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        />
+      ) : (
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground"
+        />
+      )}
     </span>
   );
 }

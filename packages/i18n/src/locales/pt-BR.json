@@ -3405,7 +3405,7 @@
     "close": "Fechar",
     "confirm": {
       "failed": "Não deu certo. Tente de novo ou cancele.",
-      "working": "Trabalhando…"
+      "working": "Em andamento…"
     },
     "details": "Detalhes",
     "loading": "Carregando",

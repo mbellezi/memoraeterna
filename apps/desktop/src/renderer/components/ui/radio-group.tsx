@@ -22,7 +22,10 @@ export type RadioGroupProps<T extends string = string> = Omit<
   value: T | null;
   onValueChange: (value: T) => void;
   options: readonly RadioOption<T>[];
-  /** Nothing chosen fails a required check: every ring turns to danger and `aria-invalid` is set. */
+  /**
+   * Nothing chosen fails a required check: every ring turns to danger and `aria-invalid` is set. The
+   * reason is the caller's text, linked with `aria-describedby` (it reaches the group).
+   */
   invalid?: boolean;
 };
 
@@ -39,9 +42,12 @@ export function RadioGroupItem({
       {...props}
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent",
-        "data-[state=checked]:border-accent disabled:cursor-not-allowed",
-        invalid ? "border-danger" : "border-border-strong enabled:hover:border-accent",
+        // Offset 1, not 2: around the chosen ring and its dot a wider gap read as a target symbol.
+        "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent",
+        "disabled:cursor-not-allowed",
+        invalid
+          ? "border-danger data-[state=checked]:border-danger"
+          : "border-border-strong enabled:hover:border-accent data-[state=checked]:border-accent",
         className
       )}
     >
@@ -55,7 +61,8 @@ export function RadioGroupItem({
  * label, each choice a `radio` with its own `<label>`. One tab stop: Tab lands on the chosen choice
  * (or the first), the arrows move and choose, Space chooses. A disabled choice is skipped by the
  * arrows and rests at half strength, words included; a disabled group rests whole. Rings are
- * `--border-strong`, the chosen ring and dot `--accent`; the 2 px accent focus ring sits outside (+2).
+ * `--border-strong`, the chosen ring and dot `--accent`; the 2 px accent focus ring sits outside, 1 px off
+ * the ring (the record's +2 drawn around a chosen dot read as a target).
  */
 export function RadioGroup<T extends string = string>({
   label,

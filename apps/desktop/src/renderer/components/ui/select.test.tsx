@@ -64,11 +64,43 @@ describe("select markup", () => {
     expect(html).not.toContain("border-border-strong");
   });
 
-  it("rests disabled at half strength, chevron included", () => {
+  it("shows a locked value in secondary ink on the soft fill, a lock for the chevron, the strong boundary kept", () => {
     const html = renderToStaticMarkup(
       <Select disabled value="book" onValueChange={noop} options={kinds} />
     );
-    expect(html).toMatch(/<span class="[^"]*opacity-50[^"]*"><select[^>]*disabled=""/u);
+    expect(html).toMatch(/<select[^>]*disabled=""/u);
+    expect(html).not.toContain("opacity-50");
+    expect(html).toContain("disabled:bg-soft");
+    expect(html).toContain("text-secondary-foreground");
+    expect(html).toContain("border-border-strong");
+    expect(html).toContain("lucide-lock");
+    expect(html).not.toContain("lucide-chevron-down");
+  });
+
+  it("gives each state one text colour: placeholder, locked value, value", () => {
+    const colour = (html: string) =>
+      /<select[^>]*class="([^"]*)"/u
+        .exec(html)?.[1]
+        ?.split(" ")
+        .filter((name) =>
+          /^text-(?:foreground|secondary-foreground|muted-foreground)$/u.test(name)
+        );
+    expect(
+      colour(renderToStaticMarkup(<Select value={null} onValueChange={noop} options={kinds} />))
+    ).toEqual(["text-muted-foreground"]);
+    expect(
+      colour(
+        renderToStaticMarkup(<Select value={null} disabled onValueChange={noop} options={kinds} />)
+      )
+    ).toEqual(["text-muted-foreground"]);
+    expect(
+      colour(
+        renderToStaticMarkup(<Select value="book" disabled onValueChange={noop} options={kinds} />)
+      )
+    ).toEqual(["text-secondary-foreground"]);
+    expect(
+      colour(renderToStaticMarkup(<Select value="book" onValueChange={noop} options={kinds} />))
+    ).toEqual(["text-foreground"]);
   });
 
   it("uses tokens only, at 13 px, with the focus ring outside", () => {

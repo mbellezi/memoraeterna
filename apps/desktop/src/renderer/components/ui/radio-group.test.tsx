@@ -64,6 +64,24 @@ describe("radio group markup", () => {
     expect(all.match(/opacity-50/gu)).toHaveLength(1);
   });
 
+  it("passes the caller's error id to the group, and keeps danger on a chosen ring", () => {
+    const html = renderToStaticMarkup(
+      <RadioGroup
+        label="Visibilidade"
+        invalid
+        aria-describedby="visibility-error"
+        value="full"
+        onValueChange={noop}
+        options={options}
+      />
+    );
+    expect(html).toMatch(
+      /role="radiogroup"[^>]*aria-describedby="visibility-error"|aria-describedby="visibility-error"[^>]*role="radiogroup"/u
+    );
+    expect(html).toContain("data-[state=checked]:border-danger");
+    expect(html).not.toContain("data-[state=checked]:border-accent");
+  });
+
   it("can keep its name for assistive technology only", () => {
     const html = renderToStaticMarkup(
       <RadioGroup
@@ -82,7 +100,8 @@ describe("radio group markup", () => {
       <RadioGroup label="Processamento" value="full" onValueChange={noop} options={options} />
     );
     expect(html).toContain("focus-visible:outline-accent");
-    expect(html).toContain("focus-visible:outline-offset-2");
+    // 1 px off the ring: the +2 gap around a chosen dot read as a target.
+    expect(html).toContain("focus-visible:outline-offset-1");
     expect(html).not.toMatch(/#[0-9a-f]{3,6}\b|\b(?:slate|gray|cyan|teal|red|rose)-\d/u);
   });
 });

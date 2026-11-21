@@ -52,10 +52,63 @@ describe("checkbox markup", () => {
     );
     expect(html).toContain('disabled=""');
     expect(html.match(/opacity-50/gu)).toHaveLength(1);
+    expect(html).toMatch(/^<span class="[^"]*opacity-50/u);
     const alone = renderToStaticMarkup(
       <Checkbox checked disabled onCheckedChange={noop} aria-label="Transcrever o áudio" />
     );
-    expect(alone).toContain("disabled:opacity-50");
+    expect(alone.match(/opacity-50/gu)).toHaveLength(1);
+    expect(alone).toMatch(/^<span class="[^"]*opacity-50/u);
+  });
+
+  it("keeps a caller's description ids first, then its own description", () => {
+    const both = renderToStaticMarkup(
+      <Checkbox
+        id="rights"
+        checked={false}
+        invalid
+        aria-describedby="rights-error"
+        onCheckedChange={noop}
+        label="Posso importar este arquivo"
+        description="Só o que você tem direito de guardar."
+      />
+    );
+    expect(both).toContain('aria-describedby="rights-error rights-description"');
+    const callerOnly = renderToStaticMarkup(
+      <Checkbox
+        checked={false}
+        aria-describedby="rights-error"
+        onCheckedChange={noop}
+        label="Posso importar"
+      />
+    );
+    expect(callerOnly).toContain('aria-describedby="rights-error"');
+    const none = renderToStaticMarkup(
+      <Checkbox checked={false} onCheckedChange={noop} label="Posso importar" />
+    );
+    expect(none).not.toContain("aria-describedby");
+  });
+
+  it("keeps the danger boundary on an invalid box that is checked or mixed", () => {
+    for (const checked of [true, "indeterminate"] as const) {
+      const html = renderToStaticMarkup(
+        <Checkbox checked={checked} invalid onCheckedChange={noop} aria-label="Anexos" />
+      );
+      expect(html).toContain("data-[state=checked]:border-danger");
+      expect(html).toContain("data-[state=indeterminate]:border-danger");
+      expect(html).not.toContain("border-accent");
+    }
+  });
+
+  it("puts className on the outermost element, with or without a label", () => {
+    const bare = renderToStaticMarkup(
+      <Checkbox checked onCheckedChange={noop} aria-label="Linha" className="mt-1" />
+    );
+    expect(bare).toMatch(/^<span class="inline-flex h-5 items-center mt-1"><button/u);
+    const row = renderToStaticMarkup(
+      <Checkbox checked onCheckedChange={noop} label="Linha" className="mt-1" />
+    );
+    expect(row).toMatch(/^<span class="[^"]*\bmt-1"/u);
+    expect(row.match(/mt-1/gu)).toHaveLength(1);
   });
 
   it("uses tokens only and draws the focus ring outside the box", () => {

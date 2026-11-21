@@ -22,11 +22,21 @@ describe("textarea", () => {
     expect(html).not.toContain("border-border-strong");
   });
 
-  it("rests disabled at half strength and can no longer be resized", () => {
+  it("shows disabled text in secondary ink on the soft fill, keeps the strong boundary, and stops resizing", () => {
     const html = renderToStaticMarkup(<Textarea disabled defaultValue="Feita depois" />);
     expect(html).toContain('disabled=""');
-    expect(html).toContain("disabled:opacity-50");
+    expect(html).not.toContain("opacity-50");
+    expect(html).toContain("disabled:text-secondary-foreground");
+    expect(html).toContain("disabled:bg-soft");
+    expect(html).toContain("border-border-strong");
     expect(html).toContain("disabled:resize-none");
+  });
+
+  it("keeps read-only text primary on the soft fill", () => {
+    const html = renderToStaticMarkup(<Textarea readOnly defaultValue="Importada de" />);
+    expect(html).toContain('readOnly=""');
+    expect(html).toContain("read-only:bg-soft");
+    expect(html).toContain("text-foreground");
   });
 
   it("uses tokens only, at 13 px, with the focus ring outside", () => {
