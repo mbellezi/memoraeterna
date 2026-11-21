@@ -159,6 +159,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/destinations/map/relations/RelationsLens.tsx",
     "workspace/destinations/map/relations/relations.screen.tsx"
   ),
+  // The Grafo centred on one note ("Centro: uma nota", F6 T212): the dial, its key and its readout.
+  entry(
+    "map-dial",
+    "destination",
+    "components/viz/dial/Dial.tsx",
+    "components/viz/dial/dial.screen.tsx"
+  ),
   // The Grafo's table alone ("Só tabela"): a large branch with the notice and the lists around it.
   entry(
     "map-relations-table",

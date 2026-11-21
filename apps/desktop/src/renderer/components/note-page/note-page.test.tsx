@@ -333,7 +333,7 @@ describe("Note page relations", () => {
     expect(html).toContain(
       'decided <strong class="font-semibold text-secondary-foreground">decider-model</strong>'
     );
-    expect(html).toContain("hover or focus a relation to see its evidence");
+    expect(html).toContain("hover or use the keyboard to see a relation’s evidence");
     expect(html).not.toContain("explained");
   });
 

@@ -27,7 +27,7 @@ const workerStart =
 
 /**
  * A page loaded over `file://` cannot start a Worker from a module file next to it, so the layout
- * worker is bundled inline (a Blob worker) for the screens: the ego graph then draws, as in the app.
+ * worker is bundled inline (a Blob worker) for the screens: the branch graph then draws, as in the app.
  * Returns the source unchanged when it does not start the worker the known way.
  */
 export function inlineLayoutWorker(code: string): string {

@@ -260,48 +260,47 @@ export const round3TitlesEn: Readonly<Record<string, string>> = {
   "Ebbinghaus reaprendeu listas de sílabas sem sentido":
     "Ebbinghaus relearned lists of nonsense syllables",
   "A economia na reaprendizagem cai rápido nas primeiras horas":
-    "The saving in relearning drops fast in the first hours",
+    "Relearning savings drop fast in the first hours",
   "Replicação de Murre e Dros confirma a curva de 1885":
     "Murre and Dros's replication confirms the 1885 curve",
   "Nelson mediu savings em itens que ninguém lembrava":
-    "Nelson measured savings on items nobody recalled",
-  "A medida independe do material aprendido": "The measure does not depend on the material learned",
+    "Nelson measured savings on items nobody remembered",
+  "A medida independe do material aprendido": "The measure does not depend on the learned material",
   "Replicações online reproduzem a economia de 1885":
-    "Online replications reproduce the 1885 saving",
-  "Listas longas geram mais economia por item": "Long lists yield more saving per item",
+    "Online replications reproduce the 1885 savings",
+  "Listas longas geram mais economia por item": "Long lists yield more savings per item",
   "Savings aparece até 30 dias depois da lista": "Savings shows up to 30 days after the list",
   "Savings é robusto em línguas sem relação com o alemão":
-    "Savings holds in languages unrelated to German",
+    "Savings is robust in languages unrelated to German",
   "Savings cresce com o número de repetições iniciais":
-    "Savings grows with the number of first repetitions",
+    "Savings grows with the number of initial repetitions",
   "Reaprender é mais rápido mesmo sem lembrança consciente":
     "Relearning is faster even without conscious recall",
   "Pacientes amnésicos ainda mostram economia ao reaprender":
-    "Amnesic patients still show a saving when relearning",
-  "A economia aparece também em tarefas motoras": "The saving also appears in motor tasks",
+    "Amnesic patients still show savings when relearning",
+  "A economia aparece também em tarefas motoras": "Savings also appears in motor tasks",
   "Medidas indiretas detectam memória que a recordação não vê":
-    "Indirect measures detect memory that recall misses",
+    "Indirect measures detect memory that recall does not see",
   "Curvas de potência ajustam melhor que exponenciais": "Power curves fit better than exponentials",
-  "Espaçar revisões aproveita a economia residual": "Spacing reviews uses the residual saving",
+  "Espaçar revisões aproveita a economia residual": "Spacing reviews exploits the residual savings",
   "Reaprender fortalece o traço mais que estudar de novo":
     "Relearning strengthens the trace more than studying again",
-  "Savings orienta o intervalo da próxima revisão": "Savings sets the interval of the next review",
-  "A lei de Jost decorre da economia desigual": "Jost's law follows from the uneven saving",
-  "A economia prevê o esquecimento de longo prazo": "The saving predicts long-term forgetting",
+  "Savings orienta o intervalo da próxima revisão":
+    "Savings guides the interval to the next review",
+  "A lei de Jost decorre da economia desigual": "Jost's law follows from uneven savings",
+  "A economia prevê o esquecimento de longo prazo": "Savings predicts long-term forgetting",
   "Reaprender a tocar uma peça depois de anos": "Relearning to play a piece after years",
-  "Voltar a falar a língua da infância": "Speaking the language of childhood again",
-  "Reaprender o caminho de casa após uma mudança": "Relearning the way home after a move",
-  "Dados FAIR permitem reanalisar as curvas de 1885":
-    "FAIR data allow the 1885 curves to be reanalysed",
+  "Voltar a falar a língua da infância": "Speaking the childhood language again",
+  "Reaprender o caminho de casa após uma mudança": "Relearning the way home after moving",
+  "Dados FAIR permitem reanalisar as curvas de 1885": "FAIR data allow reanalysing the 1885 curves",
   "Sílabas sem sentido controlam o conhecimento prévio":
-    "Nonsense syllables control prior knowledge",
-  "Critério de domínio: duas repetições sem erro":
-    "Mastery criterion: two repetitions without error",
-  "Listas equivalentes em dificuldade": "Lists of equal difficulty",
-  "Controle da ordem de apresentação": "Control of the order of presentation",
+    "Nonsense syllables control for prior knowledge",
+  "Critério de domínio: duas repetições sem erro": "Mastery criterion: two error-free repetitions",
+  "Listas equivalentes em dificuldade": "Lists of equivalent difficulty",
+  "Controle da ordem de apresentação": "Control of presentation order",
   "Medir o tempo de cada sessão": "Timing each session",
   "Em “A Cartomante”, Camilo volta a crer no que esquecera":
-    "In “A Cartomante”, Camilo comes to believe again what he had forgotten",
+    "In “The Fortune Teller”, Camilo comes to believe again what he had forgotten",
   "Linguagem e memória em falantes de herança": "Language and memory in heritage speakers",
   "Repetição espaçada no ensino de música": "Spaced repetition in music teaching",
   "Fermentação lática como saber transmitido de novo":
@@ -314,25 +313,27 @@ export const round3TitlesEn: Readonly<Record<string, string>> = {
   "O esquecimento em Borges e a memória total de Funes":
     "Forgetting in Borges and the total memory of Funes",
   "Reconhecimento mede outra coisa que a economia":
-    "Recognition measures something other than the saving",
-  "Savings superestima a retenção em listas curtas": "Savings overstates retention in short lists",
+    "Recognition measures something other than savings",
+  "Savings superestima a retenção em listas curtas":
+    "Savings overestimates retention in short lists",
   "A curva de 1885 não vale para material com sentido":
     "The 1885 curve does not hold for meaningful material"
 };
 
 export const round3PlacesEn: Readonly<Record<string, string>> = {
   "Memória e aprendizagem": "Memory and learning",
-  "Modelos da curva do esquecimento": "Models of the forgetting curve",
-  "Medida de savings": "The savings measure",
+  "Modelos da curva do esquecimento": "Forgetting-curve models",
+  "Medida de savings": "Savings measure",
   "Replicações de Ebbinghaus": "Ebbinghaus replications",
   "Ajustes exponenciais e de potência": "Exponential and power fits",
   "Linguagem e memória": "Language and memory",
   "Repetição espaçada": "Spaced repetition",
   "Ciência aberta": "Open science",
   "Princípios FAIR para dados": "FAIR principles for data",
-  "Procedimentos experimentais de memória": "Experimental memory procedures",
+  "Procedimentos experimentais de memória": "Memory experimental procedures",
   "Sílabas sem sentido": "Nonsense syllables",
   "Literatura brasileira": "Brazilian literature",
   "Machado de Assis": "Machado de Assis",
-  "A Cartomante": "A Cartomante"
+  "A Cartomante": "The Fortune Teller",
+  "Alimentação e cultura": "Food and culture"
 };

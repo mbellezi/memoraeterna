@@ -780,7 +780,7 @@ describe("runtimeOpacityAllowlist", () => {
     ),
     file(
       "R/b.ts",
-      "export const egoBackgroundOpacity = 0.16;",
+      "export const branchBackgroundLabelOpacity = 0.16;",
       "export const somethingElseOpacity = 0.5;"
     )
   ];
@@ -818,7 +818,12 @@ describe("runtimeOpacityAllowlist", () => {
           owner: "T000",
           reason: "planted"
         },
-        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T000", reason: "planted" },
+        {
+          path: "R/b.ts",
+          constant: "branchBackgroundLabelOpacity",
+          owner: "T000",
+          reason: "planted"
+        },
         {
           path: "R/b.ts",
           lines: ["export const somethingElseOpacity = 0.5;"],
@@ -844,11 +849,16 @@ describe("runtimeOpacityAllowlist", () => {
   it("fails an entry that matches nothing any more, so the list only shrinks with its code", () => {
     const result = checkRuntimeOpacity([file("R/b.ts", "export const other = 1;")], {
       entries: [
-        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T212", reason: "ego sigma" }
+        {
+          path: "R/b.ts",
+          constant: "branchBackgroundLabelOpacity",
+          owner: "T212",
+          reason: "branch sigma"
+        }
       ]
     });
     expect(result.stale).toEqual([
-      "R/b.ts (egoBackgroundOpacity): the constant is no longer declared there"
+      "R/b.ts (branchBackgroundLabelOpacity): the constant is no longer declared there"
     ]);
     expect(formatRuntimeOpacityReport(result)).toContain("1 stale entr(ies)");
   });
@@ -861,7 +871,7 @@ describe("runtimeOpacityAllowlist", () => {
           path: "R/b.ts",
           owner: "T000",
           reason: "both",
-          constant: "egoBackgroundOpacity",
+          constant: "branchBackgroundLabelOpacity",
           lines: []
         },
         { path: "R/b.ts", owner: "T000", reason: "untracked", constant: "somethingElseOpacity" }
@@ -869,7 +879,7 @@ describe("runtimeOpacityAllowlist", () => {
     });
     expect(result.problems).toEqual([
       "allowlist entry R/a.ts (lines) needs an owner and a reason",
-      'allowlist entry R/b.ts (egoBackgroundOpacity) needs exactly one of "constant" and "lines"',
+      'allowlist entry R/b.ts (branchBackgroundLabelOpacity) needs exactly one of "constant" and "lines"',
       'allowlist entry R/b.ts (somethingElseOpacity): "somethingElseOpacity" is not a tracked constant'
     ]);
   });
@@ -977,7 +987,7 @@ describe("runtimeOpacityAllowlist", () => {
         "R/a.ts",
         "export function blendGraphColor(from: string, to: string, progress: number, opacity = 1) {",
         "color: blendGraphColor(base, palette.canvas, 0, 0.3),",
-        "color: blendGraphColor(base, palette.canvas, 0, egoBackgroundOpacity),",
+        "color: blendGraphColor(base, palette.canvas, 0, branchBackgroundLabelOpacity),",
         "color: blendGraphColor(base, palette.canvas, 0.5),",
         "color: blendGraphColor(",
         "  mix(base, other),",
@@ -1061,14 +1071,11 @@ describe("runtimeOpacityAllowlist", () => {
     expect(report).not.toContain("(remove the entry)");
   });
 
-  it("tracks the six sigma constants of spec 3.5 by name", () => {
+  it("tracks the three branch sigma constants of spec 3.5 by name (the ego graph left in T212)", () => {
     expect([...trackedOpacityConstants]).toEqual([
       "branchSuggestionOpacity",
       "branchBackgroundOpacity",
-      "branchBackgroundLabelOpacity",
-      "egoSuggestionOpacity",
-      "egoSecondRingFade",
-      "egoBackgroundOpacity"
+      "branchBackgroundLabelOpacity"
     ]);
   });
 });

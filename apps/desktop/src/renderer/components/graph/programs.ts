@@ -58,6 +58,12 @@ interface ArrowOptions {
   widenessToThicknessRatio: number;
 }
 
+/** The arrow head's proportions every graph canvas draws with (the ego graph's, kept by F6 T212). */
+export const graphArrowOptions: ArrowOptions = {
+  lengthToThicknessRatio: 4,
+  widenessToThicknessRatio: 3
+};
+
 /** An arrow head, whose colour is premultiplied like every other program of the graph. */
 export function graphArrowHead(options: ArrowOptions): EdgeProgramType {
   const Head = createEdgeArrowHeadProgram(options) as typeof EdgeRectangleProgram;

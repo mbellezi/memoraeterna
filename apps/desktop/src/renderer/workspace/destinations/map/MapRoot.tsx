@@ -25,15 +25,23 @@ export const compactSurfaceId = "destination-map-compact";
 export const oneLevelSurfaceId = "destination-map-one-level";
 
 /**
- * The lens and the topic the person came from (the "aqui" marker), read from the root's address; an
- * address that names no Map view lands on the tree, the Map's first tab.
+ * The lens and the object the Map was opened for, read from the root's address; an address that
+ * names no Map view lands on the tree, the Map's first tab. A note scope is the dial's centre
+ * (F6 T212, "Centro: uma nota", the Grafo's default when the Map is opened from a note):
+ * `center` names it on every lens, so the switch between lenses keeps it.
  */
-export function readMapAddress(address: string): { lens: MapLens; scope: string | null } {
+export function readMapAddress(address: string): {
+  lens: MapLens;
+  scope: string | null;
+  /** Present only when the scope is a note. */
+  center?: string;
+} {
   const view = parseViewAddress(address);
   if (view?.view !== "map") return { lens: "shape", scope: null };
   return {
     lens: view.lens,
-    scope: view.scope ? formatObjectAddress({ kind: view.scope.kind, id: view.scope.id }) : null
+    scope: view.scope ? formatObjectAddress({ kind: view.scope.kind, id: view.scope.id }) : null,
+    ...(view.scope?.kind === "note" ? { center: view.scope.id } : {})
   };
 }
 
@@ -71,7 +79,7 @@ export function MapRoot({
   /** The surface the root reports in its full form; only the screens tool names another. */
   surface?: string;
 }) {
-  const { lens, scope } = readMapAddress(address);
+  const { lens, scope, center } = readMapAddress(address);
   const originTopic = scope !== null && parseObjectAddress(scope)?.kind === "topic" ? scope : null;
   const originTitle = useTitle(originTopic);
   const prefix = useId();
@@ -157,8 +165,13 @@ export function MapRoot({
           <RelationsLens
             t={t}
             active={active}
-            scope={branchScope(scope)}
+            scope={center ? { kind: "note", id: center } : branchScope(scope)}
             onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+            onCenter={(noteId) =>
+              onOpen(
+                formatView({ view: "map", lens: "relations", scope: { kind: "note", id: noteId } })
+              )
+            }
             onShowTree={() => openLens("shape")}
             onScopeChange={(next) =>
               onOpen(formatView({ view: "map", lens: "relations", scope: next }), {

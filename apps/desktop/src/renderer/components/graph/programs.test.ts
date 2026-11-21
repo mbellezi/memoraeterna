@@ -28,9 +28,9 @@ import {
   dashedShaderDefinition,
   graphArrowHead,
   graphArrowShaft,
+  graphArrowOptions,
   graphDashedArrowShaft
 } from "./programs";
-import { egoArrowOptions } from "./ego-graph-sigma";
 import { graphDashPattern } from "./view-model";
 
 // The pixels are checked in a real WebGL context by `npm run test:graph-webgl`; these tests pin
@@ -88,9 +88,9 @@ describe("the dashed edge program", () => {
 describe("the dashed arrow program", () => {
   // The shaft of a suggested, directed relation is Sigma's clamped line (it stops at the head) cut
   // into dashes; the head stays solid. The pixels are checked by `npm run test:graph-webgl`.
-  const solidShaft = definitionOf(graphArrowShaft(egoArrowOptions));
-  const dashedShaft = definitionOf(graphDashedArrowShaft(egoArrowOptions));
-  const head = definitionOf(graphArrowHead(egoArrowOptions));
+  const solidShaft = definitionOf(graphArrowShaft(graphArrowOptions));
+  const dashedShaft = definitionOf(graphDashedArrowShaft(graphArrowOptions));
+  const head = definitionOf(graphArrowHead(graphArrowOptions));
 
   it("cuts the clamped shaft into dashes, and only the shaft", () => {
     expect(solidShaft.FRAGMENT_SHADER_SOURCE).not.toContain("discard");

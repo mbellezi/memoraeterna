@@ -22,10 +22,12 @@ export interface NeighbourFixtureInput {
   id: string;
   kind: NeighbourFixtureKind;
   title: string;
-  band: "high" | "medium" | "low";
+  band: "high" | "medium" | "low" | "unknown";
   /** Area, topic, subtopic. */
   path: readonly string[];
   suggested: boolean;
+  /** A suggestion whose direction the decider gave; absent: none given yet. */
+  directed?: true;
   confidencePercent: number | null;
   keptOn: string | null;
   quote: string | null;
@@ -77,11 +79,12 @@ export function neighbourEdge(
 ): ObjectNeighborhoodEdge {
   const [lo, hi] = focusId < neighbour.id ? [focusId, neighbour.id] : [neighbour.id, focusId];
   const { type, subject } = relationOf[neighbour.kind];
-  // A direction is shown only when the owner or the decider gave it: a suggestion has none yet.
+  // A direction is shown only when the owner or the decider gave it: a suggestion has none
+  // unless the decider gave one (`directed`; production keeps it, note-relation-sql.ts).
   const direction: ObjectNeighborhoodEdge["direction"] =
     subject === "none"
       ? "symmetric"
-      : neighbour.suggested
+      : neighbour.suggested && !neighbour.directed
         ? "unknown"
         : (subject === "neighbour") === (neighbour.id === lo)
           ? "lo_to_hi"

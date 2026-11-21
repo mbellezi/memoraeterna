@@ -362,9 +362,9 @@ export const legacyScope: LegacyScope = {
     },
     {
       pattern: `${R}/workspace/screen-variant.ts`,
-      reachedBy: "tests",
+      reachedBy: "screens",
       reason:
-        "the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it; no screen does until T212, T213 and T216 land (the entry then moves to `screens`)"
+        "the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it (T212's dial and small dial first)"
     },
     {
       pattern: `${R}/settings/sections/general/section-screen.tsx`,

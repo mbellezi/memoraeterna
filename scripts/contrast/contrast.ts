@@ -1056,14 +1056,14 @@ export interface RuntimeOpacityResult {
   readonly problems: string[];
 }
 
-/** The six sigma constants tracked by name (spec 3.5); T212 and T214 delete them. */
+/**
+ * The sigma constants tracked by name (spec 3.5). T212 retired the ego graph and its three; T214
+ * deletes the branch's.
+ */
 export const trackedOpacityConstants = [
   "branchSuggestionOpacity",
   "branchBackgroundOpacity",
-  "branchBackgroundLabelOpacity",
-  "egoSuggestionOpacity",
-  "egoSecondRingFade",
-  "egoBackgroundOpacity"
+  "branchBackgroundLabelOpacity"
 ] as const;
 
 /** Folders (and files) that draw visualizations, where every opacity form is refused. */

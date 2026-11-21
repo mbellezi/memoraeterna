@@ -87,7 +87,8 @@ describe("interaction states", () => {
         { kind: "click", selector: '[data-dot="3"]' },
         { kind: "key", key: "ArrowRight", keyCode: "Right", modifiers: [] },
         { kind: "wait", ms: 100 }
-      ]
+      ],
+      unchanged: []
     });
   });
 
