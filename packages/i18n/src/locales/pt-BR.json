@@ -5861,6 +5861,13 @@
     }
   },
   "viz": {
+    "bands": {
+      "confidence": "confiança {band}",
+      "confidenceWord": "confiança",
+      "high": "alta",
+      "low": "baixa",
+      "medium": "média"
+    },
     "chart": {
       "showChart": "Ver o gráfico",
       "showList": "Ver como lista",
@@ -5935,9 +5942,6 @@
     },
     "sample": {
       "arc": "arco = tipo de conexão",
-      "bandHigh": "alta",
-      "bandLow": "baixa",
-      "bandMedium": "média",
       "blocks": {
         "board": "O LabelBoard na densidade: as caixas que ele mediu",
         "chart": "A moldura do gráfico",
@@ -5951,8 +5955,6 @@
       "cellNone": "nenhuma",
       "cellSome": "pouca",
       "cells": "passos das células",
-      "confidence": "confiança {band}",
-      "confidenceWord": "confiança",
       "debugLabels": "caixas de rótulo",
       "debugLines": "linhas",
       "debugMarks": "marcas",
@@ -5963,13 +5965,14 @@
       "drift": "Maior diferença entre o canvas e a tabela: {px} px",
       "driftUnmeasured": "O canvas não mediu os rótulos: a diferença com a tabela não foi medida.",
       "emptyAction": "Abrir Conexões",
-      "emptyBody": "Elas aparecem quando o Jardineiro sugere uma ligação ou quando você liga duas notas, e também aparecem na lista.",
+      "emptyBody": "Elas aparecem quando o Jardineiro sugere uma ligação ou quando você liga duas notas; a lista também as mostra.",
       "emptyHeadline": "Esta nota ainda não tem conexões",
       "focus": "Anel de foco: 2 px de destaque após 2 px de folga",
       "footerSuggestedOne": "{count} sugerida",
       "footerSuggestedOther": "{count} delas sugeridas",
       "headlineOne": "{suggestions} aguarda decisão entre {connections}",
       "headlineOther": "{suggestions} aguardam decisão entre {connections}",
+      "headlinesNote": "As formas de zero, um, dois e muitos que os títulos dos gráficos usam.",
       "inPlace": "em {place}",
       "kicker": "Amostra · {connections}",
       "kickerPlain": "Amostra",

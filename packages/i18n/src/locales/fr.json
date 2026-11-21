@@ -5861,6 +5861,13 @@
     }
   },
   "viz": {
+    "bands": {
+      "confidence": "confiance {band}",
+      "confidenceWord": "confiance",
+      "high": "haute",
+      "low": "faible",
+      "medium": "moyenne"
+    },
     "chart": {
       "showChart": "Voir le graphique",
       "showList": "Voir en liste",
@@ -5935,9 +5942,6 @@
     },
     "sample": {
       "arc": "arc = type de connexion",
-      "bandHigh": "haute",
-      "bandLow": "faible",
-      "bandMedium": "moyenne",
       "blocks": {
         "board": "Le LabelBoard en densité : les boîtes qu’il a mesurées",
         "chart": "Le cadre du graphique",
@@ -5951,8 +5955,6 @@
       "cellNone": "aucune",
       "cellSome": "un peu",
       "cells": "paliers de cellule",
-      "confidence": "confiance {band}",
-      "confidenceWord": "confiance",
       "debugLabels": "boîtes d’étiquette",
       "debugLines": "lignes",
       "debugMarks": "marques",
@@ -5963,13 +5965,14 @@
       "drift": "Plus grand écart entre le canvas et la table : {px} px",
       "driftUnmeasured": "Le canvas n’a pas mesuré les étiquettes : l’écart avec la table n’a pas été mesuré.",
       "emptyAction": "Ouvrir Connexions",
-      "emptyBody": "Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes, et elles apparaissent aussi dans la liste.",
+      "emptyBody": "Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes ; la liste les montre aussi.",
       "emptyHeadline": "Cette note n’a pas encore de connexions",
       "focus": "Anneau de focus : 2 px d’accent après 2 px d’écart",
       "footerSuggestedOne": "{count} suggérée",
       "footerSuggestedOther": "{count} d’entre elles suggérées",
       "headlineOne": "{suggestions} attend une décision parmi {connections}",
       "headlineOther": "{suggestions} attendent une décision parmi {connections}",
+      "headlinesNote": "Les formes de zéro, un, deux et plusieurs qu’emploient les titres des graphiques.",
       "inPlace": "dans {place}",
       "kicker": "Échantillon · {connections}",
       "kickerPlain": "Échantillon",

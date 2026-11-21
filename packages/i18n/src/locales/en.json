@@ -5861,6 +5861,13 @@
     }
   },
   "viz": {
+    "bands": {
+      "confidence": "{band} confidence",
+      "confidenceWord": "confidence",
+      "high": "high",
+      "low": "low",
+      "medium": "medium"
+    },
     "chart": {
       "showChart": "Show the chart",
       "showList": "Show as a list",
@@ -5935,9 +5942,6 @@
     },
     "sample": {
       "arc": "arc = kind of connection",
-      "bandHigh": "high",
-      "bandLow": "low",
-      "bandMedium": "medium",
       "blocks": {
         "board": "The LabelBoard at density: the boxes it measured",
         "chart": "The chart frame",
@@ -5951,8 +5955,6 @@
       "cellNone": "none",
       "cellSome": "some",
       "cells": "cell steps",
-      "confidence": "{band} confidence",
-      "confidenceWord": "confidence",
       "debugLabels": "label boxes",
       "debugLines": "lines",
       "debugMarks": "marks",
@@ -5963,13 +5965,14 @@
       "drift": "Largest difference between the canvas and the table: {px} px",
       "driftUnmeasured": "The canvas did not measure the labels: the gap to the table was not measured.",
       "emptyAction": "Open Connections",
-      "emptyBody": "They appear when the Gardener suggests a link or when you link two notes, and they appear in the list too.",
+      "emptyBody": "They appear when the Gardener suggests a link or when you link two notes; the list shows them too.",
       "emptyHeadline": "This note has no connections yet",
       "focus": "Focus ring: 2 px of accent after a 2 px gap",
       "footerSuggestedOne": "{count} suggested",
       "footerSuggestedOther": "{count} of them suggested",
       "headlineOne": "{suggestions} awaits a decision among {connections}",
       "headlineOther": "{suggestions} await a decision among {connections}",
+      "headlinesNote": "The zero, one, two and many forms the charts’ headlines use.",
       "inPlace": "in {place}",
       "kicker": "Sample · {connections}",
       "kickerPlain": "Sample",

@@ -5861,6 +5861,13 @@
     }
   },
   "viz": {
+    "bands": {
+      "confidence": "fiducia {band}",
+      "confidenceWord": "fiducia",
+      "high": "alta",
+      "low": "bassa",
+      "medium": "media"
+    },
     "chart": {
       "showChart": "Mostra il grafico",
       "showList": "Mostra come elenco",
@@ -5935,9 +5942,6 @@
     },
     "sample": {
       "arc": "arco = tipo di connessione",
-      "bandHigh": "alta",
-      "bandLow": "bassa",
-      "bandMedium": "media",
       "blocks": {
         "board": "Il LabelBoard in densità: i riquadri che ha misurato",
         "chart": "La cornice del grafico",
@@ -5951,8 +5955,6 @@
       "cellNone": "nessuna",
       "cellSome": "poca",
       "cells": "livelli di cella",
-      "confidence": "fiducia {band}",
-      "confidenceWord": "fiducia",
       "debugLabels": "riquadri delle etichette",
       "debugLines": "linee",
       "debugMarks": "segni",
@@ -5963,13 +5965,14 @@
       "drift": "Massima differenza tra il canvas e la tabella: {px} px",
       "driftUnmeasured": "Il canvas non ha misurato le etichette: la differenza con la tabella non è stata misurata.",
       "emptyAction": "Apri Connessioni",
-      "emptyBody": "Compaiono quando il Giardiniere suggerisce un collegamento o quando colleghi due note, e compaiono anche nell’elenco.",
+      "emptyBody": "Compaiono quando il Giardiniere suggerisce un collegamento o quando colleghi due note; anche l’elenco le mostra.",
       "emptyHeadline": "Questa nota non ha ancora connessioni",
       "focus": "Anello di focus: 2 px di accento dopo 2 px di spazio",
       "footerSuggestedOne": "{count} suggerita",
       "footerSuggestedOther": "{count} delle quali suggerite",
       "headlineOne": "{suggestions} attende una decisione tra {connections}",
       "headlineOther": "{suggestions} attendono una decisione tra {connections}",
+      "headlinesNote": "Le forme di zero, uno, due e molti che usano i titoli dei grafici.",
       "inPlace": "in {place}",
       "kicker": "Campione · {connections}",
       "kickerPlain": "Campione",

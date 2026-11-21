@@ -5,16 +5,22 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { toAnnouncement, VizAnnouncer } from "./announcer";
 import { cursorStep, useChartCursor } from "./chart-cursor";
 import { ChartFrame, type ChartState } from "./chart-frame";
-import { tableMeasure } from "./font-metrics";
+import {
+  contextMeasure,
+  layoutMeasure,
+  tableMeasure,
+  type MeasureText,
+  type VizFont,
+  type VizMeasureState
+} from "./font-metrics";
 import { growShape, SvgFocusRing } from "./focus-ring";
 import { countPhrase } from "./headline";
 import { HowToRead, SwatchDot, SwatchKindMark } from "./how-to-read";
 import { boxesOverlap, distanceToBox, segmentLengthInBox } from "./label-board";
 import { Readout, ReadoutBars, ReadoutList } from "./readout";
-import { delta, kind, kindOrder } from "./scales";
+import { bandWords, delta, kind, kindOrder } from "./scales";
 import { Sparkline, sparklinePaths } from "./sparkline";
 import {
-  bandWordsOf,
   DialSample,
   emptySample,
   fullSample,
@@ -504,38 +510,51 @@ describe("the primitives sheet, round 4 of the review: a newcomer's key", () => 
   it("names the confidence bands in the key and on the dial, clear of every mark and leader (item 2)", () => {
     for (const translator of [pt, en]) {
       const html = sheet(translator, fullSample);
-      const words = bandWordsOf(translator);
-      // ONE strip of three joined cells with its three words, in both keys of the sheet.
+      const words = bandWords(translator);
+      // ONE strip of three joined cells, each holding its word, in both keys of the sheet.
       const strips = html.split('data-viz-band-strip=""').slice(1);
       expect(strips).toHaveLength(2);
       for (const strip of strips) {
-        const cut = strip.slice(0, strip.indexOf("</span></span>") + 14);
-        expect(
-          cut.match(/var\(--viz-band-1\)|var\(--viz-band-2\)|var\(--surface-raised\)/gu)
-        ).toEqual(["var(--viz-band-1)", "var(--viz-band-2)", "var(--surface-raised)"]);
-        let at = 0;
-        for (const word of words) {
-          const next = strip.indexOf(`>${word}<`, at);
-          expect(next, word).toBeGreaterThan(at);
-          at = next;
-        }
+        const cells = [...strip.matchAll(/background:var\((--[a-z0-9-]+)\)[^>]*>([^<]*)</gu)]
+          .slice(0, 3)
+          .map((match) => [match[1], match[2]]);
+        expect(cells).toEqual([
+          ["--viz-band-1", words[0]],
+          ["--viz-band-2", words[1]],
+          ["--surface-raised", words[2]]
+        ]);
       }
+      // A screen reader hears the three words with the key item (round 5, B6).
+      expect(html).toContain(`<span class="sr-only">${words.join(", ")}: </span>`);
     }
-    // On the dial, in every interface language: near 12 o'clock and clear of everything drawn.
+    // On the dial, in every interface language: near 12 o'clock and clear of everything drawn;
+    // one form at both densities, "confiança" over the disc (round 5, C3).
     for (const code of supportedLanguageCodes) {
       const translator = createTranslator(code, { missingKeyBehavior: "throw" });
-      const words = bandWordsOf(translator);
+      const words = bandWords(translator);
       for (const list of [fullSample.neighbours11, fullSample.neighbours40]) {
         const dense = list.length > 12;
         const layout = sampleLayout(translator, list, tableMeasure);
         const ringWords = ringWordsOf(translator, dense, tableMeasure, layout);
-        expect(ringWords).toHaveLength(dense ? 4 : 3);
-        expect(ringWords.map((word) => word.text).join(" ")).toContain(words[1]);
-        expect(ringWords.map((word) => word.fill).slice(0, 3)).toEqual([
+        expect(ringWords.map((word) => word.text)).toEqual([
+          ...words,
+          translator("viz.bands.confidenceWord")
+        ]);
+        expect(ringWords.map((word) => word.fill)).toEqual([
           "--viz-band-1",
           "--viz-band-2",
+          "--surface-raised",
           "--surface-raised"
         ]);
+        expect(ringWords.map((word) => word.defect)).toEqual([null, null, null, null]);
+        // In the captured languages every word's ink keeps 12 px from the nearest mark.
+        if (code === "pt-BR" || code === "en")
+          for (const word of ringWords)
+            for (const mark of layout.marks)
+              expect(
+                distanceToBox(mark, word.ink) - mark.outer,
+                `${code} ${word.text} / ${mark.id}`
+              ).toBeGreaterThanOrEqual(12);
         for (const word of ringWords) {
           expect(Math.abs(word.x - 544), `${code} ${word.text}`).toBeLessThanOrEqual(48);
           for (const mark of layout.marks)
@@ -597,6 +616,8 @@ describe("the primitives sheet, round 4 of the review: a newcomer's key", () => 
   });
 
   it("draws a change in the record's delta tokens, never a relation kind's hue (item 6)", () => {
+    // Round 5, B3: a French thousands group is a no-break space, never U+202F.
+    expect(delta(12345, { locale: "fr" }).text).toBe("+12 345");
     const kindTokens = new Set(kindOrder.map((k) => kind(k).token));
     for (const value of [5, -5]) {
       const token = delta(value, { locale: "pt-BR" }).token!;
@@ -606,5 +627,123 @@ describe("the primitives sheet, round 4 of the review: a newcomer's key", () => 
     // Design §5.5 table (f6-visualizations.md:713): "seq-4 gain / loss-2 loss".
     expect(delta(1, { locale: "en" }).token).toBe("--viz-seq-4");
     expect(delta(-1, { locale: "en" }).token).toBe("--viz-loss-2");
+  });
+});
+
+describe("round 5 of the review: the table decides, one live region, states that look intended", () => {
+  const sheet = (translator = pt, preloaded?: VizSample | Error, measureState?: VizMeasureState) =>
+    renderToStaticMarkup(
+      <VizPrimitivesSheet
+        translator={translator}
+        load={() => new Promise(() => undefined)}
+        {...(preloaded === undefined ? {} : { preloaded })}
+        {...(measureState === undefined ? {} : { measureState })}
+      />
+    );
+  /** A canvas 3 % off the table, whose cache can be warmed. */
+  const offCanvas = () =>
+    contextMeasure({
+      font: "",
+      measureText(text: string) {
+        // The context's font is "<weight> <size>px <family>": measure as the table at 3 % more.
+        const [weight, size] = this.font.split(" ");
+        const font: VizFont = {
+          family: this.font.includes("Serif") ? "reading" : "ui",
+          size: Number.parseFloat(size!),
+          weight: Number(weight) as VizFont["weight"]
+        };
+        return { width: tableMeasure(text, font) * 1.03 };
+      }
+    });
+  const layoutsWith = (measure: MeasureText, translator = pt) =>
+    [fullSample.neighbours11, fullSample.neighbours40].map((list) => {
+      const layout = sampleLayout(translator, list, measure);
+      return JSON.stringify({
+        layout,
+        words: ringWordsOf(translator, list.length > 12, measure, layout)
+      });
+    });
+
+  it("lays out the 11 and 40 samples by the table whatever the canvas measures (A1)", () => {
+    for (const translator of [pt, en]) {
+      const table = layoutsWith(tableMeasure, translator);
+      // The canvas is 3 % off: the layout is the table's, byte for byte.
+      expect(layoutsWith(layoutMeasure(offCanvas()), translator)).toEqual(table);
+      // A cold and a warm canvas cache give the same layout.
+      const warm = offCanvas();
+      for (const item of fullSample.neighbours40)
+        warm(item.title, { family: "ui", size: 12, weight: 400 });
+      expect(layoutsWith(layoutMeasure(warm), translator)).toEqual(table);
+      // The same neighbours in another input order give the same placed labels (the fixture's ids
+      // carry the input index, so a label is compared by what it draws and where).
+      const placed = (list: readonly (typeof fullSample.neighbours11)[number][]) =>
+        JSON.stringify(
+          sampleLayout(translator, list, tableMeasure).labels.map((label) => ({
+            ...label,
+            id: null
+          }))
+        );
+      for (const list of [fullSample.neighbours11, fullSample.neighbours40])
+        expect(placed([...list].reverse())).toBe(placed(list));
+    }
+  });
+
+  it("says 'unmeasured' and reports the error state when the canvas failed (B7)", () => {
+    const html = sheet(pt, fullSample, { measure: tableMeasure, probe: null, source: "failed" });
+    expect(html).toContain('data-label-drift-px="unmeasured"');
+    expect(html).toContain('data-state="error"');
+    expect(html).toContain(pt("viz.sample.driftUnmeasured"));
+    // A server render (no canvas by design) is measured: 0.00 against the table.
+    expect(sheet(pt, fullSample)).toContain('data-label-drift-px="0.00"');
+  });
+
+  it("mounts one live region in a frame: a Readout inside it mounts none (B5)", () => {
+    const html = renderToStaticMarkup(
+      <ChartFrame
+        t={pt}
+        label="Conexões"
+        kicker="k"
+        headline="h"
+        state={{ status: "ready" }}
+        chart={<Readout label="Leitura" title="Uma nota" announcement="Uma nota, apoio" />}
+        table={<ul />}
+        twin="list"
+        view="chart"
+        onViewChange={() => undefined}
+        announcement="Uma nota, apoio"
+      />
+    );
+    expect(html.match(/data-viz-announcer=""/gu)).toHaveLength(1);
+    // Outside a frame the readout speaks for itself.
+    expect(
+      renderToStaticMarkup(<Readout label="Leitura" announcement="Uma nota" />).match(
+        /data-viz-announcer=""/gu
+      )
+    ).toHaveLength(1);
+  });
+
+  it("centres empty and error over the bare dial, and the reading card's line over bare rows (C1)", () => {
+    for (const preloaded of [emptySample, new Error("offline")]) {
+      const html = sheet(pt, preloaded);
+      expect(html).toContain("data-viz-state-body");
+      expect(html).toMatch(/data-viz-backdrop=""[^>]*>.*data-viz-dial-backdrop/u);
+      expect(html).toContain(
+        'aria-hidden="true" class="pointer-events-none absolute inset-0 grid place-items-center'
+      );
+      expect(html).toContain("data-viz-list-backdrop");
+      // The dial's bare shape uses the skeleton's fills, never a band's.
+      const backdrop = html.slice(html.indexOf("data-viz-dial-backdrop"));
+      expect(backdrop.slice(0, backdrop.indexOf("</svg>"))).not.toContain("--viz-band");
+    }
+    expect(sheet(pt, fullSample)).not.toContain("data-viz-dial-backdrop");
+    // Without a backdrop a frame keeps its state at the body's left, as before.
+    expect(frame({ status: "empty", headline: "Nada" })).not.toContain("data-viz-state-body");
+  });
+
+  it("says what the headline models are for (C5), in every language", () => {
+    for (const code of supportedLanguageCodes) {
+      const translator = createTranslator(code, { missingKeyBehavior: "throw" });
+      expect(sheet(translator, fullSample)).toContain(translator("viz.sample.headlinesNote"));
+    }
   });
 });
