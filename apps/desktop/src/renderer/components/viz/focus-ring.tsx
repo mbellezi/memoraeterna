@@ -46,14 +46,24 @@ function SvgShape({ shape, stroke, width }: { shape: FocusShape; stroke: string;
   );
 }
 
-/** The ring in SVG around `shape` (the mark's own outline). Decorative: the chart names the item. */
-export function SvgFocusRing({ shape }: { shape: FocusShape }) {
+/**
+ * The ring in SVG around `shape` (the mark's own outline). Decorative: the chart names the item.
+ * `token` swaps the accent for another stroke where the accent already marks the selection (the
+ * Árvore's ring is the primary text colour, round 4, §4).
+ */
+export function SvgFocusRing({
+  shape,
+  token = focusRing.accentToken
+}: {
+  shape: FocusShape;
+  token?: string;
+}) {
   const gapShape = growShape(shape, focusRing.gap / 2);
   const ringShape = growShape(shape, focusRing.gap + focusRing.width / 2);
   return (
     <g aria-hidden="true" data-focus-ring="">
       <SvgShape shape={gapShape} stroke={focusRing.gapToken} width={focusRing.gap} />
-      <SvgShape shape={ringShape} stroke={focusRing.accentToken} width={focusRing.width} />
+      <SvgShape shape={ringShape} stroke={token} width={focusRing.width} />
     </g>
   );
 }

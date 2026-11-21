@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
@@ -16,6 +17,8 @@ export interface ReadoutFact {
   label: string;
   /** The number as printed, in the locale's digits. */
   value: string;
+  /** A small line under the value ("(21 %)"). */
+  note?: string;
 }
 
 export interface ReadoutProps {
@@ -40,6 +43,8 @@ export interface ReadoutProps {
   announcement?: VizAnnouncement | string | null;
   /** Sections: the list twin, bars, a meter. */
   children?: ReactNode;
+  /** The figures' labels on one line each, so the values share one baseline (default: they wrap). */
+  nowrapLabels?: boolean;
   className?: string;
 }
 
@@ -53,6 +58,7 @@ export function Readout({
   actions,
   announcement,
   children,
+  nowrapLabels = false,
   className
 }: ReadoutProps) {
   const framed = useHasVizLiveRegion();
@@ -88,10 +94,17 @@ export function Readout({
         <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
           {facts.map((fact) => (
             <div key={fact.id} className="grid min-w-0 gap-0.5">
-              <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+              <dt
+                className={cn("text-xs text-muted-foreground", nowrapLabels && "whitespace-nowrap")}
+              >
+                {fact.label}
+              </dt>
               <dd className="m-0 text-xl font-semibold tabular-nums text-foreground">
                 {fact.value}
               </dd>
+              {fact.note ? (
+                <dd className="m-0 text-xs tabular-nums text-secondary-foreground">{fact.note}</dd>
+              ) : null}
             </div>
           ))}
         </dl>
@@ -140,12 +153,15 @@ export function ReadoutList({
   label,
   rows,
   selectedId,
-  onSelect
+  onSelect,
+  chevron = false
 }: {
   label: string;
   rows: readonly ReadoutRow[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Rows that act (open or select something elsewhere) end in a chevron, so they read as buttons. */
+  chevron?: boolean;
 }) {
   return (
     <ul aria-label={label} className="m-0 grid min-w-0 list-none gap-0.5 p-0">
@@ -170,6 +186,12 @@ export function ReadoutList({
                 {row.trailing}
               </span>
             ) : null}
+            {chevron && onSelect ? (
+              <ChevronRight
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+              />
+            ) : null}
           </>
         );
         const rowClass = cn(
@@ -184,7 +206,8 @@ export function ReadoutList({
                 aria-pressed={selected}
                 className={cn(
                   rowClass,
-                  "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                  "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
+                  chevron && "group cursor-pointer [&:hover_.text-sm]:underline"
                 )}
                 onClick={() => onSelect(row.id)}
               >

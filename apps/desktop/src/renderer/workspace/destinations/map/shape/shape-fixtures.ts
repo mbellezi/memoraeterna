@@ -64,16 +64,27 @@ export const sample = {
 /**
  * The shape of the approved Map mockup: 161 items, 17 topics, three Areas and 3 unsorted items;
  * "Forgetting curve" holds 2 subtopics and 6 items of its own, "Open science" is a chain of one
- * child, and a merge on the human topic "Testing effect" waits for the person.
+ * child, and a merge on the human topic "Testing effect" waits for the person. `newThisWeek` counts
+ * the subtree (the domain's meaning): 8 in Forgetting curve, 36 in Machado de Assis, 44 in all.
  */
 export function sampleNodes(): TopicShapeNode[] {
   return [
-    shapeNode(sample.root, null, 0, null, 161, { directItems: 3, children: 3, coherence: null }),
+    shapeNode(sample.root, null, 0, null, 161, {
+      directItems: 3,
+      children: 3,
+      newThisWeek: 44,
+      coherence: null
+    }),
     shapeNode(sample.memory, sample.root, 1, "Memory and learning", 90, {
       directItems: 0,
-      children: 6
+      children: 6,
+      newThisWeek: 8
     }),
-    shapeNode(sample.literature, sample.root, 1, "Literature", 58, { directItems: 0, children: 3 }),
+    shapeNode(sample.literature, sample.root, 1, "Literature", 58, {
+      directItems: 0,
+      children: 3,
+      newThisWeek: 36
+    }),
     shapeNode(sample.science, sample.root, 1, "Open science", 10, {
       directItems: 0,
       children: 1,

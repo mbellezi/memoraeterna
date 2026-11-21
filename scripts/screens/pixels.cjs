@@ -136,8 +136,48 @@ function countPixelDifferences(a, b) {
   return count;
 }
 
+/**
+ * Two renders of one page that differ only by antialiasing (a rounded corner's edge pixels a colour
+ * unit apart) are near-equal: every differing pixel within 1 per channel and at most 64 of them
+ * (T213 round 6). Anything beyond is a real difference.
+ */
+const nearEqualMaxPixels = 64;
+const nearEqualMaxDelta = 1;
+
+/**
+ * The determinism comparison: the first difference (`firstPixelDifference`), how many pixels differ,
+ * the largest channel difference among them, and whether the two are near-equal (see above). A
+ * different length is never near-equal.
+ */
+function comparePixels(a, b, width, order = "bgra") {
+  const difference = firstPixelDifference(a, b, width, order);
+  if (!difference) return { difference: null, count: 0, maxDelta: 0, nearEqual: false };
+  if (difference.reason === "size")
+    return { difference, count: countPixelDifferences(a, b), maxDelta: 255, nearEqual: false };
+  let count = 0;
+  let maxDelta = 0;
+  for (let at = 0; at < a.length; at += 4) {
+    let pixel = 0;
+    for (let channel = 0; channel < 4; channel += 1)
+      pixel = Math.max(pixel, Math.abs(a[at + channel] - b[at + channel]));
+    if (pixel > 0) {
+      count += 1;
+      maxDelta = Math.max(maxDelta, pixel);
+    }
+  }
+  return {
+    difference,
+    count,
+    maxDelta,
+    nearEqual: count <= nearEqualMaxPixels && maxDelta <= nearEqualMaxDelta
+  };
+}
+
 module.exports = {
   applyMatrix,
+  comparePixels,
+  nearEqualMaxDelta,
+  nearEqualMaxPixels,
   firstPixelDifference,
   countPixelDifferences,
   inspectCapture,

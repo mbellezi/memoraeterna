@@ -5,7 +5,7 @@ import type { DesktopApi } from "../../../../../shared/ipc";
 import { onTreeChanged, type TreeChangedListener } from "../../../../lib/app-events";
 import { isSilentRefresh, type LoadOutcome } from "../../../../lib/hidden-view";
 import { nextAnnouncement } from "../../../../components/topic-page/topic-page-model";
-import { growthDays, growthRequests, subtreeGrowth } from "./shape-growth";
+import { growthRequests, historyDays, ownDaily, ownGrowth, subtreeSums } from "./shape-growth";
 
 export type ShapeLoad =
   | { status: "loading" }
@@ -36,10 +36,19 @@ export type ChangeDetail =
   | { status: "missing" }
   | { status: "ready"; changeSet: TopicChangeSet };
 
-/** The growth column: notes that arrived in each topic and under it over the last days. */
+/**
+ * The growth: notes that arrived in each topic over the last 90 days. `byTopic` is the 7-day count
+ * of a topic and everything under it ("+N", the fill's share), `own` the topic's own 7-day count
+ * (its direct notes' "+N"), `daily` the topic's own arrivals per day (the sparkline).
+ */
 export type ShapeGrowth =
   | { status: "idle" | "loading" | "error" }
-  | { status: "ready"; byTopic: ReadonlyMap<string, number> };
+  | {
+      status: "ready";
+      byTopic: ReadonlyMap<string, number>;
+      own: ReadonlyMap<string, number>;
+      daily: ReadonlyMap<string, readonly number[]>;
+    };
 
 export interface ShapeSnapshot {
   load: ShapeLoad;
@@ -172,6 +181,8 @@ export class ShapeController {
    */
   dispose(): void {
     this.active = false;
+    // A growth read in flight answers a view that is gone (S9).
+    this.growthToken += 1;
     this.wasHidden = true;
     this.stopListening();
   }
@@ -185,6 +196,7 @@ export class ShapeController {
    * Shows one branch alone: the chart starts at this topic. `depth` is the topic's level in the
    * chart on screen (the chart starts at level 0).
    */
+  /** `depth` is the topic's level below the current view's root (S4: relative, never absolute). */
   zoomInto(topicId: string, title: string | null, depth: number): void {
     const current = this.snapshot.zoom.at(-1);
     if (!current || current.id === topicId) return;
@@ -280,6 +292,7 @@ export class ShapeController {
 
   private moveZoom(zoom: readonly ZoomStep[], selectedKey: string | null): void {
     this.token += 1;
+    this.growthToken += 1;
     this.inFlightKey = null;
     this.outcome = null;
     this.seenGeneration = -1;
@@ -337,23 +350,28 @@ export class ShapeController {
   }
 
   /**
-   * The growth of every topic read: one `topics.history` per 200 topics, one after the other. A
-   * newer shape drops the answer of an older one, and a failure shows "—" in the column.
+   * The growth of every topic read: one `topics.history` of 90 days per 200 topics, one after the
+   * other, for the sparklines (growth itself is `newThisWeek`). A newer shape, a zoom change or
+   * dispose drops an older answer; a failed batch shows "—", never the older numbers.
    */
   private async loadGrowth(nodes: TopicShape["nodes"]): Promise<void> {
     const token = ++this.growthToken;
-    const keep = this.snapshot.growth.status === "ready";
-    if (!keep) this.update({ growth: { status: "loading" } });
+    if (this.snapshot.growth.status !== "ready") this.update({ growth: { status: "loading" } });
     try {
       const series = [];
       for (const topicIds of growthRequests(nodes)) {
-        const part = await this.deps.api().history({ topicIds, days: growthDays });
+        const part = await this.deps.api().history({ topicIds, days: historyDays });
         if (token !== this.growthToken) return;
         series.push(...part);
       }
-      this.update({ growth: { status: "ready", byTopic: subtreeGrowth(nodes, series) } });
+      const daily = ownDaily(series);
+      const own = ownGrowth(daily);
+      this.update({
+        growth: { status: "ready", byTopic: subtreeSums(nodes, own), own, daily }
+      });
     } catch {
-      if (token === this.growthToken && !keep) this.update({ growth: { status: "error" } });
+      // A failed batch never leaves the older numbers standing as if they were current (S9).
+      if (token === this.growthToken) this.update({ growth: { status: "error" } });
     }
   }
 

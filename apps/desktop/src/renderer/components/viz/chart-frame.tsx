@@ -65,6 +65,16 @@ export interface ChartFrameProps {
   /** "As 40 conexões mais fortes de 63. …": the drawing holds fewer than the data. */
   truncation?: string;
   zoomOut?: ChartZoomOut;
+  /**
+   * A control at the right of the kicker's line (the Árvore's "← Voltar a … · Esc" when the whole
+   * tree shows, so it takes no row of its own). Ready state only.
+   */
+  kickerAside?: ReactNode;
+  /**
+   * Whether the footer carries the switch to the twin ("Ver como tabela"); false when the page has
+   * its own control for it (the Map's header toggle). True by default.
+   */
+  switchLink?: boolean;
   /** Bars in the chart's own shape for the loading state (rings and two label columns; tree rows). */
   skeleton?: ReactNode;
   /** A short line before the switch ("11 conexões, 3 delas sugeridas"). */
@@ -120,6 +130,8 @@ export function ChartFrame({
   howToRead,
   truncation,
   zoomOut,
+  kickerAside,
+  switchLink = true,
   skeleton,
   footer,
   announcement,
@@ -166,7 +178,14 @@ export function ChartFrame({
       {/* The frame's live region is the chart's only one: a Readout inside mounts none (B5). */}
       <VizLiveRegionContext.Provider value={true}>
         <header className="grid min-w-0 gap-2">
-          {kicker ? (
+          {kicker && kickerAside && ready ? (
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
+                {kicker.toLocaleUpperCase(t.locale)}
+              </p>
+              {kickerAside}
+            </div>
+          ) : kicker ? (
             <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
               {kicker.toLocaleUpperCase(t.locale)}
             </p>
@@ -185,7 +204,9 @@ export function ChartFrame({
         </header>
         {zoomOut && ready ? (
           <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
-            <span className="min-w-0 flex-1">{zoomOut.text}</span>
+            {/* A sentence keeps 26 rem before it shares its line: in a narrow frame the button goes
+                under it, so the sentence takes two lines rather than three (T213 round 5). */}
+            <span className="min-w-0 flex-1 basis-[26rem] [text-wrap:pretty]">{zoomOut.text}</span>
             <Button variant="secondary" size="sm" onClick={zoomOut.onAction}>
               {zoomOut.action}
             </Button>
@@ -227,17 +248,21 @@ export function ChartFrame({
             {truncation ? (
               <p className="m-0 text-xs text-secondary-foreground">{truncation}</p>
             ) : null}
-            <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-              {footer ? <span>{`${footer} ·`}</span> : null}
-              <Button
-                variant="link"
-                size="sm"
-                aria-controls={bodyId}
-                onClick={() => onViewChange(showsTable ? "chart" : "table")}
-              >
-                {switchText}
-              </Button>
-            </p>
+            {switchLink ? (
+              <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+                {footer ? <span>{`${footer} ·`}</span> : null}
+                <Button
+                  variant="link"
+                  size="sm"
+                  aria-controls={bodyId}
+                  onClick={() => onViewChange(showsTable ? "chart" : "table")}
+                >
+                  {switchText}
+                </Button>
+              </p>
+            ) : footer ? (
+              <p className="m-0 text-xs text-muted-foreground">{footer}</p>
+            ) : null}
           </footer>
         ) : (
           <div aria-hidden="true" />

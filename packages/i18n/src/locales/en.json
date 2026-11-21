@@ -55,8 +55,6 @@
       "decisionsOther": "{count} decisions",
       "itemsOne": "{count} item",
       "itemsOther": "{count} items",
-      "levelsOne": "{count} level deep",
-      "levelsOther": "{count} levels deep",
       "newNotesOne": "{count} new note",
       "newNotesOther": "{count} new notes",
       "notesOne": "{count} note",
@@ -64,9 +62,7 @@
       "sourcesOne": "{count} source",
       "sourcesOther": "{count} sources",
       "topicsOne": "{count} topic",
-      "topicsOther": "{count} topics",
-      "weekNotesOne": "{count} new note this week",
-      "weekNotesOther": "{count} new notes this week"
+      "topicsOther": "{count} topics"
     },
     "date": {
       "lastVisit": "{date} · last visit {when}"
@@ -5178,9 +5174,7 @@
   },
   "map": {
     "band": {
-      "action": "Back",
-      "back": "goes back to {topic}, where you were.",
-      "whole": "You are seeing the whole tree."
+      "action": "Back"
     },
     "chart": {
       "columns": {
@@ -5188,19 +5182,7 @@
         "subtopics": "Subtopics",
         "topics": "Topics"
       },
-      "deeper": "{count} topics sit deeper: the table lists them all, and Enter zooms into a branch.",
-      "deeperOne": "1 topic sits deeper: the table lists it, and Enter zooms into a branch.",
-      "here": "here",
-      "label": "Topic tree. Each block is a button that selects a topic: arrows move, Enter zooms in.",
-      "legend": {
-        "attention": "needs attention",
-        "direct": "items placed directly in the topic",
-        "height": "Height = items (notes and sources)",
-        "here": "here = holds where you were",
-        "selected": "selected"
-      },
-      "merged": "Small blocks are grouped; the table lists each one.",
-      "moreTopics": "{count} more · {notes}"
+      "here": "here"
     },
     "count": {
       "topics": "{count} topics",
@@ -5395,15 +5377,133 @@
       "headline": "The graph of connections is on its way"
     },
     "selected": {
-      "growth": "{growth} items in {days} days",
-      "growthOne": "{growth} item in {days} days",
-      "subtopics": "{count} direct subtopics",
-      "subtopicsOne": "1 direct subtopic",
       "wholeTree": "Whole tree"
     },
     "shape": {
+      "among": "including {name}",
+      "areasOne": "{count} area",
+      "areasOther": "{count} areas",
+      "band": {
+        "back": "Back to {name} · Esc",
+        "hoistBusy": "The tree has {count} topics and subtopics; we opened at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "hoistHere": "The tree has {count} topics and subtopics; we opened at {name}, where you were. Esc shows the whole tree.",
+        "narrowBusy": "The tree does not fit this width; we opened at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "narrowHere": "The tree does not fit this width; we opened at {name}, where you were. Esc shows the whole tree.",
+        "showWhole": "Show the whole tree"
+      },
+      "chartLabel": "Tree: height is notes, depth runs left to right, colour is the share that arrived in 7 days. Arrows move, Enter opens a branch.",
       "description": "Size and health of the tree: {notes} in {topics}",
-      "descriptionPlain": "Size and health of the tree."
+      "direct": "direct notes {count}",
+      "headline": {
+        "all": "{name} received all {total} new notes in the last 7 days",
+        "area": "{name} received {count} of the {total} new notes in the last 7 days",
+        "clauseOne": ", one of them in {name}",
+        "clauseOther": ", {count} of them in {name}",
+        "noneArea": "Nothing new in the last 7 days; {name} is the largest area, with {notes}",
+        "noneTopic": "Nothing new in the last 7 days; {name} is the largest topic, with {notes}",
+        "only": "{name} received the only new note in the last 7 days"
+      },
+      "key": {
+        "direct": "direct notes",
+        "here": "where you were, and the way there",
+        "lead": "height = notes · colour = % new in 7 days:",
+        "loud": "{share} or more",
+        "none": "none (no +N)",
+        "openOnly": "subtopics only in {name} (↵ another area)",
+        "quiet": "under {share}",
+        "rolled": "Small parts share a line, in size order ({counts})",
+        "strip": "strip = subtopics: width = notes, colour = % new",
+        "warn": "warning"
+      },
+      "kicker": {
+        "branch": "Tree › {name}",
+        "tree": "Tree"
+      },
+      "level": {
+        "area": "area",
+        "subtopic": "subtopic",
+        "topic": "topic"
+      },
+      "panel": {
+        "emptyAreaOne": "No topics yet: its {notes} is a direct note.",
+        "emptyAreaOther": "No topics yet: its {notes} are direct notes.",
+        "emptyOne": "No subtopics yet: its {notes} is a direct note.",
+        "emptyOther": "No subtopics yet: its {notes} are direct notes.",
+        "error": "Could not read this topic’s subtopics.",
+        "errorArea": "Could not read this area’s topics.",
+        "openBranch": "Open in Branch",
+        "openTree": "Open in Tree",
+        "title": "Inside this topic",
+        "titleArea": "Inside this area"
+      },
+      "plusGroup": "+{count} in the group",
+      "readout": {
+        "byArea": "New notes by area, 7 days",
+        "byTopic": "New notes by topic, 7 days",
+        "directNotesOne": "{count} direct note",
+        "directNotesOther": "{count} direct notes",
+        "directSubtopicsOne": "direct subtopic",
+        "directSubtopicsOther": "direct subtopics",
+        "directTopicsOne": "direct topic",
+        "directTopicsOther": "direct topics",
+        "fanOut": "{count}; the limit is {limit}.",
+        "fanOutLow": "{count}; the minimum is {limit}.",
+        "inArea": "topic in {name}",
+        "inTopic": "subtopic in {name}",
+        "label": "Tree readout",
+        "meterValue": "{count} · limit {limit}",
+        "meterValueLow": "{count} · minimum {limit}",
+        "nextStep": "Open it to see its parts and decide whether some of them belong in a topic of their own.",
+        "nextStepHigh": "{name} has {children}. See whether some of them make a group with a name of its own.",
+        "nextStepLow": "{name} has only {children}. See whether it belongs with another one or needs a second.",
+        "nextStepLowDirect": "{name} has {children} and {direct}. See whether the direct notes make a second topic.",
+        "noSubtopics": "no subtopics",
+        "noTopics": "no topics",
+        "notesOne": "note",
+        "notesOther": "notes",
+        "nothingNew": "nothing new",
+        "only": {
+          "area": "Show only this area",
+          "topic": "Show only this topic"
+        },
+        "open": {
+          "area": "Open area",
+          "subtopic": "Open subtopic",
+          "topic": "Open topic"
+        },
+        "proposals": "See the proposals in the Inbox",
+        "share": "% new",
+        "shareNote": "({share})",
+        "sparkLabel": "Notes in the last 90 days: from {from} to {to}",
+        "sparkRange": "90 days ago: {from} · today: {to} ({growth} in 7 days)",
+        "sparkTitle": "Notes in the last 90 days",
+        "subtopicsLabel": "subtopics",
+        "tooBig": "too large",
+        "topicsLabel": "topics",
+        "week": "in 7 days"
+      },
+      "rollLabelOne": "{count} small topic: {names}",
+      "rollLabelOther": "{count} small topics side by side: {names}",
+      "ruler": "notes",
+      "table": {
+        "allRowsOne": "See the {count} row in Table only.",
+        "allRowsOther": "See the {count} rows in Table only.",
+        "branchRowsOne": "See the {count} row of {name} in Table only.",
+        "branchRowsOther": "See the {count} rows of {name} in Table only.",
+        "caption": "The chart’s numbers, one row per area, topic or subtopic",
+        "growth": "7 days",
+        "growthTip": "Notes that arrived in the last 7 days, in the topic and below it",
+        "level": "level {level}",
+        "name": "Area, topic or subtopic",
+        "notes": "Notes"
+      },
+      "unnamed": "No notes: {names}",
+      "unsorted": "unsorted {count}",
+      "zoom": {
+        "text": "You are seeing {name}. Esc goes back to {parent}.",
+        "up": "Back to {parent}",
+        "whole": "the whole tree"
+      }
     },
     "states": {
       "empty": "The map appears when there are topics",
@@ -5411,13 +5511,6 @@
       "emptyBody": "When your first source becomes notes, topics are born on their own and the map shows them here.",
       "error": "The map could not be loaded.",
       "errorKept": "Your sources and notes are untouched."
-    },
-    "table": {
-      "caption": "The same numbers as the chart, one row per topic",
-      "growth": "7 days",
-      "health": "Health",
-      "notes": "Items",
-      "topic": "Topic"
     },
     "title": "Map",
     "warnings": {

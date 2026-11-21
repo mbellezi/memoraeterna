@@ -214,8 +214,10 @@ describe("the parts of the day's page", () => {
   it("draws the Shape strip with the topic that is too big and the way to the Map", () => {
     expect(words).toContain("Sua árvore");
     expect(words).toContain("412 notas em 38 tópicos");
-    expect(words).toContain("4 níveis de profundidade");
-    expect(words).toContain("41 notas novas esta semana");
+    // The tree's size alone (T213 round 3): no depth, and no week's count over tiles that show no
+    // growth per area.
+    expect(words).not.toContain("níveis de profundidade");
+    expect(words).not.toContain("notas novas esta semana");
     expect(words).toContain("1 tópico grande demais");
     expect(words).toContain("Ver no Mapa");
     expect(words).toContain("Nutrição 96");

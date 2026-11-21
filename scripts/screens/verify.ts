@@ -227,11 +227,50 @@ export interface DeterminismLine {
     expected: number[] | null;
     actual: number[] | null;
     count?: number;
+    /** The largest channel difference among the differing pixels. */
+    maxDelta?: number;
+    /** At most 64 pixels, each within 1 per channel: the same render (antialiasing). */
+    nearEqual?: boolean;
   } | null;
   secondOk: boolean;
   secondReasons: string[];
   timing: [TimingReading | null, TimingReading | null];
   same: boolean;
+}
+
+/** One line per capture whose two renders were near-equal: "near-equal: 22 px, max Δ1". */
+export function determinismNearEqual(lines: readonly DeterminismLine[]): string[] {
+  return lines
+    .filter((line) => line.same && line.pixels?.nearEqual)
+    .map(
+      (line) =>
+        `  determinism ${line.surface} ${line.mode} ${line.theme} ${line.width}${line.variant ? ` ${line.variant}` : ""}: near-equal: ${line.pixels!.count ?? 0} px, max Δ${line.pixels!.maxDelta ?? 0}`
+    );
+}
+
+/** The near-equal pairs of a run in one place (round 7, §3): how many jobs, their pixels, the largest. */
+export interface DeterminismNearEqualTotal {
+  jobs: number;
+  pixels: number;
+  largest: number;
+}
+
+export function determinismNearEqualTotal(
+  lines: readonly DeterminismLine[]
+): DeterminismNearEqualTotal {
+  const counts = lines
+    .filter((line) => line.same && line.pixels?.nearEqual)
+    .map((line) => line.pixels!.count ?? 0);
+  return {
+    jobs: counts.length,
+    pixels: counts.reduce((sum, count) => sum + count, 0),
+    largest: counts.reduce((most, count) => Math.max(most, count), 0)
+  };
+}
+
+/** The run's summary line's words for it: "; determinism near-equal: 1 job, 22 px (largest 22)". */
+export function determinismNearEqualWords(total: DeterminismNearEqualTotal): string {
+  return `; determinism near-equal: ${total.jobs} job${total.jobs === 1 ? "" : "s"}, ${total.pixels} px (largest ${total.largest})`;
 }
 
 /** One sentence per capture that rendered differently the second time, naming the first place. */

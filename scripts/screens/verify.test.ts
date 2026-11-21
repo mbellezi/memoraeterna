@@ -4,6 +4,9 @@ import type { MountResult } from "./harness";
 import {
   buildSidecar,
   determinismFailures,
+  determinismNearEqual,
+  determinismNearEqualTotal,
+  determinismNearEqualWords,
   labelDriftLimitPx,
   timingLines,
   verifyRendered,
@@ -284,6 +287,55 @@ describe("the timing log and the determinism verdicts", () => {
         line({ same: false, secondOk: false, secondReasons: ["error shows no alert"] })
       ])[0]
     ).toContain("the second render failed: error shows no alert");
+  });
+
+  it("reports a near-equal pair (antialiasing) as passed, with its count (T213 round 6)", () => {
+    const near = line({
+      pixels: {
+        reason: "pixel",
+        x: 1149,
+        y: 37,
+        expected: [28, 36, 49, 255],
+        actual: [29, 37, 49, 255],
+        count: 22,
+        maxDelta: 1,
+        nearEqual: true
+      }
+    });
+    expect(determinismFailures([near])).toEqual([]);
+    expect(determinismNearEqual([near])).toEqual([
+      "  determinism dial success dark 1440 neighbours-40: near-equal: 22 px, max Δ1"
+    ]);
+    expect(determinismNearEqual([line()])).toEqual([]);
+  });
+
+  it("totals the near-equal pairs for the top of check.json and the summary line (round 7)", () => {
+    const near = (count: number) =>
+      line({
+        pixels: {
+          reason: "pixel",
+          x: 0,
+          y: 0,
+          expected: null,
+          actual: null,
+          count,
+          maxDelta: 1,
+          nearEqual: true
+        }
+      });
+    const failed = line({
+      same: false,
+      pixels: { reason: "pixel", x: 0, y: 0, expected: null, actual: null, count: 9, maxDelta: 4 }
+    });
+    const total = determinismNearEqualTotal([near(22), line(), near(5), failed]);
+    expect(total).toEqual({ jobs: 2, pixels: 27, largest: 22 });
+    expect(determinismNearEqualWords(total)).toBe(
+      "; determinism near-equal: 2 jobs, 27 px (largest 22)"
+    );
+    expect(determinismNearEqualTotal([line()])).toEqual({ jobs: 0, pixels: 0, largest: 0 });
+    expect(determinismNearEqualWords({ jobs: 1, pixels: 22, largest: 22 })).toBe(
+      "; determinism near-equal: 1 job, 22 px (largest 22)"
+    );
   });
 });
 

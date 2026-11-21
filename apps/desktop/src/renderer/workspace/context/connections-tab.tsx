@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Delete, Link2 } from "lucide-react";
 import {
   formatObjectAddress,
@@ -49,6 +49,7 @@ import {
   type ContextTabProps
 } from "./context-parts";
 import { useContextRead, usePagedRead, useResolved, type Paged, type Read } from "./context-reads";
+import { TopicShapeBlock } from "./topic-shape-block";
 
 /** The Conexões tab (design record §5.6): how the focused object links to others, and who decided. */
 export const tab = "connections";
@@ -495,10 +496,13 @@ function OtherConnectionsView({
   mapAddress,
   state,
   partial = false,
-  detail
+  detail,
+  lead
 }: {
   t: Translator;
   kind: ContextTabProps["kind"];
+  /** A block under the heading, before the rows (a topic's shape, T213). */
+  lead?: ReactNode;
   read: Read<unknown>;
   rows: readonly OtherConnection[];
   resolved: ReadonlyMap<string, ObjectResolved>;
@@ -527,6 +531,7 @@ function OtherConnectionsView({
   return (
     <ContextFrame surface={surface} state={state}>
       {heading}
+      {lead}
       {read.status === "loading" ? (
         <ContextLoading t={t} />
       ) : read.status === "error" ? (
@@ -699,6 +704,24 @@ function TopicConnections(props: ContextTabProps) {
       onRetry={retry}
       mapAddress={mapScope("topic", id)}
       state={read.status === "ready" && read.value === null ? "error" : state}
+      lead={
+        <TopicShapeBlock
+          t={t}
+          id={id}
+          active={active}
+          address={address}
+          treeAddress={formatView({ view: "map", lens: "shape", scope: { kind: "topic", id } })}
+          onOpen={onOpen}
+          // The path runs root first, the topic last: an area sits right under the root.
+          {...(read.status === "ready" && read.value
+            ? {
+                level: read.value.path.length <= 2 ? ("area" as const) : ("topic" as const),
+                // The loading rows are as many as will load (round 5).
+                childCount: Math.max(1, read.value.counts.subtopics)
+              }
+            : {})}
+        />
+      }
     />
   );
 }

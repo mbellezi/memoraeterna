@@ -1,8 +1,15 @@
 import { screenTranslator } from "../../screen-locale";
+import { screenVariant } from "../../screen-variant";
 import { formatView } from "../../route";
 import type { ScreenModule } from "../../surfaces";
 import { AddSourceContext } from "../../workspace-bridge";
 import { MapRoot } from "./MapRoot";
+import {
+  fixtureHistory,
+  toArvoreFixture,
+  type ArvoreFixture,
+  type TreeFixtureInput
+} from "./shape/__fixtures__/tree-fixtures";
 import {
   sample,
   sampleChangeSet,
@@ -16,9 +23,25 @@ export const surface = "destination-map";
 const t = screenTranslator();
 const noop = () => undefined;
 
+/**
+ * The run's `topics` variant (`--variant topics-30|300|1975`, the record's trees) as the reads the
+ * Map makes, or null without one: the module's own sample then.
+ */
+const built = new Map<string, ArvoreFixture>();
+export function arvoreVariant(): ArvoreFixture | null {
+  const variant = screenVariant<TreeFixtureInput>("topics");
+  if (!variant) return null;
+  const key = `${variant.name}:${variant.language}`;
+  let fixture = built.get(key);
+  if (!fixture) {
+    fixture = toArvoreFixture(variant.data);
+    built.set(key, fixture);
+  }
+  return fixture;
+}
+
 /** The Map opened from a note's path: the topic it came from is the origin ("aqui"). */
-const origin = { kind: "topic", id: shapeId(sample.forgetting) } as const;
-const address = formatView({ view: "map", lens: "shape", scope: origin });
+const sampleOrigin = { kind: "topic", id: shapeId(sample.forgetting) } as const;
 
 const emptyShape = sampleShape({
   nodes: [],
@@ -36,13 +59,18 @@ const emptyShape = sampleShape({
   }
 });
 
+const history = (input: { topicIds: readonly string[]; days: number }) => {
+  const fixture = arvoreVariant();
+  return fixture ? fixtureHistory(fixture.daily, input) : sampleHistory(input);
+};
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "topics.shape": sampleShape(),
+    "topics.shape": () => arvoreVariant()?.shape ?? sampleShape(),
     "topics.changeSet": sampleChangeSet(),
     "topics.review": null,
     "topics.undo": { status: "undone" },
-    "topics.history": sampleHistory,
+    "topics.history": history,
     "objects.resolveMany": (input: { addresses: string[] }) => ({
       items: Object.fromEntries(
         input.addresses.map((entry) => [
@@ -50,7 +78,7 @@ export const fixtures: ScreenModule["fixtures"] = {
           {
             address: entry,
             kind: "topic",
-            title: "Forgetting curve",
+            title: arvoreVariant()?.originTitle ?? "Forgetting curve",
             status: "live",
             preview: "",
             updatedAt: "2026-10-15T13:41:00.000Z"
@@ -62,12 +90,22 @@ export const fixtures: ScreenModule["fixtures"] = {
   },
   empty: {
     "topics.shape": emptyShape,
-    "topics.history": sampleHistory,
+    "topics.history": history,
     "objects.resolveMany": { items: {}, missing: [] }
   }
 };
 
 export function render() {
+  const variant = arvoreVariant();
+  const origin =
+    variant === null
+      ? sampleOrigin
+      : variant.originId === null
+        ? null
+        : ({ kind: "topic", id: variant.originId } as const);
+  const address = formatView(
+    origin ? { view: "map", lens: "shape", scope: origin } : { view: "map", lens: "shape" }
+  );
   return (
     <AddSourceContext.Provider value={noop}>
       <div className="h-full min-h-[640px] bg-background">

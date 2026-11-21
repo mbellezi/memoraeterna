@@ -1,226 +1,182 @@
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { Translator } from "@app/i18n";
 
-import { Button } from "../../../../components/ui/button";
+import { formatCount } from "../../../../components/viz";
 import { cn } from "../../../../lib/cn";
-import { NameLines } from "../../fitted-lines";
-import { HealthMark, mapHealthKeys } from "./health-marks";
-import { tablePageSize, type TableRow } from "./shape-model";
+import { HealthMark } from "./health-marks";
+import type { ArvTableRow } from "./shape-model";
 
 export interface MapTableProps {
   t: Translator;
-  rows: readonly TableRow[];
-  /** The key of the selected block: its row is the selected one. */
+  rows: readonly ArvTableRow[];
+  /** The selected part's key: its row is the selected one. */
   selectedKey: string | null;
-  /** Keys of the rows that hold where the person came from, marked "aqui". */
-  hereKeys: ReadonlySet<string>;
-  /** The root is the previous panel: only the names and the notes, the open topic's row marked. */
+  /** The previous panel's table: names and notes only, the open topic's row marked. */
   compact?: boolean;
   /** The row of the topic the panel beside the table shows (`aria-current`). */
   currentKey?: string | null;
-  /**
-   * The "7 dias" column. The compact tier drops it (the inspector line above the table keeps the
-   * selected topic's growth), so a name keeps room for its whole words (gate U2, fifth reading).
-   */
+  /** The "7 dias" column (the compact tier's narrow inspector drops it). */
   growthColumn?: boolean;
+  /** A line under the table ("Todas as 300 linhas da árvore estão em Só tabela."). */
+  footer?: string;
+  /** The whole tree's root row ("Árvore inteira"): selected, it carries the 2 px accent outline. */
+  rootRow?: { key: string; name: string; notes: number; grow: number } | null;
   onSelect: (key: string) => void;
 }
 
-/** Up to this many rows the table is as tall as its rows; a longer one scrolls in its frame. */
-export const mapTableOpenRows = 12;
-
-/**
- * A row of the previous panel's table that holds no topic (the Unsorted row) opens nothing: it is
- * text, never a button, and stays out of the arrow keys' list.
- */
-const isInert = (row: TableRow, compact: boolean): boolean => compact && row.kind === "unsorted";
-
-/**
- * The focus ring is the whole row's: the row button draws none, and the row that holds the focus
- * draws it inset (two box-shadow utilities on one element are decided by the stylesheet, so the
- * selected row's bar is repeated inside the focused variant).
- */
-const focusRing = "has-[:focus-visible]:[box-shadow:inset_0_0_0_2px_var(--accent)]";
-const selectedBar = "bg-surface-selected [box-shadow:inset_2px_0_0_0_var(--accent)]";
-const selectedFocusRing =
-  "has-[:focus-visible]:[box-shadow:inset_2px_0_0_0_var(--accent),inset_0_0_0_2px_var(--accent)]";
-
-/**
- * The indent of a row by its depth below the table's first row (the root of what the chart shows):
- * 20, 28, 36, 44 px, and 44 below (design record §7.5). So the root's children sit under it, never
- * beside it as one more sibling (gate U2).
- */
-export const rowIndent = (depth: number): number => 20 + 8 * Math.min(Math.max(depth, 0), 3);
+/** The indent of a row by its level below the table's first rows: 8, 20, 32, 44 px. */
+export const rowIndent = (level: number): number => 8 + 12 * Math.min(Math.max(level, 0), 3);
 
 const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whitespace-nowrap";
+// The selected row: 2 px accent inset all round, as the chart's selected block (never a left bar,
+// which is the path's mark). The outline means the selection only (round 3, §3): the keyboard's
+// focus is the hover fill and a 2 px accent underline under the row's name.
+const selectedRow = "bg-surface-selected [box-shadow:inset_0_0_0_2px_var(--accent)]";
+const focusRing = [
+  "has-[:focus-visible]:bg-surface-hover",
+  "[&_button:focus-visible_[data-row-name]]:underline",
+  "[&_button:focus-visible_[data-row-name]]:decoration-accent",
+  "[&_button:focus-visible_[data-row-name]]:decoration-2",
+  "[&_button:focus-visible_[data-row-name]]:underline-offset-4"
+].join(" ");
+
+const growthText = (t: Translator, grow: number) =>
+  grow > 0 ? `+${formatCount(t.locale, grow)}` : formatCount(t.locale, 0);
 
 /**
- * "Mesmos números em tabela": the chart's numbers beside it, always visible and in step with it
- * (the selected row is the selected block). Columns: Tópico, health (a 28 px glyph column
- * beside the name: a topic that needs attention carries its glyph, and every row says its health
- * word to a screen reader and on hover), Notas (52 px) and 7 dias (52 px, dropped in the compact
- * tier), so a name keeps as much of the narrow column as it can; a name wraps on two lines of whole
- * words, then keeps its end (head… / tail), and shows whole on hover. A short table is as tall as
- * its rows; a long one scrolls in its frame. The rows are one tab stop (the selected row), and the
- * arrows move between them.
+ * "Mesmos números em tabela" (design §5.2): the chart's numbers beside it, in step with it (the
+ * selected row is the selected part). Columns: Área, tópico ou subtópico (indented by level, the
+ * health glyph and "aqui" after the name), Notas, and 7 dias (its header says what it counts on
+ * hover). ↑↓ move between rows; a row's button selects it.
  */
 export function MapTable({
   t,
   rows,
   selectedKey,
-  hereKeys,
   compact = false,
   currentKey = null,
   growthColumn = true,
+  footer,
+  rootRow = null,
   onSelect
 }: MapTableProps) {
-  const growth = !compact && growthColumn;
-  const [limit, setLimit] = useState(tablePageSize);
-  const shown = rows.slice(0, limit);
-  const topLevel = rows.reduce((top, row) => Math.min(top, row.level), Number.POSITIVE_INFINITY);
-  const number = new Intl.NumberFormat(t.locale);
-  // One tab stop for the whole list: the row the person is on, else the selected, else the open one.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const has = (key: string | null): key is string =>
-    key !== null && shown.some((row) => row.key === key && !isInert(row, compact));
-  const tabKey =
-    [focusKey, selectedKey, currentKey].find(has) ??
-    shown.find((row) => !isInert(row, compact))?.key ??
-    null;
-  const onArrows = (event: KeyboardEvent<HTMLTableSectionElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-    if (!keys.includes(event.key)) return;
+  const showGrowth = growthColumn && !compact;
+  // One tab stop: the selected row, else the first; ↑↓ move between rows.
+  const keys = [...(rootRow ? [rootRow.key] : []), ...rows.map((each) => each.key)];
+  const stop = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
+  const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const buttons = [
       ...event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-row]")
     ];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const at = buttons.indexOf(event.target as HTMLButtonElement);
     if (at < 0) return;
-    const next =
-      event.key === "ArrowDown"
-        ? Math.min(at + 1, buttons.length - 1)
-        : event.key === "ArrowUp"
-          ? Math.max(at - 1, 0)
-          : event.key === "Home"
-            ? 0
-            : buttons.length - 1;
+    const next = buttons[at + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next) return;
     event.preventDefault();
-    buttons[next]?.focus();
+    next.focus();
+  };
+  const row = (
+    key: string,
+    name: string,
+    notes: number,
+    grow: number,
+    level: number,
+    extra: { here?: boolean; health?: ArvTableRow["health"]; root?: boolean }
+  ) => {
+    const selected = key === selectedKey;
+    return (
+      <tr
+        key={key}
+        data-row-key={key}
+        className={cn(
+          "border-t border-border first:border-t-0",
+          selected && selectedRow,
+          focusRing
+        )}
+        {...(key === currentKey ? { "aria-current": "true" as const } : {})}
+      >
+        <td className="min-w-0 p-0">
+          <button
+            type="button"
+            data-row={key}
+            tabIndex={key === stop ? 0 : -1}
+            aria-pressed={selected}
+            className="flex w-full min-w-0 items-center gap-1.5 py-1.5 pr-2 text-left text-sm text-foreground outline-none hover:bg-surface-hover"
+            style={{ paddingLeft: rowIndent(level) }}
+            onClick={() => onSelect(key)}
+          >
+            <span
+              data-row-name=""
+              className={cn("min-w-0 [overflow-wrap:anywhere]", extra.root && "font-semibold")}
+            >
+              {name}
+              <span className="sr-only">{`, ${t("map.shape.table.level", { values: { level: formatCount(t.locale, level + 1) } })}`}</span>
+            </span>
+            {extra.health && extra.health !== "good" ? (
+              <HealthMark t={t} health={extra.health} short glyphOnly className="shrink-0" />
+            ) : null}
+            {extra.here ? (
+              <span className="shrink-0 rounded-full bg-accent px-1.5 text-xs font-semibold text-accent-foreground">
+                {t("map.chart.here")}
+              </span>
+            ) : null}
+          </button>
+        </td>
+        <td className="px-2 py-1.5 text-right text-sm tabular-nums text-secondary-foreground">
+          {formatCount(t.locale, notes)}
+        </td>
+        {showGrowth ? (
+          <td className="px-2 py-1.5 text-right text-sm tabular-nums text-secondary-foreground">
+            {growthText(t, grow)}
+          </td>
+        ) : null}
+      </tr>
+    );
   };
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2", compact && "min-h-0 flex-1")}>
-      {/* The previous panel's table takes the panel's height and scrolls inside it. */}
-      <div
-        className={cn(
-          "overflow-y-auto rounded-lg border border-border",
-          compact ? "min-h-0 flex-1 content-start" : shown.length > mapTableOpenRows && "max-h-120"
-        )}
-      >
-        <table className="w-full table-fixed border-collapse text-xs">
-          <caption className="sr-only">{t("map.table.caption")}</caption>
-          <colgroup>
-            <col />
-            {compact ? null : <col style={{ width: 28 }} />}
-            <col style={{ width: 52 }} />
-            {growth ? <col style={{ width: 52 }} /> : null}
-          </colgroup>
-          <thead className="sticky top-0 bg-soft">
-            <tr>
-              <th scope="col" className={cn(head, "text-left")}>
-                {t("map.table.topic")}
+    <div className="grid min-w-0 gap-2">
+      <table className="w-full min-w-0 table-fixed border-collapse" data-map-table="">
+        <caption className="sr-only">{t("map.shape.table.caption")}</caption>
+        <colgroup>
+          <col />
+          <col className="w-16" />
+          {showGrowth ? <col className="w-16" /> : null}
+        </colgroup>
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className={cn(head, "text-left")}>
+              {t("map.shape.table.name")}
+            </th>
+            <th scope="col" className={cn(head, "text-right")}>
+              {t("map.shape.table.notes")}
+            </th>
+            {showGrowth ? (
+              <th
+                scope="col"
+                className={cn(head, "text-right")}
+                title={t("map.shape.table.growthTip")}
+              >
+                <abbr className="no-underline" title={t("map.shape.table.growthTip")}>
+                  {t("map.shape.table.growth")}
+                </abbr>
               </th>
-              {compact ? null : (
-                <th scope="col" className="p-0">
-                  <span className="sr-only">{t("map.table.health")}</span>
-                </th>
-              )}
-              <th scope="col" className={cn(head, "text-right")}>
-                {t("map.table.notes")}
-              </th>
-              {growth ? (
-                <th scope="col" className={cn(head, "text-right")}>
-                  {t("map.table.growth")}
-                </th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody onKeyDown={onArrows}>
-            {shown.map((row) => {
-              const selected = row.key === selectedKey;
-              const here = hereKeys.has(row.key);
-              const inert = isInert(row, compact);
-              const marked = selected || row.key === currentKey;
-              return (
-                <tr
-                  key={row.key}
-                  aria-current={row.key === currentKey ? "true" : undefined}
-                  className={cn(
-                    "border-t border-border",
-                    marked && selectedBar,
-                    !inert && (marked ? selectedFocusRing : focusRing)
-                  )}
-                >
-                  <th
-                    scope="row"
-                    className="px-2 py-1 text-left font-normal"
-                    style={{ paddingInlineStart: rowIndent(row.level - topLevel) }}
-                  >
-                    {inert ? (
-                      <span className="flex w-full min-w-0 font-medium text-secondary-foreground">
-                        <span className="flex min-w-0 flex-1" title={row.name}>
-                          <NameLines name={row.name} />
-                        </span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        data-row=""
-                        tabIndex={row.key === tabKey ? 0 : -1}
-                        aria-pressed={selected}
-                        title={row.name}
-                        onFocus={() => setFocusKey(row.key)}
-                        onBlur={() => setFocusKey(null)}
-                        onClick={() => onSelect(row.key)}
-                        className="flex w-full min-w-0 rounded-sm text-left font-medium text-foreground hover:underline focus-visible:outline-none"
-                      >
-                        {/* Whole words on two lines, then head… / tail (§5.3 rule 4); the marker is never cut. */}
-                        <NameLines name={row.name} />
-                        {here ? (
-                          <span className="shrink-0 whitespace-pre font-semibold text-accent">{` · ${t("map.chart.here")} ↳`}</span>
-                        ) : null}
-                      </button>
-                    )}
-                  </th>
-                  {compact ? null : (
-                    <td className="py-1 text-center whitespace-nowrap">
-                      {row.health === "good" ? (
-                        <span className="sr-only">{t(mapHealthKeys.good)}</span>
-                      ) : row.health ? (
-                        <HealthMark t={t} health={row.health} short glyphOnly />
-                      ) : null}
-                    </td>
-                  )}
-                  <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">
-                    {number.format(row.items)}
-                  </td>
-                  {growth ? (
-                    <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">
-                      {row.growth}
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > limit ? (
-        <div>
-          <Button type="button" onClick={() => setLimit((current) => current + tablePageSize)}>
-            {t("topics.navigator.moreTopics")}
-          </Button>
-        </div>
-      ) : null}
+            ) : null}
+          </tr>
+        </thead>
+        <tbody onKeyDown={onKeyDown}>
+          {rootRow
+            ? row(rootRow.key, rootRow.name, rootRow.notes, rootRow.grow, 0, { root: true })
+            : null}
+          {rows.map((each) =>
+            row(each.key, each.name, each.notes, each.grow, each.level + (rootRow ? 1 : 0), {
+              here: each.here,
+              health: each.health
+            })
+          )}
+        </tbody>
+      </table>
+      {footer ? <p className="m-0 text-xs text-muted-foreground">{footer}</p> : null}
     </div>
   );
 }

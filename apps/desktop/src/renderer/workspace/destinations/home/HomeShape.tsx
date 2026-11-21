@@ -55,16 +55,15 @@ export function ShapeStrip({
     needBelow
   );
   const tooBig = tooBigTopics(shape);
+  // The tree's size alone: no depth and no week count over tiles that show no growth (T213).
   const summary = [
     t("home.shape.summary", {
       values: {
         notes: countText(t, "notes", shape.notes),
         topics: countText(t, "topics", shape.topics)
       }
-    }),
-    shape.depth > 0 ? countText(t, "levels", shape.depth) : null,
-    shape.arrivalsThisWeek > 0 ? countText(t, "weekNotes", shape.arrivalsThisWeek) : null
-  ].filter((part): part is string => part !== null);
+    })
+  ];
   return (
     <section aria-label={t("home.shape.label")} className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -133,6 +132,12 @@ const moreLabel = (t: Translator, count: number, notes: number) => {
   });
   return `${bound(topics)}${nbsp}· ${bound(countText(t, "notes", notes))}`;
 };
+
+/** The tile's two lines: "mais 3 tópicos" and "31 notas". */
+const moreParts = (t: Translator, count: number, notes: number): [string, string] => [
+  t("home.shape.more", { values: { count: new Intl.NumberFormat(t.locale).format(count) } }),
+  countText(t, "notes", notes)
+];
 
 /** The strip's own width, read when it changes size (no timer); null until it is laid out. */
 function useStripWidth(): [number | null, (node: HTMLUListElement | null) => void] {
@@ -329,7 +334,8 @@ function MoreSegment({
       data-shape-more=""
       // No topic, so no share of the notes: as wide as its own words on two lines (the fold's
       // width), and the named roots share the rest (gate U2, fifth reading).
-      style={{ flex: `0 0 ${more.width}px` }}
+      // To scale like the named roots (its notes), never narrower than its two lines of words.
+      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: more.width }}
     >
       <button
         type="button"
@@ -339,10 +345,16 @@ function MoreSegment({
         disabled={!onOpen}
         className={cn(
           cellClass,
-          "border-dashed border-border-strong bg-soft text-secondary-foreground"
+          // The siblings' own chip and border (round 3, §5); its words in the secondary ink.
+          rootChipClass,
+          "border-border text-secondary-foreground"
         )}
       >
-        <span className="min-w-0 [text-wrap:balance]">{text}</span>
+        {/* Two lines, the two counts: no "·" left dangling at the end of the first (T213 polish). */}
+        <span className="grid min-w-0">
+          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[0]}</span>
+          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[1]}</span>
+        </span>
       </button>
     </li>
   );

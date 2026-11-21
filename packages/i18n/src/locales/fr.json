@@ -55,8 +55,6 @@
       "decisionsOther": "{count} décisions",
       "itemsOne": "{count} élément",
       "itemsOther": "{count} éléments",
-      "levelsOne": "{count} niveau de profondeur",
-      "levelsOther": "{count} niveaux de profondeur",
       "newNotesOne": "{count} nouvelle note",
       "newNotesOther": "{count} nouvelles notes",
       "notesOne": "{count} note",
@@ -64,9 +62,7 @@
       "sourcesOne": "{count} source",
       "sourcesOther": "{count} sources",
       "topicsOne": "{count} sujet",
-      "topicsOther": "{count} sujets",
-      "weekNotesOne": "{count} nouvelle note cette semaine",
-      "weekNotesOther": "{count} nouvelles notes cette semaine"
+      "topicsOther": "{count} sujets"
     },
     "date": {
       "lastVisit": "{date} · dernière visite {when}"
@@ -5178,9 +5174,7 @@
   },
   "map": {
     "band": {
-      "action": "Retour",
-      "back": "revient à {topic}, où vous étiez.",
-      "whole": "Vous voyez l’arbre entier."
+      "action": "Retour"
     },
     "chart": {
       "columns": {
@@ -5188,19 +5182,7 @@
         "subtopics": "Sous-sujets",
         "topics": "Sujets"
       },
-      "deeper": "{count} sujets sont plus profonds : le tableau les liste tous et Entrée agrandit une branche.",
-      "deeperOne": "1 sujet est plus profond : le tableau le liste et Entrée agrandit une branche.",
-      "here": "ici",
-      "label": "Arbre des sujets. Chaque bloc est un bouton qui sélectionne un sujet : les flèches déplacent et Entrée agrandit.",
-      "legend": {
-        "attention": "demande de l’attention",
-        "direct": "éléments placés directement dans le sujet",
-        "height": "Hauteur = éléments (notes et sources)",
-        "here": "ici = contient où vous étiez",
-        "selected": "sélectionné"
-      },
-      "merged": "Les petits blocs sont regroupés ; le tableau liste chacun d’eux.",
-      "moreTopics": "{count} de plus · {notes}"
+      "here": "ici"
     },
     "count": {
       "topics": "{count} sujets",
@@ -5395,15 +5377,133 @@
       "headline": "Le graphe des connexions arrive bientôt"
     },
     "selected": {
-      "growth": "{growth} éléments en {days} jours",
-      "growthOne": "{growth} élément en {days} jours",
-      "subtopics": "{count} sous-sujets directs",
-      "subtopicsOne": "1 sous-sujet direct",
       "wholeTree": "Arbre entier"
     },
     "shape": {
+      "among": "dont {name}",
+      "areasOne": "{count} domaine",
+      "areasOther": "{count} domaines",
+      "band": {
+        "back": "Revenir à {name} · Échap",
+        "hoistBusy": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
+        "hoistHere": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
+        "narrowBusy": "L’arbre ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
+        "narrowHere": "L’arbre ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
+        "showWhole": "Voir l’arbre entier"
+      },
+      "chartLabel": "Arbre : la hauteur est le nombre de notes, la profondeur va de gauche à droite, la couleur est la part arrivée en 7 jours. Les flèches déplacent, Entrée ouvre une branche.",
       "description": "Taille et santé de l’arbre : {notes} dans {topics}",
-      "descriptionPlain": "Taille et santé de l’arbre."
+      "direct": "notes directes {count}",
+      "headline": {
+        "all": "{name} a reçu les {total} nouvelles notes des 7 derniers jours",
+        "area": "{name} a reçu {count} des {total} nouvelles notes des 7 derniers jours",
+        "clauseOne": ", dont une dans {name}",
+        "clauseOther": ", dont {count} dans {name}",
+        "noneArea": "Rien de nouveau ces 7 derniers jours ; {name} est le plus grand domaine, avec {notes}",
+        "noneTopic": "Rien de nouveau ces 7 derniers jours ; {name} est le plus grand sujet, avec {notes}",
+        "only": "{name} a reçu la seule nouvelle note des 7 derniers jours"
+      },
+      "key": {
+        "direct": "notes directes",
+        "here": "où vous étiez, et le chemin jusque-là",
+        "lead": "hauteur = notes · couleur = % nouvelle en 7 jours :",
+        "loud": "{share} ou plus",
+        "none": "aucune (pas de +N)",
+        "openOnly": "sous-sujets seulement dans {name} (↵ autre domaine)",
+        "quiet": "moins de {share}",
+        "rolled": "Petites parties réunies sur une ligne, par taille ({counts})",
+        "strip": "bande = sous-sujets : largeur = notes, couleur = % nouvelle",
+        "warn": "avertissement"
+      },
+      "kicker": {
+        "branch": "Arbre › {name}",
+        "tree": "Arbre"
+      },
+      "level": {
+        "area": "domaine",
+        "subtopic": "sous-sujet",
+        "topic": "sujet"
+      },
+      "panel": {
+        "emptyAreaOne": "Pas encore de sujets : sa {notes} est une note directe.",
+        "emptyAreaOther": "Pas encore de sujets : ses {notes} sont des notes directes.",
+        "emptyOne": "Pas encore de sous-sujets : sa {notes} est une note directe.",
+        "emptyOther": "Pas encore de sous-sujets : ses {notes} sont des notes directes.",
+        "error": "Impossible de lire les sous-sujets de ce sujet.",
+        "errorArea": "Impossible de lire les sujets de ce domaine.",
+        "openBranch": "Ouvrir dans Branche",
+        "openTree": "Ouvrir dans Arbre",
+        "title": "Dans ce sujet",
+        "titleArea": "Dans ce domaine"
+      },
+      "plusGroup": "+{count} dans le groupe",
+      "readout": {
+        "byArea": "Nouvelles notes par domaine, 7 jours",
+        "byTopic": "Nouvelles notes par sujet, 7 jours",
+        "directNotesOne": "{count} note directe",
+        "directNotesOther": "{count} notes directes",
+        "directSubtopicsOne": "sous-sujet direct",
+        "directSubtopicsOther": "sous-sujets directs",
+        "directTopicsOne": "sujet direct",
+        "directTopicsOther": "sujets directs",
+        "fanOut": "{count} ; la limite est {limit}.",
+        "fanOutLow": "{count} ; le minimum est {limit}.",
+        "inArea": "sujet dans {name}",
+        "inTopic": "sous-sujet dans {name}",
+        "label": "Lecture de l’arbre",
+        "meterValue": "{count} · limite {limit}",
+        "meterValueLow": "{count} · minimum {limit}",
+        "nextStep": "Ouvrez-le pour voir ses parties et décider si certaines méritent un sujet à part.",
+        "nextStepHigh": "{name} a {children}. Voyez si certains forment un groupe qui mérite son propre nom.",
+        "nextStepLow": "{name} n’a que {children}. Voyez s’il va avec un autre ou s’il en demande un deuxième.",
+        "nextStepLowDirect": "{name} a {children} et {direct}. Voyez si les notes directes forment un deuxième sujet.",
+        "noSubtopics": "aucun sous-sujet",
+        "noTopics": "aucun sujet",
+        "notesOne": "note",
+        "notesOther": "notes",
+        "nothingNew": "rien de nouveau",
+        "only": {
+          "area": "Voir seulement ce domaine",
+          "topic": "Voir seulement ce sujet"
+        },
+        "open": {
+          "area": "Ouvrir le domaine",
+          "subtopic": "Ouvrir le sous-sujet",
+          "topic": "Ouvrir le sujet"
+        },
+        "proposals": "Voir les propositions dans la boîte de réception",
+        "share": "% nouv.",
+        "shareNote": "({share})",
+        "sparkLabel": "Notes des 90 derniers jours : de {from} à {to}",
+        "sparkRange": "il y a 90 jours : {from} · aujourd’hui : {to} ({growth} en 7 jours)",
+        "sparkTitle": "Notes des 90 derniers jours",
+        "subtopicsLabel": "sous-sujets",
+        "tooBig": "trop grand",
+        "topicsLabel": "sujets",
+        "week": "en 7 jours"
+      },
+      "rollLabelOne": "{count} petit sujet : {names}",
+      "rollLabelOther": "{count} petits sujets ensemble : {names}",
+      "ruler": "notes",
+      "table": {
+        "allRowsOne": "Voyez la {count} ligne dans Tableau seul.",
+        "allRowsOther": "Voyez les {count} lignes dans Tableau seul.",
+        "branchRowsOne": "Voyez la {count} ligne de {name} dans Tableau seul.",
+        "branchRowsOther": "Voyez les {count} lignes de {name} dans Tableau seul.",
+        "caption": "Les chiffres du graphique, une ligne par domaine, sujet ou sous-sujet",
+        "growth": "7 jours",
+        "growthTip": "Notes arrivées ces 7 derniers jours, dans le sujet et en dessous",
+        "level": "niveau {level}",
+        "name": "Domaine, sujet ou sous-sujet",
+        "notes": "Notes"
+      },
+      "unnamed": "Sans notes : {names}",
+      "unsorted": "sans place {count}",
+      "zoom": {
+        "text": "Vous voyez {name}. Échap revient à {parent}.",
+        "up": "Revenir à {parent}",
+        "whole": "l’arbre entier"
+      }
     },
     "states": {
       "empty": "La carte apparaît quand il y a des sujets",
@@ -5411,13 +5511,6 @@
       "emptyBody": "Quand votre première source devient des notes, les sujets naissent d’eux-mêmes et la carte les montre ici.",
       "error": "La carte n’a pas pu être chargée.",
       "errorKept": "Vos sources et vos notes sont intactes."
-    },
-    "table": {
-      "caption": "Les mêmes chiffres que le graphique, une ligne par sujet",
-      "growth": "7 jours",
-      "health": "Santé",
-      "notes": "Éléments",
-      "topic": "Sujet"
     },
     "title": "Carte",
     "warnings": {

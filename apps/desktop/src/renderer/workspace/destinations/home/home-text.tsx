@@ -11,9 +11,7 @@ const countKeys = {
   changes: ["home.counts.changesOne", "home.counts.changesOther"],
   decisions: ["home.counts.decisionsOne", "home.counts.decisionsOther"],
   items: ["home.counts.itemsOne", "home.counts.itemsOther"],
-  topics: ["home.counts.topicsOne", "home.counts.topicsOther"],
-  levels: ["home.counts.levelsOne", "home.counts.levelsOther"],
-  weekNotes: ["home.counts.weekNotesOne", "home.counts.weekNotesOther"]
+  topics: ["home.counts.topicsOne", "home.counts.topicsOther"]
 } as const satisfies Record<string, readonly [MessageKey, MessageKey]>;
 
 export type CountNoun = keyof typeof countKeys;
