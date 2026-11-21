@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { dialNeighbourhood, dialSet } from "./__fixtures__/dial-fixtures";
-import { DialView } from "./Dial";
+import { DialList, DialView } from "./Dial";
 import { SmallDial, SmallDialCounts } from "./SmallDial";
 import { buildDialModel } from "./dial-model";
 
@@ -44,6 +44,40 @@ describe("the dial's view", () => {
     expect(
       view({ status: "ready", answer: dialNeighbourhood({ ...input, neighbours: [] }) })
     ).toContain('data-dial-state="empty"');
+  });
+});
+
+describe("the error and the list twin (round 4)", () => {
+  it("keeps the note's topic and title when only its neighbourhood failed", () => {
+    const html = renderToString(
+      <DialView
+        t={pt}
+        load={{ status: "error" }}
+        known={{ title: "A curva cai rápido", topicTitle: "Medida de savings" }}
+        onRetry={noop}
+        onOpenNote={noop}
+        onCentre={noop}
+        view="chart"
+        onViewChange={noop}
+      />
+    );
+    expect(html).toContain("A curva cai rápido");
+    expect(html).toContain("GRAFO · TÓPICO MEDIDA DE SAVINGS");
+    expect(html).toContain("A leitura por tipo aparece quando o desenho carregar.");
+    expect(html).not.toContain("Use Tentar de novo");
+    // The note itself unknown: the kicker stays the lens's word.
+    expect(view({ status: "error" })).not.toContain("TÓPICO");
+  });
+
+  it("heads a list sector on one line, its suggestions after the count", () => {
+    const model = buildDialModel(dialNeighbourhood(dialSet("neighbours-11")));
+    const html = renderToString(<DialList t={pt} model={model} selectedId={null} />).replace(
+      /<!-- -->/gu,
+      ""
+    );
+    expect(html).toMatch(
+      /apoiam esta nota ·\s4<\/span><span[^>]*data-dial-subheader="">· 1 sugerida/u
+    );
   });
 });
 

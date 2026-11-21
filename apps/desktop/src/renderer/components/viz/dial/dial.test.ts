@@ -312,7 +312,7 @@ describe("a suggestion with and without a direction (round 4)", () => {
     // The standfirst counts it once, in the suggestion clause, by kind.
     expect(standfirst(pt, model)).toContain("3 sugestões aguardam decisão: 1 apoio");
     expect(standfirst(en, directed("en"))).toContain(
-      "3 suggestions await a decision (1 as support"
+      "3 suggestions await a decision: 1\u00a0support, 1\u00a0example (↗), 1\u00a0contradiction."
     );
   });
 

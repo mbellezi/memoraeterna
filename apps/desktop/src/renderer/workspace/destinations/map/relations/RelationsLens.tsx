@@ -47,7 +47,7 @@ import { BranchNotices, DisplayToggle, ScopePicker, type RelationsDisplay } from
 import { RelationsAside, relationsBlockHeight } from "./RelationsTable";
 import { MapEmpty } from "../shape/ShapeView";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
-import { useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
+import { useKnownNote, useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
 import { useObjectChanged } from "../../../../lib/object-events";
 
 export const surfaceId = "map-relations";
@@ -180,6 +180,8 @@ function CenterLens({
     active
   );
   const { load, retry } = useNeighbourhood(noteId, active, revision);
+  // The note's own heading when only its neighbourhood failed (T212 round 4).
+  const known = useKnownNote(noteId, active && load.status === "error");
   useEffect(() => {
     if (state !== null) onState?.(state);
   }, [onState, state]);
@@ -222,6 +224,7 @@ function CenterLens({
       <DialView
         t={t}
         load={load}
+        known={known}
         onRetry={retry}
         onOpenNote={onOpenNote}
         onCentre={(id) => onCenter?.(id)}

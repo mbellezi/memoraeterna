@@ -210,6 +210,8 @@
     "libraryTable.types.GenericDocument",
     "map.grafo.center.header.mixed",
     "map.grafo.center.standfirst.otherBranchMark",
+    "map.grafo.center.standfirst.pendingContradictsOne",
+    "map.grafo.center.standfirst.pendingContradictsOther",
     "markdown.placeholders.code",
     "markdown.placeholders.codeBlock",
     "notePage.band.possible",

@@ -75,7 +75,13 @@ import {
   type DialModel,
   type DialNeighbour
 } from "./dial-model";
-import { useElementWidth, useNeighbourhood, useRelationDetails } from "./dial-reads";
+import {
+  useElementWidth,
+  useKnownNote,
+  useNeighbourhood,
+  useRelationDetails,
+  type KnownNote
+} from "./dial-reads";
 
 /**
  * Map › Grafo › "Centro: uma nota" (F6 T212, D7; design §5.1): the dial. One note at the centre,
@@ -812,8 +818,9 @@ function trailingWord(t: Translator, item: DialNeighbour): string {
 }
 
 /**
- * A sector heading in the list: the kind's glyph and the dial's own two-part header (T212 round 4):
- * the phrase with the whole count, then "1 sugerida" in the secondary colour when it has any.
+ * A sector heading in the list: the kind's glyph and the dial's header on one line, where the
+ * inspector has room ("apoiam esta nota · 4 · 1 sugerida", the suggestions in the secondary colour;
+ * the chart's narrow column takes them on a second line).
  */
 function SectorHeading({
   t,
@@ -825,14 +832,14 @@ function SectorHeading({
   const scale = kindScale(sector.kind);
   const suggested = sectorSuggested(t, sector.members);
   return (
-    <h4 className="m-0 grid gap-0.5 px-2 pt-1 pb-1 text-xs">
+    <h4 className="m-0 flex flex-wrap items-center gap-x-1.5 px-2 pt-1 pb-1 text-xs">
       <span className="flex items-center gap-1.5 font-semibold" style={{ color: scale.color }}>
         <StanceGlyph stance={scale.glyph} size={12} />
         {sectorHeader(t, sector.kind, sector.members)}
       </span>
       {suggested ? (
-        <span className="pl-4.5 font-normal text-secondary-foreground" data-dial-subheader="">
-          {suggested}
+        <span className="font-normal text-secondary-foreground" data-dial-subheader="">
+          {`· ${suggested}`}
         </span>
       ) : null}
     </h4>
@@ -873,7 +880,7 @@ export function DialList({
               sectorSuggested(t, sector.members)
             ]
               .filter(Boolean)
-              .join(", ")}
+              .join(" · ")}
             rows={sector.members.map((item): ReadoutRow => ({
               id: item.id,
               title: item.title,
@@ -1313,10 +1320,13 @@ export function DialView({
   view,
   onViewChange,
   initialSelection,
-  onState
+  onState,
+  known = null
 }: {
   t: Translator;
   load: ReturnType<typeof useNeighbourhood>["load"];
+  /** The note's heading when its neighbourhood read failed (`useKnownNote`). */
+  known?: KnownNote | null;
   onState?: (state: DialState) => void;
   onRetry: () => void;
   onOpenNote: (noteId: string) => void;
@@ -1585,7 +1595,8 @@ export function DialView({
             : { status: "ready" };
   const ready = chartState.status === "ready";
   const reservedGeometry = dialGeometry(size, dialRegime(Math.max(count, 1)));
-  const headline = model ? model.focus.title : "";
+  const errorKnown = chartState.status === "error" ? known : null;
+  const headline = model ? model.focus.title : (errorKnown?.title ?? "");
   const figureLabel = t("map.grafo.center.chart.label", {
     values: { connections: countPhrase(t, "connections", count) }
   });
@@ -1596,7 +1607,11 @@ export function DialView({
         ? ""
         : model
           ? plainKicker(t, model.focus.place)
-          : lensWord;
+          : errorKnown
+            ? t("map.grafo.center.kickerPlain", {
+                values: { topic: topicName(t, errorKnown.topicTitle) }
+              })
+            : lensWord;
   const footer = model
     ? model.neighbours.some((each) => each.otherBranch)
       ? `${connectionsLine(t, model.neighbours)} · ${t("map.grafo.center.key.otherBranch")}`
@@ -1763,8 +1778,10 @@ export function DialLens({
   const [revision, setRevision] = useState(0);
   useObjectChanged([`memora://note/${noteId}`], () => setRevision((value) => value + 1), active);
   const { load, retry } = useNeighbourhood(noteId, active, revision);
+  const known = useKnownNote(noteId, active && load.status === "error");
   return (
     <DialView
+      known={known}
       key={noteId}
       t={t}
       load={load}

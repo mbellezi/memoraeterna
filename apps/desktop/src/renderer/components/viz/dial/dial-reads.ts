@@ -16,6 +16,40 @@ export type NeighbourhoodLoad =
   | { status: "missing" }
   | { status: "ready"; answer: ObjectNeighborhood };
 
+/** What the dial says of a note whose neighbourhood could not be read: its title and topic. */
+export interface KnownNote {
+  title: string;
+  topicTitle: string | null;
+}
+
+/**
+ * The note's own heading, read only when `wanted` (its neighbourhood read failed): the note may
+ * still be there, so the error keeps its topic kicker and its title (T212 round 4). Null while
+ * unread, or when the note itself cannot be read (the kicker then stays "Grafo").
+ */
+export function useKnownNote(noteId: string, wanted: boolean): KnownNote | null {
+  const [known, setKnown] = useState<{ id: string; note: KnownNote } | null>(null);
+  useEffect(() => {
+    if (!wanted || typeof window === "undefined" || !window.app) return undefined;
+    let live = true;
+    window.app.objects.locate({ address: `memora://note/${noteId}` }).then(
+      (located) => {
+        if (!live || !located) return;
+        const topics = located.primaryPath.filter((each) => each.kind === "topic" && each.title);
+        setKnown({
+          id: noteId,
+          note: { title: located.object.title, topicTitle: topics.at(-1)?.title ?? null }
+        });
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [noteId, wanted]);
+  return known && known.id === noteId ? known.note : null;
+}
+
 /** The note's neighbourhood, read while `active`; `retry` reads it again. */
 export function useNeighbourhood(
   noteId: string,

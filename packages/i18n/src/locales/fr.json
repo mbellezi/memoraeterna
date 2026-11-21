@@ -5360,7 +5360,7 @@
           "missing": "Cette note n’est plus dans la bibliothèque",
           "missingBody": "Ouvrez une autre note dans le Graphe, ou regardez une branche.",
           "emptyReading": "Rien à lire pour l’instant. Quand il y aura des connexions, la lecture par type apparaîtra ici.",
-          "errorReading": "La lecture par type apparaît ici quand le dessin se charge. Utilisez Reessayer dans le dessin."
+          "errorReading": "La lecture par type apparaît quand le dessin se charge."
         },
         "truncationOne": "Les {shown} connexions les plus fortes sur {total}. La plus faible n’est pas dessinée ; elle est dans Connexions.",
         "truncationOther": "Les {shown} connexions les plus fortes sur {total}. Les {rest} plus faibles ne sont pas dessinées ; elles sont toutes dans Connexions.",

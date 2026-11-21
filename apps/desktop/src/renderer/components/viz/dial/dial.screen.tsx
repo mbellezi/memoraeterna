@@ -1,3 +1,4 @@
+import { topicIdOfPath } from "../__fixtures__/id-fixtures";
 import type { NeighboursFixtureInput } from "../__fixtures__/neighbours-fixtures";
 import { screenLocale, screenTranslator } from "../../../workspace/screen-locale";
 import { screenVariant } from "../../../workspace/screen-variant";
@@ -39,6 +40,25 @@ export const fixtures: ScreenModule["fixtures"] = {
     "objects.neighborhood": () => {
       const input = library();
       return dialNeighbourhood({ ...input, neighbours: [] });
+    }
+  },
+  // The neighbourhood read fails, the note itself is there: the error keeps its topic and title
+  // (T212 round 4).
+  error: {
+    "objects.locate": () => {
+      const centre = library().center;
+      const topics = centre.path.map((title, index) => ({
+        kind: "topic" as const,
+        id: topicIdOfPath(centre.path.slice(0, index + 1)),
+        title
+      }));
+      return {
+        object: { kind: "note" as const, id: centre.id, title: centre.title },
+        primaryPath: [...topics, { kind: "note" as const, id: centre.id, title: centre.title }],
+        alsoIn: [],
+        citedBy: [],
+        counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 0, children: 0 }
+      };
     }
   }
 };
