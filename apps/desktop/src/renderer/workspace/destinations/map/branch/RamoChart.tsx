@@ -347,14 +347,17 @@ function RowMarks({
           ))}
           <TextLine line={phrase.line} kind={phrase.kind} />
           {phrase.suggested ? <TextLine line={phrase.suggested} /> : null}
-          <line
-            aria-hidden="true"
-            x1={round1(phrase.line.x + 6)}
-            y1={round1(phrase.y)}
-            x2={round1(arcX - 4)}
-            y2={round1(phrase.y)}
-            style={{ stroke: "var(--thread)", strokeWidth: 1 }}
-          />
+          {/* The tie to the gutter: only while the connection reaches the row (round 4b). */}
+          {reached ? (
+            <line
+              aria-hidden="true"
+              x1={round1(phrase.line.x + 6)}
+              y1={round1(phrase.y)}
+              x2={round1(arcX - 4)}
+              y2={round1(phrase.y)}
+              style={{ stroke: "var(--thread)", strokeWidth: 1 }}
+            />
+          ) : null}
           {/* The end dot: hollow for a suggestion; none while the row is not in view. */}
           {reached ? (
             <circle
