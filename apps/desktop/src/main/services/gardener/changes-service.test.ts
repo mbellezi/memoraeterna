@@ -85,6 +85,25 @@ describe("the changes IPC (F4 D10)", () => {
     expect(service.diff).not.toHaveBeenCalled();
   });
 
+  it("hands a diff request on as it came: the plain reference unchanged, includeSiblings only when asked", async () => {
+    const { ipc, call } = fakeIpc();
+    const service = port();
+    registerChangesIpc(ipc, service as unknown as ChangesPort);
+    await call(ipcChannels.changesDiff, { kind: "topic", id: id(1) });
+    await call(ipcChannels.changesDiff, { kind: "topic", id: id(1), includeSiblings: true });
+    expect(service.diff.mock.calls).toEqual([
+      [{ kind: "topic", id: id(1) }],
+      [{ kind: "topic", id: id(1), includeSiblings: true }]
+    ]);
+    await expect(
+      call(ipcChannels.changesDiff, { kind: "topic", id: id(1), includeSiblings: "yes" })
+    ).rejects.toThrow();
+    // Undo and review keep the plain reference: the flag belongs to the diff.
+    await expect(
+      call(ipcChannels.changesUndo, { kind: "topic", id: id(1), includeSiblings: true })
+    ).rejects.toThrow();
+  });
+
   it("answers unavailable without a database", async () => {
     const service = new ChangesService({ getPool: () => null });
     await expect(service.list({})).rejects.toThrow("changes.errors.unavailable");

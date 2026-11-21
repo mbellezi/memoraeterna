@@ -11,7 +11,8 @@ import {
   ChangeSetSummarySchema,
   changeSetReadLimits,
   relationChangeSetKinds,
-  TopicMessageParamsSchema
+  TopicMessageParamsSchema,
+  type TopicDiffNode
 } from "@app/domain";
 import { itemKey, placementRecord, topicRecord } from "@app/domain/topic-tree";
 import type { StructureEvent, TopicRenamePayload } from "@app/domain/topic-tree";
@@ -21,7 +22,11 @@ import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import {
   ChangeSetCursorError,
+  addSiblingNodes,
   changeSetMessageParams,
+  fillTopicCounts,
+  pathAffectingTopicIds,
+  siblingParentIds,
   createChangeSetRepository,
   decodeChangeSetCursor,
   encodeChangeSetCursor,
@@ -151,6 +156,139 @@ describe("the topic diff", () => {
     expect(hidden).toBe(6);
     expect(nodes[0]?.id).toBe(uuidOf(10));
     expect(changeSetReadLimits.diffNodesMax).toBe(200);
+  });
+});
+
+describe("the topic diff's siblings, counts and path-changing topics", () => {
+  const node = (n: number, change: TopicDiffNode["change"], extra: Partial<TopicDiffNode> = {}) =>
+    ({
+      id: uuidOf(n),
+      change,
+      existedBefore: true,
+      existsAfter: true,
+      parentBefore: uuidOf(0),
+      parentAfter: uuidOf(0),
+      titleBefore: `T${n}`,
+      titleAfter: `T${n}`,
+      itemsIn: 0,
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0,
+      ...extra
+    }) satisfies TopicDiffNode;
+  const sibling = (n: number, parent: number) => ({
+    id: uuidOf(n),
+    parentId: uuidOf(parent),
+    title: `S${n}`
+  });
+
+  it("names the parents of the changed topics, the ancestors left out and a gone topic by its old parent", () => {
+    const nodes = [
+      node(0, "context", { parentBefore: null, parentAfter: null }),
+      node(1, "items", { parentBefore: uuidOf(0), parentAfter: uuidOf(0) }),
+      node(2, "moved", { parentBefore: uuidOf(7), parentAfter: uuidOf(8) }),
+      node(3, "removed", { existsAfter: false, parentBefore: uuidOf(9), parentAfter: null }),
+      node(4, "context", { parentBefore: uuidOf(5), parentAfter: uuidOf(5) })
+    ];
+    expect(siblingParentIds(nodes)).toEqual([uuidOf(0), uuidOf(8), uuidOf(9)]);
+  });
+
+  it("adds the unchanged siblings as context with equal counts, only under a listed parent and in the room left", () => {
+    const base = [node(0, "context"), node(1, "items", { itemsIn: 2 })];
+    const depth = (id: string) => (id === uuidOf(0) ? 0 : 1);
+    const listed = addSiblingNodes(
+      base,
+      [sibling(2, 0), sibling(3, 0), sibling(1, 0), sibling(4, 9), sibling(5, 0)],
+      depth,
+      4
+    );
+    // The room under the bound is two: siblings 2 and 3 fit; 1 is listed already, 4 hangs from a
+    // parent the diff does not list, and 5 does not fit.
+    expect(listed.map((entry) => entry.id)).toEqual([uuidOf(0), uuidOf(1), uuidOf(2), uuidOf(3)]);
+    expect(listed[2]).toMatchObject({
+      change: "context",
+      existedBefore: true,
+      existsAfter: true,
+      parentBefore: uuidOf(0),
+      parentAfter: uuidOf(0),
+      titleBefore: "S2",
+      titleAfter: "S2",
+      itemsIn: 0,
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0
+    });
+    expect(addSiblingNodes(base, [], depth)).toEqual(base);
+    // Deeper changed topics keep their place after the shallower siblings: ancestors first.
+    const deeper = addSiblingNodes(
+      [node(0, "context"), node(1, "context"), node(2, "items")],
+      [sibling(3, 0)],
+      (id) => (id === uuidOf(0) ? 0 : id === uuidOf(1) ? 1 : id === uuidOf(2) ? 2 : 1)
+    );
+    expect(deeper.map((entry) => entry.id)).toEqual([uuidOf(0), uuidOf(1), uuidOf(3), uuidOf(2)]);
+  });
+
+  it("names a topic whose own path changed: it stood on both sides under another parent or with another title", () => {
+    const nodes = [
+      node(1, "renamed", { titleBefore: "Old", titleAfter: "New" }),
+      node(2, "moved", { parentBefore: uuidOf(5), parentAfter: uuidOf(6) }),
+      node(3, "moved"),
+      node(4, "added", { existedBefore: false, parentBefore: null, titleBefore: null }),
+      node(5, "removed", { existsAfter: false, parentAfter: null, titleAfter: null }),
+      node(6, "items")
+    ];
+    expect(pathAffectingTopicIds(nodes)).toEqual([uuidOf(1), uuidOf(2)]);
+  });
+
+  it("counts a pending change-set from the tree as it is, and an applied one back to its own time", () => {
+    const nodes = [node(1, "items"), node(2, "items"), node(3, "context")];
+    const input = {
+      current: new Map([
+        [uuidOf(1), 5],
+        [uuidOf(2), 3],
+        [uuidOf(3), 9]
+      ]),
+      net: new Map([
+        [uuidOf(1), { in: 0, out: 2 }],
+        [uuidOf(2), { in: 3, out: 1 }]
+      ]),
+      later: new Map([[uuidOf(2), 1]]),
+      pathChanged: new Map([[uuidOf(2), 4]])
+    };
+    // Pending: before is the count now; after adds what flows in and takes what flows out.
+    expect(
+      fillTopicCounts(nodes, { ...input, applied: false }).map((entry) => [
+        entry.itemsBefore,
+        entry.itemsAfter,
+        entry.pathChanged
+      ])
+    ).toEqual([
+      [5, 3, 0],
+      [3, 5, 4],
+      [9, 9, 0]
+    ]);
+    // Applied: after is the count now less what later change-sets added; before takes the net flow back.
+    expect(
+      fillTopicCounts(nodes, { ...input, applied: true }).map((entry) => [
+        entry.itemsBefore,
+        entry.itemsAfter
+      ])
+    ).toEqual([
+      [7, 5],
+      [0, 2],
+      [9, 9]
+    ]);
+    // A count never goes below zero (a deleted item leaves its placement without an event).
+    expect(
+      fillTopicCounts([node(1, "items")], {
+        current: new Map([[uuidOf(1), 0]]),
+        net: new Map([[uuidOf(1), { in: 0, out: 3 }]]),
+        later: new Map(),
+        pathChanged: new Map(),
+        applied: false
+      })[0]
+    ).toMatchObject({ itemsBefore: 0, itemsAfter: 0 });
   });
 });
 
