@@ -36,7 +36,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const lever = (extra: ArmShape = {}): ArmShape => ({
+const lever = (extra: Filing = {}): Filing => ({
   graph: (chunks) => Math.ceil(chunks / 3),
   summaryCalls: 1,
   ...extra

@@ -1,0 +1,481 @@
+/**
+ * The ingestion A/B's tools (spec 4.3; `docs/kpi-f6.md` section 4; F6 T182): the arm runner, the O1 pre-checks, the
+ * export, the panel and the report. They are gate instruments: the verdict of O-AB is read from what they print, every
+ * bar comes from `ingestion-ab-registration.ts` (the registration in typed constants), and each mode refuses (a named
+ * reason on stderr, a non-zero exit) instead of guessing when an input is missing, stale or of another shape. No mode
+ * calls an AI provider; the only mode that starts anything is `--arm ... --launch`, which starts the DEV app of the
+ * checkout it runs in on a scratch profile.
+ *
+ *   npm run ab:ingestion -- --help
+ */
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { listGraphAnswerEntities } from "../golden/graph-salvage-share.ts";
+import {
+  ArmRunnerError,
+  abFolder,
+  armExitCodes,
+  armFolderName,
+  planArm,
+  runArm,
+  type ArmRequest,
+  type RunDeps
+} from "./ingestion-ab-arm-runner.ts";
+import { ArmExportError, parseArmExport, readArmExport, type Db } from "./ingestion-ab-export.ts";
+import {
+  buildO1Report,
+  floorEstimate,
+  pickFloorPair,
+  renderO1Markdown,
+  type FloorCandidate
+} from "./ingestion-ab-o1.ts";
+import { armNames, type ArmName } from "./ingestion-ab-registration.ts";
+import {
+  initRun,
+  parseRound,
+  renderArmMarkdown,
+  writeArmReport,
+  writeFinalReport,
+  writePanelRound,
+  writePanelVerdict
+} from "./ingestion-ab-run.ts";
+import { parseGoldenSummary } from "./ingestion-ab-validity.ts";
+
+export const ingestionAbUsage = `Usage: npm run ab:ingestion -- <mode> [options]
+
+Every mode refuses, with a named reason and a non-zero exit, an input that is missing, stale or of another shape.
+Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --root defaults to the working directory.
+
+  --o1 --reference-export <export.json> [--recording <summary.json>:<export.json>[:<cassette>]]...
+       [--out <dir>] [--window <chars>] [--summary-budget-characters <n>]
+        O1 ($0): the R30 forecast of L1 + L2b on the recorded per-call sizes, the dry run on that recorded run (the
+        no-lever R30 and X7N), and the floor pre-estimate between two replayed recordings (or "none").
+
+  --init-run --run <id> --commit <40 hex> --helper-sha256 <64 hex>
+       (--o1-report <o1.json> | --floor-threshold <n> --floor-source <text>) [--no-lever-dry-run <n>]
+        Writes run.json before the first arm: the build commit, the helper, the floor threshold, the dry run.
+
+  --arm <A1|A2|B1|B2|A3|L2a> --run <id> --profile <clone> --helper-sha256 <64 hex>
+       --ranker-validated --credential-synced [--launch] [--cumulative-stop <n>] [--lock-file <path>]
+        Plans the arm (default: starts and writes nothing) or, with --launch, runs it. Exit 0 filed, 1 refused,
+        3 the cumulative stop is reached, 4 the app left no summary, 5 the machine lock is held.
+
+  --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2]
+        Reads the arm's scratch database (read-only SQL) into its export.json.
+  --export <label> --summary <golden summary.json> --db <connection.json|postgres url> --out <export.json>
+        The same for a recorded run outside an A/B run (F4's GOLDN2, a floor recording), for --o1.
+
+  --arm-report <arm> --run <id> [--attempt 1|2]
+        Classifies the arm (valid or void, and why), writes validity.json, report.json and report.md, prints it.
+
+  --panel-pages --run <id> --round <candidate>:<control>
+        Writes the blind pages (hand panel/<round>/pages/ to the judges) and the key (not for them).
+  --panel-verdict --run <id> --round <candidate>:<control> --answers <a.json>,<b.json>,<c.json>
+        Combines three judges' answers ({"judge": "...", "answers": {"1": "worse", ...}}) into the round.
+
+  --report --run <id>
+        The verdict or what is still pending: green, red, inconclusive or the next arm/panel, with the tables.
+
+  --help
+`;
+
+export interface IngestionAbIo {
+  /** Opens a read-only session on an arm's database; tests replace it. */
+  openDb?: (connection: string) => Promise<{
+    db: Db;
+    close: () => Promise<void>;
+    info: { host: string; port: number | null; name: string };
+  }>;
+  runDeps?: RunDeps;
+  /** The worktree's HEAD, injected by tests. */
+  head?: string;
+  now?: () => Date;
+}
+
+export interface IngestionAbResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+const options = {
+  o1: { type: "boolean" },
+  "init-run": { type: "boolean" },
+  arm: { type: "string" },
+  export: { type: "string" },
+  "arm-report": { type: "string" },
+  "panel-pages": { type: "boolean" },
+  "panel-verdict": { type: "boolean" },
+  report: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+  run: { type: "string" },
+  root: { type: "string" },
+  attempt: { type: "string" },
+  round: { type: "string" },
+  answers: { type: "string" },
+  db: { type: "string" },
+  profile: { type: "string" },
+  launch: { type: "boolean" },
+  "helper-sha256": { type: "string" },
+  "ranker-validated": { type: "boolean" },
+  "credential-synced": { type: "boolean" },
+  "cumulative-stop": { type: "string" },
+  "lock-file": { type: "string" },
+  commit: { type: "string" },
+  "o1-report": { type: "string" },
+  "floor-threshold": { type: "string" },
+  "floor-source": { type: "string" },
+  "no-lever-dry-run": { type: "string" },
+  "reference-export": { type: "string" },
+  summary: { type: "string" },
+  recording: { type: "string", multiple: true },
+  out: { type: "string" },
+  window: { type: "string" },
+  "summary-budget-characters": { type: "string" }
+} as const;
+
+class UsageError extends Error {}
+
+const need = (value: string | undefined, flag: string): string => {
+  if (value === undefined || value === "")
+    throw new UsageError(`${flag} is required for this mode`);
+  return value;
+};
+
+function positive(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0)
+    throw new UsageError(`${flag} must be a positive number`);
+  return parsed;
+}
+
+function armOf(value: string, flag: string): ArmName {
+  if (!(armNames as readonly string[]).includes(value))
+    throw new UsageError(`${flag} must be one of ${armNames.join(", ")}`);
+  return value as ArmName;
+}
+
+async function readJsonFile(path: string, what: string): Promise<unknown> {
+  if (!existsSync(path)) throw new ArmExportError(`${what} is missing: ${path}`);
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    throw new ArmExportError(`${what} is not JSON: ${path}`);
+  }
+}
+
+/** The attempt to act on: the one named, else the highest filed. */
+async function attemptOf(
+  root: string,
+  run: string,
+  arm: ArmName,
+  given: string | undefined
+): Promise<1 | 2> {
+  if (given !== undefined) {
+    if (given !== "1" && given !== "2") throw new UsageError("--attempt must be 1 or 2");
+    return Number(given) as 1 | 2;
+  }
+  return existsSync(join(abFolder(root, run), armFolderName(arm, 2))) ? 2 : 1;
+}
+
+async function realOpenDb(connection: string): Promise<{
+  db: Db;
+  close: () => Promise<void>;
+  info: { host: string; port: number | null; name: string };
+}> {
+  const { default: pg } = await import("pg");
+  const { resolveConnection } = await import("../kpi/connection.ts");
+  const resolved = await resolveConnection(connection);
+  const client = new pg.Client({
+    connectionString: resolved.connectionString,
+    options: "-c default_transaction_read_only=on -c statement_timeout=120000",
+    connectionTimeoutMillis: 10_000
+  });
+  await client.connect();
+  return {
+    db: client as unknown as Db,
+    close: () => client.end(),
+    info: { host: resolved.info.host, port: resolved.info.port, name: resolved.info.name }
+  };
+}
+
+/** Runs one mode; never throws: a refusal is the result's stderr and exit code. */
+export async function runIngestionAb(
+  argv: readonly string[],
+  io: IngestionAbIo = {}
+): Promise<IngestionAbResult> {
+  try {
+    const { values } = parseArgs({
+      args: [...argv],
+      options,
+      strict: true,
+      allowPositionals: false
+    });
+    if (values.help) return { stdout: ingestionAbUsage, stderr: "", exitCode: 0 };
+    const modes = [
+      values.o1,
+      values["init-run"],
+      values.arm !== undefined,
+      values.export !== undefined,
+      values["arm-report"] !== undefined,
+      values["panel-pages"],
+      values["panel-verdict"],
+      values.report
+    ].filter(Boolean).length;
+    if (modes !== 1) throw new UsageError("give exactly one mode (see --help)");
+    const root = resolve(values.root ?? process.cwd());
+
+    if (values.o1) return ok(await o1Mode(values, root, io));
+    // A recorded run outside any A/B run (F4's GOLDN2, a floor recording): its summary and its replayed database.
+    if (values.export !== undefined && values.summary !== undefined)
+      return ok(await standaloneExportMode(values, io));
+    const run = need(values.run, "--run");
+    if (values["init-run"]) {
+      const o1Path = values["o1-report"];
+      const o1 = o1Path ? await readJsonFile(o1Path, "the O1 report") : undefined;
+      const record = await initRun({
+        root,
+        run,
+        commit: need(values.commit, "--commit"),
+        helperSha256: need(values["helper-sha256"], "--helper-sha256"),
+        floorThreshold: positive(values["floor-threshold"], "--floor-threshold"),
+        floorSource: values["floor-source"],
+        noLeverDryRun: positive(values["no-lever-dry-run"], "--no-lever-dry-run"),
+        o1: o1 as never,
+        ...(io.now ? { now: io.now } : {})
+      });
+      return ok(
+        `Run ${run} registered at ${join(abFolder(root, run), "run.json")}\n` +
+          `  build commit ${record.commit}\n  helper sha256 ${record.helperSha256}\n` +
+          `  floor threshold ${record.floorThreshold} (${record.floorSource})\n` +
+          `  no-lever dry run ${record.noLeverDryRun ?? "none"}\n  cumulative stop ${record.cumulativeStopTokens}`
+      );
+    }
+    if (values.arm !== undefined) return await armMode(values, root, run, io);
+    if (values.export !== undefined) return ok(await exportMode(values, root, run, io));
+    if (values["arm-report"] !== undefined) {
+      const arm = armOf(values["arm-report"], "--arm-report");
+      const { report, folder } = await writeArmReport(
+        root,
+        run,
+        arm,
+        await attemptOf(root, run, arm, values.attempt)
+      );
+      return ok(`${renderArmMarkdown(report)}\nFiled: ${join(folder, "report.md")}`);
+    }
+    if (values["panel-pages"]) {
+      const round = parseRound(need(values.round, "--round"));
+      const written = await writePanelRound(root, run, round);
+      return ok(
+        `Wrote ${written.pages} blind pages, ordered by the build commit ${written.seed.slice(0, 8)}, to ${join(written.folder, "pages")}.\n` +
+          `Items skipped (missing from A1 or an arm): ${written.skipped}; items the lever lacks and the control has: ${written.candidateMissing}.\n` +
+          `Give the judges pages/ only; ${join(written.folder, "key.json")} names the arms and stays with the orchestrator.`
+      );
+    }
+    if (values["panel-verdict"]) {
+      const round = parseRound(need(values.round, "--round"));
+      const files = need(values.answers, "--answers")
+        .split(",")
+        .map((file) => resolve(file.trim()));
+      const built = await writePanelVerdict(root, run, round, files);
+      return ok(
+        `Round ${round.candidate}:${round.control}: ${built.items.length} items judged by 3 judges; ` +
+          `${built.items.filter((item) => item.candidateWorse).length} worse for ${round.candidate}, ` +
+          `${built.items.filter((item) => item.controlWorse).length} for ${round.control}.`
+      );
+    }
+    const { markdown } = await writeFinalReport(root, run);
+    return ok(markdown);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (
+      error instanceof UsageError ||
+      (typeof code === "string" && code.startsWith("ERR_PARSE_ARGS"))
+    )
+      return {
+        stdout: "",
+        stderr: `[ab:ingestion] ${(error as Error).message}\nRun with --help for usage.\n`,
+        exitCode: 2
+      };
+    const message = error instanceof Error ? error.message : String(error);
+    const exitCode = error instanceof ArmRunnerError ? error.exitCode : 1;
+    return {
+      stdout: "",
+      stderr: `[ab:ingestion] refused: ${message.replace(/postgres(ql)?:\/\/\S+/giu, "postgres://***")}\n`,
+      exitCode
+    };
+  }
+}
+
+const ok = (stdout: string): IngestionAbResult => ({ stdout, stderr: "", exitCode: 0 });
+
+type Values = ReturnType<typeof parseArgs<{ options: typeof options }>>["values"];
+
+async function o1Mode(values: Values, root: string, io: IngestionAbIo): Promise<string> {
+  const referencePath = need(values["reference-export"], "--reference-export");
+  const reference = parseArmExport(
+    await readJsonFile(referencePath, "the reference export"),
+    "the reference export"
+  );
+  const candidates: FloorCandidate[] = [];
+  for (const spec of values.recording ?? []) {
+    const [summaryPath, exportPath, cassette] = spec.split(":");
+    if (!summaryPath || !exportPath)
+      throw new UsageError("--recording is <summary.json>:<export.json>[:<cassette dir>]");
+    candidates.push({
+      id: summaryPath,
+      summary: parseGoldenSummary(
+        await readJsonFile(summaryPath, "a recording's golden summary"),
+        summaryPath
+      ),
+      export: parseArmExport(await readJsonFile(exportPath, "a recording's export"), exportPath),
+      ...(cassette ? { cassette } : {})
+    });
+  }
+  const pair = pickFloorPair(candidates);
+  const cassettes =
+    pair.kind === "pair" && pair.earlier.cassette && pair.later.cassette
+      ? {
+          earlier: await listGraphAnswerEntities(resolve(pair.earlier.cassette)),
+          later: await listGraphAnswerEntities(resolve(pair.later.cassette))
+        }
+      : undefined;
+  const floor = floorEstimate(pair, cassettes);
+  const window = positive(values.window, "--window");
+  const budget = positive(values["summary-budget-characters"], "--summary-budget-characters");
+  const report = buildO1Report({
+    referenceId: referencePath,
+    reference,
+    floor,
+    forecast: {
+      ...(window === undefined ? {} : { windowCharacters: window }),
+      ...(budget === undefined ? {} : { summaryBudgetCharacters: budget })
+    },
+    ...(io.now ? { now: io.now } : {})
+  });
+  const out = resolve(values.out ?? join(root, ".cache", "f6", "ab", "o1"));
+  await mkdir(out, { recursive: true });
+  await writeFile(join(out, "o1.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const markdown = renderO1Markdown(report);
+  await writeFile(join(out, "o1.md"), markdown);
+  return `${markdown}\nFiled: ${join(out, "o1.json")}, ${join(out, "o1.md")}`;
+}
+
+async function armMode(
+  values: Values,
+  root: string,
+  run: string,
+  io: IngestionAbIo
+): Promise<IngestionAbResult> {
+  const arm = armOf(values.arm!, "--arm");
+  const request: ArmRequest = {
+    root,
+    run,
+    arm,
+    profile: need(values.profile, "--profile"),
+    helperSha256: need(values["helper-sha256"], "--helper-sha256"),
+    attestRankerValidated: values["ranker-validated"] === true,
+    attestCredentialSynced: values["credential-synced"] === true,
+    cumulativeStop: positive(values["cumulative-stop"], "--cumulative-stop"),
+    head: io.head,
+    lockFile: values["lock-file"]
+  };
+  if (!values.launch) {
+    const plan = await planArm(request);
+    return ok(
+      [
+        `Plan for ${arm} (attempt ${plan.record.attempt}), nothing written, nothing started:`,
+        ...plan.checks.map((line) => `  ok: ${line}`),
+        `  cap ${plan.record.cap} live tokens; window ${plan.record.graphWindow}; cassette ${plan.cassetteDir}${plan.record.ca1 ? ` (stripped copy of ${plan.record.ca1}: ${plan.strip?.entries.stripped} out, ${plan.strip?.entries.kept} kept)` : " (empty: A1 records CA1)"}`,
+        "  env:",
+        ...Object.entries(plan.env).map(([name, value]) => `    ${name}=${value}`),
+        `  command: ${plan.command}`,
+        "Add --launch to run it."
+      ].join("\n")
+    );
+  }
+  const result = await runArm(request, io.runDeps);
+  return {
+    stdout: result.message,
+    stderr: result.exitCode === armExitCodes.ok ? "" : `[ab:ingestion] ${result.message}\n`,
+    exitCode: result.exitCode
+  };
+}
+
+/** Exports a recorded run's database beside its golden summary (no run folder): O1's reference and floor recordings. */
+async function standaloneExportMode(values: Values, io: IngestionAbIo): Promise<string> {
+  const summaryPath = resolve(values.summary!);
+  const summary = parseGoldenSummary(
+    await readJsonFile(summaryPath, "the golden summary"),
+    summaryPath
+  );
+  const target = resolve(need(values.out, "--out"));
+  if (existsSync(target))
+    throw new ArmExportError(`${target} already exists: an export is never overwritten`);
+  const session = await (io.openDb ?? realOpenDb)(need(values.db, "--db"));
+  try {
+    const exported = await readArmExport(session.db, {
+      roots: summary.sources.map((source) => ({
+        key: source.key,
+        sourceItemId: source.sourceItemId
+      })),
+      startedAt: new Date(summary.startedAt),
+      database: session.info,
+      ...(io.now ? { now: io.now } : {})
+    });
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, `${JSON.stringify(exported)}\n`);
+    return `Exported ${values.export} to ${target}: ${exported.tree.length} sources, ${exported.calls.length} calls, ${exported.entities.length} entities.`;
+  } finally {
+    await session.close();
+  }
+}
+
+async function exportMode(
+  values: Values,
+  root: string,
+  run: string,
+  io: IngestionAbIo
+): Promise<string> {
+  const arm = armOf(values.export!, "--export");
+  const attempt = await attemptOf(root, run, arm, values.attempt);
+  const folder = join(abFolder(root, run), armFolderName(arm, attempt));
+  const summaryPath = join(folder, "golden-summary.json");
+  const summary = parseGoldenSummary(
+    await readJsonFile(summaryPath, `${arm}'s golden summary`),
+    summaryPath
+  );
+  const target = join(folder, "export.json");
+  if (existsSync(target))
+    throw new ArmExportError(`${target} already exists: an export is never overwritten`);
+  const session = await (io.openDb ?? realOpenDb)(need(values.db, "--db"));
+  try {
+    const exported = await readArmExport(session.db, {
+      roots: summary.sources.map((source) => ({
+        key: source.key,
+        sourceItemId: source.sourceItemId
+      })),
+      startedAt: new Date(summary.startedAt),
+      database: session.info,
+      ...(io.now ? { now: io.now } : {})
+    });
+    await writeFile(target, `${JSON.stringify(exported)}\n`);
+    return (
+      `Exported ${arm}${attempt === 2 ? ".2" : ""} to ${target}: ${exported.tree.length} sources, ${exported.calls.length} calls, ` +
+      `${exported.entities.length} entities, ${exported.summaries.length} summaries.\nNext: --arm-report ${arm} --run ${run}`
+    );
+  } finally {
+    await session.close();
+  }
+}
+
+if (import.meta.main) {
+  const result = await runIngestionAb(process.argv.slice(2));
+  if (result.stdout) console.info(result.stdout);
+  if (result.stderr) console.error(result.stderr.trimEnd());
+  process.exitCode = result.exitCode;
+}
