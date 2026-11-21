@@ -95,7 +95,12 @@ export const QuestionListItemViewSchema = z
     status: AskQuestionStatusSchema,
     createdAt: z.string(),
     updatedAt: z.string(),
-    answerCount: z.number().int().nonnegative()
+    answerCount: z.number().int().nonnegative(),
+    /**
+     * The citations of the latest stored answer; null while the Question has none (zero is an answer
+     * that cites nothing). A payload that predates the field reads as null.
+     */
+    citationCount: z.number().int().nonnegative().nullable().default(null)
   })
   .strict();
 export type QuestionListItemView = z.infer<typeof QuestionListItemViewSchema>;

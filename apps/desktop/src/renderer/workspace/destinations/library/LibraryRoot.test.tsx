@@ -561,6 +561,7 @@ describe("the Questions tab", () => {
     createdAt: "2026-11-10T20:15:00.000Z",
     updatedAt: "2026-11-10T20:20:00.000Z",
     answerCount: n,
+    citationCount: null,
     ...over
   });
   const tab = (
