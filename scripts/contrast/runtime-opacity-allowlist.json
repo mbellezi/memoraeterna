@@ -1,0 +1,116 @@
+{
+  "$comment": "Runtime-opacity uses left in the renderer (F6 D6, spec 3.5, rule runtimeOpacityAllowlist in contrast.ts). Receding marks step down the ink ranks instead. Removal-only: each owner deletes its own entries with the code (T212 six, T213 two, T214 seven); the list is empty at F6's exit. An entry that matches nothing fails the check, so it goes with its code.",
+  "entries": [
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
+      "constant": "branchSuggestionOpacity",
+      "at": "branch-sigma.ts:29",
+      "owner": "T214",
+      "reason": "Grafo branch scope: a suggested line drawn at 0.78 of its kind colour; T214 restyles the branch on --border-strong lines and ink ranks."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
+      "constant": "branchBackgroundOpacity",
+      "at": "branch-sigma.ts:31",
+      "owner": "T214",
+      "reason": "Grafo branch scope: background dots and lines blended to 0.4 into the canvas; T214 steps them down to an ink rank."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
+      "constant": "branchBackgroundLabelOpacity",
+      "at": "branch-sigma.ts:33",
+      "owner": "T214",
+      "reason": "Grafo branch scope: background labels blended to 0.7; T214 draws them in a lower ink token."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "constant": "egoSuggestionOpacity",
+      "at": "ego-graph-sigma.ts:17",
+      "owner": "T212",
+      "reason": "The sigma ego graph's suggested lines; T212 deletes the ego sigma code for the SVG dial (D7)."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "constant": "egoSecondRingFade",
+      "at": "ego-graph-sigma.ts:19",
+      "owner": "T212",
+      "reason": "The sigma ego graph's second ring fade; T212 deletes the ego sigma code (D7)."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "constant": "egoBackgroundOpacity",
+      "at": "ego-graph-sigma.ts:21",
+      "owner": "T212",
+      "reason": "The sigma ego graph's background nodes; T212 deletes the ego sigma code (D7)."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "lines": ["color: \"rgba(0, 0, 0, 0)\","],
+      "at": "ego-graph-sigma.ts:86",
+      "owner": "T212",
+      "reason": "The invisible hit-area line of each relation in the sigma ego graph; T212 deletes the ego sigma code (D7)."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/interaction.ts",
+      "lines": ["return `rgba(${channels.join(\", \")}, ${opacity})`;"],
+      "at": "interaction.ts:204 (the spec cites :232)",
+      "owner": "T214",
+      "reason": "blendGraphColor's alpha output: the sink of every 4th (opacity) argument, the six sigma constants and the literal ones listed below; T214 removes it with the branch constants."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/ego-graph-sigma.ts",
+      "lines": [": blendGraphColor(palette.labelMuted, palette.canvas, 0.7, 0.4),"],
+      "at": "ego-graph-sigma.ts:146",
+      "owner": "T212",
+      "reason": "The sigma ego graph's muted label at a literal 0.4 opacity; T212 deletes the ego sigma code (D7). Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/EgoGraph.tsx",
+      "lines": [
+        "<div className=\"absolute inset-0 grid place-content-center gap-2 bg-surface/95 p-4 text-sm text-foreground\">"
+      ],
+      "at": "EgoGraph.tsx:756",
+      "owner": "T212",
+      "reason": "The ego graph's failure overlay, a full-size scrim at 95 % of --surface-raised (not a receding mark); T212 deletes the sigma ego graph for the dial (D7). Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/relations/branch-sigma.ts",
+      "lines": ["color: blendGraphColor(palette.canvas, palette.canvas, 0, 0),"],
+      "at": "branch-sigma.ts:205",
+      "owner": "T214",
+      "reason": "The branch scope's invisible hit-area line (opacity 0); T214 restyles the branch canvas. Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/labels.ts",
+      "lines": ["plateOpacity: 0.9,"],
+      "at": "labels.ts:21",
+      "owner": "T214",
+      "reason": "The graph label plate's opacity, consumed by the globalAlpha lines below; T214 removes it with them. Found by T197's review round."
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/graph/labels.ts",
+      "lines": ["context.globalAlpha = alpha * plateOpacity;", "context.globalAlpha = alpha;"],
+      "at": "labels.ts:172-176",
+      "owner": "T214",
+      "reason": "The graph label's translucent plate; T214 removes it with the branch constants (labels go through the LabelBoard)."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/shape/MapChart.tsx",
+      "lines": [
+        ": `color-mix(in srgb, var(${graphTopicTokenName(colour)}) ${mapTopicTint}%, ${surface})`;"
+      ],
+      "at": "MapChart.tsx:72",
+      "owner": "T213",
+      "reason": "The Árvore block's per-topic tint (F5 2ded374f); T213 removes it with the --viz-cell-* icicle, or keeps the topic tint under D6 and the owner's 'topics stay coloured' with this reason restated."
+    },
+    {
+      "path": "apps/desktop/src/renderer/workspace/destinations/map/shape/icicle-layout.ts",
+      "lines": [
+        "return `color-mix(in srgb, var(${fill.surface}) ${fill.share}%, var(--surface-raised))`;"
+      ],
+      "at": "icicle-layout.ts:337",
+      "owner": "T213",
+      "reason": "mapBlockFill: the Árvore's paler deeper columns, a surface mixed onto --surface-raised (the third level at 50 %); T213 replaces the fills with the --viz-cell-* steps (D9). Found by T197's scan; not in the spec's seed of ten."
+    }
+  ]
+}
