@@ -612,7 +612,7 @@
   },
   "app": {
     "title": "Memora Eterna",
-    "tagline": "Memoire local-first pour les sources, les notes et les preuves.",
+    "tagline": "Mémoire local-first pour les sources, les notes et les preuves.",
     "tray": {
       "open": "Ouvrir Memora Eterna",
       "quit": "Quitter Memora Eterna"
@@ -659,10 +659,10 @@
       "save": "Enregistrer",
       "cancel": "Annuler",
       "close": "Fermer",
-      "retry": "Reessayer",
-      "toggleTheme": "Changer de theme",
+      "retry": "Réessayer",
+      "toggleTheme": "Changer de thème",
       "connect": "Connecter",
-      "disconnect": "Deconnecter"
+      "disconnect": "Déconnecter"
     },
     "states": {
       "loading": "Chargement…"
@@ -749,7 +749,7 @@
       "answersMany": "{count} réponses",
       "answersOne": "{count} réponse",
       "close": "fermer",
-      "closes": "ferme",
+      "closes": "fermer",
       "heading": "Aperçu",
       "kept": "Elle reste conservée ; rien n’a changé.",
       "next": "aperçu de la suivante",
@@ -757,7 +757,7 @@
       "noSummarySource": "Le résumé apparaît quand les notes sont terminées.",
       "notesMany": "{count} notes",
       "notesOne": "{count} note",
-      "opens": "ouvre à côté",
+      "opens": "ouvrir à côté",
       "passagesMany": "{count} passages",
       "passagesOne": "{count} passage",
       "stays": "La bibliothèque reste ici ; rien n'a été ouvert.",
@@ -848,16 +848,16 @@
       "defaultProfileUpgradeRefused": "Cette version de développement mettrait à jour vos données Memora de tous les jours, elle s'est donc arrêtée avant de rien modifier. Lancez-la avec un profil de test (MEMORA_USER_DATA_DIR) ou définissez MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1 pour mettre ce profil à jour volontairement."
     },
     "startup": {
-      "title": "Demarrage de Memora Eterna",
-      "failedTitle": "La base locale n'a pas demarre"
+      "title": "Démarrage de Memora Eterna",
+      "failedTitle": "La base locale n'a pas démarré"
     },
     "status": {
-      "starting": "Demarrage de la base locale...",
-      "migrating": "Preparation de la base locale...",
-      "ready": "Base locale prete.",
-      "failed": "Impossible de demarrer la base locale.",
-      "stopping": "Arret de la base locale...",
-      "stopped": "Base locale arretee."
+      "starting": "Démarrage de la base locale...",
+      "migrating": "Préparation de la base locale...",
+      "ready": "Base locale prête.",
+      "failed": "Impossible de démarrer la base locale.",
+      "stopping": "Arrêt de la base locale...",
+      "stopped": "Base locale arrêtée."
     }
   },
   "errors": {
@@ -899,33 +899,33 @@
     },
     "common": {
       "unknown": "Une erreur est survenue.",
-      "network": "La requete reseau a echoue.",
-      "offline": "Cette action necessite une connexion.",
-      "permissionDenied": "Permission refusee.",
-      "notFound": "L'element demande est introuvable.",
+      "network": "La requête réseau a échoué.",
+      "offline": "Cette action nécessite une connexion.",
+      "permissionDenied": "Permission refusée.",
+      "notFound": "L'élément demandé est introuvable.",
       "validationFailed": "Certaines informations ne sont pas valides.",
       "unauthorized": "Autorisation requise.",
-      "timeout": "L'operation a expire.",
-      "conflict": "L'element a ete modifie ailleurs.",
+      "timeout": "L'opération a expiré.",
+      "conflict": "L'élément a été modifié ailleurs.",
       "fileTooLarge": "Le fichier est trop volumineux.",
       "unsupportedFile": "Ce type de fichier n'est pas pris en charge.",
-      "missingConfiguration": "Un parametre obligatoire est manquant."
+      "missingConfiguration": "Un paramètre obligatoire est manquant."
     },
     "database": {
-      "notReady": "La base locale n'est pas encore prete."
+      "notReady": "La base locale n'est pas encore prête."
     },
     "backup": {
       "verificationFailed": "La sauvegarde n'a pas pu être vérifiée ; ne vous y fiez pas. Ses fichiers restent dans le dossier choisi, marqués comme non vérifiés. Réessayez.",
       "insufficientDisk": "L'espace disque libre est insuffisant pour vérifier la sauvegarde. Libérez de l'espace et réessayez ; les fichiers non vérifiés restent dans le dossier choisi."
     },
     "conversion": {
-      "emptyResult": "Le convertisseur n'a renvoye aucun texte utilisable.",
-      "doclingUnavailable": "Le convertisseur local de documents n'est pas installe.",
-      "doclingFailed": "Le convertisseur local de documents a echoue."
+      "emptyResult": "Le convertisseur n'a renvoyé aucun texte utilisable.",
+      "doclingUnavailable": "Le convertisseur local de documents n'est pas installé.",
+      "doclingFailed": "Le convertisseur local de documents a échoué."
     },
     "ingestion": {
-      "aggregateSummaryUnavailable": "Le resume agrege n'a pas pu etre genere.",
-      "aggregateSummaryMissingSubparts": "Le resume agrege attend les resumes de toutes les sous-parties.",
+      "aggregateSummaryUnavailable": "Le résumé agrégé n'a pas pu être généré.",
+      "aggregateSummaryMissingSubparts": "Le résumé agrégé attend les résumés de toutes les sous-parties.",
       "urlInvalid": "Saisissez une adresse HTTPS valide.",
       "urlUnsafe": "Cette adresse ne peut pas être chargée de manière sécurisée.",
       "urlTooManyRedirects": "La page a été redirigée trop de fois.",
@@ -937,41 +937,41 @@
       "urlFetchFailed": "Impossible de charger la page. Vérifiez l’adresse ou collez son contenu manuellement."
     },
     "ai": {
-      "noCompatibleModel": "Aucun modele compatible n'est configure.",
-      "unsupportedTask": "Le modele selectionne ne peut pas executer cette tache.",
-      "providerUnavailable": "Le fournisseur d'IA ne repond pas. La tache sera reessayee sous peu.",
-      "secureStorageUnavailable": "Le stockage securise des identifiants est indisponible.",
+      "noCompatibleModel": "Aucun modèle compatible n'est configuré.",
+      "unsupportedTask": "Le modèle sélectionné ne peut pas exécuter cette tâche.",
+      "providerUnavailable": "Le fournisseur d'IA ne répond pas. La tâche sera réessayée sous peu.",
+      "secureStorageUnavailable": "Le stockage sécurisé des identifiants est indisponible.",
       "missingCredential": "L'identifiant du fournisseur est manquant.",
-      "connectionFailed": "Le test de connexion au modele a echoue.",
-      "oauthLoginFailed": "L'authentification ChatGPT a echoue.",
-      "oauthStateMismatch": "Le retour OAuth n'a pas pu etre verifie.",
-      "oauthCallbackUnavailable": "Le retour OAuth local n'a pas pu demarrer.",
-      "oauthTimedOut": "L'authentification ChatGPT a expire.",
-      "oauthNotConnected": "Connectez-vous a ChatGPT avant d'enregistrer ce modele.",
+      "connectionFailed": "Le test de connexion au modèle a échoué.",
+      "oauthLoginFailed": "L'authentification ChatGPT a échoué.",
+      "oauthStateMismatch": "Le retour OAuth n'a pas pu être vérifié.",
+      "oauthCallbackUnavailable": "Le retour OAuth local n'a pas pu démarrer.",
+      "oauthTimedOut": "L'authentification ChatGPT a expiré.",
+      "oauthNotConnected": "Connectez-vous à ChatGPT avant d'enregistrer ce modèle.",
       "contextWindowLimit": "Le contexte configuré dépasse la limite découverte du modèle.",
-      "oauthRefreshFailed": "La session ChatGPT a expire. Reconnectez-vous.",
-      "oauthCredentialInvalid": "L'identifiant ChatGPT enregistre est invalide.",
-      "oauthTokenResponseInvalid": "ChatGPT a renvoye une reponse d'authentification invalide.",
-      "oauthTokenExchangeFailed": "ChatGPT n'a pas pu terminer l'echange de jeton."
+      "oauthRefreshFailed": "La session ChatGPT a expiré. Reconnectez-vous.",
+      "oauthCredentialInvalid": "L'identifiant ChatGPT enregistré est invalide.",
+      "oauthTokenResponseInvalid": "ChatGPT a renvoyé une réponse d'authentification invalide.",
+      "oauthTokenExchangeFailed": "ChatGPT n'a pas pu terminer l'échange de jeton."
     },
     "localModels": {
-      "notFound": "Le modele local est introuvable.",
-      "notReady": "Le modele local n'est pas installe et pret.",
-      "licenseRequired": "Acceptez la licence du modele avant le telechargement.",
-      "unsupported_platform": "MLX necessite un Mac Apple Silicon.",
-      "insufficient_memory": "Cette machine n'a pas assez de memoire pour le modele.",
-      "insufficientDisk": "Espace disque insuffisant pour le modele.",
-      "downloadHttp": "Le telechargement du modele a echoue.",
-      "sizeMismatch": "Un fichier du modele a une taille incorrecte.",
-      "checksumMismatch": "Un fichier du modele a echoue a la verification checksum.",
-      "unsafePath": "Le modele contient un chemin non securise.",
-      "invalidRuntimeResponse": "Le runtime local a renvoye une reponse invalide.",
-      "runtimeFailed": "Le runtime du modele local a echoue.",
-      "runtimeUnavailable": "Le runtime du modele local n'est pas installe.",
-      "modelBusy": "Le modele est actuellement utilise.",
-      "profileInUse": "Remplacez ce modele dans les profils concernes avant de le supprimer.",
-      "canceled": "Le telechargement du modele a ete annule.",
-      "invalidGguf": "Choisissez un fichier de modele GGUF valide.",
+      "notFound": "Le modèle local est introuvable.",
+      "notReady": "Le modèle local n'est pas installé et prêt.",
+      "licenseRequired": "Acceptez la licence du modèle avant le téléchargement.",
+      "unsupported_platform": "MLX nécessite un Mac Apple Silicon.",
+      "insufficient_memory": "Cette machine n'a pas assez de mémoire pour le modèle.",
+      "insufficientDisk": "Espace disque insuffisant pour le modèle.",
+      "downloadHttp": "Le téléchargement du modèle a échoué.",
+      "sizeMismatch": "Un fichier du modèle a une taille incorrecte.",
+      "checksumMismatch": "Un fichier du modèle a échoué à la vérification checksum.",
+      "unsafePath": "Le modèle contient un chemin non sécurisé.",
+      "invalidRuntimeResponse": "Le runtime local a renvoyé une réponse invalide.",
+      "runtimeFailed": "Le runtime du modèle local a échoué.",
+      "runtimeUnavailable": "Le runtime du modèle local n'est pas installé.",
+      "modelBusy": "Le modèle est actuellement utilisé.",
+      "profileInUse": "Remplacez ce modèle dans les profils concernés avant de le supprimer.",
+      "canceled": "Le téléchargement du modèle a été annulé.",
+      "invalidGguf": "Choisissez un fichier de modèle GGUF valide.",
       "rankerInvalid": "Ce modèle n’est pas un reranker pris en charge.",
       "rankerSmokeFailed": "Le reranker a échoué au test de validation.",
       "rankerNotValidated": "Lancez le test de validation de ce reranker avant de l’utiliser.",
@@ -1166,11 +1166,11 @@
       "Book": "Livre",
       "BookChapter": "Chapitre de livre",
       "StandaloneArticle": "Article autonome",
-      "PeriodicalIssue": "Numero de periodique",
-      "AcademicPaper": "Article academique",
+      "PeriodicalIssue": "Numéro de périodique",
+      "AcademicPaper": "Article académique",
       "DocumentSection": "Section de document",
-      "Video": "Video",
-      "GenericDocument": "Document generique"
+      "Video": "Vidéo",
+      "GenericDocument": "Document générique"
     },
     "metadataFields": {
       "title": "Titre",
@@ -1185,33 +1185,33 @@
       "siteName": "Nom du site",
       "publicationDate": "Date de publication",
       "imageUrl": "URL de l'image principale",
-      "edition": "Edition",
-      "publisher": "Editeur",
+      "edition": "Édition",
+      "publisher": "Éditeur",
       "isbn10": "ISBN-10",
       "isbn13": "ISBN-13",
-      "series": "Serie",
+      "series": "Série",
       "volume": "Volume",
       "pageCount": "Nombre de pages",
       "subjects": "Sujets",
-      "chapterNumber": "Numero de chapitre",
-      "pageStart": "Page de debut",
+      "chapterNumber": "Numéro de chapitre",
+      "pageStart": "Page de début",
       "pageEnd": "Page de fin",
       "publicationTitle": "Titre de la publication",
       "issn": "ISSN",
-      "issue": "Numero",
+      "issue": "Numéro",
       "doi": "DOI",
       "venue": "Publication",
-      "year": "Annee",
-      "abstract": "Resume",
-      "keywords": "Mots-cles",
-      "sectionNumber": "Numero de section",
-      "periodicalTitle": "Titre du periodique",
-      "channel": "Chaine",
-      "durationSeconds": "Duree (secondes)",
+      "year": "Année",
+      "abstract": "Résumé",
+      "keywords": "Mots-clés",
+      "sectionNumber": "Numéro de section",
+      "periodicalTitle": "Titre du périodique",
+      "channel": "Chaîne",
+      "durationSeconds": "Durée (secondes)",
       "platform": "Plateforme",
-      "videoId": "ID video",
+      "videoId": "ID vidéo",
       "thumbnailUrl": "URL de la miniature",
-      "creationDate": "Date de creation",
+      "creationDate": "Date de création",
       "mimeType": "Type MIME"
     },
     "progress": {
@@ -1230,11 +1230,11 @@
     },
     "status": {
       "queued": "Import en file.",
-      "saved": "Source enregistree sans traitement en arriere-plan.",
-      "duplicateHandled": "Politique de doublon appliquee.",
-      "reviewStructure": "Structure detectee. Revisez-la avant de continuer.",
-      "queuedChildren": "Structure confirmee et elements selectionnes mis en file.",
-      "savedChildren": "Structure confirmee et elements selectionnes enregistres."
+      "saved": "Source enregistrée sans traitement en arrière-plan.",
+      "duplicateHandled": "Politique de doublon appliquée.",
+      "reviewStructure": "Structure détectée. Révisez-la avant de continuer.",
+      "queuedChildren": "Structure confirmée et éléments sélectionnés mis en file.",
+      "savedChildren": "Structure confirmée et éléments sélectionnés enregistrés."
     },
     "catalogue": {
       "sentIsbn": "Envoyé au catalogue (Open Library et Google Books) : ISBN {value}",
@@ -1644,7 +1644,7 @@
     }
   },
   "processing": {
-    "stageCount": "{count} etapes dans ce plan",
+    "stageCount": "{count} étapes dans ce plan",
     "presets": {
       "import_only": {
         "title": "Simplement conserver",
@@ -1652,11 +1652,11 @@
       },
       "search_ready": {
         "title": "Consultable + organisé",
-        "description": "Cree des segments et embeddings pour la recherche."
+        "description": "Crée des segments et embeddings pour la recherche."
       },
       "summary": {
-        "title": "Resume",
-        "description": "Genere un resume concis avec preuves."
+        "title": "Résumé",
+        "description": "Génère un résumé concis avec preuves."
       },
       "full_knowledge": {
         "title": "Second cerveau",
@@ -1682,7 +1682,7 @@
     "openFile": "Ouvrir le fichier original",
     "chunk": "Segment {index}",
     "sections": {
-      "metadata": "Metadonnees",
+      "metadata": "Métadonnées",
       "originals": "Fichiers originaux",
       "relations": "Relations entre notes"
     },
@@ -1702,10 +1702,10 @@
       "aiBadgeLong": "Générée par l’IA",
       "status": {
         "active": "Active",
-        "pending_review": "En attente de revision",
-        "approved": "Approuvee",
-        "rejected": "Rejetee",
-        "archived": "Archivee"
+        "pending_review": "En attente de révision",
+        "approved": "Approuvée",
+        "rejected": "Rejetée",
+        "archived": "Archivée"
       }
     },
     "graph": {
@@ -1729,18 +1729,18 @@
       "empty": "Aucune relation pertinente entre les notes.",
       "linked": "Liées : {type}",
       "explanations": {
-        "hybrid": "Les notes ont depasse le seuil de similarite hybride.",
-        "reranked": "Les notes ont depasse le seuil de similarite hybride apres le reranking par lot."
+        "hybrid": "Les notes ont dépassé le seuil de similarité hybride.",
+        "reranked": "Les notes ont dépassé le seuil de similarité hybride après le reranking par lot."
       },
       "types": {
         "supports": "Soutient",
         "contrasts": "Contraste",
-        "extends": "Etend",
-        "similar_to": "Semblable a",
-        "depends_on": "Depend de",
+        "extends": "Étend",
+        "similar_to": "Semblable à",
+        "depends_on": "Dépend de",
         "clarifies": "Clarifie",
         "mentions": "Mentionne",
-        "related": "Associee",
+        "related": "Associée",
         "contradicts": "Contredit",
         "example_of": "Exemple de",
         "same_as": "Identique à"
@@ -1769,8 +1769,8 @@
       "openAiCompatible": "Compatible OpenAI",
       "openAiCodex": "Abonnement ChatGPT (OAuth)",
       "baseUrl": "URL de base",
-      "model": "Modele",
-      "apiKey": "Cle API",
+      "model": "Modèle",
+      "apiKey": "Clé API",
       "classes": {
         "setup": {
           "local": "Local",
@@ -1782,10 +1782,10 @@
         }
       },
       "oauth": {
-        "callbackSuccessTitle": "ChatGPT connecte",
-        "callbackSuccessDescription": "Retournez dans Memora Eterna pour choisir et enregistrer un modele.",
-        "callbackErrorTitle": "Echec de l'authentification",
-        "callbackCloseWindow": "Fermez cette fenetre et reessayez dans Memora Eterna."
+        "callbackSuccessTitle": "ChatGPT connecté",
+        "callbackSuccessDescription": "Retournez dans Memora Eterna pour choisir et enregistrer un modèle.",
+        "callbackErrorTitle": "Échec de l'authentification",
+        "callbackCloseWindow": "Fermez cette fenêtre et réessayez dans Memora Eterna."
       },
       "parameters": {
         "contextWindow": "Contexte total (tokens)",
@@ -1794,24 +1794,24 @@
         "contextPlanning": "Budget de l’application pour entrée et sortie ; n’augmente pas la capacité du modèle distant.",
         "contextInherited": "Par défaut / hérité :",
         "contextEffective": "Effectif :",
-        "temperature": "Temperature",
+        "temperature": "Température",
         "maxTokens": "Tokens de sortie maximum",
         "reasoningLevel": "Raisonnement",
         "reasoningMaxTokens": "Tokens de raisonnement maximum",
         "topP": "Top P",
         "topK": "Top K",
-        "presencePenalty": "Penalite de presence",
+        "presencePenalty": "Pénalité de présence",
         "dimensions": "Dimensions d'embedding",
         "seed": "Seed",
-        "inherit": "Utiliser la valeur heritee/par defaut",
+        "inherit": "Utiliser la valeur héritée/par défaut",
         "reasoning": {
-          "off": "Desactive",
-          "on": "Active",
+          "off": "Désactivé",
+          "on": "Activé",
           "minimal": "Minimal",
           "low": "Faible",
           "medium": "Moyen",
-          "high": "Eleve",
-          "xhigh": "Tres eleve",
+          "high": "Élevé",
+          "xhigh": "Très élevé",
           "max": "Maximum"
         }
       }
@@ -1819,17 +1819,17 @@
   },
   "localModels": {
     "progress": {
-      "loading": "Chargement du modele",
-      "generating": "Generation locale",
-      "completed": "Termine"
+      "loading": "Chargement du modèle",
+      "generating": "Génération locale",
+      "completed": "Terminé"
     }
   },
   "obsidianSync": {
     "stages": {
       "idle": "En attente",
-      "reconciling": "Reconciliation des fichiers geres",
-      "projecting": "Projection de la bibliotheque",
-      "completed": "Synchronisation terminee",
+      "reconciling": "Réconciliation des fichiers gérés",
+      "projecting": "Projection de la bibliothèque",
+      "completed": "Synchronisation terminée",
       "failed": "Synchronisation interrompue"
     }
   },
@@ -1839,25 +1839,25 @@
     "clientId": "ID client",
     "pairingToken": "Jeton d'association",
     "commands": {
-      "importCurrentNote": "Envoyer la note actuelle a Memora Eterna",
-      "reconnect": "Reconnecter a Memora Eterna",
-      "reconcile": "Reconcilier les notes gerees"
+      "importCurrentNote": "Envoyer la note actuelle à Memora Eterna",
+      "reconnect": "Reconnecter à Memora Eterna",
+      "reconcile": "Réconcilier les notes gérées"
     },
     "states": {
-      "connected": "Connecte",
-      "disconnected": "Deconnecte"
+      "connected": "Connecté",
+      "disconnected": "Déconnecté"
     },
     "messages": {
-      "noteSent": "La note a ete envoyee a Memora Eterna."
+      "noteSent": "La note a été envoyée à Memora Eterna."
     },
     "errors": {
-      "invalidRequest": "La requete d'integration est invalide.",
+      "invalidRequest": "La requête d'intégration est invalide.",
       "incompatibleContract": "La version du contrat du client est incompatible.",
-      "unauthorized": "Le client d'integration n'est pas autorise.",
-      "forbidden": "Le client d'integration ne peut pas effectuer cette action.",
-      "notFound": "Le point d'acces d'integration est introuvable.",
-      "payloadTooLarge": "Le contenu capture est trop volumineux.",
-      "internal": "L'application n'a pas pu terminer la requete d'integration."
+      "unauthorized": "Le client d'intégration n'est pas autorisé.",
+      "forbidden": "Le client d'intégration ne peut pas effectuer cette action.",
+      "notFound": "Le point d'accès d'intégration est introuvable.",
+      "payloadTooLarge": "Le contenu capturé est trop volumineux.",
+      "internal": "L'application n'a pas pu terminer la requête d'intégration."
     }
   },
   "markdown": {
@@ -4197,9 +4197,9 @@
       "errorKept": "Rien n’a été modifié ; la liste est toujours là.",
       "keys": {
         "close": "fermer",
-        "closes": "ferme",
+        "closes": "fermer",
         "openHere": "ouvrir dans ce panneau",
-        "opensBeside": "ouvre à côté",
+        "opensBeside": "ouvrir à côté",
         "peekNext": "voir le suivant",
         "space": "Espace"
       },
@@ -4590,7 +4590,7 @@
     },
     "obsidianVaultPath": {
       "help": "Le dossier du coffre où Memora écrit. Choisissez-le avant d’activer la synchronisation.",
-      "label": "Vault"
+      "label": "Coffre"
     },
     "obsidianWikiIncludeDescendants": {
       "help": "Emporte aussi les chapitres et les parties de chaque source choisie.",

@@ -749,7 +749,7 @@
       "answersMany": "{count} respostas",
       "answersOne": "{count} resposta",
       "close": "fechar",
-      "closes": "fecha",
+      "closes": "fechar",
       "heading": "Espiando",
       "kept": "Ela continua guardada; nada mudou.",
       "next": "espiar a próxima",
@@ -757,7 +757,7 @@
       "noSummarySource": "O resumo aparece quando as notas terminarem.",
       "notesMany": "{count} notas",
       "notesOne": "{count} nota",
-      "opens": "abre ao lado",
+      "opens": "abrir ao lado",
       "passagesMany": "{count} trechos",
       "passagesOne": "{count} trecho",
       "stays": "A Biblioteca continua aqui; nada foi aberto.",
@@ -1702,7 +1702,7 @@
       "aiBadgeLong": "Gerada por IA",
       "status": {
         "active": "Ativa",
-        "pending_review": "Pendente de revisao",
+        "pending_review": "Pendente de revisão",
         "approved": "Aprovada",
         "rejected": "Descartada",
         "archived": "Arquivada"
@@ -1726,11 +1726,11 @@
       }
     },
     "relations": {
-      "empty": "Nenhuma relacao relevante entre notas foi encontrada.",
+      "empty": "Nenhuma relação relevante entre notas foi encontrada.",
       "linked": "Ligadas: {type}",
       "explanations": {
-        "hybrid": "As notas ultrapassaram o limiar de similaridade hibrida.",
-        "reranked": "As notas ultrapassaram o limiar de similaridade hibrida apos o reranking em lote."
+        "hybrid": "As notas ultrapassaram o limiar de similaridade híbrida.",
+        "reranked": "As notas ultrapassaram o limiar de similaridade híbrida após o reranking em lote."
       },
       "types": {
         "supports": "Sustenta",
@@ -1766,7 +1766,7 @@
     "ai": {
       "provider": "Provedor",
       "google": "Google Gemini",
-      "openAiCompatible": "Compativel com OpenAI",
+      "openAiCompatible": "Compatível com OpenAI",
       "openAiCodex": "Assinatura ChatGPT (OAuth)",
       "baseUrl": "URL base",
       "model": "Modelo",
@@ -1784,7 +1784,7 @@
       "oauth": {
         "callbackSuccessTitle": "ChatGPT conectado",
         "callbackSuccessDescription": "Volte ao Memora Eterna para escolher e salvar um modelo.",
-        "callbackErrorTitle": "Falha na autenticacao",
+        "callbackErrorTitle": "Falha na autenticação",
         "callbackCloseWindow": "Feche esta janela e tente novamente no Memora Eterna."
       },
       "parameters": {
@@ -1795,24 +1795,24 @@
         "contextInherited": "Padrão / herdado:",
         "contextEffective": "Efetivo:",
         "temperature": "Temperatura",
-        "maxTokens": "Maximo de tokens de saida",
-        "reasoningLevel": "Raciocinio",
-        "reasoningMaxTokens": "Maximo de tokens de raciocinio",
+        "maxTokens": "Máximo de tokens de saída",
+        "reasoningLevel": "Raciocínio",
+        "reasoningMaxTokens": "Máximo de tokens de raciocínio",
         "topP": "Top P",
         "topK": "Top K",
-        "presencePenalty": "Penalidade de presenca",
-        "dimensions": "Dimensoes do embedding",
+        "presencePenalty": "Penalidade de presença",
+        "dimensions": "Dimensões do embedding",
         "seed": "Seed",
-        "inherit": "Usar valor herdado/padrao",
+        "inherit": "Usar valor herdado/padrão",
         "reasoning": {
           "off": "Desligado",
           "on": "Ligado",
-          "minimal": "Minimo",
+          "minimal": "Mínimo",
           "low": "Baixo",
-          "medium": "Medio",
+          "medium": "Médio",
           "high": "Alto",
           "xhigh": "Muito alto",
-          "max": "Maximo"
+          "max": "Máximo"
         }
       }
     }
@@ -1821,7 +1821,7 @@
     "progress": {
       "loading": "Carregando o modelo",
       "generating": "Gerando localmente",
-      "completed": "Concluido"
+      "completed": "Concluído"
     }
   },
   "obsidianSync": {
@@ -1829,13 +1829,13 @@
       "idle": "Aguardando",
       "reconciling": "Reconciliando arquivos gerenciados",
       "projecting": "Projetando biblioteca",
-      "completed": "Sincronizacao concluida",
-      "failed": "Sincronizacao interrompida"
+      "completed": "Sincronização concluída",
+      "failed": "Sincronização interrompida"
     }
   },
   "integrations": {
     "desktopGateway": "Gateway do desktop",
-    "gatewayAddress": "Endereco do gateway",
+    "gatewayAddress": "Endereço do gateway",
     "clientId": "ID do cliente",
     "pairingToken": "Token de pareamento",
     "commands": {
@@ -1851,13 +1851,13 @@
       "noteSent": "A nota foi enviada ao Memora Eterna."
     },
     "errors": {
-      "invalidRequest": "A solicitacao de integracao e invalida.",
-      "incompatibleContract": "A versao do contrato do cliente e incompativel.",
-      "unauthorized": "O cliente de integracao nao esta autorizado.",
-      "forbidden": "O cliente de integracao nao pode executar esta acao.",
-      "notFound": "O endpoint de integracao nao foi encontrado.",
-      "payloadTooLarge": "O conteudo capturado e muito grande.",
-      "internal": "O desktop nao concluiu a solicitacao de integracao."
+      "invalidRequest": "A solicitação de integração é inválida.",
+      "incompatibleContract": "A versão do contrato do cliente é incompatível.",
+      "unauthorized": "O cliente de integração não está autorizado.",
+      "forbidden": "O cliente de integração não pode executar esta ação.",
+      "notFound": "O endpoint de integração não foi encontrado.",
+      "payloadTooLarge": "O conteúdo capturado é muito grande.",
+      "internal": "O desktop não concluiu a solicitação de integração."
     }
   },
   "markdown": {
@@ -4197,9 +4197,9 @@
       "errorKept": "Nada foi alterado; a lista continua aqui.",
       "keys": {
         "close": "fechar",
-        "closes": "fecha",
+        "closes": "fechar",
         "openHere": "abrir neste painel",
-        "opensBeside": "abre ao lado",
+        "opensBeside": "abrir ao lado",
         "peekNext": "espiar a próxima",
         "space": "Espaço"
       },

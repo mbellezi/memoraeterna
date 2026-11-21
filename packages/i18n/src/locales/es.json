@@ -668,9 +668,9 @@
       "loading": "Cargando…"
     },
     "toasts": {
-      "settingsSaved": "Configuracion guardada.",
-      "settingsError": "No se pudo guardar la configuracion.",
-      "dismiss": "Descartar notificacion"
+      "settingsSaved": "Configuración guardada.",
+      "settingsError": "No se pudo guardar la configuración.",
+      "dismiss": "Descartar notificación"
     }
   },
   "libraryTable": {
@@ -749,7 +749,7 @@
       "answersMany": "{count} respuestas",
       "answersOne": "{count} respuesta",
       "close": "cerrar",
-      "closes": "cierra",
+      "closes": "cerrar",
       "heading": "Ojeando",
       "kept": "Sigue guardada; no ha cambiado nada.",
       "next": "ojear la siguiente",
@@ -757,7 +757,7 @@
       "noSummarySource": "El resumen aparece cuando terminen las notas.",
       "notesMany": "{count} notas",
       "notesOne": "{count} nota",
-      "opens": "abre al lado",
+      "opens": "abrir al lado",
       "passagesMany": "{count} pasajes",
       "passagesOne": "{count} pasaje",
       "stays": "La Biblioteca sigue aquí; no se abrió nada.",
@@ -898,34 +898,34 @@
       "invalidOutput": "La IA devolvió descripciones de relaciones no válidas."
     },
     "common": {
-      "unknown": "Algo salio mal.",
-      "network": "La solicitud de red fallo.",
-      "offline": "Esta accion necesita conexion.",
+      "unknown": "Algo salió mal.",
+      "network": "La solicitud de red falló.",
+      "offline": "Esta acción necesita conexión.",
       "permissionDenied": "Permiso denegado.",
-      "notFound": "No se encontro el elemento solicitado.",
-      "validationFailed": "Algunos datos no son validos.",
-      "unauthorized": "Se requiere autorizacion.",
-      "timeout": "La operacion agoto el tiempo de espera.",
+      "notFound": "No se encontró el elemento solicitado.",
+      "validationFailed": "Algunos datos no son válidos.",
+      "unauthorized": "Se requiere autorización.",
+      "timeout": "La operación agotó el tiempo de espera.",
       "conflict": "El elemento cambio en otro lugar.",
       "fileTooLarge": "El archivo es demasiado grande.",
       "unsupportedFile": "Este tipo de archivo no es compatible.",
       "missingConfiguration": "Falta un ajuste obligatorio."
     },
     "database": {
-      "notReady": "La base de datos local aun no esta lista."
+      "notReady": "La base de datos local aún no está lista."
     },
     "backup": {
       "verificationFailed": "No se pudo verificar la copia, así que no confíes en ella. Los archivos siguen en la carpeta elegida, marcados como no verificados. Inténtalo de nuevo.",
       "insufficientDisk": "No hay espacio libre en disco suficiente para verificar la copia. Libera espacio e inténtalo de nuevo; los archivos no verificados siguen en la carpeta elegida."
     },
     "conversion": {
-      "emptyResult": "El conversor no devolvio texto utilizable.",
-      "doclingUnavailable": "El conversor local de documentos no esta instalado.",
-      "doclingFailed": "El conversor local de documentos fallo."
+      "emptyResult": "El conversor no devolvió texto utilizable.",
+      "doclingUnavailable": "El conversor local de documentos no está instalado.",
+      "doclingFailed": "El conversor local de documentos falló."
     },
     "ingestion": {
       "aggregateSummaryUnavailable": "No se pudo generar el resumen agregado.",
-      "aggregateSummaryMissingSubparts": "El resumen agregado espera los resumenes de todas las subpartes.",
+      "aggregateSummaryMissingSubparts": "El resumen agregado espera los resúmenes de todas las subpartes.",
       "urlInvalid": "Introduce una dirección HTTPS válida.",
       "urlUnsafe": "Esta dirección no se puede cargar de forma segura.",
       "urlTooManyRedirects": "La página se redirigió demasiadas veces.",
@@ -939,39 +939,39 @@
     "ai": {
       "noCompatibleModel": "No hay un modelo compatible configurado.",
       "unsupportedTask": "El modelo seleccionado no puede ejecutar esta tarea.",
-      "providerUnavailable": "El proveedor de IA no responde. La tarea se reintentara en breve.",
-      "secureStorageUnavailable": "El almacenamiento seguro de credenciales no esta disponible.",
+      "providerUnavailable": "El proveedor de IA no responde. La tarea se reintentará en breve.",
+      "secureStorageUnavailable": "El almacenamiento seguro de credenciales no está disponible.",
       "missingCredential": "Falta la credencial del proveedor.",
-      "connectionFailed": "La prueba de conexion con el modelo fallo.",
-      "oauthLoginFailed": "Fallo la autenticacion con ChatGPT.",
+      "connectionFailed": "La prueba de conexión con el modelo falló.",
+      "oauthLoginFailed": "Falló la autenticación con ChatGPT.",
       "oauthStateMismatch": "No se pudo verificar el retorno de OAuth.",
       "oauthCallbackUnavailable": "No se pudo iniciar el retorno OAuth local.",
-      "oauthTimedOut": "La autenticacion con ChatGPT expiro.",
-      "oauthNotConnected": "Inicia sesion con ChatGPT antes de guardar este modelo.",
+      "oauthTimedOut": "La autenticación con ChatGPT expiró.",
+      "oauthNotConnected": "Inicia sesión con ChatGPT antes de guardar este modelo.",
       "contextWindowLimit": "El contexto configurado supera el límite descubierto del modelo.",
-      "oauthRefreshFailed": "La sesion de ChatGPT expiro. Inicia sesion de nuevo.",
-      "oauthCredentialInvalid": "La credencial guardada de ChatGPT no es valida.",
-      "oauthTokenResponseInvalid": "ChatGPT devolvio una respuesta de autenticacion no valida.",
+      "oauthRefreshFailed": "La sesión de ChatGPT expiró. Inicia sesión de nuevo.",
+      "oauthCredentialInvalid": "La credencial guardada de ChatGPT no es válida.",
+      "oauthTokenResponseInvalid": "ChatGPT devolvió una respuesta de autenticación no válida.",
       "oauthTokenExchangeFailed": "ChatGPT no pudo completar el intercambio de token."
     },
     "localModels": {
-      "notFound": "No se encontro el modelo local.",
-      "notReady": "El modelo local no esta instalado y listo.",
+      "notFound": "No se encontró el modelo local.",
+      "notReady": "El modelo local no está instalado y listo.",
       "licenseRequired": "Acepta la licencia del modelo antes de descargarlo.",
       "unsupported_platform": "MLX requiere un Mac con Apple Silicon.",
       "insufficient_memory": "Este equipo no tiene memoria suficiente para el modelo.",
       "insufficientDisk": "No hay suficiente espacio libre para el modelo.",
-      "downloadHttp": "Fallo la descarga del modelo.",
-      "sizeMismatch": "Un archivo del modelo tiene un tamano incorrecto.",
-      "checksumMismatch": "Un archivo del modelo fallo la verificacion checksum.",
+      "downloadHttp": "Falló la descarga del modelo.",
+      "sizeMismatch": "Un archivo del modelo tiene un tamaño incorrecto.",
+      "checksumMismatch": "Un archivo del modelo falló la verificación checksum.",
       "unsafePath": "El modelo contiene una ruta no segura.",
-      "invalidRuntimeResponse": "El runtime local devolvio una respuesta no valida.",
-      "runtimeFailed": "Fallo el runtime del modelo local.",
-      "runtimeUnavailable": "El runtime del modelo local no esta instalado.",
-      "modelBusy": "El modelo esta en uso.",
+      "invalidRuntimeResponse": "El runtime local devolvió una respuesta no válida.",
+      "runtimeFailed": "Falló el runtime del modelo local.",
+      "runtimeUnavailable": "El runtime del modelo local no está instalado.",
+      "modelBusy": "El modelo está en uso.",
       "profileInUse": "Sustituye este modelo en los perfiles afectados antes de eliminarlo.",
-      "canceled": "Se cancelo la descarga del modelo.",
-      "invalidGguf": "Elige un archivo de modelo GGUF valido.",
+      "canceled": "Se canceló la descarga del modelo.",
+      "invalidGguf": "Elige un archivo de modelo GGUF válido.",
       "rankerInvalid": "Este modelo no es un reranker compatible.",
       "rankerSmokeFailed": "El reranker no superó la prueba de validación.",
       "rankerNotValidated": "Ejecuta la prueba de validación de este reranker antes de usarlo.",
@@ -1162,56 +1162,56 @@
     "sourceTypes": {
       "PersonalNote": "Nota personal",
       "DailyNote": "Nota diaria",
-      "WebArticle": "Articulo web",
+      "WebArticle": "Artículo web",
       "Book": "Libro",
-      "BookChapter": "Capitulo de libro",
-      "StandaloneArticle": "Articulo independiente",
-      "PeriodicalIssue": "Numero de revista",
-      "AcademicPaper": "Articulo academico",
-      "DocumentSection": "Seccion de documento",
-      "Video": "Video",
-      "GenericDocument": "Documento generico"
+      "BookChapter": "Capítulo de libro",
+      "StandaloneArticle": "Artículo independiente",
+      "PeriodicalIssue": "Número de revista",
+      "AcademicPaper": "Artículo académico",
+      "DocumentSection": "Sección de documento",
+      "Video": "Vídeo",
+      "GenericDocument": "Documento genérico"
     },
     "metadataFields": {
-      "title": "Titulo",
-      "subtitle": "Subtitulo",
+      "title": "Título",
+      "subtitle": "Subtítulo",
       "creators": "Autoría",
       "language": "Idioma",
-      "description": "Descripcion",
+      "description": "Descripción",
       "tags": "Etiquetas",
       "context": "Contexto",
       "noteDate": "Fecha de la nota",
       "url": "URL original",
       "siteName": "Nombre del sitio",
-      "publicationDate": "Fecha de publicacion",
+      "publicationDate": "Fecha de publicación",
       "imageUrl": "URL de la imagen principal",
-      "edition": "Edicion",
+      "edition": "Edición",
       "publisher": "Editorial",
       "isbn10": "ISBN-10",
       "isbn13": "ISBN-13",
       "series": "Serie",
       "volume": "Volumen",
-      "pageCount": "Numero de paginas",
+      "pageCount": "Número de páginas",
       "subjects": "Temas",
-      "chapterNumber": "Numero de capitulo",
-      "pageStart": "Pagina inicial",
-      "pageEnd": "Pagina final",
-      "publicationTitle": "Titulo de la publicacion",
+      "chapterNumber": "Número de capítulo",
+      "pageStart": "Página inicial",
+      "pageEnd": "Página final",
+      "publicationTitle": "Título de la publicación",
       "issn": "ISSN",
-      "issue": "Numero",
+      "issue": "Número",
       "doi": "DOI",
-      "venue": "Publicacion",
+      "venue": "Publicación",
       "year": "Año",
       "abstract": "Resumen",
       "keywords": "Palabras clave",
-      "sectionNumber": "Numero de seccion",
-      "periodicalTitle": "Titulo del periodico",
+      "sectionNumber": "Número de sección",
+      "periodicalTitle": "Título del periódico",
       "channel": "Canal",
-      "durationSeconds": "Duracion (segundos)",
+      "durationSeconds": "Duración (segundos)",
       "platform": "Plataforma",
-      "videoId": "ID del video",
+      "videoId": "ID del vídeo",
       "thumbnailUrl": "URL de miniatura",
-      "creationDate": "Fecha de creacion",
+      "creationDate": "Fecha de creación",
       "mimeType": "Tipo MIME"
     },
     "progress": {
@@ -1229,10 +1229,10 @@
       "percent": "{percent}%"
     },
     "status": {
-      "queued": "Importacion en cola.",
+      "queued": "Importación en cola.",
       "saved": "Fuente guardada sin procesamiento en segundo plano.",
-      "duplicateHandled": "Politica de duplicados aplicada.",
-      "reviewStructure": "Estructura detectada. Revisala antes de continuar.",
+      "duplicateHandled": "Política de duplicados aplicada.",
+      "reviewStructure": "Estructura detectada. Revísala antes de continuar.",
       "queuedChildren": "Estructura confirmada y elementos seleccionados en cola.",
       "savedChildren": "Estructura confirmada y elementos seleccionados guardados."
     },
@@ -1652,7 +1652,7 @@
       },
       "search_ready": {
         "title": "Buscable + organizado",
-        "description": "Crea segmentos y embeddings para recuperacion."
+        "description": "Crea segmentos y embeddings para recuperación."
       },
       "summary": {
         "title": "Resumen",
@@ -1667,13 +1667,13 @@
   "structure": {
     "kinds": {
       "part": "Parte",
-      "chapter": "Capitulo",
-      "article": "Articulo",
-      "section": "Seccion",
-      "subsection": "Subseccion",
-      "frontmatter": "Paginas iniciales",
-      "backmatter": "Paginas finales",
-      "appendix": "Apendice",
+      "chapter": "Capítulo",
+      "article": "Artículo",
+      "section": "Sección",
+      "subsection": "Subsección",
+      "frontmatter": "Páginas iniciales",
+      "backmatter": "Páginas finales",
+      "appendix": "Apéndice",
       "unknown": "Otro"
     }
   },
@@ -1702,7 +1702,7 @@
       "aiBadgeLong": "Generada por IA",
       "status": {
         "active": "Activa",
-        "pending_review": "Pendiente de revision",
+        "pending_review": "Pendiente de revisión",
         "approved": "Aprobada",
         "rejected": "Descartada",
         "archived": "Archivada"
@@ -1729,8 +1729,8 @@
       "empty": "No se encontraron relaciones relevantes entre notas.",
       "linked": "Relacionadas: {type}",
       "explanations": {
-        "hybrid": "Las notas superaron el umbral de similitud hibrida.",
-        "reranked": "Las notas superaron el umbral de similitud hibrida despues del reranking por lotes."
+        "hybrid": "Las notas superaron el umbral de similitud híbrida.",
+        "reranked": "Las notas superaron el umbral de similitud híbrida después del reranking por lotes."
       },
       "types": {
         "supports": "Sustenta",
@@ -1767,7 +1767,7 @@
       "provider": "Proveedor",
       "google": "Google Gemini",
       "openAiCompatible": "Compatible con OpenAI",
-      "openAiCodex": "Suscripcion ChatGPT (OAuth)",
+      "openAiCodex": "Suscripción ChatGPT (OAuth)",
       "baseUrl": "URL base",
       "model": "Modelo",
       "apiKey": "Clave API",
@@ -1784,8 +1784,8 @@
       "oauth": {
         "callbackSuccessTitle": "ChatGPT conectado",
         "callbackSuccessDescription": "Vuelve a Memora Eterna para elegir y guardar un modelo.",
-        "callbackErrorTitle": "Fallo de autenticacion",
-        "callbackCloseWindow": "Cierra esta ventana e intentalo de nuevo en Memora Eterna."
+        "callbackErrorTitle": "Fallo de autenticación",
+        "callbackCloseWindow": "Cierra esta ventana e inténtalo de nuevo en Memora Eterna."
       },
       "parameters": {
         "contextWindow": "Contexto total (tokens)",
@@ -1795,24 +1795,24 @@
         "contextInherited": "Predeterminado / heredado:",
         "contextEffective": "Efectivo:",
         "temperature": "Temperatura",
-        "maxTokens": "Tokens maximos de salida",
+        "maxTokens": "Tokens máximos de salida",
         "reasoningLevel": "Razonamiento",
-        "reasoningMaxTokens": "Tokens maximos de razonamiento",
+        "reasoningMaxTokens": "Tokens máximos de razonamiento",
         "topP": "Top P",
         "topK": "Top K",
-        "presencePenalty": "Penalizacion de presencia",
+        "presencePenalty": "Penalización de presencia",
         "dimensions": "Dimensiones de embedding",
         "seed": "Seed",
         "inherit": "Usar valor heredado/predeterminado",
         "reasoning": {
           "off": "Desactivado",
           "on": "Activado",
-          "minimal": "Minimo",
+          "minimal": "Mínimo",
           "low": "Bajo",
           "medium": "Medio",
           "high": "Alto",
           "xhigh": "Muy alto",
-          "max": "Maximo"
+          "max": "Máximo"
         }
       }
     }
@@ -1829,13 +1829,13 @@
       "idle": "En espera",
       "reconciling": "Reconciliando archivos gestionados",
       "projecting": "Proyectando biblioteca",
-      "completed": "Sincronizacion completada",
-      "failed": "Sincronizacion interrumpida"
+      "completed": "Sincronización completada",
+      "failed": "Sincronización interrumpida"
     }
   },
   "integrations": {
     "desktopGateway": "Gateway de escritorio",
-    "gatewayAddress": "Direccion del gateway",
+    "gatewayAddress": "Dirección del gateway",
     "clientId": "ID del cliente",
     "pairingToken": "Token de emparejamiento",
     "commands": {
@@ -1851,13 +1851,13 @@
       "noteSent": "La nota fue enviada a Memora Eterna."
     },
     "errors": {
-      "invalidRequest": "La solicitud de integracion no es valida.",
-      "incompatibleContract": "La version del contrato del cliente es incompatible.",
-      "unauthorized": "El cliente de integracion no esta autorizado.",
-      "forbidden": "El cliente de integracion no puede realizar esta accion.",
-      "notFound": "No se encontro el endpoint de integracion.",
+      "invalidRequest": "La solicitud de integración no es válida.",
+      "incompatibleContract": "La versión del contrato del cliente es incompatible.",
+      "unauthorized": "El cliente de integración no está autorizado.",
+      "forbidden": "El cliente de integración no puede realizar esta acción.",
+      "notFound": "No se encontró el endpoint de integración.",
       "payloadTooLarge": "El contenido capturado es demasiado grande.",
-      "internal": "La aplicacion no pudo completar la solicitud de integracion."
+      "internal": "La aplicación no pudo completar la solicitud de integración."
     }
   },
   "markdown": {
@@ -4197,9 +4197,9 @@
       "errorKept": "No se cambió nada; la lista sigue aquí.",
       "keys": {
         "close": "cerrar",
-        "closes": "cierra",
+        "closes": "cerrar",
         "openHere": "abrir en este panel",
-        "opensBeside": "abre al lado",
+        "opensBeside": "abrir al lado",
         "peekNext": "ver el siguiente",
         "space": "Espacio"
       },
@@ -4590,7 +4590,7 @@
     },
     "obsidianVaultPath": {
       "help": "La carpeta de la bóveda donde escribe Memora. Elígela antes de activar la sincronización.",
-      "label": "Vault"
+      "label": "Bóveda"
     },
     "obsidianWikiIncludeDescendants": {
       "help": "Incluye también los capítulos y las partes de cada fuente elegida.",

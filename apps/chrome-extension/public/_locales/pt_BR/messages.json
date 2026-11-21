@@ -1,19 +1,19 @@
 {
   "extensionName": { "message": "Captura Memora Eterna" },
   "extensionDescription": {
-    "message": "Capture paginas, selecoes e videos do YouTube no Memora Eterna."
+    "message": "Capture páginas, seleções e vídeos do YouTube no Memora Eterna."
   },
   "gatewayAddress": { "message": "Gateway do desktop" },
   "clientId": { "message": "ID do cliente" },
   "pairingToken": { "message": "Token de pareamento" },
   "saveConnection": { "message": "Salvar e conectar" },
-  "capturePage": { "message": "Capturar pagina" },
-  "captureSelection": { "message": "Capturar selecao" },
+  "capturePage": { "message": "Capturar página" },
+  "captureSelection": { "message": "Capturar seleção" },
   "statusWorking": { "message": "Processando…" },
   "statusConnected": { "message": "Conectado ao desktop." },
   "statusCaptured": { "message": "Captura enviada ao Memora Eterna." },
   "statusPairingRequired": {
-    "message": "Primeiro pareie a extensao nas Configuracoes do desktop."
+    "message": "Primeiro pareie a extensão nos Ajustes do desktop."
   },
-  "statusDesktopUnavailable": { "message": "O desktop Memora Eterna nao esta disponivel." }
+  "statusDesktopUnavailable": { "message": "O desktop Memora Eterna não está disponível." }
 }

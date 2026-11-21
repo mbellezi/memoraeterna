@@ -749,7 +749,7 @@
       "answersMany": "{count} risposte",
       "answersOne": "{count} risposta",
       "close": "chiudi",
-      "closes": "chiude",
+      "closes": "chiudi",
       "heading": "Anteprima",
       "kept": "Resta salvata; non è cambiato nulla.",
       "next": "anteprima della successiva",
@@ -757,7 +757,7 @@
       "noSummarySource": "Il riassunto compare quando le note sono pronte.",
       "notesMany": "{count} note",
       "notesOne": "{count} nota",
-      "opens": "apre accanto",
+      "opens": "apri accanto",
       "passagesMany": "{count} brani",
       "passagesOne": "{count} brano",
       "stays": "La Biblioteca resta qui; non è stato aperto nulla.",
@@ -849,13 +849,13 @@
     },
     "startup": {
       "title": "Avvio di Memora Eterna",
-      "failedTitle": "Il database locale non si e avviato"
+      "failedTitle": "Il database locale non si è avviato"
     },
     "status": {
       "starting": "Avvio del database locale...",
       "migrating": "Preparazione del database locale...",
       "ready": "Database locale pronto.",
-      "failed": "Non e stato possibile avviare il database locale.",
+      "failed": "Non è stato possibile avviare il database locale.",
       "stopping": "Arresto del database locale...",
       "stopped": "Database locale arrestato."
     }
@@ -898,21 +898,21 @@
       "invalidOutput": "L’IA ha restituito descrizioni delle relazioni non valide."
     },
     "common": {
-      "unknown": "Qualcosa e andato storto.",
-      "network": "La richiesta di rete non e riuscita.",
+      "unknown": "Qualcosa è andato storto.",
+      "network": "La richiesta di rete non è riuscita.",
       "offline": "Questa azione richiede una connessione.",
       "permissionDenied": "Permesso negato.",
-      "notFound": "L'elemento richiesto non e stato trovato.",
+      "notFound": "L'elemento richiesto non è stato trovato.",
       "validationFailed": "Alcune informazioni non sono valide.",
-      "unauthorized": "E richiesta l'autorizzazione.",
-      "timeout": "L'operazione e scaduta.",
-      "conflict": "L'elemento e cambiato altrove.",
-      "fileTooLarge": "Il file e troppo grande.",
-      "unsupportedFile": "Questo tipo di file non e supportato.",
+      "unauthorized": "È richiesta l'autorizzazione.",
+      "timeout": "L'operazione è scaduta.",
+      "conflict": "L'elemento è cambiato altrove.",
+      "fileTooLarge": "Il file è troppo grande.",
+      "unsupportedFile": "Questo tipo di file non è supportato.",
       "missingConfiguration": "Manca un'impostazione obbligatoria."
     },
     "database": {
-      "notReady": "Il database locale non e ancora pronto."
+      "notReady": "Il database locale non è ancora pronto."
     },
     "backup": {
       "verificationFailed": "Non è stato possibile verificare il backup, quindi non farci affidamento. I file restano nella cartella scelta, contrassegnati come non verificati. Riprova.",
@@ -920,11 +920,11 @@
     },
     "conversion": {
       "emptyResult": "Il convertitore non ha restituito testo utilizzabile.",
-      "doclingUnavailable": "Il convertitore locale di documenti non e installato.",
-      "doclingFailed": "Il convertitore locale di documenti non e riuscito."
+      "doclingUnavailable": "Il convertitore locale di documenti non è installato.",
+      "doclingFailed": "Il convertitore locale di documenti non è riuscito."
     },
     "ingestion": {
-      "aggregateSummaryUnavailable": "Non e stato possibile generare il riepilogo aggregato.",
+      "aggregateSummaryUnavailable": "Non è stato possibile generare il riepilogo aggregato.",
       "aggregateSummaryMissingSubparts": "Il riepilogo aggregato attende i riepiloghi di tutte le sottoparti.",
       "urlInvalid": "Inserisci un indirizzo HTTPS valido.",
       "urlUnsafe": "Questo indirizzo non può essere caricato in modo sicuro.",
@@ -937,26 +937,26 @@
       "urlFetchFailed": "Impossibile caricare la pagina. Controlla l’indirizzo o incolla manualmente il contenuto."
     },
     "ai": {
-      "noCompatibleModel": "Nessun modello compatibile e configurato.",
-      "unsupportedTask": "Il modello selezionato non puo eseguire questa attivita.",
-      "providerUnavailable": "Il provider di IA non risponde. L'attivita verra ritentata a breve.",
-      "secureStorageUnavailable": "L'archiviazione sicura delle credenziali non e disponibile.",
-      "missingCredential": "La credenziale del provider e mancante.",
-      "connectionFailed": "Il test di connessione al modello non e riuscito.",
+      "noCompatibleModel": "Nessun modello compatibile è configurato.",
+      "unsupportedTask": "Il modello selezionato non può eseguire questa attività.",
+      "providerUnavailable": "Il provider di IA non risponde. L'attività verrà ritentata a breve.",
+      "secureStorageUnavailable": "L'archiviazione sicura delle credenziali non è disponibile.",
+      "missingCredential": "La credenziale del provider è mancante.",
+      "connectionFailed": "Il test di connessione al modello non è riuscito.",
       "oauthLoginFailed": "Autenticazione ChatGPT non riuscita.",
       "oauthStateMismatch": "Impossibile verificare il ritorno OAuth.",
       "oauthCallbackUnavailable": "Impossibile avviare il ritorno OAuth locale.",
       "oauthTimedOut": "Autenticazione ChatGPT scaduta.",
       "oauthNotConnected": "Accedi a ChatGPT prima di salvare questo modello.",
       "contextWindowLimit": "Il contesto configurato supera il limite rilevato del modello.",
-      "oauthRefreshFailed": "La sessione ChatGPT e scaduta. Accedi di nuovo.",
-      "oauthCredentialInvalid": "La credenziale ChatGPT salvata non e valida.",
+      "oauthRefreshFailed": "La sessione ChatGPT è scaduta. Accedi di nuovo.",
+      "oauthCredentialInvalid": "La credenziale ChatGPT salvata non è valida.",
       "oauthTokenResponseInvalid": "ChatGPT ha restituito una risposta di autenticazione non valida.",
       "oauthTokenExchangeFailed": "ChatGPT non ha potuto completare lo scambio del token."
     },
     "localModels": {
-      "notFound": "Il modello locale non e stato trovato.",
-      "notReady": "Il modello locale non e installato e pronto.",
+      "notFound": "Il modello locale non è stato trovato.",
+      "notReady": "Il modello locale non è installato e pronto.",
       "licenseRequired": "Accetta la licenza del modello prima del download.",
       "unsupported_platform": "MLX richiede un Mac con Apple Silicon.",
       "insufficient_memory": "Questa macchina non ha memoria sufficiente per il modello.",
@@ -966,11 +966,11 @@
       "checksumMismatch": "Un file del modello non ha superato la verifica checksum.",
       "unsafePath": "Il modello contiene un percorso non sicuro.",
       "invalidRuntimeResponse": "Il runtime locale ha restituito una risposta non valida.",
-      "runtimeFailed": "Il runtime del modello locale non e riuscito.",
-      "runtimeUnavailable": "Il runtime del modello locale non e installato.",
-      "modelBusy": "Il modello e attualmente in uso.",
+      "runtimeFailed": "Il runtime del modello locale non è riuscito.",
+      "runtimeUnavailable": "Il runtime del modello locale non è installato.",
+      "modelBusy": "Il modello è attualmente in uso.",
       "profileInUse": "Sostituisci il modello nei profili interessati prima di rimuoverlo.",
-      "canceled": "Il download del modello e stato annullato.",
+      "canceled": "Il download del modello è stato annullato.",
       "invalidGguf": "Scegli un file modello GGUF valido.",
       "rankerInvalid": "Questo modello non è un reranker supportato.",
       "rankerSmokeFailed": "Il reranker non ha superato il test di convalida.",
@@ -1729,8 +1729,8 @@
       "empty": "Nessuna relazione rilevante tra note.",
       "linked": "Collegate: {type}",
       "explanations": {
-        "hybrid": "Le note hanno superato la soglia di similarita ibrida.",
-        "reranked": "Le note hanno superato la soglia di similarita ibrida dopo il reranking in batch."
+        "hybrid": "Le note hanno superato la soglia di similarità ibrida.",
+        "reranked": "Le note hanno superato la soglia di similarità ibrida dopo il reranking in batch."
       },
       "types": {
         "supports": "Supporta",
@@ -1800,7 +1800,7 @@
         "reasoningMaxTokens": "Token massimi di ragionamento",
         "topP": "Top P",
         "topK": "Top K",
-        "presencePenalty": "Penalita di presenza",
+        "presencePenalty": "Penalità di presenza",
         "dimensions": "Dimensioni embedding",
         "seed": "Seed",
         "inherit": "Usa valore ereditato/predefinito",
@@ -1848,15 +1848,15 @@
       "disconnected": "Disconnesso"
     },
     "messages": {
-      "noteSent": "La nota e stata inviata a Memora Eterna."
+      "noteSent": "La nota è stata inviata a Memora Eterna."
     },
     "errors": {
-      "invalidRequest": "La richiesta di integrazione non e valida.",
-      "incompatibleContract": "La versione del contratto del client non e compatibile.",
-      "unauthorized": "Il client di integrazione non e autorizzato.",
-      "forbidden": "Il client di integrazione non puo eseguire questa azione.",
+      "invalidRequest": "La richiesta di integrazione non è valida.",
+      "incompatibleContract": "La versione del contratto del client non è compatibile.",
+      "unauthorized": "Il client di integrazione non è autorizzato.",
+      "forbidden": "Il client di integrazione non può eseguire questa azione.",
       "notFound": "Endpoint di integrazione non trovato.",
-      "payloadTooLarge": "Il contenuto acquisito e troppo grande.",
+      "payloadTooLarge": "Il contenuto acquisito è troppo grande.",
       "internal": "Il desktop non ha completato la richiesta di integrazione."
     }
   },
@@ -4197,9 +4197,9 @@
       "errorKept": "Non è stato cambiato nulla; l’elenco è ancora qui.",
       "keys": {
         "close": "chiudi",
-        "closes": "chiude",
+        "closes": "chiudi",
         "openHere": "apri in questo pannello",
-        "opensBeside": "apre accanto",
+        "opensBeside": "apri accanto",
         "peekNext": "guarda il prossimo",
         "space": "Spazio"
       },
@@ -4414,7 +4414,7 @@
       "label": "Ricerca e somiglianza"
     },
     "aiRouteJudge": {
-      "help": "Un modello di scrittura che decide le relazioni tra note quando non c’è un ranker e valuta come le fonti sono collegate.",
+      "help": "Un modello di scrittura che decide le relazioni tra note quando non c’è un classificatore e valuta come le fonti sono collegate.",
       "label": "Giudice generativo"
     },
     "aiRouteWriteFast": {
@@ -4633,11 +4633,11 @@
       "label": "Somiglianza tra tipi di relazione"
     },
     "relationsDeciderMode": {
-      "help": "Automatico segue i tuoi modelli: il ranker quando ce n’è uno validato, altrimenti il giudice, se c’è.",
+      "help": "Automatico segue i tuoi modelli: il classificatore quando ce n’è uno validato, altrimenti il giudice, se c’è.",
       "label": "Chi decide le relazioni tra note"
     },
     "relationsDecisions": {
-      "help": "Un decisore nel cloud, a pagamento e più preciso del ranker locale. Solo nelle configurazioni Ibrida e Cloud.",
+      "help": "Un decisore nel cloud, a pagamento e più preciso del classificatore locale. Solo nelle configurazioni Ibrida e Cloud.",
       "label": "Decidere i collegamenti con OpenAI Decisions"
     },
     "sourceRelationSettingsEvidenceChunksPerSource": {
