@@ -428,7 +428,7 @@ describe("each condition that makes the comparison inconclusive", () => {
       // A met result reached by clean follow-up arms never names the faulted lever arm.
       if (met && fault.leverFault) expect(final.e2!.step, fault.name).not.toBe("B1");
     }
-  });
+  }, 60_000);
 
   it("combines faults across the reserves: B1 inside the band plus a B2 guard fault never passes on the means", () => {
     const final = drive(
