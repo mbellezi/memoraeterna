@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import {
   resolveProcessingPlan,
@@ -20,7 +20,11 @@ import {
 } from "../../add/add-model";
 import { optionalStages, planWithStageToggled } from "../../add/plan-options";
 import { QuietTag, SectionLabel } from "./page-parts";
-import { Checkbox, ConfirmDialog, Disclosure, RadioGroup, RadioGroupItem } from "./primitives";
+import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
+import { Checkbox } from "../../../components/ui/checkbox";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
+import { Disclosure } from "../../../components/ui/disclosure";
+import { RadioGroupItem } from "../../../components/ui/radio-group";
 
 interface SavedPlan {
   id: string;
@@ -38,6 +42,33 @@ function GroupHead({ id, title, scope }: { id: string; title: string; scope: str
       <SectionLabel id={id}>{title}</SectionLabel>
       <span className="text-xs text-secondary-foreground">{scope}</span>
     </p>
+  );
+}
+
+/**
+ * Radio choices drawn as cards (frame 1d): the shared group lays out a ring and a label per choice,
+ * so the cards sit on the same Radix root with the shared ring (one tab stop, arrows choose).
+ */
+function RadioCards({
+  labelledBy,
+  value,
+  onValueChange,
+  children
+}: {
+  labelledBy: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <RadioGroupPrimitive.Root
+      aria-labelledby={labelledBy}
+      value={value}
+      onValueChange={onValueChange}
+      className="grid gap-1.5"
+    >
+      {children}
+    </RadioGroupPrimitive.Root>
   );
 }
 
@@ -93,7 +124,8 @@ export function MoreOptions({
   customPlan,
   onCustomPlan,
   portal = true,
-  initialCustomizeOpen = false
+  initialCustomizeOpen = false,
+  initialRemovingId
 }: {
   t: Translator;
   mode: ImportMode;
@@ -107,6 +139,8 @@ export function MoreOptions({
   portal?: boolean;
   /** A screen or a test opens "Personalizar etapas" (frame 1e). */
   initialCustomizeOpen?: boolean;
+  /** A screen asks to remove this saved plan once the plans are read (frame 1e's dialog). */
+  initialRemovingId?: string;
 }) {
   const readiness =
     writerRouteReady === null
@@ -126,13 +160,18 @@ export function MoreOptions({
       .getApp()
       .then((settings) => {
         if (!live) return;
-        setSaved(settings.processingPresets ?? []);
+        const plans = settings.processingPresets ?? [];
+        setSaved(plans);
         setSavedState("ready");
+        if (initialRemovingId)
+          setRemoving(plans.find((item) => item.id === initialRemovingId) ?? null);
       })
       .catch(() => live && setSavedState("error"));
     return () => {
       live = false;
     };
+    // Read once, when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function store(next: SavedPlan[]): Promise<string | null> {
@@ -168,14 +207,13 @@ export function MoreOptions({
           title={t("import.options.modeTitle")}
           scope={t("import.options.keptForNext")}
         />
-        <RadioGroup
-          aria-labelledby="options-mode"
+        <RadioCards
+          labelledBy="options-mode"
           value={customPlan ? "" : mode}
           onValueChange={(value) => {
             onCustomPlan(null);
             onMode(value as ImportMode);
           }}
-          className="gap-1.5"
         >
           {importModes.map((item) => (
             <OptionCard
@@ -192,30 +230,24 @@ export function MoreOptions({
               }
             />
           ))}
-        </RadioGroup>
+        </RadioCards>
         <Disclosure
           summary={t("import.options.customize")}
-          detail={t("import.options.stagesInPlan", { values: { count: effective.length } })}
+          meta={t("import.options.stagesInPlan", { values: { count: effective.length } })}
           defaultOpen={initialCustomizeOpen || customPlan !== null}
         >
           <div className="mt-3 grid gap-4">
-            <fieldset className="m-0 grid gap-1 border-0 p-0">
+            <fieldset className="m-0 grid gap-2 border-0 p-0">
               <legend className="sr-only">{t("import.options.customize")}</legend>
-              {optionalStages.map((stage) => {
-                const id = `options-stage-${stage}`;
-                return (
-                  <div key={stage} className="flex items-center gap-3 px-2 py-1">
-                    <Checkbox
-                      id={id}
-                      checked={effective.includes(stage)}
-                      onCheckedChange={() => onCustomPlan(planWithStageToggled(plan, stage))}
-                    />
-                    <label htmlFor={id} className="cursor-pointer text-sm text-foreground">
-                      {t(`import.options.stages.${stage}` as MessageKey)}
-                    </label>
-                  </div>
-                );
-              })}
+              {optionalStages.map((stage) => (
+                <Checkbox
+                  key={stage}
+                  id={`options-stage-${stage}`}
+                  checked={effective.includes(stage)}
+                  onCheckedChange={() => onCustomPlan(planWithStageToggled(plan, stage))}
+                  label={t(`import.options.stages.${stage}` as MessageKey)}
+                />
+              ))}
             </fieldset>
             <section className="grid gap-2" aria-labelledby="options-plans">
               <SectionLabel id="options-plans">{t("import.options.savedPlans")}</SectionLabel>
@@ -285,22 +317,14 @@ export function MoreOptions({
           title={t("import.options.structureTitle")}
           scope={t("import.options.keptForNext")}
         />
-        <div className="flex items-start gap-3 px-1">
-          <Checkbox
-            id="options-review"
-            checked={reviewStructure}
-            onCheckedChange={(checked) => onReviewStructure(checked === true)}
-            className="mt-0.5"
-          />
-          <label htmlFor="options-review" className="grid min-w-0 cursor-pointer gap-0.5">
-            <span className="text-sm font-medium text-foreground">
-              {t("import.options.reviewStructure")}
-            </span>
-            <span className="text-xs leading-5 text-secondary-foreground">
-              {t("import.options.reviewStructureHint")}
-            </span>
-          </label>
-        </div>
+        <Checkbox
+          id="options-review"
+          checked={reviewStructure}
+          onCheckedChange={onReviewStructure}
+          label={t("import.options.reviewStructure")}
+          description={t("import.options.reviewStructureHint")}
+          className="px-1"
+        />
       </section>
 
       <section className="grid gap-2.5" aria-labelledby="options-destination">
@@ -310,7 +334,7 @@ export function MoreOptions({
           scope={t("import.options.thisImportOnly")}
         />
         {/* One destination until the "Dentro de um livro…" picker lands (notes.md: D47, T237-T241). */}
-        <RadioGroup aria-labelledby="options-destination" value="new" onValueChange={() => {}}>
+        <RadioCards labelledBy="options-destination" value="new" onValueChange={() => {}}>
           <OptionCard
             id="options-destination-new"
             value="new"
@@ -318,7 +342,7 @@ export function MoreOptions({
             name={t("import.options.destinationNewName")}
             hint={t("import.options.destinationNewHint")}
           />
-        </RadioGroup>
+        </RadioCards>
       </section>
 
       <p className="m-0 text-xs leading-5 text-secondary-foreground">

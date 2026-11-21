@@ -4,8 +4,17 @@ import { sourceFixtureAddress, sourcePanelFixtures } from "../source/source-pane
 import { ImportHost } from "./ImportHost";
 import type { SourceEditFormProps } from "./SourceEditForm";
 import { FramedImportNext, screenT as t } from "./screen-frame";
+import { screenVariant } from "./screen-variant";
 
 export const surface = "import-edit-next";
+
+/**
+ * The variants this module draws in its success mode (see `screen-variant.ts`):
+ * - "conflict": the save met a newer version (frame 9c);
+ * - "processing": the source is being processed and its text is locked (frame 9d).
+ */
+const variant = screenVariant;
+const block = variant === "conflict" || variant === "processing" ? variant : null;
 
 const sourceId = sourceFixtureAddress.replace("memora://source/", "");
 /** The Source panel's "Editar fonte" opens this address. */
@@ -30,6 +39,7 @@ export const fixtures: ScreenModule["fixtures"] = {
     ...writerFixtures(true),
     "settings.getApp": { metadataEnrichmentEnabled: true }
   }
+  // Every call fails: the form could not open, in the page's own anatomy with "Tentar de novo".
 };
 
 function ImportEditNextScreen() {
@@ -49,6 +59,7 @@ function ImportEditNextScreen() {
           onCancel={noop}
           portal={false}
           editChanges={changes}
+          {...(block ? { editBlock: block } : {})}
         />
       )}
     </FramedImportNext>

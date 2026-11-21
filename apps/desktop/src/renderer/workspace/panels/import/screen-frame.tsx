@@ -80,7 +80,7 @@ export function ScreenGate<T>({
   report: (state: PanelLoadState) => void;
   render: (value: T) => ReactNode;
   /** The part's own error, when it has one (a file that could not be read). */
-  renderError?: () => ReactNode;
+  renderError?: (retry: () => void) => ReactNode;
   stateOf?: (value: T) => PanelLoadState;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -109,7 +109,7 @@ export function ScreenGate<T>({
         <ImportPageSkeleton />
       </LoadingState>
     );
-  if (answer === "error" && renderError) return renderError();
+  if (answer === "error" && renderError) return renderError(() => setAttempt(attempt + 1));
   if (answer === "error")
     return (
       <ErrorState

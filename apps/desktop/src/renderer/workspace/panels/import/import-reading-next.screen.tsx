@@ -1,14 +1,23 @@
 import { useState } from "react";
 
 import type { ScreenModule } from "../../surfaces";
-import { FileReadError, FileReading } from "./FileReading";
+import { FileImportFailed, FileReadError, FileReading } from "./FileReading";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { readingProgress } from "./screen-fixtures";
+import { alienistaFile, readingProgress } from "./screen-fixtures";
+import { screenVariant } from "./screen-variant";
 
 export const surface = "import-reading-next";
 
 const address = "memora://import";
 const noop = () => undefined;
+
+/**
+ * The variants this module draws in its success mode (see `screen-variant.ts`):
+ * - "committed": the read is over and the import is under way, nothing to do (frame 2c's default
+ *   path: the file goes in and is processed in the mode, "Fechar (a importação continua)");
+ * - "importFailed": the file was read but its import failed, in the failure's own words.
+ */
+const variant = screenVariant;
 
 export const fixtures: ScreenModule["fixtures"] = {
   // The file being read (frame 2a): stage, pages, and "Revisar estrutura" in the footer.
@@ -21,6 +30,36 @@ export const fixtures: ScreenModule["fixtures"] = {
 function ReadingScreen() {
   const [review, setReview] = useState(false);
   const modeName = t("addFlow.modes.secondBrain.name");
+  const reading =
+    variant === "committed" ? (
+      <FileReading
+        t={t}
+        progress={readingProgress}
+        modeName={modeName}
+        file={alienistaFile}
+        committed
+        reviewRequested={false}
+        onReview={noop}
+        onClose={noop}
+      />
+    ) : variant === "importFailed" ? (
+      <FileImportFailed
+        t={t}
+        message="errors.common.unknown"
+        file={alienistaFile}
+        onChooseAgain={noop}
+        onClose={noop}
+      />
+    ) : (
+      <FileReading
+        t={t}
+        progress={readingProgress}
+        modeName={modeName}
+        reviewRequested={review}
+        onReview={() => setReview(!review)}
+        onClose={noop}
+      />
+    );
   return (
     <FramedImportNext surface={surface} address={address} title={t("import.flow.panelTitle")}>
       {(report) => (
@@ -30,13 +69,7 @@ function ReadingScreen() {
           stateOf={(settings) => (settings.metadataEnrichmentEnabled ? "success" : "empty")}
           render={(settings) =>
             settings.metadataEnrichmentEnabled ? (
-              <FileReading
-                t={t}
-                progress={readingProgress}
-                modeName={modeName}
-                reviewRequested={review}
-                onReview={() => setReview(!review)}
-              />
+              reading
             ) : (
               <FileReadError
                 t={t}

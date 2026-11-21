@@ -266,7 +266,8 @@ export const alienistaFile: FileMetadataExtractionResult = {
       title: "O Alienista",
       creators: [{ name: "Machado de Assis", role: "author" }],
       language: "pt-BR",
-      publicationDate: "1882"
+      publicationDate: "1882",
+      pageCount: 96
     },
     provenance: {
       title: { source: "extracted" },
@@ -278,6 +279,70 @@ export const alienistaFile: FileMetadataExtractionResult = {
       "Capítulo I — De como Itaguaí ganhou uma casa de orates\n\nAs crônicas da vila de Itaguaí dizem que em tempos remotos vivera ali " +
       "um certo médico, o Dr. Simão Bacamarte, filho da nobreza da terra e o maior dos médicos do Brasil, de Portugal e das Espanhas.",
     truncated: true
+  }
+};
+
+const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+/**
+ * "Adicionadas hoje e ontem" (frame 1b): what `library.rows` answers, newest first, timed from the
+ * capture's own clock so "agora", the hours and "ontem" read as the frame does.
+ */
+export function recentLibraryRows() {
+  const now = Date.now();
+  const today = new Date(now);
+  const yesterdayNoon = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - 1,
+    12
+  ).toISOString();
+  const row = (
+    n: number,
+    title: string,
+    type: string,
+    addedAt: string,
+    status: string,
+    noteCount: number
+  ) => ({
+    id: id(500 + n),
+    title,
+    type,
+    authors: [],
+    addedAt,
+    updatedAt: addedAt,
+    status,
+    reason: null,
+    noteCount,
+    place: null,
+    hasCover: false
+  });
+  return {
+    rows: [
+      row(1, "O Alienista", "Book", minutesAgo(now, 1), "processing", 3),
+      row(2, "A memória como reconstrução", "PersonalNote", minutesAgo(now, 35), "ready", 19),
+      row(3, "O elogio da leitura lenta", "WebArticle", minutesAgo(now, 66), "ready", 6),
+      row(4, "Memórias póstumas de Brás Cubas", "Book", yesterdayNoon, "ready", 21)
+    ],
+    total: 4
+  };
+}
+
+/** The live progress of the import still generating notes ("gerando notas · 3 de 13"). */
+export const recentProgress = {
+  run: {
+    status: "running",
+    stage: "atomic_notes",
+    startedAt: new Date(0).toISOString(),
+    completedAt: null,
+    failedStage: null
+  },
+  needsYou: null,
+  paused: false,
+  steps: {
+    read: { state: "done", pages: 96 },
+    chunks: { state: "done", indexed: 40 },
+    notes: { state: "running", soFar: 3, estimate: 13 }
   }
 };
 
@@ -298,6 +363,7 @@ export const brasCubasRecord: EnrichmentCandidate = {
   creators: [{ name: "Machado de Assis", role: "author" }],
   year: 1881,
   edition: "Penguin-Companhia",
+  coverUrl: "https://covers.openlibrary.org/b/isbn/9788582850350-M.jpg",
   values: {
     title: "Memórias póstumas de Brás Cubas",
     creators: [{ name: "Machado de Assis", role: "author" }],
@@ -309,6 +375,33 @@ export const brasCubasRecord: EnrichmentCandidate = {
   },
   provenance: {}
 };
+
+/** A second edition of the same book, so a title search has rows to choose from (frame 4a). */
+export const brasCubasOther: EnrichmentCandidate = {
+  ...brasCubasRecord,
+  id: "OL24229110M",
+  provider: "google-books",
+  year: 1997,
+  edition: "Ática",
+  values: { ...brasCubasRecord.values, publisher: "Ática", publicationDate: "1997" }
+};
+
+/**
+ * The cover `knowledge.getAssetDataUrl` answers for the applied record: a drawn stand-in (the
+ * capture loads nothing from the network), the proportions of a paperback.
+ */
+export const coverDataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(
+  [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300">',
+    '<rect width="200" height="300" fill="#e8e1d3"/>',
+    '<rect x="16" y="16" width="168" height="268" fill="none" stroke="#7a2e2e" stroke-width="2"/>',
+    '<text x="100" y="120" font-family="Georgia" font-size="18" text-anchor="middle" fill="#3b2a20">Memórias</text>',
+    '<text x="100" y="146" font-family="Georgia" font-size="18" text-anchor="middle" fill="#3b2a20">póstumas de</text>',
+    '<text x="100" y="172" font-family="Georgia" font-size="18" text-anchor="middle" fill="#3b2a20">Brás Cubas</text>',
+    '<text x="100" y="240" font-family="Georgia" font-size="12" text-anchor="middle" fill="#7a2e2e">MACHADO DE ASSIS</text>',
+    "</svg>"
+  ].join("")
+)}`;
 
 /** A personal note's text (frames 5b-5d). */
 export const lectureNote = [
