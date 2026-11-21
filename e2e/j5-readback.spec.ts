@@ -21,22 +21,24 @@
 //   the seed's own match pass (`journeys-seed`), finished and applied -> changeSets applied (not J5's verdict)
 //
 // `x` pressed on a suggestion wrote nothing: that relation holds its seed event and its one `removed`
-// event, no other. The seeded relations carry the decider key `journeys-seed`.
+// event, no other. The seeded relations carry the decider key `journeys-seed`. What the clone adds that
+// is not an owner's verdict (`changeSets[].ownerVerdict` false, a finding with `by` null, an engine-rejected
+// rebuild in `excluded`) is listed in the test's annotations and never fails the spec.
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import pg from "pg";
 
 import {
   exportLabelsFromConnection,
+  openReadOnlyClient,
   type ExportLabelsOptions
 } from "../scripts/calibration/export-labels.js";
 import type { LabelsDocument } from "../scripts/calibration/labels-format.js";
 import { startProfileServer } from "../scripts/lib/profile-server.js";
 import { cloneProfile, journeysRun, profileDir, type JourneysRun } from "./support/profile.js";
-import { j5ReadbackProblems } from "./support/readback.js";
+import { j5Readback } from "./support/readback.js";
 
 const readbackFromKnob = "MEMORA_JOURNEYS_READBACK_FROM";
 
@@ -60,11 +62,8 @@ async function readClone(
     const first = await exportLabelsFromConnection(server.connectionString, options);
     const second = await exportLabelsFromConnection(server.connectionString, options);
     const events = new Map<string, string[]>();
-    const client = new pg.Client({
-      connectionString: server.connectionString,
-      options: "-c default_transaction_read_only=on"
-    });
-    await client.connect();
+    // The same read-only, loopback-only session as the export; a refused connection says its code.
+    const client = await openReadOnlyClient(server.connectionString);
     try {
       for (const id of relationIds(first)) {
         const { rows } = await client.query<{ kind: string }>(
@@ -125,12 +124,13 @@ test("J5 readback: each Inbox verdict of J5 is exported once with its value, and
   expect(stable(baseline.second), "two reads of the baseline differ").toEqual(
     stable(baseline.first)
   );
-  expect(
-    j5ReadbackProblems({
-      baseline: baseline.first,
-      document: j5.first,
-      eventKinds: j5.eventKinds
-    }),
-    "what J5's clone adds to its baseline in the label export"
-  ).toEqual([]);
+  // "Nothing else appears" is about the owner's verdicts; what is added and is not the owner's (the
+  // seed's automatic pass, a Gardener-resolved finding, an engine-rejected rebuild) is only listed.
+  const { problems, notes } = j5Readback({
+    baseline: baseline.first,
+    document: j5.first,
+    eventKinds: j5.eventKinds
+  });
+  test.info().annotations.push({ type: "added, not the owner's", description: notes.join("\n") });
+  expect(problems, "what J5's clone adds to its baseline in the label export").toEqual([]);
 });

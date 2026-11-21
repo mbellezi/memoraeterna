@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { LabelsDocument } from "../../scripts/calibration/labels-format.js";
-import { j5ReadbackProblems } from "./readback.js";
+import { j5Readback } from "./readback.js";
 import { seedDeciderKey } from "./seed-inbox.js";
 
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const at = "2026-11-21T12:00:00.000000Z";
+
+type ChangeSet = LabelsDocument["changeSets"][number];
+const changeSet = (
+  id: number,
+  store: string,
+  kind: string,
+  verdict: ChangeSet["verdict"],
+  ownerVerdict: boolean
+): ChangeSet => ({ id: uid(id), store, kind, risk: "low", verdict, ownerVerdict, at });
 
 const emptyInbox = (): LabelsDocument["inbox"] => ({
   review: [],
@@ -19,7 +28,7 @@ const emptyInbox = (): LabelsDocument["inbox"] => ({
   backlog: []
 });
 
-/** A clone of BASE-J: one applied change-set of its own build, no verdict. */
+/** A clone of BASE-J: one automatic change-set of its own build, no verdict. */
 const baseline = (): LabelsDocument => ({
   schema: "memora-labels/v1",
   profile: "base",
@@ -27,7 +36,7 @@ const baseline = (): LabelsDocument => ({
   commit: "x",
   noteRelations: [],
   inbox: emptyInbox(),
-  changeSets: [{ id: uid(1), store: "topic", kind: "build", risk: "low", verdict: "applied", at }],
+  changeSets: [changeSet(1, "topic", "build", "applied", false)],
   findings: [],
   excluded: [],
   gaps: []
@@ -36,7 +45,15 @@ const baseline = (): LabelsDocument => ({
 const keptRelation = uid(10);
 const removedRelation = uid(11);
 
-/** What J5 leaves, as the export reads it. */
+type InboxEntry = LabelsDocument["inbox"]["review"][number];
+const entry = (
+  key: string,
+  verdict: string,
+  source: InboxEntry["source"],
+  detail: InboxEntry["detail"] = {}
+): InboxEntry => ({ key, verdict, at, source, durable: true, detail });
+
+/** What J5 leaves, as the export reads it, with the seed's own automatic pass beside it. */
 const afterJ5 = (): LabelsDocument => {
   const document = baseline();
   const before = (probability: number | null, type: string) => ({
@@ -66,25 +83,13 @@ const afterJ5 = (): LabelsDocument => {
     }
   ];
   document.changeSets.push(
-    { id: uid(2), store: "relation", kind: "match", risk: "low", verdict: "applied", at },
-    { id: uid(3), store: "relation", kind: "match", risk: "medium", verdict: "declined", at },
-    { id: uid(4), store: "topic", kind: "naming", risk: "medium", verdict: "declined", at }
+    changeSet(2, "relation", "match", "applied", false),
+    changeSet(3, "relation", "match", "declined", true),
+    changeSet(4, "topic", "naming", "declined", true)
   );
   document.findings = [
     { id: uid(5), kind: "duplicate", risk: "low", verdict: "declined", by: "owner", at }
   ];
-  const entry = (
-    key: string,
-    verdict: string,
-    source: LabelsDocument["inbox"]["review"][0]["source"]
-  ) => ({
-    key,
-    verdict,
-    at,
-    source,
-    durable: true,
-    detail: {}
-  });
   document.inbox.suggestion = [
     entry(`suggestion:${keptRelation}`, "kept", "relation_events"),
     entry(`suggestion:${removedRelation}`, "removed", "relation_events")
@@ -93,7 +98,9 @@ const afterJ5 = (): LabelsDocument => {
     entry(`review:relation:${uid(3)}`, "declined", "change_sets"),
     entry(`review:topic:${uid(4)}`, "declined", "change_sets")
   ];
-  document.inbox.duplicate = [entry(`duplicate:${uid(5)}`, "declined", "gardener_findings")];
+  document.inbox.duplicate = [
+    entry(`duplicate:${uid(5)}`, "declined", "gardener_findings", { by: "owner" })
+  ];
   return document;
 };
 
@@ -104,12 +111,16 @@ const events = (id: string) =>
       ? ["suggested", "removed"]
       : [];
 
+const read = (document: LabelsDocument, eventKinds = events) =>
+  j5Readback({ baseline: baseline(), document, eventKinds });
 const problems = (document: LabelsDocument, eventKinds = events) =>
-  j5ReadbackProblems({ baseline: baseline(), document, eventKinds });
+  read(document, eventKinds).problems;
 
 describe("the J5 read-back check", () => {
-  it("accepts exactly the verdicts J5 gives, each once", () => {
-    expect(problems(afterJ5())).toEqual([]);
+  it("accepts exactly the owner's verdicts J5 gives, each once, and notes the automatic pass", () => {
+    const result = read(afterJ5());
+    expect(result.problems).toEqual([]);
+    expect(result.notes).toEqual(["change-set added, not the owner's: relation:match:applied"]);
   });
 
   it("reports a verdict that is missing or has the wrong value", () => {
@@ -126,9 +137,9 @@ describe("the J5 read-back check", () => {
     expect(problems(wrongProbability).join("\n")).toMatch(/probability is 0.9, not 0.64/u);
   });
 
-  it("reports anything else that appears", () => {
-    const extraFinding = afterJ5();
-    extraFinding.findings.push({
+  it("reports another owner verdict, and only notes what is not the owner's", () => {
+    const extraOwnerFinding = afterJ5();
+    extraOwnerFinding.findings.push({
       id: uid(6),
       kind: "backlog",
       risk: "low",
@@ -136,29 +147,52 @@ describe("the J5 read-back check", () => {
       by: "owner",
       at
     });
-    expect(problems(extraFinding).join("\n")).toMatch(/findings J5 closed/u);
+    expect(problems(extraOwnerFinding).join("\n")).toMatch(/findings the owner closed/u);
 
     const extraQuarantine = afterJ5();
-    extraQuarantine.inbox.quarantined.push({
-      key: "place|note:x",
-      verdict: "declined",
-      at,
-      source: "jobs",
-      durable: false,
-      detail: {}
-    });
+    extraQuarantine.inbox.quarantined.push(
+      entry("place|note:x", "declined", "jobs", { taskKind: "place" })
+    );
     expect(problems(extraQuarantine).join("\n")).toMatch(/quarantined entries J5 adds/u);
 
-    const extraChangeSet = afterJ5();
-    extraChangeSet.changeSets.push({
-      id: uid(7),
-      store: "topic",
-      kind: "place",
+    const extraOwnerChangeSet = afterJ5();
+    extraOwnerChangeSet.changeSets.push(changeSet(7, "topic", "place", "declined", true));
+    expect(problems(extraOwnerChangeSet).join("\n")).toMatch(/owner change-set verdicts/u);
+
+    // Not the owner's: a Gardener-resolved finding, an engine-rejected rebuild, an undo, a vault resolution.
+    const automatic = afterJ5();
+    automatic.changeSets.push(changeSet(8, "topic", "undo", "applied", false));
+    automatic.findings.push({
+      id: uid(9),
+      kind: "duplicate",
       risk: "low",
-      verdict: "applied",
+      verdict: "resolved",
+      by: null,
       at
     });
-    expect(problems(extraChangeSet).join("\n")).toMatch(/change-sets J5's clone adds/u);
+    automatic.inbox.duplicate.push(
+      entry(`duplicate:${uid(9)}`, "resolved", "gardener_findings", { by: null })
+    );
+    automatic.inbox.obsidian_conflict.push(
+      entry(`editorial:${uid(12)}`, "resolved", "obsidian_editorial_operations")
+    );
+    automatic.excluded.push({
+      source: "change_sets",
+      reason: "engine-rejected rebuild",
+      count: 1
+    });
+    const result = read(automatic);
+    expect(result.problems).toEqual([]);
+    expect(result.notes).toEqual(
+      [
+        "change-set added, not the owner's: relation:match:applied",
+        "change-set added, not the owner's: topic:undo:applied",
+        "duplicate entry added, not the owner's: duplicate:" + uid(9) + "=resolved",
+        "excluded, 1 more than the baseline: change_sets: engine-rejected rebuild",
+        "finding closed, not by the owner: duplicate:resolved",
+        "obsidian_conflict entry added: editorial:" + uid(12) + "=resolved"
+      ].sort()
+    );
   });
 
   it("reports a verdict filed twice and a relation the seed did not write", () => {
@@ -179,9 +213,19 @@ describe("the J5 read-back check", () => {
     ).toMatch(/events of the suggestion `x` was pressed on/u);
   });
 
+  it("reports a pending_review row the clone leaves open", () => {
+    const pending = afterJ5();
+    pending.excluded.push({
+      source: "change_sets",
+      reason: "pending_review: open, not decided",
+      count: 1
+    });
+    expect(problems(pending).join("\n")).toMatch(/pending_review rows left out/u);
+  });
+
   it("reports a baseline entry that vanished and a section that could not be read", () => {
     const vanished = afterJ5();
-    vanished.changeSets = vanished.changeSets.filter((entry) => entry.id !== uid(1));
+    vanished.changeSets = vanished.changeSets.filter((candidate) => candidate.id !== uid(1));
     expect(problems(vanished).join("\n")).toMatch(/lost/u);
 
     const gap = afterJ5();
