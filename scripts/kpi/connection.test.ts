@@ -30,7 +30,8 @@ describe("parseKpiArgs", () => {
       json: "kpi.json",
       label: "owner",
       asOf: new Date("2026-09-12T06:00:00Z"),
-      stuckMinutes: 30
+      stuckMinutes: 30,
+      kpis: null
     });
   });
 
@@ -42,6 +43,36 @@ describe("parseKpiArgs", () => {
       asOf: null,
       stuckMinutes: 15
     });
+  });
+
+  it("reads KPI lines only when asked, with the step and the profile", () => {
+    expect(parseKpiArgs(["--db", "x"])).toMatchObject({ kpis: null });
+    expect(
+      parseKpiArgs([
+        "--db",
+        "x",
+        "--kpi-step",
+        "soak-style",
+        "--kpi-profile",
+        "soak-style",
+        "--kpi-shape-gating",
+        "--kpi-stuck-jobs",
+        "--kpi-inbox"
+      ])
+    ).toMatchObject({
+      kpis: {
+        step: "soak-style",
+        profile: "soak-style",
+        shapeGating: true,
+        stuckJobs: true,
+        inboxCount: true
+      }
+    });
+    expect(parseKpiArgs(["--db", "x", "--kpi-step", "s", "--kpi-profile", "p"])).toMatchObject({
+      kpis: { step: "s", profile: "p" }
+    });
+    expect(() => parseKpiArgs(["--db", "x", "--kpi-step", "s"])).toThrow("--kpi-profile");
+    expect(() => parseKpiArgs(["--db", "x", "--kpi-inbox"])).toThrow("--kpi-step");
   });
 
   it("accepts the keyword now and shows help", () => {

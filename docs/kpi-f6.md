@@ -344,6 +344,19 @@ The registered steps, their order and their start durations until then (D25):
 | Every gating unit's outcome (exit code, state, fatal jobs, its KPIs measured) | pass (`exit-runs.md` 3.2) | every gating step | yes | D26 |
 | Undo rate (a second, reported replay with `--undo-check`, `replay.ts:803`; the gating command stays F2's), rename drift (the replay report), Ask and locate p95 (`scripts/bench/omni-bench.ts` on the ENV-C clone), Cmd-K service p95 (`e2e/cmdk-latency.spec.ts` in the BASE-J step), Inbox count cost (Q38), the ratchet's exit code, shape and Unsorted where not gating | — | per step (`plan.json` names each) | reported | D26 |
 
+- **The collector's table (T193).** The rows above are held in code as `kpiTable` (`scripts/kpi/lines.ts`), one line
+  per id with its bar, unit and gating flag; a test pins the gating ids and bars against a literal copy of this table,
+  and a line file whose bar or flag differs from it is refused. A gating line is `measured` only when its input was
+  read, identified as this run's (profile, `notBefore`, and for the replay the engine, gate, seed role and config
+  hash of all six seeds) and decided; everything else is `missing`, never a default. `gatingProblems(lines, expected,
+  shapeGating)` is the one reading of "is this run green on its gating lines" (absent, missing, out of bar,
+  unexpected, unregistered). Registered with the table (orchestrator, 2026-11-21): the fan-out gate is the median of
+  the six seeds ≥80 % **and no seed under 75 %** (F2's floor, `docs/kpi-f2.md:178`; id
+  `shape.replay.fanOutLowestSeed`); `jobs.stuck` gates from the soak-style check alone (60 minutes; the database
+  count is `jobs.stuck.db`, reported); the soak-style lines read the producer's `styleReportSchema`
+  (`scripts/soak/report-style.ts`) and only a `pass` or `fail` check decides; the second, reported replay
+  (`--undo-check --naming`) writes to its own `--out`; the matching evaluation runs with `--label <profile>`; the
+  first-run, gesture, journey and tally rows are emitted by the runner through `measuredLine`/`missingLine`.
 - **Informational runs** never pass or fail F6 (D48). I-01, the rehearsal, runs the night of Fri 11-27 (start about
   00:30 Sat 11-28, hard end start + 9 h) on the provisioned runner worktree, the newest `refactoring` commit, the F6
   cassettes and the delegated lock; I-02 and I-03 the nights of Sat 11-28 and Sun 11-29 (Sunday's started by 23:30),

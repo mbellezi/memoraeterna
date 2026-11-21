@@ -41,7 +41,7 @@ describe("table", () => {
 describe("renderMarkdown", () => {
   const unavailable = (reason: string) => ({ available: false as const, reason });
   const report: KpiReport = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: "2026-10-14T00:00:00.000Z",
     asOf: { value: null, basis: "latest-activity" },
     database: {
@@ -68,11 +68,9 @@ describe("renderMarkdown", () => {
     ai: unavailable("missing table ai_task_runs"),
     matching: unavailable("missing table ai_task_runs"),
     topics: unavailable("missing table topic_trees"),
-    wiki: unavailable("missing table wiki_pages"),
-    organization: unavailable("missing table organization_runs"),
-    maintenance: unavailable("missing table maintenance_runs"),
     jobs: unavailable("missing table jobs"),
-    gaps: ["wiki: missing table wiki_pages"]
+    kpis: [],
+    gaps: ["topics: missing table topic_trees"]
   };
 
   it("renders every section with its reason when a database cannot answer", () => {
@@ -83,16 +81,17 @@ describe("renderMarkdown", () => {
       "## AI usage",
       "## Matching",
       "## Topic tree",
-      "## Wiki structure",
-      "## Organization runs",
-      "## Maintenance runs",
+      "## KPI lines",
       "## Jobs",
       "## Not measurable on this database"
     ])
       expect(markdown).toContain(heading);
-    expect(markdown).toContain("_Not available: missing table wiki_pages._");
     expect(markdown).toContain("_Not available: missing table topic_trees._");
-    expect(markdown).toContain("- wiki: missing table wiki_pages");
+    expect(markdown).toContain("- topics: missing table topic_trees");
+    expect(markdown).not.toContain("## Wiki structure");
+    expect(markdown).not.toContain("## Organization runs");
+    expect(markdown).not.toContain("## Maintenance runs");
+    expect(markdown).toContain("_No KPI lines were asked for._");
     expect(markdown).toContain("owner (127.0.0.1:61108/memora_app)");
     expect(markdown).toContain("sha256 0123456789ab");
   });

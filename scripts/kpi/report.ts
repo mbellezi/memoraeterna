@@ -1,12 +1,5 @@
-import type {
-  AiKpi,
-  AutomationKpi,
-  JobsKpi,
-  MatchingKpi,
-  RunKpi,
-  StageKpi,
-  WikiKpi
-} from "./aggregate.js";
+import type { AiKpi, JobsKpi, MatchingKpi, RunKpi, StageKpi } from "./aggregate.js";
+import type { KpiLine } from "./lines.js";
 import type { TopicAuditSummary } from "../topics/audit-core.js";
 
 /** Shape of the KPI report. It carries aggregates only: no identifiers, titles or note text. */
@@ -100,8 +93,14 @@ export interface DatabaseInfo {
 /** The topic tree section: the audit's aggregates (F2 T17), without identifiers. */
 export type TopicsKpi = TopicAuditSummary;
 
+/**
+ * KpiReport v2 (spec 3.8, T193): the database sections as before, without the wiki and the
+ * organization and maintenance runs (migration 0063 dropped their tables), and `kpis`, the lines
+ * of the KPIs the report was asked to read: each with its id, value, unit, bar, whether it gates
+ * and the step of `plan.json` that produces it (`lines.ts`). The bars are parsed by `bar.ts` only.
+ */
 export interface KpiReport {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 2;
   readonly generatedAt: string;
   readonly asOf: {
     readonly value: string | null;
@@ -113,10 +112,9 @@ export interface KpiReport {
   readonly ai: Section<AiKpi>;
   readonly matching: Section<MatchingKpi>;
   readonly topics: Section<TopicsKpi>;
-  readonly wiki: Section<WikiKpi>;
-  readonly organization: Section<AutomationKpi>;
-  readonly maintenance: Section<AutomationKpi>;
   readonly jobs: Section<JobsSection>;
+  /** The KPI lines read from this database; empty unless `collectKpi` was given `kpis`. */
+  readonly kpis: readonly KpiLine[];
   /** Pieces that could not be measured on this database, with the reason. */
   readonly gaps: readonly string[];
 }
