@@ -1,7 +1,8 @@
 /**
  * Writes `apps/desktop/src/renderer/components/viz/font-metrics.json`: the advance widths of the
- * two bundled faces (Inter and Source Serif 4, the latin WOFF2 files of `@fontsource-variable`) for
- * every code point the files map, at the weights the charts draw (F6 T200, D17). The LabelBoard
+ * two bundled faces (Inter and Source Serif 4, every subset WOFF2 file that `@fontsource-variable`'s
+ * `wght.css` declares and `styles.css` imports) for every code point a file's `unicode-range`
+ * claims and its cmap maps, at the weights the charts draw (F6 T200, D17). The LabelBoard
  * measures text through a `measure(text, font)` port; in the renderer that is the canvas after
  * `document.fonts.ready`, and in tests (no DOM) it is this table, so the two must agree within 2 px
  * (design "must be seen" item 2). The renderer program cannot read a font file (`node:fs`,
@@ -15,7 +16,7 @@
  *
  * Run once (`npx tsx scripts/screens/fixtures/gen-font-metrics.ts`) whenever a font package
  * changes; `--check` exits 1 when the committed table differs from the fonts. Reads only the two
- * font files; writes only the table.
+ * font packages (their `wght.css` and the WOFF2 files it names); writes only the table.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,19 +26,79 @@ import { brotliDecompressSync } from "node:zlib";
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const out = join(repo, "apps/desktop/src/renderer/components/viz/font-metrics.json");
 
-/** The faces the charts use, by the family name the LabelBoard's `VizFont` gives them. */
+/**
+ * The faces the charts use, by the family name the LabelBoard's `VizFont` gives them, and the
+ * stylesheet `styles.css` imports for each: every subset file it declares is read (latin,
+ * latin-ext, cyrillic, greek, vietnamese), each for the code points its `unicode-range` claims, as
+ * the browser picks them (T200 review S8).
+ */
 const faces = {
   ui: {
     name: "Inter Variable",
-    file: "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+    css: "node_modules/@fontsource-variable/inter/wght.css",
     pkg: "node_modules/@fontsource-variable/inter/package.json"
   },
   reading: {
     name: "Source Serif 4 Variable",
-    file: "node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2",
+    css: "node_modules/@fontsource-variable/source-serif-4/wght.css",
     pkg: "node_modules/@fontsource-variable/source-serif-4/package.json"
   }
 } as const;
+
+export interface SubsetFace {
+  /** The WOFF2 file, relative to the stylesheet. */
+  file: string;
+  /** The `unicode-range` as inclusive [first, last] code point pairs. */
+  ranges: [number, number][];
+}
+
+/** The `@font-face` rules of a fontsource stylesheet, in declaration order. */
+export function subsetFaces(css: string): SubsetFace[] {
+  const rules = css.split("@font-face").slice(1);
+  return rules.flatMap((rule) => {
+    const file = /url\(\.\/([^)]+\.woff2)\)/u.exec(rule)?.[1];
+    const range = /unicode-range:\s*([^;]+);/u.exec(rule)?.[1];
+    if (!file || !range) return [];
+    const ranges = range.split(",").map((part): [number, number] => {
+      const [first, last] = part.trim().replace(/^U\+/iu, "").split("-");
+      const start = Number.parseInt(first!, 16);
+      return [start, last === undefined ? start : Number.parseInt(last, 16)];
+    });
+    return [{ file, ranges }];
+  });
+}
+
+/**
+ * One face's metrics over all its subset files: a code point counts when a file's range claims it
+ * and its cmap holds it; where ranges overlap (combining marks) the last declared rule wins, as in
+ * the browser. Vertical metrics come from the latin file.
+ */
+function mergedFaceMetrics(cssPath: string, family: string, version: string): FaceMetrics {
+  const subsets = subsetFaces(readFileSync(cssPath, "utf8"));
+  const directory = dirname(cssPath);
+  const merged = new Map<number, Record<string, number>>();
+  let latin: FaceMetrics | null = null;
+  for (const subset of [...subsets].reverse()) {
+    const metrics = faceMetrics(readFileSync(join(directory, subset.file)), family, version);
+    if (/-latin-wght/u.test(subset.file)) latin = metrics;
+    metrics.codepoints.forEach((cp, index) => {
+      if (merged.has(cp)) return;
+      if (!subset.ranges.some(([first, last]) => cp >= first && cp <= last)) return;
+      merged.set(
+        cp,
+        Object.fromEntries(
+          Object.entries(metrics.advances).map(([weight, list]) => [weight, list[index]!])
+        )
+      );
+    });
+  }
+  if (!latin) throw new Error(`${cssPath} declares no latin subset`);
+  const codepoints = [...merged.keys()].sort((a, b) => a - b);
+  const advances: Record<string, number[]> = {};
+  for (const weight of metricWeights)
+    advances[String(weight)] = codepoints.map((cp) => merged.get(cp)![String(weight)]!);
+  return { ...latin, codepoints, advances };
+}
 
 /** The weights of `tokens.css` (`--weight-regular`, `-medium`, `-semibold`, `-bold`). */
 export const metricWeights = [400, 500, 550, 650] as const;
@@ -420,7 +481,7 @@ export function buildMetrics(): Record<string, unknown> {
   for (const [key, face] of Object.entries(faces)) {
     const version = (JSON.parse(readFileSync(join(repo, face.pkg), "utf8")) as { version: string })
       .version;
-    result[key] = faceMetrics(readFileSync(join(repo, face.file)), face.name, version);
+    result[key] = mergedFaceMetrics(join(repo, face.css), face.name, version);
   }
   return {
     generator: "scripts/screens/fixtures/gen-font-metrics.ts",

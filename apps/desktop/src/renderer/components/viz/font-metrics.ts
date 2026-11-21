@@ -7,14 +7,24 @@ import metrics from "./font-metrics.json";
  * question "how wide is this text in this font" has one seam: a `MeasureText` port. In the renderer
  * it is the canvas (`measureText` once the bundled faces are loaded); in tests, which run without a
  * DOM, it is the committed table `font-metrics.json` (advance widths of the bundled WOFF2 files at
- * the chart weights, written by `scripts/screens/fixtures/gen-font-metrics.ts`). The two agree
- * within 2 px (the primitives screen writes the largest gap to `data-label-drift-px`).
+ * the chart weights, written by `scripts/screens/fixtures/gen-font-metrics.ts` from every subset
+ * file the stylesheet loads). The two agree within 2 px (the primitives screen writes the largest
+ * gap to `data-label-drift-px`).
+ *
+ * What is guaranteed (D17, A7; T200 review C1-7): two renders of the same input on one machine are
+ * the same bytes. Across machines the canvas may differ from the table by the measured drift
+ * (0.01 px on the gallery's labels with kerning off); a wrap decision compares widths with
+ * `wrapEpsilon` (0.05 px) of slack, so a difference that small does not flip a line break, but a
+ * width that lands within the slack of a break can still break differently. The tests lay out
+ * with the table, so they stand for the drawn layout to within that drift.
  *
  * The port answers the drawn width, without any safety margin; the LabelBoard grows its boxes by
- * `measureMargin` (3 %) for both measures alike. A character neither bundled face holds (an arrow
- * such as "↗", a symbol) is never measured through the system's fallback font, which differs by
- * machine: both measures give it the table's fixed `fallbackAdvanceEm`, so a layout does not depend
- * on what else is installed.
+ * `measureMargin` (3 %) for both measures alike. Text is measured in NFC (a decomposed "ã" is one
+ * character). A character neither bundled face holds is never measured through the system's
+ * fallback font, which differs by machine: both measures give it a fixed advance by its class
+ * (`fallbackAdvanceEmFor`: 1 em for East Asian wide characters, 1.3 em for pictographs, 0 for
+ * combining marks and joiners, 0.85 em otherwise), so a layout does not depend on what else is
+ * installed. A chart draws a mark such as "↗" as an SVG glyph, not as a character.
  */
 
 /** The interface face (Inter) or the reading face (Source Serif 4). */
@@ -43,6 +53,34 @@ export const measureMargin = 1.03;
 
 /** The advance assumed for a character no bundled face holds, in em (gen-lib.mjs:199). */
 export const fallbackAdvanceEm = 0.85;
+
+/** East Asian wide and fullwidth blocks (Hangul Jamo, CJK, kana, Hangul, compatibility, fullwidth). */
+const wideRanges: readonly (readonly [number, number])[] = [
+  [0x1100, 0x115f],
+  [0x2e80, 0xa4cf],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe30, 0xfe6f],
+  [0xff00, 0xff60],
+  [0xffe0, 0xffe6],
+  [0x20000, 0x3fffd]
+];
+const pictographic = /\p{Extended_Pictographic}/u;
+const zeroWidth = /[\p{M}​-‍⁠︎️]/u;
+
+/**
+ * The advance, in em, of a character no bundled face holds, by class (T200 review M5): 1.0 for
+ * East Asian wide and fullwidth characters, 1.3 for pictographs and regional indicators, 0 for
+ * combining marks, joiners and variation selectors, `fallbackAdvanceEm` otherwise. Both measures
+ * use it, so they agree; the drawn width of such a character still depends on the system's font.
+ */
+export function fallbackAdvanceEmFor(codepoint: number): number {
+  const character = String.fromCodePoint(codepoint);
+  if (zeroWidth.test(character)) return 0;
+  if (wideRanges.some(([first, last]) => codepoint >= first && codepoint <= last)) return 1;
+  if (pictographic.test(character) || (codepoint >= 0x1f1e6 && codepoint <= 0x1f1ff)) return 1.3;
+  return fallbackAdvanceEm;
+}
 
 /** The CSS family list of each face, as `tokens.css` declares it (`--font-family-ui`, `-reading`). */
 export const vizFontFamilies: Readonly<Record<VizFontFamily, string>> = {
@@ -76,9 +114,10 @@ function indexFace(table: FaceTable): FaceIndex {
   return { table, index: new Map(table.codepoints.map((cp, i) => [cp, i])) };
 }
 
-/** The text as it is drawn: the locale's capitals for a caps font. */
+/** The text as it is drawn: in NFC, and in the locale's capitals for a caps font. */
 export function shownText(text: string, font: VizFont, locale = "pt-BR"): string {
-  return font.caps ? text.toLocaleUpperCase(locale) : text;
+  const composed = text.normalize("NFC");
+  return font.caps ? composed.toLocaleUpperCase(locale) : composed;
 }
 
 /** Whether a bundled face holds a glyph for the code point. */
@@ -106,7 +145,7 @@ export const tableMeasure: MeasureText = (text, font) => {
   for (const ch of shown) {
     const cp = ch.codePointAt(0)!;
     const at = index.get(cp === 0x00a0 || cp === 0x202f ? 0x20 : cp);
-    units += at === undefined ? table.unitsPerEm * fallbackAdvanceEm : advances[at]!;
+    units += at === undefined ? table.unitsPerEm * fallbackAdvanceEmFor(cp) : advances[at]!;
   }
   return (units / table.unitsPerEm) * font.size + trackingWidth(shown, font);
 };
@@ -116,19 +155,43 @@ export function cssFont(font: VizFont): string {
   return `${font.weight} ${font.size}px ${vizFontFamilies[font.family]}`;
 }
 
-/**
- * The style of a measured chart text (SVG `<text>` or an HTML label placed by the LabelBoard): the
- * font, its tracking, and no kerning. The table holds advances only, so a label is drawn as it was
- * measured; with kerning the drawing is up to ~4 px narrower than its box (Inter's pairs around
- * quotes and capitals), which the drift bar (≤2 px) does not allow. Caps are already in the text
- * (`shownText`).
- */
-export function vizTextStyle(font: VizFont): {
-  font: string;
-  fontKerning: "none";
+/** The largest UI-face size drawn without kerning (chart labels; T200 review, owner's decision). */
+export const unkernedMaxSize = 14;
+
+/** Whether a measured text is drawn without kerning: Inter labels up to 14 px. */
+export function drawsUnkerned(font: VizFont): boolean {
+  return font.family === "ui" && font.size <= unkernedMaxSize;
+}
+
+/** The longhand style of a measured chart text (`vizTextStyle`). */
+export interface VizTextStyle {
+  fontFamily: string;
+  fontSize: string;
+  fontWeight: number;
+  fontKerning: "none" | "normal";
   letterSpacing?: string;
-} {
-  const style = { font: cssFont(font), fontKerning: "none" as const };
+}
+
+/**
+ * The style of a measured chart text (SVG `<text>` or an HTML label placed by the LabelBoard), in
+ * longhands only: a `font` shorthand would reset `font-kerning` to auto whenever React updates the
+ * font alone (a label becomes selected, its size changes), so the label would be drawn kerned off
+ * its measured box (T200 review M1). Keep `cssFont` for the canvas.
+ *
+ * Kerning: the table holds advances only, and with kerning Inter's pairs around quotes and capitals
+ * draw a label up to ~4 px narrower than its box, past the 2 px drift bar. So Inter labels up to 14
+ * px (`drawsUnkerned`: every chart label) are drawn without kerning, as measured; at 11-14 px the
+ * difference does not show (two critics at 4-5× zoom). Reading-face text and anything larger keep
+ * kerning: Source Serif's T/V/W/quote pairs would show. They are still measured unkerned, so the
+ * drawing is at most a few px narrower than its box, never wider (a one-sided drift).
+ */
+export function vizTextStyle(font: VizFont): VizTextStyle {
+  const style: VizTextStyle = {
+    fontFamily: vizFontFamilies[font.family],
+    fontSize: `${font.size}px`,
+    fontWeight: font.weight,
+    fontKerning: drawsUnkerned(font) ? "none" : "normal"
+  };
   return font.tracking ? { ...style, letterSpacing: `${font.tracking}em` } : style;
 }
 
@@ -159,10 +222,13 @@ interface MeasureContext {
   measureText(text: string): { width: number };
 }
 
+/** The most texts a canvas measure remembers; the oldest is forgotten first. */
+export const measureCacheSize = 20_000;
+
 /**
  * A measure over a 2D canvas context. Characters the bundled faces hold are measured by the canvas
- * (no kerning, as they are drawn); the others take `fallbackAdvanceEm`, as in the table. Exported
- * for tests.
+ * (no kerning, as the table); the others take `fallbackAdvanceEmFor`, as in the table. It remembers
+ * the last `measureCacheSize` texts. Exported for tests.
  */
 export function contextMeasure(context: MeasureContext): MeasureText {
   const cache = new Map<string, number>();
@@ -170,16 +236,24 @@ export function contextMeasure(context: MeasureContext): MeasureText {
     const shown = shownText(text, font);
     const key = `${cssFont(font)}|${font.tracking ?? 0}|${shown}`;
     const known = cache.get(key);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      cache.delete(key);
+      cache.set(key, known);
+      return known;
+    }
     context.font = cssFont(font);
     if ("fontKerning" in context) context.fontKerning = "none";
     let width = 0;
     for (const run of coveredRuns(shown, font.family))
       width += run.covered
         ? context.measureText(run.text).width
-        : [...run.text].length * fallbackAdvanceEm * font.size;
+        : [...run.text].reduce(
+            (sum, ch) => sum + fallbackAdvanceEmFor(ch.codePointAt(0)!) * font.size,
+            0
+          );
     width += trackingWidth(shown, font);
     cache.set(key, width);
+    if (cache.size > measureCacheSize) cache.delete(cache.keys().next().value!);
     return width;
   };
 }
@@ -210,27 +284,44 @@ export function loadCanvasMeasure(): Promise<MeasureText> {
 }
 
 /**
- * The measure a chart lays out with: `null` until the canvas measure is ready (the chart shows its
- * loading state meanwhile, so no label moves after it is first drawn). Where no canvas exists (a
- * test renders on the server) it answers `fallback` at once when one is given.
+ * The measure a chart lays out with and where it came from: `canvas` once the canvas measure is
+ * ready; `fallback` when there is no canvas (a server render) or it failed (no 2D context, fonts
+ * that would not load) and a fallback was given; `null` while waiting, or when it failed with no
+ * fallback.
  */
-export function useVizMeasure(fallback?: MeasureText): MeasureText | null {
-  const [measure, setMeasure] = useState<MeasureText | null>(() =>
-    typeof document === "undefined" ? (fallback ?? null) : null
+export interface VizMeasureState {
+  measure: MeasureText | null;
+  source: "canvas" | "fallback" | null;
+}
+
+export function useVizMeasureState(fallback?: MeasureText): VizMeasureState {
+  const [state, setState] = useState<VizMeasureState>(() =>
+    typeof document === "undefined" && fallback
+      ? { measure: fallback, source: "fallback" }
+      : { measure: null, source: null }
   );
   useEffect(() => {
     let live = true;
     loadCanvasMeasure().then(
       (ready) => {
-        if (live) setMeasure(() => ready);
+        if (live) setState({ measure: ready, source: "canvas" });
       },
       () => {
-        if (live && fallback) setMeasure(() => fallback);
+        if (live && fallback) setState({ measure: fallback, source: "fallback" });
       }
     );
     return () => {
       live = false;
     };
   }, [fallback]);
-  return measure;
+  return state;
+}
+
+/**
+ * The measure a chart lays out with: `null` until the canvas measure is ready (the chart shows its
+ * loading state meanwhile, so no label moves after it is first drawn). Where no canvas exists (a
+ * test renders on the server) it answers `fallback` at once when one is given.
+ */
+export function useVizMeasure(fallback?: MeasureText): MeasureText | null {
+  return useVizMeasureState(fallback).measure;
 }
