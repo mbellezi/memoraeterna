@@ -5,10 +5,10 @@ import MemoraGrammar
 
 /// The helper's answer text built from the sampled token ids (F5 R6): every character of
 /// `decode(all ids)` reaches the answer, in Unicode scalars (no canonical equivalence), including the
-/// text before a `<`, a `<tool_call>` block, a `</think>` inside a string and decomposed accents, which
-/// MLX Swift LM's text handler loses. The cases run on a synthetic byte-level vocabulary always, and
-/// on a real one when `MEMORA_GRAMMAR_TOKENIZER` names a byte-level `tokenizer.json` (the Qwen
-/// writer's); ids are looked up by their token's bytes, never hard-coded.
+/// text before a `<`, a `<tool_call>` block, a `</think>` inside a string, decomposed accents and the
+/// LF of a CR LF, which MLX Swift LM's text handler loses. The cases run on a synthetic byte-level
+/// vocabulary always, and on a real one when `MEMORA_GRAMMAR_TOKENIZER` names a byte-level
+/// `tokenizer.json` (the Qwen writer's); ids are looked up by their token's bytes, never hard-coded.
 final class TextAssemblyTests: XCTestCase {
     func testSyntheticVocabularyKeepsEveryCharacter() throws {
         let tokenizer = TestTokenizer.synthetic()
@@ -129,6 +129,10 @@ final class TextAssemblyTests: XCTestCase {
         let toolCall = try XCTUnwrap(tokenizer.added("<tool_call>"))
         let toolCallEnd = try XCTUnwrap(tokenizer.added("</tool_call>"))
         let thinkEnd = try XCTUnwrap(tokenizer.added("</think>"))
+        /// The token that writes exactly these bytes, else one token per byte.
+        func bytes(_ values: [UInt8]) -> [Int] {
+            tokenizer.token(bytes: values).map { [$0] } ?? values.map { tokenizer.byte($0) }
+        }
         let decomposed = "Ac\u{327}a\u{303}o e\u{301} o\u{301}tima: presse\u{301}o"
         let multiByte = "中文 😀 ✓ ñ 🇧🇷"
         let json = "{\"aliases\": [\"< >\"], \"d\": \"PAS < 60 mmHg\", \"x\": \"(<a>)\", \"z\": \"<tool_call> literal\"}"
@@ -174,6 +178,19 @@ final class TextAssemblyTests: XCTestCase {
             Case(
                 name: "newlines", ids: tokenizer.greedy("first line\nsecond line\n\nthird\n"),
                 expected: "first line\nsecond line\n\nthird\n"),
+            // CR and LF form one Character: counted in Characters, the LF added nothing.
+            Case(
+                name: "CR LF across tokens", ids: tokenizer.greedy("a\r") + [tokenizer.byte(0x0A)] + tokenizer.greedy("b"),
+                expected: "a\r\nb"),
+            Case(
+                name: "a CR LF token ends a segment",
+                ids: tokenizer.greedy("x") + tokens(["\r\n"]) + tokenizer.greedy("y\r") + [tokenizer.byte(0x0A)],
+                expected: "x\r\ny\r\n"),
+            // The token kept by the restart decodes alone as U+FFFD then LF, not as what it added in
+            // context ("中" then LF): the next delta must start right after it.
+            Case(
+                name: "a restart on a token that completes a character",
+                ids: bytes([0xE4, 0xB8]) + bytes([0xAD, 0x0A]) + tokenizer.greedy("x\n"), expected: "中\nx\n"),
             Case(
                 name: "a stop-like text is plain text here", ids: tokenizer.greedy("a<|im_end|>b"),
                 expected: "a<|im_end|>b"),
@@ -231,13 +248,15 @@ private struct TestTokenizer {
         let texts = [
             "\":", " \"<", "\"<", " <", " >", ">\"", " 6", "0", "{\"", "\"}", "\":\"", "cafe", "\u{301}", "e\u{301}",
             "é", "ção", "Ação", " ótima", "中", "文", "😀", "\n", "\n\n", "line", " line", "word", " word", "<tool",
-            "_call", ">", "</", "think", "<|", "im", "_end", "|>", "STOP", " y", "PAS",
+            "_call", ">", "</", "think", "<|", "im", "_end", "|>", "STOP", " y", "PAS", "\r\n",
         ]
         var tokens: [Int: [UInt8]] = [:]
         for byte in 0..<256 { tokens[byte] = [UInt8(byte)] }
         for (offset, text) in texts.enumerated() { tokens[256 + offset] = Array(text.utf8) }
         tokens[256 + texts.count] = [0xE4, 0xB8]
         tokens[257 + texts.count] = [0xAD]
+        // Ends a segment (a trailing LF) and completes the character [E4 B8] began.
+        tokens[258 + texts.count] = [0xAD, 0x0A]
         let added = ["<tool_call>", "</tool_call>", "<think>", "</think>", "<|im_end|>"]
         let first = 1_000
         return TestTokenizer(
@@ -281,6 +300,11 @@ private struct TestTokenizer {
     /// The token that writes exactly this text, if there is one.
     func single(_ text: String) -> Int? {
         idByBytes[Array(text.utf8)]
+    }
+
+    /// The token that writes exactly these bytes (a piece of a character included), if there is one.
+    func token(bytes: [UInt8]) -> Int? {
+        idByBytes[bytes]
     }
 
     func added(_ text: String) -> Int? {
