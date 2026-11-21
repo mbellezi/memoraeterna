@@ -20,7 +20,7 @@ const english: FormsGalleryCopy = {
     language: "Language",
     languageValue: "Portuguese (Brazil)",
     collection: "Collection",
-    collectionPlaceholder: "No collection",
+    collectionPlaceholder: "Choose a collection",
     license: "License",
     licensePlaceholder: "Choose a license",
     licenseError: "Choose a license to continue."
@@ -90,14 +90,21 @@ const english: FormsGalleryCopy = {
   },
   confirm: {
     heading: "Confirmation",
-    states: { loading: "working", error: "failed", empty: "nothing to confirm", success: "ready" },
+    states: { loading: "counting", error: "failed", empty: "nothing to confirm", success: "ready" },
     title: (count) => `Delete ${count} records?`,
     pendingTitle: "Delete the old records?",
     description: "The records go for good. The sources and notes stay.",
     action: "Delete records",
     working: "Deleting…",
+    counting: "Counting the records…",
     emptyTitle: "Nothing to delete",
-    emptyDescription: "No record is older than the date you chose."
+    emptyDescription: "No record is older than the date you chose.",
+    run: {
+      caption: "A long action with the default working words",
+      title: "Erase everything and start over?",
+      description: "The library, the notes and the settings leave this Mac.",
+      action: "Erase everything and start over"
+    }
   }
 };
 
@@ -113,7 +120,7 @@ const portuguese: FormsGalleryCopy = {
     language: "Idioma",
     languageValue: "Português (Brasil)",
     collection: "Coleção",
-    collectionPlaceholder: "Nenhuma coleção",
+    collectionPlaceholder: "Escolha uma coleção",
     license: "Licença",
     licensePlaceholder: "Escolha uma licença",
     licenseError: "Escolha uma licença para continuar."
@@ -184,7 +191,7 @@ const portuguese: FormsGalleryCopy = {
   confirm: {
     heading: "Confirmação",
     states: {
-      loading: "em andamento",
+      loading: "contando",
       error: "falhou",
       empty: "nada a confirmar",
       success: "pronta"
@@ -194,8 +201,15 @@ const portuguese: FormsGalleryCopy = {
     description: "Os registros somem para sempre. As fontes e as notas ficam.",
     action: "Apagar registros",
     working: "Apagando…",
+    counting: "Contando os registros…",
     emptyTitle: "Nada para apagar",
-    emptyDescription: "Nenhum registro é mais antigo que a data escolhida."
+    emptyDescription: "Nenhum registro é mais antigo que a data escolhida.",
+    run: {
+      caption: "Uma ação longa com as palavras padrão",
+      title: "Apagar tudo e recomeçar?",
+      description: "A biblioteca, as notas e os ajustes saem deste Mac.",
+      action: "Apagar tudo e recomeçar"
+    }
   }
 };
 

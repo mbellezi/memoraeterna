@@ -6,7 +6,7 @@ import { ConfirmDialogStage } from "./confirm-dialog";
 import { Disclosure } from "./disclosure";
 import { RadioGroup } from "./radio-group";
 import { Select } from "./select";
-import { SolidTriangle } from "./solid-glyphs";
+import { RunningRing, SolidTriangle } from "./solid-glyphs";
 import { Textarea } from "./textarea";
 
 /**
@@ -18,8 +18,11 @@ import { Textarea } from "./textarea";
  * capture's language), not from the product's locales.
  *
  * The confirmation is live: it loads the records it would delete and shows the state that load is
- * in, which is what the frame reports: working (loading), failed (error), nothing to delete (empty)
- * and ready, its title counting the records (success).
+ * in, which is what the frame reports: counting (loading: Cancel works, the action waits for the
+ * count), failed (error), nothing to delete (empty) and ready, its title counting the records
+ * (success). Under it a second confirmation shows a run in progress while the frame loads, at the
+ * default `sm` width with a long action name and the default working words, and rests ready in the
+ * other frames: its buttons sit in the same place in both.
  */
 /** Every word the gallery shows. */
 export interface FormsGalleryCopy {
@@ -109,8 +112,12 @@ export interface FormsGalleryCopy {
     description: string;
     action: string;
     working: string;
+    /** The line in the dialog while the count loads. */
+    counting: string;
     emptyTitle: string;
     emptyDescription: string;
+    /** The second confirmation: a long action name and the default working words. */
+    run: { caption: string; title: string; description: string; action: string };
   };
 }
 
@@ -140,9 +147,24 @@ const frameState = (state: RecordsState): "loading" | "error" | "empty" | "succe
 
 const noop = () => undefined;
 
-function Block({ title, meta, children }: { title: string; meta?: string; children: ReactNode }) {
+function Block({
+  title,
+  meta,
+  className,
+  children
+}: {
+  title: string;
+  meta?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-lg border border-border bg-surface p-4 [box-shadow:var(--shadow-sheet)]">
+    <section
+      className={cn(
+        "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-lg border border-border bg-surface p-4 [box-shadow:var(--shadow-sheet)]",
+        className
+      )}
+    >
       <h2 className="m-0 text-xs font-semibold text-secondary-foreground">
         {title}
         {meta ? <span className="font-normal text-muted-foreground"> · {meta}</span> : null}
@@ -362,7 +384,8 @@ function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
   const [mode, setMode] = useState<"fast" | "full" | "local">("full");
   const visibilityErrorId = useId();
   return (
-    <Block title={copy.heading}>
+    // A focused radio scrolls in with the rest of the block under it (the focus captures at 960).
+    <Block title={copy.heading} className="[&_[role=radio]]:scroll-mb-40">
       <RadioGroup
         label={copy.mode}
         value={mode}
@@ -463,6 +486,27 @@ function DisclosureBlock({ copy }: { copy: FormsGalleryCopy["disclosure"] }) {
  * scrim over a sketched page stands for the window behind it. Its
  * state follows the records load (see the file's comment); confirming after a failure loads again.
  */
+/** A stage for a confirmation: a sketched page under a drawn scrim, the dialog in its flow. */
+function Stage({ sample, children }: { sample?: string; children: ReactNode }) {
+  return (
+    <div
+      data-sample={sample}
+      className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden rounded-md border border-border bg-background p-4"
+    >
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 grid gap-2 p-4">
+        <div className="h-3 w-2/5 rounded-sm bg-soft" />
+        <div className="h-3 w-4/5 rounded-sm bg-soft" />
+        <div className="h-3 w-3/5 rounded-sm bg-soft" />
+      </div>
+      <div aria-hidden="true" className="absolute inset-0 bg-[var(--scrim)]" />
+      {children}
+    </div>
+  );
+}
+
+/** The dialog's fixed centring undone, so it sits in its stage's flow. */
+const staged = "relative! top-auto! left-auto! z-10 max-w-full! translate-x-0! translate-y-0!";
+
 function ConfirmBlock({
   t,
   copy,
@@ -477,15 +521,11 @@ function ConfirmBlock({
   const shown = frameState(state);
   const count = state.status === "ready" ? state.ids.length : 0;
   const empty = shown === "empty";
+  const loading = state.status === "loading";
   return (
     <Block title={copy.heading} meta={copy.states[shown]}>
-      <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden rounded-md border border-border bg-background p-4">
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 grid gap-2 p-4">
-          <div className="h-3 w-2/5 rounded-sm bg-soft" />
-          <div className="h-3 w-4/5 rounded-sm bg-soft" />
-          <div className="h-3 w-3/5 rounded-sm bg-soft" />
-        </div>
-        <div aria-hidden="true" className="absolute inset-0 bg-[var(--scrim)]" />
+      <Stage>
+        {/* While the count loads nothing runs yet: Cancel works and the action waits for the count. */}
         <ConfirmDialogStage
           t={t}
           open
@@ -502,15 +542,41 @@ function ConfirmBlock({
           description={empty ? copy.emptyDescription : copy.description}
           confirmLabel={copy.action}
           busyLabel={copy.working}
-          busy={state.status === "loading"}
           error={state.status === "error" ? t("ui.confirm.failed") : null}
-          canConfirm={!empty}
+          canConfirm={!empty && !loading}
           onConfirm={() => {
             if (state.status === "error") retry();
           }}
-          className="relative! top-auto! left-auto! z-10 max-w-full! translate-x-0! translate-y-0!"
+          className={staged}
+        >
+          {loading ? (
+            <p
+              role="status"
+              className="m-0 flex items-center gap-2 text-sm text-secondary-foreground"
+            >
+              <RunningRing />
+              {copy.counting}
+            </p>
+          ) : undefined}
+        </ConfirmDialogStage>
+      </Stage>
+      <p className="m-0 text-xs text-muted-foreground">{copy.run.caption}</p>
+      <Stage sample="run">
+        {/* A run in progress (loading frame) or ready (the others), at `sm`, with the default words. */}
+        <ConfirmDialogStage
+          t={t}
+          open
+          portal={false}
+          onOpenChange={noop}
+          danger
+          title={copy.run.title}
+          description={copy.run.description}
+          confirmLabel={copy.run.action}
+          busy={loading}
+          onConfirm={noop}
+          className={staged}
         />
-      </div>
+      </Stage>
     </Block>
   );
 }
