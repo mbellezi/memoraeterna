@@ -46,7 +46,8 @@ concurrency and automatic correction.
 13. **Generated atomic notes are active at birth** with an AI-provenance badge; review is optional and never
     a gate (replaces `pending_review` as the default). Human-edited notes stay protected.
 14. **Claims are no longer extracted** (2026-10-14): knowledge-graph extraction returns only entities and
-    relations. Claims cost ~25% of graph output and were never shown; the `claims` table stays read-only.
+    relations. Claims cost ~25% of graph output and were never shown; the `claims` table stayed read-only
+    until F6, which drops it after its readers (migration 0068; `docs/f6-decisions.md` D31).
     "What sources say about X" is served by atomic notes linked to entities.
 15. **F1a exit re-based** (2026-10-15): matching quality is measured on pinned notes (extraction served from
     the cassette) because two extraction samples differ more than two matchers do; the old 27/28 held-out was
@@ -96,11 +97,12 @@ concurrency and automatic correction.
     decision-21 panel instead of owner-labeled pairs (Q10), and a P0 call never spills to a remote lane in F3 (Q9).
 
 23. **Long waits overlap the next work** (2026-10-17): while a soak, a run of nightly KPIs or a stability window
-    runs (F3's 24 h soak, F4's 7-day soak, F6's 7 nightly runs), work continues on the next phase or on the parts
-    of the same phase that do not depend on it. If the test fails, work stops, the fix lands and the test restarts
-    before anything advances further. A phase is closed only when its test passes. F6's runs use scratch profiles
-    with no owner use; F7 starts only after they pass and legacy code is removed (decision 34; the 2 stable weeks
-    before removal were dropped by the owner on 2026-11-11, since the legacy code was never used on refactoring).
+    runs (F3's 24 h soak, F4's 7-day soak, F6's measurement runs), work continues on the next phase or on the
+    parts of the same phase that do not depend on it. If the test fails, work stops, the fix lands and the test
+    restarts before anything advances further. A phase is closed only when its test passes. F6's runs use scratch
+    profiles with no owner use; F7 starts only after F6's two exit runs pass on the final build and legacy code is
+    removed (decision 34; the 2 stable weeks before removal were dropped by the owner on 2026-11-11, since the
+    legacy code was never used on refactoring; the 7 nightly runs became two exit runs on 2026-11-15).
 24. **Settings v2** (2026-10-17): Settings is redesigned as one streamlined, consistent surface that carries
     every setting the F3-F5 redesign adds. F4 inventories every setting (where code reads it, its default, and
     its fate: keep, merge, move to Advanced or drop) beside its automation cut (37+ to ≤6); F5 builds Settings v2
@@ -426,8 +428,8 @@ call" blocks.
   previews and citation chips (hover shows the passage, click opens it) everywhere.
 - **Cmd-K:** jump, act and ask with prefixes (`>` actions, `?` ask, `#` topics, `@` entities) over the
   single retriever. Ask streams and saves answers.
-- **Inbox:** the one place for human judgment, by risk, keyboard-driven, structural diffs shown as icicles
-  (never raw UUIDs). Single-key shortcuts never fire in inputs.
+- **Inbox:** the one place for human judgment, by risk, keyboard-driven, structural diffs shown as an alluvial
+  on one scale with its table (never raw UUIDs). Single-key shortcuts never fire in inputs.
 - **Activity:** pill + drawer: now, waiting (with reason), needs you, done, budget.
 - **First run:** three steps (languages; AI mode Local / Cloud / Hybrid that seeds and tests all routes;
   drop the first source). Default import is "Second brain" when a writer route is ready, otherwise
@@ -435,21 +437,23 @@ call" blocks.
   explicit choice.
 - **Shortcuts:** ⌘W closes a panel (app menu); no ⌘./⌘E/⌘I clashes; undo toasts keyboard-reachable.
 - **Visual language, "quiet academic instrument":** graphite/paper chrome; colour only for object type,
-  relation stance (always with a glyph) and state. Light accent `#07707f` (AA 5.4:1), dark accent `#65d6e8`;
-  all text colours ≥4.5:1, glyphs ≥3:1 in both themes. Inter for UI and Source Serif 4 for reading, both
-  bundled offline (OFL); fixed type scale, no arbitrary sizes; 4 px grid; short functional motion honoring
-  `prefers-reduced-motion`; dark theme by default (owner, 2026-11-12), System and Light on request; the graph reads tokens.
+  relation kind (always with a glyph), state, ordered quantities (sequential ramps) and, on the branch graph's
+  note dots, topic (always named). Light accent `#07707f` (AA 5.4:1), dark accent `#65d6e8`; all text colours
+  ≥4.5:1, glyphs ≥3:1 in both themes. Inter for UI and Source Serif 4 for reading, both bundled offline (OFL);
+  fixed type scale, no arbitrary sizes; 4 px grid; short functional motion honoring `prefers-reduced-motion`;
+  dark theme by default (owner, 2026-11-12), System and Light on request; the graph reads tokens.
 
 ## 6. Visualization lenses
 
 | Lens | Shows | Technique / library | Where |
 | --- | --- | --- | --- |
 | Tree navigator | topics with counts and health; notes and sources as leaves | virtualized ARIA outline, hoist, sticky breadcrumb (no new dep) | Explore, always visible |
-| Local neighbourhood | focal object with typed directed relations, depth 1-2 | DOI ego-graph, sigma 3 + d3-force worker | context panel Graph tab |
-| Shape | tree size, depth, violations, growth; before/after diffs | zoomable icicle, d3-hierarchy | Map › Shape, Home, Inbox |
-| Atlas | all notes by meaning with tree territories and labels | UMAP + Procrustes; positions are presentation state | Map › Atlas (F6, spike-gated) |
+| Local neighbourhood | focal note with typed directed relations, depth 1; re-centring reaches depth 2 | deterministic dial, SVG, label-first layout (no new dep) | Map › Grafo (Centro: uma nota), context panel Graph tab, Note page |
+| Shape | tree size, depth, violations, growth | zoomable icicle whose parts show the week's share of new notes, each with its "+N", small parts named in rolls; d3-hierarchy | Map › Árvore, Home |
+| Atlas | all notes in tree order with territories and labels | deterministic tree-order layout, prototyped against `docs/spikes/atlas-f6.md` (F5's UMAP spike was a no-go) | a lens only after F7, on a go |
 | Evidence card | type, direction, confidence, both passages, decider and writer | progressive provenance, a vendored Radix HoverCard (F5 D2) | relation rows and edges |
-| Relations (advanced) | current force graph scoped to a branch, coloured by topic | force + Louvain, topic super-nodes when zoomed out | Map › Relations (F5) |
+| Relations (advanced) | force graph scoped to a branch, coloured by topic; relation-kind hue on emphasis only; topics also named | force + Louvain, topic super-nodes when zoomed out | Map › Grafo (Ramo: …) (F5, restyled in F6) |
+| Ramo (branch mind map) | a topic's subtree with its notes as a one-sided tidy tree; one note's connections as margin arcs | d3-hierarchy layout, SVG | Map › Ramo (F6) |
 
 Canvas/WebGL lenses always have a text or table alternative. Stay on sigma 3.0.3; the sigma 4 migration is
 decided by a spike in F6. Avoid `@cosmograph/*` while it is licensed CC-BY-NC-4.0; use
@@ -1007,50 +1011,66 @@ Close.
 
 ### F6 Lenses, lean ingestion, consolidation (weeks 23-26)
 
-- [ ] Atlas only if F5's spike shows contiguous branches; branch mind map (the scoped Relations lens and Shape
-      moved to F5, owner 2026-10-19).
+F6 started 2026-11-20 (`docs/f6-decisions.md`).
+
+- [ ] Atlas prototype on a deterministic tree-order layout, judged against the gate pre-registered in
+      `docs/spikes/atlas-f6.md` (record only; F5's UMAP spike was a no-go on D21's criterion; an Atlas lens only
+      after F7, on a go and the owner's call); a time-boxed 3D map spike of the Atlas and Cidade views behind a
+      DEV-only knob, outside the product code, judged against the criteria frozen in `docs/spikes/map3d-f6.md`
+      before its first run (record only, no delivery promise; owner, 2026-11-20); Ramo, the branch mind map lens (the scoped Relations lens and
+      Shape moved to F5, owner 2026-10-19).
 - [ ] Windowed ingestion under A/B on a golden-small clone.
 - [ ] Finish the design system (primitives, raw-class codemod, pt-BR accents); sigma 4 migration spike with
-      go/no-go.
+      go/no-go (record only; adoption after F7, since it changes the lockfile).
 - [ ] Nightly KPI runner (today only `scripts/kpi/kpi.ts` exists) on scratch profiles only, never the owner's
-      profiles: the reference profiles are the golden-small clone, the ENV-C corpus clone, a soak-style
-      synthetic profile and an ENV-G clone. Before the first counted night (D3), `docs/kpi-f6.md` pre-registers
-      the profile list, which section-8 KPIs run nightly and their bars, the per-night procedure (a fresh APFS
-      clone per base, cassette replay with remote misses failing the run, spend 0 unless the owner approves),
-      what counts as inconclusive, and that any change under `apps/desktop/src/main` or `packages/` after
-      night 1 restarts the count.
-- [ ] Keep/Remove label export from the D29 stores and `relation_decisions`, extending F5's Inbox triage
-      journey to read its stored verdicts back through the export; a dry-run recalibration of bands, thresholds
-      and the typer on the decision-21 panel labels plus synthetic labels on scratch data (reported, not gating;
-      decision 29), so real labels meet tested code in F7.
+      profiles: the reference profiles are ENV-G (the golden-small clone), ENV-F (the matching fixture), the
+      ENV-C corpus clone and a soak-style synthetic profile, plus the first-run profile built empty and the
+      journeys profile cloned from the re-records' journeys base. Before the first measurement run, `docs/kpi-f6.md` pre-registers the profile list, which section-8
+      KPIs each run measures and their bars, the per-run procedure (a fresh APFS clone per base, cassette replay
+      with remote misses failing the run, spend 0 unless the owner approves) and what counts as inconclusive;
+      the bars and gating flags do not change after it. Informational runs inform during the build; the exit
+      needs two consecutive green runs on the final build (owner, 2026-11-15); in F7 the runner runs every
+      night beside the owner's use. The paths whose changes can alter an AI request or a measured number (the main,
+      preload and shared code, `native/`, `packages/` except locale files and tests, the main build inputs and the
+      lockfile) are listed in `docs/kpi-f6.md`; a change to them after the re-records needs the request snapshots.
+- [ ] Keep/Remove label export from the D29 stores and `relation_decisions`, with a read-back spec that runs
+      after F5's Inbox triage journey on the same clone and reads its stored verdicts back through the export
+      (the journey itself is unchanged); a dry-run recalibration of bands, thresholds and the typer on the
+      decision-21 panel labels plus synthetic labels on scratch data (reported, not gating; decision 29), so
+      real labels meet tested code in F7.
 - [ ] Remove remaining legacy code; move remaining numeric defaults into typed config with tests. No stability
       window, since the legacy code was never used (owner, 2026-11-11; until then "after 2 weeks of stable
       KPIs"). `docs/kpi-f6.md` lists the removal scope before removal, checked statically (no imports of the
-      listed legacy modules; any legacy table dropped with the row verification of `rules/data.md`). Removal
-      needs a restore-verified backup (dump plus APFS cold copy of every reference profile) and the rollback
-      tag `f6-pre-legacy-removal`, created just before removal and kept until F7 closes (owner request,
-      2026-11-11, per `RULES.md`).
+      listed legacy modules; any legacy table dropped with the row verification of `rules/data.md`). The
+      removal includes the `claims` tables of decision 14 and the two dead columns (`privacy_mode`,
+      `fallback_policy`), by migration with readers removed first. Removal needs a restore-verified backup
+      (dump plus APFS cold copy of every reference profile) and the rollback tag `f6-pre-legacy-removal`,
+      created just before removal and kept until F7 closes (owner request, 2026-11-11, per `RULES.md`).
 - [ ] Full `npm run check` and e2e on the post-removal code.
 - [ ] Clean-install first-run e2e on the final build (the commit gate T tests, which is also the trial
       worktree's commit), with F4 E6's bar: `npm run firstrun:e2e`, each of two replays plus D ≤ 10:00.
-- [ ] Optional final Hybrid soak on the F6 build (about 1.4M Codex tokens for 72 h): an open owner spend
-      decision with no default spend; it runs only on the owner's yes and gates F7 only if it runs; green means
+- [ ] Optional final Hybrid soak on the F6 build (about 1.4M Codex tokens for 72 h): not run in F6 (owner,
+      2026-11-14: "Por enquanto não"); it would run only on a later owner yes and gates F7 only if it runs; green means
       F4's soak bars (the X6 stop lines and E1-E5, with D3's no-second-run rule).
 - [ ] A one-page trial guide in Portuguese (pt-BR): the exact start command (below, F7), what to try, and how to
       report a finding with its severity. The owner never runs a bare `npm run dev` on the default profile.
 
-Exit: ≤15 generative calls per reference chapter with note quality within 5% in the A/B *(cal.)*; raw
-palette classes ≤200 (from 1,854, measured); AA in both themes; legacy code removed; KPIs green on 7
-consecutive nightly runs on the post-removal build, on scratch profiles; full check and e2e green; the
-clean-install first run green. F6 exit is automated only (decision 34).
+Exit: ≤15 generative calls per reference chapter (R30: one 30-chunk source, D14) with note quality within 5%
+in the A/B (knowledge quality with notes held fixed, D16) *(cal.)*; if the A/B loses or stays inconclusive,
+the calls bar is re-based by D16's pre-registered rule at the best step that holds quality, F6 exits on it and
+F7 confirms or restores 15; raw palette classes ≤200 (from 1,854, the first record of the `rawPaletteClasses`
+metric); AA in both themes; legacy code removed; KPIs green on two consecutive measurement runs on the final
+build, on scratch profiles (an inconclusive run neither counts nor breaks, `docs/kpi-f6.md`); the nightly KPI
+runner then runs through F7 beside the owner's use; full check and e2e green; the clean-install first run green.
+F6 exit is automated only (decision 34).
 
 ### F7 Owner trial and fixes (after F6)
 
 The owner tests the complete app after legacy removal and agents triage and fix what comes up (decision 34;
 stage name approved by the owner, 2026-11-11).
 
-Entry (gate T, automated, run by the orchestrator): F6 exit met and legacy code removed; KPIs green on 7
-consecutive nightly runs on the post-removal build; full check and e2e green; the clean-install first run
+Entry (gate T, automated, run by the orchestrator): F6 exit met and legacy code removed; KPIs green on two
+consecutive measurement runs on the final build; full check and e2e green; the clean-install first run
 green on the final build; a restore-verified backup of the reference profiles; the trial guide ready, with
 its exact start command proven on a scratch path (it opens an empty userData); the optional final soak green
 only if the owner approved it. The final build is the commit gate T tests.
@@ -1094,8 +1114,8 @@ rule-line budget returns to 800 (`scripts/quality-ratchet.mjs`; 900 during the p
 
 ## 8. KPIs and risks
 
-KPIs (reference libraries, measured automatically: the golden-small, ENV-C corpus and ENV-G clones and a
-soak-style synthetic profile, as in F6's runner; the owner's library
+KPIs (reference libraries, measured automatically: ENV-G (the golden-small clone), ENV-F (the matching
+fixture), the ENV-C corpus clone and a soak-style synthetic profile, as in F6's runner; the owner's library
 is measured in F7 only, reported; *(cal.)* where not yet measured): zero-config install + model + PDF to
 connected notes in named topics ≤10 min Hybrid; reachability 100%, Unsorted ≤2% from 50 items; mean depth
 ≤4.5 with ≥80% of internal nodes at 4-9 children and 0 single-child chains; weekly path churn ≤3% (replays);
@@ -1118,9 +1138,10 @@ Risks and mitigations:
 - New concurrency races in checkpoints → per-source exclusion, stepwise concurrency, soaks.
 - Schedule: one checkout is the bottleneck (before F7 the owner only answers questions and approves designs);
   any KPI regression stops the line.
-- Real use starts only after legacy removal, so the owner's first findings arrive late → 7 nightly runs, the
-  Playwright journeys and the clean-install first run on the post-removal build; a restore-verified backup
-  and the rollback tag `f6-pre-legacy-removal`; each F7 finding is fixed with a test.
+- Real use starts only after legacy removal, so the owner's first findings arrive late → two measurement runs
+  on the final build, the Playwright journeys and the clean-install first run on the post-removal build, and
+  the nightly runner beside the owner's use in F7; a restore-verified backup and the rollback tag
+  `f6-pre-legacy-removal`; each F7 finding is fixed with a test.
 - No real Keep and Remove exist before F7, so calibration may be off on real text (decision 29) → panel and
   synthetic labels written through the real writers, the export and dry run tested in F6, recalibration
   planned in F7.
