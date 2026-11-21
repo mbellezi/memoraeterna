@@ -41,8 +41,10 @@ const isGroup = <T extends string>(
  * `--border-strong`; invalid swaps it for `--state-danger` (the reason is the caller's text, linked
  * with `aria-describedby`). Disabled keeps the strong boundary and sits on the soft fill with its
  * value in `--text-secondary`, so a locked value never reads as the quieter placeholder
- * (`--text-tertiary`), and a tertiary lock takes the chevron's place: it cannot open. The 2 px accent ring sits outside
- * (+2). Name it with a `<label htmlFor>` or `aria-label`; `ref`, `id`, `name` and `aria-*` reach
+ * (`--text-tertiary`), and a tertiary lock takes the chevron's place: it cannot open. The lock is the
+ * form primitives' sign for "set elsewhere, not editable here", and means nothing else inside a field
+ * (a select that only waits for its options is not that case). The 2 px
+ * accent ring sits outside (+2). Name it with a `<label htmlFor>` or `aria-label`; `ref`, `id`, `name` and `aria-*` reach
  * the `<select>`.
  */
 export function Select<T extends string = string>({

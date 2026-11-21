@@ -22,7 +22,7 @@ describe("textarea", () => {
     expect(html).not.toContain("border-border-strong");
   });
 
-  it("shows disabled text in secondary ink on the soft fill, keeps the strong boundary, and stops resizing", () => {
+  it("shows disabled text in secondary ink on the soft fill, draws the strong boundary dashed, and stops resizing", () => {
     const html = renderToStaticMarkup(<Textarea disabled defaultValue="Feita depois" />);
     expect(html).toContain('disabled=""');
     expect(html).not.toContain("opacity-50");
@@ -30,6 +30,8 @@ describe("textarea", () => {
     expect(html).toContain("disabled:bg-soft");
     expect(html).toContain("border-border-strong");
     expect(html).toContain("disabled:resize-none");
+    // The non-colour cue that tells it from read-only: a dashed edge, still in `--border-strong`.
+    expect(html).toContain("disabled:border-dashed");
   });
 
   it("keeps read-only text primary on the soft fill", () => {
@@ -37,6 +39,9 @@ describe("textarea", () => {
     expect(html).toContain('readOnly=""');
     expect(html).toContain("read-only:bg-soft");
     expect(html).toContain("text-foreground");
+    // Read-only keeps a solid edge: the dash belongs to disabled alone.
+    expect(html).not.toMatch(/(?<!disabled:)border-dashed/u);
+    expect(html).toContain("resize-y");
   });
 
   it("uses tokens only, at 13 px, with the focus ring outside", () => {
