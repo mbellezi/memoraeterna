@@ -9,6 +9,7 @@ import {
   graphTokenNames,
   parseGraphColor,
   readGraphPalette,
+  relationKindTokenName,
   samePalette,
   topicColour,
   watchGraphPalette,
@@ -146,6 +147,29 @@ describe("the graph token reader", () => {
     // The canvas reads the theme's surface, not a canvas of its own.
     expect(graphTokenNames.canvas).toBe("--surface-raised");
     expect(graphStanceTokenNames.depends_on).toBe("--stance-depends-on");
+  });
+
+  it("maps each relation kind to its --stance-* token, apart from the topic tokens (D6, Q4)", () => {
+    expect(stances.map(relationKindTokenName)).toEqual([
+      "--stance-supports",
+      "--stance-contradicts",
+      "--stance-extends",
+      "--stance-depends-on",
+      "--stance-example-of",
+      "--stance-related"
+    ]);
+    for (const kind of stances) expect(relationKindTokenName(kind)).not.toMatch(/^--graph-topic-/u);
+    // The fallbacks are the re-pointed light kinds, apart from the state colours (F5's equalled them).
+    expect(fallbackGraphPalette.stance).toEqual({
+      supports: "#117950",
+      contradicts: "#9a1f29",
+      extends: "#2b5ac3",
+      depends_on: "#945e02",
+      example_of: "#6a3378",
+      related: "#5a6577"
+    });
+    // A kind the element cannot resolve falls back to its re-pointed light value.
+    expect(readGraphPalette(element, styleOf({})).stance.extends).toBe("#2b5ac3");
   });
 
   it("compares palettes by every colour", () => {
