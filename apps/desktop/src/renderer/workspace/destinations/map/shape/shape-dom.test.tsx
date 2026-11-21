@@ -6,7 +6,14 @@ import { createTranslator } from "@app/i18n";
 import { topicCellKey } from "./icicle-layout";
 import type { ShapeSnapshot } from "./shape-controller";
 import { sample, sampleNodes, sampleShape, shapeId } from "./shape-fixtures";
-import { ShapeView, useChartTop, type ShapeDisplay } from "./ShapeView";
+import {
+  arvoreChartHeight,
+  chartReserve,
+  chartTail,
+  ShapeView,
+  useChartTop,
+  type ShapeDisplay
+} from "./ShapeView";
 
 /**
  * The Árvore in a real DOM (round 3, §5): keys, focus and pointer events, which static markup cannot
@@ -219,6 +226,74 @@ describe("the Árvore in a DOM", () => {
     await click(button!);
     await settle();
     expect($("[data-arvore]")!.contains(dom.document.activeElement)).toBe(false);
+  });
+});
+
+describe("the inspector and the card scroll inside the page (F6 OVF)", () => {
+  const tokens = (node: Element | null | undefined) =>
+    new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+
+  it("puts the inspector's table in its own scroller under a heading that stays, with its column heads sticky", async () => {
+    await dom.render(<Harness />);
+    await settle();
+    const scroller = $("aside [data-readout-scroll]");
+    expect(scroller).not.toBeNull();
+    expect(scroller!.getAttribute("role")).toBe("group");
+    const table = scroller!.querySelector("[data-map-table]");
+    expect(table).not.toBeNull();
+    // The section holds the heading and the scroller only; it takes the room the readout leaves.
+    const section = scroller!.parentElement!.parentElement!;
+    expect(section.querySelector("h3")?.textContent).toBe(t("map.inspector.table"));
+    for (const name of ["flex-1", "min-h-48"]) expect(tokens(section)).toContain(name);
+    for (const head of table!.querySelectorAll("thead th"))
+      expect(tokens(head)).toContain("sticky");
+    // The inspector is bounded by its row and scrolls whole only when its readout leaves no room.
+    expect(tokens($("aside"))).toContain("min-h-0");
+    expect(tokens($("aside"))).toContain("@3xl:overflow-y-auto");
+  });
+
+  it('scrolls the card on "Só tabela", and the table there keeps its plain heads', async () => {
+    await dom.render(<Harness />);
+    await settle();
+    const card = $("[data-arvore]")!.closest(".rounded-lg");
+    expect(tokens(card)).toContain("@3xl:max-h-full");
+    expect(tokens(card)).not.toContain("@3xl:overflow-y-auto");
+    const only = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === t("map.display.table")
+    );
+    await click(only!);
+    await settle();
+    expect($("aside [data-readout-scroll]")).toBeNull();
+    const table = $("[data-map-table]")!;
+    const tableCard = table.closest(".rounded-lg");
+    expect(tokens(tableCard)).toContain("@3xl:overflow-y-auto");
+    expect(tokens(tableCard)).toContain("relative");
+    for (const head of table.querySelectorAll("thead th"))
+      expect(tokens(head)).not.toContain("sticky");
+  });
+});
+
+describe("the drawing's height (round 5, §3; bounded by its host, F6 OVF)", () => {
+  it("is the window less the fixed reserve before the page is measured", () => {
+    expect(arvoreChartHeight(900)).toBe(900 - chartReserve);
+  });
+
+  it("is sized to the host's bottom when it is bounded, the window's less the margin when it is not", () => {
+    // The page above the drawing is 168 px, the key two lines of 20 px.
+    const key = [20, 40] as const;
+    const unbounded = arvoreChartHeight(900, 168, ...key);
+    // The window's edge less the page's margin (16) is what the unbounded sum always used.
+    expect(unbounded).toBe(900 - 168 - chartTail - 40);
+    // A host that ends at the window's edge less its own padding (884 - 20) leaves the card the rest.
+    expect(arvoreChartHeight(900, 168, ...key, 864)).toBe(864 - 168 - (chartTail - 16) - 40);
+    // A host as low as the margin line gives what the window did.
+    expect(arvoreChartHeight(900, 168, ...key, 884)).toBe(unbounded);
+  });
+
+  it("keeps the whole key under the drawing and never goes under 320 or over 900 px", () => {
+    expect(arvoreChartHeight(900, 168, 20, 60, 864)).toBe(864 - 168 - 57 - 60);
+    expect(arvoreChartHeight(640, 400, 20, 60, 600)).toBe(320);
+    expect(arvoreChartHeight(4000, 100, 20, 20, 4000)).toBe(900);
   });
 });
 

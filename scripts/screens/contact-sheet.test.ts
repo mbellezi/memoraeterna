@@ -36,7 +36,8 @@ const entry = (
       innerHeight: 900,
       devicePixelRatio: 1,
       reducedMotion: false,
-      expectsBlank: false
+      expectsBlank: false,
+      scrollbarGutterPx: 0
     },
     variant: { requested: variant, consumed: variant },
     timing: { frameMs: 5, layoutMs: 12, paintMs: 50, source: "frame" },

@@ -155,10 +155,12 @@ export function MapRoot({
               id: panelDomId(prefix, lens),
               "aria-labelledby": tabDomId(prefix, lens)
             })}
-        // The Ramo is bounded by the page (its sheet and readout scroll inside it, F6 T216 round 3b);
-        // the Árvore and the Grafo keep their own flow.
+        // The Ramo and the Árvore are bounded by the page (their sheet, readout and tables scroll
+        // inside it, F6 T216 round 3b and OVF); the Grafo keeps its own flow.
         className={
-          compact || lens === "branch" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-h-0 min-w-0"
+          compact || lens === "branch" || lens === "shape"
+            ? "flex min-h-0 min-w-0 flex-1 flex-col"
+            : "min-h-0 min-w-0"
         }
       >
         {showsTree ? (

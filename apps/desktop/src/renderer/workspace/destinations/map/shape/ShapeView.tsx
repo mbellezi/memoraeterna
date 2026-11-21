@@ -46,6 +46,8 @@ import { useAddSource } from "../../../workspace-bridge";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
+import { ReadoutScroll } from "./ReadoutScroll";
+import { useHostBottom } from "./use-host-bottom";
 import {
   arvoreLoudShare,
   arvPath,
@@ -132,13 +134,16 @@ const chartHeightMax = 900;
  */
 export const chartReserve = 320;
 /**
- * Below the drawing's top, besides its height and the key's first line (measured, round 4, §3): the
- * column heads (24), the gap to the key (12), the frame's padding and border (21) and the page's
- * margin (16).
+ * Below the drawing's top, besides its height and the key (measured, round 4, §3): the column heads
+ * (24), the gap to the key (12), the frame's padding and border (21) and the page's margin (16).
  */
 export const chartTail = 73;
-/** Below the drawing's top down to the key: the column heads (24) and the gap to the key (12). */
-const chartKeyHead = 36;
+/**
+ * The page's margin under the card in a window the lens is not bounded by (a server render, a test,
+ * before the host is measured): the card ends this far above the window's edge. Bounded by its
+ * host, the card ends at the host's bottom and the margin is already inside it.
+ */
+const chartPageMargin = 16;
 /** The key's lines at 20 px (round 6, §3): the shared key's 24 px rows and 4 px gaps tightened. */
 const keyDense =
   "[&>span:first-child]:leading-5 [&_[data-viz-how-to-read-item]]:min-h-5 [&>span:last-child>span]:gap-y-0";
@@ -164,7 +169,7 @@ export function ShapeView(props: ShapeViewProps) {
   return (
     <div
       ref={setRoot}
-      className="@container flex min-w-0 flex-col gap-4"
+      className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       style={style}
       onKeyDown={(event) => onEscape(event, props)}
     >
@@ -570,7 +575,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const [chartTop, chartTopRef] = useChartTop(viewOf);
   const [keyLine, keyLineRef] = useKeyLineHeight(viewOf);
   const [keyAll, keyAllRef] = useKeyLineHeight(viewOf);
-  const chartHeight = arvoreChartHeight(viewportHeight, chartTop, keyLine, keyAll);
+  // The drawing is sized to the host's bottom (the grid's: one row bounded by the height chain), not
+  // the window's: the page around the lens (title, header, padding) is then part of the sum.
+  const [hostBottom, hostRef] = useHostBottom();
+  const chartHeight = arvoreChartHeight(viewportHeight, chartTop, keyLine, keyAll, hostBottom);
 
   const headlineKeys = useMemo(
     () => (viewRoot ? arvHeadlineKeys(viewRoot) : new Set<string>()),
@@ -902,10 +910,17 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-4" onKeyDown={onKeyDown}>
-      <div className="grid min-w-0 gap-6 @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <div className="min-w-0 rounded-lg border border-border bg-surface-raised p-5">
+    // Bounded by its host (F6 OVF): the lens, its grid's one row and the inspector are one height
+    // chain, so the page never outgrows its window; the card and the inspector's table scroll inside.
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" onKeyDown={onKeyDown}>
+      <div
+        ref={hostRef}
+        className="grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)] @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible"
+      >
+        <div className="flex min-h-0 min-w-0 flex-col gap-6">
+          <div
+            className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:max-h-full ${display === "table" ? "@3xl:overflow-y-auto" : ""}`}
+          >
             {/* The headline wraps at the frame's width, not balanced to half of it (round 2, §3). */}
             <div ref={chartRef} className="min-w-0 [&_h2]:[text-wrap:pretty]">
               <ChartFrame
@@ -957,7 +972,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         </div>
         <aside
           aria-label={t("topics.shape.panel.label")}
-          className="flex min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+          className="relative flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
         >
           {readout ? (
             <ArvReadout
@@ -991,20 +1006,28 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             </div>
           ) : null}
           {display === "chart" && viewRoot && state.status === "ready" ? (
-            <ReadoutSection title={t("map.inspector.table")}>
-              <MapTable
-                t={t}
-                rows={inspectorRows}
-                rootRow={rootRow}
-                selectedKey={selectedKey ?? rootRow?.key ?? null}
-                growthColumn={wideInspector}
-                onSelect={props.onSelect}
-                footer={tableFooter(
-                  t,
-                  allRows.length + (rootRow ? 1 : 0),
-                  atRoot && data?.whole ? null : viewRoot.name
-                )}
-              />
+            // The heading stays; the rows scroll under it, in the room the readout leaves (never less
+            // than 12 rem: the aside itself scrolls then).
+            <ReadoutSection
+              title={t("map.inspector.table")}
+              className="min-h-48 flex-1 grid-rows-[auto_minmax(0,1fr)]"
+            >
+              <ReadoutScroll label={t("map.inspector.table")}>
+                <MapTable
+                  t={t}
+                  rows={inspectorRows}
+                  rootRow={rootRow}
+                  selectedKey={selectedKey ?? rootRow?.key ?? null}
+                  growthColumn={wideInspector}
+                  stickyHead
+                  onSelect={props.onSelect}
+                  footer={tableFooter(
+                    t,
+                    allRows.length + (rootRow ? 1 : 0),
+                    atRoot && data?.whole ? null : viewRoot.name
+                  )}
+                />
+              </ReadoutScroll>
             </ReadoutSection>
           ) : null}
           {warnings.length > 0 ? (
@@ -1359,26 +1382,25 @@ function ArvReadout({
 }
 
 /**
- * The drawing's height (round 5, §3): the window less the page above the drawing (measured) and the
- * tail below it down to the whole key (`keyAll`, both lines) when the drawing keeps its least height
- * so; else down to the key's first line only, with the second line pushed wholly past the window's
- * edge, so the cut falls between the lines, never through one. Before a measure, the window less the
- * fixed reserve. Within bounds.
+ * The drawing's height (round 5, §3; bounded by its host, F6 OVF): the host's bottom (the grid's, one
+ * row the height chain bounds; the window's less the page's margin before it is measured) less the
+ * page above the drawing (measured, `chartTop`) and the tail below it down to the whole key (`keyAll`,
+ * all its lines), within bounds. Before a measure of `chartTop`, the window less the fixed reserve.
+ * The page never scrolls, so the key's second line is no longer cut at the window's edge: it fits
+ * under the drawing, whose least height is what gives (320 px; the window is 640 px at the least).
  */
 export function arvoreChartHeight(
   viewportHeight: number,
   chartTop: number | null = null,
   keyLine = keyLineDefault,
-  keyAll = keyLine
+  keyAll = keyLine,
+  hostBottom: number | null = null
 ): number {
   const bound = (room: number) =>
     Math.round(Math.min(chartHeightMax, Math.max(chartHeightMin, room)));
   if (chartTop === null) return bound(viewportHeight - chartReserve);
-  const whole = viewportHeight - chartTop - chartTail - Math.max(keyLine, keyAll);
-  if (whole >= chartHeightMin || keyAll <= keyLine + 0.5) return bound(whole);
-  // Line 1 ends at the window's edge and line 2 starts past it: the heads, the gap to the key, line 1
-  // and the 2 px between the key's lines below the drawing.
-  return bound(viewportHeight - chartTop - chartKeyHead - keyLine - 2);
+  const edge = hostBottom ?? viewportHeight - chartPageMargin;
+  return bound(edge - chartTop - (chartTail - chartPageMargin) - Math.max(keyLine, keyAll));
 }
 
 /** A roll's tooltip (round 4, §4): one member a line, its count and its own "+N". */

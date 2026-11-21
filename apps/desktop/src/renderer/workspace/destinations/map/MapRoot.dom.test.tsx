@@ -73,6 +73,34 @@ describe("the Grafo's picked branch lives in the Map's address", () => {
   });
 });
 
+describe("the Árvore is bounded by its page (F6 OVF)", () => {
+  it("is one height chain, page to lens to grid to inspector, so only the card and the table scroll", async () => {
+    // The tree never answers: the lens stays in its loading state, whose chain is the ready one's.
+    (dom.window as unknown as { app: { topics: unknown } }).app.topics = {
+      shape: () => new Promise(() => undefined)
+    };
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "shape" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const tokens = (node: Element | null | undefined) =>
+      new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+    const panel = dom.document.querySelector('[role="tabpanel"]');
+    const page = panel?.parentElement;
+    const lens = panel?.firstElementChild;
+    for (const name of ["h-full", "min-h-0", "flex", "flex-col"])
+      expect(tokens(page)).toContain(name);
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+      expect(tokens(panel)).toContain(name);
+    for (const name of ["flex-1", "min-h-0"]) expect(tokens(lens)).toContain(name);
+    // The grid has one row as tall as the host, and the host is the grid itself.
+    const grid = dom.document.querySelector("aside")?.parentElement;
+    for (const name of ["flex-1", "min-h-0", "@3xl:grid-rows-[minmax(0,1fr)]"])
+      expect(tokens(grid)).toContain(name);
+    expect(tokens(dom.document.querySelector("aside"))).toContain("min-h-0");
+    // The display control sits in the Map's header row.
+    expect(dom.document.querySelector("[data-map-header-slot] [role='group']")).toBeTruthy();
+  });
+});
+
 describe("the Map's three lenses (F6 T216)", () => {
   it("names them in the mock's order, Árvore · Ramo · Grafo, and opens Ramo by its address", async () => {
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);

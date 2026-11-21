@@ -17,6 +17,7 @@ import {
   type SheetEntry
 } from "./contact-sheet";
 import type { JobFiles } from "./harness-plan";
+import { allowedScrollLines, overflowFailures, type PageOverflowVerdict } from "./page-overflow";
 import {
   buildSidecar,
   determinismFailures,
@@ -49,6 +50,8 @@ export interface HarnessOutputInput {
   determinism: readonly DeterminismLine[];
   /** `--determinism` was asked for: every job must leave a determinism line. */
   determinismAsked: boolean;
+  /** Overrides for the tests: the registered scrolling pages. */
+  scrollingPages?: Readonly<Record<string, string>>;
   /** Overrides for the tests: the commit and dirty flag. */
   repository?: { commit: string | null; dirty: boolean | null };
 }
@@ -91,6 +94,7 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   const state = input.repository ?? repositoryState(input.root);
   const failures: string[] = [];
   const sidecars: Sidecar[] = [];
+  const allowedPages: { surface: string; verdict: PageOverflowVerdict }[] = [];
   const bySurface = new Map<string, SheetEntry[]>();
 
   for (const capture of input.captures) {
@@ -105,13 +109,25 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       dirty: state.dirty,
       locale: input.locale,
       reducedMotion: input.reducedMotion,
-      focus: input.focus
+      focus: input.focus,
+      ...(input.scrollingPages ? { scrollingPages: input.scrollingPages } : {})
     });
     sidecars.push(sidecar);
     const path = join(input.outDirectory, capture.sidecar);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `${JSON.stringify(sidecar, null, 2)}\n`);
     for (const problem of capture.problems ?? []) failures.push(`${capture.file}: ${problem}`);
+    // A vision copy repeats its base shot's reading: the failure is reported once, on the base.
+    if (capture.kind !== "vision") {
+      // The check is part of every harness shot: a capture the page never measured is a failure, not a pass.
+      if (!sidecar.pageOverflow)
+        failures.push(`${capture.file}: the page reported no size of its page (no overflow check)`);
+      else
+        for (const problem of overflowFailures(sidecar.pageOverflow))
+          failures.push(`${capture.file}: ${problem}`);
+    }
+    if (sidecar.pageOverflow)
+      allowedPages.push({ surface: result.surface, verdict: sidecar.pageOverflow });
     bySurface.set(result.surface, [
       ...(bySurface.get(result.surface) ?? []),
       { file: capture.file, sidecar }
@@ -160,7 +176,10 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   failures.push(...determinismFailures(input.determinism));
 
   const timings = timingLines([...input.results.values()], input.determinism);
-  const summary: string[] = [...determinismNearEqual(input.determinism)];
+  const summary: string[] = [
+    ...determinismNearEqual(input.determinism),
+    ...allowedScrollLines(allowedPages)
+  ];
   const surfaces = [...new Set(timings.map((line) => line.surface))];
   for (const surface of surfaces) {
     const lines = timings.filter((line) => line.surface === surface);

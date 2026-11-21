@@ -176,6 +176,15 @@ async function run() {
     return window.webContents.capturePage();
   }
 
+  /** The page and its content as the page reads them now (the page-overflow check's input; `run.ts` judges it). */
+  async function readOverflow() {
+    try {
+      return await evalJs("window.__screens.overflow()");
+    } catch {
+      return null;
+    }
+  }
+
   const evalJs = (code) => window.webContents.executeJavaScript(code);
   const messageOf = (error) => String(error && error.message ? error.message : error);
 
@@ -407,6 +416,7 @@ async function run() {
       if (plan.shots) {
         await parkPointer();
         const image = await shot();
+        const baseOverflow = plan.harness ? await readOverflow() : null;
         const baseBitmap = image.isEmpty() ? null : Buffer.from(image.toBitmap());
         const baseFile = job.files
           ? job.files.base.file
@@ -428,6 +438,7 @@ async function run() {
               state: plan.focus ? "focus" : null,
               vision: null,
               size: image.getSize(),
+              overflow: baseOverflow,
               problems: baseProblems
             }
           });
@@ -452,6 +463,7 @@ async function run() {
                 vision: entry.filter,
                 size: image.getSize(),
                 source: baseFile,
+                overflow: baseOverflow,
                 problems
               }
             });
@@ -470,6 +482,7 @@ async function run() {
         for (const state of job.files?.interactions ?? []) {
           const problems = [];
           let stateImage = null;
+          let stateOverflow = null;
           try {
             await parkPointer();
             const mounted = await mountJob(job, false);
@@ -486,6 +499,7 @@ async function run() {
               );
             }
             stateImage = await shot();
+            stateOverflow = plan.harness ? await readOverflow() : null;
             writeImage(state.file, stateImage);
             problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
             if (
@@ -512,6 +526,7 @@ async function run() {
               steps: state.source,
               vision: null,
               size: stateImage ? stateImage.getSize() : null,
+              overflow: stateOverflow,
               problems: [...new Set(problems)]
             }
           });

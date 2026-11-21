@@ -313,7 +313,8 @@ describe("the fixture bundle's entry", () => {
     const html = pageHtml('const s = "</script>";', "a::after{content:'</style>'}");
     // The page's own two scripts (the language, the bundle) close; the one inside the code does not.
     expect(html.match(/<\/script>/gu)).toHaveLength(2);
-    expect(html.match(/<\/style>/gu)).toHaveLength(1);
+    // Its two styles (the app's, then the harness's scrollbar mode) close; the one inside the CSS does not.
+    expect(html.match(/<\/style>/gu)).toHaveLength(2);
   });
 
   it("sets the page's language before the bundle runs, so a screen module builds its translator in it", () => {

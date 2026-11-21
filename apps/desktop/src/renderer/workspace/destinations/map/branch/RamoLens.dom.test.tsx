@@ -488,7 +488,7 @@ describe("Ramo never outgrows its host (round 3b)", () => {
     const readout = aside!.querySelector("[data-viz-readout]");
     for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
       expect(tokens(readout)).toContain(name);
-    const scroller = readout!.querySelector("[data-ramo-readout-scroll]");
+    const scroller = readout!.querySelector("[data-readout-scroll]");
     // Positioned, so the rows' screen-reader words (absolute) scroll with it, never past the page.
     for (const name of ["overflow-y-auto", "relative", "h-full"])
       expect(tokens(scroller)).toContain(name);
