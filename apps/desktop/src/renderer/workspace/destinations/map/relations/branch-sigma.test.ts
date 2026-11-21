@@ -116,8 +116,8 @@ describe("the Grafo's Sigma graph", () => {
     expect(chosen.emphasised).toBe(true);
     expect(chosen.color).toBe(palette.topic[1]);
     const far = branchNodeDisplay(graph, branchNotes.yeast.id, target, false, palette);
-    // A receding dot is the quiet ink: no topic hue, and no alpha form of any colour.
-    expect(far.color).toBe(palette.quiet);
+    // A receding dot is the boundary ink: no topic hue, and no alpha form of any colour.
+    expect(far.color).toBe(palette.edge);
     expect(palette.topic).not.toContain(far.color);
     const touching = model.edges.find(
       (edge) => edge.a === branchNotes.acid.id || edge.b === branchNotes.acid.id
@@ -302,7 +302,7 @@ describe("a Grafo built again for the same branch", () => {
     // Light is the fallback palette; dark is tokens.css's own block (a test keeps the fallbacks equal).
     const themes = [
       { canvas: palette.canvas, quiet: palette.quiet, edge: palette.edge },
-      { canvas: "#171e28", quiet: "#9daabd", edge: "#7a899f" }
+      { canvas: "#10151d", quiet: "#9daabd", edge: "#7a899f" }
     ];
     for (const { canvas, quiet, edge } of themes) {
       // A receding dot and label: text size, 4.5:1. A line at rest is a boundary: 3:1.

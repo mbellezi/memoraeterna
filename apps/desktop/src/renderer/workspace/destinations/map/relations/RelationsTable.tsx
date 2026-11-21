@@ -145,7 +145,7 @@ export function RelationsTable({
       <div
         ref={box}
         className={cn(
-          "rounded-lg border border-border bg-surface-raised",
+          "rounded-lg border border-border",
           // Beside the drawing the table keeps its own box; wide, it scrolls with its card.
           wide ? "overflow-x-auto" : "max-h-80 overflow-auto overscroll-contain"
         )}
@@ -264,6 +264,7 @@ function TableRow({
     <tr
       ref={register}
       data-row-id={row.id}
+      {...(row.suggested ? { "data-suggested": "" } : {})}
       aria-label={row.sentence}
       aria-selected={state === "selected"}
       tabIndex={tabbable ? 0 : -1}

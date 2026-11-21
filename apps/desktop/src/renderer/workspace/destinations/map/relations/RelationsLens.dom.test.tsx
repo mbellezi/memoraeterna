@@ -194,3 +194,69 @@ describe("a picked branch is reported to the host", () => {
     expect(picked).toEqual([{ kind: "topic", id: branchTopics.history }]);
   });
 });
+
+describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () => {
+  const readout = () =>
+    dom.document.querySelector(`[aria-label="${en("mapRelations.readout.label")}"]`);
+
+  it("is the branch's overview until something is chosen, then reads the relation, then the note", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.kicker.overview"));
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.byKind"));
+    // Choosing a row of the table chooses the relation: the readout reads it.
+    const row = dom.document.querySelector("tr[data-row-id]") as HTMLElement;
+    await dom.act(() => void row.click());
+    expect(dom.document.querySelector("tr[aria-selected=true]")).not.toBeNull();
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.kicker.relation"));
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.notesOf"));
+    // A note of the relation, chosen in the readout, reads as the note: its connections.
+    const note = [...readout()!.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-pressed") !== null
+    ) as HTMLElement;
+    expect(note).toBeTruthy();
+    await dom.act(() => void note.click());
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.kicker.note"));
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.connectionsOf"));
+    // No card floats over the page: nothing absolute, z-10 and a pop shadow.
+    expect(dom.document.querySelector("[class*='shadow-pop']")).toBeNull();
+  });
+
+  it("writes the card of the drawing nowhere: the lens holds no hover card", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    expect(dom.document.querySelector("[role='presentation']")).toBeNull();
+    expect(dom.document.body.textContent).not.toContain("Click to open the note beside the Map");
+  });
+});
+
+describe("the Grafo's four states in one card (the frame's, F6 T214)", () => {
+  it("shows the headline from its own numbers, then the key, with the topic swatches apart", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens({ frame: { surface: "map-relations", display: "both" } }));
+    await settle();
+    // Without WebGL in the test the card holds the table, so the key is not drawn there; the headline is.
+    const figure = dom.document.querySelector("figure[data-viz-state=ready]");
+    expect(figure).not.toBeNull();
+    expect(figure?.textContent).toContain("7\u00a0connections link 8\u00a0notes");
+    expect(figure?.textContent).toContain(
+      en("mapRelations.kicker.branch", { values: { title: "Fermentação" } }).toLocaleUpperCase("en")
+    );
+  });
+
+  it("says a branch with no connection in the card, with a way to the tree", async () => {
+    branch.mockResolvedValue(sampleBranch({ edges: [], superEdges: [], outside: [] }));
+    await dom.render(lens());
+    await settle();
+    expect(dom.document.querySelector("[data-state=empty]")).not.toBeNull();
+    expect(dom.document.querySelector("figure[data-viz-state=empty]")).not.toBeNull();
+    expect(dom.document.body.textContent).toContain(en("mapRelations.empty.headline"));
+    expect(dom.document.body.textContent).toContain(en("mapRelations.empty.tree"));
+    // The readout is for a branch with connections.
+    expect(
+      dom.document.querySelector(`[aria-label="${en("mapRelations.readout.label")}"]`)
+    ).toBeNull();
+  });
+});

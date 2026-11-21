@@ -671,10 +671,7 @@ export function RelationsCanvas({
 
   return (
     <div
-      className={cn(
-        "relative min-h-80 overflow-hidden rounded-lg border border-border bg-surface-raised",
-        className
-      )}
+      className={cn("relative min-h-80 overflow-hidden rounded-lg border border-border", className)}
       onKeyDown={(event) => {
         if (event.target !== containerRef.current) return;
         if (event.key === "Escape" && (selected || cursor !== null)) {
@@ -724,7 +721,7 @@ export function RelationsCanvas({
         <p
           data-canvas-hint=""
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-2 left-2 m-0 max-w-[calc(100%-4rem)] rounded-md bg-surface-raised px-2 py-1 text-xs text-muted-foreground [text-wrap:pretty]"
+          className="pointer-events-none absolute bottom-2 left-2 m-0 max-w-[calc(100%-4rem)] rounded-md bg-background px-2 py-1 text-xs text-muted-foreground [text-wrap:pretty]"
         >
           {t("mapRelations.canvas.hint")}
         </p>
@@ -750,7 +747,7 @@ export function RelationsCanvas({
         </CanvasControl>
       </div>
       {failure ? (
-        <div className="absolute inset-0 grid place-content-center bg-surface-raised p-6">
+        <div className="absolute inset-0 grid place-content-center bg-background p-6">
           <ErrorState
             t={t}
             message={t(

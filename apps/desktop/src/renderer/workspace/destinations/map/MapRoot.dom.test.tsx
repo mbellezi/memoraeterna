@@ -6,7 +6,7 @@ import { createTranslator } from "@app/i18n";
 import type { PanelProps } from "../../PanelStack";
 import { formatView } from "../../route";
 import { MapRoot, readMapAddress } from "./MapRoot";
-import { branchTopics, sampleBranch } from "./relations/branch-fixtures";
+import { branchNotes, branchTopics, sampleBranch } from "./relations/branch-fixtures";
 
 // Without WebGL the Grafo is its table alone: the branch picks are plain buttons.
 vi.mock("../../../components/graph/webgl", () => ({ isWebGLAvailable: () => false }));
@@ -134,6 +134,66 @@ describe("the Map's three lenses (F6 T216)", () => {
     // The Grafo's tab goes to its own address.
     await dom.act(() => void (tabs[2] as HTMLButtonElement).click());
     expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
+  });
+});
+
+describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
+  const tokens = (node: Element | null | undefined) =>
+    new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+
+  it("is one height chain, page to lens to grid to readout, so only the card, the table and the readout scroll", async () => {
+    await dom.render(
+      <MapRoot
+        {...props(
+          formatView({
+            view: "map",
+            lens: "relations",
+            scope: { kind: "topic", id: branchTopics.fermentation }
+          })
+        )}
+      />
+    );
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-relations"]');
+    expect(lens).toBeTruthy();
+    const panel = lens?.parentElement;
+    const page = panel?.parentElement;
+    expect(panel?.getAttribute("role")).toBe("tabpanel");
+    for (const name of ["h-full", "min-h-0", "flex", "flex-col"])
+      expect(tokens(page)).toContain(name);
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+      expect(tokens(panel)).toContain(name);
+    for (const name of ["flex-1", "min-h-0", "flex-col"]) expect(tokens(lens)).toContain(name);
+    // The grid has one row as tall as the host; the readout is bounded and scrolls its own lists.
+    const host = dom.document.querySelector("[data-branch-host]");
+    for (const name of ["flex-1", "min-h-0", "@3xl:grid-rows-[minmax(0,1fr)]"])
+      expect(tokens(host)).toContain(name);
+    const aside = dom.document.querySelector("aside");
+    expect(tokens(aside)).toContain("min-h-0");
+    expect(aside?.querySelector("[data-readout-scroll]")).toBeTruthy();
+  });
+
+  it("leaves the dial's page to its own flow: a note scope is not bounded here", async () => {
+    // The dial's read never answers: the page's chain is the same in every state.
+    (dom.window as unknown as { app: { objects: Record<string, unknown> } }).app.objects = {
+      resolveMany: () => Promise.resolve({ items: {} }),
+      neighborhood: () => new Promise(() => undefined)
+    };
+    await dom.render(
+      <MapRoot
+        {...props(
+          formatView({
+            view: "map",
+            lens: "relations",
+            scope: { kind: "note", id: branchNotes.acid.id }
+          })
+        )}
+      />
+    );
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const panel = dom.document.querySelector('[role="tabpanel"]');
+    expect(tokens(panel)).not.toContain("flex-1");
+    expect(tokens(panel)).toContain("min-h-0");
   });
 });
 

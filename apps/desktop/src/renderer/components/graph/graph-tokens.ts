@@ -2,7 +2,7 @@ import { stances, type Stance } from "../../lib/relation-stance";
 
 /**
  * The colours of a graph, read from the design tokens (`tokens.css`) and never written here. A
- * graph reads the theme (design record 4.1): its canvas is the raised surface, its labels are the
+ * graph reads the theme (design record 4.1): its canvas is the page's own ground, its labels are the
  * primary text, its lines rest in `--border-strong` and take the stance colour only on emphasis
  * (F6 D8) and, on the Map › Grafo's branch scope, a note's dot is the colour of its topic group
  * (`--graph-topic-1..12`). What recedes steps down an ink rank, never an opacity: a receding dot
@@ -14,7 +14,7 @@ import { stances, type Stance } from "../../lib/relation-stance";
  * drawn with a colour nobody chose.
  */
 export const graphTokenNames = {
-  canvas: "--surface-raised",
+  canvas: "--surface-canvas",
   label: "--text-primary",
   labelMuted: "--text-secondary",
   /** Lines at rest: the boundary token, 3:1 on the canvas in both themes. */
@@ -56,7 +56,7 @@ export function graphTopicTokenName(index: number): string {
 }
 
 export interface GraphPalette {
-  /** The canvas (`--surface-raised`): label plates and a line's knock-out are drawn in it. */
+  /** The canvas, the page's own ground (`--surface-canvas`): label plates and a line's knock-out are drawn in it. */
   canvas: string;
   label: string;
   labelMuted: string;
@@ -76,7 +76,7 @@ export interface GraphPalette {
 
 /** The light values `tokens.css` declares, used only for a token the element cannot resolve. */
 export const fallbackGraphPalette: GraphPalette = {
-  canvas: "#ffffff",
+  canvas: "#f5f7f9",
   label: "#263140",
   labelMuted: "#4a5668",
   edge: "#78859a",

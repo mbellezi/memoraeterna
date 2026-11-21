@@ -21,8 +21,9 @@ import type { BranchModel } from "./branch-model";
  *   - relation hue (`--stance-*`) colours a line only while it is emphasised, and its glyph and its
  *     words always; at rest a line is the boundary token, so the hue never decides the picture
  *     before the person points at something;
- *   - what recedes while one note, relation or group is emphasised steps down an ink rank
- *     (`palette.quiet`, and a dot loses its hue): never an opacity (D6);
+ *   - what recedes while one note, relation or group is emphasised steps down an ink rank: a dot
+ *     loses its hue and takes the boundary ink (`palette.edge`), a glyph or a label the quiet text
+ *     ink (`palette.quiet`): never an opacity (D6);
  *   - a suggestion is dashed and a little thinner, never fainter;
  *   - zoomed out past `branchZoom.superNodes`, each topic group becomes one disc and the lines
  *     between groups one line each, as thick as the connections it stands for; its name is a label
@@ -332,7 +333,8 @@ export function nodeEmphasis(
 /**
  * The display attributes of a node this frame. With nothing emphasised every dot rests in its
  * topic hue; with something emphasised the dots that are part of it keep their hue and the others
- * step down to the quiet ink rank, with no hue at all (D6).
+ * step down to the boundary ink (`--border-strong`, the colour of the lines at rest), with no hue
+ * at all (D6): the receding graph is one grey skeleton and the emphasis its only colour.
  */
 export function branchNodeDisplay(
   graph: BranchGraph,
@@ -351,7 +353,7 @@ export function branchNodeDisplay(
   const chosen = target?.type === "node" && target.key === key;
   return {
     hidden: false,
-    color: emphasised ? base : palette.quiet,
+    color: emphasised ? base : palette.edge,
     emphasised: chosen,
     zIndex: chosen ? 3 : emphasised ? 2 : 0
   };

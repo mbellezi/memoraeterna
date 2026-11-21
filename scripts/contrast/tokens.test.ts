@@ -152,11 +152,11 @@ describe("colour tokens", () => {
 
   it("rest the branch graph's lines and its receding marks on tokens that keep their bars, with no opacity left", () => {
     // F6 D8: a line rests in `--border-strong` (a boundary, 3:1), a receding dot or label steps down to
-    // `--text-tertiary` (text, 4.5:1), and a suggestion is dashed, not fainter. Both against the raised
-    // surface the graph is drawn on, in either theme. The file the colours come from holds no opacity.
+    // `--text-tertiary` (text, 4.5:1), and a suggestion is dashed, not fainter. Both against the page ground
+    // (`--surface-canvas`) the graph is drawn on, in either theme. The file the colours come from holds no opacity.
     for (const theme of ["light", "dark"] as const) {
       const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
-      const canvas = parseHexColour(tokens.get("--surface-raised")!)!;
+      const canvas = parseHexColour(tokens.get("--surface-canvas")!)!;
       const ratio = (name: string) => contrastRatio(parseHexColour(tokens.get(name)!)!, canvas);
       expect(ratio("--border-strong"), `${theme} --border-strong`).toBeGreaterThanOrEqual(3);
       expect(ratio("--text-tertiary"), `${theme} --text-tertiary`).toBeGreaterThanOrEqual(4.5);

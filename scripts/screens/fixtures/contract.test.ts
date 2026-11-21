@@ -2,8 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { ChangesDiffSchema, ObjectNeighborhoodSchema, objectNeighborhoodLimits } from "@app/domain";
 
+import {
+  relationsBranchLimits,
+  RelationsBranchResultSchema
+} from "../../../apps/desktop/src/shared/ipc-relations-branch";
+import {
+  densityScopeId,
+  toBranchResult
+} from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/__fixtures__/density-fixtures";
 import { toTopicDiff } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/diff-fixtures";
 import { toObjectNeighborhood } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/neighbours-fixtures";
+import { buildDensity, densityVariantNames } from "./density";
 import { buildDiff, diffVariantNames } from "./diff";
 import { buildNeighbours, neighboursVariantNames } from "./neighbours";
 import { families } from "./variants";
@@ -79,5 +88,46 @@ describe("the diff variants through the changes.diff contract", () => {
         expect(diff.nodes.filter((node) => node.change === "added")).toHaveLength(
           fixture.after.filter((block) => block.tag === "new").length
         );
+      });
+});
+
+describe("the density variants through the relations.branch contract (F6 T214)", () => {
+  it("lists the three branch sizes the registry holds", () => {
+    expect(densityVariantNames).toEqual(["density-10", "density-100", "density-1000"]);
+    expect(families.density).toEqual(densityVariantNames);
+  });
+
+  for (const variant of densityVariantNames)
+    for (const language of languages)
+      it(`${variant} (${language}) parses, within the read's limits, and keeps its numbers`, () => {
+        const fixture = buildDensity(variant, language);
+        const { result } = toBranchResult(fixture, language);
+        const answer = RelationsBranchResultSchema.parse(result);
+        expect(toBranchResult(buildDensity(variant, language), language).result).toEqual(answer);
+        // The read's bounds: 400 notes, 2,000 relations; a larger branch says so, the data never does.
+        expect(answer.nodes.length).toBe(Math.min(fixture.total, relationsBranchLimits.noteMax));
+        expect(answer.edges.length).toBeLessThanOrEqual(relationsBranchLimits.relationMax);
+        expect(answer.truncated).toBe(fixture.total > relationsBranchLimits.noteMax);
+        // Every relation joins two drawn notes, once, the lower id first.
+        const ids = new Set(answer.nodes.map((node) => node.id));
+        for (const edge of answer.edges) {
+          expect(ids.has(edge.a) && ids.has(edge.b)).toBe(true);
+          expect(edge.a < edge.b).toBe(true);
+        }
+        expect(new Set(answer.edges.map((edge) => edge.id)).size).toBe(answer.edges.length);
+        // The suggestions are the fixture's; every direction the contract names is drawn at 100+.
+        expect(answer.edges.filter((edge) => edge.suggested).length).toBe(
+          fixture.relations.filter(
+            (relation) => ids.has(relation.from) && ids.has(relation.to) && relation.suggested
+          ).length
+        );
+        if (fixture.total >= 100)
+          expect(new Set(answer.edges.map((edge) => edge.direction))).toEqual(
+            new Set(["lo_to_hi", "hi_to_lo", "symmetric", "unknown"])
+          );
+        // The scope topic leads; the fixture's topics hang from it, each with its colour.
+        expect(answer.topics[0]!.id).toBe(densityScopeId);
+        expect(answer.topics).toHaveLength(fixture.topics.length + 1);
+        expect(answer.superEdges.every((edge) => edge.a < edge.b && edge.weight > 0)).toBe(true);
       });
 });
