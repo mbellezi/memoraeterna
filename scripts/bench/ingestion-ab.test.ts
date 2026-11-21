@@ -610,6 +610,104 @@ describe("--export", () => {
     expect(again.stderr).toContain("never overwritten");
   });
 
+  it("reads an arm again only with --replace: the old export stays beside it, and the new one names both tools", async () => {
+    const folder = await fileSummary();
+    const tools = [
+      { commit: "a".repeat(40), dirty: false },
+      { commit: "b".repeat(40), dirty: false },
+      { commit: "c".repeat(40), dirty: true }
+    ];
+    let read = 0; // the tool that reads next
+    const session = (fail = false): IngestionAbIo => ({
+      openDb: async () => {
+        if (fail) throw new Error("no database");
+        return {
+          db: emptyDb(),
+          close: async () => undefined,
+          info: { host: "127.0.0.1", port: 64700, name: "a1" }
+        };
+      },
+      toolCommit: async () => tools[read]!,
+      now: () => new Date(`2026-11-2${4 + read}T01:00:00.000Z`)
+    });
+    const args = ["--export", "A1", "--run", "r1", "--db", "postgres://u:p@127.0.0.1:64700/a1"];
+    expect((await cli(args, session())).exitCode).toBe(0);
+    const original = await readFile(join(folder, "export.json"), "utf8");
+    expect(JSON.parse(original).tool).toEqual(tools[0]);
+    expect(JSON.parse(original)).not.toHaveProperty("replaces");
+
+    // Without the flag the arm is refused, and the message says how to read it again.
+    const refused = await cli(args, session());
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toMatch(/never overwritten.*--replace/);
+    read = 1;
+
+    // A database that cannot be opened leaves the filed export where it is.
+    expect((await cli([...args, "--replace"], session(true))).exitCode).toBe(1);
+    expect(await readFile(join(folder, "export.json"), "utf8")).toBe(original);
+    expect(existsSync(join(folder, "export.1.json"))).toBe(false);
+
+    const replaced = await cli([...args, "--replace"], session());
+    expect(replaced.exitCode).toBe(0);
+    expect(replaced.stdout).toContain(
+      `The earlier export is kept as ${join(folder, "export.1.json")}`
+    );
+    expect(await readFile(join(folder, "export.1.json"), "utf8")).toBe(original);
+    const second = JSON.parse(await readFile(join(folder, "export.json"), "utf8"));
+    expect(second.tool).toEqual(tools[1]);
+    expect(second.replaces).toEqual({
+      file: "export.1.json",
+      exportedAt: JSON.parse(original).exportedAt,
+      tool: tools[0]
+    });
+
+    // A third reading keeps both earlier files.
+    read = 2;
+    expect((await cli([...args, "--replace"], session())).exitCode).toBe(0);
+    expect(await readFile(join(folder, "export.1.json"), "utf8")).toBe(original);
+    expect(JSON.parse(await readFile(join(folder, "export.2.json"), "utf8")).tool).toEqual(
+      tools[1]
+    );
+    const third = JSON.parse(await readFile(join(folder, "export.json"), "utf8"));
+    expect(third.replaces).toMatchObject({ file: "export.2.json", tool: tools[1] });
+    expect(third.tool).toEqual(tools[2]);
+  });
+
+  it("--replace on an arm with no export yet is a plain first export, and --out takes none", async () => {
+    const folder = await fileSummary();
+    const io: IngestionAbIo = {
+      openDb: async () => ({
+        db: emptyDb(),
+        close: async () => undefined,
+        info: { host: "127.0.0.1", port: 64700, name: "a1" }
+      }),
+      toolCommit: async () => ({ commit: "d".repeat(40), dirty: false })
+    };
+    const args = ["--export", "A1", "--run", "r1", "--db", "postgres://u:p@127.0.0.1:64700/a1"];
+    expect((await cli([...args, "--replace"], io)).exitCode).toBe(0);
+    expect(JSON.parse(await readFile(join(folder, "export.json"), "utf8"))).not.toHaveProperty(
+      "replaces"
+    );
+    expect(existsSync(join(folder, "export.1.json"))).toBe(false);
+    const summary = join(root, "s.json");
+    await writeFile(summary, JSON.stringify(summaryFixture("A1")));
+    const standalone = await cli(
+      [
+        "--export",
+        "x",
+        "--summary",
+        summary,
+        "--db",
+        "x",
+        "--out",
+        join(root, "o.json"),
+        "--replace"
+      ],
+      io
+    );
+    expect(standalone.exitCode).toBe(2);
+  });
+
   it("exports a recorded run outside any A/B run beside its summary, for O1", async () => {
     const summary = join(root, "goldn2-summary.json");
     await writeFile(summary, JSON.stringify(summaryFixture("A1")));

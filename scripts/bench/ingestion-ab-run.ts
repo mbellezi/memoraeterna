@@ -26,7 +26,7 @@ import {
   type ArmRecord,
   type RunRecord
 } from "./ingestion-ab-arm-runner.ts";
-import { parseArmExport } from "./ingestion-ab-export.ts";
+import { parseArmExport, type ArmExport, type ArmExportTool } from "./ingestion-ab-export.ts";
 import { floorThresholdFor } from "./ingestion-ab-o1.ts";
 import {
   buildPanelPages,
@@ -589,6 +589,12 @@ export interface ArmReport {
   capRaisesDiffer?: string;
   graphWindow: string;
   validity: ArmValidity;
+  /** Only when a later tool read the arm again (`--export --replace`): the export it replaced and both tools. */
+  exportReread?: {
+    replaced: NonNullable<ArmExport["replaces"]>;
+    exportedAt: string;
+    tool: ArmExportTool | null;
+  };
   liveTokens: number;
   /** The measures below are null for a void attempt: a void arm's numbers are never computed or read (round 2, item 6). */
   r30: {
@@ -618,12 +624,16 @@ export interface ArmReport {
   remoteRoutes: string[];
   /** Rows on a local lane (reranking, embeddings), by task: not in R30, listed beside it (D53 R6). */
   localRowsByTask: Record<string, number>;
-  /** T183's proof: receipts, the sizes they name, answers to the windowed prompt, coverage operations. */
+  /**
+   * T183's proof: receipts, the sizes they name, answers to the windowed prompt, and the coverage blocks the receipts
+   * carry (`coverageOperations` counts the receipts that carry one; `coverageWindows` is the windows they sum to).
+   */
   window: {
     receipts: number;
     sizes: Array<number | null>;
     answers: number;
     coverageOperations: number;
+    coverageWindows: number;
     /** T183's coverage totals: repair calls sent, those that failed, passages left unaccounted for, items dropped at the merge bounds. */
     coverageRepairs: number;
     failedCoverageRepairs: number;
@@ -645,6 +655,7 @@ const noWindow: ArmReport["window"] = {
   sizes: [],
   answers: 0,
   coverageOperations: 0,
+  coverageWindows: 0,
   coverageRepairs: 0,
   failedCoverageRepairs: 0,
   unaccountedPassages: 0,
@@ -703,6 +714,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
       window: noWindow
     };
   const coverage = read.facts.export.windowCoverage;
+  const reread = rereadOf(read.facts.export);
   const window: ArmReport["window"] = {
     receipts: read.facts.export.windowReceipts.length,
     sizes: [
@@ -710,6 +722,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     ],
     answers: read.share.windowAnswers,
     coverageOperations: coverage.operations,
+    coverageWindows: coverage.windows,
     coverageRepairs: coverage.coverageRepairs,
     failedCoverageRepairs: coverage.failedCoverageRepairs,
     unaccountedPassages: coverage.unaccountedPassages,
@@ -727,12 +740,14 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
       notesDigest: null,
       entities: null,
       share: null,
-      window
+      window,
+      ...(reread ? { exportReread: reread } : {})
     };
   const metrics = metricsOf(read);
   const r30: R30Result = metrics.r30;
   return {
     ...base,
+    ...(reread ? { exportReread: reread } : {}),
     liveTokens,
     r30: {
       fit: r30.r30,
@@ -784,6 +799,19 @@ export function retryFlags(arms: readonly ArmReport[]): string[] {
   );
 }
 
+const toolText = (tool: ArmExportTool | null | undefined, none: string) =>
+  tool ? `tool commit ${tool.commit}${tool.dirty ? " (with uncommitted changes)" : ""}` : none;
+
+/** The note a re-read export carries into its arm's report: what it replaced, and both tools. */
+function rereadOf(exported: ArmExport): ArmReport["exportReread"] {
+  if (!exported.replaces) return undefined;
+  return {
+    replaced: exported.replaces,
+    exportedAt: exported.exportedAt,
+    tool: exported.tool ?? null
+  };
+}
+
 export function renderArmMarkdown(report: ArmReport): string {
   const v = report.validity;
   const lines = [
@@ -818,7 +846,12 @@ export function renderArmMarkdown(report: ArmReport): string {
           "No measures: a void attempt's R30, digest, entities and share are neither computed nor read."
         ]),
     `Record retries: ${retriesText(report.recordRetries)}`,
-    `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers, ${report.window.coverageOperations} coverage operations; coverage repairs ${report.window.coverageRepairs} (${report.window.failedCoverageRepairs} failed), ${report.window.unaccountedPassages} unaccounted passages, dropped at the merge bounds ${report.window.droppedAtBounds.entities} entities and ${report.window.droppedAtBounds.relations} relations (batch arms cannot drop at bounds: subtract before comparing any salvage figure, never add the two records)`,
+    `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers; coverage read from the receipts' coverage blocks (not from monitoring operations): ${report.window.coverageOperations} receipts carry one, summing ${report.window.coverageWindows} windows; coverage repairs ${report.window.coverageRepairs} (${report.window.failedCoverageRepairs} failed), ${report.window.unaccountedPassages} unaccounted passages, dropped at the merge bounds ${report.window.droppedAtBounds.entities} entities and ${report.window.droppedAtBounds.relations} relations (batch arms cannot drop at bounds: subtract before comparing any salvage figure, never add the two records)`,
+    ...(report.exportReread
+      ? [
+          `Export read again (--export --replace): the export of ${report.exportReread.replaced.exportedAt}, kept as ${report.exportReread.replaced.file}, was read by ${toolText(report.exportReread.replaced.tool, `an earlier tool that recorded no commit; the run's build commit is ${report.commit}`)}; this one was read at ${report.exportReread.exportedAt} by ${toolText(report.exportReread.tool, "a tool that recorded no commit")}`
+        ]
+      : []),
     `Live embeddings that are not the note layer's (expected, D53 R1): ${
       Object.entries(report.liveOtherEmbeddings)
         .map(([operation, calls]) => `${operation} ${calls}`)
