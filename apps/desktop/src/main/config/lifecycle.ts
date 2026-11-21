@@ -53,6 +53,8 @@ export const LifecycleConfigSchema = z
         migrationsDeadlineMs: milliseconds(3_600_000),
         /** The pool is given this long to hand back its connections before the sidecar stops. */
         poolCloseTimeoutMs: milliseconds(600_000),
+        /** The most connections the pool holds. */
+        poolMax: z.number().int().min(1).max(1_000),
         /** A pooled connection idle this long is closed. */
         poolIdleTimeoutMs: milliseconds(3_600_000),
         /** A connection that is not made within this long fails. */
@@ -62,22 +64,16 @@ export const LifecycleConfigSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    // The database step is the last one: asking the pool to close and then the sidecar to stop must
-    // fit in its own budget, or the quit would abandon the stop it exists to make.
-    const stop = value.database.poolCloseTimeoutMs + value.database.sidecarShutdownTimeoutMs;
+    // The database step is the last one. Its worst case is the pool's close, then the sidecar's
+    // `pg_ctl stop` bounded by `sidecarShutdownTimeoutMs`, then, when that fails, `terminateChild`
+    // bounded by the same value (`PostgresSidecarManager.stop()`, packages/db/src/sidecar/manager.ts).
+    // The step's budget must cover all three, or the quit abandons the stop it exists to make.
+    const stop = value.database.poolCloseTimeoutMs + 2 * value.database.sidecarShutdownTimeoutMs;
     if (stop > value.shutdown.stepBudgetsMs.database)
       context.addIssue({
         code: "custom",
         path: ["shutdown", "stepBudgetsMs", "database"],
         message: "lifecycle.config.databaseStepBelowStop"
-      });
-    // A quit during the first start waits for its migrations: the step must cover the start.
-    const start = value.database.startDeadlineMs + value.database.migrationsDeadlineMs;
-    if (start > value.shutdown.stepBudgetsMs.serviceStartup)
-      context.addIssue({
-        code: "custom",
-        path: ["shutdown", "stepBudgetsMs", "serviceStartup"],
-        message: "lifecycle.config.startupStepBelowStart"
       });
   });
 export type LifecycleConfig = z.infer<typeof LifecycleConfigSchema>;
@@ -117,6 +113,7 @@ export const lifecycleConfig: Readonly<LifecycleConfig> = deepFreeze(
       startDeadlineMs: 45_000,
       migrationsDeadlineMs: 30_000,
       poolCloseTimeoutMs: 10_000,
+      poolMax: 5,
       poolIdleTimeoutMs: 30_000,
       poolConnectionTimeoutMs: 5_000
     }

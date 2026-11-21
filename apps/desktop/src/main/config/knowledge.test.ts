@@ -10,13 +10,15 @@ describe("the knowledge clocks and pages (F6 D34, T190)", () => {
       askTimeoutMs: 120_000,
       askRateLimitWait: { maxWaitMs: 30_000, reserveMs: 15_000 },
       relationMaintenanceIntervalMs: 30_000,
+      maxInlineAssetBytes: 5 * 1024 * 1024,
       obsidianDelivery: {
         pageTargets: 200,
         pageBytes: 4_000_000,
         pageMs: 1_000,
         fileBytes: 2_000_000,
         renderBatch: 8,
-        reportedFailures: 50
+        reportedFailures: 50,
+        reportedKeptLimit: 200
       }
     });
     expect(Object.isFrozen(knowledgeConfig)).toBe(true);

@@ -37,9 +37,33 @@ interface Constant {
   /** Its value, unchanged. */
   value: number;
   /** What the file must now contain, and what it must no longer contain. */
-  reads: string;
+  reads: Array<string | RegExp>;
   literal?: RegExp;
 }
+
+/** The label each step carries in `index.ts` (its log name). */
+const stepLabels: Record<(typeof shutdownStepNames)[number], string> = {
+  windowAndTray: "window and tray",
+  serviceStartup: "service startup",
+  soakDriver: "soak driver and fake providers",
+  integrationGateway: "integration gateway",
+  jobSupervisor: "job supervisor",
+  topicTree: "topic tree",
+  localModels: "local models",
+  obsidianSync: "Obsidian sync",
+  questions: "questions",
+  aiRuntime: "AI runtime",
+  settings: "settings",
+  eventBus: "event bus",
+  database: "database"
+};
+
+/** `name: "<label>"` then, past any comments, `timeoutMs: budgets.<key>` in the same step object. */
+const ownBudget = (step: (typeof shutdownStepNames)[number]) =>
+  new RegExp(
+    `name: "${stepLabels[step]}",\\s*(?:\\/\\/[^\\n]*\\s*)*timeoutMs: budgets\\.${step},`,
+    "u"
+  );
 
 const stepValues: Record<(typeof shutdownStepNames)[number], number> = {
   windowAndTray: 2_000,
@@ -71,14 +95,14 @@ const constants: Constant[] = [
     file: `${main}index.ts`,
     key: `lifecycle.shutdown.stepBudgetsMs.${step}`,
     value: stepValues[step],
-    reads: `budgets.${step}`
+    reads: [ownBudget(step)]
   })),
   {
     name: "shutdownExitGraceMs",
     file: `${services}application-shutdown.ts`,
     key: "lifecycle.shutdown.exitGraceMs",
     value: 15_000,
-    reads: "lifecycleConfig.shutdown.exitGraceMs",
+    reads: ["lifecycleConfig.shutdown.exitGraceMs"],
     literal: /15_000/u
   },
   {
@@ -86,7 +110,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.sidecarStartupTimeoutMs",
     value: 30_000,
-    reads: "lifecycleConfig.database.sidecarStartupTimeoutMs",
+    reads: ["lifecycleConfig.database.sidecarStartupTimeoutMs"],
     literal: /startupTimeoutMs: 30_000/u
   },
   {
@@ -94,7 +118,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.sidecarShutdownTimeoutMs",
     value: 10_000,
-    reads: "lifecycleConfig.database.sidecarShutdownTimeoutMs",
+    reads: ["lifecycleConfig.database.sidecarShutdownTimeoutMs"],
     literal: /shutdownTimeoutMs: 10_000/u
   },
   {
@@ -102,7 +126,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.startDeadlineMs",
     value: 45_000,
-    reads: "lifecycleConfig.database.startDeadlineMs",
+    reads: ["lifecycleConfig.database.startDeadlineMs"],
     literal: /45_000/u
   },
   {
@@ -110,7 +134,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.migrationsDeadlineMs",
     value: 30_000,
-    reads: "lifecycleConfig.database.migrationsDeadlineMs",
+    reads: ["lifecycleConfig.database.migrationsDeadlineMs"],
     literal: /^\s*30_000,$/mu
   },
   {
@@ -118,7 +142,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.poolCloseTimeoutMs",
     value: 10_000,
-    reads: "lifecycleConfig.database.poolCloseTimeoutMs",
+    reads: ["lifecycleConfig.database.poolCloseTimeoutMs"],
     literal: /const poolCloseTimeoutMs/u
   },
   {
@@ -126,7 +150,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.poolIdleTimeoutMs",
     value: 30_000,
-    reads: "lifecycleConfig.database.poolIdleTimeoutMs",
+    reads: ["lifecycleConfig.database.poolIdleTimeoutMs"],
     literal: /idleTimeoutMillis: 30_000/u
   },
   {
@@ -134,7 +158,7 @@ const constants: Constant[] = [
     file: database,
     key: "lifecycle.database.poolConnectionTimeoutMs",
     value: 5_000,
-    reads: "lifecycleConfig.database.poolConnectionTimeoutMs",
+    reads: ["lifecycleConfig.database.poolConnectionTimeoutMs"],
     literal: /connectionTimeoutMillis: 5_000/u
   },
 
@@ -144,7 +168,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.maxBytes",
     value: 512 * mebibyte,
-    reads: "importMaxBytes()",
+    reads: [/importMaxBytes\(/u],
     literal: /512 \* 1024 \* 1024/u
   },
   {
@@ -152,7 +176,7 @@ const constants: Constant[] = [
     file: `${services}import-drop.ts`,
     key: "import.maxBytes",
     value: 512 * mebibyte,
-    reads: "importMaxBytes",
+    reads: [/importMaxBytes\(/u],
     literal: /512 \* 1024 \* 1024/u
   },
   {
@@ -160,7 +184,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.previewCharacters",
     value: 20_000,
-    reads: "defaultImportConfig.previewCharacters",
+    reads: ["defaultImportConfig.previewCharacters"],
     literal: /20_000/u
   },
   {
@@ -168,7 +192,7 @@ const constants: Constant[] = [
     file: estimate,
     key: "import.previewCharacters",
     value: 20_000,
-    reads: "defaultImportConfig.previewCharacters",
+    reads: ["defaultImportConfig.previewCharacters"],
     literal: /= 20_000/u
   },
   {
@@ -176,7 +200,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.preparedFileTtlMs",
     value: 30 * 60_000,
-    reads: "defaultImportConfig.preparedFileTtlMs",
+    reads: ["defaultImportConfig.preparedFileTtlMs"],
     literal: /30 \* 60_000/u
   },
   {
@@ -184,7 +208,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.preparedFilesMax",
     value: 10,
-    reads: "defaultImportConfig.preparedFilesMax",
+    reads: ["defaultImportConfig.preparedFilesMax"],
     literal: /size - 10;/u
   },
   {
@@ -192,7 +216,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.docling.timeoutMs",
     value: 5 * 60_000,
-    reads: "docling.timeoutMs",
+    reads: ["docling.timeoutMs"],
     literal: /5 \* 60_000/u
   },
   {
@@ -200,7 +224,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.docling.maxOutputBytes",
     value: 256 * mebibyte,
-    reads: "docling.maxOutputBytes",
+    reads: ["docling.maxOutputBytes"],
     literal: /256 \* 1024 \* 1024/u
   },
   {
@@ -208,7 +232,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.docling.maxPages",
     value: 500,
-    reads: "docling.maxPages",
+    reads: ["docling.maxPages"],
     literal: /MAX_PAGES, 500/u
   },
   {
@@ -216,7 +240,7 @@ const constants: Constant[] = [
     file: ingestion,
     key: "import.docling.numThreads",
     value: 4,
-    reads: "docling.numThreads",
+    reads: ["docling.numThreads"],
     literal: /NUM_THREADS, 4/u
   },
   {
@@ -224,7 +248,7 @@ const constants: Constant[] = [
     file: "packages/conversion/src/chunking.ts",
     key: "chunking.targetCharacters",
     value: 1_600,
-    reads: "defaultChunkingConfig.targetCharacters",
+    reads: ["defaultChunkingConfig.targetCharacters"],
     literal: /1_600/u
   },
   {
@@ -232,7 +256,7 @@ const constants: Constant[] = [
     file: "packages/conversion/src/chunking.ts",
     key: "chunking.maxCharacters",
     value: 2_400,
-    reads: "defaultChunkingConfig.maxCharacters",
+    reads: ["defaultChunkingConfig.maxCharacters"],
     literal: /2_400/u
   },
   {
@@ -240,7 +264,7 @@ const constants: Constant[] = [
     file: estimate,
     key: "chunking.targetCharacters",
     value: 1_600,
-    reads: "defaultChunkingConfig.targetCharacters",
+    reads: ["defaultChunkingConfig.targetCharacters"],
     literal: /1_600/u
   },
 
@@ -250,7 +274,9 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.requestTimeoutMs",
     value: 5_000,
-    reads: "networkConfig.enrichment.requestTimeoutMs",
+    reads: [
+      /this\.timeoutMs = options\.timeoutMs \?\?\s+networkConfig\.enrichment\.requestTimeoutMs/u
+    ],
     literal: /\?\? 5_000/u
   },
   {
@@ -258,7 +284,9 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.openLibraryRequestTimeoutMs",
     value: 15_000,
-    reads: "networkConfig.enrichment.openLibraryRequestTimeoutMs",
+    reads: [
+      /this\.options\.timeoutMs \?\?\s+networkConfig\.enrichment\.openLibraryRequestTimeoutMs/u
+    ],
     literal: /15_000/u
   },
   {
@@ -266,7 +294,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.openLibraryIntervalMs",
     value: 1_000,
-    reads: "networkConfig.enrichment.openLibraryIntervalMs",
+    reads: ["networkConfig.enrichment.openLibraryIntervalMs"],
     literal: /\?\? 1_000/u
   },
   {
@@ -274,7 +302,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.cacheTtlMs",
     value: 24 * 60 * 60_000,
-    reads: "networkConfig.enrichment.cacheTtlMs",
+    reads: ["networkConfig.enrichment.cacheTtlMs"],
     literal: /24 \* 60 \* 60_000/u
   },
   {
@@ -282,7 +310,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.failedPreviewTtlMs",
     value: 5 * 60_000,
-    reads: "networkConfig.enrichment.failedPreviewTtlMs",
+    reads: ["networkConfig.enrichment.failedPreviewTtlMs"],
     literal: /5 \* 60_000/u
   },
   {
@@ -290,7 +318,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.coverMaxBytes",
     value: 10 * mebibyte,
-    reads: "networkConfig.enrichment.coverMaxBytes",
+    reads: ["networkConfig.enrichment.coverMaxBytes"],
     literal: /10 \* 1024 \* 1024/u
   },
   {
@@ -298,7 +326,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.coverPreviewMaxBytes",
     value: 2 * mebibyte,
-    reads: "networkConfig.enrichment.coverPreviewMaxBytes",
+    reads: ["networkConfig.enrichment.coverPreviewMaxBytes"],
     literal: /2 \* 1024 \* 1024/u
   },
   {
@@ -306,7 +334,7 @@ const constants: Constant[] = [
     file: enrichment,
     key: "network.enrichment.coverPreviewCandidates",
     value: 5,
-    reads: "networkConfig.enrichment.coverPreviewCandidates",
+    reads: ["networkConfig.enrichment.coverPreviewCandidates"],
     literal: /index >= 5/u
   },
   {
@@ -314,7 +342,7 @@ const constants: Constant[] = [
     file: preview,
     key: "network.urlPreview.fetchTimeoutMs",
     value: 12_000,
-    reads: "networkConfig.urlPreview.fetchTimeoutMs",
+    reads: ["networkConfig.urlPreview.fetchTimeoutMs"],
     literal: /12_000/u
   },
   {
@@ -322,7 +350,7 @@ const constants: Constant[] = [
     file: preview,
     key: "network.urlPreview.bodyMaxBytes",
     value: 5 * mebibyte,
-    reads: "networkConfig.urlPreview.bodyMaxBytes",
+    reads: ["networkConfig.urlPreview.bodyMaxBytes"],
     literal: /5 \* 1024 \* 1024/u
   },
   {
@@ -330,7 +358,7 @@ const constants: Constant[] = [
     file: gateway,
     key: "network.gateway.bodyMaxBytes",
     value: 10 * mebibyte,
-    reads: "networkConfig.gateway.bodyMaxBytes",
+    reads: ["networkConfig.gateway.bodyMaxBytes"],
     literal: /const maxBodyBytes/u
   },
   {
@@ -338,7 +366,7 @@ const constants: Constant[] = [
     file: gateway,
     key: "network.gateway.sessionLifetimeMs",
     value: 24 * 60 * 60 * 1000,
-    reads: "networkConfig.gateway.sessionLifetimeMs",
+    reads: ["networkConfig.gateway.sessionLifetimeMs"],
     literal: /const sessionLifetimeMs/u
   },
 
@@ -348,7 +376,7 @@ const constants: Constant[] = [
     file: `${services}consultation-service.ts`,
     key: "knowledge.askTimeoutMs",
     value: 120_000,
-    reads: "knowledgeConfig.askTimeoutMs",
+    reads: ["knowledgeConfig.askTimeoutMs"],
     literal: /120_000/u
   },
   {
@@ -356,7 +384,7 @@ const constants: Constant[] = [
     file: `${services}consultation-service.ts`,
     key: "knowledge.askRateLimitWait.maxWaitMs",
     value: 30_000,
-    reads: "knowledgeConfig.askRateLimitWait",
+    reads: ["knowledgeConfig.askRateLimitWait", "askRateLimitWait.maxWaitMs"],
     literal: /30_000/u
   },
   {
@@ -364,7 +392,7 @@ const constants: Constant[] = [
     file: `${services}consultation-service.ts`,
     key: "knowledge.askRateLimitWait.reserveMs",
     value: 15_000,
-    reads: "knowledgeConfig.askRateLimitWait",
+    reads: ["knowledgeConfig.askRateLimitWait", "askRateLimitWait.reserveMs"],
     literal: /15_000/u
   },
   {
@@ -372,26 +400,74 @@ const constants: Constant[] = [
     file: `${services}job-supervisor.ts`,
     key: "knowledge.relationMaintenanceIntervalMs",
     value: 30_000,
-    reads: "knowledgeConfig.relationMaintenanceIntervalMs",
+    reads: ["knowledgeConfig.relationMaintenanceIntervalMs"],
     literal: /const relationMaintenanceIntervalMs/u
   },
   ...(
     [
-      ["pageTargets", 200],
-      ["pageBytes", 4_000_000],
-      ["pageMs", 1_000],
-      ["fileBytes", 2_000_000],
-      ["renderBatch", 8],
-      ["reportedFailures", 50]
+      ["pageTargets", 200, ["config.pageTargets"]],
+      ["pageBytes", 4_000_000, ["config.pageBytes"]],
+      ["pageMs", 1_000, ["config.pageMs"]],
+      ["fileBytes", 2_000_000, ["this.delivery().fileBytes", "obsidianDeliveryConfig.fileBytes"]],
+      ["renderBatch", 8, ["config.renderBatch"]],
+      ["reportedFailures", 50, ["config.reportedFailures"]]
     ] as const
-  ).map(([key, value]): Constant => ({
+  ).map(([key, value, sites]): Constant => ({
     name: `Obsidian delivery ${key}`,
     file: `${services}obsidian-wiki-projection.ts`,
     key: `knowledge.obsidianDelivery.${key}`,
     value,
-    reads: "knowledgeConfig.obsidianDelivery",
+    reads: ["knowledgeConfig.obsidianDelivery", ...sites],
     literal: new RegExp(`^\\s*${key}: [0-9_]+,?$`, "mu")
-  }))
+  })),
+  {
+    name: "reportedKeptLimit",
+    file: `${services}obsidian-wiki-retire.ts`,
+    key: "knowledge.obsidianDelivery.reportedKeptLimit",
+    value: 200,
+    reads: ["knowledgeConfig.obsidianDelivery.reportedKeptLimit"],
+    literal: /const reportedKeptLimit/u
+  },
+  {
+    name: "maxInlineAssetBytes",
+    file: `${services}knowledge-service.ts`,
+    key: "knowledge.maxInlineAssetBytes",
+    value: 5 * mebibyte,
+    reads: ["knowledgeConfig.maxInlineAssetBytes"],
+    literal: /const maxInlineAssetBytes/u
+  },
+  {
+    name: "codex OAuth tokenTimeoutMs",
+    file: `${services}openai-codex-oauth.ts`,
+    key: "network.codexOAuth.tokenTimeoutMs",
+    value: 30_000,
+    reads: ["AbortSignal.timeout(networkConfig.codexOAuth.tokenTimeoutMs)"],
+    literal: /const tokenTimeoutMs/u
+  },
+  {
+    name: "codex OAuth loginTimeoutMs",
+    file: `${services}openai-codex-oauth.ts`,
+    key: "network.codexOAuth.loginTimeoutMs",
+    value: 5 * 60_000,
+    reads: ["networkConfig.codexOAuth.loginTimeoutMs"],
+    literal: /const loginTimeoutMs/u
+  },
+  {
+    name: "codex OAuth maximumTokenResponseBytes",
+    file: `${services}openai-codex-oauth.ts`,
+    key: "network.codexOAuth.tokenResponseMaxBytes",
+    value: mebibyte,
+    reads: ["networkConfig.codexOAuth.tokenResponseMaxBytes"],
+    literal: /const maximumTokenResponseBytes/u
+  },
+  {
+    name: "database pool max",
+    file: database,
+    key: "lifecycle.database.poolMax",
+    value: 5,
+    reads: ["lifecycleConfig.database.poolMax"],
+    literal: /max: 5,/u
+  }
 ];
 
 const valueAt = (key: string): unknown => {
@@ -409,6 +485,12 @@ const leaves = (module: string, node: unknown, path: string[] = []): string[] =>
         leaves(module, child, [...path, part])
       );
 
+/** What a row requires of the text it is read from: every read present, the old literal gone. */
+const holds = (constant: Constant, text: string): boolean =>
+  constant.reads.every((read) =>
+    typeof read === "string" ? text.includes(read) : read.test(text)
+  ) && !(constant.literal?.test(text) ?? false);
+
 /** The shutdown steps of `index.ts`: the block between the two functions around them. */
 const shutdownBlock = () => {
   const text = read(`${main}index.ts`);
@@ -424,12 +506,28 @@ describe("every constant of the four typed-default groups is read from its confi
     "%s",
     (_name, constant) => {
       expect(valueAt(constant.key)).toBe(constant.value);
-      const text = constant.file.endsWith("index.ts") ? shutdownBlock() : read(constant.file);
-      expect(text).toContain(constant.reads);
-      if (constant.literal) expect(text).not.toMatch(constant.literal);
-      if (constant.file.endsWith("index.ts")) expect(text).not.toMatch(/timeoutMs: [0-9_]+,/u);
+      const isIndex = constant.file.endsWith("index.ts");
+      const text = isIndex ? shutdownBlock() : read(constant.file);
+      expect(holds(constant, text)).toBe(true);
+      if (isIndex) expect(text).not.toMatch(/timeoutMs: [0-9_]+,/u);
     }
   );
+
+  it("fails a step that reads another step's budget (the rows can fail)", () => {
+    const swapped = shutdownBlock()
+      .replace("budgets.windowAndTray,", "budgets.__swap__,")
+      .replace("budgets.eventBus,", "budgets.windowAndTray,")
+      .replace("budgets.__swap__,", "budgets.eventBus,");
+    expect(swapped).not.toBe(shutdownBlock());
+    const stepRows = constants.filter((constant) => constant.file.endsWith("index.ts"));
+    const failing = stepRows.filter((constant) => !holds(constant, swapped)).map((row) => row.key);
+    expect(failing.sort()).toEqual([
+      "lifecycle.shutdown.stepBudgetsMs.eventBus",
+      "lifecycle.shutdown.stepBudgetsMs.windowAndTray"
+    ]);
+    // A literal put back in a step fails the block's no-literal check.
+    expect(shutdownBlock().replace("budgets.topicTree,", "5_000,")).toMatch(/timeoutMs: [0-9_]+,/u);
+  });
 
   it("lists every number the five config modules hold", () => {
     const held = Object.entries(configs)

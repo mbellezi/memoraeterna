@@ -18,6 +18,8 @@ export const KnowledgeConfigSchema = z
     askRateLimitWait: z.object({ maxWaitMs: ms, reserveMs: ms }).strict(),
     /** How often an idle heavy loop looks for relation maintenance (decider waits, the daily sweep). */
     relationMaintenanceIntervalMs: ms,
+    /** The largest image the Ask inlines into an answer as an asset. */
+    maxInlineAssetBytes: positive(1024 * 1024 * 1024),
     /** The Obsidian delivery pages (`obsidian-wiki-projection.ts`). */
     obsidianDelivery: z
       .object({
@@ -32,7 +34,9 @@ export const KnowledgeConfigSchema = z
         /** Targets rendered at once inside a page. */
         renderBatch: positive(10_000),
         /** Failed files a page result names (the count is always exact). */
-        reportedFailures: positive(10_000)
+        reportedFailures: positive(10_000),
+        /** Kept files the retirement report lists (the total is always exact). */
+        reportedKeptLimit: positive(100_000)
       })
       .strict()
   })
@@ -52,13 +56,15 @@ export const knowledgeConfig: Readonly<KnowledgeConfig> = deepFreeze(
     askTimeoutMs: 120_000,
     askRateLimitWait: { maxWaitMs: 30_000, reserveMs: 15_000 },
     relationMaintenanceIntervalMs: 30_000,
+    maxInlineAssetBytes: 5 * 1024 * 1024,
     obsidianDelivery: {
       pageTargets: 200,
       pageBytes: 4_000_000,
       pageMs: 1_000,
       fileBytes: 2_000_000,
       renderBatch: 8,
-      reportedFailures: 50
+      reportedFailures: 50,
+      reportedKeptLimit: 200
     }
   })
 );

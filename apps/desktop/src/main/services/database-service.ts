@@ -207,7 +207,7 @@ export class DatabaseService {
       this.setStatus("migrating");
       this.pool = createPgPool({
         connectionString: this.connection.connectionString,
-        max: 5,
+        max: lifecycleConfig.database.poolMax,
         idleTimeoutMillis: lifecycleConfig.database.poolIdleTimeoutMs,
         connectionTimeoutMillis: lifecycleConfig.database.poolConnectionTimeoutMs,
         onError: (error) => {

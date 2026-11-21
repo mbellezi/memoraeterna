@@ -37,6 +37,16 @@ export const NetworkConfigSchema = z
         bodyMaxBytes: bytes
       })
       .strict(),
+    codexOAuth: z
+      .object({
+        /** The bound on a token request to the OAuth server. */
+        tokenTimeoutMs: ms,
+        /** How long a sign-in waits for the browser's callback. */
+        loginTimeoutMs: ms,
+        /** The largest token response read. */
+        tokenResponseMaxBytes: bytes
+      })
+      .strict(),
     gateway: z
       .object({
         /** The largest request body the integration gateway reads. */
@@ -70,6 +80,11 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       coverPreviewCandidates: 5
     },
     urlPreview: { fetchTimeoutMs: 12_000, bodyMaxBytes: 5 * 1024 * 1024 },
+    codexOAuth: {
+      tokenTimeoutMs: 30_000,
+      loginTimeoutMs: 5 * 60_000,
+      tokenResponseMaxBytes: 1024 * 1024
+    },
     gateway: { bodyMaxBytes: 10 * 1024 * 1024, sessionLifetimeMs: 24 * 60 * 60 * 1000 }
   })
 );

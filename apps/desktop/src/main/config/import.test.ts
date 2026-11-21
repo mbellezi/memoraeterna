@@ -33,6 +33,31 @@ describe("the import caps in main (F6 D34, T190)", () => {
     expect(config.maxBytes).toBe(defaultImportConfig.maxBytes);
   });
 
+  it("uses any positive safe integer, however large, and never throws", () => {
+    // Out of any sensible range, but what the readers of these variables have always accepted.
+    const cases: Array<
+      [Record<string, string>, (config: ReturnType<typeof resolveImportConfig>) => number, number]
+    > = [
+      [{ MEMORA_DOCLING_NUM_THREADS: "512" }, (config) => config.docling.numThreads, 512],
+      [{ MEMORA_DOCLING_MAX_PAGES: "200000" }, (config) => config.docling.maxPages, 200_000],
+      [
+        { MEMORA_DOCLING_TIMEOUT_MS: String(25 * 60 * 60_000) },
+        (config) => config.docling.timeoutMs,
+        25 * 60 * 60_000
+      ],
+      [
+        { MEMORA_DOCLING_MAX_OUTPUT_BYTES: String(2 ** 40) },
+        (config) => config.docling.maxOutputBytes,
+        2 ** 40
+      ],
+      [{ MEMORA_MAX_IMPORT_BYTES: String(2 ** 50) }, (config) => config.maxBytes, 2 ** 50]
+    ];
+    for (const [env, read, expected] of cases) {
+      expect(() => resolveImportConfig(env)).not.toThrow();
+      expect(read(resolveImportConfig(env))).toBe(expected);
+    }
+  });
+
   it("refuses a value that is not a positive safe integer and keeps the default", () => {
     for (const bad of ["-1", "0", "", "abc", "1.5", "9007199254740993", "1e400", " "]) {
       const env = {

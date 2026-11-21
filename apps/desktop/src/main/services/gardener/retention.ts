@@ -26,7 +26,7 @@ import type { LightJobExecutor } from "../job-lanes.js";
  */
 export { gardenerRetentionJobType };
 const dedupeKey = gardenerRetentionJobType;
-const dayMs = 24 * 60 * 60 * 1000;
+const msPerDay = 24 * 60 * 60 * 1000;
 
 /** How long after the app starts the first pass may run when none is due earlier. */
 export const retentionStartDelayMs = 10 * 60 * 1000;
@@ -69,12 +69,12 @@ export async function runRetention(
   }
 ): Promise<RetentionReport> {
   const config = options.config ?? changeSetConfig.retention;
-  const changeSetsBefore = new Date(options.now.getTime() - config.changeSetDays * dayMs);
+  const changeSetsBefore = new Date(options.now.getTime() - config.changeSetDays * msPerDay);
   // Topic change-sets are kept at least as long as the history reads back (`topicChangeSetMinDays`).
   const topicChangeSetsBefore = new Date(
-    Math.min(changeSetsBefore.getTime(), options.now.getTime() - topicChangeSetMinDays * dayMs)
+    Math.min(changeSetsBefore.getTime(), options.now.getTime() - topicChangeSetMinDays * msPerDay)
   );
-  const jobsBefore = new Date(options.now.getTime() - config.jobDays * dayMs);
+  const jobsBefore = new Date(options.now.getTime() - config.jobDays * msPerDay);
   const pruned = { topic: 0, relation: 0, overview: 0, jobs: 0 };
   let complete = true;
   const steps: Array<[keyof typeof pruned, Date]> = [
@@ -146,7 +146,7 @@ export function retentionJobExecutor(options: RetentionJobOptions): LightJobExec
         signal
       });
       // An unfinished pass continues at once; a finished one comes back tomorrow.
-      await scheduleRetention(createJobRepository(pool), report.complete ? dayMs : 0);
+      await scheduleRetention(createJobRepository(pool), report.complete ? msPerDay : 0);
       return { status: "completed", ...report };
     }
   };

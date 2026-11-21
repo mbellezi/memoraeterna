@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 
+import { networkConfig } from "../config/network.js";
+
 const clientId = "app_EMoamEEZ73f0CkXaXp7hrann";
 const authorizeUrl = "https://auth.openai.com/oauth/authorize";
 const tokenUrl = "https://auth.openai.com/oauth/token";
@@ -8,9 +10,6 @@ const redirectUri = "http://localhost:1455/auth/callback";
 const callbackHost = "localhost";
 const callbackPort = 1455;
 const callbackPath = "/auth/callback";
-const tokenTimeoutMs = 30_000;
-const loginTimeoutMs = 5 * 60_000;
-const maximumTokenResponseBytes = 1024 * 1024;
 
 export interface OpenAiCodexCredential {
   access: string;
@@ -126,10 +125,10 @@ async function requestTokens(
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body,
-    signal: AbortSignal.timeout(tokenTimeoutMs)
+    signal: AbortSignal.timeout(networkConfig.codexOAuth.tokenTimeoutMs)
   });
   const text = await response.text();
-  if (Buffer.byteLength(text) > maximumTokenResponseBytes)
+  if (Buffer.byteLength(text) > networkConfig.codexOAuth.tokenResponseMaxBytes)
     throw new Error("errors.ai.oauthTokenResponseInvalid");
   if (!response.ok) throw new Error(`errors.ai.oauthTokenExchangeFailed:${response.status}`);
   const payload = JSON.parse(text) as TokenResponse;
@@ -227,7 +226,7 @@ async function waitForCallback(
     server.listen(callbackPort, callbackHost);
     timeout = setTimeout(
       () => settle(() => reject(new Error("errors.ai.oauthTimedOut"))),
-      loginTimeoutMs
+      networkConfig.codexOAuth.loginTimeoutMs
     );
     timeout.unref?.();
   });

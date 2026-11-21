@@ -18,6 +18,11 @@ describe("the network caps (F6 D34, T190)", () => {
         coverPreviewCandidates: 5
       },
       urlPreview: { fetchTimeoutMs: 12_000, bodyMaxBytes: 5 * mebibyte },
+      codexOAuth: {
+        tokenTimeoutMs: 30_000,
+        loginTimeoutMs: 5 * 60_000,
+        tokenResponseMaxBytes: mebibyte
+      },
       gateway: { bodyMaxBytes: 10 * mebibyte, sessionLifetimeMs: 24 * 60 * 60 * 1000 }
     });
     expect(Object.isFrozen(networkConfig)).toBe(true);

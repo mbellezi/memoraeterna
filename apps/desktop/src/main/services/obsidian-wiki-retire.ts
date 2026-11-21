@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { knowledgeConfig } from "../config/knowledge.js";
+
 import {
   createObsidianSyncRepository,
   createObsidianWikiRepository,
@@ -59,7 +61,6 @@ export interface RetireSummary {
   failed: number;
 }
 /** At most this many kept files are listed in the report; the total is always exact. */
-const reportedKeptLimit = 200;
 
 /** The database operations the retirement needs, so the logic runs without PostgreSQL in tests. */
 export interface RetirementStore {
@@ -263,7 +264,7 @@ export class ObsidianWikiRetirement {
       else if (metadata.outcome === "absent") report.absent += 1;
       else {
         report.keptTotal += 1;
-        if (report.kept.length < reportedKeptLimit)
+        if (report.kept.length < knowledgeConfig.obsidianDelivery.reportedKeptLimit)
           report.kept.push({
             id: file.memoraId,
             relativePath: file.relativePath,

@@ -19,7 +19,7 @@
     },
     {
       "path": "packages/db/src/client.ts",
-      "reason": "protocol: the repeat interval of a PostgreSQL query cancel (D34 leaves protocol constants out)"
+      "reason": "package default; the DB package cannot read main's config"
     },
     {
       "path": "packages/domain/src/change-sets.ts",
@@ -50,10 +50,6 @@
       "reason": "repository input default: LIMITs of the locator queries and a redirect depth guard"
     },
     {
-      "path": "packages/db/src/repositories/homeDigestRepository.ts",
-      "reason": "unit: milliseconds in a day, not a tunable"
-    },
-    {
       "path": "packages/db/src/repositories/relationEventRepository.ts",
       "reason": "repository input default: statement batch size"
     },
@@ -82,16 +78,8 @@
       "reason": "guard: how deep parts nest under a source"
     },
     {
-      "path": "apps/desktop/src/main/services/relations/relation-explain-backfill.ts",
-      "reason": "unit: milliseconds in a day, not a tunable"
-    },
-    {
-      "path": "apps/desktop/src/main/services/topic-tree/topic-overview-job.ts",
-      "reason": "unit: milliseconds in a day, not a tunable"
-    },
-    {
       "path": "apps/desktop/src/main/services/hardware/commands.ts",
-      "reason": "guard: the timeout and output cap on the hardware probe commands"
+      "reason": "a probe timeout and an output cap on the hardware commands: tunables outside D34's four groups (hardware probe, not lifecycle, import, network or knowledge)"
     },
     {
       "path": "apps/desktop/src/main/services/verify-ai-ranker.ts",
@@ -120,6 +108,10 @@
     {
       "path": "apps/desktop/src/main/services/dev/soak-windows.ts",
       "reason": "DEV tooling: the soak driver (D34 leaves DEV tooling out)"
+    },
+    {
+      "path": "packages/db/src/sidecar/manager.ts",
+      "reason": "package default; the DB package cannot read main's config"
     }
   ]
 }

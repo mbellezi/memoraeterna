@@ -4,6 +4,8 @@
 // `apps/desktop/src/main/config/import.ts` applies the overrides that exist today.
 import { z } from "zod";
 
+// Every field an environment variable can override takes any positive safe integer: the readers of
+// those variables never had a ceiling, and a value in the environment must not stop the app starting.
 const positive = (max: number) => z.number().int().min(1).max(max);
 
 export const ImportConfigSchema = z
@@ -19,13 +21,13 @@ export const ImportConfigSchema = z
     docling: z
       .object({
         /** The longest one conversion may run (`MEMORA_DOCLING_TIMEOUT_MS`). */
-        timeoutMs: positive(86_400_000),
+        timeoutMs: positive(Number.MAX_SAFE_INTEGER),
         /** The largest output a conversion may return (`MEMORA_DOCLING_MAX_OUTPUT_BYTES`). */
         maxOutputBytes: positive(Number.MAX_SAFE_INTEGER),
         /** The most pages a conversion reads (`MEMORA_DOCLING_MAX_PAGES`). */
-        maxPages: positive(100_000),
+        maxPages: positive(Number.MAX_SAFE_INTEGER),
         /** The threads the sidecar uses (`MEMORA_DOCLING_NUM_THREADS`). */
-        numThreads: positive(256)
+        numThreads: positive(Number.MAX_SAFE_INTEGER)
       })
       .strict()
   })
