@@ -10,6 +10,7 @@ import {
   toRamoReads
 } from "./__fixtures__/ramo-fixtures";
 import { RamoLens, type RamoLensProps } from "./RamoLens";
+import { fixtures as screenFixtures, render as renderScreen } from "./ramo.screen";
 
 // Ramo in a real DOM: one tab stop (`role="tree"`, design §4.3), rows as tree items with their
 // open state, the arrows of a tree, Enter and Space, and the readout's connections.
@@ -366,5 +367,61 @@ describe("Esc in the outline (design §4.3)", () => {
     // Back to the tree, never a new scope: the selected note stays (round 3 D).
     expect(backToTree).toBe(1);
     expect(scopes).toEqual([]);
+  });
+});
+
+describe("Ramo never outgrows its host (round 3b)", () => {
+  const tokens = (node: Element | null | undefined) =>
+    new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+
+  it("bounds the lens in the screen's page: the sheet and the readout scroll inside, the page never", async () => {
+    // The harness's answers, as the screens tool gives them.
+    const success = screenFixtures.success!;
+    const answer = (name: string) => (input: unknown) =>
+      Promise.resolve((success[name] as (input: unknown) => unknown)(input));
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: { shape: answer("topics.shape"), notes: answer("topics.notes") },
+      objects: { neighborhood: answer("objects.neighborhood") },
+      onAppEvent: () => () => undefined
+    };
+    await dom.render(renderScreen());
+    await settle();
+    const section = dom.document.querySelector('[data-surface="map-ramo"]');
+    expect(section?.getAttribute("data-state")).toBe("success");
+    // The page box: as tall as its stand, a column the lens fills.
+    const page = section!.parentElement;
+    for (const name of ["flex", "h-full", "min-h-0", "flex-col"])
+      expect(tokens(page)).toContain(name);
+    // The lens: a flex child that may shrink below its content.
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+      expect(tokens(section)).toContain(name);
+    // One row as tall as the host, beside the readout.
+    const host = section!.querySelector("[data-ramo-host]");
+    for (const name of ["grid", "flex-1", "min-h-0", "@3xl:grid-rows-[minmax(0,1fr)]"])
+      expect(tokens(host)).toContain(name);
+    // The card hugs its drawing; the drawing scrolls in its own sheet.
+    const card = host!.firstElementChild;
+    for (const name of ["@3xl:self-start", "@3xl:max-h-full"]) expect(tokens(card)).toContain(name);
+    expect(tokens(card?.querySelector("[data-ramo-scroll]"))).toContain("overflow-y-auto");
+    // The readout fills the row; its heading, title, path and actions stay, its lists scroll.
+    const aside = host!.querySelector("aside");
+    expect(tokens(aside)).toContain("min-h-0");
+    const readout = aside!.querySelector("[data-viz-readout]");
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+      expect(tokens(readout)).toContain(name);
+    const scroller = readout!.querySelector("[data-ramo-readout-scroll]");
+    // Positioned, so the rows' screen-reader words (absolute) scroll with it, never past the page.
+    for (const name of ["overflow-y-auto", "relative", "h-full"])
+      expect(tokens(scroller)).toContain(name);
+    expect(tokens(scroller?.parentElement)).toContain("min-h-0");
+    expect(tokens(scroller?.parentElement)).toContain("flex-1");
+    expect(scroller!.querySelector("[data-ramo-connections]")).toBeTruthy();
+    expect(scroller!.contains(readout!.querySelector("h2"))).toBe(false);
+    const actions = [...readout!.querySelectorAll("button")].filter(
+      (button) => !scroller!.contains(button)
+    );
+    expect(actions.length).toBeGreaterThanOrEqual(1);
+    // The test DOM lays nothing out (no scroll sizes): the captures prove that the page never
+    // scrolls; this pins the chain of bounds that makes it so.
   });
 });

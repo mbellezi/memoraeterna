@@ -174,7 +174,7 @@ function Chevron({ x, cy, open }: { x: number; cy: number; open: boolean }) {
         height={16}
         rx={4}
         className="[stroke:var(--border-strong)] group-hover:[stroke:var(--text-secondary)]"
-        style={{ fill: "var(--surface-raised)", strokeWidth: 1 }}
+        style={{ fill: "var(--surface-canvas)", strokeWidth: 1 }}
       />
       <path
         d={open ? `M${x + 5} ${round1(cy - 2)}l4 4 4-4` : `M${x + 7} ${round1(cy - 4)}l4 4-4 4`}
@@ -346,7 +346,7 @@ function RowMarks({ entry, arcX }: { entry: RamoLayoutRow; arcX: number }) {
             style={
               phrase.dashed
                 ? {
-                    fill: "var(--surface-raised)",
+                    fill: "var(--surface-canvas)",
                     stroke: kindColour(phrase.kind),
                     strokeWidth: 1.25
                   }
@@ -804,7 +804,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                           data-mark="mixed-lane"
                           style={{
                             fill: "none",
-                            stroke: "var(--surface-raised)",
+                            stroke: "var(--surface-canvas)",
                             strokeWidth: 1.5
                           }}
                         />
@@ -832,7 +832,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                       >
                         <path
                           d={`M${round1(layout.arcX + 3)} ${y}H${lane}`}
-                          style={{ stroke: "var(--surface-raised)", strokeWidth: 4.5 }}
+                          style={{ stroke: "var(--surface-canvas)", strokeWidth: 4.5 }}
                         />
                         <path
                           d={`M${round1(layout.arcX)} ${y}H${lane}`}
@@ -878,7 +878,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           {view.fadeTop ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_bottom,var(--surface-raised),transparent)]"
+              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_bottom,var(--surface-canvas),transparent)]"
               style={{
                 top: view.strip.top ? ramoBandStrip : 0,
                 height: view.strip.top ? ramoFadeShort : ramoFade
@@ -889,7 +889,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           {view.fadeBottom ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-raised),transparent)]"
+              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-canvas),transparent)]"
               style={{
                 bottom: view.strip.bottom ? ramoBandStrip : 0,
                 height: view.strip.bottom ? ramoFadeShort : ramoFade
@@ -913,7 +913,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                   y={round1(cover.top)}
                   width={round1(cover.x1 - cover.x0)}
                   height={round1(cover.height)}
-                  style={{ fill: "var(--surface-raised)" }}
+                  style={{ fill: "var(--surface-canvas)" }}
                   data-mark="stuck-cover"
                 />
               ))}
@@ -932,7 +932,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                       y={round1(y0)}
                       width={round1(plate.x1 - plate.x0)}
                       height={round1(plate.height)}
-                      style={{ fill: "var(--surface-raised)" }}
+                      style={{ fill: "var(--surface-canvas)" }}
                     />
                     <line
                       x1={round1(plate.x0)}
@@ -990,7 +990,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           {/* The strips, over the rows, only when they have something to say. */}
           {view.strip.top ? (
             <div
-              className="absolute inset-x-0 top-0 bg-surface"
+              className="absolute inset-x-0 top-0 bg-background"
               style={{ height: ramoBandStrip }}
               data-band-strip="top"
             >
@@ -1008,7 +1008,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           ) : null}
           {view.strip.bottom ? (
             <div
-              className="absolute inset-x-0 bottom-0 bg-surface"
+              className="absolute inset-x-0 bottom-0 bg-background"
               style={{ height: ramoBandStrip }}
               data-band-strip="bottom"
             >

@@ -155,7 +155,11 @@ export function MapRoot({
               id: panelDomId(prefix, lens),
               "aria-labelledby": tabDomId(prefix, lens)
             })}
-        className={compact ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-h-0 min-w-0"}
+        // The Ramo is bounded by the page (its sheet and readout scroll inside it, F6 T216 round 3b);
+        // the Árvore and the Grafo keep their own flow.
+        className={
+          compact || lens === "branch" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-h-0 min-w-0"
+        }
       >
         {showsTree ? (
           <ShapeScreen

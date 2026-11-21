@@ -905,7 +905,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     <div className="flex min-w-0 flex-col gap-4" onKeyDown={onKeyDown}>
       <div className="grid min-w-0 gap-6 @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="min-w-0 rounded-lg border border-border bg-surface p-5">
+          <div className="min-w-0 rounded-lg border border-border bg-surface-raised p-5">
             {/* The headline wraps at the frame's width, not balanced to half of it (round 2, §3). */}
             <div ref={chartRef} className="min-w-0 [&_h2]:[text-wrap:pretty]">
               <ChartFrame

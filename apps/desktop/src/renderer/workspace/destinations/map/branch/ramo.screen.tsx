@@ -65,7 +65,8 @@ export const fixtures: ScreenModule["fixtures"] = {
 export function render() {
   const data = reads();
   return (
-    <div className="min-h-[720px] bg-background px-6 py-5 max-[1179px]:px-4">
+    // The Map page's box: as tall as the window, the lens bounded inside it (round 3b).
+    <div className="flex h-full min-h-0 flex-col bg-background px-6 py-5 max-[1179px]:px-4">
       <RamoLens
         t={t}
         active

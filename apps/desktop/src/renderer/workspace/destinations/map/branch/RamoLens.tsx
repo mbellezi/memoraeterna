@@ -105,8 +105,11 @@ export interface RamoLensProps {
 
 /** The display control in the Map's header row (as the Árvore's). */
 function HeaderSlot({ from, children }: { from: HTMLElement | null; children: ReactNode }) {
+  // The lens carries its own `data-surface`: the Map's page is the next one up.
   const slot =
-    from?.closest("[data-surface]")?.querySelector<HTMLElement>("[data-map-header-slot]") ?? null;
+    from?.parentElement
+      ?.closest("[data-surface]")
+      ?.querySelector<HTMLElement>("[data-map-header-slot]") ?? null;
   if (slot) return createPortal(children, slot);
   return <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">{children}</div>;
 }
@@ -143,8 +146,49 @@ function useWindowHeight(fixed?: number): number {
   return fixed ?? height;
 }
 
-/** What the drawing keeps under the window's edge: the key, the frame's and the page's padding. */
-export const ramoTail = (keyLines: number) => 70 + keyLines * 28;
+/**
+ * The bottom of the lens's host, in the same frame as `useChartTop` (the nearest scrolling
+ * ancestor's content, or the page): the lens is bounded by its host, never by the window alone
+ * (round 3b). Null before the first measure and where nothing is laid out (a DOM test).
+ */
+function useHostBottom(): [number | null, (node: HTMLDivElement | null) => void] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [bottom, setBottom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!node) return undefined;
+    let scroller: HTMLElement | null = node;
+    while (scroller && scroller !== document.body) {
+      const overflow = getComputedStyle(scroller).overflowY;
+      if (overflow === "auto" || overflow === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    const read = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const scrolled =
+        scroller && scroller !== document.body ? scroller.scrollTop : (window.scrollY ?? 0);
+      const next = Math.floor(rect.bottom + scrolled);
+      setBottom((before) => (before === next ? before : next));
+    };
+    read();
+    window.addEventListener("resize", read);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    observer?.observe(node);
+    return () => {
+      window.removeEventListener("resize", read);
+      observer?.disconnect();
+    };
+  }, [node]);
+  return [bottom, setNode];
+}
+
+/**
+ * What the card keeps under the drawing: the footer's gap, the key's lines, the card's padding and
+ * border, and a little slack for a key line's rounding.
+ */
+export const ramoTail = (keyLines: number) => 54 + keyLines * 28;
+/** The page's padding under the lens where no host is measured (the window's edge then). */
+const windowPad = 16;
 /** The crumb line and the column heads above the scroll area. */
 const headsHeight = 52;
 /** The scroll area's least height. */
@@ -243,7 +287,7 @@ function KeyChevron({ open }: { open: boolean }) {
         width={15}
         height={15}
         rx={4}
-        style={{ fill: "var(--surface-raised)", stroke: "var(--border-strong)", strokeWidth: 1 }}
+        style={{ fill: "var(--surface-canvas)", stroke: "var(--border-strong)", strokeWidth: 1 }}
       />
       <path
         d={open ? "M4 6l4 4 4-4" : "M6 4l4 4-4 4"}
@@ -302,7 +346,7 @@ function KeyLine({ dashed = false }: { dashed?: boolean }) {
           cy={5}
           r={2.25}
           style={{
-            fill: "var(--surface-raised)",
+            fill: "var(--surface-canvas)",
             stroke: "var(--text-secondary)",
             strokeWidth: 1.25
           }}
@@ -326,7 +370,7 @@ function KeyMixed() {
   return (
     <svg width={28} height={12} viewBox="0 0 28 12" className="block">
       <path d="M1 6H13" style={{ stroke: "var(--text-tertiary)", strokeWidth: 3.5 }} />
-      <path d="M1 6H13" style={{ stroke: "var(--surface-raised)", strokeWidth: 1.5 }} />
+      <path d="M1 6H13" style={{ stroke: "var(--surface-canvas)", strokeWidth: 1.5 }} />
       <MixedGlyph x={16} y={0} />
     </svg>
   );
@@ -367,14 +411,23 @@ function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
  * Under 1200 px of window the key is a one-line disclosure, "Como ler ▸": closed at first, it
  * opens in place, and its state is not kept (round 3 item 1).
  */
-function KeyDisclosure({ label, items }: { label: string; items: readonly HowToReadItem[] }) {
-  const [open, setOpen] = useState(false);
+function KeyDisclosure({
+  label,
+  items,
+  open,
+  onOpenChange
+}: {
+  label: string;
+  items: readonly HowToReadItem[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   return (
     <div className="grid min-w-0 gap-1" data-ramo-key-disclosure={open ? "open" : "closed"}>
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => onOpenChange(!open)}
         className="inline-flex min-h-6 w-fit items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
       >
         {label}
@@ -596,15 +649,20 @@ function RamoScoped(props: RamoLensProps) {
   }, [model, measure, width, t]);
 
   const [chartTop, chartTopRef] = useChartTop(`${model?.drawnRootId ?? ""}:${width ?? 0}`);
-  // Under 1200 px of window the key is a one-line disclosure: its closed line is what the drawing
-  // leaves room for, so opening it never moves the chart.
+  // Under 1200 px of window the key is a one-line disclosure, closed at first. Open, its lines
+  // shorten the drawing's window from below (the chart's top stays), so the card keeps inside its
+  // host (round 3b).
   const keyFolds = viewportWidth < 1200;
   const keyItems = layout ? ramoKeyItems(t, layout) : [];
-  const keyLines = keyFolds ? 1 : layout && width ? keyLinesOf(t, keyItems, width) : 1;
+  const [keyOpen, setKeyOpen] = useState(false);
+  const keyWrapped = layout && width ? keyLinesOf(t, keyItems, width) : 1;
+  const keyLines = keyFolds ? (keyOpen ? 1 + keyWrapped : 1) : keyWrapped;
+  const [hostBottom, hostRef] = useHostBottom();
+  const bottom = hostBottom ?? windowHeight - windowPad;
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
-        Math.min(layout.height, windowHeight - (chartTop ?? 260) - headsHeight - ramoTail(keyLines))
+        Math.min(layout.height, bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines))
       )
     : viewportMin;
 
@@ -855,7 +913,8 @@ function RamoScoped(props: RamoLensProps) {
       data-surface={frame?.surface ?? surfaceId}
       data-state={panelState}
       aria-label={t("map.lens.branch")}
-      className="@container flex min-w-0 flex-col gap-4"
+      // Bounded by its host (round 3b): the sheet and the readout scroll inside, the page never.
+      className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       style={style}
     >
       {/* The toggle row stays in every state, so the card never moves (round 3 item 8). */}
@@ -876,10 +935,19 @@ function RamoScoped(props: RamoLensProps) {
           </ToggleGroupItem>
         </ToggleGroup>
       </HeaderSlot>
+      {/* One row as tall as the host: the card hugs its drawing (sized to fit), the readout fills
+          the row and scrolls its lists under its heading. Stacked (a narrow host), the two scroll
+          together inside the lens. */}
       <div
-        className={`grid min-w-0 gap-6 ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
+        ref={hostRef}
+        className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
+        data-ramo-host=""
       >
-        <div className="min-w-0 rounded-lg border border-border bg-surface p-5">
+        <div
+          // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
+          // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
+          className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${display === "table" ? "@3xl:overflow-y-auto" : ""}`}
+        >
           <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
             <ChartFrame
               t={t}
@@ -896,7 +964,12 @@ function RamoScoped(props: RamoLensProps) {
               switchLink={false}
               howToRead={
                 keyItems.length === 0 ? undefined : keyFolds ? (
-                  <KeyDisclosure label={t("viz.howToRead.label")} items={keyItems} />
+                  <KeyDisclosure
+                    label={t("viz.howToRead.label")}
+                    items={keyItems}
+                    open={keyOpen}
+                    onOpenChange={setKeyOpen}
+                  />
                 ) : (
                   <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
                 )
@@ -911,7 +984,7 @@ function RamoScoped(props: RamoLensProps) {
         {hasAside ? (
           <aside
             aria-label={t("map.ramo.readout.label")}
-            className="flex min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+            className="flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
           >
             {state.status === "ready" && model && topics ? (
               <RamoReadout
@@ -964,6 +1037,61 @@ function RamoSkeleton() {
   );
 }
 
+/**
+ * The readout's lists in their own scroll (round 3b): the native bar hidden, the sheet's 4 px thumb
+ * in its place (a mark of where the list is, not a control). Focusable only while it scrolls, so a
+ * keyboard reaches what lies below without a row to land on. The scroller is positioned: the rows'
+ * screen-reader words (`sr-only`, absolute) then scroll with it, never past the page's end.
+ */
+function ReadoutScroll({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [thumb, setThumb] = useState<{ top: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (!node) return undefined;
+    const read = () => {
+      const { scrollTop, scrollHeight, clientHeight } = node;
+      const max = scrollHeight - clientHeight;
+      if (clientHeight <= 0 || max <= 1) {
+        setThumb((before) => (before === null ? before : null));
+        return;
+      }
+      const h = Math.max(32, (clientHeight * clientHeight) / scrollHeight);
+      const top = Math.round((scrollTop / max) * (clientHeight - h) * 10) / 10;
+      setThumb((before) => (before && before.top === top && before.h === h ? before : { top, h }));
+    };
+    read();
+    node.addEventListener("scroll", read, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    observer?.observe(node);
+    if (node.firstElementChild) observer?.observe(node.firstElementChild);
+    return () => {
+      node.removeEventListener("scroll", read);
+      observer?.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={scroller}
+        className="relative h-full overflow-x-hidden overflow-y-auto overscroll-contain pr-3 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
+        data-ramo-readout-scroll=""
+        {...(thumb ? { tabIndex: 0 } : {})}
+      >
+        <div className="grid min-w-0 content-start gap-4">{children}</div>
+      </div>
+      {thumb ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 w-1 rounded-sm bg-border-strong"
+          style={{ top: thumb.top, height: thumb.h }}
+          data-thumb=""
+        />
+      ) : null}
+    </div>
+  );
+}
+
 /** The readout beside the chart: the selected note, the connections in the branch and outside. */
 function RamoReadout({
   t,
@@ -999,6 +1127,8 @@ function RamoReadout({
   const inBranch = model.counts.listed + model.counts.unlisted + model.counts.collapsed;
   return (
     <Readout
+      // The heading, the title, the path and the actions stay put; the lists scroll under them.
+      className="flex min-h-0 flex-1 flex-col"
       label={t("map.ramo.readout.label")}
       kicker={t("map.ramo.readout.selected")}
       title={selected.title}
@@ -1017,72 +1147,74 @@ function RamoReadout({
         </>
       }
     >
-      <ReadoutSection
-        title={t("map.ramo.readout.inBranch")}
-        count={formatCount(t.locale, inBranch)}
-      >
-        {model.targets.length === 0 ? (
-          <p className="m-0 text-sm text-secondary-foreground">{t("map.ramo.readout.none")}</p>
-        ) : (
-          <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0" data-ramo-connections="">
-            {model.targets.map((row) => (
-              <ConnectionRow
-                key={row.key}
-                t={t}
-                row={row}
-                where={showsChart ? (where.get(row.key) ?? "in") : "in"}
-                onShow={showsChart ? () => onShow(row.key) : undefined}
-              />
-            ))}
-          </ul>
-        )}
-      </ReadoutSection>
-      {model.outside.length > 0 ? (
+      <ReadoutScroll>
         <ReadoutSection
-          title={t("map.ramo.readout.outside")}
-          count={formatCount(t.locale, model.outside.length)}
+          title={t("map.ramo.readout.inBranch")}
+          count={formatCount(t.locale, inBranch)}
         >
-          <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0" data-ramo-outside="">
-            {model.outside.map(({ neighbour, placeTitle }) => (
-              <li key={neighbour.id} className="min-w-0">
-                <button
-                  type="button"
-                  className="group flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
-                  onClick={() => onOpenNote(neighbour.id)}
-                >
-                  <KindIcon kind={neighbour.kind} />
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="text-sm text-foreground [overflow-wrap:break-word] group-hover:underline">
-                      {neighbour.title}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-x-1 text-xs">
-                      <span
-                        className="font-semibold"
-                        style={{ color: kindScale(neighbour.kind).color }}
-                      >
-                        {relationPhrase(t, neighbour.kind, neighbour.direction)}
-                      </span>
-                      {neighbour.suggested ? (
-                        <span className="text-muted-foreground">{`· ${t("map.ramo.suggested")}`}</span>
-                      ) : null}
-                      <span className="text-secondary-foreground">
-                        {`· ${
-                          placeTitle
-                            ? t("map.ramo.readout.place", { values: { place: placeTitle } })
-                            : t("map.ramo.readout.noPlace")
-                        }`}
-                      </span>
-                      <span aria-hidden="true" className="text-secondary-foreground">
-                        <SwatchOtherBranch />
-                      </span>
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {model.targets.length === 0 ? (
+            <p className="m-0 text-sm text-secondary-foreground">{t("map.ramo.readout.none")}</p>
+          ) : (
+            <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0" data-ramo-connections="">
+              {model.targets.map((row) => (
+                <ConnectionRow
+                  key={row.key}
+                  t={t}
+                  row={row}
+                  where={showsChart ? (where.get(row.key) ?? "in") : "in"}
+                  onShow={showsChart ? () => onShow(row.key) : undefined}
+                />
+              ))}
+            </ul>
+          )}
         </ReadoutSection>
-      ) : null}
+        {model.outside.length > 0 ? (
+          <ReadoutSection
+            title={t("map.ramo.readout.outside")}
+            count={formatCount(t.locale, model.outside.length)}
+          >
+            <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0" data-ramo-outside="">
+              {model.outside.map(({ neighbour, placeTitle }) => (
+                <li key={neighbour.id} className="min-w-0">
+                  <button
+                    type="button"
+                    className="group flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                    onClick={() => onOpenNote(neighbour.id)}
+                  >
+                    <KindIcon kind={neighbour.kind} />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="text-sm text-foreground [overflow-wrap:break-word] group-hover:underline">
+                        {neighbour.title}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-1 text-xs">
+                        <span
+                          className="font-semibold"
+                          style={{ color: kindScale(neighbour.kind).color }}
+                        >
+                          {relationPhrase(t, neighbour.kind, neighbour.direction)}
+                        </span>
+                        {neighbour.suggested ? (
+                          <span className="text-muted-foreground">{`· ${t("map.ramo.suggested")}`}</span>
+                        ) : null}
+                        <span className="text-secondary-foreground">
+                          {`· ${
+                            placeTitle
+                              ? t("map.ramo.readout.place", { values: { place: placeTitle } })
+                              : t("map.ramo.readout.noPlace")
+                          }`}
+                        </span>
+                        <span aria-hidden="true" className="text-secondary-foreground">
+                          <SwatchOtherBranch />
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </ReadoutSection>
+        ) : null}
+      </ReadoutScroll>
     </Readout>
   );
 }
