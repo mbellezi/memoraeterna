@@ -272,7 +272,7 @@ export async function prepareCassette(run: JourneysRun, name: string): Promise<s
   if (resolve(source) === resolve(target))
     throw new Error(`The run's copy of ${name} would be its source`);
   if (!existsSync(join(source, "cassette.json"))) throw new Error(`No cassette at ${source}`);
-  await cloneProfile(source, target, run.repoRoot);
+  await cloneProfile(source, target, run.repoRoot, run.phase);
   await rm(join(target, "misses"), { recursive: true, force: true });
   return target;
 }
@@ -497,7 +497,7 @@ async function reportPlacement(
 
 export async function launchMemora(options: LaunchOptions): Promise<MemoraSession> {
   const { run } = options;
-  const userDataDir = await assertJourneysScratchPath(options.userDataDir, run.repoRoot);
+  const userDataDir = await assertJourneysScratchPath(options.userDataDir, run.repoRoot, run.phase);
   const main = join(run.repoRoot, builtMain);
   if (!existsSync(main))
     throw new Error(`${builtMain} is missing: run npm run build -w @app/desktop first`);
@@ -607,7 +607,8 @@ export async function openClone(
   const userDataDir = await cloneProfile(
     profileDir(run, "base"),
     profileDir(run, name),
-    run.repoRoot
+    run.repoRoot,
+    run.phase
   );
   return launchMemora({ ...options, run, userDataDir });
 }
@@ -744,7 +745,7 @@ export interface StepRecord {
 
 /**
  * One journey step's evidence: a screenshot in light and in dark
- * (`.cache/f5/journeys/<run>/<spec>/<nn>-<step>-<theme>.png`) and the contrast scan of each, written
+ * (`.cache/<phase>/journeys/<run>/<spec>/<nn>-<step>-<theme>.png`) and the contrast scan of each, written
  * next to them as JSON. Returns the record; the caller asserts on `stepFailures(record)`.
  */
 export async function captureStep(

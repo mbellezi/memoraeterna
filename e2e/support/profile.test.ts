@@ -67,6 +67,31 @@ describe("assertJourneysScratchPath with a phase", () => {
   });
 });
 
+describe("a run of another phase", () => {
+  it("makes its profiles under its own phase root and refuses the default phase's", async () => {
+    const earlier = journeysRun({ MEMORA_JOURNEYS_RUN: run }, repo, new Date(), "f5");
+    const base = profileDir(earlier, "base");
+    await expect(emptyProfile(base, earlier.repoRoot, earlier.phase)).resolves.toBe(base);
+    expect(existsSync(base)).toBe(true);
+    // The default phase's root is not this run's, and this run's is not the default's.
+    const underF6 = join(journeysScratchRoot(repo, "f6"), run, "profiles", "other");
+    await expect(emptyProfile(underF6, earlier.repoRoot, earlier.phase)).rejects.toThrow(
+      /Refusing/u
+    );
+    await expect(emptyProfile(profileDir(earlier, "late"), earlier.repoRoot)).rejects.toThrow(
+      /Refusing/u
+    );
+    const source = join(repo, ".cache", "profiles", "env-c");
+    const target = profileDir(earlier, "clone");
+    await expect(cloneProfile(source, target, earlier.repoRoot, earlier.phase)).resolves.toBe(
+      target
+    );
+    await expect(
+      cloneProfile(source, join(underF6, "x"), earlier.repoRoot, earlier.phase)
+    ).rejects.toThrow(/Refusing/u);
+  });
+});
+
 describe("cloneProfile", () => {
   it("clones a source folder into a new folder of the run", async () => {
     const source = join(repo, ".cache", "profiles", "env-c");

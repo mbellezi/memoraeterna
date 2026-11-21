@@ -20,25 +20,43 @@ import { StringDecoder } from "node:string_decoder";
 /** Literal values shorter than this are not hidden by value (they would hide ordinary words). */
 const minimumLiteralLength = 8;
 
-/** Field names whose value is a credential: the database's, then the OAuth credential's and its wire names. */
+/**
+ * Field names whose value is a credential, as regular-expression sources (matched without case).
+ * The names are not anchored at their start, so a prefix stays visible while its value is hidden:
+ * `OPENAI_API_KEY=`, `openaiApiKey:` and `x-api-key:` are all caught. A generic `...Key` is not: a
+ * diagnostic such as `cacheKey: notes:42` or `monkey=banana` stays readable, so a key is hidden only
+ * when its name says what it is (api, secret, private, access, signing, encryption or license key) or
+ * names a provider (`googleBooksKey`). Every quantifier is bounded or acts on one character class
+ * that cannot overlap its neighbour, so no line costs more than a few steps per character.
+ */
 const secretFields = [
   "encryptedPassword",
   "password",
+  "passwd",
   "connectionString",
-  "access",
-  "refresh",
-  "access_token",
-  "refresh_token",
-  "id_token",
+  "(?:access|refresh|id)[_-]?token",
+  "client[_-]?secret",
+  "api[_-]?(?:key|secret)",
+  "(?:secret|private|access|signing|encryption|license)[_-]?key",
+  "(?:openai|anthropic|google|gemini|codex|chatgpt|mistral|groq|youtube|books)[\\w-]{0,24}key",
   "accountId",
   "account_id",
-  "chatgpt-account-id",
-  "authorization",
-  "api_key",
-  "apiKey"
+  "chatgpt-account-id"
 ];
+/** Short names that are credentials only as a whole word (the OAuth credential's `access` and `refresh`). */
+const wholeWordFields = ["access", "refresh"];
+/** A quoted string, escapes included (`"a\"bcd"` is one value). */
+const quoted = `"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'`;
 const secretField = new RegExp(
-  `(["']?\\b(?:${secretFields.join("|")})["']?\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^\\s,}]+)`,
+  `((?:\\b(?:${wholeWordFields.join("|")})|(?:${secretFields.join("|")}))(?:\\\\?["'])?\\s*[:=]\\s*)(?:${quoted}|[^\\s,}]+)`,
+  "giu"
+);
+/**
+ * `Authorization: <scheme> <value>`, whole, also inside a util.inspect array
+ * (`authorization: [ 'Basic x' ]`) and a JSON string; a Digest header runs to the end of the line.
+ */
+const authorizationField = new RegExp(
+  `(\\bauthorization(?:\\\\?["'])?\\s*[:=]\\s*)(?:\\[\\s*)?(?:(?:\\\\?["'])?(?:Basic|Bearer|Token)\\s+)?(?:(?:\\\\?["'])?Digest\\s+[^\\n]*|${quoted}|[^\\s,}\\]]+)(?:\\s*\\])?`,
   "giu"
 );
 
@@ -55,8 +73,11 @@ export function redactSecrets(text: string, literals: readonly string[] = []): s
     .replace(/(postgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s]+@/giu, "$1[redacted]@")
     .replace(/(PGPASSWORD=)\S+/gu, "$1[redacted]")
     .replace(/\beyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*/gu, "[redacted]")
+    .replace(authorizationField, "$1[redacted]")
     .replace(/(\bBearer\s+)[^\s"',;)]+/giu, "$1[redacted]")
     .replace(/\bsk-[\w-]{16,}/gu, "[redacted]")
+    .replace(/\bAIza[\w-]{20,}/gu, "[redacted]")
+    .replace(/([?&]key=)[^&\s"'#]+/giu, "$1[redacted]")
     .replace(secretField, "$1[redacted]");
 }
 

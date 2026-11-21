@@ -155,9 +155,10 @@ export function profileDir(run: Pick<JourneysRun, "profilesDir">, name: string):
 export async function cloneProfile(
   source: string,
   target: string,
-  repoRoot: string = repositoryRoot
+  repoRoot: string = repositoryRoot,
+  phase: string = currentJourneysPhase
 ): Promise<string> {
-  const realTarget = await assertJourneysScratchPath(target, repoRoot);
+  const realTarget = await assertJourneysScratchPath(target, repoRoot, phase);
   if (existsSync(realTarget)) throw new Error(`Refusing to clone over ${target}: it exists`);
   if (!isAbsolute(source)) throw new Error(`The clone source must be absolute: ${source}`);
   const realSource = await realpath(source);
@@ -171,8 +172,12 @@ export async function cloneProfile(
 }
 
 /** Creates an empty profile folder inside a run (an empty `userData`: the app starts from nothing). */
-export async function emptyProfile(target: string, repoRoot: string = repositoryRoot) {
-  const real = await assertJourneysScratchPath(target, repoRoot);
+export async function emptyProfile(
+  target: string,
+  repoRoot: string = repositoryRoot,
+  phase: string = currentJourneysPhase
+) {
+  const real = await assertJourneysScratchPath(target, repoRoot, phase);
   if (existsSync(real)) throw new Error(`Refusing ${target}: it exists`);
   await mkdir(real, { recursive: true });
   return real;

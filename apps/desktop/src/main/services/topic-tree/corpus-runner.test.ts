@@ -174,8 +174,9 @@ describe("the corpus runner's scratch gate on disk (F6 D27)", () => {
     const outside = join(directory, "outside/owner-profile");
     for (const folder of [base, sibling, outside]) await mkdir(folder, { recursive: true });
     await symlink(outside, join(nightly, "escape"));
-    // The default userData is a string only: the folder is never touched.
+    // A stand-in for the default userData, made inside the temp tree, so it is refused for its place.
     const defaultPath = join(directory, "home/Library/Application Support/@app/desktop");
+    await mkdir(defaultPath, { recursive: true });
 
     for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
       expect((await attempt(refused, directory)).reason, refused).toMatch(/^outsideProfiles:/u);

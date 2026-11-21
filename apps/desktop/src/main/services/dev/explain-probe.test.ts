@@ -377,8 +377,9 @@ describe("the explanation probe's scratch gate on disk (F6 D27)", () => {
     await mkdir(sibling, { recursive: true });
     await mkdir(outside, { recursive: true });
     await symlink(outside, join(nightly, "escape"));
-    // The default userData is named by a string only: the folder is never touched.
+    // A stand-in for the default userData, made inside the temp tree, so it is refused for its place.
     const defaultPath = join(directory, "home/Library/Application Support/@app/desktop");
+    await mkdir(defaultPath, { recursive: true });
 
     for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
       quiet.error.mockClear();

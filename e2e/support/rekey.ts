@@ -50,7 +50,7 @@ export async function assertRekeyTarget(
       `Refusing to re-key ${cloneDir}: it must be a profile folder directly inside ${run.profilesDir}${sep}`
     );
   if (!isAbsolute(cloneDir)) throw refusal();
-  const real = await assertJourneysScratchPath(cloneDir, run.repoRoot);
+  const real = await assertJourneysScratchPath(cloneDir, run.repoRoot, run.phase);
   if (!existsSync(run.profilesDir)) throw refusal();
   const inside = relative(await realpath(run.profilesDir), real);
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside) || inside.includes(sep))

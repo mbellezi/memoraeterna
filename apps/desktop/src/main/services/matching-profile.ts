@@ -8,9 +8,11 @@ import { isAbsolute, join, relative, resolve } from "node:path";
  * run only on a scratch profile: a folder strictly inside `<workspace>/.cache/profiles/` or
  * `<workspace>/.cache/f<N>/scratch/`, after symbolic links are resolved: a root whose real path is
  * not inside the real `<workspace>/.cache` is not a root, and the owner's default userData is
- * refused by name. The owner's own profile is outside both by construction. `isMeasurementProfilePath` (profile reset, explain probe, relations
- * rematch, corpus runner) is deliberately not widened: it also gates a wipe, which must never reach
- * a scratch folder that is not a cloned profile.
+ * refused by name. The owner's own profile is outside both by construction. Since F6 D27 the
+ * explain probe, the relations re-match and the topic corpus runner use this gate too (their runs
+ * live under `.cache/f<N>/scratch/`). `isMeasurementProfilePath` (`.cache/profiles/` only) is
+ * deliberately not widened and now gates only the profile reset: it also gates a wipe, which must
+ * never reach a scratch folder that is not a cloned profile.
  */
 
 export const matchingRunners = ["pilot", "benchmark"] as const;

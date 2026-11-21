@@ -57,7 +57,7 @@ export async function assertStubTarget(
       `Refusing to stub ${dir}: it must be a profile folder directly inside ${join(stubBaseDir(run), "profiles")}${sep}`
     );
   if (!isAbsolute(dir)) throw refusal();
-  const real = await assertJourneysScratchPath(dir, run.repoRoot);
+  const real = await assertJourneysScratchPath(dir, run.repoRoot, run.phase);
   const profiles = join(stubBaseDir(run), "profiles");
   if (!existsSync(profiles)) throw refusal();
   const inside = relative(await realpath(profiles), real);
@@ -132,7 +132,7 @@ export async function makeStubBase(
     options.runOneShot ?? ((dir) => runElectronOneShot(run, dir, options.timeoutMs ?? 60_000));
   for (const name of stubProfiles) {
     const target = join(stub, "profiles", name);
-    await cloneProfile(join(run.profilesDir, name), target, run.repoRoot);
+    await cloneProfile(join(run.profilesDir, name), target, run.repoRoot, run.phase);
     await runOneShot(await assertStubTarget(run, target));
   }
   const written = join(stub, "base-j.json");

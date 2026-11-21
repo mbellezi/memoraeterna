@@ -27,6 +27,7 @@ type Rekey = (
 const script = createRequire(import.meta.url)(rekeyScript) as {
   rekeyDatabaseDirectory: Rekey;
   assertNotProtectedFolder: (cloneDir: string, repoRoot?: string, home?: string) => void;
+  mainCheckoutOf: (repoRoot: string) => string;
 };
 // The tests never look at the real home: a temporary folder stands in for it (set in beforeAll).
 let fakeHome: string;
@@ -217,6 +218,78 @@ describe("the re-key refuses the protected roots (FU-25)", () => {
     const sibling = join(repo, ".cache", "profiles-other", "p");
     await mkdir(sibling, { recursive: true });
     expect(() => script.assertNotProtectedFolder(sibling, repo, fakeHome)).not.toThrow();
+  });
+});
+
+describe("the protected roots by case and from a linked worktree (FU-25)", () => {
+  const refused = /protected root/u;
+
+  it("refuses a differently-cased spelling of a protected root; skipped only on a case-sensitive volume", async ({
+    skip
+  }) => {
+    const profiles = join(repo, ".cache", "profiles", "env-c");
+    const shouted = join(repo, ".CACHE", "PROFILES", "env-c");
+    if (!existsSync(shouted)) skip("the temporary volume is case-sensitive");
+    expect(() => script.assertNotProtectedFolder(shouted, repo, fakeHome)).toThrow(refused);
+    expect(() =>
+      script.assertNotProtectedFolder(join(repo, ".CACHE", "PROFILES", "new", "p"), repo, fakeHome)
+    ).toThrow(refused);
+    expect(existsSync(profiles)).toBe(true);
+    const support = join(fakeHome, "LIBRARY", "APPLICATION SUPPORT", "@app");
+    expect(() => script.assertNotProtectedFolder(support, repo, fakeHome)).toThrow(refused);
+  });
+
+  async function worktreeLayout(name: string, commondir: string | null) {
+    const base = join(repo, name);
+    const main = join(base, "main");
+    const linked = join(base, "wt");
+    const adminDir = join(main, ".git", "worktrees", "wt1");
+    await mkdir(adminDir, { recursive: true });
+    if (commondir !== null) await writeFile(join(adminDir, "commondir"), `${commondir}\n`);
+    await mkdir(join(main, ".cache", "profiles", "env-c"), { recursive: true });
+    await mkdir(join(linked, ".cache", "profiles", "env-g"), { recursive: true });
+    await mkdir(join(linked, ".cache", "f6", "scratch", "nightly", "r", "base"), {
+      recursive: true
+    });
+    await writeFile(join(linked, ".git"), `gitdir: ${adminDir}\n`);
+    return { main, linked };
+  }
+
+  it("also protects the main checkout's .cache/profiles when run from a linked worktree", async () => {
+    const { main, linked } = await worktreeLayout("worktree-a", "../..");
+    expect(script.mainCheckoutOf(linked)).toBe(main);
+    expect(() =>
+      script.assertNotProtectedFolder(join(main, ".cache", "profiles", "env-c"), linked, fakeHome)
+    ).toThrow(refused);
+    expect(() =>
+      script.assertNotProtectedFolder(join(linked, ".cache", "profiles", "env-g"), linked, fakeHome)
+    ).toThrow(refused);
+    expect(() =>
+      script.assertNotProtectedFolder(
+        join(linked, ".cache", "f6", "scratch", "nightly", "r", "base"),
+        linked,
+        fakeHome
+      )
+    ).not.toThrow();
+  });
+
+  it("finds the main checkout without a commondir file, and keeps the folder itself for a plain checkout", async () => {
+    const { main, linked } = await worktreeLayout("worktree-b", null);
+    expect(script.mainCheckoutOf(linked)).toBe(main);
+    expect(() =>
+      script.assertNotProtectedFolder(join(main, ".cache", "profiles", "env-c"), linked, fakeHome)
+    ).toThrow(refused);
+    // A plain checkout (its .git is a folder), a folder with no .git and an unreadable pointer.
+    const plain = join(repo, "plain");
+    await mkdir(join(plain, ".git"), { recursive: true });
+    expect(script.mainCheckoutOf(plain)).toBe(plain);
+    expect(script.mainCheckoutOf(join(repo, "no-such-checkout"))).toBe(
+      join(repo, "no-such-checkout")
+    );
+    const broken = join(repo, "broken");
+    await mkdir(broken, { recursive: true });
+    await writeFile(join(broken, ".git"), "not a pointer\n");
+    expect(script.mainCheckoutOf(broken)).toBe(broken);
   });
 });
 

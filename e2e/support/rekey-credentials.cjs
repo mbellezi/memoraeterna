@@ -15,7 +15,14 @@
 // It never prints, logs or returns the password: every message is a fixed sentence, and a parse
 // failure is reported without the text of the file (a SyntaxError can quote it).
 // The pure part is exported for the unit tests, which inject a fake `safeStorage`.
-const { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } = require("node:fs");
+const {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync
+} = require("node:fs");
 const { homedir } = require("node:os");
 const { basename, dirname, isAbsolute, join, relative, resolve } = require("node:path");
 
@@ -25,13 +32,17 @@ const repositoryRoot = resolve(__dirname, "..", "..");
 const descriptorName = "dev-connection.json";
 const credentialsName = "credentials.json";
 
-/** The real path of `path`, or of its nearest existing ancestor with the missing tail appended. */
+/**
+ * The real path of `path`, or of its nearest existing ancestor with the missing tail appended. It
+ * uses the native `realpath(3)`, which gives a folder its on-disk case, so on a case-insensitive
+ * volume (APFS) `/Repo/.cache/PROFILES` and `/repo/.cache/profiles` are the same folder here.
+ */
 function realpathOfNearestAncestor(path) {
   const missing = [];
   let current = resolve(path);
   for (;;) {
     try {
-      return join(realpathSync(current), ...missing.reverse());
+      return join(realpathSync.native(current), ...missing.reverse());
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
       const parent = dirname(current);
@@ -48,14 +59,40 @@ function isInside(parent, child) {
 }
 
 /**
- * Refuses a folder whose real path is inside `<repo>/.cache/profiles` (the measurement profiles) or
- * the owner's `~/Library/Application Support` (the default userData): this tool rewrites a
- * `credentials.json`, so it only ever runs on a scratch clone. `repoRoot` and `home` are for tests.
+ * The main checkout of `repoRoot`: itself, or, when it is a linked worktree (its `.git` is a file,
+ * `gitdir: <main>/.git/worktrees/<name>`), the folder that holds the common directory. Read from
+ * the files, no process is spawned; anything unexpected gives `repoRoot`.
+ */
+function mainCheckoutOf(repoRoot) {
+  try {
+    const marker = join(repoRoot, ".git");
+    if (!statSync(marker).isFile()) return repoRoot;
+    const line = /^gitdir:\s*(.+?)\s*$/mu.exec(readFileSync(marker, "utf8"));
+    if (!line) return repoRoot;
+    const linkedDir = resolve(repoRoot, line[1]);
+    let commonDir = dirname(dirname(linkedDir));
+    try {
+      commonDir = resolve(linkedDir, readFileSync(join(linkedDir, "commondir"), "utf8").trim());
+    } catch {
+      // No `commondir` file: `<main>/.git/worktrees/<name>` names its common directory.
+    }
+    return dirname(commonDir);
+  } catch {
+    return repoRoot;
+  }
+}
+
+/**
+ * Refuses a folder whose real path is inside `<repo>/.cache/profiles` or, from a linked worktree, the
+ * main checkout's (the measurement profiles), or inside the owner's `~/Library/Application Support`
+ * (the default userData): this tool rewrites a `credentials.json`, so it only ever runs on a scratch
+ * clone. `repoRoot` and `home` are for tests.
  */
 function assertNotProtectedFolder(cloneDir, repoRoot = repositoryRoot, home = homedir()) {
   const real = realpathOfNearestAncestor(cloneDir);
   const roots = [
     join(repoRoot, ".cache", "profiles"),
+    join(mainCheckoutOf(repoRoot), ".cache", "profiles"),
     join(home, "Library", "Application Support")
   ];
   for (const root of roots)
@@ -115,7 +152,7 @@ function rekeyDatabaseDirectory(cloneDir, safeStorage, now = new Date(), protect
   return { rekeyed: true, message: `${credentialsName} re-keyed for ${descriptor.user}` };
 }
 
-module.exports = { assertNotProtectedFolder, rekeyDatabaseDirectory };
+module.exports = { assertNotProtectedFolder, mainCheckoutOf, rekeyDatabaseDirectory };
 
 // Runs only as the main file of an Electron process. (`require.main === module` is false there, so it
 // cannot be the test: under Node, as in the unit tests, `process.versions.electron` is not set.)

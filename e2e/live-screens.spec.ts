@@ -35,7 +35,7 @@
 // `<evidence>/live-screens/report.json` (per surface: opened or not with the reason, the PNG paths,
 // the contrast failures) and prints one line per surface. The process exits non-zero when any
 // surface failed to open or has a contrast failure. Captures go to
-// `.cache/f5/journeys/<run>/live-screens/`.
+// `.cache/<phase>/journeys/<run>/live-screens/`.
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";

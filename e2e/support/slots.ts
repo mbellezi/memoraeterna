@@ -80,6 +80,8 @@ export function isOwnLock(text: string, owner: string, run: string): boolean {
 
 /** The variable the nightly runner exports to its steps: the owner of the lock it holds for them. */
 export const slotHolderKnob = "MEMORA_SLOT_HOLDER";
+/** D25's holder format: `nightly:<run-id>`. Anything else non-empty in the variable is a mistake, not "no holder". */
+export const delegatedHolderPattern = /^nightly:\S+$/u;
 
 /** The owner (first word) of a lock's first line: `<owner>` or `<owner> pid <pid> run <run>`. */
 export function lockOwner(text: string): string | null {
@@ -94,7 +96,10 @@ export interface SlotOptions {
   run: string;
   processes?: () => readonly ProcessRow[];
   pid?: number;
-  /** The delegated holder (default: `MEMORA_SLOT_HOLDER`); empty or unset means no delegation. */
+  /**
+   * The delegated holder, `nightly:<run-id>` (default: `MEMORA_SLOT_HOLDER`). Empty means no
+   * delegation, and an explicit "" never reads the environment; any other value is refused.
+   */
   holder?: string;
   /** Where the "delegated" line goes (default: the console). */
   log?: (line: string) => void;
@@ -135,12 +140,17 @@ async function acceptDelegatedHold(
  * delegated hold (`MEMORA_SLOT_HOLDER`) it writes nothing and its remover does nothing.
  */
 export async function acquireJourneySlots(options: SlotOptions): Promise<() => Promise<void>> {
+  const holder = (options.holder ?? process.env[slotHolderKnob])?.trim();
+  if (holder && !delegatedHolderPattern.test(holder))
+    throw new SlotRefusal(
+      `${slotHolderKnob}=${holder.slice(0, 80)} is not a delegated holder (nightly:<run-id>); ` +
+        "unset it for a journeys run that takes its own slot"
+    );
   const running = memoraElectrons((options.processes ?? processRows)());
   if (running.length > 0)
     throw new SlotRefusal(
       `Another Memora Electron runs; a journey needs the DEV-app slot:\n  ${running.join("\n  ")}`
     );
-  const holder = (options.holder ?? process.env[slotHolderKnob])?.trim();
   if (holder) return acceptDelegatedHold(options, holder);
   const pid = options.pid ?? process.pid;
   await mkdir(dirname(options.lockPath), { recursive: true });

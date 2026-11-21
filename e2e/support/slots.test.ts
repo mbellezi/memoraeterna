@@ -60,7 +60,21 @@ describe("acquireJourneySlots", () => {
     owner: "journeys:r1",
     run: "r1",
     pid: 42,
-    processes: () => rows
+    processes: () => rows,
+    // "" is no delegation, whatever MEMORA_SLOT_HOLDER holds in a step the nightly runner spawned.
+    holder: ""
+  });
+
+  it("does not read MEMORA_SLOT_HOLDER when it is given no holder", async () => {
+    vi.stubEnv("MEMORA_SLOT_HOLDER", "nightly:x");
+    try {
+      const release = await acquireJourneySlots(options());
+      expect(await readFile(lockPath, "utf8")).toBe("journeys:r1 pid 42 run r1\n");
+      await release();
+      expect(existsSync(lockPath)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("creates the busy file with its task id and removes it on release", async () => {
@@ -154,14 +168,44 @@ describe("a delegated hold (F6 D25)", () => {
     expect(await readFile(lockPath, "utf8")).toBe(runnerLine);
   });
 
-  it("refuses the same lock without a holder, and leaves it alone", async () => {
+  it("refuses a holder that is not nightly:<run-id>, naming the variable, and leaves the lock alone", async () => {
     await writeFile(lockPath, runnerLine);
-    vi.stubEnv("MEMORA_SLOT_HOLDER", "");
+    for (const holder of ["T46b", "journeys:r1", "nightly:", "nightly:a b", "Nightly:I-01"]) {
+      await expect(acquireJourneySlots(options({ holder })), holder).rejects.toThrow(
+        /MEMORA_SLOT_HOLDER=.* is not a delegated holder \(nightly:<run-id>\)/u
+      );
+    }
+    vi.stubEnv("MEMORA_SLOT_HOLDER", "T46b");
     try {
-      await expect(acquireJourneySlots(options())).rejects.toThrow(/held by another task/u);
+      await expect(acquireJourneySlots(options())).rejects.toThrow(/not a delegated holder/u);
     } finally {
       vi.unstubAllEnvs();
     }
+    expect(await readFile(lockPath, "utf8")).toBe(runnerLine);
+  });
+
+  it("refuses a holder that is only a prefix of the lock's owner", async () => {
+    await writeFile(lockPath, runnerLine);
+    await expect(acquireJourneySlots(options({ holder: "nightly:I-0" }))).rejects.toThrow(
+      /not by the delegated holder/u
+    );
+    expect(await readFile(lockPath, "utf8")).toBe(runnerLine);
+  });
+
+  it("adds no exit listener under delegation", async () => {
+    await writeFile(lockPath, runnerLine);
+    const before = process.listenerCount("exit");
+    const release = await acquireJourneySlots(options({ holder: "nightly:I-01" }));
+    expect(process.listenerCount("exit")).toBe(before);
+    await release();
+    expect(process.listenerCount("exit")).toBe(before);
+  });
+
+  it("refuses the same lock without a holder, and leaves it alone", async () => {
+    await writeFile(lockPath, runnerLine);
+    await expect(acquireJourneySlots(options({ holder: "" }))).rejects.toThrow(
+      /held by another task/u
+    );
     expect(await readFile(lockPath, "utf8")).toBe(runnerLine);
   });
 

@@ -510,8 +510,11 @@ describe("preparing a run", () => {
     const sibling = await profile(join(real, ".cache", "f6", "scratch-sibling", "run", "base"));
     await mkdir(nightly, { recursive: true });
     await symlink(outside, join(nightly, "escape"));
-    // The default userData is a string only: the folder is never touched.
-    const defaultPath = join(real, "home", "Library", "Application Support", "@app", "desktop");
+    // A stand-in for the default userData (a full profile, made inside the temp tree), so it is
+    // refused for its place and for nothing else.
+    const defaultPath = await profile(
+      join(real, "home", "Library", "Application Support", "@app", "desktop")
+    );
 
     for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
       const { prepared, statements } = options({ userDataPath: refused });
