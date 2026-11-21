@@ -24,6 +24,7 @@ import {
   DefaultProfileUpgradeRefusedError,
   isDefaultUserData
 } from "./dev/default-profile-guard.js";
+import { lifecycleConfig } from "../config/lifecycle.js";
 import { appEventPort } from "./app-events.js";
 import { resolveWorkspaceRoot } from "./workspace-paths.js";
 
@@ -51,9 +52,6 @@ export interface DatabaseServiceOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly logger?: Pick<Console, "debug" | "info" | "error" | "warn">;
 }
-
-/** The longest the pool is given to hand back its connections before the sidecar is stopped anyway. */
-const poolCloseTimeoutMs = 10_000;
 
 const statusMessageKeys = {
   starting: "database.status.starting",
@@ -195,23 +193,23 @@ export class DatabaseService {
         database: credentials.database,
         user: credentials.user,
         password: credentials.password,
-        startupTimeoutMs: 30_000,
-        shutdownTimeoutMs: 10_000,
+        startupTimeoutMs: lifecycleConfig.database.sidecarStartupTimeoutMs,
+        shutdownTimeoutMs: lifecycleConfig.database.sidecarShutdownTimeoutMs,
         ...(configuredPort !== undefined ? { port: configuredPort } : {}),
         ...(this.logger ? { logger: this.logger } : {})
       });
 
       this.connection = await withTimeout(
         this.manager.start(),
-        45_000,
+        lifecycleConfig.database.startDeadlineMs,
         "Postgres sidecar start timed out."
       );
       this.setStatus("migrating");
       this.pool = createPgPool({
         connectionString: this.connection.connectionString,
         max: 5,
-        idleTimeoutMillis: 30_000,
-        connectionTimeoutMillis: 5_000,
+        idleTimeoutMillis: lifecycleConfig.database.poolIdleTimeoutMs,
+        connectionTimeoutMillis: lifecycleConfig.database.poolConnectionTimeoutMs,
         onError: (error) => {
           if (this.status.state !== "stopping" && this.status.state !== "stopped") {
             this.logger?.warn(redactError(error));
@@ -221,7 +219,7 @@ export class DatabaseService {
       await this.assertDefaultProfileMayMigrate(this.pool, migrationsFolder);
       await withTimeout(
         runMigrations(this.pool, migrationsFolder, { seedFolder }),
-        30_000,
+        lifecycleConfig.database.migrationsDeadlineMs,
         "Database migrations timed out."
       );
       if (!this.options.isPackaged) {
@@ -360,7 +358,12 @@ export class DatabaseService {
     try {
       // `pool.end()` waits for every checked-out connection: one held by an abandoned job would keep
       // the sidecar from ever being stopped. The sidecar's fast stop closes the sessions that remain.
-      await withTimeout(closePgPool(pool), poolCloseTimeoutMs, "PostgreSQL pool close timed out.");
+      // The longest the pool is given to hand back its connections before the sidecar is stopped anyway.
+      await withTimeout(
+        closePgPool(pool),
+        lifecycleConfig.database.poolCloseTimeoutMs,
+        "PostgreSQL pool close timed out."
+      );
     } catch (error) {
       this.logger?.warn(redactError(error));
     }

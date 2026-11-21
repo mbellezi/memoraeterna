@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { NetworkConfigSchema, networkConfig } from "./network.js";
+
+const mebibyte = 1024 * 1024;
+
+describe("the network caps (F6 D34, T190)", () => {
+  it("parses its defaults, unchanged", () => {
+    expect(NetworkConfigSchema.parse(networkConfig)).toEqual({
+      enrichment: {
+        requestTimeoutMs: 5_000,
+        openLibraryRequestTimeoutMs: 15_000,
+        openLibraryIntervalMs: 1_000,
+        cacheTtlMs: 24 * 60 * 60_000,
+        failedPreviewTtlMs: 5 * 60_000,
+        coverMaxBytes: 10 * mebibyte,
+        coverPreviewMaxBytes: 2 * mebibyte,
+        coverPreviewCandidates: 5
+      },
+      urlPreview: { fetchTimeoutMs: 12_000, bodyMaxBytes: 5 * mebibyte },
+      gateway: { bodyMaxBytes: 10 * mebibyte, sessionLifetimeMs: 24 * 60 * 60 * 1000 }
+    });
+    expect(Object.isFrozen(networkConfig)).toBe(true);
+  });
+
+  it("refuses a zero, a fraction and a stray key", () => {
+    const withEnrichment = (over: Record<string, number>) => ({
+      ...networkConfig,
+      enrichment: { ...networkConfig.enrichment, ...over }
+    });
+    expect(NetworkConfigSchema.safeParse(withEnrichment({ requestTimeoutMs: 0 })).success).toBe(
+      false
+    );
+    expect(NetworkConfigSchema.safeParse(withEnrichment({ cacheTtlMs: 1.5 })).success).toBe(false);
+    expect(NetworkConfigSchema.safeParse({ ...networkConfig, extra: 1 }).success).toBe(false);
+  });
+});

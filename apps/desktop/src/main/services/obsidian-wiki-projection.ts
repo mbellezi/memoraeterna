@@ -1,3 +1,4 @@
+import { knowledgeConfig } from "../config/knowledge.js";
 import { inspectMirrorAssets, projectMirrorAssets } from "./obsidian-asset-projection.js";
 import { createObsidianLayoutRepository } from "@app/db";
 import {
@@ -92,14 +93,8 @@ export interface ObsidianDeliveryConfig {
   /** Failed files a page result names (the count is always exact). */
   reportedFailures: number;
 }
-export const obsidianDeliveryConfig: Readonly<ObsidianDeliveryConfig> = Object.freeze({
-  pageTargets: 200,
-  pageBytes: 4_000_000,
-  pageMs: 1_000,
-  fileBytes: 2_000_000,
-  renderBatch: 8,
-  reportedFailures: 50
-});
+export const obsidianDeliveryConfig: Readonly<ObsidianDeliveryConfig> =
+  knowledgeConfig.obsidianDelivery;
 export const projectionHash = (text: string) =>
   createHash("sha256").update(normalizeProjectionText(text)).digest("hex");
 const active = (s: StorageSettings) =>

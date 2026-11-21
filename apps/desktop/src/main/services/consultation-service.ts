@@ -1,3 +1,4 @@
+import { knowledgeConfig } from "../config/knowledge.js";
 import { estimateAiPlanningTokens } from "./ai-task-parameters.js";
 import { compareContent } from "./content-order.js";
 import {
@@ -321,14 +322,14 @@ export function isAskCanceled(error: unknown): boolean {
 }
 
 /** Time an Ask may spend working; waiting for the AI queue does not count. */
-export const askTimeoutMs = 120_000;
+export const askTimeoutMs = knowledgeConfig.askTimeoutMs;
 
 /**
  * The one wait an Ask makes when the provider's rate limit names a reset (owner Q2): it waits when
  * the reset is no later than `maxWaitMs` and at least `reserveMs` of the Ask's time remain after the
  * wait, so the second call still has room to answer. A longer reset ends the Ask as before.
  */
-export const askRateLimitWait = { maxWaitMs: 30_000, reserveMs: 15_000 } as const;
+export const askRateLimitWait = knowledgeConfig.askRateLimitWait;
 
 /**
  * How long an Ask waits before it asks the provider again, or null when it should not wait: the
