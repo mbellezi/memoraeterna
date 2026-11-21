@@ -7,7 +7,12 @@ import { PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import * as schema from "./schema.js";
-import { droppedBy, scratchClone } from "./scripts/verify-f6-drop.js";
+import {
+  cloneServerOptions,
+  droppedBy,
+  outsideSetting,
+  scratchClone
+} from "./scripts/verify-f6-drop.js";
 
 // Migration 0068 (F6 D31, T210, spec 3.7): the static half of `npm run db:f6-drop:verify`, which
 // applies it to a real database (and, for gate M, to a scratch clone of a base).
@@ -131,5 +136,56 @@ describe("verify-f6-drop --profile accepts only a scratch clone with a cluster",
     const empty = join(root, ".cache", "f6", "scratch", "empty");
     await profile(empty, false);
     await expect(scratchClone(empty, root)).rejects.toThrow(/PG_VERSION/u);
+  });
+
+  it("refuses a copy of a running server before anything starts (postmaster.pid)", async () => {
+    const live = join(root, ".cache", "f6", "scratch", "live");
+    await profile(live);
+    await writeFile(join(live, "database", "postgres-data", "postmaster.pid"), "12345\n");
+    await expect(scratchClone(live, root)).rejects.toThrow(/running server.*clone again/u);
+  });
+
+  it("refuses tablespaces and a configuration that points outside the clone", async () => {
+    const spaced = join(root, ".cache", "f6", "scratch", "spaced");
+    await profile(spaced);
+    await mkdir(join(spaced, "database", "postgres-data", "pg_tblspc"), { recursive: true });
+    await writeFile(join(spaced, "database", "postgres-data", "pg_tblspc", "16384"), "");
+    await expect(scratchClone(spaced, root)).rejects.toThrow(/tablespaces/u);
+
+    const configured = join(root, ".cache", "f6", "scratch", "configured");
+    await profile(configured);
+    const data = join(configured, "database", "postgres-data");
+    await writeFile(join(data, "postgresql.conf"), "#data_directory = 'ConfigDir'\nport = 5432\n");
+    expect(await scratchClone(configured, root)).toMatch(/configured$/u);
+    await writeFile(join(data, "postgresql.auto.conf"), "hba_file = '/elsewhere/pg_hba.conf'\n");
+    await expect(scratchClone(configured, root)).rejects.toThrow(
+      /postgresql.auto.conf sets hba_file/u
+    );
+
+    expect(outsideSetting("include_dir 'conf.d'  # extra")).toBe("include_dir");
+    expect(outsideSetting("# include = 'x'\nshared_buffers = 128MB")).toBeNull();
+    expect(cloneServerOptions("/c/data")).toEqual([
+      "-c",
+      "data_directory=/c/data",
+      "-c",
+      "hba_file=/c/data/pg_hba.conf",
+      "-c",
+      "ident_file=/c/data/pg_ident.conf"
+    ]);
+  });
+
+  it("refuses a scratch folder that is a symlink", async () => {
+    const other = await mkdtemp(join(tmpdir(), "memora-f6-drop-root2-"));
+    try {
+      const target = join(other, "elsewhere");
+      await profile(join(target, "env-g"));
+      await mkdir(join(other, ".cache", "f6"), { recursive: true });
+      await symlink(target, join(other, ".cache", "f6", "scratch"));
+      await expect(
+        scratchClone(join(other, ".cache", "f6", "scratch", "env-g"), other)
+      ).rejects.toThrow(/scratch is a symlink/u);
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
   });
 });

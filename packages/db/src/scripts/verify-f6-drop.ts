@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -521,6 +521,11 @@ export async function scratchClone(path: string, root = workspaceRoot): Promise<
   if (!isAbsolute(path) || path.split(/[\\/]/u).includes(".."))
     throw refusal("not a plain absolute path");
   if (!existsSync(path)) throw refusal("it does not exist");
+  // The scratch folder must be the checkout's own: a symlinked `.cache`, `f6` or `scratch` could
+  // point anywhere, a real profile included.
+  for (const part of [join(root, ".cache"), join(root, ".cache", "f6"), scratch])
+    if (existsSync(part) && (await lstat(part)).isSymbolicLink())
+      throw refusal(`${relative(root, part)} is a symlink`);
   const real = await realpath(path);
   const realScratch = existsSync(scratch) ? await realpath(scratch) : scratch;
   const inside = relative(realScratch, real);
@@ -536,9 +541,56 @@ export async function scratchClone(path: string, root = workspaceRoot): Promise<
     if (!existsSync(full)) throw refusal(`it has no ${part}`);
     if ((await realpath(full)) !== full) throw refusal(`${part} resolves outside the clone`);
   }
-  if (!existsSync(join(real, "database", "postgres-data", "PG_VERSION")))
+  const data = join(real, "database", "postgres-data");
+  if (!existsSync(join(data, "PG_VERSION")))
     throw refusal("its cluster has no PG_VERSION (it would be created, not verified)");
+  // A live server's pid: the sidecar manager would stop that server (`recoverPostmasterPid`), and
+  // a copy taken while it ran is torn.
+  if (existsSync(join(data, "postmaster.pid")))
+    throw refusal("copied from a running server (postmaster.pid): stop the base and clone again");
+  // Everything the server opens stays inside the clone: no tablespace, no configuration that
+  // points elsewhere (the start also pins data_directory, hba_file and ident_file to the clone).
+  const tablespaces = join(data, "pg_tblspc");
+  if (existsSync(tablespaces) && (await readdir(tablespaces)).length > 0)
+    throw refusal("its cluster has tablespaces (pg_tblspc is not empty)");
+  for (const file of ["postgresql.conf", "postgresql.auto.conf"]) {
+    const path = join(data, file);
+    if (!existsSync(path)) continue;
+    const setting = outsideSetting(await readFile(path, "utf8"));
+    if (setting) throw refusal(`${file} sets ${setting}`);
+  }
   return real;
+}
+
+/** The first active setting of a configuration file that can make the server read elsewhere. */
+export function outsideSetting(conf: string): string | null {
+  const keys = new Set([
+    "data_directory",
+    "config_file",
+    "hba_file",
+    "ident_file",
+    "include",
+    "include_dir",
+    "include_if_exists"
+  ]);
+  for (const raw of conf.split("\n")) {
+    const line = raw.replace(/#.*$/u, "").trim();
+    const key = /^([a-z_]+)/u.exec(line)?.[1];
+    if (key && keys.has(key)) return key;
+  }
+  return null;
+}
+
+/** Server options that pin the files a clone's server reads to the clone's own folder. */
+export function cloneServerOptions(dataDir: string): string[] {
+  return [
+    "-c",
+    `data_directory=${dataDir}`,
+    "-c",
+    `hba_file=${join(dataDir, "pg_hba.conf")}`,
+    "-c",
+    `ident_file=${join(dataDir, "pg_ident.conf")}`
+  ];
 }
 
 const descriptorSchema = z
@@ -565,7 +617,8 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
     user: descriptor.user,
     password: descriptor.password,
     startupTimeoutMs: 120_000,
-    shutdownTimeoutMs: 60_000
+    shutdownTimeoutMs: 60_000,
+    extraServerOptions: cloneServerOptions(join(clone, "database", "postgres-data"))
   });
   let pool: PgPool | null = null;
   try {
