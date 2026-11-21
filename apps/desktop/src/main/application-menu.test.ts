@@ -273,6 +273,22 @@ describe("application menu", () => {
     expect(roles(true)).not.toContain("reload");
     expect(roles(false)).toEqual(expect.arrayContaining(["toggleDevTools", "reload"]));
   });
+
+  // Kept, not legacy (F6 T207, `docs/kpi-f6.md` "Kept, not legacy"): the Help menu is empty on
+  // purpose. With `role: "help"` macOS adds its search field to it, which finds any menu item.
+  it("keeps the Help menu empty, with role help and a translated label, on every platform", () => {
+    for (const platform of ["darwin", "linux", "win32"] as const)
+      for (const language of supportedLanguageCodes) {
+        const { template } = build({ platform, language });
+        const help = template.at(-1);
+        expect(help, `${platform} ${language}`).toMatchObject({
+          role: "help",
+          label: createTranslator(language)("app.menu.help"),
+          submenu: []
+        });
+        expect(template.filter((item) => item.role === "help")).toHaveLength(1);
+      }
+  });
 });
 
 describe("application menu controller", () => {

@@ -565,7 +565,7 @@ export class ConsultationService {
           ? "consultation.errors.noTopicEvidence"
           : "consultation.errors.noRelevantEvidence"
       );
-    const profile = await this.options.ai.pinOrganizationProfile(input.profileId, input.privacy, {
+    const profile = await this.options.ai.pinOrganizationProfile(input.profileId, {
       workloadClass: "answer",
       operation: "wiki-consultation"
     });
@@ -577,7 +577,6 @@ export class ConsultationService {
       try {
         const embedded = await this.options.ai.runConsultationEmbedding(
           input.question,
-          profile.privacy,
           sourceIds,
           signal
         );

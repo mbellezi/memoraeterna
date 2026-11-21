@@ -17,7 +17,6 @@ import {
   createRelationTypeRepository,
   createAtomicNoteRelationRepository,
   createAtomicNoteRepository,
-  createKnowledgeGraphDashboardRepository,
   createEmbeddingRepository,
   createSourceRelationExplanationRepository,
   listSourceRelations,
@@ -392,10 +391,6 @@ try {
     2,
     "Two origins enrich one conceptual relationship"
   );
-  let graph = await createKnowledgeGraphDashboardRepository(pool).get("sources", "relations");
-  assert.equal(graph.edges.length, 1, "Repeated evidence never increases prevalence");
-  assert.equal(graph.edges[0]!.source, a.id);
-  assert.equal(graph.edges[0]!.label, "supports");
   assert.equal(await repository.review(id, "accepted", page.relations[0]!.updatedAt), true);
   await repository.commitDecision(
     "second-idea",
@@ -434,12 +429,6 @@ try {
   page = await listSourceRelations(pool, a.id, b.id);
   assert.equal(page.relations[0]!.current, false);
   assert.equal(page.relations[0]!.status, "accepted");
-  graph = await createKnowledgeGraphDashboardRepository(pool).get("sources", "relations");
-  assert.equal(
-    graph.edges.some((edge) => edge.id === id),
-    false,
-    "Superseded evidence is not a live graph edge"
-  );
   await assert.rejects(repository.commitDecision("stale", book.id, b.id, [relation], {}));
   assert.equal(
     await repository.decision("stale"),

@@ -55,7 +55,6 @@ describe("MEMORA_PROFILE_RESET knob", () => {
 
   it("is refused beside any other DEV knob that changes the library", () => {
     for (const other of [
-      "MEMORA_LEGACY_WIPE",
       "MEMORA_GOLDEN_RUN",
       "MEMORA_GOLDEN_SOURCE_PAIRS",
       "MEMORA_GOLDEN_RESET",

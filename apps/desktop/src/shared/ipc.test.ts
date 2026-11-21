@@ -254,7 +254,7 @@ describe("desktop IPC contracts", () => {
       relations: []
     });
     expect(detail.title).toBe("Source");
-    expect(detail.graph).toEqual({ entities: [], relations: [], sourceConnections: [] });
+    expect(detail).not.toHaveProperty("graph");
   });
 
   it("accepts the active status of a note at birth in note views and graph nodes", () => {

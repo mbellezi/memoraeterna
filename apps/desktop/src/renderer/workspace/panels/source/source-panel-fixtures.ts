@@ -144,7 +144,6 @@ export function sourceFixture(now: number = Date.now()): SourceDetail {
       createdAt: iso(now - age),
       updatedAt: iso(now - age)
     })),
-    graph: { entities: [], relations: [], sourceConnections: [] },
     relations: [
       {
         id: uuid(41),

@@ -20,7 +20,6 @@ import {
   createChunkRepository,
   createDocumentRepository,
   createEmbeddingRepository,
-  createKnowledgeGraphDashboardRepository,
   createObsidianWikiRepository,
   createPgPool,
   createRelationEventRepository,
@@ -942,14 +941,7 @@ describe.skipIf(!sidecarInstalled)("source relations by design E on PostgreSQL",
     // Its explanation can be written: both sides have current passages.
     const context = await createSourceRelationExplanationRepository(db()).readContext(view!.id);
     expect(context && sourceRelationExplainable(context)).toBe(true);
-    // The graph draws it, marked as a suggestion; the vault's wiki leaves it out, as the vault's
-    // note links leave out suggestions.
-    const graph = await createKnowledgeGraphDashboardRepository(db()).get("sources", "relations");
-    expect(graph.edges.find((edge) => edge.id === view!.id)).toMatchObject({
-      kind: "source_relation",
-      label: "supports",
-      suggested: true
-    });
+    // The vault's wiki leaves it out, as the vault's note links leave out suggestions.
     expect(await wikiRelations(left.id, right.id)).toEqual([]);
     // Idempotent from either root: nothing changes, no run is recorded, and it stays a suggestion.
     for (const root of [left.id, right.id])
@@ -1197,11 +1189,6 @@ describe.skipIf(!sidecarInstalled)("source relations by design E on PostgreSQL",
       status: "pending_review",
       supportCount: null,
       current: true
-    });
-    const graph = await createKnowledgeGraphDashboardRepository(db()).get("sources", "relations");
-    expect(graph.edges.find((edge) => edge.id === suggestion!.id)).toMatchObject({
-      kind: "source_relation",
-      suggested: true
     });
     expect(await wikiRelations(left.id, right.id)).toEqual([]);
     // The owner's Keep confirms it, and the vault's wiki writes it.

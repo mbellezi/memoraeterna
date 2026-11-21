@@ -22,7 +22,6 @@ export * from "./searchRepository.js";
 export * from "./similarityDebugRepository.js";
 export * from "./monitoringRepository.js";
 export * from "./knowledgeGraphRepository.js";
-export * from "./knowledgeGraphDashboardRepository.js";
 export * from "./bibliographicRepository.js";
 export * from "./aiConfigGeneration.js";
 export * from "./aiConfigRepository.js";

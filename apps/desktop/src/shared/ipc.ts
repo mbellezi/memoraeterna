@@ -99,7 +99,6 @@ import type {
   ChangesDiffInput,
   ChangesList,
   ChangesListInput,
-  ChangesPendingCounts,
   ChangesReviewInput,
   ChangesReviewResult,
   ChangesUndoInput,
@@ -126,7 +125,6 @@ import {
   AiReasoningLevelSchema,
   DocumentDivisionCandidateSchema,
   EnrichmentCandidateSchema,
-  GraphEntityTypeSchema,
   MetadataEnrichmentQuerySchema,
   ProcessingPlanRequestSchema,
   SourceDescriptorDraftSchema,
@@ -206,7 +204,6 @@ export const ipcChannels = {
   topicsOverview: "app:topics:overview",
   topicsOverviewCancel: "app:topics:overview-cancel",
   changesList: "app:changes:list",
-  changesPendingCounts: "app:changes:pending-counts",
   changesUndo: "app:changes:undo",
   changesReview: "app:changes:review",
   changesDiff: "app:changes:diff",
@@ -301,7 +298,6 @@ export const ipcChannels = {
   aiProfileTasksList: "app:ai:profiles:tasks:list",
   aiProfileTaskSet: "app:ai:profiles:task:set",
   aiTaskRoutesList: "app:ai:task-routes:list",
-  aiTaskRouteSet: "app:ai:task-routes:set",
   aiClassRoutes: "app:ai:class-routes",
   aiApplyPreset: "app:ai:class-routes:apply-preset",
   aiTestClassRoute: "app:ai:class-routes:test",
@@ -1075,50 +1071,6 @@ export const sourceDetailSchema = z
         .strict()
     ),
     atomicNotes: z.array(atomicNoteViewSchema),
-    graph: z
-      .object({
-        entities: z.array(
-          z
-            .object({
-              id: z.string().uuid(),
-              type: GraphEntityTypeSchema,
-              name: z.string().min(1),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        ),
-        relations: z.array(
-          z
-            .object({
-              id: z.string().uuid(),
-              subjectEntityId: z.string().uuid().optional(),
-              objectEntityId: z.string().uuid().optional(),
-              subject: z.string().min(1),
-              predicate: z.string().min(1),
-              displayLabel: z.string().max(300).optional(),
-              object: z.string().min(1),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        ),
-        sourceConnections: z.array(
-          z
-            .object({
-              sourceItemId: z.string().uuid(),
-              sourceTitle: z.string().min(1),
-              entityId: z.string().uuid().optional(),
-              relatedEntityId: z.string().uuid().optional(),
-              entityName: z.string().min(1),
-              relatedEntityName: z.string().min(1),
-              predicate: z.string().min(1),
-              displayLabel: z.string().max(300).optional(),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        )
-      })
-      .strict()
-      .default({ entities: [], relations: [], sourceConnections: [] }),
     relations: z.array(
       z
         .object({
@@ -1229,15 +1181,6 @@ export const aiModelDiscoveryInputSchema = z
       context.addIssue({ code: "custom", message: "API key is required.", path: ["apiKey"] });
     }
   });
-
-export const aiParameterCapabilitiesInputSchema = z
-  .object({
-    provider: aiProviderKindSchema,
-    modelId: z.string().trim().min(1),
-    baseUrl: z.string().url().nullable().optional(),
-    capabilities: z.array(AiCapabilitySchema).default([])
-  })
-  .strict();
 
 export const aiModelListSchema = z.array(z.string().min(1));
 
@@ -1623,7 +1566,6 @@ export type AtomicNoteReviewInput = z.infer<typeof atomicNoteReviewInputSchema>;
 export type AiProviderConfigInput = z.infer<typeof aiProviderConfigInputSchema>;
 export type AiProviderConfig = z.infer<typeof aiProviderConfigSchema>;
 export type AiModelDiscoveryInput = z.infer<typeof aiModelDiscoveryInputSchema>;
-export type AiParameterCapabilitiesInput = z.infer<typeof aiParameterCapabilitiesInputSchema>;
 export type AiProfile = z.infer<typeof aiProfileSchema>;
 export type AiProfileCreate = z.infer<typeof aiProfileCreateSchema>;
 export type AiProfileUpdate = z.infer<typeof aiProfileUpdateSchema>;
@@ -1809,8 +1751,6 @@ export interface DesktopApi {
   changes: {
     /** Newest first, by kind, status or risk; `nextCursor` continues the page. */
     list: (input?: ChangesListInput) => Promise<ChangesList>;
-    /** Change-sets that wait for the owner, per store and risk. */
-    pendingCounts: () => Promise<ChangesPendingCounts>;
     /** Undoes one change-set exactly, or names what blocks it. */
     undo: (input: ChangesUndoInput) => Promise<ChangesUndoResult>;
     /** Applies or dismisses a change-set that waits for the owner. */
@@ -1992,7 +1932,6 @@ export interface DesktopApi {
     listProfileTasks: (profileId?: string) => Promise<AiProfileTask[]>;
     setProfileTask: (input: AiProfileTaskInput) => Promise<void>;
     listTaskRoutes: () => Promise<AiTaskRoute[]>;
-    setTaskRoute: (input: AiTaskRoute) => Promise<void>;
     classRoutes: () => Promise<AiClassRoutes>;
     applyPreset: (input: AiApplyPresetInput) => Promise<AiApplyPresetResult>;
     testClassRoute: (route: AiClassRouteTarget) => Promise<AiClassRoutes>;

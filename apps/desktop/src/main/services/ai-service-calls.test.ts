@@ -206,13 +206,7 @@ describe("the priority of a consultation query embedding", () => {
     await started.promise;
     calls.push(
       ai.runDefaultTask("summarization", "import 2", background),
-      ai.runConsultationEmbedding(
-        "question",
-        "allow_remote",
-        [],
-        new AbortController().signal,
-        priority
-      )
+      ai.runConsultationEmbedding("question", [], new AbortController().signal, priority)
     );
     gate.resolve();
     await Promise.all(calls);

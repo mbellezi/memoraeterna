@@ -88,7 +88,6 @@ describe("the corpus runner's knobs", () => {
       "MEMORA_GOLDEN_RUN",
       "MEMORA_GOLDEN_RESET",
       "MEMORA_PROFILE_RESET",
-      "MEMORA_LEGACY_WIPE",
       "MEMORA_MATCHING_PILOT"
     ])
       expect(code(() => read({ ...base, [knob]: "1" }))).toBe("conflictingKnob");

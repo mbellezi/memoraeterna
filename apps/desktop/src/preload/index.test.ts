@@ -272,6 +272,37 @@ describe("the preload's window.app, W1 members (F6 T192)", () => {
   });
 });
 
+describe("the members the legacy sweep removed (F6 T207)", () => {
+  // Each was a preload member with no caller in the renderer, e2e or scripts; `monitoring.detail`
+  // is not one of them (kept, D30).
+  const removed: ReadonlyArray<readonly [area: string, member: string]> = [
+    ["changes", "pendingCounts"],
+    ["ai", "setTaskRoute"],
+    ["ai", "listModels"],
+    ["ai", "getParameterCapabilities"],
+    ["jobs", "delete"]
+  ];
+  const removedChannels = [
+    "changesPendingCounts",
+    "aiTaskRouteSet",
+    "aiModelsList",
+    "aiParameterCapabilitiesGet",
+    "jobsDelete"
+  ];
+
+  it("are absent from the exposed app", async () => {
+    await import("./index.js");
+    const app = electron.exposed.app as Record<string, Record<string, unknown>>;
+    for (const [area, member] of removed)
+      expect(Object.keys(app[area]!), `${area}.${member}`).not.toContain(member);
+  });
+
+  it("leave no channel in the contract", () => {
+    for (const channel of removedChannels)
+      expect(Object.keys(ipcChannels), channel).not.toContain(channel);
+  });
+});
+
 describe("the area channels in ipcChannels", () => {
   it("hold every channel of the objects, questions, W2 and W1 areas, once", () => {
     const values = Object.values(ipcChannels);

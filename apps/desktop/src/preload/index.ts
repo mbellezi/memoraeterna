@@ -87,7 +87,6 @@ import {
   ChangesDiffSchema,
   ChangesListInputSchema,
   ChangesListSchema,
-  ChangesPendingCountsSchema,
   ChangesReviewInputSchema,
   ChangesReviewResultSchema,
   ChangesUndoInputSchema,
@@ -125,7 +124,6 @@ import type {
   AiProfileCreate,
   AiProfileUpdate,
   AiProfileTaskInput,
-  AiTaskRoute,
   AiApplyPresetInput,
   AiClassRouteTarget,
   AiSetClassRouteInput,
@@ -427,8 +425,6 @@ const api: DesktopApi = {
       ChangesListSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesList, ChangesListInputSchema.parse(input ?? {}))
       ),
-    pendingCounts: async () =>
-      ChangesPendingCountsSchema.parse(await ipcRenderer.invoke(ipcChannels.changesPendingCounts)),
     undo: async (input) =>
       ChangesUndoResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesUndo, ChangesUndoInputSchema.parse(input))
@@ -992,9 +988,6 @@ const api: DesktopApi = {
       return aiTaskRouteSchema
         .array()
         .parse(await ipcRenderer.invoke(ipcChannels.aiTaskRoutesList));
-    },
-    async setTaskRoute(input: AiTaskRoute) {
-      await ipcRenderer.invoke(ipcChannels.aiTaskRouteSet, aiTaskRouteSchema.parse(input));
     },
     async classRoutes() {
       return aiClassRoutesSchema.parse(await ipcRenderer.invoke(ipcChannels.aiClassRoutes));

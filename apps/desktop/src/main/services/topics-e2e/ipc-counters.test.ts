@@ -14,7 +14,7 @@ describe("which channels belong to Settings", () => {
       ipcChannels.aiProvidersSave,
       ipcChannels.aiProfilesCreate,
       ipcChannels.aiProfilesUpdate,
-      ipcChannels.aiTaskRouteSet,
+      ipcChannels.aiTaskRoutesList,
       ipcChannels.localModelsList,
       ipcChannels.localModelsDownload,
       ipcChannels.promptCommand,

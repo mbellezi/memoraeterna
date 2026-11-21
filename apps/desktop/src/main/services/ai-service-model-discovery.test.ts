@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AiService } from "./ai-service.js";
 
+const repository = vi.hoisted(() => ({ upsertProvider: vi.fn() }));
+vi.mock("@app/db", async () => ({
+  ...(await vi.importActual("@app/db")),
+  createAiConfigRepository: () => repository
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -47,6 +53,30 @@ describe("AI model discovery", () => {
   });
   it("retains only explicit identity-bound discovered capacity and does not add Google input/output limits", async () => {
     const service = createService();
+    repository.upsertProvider.mockImplementation(async (record: Record<string, unknown>) => ({
+      id: "00000000-0000-4000-8000-000000000001",
+      credentialRef: null,
+      status: "configured",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...record
+    }));
+    /** The context window a provider saved for this model would show: the discovered one, else the default. */
+    const savedContext = async (
+      provider: "google" | "openai-compatible",
+      modelId: string,
+      baseUrl?: string
+    ) =>
+      (
+        await service.saveProvider({
+          provider,
+          displayName: "Probe",
+          modelId,
+          ...(baseUrl ? { baseUrl } : {}),
+          capabilities: ["structured-output"],
+          defaultParameters: {}
+        } as never)
+      ).parameterCapabilities.contextWindow!.max;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -56,20 +86,8 @@ describe("AI model discovery", () => {
       )
     );
     await service.discoverModels({ provider: "google", apiKey: "synthetic" });
-    expect(
-      service.getParameterCapabilities({
-        provider: "google",
-        modelId: "gemini-test",
-        capabilities: ["structured-output"]
-      } as any).contextWindow!.max
-    ).toBe(32000);
-    expect(
-      service.getParameterCapabilities({
-        provider: "google",
-        modelId: "other",
-        capabilities: ["structured-output"]
-      } as any).contextWindow!.max
-    ).toBe(2000000);
+    expect(await savedContext("google", "gemini-test")).toBe(32000);
+    expect(await savedContext("google", "other")).toBe(2000000);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ data: [{ id: "explicit-model", context_window: 24000 }] }))
@@ -79,29 +97,19 @@ describe("AI model discovery", () => {
       baseUrl: "https://one.test/v1",
       apiKey: "synthetic"
     });
-    expect(
-      service.getParameterCapabilities({
-        provider: "openai-compatible",
-        modelId: "explicit-model",
-        baseUrl: "https://one.test/v1",
-        capabilities: ["structured-output"]
-      } as any).contextWindow!.max
-    ).toBe(24000);
-    expect(
-      service.getParameterCapabilities({
-        provider: "openai-compatible",
-        modelId: "explicit-model",
-        baseUrl: "https://two.test/v1",
-        capabilities: ["structured-output"]
-      } as any).contextWindow!.max
-    ).toBe(2000000);
+    expect(await savedContext("openai-compatible", "explicit-model", "https://one.test/v1")).toBe(
+      24000
+    );
+    expect(await savedContext("openai-compatible", "explicit-model", "https://two.test/v1")).toBe(
+      2000000
+    );
   });
 });
 
 function createService(): AiService {
   return new AiService({
     userDataPath: "/tmp/memora-ai-discovery-test",
-    getPool: () => null,
+    getPool: () => ({}) as never,
     workspaceRoot: "/tmp",
     resourcesPath: "/tmp",
     isPackaged: false

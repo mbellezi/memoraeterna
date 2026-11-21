@@ -56,18 +56,18 @@ describe("organization profile pinning and shared inference queue", () => {
       fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const adapter = vi.spyOn(s as any, "createAdapter");
-    await expect(s.pinOrganizationProfile(undefined, "offline_only")).resolves.toMatchObject({
+    await expect(s.pinOrganizationProfile(undefined)).resolves.toMatchObject({
       modelId: "model",
       privacy: "allow_remote"
     });
     expect(state.select).toHaveBeenCalledWith("structured-output", undefined);
     state.selection.privacyMode = "offline_only";
-    await expect(
-      s.pinOrganizationProfile(state.selection.profileId, "allow_remote")
-    ).resolves.toMatchObject({ privacy: "allow_remote" });
+    await expect(s.pinOrganizationProfile(state.selection.profileId)).resolves.toMatchObject({
+      privacy: "allow_remote"
+    });
     expect(state.select).toHaveBeenLastCalledWith("structured-output", state.selection.profileId);
     state.selection.localModelId = randomUUID();
-    await expect(s.pinOrganizationProfile(undefined, "allow_remote")).resolves.toMatchObject({
+    await expect(s.pinOrganizationProfile(undefined)).resolves.toMatchObject({
       privacy: "offline_only"
     });
     expect(adapter).not.toHaveBeenCalled();
@@ -75,7 +75,7 @@ describe("organization profile pinning and shared inference queue", () => {
   });
   it("preserves pinned parameters while waiting in the same FIFO and cancels queued work without invoking a model", async () => {
     const s = service();
-    const pinned = await s.pinOrganizationProfile(state.selection.profileId, "allow_remote");
+    const pinned = await s.pinOrganizationProfile(state.selection.profileId);
     let release!: () => void, entered!: () => void;
     const waiting = new Promise<void>((r) => (entered = r)),
       blocked = new Promise<void>((r) => (release = r));
@@ -127,7 +127,7 @@ describe("organization profile pinning and shared inference queue", () => {
   });
   it("checks consultation input freshness inside FIFO before adapter exposure and uses the independent embedding route", async () => {
     const s = service(),
-      pinned = await s.pinOrganizationProfile(state.selection.profileId, "allow_remote"),
+      pinned = await s.pinOrganizationProfile(state.selection.profileId),
       adapter = vi.spyOn(s as any, "createAdapter");
     const guard = vi.fn(async () => {
       throw new Error("organization.errors.evidence");
@@ -140,7 +140,7 @@ describe("organization profile pinning and shared inference queue", () => {
     state.selection.requiredCapabilities = ["embedding"];
     adapter.mockRejectedValue(new Error("routed adapter reached"));
     await expect(
-      s.runConsultationEmbedding("private query", "offline_only", [], new AbortController().signal)
+      s.runConsultationEmbedding("private query", [], new AbortController().signal)
     ).rejects.toThrow("routed adapter reached");
     expect(state.select).toHaveBeenCalledWith("embedding", undefined, ["class:embed", "embedding"]);
     expect(state.select).toHaveBeenLastCalledWith("embedding", state.selection.profileId);
@@ -148,7 +148,7 @@ describe("organization profile pinning and shared inference queue", () => {
   });
   it("rejects changed model identity before creating an adapter", async () => {
     const s = service(),
-      pinned = await s.pinOrganizationProfile(state.selection.profileId, "allow_remote"),
+      pinned = await s.pinOrganizationProfile(state.selection.profileId),
       adapter = vi.spyOn(s as any, "createAdapter");
     state.selection.modelId = "replacement";
     await expect(
@@ -158,7 +158,7 @@ describe("organization profile pinning and shared inference queue", () => {
   });
   it("marks provider start only after the final guarded boundary, independently of UI progress", async () => {
     const s = service(),
-      pinned = await s.pinOrganizationProfile(state.selection.profileId, "allow_remote"),
+      pinned = await s.pinOrganizationProfile(state.selection.profileId),
       events: string[] = [];
     const run = vi.fn(async () => {
       events.push("adapter");
@@ -222,12 +222,10 @@ describe("organization profile pinning and shared inference queue", () => {
       state.selection.provider = provider;
       state.selection.providerMetadata = { capabilities: ["structured-output"] };
       const s = service();
-      expect((await s.pinOrganizationProfile(undefined, "allow_remote")).contextWindow).toBe(
-        128000
-      );
+      expect((await s.pinOrganizationProfile(undefined)).contextWindow).toBe(128000);
       state.selection.modelDefaultParameters = { contextWindow: 64000 };
       state.selection.parameters = { contextWindow: 32000, maxTokens: 2048 };
-      const pin = await s.pinOrganizationProfile(undefined, "allow_remote");
+      const pin = await s.pinOrganizationProfile(undefined);
       expect(pin.contextWindow).toBe(32000);
       const requests: any[] = [],
         adapter = {
@@ -273,7 +271,7 @@ describe("organization profile pinning and shared inference queue", () => {
       expect(requests[1].parameters).not.toHaveProperty("contextWindow");
       expect(JSON.stringify(old)).toBe(before);
       state.selection.providerMetadata.modelLimits = { contextWindow: 16000 };
-      expect((await s.pinOrganizationProfile(undefined, "allow_remote")).contextWindow).toBe(16000);
+      expect((await s.pinOrganizationProfile(undefined)).contextWindow).toBe(16000);
       await expect(
         s.runOrganizationTask(pin, "stale capacity", {}, new AbortController().signal, 2048)
       ).rejects.toThrow("errors.ai.contextWindowLimit");
