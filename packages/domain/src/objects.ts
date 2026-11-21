@@ -44,8 +44,13 @@ export const ObjectSummarySchema = z
     kind: ObjectKindSchema,
     title: z.string(),
     status: ObjectStatusSchema,
-    /** A redirected topic names the live topic that replaced it. */
+    /**
+     * A redirected topic names the live topic that replaced it; a note that was merged or split
+     * into one live note names that note (F6 ND5: `mergedAt` says when).
+     */
     redirectTo: ObjectAddressTextSchema.optional(),
+    /** ISO 8601, UTC: when the note was handed over to its successor; with `redirectTo`, for notes. */
+    mergedAt: z.string().datetime().optional(),
     /** Plain text; the anchored passage when the address carries `passage` or `span`. */
     preview: z.string().max(objectPreviewMaxLength),
     language: z.string().min(1).max(16).optional(),

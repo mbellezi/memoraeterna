@@ -221,6 +221,13 @@ export type ObjectTopicRef = z.infer<typeof ObjectTopicRefSchema>;
 export const ObjectLocateResultSchema = z
   .object({
     object: ObjectRefSchema,
+    /**
+     * A note that was merged or split into one live note names it (F6 ND5; the note page's gone
+     * state "foi juntada a <link> em <data>"); `mergedAt` is when. Absent for every other object
+     * and for a note with no single live successor.
+     */
+    redirectTo: ObjectAddressTextSchema.optional(),
+    mergedAt: z.string().datetime().optional(),
     primaryPath: z
       .array(ObjectRefSchema)
       .min(1)

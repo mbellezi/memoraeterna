@@ -2,6 +2,7 @@ import {
   createObjectLocateRepository,
   createObjectNeighborhoodRepository,
   createObjectReadRepository,
+  createRelationDetailRepository,
   type PgPool
 } from "@app/db";
 import {
@@ -19,12 +20,15 @@ import {
   ObjectResolveManyInputSchema,
   ObjectResolveManyResultSchema,
   parseObjectAddress,
+  RelationDetailInputSchema,
+  RelationDetailResultSchema,
   type ObjectAddress,
   type ObjectBacklinksResult,
   type ObjectGetResult,
   type ObjectLocateResult,
   type ObjectNeighborhood,
-  type ObjectResolveManyResult
+  type ObjectResolveManyResult,
+  type RelationDetailResult
 } from "@app/domain";
 
 /**
@@ -128,6 +132,18 @@ export class ObjectsService {
       items: page.items,
       ...(page.next ? { next: encodeBacklinkCursor(page.next) } : {})
     });
+  }
+
+  /**
+   * The evidence card of up to 20 relations in one read (F6 ND14): type, direction, confidence, both
+   * passages, decider, stored explanation and its writer. A relation that is not shown (unknown,
+   * removed, withdrawn, an endpoint no longer current) is listed in `missing`. Read-only, no AI.
+   */
+  async relationDetail(input: unknown): Promise<RelationDetailResult> {
+    const { relationIds, noteId } = RelationDetailInputSchema.parse(input);
+    return RelationDetailResultSchema.parse(
+      await createRelationDetailRepository(this.pool()).read({ relationIds, noteId })
+    );
   }
 
   private parse(address: string): ObjectAddress {
