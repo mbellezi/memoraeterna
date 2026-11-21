@@ -450,6 +450,11 @@ export interface L1Alone {
   /** "computed (L1 alone)": the re-base record's name for it. */
   label: "computed (L1 alone)";
   perSource: Array<{ path: string; chunks: number; calls: number }>;
+  /** Transinformacao's direct count of the same per-source calls, scaled by 30/32 (the registered check). */
+  direct: { key: string; path: string; chunks: number; calls: number; scaledTo30: number };
+  check: { difference: number; toleranceCalls: number; within: boolean };
+  /** What E2 reads for L1 alone: the fit, or the larger of the fit and the direct count outside the check (review M2). */
+  e2Reading: { value: number; basis: "fit" | "larger-of-fit-and-direct" };
 }
 
 /**
@@ -472,11 +477,35 @@ export function computeL1Alone(a2: R30Result, b1: R30Result): L1Alone {
     return { path, chunks: a.chunks, calls: sumOf(a, false) + sumOf(b, true) };
   });
   const fit = fitCallsPerChunk(fitPoints(perSource));
+  const r30 = readFit(fit, subject.referenceChapterChunks);
+  // The registered check applies to every R30 reading (4.3): |fit(30) - direct(Transinformacao) x 30/32| <= 2.0, else
+  // E2 reads the larger of the two.
+  if (a2.direct.path !== b1.direct.path || a2.direct.key !== b1.direct.key)
+    throw new R30InputError("A2 and B1 do not name the same direct-check source");
+  const row = perSource.find((item) => item.path === a2.direct.path);
+  if (!row || row.chunks !== a2.direct.chunks)
+    throw new R30InputError(
+      `${a2.direct.key} must be the one document of ${a2.direct.chunks} chunks in both arms`
+    );
+  const scaled = (row.calls * subject.referenceChapterChunks) / row.chunks;
+  const difference = Math.abs(r30 - scaled);
+  const within = difference <= r30Registration.fitCheckToleranceCalls;
   return {
-    r30: readFit(fit, subject.referenceChapterChunks),
+    r30,
     fit,
     label: "computed (L1 alone)",
-    perSource
+    perSource,
+    direct: {
+      key: a2.direct.key,
+      path: row.path,
+      chunks: row.chunks,
+      calls: row.calls,
+      scaledTo30: scaled
+    },
+    check: { difference, toleranceCalls: r30Registration.fitCheckToleranceCalls, within },
+    e2Reading: within
+      ? { value: r30, basis: "fit" }
+      : { value: Math.max(r30, scaled), basis: "larger-of-fit-and-direct" }
   };
 }
 

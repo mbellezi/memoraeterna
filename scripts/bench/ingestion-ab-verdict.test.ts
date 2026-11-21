@@ -11,10 +11,12 @@ import {
   panelPairs,
   resolveSlot,
   verdictOf,
+  type AbDecision,
   type AbEvidence,
   type ArmAttempt
 } from "./ingestion-ab-verdict.ts";
 import { ArmInputError, classifyArm } from "./ingestion-ab-validity.ts";
+import { entityCount, scoreAgainstReference } from "../golden/mention-recall.ts";
 
 // --- Arms -----------------------------------------------------------------------------------------------------------
 
@@ -93,7 +95,7 @@ function round(
   return {
     candidate,
     control,
-    candidateMissing: missing,
+    unpaired: missing.map((item) => ({ item, missingIn: "B1" as const })),
     items: Array.from({ length: count }, (_, index) => ({
       item: `item-${index}`,
       candidateWorse: index < candidateWorse,
@@ -118,6 +120,89 @@ const green = (extra: Partial<Record<ArmName, ArmAttempt[]>> = {}) =>
   evidence({ ...clean, ...extra }, [round("B1", "A2")]);
 
 // --- Tests ----------------------------------------------------------------------------------------------------------
+
+interface Fault {
+  name: string;
+  evidence: AbEvidence;
+  /** The fault sits in A1 or a control, so no follow-up arm can clear it. */
+  persistent: boolean;
+  leverFault: boolean;
+}
+
+const deadlineFault = {
+  extraCalls: [
+    {
+      id: "d",
+      status: "succeeded",
+      deadlineOutcome: "aborted",
+      error: "errors.ai.deadlineExceeded"
+    }
+  ] as never
+};
+
+/** Every registered condition as a single fault, in the lever, the control or the reference. */
+function faults(): Fault[] {
+  const inLever = (
+    name: string,
+    b1: Build,
+    rounds = [round("B1", "A2")],
+    a2: Build = {}
+  ): Fault => ({
+    name,
+    evidence: evidence({ ...clean, A2: [arm("A2", a2)], B1: [arm("B1", lever(b1))] }, rounds),
+    persistent: false,
+    leverFault: true
+  });
+  const reference = (name: string, a1: Build, a2: Build): Fault => ({
+    name,
+    evidence: evidence({ A1: [arm("A1", a1)], A2: [arm("A2", a2)], B1: [arm("B1", lever())] }, [
+      round("B1", "A2")
+    ]),
+    persistent: true,
+    leverFault: false
+  });
+  return [
+    inLever("near bar", { dropTotal: 6 }),
+    inLever("recall", { dropTotal: 20 }),
+    inLever("precision", { extra: 1 }),
+    inLever("entities above 1.25", { extra: 3 }),
+    inLever("entities below 0.8", { kept: 3 }),
+    inLever("salvage", { repairRows: 1 }),
+    inLever("digest", { notesDigest: "x" }),
+    inLever("graph stage", { failedGraphStages: 2 }),
+    inLever("deadline", deadlineFault),
+    inLever("panel fail", {}, [round("B1", "A2", 20)]),
+    inLever("panel inconclusive", {}, [round("B1", "A2", 4)]),
+    inLever("summary missing from the lever", {}, [round("B1", "A2", 0, 0, ["item-99"])]),
+    inLever("R30 above 15", { graph: (chunks: number) => Math.ceil(chunks / 2) }),
+    inLever("floor", { kept: 4 }, [round("B1", "A2")], { kept: 4 }),
+    reference("A2 failed graph stage", {}, { failedGraphStages: 1 }),
+    reference("A2 deadline", {}, deadlineFault),
+    reference("A1 failed graph stage", { failedGraphStages: 1 }, {}),
+    reference("A1 deadline", deadlineFault, {})
+  ];
+}
+
+/** Files the follow-up arms and panels the decision asks for, clean, until it is final. */
+function drive(start: AbEvidence): AbDecision {
+  let current = start;
+  for (let step = 0; step < 8; step += 1) {
+    const decision = decideAb(current);
+    if (decision.status === "final") return decision;
+    const slots = { ...current.slots };
+    const rounds = [...current.panelRounds];
+    for (const need of decision.needs) {
+      if (need.kind === "panel") rounds.push(round(need.candidate, need.control));
+      else {
+        const attempt = need.kind === "rerun" ? 2 : 1;
+        const clean = arm(need.arm, need.arm.startsWith("A") ? { attempt } : lever({ attempt }));
+        slots[need.arm] = [...(slots[need.arm] ?? []), clean];
+      }
+    }
+    current = { ...current, slots, panelRounds: rounds };
+  }
+  throw new Error("the decision never became final");
+}
 
 describe("pass", () => {
   it("passes when recall, precision, entities, the panel and every guard hold and R30 is at most 15", () => {
@@ -309,27 +394,15 @@ describe("each condition that makes the comparison inconclusive", () => {
   it("when the lever arm lacks summaries its control has", () => {
     const decision = inconclusive({}, {}, [round("B1", "A2", 0, 0, ["item-99"])]);
     expect(decision.comparisons[0]!.outcome).toBe("inconclusive");
-    expect(decision.comparisons[0]!.e3.reasons.join(" ")).toMatch(/lacks 1 summaries/);
+    expect(decision.comparisons[0]!.e3.reasons.join(" ")).toMatch(
+      /1 summaries are missing from one arm of a pair: item-99 \(B1\)/
+    );
   });
 
-  it("is never a pass: every single fault leaves the verdict short of green", () => {
-    const faults: Array<[string, Build, Build, PanelRound[]]> = [
-      ["floor", { kept: 4 }, { kept: 4 }, [round("B1", "A2")]],
-      ["near bar", { dropTotal: 6 }, {}, [round("B1", "A2")]],
-      ["recall", { dropTotal: 20 }, {}, [round("B1", "A2")]],
-      ["precision", { extra: 1 }, {}, [round("B1", "A2")]],
-      ["entities", { extra: 3 }, {}, [round("B1", "A2")]],
-      ["salvage", { repairRows: 1 }, {}, [round("B1", "A2")]],
-      ["digest", { notesDigest: "x" }, {}, [round("B1", "A2")]],
-      ["graph stage", { failedGraphStages: 2 }, {}, [round("B1", "A2")]],
-      ["panel fail", {}, {}, [round("B1", "A2", 20)]],
-      ["panel inconclusive", {}, {}, [round("B1", "A2", 4)]]
-    ];
-    for (const [name, b1, a2, rounds] of faults) {
-      const decision = decideAb(
-        evidence({ ...clean, A2: [arm("A2", a2)], B1: [arm("B1", lever(b1))] }, rounds)
-      );
-      expect(decision.verdict === "green" && decision.e2?.status === "met", name).toBe(false);
+  it("is never a pass: every single fault leaves the first decision short of green", () => {
+    for (const fault of faults()) {
+      const decision = decideAb(fault.evidence);
+      expect(decision.verdict === "green" && decision.e2?.status === "met", fault.name).toBe(false);
     }
     // Without a panel there is no decision at all.
     const unjudged = decideAb(evidence(clean, []));
@@ -337,6 +410,132 @@ describe("each condition that makes the comparison inconclusive", () => {
     expect(unjudged.needs).toEqual([
       expect.objectContaining({ kind: "panel", candidate: "B1", control: "A2" })
     ]);
+  });
+
+  it("is driven to its final decision: a fault in A1 or a control never ends met, and a fault in a lever never ends met with that arm in the step", () => {
+    for (const fault of faults()) {
+      const final = drive(fault.evidence);
+      expect(final.status, fault.name).toBe("final");
+      const met = final.e2?.status === "met";
+      if (fault.persistent) expect(met, `${fault.name}: ${final.e2?.text}`).toBe(false);
+      // A met result reached by clean follow-up arms never names the faulted lever arm.
+      if (met && fault.leverFault) expect(final.e2!.step, fault.name).not.toBe("B1");
+    }
+  });
+
+  it("combines faults across the reserves: B1 inside the band plus a B2 guard fault never passes on the means", () => {
+    const final = drive(
+      evidence(
+        {
+          ...clean,
+          B1: [arm("B1", lever({ dropTotal: 6 }))],
+          B2: [arm("B2", lever({ dropTotal: 6, failedGraphStages: 1 }))],
+          A3: [arm("A3")]
+        },
+        [round("B1", "A2"), round("B2", "A3")]
+      )
+    );
+    expect(final.status).toBe("final");
+    // The faulted B2 is in the pooled step, which fails; only the clean L2a of the ladder may end met.
+    if (final.e2?.status === "met") expect(final.e2.step).toBe("L2a");
+    expect(final.comparisons.some((c) => c.levers.includes("B2") && c.outcome === "fail")).toBe(
+      true
+    );
+    // B1 failing recall while the B1/B2 mean holds: the means decide nothing when a guard fails on B2's side.
+    const mean = drive(
+      evidence(
+        {
+          ...clean,
+          B1: [arm("B1", lever({ dropTotal: 9 }))],
+          B2: [arm("B2", lever())],
+          A3: [arm("A3")]
+        },
+        [round("B1", "A2"), round("B2", "A3")]
+      )
+    );
+    expect(mean.status).toBe("final");
+  });
+});
+
+describe("a fault of the reference or the control does not fail the lever (D53 R2)", () => {
+  const deadline = {
+    extraCalls: [
+      {
+        id: "d",
+        status: "succeeded",
+        deadlineOutcome: "aborted",
+        error: "errors.ai.deadlineExceeded"
+      }
+    ] as never
+  };
+
+  it.each<[string, Build, Build, Build, RegExp]>([
+    [
+      "a failed graph stage in A2 only",
+      {},
+      { failedGraphStages: 1 },
+      {},
+      /failed graph stages in A2 1/
+    ],
+    [
+      "a failed graph stage in A1 only",
+      { failedGraphStages: 1 },
+      {},
+      {},
+      /failed graph stages in A1 1/
+    ],
+    ["a remote deadline failure in A2 only", {}, deadline, {}, /deadline failures .* in A2 1/],
+    ["a remote deadline failure in A1 only", deadline, {}, {}, /deadline failures .* in A1 1/]
+  ])(
+    "%s: the comparison is inconclusive, with the arm named, and the reserves run",
+    (_name, a1, a2, b1, reason) => {
+      const decision = decideAb(
+        evidence({ A1: [arm("A1", a1)], A2: [arm("A2", a2)], B1: [arm("B1", lever(b1))] }, [
+          round("B1", "A2")
+        ])
+      );
+      const comparison = decision.comparisons[0]!;
+      expect(comparison.outcome).toBe("inconclusive");
+      expect(comparison.e3.reasons.join(" ")).toMatch(reason);
+      expect(comparison.e3.reasons.join(" ")).toMatch(
+        /reference or control arm is faulty, not the lever/
+      );
+      expect(decision.status).toBe("pending");
+      expect(decision.needs.map((need) => (need.kind === "panel" ? need.kind : need.arm))).toEqual([
+        "B2",
+        "A3"
+      ]);
+      expect(decision.e2).toBeNull();
+    }
+  );
+
+  it("still fails a lever whose own graph stage or deadline fails, and names it", () => {
+    for (const build of [{ failedGraphStages: 1 }, deadline] as Build[]) {
+      const decision = decideAb(
+        evidence({ ...clean, B1: [arm("B1", lever(build))] }, [round("B1", "A2")])
+      );
+      expect(decision.comparisons[0]!.outcome).toBe("fail");
+      expect(decision.comparisons[0]!.e3.reasons.join(" ")).toMatch(/in B1/);
+    }
+  });
+
+  it("does not let the control's fault decide the ladder: after the reserves a clean pooled reading can pass", () => {
+    const decision = decideAb(
+      evidence(
+        {
+          A1: [arm("A1")],
+          A2: [arm("A2", { failedGraphStages: 1 })],
+          A3: [arm("A3")],
+          B1: [arm("B1", lever())],
+          B2: [arm("B2", lever())]
+        },
+        [round("B1", "A2"), round("B2", "A3")]
+      )
+    );
+    // A2 stays faulty in the pooled reading too: the whole comparison is inconclusive and resolves, never to L2a.
+    expect(decision.comparisons.at(-1)!.outcome).toBe("inconclusive");
+    expect(decision.needs).toEqual([]);
+    expect(decision.e2?.status).not.toBe("met");
   });
 });
 
@@ -535,6 +734,96 @@ describe("the ladder", () => {
   });
 });
 
+describe("L1 alone is read through the Transinformacao check (review M2)", () => {
+  it("records the larger of the fit and the direct count when the check fails, not the bare fit", () => {
+    const outlier = {
+      extraCalls: Array.from({ length: 8 }, (_, index) => ({
+        id: `t-${index}`,
+        sources: ["transinformacao-esquecimento-destruicao-2025"]
+      })) as never
+    };
+    const decision = decideAb(
+      evidence(
+        {
+          A1: [arm("A1")],
+          A2: [arm("A2", outlier)],
+          A3: [arm("A3", outlier)],
+          B1: [arm("B1", lever({ dropTotal: 6 }))],
+          B2: [arm("B2", lever({ dropTotal: 6 }))]
+        },
+        [round("B1", "A2", 0), round("B2", "A3", 0)]
+      )
+    );
+    expect(decision.e2).toMatchObject({ step: "L1-alone", status: "not_met_rebased" });
+    const l1 = decision.l1Alone!;
+    expect(l1.check.within).toBe(false);
+    expect(decision.e2!.r30).toBeCloseTo(l1.e2Reading.value);
+    expect(decision.e2!.r30).toBeGreaterThan(l1.r30);
+    expect(decision.e2!.basis).toMatch(/the larger of the fit and the direct count/);
+    expect(decision.log.join(" ")).toMatch(/L1 alone: fit .*OUTSIDE/);
+  });
+});
+
+describe("the premise that summaries do not depend on the window (review S8)", () => {
+  it("is not violated by a retried summary request: only succeeded, non-repair requests are compared", () => {
+    const retried = {
+      extraCalls: [
+        {
+          id: "s-fail",
+          operation: "summary",
+          taskType: "summarization",
+          status: "failed",
+          error: "summary output rejected"
+        }
+      ] as never
+    };
+    const decision = decideAb(
+      evidence(
+        {
+          A1: [arm("A1")],
+          A2: [arm("A2")],
+          A3: [arm("A3")],
+          B1: [arm("B1", lever({ dropTotal: 6 }))],
+          B2: [arm("B2", lever({ dropTotal: 6, ...retried }))]
+        },
+        [round("B1", "A2", 0), round("B2", "A3", 0)]
+      )
+    );
+    expect(decision.summaryIndependence).toMatchObject({ checked: true, independent: true });
+    expect(decision.e2?.step).toBe("L1-alone");
+  });
+});
+
+describe("the writer's route and the unresolved rows are checked, not assumed (review S6, S7)", () => {
+  it("refuses an arm on another provider or another model than A1's, and a spend off the registered route", () => {
+    const off = (provider: string, modelId: string) => ({
+      extraCalls: [{ id: "x", provider, modelId }] as never
+    });
+    const run = (b1: Build) =>
+      decideAb(evidence({ ...clean, B1: [arm("B1", lever(b1))] }, [round("B1", "A2")]));
+    expect(() => run(off("openai-codex", "gpt-other"))).toThrow(
+      /ran on .* A1 on openai-codex\/gpt-test/
+    );
+    expect(() => run(off("another-provider", "gpt-test"))).toThrow(
+      /not the registered openai-codex sign-in route/
+    );
+    expect(() => run({})).not.toThrow();
+  });
+
+  it("refuses an arm whose generative rows resolve to no source: its R30 is unreadable", () => {
+    const stray = {
+      extraCalls: Array.from({ length: 3 }, (_, index) => ({
+        id: `n-${index}`,
+        sources: [],
+        jobSourceItemId: null
+      })) as never
+    };
+    expect(() => metricsOf(arm("B1", lever(stray)))).toThrow(
+      /3 generative calls resolve to no source \(3 no_sources_and_no_job\)/
+    );
+  });
+});
+
 describe("a void arm and the no-control rule", () => {
   it("asks for A1, then for its rerun, and never judges without a valid one", () => {
     expect(decideAb(evidence({}, [])).needs).toEqual([
@@ -622,6 +911,75 @@ describe("a record the tools cannot trust is refused", () => {
     const broken = armFactsFixture("A1").export;
     broken.mentions.push({ path: "root-0/c0", entityId: "ghost" });
     expect(() => entitiesByPath(broken)).toThrow(/ghost/);
+  });
+});
+
+describe("mention-match-v1 rule 1: a relation endpoint is not a mention (review M1)", () => {
+  it("leaves the mention set, the entity count and recall untouched by a relation endpoint with no mention in its source", () => {
+    const plain = armFactsFixture("A1").export;
+    const withRelation = armFactsFixture("A1").export;
+    // An entity mentioned only in another source, and a relation filed under a source that never mentions it.
+    withRelation.entities.push({
+      id: "outsider",
+      type: "concept",
+      canonicalName: "an outsider",
+      normalizedName: null,
+      aliases: []
+    });
+    withRelation.mentions.push({ path: "wikipedia-en-forgetting-curve", entityId: "outsider" });
+    plain.entities.push({ ...withRelation.entities.at(-1)! });
+    plain.mentions.push({ path: "wikipedia-en-forgetting-curve", entityId: "outsider" });
+    const subject = withRelation.entities.find((item) =>
+      item.id.endsWith(":machado-a-cartomante:0")
+    )!;
+    withRelation.entityRelations.push({
+      path: "machado-a-cartomante",
+      subjectEntityId: subject.id,
+      predicate: "mentions",
+      objectEntityId: "outsider"
+    });
+    const before = entitiesByPath(plain).get("machado-a-cartomante")!;
+    const after = entitiesByPath(withRelation).get("machado-a-cartomante")!;
+    expect(after.entities.map((item) => item.id)).toEqual(before.entities.map((item) => item.id));
+    expect(after.entities).toHaveLength(5);
+    expect(after.relations).toHaveLength(1);
+    const paths = [...entitiesByPath(plain).keys()];
+    expect(entityCount(entitiesByPath(withRelation), paths).total).toBe(
+      entityCount(entitiesByPath(plain), paths).total
+    );
+    const candidate = armFactsFixture("B1").export;
+    expect(
+      scoreAgainstReference(entitiesByPath(withRelation), entitiesByPath(candidate), paths).mentions
+    ).toEqual(
+      scoreAgainstReference(entitiesByPath(plain), entitiesByPath(candidate), paths).mentions
+    );
+  });
+
+  it("still matches a relation whose endpoints are mentioned, and resolves an endpoint through the whole database", () => {
+    const build = (arm: "A1" | "B1") => {
+      const exported = armFactsFixture(arm).export;
+      const ids = exported.entities
+        .filter((item) => item.id.includes(":machado-a-cartomante:"))
+        .map((item) => item.id);
+      // One endpoint is a mention of the source; the other is mentioned only in another source.
+      const other = exported.entities.find((item) =>
+        item.id.includes(":turing-way-fair-principles:0")
+      )!;
+      exported.entityRelations.push({
+        path: "machado-a-cartomante",
+        subjectEntityId: ids[0]!,
+        predicate: "relates_to",
+        objectEntityId: other.id
+      });
+      return exported;
+    };
+    const paths = ["machado-a-cartomante"];
+    const score = scoreAgainstReference(
+      entitiesByPath(build("A1")),
+      entitiesByPath(build("B1")),
+      paths
+    );
+    expect(score.relations).toMatchObject({ reference: 1, candidate: 1, matched: 1, recall: 1 });
   });
 });
 

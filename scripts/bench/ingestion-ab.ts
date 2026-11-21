@@ -294,7 +294,7 @@ export async function runIngestionAb(
       const written = await writePanelRound(root, run, round);
       return ok(
         `Wrote ${written.pages} blind pages, ordered by the build commit ${written.seed.slice(0, 8)}, to ${join(written.folder, "pages")}.\n` +
-          `Items skipped (missing from A1 or an arm): ${written.skipped}; items the lever lacks and the control has: ${written.candidateMissing}.\n` +
+          `Items skipped (missing from A1 or an arm): ${written.skipped}; summaries missing from one arm of the pair (the panel is then inconclusive): ${written.unpaired}.\n` +
           `Give the judges pages/ only; ${join(written.folder, "key.json")} names the arms and stays with the orchestrator.`
       );
     }

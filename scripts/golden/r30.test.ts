@@ -295,6 +295,36 @@ describe("L1 alone and the summary independence check", () => {
     expect(l1.perSource.every((item) => Math.abs(item.calls - 7) < 1e-9)).toBe(true);
   });
 
+  it("reads L1 alone through the registered Transinformacao check: the larger of the fit and the direct count (review M2)", () => {
+    const fixture = goldenSmallNodes();
+    const rows = goldenSmallCalls(fixture, { graph: () => 6, summaryCalls: 4 });
+    // Transinformacao alone costs 8 extra calls outside the summaries in A2.
+    for (let i = 0; i < 8; i += 1)
+      rows.push(row("graph_source_chunks", [subject.transinformacao.key]));
+    const a2 = computeR30(buildTree(fixture.nodes), rows);
+    const b1 = arm(1, 2);
+    const l1 = computeL1Alone(a2, b1);
+    expect(l1.check.toleranceCalls).toBe(2);
+    expect(l1.check.within).toBe(false);
+    expect(l1.check.difference).toBeGreaterThan(2);
+    // The same row, scaled: A2's calls outside the summaries on Transinformacao (6 + 8) plus B1's one summary call.
+    expect(l1.direct).toMatchObject({ key: subject.transinformacao.key, calls: 15 });
+    expect(l1.direct.scaledTo30).toBeCloseTo((15 * 30) / 32);
+    expect(l1.e2Reading.basis).toBe("larger-of-fit-and-direct");
+    expect(l1.e2Reading.value).toBeCloseTo(Math.max(l1.r30, l1.direct.scaledTo30));
+    expect(l1.e2Reading.value).toBeGreaterThan(l1.r30);
+  });
+
+  it("reads the fit when the check holds, and refuses arms whose direct-check source differs", () => {
+    const l1 = computeL1Alone(arm(4, 6), arm(1, 2));
+    expect(l1.check.within).toBe(true);
+    expect(l1.e2Reading).toEqual({ value: l1.r30, basis: "fit" });
+    const other = arm(1, 2);
+    expect(() =>
+      computeL1Alone(arm(4, 6), { ...other, direct: { ...other.direct, path: "elsewhere" } })
+    ).toThrow(/same direct-check source/);
+  });
+
   it("refuses arms that do not list the same sources", () => {
     const a2 = arm(4, 6);
     const b1 = arm(1, 2);

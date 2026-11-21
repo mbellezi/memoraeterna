@@ -244,7 +244,7 @@ describe("the pipeline on synthetic arms: filed arms, panel pages, judges, repor
 
     // The blind pages: one per item and arm, in files that name no arm; the key is apart.
     const pages = await writePanelRound(root, run, parseRound("B1:A2"));
-    expect(pages).toMatchObject({ pages: 60, skipped: 0, candidateMissing: 0, seed: commit });
+    expect(pages).toMatchObject({ pages: 60, skipped: 0, unpaired: 0, seed: commit });
     const folder = join(abFolder(root, run), "panel", "B1-A2");
     expect((await readdir(join(folder, "pages"))).length).toBe(60);
     const page = await readFile(join(folder, "pages", "001.txt"), "utf8");

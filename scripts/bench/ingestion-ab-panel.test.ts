@@ -27,7 +27,7 @@ function round(
   return {
     candidate: "B1",
     control: "A2",
-    candidateMissing: missing,
+    unpaired: missing.map((item) => ({ item, missingIn: "B1" as const })),
     items: names.map((item, index) => ({
       item,
       candidateWorse: index < candidateWorse,
@@ -73,12 +73,21 @@ describe("the paired rule", () => {
     expect(panelOutcome([round(40, 4), round(40, 4)]).state).toBe("inconclusive");
   });
 
-  it("is inconclusive, never a pass, when the lever arm lacks summaries its control has", () => {
+  it("is inconclusive, never a pass, when one arm of a pair lacks a summary the other has, in either direction (D53 R3)", () => {
     const outcome = panelOutcome([round(40, 0, 0, ["item-99"])]);
     expect(outcome.state).toBe("inconclusive");
-    expect(outcome.reason).toMatch(/lacks 1 summaries/);
-    // A failure stays a failure.
-    expect(panelOutcome([round(40, 20, 0, ["item-99"])]).state).toBe("fail");
+    expect(outcome.reason).toMatch(
+      /1 summaries are missing from one arm of a pair: item-99 \(B1\)/
+    );
+    // The other direction: the control lacks a summary the lever has.
+    const reversed = round(40, 0);
+    reversed.unpaired = [{ item: "item-98", missingIn: "A2" }];
+    expect(panelOutcome([reversed])).toMatchObject({ state: "inconclusive" });
+    expect(panelOutcome([reversed]).reason).toContain("item-98 (A2)");
+    // The ruling is literal: a gap makes the panel inconclusive whatever m says, and the reserves decide.
+    expect(panelOutcome([round(40, 20, 0, ["item-99"])]).state).toBe("inconclusive");
+    // With the pages complete the registered rule alone applies.
+    expect(panelOutcome([round(40, 20, 0)]).state).toBe("fail");
   });
 
   it("refuses fewer than two items: there is no spread to bound", () => {
@@ -222,7 +231,11 @@ describe("the blind pages", () => {
       { item: "item-11", missingIn: ["A2"] }
     ]);
     // The lever lacks item-0 that its control has: the panel is inconclusive by that.
-    expect(pages.candidateMissing).toEqual(["item-0"]);
+    // Missing in either direction: item-0 from B1, item-11 from A2 (D53 R3).
+    expect(pages.unpaired).toEqual([
+      { item: "item-0", missingIn: "B1" },
+      { item: "item-11", missingIn: "A2" }
+    ]);
   });
 
   it("refuses without a build commit to seed the order, and with nothing to judge", () => {

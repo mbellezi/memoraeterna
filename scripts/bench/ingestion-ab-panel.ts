@@ -57,8 +57,13 @@ export interface PanelPages {
   key: PanelKeyEntry[];
   /** Items that could not be judged and why (an item missing from A1, A2 or B1). */
   skipped: Array<{ item: string; missingIn: ArmName[] }>;
-  /** Items the candidate arm has no summary for while A2 has one (the panel is then inconclusive). */
-  candidateMissing: string[];
+  /** Items one arm of the pair has and the other lacks, in either direction (D53 R3): the panel is then inconclusive. */
+  unpaired: UnpairedItem[];
+}
+
+export interface UnpairedItem {
+  item: string;
+  missingIn: ArmName;
 }
 
 /** A seeded stream of integers: sha256 of `seed:counter`, so the order depends on nothing but the seed. */
@@ -107,7 +112,7 @@ export function buildPanelPages(input: {
   const items = [...reference.keys()].sort();
   const entries: Array<{ item: string; arm: ArmName; prompt: string }> = [];
   const skipped: PanelPages["skipped"] = [];
-  const candidateMissing = new Set<string>();
+  const unpaired: UnpairedItem[] = [];
   for (const item of items) {
     const missing = sets.filter((set) => !set.summaries.has(item)).map((set) => set.arm);
     if (missing.length === 0) {
@@ -119,13 +124,9 @@ export function buildPanelPages(input: {
         });
     } else {
       skipped.push({ item, missingIn: missing });
-      // The first candidate is the lever arm, the second its control: a lever without a summary the control has.
-      if (
-        missing.includes(input.candidates[0]!.arm) &&
-        sets.length > 1 &&
-        !missing.includes(sets[1]!.arm)
-      )
-        candidateMissing.add(item);
+      // A summary in one arm of the pair and missing in the other, in either direction, is listed (D53 R3).
+      if (missing.length < sets.length)
+        for (const arm of missing) unpaired.push({ item, missingIn: arm });
     }
   }
   for (const set of sets)
@@ -142,7 +143,7 @@ export function buildPanelPages(input: {
     pages: order.map((entry, index) => ({ page: index + 1, prompt: entry.prompt })),
     key: order.map((entry, index) => ({ page: index + 1, item: entry.item, arm: entry.arm })),
     skipped,
-    candidateMissing: [...candidateMissing].sort()
+    unpaired: unpaired.sort((a, b) => (a.item < b.item ? -1 : a.item > b.item ? 1 : 0))
   };
 }
 
@@ -218,8 +219,8 @@ export interface PanelRound {
   candidate: ArmName;
   control: ArmName;
   items: PanelItem[];
-  /** Items whose summary the lever arm lacks and the control has. */
-  candidateMissing: string[];
+  /** Items whose summary one arm of the pair lacks and the other has (D53 R3). */
+  unpaired: UnpairedItem[];
 }
 
 /** w_i for each item of each arm from the page verdicts; the round pairs the two arms. */
@@ -227,7 +228,7 @@ export function panelRound(
   verdicts: readonly PageVerdict[],
   candidate: ArmName,
   control: ArmName,
-  candidateMissing: readonly string[] = []
+  unpaired: readonly UnpairedItem[] = []
 ): PanelRound {
   const worse = (arm: ArmName) =>
     new Map(
@@ -245,7 +246,7 @@ export function panelRound(
     .filter((item) => right.has(item))
     .sort()
     .map((item) => ({ item, candidateWorse: left.get(item)!, controlWorse: right.get(item)! }));
-  return { candidate, control, items, candidateMissing: [...candidateMissing].sort() };
+  return { candidate, control, items, unpaired: [...unpaired] };
 }
 
 export interface PanelOutcome {
@@ -285,17 +286,19 @@ export function panelOutcome(rounds: readonly PanelRound[]): PanelOutcome {
   );
   const controlWorse = rounds.reduce((s, r) => s + r.items.filter((i) => i.controlWorse).length, 0);
   const base = { n, m, hw, sd, lower, candidateWorse, controlWorse };
-  const missing = rounds.flatMap((round) => round.candidateMissing);
-  // The registered rule first: pass when m <= 0.05, whatever the bound.
-  if (m <= panelRegistration.passMax + epsilon) {
-    return missing.length > 0
-      ? {
-          ...base,
-          state: "inconclusive",
-          reason: `the lever arm lacks ${missing.length} summaries its control has`
-        }
-      : { ...base, state: "pass", reason: null };
-  }
+  // D53 R3: a summary in one arm of a pair and missing in the other, in either direction, makes the panel inconclusive
+  // and is listed; otherwise the registered rule (m and its half-width only).
+  const unpaired = rounds.flatMap((round) => round.unpaired);
+  if (unpaired.length > 0)
+    return {
+      ...base,
+      state: "inconclusive",
+      reason: `${unpaired.length} summaries are missing from one arm of a pair: ${unpaired
+        .slice(0, 5)
+        .map((entry) => `${entry.item} (${entry.missingIn})`)
+        .join(", ")}${unpaired.length > 5 ? ", ..." : ""}`
+    };
+  if (m <= panelRegistration.passMax + epsilon) return { ...base, state: "pass", reason: null };
   if (lower > panelRegistration.passMax + epsilon) return { ...base, state: "fail", reason: null };
   return { ...base, state: "inconclusive", reason: null };
 }

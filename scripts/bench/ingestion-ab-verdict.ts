@@ -47,6 +47,8 @@ import {
   epsilon,
   graphExtractionOperation,
   graphRepairOperation,
+  maxUnresolvedGenerativeRows,
+  registeredWriterProvider,
   r30Registration,
   recallRegistration,
   salvageShareMargin,
@@ -137,10 +139,8 @@ export function entitiesByPath(exported: ArmExport): Map<string, SourceEntities>
   }
   for (const relation of exported.entityRelations) {
     const slot = at(relation.path);
-    for (const id of [relation.subjectEntityId, relation.objectEntityId]) {
-      const found = entity.get(id);
-      if (found && !slot.entities.has(id)) slot.entities.set(id, found);
-    }
+    // Rule 1 of mention-match-v1: a relation endpoint is not a mention of the source it is filed under; it is
+    // resolved through the whole database's entities (`endpoints`) when relations are matched.
     slot.relations.push({
       subjectEntityId: relation.subjectEntityId,
       predicate: relation.predicate,
@@ -150,7 +150,7 @@ export function entitiesByPath(exported: ArmExport): Map<string, SourceEntities>
   return new Map(
     [...result].map(([path, value]) => [
       path,
-      { entities: [...value.entities.values()], relations: value.relations }
+      { entities: [...value.entities.values()], relations: value.relations, endpoints: entity }
     ])
   );
 }
@@ -158,10 +158,52 @@ export function entitiesByPath(exported: ArmExport): Map<string, SourceEntities>
 const failedStage = (stage: { stage: string; status: string }) =>
   stage.stage === "knowledgeGraph" && ["failed", "canceled"].includes(stage.status);
 
+/** R30 over the succeeded, non-repair requests only (the summary-independence premise reads its summary rows). */
+export function succeededR30(attempt: ArmAttempt): R30Result {
+  const exported = attempt.facts.export;
+  return computeR30(
+    buildTree(exported.tree),
+    exported.calls.filter((call) => call.status === "succeeded" && !call.isRepair)
+  );
+}
+
+/**
+ * Every generative remote call of every attempt is on the registered writer provider and on the model A1 used (review
+ * S6): a stale credential that falls back to another route or model would otherwise mix models silently.
+ */
+export function requireSameWriterRoute(
+  slots: Partial<Record<ArmName, readonly ArmAttempt[]>>
+): void {
+  const reference = slots.A1?.[0]?.validity.remoteRoutes ?? null;
+  for (const [name, attempts] of Object.entries(slots)) {
+    for (const attempt of attempts ?? []) {
+      const routes = attempt.validity.remoteRoutes;
+      const wrong = routes.filter((route) => !route.startsWith(`${registeredWriterProvider}/`));
+      if (wrong.length > 0)
+        throw new ArmInputError(
+          `${name} attempt ${attempt.facts.attempt}: generative remote calls on ${wrong.join(", ")}, not the registered ${registeredWriterProvider} sign-in route`
+        );
+      if (reference && name !== "A1" && routes.join("|") !== reference.join("|"))
+        throw new ArmInputError(
+          `${name} attempt ${attempt.facts.attempt} ran on ${routes.join(", ") || "no remote route"}, A1 on ${reference.join(", ")}: the arms must share one writer route and model`
+        );
+    }
+  }
+}
+
 export function metricsOf(attempt: ArmAttempt): ArmMetrics {
   const { facts } = attempt;
   const exported = facts.export;
   const r30 = computeR30(buildTree(exported.tree), exported.calls);
+  // Generative rows that resolve to no source leave the fit and make the arm look cheaper: the registration's [I] check.
+  if (r30.attribution.unresolved.length > maxUnresolvedGenerativeRows) {
+    const reasons = new Map<string, number>();
+    for (const item of r30.attribution.unresolved)
+      reasons.set(item.reason, (reasons.get(item.reason) ?? 0) + 1);
+    throw new ArmInputError(
+      `${facts.arm}: ${r30.attribution.unresolved.length} generative calls resolve to no source (${[...reasons].map(([reason, count]) => `${count} ${reason}`).join(", ")}), more than the ${maxUnresolvedGenerativeRows} allowed: its R30 is unreadable`
+    );
+  }
   const first = exported.calls.filter(
     (call) => call.operation === graphExtractionOperation && !call.isRepair
   );
@@ -238,8 +280,18 @@ export interface Comparison {
   salvage: { lever: number | null; a1: number | null; limit: number | null; holds: boolean };
   guards: {
     notesDigest: { equal: boolean; byArm: Record<string, string> };
-    failedGraphStages: { total: number; byArm: Record<string, number>; holds: boolean };
-    deadlineFailures: { total: number; byArm: Record<string, number>; holds: boolean };
+    failedGraphStages: {
+      total: number;
+      byArm: Record<string, number>;
+      holds: boolean;
+      referenceFaults: string[];
+    };
+    deadlineFailures: {
+      total: number;
+      byArm: Record<string, number>;
+      holds: boolean;
+      referenceFaults: string[];
+    };
   };
   panel: PanelOutcome | null;
   r30: { value: number; byArm: Record<string, number>; bar: number; holds: boolean };
@@ -316,10 +368,33 @@ export function compare(input: ComparisonInput): Comparison {
   const failed = byArm((arm) => arm.failedGraphStages);
   const deadlines = byArm((arm) => arm.deadlineFailures);
   const sum = (record: Record<string, number>) => Object.values(record).reduce((a, b) => a + b, 0);
+  // D53 R2: these two guards read the lever arms' own counts for a fail; a count above 0 in A1 or in a control makes
+  // the comparison untrustworthy, not the lever guilty, so it is inconclusive and names the arm.
+  const leverNames = new Set<string>(levers.map((arm) => arm.name));
+  const countsOf = (record: Record<string, number>) => ({
+    lever: Object.entries(record)
+      .filter(([name]) => leverNames.has(name))
+      .reduce((total, [, count]) => total + count, 0),
+    reference: Object.entries(record)
+      .filter(([name, count]) => !leverNames.has(name) && count > 0)
+      .map(([name, count]) => `${name} ${count}`)
+  });
+  const failedSplit = countsOf(failed);
+  const deadlineSplit = countsOf(deadlines);
   const guards = {
     notesDigest: { equal: new Set(Object.values(digests)).size === 1, byArm: digests },
-    failedGraphStages: { total: sum(failed), byArm: failed, holds: sum(failed) === 0 },
-    deadlineFailures: { total: sum(deadlines), byArm: deadlines, holds: sum(deadlines) === 0 }
+    failedGraphStages: {
+      total: sum(failed),
+      byArm: failed,
+      holds: failedSplit.lever === 0,
+      referenceFaults: failedSplit.reference
+    },
+    deadlineFailures: {
+      total: sum(deadlines),
+      byArm: deadlines,
+      holds: deadlineSplit.lever === 0,
+      referenceFaults: deadlineSplit.reference
+    }
   };
 
   const panel = input.rounds.length > 0 ? panelOutcome(input.rounds) : null;
@@ -343,10 +418,10 @@ export function compare(input: ComparisonInput): Comparison {
   };
   if (!guards.notesDigest.equal) failBecause("the notes digests differ across the arms");
   if (!guards.failedGraphStages.holds)
-    failBecause(`${guards.failedGraphStages.total} failed graph stages`);
+    failBecause(`${failedSplit.lever} failed graph stages in ${[...leverNames].join(" and ")}`);
   if (!guards.deadlineFailures.holds)
     failBecause(
-      `${guards.deadlineFailures.total} remote deadline failures without a provider incident`
+      `${deadlineSplit.lever} remote deadline failures without a provider incident in ${[...leverNames].join(" and ")}`
     );
   if (!salvageHolds)
     failBecause(
@@ -364,7 +439,18 @@ export function compare(input: ComparisonInput): Comparison {
     );
   if (panel?.state === "fail") failBecause("the summary panel failed (m - hw above 0.05)");
   if (e3.state !== "fails") {
-    if (floorLow) {
+    const referenceFaults = [
+      ...guards.failedGraphStages.referenceFaults.map((item) => `failed graph stages in ${item}`),
+      ...guards.deadlineFailures.referenceFaults.map(
+        (item) => `remote deadline failures without a provider incident in ${item}`
+      )
+    ];
+    if (referenceFaults.length > 0) {
+      e3.state = "inconclusive";
+      reasons.push(
+        `the reference or control arm is faulty, not the lever (${referenceFaults.join("; ")}): the comparison cannot be trusted`
+      );
+    } else if (floorLow) {
       e3.state = "inconclusive";
       reasons.push(
         `rec(A2|A1) ${recControl!.toFixed(4)} is under the floor threshold ${input.floorThreshold}`
@@ -593,6 +679,7 @@ export function decideAb(ev: AbEvidence): AbDecision {
           : { kind: "rerun", arm: "A1", why: "A1 was void: it runs again once" }
       ]
     };
+  requireSameWriterRoute(ev.slots);
   const a1 = metricsOf(a1Slot.attempt);
 
   const metrics = (names: readonly ArmName[]) =>
@@ -752,7 +839,7 @@ function ladder(
     const { rounds, needs } = roundsFor(ev, pairs);
     if (needs.length > 0) return { ...decision, needs };
     l2a = compare({
-      label: "L2a against A2",
+      label: `L2a against ${controls[0]}`,
       a1,
       levers: metrics(["L2a"]),
       controls: metrics(controls.slice(0, 1)),
@@ -761,7 +848,7 @@ function ladder(
     });
     decision.comparisons.push(l2a);
     decision.log.push(
-      `L2a against A2: ${l2a.outcome}${l2a.e3.reasons.length ? ` (${l2a.e3.reasons.join("; ")})` : ""}`
+      `L2a against ${controls[0]}: ${l2a.outcome}${l2a.e3.reasons.length ? ` (${l2a.e3.reasons.join("; ")})` : ""}`
     );
     if (l2a.outcome === "pass")
       return finalise({
@@ -810,9 +897,11 @@ function resolve(
       const l1 = computeL1Alone(metricsOf(control.attempt).r30, metricsOf(lever.attempt).r30);
       decision.l1Alone = l1;
       const other = firstValid(ev, ["L2a", lever.name === "B1" ? "B2" : "B1"]);
+      // The premise compares the succeeded, non-repair summary requests: a retried or failed attempt is run-to-run
+      // noise, not a dependence on the window (review S8).
       decision.summaryIndependence = checkSummaryIndependence(
-        metricsOf(lever.attempt).r30,
-        other ? { label: other.name, result: metricsOf(other.attempt).r30 } : null
+        succeededR30(lever.attempt),
+        other ? { label: other.name, result: succeededR30(other.attempt) } : null
       );
       if (
         decision.summaryIndependence.checked &&
@@ -826,7 +915,18 @@ function resolve(
           decision.log.push(
             "L1 alone is computed, but its independence of the window flag could not be checked (no second windowed arm)"
           );
-        candidates.push({ step: "L1-alone", r30: l1.r30, basis: l1.label });
+        // Read as every R30 is: the fit, or the larger of the fit and the direct count outside the registered check.
+        decision.log.push(
+          `L1 alone: fit ${l1.r30.toFixed(2)}, Transinformacao direct ${l1.direct.scaledTo30.toFixed(2)} scaled, ${l1.check.within ? "within" : "OUTSIDE"} ${l1.check.toleranceCalls}`
+        );
+        candidates.push({
+          step: "L1-alone",
+          r30: l1.e2Reading.value,
+          basis:
+            l1.e2Reading.basis === "fit"
+              ? l1.label
+              : `${l1.label}, the larger of the fit and the direct count`
+        });
       }
     } else decision.log.push("L1 alone cannot be computed: no valid A2/A3 and B1/B2 pair");
   }

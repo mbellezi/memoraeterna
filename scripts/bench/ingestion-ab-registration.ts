@@ -140,6 +140,19 @@ export const noteLayerEmbeddingOperations: readonly string[] = [
   "note_matching_embedding"
 ];
 
+/**
+ * The writer's route: every generative remote call of every arm is on the Codex sign-in route and on one model, the
+ * same in every arm (T182 review S6). A spend that is not this route, or arms on two models, makes the comparison void
+ * of meaning.
+ */
+export const registeredWriterProvider = "openai-codex";
+
+/**
+ * How many generative rows that resolve to no source an arm may have before its R30 is unreadable (T182 review S7;
+ * the number is T182's proposal, and the default is to refuse on any: rows with no source and no job look cheaper).
+ */
+export const maxUnresolvedGenerativeRows = 0;
+
 /** The operations whose calls the extraction guard counts (the operation name stays under the windowed prompts). */
 export const graphExtractionOperation = "graph_source_chunks";
 export const graphRepairOperation = "graph_source_chunks_repair";

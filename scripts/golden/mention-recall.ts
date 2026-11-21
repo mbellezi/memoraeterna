@@ -48,8 +48,14 @@ export interface RelationEdge {
 
 /** What one database holds of one source: its entities (by id) and relations. */
 export interface SourceEntities {
+  /** The source's mentions (rule 1): only entities with an `entity_mentions` row in it. */
   entities: readonly EntityIdentity[];
   relations: readonly RelationEdge[];
+  /**
+   * Every entity of the database by id, to resolve the endpoints of the source's relations (rule 7): an endpoint need
+   * not be a mention of this source, and resolving it never widens the mention set. Falls back to `entities`.
+   */
+  endpoints?: ReadonlyMap<string, EntityIdentity> | undefined;
 }
 
 export function normalizeMentionName(text: string): string {
@@ -182,7 +188,11 @@ export function scoreRelationsOfSource(
   candidate: SourceEntities
 ): Overlap {
   const index = (source: SourceEntities) =>
-    new Map(source.entities.map((entity) => [entity.id, toMention(entity)] as const));
+    new Map(
+      [...(source.endpoints?.values() ?? source.entities)].map(
+        (entity) => [entity.id, toMention(entity)] as const
+      )
+    );
   const referenceEntities = index(reference);
   const candidateEntities = index(candidate);
   const sortRelations = (relations: readonly RelationEdge[]) =>

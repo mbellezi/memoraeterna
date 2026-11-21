@@ -262,7 +262,7 @@ export async function writePanelRound(
   folder: string;
   pages: number;
   skipped: number;
-  candidateMissing: number;
+  unpaired: number;
   seed: string;
 }> {
   const evidence = await loadEvidence(root, run);
@@ -290,13 +290,13 @@ export async function writePanelRound(
     );
   await writeFile(
     join(folder, "key.json"),
-    `${JSON.stringify({ round, seed: built.seed, key: built.key, skipped: built.skipped, candidateMissing: built.candidateMissing }, null, 2)}\n`
+    `${JSON.stringify({ round, seed: built.seed, key: built.key, skipped: built.skipped, unpaired: built.unpaired }, null, 2)}\n`
   );
   return {
     folder,
     pages: built.pages.length,
     skipped: built.skipped.length,
-    candidateMissing: built.candidateMissing.length,
+    unpaired: built.unpaired.length,
     seed: built.seed
   };
 }
@@ -314,7 +314,7 @@ export async function writePanelVerdict(
     "the round's key (write the pages first)"
   )) as {
     key: PanelKeyEntry[];
-    candidateMissing: string[];
+    unpaired: Array<{ item: string; missingIn: ArmName }>;
   };
   const judges: JudgeAnswers[] = [];
   for (const file of answerFiles) {
@@ -328,7 +328,7 @@ export async function writePanelVerdict(
     judges.push({ judge: parsed.judge, answers: parsed.answers });
   }
   const verdicts = pageVerdicts(key.key, judges);
-  const built = panelRound(verdicts, round.candidate, round.control, key.candidateMissing);
+  const built = panelRound(verdicts, round.candidate, round.control, key.unpaired);
   await writeFile(
     join(folder, "round.json"),
     `${JSON.stringify({ round: built, verdicts: verdicts.map((v) => ({ page: v.page, item: v.item, arm: v.arm, answers: v.answers, verdict: v.verdict })) }, null, 2)}\n`
