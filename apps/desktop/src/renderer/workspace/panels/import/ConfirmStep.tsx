@@ -1,10 +1,13 @@
 import { AlertTriangle, CheckCircle2, CircleHelp } from "lucide-react";
-import type { SourceDescriptor } from "@app/domain";
+import type { ProcessingPlanRequest, SourceDescriptor } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { DuplicateCandidate, DuplicatePolicy } from "../../../../shared/ipc";
+import type { ChunkBasis } from "../../../components/onboarding/import-estimate";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { ImportEstimate } from "./ImportEstimate";
+import { NextNote } from "./NextNote";
 import {
   FooterPrimary,
   ImportFooter,
@@ -29,7 +32,8 @@ const noteLine =
 
 /**
  * The confirmation before a save (T202 keeps the panel's step until T236 lands D46's direct save):
- * what will be made, the duplicate found with its three choices, and the mode it is processed in.
+ * what will be made, the duplicate found with its three choices, the mode it is processed in and
+ * what that plan costs on the writing route (a quiet line after the duplicate answer).
  * A duplicate check that failed says so instead of claiming there is none; the save then makes a
  * new source, which never loses anything.
  */
@@ -43,6 +47,8 @@ export function ConfirmStep({
   policy,
   onPolicy,
   modeName,
+  estimate,
+  onOpenAiSettings,
   busy,
   failure,
   saved = null,
@@ -59,6 +65,13 @@ export function ConfirmStep({
   policy: DuplicatePolicy;
   onPolicy: (policy: DuplicatePolicy) => void;
   modeName: string;
+  /**
+   * The plan this save runs and the size of what is saved: the page says what the plan costs on the
+   * writing route. Absent, it says nothing.
+   */
+  estimate?: { plan: ProcessingPlanRequest; basis: ChunkBasis; model?: string | null };
+  /** Opens Settings › IA from the cost line when no writing model is ready. */
+  onOpenAiSettings?: () => void;
   busy: boolean;
   failure: string | null;
   /**
@@ -103,12 +116,7 @@ export function ConfirmStep({
                 statusTone: "warning" as const
               }
             : {})}
-          note={
-            <span>
-              {t("import.confirm.nextAs", { values: { title: descriptor.title } })}{" "}
-              <strong>{modeName}</strong>.
-            </span>
-          }
+          note={<NextNote t={t} title={descriptor.title} modeName={modeName} />}
           actions={
             <>
               {onBack && !saved ? (
@@ -130,62 +138,75 @@ export function ConfirmStep({
         />
       }
     >
-      <div className="grid max-w-[37.5rem] gap-3">
-        <PlaceLine>{t("import.confirm.place")}</PlaceLine>
-        <PageTitle>{descriptor.title}</PageTitle>
-        <MetaLine>
-          <span>{t(`import.sourceTypes.${descriptor.type}` as MessageKey)}</span>
-          {words > 0 ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                {t("import.edit.words", { values: { count: words } })}
-              </span>
-            </>
-          ) : null}
-        </MetaLine>
-        {checking ? (
-          <p role="status" className={noteLine}>
-            {t("import.confirm.checking")}
-          </p>
-        ) : duplicate ? (
-          <section
-            aria-labelledby="confirm-duplicate"
-            className="mt-4 grid gap-3 rounded-lg border border-border border-l-2 border-l-warning bg-surface px-4 py-3"
-          >
-            <p
-              id="confirm-duplicate"
-              className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
-            >
-              <AlertTriangle aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                {t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
-              </span>
-              {openLink(duplicate.id)}
+      <div className="grid gap-3">
+        <div className="grid max-w-[37.5rem] gap-3">
+          <PlaceLine>{t("import.confirm.place")}</PlaceLine>
+          <PageTitle>{descriptor.title}</PageTitle>
+          <MetaLine>
+            <span>{t(`import.sourceTypes.${descriptor.type}` as MessageKey)}</span>
+            {words > 0 ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {t("import.edit.words", { values: { count: words } })}
+                </span>
+              </>
+            ) : null}
+          </MetaLine>
+          {checking ? (
+            <p role="status" className={noteLine}>
+              {t("import.confirm.checking")}
             </p>
-            <RadioGroup<DuplicatePolicy>
-              label={t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
-              hideLabel
-              value={policy}
-              onValueChange={onPolicy}
-              options={duplicateChoices.map((choice) => ({
-                value: choice,
-                label: t(choiceKeys[choice])
-              }))}
-              className="pl-6"
+          ) : duplicate ? (
+            <section
+              aria-labelledby="confirm-duplicate"
+              className="mt-4 grid gap-3 rounded-lg border border-border border-l-2 border-l-warning bg-surface px-4 py-3"
+            >
+              <p
+                id="confirm-duplicate"
+                className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
+              >
+                <AlertTriangle aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  {t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
+                </span>
+                {openLink(duplicate.id)}
+              </p>
+              <RadioGroup<DuplicatePolicy>
+                label={t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
+                hideLabel
+                value={policy}
+                onValueChange={onPolicy}
+                options={duplicateChoices.map((choice) => ({
+                  value: choice,
+                  label: t(choiceKeys[choice])
+                }))}
+                className="pl-6"
+              />
+            </section>
+          ) : checkFailed ? (
+            <p role="status" className={noteLine}>
+              <CircleHelp aria-hidden="true" />
+              {t("import.confirm.checkFailed")}
+            </p>
+          ) : (
+            <p className={cn(noteLine, "[&>svg]:text-success")}>
+              <CheckCircle2 aria-hidden="true" />
+              {t("import.confirm.noDuplicate")}
+            </p>
+          )}
+        </div>
+        {/* The cost row runs on past the other rows' 600 px: no state ends in a one-word line. */}
+        {estimate ? (
+          <div className="max-w-[42rem]">
+            <ImportEstimate
+              t={t}
+              variant="row"
+              {...estimate}
+              {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
             />
-          </section>
-        ) : checkFailed ? (
-          <p role="status" className={noteLine}>
-            <CircleHelp aria-hidden="true" />
-            {t("import.confirm.checkFailed")}
-          </p>
-        ) : (
-          <p className={cn(noteLine, "[&>svg]:text-success")}>
-            <CheckCircle2 aria-hidden="true" />
-            {t("import.confirm.noDuplicate")}
-          </p>
-        )}
+          </div>
+        ) : null}
       </div>
     </ImportPageFrame>
   );

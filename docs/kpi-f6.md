@@ -1085,7 +1085,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (29; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1112,18 +1112,16 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/workspace/test-dom.ts` | tests | the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom) |
 | `apps/desktop/src/renderer/lib/fake-app-events.ts` | tests | the test double of the app event bus |
 | `apps/desktop/src/renderer/settings/sections/general/test-kit.tsx` | tests | the shared kit of the Settings section tests |
-| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | tests | the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip; owner question 33); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; it goes with its test if the answer is no |
 | `apps/desktop/src/renderer/workspace/test-panels/*.panel.tsx` | tests | the panel the panel-stack tests register; not a surface of the app |
 | `apps/desktop/src/renderer/**/*-fixture{,s}.ts` | tests | test fixtures |
 | `apps/desktop/src/renderer/workspace/palette/omni-latency.ts` | tests | the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26) |
 | `apps/desktop/src/renderer/components/topic-shape/diff-tones.ts` | tests | a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 | `apps/desktop/src/renderer/components/topic-shape/icicle-layout.ts` | nothing | a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 
-**Watch list** (2; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
+**Watch list** (1; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
 
 | Path | Reason |
 | --- | --- |
-| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | reached only by tests since the swap: the rebuilt import draws no cost chip (owner question 33); it goes with its test if the answer is no |
 | `apps/desktop/src/renderer/lib/cover-cache.ts` | reached only through ImportView at writing; the rebuilt composer reads it (`W/panels/import/Composer.tsx`), so it stays |
 
 <!-- legacy-scope:removal-scope:end -->

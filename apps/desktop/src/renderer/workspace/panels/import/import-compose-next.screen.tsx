@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { SourceDescriptor } from "@app/domain";
 
 import type { DuplicatePolicy } from "../../../../shared/ipc";
+import { importChunkBasis } from "../../../components/onboarding/import-estimate";
+import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
 import { Composer } from "./Composer";
@@ -9,7 +11,7 @@ import { ConfirmStep } from "./ConfirmStep";
 import { buildDescriptor } from "./descriptor-values";
 import { ImportErrorPage } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { lectureNote } from "./screen-fixtures";
+import { estimateFixture, lectureNote } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 
 export const surface = "import-compose-next";
@@ -22,10 +24,29 @@ const noop = () => undefined;
  * confirmation step T202 keeps until T236's direct save:
  * - "confirm": nothing like it in the Library;
  * - "duplicate": a source like it found, with the three choices, the new source first;
- * - "checkFailed": the duplicate check could not run, and the page says so.
+ * - "checkFailed": the duplicate check could not run, and the page says so;
+ * - "meteredUnderCent": the amount rounds below a cent ("Menos de US$ 0,01");
+ * - the confirmation's cost line (EST, owner question 33; "confirm" says it for a subscription route,
+ *   "sem custo extra"): "metered" and "meteredEstimated" (the amount for this note, the price known or
+ *   guessed), "meteredSearchable" (the same route with "Pesquisável e organizado": no writing model,
+ *   no cost), "local", "none" (no writing model is ready: the footer names the searchable mode, since no
+ *   notes are written, and the line offers Settings), "storeOnly" (the mode that uses no AI),
+ *   "estimateLoading" and "estimateError" (with its retry).
  */
 const variant = screenVariant;
-const confirming = variant === "confirm" || variant === "duplicate" || variant === "checkFailed";
+const confirming =
+  variant === "confirm" ||
+  variant === "duplicate" ||
+  variant === "checkFailed" ||
+  variant === "metered" ||
+  variant === "meteredUnderCent" ||
+  variant === "meteredEstimated" ||
+  variant === "meteredSearchable" ||
+  variant === "local" ||
+  variant === "none" ||
+  variant === "storeOnly" ||
+  variant === "estimateLoading" ||
+  variant === "estimateError";
 
 const noteValues = {
   title: "Aula 7 — Memória de trabalho e atenção",
@@ -37,17 +58,25 @@ const noteValues = {
 export const fixtures: ScreenModule["fixtures"] = {
   // A note written (frames 5b and 5d): the text first, the kind chip, "Detalhes" open as a sheet.
   success: {
-    ...writerFixtures(true),
+    ...writerFixtures(variant !== "none", "gpt-4.1"),
+    "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] }
   },
   // "Escrever uma nota" just opened (frame 5a): nothing written yet.
   empty: {
     ...writerFixtures(true),
+    "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
   }
 };
 
 function Confirm() {
+  const mode =
+    variant === "storeOnly"
+      ? "storeOnly"
+      : variant === "meteredSearchable" || variant === "none"
+        ? "searchable"
+        : "secondBrain";
   const [policy, setPolicy] = useState<DuplicatePolicy>("version");
   const built = buildDescriptor("PersonalNote", noteValues, null);
   if (!built.success) return null;
@@ -70,9 +99,22 @@ function Confirm() {
       checkFailed={variant === "checkFailed"}
       policy={policy}
       onPolicy={setPolicy}
-      modeName={t("addFlow.modes.secondBrain.name")}
+      modeName={
+        mode === "storeOnly"
+          ? t("addFlow.modes.storeOnly.name")
+          : mode === "searchable"
+            ? t("addFlow.modes.searchable.name")
+            : t("addFlow.modes.secondBrain.name")
+      }
+      estimate={{
+        // No writing model: the plan still asks for the second brain, which writes nothing.
+        plan: planOfMode(variant === "none" ? "secondBrain" : mode),
+        model: "gpt-4.1",
+        basis: importChunkBasis({ origin: "manual", content: lectureNote, file: null })
+      }}
       busy={false}
       failure={null}
+      onOpenAiSettings={noop}
       onBack={noop}
       onSave={noop}
       onOpenSource={noop}

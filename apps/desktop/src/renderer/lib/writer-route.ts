@@ -63,6 +63,22 @@ export function isWriterRouteReady({
   });
 }
 
+/**
+ * The model the writing route points at, as Settings names it (the profile's `modelId`): the profile
+ * of the first writing task, by the same resolution as `isWriterRouteReady`; null when none is set.
+ */
+export function writerRouteModelId({
+  profiles,
+  routes
+}: Pick<WriterRouteInputs, "profiles" | "routes">): string | null {
+  const task = writerRouteTasks[0];
+  const routedProfileId = routes.find((route) => route.task === task)?.profileId;
+  const profile = routedProfileId
+    ? profiles.find((candidate) => candidate.id === routedProfileId)
+    : profiles.find((candidate) => candidate.isDefault);
+  return profile?.modelId ?? null;
+}
+
 export interface WriterRouteClient {
   listProfiles: () => Promise<AiProfile[]>;
   listProfileTasks: () => Promise<AiProfileTask[]>;
@@ -72,8 +88,14 @@ export interface WriterRouteClient {
   listLocalModelStatuses: () => Promise<LocalModelStatusEntry[]>;
 }
 
+export interface WriterRoute {
+  ready: boolean;
+  /** The model's name when a writing profile is set, ready or not. */
+  modelId: string | null;
+}
+
 /** Unknown or failing route state is never treated as ready: imports fall back to searchable. */
-export async function loadWriterRouteReady(client: WriterRouteClient): Promise<boolean> {
+export async function loadWriterRoute(client: WriterRouteClient): Promise<WriterRoute> {
   try {
     const [profiles, profileTasks, routes, providers] = await Promise.all([
       client.listProfiles(),
@@ -83,30 +105,41 @@ export async function loadWriterRouteReady(client: WriterRouteClient): Promise<b
     ]);
     const usesLocalModel = profiles.some((profile) => profile.localModelId !== null);
     const localModels = usesLocalModel ? await client.listLocalModelStatuses() : [];
-    return isWriterRouteReady({ profiles, profileTasks, routes, providers, localModels });
+    return {
+      ready: isWriterRouteReady({ profiles, profileTasks, routes, providers, localModels }),
+      modelId: writerRouteModelId({ profiles, routes })
+    };
   } catch {
-    return false;
+    return { ready: false, modelId: null };
   }
 }
 
+export async function loadWriterRouteReady(client: WriterRouteClient): Promise<boolean> {
+  return (await loadWriterRoute(client)).ready;
+}
+
 /** `null` while loading; refreshed whenever `active` becomes true so settings changes are seen. */
-export function useWriterRouteReady(active = true): boolean | null {
-  const [ready, setReady] = useState<boolean | null>(null);
+export function useWriterRoute(active = true): { ready: boolean | null; modelId: string | null } {
+  const [route, setRoute] = useState<WriterRoute | null>(null);
   useEffect(() => {
     if (!active) return;
     let live = true;
-    void loadWriterRouteReady({
+    void loadWriterRoute({
       listProfiles: () => window.app.ai.listProfiles(),
       listProfileTasks: () => window.app.ai.listProfileTasks(),
       listTaskRoutes: () => window.app.ai.listTaskRoutes(),
       listProviders: () => window.app.ai.listProviders(),
       listLocalModelStatuses: () => window.app.localModels.statuses()
     }).then((value) => {
-      if (live) setReady(value);
+      if (live) setRoute(value);
     });
     return () => {
       live = false;
     };
   }, [active]);
-  return ready;
+  return { ready: route?.ready ?? null, modelId: route?.modelId ?? null };
+}
+
+export function useWriterRouteReady(active = true): boolean | null {
+  return useWriterRoute(active).ready;
 }
