@@ -3,13 +3,21 @@ import { createTestDom, type TestDom } from "../../workspace/test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { closeTopDialog, openDialogs } from "../../lib/close-panel";
 import { ConfirmDialog, ConfirmDialogStage, type ConfirmDialogProps } from "./confirm-dialog";
+import { RadioGroup } from "./radio-group";
 
 const t = createTranslator("pt-BR");
 let dom: TestDom;
 
 beforeEach(() => {
   dom = createTestDom();
+  // Radix's radio asks whether it sits in a form; this DOM has no form constructor of its own.
+  Object.defineProperty(globalThis, "HTMLFormElement", {
+    value: (dom.window as unknown as { HTMLFormElement?: unknown }).HTMLFormElement ?? class {},
+    configurable: true,
+    writable: true
+  });
   // Radix moves focus with `element.focus()`: route it to the page's focus, as a browser would.
   Object.defineProperty(dom.window.HTMLElement.prototype, "focus", {
     value(this: HTMLElement) {
@@ -105,6 +113,48 @@ describe("the confirm dialog", () => {
     expect(dom.document.activeElement?.getAttribute("aria-label")).toBe("Quantidade");
   });
 
+  it("skips a field a disabled fieldset turns off, which carries no disabled attribute of its own", async () => {
+    await dom.render(
+      dialog({
+        danger: true,
+        children: (
+          <>
+            <fieldset disabled>
+              <input aria-label="A" />
+            </fieldset>
+            <input aria-label="B" />
+          </>
+        )
+      })
+    );
+    expect(dom.document.activeElement?.getAttribute("aria-label")).toBe("B");
+  });
+
+  it("gives a radio group's first focus to its chosen radio, the group's tab stop", async () => {
+    await dom.render(
+      dialog({
+        danger: true,
+        children: (
+          <RadioGroup
+            label="O que apagar"
+            value="attachments"
+            onValueChange={() => undefined}
+            options={[
+              { value: "all", label: "Tudo" },
+              { value: "attachments", label: "Só os anexos" }
+            ]}
+          />
+        )
+      })
+    );
+    const focused = dom.document.activeElement;
+    expect(focused?.getAttribute("role")).toBe("radio");
+    expect(focused?.getAttribute("aria-checked")).toBe("true");
+    expect(dom.document.querySelector(`label[for="${focused?.id}"]`)?.textContent).toBe(
+      "Só os anexos"
+    );
+  });
+
   it("runs an async action: the ring and the working words in the status line, then closes on null", async () => {
     const work = pending<string | null>();
     const onOpenChange = vi.fn();
@@ -119,7 +169,10 @@ describe("the confirm dialog", () => {
     expect(action().getAttribute("aria-disabled")).toBe("true");
     expect(cancel().hasAttribute("disabled")).toBe(false);
     expect(cancel().getAttribute("aria-disabled")).toBe("true");
-    expect(dom.host.querySelector('[role="dialog"]')?.getAttribute("aria-busy")).toBe("true");
+    // Flagged for Cmd-W with a data attribute: `aria-busy` could hold back the status line's words.
+    const root = dom.host.querySelector('[role="dialog"]');
+    expect(root?.getAttribute("data-busy")).toBe("true");
+    expect(root?.hasAttribute("aria-busy")).toBe(false);
     expect(dom.host.querySelector(`[aria-label="${t("ui.close")}"]`)).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     await settle(work, null);
@@ -138,6 +191,54 @@ describe("the confirm dialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     await settle(work, "Não deu certo.");
+  });
+
+  it("swallows Cmd-W while the action runs, and answers it again once idle", async () => {
+    const work = pending<string | null>();
+    const onOpenChange = vi.fn();
+    await dom.render(dialog({ onConfirm: () => work.promise, onOpenChange }));
+    // The Escape that Cmd-W sends to a custom dialog, built in this page's DOM.
+    const escape = () =>
+      Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), {
+        key: "Escape"
+      });
+    await press(action());
+    expect(closeTopDialog(openDialogs(dom.host), escape)).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await settle(work, "Não deu certo.");
+    expect(dom.host.querySelector('[role="dialog"]')?.hasAttribute("data-busy")).toBe(false);
+    await dom.act(() => {
+      closeTopDialog(openDialogs(dom.host), escape);
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("gives the status line a row of its own, so long words wrap there and the buttons stay put", async () => {
+    const work = pending<string | null>();
+    await dom.render(
+      dialog({
+        onConfirm: () => work.promise,
+        confirmLabel: "Apagar tudo e recomeçar",
+        busyLabel: "Apagando os registros antigos e as notas…"
+      })
+    );
+    const row = () => button("Apagar tudo e recomeçar")!.parentElement!;
+    const status = () => dom.host.querySelector('[role="status"]')!;
+    const before = row().outerHTML.replace(/ data-state="[^"]*"/gu, "");
+    await press(button("Apagar tudo e recomeçar"));
+    expect(statusText()).toBe("Apagando os registros antigos e as notas…");
+    // Both buttons share their own wrapping row; the status line is outside it, a sibling above it.
+    expect(row().contains(cancel())).toBe(true);
+    expect(row().contains(status())).toBe(false);
+    expect(status().nextElementSibling).toBe(row());
+    // The line keeps its height while empty and lets the words wrap; the footer itself never wraps.
+    expect(status().className).toContain("min-h-5");
+    expect(status().parentElement?.className).not.toContain("flex-wrap");
+    expect(status().querySelector("span:not([aria-hidden])")?.className).toContain("min-w-0");
+    expect(row().outerHTML.replace(/ (?:data-state|aria-disabled)="[^"]*"/gu, "")).toBe(
+      before.replace(/ aria-disabled="[^"]*"/gu, "")
+    );
+    await settle(work, null);
   });
 
   it("keeps a failure in place as a sentence, with focus still on the action to try again", async () => {
@@ -253,6 +354,26 @@ describe("the confirm dialog", () => {
     }
   });
 
+  it("starts clean when a run settles in the same update that closes it", async () => {
+    for (const late of [null, "Não deu certo."] as const) {
+      const work = pending<string | null>();
+      const props = { onConfirm: () => work.promise };
+      await dom.render(dialog(props));
+      await press(action());
+      // Settle and close without awaiting in between, then open again.
+      await dom.act(async () => {
+        work.resolve(late);
+        void dom.render(dialog({ ...props, open: false }));
+        await work.promise;
+      });
+      await dom.render(dialog(props));
+      expect(alertText()).toBeNull();
+      expect(statusText()).toBe("");
+      expect(action().hasAttribute("aria-disabled")).toBe(false);
+      await dom.render(dialog({ ...props, open: false }));
+    }
+  });
+
   it("renders what the person reads or fills in before the buttons", async () => {
     await dom.render(dialog({ children: <label htmlFor="days">Mais antigos que</label> }));
     const label = dom.host.querySelector("label");
@@ -270,10 +391,15 @@ describe("the confirm dialog", () => {
         title="Apagar 12 registros?"
         confirmLabel="Apagar registros"
         onConfirm={() => null}
+        danger
         portal={false}
       />
     );
     expect(dom.host.querySelector('[role="dialog"]')).not.toBeNull();
+    // Several stages stand on one page: none takes the first focus (nor scrolls the page to it).
+    expect(dom.host.querySelector('[role="dialog"]')?.contains(dom.document.activeElement)).toBe(
+      false
+    );
     // The modal confirmation draws its scrim; the stage does not.
     expect(dom.host.innerHTML).not.toContain("var(--scrim)");
     await dom.render(dialog());

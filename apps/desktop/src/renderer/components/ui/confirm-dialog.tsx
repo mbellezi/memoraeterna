@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 import { Button } from "./button";
 import { Dialog, DialogContent } from "./dialog";
@@ -27,12 +27,17 @@ export interface ConfirmDialogProps {
   children?: ReactNode;
   /** The action's name ("Apagar registros"), never "OK"; it stays on the button while the action runs. */
   confirmLabel: string;
-  /** The status line's words while the action runs, beside the running ring; default `ui.confirm.working`. */
+  /**
+   * The status line's words while the action runs, beside the running ring; default `ui.confirm.working`.
+   * A short phrase: the line has the dialog's width above the buttons, and a longer one wraps there.
+   */
   busyLabel?: string;
   onConfirm: () => ConfirmOutcome | Promise<string | null>;
   /**
    * The action erases or cannot be undone: the confirm button is the danger fill, and the first focus
-   * goes to the first field in `children`, or to Cancel when there is none.
+   * goes to the first field in `children` that can take it (not disabled, also by a `<fieldset
+   * disabled>`; in a radio group, the chosen radio), or to Cancel when there is none or the focus did
+   * not land. Fields that render after the dialog opens do not take the first focus; Cancel does.
    */
   danger?: boolean;
   /** The caller's own work is running: nothing can be pressed and Esc, the scrim and × do not close it. */
@@ -54,13 +59,30 @@ export interface ConfirmDialogProps {
 
 /** What a field in `children` looks like to the first focus of a danger confirmation. */
 const fieldSelector = [
-  'input:not([disabled]):not([type="hidden"])',
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  '[role="checkbox"]:not([disabled])',
-  '[role="radio"]:not([disabled])',
+  'input:not([type="hidden"])',
+  "select",
+  "textarea",
+  '[role="checkbox"]',
+  '[role="radio"]',
   '[tabindex]:not([tabindex="-1"])'
 ].join(", ");
+
+/**
+ * The field a danger confirmation focuses first: disabled ones are skipped (also inside a disabled
+ * fieldset, which leaves no attribute on the field), and in a radio group with a chosen radio only
+ * that one counts, as it is the group's tab stop.
+ */
+function firstField(body: HTMLElement | null): HTMLElement | undefined {
+  if (!body) return undefined;
+  return [...body.querySelectorAll<HTMLElement>(fieldSelector)].find(
+    (el) =>
+      !el.matches(":disabled") &&
+      !el.closest('fieldset[disabled], [aria-hidden="true"], [inert]') &&
+      (el.getAttribute("role") !== "radio" ||
+        el.getAttribute("aria-checked") === "true" ||
+        !el.closest('[role="radiogroup"]')?.querySelector('[role="radio"][aria-checked="true"]'))
+  );
+}
 
 function ConfirmDialogBody({
   t,
@@ -90,16 +112,16 @@ function ConfirmDialogBody({
   const working = busy || running;
   const shownFailure = failure ?? error;
 
-  // A closed dialog forgets its failure and its run (adjusted while rendering, not in an effect).
+  // Opening and closing both start clean: no failure, no run (adjusted while rendering, not in an effect).
   const [shownOpen, setShownOpen] = useState(open);
   if (shownOpen !== open) {
     setShownOpen(open);
-    if (!open) {
-      setFailure(null);
-      setRunning(false);
-    }
+    setFailure(null);
+    setRunning(false);
   }
-  useEffect(() => {
+  // The session ends inside the commit that closes the dialog, so no settling run can slip between
+  // the closed render and the bump (a passive effect would wait until after paint).
+  useLayoutEffect(() => {
     if (!open) sessionRef.current += 1;
   }, [open]);
 
@@ -135,14 +157,23 @@ function ConfirmDialogBody({
         {...(description ? { description } : {})}
         size={size}
         portal={portal}
-        aria-busy={working || undefined}
+        // Not `aria-busy`: assistive technology may hold back the status line's words under it.
+        // lib/close-panel.ts reads this flag to swallow Cmd-W while the action runs.
+        data-busy={working ? "true" : undefined}
         showClose={!working}
         className={className}
         onOpenAutoFocus={(event) => {
+          // The stage stands among other controls: it never takes the page's focus (or scroll).
+          if (!modal) {
+            event.preventDefault();
+            return;
+          }
           if (!danger) return;
           event.preventDefault();
-          const field = bodyRef.current?.querySelector<HTMLElement>(fieldSelector);
-          (field ?? cancelRef.current)?.focus();
+          const field = firstField(bodyRef.current);
+          field?.focus();
+          // Landing inside counts: a radio group's root hands its focus on to the chosen radio.
+          if (!field?.contains(document.activeElement)) cancelRef.current?.focus();
         }}
       >
         {children !== undefined ? (
@@ -159,41 +190,47 @@ function ConfirmDialogBody({
             <span className="min-w-0">{shownFailure}</span>
           </p>
         ) : null}
-        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {/* The status line has a row of its own above the buttons, its height kept while empty, so
+            the buttons never move when the words arrive: long words wrap in the line, not the row. */}
+        <div className="mt-1 grid min-w-0 gap-2">
           {/* Always mounted, so a screen reader hears the words when they arrive. */}
           <p
             role="status"
-            className="m-0 mr-auto flex min-w-0 items-center gap-2 text-sm text-secondary-foreground"
+            className="m-0 flex min-h-5 min-w-0 items-center gap-2 text-sm text-secondary-foreground"
           >
             {working ? (
               <>
                 <RunningRing />
-                {busyLabel ?? t("ui.confirm.working")}
+                <span className="min-w-0 [text-wrap:balance]">
+                  {busyLabel ?? t("ui.confirm.working")}
+                </span>
               </>
             ) : null}
           </p>
-          {/* While working both buttons keep their strength and their focus (`aria-disabled`, not
+          <div className="flex min-w-0 flex-wrap justify-end gap-2">
+            {/* While working both buttons keep their strength and their focus (`aria-disabled`, not
               `disabled`): a disabled focused button would drop the keyboard out of the dialog's buttons. */}
-          <Button
-            ref={cancelRef}
-            variant="secondary"
-            aria-disabled={working || undefined}
-            className="aria-disabled:cursor-wait"
-            onClick={() => {
-              if (!working) onOpenChange(false);
-            }}
-          >
-            {t("shell.actions.cancel")}
-          </Button>
-          <Button
-            variant={danger ? "danger" : "primary"}
-            disabled={!working && !canConfirm}
-            aria-disabled={working || undefined}
-            className="aria-disabled:cursor-wait"
-            onClick={() => void proceed()}
-          >
-            {confirmLabel}
-          </Button>
+            <Button
+              ref={cancelRef}
+              variant="secondary"
+              aria-disabled={working || undefined}
+              className="aria-disabled:cursor-wait"
+              onClick={() => {
+                if (!working) onOpenChange(false);
+              }}
+            >
+              {t("shell.actions.cancel")}
+            </Button>
+            <Button
+              variant={danger ? "danger" : "primary"}
+              disabled={!working && !canConfirm}
+              aria-disabled={working || undefined}
+              className="aria-disabled:cursor-wait"
+              onClick={() => void proceed()}
+            >
+              {confirmLabel}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -204,11 +241,11 @@ function ConfirmDialogBody({
  * The confirmation (D17), merged from the two Settings copies: a modal dialog that names what will
  * happen and what stays, with Cancel first and the action last, named by what it does. `onConfirm`
  * may be async. While it runs (or while `busy`) the footer's status line shows the running ring and
- * the working words (`role="status"`, `aria-busy` on the dialog); both buttons keep their strength
+ * the working words (`role="status"`, `data-busy` on the dialog); both buttons keep their strength
  * and focus but do nothing (`aria-disabled`), × steps out, and Esc and the scrim wait. A failure stays
  * in the dialog as a sentence with the danger triangle (`role="alert"`), focus still on the action,
- * so Enter tries again. The failure clears when the dialog closes or the action runs again; a run
- * that settles after its dialog closed is ignored. `canConfirm={false}` is the other look: the action
+ * so Enter tries again. The failure clears when the dialog opens or closes or the action runs again;
+ * a run that settles after its dialog closed is ignored. `canConfirm={false}` is the other look: the action
  * at half strength. `danger` colours the action with the danger tokens and never gives it the first
  * focus, so Enter never erases by reflex. Always modal.
  */
@@ -217,8 +254,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 }
 
 /**
- * Screens only: the same confirmation standing open beside other controls (no scrim, no focus trap),
- * for the forms gallery (`primitives-forms.tsx`), the one importer a test allows. Never product UI.
+ * Screens only: the same confirmation standing open beside other controls (no scrim, no focus trap,
+ * no first focus, so several can stand on one page), for the forms gallery (`primitives-forms.tsx`), the one importer a test allows. Never product UI.
  */
 export function ConfirmDialogStage(props: ConfirmDialogProps) {
   return <ConfirmDialogBody {...props} modal={false} />;
