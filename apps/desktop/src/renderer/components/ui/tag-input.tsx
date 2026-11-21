@@ -14,14 +14,14 @@ export function normalizeTags(tags: readonly string[]): string[] {
   ];
 }
 
-const colors = [
-  "bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200",
-  "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
-  "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-  "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200"
-];
-
+/**
+ * The tag chips (D17): outlined, on tokens only. Every chip is the same: a `--border-strong` outline
+ * on the raised surface, primary ink. One tag is told from another by its words alone (and its place
+ * in the order they were added): no hue is drawn from a hash, so no tag can land on a state colour (a
+ * red tag read as an error) and none is lost to colour vision. A disabled chip rests in the soft well
+ * with a dashed edge and secondary ink and offers no removal (its remove buttons are not drawn: a disabled
+ * field must not look editable). Removal is a 20 px button named by the tag.
+ */
 export function TagBadges({
   tags,
   t,
@@ -35,52 +35,62 @@ export function TagBadges({
 }) {
   return (
     <>
-      {normalizeTags(tags).map((tag) => {
-        const hash = Array.from(tag).reduce(
-          (value, char) => (value * 31 + char.codePointAt(0)!) >>> 0,
-          0
-        );
-        return (
-          <span
-            key={tag}
-            className={cn(
-              "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-1 text-xs font-medium",
-              colors[hash % colors.length]
-            )}
-          >
-            <span className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-              {tag}
-            </span>
-            {onRemove ? (
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t("tagInput.remove", { values: { tag } })}
-                onClick={() => onRemove(tag)}
-                className="shrink-0 rounded-full p-0.5 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:opacity-50"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-              </button>
-            ) : null}
-          </span>
-        );
-      })}
+      {normalizeTags(tags).map((tag) => (
+        <span
+          key={tag}
+          className={cn(
+            "inline-flex max-w-full items-center gap-0.5 rounded-full border py-0.5 pl-2.5 text-xs font-medium",
+            onRemove && !disabled ? "pr-1" : "pr-2.5",
+            disabled
+              ? "border-dashed border-border-strong bg-soft text-secondary-foreground"
+              : "border-border-strong bg-surface text-foreground"
+          )}
+        >
+          <span className="min-w-0 whitespace-pre-wrap break-words">{tag}</span>
+          {onRemove && !disabled ? (
+            <button
+              type="button"
+              aria-label={t("tagInput.remove", { values: { tag } })}
+              onClick={() => onRemove(tag)}
+              className={cn(
+                "grid size-5 shrink-0 place-items-center rounded-full",
+                "hover:bg-surface-hover",
+                "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent"
+              )}
+            >
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          ) : null}
+        </span>
+      ))}
     </>
   );
 }
 
+/**
+ * The tag field (D17): chips and a text box in one field, with the field's look (`--border-strong`
+ * boundary, the 2 px accent outline outside, danger when `invalid`, soft with a dashed edge when
+ * `disabled`) and the hint under it. Enter, Tab or leaving the box turns the text into a tag; a comma or
+ * a new line splits pasted text into several. Disabled, the hint and the remove buttons are not drawn. Name it with a `<label htmlFor={id}>`. A disabled field
+ * says why in a description the caller links, as the other controls do.
+ */
 export function TagInput({
   id,
   value,
   onChange,
   t,
-  disabled = false
+  disabled = false,
+  invalid = false,
+  "aria-describedby": callerDescribedBy
 }: {
   id: string;
   value: readonly string[];
   onChange: (tags: string[]) => void;
   t: Translator;
   disabled?: boolean;
+  /** The tags fail a check: the boundary turns to danger. Say why in text the caller links with `aria-describedby`. */
+  invalid?: boolean;
+  "aria-describedby"?: string;
 }) {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -101,8 +111,10 @@ export function TagInput({
     <div className="min-w-0">
       <div
         className={cn(
-          "flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-slate-300 bg-white p-2 focus-within:ring-2 focus-within:ring-cyan-500 dark:border-slate-700 dark:bg-slate-950",
-          disabled && "opacity-50"
+          "flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border px-2 py-1 transition-colors",
+          "focus-within:outline-2 focus-within:outline-solid focus-within:outline-offset-2 focus-within:outline-accent",
+          disabled ? "cursor-not-allowed border-dashed bg-soft" : "bg-surface",
+          invalid ? "border-danger" : "border-border-strong"
         )}
       >
         <TagBadges
@@ -119,17 +131,23 @@ export function TagInput({
           id={id}
           disabled={disabled}
           value={draft}
+          aria-invalid={invalid || undefined}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           onBlur={commit}
-          aria-describedby={`${id}-hint`}
-          placeholder={t("tagInput.placeholder")}
-          className="min-w-0 flex-[1_1_8rem] bg-transparent px-1 py-0.5 text-sm outline-none"
+          aria-describedby={
+            [disabled ? null : `${id}-hint`, callerDescribedBy].filter(Boolean).join(" ") ||
+            undefined
+          }
+          {...(disabled ? {} : { placeholder: t("tagInput.placeholder") })}
+          className="min-w-0 flex-[1_1_8rem] bg-transparent px-1 py-0.5 text-sm text-foreground outline-none disabled:cursor-not-allowed"
         />
       </div>
-      <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        {t("tagInput.hint")}
-      </p>
+      {disabled ? null : (
+        <p id={`${id}-hint`} className="mt-1 text-xs text-secondary-foreground">
+          {t("tagInput.hint")}
+        </p>
+      )}
     </div>
   );
 }

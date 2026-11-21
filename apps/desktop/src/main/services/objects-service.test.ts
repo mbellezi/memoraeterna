@@ -243,12 +243,12 @@ describe("ObjectsService.neighborhood and its IPC registration (R30)", () => {
     return { service: new ObjectsService(() => pool), query };
   }
 
-  it("validates the request: notes only, depth 1 or 2, at most 40 nodes", async () => {
+  it("validates the request: notes only, depth 1 or 2, at most 41 nodes", async () => {
     const { service, query } = pooled(true);
     const objectId = note(1, 0).id;
     await expect(service.neighborhood({ objectId, objectTypes: ["source"] })).rejects.toThrow();
     await expect(service.neighborhood({ objectId, depth: 3 })).rejects.toThrow();
-    await expect(service.neighborhood({ objectId, limit: 41 })).rejects.toThrow();
+    await expect(service.neighborhood({ objectId, limit: 42 })).rejects.toThrow();
     await expect(service.neighborhood({ objectId: "nope" })).rejects.toThrow();
     expect(query).not.toHaveBeenCalled();
   });
@@ -292,7 +292,7 @@ describe("ObjectsService.neighborhood and its IPC registration (R30)", () => {
       objectId: ids.note,
       objectTypes: ["note"],
       depth: 1,
-      limit: 40
+      limit: 41
     });
   });
 });

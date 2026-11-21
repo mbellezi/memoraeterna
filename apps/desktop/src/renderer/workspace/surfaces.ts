@@ -380,6 +380,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "components/topic-page/TopicPage.tsx",
     "components/topic-page/topic-page.screen.tsx"
   ),
+  // The visualization primitives (F6 T200): the chart frame in four states, the LabelBoard's debug
+  // overlay at density, the scales and the headline templates, on the tokens.
+  entry(
+    "viz-primitives",
+    "chrome",
+    "components/viz/viz-primitives-sheet.tsx",
+    "components/viz/viz-primitives.screen.tsx"
+  ),
 
   // The forms gallery (T198): the form and feedback primitives of D17 in each state.
   entry(
@@ -387,6 +395,30 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/ui/primitives-forms.tsx",
     "components/ui/primitives-forms.screen.tsx"
+  ),
+
+  // The controls gallery (T199): buttons in every state, text and number fields, sliders, switches and tags.
+  entry(
+    "primitives-controls",
+    "chrome",
+    "components/ui/primitives-controls.tsx",
+    "components/ui/primitives-controls.screen.tsx"
+  ),
+
+  // The settings gallery (T199): number fields, sliders, switches and toasts, in the four states of a load.
+  entry(
+    "primitives-settings",
+    "chrome",
+    "components/ui/primitives-settings.tsx",
+    "components/ui/primitives-settings.screen.tsx"
+  ),
+
+  // The feedback gallery (T199): the Meter and the table, in the four states of a load.
+  entry(
+    "primitives-feedback",
+    "chrome",
+    "components/ui/primitives-feedback.tsx",
+    "components/ui/primitives-feedback.screen.tsx"
   )
 ];
 

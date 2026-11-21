@@ -11,7 +11,8 @@ import {
   knowledgeGraphBatchingSchema,
   ladderKnowledgeGraphWindow,
   maxIdentityGroupRows,
-  pinnedKnowledgeGraphBatch
+  pinnedKnowledgeGraphBatch,
+  regroupedRemoteIdentityGroup
 } from "./knowledge-graph-batching.js";
 import { defaultCanonicalMatchingSettings } from "./matching-settings.js";
 
@@ -46,6 +47,29 @@ describe("identity groups by writer locality (F4 D20, Q4)", () => {
         identityGroupFor(locality, { confirmationBatchSize: 8, confirmationMaxCharacters: 6_000 })
       ).toEqual({ maxRows: 8, maxCharacters: 6_000 });
     }
+  });
+
+  it("regroups remote writers only, at 48 rows / 48,000 characters, whatever is stored (F6 T184)", () => {
+    expect(regroupedRemoteIdentityGroup).toEqual({ maxRows: 48, maxCharacters: 48_000 });
+    for (const stored of [
+      defaultCanonicalMatchingSettings,
+      { confirmationBatchSize: 3, confirmationMaxCharacters: 2_000 }
+    ])
+      expect(
+        identityGroupFor("remote", stored, defaultIdentityGrouping, { regrouped: true })
+      ).toEqual(regroupedRemoteIdentityGroup);
+    // Local and unknown writers never take it; without the option nothing changes.
+    for (const locality of ["local", null] as const)
+      expect(
+        identityGroupFor(locality, defaultCanonicalMatchingSettings, defaultIdentityGrouping, {
+          regrouped: true
+        })
+      ).toEqual(identityGroupFor(locality, defaultCanonicalMatchingSettings));
+    expect(
+      identityGroupFor("remote", defaultCanonicalMatchingSettings, defaultIdentityGrouping, {
+        regrouped: false
+      })
+    ).toBe(defaultIdentityGrouping.remote);
   });
 
   it("validates a grouping: no group above the confirmation contract's 24 rows", () => {
@@ -155,6 +179,7 @@ describe("the windowed extraction's batch and levers (F6 D15, section 3.6)", () 
     expect(defaultIngestionLevers).toEqual({
       windowedExtraction: { enabled: false },
       summaryOneCallOnRemote: { enabled: false },
+      identityRegroup: { enabled: false },
       coverageRepair: { maxRounds: 1 }
     });
   });

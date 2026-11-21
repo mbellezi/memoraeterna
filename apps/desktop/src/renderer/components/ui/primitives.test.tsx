@@ -22,6 +22,7 @@ import { ErrorState } from "./error-state";
 import { HoverCard, HoverCardContent, HoverCardTrigger, hoverCardOpenDelayMs } from "./hover-card";
 import { Kbd } from "./kbd";
 import { PrimitivesSheet } from "./primitives-sheet";
+import { english, portuguese } from "./primitives-sheet-copy";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { ScrollArea } from "./scroll-area";
 import { Sheet, SheetContent } from "./sheet";
@@ -414,7 +415,7 @@ describe("tokens only", () => {
     ([path]) =>
       !path.endsWith(".test.tsx") &&
       !path.endsWith(".screen.tsx") &&
-      !/\/(button|input|label|toast|tag-input|cover-image)\.tsx$/u.test(path)
+      !/\/(label|cover-image)\.tsx$/u.test(path)
   );
 
   it("finds the new primitives", () => {
@@ -440,15 +441,21 @@ describe("tokens only", () => {
 
   it("bind no global shortcut of their own (no Cmd-W, no key handlers on the window)", () => {
     for (const [path, source] of primitives) {
-      expect(source, path).not.toMatch(/addEventListener\(["']keydown/u);
+      // The number field's one window listener is not a shortcut: it exists only while the field holds
+      // a draft, answers only Escape pressed in its own input, and is there to run before a dialog's.
+      if (!path.endsWith("/number-field.tsx"))
+        expect(source, path).not.toMatch(/addEventListener\(["']keydown/u);
       expect(source, path).not.toMatch(/metaKey|ctrlKey/u);
     }
+    const field = primitives.find(([path]) => path.endsWith("/number-field.tsx"))![1];
+    expect(field.match(/addEventListener\(/gu)).toHaveLength(1);
+    expect(field).toContain("event.target !== inputRef.current");
   });
 });
 
 describe("primitives sheet", () => {
   const html = renderToStaticMarkup(
-    <PrimitivesSheet t={t} load={() => new Promise(() => undefined)} />
+    <PrimitivesSheet t={t} copy={english} load={() => new Promise(() => undefined)} />
   );
 
   it("separates the quick-look hints by a gap, so no wrapped line starts or ends with a dot", () => {
@@ -463,5 +470,27 @@ describe("primitives sheet", () => {
 
   it("shows an open tooltip sample", () => {
     expect(html).toContain('role="tooltip"');
+  });
+
+  it("takes every word from its copy, so a pt-BR run is not half English", () => {
+    const pt = renderToStaticMarkup(
+      <PrimitivesSheet
+        t={createTranslator("pt-BR")}
+        copy={portuguese}
+        load={() => new Promise(() => undefined)}
+      />
+    );
+    expect(pt).toContain("Espiando");
+    expect(pt).toContain("Fermentação lática");
+    for (const word of [
+      "Peeking",
+      "Lactic fermentation",
+      "Right-click",
+      "Best match",
+      "Primitives"
+    ])
+      expect(pt, word).not.toContain(word);
+    expect(html).toContain("Peeking");
+    expect(html).not.toContain("Espiando");
   });
 });

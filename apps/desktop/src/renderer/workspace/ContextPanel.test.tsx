@@ -559,7 +559,8 @@ describe("the graph tab", () => {
           title: "A",
           ideaStatement: "A",
           language: "en",
-          depth: 0 as const
+          depth: 0 as const,
+          place: null
         },
         {
           id: uuid(23),
@@ -567,7 +568,8 @@ describe("the graph tab", () => {
           title: "B",
           ideaStatement: "B",
           language: "en",
-          depth: 1 as const
+          depth: 1 as const,
+          place: null
         }
       ],
       edges: [
@@ -578,7 +580,8 @@ describe("the graph tab", () => {
           direction: "unknown" as const,
           type: "supports",
           state: "applied" as const,
-          band: "apply" as const
+          band: "apply" as const,
+          confidence: "unknown" as const
         }
       ],
       neighbourTotal: 1,
@@ -617,7 +620,8 @@ describe("the graph tab", () => {
                 title: "N",
                 ideaStatement: "N",
                 language: "en",
-                depth: 0
+                depth: 0,
+                place: null
               }
             ],
             edges: [],

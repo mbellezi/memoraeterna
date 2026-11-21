@@ -15,14 +15,23 @@ const answer = (depth: 1 | 2, extra = 0): ObjectNeighborhood => ({
   focus: id(1),
   depth,
   nodes: [
-    { id: id(1), kind: "note", title: "Focus", ideaStatement: "Idea.", language: null, depth: 0 },
+    {
+      id: id(1),
+      kind: "note",
+      title: "Focus",
+      ideaStatement: "Idea.",
+      language: null,
+      depth: 0,
+      place: null
+    },
     ...Array.from({ length: 1 + extra }, (_, n) => ({
       id: id(2 + n),
       kind: "note" as const,
       title: `Note ${n}`,
       ideaStatement: "Idea.",
       language: null,
-      depth: 1 as const
+      depth: 1 as const,
+      place: null
     }))
   ],
   edges: [],

@@ -26,6 +26,12 @@ the annexes follow the gate.
 visual rule differently, that text binds. Spec D7's direction words are one such case (Annex A). T216's rules for Ramo
 at 40 topics are another (Annex G). This record wins over the mockups.
 
+**Change log, 2026-11-21 (T200).** The function-word list that a cut never ends on is no longer the generator's `FN`
+(`f6-mockups/gen-relations.mjs:163`, 24 Portuguese words). The LabelBoard's five lists supersede it, one per interface
+language (pt, en, es, fr, it, in `apps/desktop/src/renderer/components/viz/label-board.ts`). The same lists also keep
+a wrapped line from ending on a function word when the widths allow another break. Where this record or Annex C says
+"function word", read those lists.
+
 Design lead's record for the F6 visualization track. It extends the binding F5 record (`docs/design/f5-workspace.md`):
 its type families, spacing, surfaces, tone, glossary and layouts stay. Inputs: candidates A (Cartographer),
 B (Observatory), C (Editorial), the three judges in this folder, `.cache/f6/maps/visualizations.md` (the map).

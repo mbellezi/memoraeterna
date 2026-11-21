@@ -2,13 +2,16 @@ import type { QueryResultRow } from "pg";
 
 import {
   chooseSecondRing,
+  confidenceBand,
   objectNeighborhoodLimits,
+  topicReadLimits,
   type NeighbourCandidate,
   type NoteRelationBand,
   type NoteRelationDirection,
   type ObjectNeighborhood,
   type ObjectNeighborhoodEdge,
-  type ObjectNeighborhoodNode
+  type ObjectNeighborhoodNode,
+  type ObjectNeighborhoodPlace
 } from "@app/domain";
 
 import type { PgPool } from "../client.js";
@@ -34,6 +37,14 @@ import {
  *   2. depth 2 only: the shown relations of the strongest depth-1 notes, each read by its stored
  *      rank first (so a hub neighbour costs a bounded read) and its endpoints' currency after
  *   3. every shown relation among the chosen nodes, through the unique pair index
+ *   4. the primary place of every chosen note (`topic_placements` rank 0 of the active tree, by the
+ *      note index) and the whole chain of its topic up to the area, bounded by the ceiling of the
+ *      tree's depth cap (`topicReadLimits.depthCeiling`), so no chain is ever cut
+ *
+ * An edge's confidence word comes from the stored probability through `confidenceBand`; the
+ * probability is selected only to be turned into that word. Every relation state stays total (the
+ * state label is a CASE with an ELSE; a legacy row has no band and no probability, so it reads
+ * `applied` and `unknown`).
  */
 export interface NeighborhoodRequest {
   objectId: string;
@@ -68,7 +79,13 @@ interface EdgeRow extends QueryResultRow {
   type: string;
   direction: NoteRelationDirection;
   band: NoteRelationBand | null;
+  probability: number | null;
   state: string;
+}
+
+interface PlaceRow extends QueryResultRow {
+  noteId: string;
+  path: Array<{ id: string; title: string | null }>;
 }
 
 const self = { alias: "s", current: "s.current" };
@@ -155,7 +172,7 @@ select seed.ord::int as "seedRank", c.probability, c.final_score as "finalScore"
 /** $1 the chosen nodes. Every shown relation between two of them, by the unique pair index. */
 const edgesSql = `
 select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
-       coalesce(r.relation_type, 'related') as type, ${noteRelationDirectionSql("r")} as direction, r.band,
+       coalesce(r.relation_type, 'related') as type, ${noteRelationDirectionSql("r")} as direction, r.band, r.probability,
        ${noteRelationStateLabelSql("r")} as state
   from (select a.id as lo, b.id as hi
           from unnest($1::uuid[]) a(id) join unnest($1::uuid[]) b(id) on a.id < b.id) p
@@ -166,13 +183,42 @@ select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
  order by r.probability desc nulls last, r.final_score desc, r.id`;
 
 /**
+ * $1 the chosen notes, $2 ancestors walked above a topic (the depth cap's ceiling: a chain is whole). The primary placement (`rank = 0`) of each
+ * note in the active tree by `topic_placements_note_idx`, the topic by primary key, then its
+ * parents by primary key, one step each. The root (the one topic with no parent) is no part of the
+ * path, which therefore runs from the area (depth 1) to the topic itself, one row per note; a note
+ * placed on the root alone, or not placed, has no row.
+ */
+const placesSql = `
+with recursive picked as (
+  select p.note_id, p.topic_id
+    from topic_placements p
+    join topic_trees tr on tr.id = p.tree_id and tr.status = 'active'
+   where p.note_id = any($1::uuid[]) and p.rank = 0
+),
+up as (
+  select pk.note_id, t.id, t.parent_id, t.title, 0 as step
+    from picked pk join topics t on t.id = pk.topic_id
+  union all
+  select u.note_id, t.id, t.parent_id, t.title, u.step + 1
+    from up u join topics t on t.id = u.parent_id
+   where u.step < $2::int
+)
+select u.note_id as "noteId",
+       jsonb_agg(jsonb_build_object('id', u.id, 'title', u.title) order by u.step desc) as path
+  from up u
+ where u.parent_id is not null
+ group by u.note_id`;
+
+/**
  * The statements are fixed text over primary keys and indexes, so planning costs more than running
  * them: a named statement is planned once per connection. One name, one statement.
  */
 const preparedNames = {
   neighbours: "object-neighborhood-neighbours",
   secondRing: "object-neighborhood-second-ring",
-  edges: "object-neighborhood-edges"
+  edges: "object-neighborhood-edges",
+  places: "object-neighborhood-places"
 } as const;
 function prepared(
   statement: keyof typeof preparedNames,
@@ -188,8 +234,23 @@ const node = (facts: NoteFacts, depth: 0 | 1 | 2): ObjectNeighborhoodNode => ({
   title: facts.title,
   ideaStatement: facts.ideaStatement,
   language: facts.language,
-  depth
+  depth,
+  place: null
 });
+
+/** The place a note's path gives it: the area first, the topic last; null for an empty path. */
+function placeOf(path: PlaceRow["path"] | undefined): ObjectNeighborhoodPlace | null {
+  const area = path?.[0];
+  const topic = path?.at(-1);
+  if (!path || !area || !topic) return null;
+  return {
+    topicId: topic.id,
+    topicTitle: topic.title,
+    areaId: area.id,
+    areaTitle: area.title,
+    pathIds: path.map((entry) => entry.id)
+  };
+}
 
 /** Slots a depth-2 answer keeps for the second ring, as a quarter of the nodes it may hold. */
 export function secondRingReserve(limit: number): number {
@@ -206,7 +267,8 @@ function mapEdge(row: EdgeRow): ObjectNeighborhoodEdge | null {
     direction: row.direction,
     type: row.type,
     state: row.state,
-    band: row.band
+    band: row.band,
+    confidence: confidenceBand(row.probability == null ? null : Number(row.probability))
   };
 }
 
@@ -272,12 +334,22 @@ export function createObjectNeighborhoodRepository(pool: PgPool) {
                 )
               ).rows.flatMap((row) => mapEdge(row) ?? [])
             : [];
+        const places = new Map(
+          (
+            await client.query<PlaceRow>(
+              prepared("places", placesSql, [
+                nodes.map((entry) => entry.id),
+                topicReadLimits.depthCeiling
+              ])
+            )
+          ).rows.map((row) => [row.noteId, row.path] as const)
+        );
         await client.query("commit");
         const total = Number(first.total);
         return {
           focus: objectId,
           depth,
-          nodes,
+          nodes: nodes.map((entry) => ({ ...entry, place: placeOf(places.get(entry.id)) })),
           edges,
           neighbourTotal: total,
           truncated: total > depthOne.length
@@ -291,6 +363,11 @@ export function createObjectNeighborhoodRepository(pool: PgPool) {
     },
 
     /** The statements behind `read`, for EXPLAIN in verification and the benchmark. */
-    statements: { neighbours: neighboursSql, secondRing: secondRingSql, edges: edgesSql }
+    statements: {
+      neighbours: neighboursSql,
+      secondRing: secondRingSql,
+      edges: edgesSql,
+      places: placesSql
+    }
   };
 }

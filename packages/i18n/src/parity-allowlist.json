@@ -296,6 +296,12 @@
     "topics.page.counts.sourcesOne",
     "topics.shape.lens.atlas",
     "topics.shape.zoom.level",
+    "viz.headline.notesOne",
+    "viz.headline.notesOther",
+    "viz.headline.suggestionsOne",
+    "viz.headline.suggestionsOther",
+    "viz.kinds.contradictsOne",
+    "viz.kinds.contradictsOther",
     "wiki.title"
   ],
   "it": [
@@ -362,6 +368,7 @@
     "topics.shape.diff.chart.legendItem",
     "topics.shape.lens.atlas",
     "topics.shape.zoom.level",
+    "viz.sample.inPlace",
     "wiki.title"
   ]
 }

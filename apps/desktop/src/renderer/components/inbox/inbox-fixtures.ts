@@ -155,7 +155,10 @@ export const topicDiff = (): ChangesDiff => ({
       titleBefore: null,
       titleAfter: null,
       itemsIn: 0,
-      itemsOut: 0
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0
     },
     {
       id: uuid(2),
@@ -167,7 +170,10 @@ export const topicDiff = (): ChangesDiff => ({
       titleBefore: "Naps",
       titleAfter: "Naps",
       itemsIn: 4,
-      itemsOut: 1
+      itemsOut: 1,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0
     },
     {
       id: uuid(3),
@@ -179,7 +185,10 @@ export const topicDiff = (): ChangesDiff => ({
       titleBefore: "Rest",
       titleAfter: "Sleep",
       itemsIn: 0,
-      itemsOut: 0
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0
     },
     {
       id: uuid(4),
@@ -191,8 +200,15 @@ export const topicDiff = (): ChangesDiff => ({
       titleBefore: null,
       titleAfter: null,
       itemsIn: 0,
-      itemsOut: 0
+      itemsOut: 0,
+      itemsBefore: 0,
+      itemsAfter: 0,
+      pathChanged: 0
     }
   ],
-  hidden: 3
+  hidden: 3,
+  flows: [],
+  flowsHidden: 0,
+  countsClamped: false,
+  siblingsHidden: { topics: 0, items: 0 }
 });

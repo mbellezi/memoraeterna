@@ -1033,7 +1033,7 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (19; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1048,6 +1048,15 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
 | `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
 | `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx` | screens | T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216) |
+| `apps/desktop/src/renderer/components/viz/{font-metrics,headline,label-board,scales}.ts` | screens | the measure, wording, label placement and scales the sheet lays out with (T200) |
+| `apps/desktop/src/renderer/components/viz/__fixtures__/round3-dial.ts` | screens | the sheet's sample data, the design record's round-3 dial (T200) |
+| `apps/desktop/src/renderer/components/viz/{chart-cursor,motion}.ts` | tests | viz primitives no surface uses yet: the keyboard cursor and the motion helpers (T200); the chart cards wire them |
+| `apps/desktop/src/renderer/components/viz/__fixtures__/dangling-words.ts` | tests | test data for the label wrap's function-word rule (T200) |
+| `apps/desktop/src/renderer/components/viz/index.ts` | nothing | the viz primitives' public index, written for the chart cards; nothing imports it until T212, T213 or T216 does (the entry then goes) |
+| `apps/desktop/src/renderer/components/ui/{primitives-controls,primitives-settings,primitives-feedback}.tsx` | screens | the controls, settings and feedback galleries their `*.screen.tsx` draw (T199) |
+| `apps/desktop/src/renderer/components/ui/{gallery-format,primitives-controls-copy,primitives-sheet-copy,use-gallery-load}.ts` | screens | what the primitives galleries share: sample copy per language, formatters and the load helper (T199) |
+| `apps/desktop/src/renderer/components/ui/{meter,number-field,slider,table,text-field,toggle-switch}.tsx` | screens | T199's primitives, drawn on the galleries; the app reaches them when T219 moves the Settings kits and the chart and import cards land (the entry then matches nothing and goes) |
 | `apps/desktop/src/renderer/workspace/test-dom.ts` | tests | the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom) |
 | `apps/desktop/src/renderer/lib/fake-app-events.ts` | tests | the test double of the app event bus |
 | `apps/desktop/src/renderer/settings/sections/general/test-kit.tsx` | tests | the shared kit of the Settings section tests |
@@ -1131,6 +1140,16 @@ narrowed" (R7) or "call grammar" (R1c, R5) beside the value, as `docs/f5-decisio
 effective temperature of 0.7. A Local-preset value compared with a reference measured before T245's R6M (2026-11-20)
 is also marked "text assembly (R6)" (D51): invalid_json and repair rates drop partly because the helper no longer
 loses characters.
+
+**SOAK24B R3b (T244), recorded 2026-11-21: not shipped (D52).** Gate `.cache/f6/t244/gate/report.md` (code head
+`695b8470` on `worktree-t244-build`, helper `memora-mlx-helper@sha256:7c390032…`, 01:17 to 03:51 -03, no sleep, no
+errored call, 0 Codex tokens). Failed: Codex-3+ (S 72.0 % against U 80.8 % on 125 prompts, bar −7 points) and B5'
+(forbidden judged related S 17 against U 13 of 80, bar U + 2; expected judged related S 84 against U 58 of 124).
+Passed: G-SR 0 same_root refusals over 1,617 S calls; McNemar-3+ re-asks 5 against 104 of 250 (p 1.58e-30); R-3+ both
+seeds; B1' call wall S/U 1.192 (3+-source) and 1.106 (all 300); B4' 71.3 % against 73.3 %; m4b 94 against 63 of 125;
+P3-agree 59 of 63; B7. Reported: undecided 3+-source pairs S 0 and 1 against U 42 and 45; first-pass clean 98.4 % and
+97.6 % against 60.0 % and 56.8 %; P3 Codex U1 1, S1 4; S1 = U1 on 175 of 175 one-plus-one prompts. The local judge
+keeps today's shape; the F7 triage entry is D52's last paragraph.
 
 **SOAK24B C4 / R6 (T245), recorded 2026-11-20.** Graph: on the soak's failed job the old helper (`20153469`) gave
 invalid_json 3 of 3 with the quote dropped before `<`; the new helper 0 of 3 (G2b on the build `f242c618` of the same
@@ -1227,6 +1246,23 @@ each such change (a defect card's step fix with its test, or a calibration).
 - *Amended 2026-11-21 before A1 (D53, R7):* `mixedRows` (rows that name chapters together with a single-document root,
   attributed to the chapters) is printed by O1 and by every arm report. O1's reading must show 0 on the reference run;
   otherwise the orchestrator decides the attribution before A1.
+- *Amended 2026-11-21 before A1 (D53, R9):* O1 read `mixedRows` 44 of 1,774 calls on the reference run. The
+  attribution stays as `scripts/golden/r30.ts` counts it: such a row goes to the chapters only. Every registered figure
+  was produced by that rule, every arm is counted by it alike, and it errs against the lever. `mixedRows` stays printed
+  per arm and is compared between a lever arm and its control when the report is read (information, no gate).
+
+### O1's reading (2026-11-21, $0; `.cache/f6/ab/o1/o1.md`, `o1.json`, `o1.log`)
+
+- Reference: F4's GOLDN2 (golden-small, pin extraction, started 2026-10-24T09:21:43Z), exported read-only from a
+  scratch clone of its database: 30 source items, 28 holding chunks, 195 chunks, 1,774 calls, 511 entities.
+- No-lever dry run on that recorded run: R30 41.04 (E2 would read 41.04, fit), X7N 51.4, unresolved rows 0, mixed
+  rows 44.
+- **R30 forecast of L1 + L2b: 21.93 per 30-chunk chapter, above 14.5, so T184 runs** (windows of 10,500 characters at
+  chunk boundaries over the recorded chunk sizes; the recorded coverage-repair rate 0.4158; one summary call per
+  chapter within the product's 24,371-character budget, else map and reduce; every other recorded call kept; model
+  check at 3,500 characters: 98 modelled first graph calls against 101 recorded).
+- Floor pre-estimate: **none** (one live, unpinned golden-small recording with a database exists, LIVE-R1 of
+  2026-11-18; a pair needs two), so the floor threshold in force is **0.85**.
 
 ### Exit section (T234)
 

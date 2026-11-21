@@ -224,7 +224,9 @@ export class ChangesService {
   /** A bounded before and after of one change-set; null when it is not a change-set. */
   async diff(input: unknown): Promise<ChangesDiff | null> {
     const ref = ChangesDiffInputSchema.parse(input);
-    const diff = await createChangeSetRepository(this.pool()).diff(ref.kind, ref.id);
+    const diff = await createChangeSetRepository(this.pool()).diff(ref.kind, ref.id, {
+      includeSiblings: ref.includeSiblings === true
+    });
     return diff ? ChangesDiffSchema.parse(diff) : null;
   }
 

@@ -45,13 +45,13 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   /**
    * The caller is still preparing (counting what the action would touch): the ring and these words on
-   * the status line, where the working words show; the action stays at half strength through
+   * the status line, where the working words show; the action waits in the disabled look through
    * `canConfirm`. Cancel, Esc and × still close. While the action runs, its working words win.
    */
   pending?: string | null;
   /** A failure the caller holds (its own work failed); shown where `onConfirm`'s sentence shows. */
   error?: string | null;
-  /** False while the children are not filled in well enough to confirm: the action rests at half strength. */
+  /** False while the children are not filled in well enough to confirm: the action takes the disabled look and keeps the focus. */
   canConfirm?: boolean;
   /**
    * The width: `sm` (384 px, the default) for a question and a sentence; `md` for a form or a list in
@@ -222,13 +222,14 @@ function ConfirmDialogBody({
             ) : null}
           </p>
           <div className="flex min-w-0 flex-wrap justify-end gap-2">
-            {/* While working both buttons keep their strength and their focus (`aria-disabled`, not
-              `disabled`): a disabled focused button would drop the keyboard out of the dialog's buttons. */}
+            {/* While working both buttons keep their strength and their focus (`busy`: `aria-disabled`,
+              the wait cursor, a press does nothing). When the form does not allow the action, it takes
+              the disabled look as `unavailable` (`aria-disabled`, not `disabled`): a natively disabled
+              button that holds the focus drops it to the page when a run ends with `canConfirm` false. */}
             <Button
               ref={cancelRef}
               variant="secondary"
-              aria-disabled={working || undefined}
-              className="aria-disabled:cursor-wait"
+              busy={working}
               onClick={() => {
                 if (!working) onOpenChange(false);
               }}
@@ -237,9 +238,8 @@ function ConfirmDialogBody({
             </Button>
             <Button
               variant={danger ? "danger" : "primary"}
-              disabled={!working && !canConfirm}
-              aria-disabled={working || undefined}
-              className="aria-disabled:cursor-wait"
+              busy={working}
+              unavailable={!working && !canConfirm}
               onClick={() => void proceed()}
             >
               {confirmLabel}
@@ -259,9 +259,11 @@ function ConfirmDialogBody({
  * and focus but do nothing (`aria-disabled`), × steps out, and Esc and the scrim wait. A failure stays
  * in the dialog as a sentence with the danger triangle (`role="alert"`), focus still on the action,
  * so Enter tries again. The failure clears when the dialog opens or closes or the action runs again;
- * a run that settles after its dialog closed is ignored. `canConfirm={false}` is the other look: the action
- * at half strength; with `pending` the status line also says what is still being prepared. `danger` colours the action with the danger tokens and never gives it the first
- * focus, so Enter never erases by reflex. Always modal.
+ * a run that settles after its dialog closed is ignored. `canConfirm={false}` is the other look: the
+ * action in the disabled look (soft fill, dashed edge, `aria-disabled`, so it keeps a focus it already
+ * had); with `pending` the status line also says what is still being prepared. `danger` colours the
+ * action with the danger tokens and never gives it the first focus, so Enter never erases by reflex.
+ * Always modal.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   return <ConfirmDialogBody {...props} modal />;

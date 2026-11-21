@@ -10,11 +10,13 @@ import {
   PostgresSidecarManager,
   closePgPool,
   createPgPool,
+  createTopicTreeRepository,
   resolvePostgresSidecarPaths,
   runMigrations,
   type PgPool
 } from "@app/db";
-import { ObjectNeighborhoodSchema } from "@app/domain";
+import { ObjectNeighborhoodSchema, objectNeighborhoodLimits } from "@app/domain";
+import { itemKey, placementRecord, topicRecord } from "@app/domain/topic-tree";
 
 import { ObjectsService } from "./objects-service.js";
 
@@ -31,6 +33,17 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
   let workDir = "";
   let manager: PostgresSidecarManager | undefined;
   let pool: PgPool | undefined;
+  /** The topics of the tree the placement tests use: Science > Biology > Sleep, Art > an unnamed topic. */
+  const topic = {
+    root: randomUUID(),
+    science: randomUUID(),
+    biology: randomUUID(),
+    sleep: randomUUID(),
+    art: randomUUID(),
+    unnamed: randomUUID()
+  };
+  /** A chain of 12 topics below the root (a tree configured to a deeper cap than the default 7). */
+  const deepChain = Array.from({ length: 12 }, () => randomUUID());
 
   beforeAll(async () => {
     workDir = await mkdtemp(join(tmpdir(), "memora-object-neighborhood-"));
@@ -55,6 +68,43 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
     pool = createPgPool({ connectionString: connection.connectionString, max: 4 });
     await runMigrations(pool, join(workspace, "packages/db/drizzle"), {
       seedFolder: join(workspace, "packages/db/seed")
+    });
+    const trees = createTopicTreeRepository(pool);
+    const tree = await trees.createTree({
+      id: randomUUID(),
+      rootId: topic.root,
+      spaceKey: "test:neighborhood:256",
+      embeddingProvider: "test",
+      embeddingModel: "test",
+      embeddingRuntime: "none",
+      dimensions: 256,
+      config: {},
+      configHash: "test",
+      seed: 1
+    });
+    const named = (id: string, parent: string, title: string | null) =>
+      topicRecord(id, parent, {
+        role: "topic",
+        title,
+        nameState: title ? "named" : "unnamed",
+        nameSource: title ? "llm" : null,
+        nameLanguage: title ? "en" : null
+      });
+    await trees.bootstrapSnapshot({
+      treeId: tree.id,
+      expectedGeneration: tree.generation,
+      titleKey: "topics.changeSets.build",
+      topics: [
+        named(topic.science, topic.root, "Science"),
+        named(topic.biology, topic.science, "Biology"),
+        named(topic.sleep, topic.biology, "Sleep"),
+        named(topic.art, topic.root, "Art"),
+        named(topic.unnamed, topic.art, null),
+        ...deepChain.map((id, level) =>
+          named(id, level === 0 ? topic.root : deepChain[level - 1]!, `Level ${level + 1}`)
+        )
+      ],
+      placements: []
     });
   }, 120_000);
 
@@ -175,6 +225,150 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
   };
 
   const service = () => new ObjectsService(() => pool!);
+
+  /** A placement of a note (rank 0 primary, 1 secondary) through the topic tree's own writer. */
+  const placeNote = async (note: string, topicId: string, rank: 0 | 1 = 0) => {
+    const trees = createTopicTreeRepository(pool!);
+    const tree = (await pool!.query<{ id: string }>("select id from topic_trees")).rows[0]!;
+    const current = await trees.tree(tree.id);
+    const result = await trees.applyChangeSet({
+      treeId: tree.id,
+      expectedGeneration: current!.generation,
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [
+        {
+          op: "item.place",
+          item: itemKey("note", note),
+          topicId,
+          before: null,
+          after: placementRecord(topicId, { rank })
+        }
+      ]
+    });
+    expect(result.kind).toBe("applied");
+  };
+
+  it("names the confidence of every edge, a pre-0056 row and a null probability included", async () => {
+    const focus = await seedNote("Focus");
+    const [high, medium, low, unknown, old] = await Promise.all(
+      ["High", "Medium", "Low", "Unknown", "Old"].map((title) => seedNote(title))
+    );
+    const edges = {
+      high: await relate(focus, high!, "kept", { probability: 0.91 }),
+      medium: await relate(focus, medium!, "suggested", { probability: 0.7 }),
+      low: await relate(focus, low!, "suggested", { probability: 0.3 }),
+      unknown: await relate(focus, unknown!, "suggested", { probability: null }),
+      // A row from before migration 0056: no band, no probability, no direction source.
+      old: await relate(focus, old!, "legacy", { score: 0.8 })
+    };
+    await pool!.query(
+      "update atomic_note_relations set band = null, probability = null, direction_source = null where id = $1",
+      [edges.old]
+    );
+    // The seed helper stores 0.5 for a null probability; an uncalibrated decider stores none.
+    await pool!.query("update atomic_note_relations set probability = null where id = $1", [
+      edges.unknown
+    ]);
+    const answer = ObjectNeighborhoodSchema.parse(
+      await service().neighborhood({ objectId: focus })
+    );
+    const byId = new Map(answer.edges.map((edge) => [edge.id, edge]));
+    expect(byId.get(edges.high)).toMatchObject({ confidence: "high", state: "kept" });
+    expect(byId.get(edges.medium)).toMatchObject({ confidence: "medium", state: "suggested" });
+    expect(byId.get(edges.low)).toMatchObject({ confidence: "low" });
+    expect(byId.get(edges.unknown)).toMatchObject({ confidence: "unknown", state: "suggested" });
+    expect(byId.get(edges.old)).toMatchObject({
+      confidence: "unknown",
+      state: "applied",
+      band: null
+    });
+    // The probability stays out of the answer: the confidence is a word.
+    for (const edge of answer.edges) expect(edge).not.toHaveProperty("probability");
+  });
+
+  it("places each note by its primary placement: the area first, the topic last, null without one", async () => {
+    const focus = await seedNote("Focus");
+    const [sibling, nameless, secondary, unplaced] = await Promise.all(
+      ["Sibling", "Nameless", "Secondary", "Unplaced"].map((title) => seedNote(title))
+    );
+    for (const note of [sibling!, nameless!, secondary!, unplaced!])
+      await relate(focus, note, "suggested", { probability: 0.8 });
+    await placeNote(focus, topic.sleep);
+    await placeNote(sibling!, topic.art);
+    await placeNote(nameless!, topic.unnamed);
+    // A secondary placement (rank 1) is no place: the note is placed nowhere else.
+    await placeNote(secondary!, topic.sleep, 1);
+    const answer = ObjectNeighborhoodSchema.parse(
+      await service().neighborhood({ objectId: focus })
+    );
+    const place = new Map(answer.nodes.map((node) => [node.title, node.place]));
+    expect(place.get("Focus")).toEqual({
+      topicId: topic.sleep,
+      topicTitle: "Sleep",
+      areaId: topic.science,
+      areaTitle: "Science",
+      pathIds: [topic.science, topic.biology, topic.sleep]
+    });
+    // A topic at depth 1 is its own area.
+    expect(place.get("Sibling")).toEqual({
+      topicId: topic.art,
+      topicTitle: "Art",
+      areaId: topic.art,
+      areaTitle: "Art",
+      pathIds: [topic.art]
+    });
+    // A topic that is not named yet has no title: null, and its area is still named.
+    expect(place.get("Nameless")).toEqual({
+      topicId: topic.unnamed,
+      topicTitle: null,
+      areaId: topic.art,
+      areaTitle: "Art",
+      pathIds: [topic.art, topic.unnamed]
+    });
+    expect(place.get("Secondary")).toBeNull();
+    expect(place.get("Unplaced")).toBeNull();
+  });
+
+  it("gives a deep place its whole chain, the area first: a tree configured deeper than the default cap", async () => {
+    const focus = await seedNote("Focus");
+    const deep = await seedNote("Deep");
+    await relate(focus, deep, "suggested", { probability: 0.8 });
+    await placeNote(deep, deepChain[11]!);
+    await placeNote(focus, topic.sleep);
+    const answer = ObjectNeighborhoodSchema.parse(
+      await service().neighborhood({ objectId: focus })
+    );
+    const place = answer.nodes.find((node) => node.title === "Deep")?.place;
+    expect(place).toEqual({
+      topicId: deepChain[11],
+      topicTitle: "Level 12",
+      areaId: deepChain[0],
+      areaTitle: "Level 1",
+      pathIds: deepChain
+    });
+    // The focus beside it is unharmed: one deep neighbour never fails the whole answer.
+    expect(answer.nodes[0]?.place?.pathIds).toEqual([topic.science, topic.biology, topic.sleep]);
+  });
+
+  it("answers the focus and 40 neighbours for a note with 41 related notes, truncated, the same twice", async () => {
+    expect(objectNeighborhoodLimits.nodes).toBe(41);
+    const focus = await seedNote("Focus");
+    for (let n = 0; n < 41; n += 1) {
+      const related = await seedNote(`R${String(n).padStart(2, "0")}`);
+      await relate(focus, related, "suggested", { probability: 0.95 - n / 100 });
+    }
+    const first = await service().neighborhood({ objectId: focus });
+    const second = await service().neighborhood({ objectId: focus });
+    expect(JSON.stringify(second)).toBe(JSON.stringify(first));
+    const answer = ObjectNeighborhoodSchema.parse(first);
+    expect(answer.nodes).toHaveLength(41);
+    expect(answer.nodes.filter((node) => node.depth === 1)).toHaveLength(40);
+    expect(answer.nodes.at(-1)?.title).toBe("R39");
+    expect(answer).toMatchObject({ neighbourTotal: 41, truncated: true });
+    // The ceiling of the input is the same 41 nodes.
+    await expect(service().neighborhood({ objectId: focus, limit: 42 })).rejects.toThrow();
+  });
 
   it("answers null for a note that does not exist", async () => {
     expect(await service().neighborhood({ objectId: randomUUID() })).toBeNull();
