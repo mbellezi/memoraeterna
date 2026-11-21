@@ -4938,13 +4938,12 @@
         "unlistedOther": "{count} to unlisted notes"
       },
       "key": {
-        "collapsed": "collapsed",
         "connection": "connection",
         "direct": "direct notes",
-        "merged": "×N = N of one kind",
+        "merged": "×N of one kind",
         "mixed": "mixed kinds",
-        "open": "open",
-        "path": "path to the root",
+        "openCollapsed": "open / collapsed",
+        "path": "path to root",
         "suggested": "suggested"
       },
       "kicker": "Branch · {notes} in {topics}",
@@ -5041,17 +5040,19 @@
         "scrollTo": "Show in the branch: {name}",
         "selected": "Selected note",
         "suggestionsOne": "{count} suggested",
-        "suggestionsOther": "{count} suggested"
+        "suggestionsOther": "{count} suggested",
+        "lists": "The note's connections in the branch"
       },
       "rows": {
         "deeperOne": "+{count} note in subtopics ›",
         "deeperOther": "+{count} notes in subtopics ›",
         "load": "load",
         "moreOne": "+{count} note ›",
-        "moreOther": "+{count} notes ›"
+        "moreOther": "+{count} notes ›",
+        "deeperSome": "notes in subtopics ›"
       },
       "standfirst": "The highlighted line joins the note to the root; each connection arrives at a row that names its kind.",
-      "standfirstNone": "The highlighted line joins the note to the root.",
+      "standfirstNone": "The highlighted line joins the note to the root. They appear when the Gardener suggests a link or when you link two notes.",
       "standfirstShort": "Each connection arrives at a row that names its kind.",
       "states": {
         "empty": "This branch has no topics yet",
@@ -5061,7 +5062,8 @@
         "openTree": "Open in the Tree",
         "pickFailed": "This note could not be read; the branch shows the previous one.",
         "treeCut": "This branch is too large to read whole: some topics are not shown.",
-        "truncation": "The {count} strongest connections of {total}; the others are in the Graph."
+        "truncation": "The {count} strongest connections of {total}; the others are in the Graph.",
+        "loadFailed": "This topic's notes could not be loaded."
       },
       "suggested": "suggested",
       "table": {

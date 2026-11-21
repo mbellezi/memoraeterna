@@ -484,7 +484,9 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
         parentKey,
         level,
         title: "",
-        count: Math.max(1, deeper),
+        // The counts' own number: none known (a cut read) says "notas em subtópicos" with no
+        // number, never "+1" (round 4 item 8).
+        count: deeper,
         expandable: false,
         open: false,
         subtopics: topic.children.length,
@@ -701,10 +703,12 @@ const wayStem: Readonly<Record<DialDirection, string>> = { in: "In", out: "Out",
 export function ramoPhrase(t: Translator, target: RamoTarget, compact: boolean): PhraseRun[] {
   const count = target.members.length;
   const way = target.kind === "related" || target.kind === "mixed" ? "none" : target.direction;
-  const key =
-    `map.ramo.phrase.${compact ? "compact" : "wide"}.${kindStem[target.kind]}${wayStem[way]}${
-      isSingular(t.locale, count) ? "One" : "Other"
-    }` as MessageKey;
+  const mode = compact ? "compact" : "wide";
+  const stem = kindStem[target.kind];
+  const dir = wayStem[way];
+  const number = isSingular(t.locale, count) ? "One" : "Other";
+  // One line, so the key-references scan sees the builder (round 4 item 8).
+  const key = `map.ramo.phrase.${mode}.${stem}${dir}${number}` as MessageKey;
   return phraseRuns(t(key, { values: { count: formatCount(t.locale, count) } }));
 }
 
@@ -771,7 +775,9 @@ export function columnHead(t: Translator, depth: number): string {
 export function restText(t: Translator, row: RamoRow): string {
   const n = row.count;
   if (row.key.startsWith("deep:"))
-    return pluralize(t, { one: "map.ramo.rows.deeperOne", other: "map.ramo.rows.deeperOther" }, n);
+    return n > 0
+      ? pluralize(t, { one: "map.ramo.rows.deeperOne", other: "map.ramo.rows.deeperOther" }, n)
+      : t("map.ramo.rows.deeperSome");
   if (row.kind === "more")
     return pluralize(t, { one: "map.ramo.rows.moreOne", other: "map.ramo.rows.moreOther" }, n);
   return t("map.shape.direct", { values: { count: formatCount(t.locale, n) } });

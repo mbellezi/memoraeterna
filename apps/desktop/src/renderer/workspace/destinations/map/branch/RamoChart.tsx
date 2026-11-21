@@ -29,7 +29,8 @@ import {
   type RamoLayoutRow,
   type RamoLine,
   type RamoTone,
-  type RamoView
+  type RamoView,
+  ramoRingBox
 } from "./ramo-layout";
 
 /**
@@ -107,9 +108,17 @@ const toneToken: Readonly<Record<Exclude<RamoTone, "kind">, string>> = {
   accent: "--accent"
 };
 
-/** A kind's hue; a mixed trunk is neutral (`--text-tertiary`, drawn as a double hairline). */
+/**
+ * A kind's hue; a mixed trunk is neutral, `--text-secondary`: a step lighter (dark) or darker
+ * (light) than "relacionada"'s `--stance-related`, so the two differ by value as well as by form
+ * (the mixed one is a double hairline, round 4 item 4).
+ */
 const kindColour = (kind: RamoTargetKind) =>
-  kind === "mixed" ? "var(--text-tertiary)" : kindScale(kind).color;
+  kind === "mixed" ? "var(--text-secondary)" : kindScale(kind).color;
+
+/** A 5 px diamond centred at (`x`, `y`): where a mixed lane leaves the ports. */
+const mixedDiamond = (x: number, y: number) =>
+  `M${round1(x)} ${round1(y - 2.5)}L${round1(x + 2.5)} ${round1(y)}L${round1(x)} ${round1(y + 2.5)}L${round1(x - 2.5)} ${round1(y)}Z`;
 
 /** The neutral "mixed" glyph (12 px): a hollow diamond with a centre dot, for a mixed trunk's count. */
 export function MixedGlyph({ x = 0, y = 0 }: { x?: number; y?: number }) {
@@ -550,26 +559,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
     }, [layout]);
 
     const focused = current !== null && ring ? layout.byKey.get(current) : undefined;
-    // The ring keeps 2 px of sheet from the selected row's fill (round 3 ruling): the selected row
-    // rings its band; a neighbour's ring is shortened on the band's side.
-    const ringBox = (() => {
-      if (!focused) return null;
-      if (focused.band) return { ...focused.band };
-      let { y, h } = focused.hit;
-      const { x, w } = focused.hit;
-      const band = selectedKey !== null ? layout.byKey.get(selectedKey)?.band : undefined;
-      if (band) {
-        const clear = 6;
-        const bandBottom = band.y + band.h;
-        if (y < band.y && y + h + clear > band.y) h = Math.max(8, band.y - clear - y);
-        else if (y + h > bandBottom && y - clear < bandBottom) {
-          const next = bandBottom + clear;
-          h = Math.max(8, y + h - next);
-          y = next;
-        }
-      }
-      return { x, y, w, h };
-    })();
+    const ringBox = focused ? ramoRingBox(layout, focused, selectedKey) : null;
     const thumb =
       maxScroll > 0
         ? (() => {
@@ -788,14 +778,15 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                     {...(arc.dashed ? { "data-suggested": "" } : {})}
                   >
                     {arc.kind === "mixed" ? (
-                      // Mixed kinds: a neutral double hairline (two 1 px lines, the sheet between).
+                      // Mixed kinds: a neutral double hairline (two 1 px rails 3 px apart, the
+                      // sheet between) and a small diamond where it leaves the ports.
                       <>
                         <path
                           d={arc.d}
                           style={{
                             fill: "none",
                             stroke: kindColour(arc.kind),
-                            strokeWidth: 3.5,
+                            strokeWidth: 4,
                             strokeDasharray: arc.dashed ? "4 3" : "none"
                           }}
                         />
@@ -805,7 +796,17 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                           style={{
                             fill: "none",
                             stroke: "var(--surface-canvas)",
-                            strokeWidth: 1.5
+                            strokeWidth: 2
+                          }}
+                        />
+                        <path
+                          d={mixedDiamond(layout.arcX + Math.min(5, arc.bulge / 2), arc.port)}
+                          data-mark="mixed-origin"
+                          style={{
+                            fill: "var(--surface-canvas)",
+                            stroke: kindColour(arc.kind),
+                            strokeWidth: 1,
+                            strokeLinejoin: "round"
                           }}
                         />
                       </>
@@ -934,14 +935,16 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                       height={round1(plate.height)}
                       style={{ fill: "var(--surface-canvas)" }}
                     />
-                    <line
-                      x1={round1(plate.x0)}
-                      x2={round1(plate.x1)}
-                      y1={round1(y0 + plate.height) - 0.5}
-                      y2={round1(y0 + plate.height) - 0.5}
-                      style={{ stroke: "var(--border-subtle)", strokeWidth: 1 }}
-                      data-mark="stuck-hairline"
-                    />
+                    {layout.mode === "wide" ? (
+                      <line
+                        x1={round1(plate.x0)}
+                        x2={round1(plate.x1)}
+                        y1={round1(y0 + plate.height) - 0.5}
+                        y2={round1(y0 + plate.height) - 0.5}
+                        style={{ stroke: "var(--border-subtle)", strokeWidth: 1 }}
+                        data-mark="stuck-hairline"
+                      />
+                    ) : null}
                     {entry.chevron ? (
                       <Chevron x={entry.chevron.x} cy={own.cy} open={entry.chevron.open} />
                     ) : null}
@@ -967,13 +970,13 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                 if (!arc.count || y === undefined) return null;
                 return (
                   <g key={`count:${arc.key}`} data-arc-count={arc.kind}>
-                    {arc.kind === "mixed" ? (
+                    {!arc.count.glyph ? null : arc.kind === "mixed" ? (
                       <MixedGlyph x={arc.count.x} y={round1(y - 6)} />
                     ) : (
                       <KindGlyph kind={arc.kind} x={arc.count.x} y={round1(y - 6)} />
                     )}
                     <text
-                      x={round1(arc.count.x + 15)}
+                      x={round1(arc.count.x + (arc.count.glyph ? 15 : 0))}
                       y={round1(baselineOf(y - 8, 16, countFont))}
                       style={{
                         ...vizTextStyle(countFont),

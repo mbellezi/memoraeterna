@@ -174,15 +174,17 @@ export interface PageLoad {
   waiting: number;
   /** Wanted topics the cap left unread: their "+k" row offers "carregar". */
   capped: ReadonlySet<string>;
-  /** Reads one capped topic's page (the person's "carregar"). */
+  /** Topics whose page read failed: their "+k" row keeps "carregar", the chart says so. */
+  failed: ReadonlySet<string>;
+  /** Reads one capped (or failed) topic's page (the person's "carregar"). */
   load: (topicId: string) => void;
 }
 
 /**
  * The first page of each topic in `topicIds` (`topics.notes`, its direct notes, notes placed there
  * as their primary place only), read once per topic and kept, at most `ramoPageCap` topics per
- * mount and any the person asks for (`load`); a failed read leaves the topic without a page (its
- * "+k" row says the rest). Answers that arrive after the lens left (a scope change remounts it)
+ * mount and any the person asks for (`load`); a failed read leaves the topic without a page, in
+ * `failed`, its "+k" row offering "carregar" again (round 4 item 8). Answers that arrive after the lens left (a scope change remounts it)
  * or after a newer re-read began are dropped. A new `revision` reads the wanted topics again; the
  * pages on screen stay, each replaced when its new answer arrives (round 3 item A).
  */
@@ -200,6 +202,9 @@ export function useTopicPages(
   const [extra, setExtra] = useState<ReadonlySet<string>>(new Set());
   // Every topic this mount has asked for (the cap counts them), as the render sees it.
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
+  // Topics whose read failed, and a tick that asks a failed one again.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const [retries, setRetries] = useState(0);
   /** Every topic this mount has read (the cap counts them), and those read in this revision. */
   const ever = useRef(new Set<string>());
   const asked = useRef({ revision, ids: new Set<string>() });
@@ -253,12 +258,15 @@ export function useTopicPages(
             settle(id);
           },
           () => {
-            if (generation.current === mine) settle(id);
+            if (generation.current !== mine) return;
+            asked.current.ids.delete(id);
+            setFailed((previous) => new Set([...previous, id]));
+            settle(id);
           }
         );
-    // `key` and `extraKey` stand for the ids.
+    // `key` and `extraKey` stand for the ids; `retries` asks a failed topic again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key, extraKey, revision]);
+  }, [active, key, extraKey, revision, retries]);
   // The cap, from the render: the topics read stay inside, then new ones while there is room,
   // then those the person asked for; the rest keep their "+k" row with "carregar".
   const capped = new Set<string>();
@@ -270,17 +278,24 @@ export function useTopicPages(
       inside = true;
       room -= 1;
     }
-    if (!inside) capped.add(id);
+    if (!inside || failed.has(id)) capped.add(id);
     else if (!done.has(id)) waiting += 1;
   }
   const cappedKey = [...capped].join(",");
   const load = useCallback((topicId: string) => {
+    setFailed((previous) => {
+      if (!previous.has(topicId)) return previous;
+      const next = new Set(previous);
+      next.delete(topicId);
+      return next;
+    });
     setExtra((previous) => new Set([...previous, topicId]));
+    setRetries((value) => value + 1);
   }, []);
   return useMemo(
-    () => ({ pages, waiting: active ? waiting : 0, capped, load }),
+    () => ({ pages, waiting: active ? waiting : 0, capped, failed, load }),
     // `cappedKey` stands for `capped`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pages, waiting, active, cappedKey, load]
+    [pages, waiting, active, cappedKey, failed, load]
   );
 }

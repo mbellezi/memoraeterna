@@ -4938,12 +4938,11 @@
         "unlistedOther": "{count} con notas no listadas"
       },
       "key": {
-        "collapsed": "plegado",
         "connection": "conexión",
         "direct": "notas directas",
-        "merged": "×N = N del mismo tipo",
+        "merged": "×N del mismo tipo",
         "mixed": "tipos mixtos",
-        "open": "abierto",
+        "openCollapsed": "abierto / plegado",
         "path": "camino hasta la raíz",
         "suggested": "sugerida"
       },
@@ -5041,17 +5040,19 @@
         "scrollTo": "Mostrar en la rama: {name}",
         "selected": "Nota seleccionada",
         "suggestionsOne": "{count} sugerida",
-        "suggestionsOther": "{count} sugeridas"
+        "suggestionsOther": "{count} sugeridas",
+        "lists": "Conexiones de la nota en la rama"
       },
       "rows": {
         "deeperOne": "+{count} nota en subtemas ›",
         "deeperOther": "+{count} notas en subtemas ›",
         "load": "cargar",
         "moreOne": "+{count} nota ›",
-        "moreOther": "+{count} notas ›"
+        "moreOther": "+{count} notas ›",
+        "deeperSome": "notas en subtemas ›"
       },
       "standfirst": "La línea destacada une la nota a la raíz; cada conexión llega a una fila que dice el tipo.",
-      "standfirstNone": "La línea destacada une la nota con la raíz.",
+      "standfirstNone": "La línea destacada une la nota con la raíz. Aparecen cuando el Jardinero sugiere un vínculo o cuando vinculas dos notas.",
       "standfirstShort": "Cada conexión llega a una fila que dice el tipo.",
       "states": {
         "empty": "Esta rama todavía no tiene temas",
@@ -5061,7 +5062,8 @@
         "openTree": "Abrir en el Árbol",
         "pickFailed": "No se pudo leer esta nota; la rama muestra la anterior.",
         "treeCut": "Esta rama es demasiado grande para leerla entera: algunos temas no aparecen.",
-        "truncation": "Las {count} conexiones más fuertes de {total}; las demás están en el Grafo."
+        "truncation": "Las {count} conexiones más fuertes de {total}; las demás están en el Grafo.",
+        "loadFailed": "No se pudieron cargar las notas de este tema."
       },
       "suggested": "sugerida",
       "table": {

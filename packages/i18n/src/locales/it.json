@@ -4938,12 +4938,11 @@
         "unlistedOther": "{count} con note non elencate"
       },
       "key": {
-        "collapsed": "chiuso",
         "connection": "connessione",
         "direct": "note dirette",
-        "merged": "×N = N dello stesso tipo",
+        "merged": "×N dello stesso tipo",
         "mixed": "tipi misti",
-        "open": "aperto",
+        "openCollapsed": "aperto / chiuso",
         "path": "percorso fino alla radice",
         "suggested": "suggerita"
       },
@@ -5041,17 +5040,19 @@
         "scrollTo": "Mostra nel ramo: {name}",
         "selected": "Nota selezionata",
         "suggestionsOne": "{count} suggerita",
-        "suggestionsOther": "{count} suggerite"
+        "suggestionsOther": "{count} suggerite",
+        "lists": "Connessioni della nota nel ramo"
       },
       "rows": {
         "deeperOne": "+{count} nota nei sottoargomenti ›",
         "deeperOther": "+{count} note nei sottoargomenti ›",
         "load": "carica",
         "moreOne": "+{count} nota ›",
-        "moreOther": "+{count} note ›"
+        "moreOther": "+{count} note ›",
+        "deeperSome": "note nei sottoargomenti ›"
       },
       "standfirst": "La linea evidenziata unisce la nota alla radice; ogni connessione arriva a una riga che ne dice il tipo.",
-      "standfirstNone": "La linea evidenziata collega la nota alla radice.",
+      "standfirstNone": "La linea evidenziata collega la nota alla radice. Compaiono quando il Giardiniere suggerisce un legame o quando colleghi due note.",
       "standfirstShort": "Ogni connessione arriva a una riga che ne dice il tipo.",
       "states": {
         "empty": "Questo ramo non ha ancora argomenti",
@@ -5061,7 +5062,8 @@
         "openTree": "Apri nell’Albero",
         "pickFailed": "Impossibile leggere questa nota; il ramo mostra la precedente.",
         "treeCut": "Questo ramo è troppo grande per leggerlo intero: alcuni argomenti non compaiono.",
-        "truncation": "Le {count} connessioni più forti su {total}; le altre sono nel Grafo."
+        "truncation": "Le {count} connessioni più forti su {total}; le altre sono nel Grafo.",
+        "loadFailed": "Non è stato possibile caricare le note di questo argomento."
       },
       "suggested": "suggerita",
       "table": {

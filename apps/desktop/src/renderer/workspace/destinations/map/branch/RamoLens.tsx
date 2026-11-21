@@ -156,7 +156,9 @@ function useHostBottom(): [number | null, (node: HTMLDivElement | null) => void]
   const [bottom, setBottom] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!node) return undefined;
-    let scroller: HTMLElement | null = node;
+    // From the host's parent, as `useChartTop` searches from the chart's: the host's own scroll
+    // (a narrow host scrolls) never moves its bottom edge (round 4 item 8).
+    let scroller: HTMLElement | null = node.parentElement;
     while (scroller && scroller !== document.body) {
       const overflow = getComputedStyle(scroller).overflowY;
       if (overflow === "auto" || overflow === "scroll") break;
@@ -183,10 +185,11 @@ function useHostBottom(): [number | null, (node: HTMLDivElement | null) => void]
 }
 
 /**
- * What the card keeps under the drawing: the footer's gap, the key's lines, the card's padding and
- * border, and a little slack for a key line's rounding.
+ * What the card keeps under the drawing: the footer's gap, the key's lines, the truncation notes'
+ * lines (round 4 item 8), the card's padding and border, and a little slack for a line's rounding.
  */
-export const ramoTail = (keyLines: number) => 54 + keyLines * 28;
+export const ramoTail = (keyLines: number, noteLines = 0) =>
+  54 + keyLines * 28 + (noteLines > 0 ? 8 + noteLines * 18 : 0);
 /** The page's padding under the lens where no host is measured (the window's edge then). */
 const windowPad = 16;
 /** The crumb line and the column heads above the scroll area. */
@@ -237,8 +240,9 @@ function KindIcon({ kind }: { kind: string }) {
 function MixText({ t, target }: { t: Translator; target: RamoTarget }) {
   const parts = mixBreakdown(target);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5" data-ramo-mix="">
-      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-1.5">
+    <span className="inline-flex flex-wrap items-center gap-x-2.5" data-ramo-mix="">
+      {/* One run that never breaks; the total goes whole to the next line, at its left edge. */}
+      <span aria-hidden="true" className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
         {parts.map((part, index) => (
           <span key={part.kind} className="inline-flex items-center gap-1">
             {index > 0 ? <span className="mr-0.5 text-muted-foreground">·</span> : null}
@@ -253,11 +257,42 @@ function MixText({ t, target }: { t: Translator; target: RamoTarget }) {
             </span>
           </span>
         ))}
-        <span className="ml-1 font-semibold text-secondary-foreground">
-          {plainPhrase(ramoPhrase(t, target, true))}
-        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="font-semibold whitespace-nowrap text-secondary-foreground"
+      >
+        {plainPhrase(ramoPhrase(t, target, true))}
       </span>
       <span className="sr-only">{mixWords(t, target)}</span>
+    </span>
+  );
+}
+
+/**
+ * Parts of a line, each after a " · " that never starts a wrapped line (§4.6, round 4 item 5):
+ * the parts sit 12 px left of a clipping box and each draws its separator in the 12 px before it,
+ * so the separator of a part that starts a line falls outside the box. A part wraps whole first.
+ */
+function Parts({ parts }: { parts: readonly ReactNode[] }) {
+  const shown = parts.filter((part) => part !== null && part !== false && part !== undefined);
+  return (
+    <span className="block min-w-0 overflow-hidden">
+      <span className="-ml-3 flex flex-wrap items-baseline">
+        {shown.map((part, index) => (
+          <span key={index} className="relative min-w-0 pl-3">
+            {index > 0 ? (
+              <>
+                <span aria-hidden="true" className="absolute left-1 text-muted-foreground">
+                  ·
+                </span>
+                <span className="sr-only">, </span>
+              </>
+            ) : null}
+            {part}
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
@@ -266,18 +301,29 @@ function MixText({ t, target }: { t: Translator; target: RamoTarget }) {
 function TargetText({ t, target }: { t: Translator; target: RamoTarget }) {
   const suggestions = suggestionWords(t, target);
   return (
-    <>
-      {target.kind === "mixed" ? (
-        <MixText t={t} target={target} />
-      ) : (
-        <PhraseText runs={ramoPhrase(t, target, false)} kind={target.kind} />
-      )}
-      {suggestions ? <span className="text-muted-foreground">{` · ${suggestions}`}</span> : null}
-    </>
+    <Parts
+      parts={[
+        target.kind === "mixed" ? (
+          <MixText t={t} target={target} />
+        ) : (
+          <PhraseText runs={ramoPhrase(t, target, false)} kind={target.kind} />
+        ),
+        suggestions ? <span className="text-muted-foreground">{suggestions}</span> : null
+      ]}
+    />
   );
 }
 
 /** The key's marks, as the chart draws them. */
+/** Open and collapsed, one key item (round 4 item 3): the two chevrons 4 px apart. */
+function KeyChevrons() {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <KeyChevron open />
+      <KeyChevron open={false} />
+    </span>
+  );
+}
 function KeyChevron({ open }: { open: boolean }) {
   return (
     <svg width={16} height={16} viewBox="0 0 16 16" className="block">
@@ -369,8 +415,8 @@ function KeyMerged() {
 function KeyMixed() {
   return (
     <svg width={28} height={12} viewBox="0 0 28 12" className="block">
-      <path d="M1 6H13" style={{ stroke: "var(--text-tertiary)", strokeWidth: 3.5 }} />
-      <path d="M1 6H13" style={{ stroke: "var(--surface-canvas)", strokeWidth: 1.5 }} />
+      <path d="M1 6H13" style={{ stroke: "var(--text-secondary)", strokeWidth: 4 }} />
+      <path d="M1 6H13" style={{ stroke: "var(--surface-canvas)", strokeWidth: 2 }} />
       <MixedGlyph x={16} y={0} />
     </svg>
   );
@@ -383,12 +429,7 @@ function KeyMixed() {
  */
 function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
   const keyItems: HowToReadItem[] = [];
-  keyItems.push({ id: "open", mark: <KeyChevron open />, text: t("map.ramo.key.open") });
-  keyItems.push({
-    id: "collapsed",
-    mark: <KeyChevron open={false} />,
-    text: t("map.ramo.key.collapsed")
-  });
+  keyItems.push({ id: "chevrons", mark: <KeyChevrons />, text: t("map.ramo.key.openCollapsed") });
   if (layout.rows.some((entry) => entry.box))
     keyItems.push({ id: "direct", mark: <KeyDirect />, text: t("map.ramo.key.direct") });
   if (layout.segments.some((segment) => segment.path))
@@ -405,6 +446,50 @@ function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
   if (layout.arcs.some((arc) => arc.kind === "mixed"))
     keyItems.push({ id: "mixed", mark: <KeyMixed />, text: t("map.ramo.key.mixed") });
   return keyItems;
+}
+
+/** The key's marks' widths (their SVGs), for the line rule. */
+const keyMarkWidth: Readonly<Record<string, number>> = {
+  chevrons: 36,
+  direct: 14,
+  path: 14,
+  connection: 18,
+  suggested: 18,
+  merged: 12,
+  mixed: 28
+};
+
+/**
+ * The key's lines in a frame `width` wide, as the page wraps them (round 4 item 3): "Como ler",
+ * then the items, each 16 px of separator room, its mark, 6 px and its words (the committed
+ * metrics, 4 % margin). A key that wraps never ends in a lone item: the last line takes one more
+ * from the line before. Returns the item ids per line.
+ */
+export function ramoKeyLines(
+  t: Translator,
+  items: readonly { id: string; text: string }[],
+  width: number,
+  label = true
+): string[][] {
+  const font = { family: "ui", size: 12, weight: 400 } as const;
+  const room = Math.max(
+    1,
+    width - (label ? tableMeasure(t("viz.howToRead.label"), { ...font, weight: 650 }) + 12 : 0)
+  );
+  const lines: string[][] = [[]];
+  let x = -16;
+  for (const item of items) {
+    const w = 16 + (keyMarkWidth[item.id] ?? 16) + 6 + tableMeasure(item.text, font) * 1.04;
+    if (x + w > room && lines.at(-1)!.length > 0) {
+      lines.push([]);
+      x = -16;
+    }
+    lines.at(-1)!.push(item.id);
+    x += w;
+  }
+  if (lines.length > 1 && lines.at(-1)!.length === 1 && lines.at(-2)!.length > 2)
+    lines.at(-1)!.unshift(lines.at(-2)!.pop()!);
+  return lines;
 }
 
 /**
@@ -442,22 +527,6 @@ function KeyDisclosure({
       ) : null}
     </div>
   );
-}
-
-/** The lines "Como ler" takes in a frame `width` wide (its items' measured widths, wrapped). */
-function keyLinesOf(t: Translator, items: readonly HowToReadItem[], width: number): number {
-  const font = { family: "ui", size: 12, weight: 400 } as const;
-  let lines = 1;
-  let x = tableMeasure(t("viz.howToRead.label"), { ...font, weight: 550 }) + 12;
-  for (const item of items) {
-    const w = 16 + (item.mark ? 28 : 0) + tableMeasure(item.text, font) * 1.04;
-    if (x + w > width && x > 0) {
-      lines += 1;
-      x = 0;
-    }
-    x += w;
-  }
-  return lines;
 }
 
 /** A note's place as names, from the area down to its topic (the readout's path). */
@@ -655,14 +724,48 @@ function RamoScoped(props: RamoLensProps) {
   const keyFolds = viewportWidth < 1200;
   const keyItems = layout ? ramoKeyItems(t, layout) : [];
   const [keyOpen, setKeyOpen] = useState(false);
-  const keyWrapped = layout && width ? keyLinesOf(t, keyItems, width) : 1;
+  const keyRows = layout && width ? ramoKeyLines(t, keyItems, width, !keyFolds) : [[]];
+  const keyWrapped = keyRows.length;
+  // Each line after the first starts at its first item (the page breaks there, never earlier).
+  const keyStarts = new Set(keyRows.slice(1).map((line) => line[0]));
+  const keyShown = keyItems.map((item) =>
+    keyStarts.has(item.id) ? { ...item, breakBefore: true } : item
+  );
   const keyLines = keyFolds ? (keyOpen ? 1 + keyWrapped : 1) : keyWrapped;
+  // A cut tree read (the branch too large to read whole) says so first; then a cut neighbourhood.
+  const truncation =
+    [
+      tree.load.status === "ready" && tree.load.truncated ? t("map.ramo.states.treeCut") : "",
+      model && model.counts.unread > 0
+        ? t("map.ramo.states.truncation", {
+            values: {
+              count: formatCount(t.locale, model.counts.total),
+              total: formatCount(t.locale, model.counts.total + model.counts.unread)
+            }
+          })
+        : ""
+    ]
+      .filter((part) => part !== "")
+      .join(" ") || null;
+
+  // Its lines are kept under the drawing too (round 4 item 8).
+  const noteLines =
+    truncation && width
+      ? wrapText(truncation, Math.max(1, width), {
+          measure: tableMeasure,
+          font: { family: "ui", size: 12, weight: 400 },
+          locale: t.locale
+        }).lines.length
+      : 0;
   const [hostBottom, hostRef] = useHostBottom();
   const bottom = hostBottom ?? windowHeight - windowPad;
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
-        Math.min(layout.height, bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines))
+        Math.min(
+          layout.height,
+          bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines)
+        )
       )
     : viewportMin;
 
@@ -874,7 +977,14 @@ function RamoScoped(props: RamoLensProps) {
                   retryLabel: t("ui.retry"),
                   onRetry: hood.retry
                 }
-              : null
+              : pages.failed.size > 0
+                ? {
+                    // A topic's page that failed to load says so; "carregar" stays (round 4 item 8).
+                    text: t("map.ramo.states.loadFailed"),
+                    retryLabel: t("ui.retry"),
+                    onRetry: () => pages.load([...pages.failed][0]!)
+                  }
+                : null
           }
           onLoad={pages.load}
         />
@@ -882,22 +992,6 @@ function RamoScoped(props: RamoLensProps) {
     ) : null;
 
   const table = model ? <RamoTable t={t} model={model} onPick={pick} /> : null;
-
-  // A cut tree read (the branch too large to read whole) says so first; then a cut neighbourhood.
-  const truncation =
-    [
-      tree.load.status === "ready" && tree.load.truncated ? t("map.ramo.states.treeCut") : "",
-      model && model.counts.unread > 0
-        ? t("map.ramo.states.truncation", {
-            values: {
-              count: formatCount(t.locale, model.counts.total),
-              total: formatCount(t.locale, model.counts.total + model.counts.unread)
-            }
-          })
-        : ""
-    ]
-      .filter((part) => part !== "")
-      .join(" ") || null;
 
   const [root, setRoot] = useState<HTMLElement | null>(null);
   // The readout beside the chart only when it has something to say: no lone divider (round 3 item 8).
@@ -966,12 +1060,12 @@ function RamoScoped(props: RamoLensProps) {
                 keyItems.length === 0 ? undefined : keyFolds ? (
                   <KeyDisclosure
                     label={t("viz.howToRead.label")}
-                    items={keyItems}
+                    items={keyShown}
                     open={keyOpen}
                     onOpenChange={setKeyOpen}
                   />
                 ) : (
-                  <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+                  <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
                 )
               }
               {...(truncation ? { truncation } : {})}
@@ -1043,7 +1137,7 @@ function RamoSkeleton() {
  * keyboard reaches what lies below without a row to land on. The scroller is positioned: the rows'
  * screen-reader words (`sr-only`, absolute) then scroll with it, never past the page's end.
  */
-function ReadoutScroll({ children }: { children: ReactNode }) {
+function ReadoutScroll({ label, children }: { label: string; children: ReactNode }) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const [thumb, setThumb] = useState<{ top: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -1076,6 +1170,9 @@ function ReadoutScroll({ children }: { children: ReactNode }) {
         ref={scroller}
         className="relative h-full overflow-x-hidden overflow-y-auto overscroll-contain pr-3 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
         data-ramo-readout-scroll=""
+        // Named, so a keyboard that lands on it hears what it holds (round 4 item 8).
+        role="group"
+        aria-label={label}
         {...(thumb ? { tabIndex: 0 } : {})}
       >
         <div className="grid min-w-0 content-start gap-4">{children}</div>
@@ -1134,7 +1231,12 @@ function RamoReadout({
       title={selected.title}
       path={placeNames(topics, selected.place, untitled)}
       actions={
-        <>
+        // One block that wraps whole, left-aligned: the link drops under the button at its left
+        // edge, its words where the button's start (both keep 12 px of padding; round 4 item 5).
+        <div
+          className="flex w-full min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2"
+          data-ramo-actions=""
+        >
           <Button type="button" onClick={() => onOpenNote(selected.id)}>
             {t("map.ramo.readout.open")}
             <CornerDownLeft aria-hidden="true" />
@@ -1144,10 +1246,10 @@ function RamoReadout({
               {t("map.ramo.readout.center")}
             </Button>
           ) : null}
-        </>
+        </div>
       }
     >
-      <ReadoutScroll>
+      <ReadoutScroll label={t("map.ramo.readout.lists")}>
         <ReadoutSection
           title={t("map.ramo.readout.inBranch")}
           count={formatCount(t.locale, inBranch)}
@@ -1186,26 +1288,31 @@ function RamoReadout({
                       <span className="text-sm text-foreground [overflow-wrap:break-word] group-hover:underline">
                         {neighbour.title}
                       </span>
-                      <span className="flex flex-wrap items-center gap-x-1 text-xs">
-                        <span
-                          className="font-semibold"
-                          style={{ color: kindScale(neighbour.kind).color }}
-                        >
-                          {relationPhrase(t, neighbour.kind, neighbour.direction)}
-                        </span>
-                        {neighbour.suggested ? (
-                          <span className="text-muted-foreground">{`· ${t("map.ramo.suggested")}`}</span>
-                        ) : null}
-                        <span className="text-secondary-foreground">
-                          {`· ${
-                            placeTitle
-                              ? t("map.ramo.readout.place", { values: { place: placeTitle } })
-                              : t("map.ramo.readout.noPlace")
-                          }`}
-                        </span>
-                        <span aria-hidden="true" className="text-secondary-foreground">
-                          <SwatchOtherBranch />
-                        </span>
+                      <span className="text-xs">
+                        <Parts
+                          parts={[
+                            <span
+                              key="phrase"
+                              className="font-semibold"
+                              style={{ color: kindScale(neighbour.kind).color }}
+                            >
+                              {relationPhrase(t, neighbour.kind, neighbour.direction)}
+                            </span>,
+                            neighbour.suggested ? (
+                              <span key="suggested" className="text-muted-foreground">
+                                {t("map.ramo.suggested")}
+                              </span>
+                            ) : null,
+                            <span key="place" className="text-secondary-foreground">
+                              {placeTitle
+                                ? t("map.ramo.readout.place", { values: { place: placeTitle } })
+                                : t("map.ramo.readout.noPlace")}
+                              <span aria-hidden="true" className="ml-1 inline-block align-middle">
+                                <SwatchOtherBranch />
+                              </span>
+                            </span>
+                          ]}
+                        />
                       </span>
                     </span>
                   </button>
@@ -1332,7 +1439,13 @@ function RamoTable({
                 {row.selected ? (
                   <span className="font-semibold text-accent">{t("map.ramo.thisNote")}</span>
                 ) : row.target ? (
-                  <TargetText t={t} target={row.target} />
+                  // The kind's glyph beside its words, as the readout shows it (round 4 item 9).
+                  <span className="flex min-w-0 items-start gap-1.5" data-ramo-table-kind="">
+                    <KindIcon kind={row.target.kind} />
+                    <span className="min-w-0 flex-1">
+                      <TargetText t={t} target={row.target} />
+                    </span>
+                  </span>
                 ) : null}
               </td>
             </tr>

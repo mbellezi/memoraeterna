@@ -4938,13 +4938,12 @@
         "unlistedOther": "{count} com notas não listadas"
       },
       "key": {
-        "collapsed": "recolhido",
         "connection": "conexão",
         "direct": "notas diretas",
-        "merged": "×N = N do mesmo tipo",
+        "merged": "×N do mesmo tipo",
         "mixed": "tipos mistos",
-        "open": "aberto",
-        "path": "caminho até a raiz",
+        "openCollapsed": "aberto / recolhido",
+        "path": "caminho à raiz",
         "suggested": "sugerida"
       },
       "kicker": "Ramo · {notes} em {topics}",
@@ -5041,17 +5040,19 @@
         "scrollTo": "Mostrar no ramo: {name}",
         "selected": "Nota selecionada",
         "suggestionsOne": "{count} sugerida",
-        "suggestionsOther": "{count} sugeridas"
+        "suggestionsOther": "{count} sugeridas",
+        "lists": "Conexões da nota no ramo"
       },
       "rows": {
         "deeperOne": "+{count} nota em subtópicos ›",
         "deeperOther": "+{count} notas em subtópicos ›",
         "load": "carregar",
         "moreOne": "+{count} nota ›",
-        "moreOther": "+{count} notas ›"
+        "moreOther": "+{count} notas ›",
+        "deeperSome": "notas em subtópicos ›"
       },
       "standfirst": "A linha destacada liga a nota à raiz; cada conexão chega a uma linha que diz o tipo.",
-      "standfirstNone": "A linha destacada liga a nota à raiz.",
+      "standfirstNone": "A linha destacada liga a nota à raiz. Elas aparecem quando o Jardineiro sugere uma ligação ou quando você liga duas notas.",
       "standfirstShort": "Cada conexão chega a uma linha que diz o tipo.",
       "states": {
         "empty": "Este ramo ainda não tem tópicos",
@@ -5061,7 +5062,8 @@
         "openTree": "Abrir na Árvore",
         "pickFailed": "Não foi possível ler esta nota; o ramo mostra a anterior.",
         "treeCut": "Este ramo é grande demais para ler inteiro: alguns tópicos não aparecem.",
-        "truncation": "As {count} conexões mais fortes de {total}; as demais estão no Grafo."
+        "truncation": "As {count} conexões mais fortes de {total}; as demais estão no Grafo.",
+        "loadFailed": "Não foi possível carregar as notas deste tópico."
       },
       "suggested": "sugerida",
       "table": {

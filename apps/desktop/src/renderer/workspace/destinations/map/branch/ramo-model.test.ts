@@ -515,6 +515,9 @@ describe("the verifier's cases (round 2)", () => {
     expect(restText(pt, row("more", 1))).toBe(nb("+1 nota ›"));
     expect(restText(en, row("more", 1))).toBe(nb("+1 note ›"));
     expect(restText(pt, row("more", 1, "deep:x"))).toBe(nb("+1 nota em subtópicos ›"));
+    // A cut read that counts none below says no number, never "+1" (round 4 item 8).
+    expect(restText(pt, row("more", 0, "deep:x"))).toBe(pt("map.ramo.rows.deeperSome"));
+    expect(restText(pt, row("more", 0, "deep:x"))).not.toMatch(/\d/u);
   });
 });
 

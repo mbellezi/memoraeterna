@@ -9,7 +9,7 @@ import {
   ramoNotesPage,
   toRamoReads
 } from "./__fixtures__/ramo-fixtures";
-import { RamoLens, type RamoLensProps } from "./RamoLens";
+import { RamoLens, ramoKeyLines, ramoTail, type RamoLensProps } from "./RamoLens";
 import { fixtures as screenFixtures, render as renderScreen } from "./ramo.screen";
 
 // Ramo in a real DOM: one tab stop (`role="tree"`, design §4.3), rows as tree items with their
@@ -289,6 +289,85 @@ describe("Ramo keeps the valid picture when a pick fails (round 3 item B)", () =
   });
 });
 
+describe("a topic's page that fails to load (round 4 item 8)", () => {
+  it('says so on the crumb line and keeps "carregar"; the retry reads it again', async () => {
+    enableFocus();
+    let fail = false;
+    let failures = 0;
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: {
+        shape: () => Promise.resolve(reads.shape),
+        notes: (input: { id: string; limit?: number }) => {
+          if (fail) {
+            failures += 1;
+            return Promise.reject(new Error("read failed"));
+          }
+          return Promise.resolve(ramoNotesPage(reads, input));
+        }
+      },
+      objects: {
+        neighborhood: (input: { objectId: string }) =>
+          Promise.resolve(ramoNeighbourhood(reads, input))
+      },
+      onAppEvent: () => () => undefined
+    };
+    await dom.render(lens());
+    await settle();
+    fail = true;
+    item("Savings no reaprendizado motor")!.focus();
+    await dom.act(() => Promise.resolve());
+    await key("ArrowRight");
+    await settle();
+    expect(failures).toBeGreaterThan(0);
+    const error = dom.document.querySelector("[data-ramo-error]");
+    expect(error?.textContent).toContain(pt("map.ramo.states.loadFailed"));
+    // The topic's rest row still offers "carregar".
+    const loads = [...dom.document.querySelectorAll('[role="treeitem"]')].filter((node) =>
+      node.getAttribute("aria-label")?.includes(pt("map.ramo.rows.load"))
+    );
+    expect(loads.length).toBeGreaterThan(0);
+    fail = false;
+    await dom.act(() => (error!.querySelector("button") as HTMLButtonElement).click());
+    await settle();
+    expect(dom.document.querySelector("[data-ramo-error]")).toBeNull();
+  });
+});
+
+describe("the key's lines (round 4 item 3)", () => {
+  const items = (locale: "pt-BR" | "en" | "es" | "fr" | "it") => {
+    const t = createTranslator(locale);
+    return [
+      ["chevrons", "openCollapsed"],
+      ["direct", "direct"],
+      ["path", "path"],
+      ["connection", "connection"],
+      ["suggested", "suggested"],
+      ["merged", "merged"],
+      ["mixed", "mixed"]
+    ].map(([id, word]) => ({ id: id!, text: t(`map.ramo.key.${word!}` as never) }));
+  };
+  it("draws every mark on one line at 1440 in pt-BR and en; a wrapped key never ends alone", () => {
+    const lines: Record<string, number> = {};
+    for (const locale of ["pt-BR", "en", "es", "fr", "it"] as const) {
+      const t = createTranslator(locale);
+      // 893 px: the figure's width at 1440, "Como ler" before the items.
+      const wide = ramoKeyLines(t, items(locale), 893);
+      lines[locale] = wide.length;
+      expect(wide.flat()).toEqual(items(locale).map((item) => item.id));
+      // 530 px at 960, behind the disclosure (no lead word).
+      for (const each of [wide, ramoKeyLines(t, items(locale), 530, false)])
+        if (each.length > 1) expect(each.at(-1)!.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(lines["pt-BR"]).toBe(1);
+    expect(lines.en).toBe(1);
+  });
+
+  it("keeps the truncation sentence's lines under the drawing", () => {
+    expect(ramoTail(1)).toBe(54 + 28);
+    expect(ramoTail(1, 2)).toBe(54 + 28 + 8 + 36);
+  });
+});
+
 describe("Ramo re-reads a changed tree in place (round 3 item A)", () => {
   it("coalesces a burst of changes into one re-read a second later, keeping pages and focus", async () => {
     enableFocus();
@@ -416,6 +495,11 @@ describe("Ramo never outgrows its host (round 3b)", () => {
     expect(tokens(scroller?.parentElement)).toContain("min-h-0");
     expect(tokens(scroller?.parentElement)).toContain("flex-1");
     expect(scroller!.querySelector("[data-ramo-connections]")).toBeTruthy();
+    // Named, so a keyboard that lands on it hears what it holds (round 4 item 8).
+    expect(scroller!.getAttribute("role")).toBe("group");
+    expect(createTranslator("en")("map.ramo.readout.lists")).toBe(
+      scroller!.getAttribute("aria-label")
+    );
     expect(scroller!.contains(readout!.querySelector("h2"))).toBe(false);
     const actions = [...readout!.querySelectorAll("button")].filter(
       (button) => !scroller!.contains(button)

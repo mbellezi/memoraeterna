@@ -11,9 +11,11 @@ import {
   layoutArcs,
   layoutRamo,
   ramoBandStrip,
+  ramoCountClear,
   ramoFade,
   ramoFonts,
   ramoGeometry,
+  ramoRingBox,
   ramoThumbClear,
   ramoView,
   scrollToRow,
@@ -285,8 +287,9 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(wideFits(893, 3)).toBe(true);
     expect(wideFits(530, 3)).toBe(false);
     const [c1, c2, c3] = wide.columns;
-    // The first column takes what the gutter (lanes, then 10 px clear of the thumb) leaves, up to 30.
-    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch + 24);
+    // The first column takes what the gutter (lanes, counts, then 14 px clear of the thumb) leaves,
+    // up to 30 (round 4: every lane of two connections or more carries its count).
+    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch);
     expect(c2! - c1!).toBeLessThanOrEqual(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
@@ -359,7 +362,16 @@ describe("the accepted 40-topic frame at 1440", () => {
     const below = wide.arcs.filter((arc) => arc.to > sy).sort((a, b) => a.to - b.to);
     // The nearest below takes the lowest port… of those below, the outermost (largest y).
     expect(below[0]!.port).toBe(Math.max(...below.map((arc) => arc.port)));
-    expect(wide.arcs.every((arc) => arc.count === null)).toBe(true);
+    // "×N" on each lane that carries two or more connections, none on a lane of one (item 6).
+    for (const arc of wide.arcs) {
+      const connections = arc.rows.reduce(
+        (sum, key) => sum + (wide.byKey.get(key)!.row.target?.members.length ?? 1),
+        0
+      );
+      expect(arc.count?.connections ?? 1).toBe(connections);
+      expect(arc.count !== null).toBe(connections > 1);
+    }
+    expect(wide.arcs.some((arc) => arc.count)).toBe(true);
   });
 
   it("writes no chart text under 12 px", () => {
@@ -418,8 +430,11 @@ describe("arcs past eight merge per kind and side, with a count", () => {
         expect(arc.count.connections).toBe(
           arc.rows.reduce((sum, key) => sum + heavy.find((end) => end.key === key)!.weight, 0)
         );
-    // The lanes, the count's lead and box, then 10 px clear of the thumb (round 3 item 6).
-    expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(8 + 7 * 5 + 6 + 2 + 60 + 10);
+    // The lanes, the count's lead and box, its words 14 px clear of the edge (round 4 item 2).
+    expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(
+      8 + 7 * 5 + 4 + 60 + ramoCountClear
+    );
+    expect(gutterOf({ lanes: 8, merged: false, widest: 0 })).toBe(8 + 7 * 7 + ramoThumbClear);
     expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(ramoGeometry.arcRight);
   });
 
@@ -620,13 +635,15 @@ describe("the strips, plates and counts over the rows (round 3 items 4-6)", () =
     expect(stuckSeen).toBeGreaterThan(0);
   });
 
-  it("keeps the outer lane and the counts 10 px clear of the thumb, the counts pinned in view", () => {
+  it("keeps the lanes 14 px + their half-width and the counts' words 14 px from the figure's edge", () => {
     let pinned = 0;
     for (const [model, layout] of cases()) {
       for (const arc of layout.arcs) {
-        expect(layout.arcX + arc.bulge).toBeLessThanOrEqual(layout.width - ramoThumbClear);
+        // A mixed lane is two rails, a 4 px stroke (half 2); every other lane 1.75 (round 4 item 2).
+        const half = arc.kind === "mixed" ? 2 : 0.875;
+        expect(layout.arcX + arc.bulge + half).toBeLessThanOrEqual(layout.width - 14);
         if (arc.count)
-          expect(arc.count.x - 2 + arc.count.w).toBeLessThanOrEqual(layout.width - ramoThumbClear);
+          expect(arc.count.x - 2 + arc.count.w).toBeLessThanOrEqual(layout.width - ramoCountClear);
       }
       for (const scrollTop of scrolls(layout)) {
         const view = ramoView(layout, scrollTop, viewportH, model.selectedKey);
@@ -676,5 +693,114 @@ describe("mixed rows and suggested members (round 3 items 2-3)", () => {
     }
     expect(mixed).toBeGreaterThan(0);
     expect(partial).toBeGreaterThan(0);
+  });
+});
+
+describe("plates and the rows under them (round 4 item 1)", () => {
+  const viewportH = 420;
+  /** Every view of every generated branch at both widths, nine scroll positions each. */
+  function* views() {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const model = ramoModelOf(generatedBranch(seed).reads, pt);
+      for (const width of [figureWidths[1440], figureWidths[960]]) {
+        const layout = lay(model, width);
+        const max = Math.max(0, layout.height - viewportH);
+        for (let step = 0; step <= 8; step += 1) {
+          const scrollTop = (max * step) / 8;
+          yield {
+            model,
+            layout,
+            scrollTop,
+            view: ramoView(layout, scrollTop, viewportH, model.selectedKey)
+          };
+        }
+      }
+    }
+  }
+  const left = (line: RamoLine) => (line.anchor === "start" ? line.x : line.x - line.width);
+  const hides = (
+    box: { x0: number; x1: number; top: number; height: number },
+    line: RamoLine,
+    scrollTop: number
+  ) => {
+    const top = line.top - scrollTop;
+    return (
+      left(line) >= box.x0 - 0.5 &&
+      left(line) + line.width <= box.x1 + 0.5 &&
+      top >= box.top - 0.5 &&
+      top + line.lh <= box.top + box.height + 0.5
+    );
+  };
+
+  it("never counts in view a row whose every line lies under a plate or a cover", () => {
+    let taken = 0;
+    for (const { layout, scrollTop, view } of views()) {
+      const boxes = [...view.stuck, ...view.covers];
+      for (const entry of layout.rows) {
+        if (!entry.phrase || view.where.get(entry.key) !== "in") continue;
+        const lines = entry.lines;
+        if (lines.length === 0) continue;
+        expect(
+          lines.every((line) => boxes.some((box) => hides(box, line, scrollTop))),
+          `${entry.key} at ${scrollTop}`
+        ).toBe(false);
+      }
+      taken += view.covers.length;
+    }
+    expect(taken).toBeGreaterThan(0);
+  });
+
+  it("never ends the stack inside a row's label: a label is clear of the plates or wholly under", () => {
+    for (const { layout, scrollTop, view } of views()) {
+      const owners = new Set(view.stuck.map((plate) => plate.key));
+      for (const entry of layout.rows) {
+        if (owners.has(entry.key)) continue;
+        for (const plate of view.stuck)
+          for (const line of entry.lines) {
+            const top = line.top - scrollTop;
+            const across = left(line) < plate.x1 && left(line) + line.width > plate.x0;
+            const cut =
+              top < plate.top + plate.height - 0.5 &&
+              top + line.lh > plate.top + plate.height + 0.5;
+            if (across && cut)
+              expect(view.where.get(entry.key) ?? "above", entry.key).toBe("above");
+          }
+      }
+    }
+  });
+});
+
+describe("the focus ring (round 4 item 7)", () => {
+  it("hugs the focused control and keeps 4 px of sheet from the selected row's fill", () => {
+    let links = 0;
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const model = ramoModelOf(generatedBranch(seed).reads, pt);
+      for (const width of [figureWidths[1440], figureWidths[960]]) {
+        const layout = lay(model, width);
+        const band = model.selectedKey ? layout.byKey.get(model.selectedKey)?.band : undefined;
+        for (const entry of layout.rows) {
+          const box = ramoRingBox(layout, entry, model.selectedKey);
+          if (entry.band) {
+            expect(box).toEqual(entry.band);
+            continue;
+          }
+          // The ring's outer edge is 4 px outside its box.
+          const outer = { y0: box.y - 4, y1: box.y + box.h + 4 };
+          if (band && entry.key !== model.selectedKey) {
+            const apart = Math.max(band.y - outer.y1, outer.y0 - (band.y + band.h));
+            const across = box.x < band.x + band.w && box.x + box.w > band.x;
+            if (across) expect(apart, entry.key).toBeGreaterThanOrEqual(4 - 0.01);
+          }
+          if (entry.row.kind === "more") {
+            links += 1;
+            const line = entry.lines[0]!;
+            const left = line.anchor === "start" ? line.x : line.x - line.width;
+            expect(box.x).toBeCloseTo(left - 3, 5);
+            expect(box.w).toBeCloseTo(line.width + 6, 5);
+          }
+        }
+      }
+    }
+    expect(links).toBeGreaterThan(0);
   });
 });

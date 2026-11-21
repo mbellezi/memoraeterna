@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
 import { StanceGlyph } from "../ui/glyphs";
@@ -24,6 +24,11 @@ export interface HowToReadItem {
   markText?: string;
   /** The words after the mark. */
   text: string;
+  /**
+   * Starts a new line here (a chart that measures its key, so a wrapped key never ends in a lone
+   * item: T216 round 4 item 3). The break sits between items, never inside one.
+   */
+  breakBefore?: boolean;
 }
 
 export function HowToRead({
@@ -52,26 +57,30 @@ export function HowToRead({
       <span className="min-w-0 flex-1 overflow-hidden">
         <span className="-ml-4 flex flex-wrap items-center gap-y-1">
           {items.map((item) => (
-            <span
-              key={item.id}
-              // A sentence with no mark wraps in the box rather than run past its edge (round 5).
-              className={cn(
-                "relative inline-flex min-h-6 items-center gap-1.5 pl-4",
-                item.mark ? "whitespace-nowrap" : "max-w-full min-w-0 [text-wrap:pretty]"
-              )}
-              data-viz-how-to-read-item=""
-            >
-              <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
-                ·
-              </span>
-              {item.mark ? (
-                <span aria-hidden="true" className="inline-flex items-center">
-                  {item.mark}
-                </span>
+            <Fragment key={item.id}>
+              {item.breakBefore ? (
+                <span aria-hidden="true" className="basis-full" data-viz-break="" />
               ) : null}
-              {item.markText ? <span className="sr-only">{`${item.markText}: `}</span> : null}
-              <span>{item.text}</span>
-            </span>
+              <span
+                // A sentence with no mark wraps in the box rather than run past its edge (round 5).
+                className={cn(
+                  "relative inline-flex min-h-6 items-center gap-1.5 pl-4",
+                  item.mark ? "whitespace-nowrap" : "max-w-full min-w-0 [text-wrap:pretty]"
+                )}
+                data-viz-how-to-read-item=""
+              >
+                <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
+                  ·
+                </span>
+                {item.mark ? (
+                  <span aria-hidden="true" className="inline-flex items-center">
+                    {item.mark}
+                  </span>
+                ) : null}
+                {item.markText ? <span className="sr-only">{`${item.markText}: `}</span> : null}
+                <span>{item.text}</span>
+              </span>
+            </Fragment>
           ))}
         </span>
       </span>

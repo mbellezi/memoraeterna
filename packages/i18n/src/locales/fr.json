@@ -4938,12 +4938,11 @@
         "unlistedOther": "{count} avec des notes non listées"
       },
       "key": {
-        "collapsed": "replié",
         "connection": "connexion",
         "direct": "notes directes",
-        "merged": "×N = N d’un même type",
+        "merged": "×N d’un même type",
         "mixed": "types mêlés",
-        "open": "ouvert",
+        "openCollapsed": "ouvert / replié",
         "path": "chemin jusqu’à la racine",
         "suggested": "suggérée"
       },
@@ -5041,17 +5040,19 @@
         "scrollTo": "Montrer dans la branche : {name}",
         "selected": "Note sélectionnée",
         "suggestionsOne": "{count} suggérée",
-        "suggestionsOther": "{count} suggérées"
+        "suggestionsOther": "{count} suggérées",
+        "lists": "Connexions de la note dans la branche"
       },
       "rows": {
         "deeperOne": "+{count} note dans les sous-sujets ›",
         "deeperOther": "+{count} notes dans les sous-sujets ›",
         "load": "charger",
         "moreOne": "+{count} note ›",
-        "moreOther": "+{count} notes ›"
+        "moreOther": "+{count} notes ›",
+        "deeperSome": "notes dans les sous-sujets ›"
       },
       "standfirst": "La ligne en évidence relie la note à la racine ; chaque connexion arrive à une rangée qui en dit le type.",
-      "standfirstNone": "La ligne en évidence relie la note à la racine.",
+      "standfirstNone": "La ligne en évidence relie la note à la racine. Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes.",
       "standfirstShort": "Chaque connexion arrive à une rangée qui en dit le type.",
       "states": {
         "empty": "Cette branche n’a pas encore de sujets",
@@ -5061,7 +5062,8 @@
         "openTree": "Ouvrir dans l’Arbre",
         "pickFailed": "Impossible de lire cette note ; la branche montre la précédente.",
         "treeCut": "Cette branche est trop grande pour être lue en entier : certains sujets n’apparaissent pas.",
-        "truncation": "Les {count} connexions les plus fortes sur {total} ; les autres sont dans le Graphe."
+        "truncation": "Les {count} connexions les plus fortes sur {total} ; les autres sont dans le Graphe.",
+        "loadFailed": "Les notes de ce sujet n’ont pas pu être chargées."
       },
       "suggested": "suggérée",
       "table": {

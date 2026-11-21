@@ -223,9 +223,18 @@ export interface RamoArc {
   endDashed: boolean;
   /**
    * "⊕ ×12" on a merged trunk: the kind glyph at `x`, the connections it holds after it; a box
-   * `w` wide from `x - 2`, 16 high centred on `y`, in the count column (the count rule).
+   * `w` wide from `x - 2`, 16 high centred on `y`, in the count column (the count rule). A lane of
+   * one row that carries two or more connections says "×2" with no glyph (`glyph` false): its row
+   * already names the kind, and the 1440 frame keeps its columns (round 4 item 6).
    */
-  count: { text: string; x: number; y: number; w: number; connections: number } | null;
+  count: {
+    text: string;
+    x: number;
+    y: number;
+    w: number;
+    connections: number;
+    glyph: boolean;
+  } | null;
 }
 
 export interface RamoHead {
@@ -888,16 +897,19 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
   // ---- stack (content coordinates) ----
   const out: RamoLayoutRow[] = [];
   const byKey = new Map<string, RamoLayoutRow>();
-  // After the selected note (its band reaches 6 px below it) at least 8 px.
+  // The selected note's band reaches 6 px past it: 14 px either side, so a neighbour's focus ring
+  // (4 px outside its box) keeps 4 px of sheet from the fill (round 4 item 7).
   const gap = (prev: RamoRow, cur: RamoRow) =>
-    prev.open && prev.children.length > 0
-      ? 12
-      : (cur.open && cur.children.length > 0) ||
-          cur.kind === "note" ||
-          cur.kind === "more" ||
-          prev.selected
-        ? 8
-        : 4;
+    prev.selected || cur.selected
+      ? 14
+      : prev.open && prev.children.length > 0
+        ? 12
+        : (cur.open && cur.children.length > 0) ||
+            cur.kind === "note" ||
+            cur.kind === "more" ||
+            prev.selected
+          ? 8
+          : 4;
   const place = (row: RamoRow, m: Measured, y: number): number => {
     const x = markX(row);
     const entry: RamoLayoutRow = {
@@ -991,8 +1003,9 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
 
   // ---- plates (an open parent's label when it sticks) ----
   /**
-   * A one-line plate in a column ending at `x1`: the whole name first, its count when there is
-   * room for it, the name cut only when it alone is wider than the column.
+   * A one-line plate in a column ending at `x1`: the whole name and its count when both fit; else
+   * the count kept and the name cut before it while the cut name keeps half the column (round 4
+   * item 1: "68 notas" stays on the 960 bar); else the name alone, cut only when it is wider.
    */
   const oneLinePlate = (entry: RamoLayoutRow, x1: number) => {
     const row = entry.row;
@@ -1002,11 +1015,13 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     const countW = measured(measure, count, ramoFonts.meta);
     const room = Math.max(24, x1 - tx);
     const nameBox = boxed(measure, row.title, font);
-    const withCount = nameBox + countW * measureMargin <= room;
+    const nameRoom = room - countW * measureMargin;
+    const withCount = nameBox <= nameRoom || nameRoom >= room / 2;
+    const fit = withCount ? nameRoom : room;
     const name =
-      nameBox <= room
+      nameBox <= fit
         ? row.title
-        : (wrapText(breakLong(row.title, room, measure, font), room, {
+        : (wrapText(breakLong(row.title, fit, measure, font), fit, {
             measure: (text, f) => measure(text, f) * measureMargin,
             font,
             locale,
@@ -1174,12 +1189,18 @@ export interface ArcEnd {
 export const ramoLanes = { first: 8, gap: 7, corner: 6 } as const;
 /** The count column: this far right of the outermost lane; counts at least `countGap` apart. */
 export const countGap = 18;
-const countLead = 6;
+const countLead = 4;
 const countGlyph = 12;
+/** A count's box ends this far left of the figure's edge: its words 14 px clear (round 4 item 2). */
+export const ramoCountClear = 12;
 
-/** A count's box width: the kind glyph, a 3 px gap and "×N" at 12 px (tabular), 2 px each side. */
-export function countWidth(count: number, locale: string): number {
-  return 2 + countGlyph + 3 + 7.5 * (1 + new Intl.NumberFormat(locale).format(count).length) + 2;
+/**
+ * A count's box width: the kind glyph and a 3 px gap (`glyph`), "×N" at 12 px (tabular), 2 px
+ * each side.
+ */
+export function countWidth(count: number, locale: string, glyph = true): number {
+  const digits = new Intl.NumberFormat(locale).format(count).length;
+  return 2 + (glyph ? countGlyph + 3 : 0) + 7.5 * (1 + digits) + 2;
 }
 
 interface ArcGroup {
@@ -1259,7 +1280,10 @@ export function arcPlan(
     0,
     ...(["above", "below"] as const).map((side) => groups.filter((x) => x.side === side).length)
   );
-  const merged = groups.filter((group) => group.members.length > 1);
+  // A count on every lane that carries two or more connections (round 4 item 6).
+  const merged = groups.filter(
+    (group) => group.members.reduce((sum, each) => sum + each.weight, 0) > 1
+  );
   return {
     lanes,
     merged: merged.length > 0,
@@ -1268,7 +1292,8 @@ export function arcPlan(
       ...merged.map((group) =>
         countWidth(
           group.members.reduce((sum, each) => sum + each.weight, 0),
-          "en"
+          "en",
+          group.members.length > 1
         )
       )
     )
@@ -1278,12 +1303,16 @@ export function arcPlan(
 /** The gutter right of the arc start: the lanes, then (merged trunks) the count column. */
 export function gutterOf(plan: { lanes: number; merged: boolean; widest: number }): number {
   const lanes = plan.lanes === 0 ? 0 : ramoLanes.first + ramoLanes.gap * (plan.lanes - 1);
-  const counts = plan.merged ? countLead + 2 + plan.widest : 0;
-  return Math.max(g.arcRight, lanes + counts + ramoThumbClear);
+  // The box starts `countLead` right of the outermost lane and ends `ramoCountClear` from the edge.
+  const counts = plan.merged ? lanes + countLead + plan.widest + ramoCountClear : 0;
+  return Math.max(g.arcRight, lanes + ramoThumbClear, counts);
 }
 
-/** The outermost lane and the count column end this far left of the figure's edge (the thumb's 4 px and 6 clear, round 3 item 6). */
-export const ramoThumbClear = 10;
+/**
+ * The outermost lane and the count column end this far left of the figure's edge (round 4 item 2):
+ * the thumb's 4 px, 10 clear of it, and the widest stroke's half (a mixed lane's two rails, 2 px).
+ */
+export const ramoThumbClear = 16;
 
 /**
  * The arcs from the selected row (at `sy`) to the rows that end connections (the nesting rule).
@@ -1349,7 +1378,8 @@ export function layoutArcs(
     const last = group.members.at(-1)!;
     const to = round1(last.y);
     const connections = group.members.reduce((sum, each) => sum + each.weight, 0);
-    const merged = group.members.length > 1;
+    // "×N" on every lane that carries two or more connections, merged or not (round 4 item 6).
+    const merged = connections > 1;
     const [dLane, dEnd] = trunkParts(arcX, port, to, b);
     return {
       key: last.key,
@@ -1370,8 +1400,9 @@ export function layoutArcs(
             text: `×${new Intl.NumberFormat(locale).format(connections)}`,
             x: round1(arcX + outer + countLead + 2),
             y: round1(port + Math.sign(to - port) * 14),
-            w: countWidth(connections, locale),
-            connections
+            w: countWidth(connections, locale, group.members.length > 1),
+            connections,
+            glyph: group.members.length > 1
           }
         : null
     };
@@ -1424,10 +1455,11 @@ function placeCounts(
   bounds: { top: number; bottom: number; right?: number }
 ) {
   const counted = arcs.filter((arc) => arc.count !== null);
-  // One column, held `ramoThumbClear` inside the frame's right edge (clear of the thumb).
-  const right = (bounds.right ?? Infinity) - ramoThumbClear;
+  // One column, its boxes ending `ramoCountClear` inside the frame's right edge (the words 14 px
+  // clear of it, round 4 item 2); a box runs from `x - 2`.
+  const right = (bounds.right ?? Infinity) - ramoCountClear;
   const widest = Math.max(0, ...counted.map((arc) => arc.count!.w));
-  for (const arc of counted) arc.count!.x = round1(Math.min(arc.count!.x, right - widest));
+  for (const arc of counted) arc.count!.x = round1(Math.min(arc.count!.x, right - widest + 2));
   const below = counted.filter((arc) => arc.to >= sy).sort((a, b) => a.bulge - b.bulge);
   const above = counted.filter((arc) => arc.to < sy).sort((a, b) => a.bulge - b.bulge);
   let at = -Infinity;
@@ -1561,6 +1593,9 @@ export const ramoBandStrip = 20;
  * - **Counts** stay in the readable part, in their order, `countGap` apart, while their trunk
  *   crosses it.
  */
+/** A line's left edge (a right-aligned line ends at its `x`). */
+const lineLeft = (line: RamoLine) => (line.anchor === "start" ? line.x : line.x - line.width);
+
 export function ramoView(
   layout: RamoLayout,
   scrollTop: number,
@@ -1573,7 +1608,69 @@ export function ramoView(
   const ownY = own ? (own.tag ? own.tag.top + 8 : own.anchor) : null;
   const cover = (fade: boolean, strip: boolean) =>
     !fade ? 0 : strip ? ramoBandStrip + ramoFadeShort / 2 : ramoFade / 2;
-  const classify = (stripTop: boolean, stripBottom: boolean) => {
+  /**
+   * The plates for a top strip (or none), and the rows they take (round 4 item 1). One rule: a row
+   * whose label lies even partly under a plate is wholly under it. The plate reaches down to that
+   * row's bottom (the stack never ends inside a label) and the rest of the row's words are covered,
+   * so it reads as above; every other row's label is clear of the plates.
+   */
+  const platesFor = (stripTop: boolean) => {
+    const at0 = scrollTop + (stripTop ? ramoBandStrip : 0);
+    const placed: { entry: RamoLayoutRow; top: number; h: number; short: boolean }[] = [];
+    let stack = at0;
+    for (const entry of layout.rows) {
+      const plate = entry.plate;
+      if (!plate) continue;
+      const at = layout.mode === "compact" ? stack : at0;
+      // Its plate's top (the label's top - 2) has reached the strip or the viewport's top: any
+      // label the edge would cut sticks instead.
+      if (entry.y - 2 < at - 0.5 && entry.bottom > at + 8) {
+        // A tall label over a short rest of its subtree takes its one-line form.
+        const short = plate.h > plate.short.h && entry.bottom - at < plate.h;
+        const h = short ? plate.short.h : plate.h;
+        const top = Math.min(at, entry.bottom - h);
+        placed.push({ entry, top, h, short });
+        if (layout.mode === "compact") stack = top + h;
+      }
+    }
+    const owners = new Set(placed.map((plate) => plate.entry.key));
+    // Rows under a plate: `taken` (above, their words covered); a stuck parent's own label in the
+    // flow is held the same way (its words covered, the stack past its last line) but stays a plate.
+    const taken = new Set<string>();
+    const held = new Set<string>();
+    const viewBottom = scrollTop + height;
+    for (let changed = placed.length > 0; changed;) {
+      changed = false;
+      for (const plate of placed) {
+        const x0 = plate.entry.plate!.x0;
+        const x1 = plate.entry.plate!.x1;
+        for (const entry of layout.rows) {
+          if (taken.has(entry.key) || held.has(entry.key)) continue;
+          const y0 = plate.top;
+          const y1 = plate.top + plate.h;
+          if (entry.y >= y1 || entry.y + entry.h <= y0) continue;
+          const under = entry.lines.some(
+            (line) =>
+              line.top < y1 &&
+              line.top + line.lh > y0 &&
+              lineLeft(line) < x1 &&
+              lineLeft(line) + line.width > x0
+          );
+          if (!under) continue;
+          (owners.has(entry.key) ? held : taken).add(entry.key);
+          // The stack reaches the row's bottom: the last plate (compact), its own (wide).
+          const reachTo = Math.min(viewBottom, entry.y + entry.h);
+          const last = layout.mode === "compact" ? placed.at(-1)! : plate;
+          if (reachTo > last.top + last.h) {
+            last.h = reachTo - last.top;
+            changed = true;
+          }
+        }
+      }
+    }
+    return { at0, placed, taken, held };
+  };
+  const classify = (stripTop: boolean, stripBottom: boolean, taken: ReadonlySet<string>) => {
     const top = scrollTop + cover(fadeTop, stripTop);
     const bottom = scrollTop + height - cover(fadeBottom, stripBottom);
     const where = new Map<string, "in" | "above" | "below">();
@@ -1582,75 +1679,90 @@ export function ramoView(
     for (const entry of layout.rows) {
       if (!entry.phrase) continue;
       const y = entry.phrase.y;
-      const place = y < top ? "above" : y > bottom ? "below" : "in";
+      // A row under a plate has no readable line: it is above (its label scrolled under the stack).
+      const place = taken.has(entry.key) || y < top ? "above" : y > bottom ? "below" : "in";
       where.set(entry.key, place);
       // The bands count connections: a row ends as many as its target holds.
       const weight = entry.row.target?.members.length ?? 1;
       if (place === "above") above += weight;
       else if (place === "below") below += weight;
     }
+    const selectedTaken = selectedKey !== null && taken.has(selectedKey);
     const selected: RamoView["selected"] =
-      ownY === null ? null : ownY < top ? "above" : ownY > bottom ? "below" : "in";
+      ownY === null ? null : selectedTaken || ownY < top ? "above" : ownY > bottom ? "below" : "in";
     return { top, bottom, where, above, below, selected };
   };
-  let pass = classify(false, false);
-  const stripTop = fadeTop && (pass.above > 0 || pass.selected === "above");
-  const stripBottom = fadeBottom && (pass.below > 0 || pass.selected === "below");
-  // A strip only widens what it covers: the second pass keeps both strips.
-  if (stripTop || stripBottom) pass = classify(stripTop, stripBottom);
-
-  const at0 = scrollTop + (stripTop ? ramoBandStrip : 0);
-  const stuck: RamoView["stuck"] = [];
-  let stack = at0;
-  let reach = at0;
-  for (const entry of layout.rows) {
-    const plate = entry.plate;
-    if (!plate) continue;
-    const at = layout.mode === "compact" ? stack : at0;
-    // Its plate's top (the label's top − 2) has reached the strip or the viewport's top: any
-    // label the edge would cut sticks instead.
-    if (entry.y - 2 < at - 0.5 && entry.bottom > at + 8) {
-      // A tall label over a short rest of its subtree takes its one-line form.
-      const short = plate.h > plate.short.h && entry.bottom - at < plate.h;
-      const h = short ? plate.short.h : plate.h;
-      const plateTop = Math.min(at, entry.bottom - h);
-      stuck.push({
-        key: entry.key,
-        top: round1(plateTop - scrollTop),
-        height: h,
-        x0: plate.x0,
-        x1: plate.x1,
-        short
-      });
-      if (layout.mode === "compact") stack = plateTop + h;
-      reach = Math.max(reach, plateTop + h);
-    }
+  // Strips only ever turn on (each one only widens what it covers); plates follow the top strip,
+  // and what they take is above: the three settle together.
+  let stripTop = false;
+  let stripBottom = false;
+  let plates = platesFor(false);
+  let pass = classify(false, false, plates.taken);
+  for (let round = 0; round < 4; round += 1) {
+    const nextTop: boolean = stripTop || (fadeTop && (pass.above > 0 || pass.selected === "above"));
+    const nextBottom: boolean =
+      stripBottom || (fadeBottom && (pass.below > 0 || pass.selected === "below"));
+    if (nextTop === stripTop && nextBottom === stripBottom) break;
+    stripTop = nextTop;
+    stripBottom = nextBottom;
+    plates = platesFor(stripTop);
+    pass = classify(stripTop, stripBottom, plates.taken);
   }
+  const at0 = plates.at0;
+  const stuck: RamoView["stuck"] = plates.placed.map((plate) => ({
+    key: plate.entry.key,
+    top: round1(plate.top - scrollTop),
+    height: round1(plate.h),
+    x0: plate.entry.plate!.x0,
+    x1: plate.entry.plate!.x1,
+    short: plate.short
+  }));
+  const reach = Math.max(at0, ...plates.placed.map((plate) => plate.top + plate.h));
+  // The taken rows' words outside the plates are covered (the lanes and their ticks stay).
   const covers: RamoView["covers"] = [];
-  if (layout.mode === "compact")
-    for (const plate of stuck) {
-      const own = layout.byKey.get(plate.key)!;
-      const y0 = plate.top + scrollTop;
-      const y1 = y0 + plate.height;
-      for (const entry of layout.rows) {
-        if (entry === own || entry.row.kind !== "topic" || entry.y >= y1 || entry.y + entry.h <= y0)
-          continue;
-        for (const line of entry.lines) {
-          if (line.anchor !== "start" || line.x >= plate.x1) continue;
-          const top = Math.max(line.top, y0);
-          const bottom = Math.min(line.top + line.lh, y1);
-          if (bottom <= top) continue;
-          const right = Math.max(line.x + line.width, entry.phrase?.leader?.x2 ?? 0) + 4;
-          if (right > plate.x1)
-            covers.push({
-              x0: plate.x1,
-              x1: round1(right),
-              top: round1(top - scrollTop),
-              height: round1(bottom - top)
-            });
-        }
-      }
-    }
+  for (const key of [...plates.taken, ...plates.held]) {
+    const entry = layout.byKey.get(key)!;
+    const y0 = Math.max(entry.y - 2, scrollTop);
+    const y1 = Math.min(entry.y + entry.h + 2, scrollTop + height);
+    if (y1 <= y0) continue;
+    const words = [
+      ...entry.lines,
+      ...(entry.phrase
+        ? [
+            entry.phrase.line,
+            ...entry.phrase.lead,
+            ...(entry.phrase.suggested ? [entry.phrase.suggested] : [])
+          ]
+        : []),
+      ...(entry.tag ? [entry.tag] : [])
+    ];
+    // From just right of the parent's spine (its elbow goes too, never a stub), to its last word.
+    const elbow = layout.segments.find(
+      (segment) =>
+        segment.y1 === segment.y2 &&
+        Math.abs(segment.y1 - entry.anchor) < 0.6 &&
+        Math.abs(segment.x2 - (entry.x + 1)) < 0.6
+    );
+    const left = Math.min(
+      elbow ? elbow.x1 + 1 : entry.x - 2,
+      ...words.map((line) => lineLeft(line))
+    );
+    const right = Math.min(
+      layout.arcX - 4,
+      Math.max(
+        entry.x + 12,
+        entry.phrase?.leader?.x2 ?? 0,
+        ...words.map((line) => lineLeft(line) + line.width)
+      ) + 4
+    );
+    if (right <= left) continue;
+    covers.push({
+      x0: round1(left),
+      x1: round1(right),
+      top: round1(y0 - scrollTop),
+      height: round1(y1 - y0)
+    });
+  }
 
   // The counts, pinned in the readable part while their trunk crosses it.
   const counts = new Map<string, number>();
@@ -1686,6 +1798,43 @@ export function ramoView(
     selected: pass.selected,
     counts
   };
+}
+
+/**
+ * The focus ring's box (round 4 item 7): the selected row rings its band, a "+N notas ›" row its
+ * link (the words, 3 px each side), any other row its hit box. The ring reaches 4 px outside the
+ * box (a 2 px gap, a 2 px stroke), so a box kept 8 px from the selected row's fill leaves at
+ * least 4 px of sheet between the ring and the fill.
+ */
+export function ramoRingBox(
+  layout: RamoLayout,
+  entry: RamoLayoutRow,
+  selectedKey: string | null
+): { x: number; y: number; w: number; h: number } {
+  if (entry.band) return { ...entry.band };
+  const link = entry.row.kind === "more" ? entry.lines[0] : undefined;
+  const own = link
+    ? {
+        x: (link.anchor === "start" ? link.x : link.x - link.width) - 3,
+        y: link.top + 2,
+        w: link.width + 6,
+        h: link.lh - 4
+      }
+    : entry.hit;
+  let { y, h } = own;
+  const { x, w } = own;
+  const band = selectedKey !== null ? layout.byKey.get(selectedKey)?.band : undefined;
+  if (band) {
+    const clear = 8;
+    const bandBottom = band.y + band.h;
+    if (y < band.y && y + h + clear > band.y) h = Math.max(8, band.y - clear - y);
+    else if (y + h > bandBottom && y - clear < bandBottom) {
+      const next = bandBottom + clear;
+      h = Math.max(8, y + h - next);
+      y = next;
+    }
+  }
+  return { x, y, w, h };
 }
 
 /** The scroll that brings a row into the viewport's readable part (a third from its top). */
