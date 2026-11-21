@@ -5904,6 +5904,7 @@
       "focus": "Anel de foco: 2 px de destaque após 2 px de folga",
       "headlineOne": "{suggestions} aguarda decisão entre {connections}",
       "headlineOther": "{suggestions} aguardam decisão entre {connections}",
+      "inPlace": "em {place}",
       "kicker": "Amostra · {connections}",
       "listLabel": "As conexões da amostra",
       "ring": "mais perto do centro, mais confiança",

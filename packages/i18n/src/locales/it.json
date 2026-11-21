@@ -5904,6 +5904,7 @@
       "focus": "Anello di focus: 2 px di accento dopo 2 px di spazio",
       "headlineOne": "{suggestions} attende una decisione tra {connections}",
       "headlineOther": "{suggestions} attendono una decisione tra {connections}",
+      "inPlace": "in {place}",
       "kicker": "Campione · {connections}",
       "listLabel": "Le connessioni del campione",
       "ring": "più vicino al centro, più fiducia",

@@ -356,6 +356,7 @@
     "topics.shape.diff.chart.legendItem",
     "topics.shape.lens.atlas",
     "topics.shape.zoom.level",
+    "viz.sample.inPlace",
     "wiki.title"
   ]
 }

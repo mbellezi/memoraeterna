@@ -5904,6 +5904,7 @@
       "focus": "Anneau de focus : 2 px d’accent après 2 px d’écart",
       "headlineOne": "{suggestions} attend une décision parmi {connections}",
       "headlineOther": "{suggestions} attendent une décision parmi {connections}",
+      "inPlace": "dans {place}",
       "kicker": "Échantillon · {connections}",
       "listLabel": "Les connexions de l’échantillon",
       "ring": "plus près du centre, plus de confiance",

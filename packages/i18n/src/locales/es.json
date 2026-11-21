@@ -5904,6 +5904,7 @@
       "focus": "Anillo de foco: 2 px de acento tras 2 px de margen",
       "headlineOne": "{suggestions} espera una decisión entre {connections}",
       "headlineOther": "{suggestions} esperan una decisión entre {connections}",
+      "inPlace": "en {place}",
       "kicker": "Muestra · {connections}",
       "listLabel": "Las conexiones de la muestra",
       "ring": "más cerca del centro, más confianza",
