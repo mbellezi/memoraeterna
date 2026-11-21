@@ -6,6 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  createDecideValidation,
+  findLocalModelCatalogEntry,
+  rankerCatalogArtifactSha256
+} from "@app/ai";
+import {
   closePgPool,
   createAiConfigRepository,
   createLibraryResetRepository,
@@ -40,12 +45,14 @@ import {
 import type { TopicTreeConfig } from "@app/domain/topic-tree";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { AiService } from "../ai-service.js";
 import type { AiRankInput, AiRankResult, DecideRouteStatus } from "../ai-service.js";
 import { JobSupervisor } from "../job-supervisor.js";
 import { createTopicTreeServices, engineStatusOf } from "./index.js";
 import type { TopicTreeServices, TopicTreeServicesOptions } from "./index.js";
 import { ItemVectorStore, loadTopicTreeCache } from "./topic-cache.js";
 import { topicGateLimits, topicGateOperation } from "./topic-gate.js";
+import { treeStillSettling } from "./topic-naming.js";
 import { immediateDebounce } from "./topic-triggers.js";
 
 /**
@@ -55,7 +62,8 @@ import { immediateDebounce } from "./topic-triggers.js";
  * records the decision with its raw log-odds. Also: "none of these", the decision cache, no
  * validated route (owner decision 19's fallback in PLACE and in the gate job, REBALANCE grouping
  * fallback notes, and a ranker deciding them again once ready), the deterministic golden mode, an
- * item that is no longer ambiguous, and a tree that moves while the ranker runs.
+ * item that is no longer ambiguous, and a tree that moves while the ranker runs. One test runs the
+ * real AI service on a fake ranker adapter whose runtime build is not the validated one (RNKV).
  */
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
 const sidecarPaths = resolvePostgresSidecarPaths({ cwd: workspaceRoot, env: process.env });
@@ -136,6 +144,35 @@ const byTitle: Responder = (input) => {
   });
 };
 
+const mlxRankerEntry = findLocalModelCatalogEntry("mlx-qwen3-reranker-0.6b")!;
+/** A passing smoke report, as the model test stores it. */
+const passingSmoke = {
+  passed: true,
+  modelCard: { logOdds: [7.6, -11.4], expected: [7.625, -11.375], maxDelta: 0.03 },
+  relevance: [{ language: "en", relevant: 8, irrelevant: -8, margin: 16 }],
+  failures: []
+};
+/** The catalog MLX ranker's decide validation made on the helper build `runtimeBuild`. */
+const validationOn = (runtimeBuild: string) =>
+  createDecideValidation(
+    {
+      runtime: mlxRankerEntry.runtime,
+      revision: mlxRankerEntry.revision,
+      artifactSha256: rankerCatalogArtifactSha256(mlxRankerEntry),
+      runtimeBuild
+    },
+    passingSmoke
+  );
+
+/**
+ * The real AI service's rank path on the catalog MLX ranker (no helper, no model): the stored
+ * validation names `validatedOn`, and the helper reports `helper.build`.
+ */
+interface RealRanker {
+  validatedOn: string;
+  helper: { build: string };
+}
+
 async function startSidecar(workDir: string) {
   for (let attempt = 1; ; attempt += 1) {
     const manager = new PostgresSidecarManager({
@@ -187,7 +224,10 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
     topics: Record<"A" | LeafKey, string>;
     rankerId: string;
     route: { status: DecideRouteStatus };
+    /** Every rank call the gate asked for (with a real ranker, refused ones included). */
     ranks: AiRankInput[];
+    /** The real AI service, when the world was built with a `realRanker`. */
+    ai: AiService | null;
     clock: { now: number };
     setResponder(responder: Responder): void;
     /** Runs once inside the next rank call, before it answers (the tree moving meanwhile). */
@@ -248,34 +288,63 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
     return { id, hash };
   }
 
-  /** A validated ranker routed as `class:decide` (what the gate keys its decisions by). */
-  async function seedRanker(): Promise<string> {
+  /**
+   * A validated ranker routed as `class:decide` (what the gate keys its decisions by): a test row
+   * the fake AI answers for, or the catalog MLX ranker with a stored validation (`realRanker`).
+   */
+  async function seedRanker(real?: RealRanker): Promise<string> {
     const models = createLocalModelRepository(pool);
-    const model = await models.upsertModel({
-      catalogId: "test-qwen3-reranker",
-      modelId: "test-qwen3-reranker",
-      displayName: "Test ranker",
-      family: "qwen3",
-      variant: "reranker",
-      repository: "Qwen/Qwen3-Reranker-0.6B",
-      revision: "test-revision",
-      runtime: "gguf",
-      format: "gguf",
-      quantization: "q8_0",
-      expectedSizeBytes: 1,
-      manifestHash: sha("manifest"),
-      capabilities: ["reranking", "offline"],
+    const license = {
       licenseName: "Apache-2.0",
       licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0"
+    };
+    const model = await models.upsertModel(
+      real
+        ? {
+            catalogId: mlxRankerEntry.id,
+            modelId: mlxRankerEntry.repository,
+            displayName: mlxRankerEntry.displayName,
+            family: "qwen3",
+            variant: "reranker",
+            repository: mlxRankerEntry.repository,
+            revision: mlxRankerEntry.revision,
+            runtime: "mlx",
+            format: "mlx",
+            quantization: mlxRankerEntry.quantization,
+            expectedSizeBytes: 1,
+            manifestHash: sha("manifest"),
+            capabilities: ["reranking", "offline", "local-files"],
+            ...license
+          }
+        : {
+            catalogId: "test-qwen3-reranker",
+            modelId: "test-qwen3-reranker",
+            displayName: "Test ranker",
+            family: "qwen3",
+            variant: "reranker",
+            repository: "Qwen/Qwen3-Reranker-0.6B",
+            revision: "test-revision",
+            runtime: "gguf",
+            format: "gguf",
+            quantization: "q8_0",
+            expectedSizeBytes: 1,
+            manifestHash: sha("manifest"),
+            capabilities: ["reranking", "offline"],
+            ...license
+          }
+    );
+    await models.updateModel(model.id, {
+      status: "ready",
+      managedPath: join(workDir, "ranker"),
+      ...(real ? { metadata: { decideValidation: validationOn(real.validatedOn) } } : {})
     });
-    await models.updateModel(model.id, { status: "ready", managedPath: join(workDir, "ranker") });
     const ai = createAiConfigRepository(pool);
     const profile = await ai.createProfile({ name: "Ranker", privacyMode: "offline_only" });
     await ai.updateProfile({
       id: profile.id,
       localModelId: model.id,
       modelId: model.modelId,
-      runtime: "gguf",
+      runtime: real ? "mlx" : "gguf",
       capabilities: ["reranking"]
     });
     await ai.seedTaskRoute("class:decide", profile.id);
@@ -283,13 +352,17 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
   }
 
   async function world(
-    options: { env?: Record<string, string | undefined>; seed?: (w: Seeding) => Promise<void> } = {}
+    options: {
+      env?: Record<string, string | undefined>;
+      seed?: (w: Seeding) => Promise<void>;
+      realRanker?: RealRanker;
+    } = {}
   ): Promise<World> {
     await createLibraryResetRepository(pool).reset();
     await pool.query("delete from ai_task_profile_routes");
     await pool.query("delete from ai_profile_sets");
     await pool.query("delete from local_models");
-    const rankerId = await seedRanker();
+    const rankerId = await seedRanker(options.realRanker);
     const clock = { now: Date.parse("2026-10-15T12:00:00.000Z") };
     const route: World["route"] = { status: "ready" };
     const ranks: AiRankInput[] = [];
@@ -341,6 +414,18 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       runDefaultTask: vi.fn(async () => null),
       activeEmbeddingSpace: vi.fn(async () => null)
     };
+    const real = options.realRanker ? realAiService(options.realRanker, () => responder) : null;
+    const ai = real
+      ? {
+          ...fake,
+          decideRouteStatus: (operation?: string, purpose?: "documents" | "pairs") =>
+            real.decideRouteStatus(operation, purpose),
+          rank: (input: AiRankInput, signal?: AbortSignal) => {
+            ranks.push(input);
+            return real.rank(input, signal);
+          }
+        }
+      : fake;
 
     const services = createTopicTreeServices({
       getPool: () => pool,
@@ -349,7 +434,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       isPackaged: false,
       logger: quiet,
       newTreeConfig: () => config,
-      ai: fake as unknown as NonNullable<TopicTreeServicesOptions["ai"]>,
+      ai: ai as unknown as NonNullable<TopicTreeServicesOptions["ai"]>,
       now: () => new Date(clock.now)
     });
     const supervisor = new JobSupervisor({
@@ -432,6 +517,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       rankerId,
       route,
       ranks,
+      ai: real,
       clock,
       duringRank,
       setResponder: (next) => {
@@ -440,8 +526,82 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       dispose: async () => {
         await supervisor.stop().catch(() => undefined);
         services.dispose();
+        await real?.dispose().catch(() => undefined);
       }
     };
+  }
+
+  /** The real AI service on this database, its ranker adapter a fake that reports `helper.build`. */
+  function realAiService(real: RealRanker, responder: () => Responder): AiService {
+    const service = new AiService({
+      userDataPath: workDir,
+      getPool: () => pool,
+      workspaceRoot,
+      resourcesPath: workspaceRoot,
+      isPackaged: false,
+      logger: quiet,
+      machine: { platform: "darwin", arch: "arm64" }
+    });
+    const internals = service as unknown as {
+      buildRankerAdapter: (model: { modelId: string }) => unknown;
+    };
+    vi.spyOn(internals, "buildRankerAdapter").mockImplementation((model) => ({
+      describe: () => ({
+        providerId: "local-mlx",
+        modelId: model.modelId,
+        runtime: "local",
+        capabilities: ["reranking", "offline", "local-files"],
+        parameterCapabilities: {},
+        limits: {},
+        requirements: {}
+      }),
+      canHandle: () => true,
+      run: vi.fn(async (request: { input: string; taskType: string }) => {
+        const wire = JSON.parse(request.input) as {
+          instruction: string;
+          query: string;
+          documents: string[];
+        };
+        const logOdds = responder()({ operation: topicGateOperation, ...wire });
+        return {
+          taskType: request.taskType,
+          output: {
+            logOdds,
+            scores: logOdds.map((value) => 1 / (1 + Math.exp(-value))),
+            tokenCounts: logOdds.map(() => 40),
+            truncated: logOdds.map(() => false)
+          },
+          providerId: "local-mlx",
+          modelId: model.modelId,
+          runtime: "local",
+          durationMs: 1,
+          inputTokens: 1,
+          outputTokens: 0,
+          costEstimate: 0
+        };
+      }),
+      runtimeBuild: async () => real.helper.build,
+      dispose: async () => undefined
+    }));
+    return service;
+  }
+
+  /** The gate jobs of the library, and those a worker would run (queued, set aside by nothing). */
+  async function gateJobs(): Promise<{ total: number; runnable: number }> {
+    const result = await pool.query<{ total: string; runnable: string }>(
+      `select count(*) as total,
+              count(*) filter (where status = 'queued' and blocked_class is null) as runnable
+         from jobs where type = 'topic-gate'`
+    );
+    return { total: Number(result.rows[0]!.total), runnable: Number(result.rows[0]!.runnable) };
+  }
+
+  /** The `reranking` runs the AI service recorded, by status. */
+  async function rerankingRuns(): Promise<Record<string, number>> {
+    const result = await pool.query<{ status: string; count: string }>(
+      "select status, count(*) from ai_task_runs where task_type = 'reranking' group by status"
+    );
+    return Object.fromEntries(result.rows.map((row) => [row.status, Number(row.count)]));
   }
 
   /** What a test may add to the seeded tree before it is stored. */
@@ -918,6 +1078,125 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       expect(gateSet.rows).toEqual([
         { summary: expect.objectContaining({ fallback: 1, accepted: 0, calls: 0 }) }
       ]);
+    } finally {
+      await w.dispose();
+    }
+  }, 60_000);
+
+  it("ends the cycle once a rank call is refused for another helper build: fallback, no gate job, a settled tree (RNKV)", async () => {
+    const validatedOn = "memora-mlx-helper@sha256:" + "2015".padEnd(64, "0");
+    const helper = { build: "memora-mlx-helper@sha256:" + "7c39".padEnd(64, "0") };
+    let waitingNote = "";
+    let waitingSource = "";
+    const w = await world({
+      realRanker: { validatedOn, helper },
+      seed: async (seed) => {
+        waitingSource = await insertSource("Waiting article");
+        const vector = vectorOn([0, 1], 999);
+        const note = await insertNote(
+          waitingSource,
+          0,
+          { title: "Sleep and recall", idea: "Sleep helps recall.", body: "Sleep and recall." },
+          vector
+        );
+        waitingNote = note.id;
+        const key = itemKey("note", note.id);
+        registerItem(seed.state, {
+          key,
+          kind: "note",
+          contentHash: note.hash,
+          rootSource: itemKey("source", waitingSource)
+        });
+        seed.store.set(key, vector);
+        seed.editor.placeItem(
+          key,
+          placementRecord([...seed.state.topics.values()].find((n) => n.title === "Memory")!.id, {
+            decidedBy: "fallback",
+            itemFingerprint: note.hash,
+            needsGate: true
+          })
+        );
+      }
+    });
+    const before = await rerankingRuns();
+    const runsSince = async () => {
+      const now = await rerankingRuns();
+      return {
+        failed: (now.failed ?? 0) - (before.failed ?? 0),
+        succeeded: (now.succeeded ?? 0) - (before.succeeded ?? 0)
+      };
+    };
+    try {
+      const ai = w.ai!;
+      // The stored validation names the revision and artifact: the cheap route reads ready until a
+      // call loads the ranker and finds the helper is another build (a cassette run: no startup
+      // re-validation).
+      await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("ready");
+      await w.services.triggers.request(
+        "topic-gate",
+        w.treeId,
+        { rootSourceId: waitingSource },
+        { debounce: immediateDebounce }
+      );
+      const first = await finished(await runDue(w, "topic-gate", "model"));
+      expect(first.result).toMatchObject({ status: "no_decider", calls: 0, fallback: 1 });
+      expect(w.ranks).toHaveLength(1);
+      expect(await runsSince()).toEqual({ failed: 1, succeeded: 0 });
+      // Decision 19: the item gets the gate's "none" in one gate change-set, without a decider.
+      expect(await placements(waitingNote)).toMatchObject([
+        { topicId: w.topics.A, decidedBy: "fallback-none", needsGate: false }
+      ]);
+      const gateSets = await pool.query<{ summary: Record<string, unknown> }>(
+        "select summary from topic_change_sets where tree_id = $1 and origin = 'gate'",
+        [w.treeId]
+      );
+      expect(gateSets.rows).toEqual([
+        { summary: expect.objectContaining({ fallback: 1, accepted: 0, calls: 0 }) }
+      ]);
+
+      // The route now says what the call found, for the gate and for the relation decider.
+      await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("not_validated");
+      await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("not_validated");
+
+      // Round after round, the sweep sends nothing to the gate and the recheck stays cheap: no
+      // rank call, no failed run, and the tree is not settling.
+      for (let round = 0; round < 3; round += 1) {
+        await w.services.triggers.sweep("requested", {
+          treeId: w.treeId,
+          debounce: immediateDebounce
+        });
+        const sweep = await finished(await runDue(w, "topic-sweep", "compute"));
+        expect(sweep.result).toMatchObject({ gateJobs: 0, fallbackScopes: 1 });
+        await drainCompute(w);
+        w.clock.now += topicGateLimits.routeRecheckMs + 1;
+        await w.services.gate!.recheckRoute();
+        // The refused job waits set aside for its blocker (no_model.no_decider); none is added.
+        expect(await gateJobs()).toEqual({ total: 1, runnable: 0 });
+        expect(await queued("topic-sweep")).toBe(0);
+      }
+      expect(await treeStillSettling(pool, w.treeId)).toBe(false);
+      expect(w.ranks).toHaveLength(1);
+      expect(await runsSince()).toEqual({ failed: 1, succeeded: 0 });
+
+      // A validation on the new helper is stored (a test or a re-validation): the route is ready
+      // again, the recheck sweeps, and the gate decides the waiting item with the ranker.
+      await createLocalModelRepository(pool).updateModel(w.rankerId, {
+        metadata: { decideValidation: validationOn(helper.build) }
+      });
+      await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("ready");
+      await w.services.gate!.recheckRoute();
+      expect(await queued("topic-sweep")).toBe(1);
+      const sweep = await finished(await runDue(w, "topic-sweep", "compute"));
+      expect(sweep.result).toMatchObject({ gateJobs: 1, fallbackScopes: 1 });
+      const decided = await finished(await runDue(w, "topic-gate", "model"));
+      // The note and its root source, which the first fallback placed too.
+      expect(decided.result).toMatchObject({ status: "applied", calls: 2, fallback: 0 });
+      expect(w.ranks).toHaveLength(3);
+      expect(await runsSince()).toEqual({ failed: 1, succeeded: 2 });
+      expect((await placements(waitingNote))[0]).toMatchObject({
+        topicId: w.topics.A1,
+        decidedBy: "gate"
+      });
     } finally {
       await w.dispose();
     }
