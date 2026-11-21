@@ -1135,6 +1135,10 @@
       "title": "Aggiungi la tua prima fonte"
     },
     "estimate": {
+      "title": "Costo stimato",
+      "loading": "Stima del costo in corso…",
+      "error": "Non è stato possibile stimare il costo.",
+      "retry": "Riprova",
       "subscription": "Non misurato: questa importazione usa il tuo abbonamento ChatGPT, non denaro.",
       "local": "Gira su questo computer. Nessun costo.",
       "none": "Nessun modello di scrittura è pronto, quindi questa importazione rende la fonte solo ricercabile. Non si spende nulla.",

@@ -1135,6 +1135,10 @@
       "title": "Ajoutez votre première source"
     },
     "estimate": {
+      "title": "Coût estimé",
+      "loading": "Estimation du coût…",
+      "error": "Le coût n'a pas pu être estimé.",
+      "retry": "Réessayer",
       "subscription": "Non mesuré : cet import utilise votre abonnement ChatGPT, pas d'argent.",
       "local": "S'exécute sur cet ordinateur. Aucun coût.",
       "none": "Aucun modèle de rédaction n'est prêt, cet import rend donc la source seulement consultable. Rien n'est dépensé.",

@@ -1135,6 +1135,10 @@
       "title": "Add your first source"
     },
     "estimate": {
+      "title": "Estimated cost",
+      "loading": "Estimating the cost…",
+      "error": "The cost could not be estimated.",
+      "retry": "Try again",
       "subscription": "Not metered: this import uses your ChatGPT subscription, not money.",
       "local": "Runs on this computer. No cost.",
       "none": "No writing model is ready, so this import only makes the source searchable. Nothing is spent.",
