@@ -61,6 +61,9 @@ const writerStages: ReadonlySet<ProcessingStage> = new Set<ProcessingStage>([
   "sourceMatching"
 ]);
 
+/** Whether a stage calls a writing model (the others embed, rank or store). */
+export const isWriterStage = (stage: ProcessingStage): boolean => writerStages.has(stage);
+
 /** Whether the plan calls a writing model at all: a plan without such a stage spends nothing. */
 export function planUsesWriter(plan: ProcessingPlanRequest): boolean {
   return resolveProcessingPlan(plan).effectiveStages.some((stage) => writerStages.has(stage));
@@ -74,7 +77,9 @@ export type CostKind =
 export interface CostLine {
   kind: CostKind;
   key: MessageKey;
-  values?: { amount: string };
+  values?: { amount?: string; model?: string };
+  /** Money can be spent with no number shown first: the one line that asks for attention. */
+  attention?: boolean;
 }
 
 /**
@@ -94,8 +99,11 @@ export function costLine(
   reading: Reading,
   basis: ChunkBasis,
   locale: string,
-  review?: boolean
+  review?: boolean,
+  model?: string | null
 ): CostLine {
+  // The model's name where the line speaks of the model; "this model" when the route names none.
+  const named = model ? { values: { model } } : {};
   switch (reading.billing) {
     case "subscription":
       return { kind: "subscription", key: "import.cost.subscription" };
@@ -106,37 +114,52 @@ export function costLine(
     case "unpriced":
       return { kind: "searchable", key: "import.cost.searchable" };
     case "per_token": {
-      if (basis.kind === "unknown")
-        return {
-          kind: "metered",
-          key:
-            review === undefined
-              ? "import.cost.unknownSize"
-              : review
-                ? "import.cost.meteredReview"
-                : "import.cost.meteredNoReview"
-        };
+      if (basis.kind === "unknown") {
+        if (review === undefined)
+          return {
+            kind: "metered",
+            key: model ? "import.cost.unknownSizeNamed" : "import.cost.unknownSize",
+            ...named
+          };
+        return review
+          ? {
+              kind: "metered",
+              key: model ? "import.cost.meteredCheckedNamed" : "import.cost.meteredChecked",
+              ...named
+            }
+          : {
+              kind: "metered",
+              key: model ? "import.cost.meteredUncheckedNamed" : "import.cost.meteredUnchecked",
+              ...named,
+              attention: true
+            };
+      }
       const estimated = !reading.known;
       // Under a cent the amount would read "$0.00": say so instead of a number that looks free.
       if (Math.round(reading.usd * 100) === 0)
         return {
           kind: "metered",
-          key: estimated ? "import.cost.underCentEstimated" : "import.cost.underCent",
-          values: { amount: formatUsd(locale, 0.01) }
+          key: estimated
+            ? model
+              ? "import.cost.underCentEstimatedNamed"
+              : "import.cost.underCentEstimated"
+            : "import.cost.underCent",
+          values: { amount: formatUsd(locale, 0.01), ...(model ? { model } : {}) }
         };
       const amount = formatUsd(locale, reading.usd);
       const atLeast = basis.kind === "atLeast";
-      return {
-        kind: "metered",
-        key: atLeast
-          ? estimated
-            ? "import.cost.atLeastAmountEstimated"
-            : "import.cost.atLeastAmount"
-          : estimated
-            ? "import.cost.aboutAmountEstimated"
-            : "import.cost.aboutAmount",
-        values: { amount }
-      };
+      const key: MessageKey = atLeast
+        ? estimated
+          ? model
+            ? "import.cost.atLeastAmountEstimatedNamed"
+            : "import.cost.atLeastAmountEstimated"
+          : "import.cost.atLeastAmount"
+        : estimated
+          ? model
+            ? "import.cost.aboutAmountEstimatedNamed"
+            : "import.cost.aboutAmountEstimated"
+          : "import.cost.aboutAmount";
+      return { kind: "metered", key, values: { amount, ...(model && estimated ? { model } : {}) } };
     }
   }
 }

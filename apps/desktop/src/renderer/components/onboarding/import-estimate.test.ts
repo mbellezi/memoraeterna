@@ -127,15 +127,56 @@ describe("what the cost line says of an estimate", () => {
     });
   });
 
-  it("says whether the review will show the amount, when the options are open before a file", () => {
-    expect(costLine(priced(0), { kind: "unknown" }, "en", true).key).toBe(
-      "import.cost.meteredReview"
+  it("says the person sees the estimate when the review is checked, and asks attention when it is not", () => {
+    expect(costLine(priced(0), { kind: "unknown" }, "en", true)).toEqual({
+      kind: "metered",
+      key: "import.cost.meteredChecked"
+    });
+    expect(costLine(priced(0), { kind: "unknown" }, "en", false)).toEqual({
+      kind: "metered",
+      key: "import.cost.meteredUnchecked",
+      attention: true
+    });
+    // A known size needs no promise about the review, and no attention.
+    expect(costLine(priced(1), known, "en", false)).toEqual({
+      kind: "metered",
+      key: "import.cost.aboutAmount",
+      values: { amount: "$1.00" }
+    });
+  });
+
+  it("names the route's model in the lines that speak of it, and falls back to the unnamed ones", () => {
+    const unknown = { kind: "unknown" } as const;
+    expect(costLine(priced(0), unknown, "en", true, "gpt-4.1")).toEqual({
+      kind: "metered",
+      key: "import.cost.meteredCheckedNamed",
+      values: { model: "gpt-4.1" }
+    });
+    expect(costLine(priced(0), unknown, "en", false, "gpt-4.1").key).toBe(
+      "import.cost.meteredUncheckedNamed"
     );
-    expect(costLine(priced(0), { kind: "unknown" }, "en", false).key).toBe(
-      "import.cost.meteredNoReview"
+    expect(costLine(priced(0), unknown, "en", undefined, "gpt-4.1").key).toBe(
+      "import.cost.unknownSizeNamed"
     );
-    // A known size needs no promise about the review.
-    expect(costLine(priced(1), known, "en", false).key).toBe("import.cost.aboutAmount");
+    expect(costLine(priced(0.5, false), known, "en", undefined, "gpt-4.1")).toEqual({
+      kind: "metered",
+      key: "import.cost.aboutAmountEstimatedNamed",
+      values: { amount: "$0.50", model: "gpt-4.1" }
+    });
+    expect(
+      costLine(priced(0.5, false), { kind: "atLeast", chunks: 13 }, "en", undefined, "m").key
+    ).toBe("import.cost.atLeastAmountEstimatedNamed");
+    expect(costLine(priced(0.004, false), known, "en", undefined, "m").key).toBe(
+      "import.cost.underCentEstimatedNamed"
+    );
+    // A model name changes nothing when the price is known, or when the route is not paid.
+    expect(costLine(priced(0.5), known, "en", undefined, "gpt-4.1").key).toBe(
+      "import.cost.aboutAmount"
+    );
+    expect(costLine({ billing: "subscription" }, known, "en", undefined, "gpt-4.1").key).toBe(
+      "import.cost.subscription"
+    );
+    expect(costLine(priced(0), unknown, "en", true, null).key).toBe("import.cost.meteredChecked");
   });
 });
 

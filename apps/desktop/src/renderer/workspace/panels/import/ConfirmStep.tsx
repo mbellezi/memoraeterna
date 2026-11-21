@@ -30,6 +30,32 @@ const noteLine =
   "m-0 mt-4 flex items-start gap-2 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
 
 /**
+ * "Next: save “Title” and process it as <mode>." on one line: a title too long for the footer gives
+ * way with an ellipsis, never the mode name. The sentence is the key's, split at the title.
+ */
+function NextNote({ t, title, modeName }: { t: Translator; title: string; modeName: string }) {
+  const marker = "\u0000";
+  const [before, after, ...rest] = t("import.confirm.nextAs", { values: { title: marker } }).split(
+    marker
+  );
+  if (after === undefined || rest.length > 0)
+    return (
+      <span>
+        {t("import.confirm.nextAs", { values: { title } })} <strong>{modeName}</strong>.
+      </span>
+    );
+  return (
+    <span className="flex min-w-0 items-baseline whitespace-nowrap">
+      <span className="shrink-0">{before}</span>
+      <span className="min-w-0 truncate">{title}</span>
+      <span className="shrink-0">
+        {after} <strong>{modeName}</strong>.
+      </span>
+    </span>
+  );
+}
+
+/**
  * The confirmation before a save (T202 keeps the panel's step until T236 lands D46's direct save):
  * what will be made, the duplicate found with its three choices, the mode it is processed in and
  * what that plan costs on the writing route (a quiet line after the duplicate answer).
@@ -68,7 +94,7 @@ export function ConfirmStep({
    * The plan this save runs and the size of what is saved: the page says what the plan costs on the
    * writing route. Absent, it says nothing.
    */
-  estimate?: { plan: ProcessingPlanRequest; basis: ChunkBasis };
+  estimate?: { plan: ProcessingPlanRequest; basis: ChunkBasis; model?: string | null };
   /** Opens Settings › IA from the cost line when no writing model is ready. */
   onOpenAiSettings?: () => void;
   busy: boolean;
@@ -115,12 +141,7 @@ export function ConfirmStep({
                 statusTone: "warning" as const
               }
             : {})}
-          note={
-            <span>
-              {t("import.confirm.nextAs", { values: { title: descriptor.title } })}{" "}
-              <strong>{modeName}</strong>.
-            </span>
-          }
+          note={<NextNote t={t} title={descriptor.title} modeName={modeName} />}
           actions={
             <>
               {onBack && !saved ? (

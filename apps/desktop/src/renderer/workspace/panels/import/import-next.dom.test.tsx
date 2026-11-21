@@ -2,6 +2,7 @@
 import { createTestDom, type TestDom } from "../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
+import { resolveProcessingPlan } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
 import type { FileStructurePreview } from "../../../../shared/ipc";
@@ -9,6 +10,7 @@ import { createFakeAppEvents } from "../../../lib/fake-app-events";
 import { descriptorFromFile } from "../../add/add-descriptor";
 import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
+import { optionalStages } from "../../add/plan-options";
 import { sourceFixture } from "../source/source-panel-fixtures";
 import { Composer } from "./Composer";
 import { PartsEditor, type ManualPart } from "./ComposerParts";
@@ -1573,7 +1575,7 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle(4);
   };
 
-  it("sits under the modes in “More options”, says where a priced route's amount shows, and follows the review", async () => {
+  it("sits under the modes in “More options”, asks attention without the review, and follows the checkbox", async () => {
     answer = priced;
     app({ "ingestion.extractFileMetadata": alienistaFile });
     const onDirtyChange = vi.fn();
@@ -1585,16 +1587,35 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     // The sheet opens before a file is chosen: no size, no invented number.
     expect(sizes).toEqual([0]);
+    // The route's model is named as Settings shows it.
     expect(costText()).toBe(
-      "This model charges by use. Without the review, the import starts without showing the estimate."
+      "writer charges by use. Without the structure review, a file is imported without showing the cost first."
     );
+    expect(costLine()?.getAttribute("data-cost")).toBe("meteredAttention");
     await click(dom.document.getElementById("options-review")!);
     await settle();
-    expect(costText()).toBe(
-      "This model charges by use. The estimate shows in the review, before importing."
-    );
-    expect(sizes, "the review is no new question for the price").toEqual([0]);
+    expect(costText()).toBe("writer charges by use. You see the estimate before importing.");
+    expect(costLine()?.getAttribute("data-cost")).toBe("metered");
+    expect(sizes, "the checkbox is no new question for the price").toEqual([0]);
     expect(onDirtyChange.mock.calls.every(([dirty]) => dirty === false)).toBe(true);
+  });
+
+  it("adds the cost to the review checkbox's description on a paid route only", async () => {
+    const hint = "It also shows the cost estimate before importing.";
+    answer = priced;
+    app();
+    await renderPanel();
+    await settle();
+    await click(button("More options")!);
+    await settle();
+    expect(text()).toContain(hint);
+    // A subscription route, then a plan that writes nothing: no promise of an amount.
+    answer = subscription;
+    await click(dom.document.getElementById("options-mode-searchable")!);
+    await click(dom.document.getElementById("options-mode-secondBrain")!);
+    await settle();
+    expect(text()).not.toContain(hint);
+    expect(text()).toContain("For books and magazines");
   });
 
   it("follows the selected mode at once, and never goes away", async () => {
@@ -1606,13 +1627,61 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
     await click(dom.document.getElementById("options-mode-searchable")!);
     await settle();
-    expect(costText()).toBe("This mode does not use a writing model. No\u00a0cost.");
+    expect(costText()).toBe("This mode does not write notes with AI. No\u00a0cost.");
     await click(dom.document.getElementById("options-mode-storeOnly")!);
     await settle();
     expect(costText()).toBe("Just keep it does not use AI. No\u00a0cost.");
     await click(dom.document.getElementById("options-mode-secondBrain")!);
     await settle();
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
+  });
+
+  it("counts the stages that really run when no writing model is ready: the searchable mode's number", async () => {
+    const countIn = (plan: ReturnType<typeof planOfMode>) =>
+      optionalStages.filter((stage) => resolveProcessingPlan(plan).effectiveStages.includes(stage))
+        .length;
+    storage.set("memora.add.importMode", "secondBrain");
+    answer = { billing: "none" };
+    app({}, false);
+    await renderPanel();
+    await settle();
+    await click(button("More options")!);
+    await settle();
+    const shown = () => /(\d+) stages in this plan/u.exec(text())?.[1];
+    expect(shown()).toBe(String(countIn(planOfMode("searchable"))));
+    await click(dom.document.getElementById("options-mode-searchable")!);
+    await settle();
+    expect(shown()).toBe(String(countIn(planOfMode("searchable"))));
+    expect(countIn(planOfMode("secondBrain"))).toBeGreaterThan(countIn(planOfMode("searchable")));
+  });
+
+  it("counts every stage of the second brain when a writing model is ready", async () => {
+    storage.set("memora.add.importMode", "secondBrain");
+    app();
+    await renderPanel();
+    await settle();
+    await click(button("More options")!);
+    await settle();
+    const expected = optionalStages.filter((stage) =>
+      resolveProcessingPlan(planOfMode("secondBrain")).effectiveStages.includes(stage)
+    ).length;
+    expect(text()).toContain(`${expected} stages in this plan`);
+  });
+
+  it("keeps the footer on one line: a long title gives way, never the mode name", async () => {
+    app({ "ingestion.findDuplicate": null });
+    await renderPanel({ initialKind: "PersonalNote" });
+    await settle();
+    const title = "Aula 7 — Memória de trabalho e atenção: um título bem comprido para o rodapé";
+    await type(dom.document.getElementById("compose-title")!, title);
+    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
+    await click(button("Continue")!);
+    await settle(4);
+    const footer = [...dom.document.querySelectorAll("footer")].at(-1)!;
+    const clipped = footer.querySelector(".truncate");
+    expect(clipped?.textContent).toBe(title);
+    expect(footer.querySelector("strong")?.className ?? "").not.toContain("truncate");
+    expect(footer.textContent).toContain(`“${title}” and process it as Second brain.`);
   });
 
   it("says a searchable mode spends nothing, with no call", async () => {
@@ -1622,7 +1691,7 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     await click(button("More options")!);
     await settle();
-    expect(costText()).toBe("This mode does not use a writing model. No\u00a0cost.");
+    expect(costText()).toBe("This mode does not write notes with AI. No\u00a0cost.");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -1699,7 +1768,9 @@ describe("the cost line in the import (owner question 33)", () => {
     const onSaved = vi.fn();
     app({ "ingestion.findDuplicate": null, "ingestion.createManual": createManual });
     await compose({ onSaved });
-    expect(costText()).toContain("The cost could not be estimated. You can still import.");
+    expect(costText()).toContain(
+      "The cost could not be estimated. You can still import, without seeing the amount first."
+    );
     expect(button("Try again")).toBeTruthy();
     expect(button("Save source")!.disabled, "the save does not wait for the estimate").toBe(false);
     await click(button("Save source")!);

@@ -14,7 +14,7 @@ import { importChunkBasis, type ChunkBasis } from "../../../components/onboardin
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { watchImportProgress } from "../../../lib/bus-followers";
-import { useWriterRouteReady } from "../../../lib/writer-route";
+import { useWriterRoute } from "../../../lib/writer-route";
 import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -141,7 +141,7 @@ export function ImportPanelNext({
   onReadState,
   autoChooseFile = false
 }: ImportPanelNextProps) {
-  const writerRouteReady = useWriterRouteReady(active);
+  const { ready: writerRouteReady, modelId: writerModel } = useWriterRoute(active);
   const {
     options,
     plan: modePlan,
@@ -634,6 +634,7 @@ export function ImportPanelNext({
         customPlan={customPlan}
         onCustomPlan={setCustomPlan}
         {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+        writerModel={writerModel}
         portal={portal}
       />
     </SideSheet>
@@ -793,6 +794,7 @@ export function ImportPanelNext({
                       t={t}
                       variant="row"
                       plan={plan}
+                      model={writerModel}
                       basis={importChunkBasis({
                         origin: "file",
                         content: "",
@@ -850,7 +852,7 @@ export function ImportPanelNext({
                 policy={policy}
                 onPolicy={setPolicy}
                 modeName={modeName}
-                estimate={{ plan, basis: confirmBasis }}
+                estimate={{ plan, basis: confirmBasis, model: writerModel }}
                 {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
                 busy={busy}
                 failure={failure ? t(failure) : null}

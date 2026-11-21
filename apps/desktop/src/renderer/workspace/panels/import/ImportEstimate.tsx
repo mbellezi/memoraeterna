@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, CircleHelp, CircleDollarSign, Info, Laptop } from "lucide-react";
+import { CircleDollarSign, CircleHelp, Info, Laptop } from "lucide-react";
 import type { ProcessingPlanRequest } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -11,7 +11,7 @@ import {
   type CostKind,
   type EstimateApi
 } from "../../../components/onboarding/import-estimate";
-import { RunningRing } from "../../../components/ui/solid-glyphs";
+import { RunningRing, SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import { planUsesModels } from "../../add/plan-options";
 
@@ -34,13 +34,20 @@ const rowClass: Record<EstimateVariant, string> = {
   caption: "min-h-10 text-xs leading-5"
 };
 
-type Glyph = "money" | "check" | "laptop" | "info" | "help" | "ring";
+type Glyph = "money" | "laptop" | "info" | "help" | "ring" | "attention";
+
+/**
+ * How loud a line is: the lines that speak of spending money take the primary ink, the no-cost and
+ * the waiting ones the secondary; the one line where money can be spent with no number shown first
+ * adds the warning glyph (never the danger colour).
+ */
+type Tone = "money" | "quiet";
 
 const glyphOfKind: Record<CostKind, Glyph> = {
   metered: "money",
-  subscription: "check",
-  searchable: "check",
-  storeOnly: "check",
+  subscription: "money",
+  searchable: "money",
+  storeOnly: "money",
   local: "laptop",
   noModel: "info"
 };
@@ -55,14 +62,14 @@ function GlyphMark({ glyph, variant }: { glyph: Glyph; variant: EstimateVariant 
     >
       {glyph === "money" ? (
         <CircleDollarSign className={size} />
-      ) : glyph === "check" ? (
-        <CircleCheck className={size} />
       ) : glyph === "laptop" ? (
         <Laptop className={size} />
       ) : glyph === "info" ? (
         <Info className={size} />
       ) : glyph === "help" ? (
         <CircleHelp className={size} />
+      ) : glyph === "attention" ? (
+        <SolidTriangle className="text-warning" />
       ) : (
         <RunningRing className={cn("mx-0.5", variant === "row" && "mt-0.5")} />
       )}
@@ -74,6 +81,7 @@ function Line({
   t,
   variant,
   glyph,
+  tone = "quiet",
   text,
   action,
   state
@@ -81,6 +89,7 @@ function Line({
   t: Translator;
   variant: EstimateVariant;
   glyph: Glyph;
+  tone?: Tone;
   text: string;
   action?: { label: string; onPress: () => void };
   state: string;
@@ -89,8 +98,10 @@ function Line({
     <section
       aria-label={t("import.cost.title")}
       data-cost={state}
+      data-tone={tone}
       className={cn(
-        "m-0 flex items-start gap-2 text-secondary-foreground [text-wrap:pretty]",
+        "m-0 flex items-start gap-2 [text-wrap:pretty]",
+        tone === "money" ? "text-foreground" : "text-secondary-foreground",
         rowClass[variant]
       )}
     >
@@ -101,7 +112,7 @@ function Line({
         </span>
         {action ? (
           <>
-            {" "}
+            <span aria-hidden="true"> · </span>
             {/* A link inside the sentence: the shared button's height would add a line's worth. */}
             <button
               type="button"
@@ -131,6 +142,8 @@ export function ImportEstimate({
   basis,
   variant,
   review,
+  model,
+  onPaid,
   onOpenAiSettings,
   api = productApi
 }: {
@@ -140,9 +153,13 @@ export function ImportEstimate({
   variant: EstimateVariant;
   /**
    * "Revisar a estrutura antes de importar", for the options sheet: a priced route with no file read
-   * yet says whether the review will show the amount.
+   * yet says whether the person sees the amount before importing.
    */
   review?: boolean;
+  /** The writing model's name as Settings shows it; left out, the lines say "this model". */
+  model?: string | null;
+  /** Told whether the line is for a priced route (the review's checkbox says it shows the cost). */
+  onPaid?: (paid: boolean) => void;
   /** Opens Settings › IA, offered when no writing model is ready. */
   onOpenAiSettings?: () => void;
   api?: () => EstimateApi;
@@ -155,9 +172,26 @@ export function ImportEstimate({
       variant={variant}
       api={api}
       {...(review === undefined ? {} : { review })}
+      {...(model ? { model } : {})}
+      {...(onPaid ? { onPaid } : {})}
       {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
     />
   ) : (
+    <StoreOnlyLine t={t} variant={variant} {...(onPaid ? { onPaid } : {})} />
+  );
+}
+
+function StoreOnlyLine({
+  t,
+  variant,
+  onPaid
+}: {
+  t: Translator;
+  variant: EstimateVariant;
+  onPaid?: (paid: boolean) => void;
+}) {
+  useEffect(() => onPaid?.(false), [onPaid]);
+  return (
     <Line
       t={t}
       variant={variant}
@@ -174,6 +208,8 @@ function EstimateLine({
   basis,
   variant,
   review,
+  model,
+  onPaid,
   onOpenAiSettings,
   api
 }: {
@@ -182,6 +218,8 @@ function EstimateLine({
   basis: ChunkBasis;
   variant: EstimateVariant;
   review?: boolean;
+  model?: string;
+  onPaid?: (paid: boolean) => void;
   onOpenAiSettings?: () => void;
   api: () => EstimateApi;
 }) {
@@ -202,12 +240,18 @@ function EstimateLine({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, key]);
   const state: ChipState = answer?.key === key ? answer.state : { status: "loading" };
+  const line =
+    state.status === "ready" ? costLine(state.reading, basis, t.locale, review, model) : null;
+  const paid = state.status === "loading" ? null : line?.kind === "metered";
+  useEffect(() => {
+    if (paid !== null) onPaid?.(paid);
+  }, [paid, onPaid]);
 
   if (state.status === "loading")
     return (
       <Line t={t} variant={variant} glyph="ring" text={t("import.cost.loading")} state="loading" />
     );
-  if (state.status === "error")
+  if (state.status === "error" || !line)
     return (
       <Line
         t={t}
@@ -218,14 +262,14 @@ function EstimateLine({
         state="error"
       />
     );
-  const line = costLine(state.reading, basis, t.locale, review);
   return (
     <Line
       t={t}
       variant={variant}
-      glyph={glyphOfKind[line.kind]}
+      glyph={line.attention ? "attention" : glyphOfKind[line.kind]}
+      tone={line.kind === "metered" ? "money" : "quiet"}
       text={t(line.key, line.values ? { values: line.values } : undefined)}
-      state={line.kind}
+      state={line.attention ? "meteredAttention" : line.kind}
       {...(line.kind === "noModel" && onOpenAiSettings
         ? { action: { label: t("import.cost.noModelAction"), onPress: onOpenAiSettings } }
         : {})}

@@ -7,6 +7,7 @@ import {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { isWriterStage } from "../../../components/onboarding/import-estimate";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -126,6 +127,7 @@ export function MoreOptions({
   customPlan,
   onCustomPlan,
   onOpenAiSettings,
+  writerModel,
   portal = true,
   initialCustomizeOpen = false,
   initialRemovingId
@@ -141,6 +143,8 @@ export function MoreOptions({
   onCustomPlan: (plan: ProcessingPlanRequest | null) => void;
   /** Opens Settings › IA from the cost line when no writing model is ready. */
   onOpenAiSettings?: () => void;
+  /** The writing model's name as Settings shows it, for the cost line. */
+  writerModel?: string | null;
   portal?: boolean;
   /** A screen or a test opens "Personalizar etapas" (frame 1e). */
   initialCustomizeOpen?: boolean;
@@ -153,6 +157,11 @@ export function MoreOptions({
       : ({ status: "ready", writer: writerRouteReady } as const);
   const plan = customPlan ?? planOfMode(mode);
   const effective = resolveProcessingPlan(plan).effectiveStages;
+  // Without a writing model the writing stages complete with nothing written: the count says what
+  // really runs, the same number the searchable mode shows.
+  const running =
+    writerRouteReady === false ? effective.filter((stage) => !isWriterStage(stage)) : effective;
+  const [paid, setPaid] = useState(false);
   const [saved, setSaved] = useState<SavedPlan[]>([]);
   const [savedState, setSavedState] = useState<"loading" | "ready" | "error">("loading");
   const [name, setName] = useState("");
@@ -243,12 +252,14 @@ export function MoreOptions({
           basis={unknownBasis}
           variant="caption"
           review={reviewStructure}
+          model={writerModel ?? null}
+          onPaid={setPaid}
           {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
         />
         <Disclosure
           summary={t("import.options.customize")}
           meta={t("import.options.stagesInPlan", {
-            values: { count: optionalStages.filter((stage) => effective.includes(stage)).length }
+            values: { count: optionalStages.filter((stage) => running.includes(stage)).length }
           })}
           defaultOpen={initialCustomizeOpen || customPlan !== null}
         >
@@ -339,7 +350,11 @@ export function MoreOptions({
           checked={reviewStructure}
           onCheckedChange={onReviewStructure}
           label={t("import.options.reviewStructure")}
-          description={t("import.options.reviewStructureHint")}
+          description={
+            paid
+              ? `${t("import.options.reviewStructureHint")}. ${t("import.options.reviewStructureCostHint")}`
+              : t("import.options.reviewStructureHint")
+          }
           className="px-1"
         />
       </section>

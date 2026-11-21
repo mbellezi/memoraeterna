@@ -9,7 +9,7 @@ const profileId = "00000000-0000-4000-8000-0000000000a1";
 const providerId = "00000000-0000-4000-8000-0000000000b1";
 const writerTasks = ["summarization", "atomic-note-generation", "knowledge-graph-generation"];
 
-export function writerFixtures(ready: boolean): ScreenFixtureSet {
+export function writerFixtures(ready: boolean, modelId = "writer"): ScreenFixtureSet {
   return {
     "ai.listProfiles": ready
       ? [
@@ -19,7 +19,7 @@ export function writerFixtures(ready: boolean): ScreenFixtureSet {
             status: "active",
             providerConfigId: providerId,
             localModelId: null,
-            modelId: "writer",
+            modelId,
             capabilities: [
               "summarization",
               "atomic-note-generation",

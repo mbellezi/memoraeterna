@@ -44,7 +44,7 @@ const savedPlans = [
 ];
 
 const start = {
-  ...writerFixtures(variant !== "none"),
+  ...writerFixtures(variant !== "none", "gpt-4.1"),
   "budget.estimateImport": estimateFixture(variant),
   "library.rows": recentLibraryRows,
   "library.sourceProgress": recentProgress
@@ -106,6 +106,7 @@ function OptionsScreen() {
                     t={t}
                     mode={mode}
                     writerRouteReady={variant !== "none"}
+                    writerModel="gpt-4.1"
                     onMode={setMode}
                     onOpenAiSettings={noop}
                     reviewStructure={review}

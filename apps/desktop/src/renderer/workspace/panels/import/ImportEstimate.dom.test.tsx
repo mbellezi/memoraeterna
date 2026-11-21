@@ -38,6 +38,7 @@ const buttonNamed = (label: string) =>
   );
 const glyph = () => dom.document.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
 const state = () => dom.document.querySelector("[data-cost]")?.getAttribute("data-cost") ?? null;
+const tone = () => dom.document.querySelector("[data-tone]")?.getAttribute("data-tone") ?? null;
 
 const known: ChunkBasis = { kind: "known", chunks: 40 };
 const fullKnowledge = defaultProcessingPlan("full_knowledge");
@@ -62,6 +63,7 @@ async function show(
     t?: typeof en;
     variant?: EstimateVariant;
     review?: boolean;
+    model?: string;
     onOpenAiSettings?: () => void;
   } = {}
 ) {
@@ -73,6 +75,7 @@ async function show(
       variant={options.variant ?? "row"}
       api={apiOf(estimateImport)}
       {...(options.review === undefined ? {} : { review: options.review })}
+      {...(options.model ? { model: options.model } : {})}
       {...(options.onOpenAiSettings ? { onOpenAiSettings: options.onOpenAiSettings } : {})}
     />
   );
@@ -91,6 +94,7 @@ describe("the import's cost line", () => {
     expect(estimateImport).toHaveBeenCalledWith({ chunkCount: 40 });
     expect(text()).toBe("About $0.42 for this import.");
     expect(glyph()).toBe("money");
+    expect(tone(), "an amount speaks of spending: the primary ink").toBe("money");
     expect(state()).toBe("metered");
     expect(dom.document.querySelector('section[aria-label="Estimated cost"]')).toBeTruthy();
   });
@@ -120,7 +124,7 @@ describe("the import's cost line", () => {
     );
   });
 
-  it("says a priced route charges by use and where the amount shows, following the review option", async () => {
+  it("says a checked review shows the estimate before importing, in the primary ink with the money glyph", async () => {
     const priced = answering({
       billing: "per_token",
       usd: 0,
@@ -128,16 +132,80 @@ describe("the import's cost line", () => {
       priceTableVersion: "v1"
     });
     await show(priced, { basis: { kind: "unknown" }, review: true, variant: "caption", t: ptBR });
-    expect(text()).toBe(
-      "Este modelo cobra por uso. A estimativa aparece na revisão, antes de importar."
-    );
+    expect(text()).toBe("Este modelo cobra por uso. Você vê a estimativa antes de importar.");
     expect(glyph()).toBe("money");
-    await show(priced, { basis: { kind: "unknown" }, review: false, variant: "caption", t: ptBR });
+    expect(tone()).toBe("money");
+    expect(state()).toBe("metered");
+  });
+
+  it("asks attention on a priced route when the review is not checked: the warning glyph, never danger", async () => {
+    const priced = answering({
+      billing: "per_token",
+      usd: 0,
+      known: true,
+      priceTableVersion: "v1"
+    });
+    await show(priced, {
+      basis: { kind: "unknown" },
+      review: false,
+      variant: "caption",
+      t: ptBR,
+      model: "gpt-4.1"
+    });
     expect(text()).toBe(
-      "Este modelo cobra por uso. Sem a revisão, a importação começa sem mostrar a estimativa."
+      "gpt-4.1 cobra por uso. Sem a revisão da estrutura, um arquivo é importado sem mostrar o custo antes."
     );
-    // The review option is no new question for the price: one read for both.
+    expect(glyph()).toBe("attention");
+    expect(state()).toBe("meteredAttention");
+    expect(tone()).toBe("money");
+    const html = dom.document.querySelector("section")?.innerHTML ?? "";
+    expect(html).toContain("text-warning");
+    expect(html).not.toContain("danger");
+    // The checkbox is no new question for the price: one read.
+    await show(priced, { basis: { kind: "unknown" }, review: true, variant: "caption", t: ptBR });
     expect(priced).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the model in a guessed price, and says this model when the route names none", async () => {
+    const guessed = answering({
+      billing: "per_token",
+      usd: 0.42,
+      known: false,
+      priceTableVersion: "v1"
+    });
+    await show(guessed, { model: "gpt-4.1" });
+    expect(text()).toBe("About $0.42 for this import (the price for gpt-4.1 is an estimate).");
+    await show(guessed);
+    expect(text()).toBe("About $0.42 for this import (this model's price is an estimate).");
+  });
+
+  it("tells the host whether the line is for a priced route", async () => {
+    const onPaid = vi.fn();
+    await dom.render(
+      <ImportEstimate
+        t={en}
+        plan={fullKnowledge}
+        basis={known}
+        variant="caption"
+        onPaid={onPaid}
+        api={apiOf(
+          answering({ billing: "per_token", usd: 1, known: true, priceTableVersion: "v1" })
+        )}
+      />
+    );
+    await settle();
+    expect(onPaid).toHaveBeenLastCalledWith(true);
+    await dom.render(
+      <ImportEstimate
+        t={en}
+        plan={defaultProcessingPlan("import_only")}
+        basis={known}
+        variant="caption"
+        onPaid={onPaid}
+      />
+    );
+    await settle();
+    expect(onPaid).toHaveBeenLastCalledWith(false);
   });
 
   it("never invents an amount for a file whose size is not known and no review was asked about", async () => {
@@ -152,7 +220,8 @@ describe("the import's cost line", () => {
     await show(answering({ billing: "subscription" }), { t: ptBR });
     expect(text()).toBe("Sem custo extra: esta importação usa sua assinatura do ChatGPT.");
     expect(text()).not.toMatch(/\d/u);
-    expect(glyph()).toBe("check");
+    expect(glyph()).toBe("money");
+    expect(tone(), "a no-cost line stays in the secondary ink").toBe("quiet");
     expect(state()).toBe("subscription");
   });
 
@@ -169,6 +238,9 @@ describe("the import's cost line", () => {
       "Nenhum modelo de escrita está pronto: a fonte fica só pesquisável, sem notas. Sem\u00a0custo."
     );
     expect(glyph()).toBe("info");
+    expect(text(), "a middle dot keeps the link out of the sentence").toContain(
+      "Sem\u00a0custo. · Configurar modelo"
+    );
     await click(buttonNamed("Configurar modelo")!);
     expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
   });
@@ -181,8 +253,8 @@ describe("the import's cost line", () => {
   it("says a searchable plan uses no writing model, and asks no one", async () => {
     const estimateImport = answering({ billing: "subscription" });
     await show(estimateImport, { plan: defaultProcessingPlan("search_ready") });
-    expect(text()).toBe("This mode does not use a writing model. No\u00a0cost.");
-    expect(glyph()).toBe("check");
+    expect(text()).toBe("This mode does not write notes with AI. No\u00a0cost.");
+    expect(glyph()).toBe("money");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -191,7 +263,7 @@ describe("the import's cost line", () => {
     await show(estimateImport, { plan: defaultProcessingPlan("import_only"), t: ptBR });
     expect(text()).toBe("Só guardar não usa IA. Sem\u00a0custo.");
     expect(state()).toBe("storeOnly");
-    expect(glyph()).toBe("check");
+    expect(glyph()).toBe("money");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -211,7 +283,9 @@ describe("the import's cost line", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ billing: "local" });
     await show(estimateImport);
-    expect(text()).toContain("The cost could not be estimated. You can still import.");
+    expect(text()).toContain(
+      "The cost could not be estimated. You can still import, without seeing the amount first."
+    );
     expect(glyph(), "a quiet question mark, never a red triangle").toBe("help");
     expect(dom.document.querySelector("section")?.innerHTML).not.toMatch(/danger|triangle/iu);
     expect(buttonNamed("Try again"), "a retry beside the failure").toBeTruthy();
@@ -237,5 +311,15 @@ describe("the import's cost line", () => {
     await show(answering({ billing: "local" }), { variant: "caption" });
     expect(dom.document.querySelector("section")?.className).toContain("text-xs");
     expect(text()).toBe("Runs on this computer. No\u00a0cost.");
+  });
+});
+
+describe("the wait's ellipsis", () => {
+  it("is the single character U+2026 in every locale, never three dots", () => {
+    for (const locale of ["en", "pt-BR", "es", "fr", "it"] as const) {
+      const line = createTranslator(locale)("import.cost.loading");
+      expect(line.endsWith("\u2026"), locale).toBe(true);
+      expect(line, locale).not.toContain("...");
+    }
   });
 });

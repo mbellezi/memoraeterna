@@ -25,6 +25,7 @@ const noop = () => undefined;
  * - "confirm": nothing like it in the Library;
  * - "duplicate": a source like it found, with the three choices, the new source first;
  * - "checkFailed": the duplicate check could not run, and the page says so;
+ * - "meteredUnderCent": the amount rounds below a cent ("Menos de US$ 0,01");
  * - the confirmation's cost line (EST, owner question 33; "confirm" says it for a subscription route,
  *   "sem custo extra"): "metered" and "meteredEstimated" (the amount for this note, the price known or
  *   guessed), "meteredSearchable" (the same route with "Pesquisável e organizado": no writing model,
@@ -38,6 +39,7 @@ const confirming =
   variant === "duplicate" ||
   variant === "checkFailed" ||
   variant === "metered" ||
+  variant === "meteredUnderCent" ||
   variant === "meteredEstimated" ||
   variant === "meteredSearchable" ||
   variant === "local" ||
@@ -56,7 +58,7 @@ const noteValues = {
 export const fixtures: ScreenModule["fixtures"] = {
   // A note written (frames 5b and 5d): the text first, the kind chip, "Detalhes" open as a sheet.
   success: {
-    ...writerFixtures(variant !== "none"),
+    ...writerFixtures(variant !== "none", "gpt-4.1"),
     "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] }
   },
@@ -107,6 +109,7 @@ function Confirm() {
       estimate={{
         // No writing model: the plan still asks for the second brain, which writes nothing.
         plan: planOfMode(variant === "none" ? "secondBrain" : mode),
+        model: "gpt-4.1",
         basis: importChunkBasis({ origin: "manual", content: lectureNote, file: null })
       }}
       busy={false}

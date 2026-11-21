@@ -297,12 +297,14 @@ const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60
  * the module is captured in: the subscription route the owner uses when no variant names another;
  * "metered" and its siblings "meteredNoReview" and "meteredSearchable" (a priced model, the price
  * known; the modules differ in the review option and the mode), "meteredEstimated" (the price is a
- * guess), "local", "none" (no writing model), "estimateLoading" (the read never lands) and
+ * guess), "meteredUnderCent" (an amount that rounds below a cent), "local", "none" (no writing model), "estimateLoading" (the read never lands) and
  * "estimateError" (it fails). The sample price is a round number, not a table's.
  */
 export function estimateFixture(variant: string | null) {
   return (input: { chunkCount: number }): ImportEstimate | Promise<ImportEstimate> => {
     switch (variant) {
+      case "meteredUnderCent":
+        return { billing: "per_token", usd: 0.004, known: true, priceTableVersion: "screens" };
       case "metered":
       case "meteredNoReview":
       case "meteredSearchable":
