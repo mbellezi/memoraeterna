@@ -11,6 +11,7 @@ import {
 } from "@app/domain";
 
 import { currentNoteSql } from "./note-relation-sql.js";
+import { readNoteSuccessors } from "./noteSuccessor.js";
 import { questionCitedNotesSql } from "./questionCitationSql.js";
 import { topicScopeCtes } from "./topicScopeSql.js";
 import type { Queryable } from "./types.js";
@@ -45,6 +46,8 @@ interface LocateRow extends QueryResultRow {
   notes: number;
   passages: number;
   children: number;
+  /** A note only: it is no longer current (merged, split, archived or superseded). */
+  outOfUse?: boolean | null;
 }
 
 /** The ancestors of a source, itself first: depth 0 is the source, the root has the greatest depth. */
@@ -171,7 +174,8 @@ ${finalSelect(
   "(select title from note)",
   `0 as notes,
   (select count(*)::int from atomic_note_source_links where atomic_note_id = $1::uuid) as passages,
-  0 as children`
+  0 as children,
+  (select not ${currentNoteSql("rn")} from atomic_notes rn where rn.id = $1::uuid) as "outOfUse"`
 )}`;
 
 /** The most pages shown as citing a topic's notes (F5 T119, spec 3.3). */
@@ -448,7 +452,18 @@ export function createObjectLocateRepository(db: Queryable) {
         noteLocateSql,
         parameters(id, objectLocatePathLimit - 1)
       );
-      return toResult("note", id, result.rows[0]);
+      const located = toResult("note", id, result.rows[0]);
+      // A note that is no longer current and was merged or split into one live note says where it
+      // went (F6 ND5); a current note costs no second read.
+      if (!located || !result.rows[0]?.outOfUse) return located;
+      const successor = (await readNoteSuccessors(db, [id])).get(id);
+      return successor
+        ? {
+            ...located,
+            redirectTo: `memora://note/${successor.successorId}`,
+            mergedAt: successor.mergedAt.toISOString()
+          }
+        : located;
     },
 
     /**

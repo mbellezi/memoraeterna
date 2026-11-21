@@ -48,7 +48,8 @@ export interface DialogLike {
  * Closes the topmost dialog the way Escape would. A native dialog gets its `cancel` event, so a
  * dialog that guards its closing (a request in flight) keeps its say; one that does not prevent it
  * is closed. A custom dialog or panel gets an Escape key press, which it already handles. A dialog
- * that is busy and cannot be dismissed (aria-busy) is left alone and swallows the request.
+ * that is busy and cannot be dismissed (`aria-busy` or `data-busy` "true") is left alone and
+ * swallows the request.
  */
 export function closeTopDialog(
   dialogs: readonly DialogLike[],
@@ -57,7 +58,8 @@ export function closeTopDialog(
 ): boolean {
   const top = dialogs.at(-1);
   if (!top) return false;
-  if (top.getAttribute("aria-busy") === "true") return true;
+  if (top.getAttribute("aria-busy") === "true" || top.getAttribute("data-busy") === "true")
+    return true;
   if (top.tagName === "DIALOG") {
     if (top.dispatchEvent(new Event("cancel", { cancelable: true }))) top.close?.();
   } else {

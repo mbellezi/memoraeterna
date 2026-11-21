@@ -19,7 +19,8 @@ describe("objects area channels", () => {
     expect(objectsIpcChannels).toEqual({
       objectsGet: "app:objects:get",
       objectsResolveMany: "app:objects:resolve-many",
-      objectsBacklinks: "app:objects:backlinks"
+      objectsBacklinks: "app:objects:backlinks",
+      objectsRelationDetail: "app:objects:relation-detail"
     });
     // `ipcChannels` holds the area's channels (F5 T170): each once, and no value twice.
     const all = Object.values(ipcChannels);
@@ -71,5 +72,104 @@ describe("createObjectsApi", () => {
     await expect(
       api({ items: [{ from: note, via: "other" }] }).api.backlinks({ address: note })
     ).rejects.toThrow();
+  });
+
+  it("reads a note summary that names its successor, and one from before the field existed", async () => {
+    const successor = "memora://note/00000000-0000-4000-8000-000000000002";
+    const merged = {
+      ...summary,
+      status: "retired",
+      redirectTo: successor,
+      mergedAt: "2026-11-09T12:00:00.000Z"
+    };
+    expect(await api(merged).api.get({ address: note })).toEqual(merged);
+    expect(await api(summary).api.get({ address: note })).toEqual(summary);
+    await expect(
+      api({ ...merged, mergedAt: "9 nov" }).api.get({ address: note })
+    ).rejects.toThrow();
+  });
+
+  describe("relationDetail", () => {
+    const [first, second] = [
+      "00000000-0000-4000-8000-0000000000a1",
+      "00000000-0000-4000-8000-0000000000a2"
+    ];
+    const lo = "00000000-0000-4000-8000-000000000001";
+    const hi = "00000000-0000-4000-8000-000000000002";
+    const detail = {
+      id: first,
+      kind: "note",
+      lo,
+      hi,
+      direction: "lo_to_hi",
+      type: "supports",
+      state: "suggested",
+      confidence: "high",
+      probability: 0.91,
+      decider: { key: "decider-key", kind: "model" },
+      ownerVerdictAt: null,
+      passages: {
+        lo: { sourceId: lo, chunkId: hi, excerpt: "A passage.", anchor: `passage=${hi}` },
+        hi: null
+      },
+      explanation: null,
+      writer: null,
+      directionShown: true,
+      otherPath: ["Fermentação", "Ácidos"]
+    };
+
+    it("sends the ids and answers the details beside the ids that are no shown relation", async () => {
+      const read = api({ relations: [detail], missing: [second] });
+      expect(await read.api.relationDetail({ relationIds: [first, second], noteId: lo })).toEqual({
+        relations: [detail],
+        missing: [second]
+      });
+      expect(read.invoke).toHaveBeenCalledWith(objectsIpcChannels.objectsRelationDetail, {
+        relationIds: [first, second],
+        noteId: lo
+      });
+    });
+
+    it("refuses an empty batch, more than 20, a repeated id and an answer outside the contract", async () => {
+      const read = api({ relations: [detail], missing: [] });
+      await expect(read.api.relationDetail({ relationIds: [] })).rejects.toThrow();
+      const many = Array.from(
+        { length: 21 },
+        (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`
+      );
+      await expect(read.api.relationDetail({ relationIds: many })).rejects.toThrow();
+      await expect(read.api.relationDetail({ relationIds: [first, first] })).rejects.toThrow();
+      expect(read.invoke).not.toHaveBeenCalled();
+      for (const bad of [
+        { ...detail, confidence: "certain" },
+        { ...detail, probability: 1.2 },
+        { ...detail, probability: undefined },
+        { ...detail, direction: "a_to_b" },
+        { ...detail, otherPath: Array.from({ length: 8 }, () => "Topic") },
+        { ...detail, extra: true }
+      ])
+        await expect(
+          api({ relations: [bad], missing: [] }).api.relationDetail({ relationIds: [first] })
+        ).rejects.toThrow();
+    });
+
+    it("keeps a null probability, a null writer and an absent explanation as they are", async () => {
+      const legacy = {
+        ...detail,
+        direction: "unknown",
+        state: "applied",
+        confidence: "unknown",
+        probability: null,
+        directionShown: false,
+        otherPath: null
+      };
+      expect(
+        (
+          await api({ relations: [legacy], missing: [] }).api.relationDetail({
+            relationIds: [first]
+          })
+        ).relations[0]
+      ).toEqual(legacy);
+    });
   });
 });

@@ -116,6 +116,11 @@ import {
   userDataOverrideRefusedExitCode
 } from "./services/dev/default-profile-guard.js";
 import { relationsConfigForRun } from "./services/dev/relations-dev-options.js";
+import {
+  graphWindowArmNotice,
+  ingestionConfigForRun,
+  type IngestionConfig
+} from "./config/ingestion-levers.js";
 import { explainProbeRequested, runExplainProbe } from "./services/dev/explain-probe.js";
 import { prepareSoak, type SoakPreparation } from "./services/dev/soak-startup.js";
 import { readSoakSetupKnob, runSoakSetup } from "./services/dev/soak-setup.js";
@@ -393,6 +398,19 @@ void app.whenReady().then(() => {
       setRelationLinkRuntime({ drain: true });
       console.info("Relation link jobs: drain mode");
     }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    app.exit(1);
+    return;
+  }
+  // DEV (the A/B, F6 D15/D16): MEMORA_GRAPH_WINDOW names the arm of a measurement run; a packaged app
+  // takes the typed levers (both off) whatever its environment holds. A refused value stops the app
+  // before anything starts, so a run never measures one arm while believing it measures another.
+  let ingestionConfig: IngestionConfig;
+  try {
+    ingestionConfig = ingestionConfigForRun(process.env, { isPackaged: app.isPackaged });
+    const armNotice = graphWindowArmNotice(process.env, { isPackaged: app.isPackaged });
+    if (armNotice) console.info(armNotice);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     app.exit(1);
@@ -679,7 +697,6 @@ void app.whenReady().then(() => {
     logger: console
   });
   registerWikiIpc(ipcMain, new WikiService(() => databaseService?.getPool() ?? null));
-  registerObjectsIpc(ipcMain, new ObjectsService(() => databaseService?.getPool() ?? null));
   // The W2 read areas (F5 D30, T171): every one reads the open library and writes nothing.
   const readPool = () => databaseService?.getPool() ?? null;
   registerSearchOmniIpc(ipcMain, new SearchOmniService(readPool, aiService));
@@ -703,6 +720,16 @@ void app.whenReady().then(() => {
   registerNotePageIpc(
     ipcMain,
     new NotePageService(
+      () => databaseService?.getPool() ?? null,
+      async () => (await settingsService!.getApp()).contentLanguage,
+      pageExplanationWriter
+    )
+  );
+  // The evidence card judges a stored explanation as the Note page does: by the content language
+  // and the writer of now (T186), so it is registered where both exist.
+  registerObjectsIpc(
+    ipcMain,
+    new ObjectsService(
       () => databaseService?.getPool() ?? null,
       async () => (await settingsService!.getApp()).contentLanguage,
       pageExplanationWriter
@@ -758,6 +785,8 @@ void app.whenReady().then(() => {
     // DEV only: the ranker's helper batch (MEMORA_RELATIONS_HELPER_BATCH, F3 T63's B1) and the source
     // discovery neighbours (MEMORA_RELATIONS_DISCOVERY_NEIGHBOURS, F4 C2) of this run.
     ...(devRelationsConfig ? { relationsConfig: devRelationsConfig } : {}),
+    // The lean-ingestion levers (F6 D15): the typed defaults, or the A/B arm read above.
+    ingestionConfig,
     userDataPath: app.getPath("userData"),
     getStorageSettings: () => settingsService!.get(),
     getUploadedFilesBasePath: async () => (await settingsService!.get()).uploadCopiesFolderPath,

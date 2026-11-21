@@ -2756,6 +2756,7 @@
       "type": "Tipo de relación",
       "atomic_notes": "Extraer de notas",
       "source_chunks": "Extraer de pasajes",
+      "source_window": "Extraer de ventanas de pasajes",
       "catalog_metadata": "Extraer de metadatos de catálogo",
       "relation_identity": "Equivalencia de tipos de relación",
       "entity_identity": "Identidad de entidades",
@@ -3060,6 +3061,11 @@
     "superseded": "Reemplazada · el historial se conserva",
     "openCurrent": "Abrir la nota actual",
     "openSuccessor": "Abrir «{title}»",
+    "gone": {
+      "merged": "Esta nota se combinó con {link} el {date}.",
+      "openCurrent": "Abrir la versión actual",
+      "otherNote": "otra nota"
+    },
     "actions": {
       "markReviewed": "Marcar como revisada",
       "edit": "Editar"
@@ -3404,6 +3410,10 @@
   },
   "ui": {
     "close": "Cerrar",
+    "confirm": {
+      "failed": "No funcionó. Inténtalo de nuevo o cancela.",
+      "working": "En curso…"
+    },
     "details": "Detalles",
     "loading": "Cargando",
     "retry": "Reintentar"

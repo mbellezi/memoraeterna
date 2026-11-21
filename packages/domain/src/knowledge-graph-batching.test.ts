@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   defaultIdentityGrouping,
+  defaultIngestionLevers,
   defaultKnowledgeGraphBatching,
   identityGroupFor,
   identityGroupingSchema,
+  ingestionLeversSchema,
   knowledgeGraphBatchFor,
   knowledgeGraphBatchingSchema,
+  ladderKnowledgeGraphWindow,
   maxIdentityGroupRows,
   pinnedKnowledgeGraphBatch
 } from "./knowledge-graph-batching.js";
@@ -65,6 +68,7 @@ describe("knowledge-graph batches by writer locality (F3 D36)", () => {
   it("holds the values X7 confirmed: 3,500 characters with 12/12 caps on both sides (Q8)", () => {
     expect(defaultKnowledgeGraphBatching).toEqual({
       remote: { maxInputCharacters: 3_500, maxEntities: 12, maxRelations: 12 },
+      remoteWindowed: { maxInputCharacters: 10_500, maxEntities: 36, maxRelations: 36 },
       local: { maxInputCharacters: 3_500, maxEntities: 12, maxRelations: 12 }
     });
     expect(pinnedKnowledgeGraphBatch).toEqual(defaultKnowledgeGraphBatching.local);
@@ -94,11 +98,84 @@ describe("knowledge-graph batches by writer locality (F3 D36)", () => {
     expect(() =>
       knowledgeGraphBatchingSchema.parse({
         remote: { maxInputCharacters: 500, maxEntities: 24, maxRelations: 24 },
+        remoteWindowed: defaultKnowledgeGraphBatching.remoteWindowed,
         local: defaultKnowledgeGraphBatching.local
       })
     ).toThrow();
     expect(() =>
       knowledgeGraphBatchingSchema.parse({ remote: defaultKnowledgeGraphBatching.remote })
     ).toThrow();
+    // The window is a branch of its own: a configuration without it is incomplete.
+    expect(() =>
+      knowledgeGraphBatchingSchema.parse({
+        remote: defaultKnowledgeGraphBatching.remote,
+        local: defaultKnowledgeGraphBatching.local
+      })
+    ).toThrow();
+  });
+});
+
+describe("the windowed extraction's batch and levers (F6 D15, section 3.6)", () => {
+  it("gives a remote writer the window only when the caller extracts in windows", () => {
+    expect(knowledgeGraphBatchFor("remote", { pinned: false, windowed: true })).toBe(
+      defaultKnowledgeGraphBatching.remoteWindowed
+    );
+    expect(knowledgeGraphBatchFor("remote", { pinned: false, windowed: false })).toBe(
+      defaultKnowledgeGraphBatching.remote
+    );
+  });
+
+  it("never gives the window to a local or unknown writer, nor to a pinned run", () => {
+    for (const locality of ["local", null] as const)
+      expect(knowledgeGraphBatchFor(locality, { pinned: false, windowed: true })).toBe(
+        defaultKnowledgeGraphBatching.local
+      );
+    for (const locality of ["remote", "local", null] as const)
+      expect(knowledgeGraphBatchFor(locality, { pinned: true, windowed: true })).toBe(
+        pinnedKnowledgeGraphBatch
+      );
+  });
+
+  it("reads the window from the configuration it is given", () => {
+    const config = { ...defaultKnowledgeGraphBatching, remoteWindowed: ladderKnowledgeGraphWindow };
+    expect(knowledgeGraphBatchFor("remote", { pinned: false, windowed: true }, config)).toBe(
+      ladderKnowledgeGraphWindow
+    );
+  });
+
+  it("holds the ladder's second step at 7,000 characters with 24/24 caps (L2a)", () => {
+    expect(ladderKnowledgeGraphWindow).toEqual({
+      maxInputCharacters: 7_000,
+      maxEntities: 24,
+      maxRelations: 24
+    });
+  });
+
+  it("keeps every lever off by default, with one coverage repair", () => {
+    expect(defaultIngestionLevers).toEqual({
+      windowedExtraction: { enabled: false },
+      summaryOneCallOnRemote: { enabled: false },
+      coverageRepair: { maxRounds: 1 }
+    });
+  });
+
+  it("validates the levers: closed objects and at most three coverage repairs", () => {
+    expect(() =>
+      ingestionLeversSchema.parse({ ...defaultIngestionLevers, coverageRepair: { maxRounds: 4 } })
+    ).toThrow();
+    expect(() =>
+      ingestionLeversSchema.parse({ ...defaultIngestionLevers, coverageRepair: { maxRounds: 0.5 } })
+    ).toThrow();
+    expect(() =>
+      ingestionLeversSchema.parse({
+        ...defaultIngestionLevers,
+        windowedExtraction: { enabled: true, size: 10_500 }
+      })
+    ).toThrow();
+    expect(() => ingestionLeversSchema.parse({ windowedExtraction: { enabled: true } })).toThrow();
+    expect(
+      ingestionLeversSchema.parse({ ...defaultIngestionLevers, coverageRepair: { maxRounds: 0 } })
+        .coverageRepair.maxRounds
+    ).toBe(0);
   });
 });
