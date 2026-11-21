@@ -1606,8 +1606,7 @@
       "detailsCatalogue": "from the catalogue, all editable",
       "detailsFootnote": "The same fields the source page shows later.",
       "nextStructure": "Next: review the structure. Nothing is created before that.",
-      "nextConfirm": "Next: check before saving. Nothing is created before that.",
-      "containerNoText": "Without text, the record and the cover are saved; nothing is processed until there is text."
+      "nextConfirm": "Next: check before saving. Nothing is created before that."
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1740,6 +1739,12 @@
       "open": "Open",
       "importFailedUnknown": "The import stopped after the file was read.",
       "importFailedNext": "Choose the file again to try once more.",
+      "importFailedStage": "The import stopped at the “{stage}” stage.",
+      "importFailedRetryNext": "The source is already in the Library: try again to process it, without choosing the file again.",
+      "importFailedOpenNext": "The source is already in the Library: open it to start processing again from its page.",
+      "retrying": "Asking for the source to be processed again…",
+      "retryingShort": "Trying…",
+      "openSource": "Open the source",
       "importFailedStored": "The source “{title}” stayed in the Library."
     },
     "form": {

@@ -1385,6 +1385,93 @@ describe("review round 4", () => {
     expect(text(), "back on the start page").not.toContain("o-alienista.pdf");
   });
 
+  it("processes a source that stayed in the Library again, never asking for the file (B1)", async () => {
+    let processes = 0;
+    const process = vi.fn(() => {
+      processes += 1;
+      if (processes === 1) throw new Error("errors.common.unknown");
+      return { batchId: "00000000-0000-4000-8000-000000000b01", queued: [{ jobId: "j-2" }] };
+    });
+    const extractFileMetadata = vi.fn(() => alienistaFile);
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": extractFileMetadata,
+      "ingestion.importFile": () => {
+        throw new Error("errors.common.unknown");
+      },
+      "ingestion.findDuplicate": {
+        id: "00000000-0000-4000-8000-000000000601",
+        title: "O Alienista",
+        type: "Book"
+      },
+      "ingestion.process": process
+    });
+    const onSaved = vi.fn();
+    const onOpenSource = vi.fn();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={onSaved}
+        onOpenSource={onOpenSource}
+        portal={false}
+        autoChooseFile
+      />
+    );
+    await settle(6);
+    const alert = () => dom.document.querySelector('[role="alert"]')?.textContent ?? "";
+    expect(alert()).toContain("This file could not be imported.");
+    expect(alert(), "never invites a duplicate").not.toContain("Choose the file again");
+    expect(alert()).toContain("try again to process it");
+    expect(button("Choose another file"), "no second choice of the file").toBeUndefined();
+    expect(button("Open"), "Open stays").toBeTruthy();
+    await click(button("Retry")!);
+    await settle(4);
+    expect(process).toHaveBeenCalledTimes(1);
+    const request = (process.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(request.runKind).toBe("missing_stages");
+    expect((request.plan as { targetSourceItemIds: string[] }).targetSourceItemIds).toEqual([
+      "00000000-0000-4000-8000-000000000601"
+    ]);
+    // The same failure again: the same page, still no second import of the file.
+    expect(alert()).toContain("This file could not be imported.");
+    await click(button("Retry")!);
+    await settle(4);
+    expect(onSaved).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000601",
+      "import.status.queuedChildren"
+    );
+    expect(extractFileMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps “Choose another file” when nothing stayed in the Library (B1)", async () => {
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": alienistaFile,
+      "ingestion.importFile": () => {
+        throw new Error("errors.common.unknown");
+      },
+      "ingestion.findDuplicate": null
+    });
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        autoChooseFile
+      />
+    );
+    await settle(6);
+    expect(text()).toContain("Choose the file again to try once more.");
+    expect(button("Choose another file")).toBeTruthy();
+    expect(button("Retry")).toBeUndefined();
+  });
+
   it("moves an untitled part into the text without a bare heading (A6)", async () => {
     installApp({});
     await dom.render(

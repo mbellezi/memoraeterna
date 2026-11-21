@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, FileText, Globe2, Info, Laptop, Link2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileText, Globe2, Info, Link2, Network } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -502,14 +502,12 @@ export function Composer({
           : {})}
       note={
         // What the primary does next, never a promise it does not keep: a note waits for its text,
-        // a file goes to its structure or its confirmation first, and a book without text is saved
-        // with its record only (nothing is processed until there is text).
+        // a file goes to its structure or its confirmation first. A book without text says so once,
+        // in the box under its text (not again here).
         needsText ? (
           t("import.composer.textRequired")
         ) : isFile ? (
           t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
-        ) : container && !text.trim() ? (
-          t("import.composer.containerNoText")
         ) : (
           <span>
             {t("import.composer.modeLine")} <strong>{modeName}</strong>
@@ -579,7 +577,8 @@ export function Composer({
           main={
             <div className="grid gap-3">
               <PlaceLine
-                icon={isFile ? <FileText aria-hidden="true" /> : <Laptop aria-hidden="true" />}
+                // The line says where the item goes in the tree: the place glyph the other pages use.
+                icon={isFile ? <FileText aria-hidden="true" /> : <Network aria-hidden="true" />}
               >
                 {isFile ? (
                   <>

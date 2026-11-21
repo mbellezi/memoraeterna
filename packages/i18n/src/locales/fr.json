@@ -1606,8 +1606,7 @@
       "detailsCatalogue": "du catalogue, tout modifiable",
       "detailsFootnote": "Les mêmes champs que la page de la source affiche ensuite.",
       "nextStructure": "Ensuite : vérifier la structure. Rien n’est créé avant.",
-      "nextConfirm": "Ensuite : vérifier avant d’enregistrer. Rien n’est créé avant.",
-      "containerNoText": "Sans texte, la fiche et la couverture sont enregistrées ; rien n’est traité avant qu’il y ait du texte."
+      "nextConfirm": "Ensuite : vérifier avant d’enregistrer. Rien n’est créé avant."
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1740,6 +1739,12 @@
       "open": "Ouvrir",
       "importFailedUnknown": "L’import s’est arrêté après la lecture du fichier.",
       "importFailedNext": "Choisissez de nouveau le fichier pour réessayer.",
+      "importFailedStage": "L’importation s’est arrêtée à l’étape « {stage} ».",
+      "importFailedRetryNext": "La source est déjà dans la Bibliothèque : réessayez pour la traiter, sans choisir le fichier à nouveau.",
+      "importFailedOpenNext": "La source est déjà dans la Bibliothèque : ouvrez-la pour relancer le traitement depuis sa page.",
+      "retrying": "Demande d’un nouveau traitement de la source…",
+      "retryingShort": "Nouvel essai…",
+      "openSource": "Ouvrir la source",
       "importFailedStored": "La source « {title} » est restée dans la Bibliothèque."
     },
     "form": {

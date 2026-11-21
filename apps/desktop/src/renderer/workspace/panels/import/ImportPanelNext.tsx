@@ -73,6 +73,8 @@ type Phase =
       file: FileMetadataExtractionResult;
       /** What the Library holds for the file after the failure (main may have stored it). */
       stored: { id: string; title: string } | null;
+      /** The import's last stage main reported before it failed; null when it reported none. */
+      stage: FileImportProgress["stage"] | null;
     }
   | { name: "fileDetails"; file: FileMetadataExtractionResult; draft?: ComposerDraft }
   | {
@@ -188,6 +190,8 @@ export function ImportPanelNext({
   const confirmToken = useRef(0);
   /** A discard waiting for "Descartar e sair" (the panel's own leave question, frame 9b). */
   const [leaveTo, setLeaveTo] = useState<{ run: () => void } | null>(null);
+  /** The stage main last reported for the import under way (the failed page names it). */
+  const importStage = useRef<FileImportProgress["stage"] | null>(null);
   /** Whether a read file's details were changed (its Cancel asks only then). */
   const [fileDirty, setFileDirty] = useState(false);
   const recents = useRecentImports(active && phase.name === "start");
@@ -208,7 +212,8 @@ export function ImportPanelNext({
         () => window.app,
         active,
         () => runId.current,
-        (event) =>
+        (event) => {
+          if (event.stage) importStage.current = event.stage;
           setPhase((current) =>
             current.name === "reading"
               ? {
@@ -224,7 +229,8 @@ export function ImportPanelNext({
                   }
                 }
               : current
-          )
+          );
+        }
       ),
     [active]
   );
@@ -308,6 +314,7 @@ export function ImportPanelNext({
     }
     // The default path (D20): the import starts on the choice and does not stop. From here the
     // review can no longer be asked for, and the page names what it creates.
+    importStage.current = null;
     setPhase({
       name: "reading",
       progress: { requestId, stage: "storing_cover", progress: 1 },
@@ -337,8 +344,33 @@ export function ImportPanelNext({
           name: "importFailed",
           message,
           file,
-          stored: stored ? { id: stored.id, title: stored.title } : null
+          stored: stored ? { id: stored.id, title: stored.title } : null,
+          stage: importStage.current
         });
+    }
+  }
+
+  /**
+   * "Tentar de novo" on a failed import whose source stayed in the Library: the source page's own
+   * action (`ingestion.process`, the stages it lacks) on that source, never a second import of the
+   * file. A failure again shows the same page with its new cause.
+   */
+  async function retryStored(failed: Extract<Phase, { name: "importFailed" }>) {
+    if (!failed.stored || busy) return;
+    const sourceItemId = failed.stored.id;
+    setBusy(true);
+    try {
+      const plan = await settledPlan();
+      const result = await window.app.ingestion.process({
+        plan: { ...plan, targetSourceItemIds: [sourceItemId], scope: "source_only" },
+        runKind: "missing_stages",
+        trigger: "interactive_import"
+      });
+      saved(sourceItemId, confirmedStatus(result.queued));
+    } catch (error) {
+      if (mounted.current) setPhase({ ...failed, message: errorMessageKey(error), stage: null });
+    } finally {
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -697,6 +729,9 @@ export function ImportPanelNext({
             message={phase.message}
             file={phase.file}
             stored={phase.stored}
+            stage={phase.stage}
+            retrying={busy}
+            onRetry={() => void retryStored(phase)}
             onChooseAgain={() => void chooseFile()}
             {...(onOpenSource ? { onOpenSource } : {})}
             {...(onCancel ? { onClose: onCancel } : {})}

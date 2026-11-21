@@ -1606,8 +1606,7 @@
       "detailsCatalogue": "dal catalogo, tutto modificabile",
       "detailsFootnote": "Gli stessi campi che la pagina della fonte mostra poi.",
       "nextStructure": "Poi: rivedere la struttura. Nulla viene creato prima.",
-      "nextConfirm": "Poi: controllare prima di salvare. Nulla viene creato prima.",
-      "containerNoText": "Senza testo, si salvano la scheda e la copertina; nulla viene elaborato finché non c’è testo."
+      "nextConfirm": "Poi: controllare prima di salvare. Nulla viene creato prima."
     },
     "confirm": {
       "checking": "Ricerca di una fonte simile…",
@@ -1740,6 +1739,12 @@
       "open": "Apri",
       "importFailedUnknown": "L’importazione si è fermata dopo la lettura del file.",
       "importFailedNext": "Scegli di nuovo il file per riprovare.",
+      "importFailedStage": "L’importazione si è fermata alla fase “{stage}”.",
+      "importFailedRetryNext": "La fonte è già nella Biblioteca: riprova per elaborarla, senza scegliere di nuovo il file.",
+      "importFailedOpenNext": "La fonte è già nella Biblioteca: aprila per avviare di nuovo l’elaborazione dalla sua pagina.",
+      "retrying": "Richiesta di una nuova elaborazione della fonte…",
+      "retryingShort": "Nuovo tentativo…",
+      "openSource": "Apri la fonte",
       "importFailedStored": "La fonte «{title}» è rimasta nella Libreria."
     },
     "form": {

@@ -265,6 +265,9 @@ export function FileImportFailed({
   message,
   file,
   stored = null,
+  stage = null,
+  retrying = false,
+  onRetry,
   onChooseAgain,
   onOpenSource,
   onClose
@@ -274,32 +277,55 @@ export function FileImportFailed({
   file: FileMetadataExtractionResult;
   /** The source the Library holds for this file after the failure; null when there is none. */
   stored?: { id: string; title: string } | null;
+  /** The import's last stage main reported before the failure, when it reported one. */
+  stage?: FileImportProgress["stage"] | null;
+  /** "Tentar de novo" on the stored source is running. */
+  retrying?: boolean;
+  /** Processing the stored source again (the source page's action); never a second import. */
+  onRetry?: () => void;
   onChooseAgain: () => void;
   onOpenSource?: (sourceItemId: string) => void;
   onClose?: () => void;
 }) {
   const facts = fileFacts(t, file);
+  // The cause as specifically as the error allows: its own words, else the stage it stopped at.
   const cause =
-    message === "errors.common.unknown" ? t("import.flow.importFailedUnknown") : t(message);
+    message !== "errors.common.unknown"
+      ? t(message)
+      : stage && stage !== "completed"
+        ? t("import.flow.importFailedStage", {
+            values: { stage: t(stageKeys[stage]).replace(/…$/, "") }
+          })
+        : t("import.flow.importFailedUnknown");
+  // A source that stayed in the Library is processed again, never chosen again: a second choice
+  // of the file would make a duplicate of a source that exists.
+  const retry = stored && onRetry ? onRetry : null;
+  const next = stored
+    ? t(retry ? "import.flow.importFailedRetryNext" : "import.flow.importFailedOpenNext")
+    : t("import.flow.importFailedNext");
+  const openStored =
+    stored && onOpenSource ? (
+      <Button
+        variant="link"
+        size="sm"
+        className="min-h-0 px-0 py-0"
+        onClick={() => onOpenSource(stored.id)}
+      >
+        {t("import.flow.open")}
+      </Button>
+    ) : null;
   return (
     <ImportPageFrame
       surface="import-failed"
+      {...(retry ? { onSubmit: () => !retrying && retry() } : {})}
       footer={
         <ImportFooter
+          {...(retrying ? { status: t("import.flow.retrying") } : {})}
           note={
             stored ? (
               <span className="inline-flex flex-wrap items-center gap-x-2">
                 {t("import.flow.importFailedStored", { values: { title: stored.title } })}
-                {onOpenSource ? (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="min-h-0 px-0 py-0"
-                    onClick={() => onOpenSource(stored.id)}
-                  >
-                    {t("import.flow.open")}
-                  </Button>
-                ) : null}
+                {openStored}
               </span>
             ) : (
               t("import.readError.nothingMade")
@@ -313,9 +339,19 @@ export function FileImportFailed({
                   <Kbd>Esc</Kbd>
                 </Button>
               ) : null}
-              <FooterPrimary shortcut="⌘N" onClick={onChooseAgain} autoFocus>
-                {t("import.readError.chooseAnother")}
-              </FooterPrimary>
+              {retry ? (
+                <FooterPrimary disabled={retrying} onClick={retry} autoFocus>
+                  {t(retrying ? "import.flow.retryingShort" : "shell.actions.retry")}
+                </FooterPrimary>
+              ) : stored && onOpenSource ? (
+                <FooterPrimary shortcut={null} onClick={() => onOpenSource(stored.id)} autoFocus>
+                  {t("import.flow.openSource")}
+                </FooterPrimary>
+              ) : (
+                <FooterPrimary shortcut="⌘N" onClick={onChooseAgain} autoFocus>
+                  {t("import.readError.chooseAnother")}
+                </FooterPrimary>
+              )}
             </>
           }
         />
@@ -328,7 +364,7 @@ export function FileImportFailed({
         <PageTitle>{facts.title}</PageTitle>
         <ErrorBox role="alert">
           <strong className="font-semibold">{t("import.flow.importFailedLead")}</strong> {cause}{" "}
-          {t("import.flow.importFailedNext")}
+          {next}
         </ErrorBox>
       </div>
     </ImportPageFrame>

@@ -15,8 +15,8 @@ const noop = () => undefined;
  * The variants this module draws in its success mode (see `screen-variant.ts`):
  * - "committed": the read is over and the import is under way, nothing to do (frame 2c's default
  *   path: the file goes in and is processed in the mode, "Fechar (a importação continua)");
- * - "importFailed": the file was read but its import failed: the cause, the next step, and the
- *   source main left in the Library with "Abrir".
+ * - "importFailed": the file was read but its import failed at a stage: the cause, "Tentar de novo"
+ *   on the source main left in the Library (processed again, never chosen again), and "Abrir".
  */
 const variant = screenVariant;
 
@@ -49,6 +49,8 @@ function ReadingScreen() {
         message="errors.common.unknown"
         file={alienistaFile}
         stored={{ id: "00000000-0000-4000-8000-000000000601", title: "O Alienista" }}
+        stage="converting_document"
+        onRetry={noop}
         onChooseAgain={noop}
         onOpenSource={noop}
         onClose={noop}

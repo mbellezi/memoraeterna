@@ -629,9 +629,12 @@ function Excerpt({
     before.length <= headLength * 2
       ? cutAtWord(before, headLength * 2)
       : `${cutAtWord(before, headLength)} […] ${before.slice(before.length - headLength).replace(/^\S*\s/, "")}`;
-  const tail = boundary
-    ? cutAtWord(text.slice(boundary.offset, boundary.offset + tailLength * 2).trim(), tailLength)
-    : "";
+  // The text after the boundary ends where the row ends: never the next row's lines.
+  const tailEnd = Math.min(
+    boundary ? boundary.offset + tailLength * 2 : 0,
+    division.markdownEnd ?? Number.POSITIVE_INFINITY
+  );
+  const tail = boundary ? cutAtWord(text.slice(boundary.offset, tailEnd).trim(), tailLength) : "";
   return (
     <div className="grid gap-4">
       <p className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-secondary-foreground">

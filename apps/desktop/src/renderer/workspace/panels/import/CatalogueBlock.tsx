@@ -404,6 +404,35 @@ const isbnKey = (value: unknown) =>
   typeof value === "string" ? value.replace(/[^0-9X]/gi, "").toUpperCase() : "";
 
 /** One group of records (4a): its label, then a row per record; the chosen one carries "Usar". */
+/**
+ * A record's facts joined by " · ": each short fact keeps to one line, so a narrow row (the
+ * selected one, beside its button) breaks at a separator, never inside "2014" or "288 páginas".
+ */
+function MetaSegments({
+  parts,
+  className
+}: {
+  parts: ReadonlyArray<string | number | null | undefined>;
+  className?: string;
+}) {
+  const shown = parts.filter((part) => part !== null && part !== undefined && part !== "");
+  return (
+    <span className={cn("text-secondary-foreground", className)}>
+      {shown.map((part, at) => (
+        <span key={at}>
+          {at > 0 ? " " : null}
+          {/* The separator ends its fact's line; a long fact (many authors) may still wrap inside
+              itself rather than overflow. */}
+          <span className={String(part).length <= 32 ? "whitespace-nowrap" : undefined}>
+            {part}
+            {at < shown.length - 1 ? " ·" : null}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function RecordGroup({
   t,
   heading,
@@ -471,8 +500,9 @@ function RecordGroup({
                 <span className="font-reading text-base font-semibold text-foreground [overflow-wrap:anywhere]">
                   {candidate.title}
                 </span>
-                <span className="text-sm text-secondary-foreground [text-wrap:pretty]">
-                  {[
+                <MetaSegments
+                  className="text-sm"
+                  parts={[
                     candidate.creators.map((creator) => creator.name).join(", "),
                     // This edition's year (its publication date), not the work's first year.
                     [
@@ -484,10 +514,8 @@ function RecordGroup({
                       .filter(Boolean)
                       .join(", "),
                     pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+                  ]}
+                />
                 <span className="text-xs text-secondary-foreground">
                   {[
                     isbn ? `ISBN ${isbn}` : t("import.catalogue.noIsbn"),

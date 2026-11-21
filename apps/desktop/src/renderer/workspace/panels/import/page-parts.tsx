@@ -133,12 +133,14 @@ export function ImportPageFrame({
 }
 
 /**
- * Text column and margin: side by side when the panel holds both (600 + 48 + 300, frame 9a), the
- * margin under the text otherwise. The text column never shrinks below its 600 to make room.
+ * Text column and margin: side by side when the panel holds both (600 + 48 + a margin of 300 that
+ * grows to 400 where there is room, so a detail field is 220 px or more beside its label; frame
+ * 9a), the margin under the text otherwise. The text column keeps its 600 whenever they sit side by
+ * side.
  */
 export function PageGrid({ main, margin }: { main: ReactNode; margin?: ReactNode }) {
   return (
-    <div className="grid min-w-0 gap-10 @min-[60rem]/import:grid-cols-[minmax(0,37.5rem)_18.75rem] @min-[60rem]/import:gap-12">
+    <div className="grid min-w-0 gap-10 @min-[62.5rem]/import:grid-cols-[37.5rem_minmax(18.75rem,25rem)] @min-[62.5rem]/import:gap-12">
       <div className="min-w-0 max-w-[37.5rem]">{main}</div>
       {margin ? <aside className="min-w-0 max-w-[37.5rem]">{margin}</aside> : null}
     </div>
@@ -342,7 +344,7 @@ export function SideSheet({
       className={cn(
         "absolute inset-x-0 bottom-0 z-20 flex max-h-[55%] flex-col border-t border-border-strong bg-surface shadow-[var(--shadow-pop)]",
         "@min-[57rem]/import:inset-x-auto @min-[57rem]/import:right-0 @min-[57rem]/import:top-0",
-        "@min-[57rem]/import:bottom-0 @min-[57rem]/import:max-h-none @min-[57rem]/import:w-[23rem] @min-[57rem]/import:border-l @min-[57rem]/import:border-t-0"
+        "@min-[57rem]/import:bottom-0 @min-[57rem]/import:max-h-none @min-[57rem]/import:w-[23rem] @min-[66rem]/import:w-[26rem] @min-[57rem]/import:border-l @min-[57rem]/import:border-t-0"
       )}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-5 py-3">
@@ -511,7 +513,7 @@ export function StructureSkeleton() {
 export function EditFormSkeleton() {
   return (
     <div
-      className="grid min-w-0 gap-10 @min-[60rem]/import:grid-cols-[minmax(0,37.5rem)_18.75rem] @min-[60rem]/import:gap-12"
+      className="grid min-w-0 gap-10 @min-[62.5rem]/import:grid-cols-[37.5rem_minmax(18.75rem,25rem)] @min-[62.5rem]/import:gap-12"
       aria-hidden="true"
     >
       <div className="grid max-w-[37.5rem] content-start gap-4">

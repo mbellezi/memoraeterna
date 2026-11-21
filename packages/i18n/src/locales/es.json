@@ -1606,8 +1606,7 @@
       "detailsCatalogue": "del catálogo, todo editable",
       "detailsFootnote": "Los mismos campos que la página de la fuente muestra después.",
       "nextStructure": "Siguiente: revisar la estructura. No se crea nada antes.",
-      "nextConfirm": "Siguiente: revisar antes de guardar. No se crea nada antes.",
-      "containerNoText": "Sin texto, se guardan la ficha y la portada; nada se procesa hasta que haya texto."
+      "nextConfirm": "Siguiente: revisar antes de guardar. No se crea nada antes."
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1740,6 +1739,12 @@
       "open": "Abrir",
       "importFailedUnknown": "La importación se detuvo después de leer el archivo.",
       "importFailedNext": "Elige el archivo de nuevo para intentarlo otra vez.",
+      "importFailedStage": "La importación se detuvo en la etapa “{stage}”.",
+      "importFailedRetryNext": "La fuente ya está en la Biblioteca: inténtalo de nuevo para procesarla, sin elegir el archivo otra vez.",
+      "importFailedOpenNext": "La fuente ya está en la Biblioteca: ábrela para iniciar el procesamiento de nuevo desde su página.",
+      "retrying": "Pidiendo que la fuente se procese de nuevo…",
+      "retryingShort": "Intentando…",
+      "openSource": "Abrir la fuente",
       "importFailedStored": "La fuente «{title}» quedó en la Biblioteca."
     },
     "form": {

@@ -331,11 +331,11 @@ export function SourceEditForm({
                     }
                   })}
                   {firstChanged ? (
-                    // Below 60rem the details sit under the text: this reaches the changed field.
+                    // Below 62.5rem the details sit under the text: this reaches the changed field.
                     <Button
                       variant="link"
                       size="sm"
-                      className="min-h-0 px-0 py-0 @min-[60rem]/import:hidden"
+                      className="min-h-0 px-0 py-0 @min-[62.5rem]/import:hidden"
                       onClick={showChanged}
                     >
                       {t("import.edit.showChanged")}
