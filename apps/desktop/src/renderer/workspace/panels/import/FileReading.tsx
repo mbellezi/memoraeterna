@@ -305,12 +305,7 @@ export function FileImportFailed({
     : t("import.flow.importFailedNext");
   const openStored =
     stored && onOpenSource ? (
-      <Button
-        variant="link"
-        size="sm"
-        className="min-h-0 px-0 py-0"
-        onClick={() => onOpenSource(stored.id)}
-      >
+      <Button variant="link" size="sm" onClick={() => onOpenSource(stored.id)}>
         {t("import.flow.open")}
       </Button>
     ) : null;

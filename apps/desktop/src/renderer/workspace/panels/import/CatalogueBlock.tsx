@@ -307,7 +307,7 @@ export function CatalogueBlock({
           <Lock aria-hidden="true" />
           <span>{t("import.catalogue.off")}</span>
           {onOpenSettings ? (
-            <Button variant="link" size="sm" className="min-h-0 px-0 py-0" onClick={onOpenSettings}>
+            <Button variant="link" size="sm" onClick={onOpenSettings}>
               {t("import.catalogue.offLink")}
             </Button>
           ) : null}

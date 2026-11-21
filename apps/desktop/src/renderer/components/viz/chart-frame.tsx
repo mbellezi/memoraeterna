@@ -232,7 +232,6 @@ export function ChartFrame({
               <Button
                 variant="link"
                 size="sm"
-                className="px-1"
                 aria-controls={bodyId}
                 onClick={() => onViewChange(showsTable ? "chart" : "table")}
               >

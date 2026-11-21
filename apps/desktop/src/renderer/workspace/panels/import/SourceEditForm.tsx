@@ -335,7 +335,7 @@ export function SourceEditForm({
                     <Button
                       variant="link"
                       size="sm"
-                      className="min-h-0 px-0 py-0 @min-[62.5rem]/import:hidden"
+                      className="@min-[62.5rem]/import:hidden"
                       onClick={showChanged}
                     >
                       {t("import.edit.showChanged")}
