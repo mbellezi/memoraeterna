@@ -18,6 +18,7 @@ import {
   createTopicOverviewRepository,
   createTopicTreeRepository,
   pageSql,
+  resolvedPageSql,
   resolvePostgresSidecarPaths,
   runMigrations,
   type PgPool,
@@ -986,6 +987,178 @@ describe.skipIf(!sidecarInstalled)("the Inbox on a real PostgreSQL database", ()
     expect(await inbox.act({ kind: "backlog", id, action: "dismiss" })).toEqual({ status: "gone" });
     expect(await inbox.act({ kind: "duplicate", id, action: "apply" })).toEqual({
       status: "unsupported"
+    });
+  });
+
+  describe("what was decided since a moment (FU-10)", () => {
+    const hourAgo = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+    it("lists the items closed since the moment, newest first, with who decided and whether it can be taken back", async () => {
+      const keep = await seedSuggestion("supports", 0.64);
+      const contradiction = await seedRelation("contradicts");
+      const withdrawn = await seedRelation("supports", true);
+      // A suggestion that routes nowhere (a high confidence) is no Inbox item: its Keep is not listed.
+      const quiet = await seedSuggestion("supports", 0.97);
+      await inbox.act({ kind: "suggestion", id: keep.id, action: "apply" });
+      await inbox.act({ kind: "contradiction", id: contradiction.id, action: "dismiss" });
+      await inbox.act({ kind: "withdrawn", id: withdrawn.id, action: "dismiss" });
+      await new RelationReviewService({ getPool: () => pool ?? null, relationsChanged }).review({
+        relationId: quiet.id,
+        verdict: "keep"
+      });
+
+      const [noteA, noteB] = [await seedNote("Nap"), await seedNote("Sleep")];
+      await finding("duplicate", "dup:1", { reason: "vector", cosine: 0.98 }, [
+        `memora://note/${noteA.id}`,
+        `memora://note/${noteB.id}`
+      ]);
+      await finding("backlog", "match:abc", {
+        task: "match",
+        reason: "decider_changed",
+        notes: 12
+      });
+      await finding("budget", "money_100:2026-10", { month: "2026-10" });
+      const duplicate = await openFindingId("duplicate");
+      await inbox.act({ kind: "duplicate", id: duplicate, action: "dismiss" });
+      // A finding that stopped holding is closed by the Gardener: nobody is named.
+      await createGardenerFindingRepository(pool!).resolve("budget", ["money_100:2026-10"]);
+      const subject = await seedNote("Subject");
+      const quarantine = await seedQuarantine(`note:${subject.id}`);
+      await inbox.act({ kind: "quarantined", id: quarantine.id, action: "dismiss" });
+
+      const resolved = await inbox.resolved({ since: hourAgo() });
+      expect(resolved.total).toBe(6);
+      const byKey = Object.fromEntries(
+        resolved.items.map((item) => [`${item.kind}:${item.id}`, item])
+      );
+      expect(Object.keys(byKey)).toHaveLength(6);
+      expect(byKey[`suggestion:${keep.id}`]).toMatchObject({
+        resolution: "kept",
+        by: "owner",
+        variant: "relation",
+        undoable: false,
+        params: { relationType: "supports" }
+      });
+      expect(byKey[`suggestion:${keep.id}`]!.objects.map((object) => object.kind)).toEqual([
+        "note",
+        "note"
+      ]);
+      expect(byKey[`contradiction:${contradiction.id}`]).toMatchObject({
+        resolution: "removed",
+        by: "owner",
+        undoable: false
+      });
+      // A withdrawn relation keeps its kind and says who withdrew it.
+      expect(byKey[`withdrawn:${withdrawn.id}`]).toMatchObject({
+        resolution: "removed",
+        variant: "explainer"
+      });
+      expect(byKey[`suggestion:${quiet.id}`]).toBeUndefined();
+      expect(byKey[`duplicate:${duplicate}`]).toMatchObject({
+        resolution: "dismissed",
+        by: "owner",
+        variant: "vector",
+        undoable: true
+      });
+      expect(byKey[`duplicate:${duplicate}`]!.objects.map((object) => object.title).sort()).toEqual(
+        ["Nap", "Sleep"]
+      );
+      const budgetId = Object.keys(byKey).find((key) => key.startsWith("budget:"))!;
+      expect(byKey[budgetId]).toMatchObject({
+        resolution: "resolved",
+        by: null,
+        variant: "money_100",
+        undoable: false
+      });
+      expect(byKey[`quarantined:${quarantine.id}`]).toMatchObject({
+        resolution: "dismissed",
+        by: "owner",
+        undoable: true,
+        objects: [{ kind: "note", id: subject.id, title: "Subject" }]
+      });
+      // Newest first.
+      const times = resolved.items.map((item) => item.at);
+      expect([...times].sort().reverse()).toEqual(times);
+      // The open items are not here: the backlog finding was never closed.
+      expect(Object.keys(byKey).some((key) => key.startsWith("backlog:"))).toBe(false);
+    });
+
+    it("lists no verdict on a relation from before migration 0056, which was never an Inbox item", async () => {
+      const notes = [await seedNote("Old A"), await seedNote("Old B")].sort((a, b) =>
+        a.id < b.id ? -1 : 1
+      );
+      const legacy = await pool!.query<{ id: string }>(
+        `insert into atomic_note_relations (source_atomic_note_id, target_atomic_note_id,
+           relation_type, direction, band, probability, final_score, explanation, status)
+         values ($1, $2, 'supports', 'lo_to_hi', null, null, 0.7, 'Why.', 'pending_review')
+         returning id`,
+        [notes[0]!.id, notes[1]!.id]
+      );
+      const id = legacy.rows[0]!.id;
+      // It is no suggestion (it reads as applied), so the Inbox never held it ...
+      expect((await inbox.list({})).items).toEqual([]);
+      // ... and the owner's Keep of it, from the note page, is not a resolved Inbox item either.
+      await new RelationReviewService({ getPool: () => pool ?? null, relationsChanged }).review({
+        relationId: id,
+        verdict: "keep"
+      });
+      const events = await pool!.query("select 1 from relation_events where relation_id = $1", [
+        id
+      ]);
+      expect(events.rowCount).toBe(1);
+      expect(await inbox.resolved({ since: hourAgo() })).toEqual({ items: [], total: 0 });
+    });
+
+    it("lists nothing before the moment, honours the page's size and keeps the exact total", async () => {
+      const first = await seedSuggestion("supports", 0.5);
+      const second = await seedSuggestion("supports", 0.5);
+      await inbox.act({ kind: "suggestion", id: first.id, action: "apply" });
+      await inbox.act({ kind: "suggestion", id: second.id, action: "dismiss" });
+      const none = await inbox.resolved({ since: new Date(Date.now() + 60_000).toISOString() });
+      expect(none).toEqual({ items: [], total: 0 });
+      const page = await inbox.resolved({ since: hourAgo(), limit: 1 });
+      expect(page.items).toHaveLength(1);
+      expect(page.total).toBe(2);
+      // A verdict dated before the window is outside it, whatever it was.
+      await pool!.query(
+        `update relation_events set at = now() - interval '2 days' where relation_id = $1`,
+        [first.id]
+      );
+      await pool!.query(
+        `update relation_match_runs set started_at = now() - interval '2 days'
+          where id in (select run_id from relation_events where relation_id = $1)`,
+        [first.id]
+      );
+      expect((await inbox.resolved({ since: hourAgo() })).total).toBe(1);
+    });
+
+    it("takes a dismissal back, and the item is no longer resolved but open again", async () => {
+      await finding("duplicate", "dup:1", { reason: "title" });
+      const id = await openFindingId("duplicate");
+      await inbox.act({ kind: "duplicate", id, action: "dismiss" });
+      expect((await inbox.resolved({ since: hourAgo() })).total).toBe(1);
+      await inbox.act({ kind: "duplicate", id, action: "undo" });
+      expect(await inbox.resolved({ since: hourAgo() })).toEqual({ items: [], total: 0 });
+      expect((await inbox.counts()).byKind.duplicate).toBe(1);
+    });
+
+    it("reads each store by its time and not a table of the library (EXPLAIN)", async () => {
+      const db = pool!;
+      // The review runs are found by their start time, then their events by run: no scan of every
+      // relation event. Findings and outcomes are the Gardener's small tables.
+      const { rows } = await db.query<{ "QUERY PLAN": string }>(`explain ${resolvedPageSql}`, [
+        hourAgo(),
+        50
+      ]);
+      const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+      expect(plan).toContain("relation_match_runs");
+      expect(plan).toContain("relation_events");
+    });
+
+    it("rejects a request that is not an instant or asks for too many", async () => {
+      await expect(inbox.resolved({ since: "today" })).rejects.toThrow();
+      await expect(inbox.resolved({ since: hourAgo(), limit: 0 })).rejects.toThrow();
+      await expect(inbox.resolved({ since: hourAgo(), limit: 51 })).rejects.toThrow();
     });
   });
 

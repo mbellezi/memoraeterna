@@ -8,6 +8,8 @@ import {
   InboxCountsSchema,
   InboxItemSchema,
   InboxListInputSchema,
+  InboxResolvedInputSchema,
+  InboxResolvedSchema,
   compareInboxPositions,
   emptyInboxCounts,
   inboxActions,
@@ -15,6 +17,8 @@ import {
   inboxErrorKeys,
   inboxItemKey,
   inboxKinds,
+  inboxResolutions,
+  inboxResolvedLimits,
   inboxRiskRank,
   inboxTime,
   inboxVariants,
@@ -108,6 +112,66 @@ describe("the inbox.* contracts", () => {
     expect(inboxItemKey({ kind: "quarantined", id: "topic-overview|note:x" })).toBe(
       "quarantined:topic-overview|note:x"
     );
+  });
+});
+
+describe("inbox.resolved (FU-10)", () => {
+  const closed = {
+    kind: "suggestion",
+    id: id(5),
+    resolution: "kept",
+    by: "owner",
+    at: "2026-11-20T23:14:00.123456Z",
+    variant: "relation",
+    params: { relationType: "supports" },
+    objects: [{ kind: "note", id: id(2), title: "Naps" }],
+    undoable: false
+  } as const;
+
+  it("asks for an instant and a bounded page, with the page's size defaulted", () => {
+    expect(InboxResolvedInputSchema.parse({ since: "2026-11-20T03:00:00.000Z" })).toEqual({
+      since: "2026-11-20T03:00:00.000Z",
+      limit: inboxResolvedLimits.default
+    });
+    for (const bad of [
+      {},
+      { since: "today" },
+      { since: "2026-11-20T03:00:00.000Z", limit: 0 },
+      { since: "2026-11-20T03:00:00.000Z", limit: inboxResolvedLimits.max + 1 },
+      { since: "2026-11-20T03:00:00.000Z", extra: true }
+    ])
+      expect(InboxResolvedInputSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it("answers closed items with how they were closed, who decided and whether undo applies", () => {
+    expect(InboxResolvedSchema.parse({ items: [closed], total: 1 })).toEqual({
+      items: [closed],
+      total: 1
+    });
+    // A store that does not say who closed an item says null, never a guess.
+    expect(
+      InboxResolvedSchema.parse({
+        items: [{ ...closed, resolution: "resolved", by: null }],
+        total: 1
+      }).items[0]?.by
+    ).toBeNull();
+    for (const resolution of inboxResolutions)
+      expect(
+        InboxResolvedSchema.safeParse({ items: [{ ...closed, resolution }], total: 1 }).success
+      ).toBe(true);
+    for (const bad of [
+      { ...closed, resolution: "undone" },
+      { ...closed, by: "gardener" },
+      { ...closed, undoable: undefined },
+      { ...closed, extra: 1 }
+    ])
+      expect(InboxResolvedSchema.safeParse({ items: [bad], total: 1 }).success).toBe(false);
+    expect(
+      InboxResolvedSchema.safeParse({
+        items: Array(inboxResolvedLimits.max + 1).fill(closed),
+        total: 51
+      }).success
+    ).toBe(false);
   });
 });
 

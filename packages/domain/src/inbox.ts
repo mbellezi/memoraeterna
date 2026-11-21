@@ -243,3 +243,63 @@ export function compareInboxPositions(a: InboxPosition, b: InboxPosition): numbe
 export function inboxTime(date: Date): string {
   return `${date.toISOString().slice(0, 23)}000Z`;
 }
+
+// ---------------------------------------------------------------------------
+// inbox.resolved (FU-10): what was decided since a moment, for "Resolvidas hoje" and "Ver resolvidas"
+
+/** The most items one `inbox.resolved` answer lists; the total is exact. */
+export const inboxResolvedLimits = { default: 50, max: 50 } as const;
+
+/**
+ * How an item was closed: the owner kept or removed a relation, or dismissed an item; a finding
+ * that stopped holding was `resolved`. Nothing is struck through: the list says who decided.
+ */
+export const inboxResolutions = ["kept", "removed", "dismissed", "resolved"] as const;
+export const InboxResolutionSchema = z.enum(inboxResolutions);
+export type InboxResolution = z.infer<typeof InboxResolutionSchema>;
+
+/**
+ * `inbox.resolved`: the items closed at or after `since` (the renderer's start of today, as an
+ * instant), newest first. The stores that keep no decision time (a change-set review) are not read.
+ */
+export const InboxResolvedInputSchema = z
+  .object({
+    since: isoTimestamp,
+    limit: int(1, inboxResolvedLimits.max).default(inboxResolvedLimits.default)
+  })
+  .strict();
+export type InboxResolvedInput = z.input<typeof InboxResolvedInputSchema>;
+
+/**
+ * One closed item. `kind`, `id`, `variant`, `params` and `objects` are what the open item had, so
+ * the interface words it from the same message keys; `by` is `owner` for a verdict a person gave and
+ * null when the store does not say who closed it (unknown stays unknown).
+ */
+export const InboxResolvedItemSchema = z
+  .object({
+    kind: InboxKindSchema,
+    id: z.string().min(1).max(inboxReadLimits.idMax),
+    resolution: InboxResolutionSchema,
+    by: z.literal("owner").nullable(),
+    at: isoTimestamp,
+    variant: z.string().min(1).max(inboxReadLimits.variantMax),
+    params: TopicMessageParamsSchema,
+    objects: z.array(InboxObjectSchema).max(inboxReadLimits.objectsMax),
+    /**
+     * `inbox.act` with `undo` takes the dismissal back: true for the owner's dismissal of a finding
+     * or a quarantined subject, false for a relation's Keep or Remove (final, I-R3) and for a
+     * finding that stopped holding.
+     */
+    undoable: z.boolean()
+  })
+  .strict();
+export type InboxResolvedItem = z.infer<typeof InboxResolvedItemSchema>;
+
+export const InboxResolvedSchema = z
+  .object({
+    items: z.array(InboxResolvedItemSchema).max(inboxResolvedLimits.max),
+    /** Every item closed since, whatever the page. */
+    total: count
+  })
+  .strict();
+export type InboxResolved = z.infer<typeof InboxResolvedSchema>;

@@ -1,13 +1,14 @@
 import type { IpcMain } from "electron";
 
-import { InboxActInputSchema, InboxListInputSchema } from "@app/domain";
+import { InboxActInputSchema, InboxListInputSchema, InboxResolvedInputSchema } from "@app/domain";
 import { z } from "zod";
 
 import { ipcChannels } from "../../../shared/ipc.js";
+import { inboxResolvedChannels } from "../../../shared/ipc-inbox.js";
 import type { InboxService } from "./inbox-service.js";
 
 /** What the handlers need of the service (tests pass a fake). */
-export type InboxPort = Pick<InboxService, "list" | "counts" | "act">;
+export type InboxPort = Pick<InboxService, "list" | "counts" | "act" | "resolved">;
 
 /**
  * `inbox.*` (F4 D29, spec 3.10): every request is validated here before the service sees it, and
@@ -23,5 +24,9 @@ export function registerInboxIpc(ipc: Pick<IpcMain, "handle">, service: InboxPor
   });
   ipc.handle(ipcChannels.inboxAct, (_event, payload: unknown) =>
     service.act(InboxActInputSchema.parse(payload))
+  );
+  // FU-10: what was decided since the start of the person's day (its own channel, see `ipc-inbox.ts`).
+  ipc.handle(inboxResolvedChannels.resolved, (_event, payload: unknown) =>
+    service.resolved(InboxResolvedInputSchema.parse(payload))
   );
 }
