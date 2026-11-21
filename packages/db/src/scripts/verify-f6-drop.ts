@@ -49,7 +49,7 @@ const fixtureFile = resolve(dirname(fileURLToPath(import.meta.url)), "verify-f6-
 const graphName = "memora_knowledge";
 
 interface Journal {
-  entries: Array<{ tag: string }>;
+  entries: Array<{ tag: string; when: number }>;
 }
 
 interface Dropped {
@@ -340,6 +340,81 @@ async function keptChecksums(
   return { sums, skipped };
 }
 
+/**
+ * The newest `created_at` in the migration history; fails when it is later than 0068's journal
+ * `when` (drizzle applies only migrations newer than the newest applied one, so it would skip 0068).
+ */
+async function historyNewest(db: PgPool, journal: Journal): Promise<number | null> {
+  const max = (
+    await db.query<{ max: string | null }>(
+      "select max(created_at)::text as max from drizzle.__drizzle_migrations"
+    )
+  ).rows[0]?.max;
+  const newest = max === null || max === undefined ? null : Number(max);
+  const when = journal.entries.find((entry) => entry.tag === migrationName)!.when;
+  assert.ok(
+    newest === null || newest < when,
+    `a migration created at ${newest}, after 0068 (${when}), is already applied: drizzle would skip 0068`
+  );
+  return newest;
+}
+
+/** What gate M records before the drop (spec 3.7, T210 round 2); fails on what must be 0. */
+async function gateFacts(db: PgPool, dropped: Dropped, journal: Journal) {
+  const historyMaxCreatedAt = await historyNewest(db, journal);
+  const when = journal.entries.find((entry) => entry.tag === migrationName)!.when;
+  // The link table is the dropped table with an entity column; the claims table the other one.
+  const link = (
+    await db.query<{ table: string }>(
+      `select table_name as table from information_schema.columns
+        where table_schema = 'public' and table_name = any($1::text[]) and column_name = 'entity_id'`,
+      [dropped.tables]
+    )
+  ).rows[0]?.table;
+  assert.ok(link, "one dropped table links entities");
+  const claims = dropped.tables.find((table) => table !== link)!;
+  const fk = dropped.constraints[0]!;
+  const claimColumn = dropped.columns.find((entry) => entry.table === fk.table)!.column;
+  const count = async (text: string, values: unknown[] = []) =>
+    Number((await db.query<{ n: string }>(`select (${text})::text as n`, values)).rows[0]?.n ?? 0);
+  const linksWithClaimOnly = await count(
+    `select count(*) from "${fk.table}" where "${claimColumn}" is not null
+        and (chunk_id is null or source_item_id is null)`
+  );
+  assert.equal(linksWithClaimOnly, 0, "no note link exists only through a claim");
+  const claimOnly = (
+    await db.query<{ id: string }>(
+      `select distinct l.entity_id as id from "${link}" l
+        where not exists (select 1 from entity_mentions m where m.entity_id = l.entity_id)
+          and not exists (select 1 from atomic_note_entity_links n where n.entity_id = l.entity_id)
+          and not exists (select 1 from entity_relations r
+                           where r.subject_entity_id = l.entity_id or r.object_entity_id = l.entity_id)`
+    )
+  ).rows.map((row) => row.id);
+  const tablespaces =
+    (await count(
+      `select count(*) from pg_class where reltablespace <> 0 and reltablespace not in
+         (select oid from pg_tablespace where spcname in ('pg_default', 'pg_global'))`
+    )) +
+    (await count(
+      "select count(*) from pg_tablespace where spcname not in ('pg_default', 'pg_global')"
+    ));
+  assert.equal(tablespaces, 0, "no non-default tablespace");
+  return {
+    facts: {
+      historyCount: await historyCount(db),
+      historyMaxCreatedAt,
+      migrationWhen: when,
+      claimRows: await count(`select count(*) from "${claims}"`),
+      claimEntityLinkRows: await count(`select count(*) from "${link}"`),
+      linksWithClaimOnly,
+      claimOnlyEntities: claimOnly.length,
+      nonDefaultTablespaces: tablespaces
+    },
+    claimOnly
+  };
+}
+
 async function verifyAfter(db: PgPool, dropped: Dropped, label: string): Promise<void> {
   for (const table of dropped.tables) {
     const found = await db.query<{ name: string | null }>("select to_regclass($1)::text as name", [
@@ -529,6 +604,7 @@ async function historyCount(db: PgPool): Promise<number> {
 /** Before, migrate (timed), after, on a database already at the migration before 0068. */
 async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped: Dropped) {
   const on = await verifyBefore(db, dropped);
+  const gate = await gateFacts(db, dropped, journal);
   const before = await shape(db);
   const countsBefore = await tableCounts(db);
   const sumsBefore = await keptChecksums(db, dropped, countsBefore);
@@ -553,8 +629,17 @@ async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped
   const expected = withoutDropped(before, dropped, on);
   for (const key of Object.keys(expected) as Array<keyof Shape>)
     assertSameLines(after[key], expected[key], `only the dropped definitions left: ${key}`);
+  const claimOnlyEntitiesLeft = Number(
+    (
+      await db.query<{ n: string }>(
+        "select count(*)::text as n from entities where id = any($1::uuid[])",
+        [gate.claimOnly]
+      )
+    ).rows[0]?.n ?? 0
+  );
   return {
     migrationMs,
+    gate: { ...gate.facts, claimOnlyEntitiesLeft },
     definitionsOnDroppedColumns: on.constraints,
     droppedRows: rowsBefore,
     keptTables: Object.keys(keptCounts).length,
@@ -609,6 +694,9 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
     // Batches of one: the loop runs, not only the first statement.
     const graphPresent = await verifyClaimCleanup(history, "with the graph", 1);
     assert.equal(graphPresent.claimNodesBefore, 2, "the graph held two Claim vertices");
+    // The fixture's entity 22 is linked only by claim 32: 0068 keeps it (item 5 is not applied).
+    assert.equal(drop.gate.claimOnlyEntities, 1, "the fixture holds one entity only a claim links");
+    assert.equal(drop.gate.claimOnlyEntitiesLeft, 1, "0068 keeps that entity");
 
     // 2. An empty database from the baseline: the same shape, and no graph to clean.
     const empty = await database("memora_f6_drop_empty");
@@ -631,6 +719,7 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
       keptTables: drop.keptTables,
       keptTablesWithRows: drop.keptTablesWithRows,
       migrationMs: drop.migrationMs,
+      gate: drop.gate,
       definitionsOnDroppedColumns: drop.definitionsOnDroppedColumns,
       checksummedTables: drop.checksummedTables,
       checksumRowBound: drop.checksumRowBound,
@@ -764,6 +853,9 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
       historyAtStart <= position,
       `the clone already holds ${historyAtStart} migrations (0068 is number ${position + 1}): clone the base again`
     );
+    // Read before the earlier migrations run: a later migration already applied would make drizzle
+    // skip every older one, 0068 included.
+    const atStart = await historyNewest(pool, journal);
     const started = performance.now();
     await migrateTo(pool, journal, workDir, false);
     const earlierMs = Math.round(performance.now() - started);
@@ -774,6 +866,7 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
       profile: relative(workspaceRoot, clone),
       migrations: journal.entries.length,
       historyAtStart,
+      historyMaxCreatedAtStart: atStart,
       earlierPending: position - historyAtStart,
       earlierMs,
       dropped,
@@ -782,6 +875,7 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
       keptTablesWithRows: drop.keptTablesWithRows,
       keptRows: drop.keptRows,
       migrationMs: drop.migrationMs,
+      gate: drop.gate,
       definitionsOnDroppedColumns: drop.definitionsOnDroppedColumns,
       checksummedTables: drop.checksummedTables,
       checksumRowBound: drop.checksumRowBound,
