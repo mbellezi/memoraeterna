@@ -117,4 +117,62 @@ describe("slider behaviour", () => {
     await dom.act(() => handlers().onBlur!(at("2")));
     expect(onValueCommit).not.toHaveBeenCalled();
   });
+
+  const slider = (value: number, onValueCommit: (value: number) => void) => (
+    <Slider
+      aria-label="x"
+      value={value}
+      min={0}
+      max={10}
+      onValueChange={noop}
+      onValueCommit={onValueCommit}
+    />
+  );
+
+  it("commits once on a keyboard change (the key up) and once more on a blur after a further change", async () => {
+    const onValueCommit = vi.fn();
+    await dom.render(slider(2, onValueCommit));
+    await dom.act(() => handlers().onChange!(at("3")));
+    await dom.render(slider(3, onValueCommit));
+    await dom.act(() => handlers().onKeyUp!(at("3")));
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit).toHaveBeenLastCalledWith(3);
+    await dom.act(() => handlers().onChange!(at("4")));
+    await dom.render(slider(4, onValueCommit));
+    await dom.act(() => handlers().onBlur!(at("4")));
+    expect(onValueCommit).toHaveBeenCalledTimes(2);
+    expect(onValueCommit).toHaveBeenLastCalledWith(4);
+    await dom.act(() => handlers().onBlur!(at("4")));
+    expect(onValueCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it("commits nothing after the value changed from outside: a reset or a load is not the person's move", async () => {
+    const onValueCommit = vi.fn();
+    await dom.render(slider(2, onValueCommit));
+    // The parent loads another value; the person only focuses the slider and leaves it.
+    await dom.render(slider(7, onValueCommit));
+    await dom.act(() => handlers().onKeyUp!(at("7")));
+    await dom.act(() => handlers().onBlur!(at("7")));
+    expect(onValueCommit).not.toHaveBeenCalled();
+    // A move after the load is committed as usual.
+    await dom.act(() => handlers().onChange!(at("8")));
+    await dom.render(slider(8, onValueCommit));
+    await dom.act(() => handlers().onPointerUp!(at("8")));
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit).toHaveBeenLastCalledWith(8);
+    // A reset after a commit is again outside.
+    await dom.render(slider(2, onValueCommit));
+    await dom.act(() => handlers().onBlur!(at("2")));
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the visible value from assistive technology (aria-valuetext says it) and formats in the platform's language by default", () => {
+    const html = renderToStaticMarkup(
+      <Slider aria-label="x" value={1234.5} min={0} max={2000} onValueChange={noop} />
+    );
+    const shown = new Intl.NumberFormat().format(1234.5);
+    expect(html).toMatch(/<output[^>]*aria-hidden="true"/u);
+    expect(html).toContain(`aria-valuetext="${shown}"`);
+    expect(html).toContain(`>${shown}</output>`);
+  });
 });

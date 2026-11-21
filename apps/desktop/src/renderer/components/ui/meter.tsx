@@ -80,7 +80,8 @@ export function meterGeometry({
  * a hairline of `--border-subtle` so an empty track still shows its length, a solid `--accent` fill (8.4:1 on the track in dark, 5.1:1 in light), an optional limit tick in
  * `--text-primary` that stands 3 px above and below the track, and the value always in words
  * on the label's line, with the state as a word. Role `progressbar` without a limit and `meter` with
- * one (or `kind`); `aria-valuenow`, the range and `aria-valuetext` (the value words, then the state
+ * one (or `kind`), except that an indeterminate meter is always a `progressbar` with no `aria-valuenow`;
+ * a value that is not a number, or `max <= min`, omits `aria-valuenow` and draws an empty track; `aria-valuenow`, the range and `aria-valuetext` (the value words, then the state
  * word) are set for assistive technology. Past the limit the extra is solid `--warning` beside the
  * triangle and the word, so no state leans on colour. No opacity and no animation: the bar is
  * redrawn to the new value, and the only motion is the running ring of an indeterminate one (still
@@ -105,10 +106,18 @@ export function Meter({
   const ownId = useId();
   const meterId = id ?? ownId;
   const labelId = `${meterId}-label`;
+  // An unknown share is work in progress, whatever `limit` or `kind` say: always a progressbar.
   const role =
-    (kind ?? (limit === undefined ? "progress" : "measure")) === "measure"
+    !indeterminate && (kind ?? (limit === undefined ? "progress" : "measure")) === "measure"
       ? "meter"
       : "progressbar";
+  // A value that is not a number, or a scale with no width, has no `aria-valuenow` and draws an empty track.
+  const known =
+    !indeterminate &&
+    Number.isFinite(value) &&
+    Number.isFinite(min) &&
+    Number.isFinite(max) &&
+    max > min;
   const geometry = indeterminate
     ? { fill: 0, over: 0, tick: null, isOver: false }
     : meterGeometry({ value, min, max, ...(limit === undefined ? {} : { limit }) });
@@ -141,9 +150,9 @@ export function Meter({
           id={meterId}
           role={role}
           aria-labelledby={labelId}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          {...(indeterminate ? {} : { "aria-valuenow": Math.min(max, Math.max(min, value)) })}
+          {...(Number.isFinite(min) ? { "aria-valuemin": min } : {})}
+          {...(Number.isFinite(max) ? { "aria-valuemax": max } : {})}
+          {...(known ? { "aria-valuenow": Math.min(max, Math.max(min, value)) } : {})}
           aria-valuetext={spoken}
           {...(describedBy ? { "aria-describedby": describedBy } : {})}
           data-over={geometry.isOver ? "true" : undefined}

@@ -102,4 +102,38 @@ describe("switch behaviour", () => {
     await dom.act(() => dom.host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
     expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
+
+  const mount = (
+    props: { checked: boolean; disabled?: boolean },
+    onCheckedChange: (next: boolean) => void
+  ) =>
+    dom.render(
+      <Switch {...props} onCheckedChange={onCheckedChange} label="x" onLabel="On" offLabel="Off" />
+    );
+  const toggle = () => dom.host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+
+  it("toggles from the keyboard: Enter and Space are the button's click, once each", async () => {
+    const onCheckedChange = vi.fn();
+    await mount({ checked: false }, onCheckedChange);
+    for (const key of ["Enter", " "]) {
+      dom.key(toggle(), key);
+      dom.keyUp(toggle(), key);
+      await dom.act(() => toggle().click());
+    }
+    expect(onCheckedChange).toHaveBeenCalledTimes(2);
+    expect(onCheckedChange).toHaveBeenNthCalledWith(1, true);
+    // It is a native button: Tab reaches it.
+    expect(toggle().hasAttribute("disabled")).toBe(false);
+    expect(toggle().tagName).toBe("BUTTON");
+  });
+
+  it("a disabled switch ignores a press and a key, and is out of the Tab order", async () => {
+    const onCheckedChange = vi.fn();
+    await mount({ checked: true, disabled: true }, onCheckedChange);
+    expect(toggle().hasAttribute("disabled")).toBe(true);
+    await dom.act(() => toggle().click());
+    dom.key(toggle(), "Enter");
+    dom.key(toggle(), " ");
+    expect(onCheckedChange).not.toHaveBeenCalled();
+  });
 });

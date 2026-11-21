@@ -1,4 +1,12 @@
-import type { ComponentPropsWithRef, KeyboardEvent, ReactNode } from "react";
+import {
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode
+} from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "../../lib/cn";
 
@@ -7,7 +15,8 @@ import { cn } from "../../lib/cn";
  * that cannot use these components (a virtualized list laid out in a grid) draws the same look.
  * The header is the quiet 12 px medium line on a `--border-strong` rule; rows are separated by the
  * subtle line (decorative: the words carry the structure), take `--surface-hover` under the pointer and
- * `--surface-selected` with a 3 px accent bar on their first cell when selected. A row the person can
+ * `--surface-selected` with a 3 px accent bar on their first cell when selected (`aria-current="true"`:
+ * `aria-selected` is not announced on the row of a plain table). A row the person can
  * act on shows its focus as an accent outline drawn 2 px inside (`-outline-offset-2`) BY DESIGN, not for want
  * of a ring: a row has no room around it for the +2 ring that fields and buttons draw. A header cell
  * that sorts and one that does not share one baseline (the sort button's padding is on the plain one too).
@@ -16,8 +25,8 @@ export const tableHeadClass =
   "border-b border-border-strong px-3 py-2 text-left align-middle text-xs font-medium text-secondary-foreground";
 export const tableRowClass = cn(
   "border-b border-border last:border-b-0 transition-colors",
-  "hover:bg-surface-hover aria-selected:bg-accent-soft",
-  "aria-selected:[&>:first-child]:[box-shadow:inset_3px_0_0_var(--accent)]"
+  "hover:bg-surface-hover aria-[current=true]:bg-accent-soft",
+  "aria-[current=true]:[&>:first-child]:[box-shadow:inset_3px_0_0_var(--accent)]"
 );
 export const tableRowFocusClass =
   "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent";
@@ -59,14 +68,20 @@ export function TableBody(props: ComponentPropsWithRef<"tbody">) {
 }
 
 export type TableRowProps = Omit<ComponentPropsWithRef<"tr">, "onClick"> & {
-  /** The row is the chosen one: `aria-selected`, the selected surface and the accent bar. */
+  /** The row is the chosen one: `aria-current="true"`, the selected surface and the accent bar. */
   selected?: boolean;
   /**
-   * The row opens or chooses something: a click, Enter or Space calls it, and the row takes the
-   * inset focus outline and a tab stop (pass `tabIndex={-1}` for a table that roves its focus).
+   * The row opens or chooses something: a click, Enter or Space calls it, and the row takes the inset
+   * focus outline. A click on a button, a link or a field inside the row is that control's, not the
+   * row's. A row with this and no `tabIndex` is a tab stop of its own: in a table of more than a few
+   * rows take the props of `useRovingRows`, which leave one tab stop for all of them.
    */
   onActivate?: () => void;
 };
+
+/** What inside a row is a control of its own: a click there does not activate the row. */
+const ownControl =
+  'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"]';
 
 export function TableRow({
   selected,
@@ -84,16 +99,58 @@ export function TableRow({
       onActivate();
     }
   };
+  const clicked = (event: MouseEvent<HTMLTableRowElement>) => {
+    const control = (event.target as Element | null)?.closest?.(ownControl);
+    if (control && control !== event.currentTarget && event.currentTarget.contains(control)) return;
+    onActivate?.();
+  };
   return (
     <tr
       {...props}
-      {...(selected === undefined ? {} : { "aria-selected": selected })}
-      {...(onActivate ? { onClick: onActivate, tabIndex: tabIndex ?? 0 } : {})}
+      {...(selected ? { "aria-current": "true" as const } : {})}
+      {...(onActivate ? { onClick: clicked, tabIndex: tabIndex ?? 0 } : {})}
       {...(!onActivate && tabIndex !== undefined ? { tabIndex } : {})}
       onKeyDown={keyed}
       className={cn(tableRowClass, onActivate ? tableRowFocusClass : null, className)}
     />
   );
+}
+
+/**
+ * One tab stop for the rows of a table, and the arrow keys between them: Down and Up move to the next
+ * and the previous row, Home and End to the first and the last (the key is the row's own, never one
+ * pressed inside a control in it). Spread `getRowProps(index)` on each `TableRow`; the row last focused
+ * keeps the tab stop, so Shift+Tab and Tab return to it.
+ */
+export function useRovingRows(count: number) {
+  const rows = useRef<Array<HTMLTableRowElement | null>>([]);
+  const [active, setActive] = useState(0);
+  const current = Math.min(active, Math.max(0, count - 1));
+  const getRowProps = (index: number) => ({
+    ref: (node: HTMLTableRowElement | null) => {
+      rows.current[index] = node;
+    },
+    tabIndex: index === current ? 0 : -1,
+    onFocus: () => setActive(index),
+    onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+      if (event.target !== event.currentTarget || event.altKey) return;
+      const next =
+        event.key === "ArrowDown"
+          ? Math.min(count - 1, index + 1)
+          : event.key === "ArrowUp"
+            ? Math.max(0, index - 1)
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? count - 1
+                : null;
+      if (next === null) return;
+      event.preventDefault();
+      setActive(next);
+      rows.current[next]?.focus();
+    }
+  });
+  return { getRowProps, active: current };
 }
 
 export type TableHeadProps = Omit<ComponentPropsWithRef<"th">, "aria-sort"> & {
@@ -130,7 +187,7 @@ export function TableHead({
     <th
       scope="col"
       {...props}
-      {...(sort ? { "aria-sort": sort } : onSort ? { "aria-sort": "none" as const } : {})}
+      {...(sort ? { "aria-sort": sort } : {})}
       className={cn(
         tableHeadClass,
         numeric ? "text-right" : null,

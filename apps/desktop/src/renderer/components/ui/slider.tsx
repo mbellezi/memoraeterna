@@ -1,4 +1,4 @@
-import { useRef, type ComponentPropsWithRef, type CSSProperties } from "react";
+import { useEffect, useRef, type ComponentPropsWithRef, type CSSProperties } from "react";
 import { cn } from "../../lib/cn";
 
 export type SliderProps = Omit<
@@ -16,11 +16,14 @@ export type SliderProps = Omit<
   min: number;
   max: number;
   step?: number;
-  /** The value in words, shown beside the bar and spoken as its value text ("0,35", "45 s"). Default: the number. */
+  /** The value in words, shown beside the bar and spoken as its value text ("0,35", "45 s"). Default: the number in the platform's number format. */
   format?: (value: number) => string;
   /** Classes for the whole control (its width: the bar fills what the readout leaves). */
   className?: string;
 };
+
+/** The number in the platform's language ("0,35" in pt-BR). */
+const defaultFormat = (value: number): string => new Intl.NumberFormat().format(value);
 
 /** The share of the range, 0-100, drawn as the accent fill. */
 export const sliderFill = (value: number, min: number, max: number): number =>
@@ -44,7 +47,7 @@ export function Slider({
   min,
   max,
   step = 1,
-  format = String,
+  format = defaultFormat,
   disabled,
   className,
   onPointerUp,
@@ -53,7 +56,14 @@ export function Slider({
   id,
   ...props
 }: SliderProps) {
+  // The last value the person let go of, and the last one they moved to: a value that arrives from
+  // outside (a reset, a load) is neither, so it becomes the committed one at once, and focusing then
+  // leaving the slider saves nothing the person never moved.
   const committed = useRef(value);
+  const moved = useRef<number | null>(null);
+  useEffect(() => {
+    if (moved.current !== value) committed.current = value;
+  }, [value]);
   const settle = (next: number) => {
     if (next === committed.current) return;
     committed.current = next;
@@ -73,7 +83,11 @@ export function Slider({
         disabled={disabled}
         aria-valuetext={format(value)}
         style={fill}
-        onChange={(event) => onValueChange(Number(event.currentTarget.value))}
+        onChange={(event) => {
+          const next = Number(event.currentTarget.value);
+          moved.current = next;
+          onValueChange(next);
+        }}
         onPointerUp={(event) => {
           settle(Number(event.currentTarget.value));
           onPointerUp?.(event);
@@ -99,8 +113,10 @@ export function Slider({
           "[&:focus-visible::-webkit-slider-thumb]:[box-shadow:0_0_0_1px_var(--slider-on),0_0_0_3px_var(--surface-raised),0_0_0_5px_var(--accent)]"
         )}
       />
+      {/* The value is already announced through `aria-valuetext`: the visible words are not read twice. */}
       <output
         htmlFor={id}
+        aria-hidden="true"
         className={cn(
           "min-w-10 shrink-0 text-right text-sm tabular-nums",
           disabled ? "text-secondary-foreground" : "text-foreground"

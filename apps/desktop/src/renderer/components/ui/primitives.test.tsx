@@ -441,9 +441,15 @@ describe("tokens only", () => {
 
   it("bind no global shortcut of their own (no Cmd-W, no key handlers on the window)", () => {
     for (const [path, source] of primitives) {
-      expect(source, path).not.toMatch(/addEventListener\(["']keydown/u);
+      // The number field's one window listener is not a shortcut: it exists only while the field holds
+      // a draft, answers only Escape pressed in its own input, and is there to run before a dialog's.
+      if (!path.endsWith("/number-field.tsx"))
+        expect(source, path).not.toMatch(/addEventListener\(["']keydown/u);
       expect(source, path).not.toMatch(/metaKey|ctrlKey/u);
     }
+    const field = primitives.find(([path]) => path.endsWith("/number-field.tsx"))![1];
+    expect(field.match(/addEventListener\(/gu)).toHaveLength(1);
+    expect(field).toContain("event.target !== inputRef.current");
   });
 });
 

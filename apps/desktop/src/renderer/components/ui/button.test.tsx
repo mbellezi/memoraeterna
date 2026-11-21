@@ -213,4 +213,62 @@ describe("button behaviour", () => {
     await dom.act(() => button().click());
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  // The platform turns Enter (on keydown) and Space (on keyup) into a click on a focused button: the
+  // keys are dispatched, then that click, as the browser does.
+  const press = async (key: "Enter" | " ") => {
+    dom.key(button(), key);
+    dom.keyUp(button(), key);
+    await dom.act(() => button().click());
+  };
+
+  it("Enter and Space on an unavailable or a busy button call nothing", async () => {
+    for (const flag of [{ unavailable: true }, { busy: true }] as const) {
+      const onClick = vi.fn();
+      await dom.render(
+        <Button {...flag} onClick={onClick}>
+          Salvar
+        </Button>
+      );
+      await press("Enter");
+      await press(" ");
+      expect(onClick, JSON.stringify(flag)).not.toHaveBeenCalled();
+    }
+  });
+
+  it("Enter and Space on an available button call it, once each", async () => {
+    const onClick = vi.fn();
+    await dom.render(<Button onClick={onClick}>Salvar</Button>);
+    await press("Enter");
+    await press(" ");
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it("a submit button in a form does not submit while busy or unavailable: the click's default is prevented", async () => {
+    for (const flag of [{ busy: true }, { unavailable: true }] as const) {
+      await dom.render(
+        <form>
+          <Button type="submit" {...flag}>
+            Salvar
+          </Button>
+        </form>
+      );
+      const click = new dom.window.Event("click", { bubbles: true, cancelable: true });
+      await dom.act(() => {
+        button().dispatchEvent(click);
+      });
+      expect(click.defaultPrevented, JSON.stringify(flag)).toBe(true);
+    }
+    // An available one leaves the click's default alone, so the form submits.
+    await dom.render(
+      <form>
+        <Button type="submit">Salvar</Button>
+      </form>
+    );
+    const free = new dom.window.Event("click", { bubbles: true, cancelable: true });
+    await dom.act(() => {
+      button().dispatchEvent(free);
+    });
+    expect(free.defaultPrevented).toBe(false);
+  });
 });

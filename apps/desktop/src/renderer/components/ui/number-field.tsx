@@ -1,4 +1,12 @@
-import { useId, useState, type ComponentPropsWithRef, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type KeyboardEvent
+} from "react";
 import { cn } from "../../lib/cn";
 import { FieldError } from "./text-field";
 
@@ -47,12 +55,44 @@ export type NumberFieldProps = Omit<
   className?: string;
 };
 
-/** Reads `12`, `12.5` and `12,5` (a comma is a decimal mark in many languages); anything else is not a number. */
-export function parseDecimal(text: string): number | null {
-  const compact = text.trim().replace(/\s/gu, "");
-  if (!/^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/u.test(compact)) return null;
-  const value = Number(compact.replace(",", "."));
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * Reads a number the way `locale` writes it: its decimal mark, and its group mark only in groups of
+ * three ("1.000" and "1.234,5" in pt-BR; "1,234.5" in en; "12 345,6" in fr, whose group mark is a narrow
+ * no-break space, also accepted as a plain space or a no-break space). A minus is `-`, U+2212 or the
+ * locale's own; a leading `+` is allowed. Anything else, including the other language's decimal mark ("12.5"
+ * in pt-BR), is not a number: the caller says so. `locale` defaults to the platform's.
+ */
+export function parseNumber(text: string, locale?: string): number | null {
+  const parts = new Intl.NumberFormat(locale).formatToParts(-12345.6);
+  const mark = (type: string, fallback: string) =>
+    parts.find((part) => part.type === type)?.value ?? fallback;
+  const group = mark("group", ",");
+  const decimal = escapeRegExp(mark("decimal", "."));
+  const minus = escapeRegExp(mark("minusSign", "-"));
+  const groupClass = /^[\s\u00a0\u202f]$/u.test(group)
+    ? "[\\s\\u00a0\\u202f]"
+    : escapeRegExp(group);
+  const pattern = new RegExp(
+    `^([-+\\u2212${minus}])?(\\d{1,3}(?:${groupClass}\\d{3})+|\\d+)?(?:${decimal}(\\d*))?$`,
+    "u"
+  );
+  const match = pattern.exec(text.trim());
+  if (!match) return null;
+  const whole = (match[2] ?? "").replace(/\D/gu, "");
+  const fraction = match[3] ?? "";
+  if (whole === "" && fraction === "") return null;
+  const negative = match[1] !== undefined && match[1] !== "+";
+  const value = Number(`${negative ? "-" : ""}${whole === "" ? "0" : whole}.${fraction || "0"}`);
   return Number.isFinite(value) ? value : null;
+}
+
+/** The decimals a step needs, also for a step written in exponent form (`1e-7`). */
+function decimalPlaces(step: number): number {
+  const [mantissa = "", exponent = "0"] = String(Math.abs(step)).split("e");
+  const places = (mantissa.split(".")[1] ?? "").length - Number(exponent);
+  return Math.min(100, Math.max(0, places));
 }
 
 const clamp = (value: number, min: number | undefined, max: number | undefined): number =>
@@ -63,8 +103,10 @@ const clamp = (value: number, min: number | undefined, max: number | undefined):
  * technology reads the value, the range and the unit, and the arrow keys step it), for pages,
  * budgets and limits. It commits on Enter and on leaving, steps with Up and Down (Shift or
  * Page Up and Down: ten steps; Home and End: the range's ends), puts the last committed number back on
- * Escape (and lets Escape through when nothing was changed, so a dialog still closes), and says in
- * place when the text is not a number. It has the field's look (36 px, 13 px text, `--border-strong`,
+ * Escape while it holds a draft (a capture listener on the window, so a dialog around it does not close
+ * and lose the draft first; with no draft Escape reaches the dialog), reads numbers in `locale`'s own
+ * marks (`parseNumber`), ignores Enter that ends an IME composition, and says in place when the text is
+ * not a number. It has the field's look (36 px, 13 px text, `--border-strong`,
  * the outline focus, dashed and soft when disabled, soft with a solid edge when read-only) around
  * an unframed input, with the unit inside the box. Name it with a `Field`'s label, `aria-label` or
  * `aria-labelledby`; `ref`, `id`, `name`, `placeholder` and `aria-*` reach the `<input>`.
@@ -78,7 +120,7 @@ export function NumberField({
   prefix,
   suffix,
   format,
-  parse = parseDecimal,
+  parse: parseText,
   locale,
   invalidMessage,
   invalid = false,
@@ -87,6 +129,7 @@ export function NumberField({
   className,
   onBlur,
   onKeyDown,
+  ref: forwardedRef,
   "aria-describedby": callerDescribedBy,
   ...props
 }: NumberFieldProps) {
@@ -96,7 +139,14 @@ export function NumberField({
       new Intl.NumberFormat(locale, { maximumFractionDigits: 20, useGrouping: false }).format(
         number
       ));
+  const parse = parseText ?? ((text: string) => parseNumber(text, locale));
   const show = (number: number | null) => (number === null ? "" : write(number));
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const setInput = (node: HTMLInputElement | null) => {
+    inputRef.current = node;
+    if (typeof forwardedRef === "function") forwardedRef(node);
+    else if (forwardedRef) forwardedRef.current = node;
+  };
   const [draft, setDraft] = useState(show(value));
   const [unreadable, setUnreadable] = useState(false);
   // A value set from outside (saved, restored) replaces the text being edited.
@@ -107,6 +157,22 @@ export function NumberField({
     setUnreadable(false);
   }
   const messageId = useId();
+  // While the field holds a draft, Escape puts the committed number back. A dialog around the field
+  // listens for Escape on the document in the capture phase, so the field listens on the window, which
+  // is earlier, and stops the key: the first Escape restores the draft, the next one reaches the dialog.
+  const holdsDraft = !readOnly && !disabled && (draft !== show(value) || unreadable);
+  const restoreOnEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key !== "Escape" || event.target !== inputRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDraft(show(value));
+    setUnreadable(false);
+  });
+  useEffect(() => {
+    if (!holdsDraft) return undefined;
+    window.addEventListener("keydown", restoreOnEscape, true);
+    return () => window.removeEventListener("keydown", restoreOnEscape, true);
+  }, [holdsDraft]);
   const commit = (text: string) => {
     if (text.trim() === "") {
       setUnreadable(false);
@@ -129,7 +195,7 @@ export function NumberField({
     const parsed = parse(draft);
     const from = parsed ?? value ?? clamp(0, min, max);
     // Round to the step's own precision, so 0.1 + 0.2 never reads 0.30000000000000004.
-    const places = (String(step).split(".")[1] ?? "").length;
+    const places = decimalPlaces(step);
     const next = clamp(
       Number((from + direction * step * (tens ? 10 : 1)).toFixed(places)),
       min,
@@ -169,6 +235,7 @@ export function NumberField({
         ) : null}
         <input
           {...props}
+          ref={setInput}
           type="text"
           role="spinbutton"
           inputMode={Number.isInteger(step) && (min ?? 0) >= 0 ? "numeric" : "decimal"}
@@ -194,16 +261,11 @@ export function NumberField({
           onKeyDown={(event) => {
             onKeyDown?.(event);
             if (event.defaultPrevented || readOnly || disabled) return;
+            // A key that ends or moves an IME composition is the composition's, not the field's.
+            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") {
               event.preventDefault();
               commit(draft);
-            } else if (event.key === "Escape") {
-              // Nothing to put back: let the key reach a dialog around the field.
-              if (draft === show(value) && !unreadable) return;
-              event.preventDefault();
-              event.stopPropagation();
-              setDraft(show(value));
-              setUnreadable(false);
             } else if (event.key === "ArrowUp") stepBy(event, 1, event.shiftKey);
             else if (event.key === "ArrowDown") stepBy(event, -1, event.shiftKey);
             else if (event.key === "PageUp") stepBy(event, 1, true);

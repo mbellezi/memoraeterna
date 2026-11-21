@@ -8,7 +8,15 @@ import { Meter } from "./meter";
 import type { ControlsGalleryCopy } from "./primitives-controls";
 import { Block } from "./primitives-forms";
 import { LoadingState, SkeletonRows } from "./skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useRovingRows
+} from "./table";
 import { galleryFrame, useGalleryLoad, type GalleryLoad } from "./use-gallery-load";
 
 /**
@@ -113,6 +121,7 @@ function TableBlock({
     state.status === "ready"
       ? [...state.items].sort((a, b) => (descending ? b.notes - a.notes : a.notes - b.notes))
       : [];
+  const roving = useRovingRows(rows.length);
   return (
     <Block title={copy.heading}>
       {state.status === "loading" ? (
@@ -150,9 +159,10 @@ function TableBlock({
               </tr>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
+              {rows.map((row, index) => (
                 <TableRow
                   key={row.id}
+                  {...roving.getRowProps(index)}
                   selected={row.id === selected}
                   onActivate={() => setSelected(row.id)}
                 >

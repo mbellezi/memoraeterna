@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
   tableHeadClass,
-  tableRowClass
+  tableRowClass,
+  useRovingRows
 } from "./table";
 
 const sample = (
@@ -94,19 +95,21 @@ describe("table markup", () => {
       expect(classOf(text), text).toContain("whitespace-nowrap");
   });
 
-  it("a sorted column says so by aria-sort and an arrow; an unsorted sortable one says none", () => {
+  it("a sorted column says so by aria-sort and an arrow; an unsorted sortable one carries no aria-sort", () => {
     const sorted = renderToStaticMarkup(sample({ sort: "ascending" }));
     expect(sorted).toContain('aria-sort="ascending"');
     expect(sorted).toContain("<svg");
     const unsorted = renderToStaticMarkup(sample());
-    expect(unsorted).toContain('aria-sort="none"');
+    expect(unsorted).not.toContain("aria-sort");
     expect(unsorted).toContain("<button");
   });
 
-  it("a selected row is aria-selected on the selected surface with the accent bar on its first cell", () => {
+  it("a selected row is aria-current (aria-selected is not announced on a plain table's row), on the selected surface with the accent bar", () => {
     const html = renderToStaticMarkup(sample({ selected: true }));
-    expect(html).toContain('aria-selected="true"');
-    expect(tableRowClass).toContain("aria-selected:bg-accent-soft");
+    expect(html).toContain('aria-current="true"');
+    expect(html).not.toContain("aria-selected");
+    expect(renderToStaticMarkup(sample({ selected: false }))).not.toContain("aria-current");
+    expect(tableRowClass).toContain("aria-[current=true]:bg-accent-soft");
     expect(tableRowClass).toContain("inset_3px_0_0_var(--accent)");
   });
 
@@ -165,5 +168,74 @@ describe("table behaviour", () => {
     );
     await dom.act(() => dom.host.querySelector<HTMLButtonElement>("th button")!.click());
     expect(onSort).toHaveBeenCalled();
+  });
+});
+
+describe("table rows that roam", () => {
+  let dom: TestDom;
+  beforeEach(() => {
+    dom = createTestDom();
+  });
+  afterEach(async () => {
+    await dom.dispose();
+  });
+
+  function Roaming({ onActivate }: { onActivate: (id: string) => void }) {
+    const ids = ["a", "b", "c"];
+    const roving = useRovingRows(ids.length);
+    return (
+      <Table caption="x">
+        <TableBody>
+          {ids.map((id, index) => (
+            <TableRow key={id} {...roving.getRowProps(index)} onActivate={() => onActivate(id)}>
+              <TableCell>
+                {id}
+                <button type="button">abrir {id}</button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    );
+  }
+
+  const rows = () => [...dom.host.querySelectorAll<HTMLElement>("tbody tr")];
+  const stops = () => rows().map((row) => row.getAttribute("tabindex"));
+
+  it("leaves one tab stop for all the rows, and moves it with the arrows, Home and End", async () => {
+    await dom.render(<Roaming onActivate={() => undefined} />);
+    expect(stops()).toEqual(["0", "-1", "-1"]);
+    const focused: string[] = [];
+    for (const row of rows()) row.focus = () => focused.push(row.textContent ?? "");
+    expect(dom.key(rows()[0]!, "ArrowDown")).toBe(false);
+    expect(stops()).toEqual(["-1", "0", "-1"]);
+    dom.key(rows()[1]!, "End");
+    expect(stops()).toEqual(["-1", "-1", "0"]);
+    // The ends hold.
+    dom.key(rows()[2]!, "ArrowDown");
+    expect(stops()).toEqual(["-1", "-1", "0"]);
+    dom.key(rows()[2]!, "ArrowUp");
+    expect(stops()).toEqual(["-1", "0", "-1"]);
+    dom.key(rows()[1]!, "Home");
+    expect(stops()).toEqual(["0", "-1", "-1"]);
+    expect(focused.length).toBe(5);
+  });
+
+  it("takes only the row's own keys: an arrow pressed inside a control of the row is not the row's", async () => {
+    await dom.render(<Roaming onActivate={() => undefined} />);
+    const inner = rows()[0]!.querySelector("button")!;
+    expect(dom.key(inner, "ArrowDown")).toBe(true);
+    expect(stops()).toEqual(["0", "-1", "-1"]);
+  });
+
+  it("a click on a control inside the row is the control's; a click elsewhere in the row activates it", async () => {
+    const onActivate = vi.fn();
+    await dom.render(<Roaming onActivate={onActivate} />);
+    await dom.act(() => rows()[0]!.querySelector<HTMLButtonElement>("button")!.click());
+    expect(onActivate).not.toHaveBeenCalled();
+    await dom.act(() => rows()[1]!.querySelector<HTMLElement>("td")!.click());
+    expect(onActivate).toHaveBeenCalledWith("b");
+    await dom.act(() => rows()[2]!.click());
+    expect(onActivate).toHaveBeenCalledWith("c");
   });
 });

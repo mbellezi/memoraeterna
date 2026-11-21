@@ -139,6 +139,37 @@ describe("meter markup", () => {
     expect(html).not.toContain("items-baseline");
   });
 
+  it("an indeterminate meter is always a progressbar with no aria-valuenow, whatever limit or kind say", () => {
+    for (const extra of [
+      { limit: 6 },
+      { kind: "measure" as const },
+      { limit: 6, kind: "measure" as const }
+    ]) {
+      const html = renderToStaticMarkup(
+        <Meter label="x" value={3} max={12} valueText="Contando…" indeterminate {...extra} />
+      );
+      expect(html).toContain('role="progressbar"');
+      expect(html).not.toContain('role="meter"');
+      expect(html).not.toContain("aria-valuenow");
+    }
+  });
+
+  it("a value that is not a number, or a scale with no width, omits aria-valuenow and draws an empty track", () => {
+    for (const props of [
+      { value: Number.NaN },
+      { value: Number.POSITIVE_INFINITY },
+      { value: 5, min: 4, max: 4 },
+      { value: 5, min: 9, max: 4 }
+    ]) {
+      const html = renderToStaticMarkup(<Meter label="x" valueText="?" {...props} />);
+      expect(html).not.toContain("aria-valuenow");
+      expect(html).toMatch(/data-part="fill"[^>]*style="width:0%"/u);
+    }
+    expect(() =>
+      renderToStaticMarkup(<Meter label="x" valueText="?" value={1} max={Number.NaN} limit={2} />)
+    ).not.toThrow();
+  });
+
   it("draws with tokens only: a 6 px soft track, no opacity", () => {
     const html = renderToStaticMarkup(
       <Meter label="x" value={5} max={10} limit={8} valueText="5" />

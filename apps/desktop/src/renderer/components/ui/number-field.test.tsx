@@ -2,19 +2,57 @@ import { createTestDom, type TestDom } from "../../workspace/test-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NumberField, parseDecimal } from "./number-field";
+import { createTranslator } from "@app/i18n";
+import { Dialog, DialogContent } from "./dialog";
+import { NumberField, parseNumber } from "./number-field";
 
 const noop = () => undefined;
 
-describe("parseDecimal", () => {
-  it("reads whole numbers and both decimal marks, and nothing else", () => {
-    expect(parseDecimal("12")).toBe(12);
-    expect(parseDecimal(" 12.5 ")).toBe(12.5);
-    expect(parseDecimal("12,5")).toBe(12.5);
-    expect(parseDecimal("-3")).toBe(-3);
-    expect(parseDecimal(",5")).toBe(0.5);
-    for (const bad of ["", "abc", "1,2,3", "12px", "1e3", "--1"])
-      expect(parseDecimal(bad)).toBeNull();
+describe("parseNumber", () => {
+  it("reads pt-BR: the comma is the decimal mark and the dot groups by three", () => {
+    expect(parseNumber("12", "pt-BR")).toBe(12);
+    expect(parseNumber("12,5", "pt-BR")).toBe(12.5);
+    expect(parseNumber("1.000", "pt-BR")).toBe(1000);
+    expect(parseNumber("1.234,5", "pt-BR")).toBe(1234.5);
+    expect(parseNumber(",5", "pt-BR")).toBe(0.5);
+    expect(parseNumber("-3", "pt-BR")).toBe(-3);
+    expect(parseNumber("\u22123,5", "pt-BR")).toBe(-3.5);
+    expect(parseNumber(" +7 ", "pt-BR")).toBe(7);
+    // The other language's mark, a group that is not of three, and anything else are unreadable.
+    for (const bad of [
+      "12.5",
+      "1.23",
+      "1.2345",
+      "1,2,3",
+      "1.000.00",
+      "",
+      "abc",
+      "12px",
+      "1e3",
+      "--1",
+      ",",
+      "-"
+    ])
+      expect(parseNumber(bad, "pt-BR"), bad).toBeNull();
+  });
+
+  it("reads en: the dot is the decimal mark and the comma groups by three", () => {
+    expect(parseNumber("1,234.5", "en")).toBe(1234.5);
+    expect(parseNumber("1,000", "en")).toBe(1000);
+    expect(parseNumber("12.5", "en")).toBe(12.5);
+    expect(parseNumber("\u22122", "en")).toBe(-2);
+    for (const bad of ["12,5", "1,23", "1,234,56", "1 234"])
+      expect(parseNumber(bad, "en"), bad).toBeNull();
+  });
+
+  it("reads fr: the narrow no-break space groups (a no-break space or a space too), the comma is decimal", () => {
+    expect(parseNumber("12\u202f345,6", "fr")).toBe(12345.6);
+    expect(parseNumber("12 345,6", "fr")).toBe(12345.6);
+    expect(parseNumber("12\u00a0345,6", "fr")).toBe(12345.6);
+    expect(parseNumber("1\u202f000", "fr")).toBe(1000);
+    expect(parseNumber("12,5", "fr")).toBe(12.5);
+    for (const bad of ["12.5", "12 34,5", "1,234.5"])
+      expect(parseNumber(bad, "fr"), bad).toBeNull();
   });
 });
 
@@ -231,21 +269,103 @@ describe("number field behaviour", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(0.3);
   });
 
-  it("puts the committed number back on Escape, and lets Escape through when nothing changed", async () => {
-    const { element } = mount();
-    await dom.render(element(10));
+  it("an Escape inside the app's Dialog restores the draft first, from a capture listener on the window that is gone when there is no draft", async () => {
+    const onOpenChange = vi.fn();
+    // This DOM has no key event path through the window: the registrations are recorded and the
+    // registered handler is called as the browser's capture phase would call it, before the document's.
+    const added: Array<[string, (event: unknown) => void, unknown]> = [];
+    const removed: Array<[string, (event: unknown) => void, unknown]> = [];
+    const addEventListener = dom.window.addEventListener.bind(dom.window);
+    const removeEventListener = dom.window.removeEventListener.bind(dom.window);
+    dom.window.addEventListener = ((...args: Parameters<typeof addEventListener>) => {
+      added.push(args as never);
+      return addEventListener(...args);
+    }) as typeof addEventListener;
+    dom.window.removeEventListener = ((...args: Parameters<typeof removeEventListener>) => {
+      removed.push(args as never);
+      return removeEventListener(...args);
+    }) as typeof removeEventListener;
+    await dom.render(
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent t={createTranslator("pt-BR")} title="Páginas" portal={false}>
+          <NumberField
+            aria-label="Páginas"
+            value={10}
+            onValueChange={noop}
+            invalidMessage="x"
+            locale="pt-BR"
+          />
+        </DialogContent>
+      </Dialog>
+    );
+    // No draft: nothing is listening, Escape goes on to the dialog.
+    expect(added.filter(([type]) => type === "keydown")).toHaveLength(0);
     await type("55");
-    const stopped = vi.fn();
-    await dom.act(() =>
-      handlers().onKeyDown!({ key: "Escape", preventDefault: noop, stopPropagation: stopped })
-    );
+    const [, handler, capture] = added.find(([type]) => type === "keydown")!;
+    expect(capture).toBe(true);
+    const event = {
+      key: "Escape",
+      target: input(),
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn()
+    };
+    await dom.act(() => handler(event));
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(event.stopPropagation).toHaveBeenCalled();
     expect(input().value).toBe("10");
-    expect(stopped).toHaveBeenCalled();
-    const second = vi.fn();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    // The draft is gone: the listener is removed, the next Escape is the dialog's.
+    expect(removed).toContainEqual(["keydown", handler, true]);
+    // Another element's Escape is not the field's.
+    await type("56");
+    const other = added.filter(([type]) => type === "keydown").at(-1)![1];
+    const stray = {
+      key: "Escape",
+      target: dom.host,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn()
+    };
+    await dom.act(() => other(stray));
+    expect(stray.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("ignores Enter that ends an IME composition, and commits a real Enter", async () => {
+    const { onValueChange, element } = mount();
+    await dom.render(element(10));
+    await type("42");
     await dom.act(() =>
-      handlers().onKeyDown!({ key: "Escape", preventDefault: noop, stopPropagation: second })
+      handlers().onKeyDown!({
+        key: "Enter",
+        nativeEvent: { isComposing: true },
+        preventDefault: noop
+      })
     );
-    expect(second).not.toHaveBeenCalled();
+    await dom.act(() =>
+      handlers().onKeyDown!({ key: "Enter", keyCode: 229, preventDefault: noop })
+    );
+    expect(onValueChange).not.toHaveBeenCalled();
+    await dom.act(() =>
+      handlers().onKeyDown!({ key: "Enter", nativeEvent: {}, preventDefault: noop })
+    );
+    expect(onValueChange).toHaveBeenCalledWith(42);
+  });
+
+  it("steps by an exponent-form step without losing it", async () => {
+    const { onValueChange, element } = mount({ step: 1e-7, min: 0, max: 1, locale: "en" });
+    await dom.render(element(0.0000001));
+    await dom.act(() => handlers().onKeyDown!({ key: "ArrowUp", preventDefault: noop }));
+    expect(onValueChange).toHaveBeenLastCalledWith(0.0000002);
+  });
+
+  it("reads what is typed in the field's own locale", async () => {
+    const { onValueChange, element } = mount({ locale: "pt-BR", max: 100000 });
+    await dom.render(element(10));
+    await type("1.000");
+    await blur();
+    expect(onValueChange).toHaveBeenLastCalledWith(1000);
+    await type("12.5");
+    await blur();
+    expect(input().getAttribute("aria-invalid")).toBe("true");
   });
 
   it("an empty field commits null; a value from outside replaces the text", async () => {

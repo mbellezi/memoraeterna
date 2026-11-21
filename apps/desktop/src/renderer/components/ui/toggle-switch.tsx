@@ -45,7 +45,7 @@ export function Switch({
       disabled={disabled}
       onClick={(event) => {
         onClick?.(event);
-        if (!event.defaultPrevented) onCheckedChange(!checked);
+        if (!event.defaultPrevented && !disabled) onCheckedChange(!checked);
       }}
       className={cn(
         "group inline-flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-1 text-sm",
