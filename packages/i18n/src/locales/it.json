@@ -3059,6 +3059,11 @@
     "superseded": "Superata · la cronologia è conservata",
     "openCurrent": "Apri la nota attuale",
     "openSuccessor": "Apri «{title}»",
+    "gone": {
+      "merged": "Questa nota è stata unita a {link} il {date}.",
+      "openCurrent": "Apri la versione attuale",
+      "otherNote": "un’altra nota"
+    },
     "actions": {
       "markReviewed": "Segna come rivista",
       "edit": "Modifica"

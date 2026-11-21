@@ -3059,6 +3059,11 @@
     "superseded": "Superseded · history retained",
     "openCurrent": "Open the current note",
     "openSuccessor": "Open “{title}”",
+    "gone": {
+      "merged": "This note was merged into {link} on {date}.",
+      "openCurrent": "Open the current version",
+      "otherNote": "another note"
+    },
     "actions": {
       "markReviewed": "Mark as reviewed",
       "edit": "Edit"
