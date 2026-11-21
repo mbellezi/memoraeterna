@@ -49,8 +49,8 @@ describe("quick-look", () => {
     const html = sheet({ status: "ready", item: source() });
     expect(html).toContain("Espiando");
     expect(html).toContain("Espaço");
-    expect(html).toContain("fecha");
-    expect(html).toContain("abre ao lado");
+    expect(html).toContain("fechar");
+    expect(html).toContain("abrir ao lado");
     expect(html).toContain("espiar a próxima");
     expect(html).toContain("abrir neste painel");
     expect(html).toContain("Esc");

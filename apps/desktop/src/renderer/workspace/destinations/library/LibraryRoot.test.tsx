@@ -376,7 +376,7 @@ describe("the quick-look sheet's own states", () => {
   it("teaches what comes next when the object has no summary and no counts yet", () => {
     const html = sheet({ status: "ready", object: { ...summary, preview: "" } as never });
     expect(html).toContain("O resumo aparece quando as notas terminarem.");
-    expect(html).toContain("abre ao lado");
+    expect(html).toContain("abrir ao lado");
     const filled = sheet({
       status: "ready",
       object: { ...summary, preview: "Compara ruas.", counts: { notes: 2 } } as never
