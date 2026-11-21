@@ -6,6 +6,7 @@ import pg from "pg";
 import { collectKpi } from "./collect.js";
 import { kpiUsage, parseKpiArgs, resolveConnection } from "./connection.js";
 import { renderMarkdown } from "./render.js";
+import { writeKpiReport } from "./report-file.js";
 
 // Usage: npm run kpi -- --db <connection.json | postgres url> [--out report.md] [--json report.json]
 // Read-only: the session is opened with default_transaction_read_only. Progress goes to stderr,
@@ -37,11 +38,12 @@ try {
         asOf: command.asOf,
         stuckMinutes: command.stuckMinutes,
         label: command.label ?? connection.label,
-        connection: connection.info
+        connection: connection.info,
+        ...(command.kpis ? { kpis: command.kpis } : {})
       });
       const markdown = renderMarkdown(report);
       if (command.json) {
-        await writeFileEnsuringDirectory(command.json, `${JSON.stringify(report, null, 2)}\n`);
+        await writeKpiReport(command.json, report);
         console.error(`[kpi] wrote ${command.json}`);
       }
       if (command.out) {

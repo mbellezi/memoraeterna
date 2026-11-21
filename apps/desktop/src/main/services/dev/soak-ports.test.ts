@@ -23,6 +23,8 @@ const queries = vi.hoisted(() => ({
   pickEditableNote: vi.fn(),
   pickQuestionTitle: vi.fn(),
   readFailedJobs: vi.fn(),
+  readFinishedJobs: vi.fn(),
+  readOutcomeChanges: vi.fn(),
   readJobs: vi.fn(),
   readTaskRuns: vi.fn(),
   relationSourceNotes: vi.fn()
@@ -437,5 +439,76 @@ describe("the ports", () => {
     const { deps: d, root } = deps();
     rmSync(join(root, ".cache", "corpus"), { recursive: true });
     await expect(createSoakPorts(d)).rejects.toThrow(/corpus is missing/u);
+  });
+
+  it("refuses to start when either corpus file is missing, and names it (F6 T195)", async () => {
+    for (const file of ["en.jsonl", "pt.jsonl"]) {
+      const { deps: d, root } = deps();
+      rmSync(join(root, ".cache", "corpus", "wikipedia", file));
+      await expect(createSoakPorts(d)).rejects.toThrow(
+        new RegExp(`corpus is missing.*\\(no ${file.replace(".", "\\.")}\\)`, "u")
+      );
+    }
+  });
+
+  it("gives a soak-style plan its drill, end-state read and job ledger, and only that plan", async () => {
+    const styled = soakProfileSchema.parse({
+      ...profile,
+      runFolder: "f6",
+      driver: { ...profile.driver, undoDrill: { everyMinutes: 25 } },
+      endState: {}
+    });
+    const { deps: d } = deps({ profile: styled });
+    // A build that passes no topic services for it refuses, instead of running a day with no reads.
+    await expect(createSoakPorts(d)).rejects.toThrow(/end-state reads/u);
+    const ports = await createSoakPorts({
+      ...d,
+      appStartedAtMs: 400,
+      style: {
+        topics: {
+          mutate: vi.fn(),
+          undo: vi.fn(),
+          shape: vi.fn(async () => null)
+        } as never,
+        digest: async () => null
+      }
+    });
+    expect(ports.undoDrill).toBeTypeOf("function");
+    expect(ports.endState).toBeTypeOf("function");
+    queries.readFinishedJobs.mockResolvedValue([]);
+    queries.readOutcomeChanges.mockResolvedValue([]);
+    // The first read goes back to the app's start (a job that finished while the app booted is the
+    // run's, F6 T195); the next ones follow the cursor the driver passes.
+    await ports.finishedJobs!(1_000);
+    await ports.finishedJobs!(3_000);
+    await ports.outcomeChanges!(2_000);
+    await ports.outcomeChanges!(4_000);
+    expect(queries.readFinishedJobs.mock.calls).toEqual([
+      [d.pool, 400],
+      [d.pool, 3_000]
+    ]);
+    expect(queries.readOutcomeChanges.mock.calls).toEqual([
+      [d.pool, 400],
+      [d.pool, 4_000]
+    ]);
+    // A transient error on the first read keeps the boot window for the next one.
+    queries.readFinishedJobs.mockReset();
+    queries.readFinishedJobs
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValue([]);
+    const fresh = await createSoakPorts({
+      ...d,
+      appStartedAtMs: 400,
+      style: { ...d.style!, topics: {} as never, digest: async () => null }
+    });
+    await expect(fresh.finishedJobs!(1_000)).rejects.toThrow("connection reset");
+    await fresh.finishedJobs!(1_000);
+    await fresh.finishedJobs!(5_000);
+    expect(queries.readFinishedJobs.mock.calls.map((call) => call[1])).toEqual([400, 400, 5_000]);
+    // F3's plans have none of these.
+    const plain = await createSoakPorts(deps().deps);
+    expect(plain.undoDrill).toBeUndefined();
+    expect(plain.endState).toBeUndefined();
+    expect(plain.finishedJobs).toBeUndefined();
   });
 });

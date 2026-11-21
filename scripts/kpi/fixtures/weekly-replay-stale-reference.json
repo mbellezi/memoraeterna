@@ -1,0 +1,299 @@
+{
+  "schema": "topics-report/v1",
+  "createdAt": "2026-10-15T18:42:55.836Z",
+  "dataset": {
+    "name": "corpus-notitle",
+    "rows": 18632,
+    "dim": 1024,
+    "model": "qwen3-embedding-0.6b-mlx",
+    "runtime": "mlx",
+    "spaceKey": null
+  },
+  "seed": 20261014,
+  "seedRole": "evaluation",
+  "configHash": "741a16ada9aeedca17f113c3672b2488c1a52478d386a83c97b21ccc8b077d11",
+  "engine": "spike-b-reference",
+  "kind": "weekly-replay",
+  "arrival": "chronological",
+  "gate": "off",
+  "schedule": {
+    "baseRows": 11179,
+    "weeks": 8,
+    "weeklyShare": 0.05,
+    "daysPerWeek": 7,
+    "frozenTopics": 50
+  },
+  "base": {
+    "shape": {
+      "items": 11179,
+      "topics": 894,
+      "leaves": 739,
+      "internalTopics": 155,
+      "rootChildren": 12,
+      "depthMean": 3.3486,
+      "depthP95": 4,
+      "fanOutInTarget": 0.8387,
+      "fanOutInRange": 1,
+      "leafInRange": 1,
+      "singleChildTopics": 0,
+      "reachability": 1,
+      "unsortedShare": 0,
+      "hardViolations": 0,
+      "softViolations": {},
+      "coherenceLeafWeighted": 0.702,
+      "coherenceLeafP10": 0.6625
+    },
+    "timings": {
+      "knnMs": 15213.433958,
+      "communitiesMs": 650.874667,
+      "repairMs": 144.36937500000022,
+      "totalMs": 16011.470292
+    }
+  },
+  "weeks": [
+    {
+      "week": 1,
+      "arrivals": 932,
+      "itemsAtStart": 11179,
+      "itemsAtEnd": 12111,
+      "growth": 0.0834,
+      "churn": 0.023168,
+      "changedItems": 259,
+      "operations": {
+        "leaf-split": 27
+      },
+      "skippedFrozen": 48,
+      "skippedBudget": 0,
+      "ambiguous": 130,
+      "unadmitted": 1,
+      "rebuild": null,
+      "topics": 941,
+      "rootChildren": 12,
+      "depthMean": 3.3523,
+      "fanOutInTarget": 0.8176,
+      "hardViolations": 0,
+      "ms": 195.11474999999882
+    },
+    {
+      "week": 2,
+      "arrivals": 931,
+      "itemsAtStart": 12111,
+      "itemsAtEnd": 13042,
+      "growth": 0.0769,
+      "churn": 0.034597,
+      "changedItems": 419,
+      "operations": {
+        "leaf-split": 29,
+        "internal-split": 1
+      },
+      "skippedFrozen": 62,
+      "skippedBudget": 0,
+      "ambiguous": 158,
+      "unadmitted": 4,
+      "rebuild": null,
+      "topics": 1006,
+      "rootChildren": 12,
+      "depthMean": 3.3769,
+      "fanOutInTarget": 0.8225,
+      "hardViolations": 0,
+      "ms": 171.11062499999753
+    },
+    {
+      "week": 3,
+      "arrivals": 932,
+      "itemsAtStart": 13042,
+      "itemsAtEnd": 13974,
+      "growth": 0.0715,
+      "churn": 0.037571,
+      "changedItems": 490,
+      "operations": {
+        "leaf-split": 30,
+        "internal-split": 3
+      },
+      "skippedFrozen": 40,
+      "skippedBudget": 0,
+      "ambiguous": 168,
+      "unadmitted": 7,
+      "rebuild": null,
+      "topics": 1067,
+      "rootChildren": 12,
+      "depthMean": 3.3972,
+      "fanOutInTarget": 0.8114,
+      "hardViolations": 0,
+      "ms": 190.61987500000032
+    },
+    {
+      "week": 4,
+      "arrivals": 932,
+      "itemsAtStart": 13974,
+      "itemsAtEnd": 14906,
+      "growth": 0.0667,
+      "churn": 0.033562,
+      "changedItems": 469,
+      "operations": {
+        "leaf-split": 37
+      },
+      "skippedFrozen": 43,
+      "skippedBudget": 0,
+      "ambiguous": 129,
+      "unadmitted": 0,
+      "rebuild": null,
+      "topics": 1136,
+      "rootChildren": 12,
+      "depthMean": 3.3974,
+      "fanOutInTarget": 0.7912,
+      "hardViolations": 0,
+      "ms": 177.45241700000042
+    },
+    {
+      "week": 5,
+      "arrivals": 931,
+      "itemsAtStart": 14906,
+      "itemsAtEnd": 15837,
+      "growth": 0.0625,
+      "churn": 0.031128,
+      "changedItems": 464,
+      "operations": {
+        "leaf-split": 36,
+        "internal-split": 1
+      },
+      "skippedFrozen": 46,
+      "skippedBudget": 0,
+      "ambiguous": 161,
+      "unadmitted": 2,
+      "rebuild": null,
+      "topics": 1197,
+      "rootChildren": 12,
+      "depthMean": 3.3855,
+      "fanOutInTarget": 0.7688,
+      "hardViolations": 0,
+      "ms": 160.0443750000013
+    },
+    {
+      "week": 6,
+      "arrivals": 932,
+      "itemsAtStart": 15837,
+      "itemsAtEnd": 16769,
+      "growth": 0.0588,
+      "churn": 0.030309,
+      "changedItems": 480,
+      "operations": {
+        "leaf-split": 36
+      },
+      "skippedFrozen": 61,
+      "skippedBudget": 0,
+      "ambiguous": 144,
+      "unadmitted": 1,
+      "rebuild": null,
+      "topics": 1261,
+      "rootChildren": 12,
+      "depthMean": 3.4003,
+      "fanOutInTarget": 0.7552,
+      "hardViolations": 0,
+      "ms": 165.33770899999945
+    },
+    {
+      "week": 7,
+      "arrivals": 931,
+      "itemsAtStart": 16769,
+      "itemsAtEnd": 17700,
+      "growth": 0.0555,
+      "churn": 0.04562,
+      "changedItems": 765,
+      "operations": {
+        "leaf-split": 47,
+        "push-down": 1
+      },
+      "skippedFrozen": 19,
+      "skippedBudget": 0,
+      "ambiguous": 136,
+      "unadmitted": 1,
+      "rebuild": null,
+      "topics": 1356,
+      "rootChildren": 12,
+      "depthMean": 3.4158,
+      "fanOutInTarget": 0.7438,
+      "hardViolations": 0,
+      "ms": 186.487000000001
+    },
+    {
+      "week": 8,
+      "arrivals": 932,
+      "itemsAtStart": 17700,
+      "itemsAtEnd": 18632,
+      "growth": 0.0527,
+      "churn": 0.022825,
+      "changedItems": 404,
+      "operations": {
+        "leaf-split": 30
+      },
+      "skippedFrozen": 29,
+      "skippedBudget": 0,
+      "ambiguous": 185,
+      "unadmitted": 4,
+      "rebuild": null,
+      "topics": 1419,
+      "rootChildren": 12,
+      "depthMean": 3.4334,
+      "fanOutInTarget": 0.7251,
+      "hardViolations": 0,
+      "ms": 175.59129200000098
+    }
+  ],
+  "maxChurn": 0.04562,
+  "medianChurn": 0.033562,
+  "final": {
+    "shape": {
+      "items": 18632,
+      "topics": 1419,
+      "leaves": 1208,
+      "internalTopics": 211,
+      "rootChildren": 12,
+      "depthMean": 3.4334,
+      "depthP95": 4,
+      "fanOutInTarget": 0.7251,
+      "fanOutInRange": 0.9953,
+      "leafInRange": 0.9959,
+      "singleChildTopics": 0,
+      "reachability": 1,
+      "unsortedShare": 0.0003,
+      "hardViolations": 0,
+      "softViolations": {
+        "I4": 5,
+        "I3": 1
+      },
+      "coherenceLeafWeighted": 0.7094,
+      "coherenceLeafP10": 0.6679
+    },
+    "truth": {
+      "leafDomainPurity": 0.8878,
+      "depth1NmiDomain": 0.6333,
+      "depth2NmiDomain": 0.6676,
+      "leafNmiGroup": 0.8005
+    }
+  },
+  "checks": [
+    {
+      "name": "E3 maximum weekly churn",
+      "value": 0.04562,
+      "min": null,
+      "max": 0.03,
+      "pass": false
+    },
+    {
+      "name": "E1 reachability",
+      "value": 1,
+      "min": 1,
+      "max": null,
+      "pass": true
+    },
+    {
+      "name": "E1 hard violations",
+      "value": 0,
+      "min": null,
+      "max": 0,
+      "pass": true
+    }
+  ],
+  "passes": false
+}

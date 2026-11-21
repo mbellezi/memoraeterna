@@ -1458,6 +1458,23 @@ describe("E5 v4 and v5: a fault injected outside any window is a ground truth of
     ]);
   });
 
+  it("does not let a request the caller cancelled in flight forget a lane's failure (F6 T195)", () => {
+    const cancelled = exchange(299, fault + minute, {
+      kind: "none",
+      status: 0,
+      outcome: "client_closed",
+      injected: false
+    });
+    const kept = runOf(6, { events: [randomFault, cancelled] });
+    expect(e5LaneFaults(kept)[0]?.until).toBe(start + fault + 15 * minute);
+    // An answer in the same place does forget it.
+    const answered = runOf(6, {
+      events: [randomFault, exchange(299, fault + minute, { kind: "rate_limit", status: 429 })],
+      rows: nextSuccess
+    });
+    expect(e5LaneFaults(answered)[0]!.until).toBeLessThan(start + fault + 15 * minute);
+  });
+
   it("reads a rate limit's pause and a breaker the faults opened; a window's own faults are the window's", () => {
     const events = [
       exchange(10, 10 * minute, { kind: "rate_limit", status: 429, retryAfterSeconds: 7 }),
