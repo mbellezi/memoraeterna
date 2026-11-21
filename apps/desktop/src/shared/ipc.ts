@@ -177,6 +177,7 @@ export const ipcChannels = {
   homeDigest: homeChannels.digest,
   libraryRows: libraryChannels.rows,
   librarySourceProgress: libraryChannels.sourceProgress,
+  libraryParts: libraryChannels.parts,
   entitiesPage: entitiesChannels.page,
   relationsBranch: relationsBranchChannels.branch,
   topicsHistory: topicsHistoryChannels.topicsHistory,
