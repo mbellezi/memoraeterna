@@ -430,7 +430,79 @@ export function wrapTextBalanced(text: string, width: number, options: WrapOptio
     else low = mid;
   }
   const balanced = wrapText(text, high + 0.01, options);
-  return balanced.lines.length === count && !balanced.cut ? balanced : greedy;
+  const base = balanced.lines.length === count && !balanced.cut ? balanced : greedy;
+  return lessDangling(base, width, options) ?? base;
+}
+
+/**
+ * What a wrapped line ending on a function word ("Savings superestima a / retenção…") costs in the
+ * balance, in em of the font: another break of the same line count is taken when it widens the
+ * widest line by less than this (T200 review C2-15). 3 em (36-39 px at 12-13 px, under a fifth of a
+ * dial label's width) clears every such end on the round-3 fixture at 11 and 40 in pt-BR and en;
+ * 1 em left three, 2 em one ("Collective memory and / the relearning…").
+ */
+export const danglingWordPenaltyEm = 3;
+
+/** The lines before the last that end on a function word. */
+export function danglingLineEnds(lines: readonly string[], locale: string): number {
+  return lines.slice(0, -1).filter((line) => {
+    const last = textWords(line).at(-1);
+    return last !== undefined && isFunctionWord(last, locale);
+  }).length;
+}
+
+/**
+ * The same line count with fewer lines ending on a function word, when one fits and its widest
+ * line, plus the penalty per dangling end, scores below the balanced wrap's; null otherwise. The
+ * breaks are searched exhaustively (labels have up to four lines and a few dozen words).
+ */
+function lessDangling(base: WrapResult, width: number, options: WrapOptions): WrapResult | null {
+  const { measure, font, locale } = options;
+  const count = base.lines.length;
+  if (count < 2 || count > 4 || danglingLineEnds(base.lines, locale) === 0) return null;
+  const words = textWords(base.lines.join(" "));
+  const reserve = options.lastLineReserve ?? 0;
+  const penalty = danglingWordPenaltyEm * font.size;
+  const widths = new Map<string, number>();
+  const lineWidth = (from: number, to: number) => {
+    const key = `${from}:${to}`;
+    let value = widths.get(key);
+    if (value === undefined) {
+      value = measure(words.slice(from, to).join(" "), font);
+      widths.set(key, value);
+    }
+    return value;
+  };
+  const score = (lines: readonly string[], widest: number) =>
+    widest + penalty * danglingLineEnds(lines, locale);
+  let best: { lines: string[]; score: number } = {
+    lines: base.lines,
+    score: score(base.lines, Math.max(...base.lines.map((line) => measure(line, font))))
+  };
+  // The balanced wrap's other promise holds: no one-word last line where it had none.
+  const lastAlone = textWords(base.lines.at(-1)!).length === 1;
+  const search = (from: number, left: number, breaks: number[]) => {
+    if (left === 1) {
+      if (lineWidth(from, words.length) > width - reserve + wrapEpsilon) return;
+      if (!lastAlone && words.length - from === 1) return;
+      const ends = [...breaks, words.length];
+      const lines = ends.map((end, index) =>
+        words.slice(index === 0 ? 0 : ends[index - 1], end).join(" ")
+      );
+      const widest = Math.max(
+        ...ends.map((end, index) => lineWidth(index === 0 ? 0 : ends[index - 1]!, end))
+      );
+      const value = score(lines, widest);
+      if (value < best.score - 1e-6) best = { lines, score: value };
+      return;
+    }
+    for (let end = from + 1; end <= words.length - (left - 1); end += 1) {
+      if (lineWidth(from, end) > width + wrapEpsilon) break;
+      search(end, left - 1, [...breaks, end]);
+    }
+  };
+  search(0, count, []);
+  return best.lines === base.lines ? null : { lines: best.lines, cut: false };
 }
 
 /** The words a wrapped label shows (an ellipsis is not a word). */
@@ -1308,6 +1380,15 @@ export interface SweepStyle {
    * `SweepStats.leaderGapMin` reports the separation either way.
    */
   leaderGap?: number;
+  /**
+   * Where a kind header stands across. "curve" (the default, the record's layout): at its own
+   * height on the label curve, beside the kind arc the dial draws, so it sits nearer the disc than
+   * its labels above 3 o'clock and farther below it. "column": on the text edge of its group's first
+   * label (its left edge on the right side, its right edge on the left side), for a sweep drawn
+   * without kind arcs (the primitives sheet), where a header off its column reads as stray text.
+   * T212's dial draws the arcs and keeps "curve".
+   */
+  headerAnchor?: "curve" | "column";
 }
 
 /** Design §5.1's two regimes (round 3): fonts, lines, gaps. */
@@ -1664,16 +1745,24 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   // Headers and labels as boxes.
   const headers: SweepHeader[] = [];
   const labels: SweepLabel[] = [];
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
     const atRight = block.side === "R";
     if (block.type === "head") {
       const width = measure(block.group.header, s.header);
       const full = width * measureMargin + s.headerGlyph;
-      if (full > block.avail) defects.push(`header too wide: ${block.group.id}`);
+      // "column": the x of the group's first label, the block right after its header.
+      const first = blocks[index + 1];
+      const x =
+        s.headerAnchor === "column" && first?.type === "item" && first.group === block.group
+          ? first.x
+          : block.x;
+      const avail = atRight ? g.right - x : x - g.left;
+      if (full > avail) defects.push(`header too wide: ${block.group.id}`);
+      block.x = x;
       headers.push({
         groupId: block.group.id,
         side: block.side,
-        x: block.x,
+        x,
         top: block.top,
         height: block.h,
         text: block.group.header,
@@ -1836,6 +1925,10 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     for (const mark of marks)
       if (mark.id !== leader.id && distanceToSegment(mark, leader) < s.markRadius + 1)
         defects.push(`leader over a mark: ${leader.id} / ${mark.id}`);
+    // A leader never runs through a kind header (its glyph included).
+    for (const header of headers)
+      if (segmentLengthInBox(leader, header.box, 0) > 0)
+        defects.push(`leader over a header: ${leader.id} / ${header.groupId}`);
   });
   const lengths = leaders.map((leader) => leader.length).sort((a, b) => a - b);
   const cutLabels = labels.filter((label) => label.cut);

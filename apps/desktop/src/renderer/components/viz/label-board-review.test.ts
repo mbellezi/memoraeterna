@@ -1,16 +1,28 @@
 import { describe, expect, it } from "vitest";
 
 import { danglingWords } from "./__fixtures__/dangling-words";
+import {
+  round3Geometry,
+  round3Groups,
+  round3Neighbours11,
+  round3Neighbours40,
+  round3TitlesEn
+} from "./__fixtures__/round3-dial";
 import { tableMeasure, type MeasureText, type VizFont } from "./font-metrics";
 import {
+  danglingLineEnds,
   LabelBoard,
   labelClearance,
+  sweepDialLabels,
+  sweepStyles,
   textForms,
   textWords,
   wrapText,
+  wrapTextBalanced,
   type Box,
   type LabelRequest,
-  type Segment
+  type Segment,
+  type SweepStyle
 } from "./label-board";
 
 // The T200 review's cases: C1-2 / C2-01 (function words in five languages), M2, M3, M4, N3, S1,
@@ -317,5 +329,73 @@ describe("the board's review fixes", () => {
     expect(b.place(request("next", cjk.box.x1 + 1, 10))).toBeNull();
     expect(b.place(request("after", cjk.box.x1 + labelClearance, 10))).not.toBeNull();
     expect(b.audit()).toEqual([]);
+  });
+});
+
+describe("round 3: dangling line ends and header anchors", () => {
+  const sweepIn = (
+    locale: "pt-BR" | "en",
+    list: typeof round3Neighbours11,
+    extra: Partial<SweepStyle> = {}
+  ) => {
+    const dense = list.length > 12;
+    return sweepDialLabels({
+      groups: round3Groups(
+        list,
+        locale === "en" ? { title: (item) => round3TitlesEn[item.title] ?? item.title } : {}
+      ),
+      geometry: round3Geometry(dense),
+      style: { ...sweepStyles[dense ? "dense" : "full"], ...extra },
+      measure: tableMeasure,
+      locale
+    });
+  };
+
+  it("takes another break of the same line count over a line ending on a function word (item 7)", () => {
+    const options = { measure: tableMeasure, font: ui13, locale: "pt-BR", maxLines: 3 };
+    const title = "Savings superestima a retenção em listas curtas";
+    const width = tableMeasure("Savings superestima a retenção", ui13);
+    const lines = wrapTextBalanced(title, width, options).lines;
+    expect(lines).toHaveLength(2);
+    expect(danglingLineEnds(lines, "pt-BR")).toBe(0);
+    expect(lines.join(" ")).toBe(title);
+    expect(danglingLineEnds(["Savings superestima a", "retenção"], "pt-BR")).toBe(1);
+  });
+
+  it("leaves no wrapped line on a function word in the round-3 sweeps, pt-BR and en, at 11 and 40", () => {
+    for (const locale of ["pt-BR", "en"] as const)
+      for (const list of [round3Neighbours11, round3Neighbours40]) {
+        const layout = sweepIn(locale, list, { headerAnchor: "column" });
+        expect(layout.defects).toEqual([]);
+        for (const label of layout.labels)
+          expect(danglingLineEnds(label.lines, locale), label.lines.join(" / ")).toBe(0);
+        expect(layout.stats.oneWordLast).toBe(0);
+      }
+    // The fit holds: no cut at 11, the round-2 numbers at 40.
+    expect(sweepIn("pt-BR", round3Neighbours11).stats.cut).toBe(0);
+    expect(sweepIn("pt-BR", round3Neighbours40).stats).toMatchObject({ cut: 23, twoLine: 13 });
+    expect(sweepIn("en", round3Neighbours40).stats).toMatchObject({ cut: 15, twoLine: 13 });
+  });
+
+  it("puts a header on its column's text edge with headerAnchor column, on the curve by default (item 2)", () => {
+    const curve = sweepIn("pt-BR", round3Neighbours11);
+    const column = sweepIn("pt-BR", round3Neighbours11, { headerAnchor: "column" });
+    expect(sweepStyles.full.headerAnchor).toBeUndefined();
+    let moved = 0;
+    for (const header of column.headers) {
+      const first = column.labels.find(
+        (label) => label.groupId === header.groupId && label.side === header.side
+      )!;
+      expect(header.x).toBe(first.x);
+      const before = curve.headers.find(
+        (each) => each.groupId === header.groupId && each.side === header.side
+      )!;
+      if (before.x !== header.x) moved += 1;
+    }
+    expect(moved).toBeGreaterThan(0);
+    expect(column.defects).toEqual([]);
+    // Labels, marks and leaders stay: only the headers move.
+    expect(column.labels).toEqual(curve.labels);
+    expect(column.marks).toEqual(curve.marks);
   });
 });
