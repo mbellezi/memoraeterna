@@ -5,7 +5,7 @@
  * interaction step that did not run, a render that was not deterministic).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 import type { LanguageCode } from "../../packages/i18n/src/index";
@@ -163,6 +163,10 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
         }
         return null;
       };
+      // A rerun into the same folder must not leave pages of an older, longer sheet behind.
+      if (existsSync(folder))
+        for (const name of readdirSync(folder))
+          if (/^contact-sheet(-\d+)?\.(html|png)$/u.test(name)) rmSync(join(folder, name));
       const pages = paginate(sheetRows(entries, recordPath));
       pages.forEach((rows, index) => {
         const suffix = index === 0 ? "" : `-${index + 1}`;

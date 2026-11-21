@@ -12,7 +12,7 @@ import type { Sidecar } from "./verify";
 export const sheetScale = 0.5;
 export const sheetWidth = 2200;
 /** Rows per sheet page; a longer surface continues on `contact-sheet-2.png`. */
-export const rowsPerSheet = 5;
+export const rowsPerSheet = 3;
 
 export interface SheetCell {
   /** Relative to the sheet's folder. */

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -191,5 +191,13 @@ describe("what a harness run writes", () => {
     expect(html).toContain("record: mock-relations.dark.png");
     expect(html).toContain("../docs/design/f6-mockups/mock-relations.dark.png");
     expect(writeHarnessOutputs(input()).sheets).toEqual([]);
+    // A rerun leaves no page of an older, longer sheet behind.
+    const stale = join(given.outDirectory, "dial/contact-sheet-4.html");
+    writeFileSync(stale, "old");
+    writeFileSync(join(given.outDirectory, "dial/contact-sheet-4.png"), "old");
+    writeHarnessOutputs(given);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(join(given.outDirectory, "dial/contact-sheet-4.png"))).toBe(false);
+    expect(existsSync(join(given.outDirectory, "dial/contact-sheet.html"))).toBe(true);
   });
 });

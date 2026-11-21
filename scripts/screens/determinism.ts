@@ -33,7 +33,10 @@ const ELEMENT = 1;
  * Only that counter is made stable; every other value is compared as it is.
  */
 export function stableIds(value: string): string {
-  return value.replace(/_r_[0-9a-z]+_/gu, "_r_#_").replace(/:r[0-9a-z]+:/gu, ":r#:");
+  return value
+    .replace(/_r_[0-9a-z]+_/gu, "_r_#_")
+    .replace(/:r[0-9a-z]+:/gu, ":r#:")
+    .replace(/-r[0-9a-z]{1,3}-/gu, "-r#-");
 }
 const TEXT = 3;
 

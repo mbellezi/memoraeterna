@@ -43,6 +43,13 @@ describe("serializing a DOM subtree", () => {
     expect(
       firstLineDifference(serializeDom(mount(":r1:")), serializeDom(mount(":ra:")))
     ).toBeNull();
+    // A useId with its colons stripped, inside a longer id ("inbox-r0-option-0").
+    expect(
+      firstLineDifference(
+        serializeDom(mount("inbox-r0-option-0")),
+        serializeDom(mount("inbox-r8-option-0"))
+      )
+    ).toBeNull();
     expect(
       firstLineDifference(serializeDom(mount("panel-1")), serializeDom(mount("panel-2")))
     ).not.toBeNull();
