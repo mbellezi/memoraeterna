@@ -1,28 +1,39 @@
 import {
   LabelBoard,
   anchorsAround,
+  fitText,
+  isFunctionWord,
+  textWords,
   type Box,
+  type LabelAnchor,
   type LabelRequest,
   type LabelSide,
-  type PlacedLabel
+  type PlacedLabel,
+  type Segment,
+  type TextSpec
 } from "../../../../components/viz/label-board";
-import type { MeasureText } from "../../../../components/viz/font-metrics";
+import type { MeasureText, VizFont } from "../../../../components/viz/font-metrics";
 import {
   graphLabelFocusFont,
   graphLabelFont,
   graphLabelLayout
 } from "../../../../components/graph/labels";
+import { branchConfig } from "./branch-config";
 
 /**
- * Which labels the Map › Grafo's canvas names, and where (F6 D8, D17, FU-13): the LabelBoard places
- * them, with the committed font metrics, from the marks as they stand on screen this frame, so no
- * two labels overlap, none covers a dot, none is cut inside a word and a title cut for want of room
- * never ends on a function word before its "…". Sigma's own label grid is off; this decides.
+ * Which labels the Map › Grafo's canvas names, and where (F6 D8, D17, FU-13; T214 round 2): the
+ * LabelBoard places them, with the committed font metrics, from the marks as they stand on screen
+ * this frame, so no two labels overlap, none covers a dot, none is cut inside a word, a title cut
+ * for want of room never ends on a function word before its "…" nor leaves a stub of fewer than
+ * `branchConfig.minCutWords` words, and no two different notes show the same visible text.
+ * Sigma's own label grid is off; this decides.
  *
  * A pure function of the frame: no DOM, no timer, no random choice (ties break by ID), so the same
- * frame gives the same labels. The note in focus (under the pointer, on the keyboard cursor or
- * chosen) is always named, whole where it can be (three lines); the notes it is connected to come
- * next, then the rest by their connections. Zoomed out, the topic groups are named instead.
+ * frame gives the same labels. Importance decides who is named: the note in focus first (always,
+ * whole where it can be: three lines), the topics' names at their clusters, the notes connected to
+ * the focus, then the most connected notes (the first `hubLabels` of them wherever they can be
+ * read, the rest where there is room): an isolated rim note never takes a label before a hub does.
+ * The topic view's discs are all named, with their counts, with a leader when the name stands apart.
  */
 
 /** The note labels asked for each frame at most: what a canvas can hold is far fewer. */
@@ -32,18 +43,30 @@ export const branchLabelMargin = 4;
 
 export interface BranchLabelMark {
   id: string;
-  /** What is written: a note's title, or a topic group's name. */
+  /** What is written: a note's title. */
   text: string;
   /** The mark's centre on the canvas, in CSS pixels, and its radius. */
   x: number;
   y: number;
   r: number;
-  /** Connections of a note (its rank when nothing is emphasised); the notes of a group. */
+  /** Connections of a note (its rank when nothing is emphasised). */
   weight: number;
+  /** The topic's name: told apart from a note of the same title in another topic. */
+  topic?: string;
   /** The emphasised note itself (hover, cursor or choice). */
   focus?: boolean;
   /** A note connected to the emphasised one. */
   near?: boolean;
+}
+
+/** A topic's cluster of notes: its name stands beside it, outside its circle. */
+export interface BranchClusterMark {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  /** The circle the cluster's notes stand in, in CSS pixels. */
+  r: number;
 }
 
 export interface BranchLabelFrame {
@@ -51,9 +74,11 @@ export interface BranchLabelFrame {
   height: number;
   locale: string;
   measure: MeasureText;
-  /** The notes drawn this frame, or the topic groups when zoomed out; never both. */
+  /** The notes drawn this frame. */
   marks: readonly BranchLabelMark[];
-  /** Areas labels keep out of (the zoom controls). */
+  /** The topics' clusters, named at their notes (the notes view of a branch with topics). */
+  clusters?: readonly BranchClusterMark[];
+  /** Areas labels keep out of (the controls). */
   zones?: readonly Box[];
   /** Last frame's places by mark ID, kept while they still hold (no flicker while the camera moves). */
   previous?: ReadonlyMap<string, { anchor: string; form: number }> | null;
@@ -70,6 +95,8 @@ export interface BranchLabelResult {
 }
 
 const noteSides: readonly LabelSide[] = ["below", "above", "right", "left"];
+/** The topic names' font: the interface face, one weight above a note's. */
+export const graphClusterFont: VizFont = { family: "ui", size: 12, weight: 650 };
 
 /** The ids of the marks asked for, in priority order: focus, its neighbours, then the most connected. */
 export function rankMarks(marks: readonly BranchLabelMark[]): BranchLabelMark[] {
@@ -82,7 +109,128 @@ export function rankMarks(marks: readonly BranchLabelMark[]): BranchLabelMark[] 
   );
 }
 
+const noteSpec = (text: string, focus: boolean): TextSpec => ({
+  text,
+  font: focus ? graphLabelFocusFont : graphLabelFont,
+  lineHeight: graphLabelLayout.lineHeight,
+  maxLines: focus ? graphLabelLayout.focusMaxLines : graphLabelLayout.maxLines,
+  maxWidth: focus ? graphLabelLayout.focusMaxWidth : graphLabelLayout.maxWidth,
+  // A cut title keeps three words at least: a two-word stub says nothing where a third fits.
+  minCutWords: branchConfig.minCutWords
+});
+
+const visibleText = (spec: TextSpec, frame: BranchLabelFrame): string | null => {
+  const form = fitText(spec, spec.maxWidth, frame.measure, frame.locale);
+  return form
+    ? form.lines.map((line) => line.runs.map((run) => run.text).join("")).join(" ")
+    : null;
+};
+
+/**
+ * What each note is written as, so that no two different notes show the same text (B2): a title
+ * that would read as another's (the same words up to the cut) keeps words until they differ, or
+ * ends "…" and then the word that tells them apart; two notes with the same whole title are told
+ * apart by their topic. A note that still reads as another's is not named (the one first in
+ * priority is).
+ */
+export function distinctTexts(
+  marks: readonly BranchLabelMark[],
+  frame: Pick<BranchLabelFrame, "measure" | "locale">
+): Map<string, string | null> {
+  const wanted = new Map<string, string | null>(marks.map((mark) => [mark.id, mark.text]));
+  const seen = (list: readonly BranchLabelMark[]) => {
+    const groups = new Map<string, BranchLabelMark[]>();
+    for (const mark of list) {
+      const text = wanted.get(mark.id);
+      if (text === null || text === undefined) continue;
+      const shown = visibleText(noteSpec(text, false), frame as BranchLabelFrame) ?? text;
+      groups.set(shown, [...(groups.get(shown) ?? []), mark]);
+    }
+    return [...groups.values()].filter((group) => group.length > 1);
+  };
+  for (const group of seen(marks)) {
+    const words = new Map(group.map((mark) => [mark.id, textWords(mark.text)]));
+    for (const mark of group) {
+      // The note in focus is always named by its whole title.
+      if (mark.focus) continue;
+      const mine = words.get(mark.id)!;
+      let need = 1;
+      for (const other of group) {
+        if (other.id === mark.id) continue;
+        const theirs = words.get(other.id)!;
+        let same = 0;
+        while (same < mine.length && same < theirs.length && mine[same] === theirs[same]) same += 1;
+        need = Math.max(need, same + 1);
+      }
+      if (need > mine.length) {
+        // The whole title is another's: only the topic can tell them apart.
+        const sameTitle = group.filter((other) => other.text === mark.text);
+        const topics = new Set(sameTitle.map((other) => other.topic ?? ""));
+        wanted.set(
+          mark.id,
+          mark.topic && topics.size > 1 ? `${mark.text} · ${mark.topic}` : mark.text
+        );
+        continue;
+      }
+      // The word that tells it apart is never a function word standing alone at the end of the cut.
+      while (need < mine.length && isFunctionWord(mine[need - 1]!, frame.locale)) need += 1;
+      const prefix = mine.slice(0, need).join(" ");
+      const fits = visibleText(noteSpec(prefix, false), frame as BranchLabelFrame);
+      if (fits !== null && !fits.endsWith("…")) {
+        wanted.set(mark.id, need < mine.length ? `${prefix}…` : prefix);
+        continue;
+      }
+      // Too long to keep whole: the start, "…", and the word that differs, with as many words of
+      // the start as leave the whole of it room (never a second ellipsis after the cut).
+      const differing = mine[need - 1]!;
+      let chosen: string | null = null;
+      for (let keep = Math.min(mine.length - 1, 4); keep >= 1; keep -= 1) {
+        const candidate = `${mine.slice(0, keep).join(" ")}… ${differing}`;
+        const shown = visibleText(noteSpec(candidate, false), frame as BranchLabelFrame);
+        if (shown !== null && shown.endsWith(differing)) {
+          chosen = candidate;
+          break;
+        }
+      }
+      wanted.set(mark.id, chosen ?? mark.text);
+    }
+  }
+  // Whatever still reads alike gives way to the one first in importance (the first of the group).
+  const taken = new Set<string>();
+  for (const mark of marks) {
+    const text = wanted.get(mark.id);
+    if (text === null || text === undefined) continue;
+    const shown = visibleText(noteSpec(text, false), frame as BranchLabelFrame) ?? text;
+    if (taken.has(shown) && !mark.focus) wanted.set(mark.id, null);
+    else taken.add(shown);
+  }
+  return wanted;
+}
+
 export function layoutBranchLabels(frame: BranchLabelFrame): BranchLabelResult {
+  // No two notes may show the same text (B2): where the words did not tell two apart, the one
+  // later in importance gives way and the board runs again without it.
+  const drop = new Set<string>();
+  let result = layoutPass(frame, drop);
+  for (let pass = 0; pass < 4; pass += 1) {
+    const seen = new Set<string>();
+    const twins: string[] = [];
+    for (const label of result.placed) {
+      if (label.id.startsWith("cluster:")) continue;
+      const text = label.text.lines
+        .map((line) => line.runs.map((run) => run.text).join(""))
+        .join(" ");
+      if (seen.has(text)) twins.push(label.id);
+      else seen.add(text);
+    }
+    if (twins.length === 0) break;
+    for (const id of twins) drop.add(id);
+    result = layoutPass(frame, drop);
+  }
+  return result;
+}
+
+function layoutPass(frame: BranchLabelFrame, drop: ReadonlySet<string>): BranchLabelResult {
   const { width, height } = frame;
   const board = new LabelBoard({
     width,
@@ -101,36 +249,171 @@ export function layoutBranchLabels(frame: BranchLabelFrame): BranchLabelResult {
   for (const mark of onScreen) board.addMark(mark.id, { x: mark.x, y: mark.y, r: mark.r });
   frame.zones?.forEach((zone, index) => board.addZone(`zone:${index}`, zone));
   const asked = rankMarks(onScreen).slice(0, branchLabelCandidates);
-  const requests: LabelRequest[] = asked.map((mark, index) => {
-    const focus = mark.focus === true;
-    const dot = { x: mark.x, y: mark.y, r: mark.r };
-    const previous = frame.previous?.get(mark.id) ?? null;
-    return {
-      id: mark.id,
-      priority: index,
-      // The note in focus is always named; the rest where there is room.
-      ...(focus ? { required: true } : {}),
+  const texts = distinctTexts(asked, frame);
+  let notes = 0;
+  const requests: LabelRequest[] = [];
+  // The topics' names first after the focus: a name stands beside its cluster, outside its circle.
+  for (const cluster of frame.clusters ?? []) {
+    const circle = { x: cluster.x, y: cluster.y, r: cluster.r };
+    requests.push({
+      id: `cluster:${cluster.id}`,
+      priority: -1,
+      required: true,
       text: {
-        text: mark.text,
-        font: focus ? graphLabelFocusFont : graphLabelFont,
+        text: cluster.text,
+        font: graphClusterFont,
         lineHeight: graphLabelLayout.lineHeight,
-        maxLines: focus ? graphLabelLayout.focusMaxLines : graphLabelLayout.maxLines,
-        maxWidth: focus ? graphLabelLayout.focusMaxWidth : graphLabelLayout.maxWidth,
-        // A cut title keeps two words at least: a lone word says nothing (the table has the title).
+        maxLines: 2,
+        maxWidth: 160,
         minCutWords: 2
       },
+      anchors: anchorsAround(circle, {
+        sides: ["above", "below", "right", "left"],
+        gap: 4,
+        slide: 80
+      })
+    });
+  }
+  asked.forEach((mark, index) => {
+    const text = texts.get(mark.id);
+    if (text === null || text === undefined) return;
+    const focus = mark.focus === true;
+    if (drop.has(mark.id) && !focus) return;
+    notes += 1;
+    const dot = { x: mark.x, y: mark.y, r: mark.r };
+    const previous = frame.previous?.get(mark.id) ?? null;
+    // The most connected notes are named wherever they can be read; the others where there is room.
+    const hub = !focus && index < branchConfig.hubLabels;
+    requests.push({
+      id: mark.id,
+      priority: index,
+      ...(focus ? { required: true } : {}),
+      ...(hub ? { insist: true } : {}),
+      text: noteSpec(text, focus),
       anchors: anchorsAround(dot, { sides: noteSides, gap: graphLabelLayout.gap }),
-      target: dot,
+      ...(hub ? {} : { target: dot }),
       ...(previous ? { previous } : {})
-    };
+    });
   });
   board.placeAll(requests);
   return {
     placed: board.placed,
     refused: board.refused,
     audit: board.audit(),
-    asked: asked.length
+    asked: notes
   };
+}
+
+/** A topic of the topic view: a disc, named with its count. */
+export interface TopicDiscMark {
+  id: string;
+  /** "Prática de recuperação · 96 notas". */
+  text: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+export interface TopicLabelFrame {
+  width: number;
+  height: number;
+  locale: string;
+  measure: MeasureText;
+  discs: readonly TopicDiscMark[];
+  /** The chosen disc's name comes first. */
+  focus?: string | null;
+  zones?: readonly Box[];
+}
+
+export interface TopicLabelResult {
+  placed: readonly PlacedLabel[];
+  /** The leader of each label that stands apart from its disc, by id. */
+  leaders: ReadonlyMap<string, Segment>;
+  audit: readonly string[];
+}
+
+/**
+ * Every disc of the topic view is named in ink with its count, none unnamed (A2): the name stands
+ * beside its disc where there is room; where there is none it stands farther out with a leader to
+ * the disc. A name is placed even where it must overlap, as the least harm (`required`), so a topic
+ * never goes without one.
+ */
+export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
+  const board = new LabelBoard({
+    width: frame.width,
+    height: frame.height,
+    measure: frame.measure,
+    locale: frame.locale,
+    margin: branchLabelMargin
+  });
+  for (const disc of frame.discs) board.addMark(disc.id, { x: disc.x, y: disc.y, r: disc.r });
+  frame.zones?.forEach((zone, index) => board.addZone(`zone:${index}`, zone));
+  const cx = frame.width / 2;
+  const cy = frame.height / 2;
+  const requests: LabelRequest[] = frame.discs.map((disc, index) => {
+    const dot = { x: disc.x, y: disc.y, r: disc.r };
+    const near = anchorsAround(dot, { sides: noteSides, gap: 6, slide: 120 });
+    // Farther anchors, outward from the middle of the drawing, each with a leader to the disc.
+    const away = Math.atan2(disc.y - cy, disc.x - cx) || 0;
+    const far: LabelAnchor[] = [34, 70].flatMap((distance) =>
+      (["right", "left", "below", "above"] as const).map((side): LabelAnchor => {
+        const reach = disc.r + distance;
+        const lean =
+          side === "right"
+            ? 0
+            : side === "left"
+              ? Math.PI
+              : side === "below"
+                ? Math.PI / 2
+                : -Math.PI / 2;
+        const angle = Math.abs(Math.cos(lean - away)) > 0.2 ? lean : away;
+        const x = disc.x + Math.cos(angle) * reach;
+        const y = disc.y + Math.sin(angle) * reach;
+        return {
+          x,
+          y,
+          align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
+          vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
+          name: `far${distance}${side}`
+        };
+      })
+    );
+    return {
+      id: disc.id,
+      priority: disc.id === frame.focus ? -1 : index,
+      required: true,
+      text: {
+        text: disc.text,
+        font: graphClusterFont,
+        lineHeight: graphLabelLayout.lineHeight,
+        maxLines: 2,
+        maxWidth: 190,
+        minCutWords: 2
+      },
+      anchors: [...near, ...far],
+      target: dot,
+      leader: (box: Box): Segment => {
+        // From the disc's edge to the nearest point of the box.
+        const tx = Math.max(box.x0, Math.min(box.x1, disc.x));
+        const ty = Math.max(box.y0, Math.min(box.y1, disc.y));
+        const length = Math.hypot(tx - disc.x, ty - disc.y) || 1;
+        return {
+          x1: disc.x + ((tx - disc.x) / length) * disc.r,
+          y1: disc.y + ((ty - disc.y) / length) * disc.r,
+          x2: tx,
+          y2: ty
+        };
+      }
+    };
+  });
+  board.placeAll(requests);
+  const leaders = new Map<string, Segment>();
+  for (const label of board.placed) {
+    const disc = frame.discs.find((entry) => entry.id === label.id);
+    if (!disc || !label.anchorName?.startsWith("far")) continue;
+    if (label.leader) leaders.set(label.id, label.leader);
+  }
+  return { placed: board.placed, leaders, audit: board.audit() };
 }
 
 /** What the next frame keeps of this one: each label's anchor and form. */

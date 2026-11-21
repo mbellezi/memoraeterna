@@ -260,11 +260,11 @@ describe("the lens controls", () => {
   });
 
   it("lists the lines between groups only for a branch whose canvas has the groups' view", () => {
-    // The fixture's eight notes are read as notes: no group view, no list.
-    expect(renderToString(<GroupLinks t={pt} model={built(pt)} />)).toBe("");
-    const big = built(pt);
-    big.nodes = Array.from({ length: 20 }, () => big.nodes[0]!);
-    const html = renderToString(<GroupLinks t={pt} model={big} />);
+    // A branch of one topic has no topic view and no list.
+    const single = built(pt);
+    single.groups = single.groups.slice(0, 1);
+    expect(renderToString(<GroupLinks t={pt} model={single} />)).toBe("");
+    const html = renderToString(<GroupLinks t={pt} model={built(pt)} />);
     expect(html).toContain("Entre os tópicos");
     expect(html).toContain("2\u00a0conexões");
   });

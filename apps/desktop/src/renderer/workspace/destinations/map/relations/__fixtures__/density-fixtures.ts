@@ -81,7 +81,9 @@ export function toBranchResult(
     .slice(0, relationsBranchLimits.noteMax);
   const ids = new Set(drawn.map((note) => note.id));
   const noteCount = new Map<string, number>();
-  for (const note of drawn) noteCount.set(note.topicId, (noteCount.get(note.topicId) ?? 0) + 1);
+  // The read's per-topic counts are of the whole branch, not of the notes it drew (D2).
+  for (const note of input.notes)
+    noteCount.set(note.topicId, (noteCount.get(note.topicId) ?? 0) + 1);
   const topicOf = new Map(drawn.map((note) => [note.id, note.topicId]));
 
   const relations = input.relations.filter(

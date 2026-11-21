@@ -1,6 +1,13 @@
 import type { Translator } from "@app/i18n";
 
-import { countPhrase, kindOrder, pluralize, type RelationKind } from "../../../../components/viz";
+import {
+  countPhrase,
+  formatCount,
+  joinPhrases,
+  kindOrder,
+  pluralize,
+  type RelationKind
+} from "../../../../components/viz";
 import { relationTypeView } from "../../../../lib/relation-stance";
 import type { BranchDirection, BranchEdge, BranchModel, BranchNode } from "./branch-model";
 import { directionFrom } from "./branch-model";
@@ -36,25 +43,50 @@ export function branchKicker(t: Translator, model: BranchModel): string {
   );
 }
 
-/** "9 conexões ligam 8 notas em 3 tópicos": the finding, from the numbers the drawing holds. */
+/**
+ * "166 conexões e 34 sugestões ligam 96 das 100 notas em 5 tópicos": the finding, from the numbers
+ * the drawing holds (D1: a connection is decided, a suggestion is a suggestion, never one sum). A
+ * branch the read drew only in part says so in numbers instead ("… ligam as 400 notas mais ligadas
+ * de 1.000 em 8 tópicos", D2).
+ */
 export function branchHeadline(t: Translator, model: BranchModel): string {
-  const connections = model.edges.length;
-  const values = {
-    connections: countPhrase(t, "connections", connections),
-    notes: countPhrase(t, "notes", connectedNotes(model))
-  };
+  const suggested = suggestedCount(model);
+  const decided = model.edges.length - suggested;
+  const parts = [
+    decided > 0 ? countPhrase(t, "connections", decided) : "",
+    suggested > 0 ? countPhrase(t, "suggestions", suggested) : ""
+  ].filter((part) => part !== "");
+  const linked = connectedNotes(model);
+  const notes = model.capped
+    ? t("mapRelations.headline.capped", {
+        values: {
+          drawn: formatCount(t.locale, model.nodes.length),
+          total: formatCount(t.locale, model.totalNotes)
+        }
+      })
+    : linked < model.nodes.length
+      ? t("mapRelations.headline.ofNotes", {
+          values: {
+            linked: formatCount(t.locale, linked),
+            total: countPhrase(t, "notes", model.nodes.length)
+          }
+        })
+      : countPhrase(t, "notes", linked);
+  const values = { connections: joinPhrases(t.locale, parts), notes };
+  // Two parts ("connections and suggestions") agree with the plural verb whatever their numbers.
+  const governing = parts.length > 1 ? 2 : decided > 0 ? decided : suggested;
   // A branch whose notes the tree has not placed (a source) names no topics.
   if (model.groups.length === 0)
     return pluralize(
       t,
       { one: "mapRelations.headline.plainOne", other: "mapRelations.headline.plainOther" },
-      connections,
+      governing,
       values
     );
   return pluralize(
     t,
     { one: "mapRelations.headline.one", other: "mapRelations.headline.other" },
-    connections,
+    governing,
     { ...values, topics: countPhrase(t, "topics", model.groups.length) }
   );
 }
@@ -72,8 +104,9 @@ export function branchStandfirst(t: Translator, model: BranchModel): string | un
 
 export interface KindTotal {
   kind: RelationKind;
-  /** All the drawn relations of the kind, suggestions included. */
-  count: number;
+  /** The decided connections of the kind: the number the row prints (D1). */
+  decided: number;
+  /** Its suggestions, said beside it. */
   suggested: number;
 }
 
@@ -81,9 +114,9 @@ export interface KindTotal {
 export function kindTotals(model: BranchModel): KindTotal[] {
   const totals = new Map<RelationKind, KindTotal>();
   for (const edge of model.edges) {
-    const total = totals.get(edge.stance) ?? { kind: edge.stance, count: 0, suggested: 0 };
-    total.count += 1;
+    const total = totals.get(edge.stance) ?? { kind: edge.stance, decided: 0, suggested: 0 };
     if (edge.suggested) total.suggested += 1;
+    else total.decided += 1;
     totals.set(edge.stance, total);
   }
   return kindOrder.flatMap((kind) => {
@@ -126,3 +159,68 @@ export function noteConnections(model: BranchModel, noteId: string): NoteConnect
 /** Whether a relation's direction reads from a subject to an object (De, then Para). */
 export const isDirected = (direction: BranchDirection): boolean =>
   direction === "lo_to_hi" || direction === "hi_to_lo";
+
+export interface TopicSummary {
+  id: string;
+  title: string;
+  notes: number;
+  /** The relations with both ends in the topic. */
+  inside: { decided: number; suggested: number };
+  /** The relations with one end in it, by the other topic, most connected first. */
+  links: {
+    id: string;
+    title: string;
+    decided: number;
+    suggested: number;
+    byKind: { kind: RelationKind; count: number }[];
+  }[];
+}
+
+/** A topic read as the readout reads it: its notes, what stays inside it, and its links to each other topic by kind. */
+export function topicSummary(model: BranchModel, topicId: string): TopicSummary | null {
+  const group = model.groups.find((entry) => entry.id === topicId);
+  if (!group) return null;
+  const groupOf = new Map(model.nodes.map((node) => [node.id, node.groupId]));
+  const titles = new Map(model.groups.map((entry) => [entry.id, entry.title]));
+  const inside = { decided: 0, suggested: 0 };
+  const links = new Map<
+    string,
+    { decided: number; suggested: number; kinds: Map<RelationKind, number> }
+  >();
+  for (const edge of model.edges) {
+    const a = groupOf.get(edge.a) ?? null;
+    const b = groupOf.get(edge.b) ?? null;
+    if (a !== topicId && b !== topicId) continue;
+    if (a === b) {
+      if (edge.suggested) inside.suggested += 1;
+      else inside.decided += 1;
+      continue;
+    }
+    const other = (a === topicId ? b : a) ?? "";
+    const link = links.get(other) ?? { decided: 0, suggested: 0, kinds: new Map() };
+    if (edge.suggested) link.suggested += 1;
+    else link.decided += 1;
+    link.kinds.set(edge.stance, (link.kinds.get(edge.stance) ?? 0) + 1);
+    links.set(other, link);
+  }
+  return {
+    id: group.id,
+    title: group.title,
+    notes: group.notes,
+    inside,
+    links: [...links.entries()]
+      .map(([id, link]) => ({
+        id,
+        title: titles.get(id) ?? "",
+        decided: link.decided,
+        suggested: link.suggested,
+        byKind: kindOrder.flatMap((kind) =>
+          link.kinds.has(kind) ? [{ kind, count: link.kinds.get(kind)! }] : []
+        )
+      }))
+      .sort(
+        (a, b) =>
+          b.decided + b.suggested - (a.decided + a.suggested) || a.title.localeCompare(b.title)
+      )
+  };
+}

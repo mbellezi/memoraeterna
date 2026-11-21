@@ -223,6 +223,49 @@ describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () =>
     expect(dom.document.querySelector("[class*='shadow-pop']")).toBeNull();
   });
 
+  it("turns the kind rows into toggles: one kind at a time, the table twin follows, a second press clears (C1)", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    const rows = () => dom.document.querySelectorAll("tr[data-row-id]").length;
+    const toggles = () =>
+      [...readout()!.querySelectorAll("button[aria-pressed]")] as HTMLButtonElement[];
+    const all = rows();
+    expect(all).toBe(sampleBranch().edges.length);
+    expect(toggles().length).toBeGreaterThanOrEqual(2);
+    expect(toggles().every((button) => button.getAttribute("aria-pressed") === "false")).toBe(true);
+    // The first kind row: only its connections remain, in the table, and it says it is pressed.
+    await dom.act(() => void toggles()[0]!.click());
+    expect(toggles()[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      toggles().filter((button) => button.getAttribute("aria-pressed") === "true")
+    ).toHaveLength(1);
+    expect(rows()).toBeLessThan(all);
+    expect(rows()).toBeGreaterThan(0);
+    // Another kind replaces it: never two at once.
+    await dom.act(() => void toggles()[1]!.click());
+    expect(toggles()[0]!.getAttribute("aria-pressed")).toBe("false");
+    expect(toggles()[1]!.getAttribute("aria-pressed")).toBe("true");
+    // Pressing it again clears the filter.
+    await dom.act(() => void toggles()[1]!.click());
+    expect(rows()).toBe(all);
+    expect(toggles().every((button) => button.getAttribute("aria-pressed") === "false")).toBe(true);
+  });
+
+  it("has the suggestions as a toggle of their own, showing only them", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    const suggestions = [...readout()!.querySelectorAll("button[aria-pressed]")].find((button) =>
+      (button.textContent ?? "").includes(en("mapRelations.readout.suggestionsRow"))
+    ) as HTMLButtonElement;
+    expect(suggestions).toBeTruthy();
+    await dom.act(() => void suggestions.click());
+    expect(dom.document.querySelectorAll("tr[data-row-id]").length).toBe(
+      sampleBranch().edges.filter((edge) => edge.suggested).length
+    );
+  });
+
   it("writes the card of the drawing nowhere: the lens holds no hover card", async () => {
     branch.mockResolvedValue(sampleBranch());
     await dom.render(lens());
@@ -240,7 +283,9 @@ describe("the Grafo's four states in one card (the frame's, F6 T214)", () => {
     // Without WebGL in the test the card holds the table, so the key is not drawn there; the headline is.
     const figure = dom.document.querySelector("figure[data-viz-state=ready]");
     expect(figure).not.toBeNull();
-    expect(figure?.textContent).toContain("7\u00a0connections link 8\u00a0notes");
+    expect(figure?.textContent).toContain(
+      "5\u00a0connections and 2\u00a0suggestions link 8\u00a0notes"
+    );
     expect(figure?.textContent).toContain(
       en("mapRelations.kicker.branch", { values: { title: "Fermentação" } }).toLocaleUpperCase("en")
     );

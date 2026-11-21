@@ -42,15 +42,15 @@ describe("the Grafo's words, from its own numbers (A9)", () => {
     // Pasteur and the hours note, the kefir pair… the notes that hold a drawn relation, not all eight.
     expect(connectedNotes(model)).toBe(8);
     expect(branchHeadline(en, model)).toBe(
-      `7${nbsp}connections link 8${nbsp}notes across ${model.groups.length}${nbsp}topics`
+      `5${nbsp}connections and 2${nbsp}suggestions link 8${nbsp}notes across ${model.groups.length}${nbsp}topics`
     );
     expect(branchHeadline(pt, built(pt))).toBe(
-      `7${nbsp}conexões ligam 8${nbsp}notas em ${model.groups.length}${nbsp}tópicos`
+      `5${nbsp}conexões e 2${nbsp}sugestões ligam 8${nbsp}notas em ${model.groups.length}${nbsp}tópicos`
     );
-    // One connection: the verb agrees ("1 conexão liga 2 notas em 1 tópico").
+    // One connection: the verb agrees ("1 conexão liga 2 das 8\u00a0notas em 1 tópico").
     const answer = sampleBranch();
     const one = built(pt, { ...answer, edges: answer.edges.slice(0, 1) });
-    expect(branchHeadline(pt, one)).toMatch(/^1\u00a0conexão liga 2\u00a0notas em/u);
+    expect(branchHeadline(pt, one)).toMatch(/^1\u00a0conexão liga 2 das 8\u00a0notas em/u);
   });
 
   it("names the kicker for a branch or for a source, and says suggestions once, apart from the connections", () => {
@@ -76,7 +76,9 @@ describe("the Grafo's words, from its own numbers (A9)", () => {
   it("totals the relations by kind in the legend's order, the totals summing to the connections", () => {
     const model = built(en, largeBranch());
     const totals = kindTotals(model);
-    expect(totals.reduce((sum, total) => sum + total.count, 0)).toBe(model.edges.length);
+    expect(totals.reduce((sum, total) => sum + total.decided, 0)).toBe(
+      model.edges.length - suggestedCount(model)
+    );
     expect(totals.reduce((sum, total) => sum + total.suggested, 0)).toBe(suggestedCount(model));
     expect(totals.map((total) => total.kind)).toEqual([
       "supports",
@@ -116,7 +118,7 @@ describe("the Grafo's readout (design §4.3: pointing writes the panel, never a 
     expect(html).toContain(">8</dd>");
     expect(html).toContain(">5</dd>");
     expect(html).toContain(">2</dd>");
-    for (const word of ["support", "extensions", "dependencies", "related", "contradiction"])
+    for (const word of ["support", "extension", "dependencies", "related", "contradiction"])
       expect(html).toContain(word);
     // A kind's glyph is in its hue; the words are in the ink.
     expect(html).toContain("var(--stance-supports)");

@@ -33,6 +33,36 @@ export interface BranchGroup {
   notes: number;
 }
 
+/**
+ * Gives each drawn topic its own `--graph-topic-*` token while tokens remain (F6 T214 E1). `groups`
+ * come in the branch's order (the read's colour index, then the title); a topic keeps the index the
+ * read gave it unless an earlier topic already took it, and then takes the lowest token not yet
+ * used. With more topics than the twelve tokens the rest keep their own index and share a colour:
+ * `shared` says so, and the key says it.
+ */
+export function assignHues(
+  groups: readonly { id: string; colourIndex: number }[],
+  count = 12
+): { hues: Map<string, number>; shared: boolean } {
+  const hues = new Map<string, number>();
+  const used = new Set<number>();
+  let shared = false;
+  for (const group of groups) {
+    const wanted = ((group.colourIndex % count) + count) % count;
+    let hue = wanted;
+    if (used.has(wanted)) {
+      const free = Array.from({ length: count }, (_, index) => index).find(
+        (index) => !used.has(index)
+      );
+      if (free === undefined) shared = true;
+      else hue = free;
+    }
+    used.add(hue);
+    hues.set(group.id, hue);
+  }
+  return { hues, shared };
+}
+
 export interface BranchNode {
   id: string;
   title: string;
@@ -143,6 +173,12 @@ export interface BranchModel {
   outsideCapped: boolean;
   /** The group-to-group lines are at their cap: the lightest may be left out. */
   superEdgesCapped: boolean;
+  /** The notes the branch holds in all (the read's per-topic counts), at least the ones drawn. */
+  totalNotes: number;
+  /** The branch holds more notes than the read drew: the picture is the most connected of them. */
+  capped: boolean;
+  /** More topics are drawn than there are colours: some share one (the key says so). */
+  hueShared: boolean;
 }
 
 /** The interface's name for a topic: its title, or the words for an unnamed one. */
@@ -285,6 +321,14 @@ export function buildBranchModel(
     .sort(
       (left, right) => left.colourIndex - right.colourIndex || left.title.localeCompare(right.title)
     );
+  // One colour for each topic of the branch while there are colours left (E1).
+  const { hues, shared } = assignHues(groups);
+  for (const group of groups) group.colourIndex = hues.get(group.id) ?? group.colourIndex;
+  groups.sort(
+    (left, right) => left.colourIndex - right.colourIndex || left.title.localeCompare(right.title)
+  );
+  for (const node of nodes)
+    if (node.groupId !== null) node.colourIndex = hues.get(node.groupId) ?? node.colourIndex;
   const drawnGroups = new Set(groups.map((group) => group.id));
   const superEdges = answer.superEdges.filter(
     (edge) => edge.a !== edge.b && drawnGroups.has(edge.a) && drawnGroups.has(edge.b)
@@ -324,7 +368,15 @@ export function buildBranchModel(
         suggestedCount: Math.min(entry.suggestedCount, entry.edgeCount)
       })),
     outsideCapped: answer.outside.length >= branchListCaps.outside,
-    superEdgesCapped: answer.superEdges.length >= branchListCaps.superEdges
+    superEdgesCapped: answer.superEdges.length >= branchListCaps.superEdges,
+    totalNotes: Math.max(
+      nodes.length,
+      answer.topics.reduce((sum, topic) => sum + topic.noteCount, 0)
+    ),
+    capped:
+      answer.topics.reduce((sum, topic) => sum + topic.noteCount, 0) > nodes.length &&
+      answer.truncated,
+    hueShared: shared
   };
 }
 

@@ -28,7 +28,7 @@ import { fallbackGraphPalette } from ${JSON.stringify(graphModule("graph-tokens.
 import { drawPlacedLabel } from ${JSON.stringify(graphModule("labels.ts"))};
 import { layoutBranchLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
 import { tableMeasure } from ${JSON.stringify(vizModule("font-metrics.ts"))};
-import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram } from ${JSON.stringify(programs)};
+import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram, graphArrowOptions } from ${JSON.stringify(programs)};
 import { NodeCircleProgram, EdgeRectangleProgram } from "sigma/rendering";
 
 /**
@@ -61,18 +61,22 @@ export function branchFrames() {
     const key = Math.min(a, near) + ":" + Math.max(a, near);
     if (a === near || seen.has(key)) continue;
     seen.add(key);
-    edges.push({ id: "edge-" + edges.length, a: "note-" + a, b: "note-" + near, type: stances[edges.length % 6],
-      stance: stances[edges.length % 6], suggested: edges.length % 5 === 0 });
+    const low = "note-" + Math.min(a, near);
+    const high = "note-" + Math.max(a, near);
+    const directed = edges.length % 6 !== 5;
+    edges.push({ id: "edge-" + edges.length, a: low, b: high, type: stances[edges.length % 6],
+      stance: stances[edges.length % 6], suggested: edges.length % 5 === 0,
+      direction: directed ? "lo_to_hi" : "symmetric", from: low, to: high, directed });
   }
   const superEdges = [];
   for (let i = 0; i < 12; i += 1)
     for (let j = i + 1; j < 12; j += 1) superEdges.push({ a: groups[i].id, b: groups[j].id, weight: 1 + ((i * j) % 17) });
   const model = { scope: { kind: "topic", id: "scope" }, scopeTitle: "Scope", children: [], parentId: null,
-    groups, nodes, edges, superEdges, unplaced: 0, stances, stanceTypes: {}, hasSuggestions: true, truncated: false };
+    groups, nodes, edges, superEdges, unplaced: 0, stances, stanceTypes: {}, hasSuggestions: true, truncated: false,
+    outside: [], outsideCapped: false, superEdgesCapped: false, totalNotes: 400, capped: false, hueShared: false };
   const palette = fallbackGraphPalette;
   const graph = buildBranchSigmaGraph(model, palette);
-  graph.forEachNode((key, attributes) => {
-    if (attributes.kind !== "note") return;
+  graph.forEachNode((key) => {
     graph.mergeNodeAttributes(key, { x: (random() - 0.5) * 900, y: (random() - 0.5) * 600 });
   });
   const container = document.createElement("div");
@@ -82,7 +86,12 @@ export function branchFrames() {
   const renderer = new Sigma(graph, container, {
     nodeProgramClasses: { circle: GraphNodeProgram },
     nodeHoverProgramClasses: { circle: GraphNodeProgram },
-    edgeProgramClasses: { line: GraphEdgeProgram, dashed: GraphDashedEdgeProgram },
+    edgeProgramClasses: {
+      line: GraphEdgeProgram,
+      dashed: GraphDashedEdgeProgram,
+      arrow: createGraphArrowProgram(graphArrowOptions),
+      dashedArrow: createGraphDashedArrowProgram(graphArrowOptions)
+    },
     renderEdgeLabels: true,
     // The LabelBoard names the notes, as the canvas does (F6 D8): Sigma's own grid is off.
     renderLabels: false,
@@ -91,7 +100,7 @@ export function branchFrames() {
     defaultDrawEdgeLabel: (context, edge, source, targetData) => {
       if (!graph.hasEdge(edge.key)) return;
       const attributes = graph.getEdgeAttributes(edge.key);
-      if (attributes.interactionTarget !== null || attributes.kind !== "note") return;
+      if (attributes.interactionTarget !== null) return;
       drawMidpointGlyph(context, source, targetData, attributes.stance, edge.glyphColor || palette.stance.related, palette);
     },
     nodeReducer: (node, attributes) => ({ ...attributes, ...branchNodeDisplay(graph, node, target, false, palette) }),

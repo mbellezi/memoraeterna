@@ -15,7 +15,6 @@ import {
 } from "../../../../components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import type { BranchModel, BranchScope } from "./branch-model";
-import { superNodeRatio } from "./branch-sigma";
 import { groupLinks, outsideTopics } from "./table-model";
 
 /**
@@ -58,7 +57,8 @@ export function ScopePicker({
   disabled?: boolean;
 }) {
   const centre = t("map.grafo.center.scope.center");
-  const label = value === "center" ? centre : (branchLabel ?? t("mapRelations.scope.menu"));
+  // The branch picker beside it names the branch; this one names only what the Grafo shows (F1).
+  const label = value === "center" ? centre : t("mapRelations.scope.current");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -168,7 +168,8 @@ export function DepthControl({
   rests: boolean;
 }) {
   const helpId = useId();
-  if (levels === null || levels < 2) return null;
+  // Nothing to group (levels unknown, one level, or a branch with nothing connected): no control.
+  if (levels === null || levels < 2 || rests) return null;
   const labelKey = canvas ? "mapRelations.depth.label" : "mapRelationsTable.groupBy";
   const helpKey = canvas ? "mapRelations.depth.help" : "mapRelationsTable.groupByHelp";
   const offered = depthLevels.filter(([level]) => level <= levels);
@@ -211,7 +212,7 @@ const topicNameClass = "inline-block max-w-full align-bottom";
  */
 export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) {
   const [all, setAll] = useState(false);
-  if (superNodeRatio(model) === null) return null;
+  if (model.groups.length < 2) return null;
   const links = groupLinks(model);
   if (links.length === 0) return null;
   const shown = all ? links : links.slice(0, groupLinksShown);

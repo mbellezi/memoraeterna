@@ -72,7 +72,10 @@ describe("the Grafo's key", () => {
     for (const stance of model.stances)
       expect(html).toContain(en(`notePage.stance.${stance}` as never));
     expect(html).toContain(en("mapRelations.legend.suggested"));
-    expect(html).toContain(en("mapRelations.legend.thickness").replaceAll("'", "&#x27;"));
+    // The notes view's own marks: the arrowhead, the size of a dot (B3, B5).
+    expect(html).toContain(en("mapRelations.key.arrow"));
+    expect(html).toContain(en("mapRelations.key.size"));
+    expect(html).toContain(en("mapRelations.key.views"));
     // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
     expect(html).toContain("var(--stance-supports)");
     expect(html).toContain("var(--border-strong)");
@@ -108,12 +111,13 @@ describe("the Grafo's key", () => {
     expect(html).toContain("bg-secondary-foreground");
   });
 
-  it("is the Ramo's disclosure under 1200 px: closed at first, the topic group inside it", () => {
+  it("is the Ramo's disclosure under 1200 px, closed at first, with the topic swatches outside it", () => {
     const html = renderToStaticMarkup(<BranchKey t={pt} model={built(pt)} folds />);
     expect(html).toContain('data-ramo-key-disclosure="closed"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("data-viz-how-to-read");
-    expect(html).not.toContain("data-branch-topic-key");
+    // The topic swatches are short: they stay in view outside the disclosure (F5).
+    expect(html).toContain("data-branch-topic-key");
   });
 
   it("starts a line where the packer breaks it, so a wrapped key never ends in a lone item", () => {

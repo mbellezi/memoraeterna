@@ -14,7 +14,7 @@ import {
 } from "../../../../components/viz";
 import { KeyDisclosure } from "../branch/RamoLens";
 import type { BranchModel } from "./branch-model";
-import { superNodeRatio } from "./branch-sigma";
+import type { BranchView } from "./RelationsCanvas";
 
 /**
  * The Grafo branch scope's key (F6 D8, D17; design §4.6): "Como ler" draws every mark the picture
@@ -70,14 +70,77 @@ interface KeyEntry {
   width: KeyItemWidth;
 }
 
-/** The kind key: the line at rest, each kind's glyph and word, the dashed suggestion, the zoom note. */
-function kindEntries(t: Translator, model: BranchModel): KeyEntry[] {
+/** A small arrowhead, in the neutral ink: the mark of "a ponta indica a nota de destino". */
+function ArrowMark() {
+  return (
+    <svg
+      width={22}
+      height={10}
+      viewBox="0 0 22 10"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <line x1={0} y1={5} x2={14} y2={5} stroke="currentColor" strokeWidth={2} />
+      <path d="M13 1.5 L21 5 L13 8.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A dot of the notes view: its size tells its connections. */
+function SizeMark() {
+  return (
+    <svg
+      width={22}
+      height={12}
+      viewBox="0 0 22 12"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <circle cx={4} cy={6} r={2.5} fill="currentColor" />
+      <circle cx={15} cy={6} r={5} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A disc of the topic view: its area tells its notes. */
+function DiscMark() {
+  return (
+    <svg
+      width={24}
+      height={14}
+      viewBox="0 0 24 14"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <circle cx={5} cy={7} r={3.5} fill="currentColor" />
+      <circle cx={17} cy={7} r={6.5} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The key of the view on screen (B5, A1): every mark the picture uses, said once. */
+function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEntry[] {
   const entries: KeyEntry[] = [];
   const add = (id: string, mark: ReactNode | undefined, markWidth: number, text: string) =>
     entries.push({
       item: { id, ...(mark ? { mark } : {}), text },
       width: { id, mark: markWidth, text: tableMeasure(text, keyFont) }
     });
+  if (model.groups.length >= 2) add("views", undefined, 0, t("mapRelations.key.views"));
+  if (view === "topics") {
+    add("disc", <DiscMark />, 24, t("mapRelations.key.disc"));
+    add(
+      "topicLine",
+      <span style={{ color: "var(--border-strong)" }}>
+        <svg width={32} height={10} viewBox="0 0 32 10" className="block">
+          <line x1={0} y1={5} x2={32} y2={5} stroke="currentColor" strokeWidth={5} />
+        </svg>
+      </span>,
+      32,
+      t("mapRelations.key.topicLine")
+    );
+    return entries;
+  }
   add(
     "line",
     <span style={{ color: "var(--border-strong)" }}>
@@ -106,8 +169,12 @@ function kindEntries(t: Translator, model: BranchModel): KeyEntry[] {
       32,
       t("mapRelations.legend.suggested")
     );
-  if (superNodeRatio(model) !== null)
-    add("thickness", undefined, 0, t("mapRelations.legend.thickness"));
+  if (model.edges.some((edge) => edge.directed))
+    add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
+  add("size", <SizeMark />, 22, t("mapRelations.key.size"));
+  // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
+  if (model.nodes.some((node) => node.degree === 0))
+    add("rim", undefined, 0, t("mapRelations.key.rim"));
   return entries;
 }
 
@@ -116,9 +183,10 @@ export function branchKeyItems(
   t: Translator,
   model: BranchModel,
   width: number | null,
-  lead = true
+  lead = true,
+  view: BranchView = "notes"
 ): HowToReadItem[] {
-  const entries = kindEntries(t, model);
+  const entries = kindEntries(t, model, view);
   if (width === null) return entries.map((entry) => entry.item);
   const room = Math.max(
     1,
@@ -217,6 +285,11 @@ export function TopicKey({
           })}
         </p>
       ))}
+      {model.hueShared ? (
+        <p className="m-0" data-branch-hue-shared="">
+          {t("mapRelations.key.hueShared")}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -247,17 +320,20 @@ function useBoxWidth(): [number | null, (node: HTMLDivElement | null) => void] {
 export function BranchKey({
   t,
   model,
-  folds
+  folds,
+  view = "notes"
 }: {
   t: Translator;
   model: BranchModel;
   /** The window is under 1200 px: the key is a disclosure. */
   folds: boolean;
+  /** The view on screen: each has its own marks. */
+  view?: BranchView;
 }) {
   const [width, ref] = useBoxWidth();
   const [open, setOpen] = useState(false);
   const label = t("viz.howToRead.label");
-  const items = branchKeyItems(t, model, width, !folds);
+  const items = branchKeyItems(t, model, width, !folds, view);
   const topics = <TopicKey t={t} model={model} width={width} />;
   return (
     <div
@@ -268,13 +344,11 @@ export function BranchKey({
       data-branch-key=""
     >
       {folds ? (
-        <KeyDisclosure
-          label={label}
-          items={items}
-          open={open}
-          onOpenChange={setOpen}
-          extra={topics}
-        />
+        // The topic swatches are short: they stay in view outside the disclosure (F5).
+        <>
+          <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
+          {topics}
+        </>
       ) : (
         <>
           <HowToRead label={label} items={items} />

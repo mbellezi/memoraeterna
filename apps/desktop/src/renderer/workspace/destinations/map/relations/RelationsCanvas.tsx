@@ -1,13 +1,14 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Minus, Plus, Scan } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
-import { tableMeasure } from "../../../../components/viz";
+import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
+import { countPhrase, tableMeasure } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
@@ -50,23 +51,35 @@ import {
   branchCarryKey,
   branchForces,
   branchNodeDisplay,
-  branchZoom,
   buildBranchSigmaGraph,
   carryBranchLayout,
   drawMidpointGlyph,
-  groupNodeKey,
   landscapeTurn,
   nodeEmphasis,
-  placeGroupDiscs,
   relationOf,
-  showsGroups,
-  superNodeRatio,
+  superEdgeThickness,
   turnPositions,
   type BranchCarry,
   type BranchGraph,
   type BranchTarget
 } from "./branch-sigma";
-import { layoutBranchLabels, rememberPlaces, type BranchLabelMark } from "./branch-labels";
+import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
+import {
+  graphClusterFont,
+  layoutBranchLabels,
+  layoutTopicLabels,
+  rememberPlaces,
+  type BranchClusterMark,
+  type BranchLabelMark,
+  type TopicDiscMark
+} from "./branch-labels";
+import {
+  fitTopicDiscs,
+  gatherNotes,
+  layoutTopics,
+  type FittedTopicDisc,
+  type TopicDisc
+} from "./topic-layout";
 
 /**
  * What lays the notes out: the renderer Web Worker (`KnowledgeGraphLayout`) in the app. It hands
@@ -83,6 +96,12 @@ export type BranchLayoutFactory = (
 export const workerLayout: BranchLayoutFactory = (nodes, edges, settings, onPositions, onError) =>
   new KnowledgeGraphLayout(nodes, edges, settings, false, onPositions, onError);
 
+/** The Grafo's two views of one branch: a disc for each topic, or a dot for each note. */
+export type BranchView = "topics" | "notes";
+
+/** What the readout's kind rows filter the picture to: one kind of relation, or the suggestions. */
+export type BranchFilter = { type: "kind" | "suggested"; key: string };
+
 export interface RelationsCanvasProps {
   t: Translator;
   model: BranchModel;
@@ -98,9 +117,26 @@ export interface RelationsCanvasProps {
   onSelect?: (item: BranchCursorItem | null) => void;
   /**
    * The pointer is over a note or a relation, or left it (D8: the readout beside the canvas says
-   * what it is; no card floats over the drawing). A pointer over a topic group inspects nothing.
+   * what it is; no card floats over the drawing).
    */
   onInspect?: (item: BranchCursorItem | null) => void;
+  /** The view on screen; a zoom across the threshold asks the host for the other one. */
+  view: BranchView;
+  onViewChange: (view: BranchView) => void;
+  /** One kind of relation, or the suggestions, emphasised (the readout's kind rows). */
+  filter?: BranchFilter | null;
+  onClearFilter?: () => void;
+  /** The topic chosen: its disc in the topic view, its notes (the rest receded) in the notes view. */
+  topic?: string | null;
+  onSelectTopic?: (topicId: string | null) => void;
+  /** The pointer is over a topic's disc, or left it. */
+  onInspectTopic?: (topicId: string | null) => void;
+  /** "Ver as notas deste tópico": the notes view fitted to the topic's cluster. */
+  onShowTopic?: (topicId: string) => void;
+  /** A request to show one topic's notes (from the readout's button): each request has its own nonce. */
+  showTopicRequest?: { topic: string; nonce: number } | null;
+  /** The first of the control stack at the top right: the full-window button (a shared primitive). */
+  controlsStart?: ReactNode;
   /** The layout engine; the worker unless a screen module settles it another way. */
   createLayout?: BranchLayoutFactory;
   className?: string;
@@ -110,23 +146,30 @@ type Failure = "layout" | "context";
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
-/** The zoom buttons' column, in CSS pixels from the canvas's top right: labels keep out of it. */
-export const canvasControlsBox = { width: 48, height: 124 } as const;
+/** The controls' boxes, in CSS pixels, that labels keep out of: the stack at the top right and the view switch at the top left. */
+const controlsRight = { width: 48, perButton: 36, base: 12 } as const;
+const controlsLeft = { width: 200, height: 48 } as const;
 
 /** The ring that marks the chosen note: 2 px accent outside a 2 px gap of the canvas colour. */
 const ringGap = 2;
 const ringWidth = 2;
 
+/** The topic view's lines and counts: stated once, named in the key. */
+const topicEdgeRest = 1;
+
 /**
- * The Map › Grafo canvas (F5 D19, design record 7.5; F6 D8): one branch's notes as dots in their
- * topic's colour, relations as lines at rest in the boundary token and in the kind's hue while
- * emphasised, with the kind glyph at the midpoint. Labels are the LabelBoard's (no two overlap, none
- * covers a dot); zoomed out, each topic becomes one disc named in ink and joined to the others by one
- * line as thick as the connections between them. Pointing at a mark writes the readout beside the
- * canvas, a click chooses it, a double click opens the note. The layout runs in a Web Worker; the
- * wheel zooms by the person's `graphWheelZoomSensitivity`; the buttons fit and zoom; the keyboard
- * walks the notes and the relations, Enter opens a note. The renderer, the worker and every listener
- * live exactly as long as the model they draw.
+ * The Map › Grafo canvas of a branch (F5 D19, design record 7.5; F6 D8 and T214). Two views of one
+ * map: the TOPIC view (a disc for each topic, its area by its notes, the lines between them as thick
+ * as their connections) and the NOTES view (a dot for each note in its topic's hue, gathered inside
+ * its topic's disc, the lines at rest in the boundary token and in the kind's hue while emphasised,
+ * an arrowhead at the object of a directed one, the kind glyph at the midpoint). A branch of more
+ * notes than `branchTopicsFirstAbove` opens on topics; a zoom across the threshold, the switch at
+ * the top left or "Ver as notas deste tópico" crosses between them. Labels are the LabelBoard's.
+ * Pointing writes the readout beside the canvas, a click chooses, a double click opens (a note) or
+ * shows the notes (a topic). The layout runs in a Web Worker and is gathered into the topics' discs
+ * by `gatherNotes`; the wheel zooms by `graphWheelZoomSensitivity`; the keyboard walks the notes
+ * and the relations (or the topics), Enter opens. The renderer, the worker and every listener live
+ * exactly as long as the model they draw.
  */
 export function RelationsCanvas({
   t,
@@ -137,6 +180,16 @@ export function RelationsCanvas({
   selected = null,
   onSelect,
   onInspect,
+  view,
+  onViewChange,
+  filter = null,
+  onClearFilter,
+  topic = null,
+  onSelectTopic,
+  onInspectTopic,
+  onShowTopic,
+  showTopicRequest = null,
+  controlsStart,
   createLayout = workerLayout,
   className
 }: RelationsCanvasProps) {
@@ -146,10 +199,15 @@ export function RelationsCanvas({
     zoom: (factor: number) => void;
     emphasise: (target: BranchTarget | null) => void;
     setSensitivity: (value: number) => void;
+    setView: (view: BranchView) => void;
+    setFilter: (filter: BranchFilter | null) => void;
+    setTopic: (topic: string | null) => void;
+    showTopic: (topic: string) => void;
   } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [retry, setRetry] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
+  const [topicCursor, setTopicCursor] = useState<number | null>(null);
   // Focus is on the canvas: with no cursor yet it shows where the keys start.
   const [focused, setFocused] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -157,18 +215,30 @@ export function RelationsCanvas({
   const unavailable = useStableCallback(onUnavailable);
   const select = useStableCallback((item: BranchCursorItem | null) => onSelect?.(item));
   const inspect = useStableCallback((item: BranchCursorItem | null) => onInspect?.(item));
+  const changeView = useStableCallback((next: BranchView) => onViewChange(next));
+  const selectTopic = useStableCallback((id: string | null) => onSelectTopic?.(id));
+  const inspectTopic = useStableCallback((id: string | null) => onInspectTopic?.(id));
+  const showTopic = useStableCallback((id: string) => onShowTopic?.(id));
   const items = useMemo(() => branchCursorItems(model), [model]);
   const counts = useMemo(() => connectionCounts(model), [model]);
   const nodesById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node])), [model]);
   const edgesById = useMemo(() => new Map(model.edges.map((edge) => [edge.id, edge])), [model]);
-  const groupsById = useMemo(
-    () => new Map(model.groups.map((group) => [groupNodeKey(group.id), group])),
+  // The topics, the biggest first: the topic view's keyboard walks them in this order.
+  const topicsBySize = useMemo(
+    () => [...model.groups].sort((a, b) => b.notes - a.notes || (a.id < b.id ? -1 : 1)),
     [model]
   );
+  const hasTopics = model.groups.length >= 2;
+  const hasControlsStart = controlsStart !== undefined && controlsStart !== null;
   const sensitivity = useRef(wheelZoomSensitivity);
   // A model read again for the same branch rebuilds the canvas where the last one left off.
   const carry = useRef<BranchCarry | null>(null);
   const cursorItem = useRef<BranchCursorItem | null>(null);
+  const latest = useRef({ view, filter, topic });
+  // Written before the build effect below reads it (layout effects run in the order declared).
+  useLayoutEffect(() => {
+    latest.current = { view, filter, topic };
+  });
   const titleOf = (id: string) => nodesById.get(id)?.title ?? "";
 
   const describe = (item: BranchCursorItem): string => {
@@ -178,6 +248,14 @@ export function RelationsCanvas({
     }
     const edge = edgesById.get(item.id);
     return edge ? branchEdgeDescription(edge, titleOf, t) : "";
+  };
+  const describeTopic = (id: string): string => {
+    const group = model.groups.find((entry) => entry.id === id);
+    return group
+      ? t("mapRelations.topic.description", {
+          values: { topic: group.title, notes: group.notes }
+        })
+      : "";
   };
 
   useLayoutEffect(() => {
@@ -190,6 +268,12 @@ export function RelationsCanvas({
   useLayoutEffect(() => {
     api.current?.emphasise(selected ? { type: selected.type, key: selected.id } : null);
   }, [selected]);
+  useLayoutEffect(() => api.current?.setView(view), [view]);
+  useLayoutEffect(() => api.current?.setFilter(filter), [filter]);
+  useLayoutEffect(() => api.current?.setTopic(topic), [topic]);
+  useLayoutEffect(() => {
+    if (showTopicRequest) api.current?.showTopic(showTopicRequest.topic);
+  }, [showTopicRequest]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -231,11 +315,19 @@ export function RelationsCanvas({
       let palette: GraphPalette = readGraphPalette(container);
       const graph: BranchGraph = buildBranchSigmaGraph(model, palette);
       let cameraRatio = 1;
-      let zoomedOut = false;
-      // What the pointer is over wins over what was chosen; neither is a card, both write the readout.
+      let currentView: BranchView = hasTopics ? latest.current.view : "notes";
+      // What the pointer is over wins over what was chosen, then a kind filter, then a topic's notes.
       let hovered: BranchTarget | null = null;
       let chosen: BranchTarget | null = null;
-      const effective = (): BranchTarget | null => hovered ?? chosen;
+      let filterTarget: BranchTarget | null = latest.current.filter;
+      let topicId: string | null = latest.current.topic;
+      let hoveredTopic: string | null = null;
+      const effective = (): BranchTarget | null =>
+        hovered ??
+        chosen ??
+        filterTarget ??
+        (topicId !== null && currentView === "notes" ? { type: "topic", key: topicId } : null);
+      const arrowsAtRest = model.nodes.length <= branchTopicsFirstAbove;
       const reducedMotion =
         typeof window.matchMedia === "function" && window.matchMedia(reducedMotionQuery).matches;
       const renderer: Sigma = buildRenderer(
@@ -248,7 +340,9 @@ export function RelationsCanvas({
             nodeHoverProgramClasses: { circle: programs.GraphNodeProgram },
             edgeProgramClasses: {
               line: programs.GraphEdgeProgram,
-              dashed: programs.GraphDashedEdgeProgram
+              dashed: programs.GraphDashedEdgeProgram,
+              arrow: programs.createGraphArrowProgram(programs.graphArrowOptions),
+              dashedArrow: programs.createGraphDashedArrowProgram(programs.graphArrowOptions)
             },
             enableEdgeEvents: true,
             renderEdgeLabels: true,
@@ -259,17 +353,18 @@ export function RelationsCanvas({
             defaultDrawNodeHover: () => undefined,
             // The edge-label layer carries each relation's stance glyph at its midpoint.
             defaultDrawEdgeLabel: (context, edge, source, target) => {
-              const data = edge as { glyphColor?: string; key?: string; hidden?: boolean };
-              if (zoomedOut || !data.key || !graph.hasEdge(data.key)) return;
+              const data = edge as { glyphColor?: string; glyphScale?: number; key?: string };
+              if (currentView === "topics" || !data.key || !graph.hasEdge(data.key)) return;
               const attributes = graph.getEdgeAttributes(data.key);
-              if (attributes.kind !== "note" || attributes.interactionTarget !== null) return;
+              if (attributes.interactionTarget !== null) return;
               drawMidpointGlyph(
                 context,
                 source,
                 target,
                 attributes.stance,
                 data.glyphColor ?? palette.stance[attributes.stance ?? "related"],
-                palette
+                palette,
+                data.glyphScale ?? 1
               );
             },
             ...graphTypography,
@@ -284,10 +379,17 @@ export function RelationsCanvas({
             hideLabelsOnMove: false,
             nodeReducer: (node, attributes) => ({
               ...attributes,
-              ...branchNodeDisplay(graph, node, effective(), zoomedOut, palette)
+              ...branchNodeDisplay(graph, node, effective(), currentView === "topics", palette)
             }),
             edgeReducer: (edge, attributes) => {
-              const display = branchEdgeDisplay(graph, edge, effective(), zoomedOut, palette);
+              const display = branchEdgeDisplay(
+                graph,
+                edge,
+                effective(),
+                currentView === "topics",
+                palette,
+                arrowsAtRest
+              );
               return {
                 ...attributes,
                 ...display,
@@ -309,12 +411,163 @@ export function RelationsCanvas({
         for (const layer of glLayers) layer.removeEventListener("webglcontextlost", contextLost);
       });
 
+      // The topics as geometry: one layout for the branch (the same at any frame size), fitted to the frame.
+      const unitDiscs: TopicDisc[] = layoutTopics(
+        model.groups.map((group) => ({ id: group.id, notes: group.notes })),
+        model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight }))
+      );
+      const groupById = new Map(model.groups.map((group) => [group.id, group]));
+      const heaviestLink = Math.max(1, ...model.superEdges.map((edge) => edge.weight));
+      let fittedFor = "";
+      let fitted: FittedTopicDisc[] = [];
+      const topicDiscs = (): FittedTopicDisc[] => {
+        const { width, height } = renderer.getDimensions();
+        const key = `${width}x${height}`;
+        if (key !== fittedFor) {
+          fitted = fitTopicDiscs(
+            unitDiscs,
+            { width, height },
+            {
+              maxShare: branchConfig.disc.maxShare,
+              minPx: branchConfig.disc.minPx,
+              pad: branchConfig.topicsPadding
+            }
+          );
+          fittedFor = key;
+        }
+        return fitted;
+      };
+      const topicAt = (x: number, y: number): string | null => {
+        let found: string | null = null;
+        let nearest = Infinity;
+        for (const disc of topicDiscs()) {
+          const distance = Math.hypot(x - disc.x, y - disc.y);
+          if (distance <= disc.r + 3 && distance < nearest) {
+            nearest = distance;
+            found = disc.id;
+          }
+        }
+        return found;
+      };
+      const controlZones = () => {
+        const { width } = renderer.getDimensions();
+        const stack = (hasTopics ? 4 : 3) + (hasControlsStart ? 1 : 0);
+        return [
+          {
+            x0: width - controlsRight.width,
+            y0: 0,
+            x1: width,
+            y1: controlsRight.base + stack * controlsRight.perButton
+          },
+          ...(hasTopics ? [{ x0: 0, y0: 0, x1: controlsLeft.width, y1: controlsLeft.height }] : [])
+        ];
+      };
+
       // The labels: after each frame the board places what there is room for, over the dots.
       const labelLayer = renderer.getCanvases().labels;
       let places: ReturnType<typeof rememberPlaces> | null = null;
+      const drawTopicsView = (context: CanvasRenderingContext2D) => {
+        const { width, height } = renderer.getDimensions();
+        const discs = topicDiscs();
+        const emphasisId = hoveredTopic ?? topicId;
+        const byId = new Map(discs.map((disc) => [disc.id, disc]));
+        // The lines: as thick as the connections between the two topics (the key says it).
+        for (const link of model.superEdges) {
+          const a = byId.get(link.a);
+          const b = byId.get(link.b);
+          if (!a || !b) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const thickness = superEdgeThickness(link.weight, heaviestLink);
+          const touches = emphasisId !== null && (link.a === emphasisId || link.b === emphasisId);
+          context.beginPath();
+          context.moveTo(a.x + (dx / length) * a.r, a.y + (dy / length) * a.r);
+          context.lineTo(b.x - (dx / length) * b.r, b.y - (dy / length) * b.r);
+          context.lineCap = "butt";
+          context.lineWidth = touches ? thickness + 1 : Math.max(topicEdgeRest, thickness);
+          context.strokeStyle = palette.edge;
+          context.stroke();
+        }
+        // The discs: the topic's hue, its notes' area; what does not take part steps down to the ink.
+        for (const disc of discs) {
+          const group = groupById.get(disc.id);
+          const receding = emphasisId !== null && disc.id !== emphasisId;
+          context.beginPath();
+          context.arc(disc.x, disc.y, disc.r, 0, Math.PI * 2);
+          context.fillStyle = receding
+            ? palette.edge
+            : topicColour(palette, group?.colourIndex ?? 0);
+          context.fill();
+          if (topicId === disc.id) {
+            context.lineWidth = ringWidth;
+            context.strokeStyle = palette.accent;
+            context.beginPath();
+            context.arc(disc.x, disc.y, disc.r + ringGap + ringWidth / 2, 0, Math.PI * 2);
+            context.stroke();
+          }
+        }
+        // The count of a line, at its midpoint, when the gap between the discs holds it.
+        context.font = `500 12px ${graphTypography.labelFont}`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        for (const link of model.superEdges) {
+          const a = byId.get(link.a);
+          const b = byId.get(link.b);
+          if (!a || !b) continue;
+          const gap = Math.hypot(b.x - a.x, b.y - a.y) - a.r - b.r;
+          if (gap < branchConfig.countMinGapPx) continue;
+          const text = String(link.weight);
+          const wide = tableMeasure(text, { family: "ui", size: 12, weight: 500 }) + 8;
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          context.beginPath();
+          context.roundRect(mx - wide / 2, my - 9, wide, 18, 4);
+          context.fillStyle = palette.canvas;
+          context.fill();
+          context.fillStyle = palette.label;
+          context.fillText(text, mx, my);
+        }
+        const marks: TopicDiscMark[] = discs.map((disc) => ({
+          id: disc.id,
+          text: `${groupById.get(disc.id)?.legendLabel ?? ""} · ${countPhrase(t, "notes", groupById.get(disc.id)?.notes ?? 0)}`,
+          x: disc.x,
+          y: disc.y,
+          r: disc.r
+        }));
+        const result = layoutTopicLabels({
+          width,
+          height,
+          locale: t.locale,
+          measure: tableMeasure,
+          discs: marks,
+          focus: emphasisId,
+          zones: controlZones()
+        });
+        for (const [, leader] of result.leaders) {
+          context.beginPath();
+          context.moveTo(leader.x1, leader.y1);
+          context.lineTo(leader.x2, leader.y2);
+          context.lineWidth = 1;
+          context.strokeStyle = palette.edge;
+          context.stroke();
+        }
+        for (const label of result.placed)
+          drawPlacedLabel(
+            context,
+            label,
+            emphasisId !== null && label.id !== emphasisId ? palette.quiet : palette.label,
+            palette,
+            graphClusterFont
+          );
+      };
       const drawLabels = () => {
         const context = labelLayer?.getContext("2d");
         if (!context) return;
+        if (currentView === "topics") {
+          drawTopicsView(context);
+          return;
+        }
         const { width, height } = renderer.getDimensions();
         const target = effective();
         const marks: BranchLabelMark[] = [];
@@ -325,28 +578,45 @@ export function RelationsCanvas({
           const point = renderer.framedGraphToViewport(display);
           const state = nodeEmphasis(graph, key, target);
           emphasis.set(key, state);
-          const node = attributes.kind === "note" ? nodesById.get(key) : undefined;
+          const node = nodesById.get(key);
           marks.push({
             id: key,
-            text: attributes.kind === "group" ? attributes.label : (node?.title ?? ""),
+            text: node?.title ?? attributes.label,
             x: point.x,
             y: point.y,
             r: renderer.scaleSize(display.size),
-            weight:
-              attributes.kind === "group" ? (groupsById.get(key)?.notes ?? 0) : (node?.degree ?? 0),
+            weight: node?.degree ?? 0,
+            ...(node?.groupId ? { topic: groupById.get(node.groupId)?.title ?? "" } : {}),
             focus: state === "focus",
             near: state === "near"
           });
         });
+        // Each topic's name beside its cluster (B1), where the layout has gathered one.
+        const clusters: BranchClusterMark[] = [];
+        if (gathers) {
+          for (const disc of unitDiscs) {
+            const centre = renderer.graphToViewport({ x: disc.x * unit, y: disc.y * unit });
+            const edge = renderer.graphToViewport({
+              x: (disc.x + disc.r) * unit,
+              y: disc.y * unit
+            });
+            clusters.push({
+              id: disc.id,
+              text: groupById.get(disc.id)?.legendLabel ?? "",
+              x: centre.x,
+              y: centre.y,
+              r: Math.hypot(edge.x - centre.x, edge.y - centre.y) * 1.08 + 6
+            });
+          }
+        }
         const result = layoutBranchLabels({
           width,
           height,
           locale: t.locale,
           measure: tableMeasure,
           marks: marks.filter((mark) => mark.text !== ""),
-          zones: [
-            { x0: width - canvasControlsBox.width, y0: 0, x1: width, y1: canvasControlsBox.height }
-          ],
+          clusters,
+          zones: controlZones(),
           previous: places
         });
         places = rememberPlaces(result.placed);
@@ -380,6 +650,10 @@ export function RelationsCanvas({
           context.restore();
         }
         for (const label of result.placed) {
+          if (label.id.startsWith("cluster:")) {
+            drawPlacedLabel(context, label, palette.label, palette, graphClusterFont);
+            continue;
+          }
           const state = emphasis.get(label.id) ?? "none";
           drawPlacedLabel(
             context,
@@ -394,31 +668,55 @@ export function RelationsCanvas({
 
       const radius =
         carried?.radius ?? graphLayoutRadius(graph.order, branchForces.linkDistance) * 1.4;
+      // One unit of the topic layout, in graph space: the discs fill about nine tenths of the box.
+      const unit = radius * 0.9;
+      const gathers = hasTopics;
       renderer.setCustomBBox({ x: [-radius, radius], y: [-radius, radius] });
       const camera = renderer.getCamera();
+      let interacted = carried?.interacted ?? false;
+      let fitRatio = 1;
+      let fitting = false;
+      const switchView = (next: BranchView) => {
+        if (next === currentView || (next === "topics" && !hasTopics)) return;
+        currentView = next;
+        hovered = null;
+        hoveredTopic = null;
+        inspect(null);
+        inspectTopic(null);
+        if (next === "notes") {
+          interacted = false;
+          scheduleFit();
+        }
+        renderer.refresh();
+        changeView(next);
+      };
       camera.on("updated", ({ ratio }) => {
         cameraRatio = ratio;
-        const next = showsGroups(model, ratio);
-        if (next !== zoomedOut) {
-          zoomedOut = next;
-          hovered = null;
-          inspect(null);
-        }
+        // Zooming out of the notes past the threshold is the topic view; the wheel and the zoom-in
+        // button cross the other way (`onWheel`, `zoom`).
+        if (
+          currentView === "notes" &&
+          hasTopics &&
+          interacted &&
+          !fitting &&
+          ratio > fitRatio * branchConfig.crossOut
+        )
+          switchView("topics");
         renderer.scheduleRefresh();
       });
 
-      let interacted = carried?.interacted ?? false;
       if (carried) camera.setState(carried.camera);
       let fitFrame: number | null = null;
       disposer.add(() => {
         if (fitFrame !== null) cancelAnimationFrame(fitFrame);
       });
-      const fit = () => {
+      /** Fits the camera to `ids` (the notes of the branch, or of one topic): they take the frame less its margins. */
+      const fitTo = (ids: readonly string[]) => {
         renderer.refresh();
         const cameraState = camera.getState();
-        const points = graph
-          .filterNodes((_key, attributes) => attributes.kind === "note")
-          .map((id) => renderer.graphToViewport(graph.getNodeAttributes(id), { cameraState }));
+        const points = ids.map((id) =>
+          renderer.graphToViewport(graph.getNodeAttributes(id), { cameraState })
+        );
         if (!points.length) return;
         const xs = points.map((point) => point.x);
         const ys = points.map((point) => point.y);
@@ -436,23 +734,28 @@ export function RelationsCanvas({
         const ratio =
           camera.ratio *
           Math.max(
-            (right - left) / Math.max(1, width - 128),
+            (right - left) / Math.max(1, width - 96),
             (bottom - top) / Math.max(1, height - 96)
           );
-        // Fitting never jumps to the groups' view: the notes are what a fit shows.
-        const groupsFrom = superNodeRatio(model);
-        const ceiling = groupsFrom === null ? 8 : groupsFrom * 0.95;
-        camera.setState({ ...center, ratio: Math.max(0.08, Math.min(ceiling, ratio || 0.5)) });
+        fitting = true;
+        camera.setState({ ...center, ratio: Math.max(0.08, Math.min(8, ratio || 0.5)) });
+        fitting = false;
+      };
+      const allNotes = graph.nodes();
+      const fit = () => {
+        fitTo(allNotes);
+        fitRatio = camera.ratio;
       };
       const scheduleFit = () => {
         if (!interacted && fitFrame === null)
           fitFrame = requestAnimationFrame(() => {
             fitFrame = null;
-            if (!interacted) fit();
+            if (!interacted && currentView === "notes") fit();
           });
       };
 
-      // The wheel zooms around the pointer, as far as the person's sensitivity says.
+      // The wheel zooms around the pointer, as far as the person's sensitivity says; over the topic
+      // view a step in is the way to the notes.
       let wheelMotion = new GraphWheelMotion(sensitivity.current);
       let wheelFrame: number | null = null;
       let wheelAnchor = { x: 0, y: 0 };
@@ -475,6 +778,11 @@ export function RelationsCanvas({
       const onWheel = (event: WheelEvent) => {
         captureGraphWheelEvent(event);
         if (event.deltaY === 0) return;
+        if (currentView === "topics") {
+          // A step in leaves the topics for the notes; a step out has nowhere to go.
+          if (event.deltaY < 0) switchView("notes");
+          return;
+        }
         interacted = true;
         hoverIntent.clear();
         const bounds = container.getBoundingClientRect();
@@ -488,12 +796,7 @@ export function RelationsCanvas({
       // Pointing writes the readout after a short dwell (no card, no second timer).
       const hoverIntent = new GraphHoverIntent((next: GraphHoverTarget | null) => {
         hovered = next ? { type: next.type, key: next.key } : null;
-        // A topic group is not a note: the readout keeps what it had.
-        inspect(
-          next && !(next.type === "node" && graph.getNodeAttribute(next.key, "kind") === "group")
-            ? { type: next.type, id: next.key }
-            : null
-        );
+        inspect(next ? { type: next.type, id: next.key } : null);
         renderer.scheduleRefresh();
       });
       disposer.add(() => hoverIntent.dispose());
@@ -501,43 +804,26 @@ export function RelationsCanvas({
         hoverIntent.enter({ type: "node", key: node, x: event.x, y: event.y })
       );
       renderer.on("leaveNode", ({ node }) => hoverIntent.leave("node", node));
-      renderer.on("enterEdge", ({ edge, event }) => {
-        if (graph.getEdgeAttribute(edge, "kind") === "super") return;
-        hoverIntent.enter({ type: "edge", key: relationOf(graph, edge), x: event.x, y: event.y });
-      });
+      renderer.on("enterEdge", ({ edge, event }) =>
+        hoverIntent.enter({ type: "edge", key: relationOf(graph, edge), x: event.x, y: event.y })
+      );
       renderer.on("leaveEdge", ({ edge }) => hoverIntent.leave("edge", relationOf(graph, edge)));
       renderer.getMouseCaptor().on("mousemove", (event) => hoverIntent.move(event));
       renderer.getMouseCaptor().on("mouseleave", () => hoverIntent.clear());
       // A click chooses a note (the readout and the table follow); a double click opens it.
       renderer.on("clickNode", ({ node }) => {
-        const attributes = graph.getNodeAttributes(node);
-        if (attributes.kind === "note") {
-          const item: BranchCursorItem = { type: "node", id: node };
-          chosen = { type: "node", key: node };
-          renderer.scheduleRefresh();
-          cursorItem.current = item;
-          select(item);
-          setAnnouncement(describe(item));
-          return;
-        }
-        // A topic disc opens its notes: the camera comes in on it, below the groups' view.
-        interacted = true;
-        hoverIntent.clear();
-        const point = renderer.graphToViewport(attributes);
-        camera.setState(
-          renderer.getViewportZoomedState(
-            point,
-            (superNodeRatio(model) ?? branchZoom.superNodes) * 0.6
-          )
-        );
+        const item: BranchCursorItem = { type: "node", id: node };
+        chosen = { type: "node", key: node };
+        renderer.scheduleRefresh();
+        cursorItem.current = item;
+        select(item);
+        setAnnouncement(describe(item));
       });
       renderer.on("doubleClickNode", ({ node, event }) => {
-        if (graph.getNodeAttribute(node, "kind") !== "note") return;
         event.preventSigmaDefault();
         openNote(node);
       });
       renderer.on("clickEdge", ({ edge }) => {
-        if (graph.getEdgeAttribute(edge, "kind") === "super") return;
         hoverIntent.clear();
         const relation = relationOf(graph, edge);
         const item: BranchCursorItem = { type: "edge", id: relation };
@@ -561,9 +847,60 @@ export function RelationsCanvas({
         hoverIntent.clear();
       });
 
+      // The topic view's pointer: hover writes the readout, a click chooses, a double click shows the notes.
+      const local = (event: MouseEvent) => {
+        const bounds = container.getBoundingClientRect();
+        return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      };
+      const onTopicMove = (event: MouseEvent) => {
+        if (currentView !== "topics") return;
+        const at = local(event);
+        const found = topicAt(at.x, at.y);
+        container.style.cursor = found ? "pointer" : "";
+        if (found === hoveredTopic) return;
+        hoveredTopic = found;
+        inspectTopic(found);
+        renderer.scheduleRefresh();
+      };
+      const onTopicLeave = () => {
+        if (hoveredTopic === null) return;
+        hoveredTopic = null;
+        inspectTopic(null);
+        container.style.cursor = "";
+        renderer.scheduleRefresh();
+      };
+      const onTopicClick = (event: MouseEvent) => {
+        if (currentView !== "topics") return;
+        const at = local(event);
+        const found = topicAt(at.x, at.y);
+        topicId = found;
+        selectTopic(found);
+        if (found) setAnnouncement(describeTopic(found));
+        renderer.scheduleRefresh();
+      };
+      const onTopicDouble = (event: MouseEvent) => {
+        if (currentView !== "topics") return;
+        const at = local(event);
+        const found = topicAt(at.x, at.y);
+        if (found) showTopic(found);
+      };
+      container.addEventListener("mousemove", onTopicMove);
+      container.addEventListener("mouseleave", onTopicLeave);
+      container.addEventListener("click", onTopicClick);
+      container.addEventListener("dblclick", onTopicDouble);
+      disposer.add(() => {
+        container.removeEventListener("mousemove", onTopicMove);
+        container.removeEventListener("mouseleave", onTopicLeave);
+        container.removeEventListener("click", onTopicClick);
+        container.removeEventListener("dblclick", onTopicDouble);
+      });
+
       const resizeObserver = new ResizeObserver(() => {
         renderer.resize();
-        scheduleFit();
+        fittedFor = "";
+        // A new size is a new fit (A3), unless the person has moved the camera.
+        if (currentView === "notes") scheduleFit();
+        renderer.scheduleRefresh();
       });
       disposer.add(() => resizeObserver.disconnect());
       resizeObserver.observe(container);
@@ -571,23 +908,42 @@ export function RelationsCanvas({
         watchGraphPalette(container, (next) => {
           // A theme change repaints with the new colours; nothing is built again.
           palette = next;
-          graph.forEachNode((key, attributes) => {
-            if (attributes.kind === "group")
-              graph.setNodeAttribute(
-                key,
-                "color",
-                topicColour(palette, attributes.colourIndex ?? 0)
-              );
-          });
           renderer.refresh();
         })
       );
 
-      const notes = graph.filterNodes((_key, attributes) => attributes.kind === "note");
+      const notes = graph.nodes();
       const index = new Map(notes.map((id, position) => [id, position]));
       let turn: number | null = carried?.turn ?? null;
       const seeds = carryBranchLayout(graph, notes, carried);
       let settledPositions: ArrayLike<number> | null = null;
+      // Where the notes stand: gathered into their topics' discs when the branch has topics (the
+      // same map as the topic view), else turned along the frame's long side.
+      const place = (settled: ArrayLike<number>) => {
+        settledPositions = settled;
+        let positions: ArrayLike<number>;
+        if (gathers) {
+          positions = gatherNotes({
+            ids: notes,
+            groupOf: (id) => graph.getNodeAttribute(id, "group"),
+            positions: settled,
+            discs: unitDiscs,
+            unit
+          });
+          turn = null;
+        } else {
+          const { width, height } = renderer.getDimensions();
+          turn = landscapeTurn(settled, width >= height, turn);
+          positions = turnPositions(settled, turn);
+        }
+        notes.forEach((id, position) => {
+          graph.mergeNodeAttributes(id, {
+            x: positions[position * 2]!,
+            y: positions[position * 2 + 1]!
+          });
+        });
+        scheduleFit();
+      };
       capture = () => ({
         key: branchCarryKey(model),
         settled: new Map(
@@ -603,6 +959,14 @@ export function RelationsCanvas({
         camera: camera.getState(),
         interacted
       });
+      if (carried && gathers) {
+        const flat = new Float32Array(seeds.length * 2);
+        seeds.forEach((seed, position) => {
+          flat[position * 2] = seed.x;
+          flat[position * 2 + 1] = seed.y;
+        });
+        place(flat);
+      }
       const layout = createLayout(
         seeds,
         model.edges
@@ -612,19 +976,7 @@ export function RelationsCanvas({
         (settled, running) => {
           // Someone who prefers less motion sees the settled graph, never the settling.
           if (reducedMotion && running) return;
-          settledPositions = settled;
-          // The branch runs along the canvas's long side, turned continuously as it settles.
-          const { width, height } = renderer.getDimensions();
-          turn = landscapeTurn(settled, width >= height, turn);
-          const positions = turnPositions(settled, turn);
-          notes.forEach((id, position) => {
-            graph.mergeNodeAttributes(id, {
-              x: positions[position * 2]!,
-              y: positions[position * 2 + 1]!
-            });
-          });
-          placeGroupDiscs(graph, radius);
-          scheduleFit();
+          place(settled);
         },
         () => {
           if (!released) setFailure("layout");
@@ -635,9 +987,13 @@ export function RelationsCanvas({
       api.current = {
         fit: () => {
           interacted = false;
-          fit();
+          if (currentView === "notes") fit();
         },
         zoom: (factor) => {
+          if (currentView === "topics") {
+            if (factor > 1) switchView("notes");
+            return;
+          }
           interacted = true;
           if (factor > 1) void camera.animatedZoom({ duration: reducedMotion ? 0 : 160 });
           else void camera.animatedUnzoom({ duration: reducedMotion ? 0 : 160 });
@@ -649,10 +1005,26 @@ export function RelationsCanvas({
         setSensitivity: (value) => {
           wheelMotion.cancel();
           wheelMotion = new GraphWheelMotion(value);
+        },
+        setView: (next) => switchView(next),
+        setFilter: (next) => {
+          filterTarget = next;
+          renderer.scheduleRefresh();
+        },
+        setTopic: (next) => {
+          topicId = next;
+          renderer.scheduleRefresh();
+        },
+        showTopic: (id) => {
+          topicId = id;
+          switchView("notes");
+          interacted = true;
+          fitTo(allNotes.filter((note) => graph.getNodeAttribute(note, "group") === id));
         }
       };
       if (selected) api.current.emphasise({ type: selected.type, key: selected.id });
-      scheduleFit();
+      if (currentView === "notes") scheduleFit();
+      renderer.refresh();
     }
     // `selected` is applied by its own effect; the canvas is built again only for a new model.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -666,6 +1038,13 @@ export function RelationsCanvas({
     select(item ?? null);
     if (item) setAnnouncement(describe(item));
   };
+  /** A topic under the topic view's keyboard cursor: the readout reads it (Enter chooses it). */
+  const standTopic = (next: number | null) => {
+    setTopicCursor(next);
+    const group = next === null ? undefined : topicsBySize[next];
+    inspectTopic(group?.id ?? null);
+    if (group) setAnnouncement(describeTopic(group.id));
+  };
 
   const hintId = `${useId()}-hint`;
 
@@ -674,10 +1053,39 @@ export function RelationsCanvas({
       className={cn("relative min-h-80 overflow-hidden rounded-lg border border-border", className)}
       onKeyDown={(event) => {
         if (event.target !== containerRef.current) return;
-        if (event.key === "Escape" && (selected || cursor !== null)) {
+        if (event.key === "Escape") {
+          // One Esc undoes the last thing the person did on the chart; the key reaches the layer
+          // around it (the full-window one, which closes) only when there was nothing to undo.
+          const consume = () => {
+            event.preventDefault();
+            event.stopPropagation();
+          };
+          if (selected || cursor !== null) {
+            consume();
+            stand(null);
+          } else if (topic !== null && topic !== undefined) {
+            consume();
+            setTopicCursor(null);
+            onSelectTopic?.(null);
+          } else if (filter) {
+            consume();
+            onClearFilter?.();
+          }
+          return;
+        }
+        if (view === "topics" && hasTopics) {
+          if (event.key === "Enter") {
+            const group = topicCursor === null ? undefined : topicsBySize[topicCursor];
+            if (!group) return;
+            event.preventDefault();
+            if (topic === group.id) onShowTopic?.(group.id);
+            else onSelectTopic?.(group.id);
+            return;
+          }
+          const next = moveEgoCursor(topicsBySize.length, topicCursor, event.key);
+          if (next === null) return;
           event.preventDefault();
-          event.stopPropagation();
-          stand(null);
+          standTopic(next);
           return;
         }
         if (event.key === "Enter") {
@@ -711,28 +1119,44 @@ export function RelationsCanvas({
         onBlur={() => {
           setFocused(false);
           if (cursor !== null) stand(null);
+          if (topicCursor !== null) standTopic(null);
         }}
       />
       <p id={hintId} className="sr-only">
-        {t("mapRelations.canvas.hint")}
+        {t(view === "topics" ? "mapRelations.canvas.hintTopics" : "mapRelations.canvas.hint")}
       </p>
-      {focused && cursor === null ? (
+      {focused && cursor === null && topicCursor === null ? (
         // The same words the keyboard user hears, as a quiet line at the foot of the canvas.
         <p
           data-canvas-hint=""
           aria-hidden="true"
           className="pointer-events-none absolute bottom-2 left-2 m-0 max-w-[calc(100%-4rem)] rounded-md bg-background px-2 py-1 text-xs text-muted-foreground [text-wrap:pretty]"
         >
-          {t("mapRelations.canvas.hint")}
+          {t(view === "topics" ? "mapRelations.canvas.hintTopics" : "mapRelations.canvas.hint")}
         </p>
       ) : null}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      {hasTopics ? (
+        <div className="absolute left-2 top-2" data-branch-view-switch="">
+          <ToggleGroup
+            label={t("mapRelations.view.label")}
+            value={view}
+            onValueChange={(next: BranchView) => onViewChange(next)}
+          >
+            <ToggleGroupItem value="topics">{t("mapRelations.view.topics")}</ToggleGroupItem>
+            <ToggleGroupItem value="notes">{t("mapRelations.view.notes")}</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      ) : null}
       <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>
-          <Maximize2 aria-hidden="true" />
-        </CanvasControl>
+        {controlsStart}
+        {view === "notes" ? (
+          <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>
+            <Scan aria-hidden="true" />
+          </CanvasControl>
+        ) : null}
         <CanvasControl
           label={t("mapRelations.controls.zoomIn")}
           onClick={() => api.current?.zoom(2)}

@@ -108,7 +108,21 @@ export function noteTitle(random: Random, language: FixtureLanguage, length: Tit
   if (length === "long") parts.push(pick(tails), "·", pick(subjects).toLowerCase());
   else if (random.next() < 0.4) parts.push(pick(tails));
   const joined = parts.join(" ").replace(/ · /u, ", ");
-  return cut(joined, length === "long" ? maxTitleLength : 60);
+  return cut(
+    language === "pt-BR" ? contract(joined) : joined,
+    length === "long" ? maxTitleLength : 60
+  );
+}
+
+/** The pt-BR contractions a pool concatenation leaves open: "depende de o" reads "depende do" (F6 T214 D3). */
+export function contract(text: string): string {
+  return text
+    .replace(
+      /(?<![\p{L}])(de|em) (o|a|os|as)(?![\p{L}])/gu,
+      (_, preposition: string, article: string) =>
+        preposition === "de" ? `d${article}` : `n${article}`
+    )
+    .replace(/(?<![\p{L}])De (o|a|os|as)(?![\p{L}])/gu, (_, article: string) => `D${article}`);
 }
 
 /** A title length drawn like a library's: many medium, some short, some long. */

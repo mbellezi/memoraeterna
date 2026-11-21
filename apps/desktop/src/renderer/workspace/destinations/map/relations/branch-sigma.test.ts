@@ -6,26 +6,16 @@ import { branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
 import {
   branchEdgeDisplay,
-  branchGroupSize,
-  groupDotSize,
-  nodeEmphasis,
-  relationColour,
   branchNodeDisplay,
-  branchZoom,
   branchCarryKey,
   buildBranchSigmaGraph,
   carryBranchLayout,
-  groupNodeKey,
   landscapeTurn,
   midpointOf,
-  placeGroupDiscs,
-  placeGroupNodes,
+  nodeEmphasis,
+  relationColour,
   relationOf,
-  showsGroups,
-  superNodeRatio,
   stanceGlyphPaths,
-  spreadCentres,
-  branchGroupSpread,
   superEdgeThickness,
   turnPositions
 } from "./branch-sigma";
@@ -59,56 +49,9 @@ describe("the Grafo's Sigma graph", () => {
     });
   });
 
-  it("shows notes up close and one disc per topic group zoomed out, sized by its notes", () => {
-    const graph = buildBranchSigmaGraph(model, palette);
-    const group = groupNodeKey(branchTopics.lactic);
-    expect(graph.getNodeAttribute(group, "label")).toBe("Fermentação lática");
-    expect(graph.getNodeAttribute(group, "size")).toBe(
-      groupDotSize(model.groups.find((entry) => entry.id === branchTopics.lactic)!.notes)
-    );
-    expect(groupDotSize(0)).toBe(branchGroupSize.min);
-    expect(groupDotSize(1_000_000)).toBe(branchGroupSize.max);
-    expect(groupDotSize(40)).toBeGreaterThan(groupDotSize(4));
-    expect(branchNodeDisplay(graph, group, null, false, palette).hidden).toBe(true);
-    expect(branchNodeDisplay(graph, group, null, true, palette).hidden).toBe(false);
-    expect(branchNodeDisplay(graph, branchNotes.acid.id, null, true, palette).hidden).toBe(true);
-    const superEdge = graph.edges().find((key) => graph.getEdgeAttribute(key, "kind") === "super")!;
-    expect(branchEdgeDisplay(graph, superEdge, null, true, palette).hidden).toBe(false);
-    expect(branchEdgeDisplay(graph, superEdge, null, false, palette).hidden).toBe(true);
-    const wide = {
-      ...model,
-      nodes: Array.from({ length: branchZoom.small }, () => model.nodes[0]!)
-    };
-    expect(showsGroups(wide, branchZoom.superNodes)).toBe(true);
-    expect(showsGroups(wide, 1)).toBe(false);
-    expect(showsGroups({ ...model, groups: model.groups.slice(0, 1) }, 10)).toBe(false);
-  });
-
-  it("takes the groups' view only where it says more than the notes: not for a small branch, sooner for a crowded one", () => {
-    const notes = (count: number) => ({
-      ...model,
-      nodes: Array.from({ length: count }, () => model.nodes[0]!)
-    });
-    // The fixture's eight notes fit on screen: no pills, however far out the camera is.
-    expect(superNodeRatio(model)).toBeNull();
-    expect(showsGroups(model, 8)).toBe(false);
-    expect(superNodeRatio(notes(branchZoom.small))).toBe(branchZoom.superNodes);
-    expect(superNodeRatio(notes(branchZoom.crowded))).toBe(branchZoom.superNodes);
-    expect(superNodeRatio(notes(branchZoom.crowded + 1))).toBe(branchZoom.superNodesCrowded);
-    expect(superNodeRatio({ ...notes(400), groups: model.groups.slice(0, 1) })).toBeNull();
-  });
-
-  it("puts a pill at the centre of its group's notes and thickens a line with its connections", () => {
-    const graph = buildBranchSigmaGraph(model, palette);
-    graph.setNodeAttribute(branchNotes.kombucha.id, "x", 10);
-    graph.setNodeAttribute(branchNotes.yeast.id, "x", 30);
-    graph.setNodeAttribute(branchNotes.kombucha.id, "y", 0);
-    graph.setNodeAttribute(branchNotes.yeast.id, "y", 4);
-    placeGroupNodes(graph);
-    expect(graph.getNodeAttribute(groupNodeKey(branchTopics.alcoholic), "x")).toBe(20);
-    expect(graph.getNodeAttribute(groupNodeKey(branchTopics.alcoholic), "y")).toBe(2);
-    expect(superEdgeThickness(1, 1)).toBe(branchZoom.superEdgeMin);
-    expect(superEdgeThickness(40, 40)).toBeCloseTo(branchZoom.superEdgeMax, 5);
+  it("thickens a line between topics with its connections, on a log scale from 1.5 to 9", () => {
+    expect(superEdgeThickness(1, 1)).toBe(1.5);
+    expect(superEdgeThickness(40, 40)).toBeCloseTo(9, 5);
     expect(superEdgeThickness(5, 40)).toBeGreaterThan(superEdgeThickness(2, 40));
   });
 
@@ -146,7 +89,7 @@ describe("the Grafo's Sigma graph", () => {
 
   it("keeps the two hue systems apart: no line or glyph takes a topic value, no dot a stance value, nothing a translucent form", () => {
     // Every state the reducers can be asked for: nothing emphasised, each note, each relation, and
-    // each topic group zoomed out; the colours they hand Sigma are read back.
+    // each kind, the suggestions and each topic; the colours they hand Sigma are read back.
     const graph = buildBranchSigmaGraph(model, palette);
     const topics = new Set(palette.topic);
     // "Related" is a neutral ink (the same grey as `--text-tertiary`): it is no hue, so a receding
@@ -163,21 +106,23 @@ describe("the Grafo's Sigma graph", () => {
       null,
       ...model.nodes.map((node) => ({ type: "node" as const, key: node.id })),
       ...model.edges.map((edge) => ({ type: "edge" as const, key: edge.id })),
-      ...model.groups.map((group) => ({ type: "node" as const, key: groupNodeKey(group.id) }))
+      ...model.stances.map((stance) => ({ type: "kind" as const, key: stance })),
+      { type: "suggested" as const, key: "suggested" },
+      ...model.groups.map((group) => ({ type: "topic" as const, key: group.id }))
     ];
     const hex = /^#[0-9a-f]{6}$/u;
     let seen = 0;
-    for (const zoomedOut of [false, true])
+    for (const hidden of [false])
       for (const target of targets) {
         graph.forEachNode((key) => {
-          const color = branchNodeDisplay(graph, key, target, zoomedOut, palette).color;
+          const color = branchNodeDisplay(graph, key, target, hidden, palette).color;
           if (color === undefined) return;
           seen += 1;
           expect(color, `node ${key}`).toMatch(hex);
           expect(stances.has(color), `node ${key} takes a stance value`).toBe(false);
         });
         graph.forEachEdge((key) => {
-          const display = branchEdgeDisplay(graph, key, target, zoomedOut, palette);
+          const display = branchEdgeDisplay(graph, key, target, hidden, palette);
           for (const color of [display.color, display.glyphColor]) {
             if (color === undefined) continue;
             seen += 1;
@@ -238,8 +183,7 @@ describe("the Grafo's Sigma graph", () => {
 });
 
 describe("a Grafo built again for the same branch", () => {
-  const notes = (graph: ReturnType<typeof buildBranchSigmaGraph>) =>
-    graph.filterNodes((_key, attributes) => attributes.kind === "note");
+  const notes = (graph: ReturnType<typeof buildBranchSigmaGraph>) => graph.nodes();
 
   it("seeds the layout from the fresh positions when nothing is carried", () => {
     const graph = buildBranchSigmaGraph(model, palette);
@@ -315,79 +259,124 @@ describe("a Grafo built again for the same branch", () => {
   });
 });
 
-describe("the discs of the groups' view", () => {
-  const apart = (points: Map<string, { x: number; y: number }>) => {
-    const list = [...points.values()];
-    let least = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < list.length; i += 1)
-      for (let j = i + 1; j < list.length; j += 1)
-        least = Math.min(least, Math.hypot(list[i]!.x - list[j]!.x, list[i]!.y - list[j]!.y));
-    return least;
-  };
+describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
+  const graph = () => buildBranchSigmaGraph(model, palette);
+  const lines = (g: ReturnType<typeof graph>) =>
+    g.edges().filter((key) => g.getEdgeAttribute(key, "interactionTarget") === null);
 
-  it("keeps centres that are apart where they are, and separates those that coincide or crowd", () => {
-    const far = [
-      { id: "a", x: 0, y: 0 },
-      { id: "b", x: 100, y: 0 }
-    ];
-    expect(spreadCentres(far, 40)).toEqual(
-      new Map([
-        ["a", { x: 0, y: 0 }],
-        ["b", { x: 100, y: 0 }]
-      ])
-    );
-    const crowd = Array.from({ length: 8 }, (_, index) => ({ id: `g${index}`, x: 5, y: 5 }));
-    const spread = spreadCentres(crowd, 50);
-    expect(apart(spread)).toBeGreaterThanOrEqual(50 - 1e-3);
-    // The mean holds: the discs spread around where their notes were.
-    const mean = (axis: "x" | "y") => [...spread.values()].reduce((sum, p) => sum + p[axis], 0) / 8;
-    expect(mean("x")).toBeCloseTo(5, 3);
-    expect(mean("y")).toBeCloseTo(5, 3);
-  });
-
-  it("holds for any crowd: every pair a distance apart, the same answer twice, whatever the order", () => {
-    let seed = 5;
-    const next = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    for (let round = 0; round < 120; round += 1) {
-      const count = 2 + Math.floor(next() * 11);
-      const centres = Array.from({ length: count }, (_, index) => ({
-        id: `g${String(index).padStart(2, "0")}`,
-        x: next() * 30,
-        y: next() * 30
-      }));
-      const distance = 20 + next() * 40;
-      const first = spreadCentres(centres, distance);
-      expect(apart(first), `round ${round}`).toBeGreaterThanOrEqual(distance - 1e-3);
-      expect(JSON.stringify([...spreadCentres([...centres].reverse(), distance)])).toBe(
-        JSON.stringify([...first])
+  it("gives only the lines of the chosen kind their hue and their arrowhead, and lets the rest recede", () => {
+    const g = graph();
+    const target = { type: "kind" as const, key: "depends_on" };
+    for (const key of lines(g)) {
+      const display = branchEdgeDisplay(g, key, target, false, palette);
+      if (g.getEdgeAttribute(key, "stance") === "depends_on") {
+        expect(display.color).toBe(palette.stance.depends_on);
+        expect(display.type).toMatch(/arrow/iu);
+      } else {
+        expect(display.color).toBe(palette.edge);
+        expect(display.glyphColor).toBe(palette.quiet);
+      }
+    }
+    // A dot is in the emphasis only when one of its lines is of the kind.
+    for (const note of model.nodes) {
+      const touches = g
+        .edges(note.id)
+        .some((key) => g.getEdgeAttribute(key, "stance") === "depends_on");
+      expect(branchNodeDisplay(g, note.id, target, false, palette).color).toBe(
+        touches ? palette.topic[note.colourIndex!] : palette.edge
       );
     }
   });
 
-  it("puts the discs of a graph's groups apart by the layout's share, the notes where they were", () => {
-    const graph = buildBranchSigmaGraph(model, palette);
-    const notes = graph.filterNodes((_key, attributes) => attributes.kind === "note");
-    for (const id of notes) graph.mergeNodeAttributes(id, { x: 1, y: 1 });
-    const before = new Map(notes.map((id) => [id, graph.getNodeAttribute(id, "x")]));
-    placeGroupNodes(graph);
-    const centroid = [...graph.nodes()]
-      .filter((key) => graph.getNodeAttribute(key, "kind") === "group")
-      .map((key) => graph.getNodeAttribute(key, "x"));
-    expect(new Set(centroid).size).toBe(1);
-    placeGroupDiscs(graph, 200);
-    const discs = new Map(
-      graph
-        .nodes()
-        .filter((key) => graph.getNodeAttribute(key, "kind") === "group")
-        .map((key) => [
-          key,
-          { x: graph.getNodeAttribute(key, "x"), y: graph.getNodeAttribute(key, "y") }
-        ])
+  it("emphasises the dashed lines for the suggestions toggle, drawn dashed with their head when directed", () => {
+    const g = graph();
+    const target = { type: "suggested" as const, key: "suggested" };
+    for (const key of lines(g)) {
+      const display = branchEdgeDisplay(g, key, target, false, palette);
+      const suggested = g.getEdgeAttribute(key, "suggested");
+      expect(display.color).toBe(
+        suggested ? palette.stance[g.getEdgeAttribute(key, "stance")!] : palette.edge
+      );
+      expect(display.type).toMatch(suggested ? /^dashed/u : /^(line|arrow)$/u);
+    }
+  });
+
+  it("emphasises a topic's notes alone: its dots keep their hue, no line takes a kind's", () => {
+    const g = graph();
+    const topic = model.groups[0]!;
+    const target = { type: "topic" as const, key: topic.id };
+    for (const note of model.nodes) {
+      const color = branchNodeDisplay(g, note.id, target, false, palette).color;
+      expect(color).toBe(
+        note.groupId === topic.id ? palette.topic[note.colourIndex!] : palette.edge
+      );
+    }
+    for (const key of lines(g))
+      expect(branchEdgeDisplay(g, key, target, false, palette).color).toBe(palette.edge);
+    expect(nodeEmphasis(g, model.nodes.find((note) => note.groupId === topic.id)!.id, target)).toBe(
+      "near"
     );
-    expect(apart(discs)).toBeGreaterThanOrEqual(200 * branchGroupSpread - 1e-3);
-    for (const id of notes) expect(graph.getNodeAttribute(id, "x")).toBe(before.get(id));
+  });
+});
+
+describe("the arrowhead of a directed relation (B3)", () => {
+  const g = buildBranchSigmaGraph(model, palette);
+  const lines = g.edges().filter((key) => g.getEdgeAttribute(key, "interactionTarget") === null);
+
+  it("stands at the object: the edge runs from the subject to the object, a symmetric one has none", () => {
+    for (const edge of model.edges) {
+      expect(g.getEdgeAttribute(edge.id, "directed")).toBe(edge.directed);
+      if (edge.directed) {
+        // Sigma ends an arrow at the target.
+        expect(g.source(edge.id)).toBe(edge.from);
+        expect(g.target(edge.id)).toBe(edge.to);
+      }
+    }
+    expect(model.edges.some((edge) => !edge.directed)).toBe(true);
+  });
+
+  it("is drawn at rest only in a small branch, and on every emphasised line at any size", () => {
+    const directed = lines.find((key) => g.getEdgeAttribute(key, "directed"))!;
+    const suggested = g.getEdgeAttribute(directed, "suggested");
+    const head = suggested ? "dashedArrow" : "arrow";
+    expect(branchEdgeDisplay(g, directed, null, false, palette, true).type).toBe(head);
+    // A large branch: no head at rest …
+    expect(branchEdgeDisplay(g, directed, null, false, palette, false).type).toBe(
+      suggested ? "dashed" : "line"
+    );
+    // … but the emphasised line wears it, in the kind's hue.
+    const emphasised = branchEdgeDisplay(
+      g,
+      directed,
+      { type: "edge", key: directed },
+      false,
+      palette,
+      false
+    );
+    expect(emphasised.type).toBe(head);
+    expect(emphasised.color).toBe(palette.stance[g.getEdgeAttribute(directed, "stance")!]);
+    // A line that reads both ways has none, emphasised or not.
+    const plain = lines.find((key) => !g.getEdgeAttribute(key, "directed"))!;
+    expect(
+      branchEdgeDisplay(g, plain, { type: "edge", key: plain }, false, palette, true).type
+    ).toMatch(/^(line|dashed)$/u);
+  });
+
+  it("makes the chosen connection the one coloured line, its glyph one step larger (B4)", () => {
+    const chosen = lines[0]!;
+    const target = { type: "edge" as const, key: chosen };
+    for (const key of lines) {
+      const display = branchEdgeDisplay(g, key, target, false, palette);
+      if (key === chosen) {
+        expect(display.color).toBe(relationColour(g.getEdgeAttribute(key, "stance")!, palette));
+        expect(display.glyphScale).toBeGreaterThan(1);
+      } else {
+        expect(display.color).toBe(palette.edge);
+        expect(display.glyphScale).toBe(1);
+      }
+    }
+    const ends = g.extremities(chosen);
+    for (const note of model.nodes)
+      expect(nodeEmphasis(g, note.id, target) === "focus").toBe(ends.includes(note.id));
   });
 });

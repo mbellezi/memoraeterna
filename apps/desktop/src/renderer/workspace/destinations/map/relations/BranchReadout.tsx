@@ -1,21 +1,23 @@
-import { CornerDownLeft, Crosshair } from "lucide-react";
+import { CornerDownLeft, Crosshair, Orbit } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
 import { Button } from "../../../../components/ui/button";
 import { StanceGlyph } from "../../../../components/ui/glyphs";
+import { LineSample } from "../../../../components/graph/LineSamples";
 import {
   Readout,
   ReadoutList,
   ReadoutSection,
   formatCount,
+  joinPhrases,
   kind as kindScale,
   kindWord,
   type ReadoutRow,
   type RelationKind
 } from "../../../../components/viz";
 import { relationPhrase } from "../../../../components/viz/dial/dial-model";
-import { connectionCountWords } from "../../../../lib/connection-words";
+import { connectionCountWords, suggestionWords } from "../../../../lib/connection-words";
 import {
   branchEdgeDescription,
   nodeGroupLabel,
@@ -23,14 +25,16 @@ import {
   type BranchModel,
   type BranchNode
 } from "./branch-model";
-import { kindTotals, noteConnections, suggestedCount } from "./branch-words";
+import type { BranchFilter } from "./RelationsCanvas";
+import { kindTotals, noteConnections, suggestedCount, topicSummary } from "./branch-words";
 
 /**
- * The Grafo's inspector readout (F6 D8; design §4.3): what pointing at, or choosing, a note or a
- * relation says, in the panel beside the drawing, never in a card floating over it. With nothing
- * to read it is the branch's overview (the numbers and the kinds drawn, the same as the headline
- * and the table). The pointer writes it, a click or a key chooses; the live region speaks only on
- * a choice (the canvas announces it, A11).
+ * The Grafo's inspector readout (F6 D8; design §4.3): what pointing at, or choosing, a note, a
+ * relation or a topic says, in the panel beside the drawing, never in a card floating over it. With
+ * nothing to read it is the branch's overview: the numbers (decided connections and suggestions
+ * apart, D1) and the kinds drawn, each kind a toggle that filters the picture and the table to it
+ * (C1). The pointer writes it, a click or a key chooses; the live region speaks only on a choice
+ * (the canvas announces it, A11).
  */
 
 /** A kind's glyph in its hue: the relation hue is on glyphs and words, never on a fill. */
@@ -47,8 +51,15 @@ export interface BranchReadoutProps {
   model: BranchModel;
   /** What the pointer is over, or else what is chosen; null for the overview. */
   item: BranchCursorItem | null;
+  /** The topic hovered or chosen (read when no note or relation is). */
+  topic?: string | null;
+  /** The kind rows' state: one kind, or the suggestions, shown alone. */
+  filter?: BranchFilter | null;
+  onFilter?: (filter: BranchFilter | null) => void;
   /** A row of the readout chose a relation or a note. */
   onSelect: (item: BranchCursorItem) => void;
+  onSelectTopic?: (topicId: string) => void;
+  onShowTopic?: (topicId: string) => void;
   onOpenNote: (noteId: string) => void;
   /** Centres the dial on a note (the host writes it into the address); absent when it cannot. */
   onCenter?: ((noteId: string) => void) | undefined;
@@ -58,11 +69,15 @@ export function BranchReadout({
   t,
   model,
   item,
+  topic = null,
+  filter = null,
+  onFilter,
   onSelect,
+  onSelectTopic,
+  onShowTopic,
   onOpenNote,
   onCenter
 }: BranchReadoutProps) {
-  const label = t("mapRelations.readout.label");
   if (item?.type === "node") {
     const node = model.nodes.find((entry) => entry.id === item.id);
     if (node)
@@ -81,15 +96,59 @@ export function BranchReadout({
     const edge = model.edges.find((entry) => entry.id === item.id);
     if (edge) return <RelationReadout t={t} model={model} edgeId={edge.id} onSelect={onSelect} />;
   }
-  return <Overview t={t} model={model} label={label} />;
+  if (topic !== null && topicSummary(model, topic))
+    return (
+      <TopicReadout
+        t={t}
+        model={model}
+        topicId={topic}
+        onSelectTopic={onSelectTopic}
+        onShowTopic={onShowTopic}
+      />
+    );
+  return <Overview t={t} model={model} filter={filter} onFilter={onFilter} />;
 }
 
-function Overview({ t, model, label }: { t: Translator; model: BranchModel; label: string }) {
+function Overview({
+  t,
+  model,
+  filter,
+  onFilter
+}: {
+  t: Translator;
+  model: BranchModel;
+  filter: BranchFilter | null;
+  onFilter: ((filter: BranchFilter | null) => void) | undefined;
+}) {
   const suggestions = suggestedCount(model);
   const totals = kindTotals(model);
+  const toggle = (next: BranchFilter) =>
+    onFilter?.(filter?.type === next.type && filter.key === next.key ? null : next);
+  const rows: ReadoutRow[] = totals.map((total) => ({
+    id: `kind:${total.kind}`,
+    title: kindWord(t, total.kind, total.decided),
+    lead: <KindGlyph stance={total.kind} size={14} />,
+    // The decided connections at the right; under the name every row says the same way what it holds.
+    trailing: formatCount(t.locale, total.decided),
+    meta: connectionCountWords(t, total.decided, total.suggested)
+  }));
+  if (suggestions > 0)
+    rows.push({
+      id: "suggested",
+      title: t("mapRelations.readout.suggestionsRow"),
+      lead: (
+        <span style={{ color: "var(--border-strong)" }}>
+          <LineSample suggested />
+        </span>
+      ),
+      trailing: formatCount(t.locale, suggestions),
+      meta: t("mapRelations.readout.suggestionsMeta")
+    });
+  const selectedId =
+    filter === null ? null : filter.type === "suggested" ? "suggested" : `kind:${filter.key}`;
   return (
     <Readout
-      label={label}
+      label={t("mapRelations.readout.label")}
       kicker={t("mapRelations.readout.kicker.overview")}
       title={model.scopeTitle}
       lines={[t("mapRelations.readout.pick")]}
@@ -97,7 +156,15 @@ function Overview({ t, model, label }: { t: Translator; model: BranchModel; labe
         {
           id: "notes",
           label: t("mapRelations.readout.facts.notes"),
-          value: formatCount(t.locale, model.nodes.length)
+          value: formatCount(t.locale, model.nodes.length),
+          // A branch the read drew in part says which number is the branch's and which is drawn.
+          ...(model.capped
+            ? {
+                note: t("mapRelations.readout.facts.ofTotal", {
+                  values: { total: formatCount(t.locale, model.totalNotes) }
+                })
+              }
+            : {})
         },
         {
           id: "connections",
@@ -118,19 +185,107 @@ function Overview({ t, model, label }: { t: Translator; model: BranchModel; labe
       <ReadoutSection title={t("mapRelations.readout.byKind")}>
         <ReadoutList
           label={t("mapRelations.readout.byKind")}
-          rows={totals.map((total): ReadoutRow => ({
-            id: total.kind,
-            title: kindWord(t, total.kind, total.count),
-            lead: <KindGlyph stance={total.kind} size={14} />,
-            // The number at the right; the connections and the suggestions, apart, under the name
-            // (a narrow panel has no room for both beside it).
-            trailing: formatCount(t.locale, total.count),
-            ...(total.suggested > 0
-              ? { meta: connectionCountWords(t, total.count - total.suggested, total.suggested) }
-              : {})
-          }))}
+          rows={rows}
+          selectedId={selectedId}
+          onSelect={(id) =>
+            toggle(
+              id === "suggested"
+                ? { type: "suggested", key: "suggested" }
+                : { type: "kind", key: id.slice(5) }
+            )
+          }
         />
+        <p className="m-0 text-xs text-muted-foreground">{t("mapRelations.readout.filterHint")}</p>
       </ReadoutSection>
+    </Readout>
+  );
+}
+
+function TopicReadout({
+  t,
+  model,
+  topicId,
+  onSelectTopic,
+  onShowTopic
+}: {
+  t: Translator;
+  model: BranchModel;
+  topicId: string;
+  onSelectTopic: ((topicId: string) => void) | undefined;
+  onShowTopic: ((topicId: string) => void) | undefined;
+}) {
+  const summary = topicSummary(model, topicId)!;
+  const links = summary.links.reduce(
+    (sum, link) => ({
+      decided: sum.decided + link.decided,
+      suggested: sum.suggested + link.suggested
+    }),
+    { decided: 0, suggested: 0 }
+  );
+  return (
+    <Readout
+      label={t("mapRelations.readout.label")}
+      kicker={t("mapRelations.readout.kicker.topic")}
+      title={summary.title}
+      facts={[
+        {
+          id: "notes",
+          label: t("mapRelations.readout.facts.notes"),
+          value: formatCount(t.locale, summary.notes)
+        },
+        {
+          id: "inside",
+          label: t("mapRelations.readout.facts.inside"),
+          value: formatCount(t.locale, summary.inside.decided),
+          ...(summary.inside.suggested > 0
+            ? {
+                note: `+ ${suggestionWords(t, summary.inside.suggested)}`
+              }
+            : {})
+        },
+        {
+          id: "links",
+          label: t("mapRelations.readout.facts.links"),
+          value: formatCount(t.locale, links.decided),
+          ...(links.suggested > 0
+            ? {
+                note: `+ ${suggestionWords(t, links.suggested)}`
+              }
+            : {})
+        }
+      ]}
+      actions={
+        onShowTopic ? (
+          <Button variant="secondary" onClick={() => onShowTopic(topicId)}>
+            <Orbit aria-hidden="true" />
+            {t("mapRelations.readout.showTopic")}
+          </Button>
+        ) : null
+      }
+    >
+      {summary.links.length > 0 ? (
+        <ReadoutSection
+          title={t("mapRelations.readout.topicLinks")}
+          count={formatCount(t.locale, summary.links.length)}
+        >
+          <ReadoutList
+            label={t("mapRelations.readout.topicLinks")}
+            {...(onSelectTopic ? { onSelect: onSelectTopic } : {})}
+            rows={summary.links.map((link): ReadoutRow => ({
+              id: link.id,
+              title: link.title,
+              trailing: formatCount(t.locale, link.decided + link.suggested),
+              meta: joinPhrases(
+                t.locale,
+                link.byKind.map(
+                  (entry) =>
+                    `${formatCount(t.locale, entry.count)} ${kindWord(t, entry.kind, entry.count)}`
+                )
+              )
+            }))}
+          />
+        </ReadoutSection>
+      ) : null}
     </Readout>
   );
 }
@@ -186,8 +341,10 @@ function NoteReadout({
             id: edge.id,
             title: other.title,
             lead: <KindGlyph stance={kind} size={14} />,
-            meta: relationPhrase(t, kind, direction),
-            ...(edge.suggested ? { trailing: t("mapRelationsTable.suggested") } : {})
+            // The state is a caption under the sentence with the direction, like the others.
+            meta: edge.suggested
+              ? `${relationPhrase(t, kind, direction)} · ${t("mapRelationsTable.suggested")}`
+              : relationPhrase(t, kind, direction)
           }))}
         />
       </ReadoutSection>

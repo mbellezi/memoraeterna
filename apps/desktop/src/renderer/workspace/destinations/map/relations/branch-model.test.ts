@@ -3,6 +3,7 @@ import { createTranslator } from "@app/i18n";
 
 import { branchId, branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import {
+  assignHues,
   branchLevels,
   branchCursorItems,
   branchEdgeDescription,
@@ -265,5 +266,44 @@ describe("the direction of a relation (F6 ND17)", () => {
     expect(directionFrom(edge, edge.b)).toBe("in");
     const none = edgeOf(withDirection(supports.id, "unknown"));
     expect(directionFrom(none, none.a)).toBe("none");
+  });
+});
+
+describe("one colour token for each drawn topic (E1)", () => {
+  const groups = (indices: number[]) =>
+    indices.map((colourIndex, index) => ({
+      id: `g${String(index).padStart(2, "0")}`,
+      colourIndex
+    }));
+
+  it("keeps the read's token when it is free, and gives a topic that collides the lowest unused one", () => {
+    const { hues, shared } = assignHues(groups([0, 0, 1, 1, 5]));
+    expect([...hues.values()]).toEqual([0, 1, 2, 3, 5]);
+    expect(shared).toBe(false);
+  });
+
+  it("never draws two topics in one colour while a token remains, for every count up to twelve", () => {
+    for (let count = 1; count <= 12; count += 1)
+      for (const spread of [1, 3, 12]) {
+        const indices = Array.from({ length: count }, (_, index) => (index * spread) % 4);
+        const { hues, shared } = assignHues(groups(indices));
+        expect(new Set(hues.values()).size, `${count} topics, spread ${spread}`).toBe(count);
+        expect(shared).toBe(false);
+      }
+  });
+
+  it("is the same for the same branch, and says so when there are more topics than tokens", () => {
+    const many = groups(Array.from({ length: 15 }, (_, index) => index % 12));
+    const first = assignHues(many);
+    expect(assignHues(many)).toEqual(first);
+    expect(first.shared).toBe(true);
+    expect(new Set(first.hues.values()).size).toBe(12);
+  });
+
+  it("draws the sample branch's topics, all of them, in different tokens", () => {
+    const built = model();
+    const tokens = built.groups.map((group) => group.colourIndex);
+    expect(new Set(tokens).size).toBe(tokens.length);
+    expect(built.hueShared).toBe(false);
   });
 });
