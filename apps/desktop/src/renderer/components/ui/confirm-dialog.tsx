@@ -51,7 +51,7 @@ export interface ConfirmDialogProps {
  * The confirmation (D17), merged from the two Settings copies: a modal dialog that names what will
  * happen and what stays, with Cancel first and the action last, named by what it does. `onConfirm`
  * may be async: while it runs (or while `busy`) both buttons are off, the action says it is working
- * (`aria-busy` on the dialog) and Esc, the scrim and × wait; a failure stays in the dialog as a
+ * (`aria-busy` on the dialog), × steps out and Esc and the scrim wait; a failure stays in the dialog as a
  * sentence with the danger triangle (`role="alert"`) and the person may try again or cancel. The
  * failure clears when the dialog closes or the action runs again. `danger` colours the action with
  * the danger tokens and puts the first focus on Cancel, so Enter never erases by reflex.
@@ -119,6 +119,7 @@ export function ConfirmDialog({
         size={size}
         portal={portal}
         aria-busy={working || undefined}
+        showClose={!working}
         className={className}
         onOpenAutoFocus={(event) => {
           if (!danger) return;
