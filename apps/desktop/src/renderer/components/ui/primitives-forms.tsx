@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
+import { cn } from "../../lib/cn";
 import { Checkbox } from "./checkbox";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialogStage } from "./confirm-dialog";
 import { Disclosure } from "./disclosure";
 import { RadioGroup } from "./radio-group";
 import { Select } from "./select";
+import { SolidTriangle } from "./solid-glyphs";
 import { Textarea } from "./textarea";
 
 /**
- * The forms gallery (T198): the form and feedback primitives of D17 in every state the screens tool
- * can show (rest, chosen, disabled, invalid, open; focus with `--focus`), for the captures and for
+ * The forms gallery (T198): the form and feedback primitives of D17 in the states each one can rest
+ * in (rest, chosen, empty, disabled with and without a value, read-only, invalid, open; focus with
+ * `--focus`; hover is not capturable), for the captures and for
  * anyone choosing a control. Like the primitives sheet it is a developer reference: nothing imports
  * it except its screen module, and its words come from that module (`FormsGalleryCopy`, in the
  * capture's language), not from the product's locales.
@@ -25,8 +28,13 @@ export interface FormsGalleryCopy {
     heading: string;
     kind: string;
     kinds: { book: string; article: string; page: string; video: string };
+    format: string;
+    formatPlaceholder: string;
+    formats: { pdf: string; epub: string };
     language: string;
     languageValue: string;
+    collection: string;
+    collectionPlaceholder: string;
     license: string;
     licensePlaceholder: string;
     licenseError: string;
@@ -40,8 +48,17 @@ export interface FormsGalleryCopy {
     chaptersHelp: string;
     audio: string;
     audioHelp: string;
+    captions: string;
+    parts: string;
+    partsHelp: string;
+    /** The accessible name of the bare box in a table row. */
+    rowBox: string;
+    rowTitle: string;
+    rowMeta: string;
     rights: string;
     rightsError: string;
+    attachments: string;
+    attachmentsError: string;
   };
   radio: {
     heading: string;
@@ -56,6 +73,9 @@ export interface FormsGalleryCopy {
     private: string;
     shared: string;
     visibilityError: string;
+    summaryLanguage: string;
+    portuguese: string;
+    english: string;
   };
   textarea: {
     heading: string;
@@ -66,6 +86,10 @@ export interface FormsGalleryCopy {
     noteError: string;
     transcript: string;
     transcriptValue: string;
+    summary: string;
+    summaryPlaceholder: string;
+    origin: string;
+    originValue: string;
   };
   disclosure: {
     heading: string;
@@ -159,16 +183,38 @@ function Field({
   );
 }
 
-function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+/**
+ * The field-error line: the solid danger triangle and the sentence in primary ink, the same state
+ * language as the dialog's failure and the error state (a solid shape and words). T199's text-field
+ * lifts it into a primitive; until then it lives here. `inset` aligns it with a checkbox's or a
+ * radio's words (16 px control + 8 px gap).
+ */
+function FieldError({
+  id,
+  inset,
+  children
+}: {
+  id?: string;
+  inset?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <p id={id} className="m-0 text-xs text-danger [text-wrap:pretty]">
-      {children}
+    <p
+      id={id}
+      className={cn(
+        "m-0 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-xs text-foreground [text-wrap:pretty]",
+        inset ? "pl-6" : null
+      )}
+    >
+      <SolidTriangle className="mt-0.5 size-3 text-danger" />
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }
 
 function SelectBlock({ copy }: { copy: FormsGalleryCopy["select"] }) {
   const [kind, setKind] = useState<string>("book");
+  const [format, setFormat] = useState<string | null>(null);
   const kinds = [
     { value: "book", label: copy.kinds.book },
     { value: "article", label: copy.kinds.article },
@@ -181,6 +227,20 @@ function SelectBlock({ copy }: { copy: FormsGalleryCopy["select"] }) {
         <Field label={copy.kind}>
           {({ id }) => <Select id={id} value={kind} onValueChange={setKind} options={kinds} />}
         </Field>
+        <Field label={copy.format}>
+          {({ id }) => (
+            <Select
+              id={id}
+              value={format}
+              placeholder={copy.formatPlaceholder}
+              onValueChange={setFormat}
+              options={[
+                { value: "pdf", label: copy.formats.pdf },
+                { value: "epub", label: copy.formats.epub }
+              ]}
+            />
+          )}
+        </Field>
         <Field label={copy.language}>
           {({ id }) => (
             <Select
@@ -189,6 +249,18 @@ function SelectBlock({ copy }: { copy: FormsGalleryCopy["select"] }) {
               value="pt-BR"
               onValueChange={noop}
               options={[{ value: "pt-BR", label: copy.languageValue }]}
+            />
+          )}
+        </Field>
+        <Field label={copy.collection}>
+          {({ id }) => (
+            <Select
+              id={id}
+              disabled
+              value={null}
+              placeholder={copy.collectionPlaceholder}
+              onValueChange={noop}
+              options={[]}
             />
           )}
         </Field>
@@ -216,7 +288,10 @@ function SelectBlock({ copy }: { copy: FormsGalleryCopy["select"] }) {
 function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
   const [summary, setSummary] = useState(true);
   const [quotes, setQuotes] = useState(false);
+  const [row, setRow] = useState(true);
   const [chapters, setChapters] = useState<boolean | "indeterminate">("indeterminate");
+  const rightsErrorId = useId();
+  const attachmentsErrorId = useId();
   return (
     <Block title={copy.heading}>
       <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3">
@@ -233,6 +308,7 @@ function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
           description={copy.chaptersHelp}
         />
         <Checkbox checked={quotes} onCheckedChange={setQuotes} label={copy.quotes} />
+        <Checkbox checked={false} disabled onCheckedChange={noop} label={copy.captions} />
         <Checkbox
           checked
           disabled
@@ -240,11 +316,42 @@ function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
           label={copy.audio}
           description={copy.audioHelp}
         />
+        <Checkbox
+          checked="indeterminate"
+          disabled
+          onCheckedChange={noop}
+          label={copy.parts}
+          description={copy.partsHelp}
+        />
+      </div>
+      {/* A bare box in a table row: named by aria-label, the row's words beside it. */}
+      <div className="flex min-w-0 items-center gap-3 rounded-md border border-border px-2 py-1">
+        <Checkbox checked={row} onCheckedChange={setRow} aria-label={copy.rowBox} />
+        <span className="min-w-0 flex-1 truncate text-sm">{copy.rowTitle}</span>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{copy.rowMeta}</span>
       </div>
       <div className="grid min-w-0 gap-1">
-        <Checkbox checked={false} invalid onCheckedChange={noop} label={copy.rights} />
-        <FieldError>
-          <span className="pl-6">{copy.rightsError}</span>
+        <Checkbox
+          checked={false}
+          invalid
+          aria-describedby={rightsErrorId}
+          onCheckedChange={noop}
+          label={copy.rights}
+        />
+        <FieldError id={rightsErrorId} inset>
+          {copy.rightsError}
+        </FieldError>
+      </div>
+      <div className="grid min-w-0 gap-1">
+        <Checkbox
+          checked
+          invalid
+          aria-describedby={attachmentsErrorId}
+          onCheckedChange={noop}
+          label={copy.attachments}
+        />
+        <FieldError id={attachmentsErrorId} inset>
+          {copy.attachmentsError}
         </FieldError>
       </div>
     </Block>
@@ -253,6 +360,7 @@ function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
 
 function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
   const [mode, setMode] = useState<"fast" | "full" | "local">("full");
+  const visibilityErrorId = useId();
   return (
     <Block title={copy.heading}>
       <RadioGroup
@@ -270,6 +378,7 @@ function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
           label={copy.visibility}
           orientation="horizontal"
           invalid
+          aria-describedby={visibilityErrorId}
           value={null}
           onValueChange={noop}
           options={[
@@ -277,8 +386,19 @@ function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
             { value: "shared", label: copy.shared }
           ]}
         />
-        <FieldError>{copy.visibilityError}</FieldError>
+        <FieldError id={visibilityErrorId}>{copy.visibilityError}</FieldError>
       </div>
+      <RadioGroup
+        label={copy.summaryLanguage}
+        orientation="horizontal"
+        disabled
+        value="pt"
+        onValueChange={noop}
+        options={[
+          { value: "pt", label: copy.portuguese },
+          { value: "en", label: copy.english }
+        ]}
+      />
     </Block>
   );
 }
@@ -298,13 +418,19 @@ function TextareaBlock({ copy }: { copy: FormsGalleryCopy["textarea"] }) {
         )}
       </Field>
       <div className="grid min-w-0 grid-cols-2 gap-3">
+        <Field label={copy.summary}>
+          {({ id }) => <Textarea id={id} rows={2} placeholder={copy.summaryPlaceholder} />}
+        </Field>
+        <Field label={copy.transcript}>
+          {({ id }) => <Textarea id={id} rows={2} disabled defaultValue={copy.transcriptValue} />}
+        </Field>
         <Field label={copy.note} error={copy.noteError}>
           {({ id, describedBy }) => (
             <Textarea id={id} aria-describedby={describedBy} rows={2} invalid defaultValue="" />
           )}
         </Field>
-        <Field label={copy.transcript}>
-          {({ id }) => <Textarea id={id} rows={2} disabled defaultValue={copy.transcriptValue} />}
+        <Field label={copy.origin}>
+          {({ id }) => <Textarea id={id} rows={2} readOnly defaultValue={copy.originValue} />}
         </Field>
       </div>
     </Block>
@@ -360,10 +486,9 @@ function ConfirmBlock({
           <div className="h-3 w-3/5 rounded-sm bg-soft" />
         </div>
         <div aria-hidden="true" className="absolute inset-0 bg-[var(--scrim)]" />
-        <ConfirmDialog
+        <ConfirmDialogStage
           t={t}
           open
-          modal={false}
           portal={false}
           onOpenChange={noop}
           danger

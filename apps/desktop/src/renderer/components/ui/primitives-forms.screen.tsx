@@ -14,8 +14,13 @@ const english: FormsGalleryCopy = {
     heading: "Select",
     kind: "Source type",
     kinds: { book: "Book", article: "Article", page: "Web page", video: "Video" },
+    format: "Format",
+    formatPlaceholder: "Choose a format",
+    formats: { pdf: "PDF", epub: "EPUB" },
     language: "Language",
     languageValue: "Portuguese (Brazil)",
+    collection: "Collection",
+    collectionPlaceholder: "No collection",
     license: "License",
     licensePlaceholder: "Choose a license",
     licenseError: "Choose a license to continue."
@@ -29,8 +34,16 @@ const english: FormsGalleryCopy = {
     chaptersHelp: "3 of 12 checked",
     audio: "Transcribe the audio",
     audioHelp: "The file has no audio.",
+    captions: "Keep the captions",
+    parts: "Every part",
+    partsHelp: "Set by the import mode.",
+    rowBox: "Choose Chapter 1",
+    rowTitle: "Chapter 1 · The brine",
+    rowMeta: "24 pages",
     rights: "I may import this file",
-    rightsError: "Confirm to import."
+    rightsError: "Confirm to import.",
+    attachments: "Also import the attachments and images of every chapter",
+    attachmentsError: "The attachments pass the 50 MB limit."
   },
   radio: {
     heading: "Choices",
@@ -44,7 +57,10 @@ const english: FormsGalleryCopy = {
     visibility: "Visibility",
     private: "Private",
     shared: "Shared",
-    visibilityError: "Choose one."
+    visibilityError: "Choose one.",
+    summaryLanguage: "Summary language",
+    portuguese: "Portuguese",
+    english: "English"
   },
   textarea: {
     heading: "Long text",
@@ -55,7 +71,11 @@ const english: FormsGalleryCopy = {
     note: "Note",
     noteError: "Write at least one sentence.",
     transcript: "Transcript",
-    transcriptValue: "Made after the import."
+    transcriptValue: "Made after the import.",
+    summary: "Summary",
+    summaryPlaceholder: "A short summary, in your words",
+    origin: "Origin",
+    originValue: "Imported from fermentation.pdf"
   },
   disclosure: {
     heading: "Disclosure",
@@ -87,8 +107,13 @@ const portuguese: FormsGalleryCopy = {
     heading: "Seleção",
     kind: "Tipo de fonte",
     kinds: { book: "Livro", article: "Artigo", page: "Página da web", video: "Vídeo" },
+    format: "Formato",
+    formatPlaceholder: "Escolha um formato",
+    formats: { pdf: "PDF", epub: "EPUB" },
     language: "Idioma",
     languageValue: "Português (Brasil)",
+    collection: "Coleção",
+    collectionPlaceholder: "Nenhuma coleção",
     license: "Licença",
     licensePlaceholder: "Escolha uma licença",
     licenseError: "Escolha uma licença para continuar."
@@ -102,8 +127,16 @@ const portuguese: FormsGalleryCopy = {
     chaptersHelp: "3 de 12 marcados",
     audio: "Transcrever o áudio",
     audioHelp: "Sem áudio no arquivo.",
+    captions: "Manter as legendas",
+    parts: "Todas as partes",
+    partsHelp: "Definido pelo modo de importação.",
+    rowBox: "Escolher Capítulo 1",
+    rowTitle: "Capítulo 1 · A salmoura",
+    rowMeta: "24 páginas",
     rights: "Posso importar este arquivo",
-    rightsError: "Confirme para importar."
+    rightsError: "Confirme para importar.",
+    attachments: "Importar também os anexos e as imagens de cada capítulo",
+    attachmentsError: "Os anexos passam do limite de 50 MB."
   },
   radio: {
     heading: "Escolhas",
@@ -117,7 +150,10 @@ const portuguese: FormsGalleryCopy = {
     visibility: "Visibilidade",
     private: "Privada",
     shared: "Compartilhada",
-    visibilityError: "Escolha uma opção."
+    visibilityError: "Escolha uma opção.",
+    summaryLanguage: "Idioma do resumo",
+    portuguese: "Português",
+    english: "Inglês"
   },
   textarea: {
     heading: "Texto longo",
@@ -128,7 +164,11 @@ const portuguese: FormsGalleryCopy = {
     note: "Nota",
     noteError: "Escreva ao menos uma frase.",
     transcript: "Transcrição",
-    transcriptValue: "Feita depois da importação."
+    transcriptValue: "Feita depois da importação.",
+    summary: "Resumo",
+    summaryPlaceholder: "Um resumo curto, com suas palavras",
+    origin: "Origem",
+    originValue: "Importada de fermentacao.pdf"
   },
   disclosure: {
     heading: "Mostrar e ocultar",

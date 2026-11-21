@@ -3,7 +3,7 @@ import { createTestDom, type TestDom } from "../../workspace/test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { ConfirmDialog, type ConfirmDialogProps } from "./confirm-dialog";
+import { ConfirmDialog, ConfirmDialogStage, type ConfirmDialogProps } from "./confirm-dialog";
 
 const t = createTranslator("pt-BR");
 let dom: TestDom;
@@ -52,11 +52,21 @@ function dialog(props: Partial<ConfirmDialogProps> = {}) {
 
 const buttons = () => [...dom.host.querySelectorAll("button")] as HTMLButtonElement[];
 const button = (name: string) => buttons().find((entry) => entry.textContent === name);
+const action = () => button("Apagar registros")!;
+const cancel = () => button("Cancelar")!;
 const alertText = () => dom.host.querySelector('[role="alert"]')?.textContent ?? null;
+const statusText = () => dom.host.querySelector('[role="status"]')?.textContent ?? null;
 
-async function press(name: string) {
+async function press(target: HTMLButtonElement | undefined) {
   await dom.act(() => {
-    button(name)?.click();
+    target?.click();
+  });
+}
+
+async function settle<T>(work: ReturnType<typeof pending<T>>, value: T) {
+  await dom.act(async () => {
+    work.resolve(value);
+    await work.promise;
   });
 }
 
@@ -68,109 +78,221 @@ describe("the confirm dialog", () => {
     expect(root?.querySelector("h2")?.textContent).toBe("Apagar 12 registros?");
     const names = buttons().map((entry) => entry.textContent);
     expect(names.indexOf("Cancelar")).toBeLessThan(names.indexOf("Apagar registros"));
-    expect(button("Apagar registros")?.className).toContain("bg-accent");
+    expect(action().className).toContain("bg-accent");
+    // The status line is there before anything runs, empty, so its words are announced on arrival.
+    expect(statusText()).toBe("");
   });
 
   it("colours a destructive action with the danger tokens and gives Cancel the first focus", async () => {
-    // Without the danger rule the first focus lands on the field (in this DOM, on the dialog box).
-    await dom.render(dialog({ danger: true, children: <input aria-label="Dias" /> }));
-    expect(button("Apagar registros")?.className).toContain("bg-danger");
-    expect(button("Apagar registros")?.className).not.toMatch(/\b(?:red|rose)-\d/u);
-    expect(dom.document.activeElement?.textContent).toBe("Cancelar");
+    await dom.render(dialog({ danger: true }));
+    expect(action().className).toContain("bg-danger");
+    expect(action().className).not.toMatch(/\b(?:red|rose)-\d/u);
+    expect(dom.document.activeElement).toBe(cancel());
   });
 
-  it("runs an async action: working words, both buttons off, then closes on null", async () => {
+  it("gives a destructive form's first focus to its first field, never to the action", async () => {
+    await dom.render(
+      dialog({
+        danger: true,
+        children: (
+          <>
+            <input aria-label="Dias" disabled />
+            <input aria-label="Quantidade" />
+          </>
+        )
+      })
+    );
+    expect(dom.document.activeElement?.getAttribute("aria-label")).toBe("Quantidade");
+  });
+
+  it("runs an async action: the ring and the working words in the status line, then closes on null", async () => {
     const work = pending<string | null>();
     const onOpenChange = vi.fn();
     await dom.render(
       dialog({ onConfirm: () => work.promise, onOpenChange, busyLabel: "Apagando…" })
     );
-    await press("Apagar registros");
-    expect(button("Apagando…")?.disabled).toBe(true);
-    expect(button("Cancelar")?.disabled).toBe(true);
+    await press(action());
+    expect(statusText()).toBe("Apagando…");
+    expect(dom.host.querySelector('[role="status"] [aria-hidden="true"]')).not.toBeNull();
+    // The action keeps its name, its strength and its focusability; both buttons only say they wait.
+    expect(action().hasAttribute("disabled")).toBe(false);
+    expect(action().getAttribute("aria-disabled")).toBe("true");
+    expect(cancel().hasAttribute("disabled")).toBe(false);
+    expect(cancel().getAttribute("aria-disabled")).toBe("true");
     expect(dom.host.querySelector('[role="dialog"]')?.getAttribute("aria-busy")).toBe("true");
+    expect(dom.host.querySelector(`[aria-label="${t("ui.close")}"]`)).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
-    await dom.act(async () => {
-      work.resolve(null);
-      await work.promise;
-    });
+    await settle(work, null);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("keeps a failure in place as a sentence and lets the person try again", async () => {
+  it("does nothing on a second press, Cancel or Esc while the action runs", async () => {
+    const work = pending<string | null>();
+    const onConfirm = vi.fn(() => work.promise);
+    const onOpenChange = vi.fn();
+    await dom.render(dialog({ onConfirm, onOpenChange }));
+    await press(action());
+    await press(action());
+    await press(cancel());
+    dom.key(dom.document.activeElement ?? dom.host, "Escape");
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await settle(work, "Não deu certo.");
+  });
+
+  it("keeps a failure in place as a sentence, with focus still on the action to try again", async () => {
     const onConfirm = vi
       .fn<() => Promise<string | null>>()
       .mockResolvedValueOnce("O disco está cheio. Libere espaço e tente de novo.")
       .mockResolvedValueOnce(null);
     const onOpenChange = vi.fn();
     await dom.render(dialog({ onConfirm, onOpenChange }));
-    await press("Apagar registros");
+    dom.focus(action());
+    await press(action());
     expect(alertText()).toBe("O disco está cheio. Libere espaço e tente de novo.");
+    expect(dom.document.activeElement).toBe(action());
+    expect(statusText()).toBe("");
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(button("Apagar registros")?.disabled).toBe(false);
-    expect(button("Cancelar")?.disabled).toBe(false);
-    await press("Apagar registros");
+    expect(action().hasAttribute("aria-disabled")).toBe(false);
+    await press(action());
     expect(alertText()).toBeNull();
     expect(onConfirm).toHaveBeenCalledTimes(2);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("says that it did not work when the action throws", async () => {
+  it("says that it did not work when the action rejects or throws", async () => {
     await dom.render(dialog({ onConfirm: () => Promise.reject(new Error("EACCES")) }));
-    await press("Apagar registros");
+    await press(action());
     expect(alertText()).toBe(t("ui.confirm.failed"));
     expect(alertText()).not.toContain("EACCES");
+    await dom.render(
+      dialog({
+        onConfirm: () => {
+          throw new Error("EPERM");
+        }
+      })
+    );
+    await press(action());
+    expect(alertText()).toBe(t("ui.confirm.failed"));
   });
 
-  it("leaves the open state to a caller whose action answers nothing", async () => {
+  it("leaves the open state to a caller whose synchronous action answers nothing", async () => {
     const onOpenChange = vi.fn();
     await dom.render(dialog({ onConfirm: () => undefined, onOpenChange }));
-    await press("Apagar registros");
+    await press(action());
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(alertText()).toBeNull();
   });
 
-  it("holds while the caller is busy: buttons off, the default working words, no ×, Esc waits", async () => {
+  it("refuses, at compile time, an async action that answers nothing", () => {
+    // @ts-expect-error An async `onConfirm` must answer `null` or a sentence.
+    const silent: ConfirmDialogProps["onConfirm"] = async () => {};
+    const answered: ConfirmDialogProps["onConfirm"] = async () => null;
+    expect([silent, answered]).toHaveLength(2);
+  });
+
+  it("holds while the caller is busy, then keeps focus on the action when its work fails", async () => {
     const onOpenChange = vi.fn();
     await dom.render(dialog({ busy: true, onOpenChange }));
-    expect(button(t("ui.confirm.working"))?.disabled).toBe(true);
-    expect(button("Cancelar")?.disabled).toBe(true);
+    dom.focus(action());
+    expect(statusText()).toBe(t("ui.confirm.working"));
+    expect(action().getAttribute("aria-disabled")).toBe("true");
+    expect(cancel().getAttribute("aria-disabled")).toBe("true");
     expect(dom.host.querySelector(`[aria-label="${t("ui.close")}"]`)).toBeNull();
     dom.key(dom.document.activeElement ?? dom.host, "Escape");
+    await press(cancel());
     expect(onOpenChange).not.toHaveBeenCalled();
+    await dom.render(dialog({ busy: false, error: "A limpeza falhou.", onOpenChange }));
+    expect(alertText()).toBe("A limpeza falhou.");
+    expect(dom.document.activeElement).toBe(action());
   });
 
   it("closes with Esc and with Cancel when idle", async () => {
     const onOpenChange = vi.fn();
     await dom.render(dialog({ onOpenChange }));
-    await press("Cancelar");
+    await press(cancel());
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     onOpenChange.mockClear();
     dom.key(dom.document.activeElement ?? dom.host, "Escape");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("shows the caller's failure, and keeps the action off until the form allows it", async () => {
+  it("rests the action at half strength until the form allows it: unlike working, it is disabled", async () => {
     await dom.render(dialog({ error: "A contagem falhou.", canConfirm: false }));
     expect(alertText()).toBe("A contagem falhou.");
-    expect(button("Apagar registros")?.disabled).toBe(true);
-    expect(button("Cancelar")?.disabled).toBe(false);
+    expect(action().disabled).toBe(true);
+    expect(action().hasAttribute("aria-disabled")).toBe(false);
+    expect(cancel().disabled).toBe(false);
+    expect(statusText()).toBe("");
   });
 
   it("forgets a failure once it closes", async () => {
     await dom.render(dialog({ onConfirm: () => "Não deu certo." }));
-    await press("Apagar registros");
+    await press(action());
     expect(alertText()).toBe("Não deu certo.");
     await dom.render(dialog({ open: false, onConfirm: () => "Não deu certo." }));
     await dom.render(dialog({ onConfirm: () => "Não deu certo." }));
     expect(alertText()).toBeNull();
   });
 
+  it("ignores a run that settles after its dialog closed and opened again", async () => {
+    for (const late of [null, "Não deu certo."] as const) {
+      const work = pending<string | null>();
+      const onOpenChange = vi.fn();
+      const props = { onConfirm: () => work.promise, onOpenChange };
+      await dom.render(dialog(props));
+      await press(action());
+      await dom.render(dialog({ ...props, open: false }));
+      await dom.render(dialog(props));
+      expect(statusText()).toBe("");
+      expect(action().hasAttribute("aria-disabled")).toBe(false);
+      await settle(work, late);
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(alertText()).toBeNull();
+      await dom.render(dialog({ ...props, open: false }));
+    }
+  });
+
   it("renders what the person reads or fills in before the buttons", async () => {
     await dom.render(dialog({ children: <label htmlFor="days">Mais antigos que</label> }));
     const label = dom.host.querySelector("label");
     expect(label?.textContent).toBe("Mais antigos que");
-    // 4: DOCUMENT_POSITION_FOLLOWING.
-    expect(label?.compareDocumentPosition(button("Cancelar")!)).toBe(4);
+    const order = [...dom.host.querySelectorAll("label, button")];
+    expect(order.indexOf(label!)).toBeLessThan(order.indexOf(cancel()));
+  });
+
+  it("stands open without a trap only through the screens-only stage", async () => {
+    await dom.render(
+      <ConfirmDialogStage
+        t={t}
+        open
+        onOpenChange={() => undefined}
+        title="Apagar 12 registros?"
+        confirmLabel="Apagar registros"
+        onConfirm={() => null}
+        portal={false}
+      />
+    );
+    expect(dom.host.querySelector('[role="dialog"]')).not.toBeNull();
+    // The modal confirmation draws its scrim; the stage does not.
+    expect(dom.host.innerHTML).not.toContain("var(--scrim)");
+    await dom.render(dialog());
+    expect(dom.host.innerHTML).toContain("var(--scrim)");
+  });
+});
+
+describe("the screens-only stage", () => {
+  const sources = import.meta.glob<string>(["../../**/*.ts", "../../**/*.tsx"], {
+    query: "?raw",
+    import: "default",
+    eager: true
+  });
+
+  it("is imported by the forms gallery alone", () => {
+    const importers = Object.entries(sources)
+      .filter(([path]) => !/\.test\.tsx?$/u.test(path) && !path.endsWith("/confirm-dialog.tsx"))
+      .filter(([, source]) => /\bConfirmDialogStage\b/u.test(source))
+      .map(([path]) => path);
+    expect(importers).toEqual(["./primitives-forms.tsx"]);
   });
 });
