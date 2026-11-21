@@ -46,6 +46,7 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
     expect(config.levers).toEqual({
       windowedExtraction: { enabled: true },
       summaryOneCallOnRemote: { enabled: true },
+      identityRegroup: { enabled: true },
       coverageRepair: { maxRounds: 1 }
     });
     expect(config.batching).toBe(defaultKnowledgeGraphBatching);
@@ -60,6 +61,7 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
     const config = ingestionConfigForRun({ MEMORA_GRAPH_WINDOW: "7000" }, unpackaged);
     expect(config.levers.windowedExtraction.enabled).toBe(true);
     expect(config.levers.summaryOneCallOnRemote.enabled).toBe(true);
+    expect(config.levers.identityRegroup.enabled).toBe(true);
     expect(config.batching.remoteWindowed).toBe(ladderKnowledgeGraphWindow);
     expect(config.batching.remote).toBe(defaultKnowledgeGraphBatching.remote);
     expect(config.batching.local).toBe(defaultKnowledgeGraphBatching.local);
@@ -70,7 +72,8 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
       levers: {
         ...defaultIngestionLevers,
         windowedExtraction: { enabled: true },
-        summaryOneCallOnRemote: { enabled: true }
+        summaryOneCallOnRemote: { enabled: true },
+        identityRegroup: { enabled: true }
       },
       batching: defaultKnowledgeGraphBatching
     };
@@ -86,19 +89,20 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
     });
     expect(defaultIngestionConfig.levers.windowedExtraction.enabled).toBe(false);
     expect(defaultIngestionConfig.levers.summaryOneCallOnRemote.enabled).toBe(false);
+    expect(defaultIngestionConfig.levers.identityRegroup.enabled).toBe(false);
   });
 });
 
 describe("the startup notice of an arm", () => {
   it("names the arm an unpackaged app runs", () => {
     expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10500" }, unpackaged)).toBe(
-      "[ingestion] MEMORA_GRAPH_WINDOW=10500: windowed extraction (10500 characters) and one-call summaries on"
+      "[ingestion] MEMORA_GRAPH_WINDOW=10500: windowed extraction (10500 characters), one-call summaries and the identity regroup on"
     );
     expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "7000" }, unpackaged)).toContain(
       "(7000 characters)"
     );
     expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "off" }, unpackaged)).toBe(
-      "[ingestion] MEMORA_GRAPH_WINDOW=off: windowed extraction and one-call summaries off"
+      "[ingestion] MEMORA_GRAPH_WINDOW=off: windowed extraction, one-call summaries and the identity regroup off"
     );
   });
 

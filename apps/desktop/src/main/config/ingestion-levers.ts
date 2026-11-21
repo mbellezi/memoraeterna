@@ -45,8 +45,9 @@ export function readGraphWindowKnob(
 }
 
 /**
- * The configuration of this run: the typed one, or the arm the knob names. An arm switches both
- * levers together, as the A/B measures them (B1: windows and one-call summaries; A2: neither); `7000`
+ * The configuration of this run: the typed one, or the arm the knob names. An arm switches the
+ * levers together, as the A/B measures them (B1: windows, one-call summaries and the identity regroup;
+ * A2: none); `7000`
  * replaces the remote window with the ladder's step.
  */
 export function ingestionConfigForRun(
@@ -61,7 +62,8 @@ export function ingestionConfigForRun(
     levers: {
       ...base.levers,
       windowedExtraction: { enabled },
-      summaryOneCallOnRemote: { enabled }
+      summaryOneCallOnRemote: { enabled },
+      identityRegroup: { enabled }
     },
     batching:
       arm === "7000"
@@ -81,6 +83,6 @@ export function graphWindowArmNotice(
   const arm = readGraphWindowKnob(env, options);
   if (arm === null) return null;
   return arm === "off"
-    ? `[ingestion] ${graphWindowKnob}=off: windowed extraction and one-call summaries off`
-    : `[ingestion] ${graphWindowKnob}=${arm}: windowed extraction (${arm} characters) and one-call summaries on`;
+    ? `[ingestion] ${graphWindowKnob}=off: windowed extraction, one-call summaries and the identity regroup off`
+    : `[ingestion] ${graphWindowKnob}=${arm}: windowed extraction (${arm} characters), one-call summaries and the identity regroup on`;
 }
