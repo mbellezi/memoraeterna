@@ -6,10 +6,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkTokens,
+  contract,
   contrastRatio,
   deltaE2000,
   deltaE2000Lab,
+  distanceContract,
+  failureCount,
   formatReport,
+  kindCvdEnforced,
   parseCssBlocks,
   parseHexColour,
   parseTokenSets,
@@ -332,7 +336,101 @@ describe("the F6 contract rules (T197, D21)", () => {
 
   it("pass on the shipped tokens", () => {
     const result = checkTokens(tokensCss);
-    expect(result.failures.length + result.problems.length, formatReport(result)).toBe(0);
+    expect(failureCount(result), formatReport(result)).toBe(0);
+  });
+
+  /** The distances of `rule` below its minimum once the declarations are replaced. */
+  const distancesUnder = (rule: string, plants: Record<string, string>) => {
+    let css = tokensCss;
+    for (const [from, to] of Object.entries(plants)) {
+      expect(css, from).toContain(from);
+      css = css.replaceAll(from, to);
+    }
+    const result = checkTokens(css);
+    return {
+      result,
+      below: result.distances
+        .filter((distance) => distance.rule.id === rule && distance.distance < distance.minimum)
+        .map(
+          (distance) => `${distance.theme} ${distance.vision} ${distance.first}/${distance.second}`
+        )
+    };
+  };
+
+  it("kindCvd is enforced exactly when the live kinds meet D21's minima, and reported otherwise", () => {
+    const result = checkTokens(tokensCss);
+    const kinds = result.distances.filter((distance) => distance.rule.id === "kindCvd");
+    // Six kinds, fifteen pairs, four visions, two themes.
+    expect(kinds).toHaveLength(15 * 4 * 2);
+    const below = kinds.filter((distance) => distance.distance < distance.minimum);
+    expect(below.length === 0, formatReport(result)).toBe(kindCvdEnforced);
+    expect(kindCvdEnforced ? result.reported : result.distanceFailures).toEqual([]);
+  });
+
+  it("kindCvd: F5's stance values collapse under deuteranopia (dark extends / example-of)", () => {
+    const f5Dark = {
+      "--stance-supports: #4fd0a0;": "--stance-supports: #5fd08f;",
+      "--stance-contradicts: #ff8c72;": "--stance-contradicts: #f58b84;",
+      "--stance-extends: #6aa3f5;": "--stance-extends: #7db4ee;",
+      "--stance-depends-on: #ebcd68;": "--stance-depends-on: #f0a35a;",
+      "--stance-example-of: #f4b9ee;": "--stance-example-of: #b9a3f0;"
+    };
+    const { result, below } = distancesUnder("kindCvd", f5Dark);
+    expect(below).toContain("dark deutan --stance-extends/--stance-example-of");
+    const ext = result.distances.find(
+      (distance) =>
+        distance.rule.id === "kindCvd" &&
+        distance.theme === "dark" &&
+        distance.vision === "deutan" &&
+        distance.first === "--stance-extends" &&
+        distance.second === "--stance-example-of"
+    );
+    expect(ext?.distance).toBeCloseTo(1.05, 1);
+    // Enforced, the planted values fail the check; reported, they print and pass.
+    const asReported = checkTokens(
+      Object.entries(f5Dark).reduce((css, [from, to]) => css.replaceAll(from, to), tokensCss),
+      contract,
+      distanceContract.map((rule) => (rule.id === "kindCvd" ? { ...rule, enforced: false } : rule))
+    );
+    expect(asReported.distanceFailures).toEqual([]);
+    expect(asReported.reported.length).toBeGreaterThan(0);
+    expect(failureCount(asReported)).toBe(0);
+    expect(formatReport(asReported)).toContain("REPORTED dark  deutan --stance-extends");
+  });
+
+  it("kindCvd leaves the topic tokens out: a topic equal to a kind fails nothing, and is reported", () => {
+    const { result, below } = distancesUnder("kindCvd", {
+      "--graph-topic-1: #3d6f9e;": "--graph-topic-1: #2b5ac3;"
+    });
+    expect(below).toEqual([]);
+    expect(failureCount(result), formatReport(result)).toBe(0);
+    const collision = result.topicKind.find(
+      (distance) =>
+        distance.theme === "light" &&
+        distance.vision === "normal" &&
+        distance.first === "--graph-topic-1" &&
+        distance.second === "--stance-extends"
+    );
+    expect(collision?.distance).toBe(0);
+    expect(formatReport(result)).toContain(
+      "Topic to kind (reported only): closest light normal --graph-topic-1 (#2b5ac3) / --stance-extends (#2b5ac3): CIEDE2000 0.00."
+    );
+    // Twelve topics against six kinds, four visions, two themes.
+    expect(result.topicKind).toHaveLength(12 * 6 * 4 * 2);
+  });
+
+  it("vizCellSteps: two adjacent cell steps too close under a CVD vision fail", () => {
+    const { result, below } = distancesUnder("vizCellSteps", {
+      "--viz-cell-1: #193233;": "--viz-cell-1: #1d2a33;"
+    });
+    expect(below).toEqual(expect.arrayContaining(["dark deutan --viz-cell-0/--viz-cell-1"]));
+    expect(result.distanceFailures.length).toBeGreaterThan(0);
+    // Only adjacent steps are compared: cell-0 against cell-2 is never a pair.
+    expect(
+      result.distances.some(
+        (distance) => distance.first === "--viz-cell-0" && distance.second === "--viz-cell-2"
+      )
+    ).toBe(false);
   });
 
   it("stanceWordOnGrounds: a kind that is a glyph at 3:1 but not a word at 4.5:1 fails", () => {

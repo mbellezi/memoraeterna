@@ -7,6 +7,8 @@
  * Adding a colour token without covering it by a rule is an error, so the contract cannot drift.
  */
 
+import { simulateVision, visions, type Vision } from "./cvd.ts";
+
 /** Minimum ratio for body text (WCAG 2.x AA, success criterion 1.4.3). */
 export const textMinimum = 4.5;
 /** Minimum ratio for large text and for glyph/icon/boundary colours (1.4.3 large, 1.4.11). */
@@ -341,11 +343,73 @@ export interface PairResult {
   readonly ratio: number;
 }
 
+/**
+ * A distance rule: the CIEDE2000 distance between tokens that must stay apart, as normal,
+ * deutan, protan and tritan viewers see them (`cvd.ts`). `all` checks every pair of the matched
+ * tokens, `adjacent` each token against the next in index order (a scale's steps).
+ */
+export interface DistanceRule {
+  readonly id: string;
+  readonly description: string;
+  readonly tokens: RegExp;
+  readonly pairs: "all" | "adjacent";
+  readonly minimum: Readonly<Record<Vision, number>>;
+  /** An enforced rule fails the check; a reported one only prints its pairs below the minimum. */
+  readonly enforced: boolean;
+}
+
+/**
+ * Whether `kindCvd` fails the check. True while `tokens.css` holds the re-pointed kinds that
+ * passed (D6, T197); a palette round that falls back to F5's stance values (which collapse under
+ * deuteranopia) sets it to false in the same commit, so the rule is reported until a round passes.
+ */
+export const kindCvdEnforced = true;
+
+export const distanceContract: readonly DistanceRule[] = [
+  {
+    id: "kindCvd",
+    description:
+      "the six relation kinds apart from each other under normal and CVD vision (D21; topic tokens exempt)",
+    tokens: /^--stance-[a-z-]+$/u,
+    pairs: "all",
+    minimum: { normal: 12, deutan: 8, protan: 8, tritan: 8 },
+    enforced: kindCvdEnforced
+  },
+  {
+    id: "vizCellSteps",
+    description: "adjacent Árvore cell steps apart under normal and CVD vision",
+    tokens: /^--viz-cell-\d+$/u,
+    pairs: "adjacent",
+    minimum: { normal: 5, deutan: 5, protan: 5, tritan: 5 },
+    enforced: true
+  }
+];
+
+export interface DistanceResult {
+  readonly rule: DistanceRule;
+  readonly theme: ThemeName;
+  readonly vision: Vision;
+  readonly first: string;
+  readonly second: string;
+  readonly firstValue: string;
+  readonly secondValue: string;
+  readonly minimum: number;
+  readonly distance: number;
+}
+
 export interface CheckResult {
   readonly pairs: PairResult[];
   readonly failures: PairResult[];
   /** Structural problems: bad values, missing tokens, uncovered tokens, theme drift. */
   readonly problems: string[];
+  /** Every distance of every distance rule, per theme and vision. */
+  readonly distances: DistanceResult[];
+  /** Distances of enforced rules below their minimum: they fail the check. */
+  readonly distanceFailures: DistanceResult[];
+  /** Distances of reported rules below their minimum: printed, never failing. */
+  readonly reported: DistanceResult[];
+  /** The topic-to-kind distances, reported only (`topicKindReport`). */
+  readonly topicKind: DistanceResult[];
 }
 
 function effectiveTheme(sets: TokenSets, theme: ThemeName): Map<string, string> {
@@ -395,7 +459,11 @@ function sameMap(first: Map<string, string>, second: Map<string, string>): strin
 }
 
 /** Checks every contract pair in both themes plus the structural invariants of the token sets. */
-export function checkTokens(css: string, rules: readonly ContrastRule[] = contract): CheckResult {
+export function checkTokens(
+  css: string,
+  rules: readonly ContrastRule[] = contract,
+  distanceRules: readonly DistanceRule[] = rules === contract ? distanceContract : []
+): CheckResult {
   const sets = parseTokenSets(css);
   const problems = [...sets.problems];
   const pairs: PairResult[] = [];
@@ -458,6 +526,17 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
     }
   }
 
+  const distances: DistanceResult[] = [];
+  for (const theme of ["light", "dark"] as const) {
+    const tokens = themes.get(theme) as Map<string, string>;
+    for (const rule of distanceRules) {
+      const members = orderedTokens(tokens, rule.tokens);
+      if (members.length < 2) continue;
+      for (const name of members) covered.add(name);
+      distances.push(...ruleDistances(rule, theme, tokens, members));
+    }
+  }
+
   for (const name of [...sets.light.keys()].sort()) {
     if (!covered.has(name) && !decorativeTokens.has(name))
       problems.push(`${name}: colour token is not part of any contrast rule`);
@@ -466,9 +545,112 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
     if (!pairs.some((pair) => pair.rule === rule))
       problems.push(`rule "${rule.id}" matched no token pair (renamed tokens?)`);
   }
+  for (const rule of distanceRules) {
+    if (!distances.some((distance) => distance.rule === rule))
+      problems.push(`distance rule "${rule.id}" matched fewer than two tokens (renamed tokens?)`);
+  }
 
   const failures = pairs.filter((pair) => pair.ratio < pair.rule.minimum);
-  return { pairs, failures, problems };
+  const below = distances.filter((distance) => distance.distance < distance.minimum);
+  return {
+    pairs,
+    failures,
+    problems,
+    distances,
+    distanceFailures: below.filter((distance) => distance.rule.enforced),
+    reported: below.filter((distance) => !distance.rule.enforced),
+    topicKind: topicKindDistances(themes)
+  };
+}
+
+/** Every failing pair, distance and structural problem of a check: zero means it passed. */
+export function failureCount(result: CheckResult): number {
+  return result.failures.length + result.distanceFailures.length + result.problems.length;
+}
+
+/** The tokens `pattern` matches, in index order when they end in a number (cell 0, 1, 2…). */
+function orderedTokens(tokens: Map<string, string>, pattern: RegExp): string[] {
+  const index = (name: string) => Number(/-(\d+)$/u.exec(name)?.[1] ?? Number.NaN);
+  const names = [...tokens.keys()].filter(
+    (name) => pattern.test(name) && parseHexColour(tokens.get(name) as string) !== null
+  );
+  return names.every((name) => Number.isInteger(index(name)))
+    ? names.sort((a, b) => index(a) - index(b))
+    : names;
+}
+
+function ruleDistances(
+  rule: DistanceRule,
+  theme: ThemeName,
+  tokens: Map<string, string>,
+  members: readonly string[]
+): DistanceResult[] {
+  const results: DistanceResult[] = [];
+  const pairs: [string, string][] = [];
+  for (let first = 0; first < members.length; first += 1)
+    for (let second = first + 1; second < members.length; second += 1)
+      if (rule.pairs === "all" || second === first + 1)
+        pairs.push([members[first] as string, members[second] as string]);
+  for (const [first, second] of pairs)
+    for (const vision of visions)
+      results.push(
+        distanceBetween(rule, theme, vision, tokens, first, second, rule.minimum[vision])
+      );
+  return results;
+}
+
+function distanceBetween(
+  rule: DistanceRule,
+  theme: ThemeName,
+  vision: Vision,
+  tokens: Map<string, string>,
+  first: string,
+  second: string,
+  minimum: number
+): DistanceResult {
+  const firstValue = tokens.get(first) as string;
+  const secondValue = tokens.get(second) as string;
+  return {
+    rule,
+    theme,
+    vision,
+    first,
+    second,
+    firstValue,
+    secondValue,
+    minimum,
+    distance: deltaE2000(
+      simulateVision(parseHexColour(firstValue) as Rgb, vision),
+      simulateVision(parseHexColour(secondValue) as Rgb, vision)
+    )
+  };
+}
+
+/**
+ * The topic-to-kind distances (F6 D6, Q4): every `--graph-topic-*` against every `--stance-*`,
+ * under each vision, in both themes. Reported, never enforced: topics colour only the branch
+ * graph's note dots and legend swatches, kinds only lines, glyphs and words, and both are named.
+ */
+export const topicKindReport: DistanceRule = {
+  id: "topicKindReport",
+  description: "topic dots against relation kinds (reported only)",
+  tokens: /^--graph-topic-\d+$/u,
+  pairs: "all",
+  minimum: { normal: 0, deutan: 0, protan: 0, tritan: 0 },
+  enforced: false
+};
+
+function topicKindDistances(themes: Map<ThemeName, Map<string, string>>): DistanceResult[] {
+  const results: DistanceResult[] = [];
+  for (const [theme, tokens] of themes) {
+    const topics = orderedTokens(tokens, /^--graph-topic-\d+$/u);
+    const kinds = orderedTokens(tokens, /^--stance-[a-z-]+$/u);
+    for (const topic of topics)
+      for (const kind of kinds)
+        for (const vision of visions)
+          results.push(distanceBetween(topicKindReport, theme, vision, tokens, topic, kind, 0));
+  }
+  return results;
 }
 
 /** CIE L*a*b* (D65) of an sRGB colour. */
@@ -586,6 +768,21 @@ function describePair(pair: PairResult): string {
   return `${pair.theme.padEnd(5)} ${pair.foreground} (${pair.foregroundValue}) on ${pair.background} (${pair.backgroundValue}): ${formatRatio(pair.ratio)}`;
 }
 
+function describeDistance(distance: DistanceResult): string {
+  // Truncated like the ratios, so a distance just under its minimum never prints as reaching it.
+  const value = (Math.floor(distance.distance * 100) / 100).toFixed(2);
+  return `${distance.theme.padEnd(5)} ${distance.vision.padEnd(6)} ${distance.first} (${distance.firstValue}) / ${distance.second} (${distance.secondValue}): CIEDE2000 ${value}`;
+}
+
+const lowestOf = (distances: readonly DistanceResult[]) =>
+  distances.reduce<DistanceResult | null>(
+    (worst, distance) =>
+      worst === null || distance.distance - distance.minimum < worst.distance - worst.minimum
+        ? distance
+        : worst,
+    null
+  );
+
 export function formatReport(result: CheckResult, verbose = false): string {
   const lines: string[] = [];
   if (verbose) {
@@ -593,15 +790,49 @@ export function formatReport(result: CheckResult, verbose = false): string {
       lines.push(
         `  ${pair.ratio >= pair.rule.minimum ? "ok  " : "FAIL"} ${describePair(pair)} (needs ${pair.rule.minimum}:1, ${pair.rule.id})`
       );
+    for (const distance of result.distances) {
+      const below = distance.distance < distance.minimum;
+      const mark = !below ? "ok  " : distance.rule.enforced ? "FAIL" : "REPORTED";
+      lines.push(
+        `  ${mark} ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id})`
+      );
+    }
+    for (const distance of result.topicKind)
+      lines.push(`  TOPIC-KIND ${describeDistance(distance)}`);
   }
   for (const pair of result.failures)
     if (!verbose)
       lines.push(
         `  FAIL ${describePair(pair)} (needs ${pair.rule.minimum}:1, ${pair.rule.id}: ${pair.rule.description})`
       );
+  if (!verbose) {
+    for (const distance of result.distanceFailures)
+      lines.push(
+        `  FAIL ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id}: ${distance.rule.description})`
+      );
+    for (const distance of result.reported)
+      lines.push(
+        `  REPORTED ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id}, not enforced)`
+      );
+  }
   for (const problem of result.problems) lines.push(`  PROBLEM ${problem}`);
-  const failed = result.failures.length + result.problems.length;
-  if (failed === 0) {
+  for (const rule of new Set(result.distances.map((distance) => distance.rule))) {
+    const lowest = lowestOf(result.distances.filter((distance) => distance.rule === rule));
+    if (lowest)
+      lines.push(
+        `Distance rule ${rule.id} (${rule.enforced ? "enforced" : "reported"}): tightest ${describeDistance(lowest)} (needs ${lowest.minimum}).`
+      );
+  }
+  for (const theme of ["light", "dark"] as const)
+    for (const vision of visions) {
+      const lowest = lowestOf(
+        result.topicKind.filter(
+          (distance) => distance.theme === theme && distance.vision === vision
+        )
+      );
+      if (lowest) lines.push(`Topic to kind (reported only): closest ${describeDistance(lowest)}.`);
+    }
+  if (failureCount(result) === 0) {
     const lowest = result.pairs.reduce((worst, pair) =>
       pair.ratio / pair.rule.minimum < worst.ratio / worst.rule.minimum ? pair : worst
     );
@@ -610,7 +841,7 @@ export function formatReport(result: CheckResult, verbose = false): string {
     );
   } else {
     lines.push(
-      `Contrast check failed: ${result.failures.length} failing pair(s), ${result.problems.length} structural problem(s) in ${result.pairs.length} pairs.`
+      `Contrast check failed: ${result.failures.length} failing pair(s), ${result.distanceFailures.length} distance(s) below their minimum, ${result.problems.length} structural problem(s) in ${result.pairs.length} pairs.`
     );
   }
   return lines.join("\n");

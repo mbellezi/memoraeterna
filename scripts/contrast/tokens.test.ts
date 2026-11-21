@@ -8,6 +8,7 @@ import {
   checkTokens,
   contrastRatio,
   decorativeTokens,
+  failureCount,
   formatReport,
   parseCssBlocks,
   parseHexColour,
@@ -37,7 +38,7 @@ describe("colour tokens", () => {
   it("meet WCAG AA in the light and dark themes", () => {
     const result = checkTokens(tokensCss);
     // On failure the message lists each pair with its ratio, as the CLI does.
-    expect(result.failures.length + result.problems.length, formatReport(result)).toBe(0);
+    expect(failureCount(result), formatReport(result)).toBe(0);
   });
 
   it("define the object-type, relation-stance and state families for both themes", () => {

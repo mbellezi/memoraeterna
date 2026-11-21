@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkTokens, formatReport } from "./contrast.ts";
+import { checkTokens, failureCount, formatReport } from "./contrast.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -17,4 +17,4 @@ const tokensPath = resolve(root, paths[0] ?? "apps/desktop/src/renderer/tokens.c
 
 const result = checkTokens(readFileSync(tokensPath, "utf8"));
 console.log(`${tokensPath.replace(`${root}/`, "")}\n${formatReport(result, verbose)}`);
-if (result.failures.length > 0 || result.problems.length > 0) process.exitCode = 1;
+if (failureCount(result) > 0) process.exitCode = 1;
