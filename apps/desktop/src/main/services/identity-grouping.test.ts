@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   identityGroupFor,
   promptDefinition,
+  toGrammarJsonSchema,
   type CanonicalMatchingSettings,
   type KnowledgeGraphGenerationOutput
 } from "@app/domain";
@@ -856,5 +857,112 @@ it("leaves the identity templates byte-identical (stored identity keys stay vali
     entityRepair: "b81e2afb30031e45e68e85d37212c84f8f79c228a02b1acfe0bd43e6f4f7f838",
     relation: "bc666cf65972b74aef1c83080f416f288de813772c9da6eb6558883b819a7579",
     relationRepair: "1355ca68eae5753577d1ee5fa166e2a3ce8079e467b7ae7c2b0c07d78463a908"
+  });
+});
+
+/**
+ * The identity requests of a fixed source, as they are sent: task, prompt and the context fields that
+ * reach a provider. With the regroup lever off (F6 T184, the typed default) they equal the files
+ * recorded from `refactoring` before the lever existed (`__snapshots__/identity-requests`).
+ */
+describe("identity requests with the regroup lever off, byte for byte (F6 T184)", () => {
+  const requestsOf = (ai: ReturnType<typeof writer>) =>
+    `${JSON.stringify(
+      ai.runDefaultTask.mock.calls.map(([task, prompt, context]) => {
+        const stated = context as Record<string, unknown> & {
+          outputContract?: {
+            name: string;
+            callContract?: Parameters<typeof toGrammarJsonSchema>[0];
+          };
+        };
+        return {
+          task,
+          prompt,
+          ...(task === "embedding"
+            ? {}
+            : {
+                context: {
+                  operation: stated.operation,
+                  stage: stated.stage,
+                  attempt: stated.attempt,
+                  isRepair: stated.isRepair,
+                  promptVersion: stated.promptVersion,
+                  workloadClass: stated.workloadClass,
+                  priority: stated.priority,
+                  budgetClass: stated.budgetClass,
+                  contentLanguage: stated.contentLanguage,
+                  contract: stated.outputContract?.name,
+                  callGrammar: stated.outputContract?.callContract
+                    ? toGrammarJsonSchema(
+                        stated.outputContract.callContract,
+                        stated.outputContract.name
+                      )
+                    : null
+                }
+              })
+        };
+      }),
+      null,
+      2
+    )}\n`;
+  /** A writer that leaves rows r3 and r9 out of every first answer, so each group asks a repair. */
+  const lossy = () => {
+    const ai = writer();
+    const inner = ai.runDefaultTask.getMockImplementation()!;
+    ai.runDefaultTask.mockImplementation(async (task: string, input: string, context?: unknown) => {
+      if (task === "embedding") return inner(task, input);
+      // The repair prompt follows the payload line with its own text, so read the payload by shape.
+      const payload = input
+        .split("\n")
+        .filter((line) => line.startsWith("{"))
+        .at(-1)!;
+      const rows = (JSON.parse(payload) as { relations: Row[] }).relations;
+      const first = (context as { attempt?: number }).attempt === 0;
+      const result = await inner("embedding", "x");
+      return {
+        ...result,
+        taskType: "knowledge-graph-generation",
+        output: {
+          matches: rows
+            .filter(([key]) => !first || (key !== "r3" && key !== "r9"))
+            .map(([key]) => [key, null])
+        }
+      };
+    });
+    return ai;
+  };
+  const relationBatches = (): KnowledgeGraphGenerationOutput[] => [
+    { entities: [], relations: [relation("employed_by", 0), relation("works_for", 0)] },
+    { entities: [], relations: [relation("hired_by", 1), relation("employed_by", 1)] }
+  ];
+  const record = async (locality: "remote" | "local") => {
+    const stored = settings();
+    const group = identityGroupFor(locality, stored);
+    fake.state.entities.length = 0;
+    storePeople(30);
+    fake.state.types.push({
+      id: "00000000-0000-4000-8000-3000000000aa",
+      predicate: "works_at",
+      definition: "The subject works at the object."
+    });
+    const entities = lossy();
+    await createEntityIdentityResolver({ ...base, ai: entities, settings: stored, group })(
+      people(30, 3)
+    );
+    const types = lossy();
+    await createRelationTypeResolver({ ...base, ai: types, settings: stored, group })(
+      relationBatches()
+    );
+    return { entities: requestsOf(entities), types: requestsOf(types) };
+  };
+
+  it.each(["remote", "local"] as const)("asks as recorded on a %s writer", async (locality) => {
+    const requests = await record(locality);
+    await expect(requests.entities).toMatchFileSnapshot(
+      `./__snapshots__/identity-requests/${locality}-entities.json`
+    );
+    await expect(requests.types).toMatchFileSnapshot(
+      `./__snapshots__/identity-requests/${locality}-types.json`
+    );
   });
 });
