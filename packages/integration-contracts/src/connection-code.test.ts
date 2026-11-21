@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   encodeIntegrationConnectionCode,
+  integrationConnectionCodeMaxLength,
   integrationConnectionCodePrefix,
   isLoopbackGatewayUrl,
   parseIntegrationConnectionCode
@@ -46,10 +47,55 @@ describe("the connection code", () => {
     expect(isLoopbackGatewayUrl("http://localhost:47840/")).toBe(true);
   });
 
+  it("names only the address the gateway listens on, 127.0.0.1", () => {
+    // A client may send its token to any loopback address a person typed, but a code is made by the
+    // desktop for the gateway it runs, which binds 127.0.0.1 only.
+    for (const endpoint of ["http://localhost:47831", "http://[::1]:47831"])
+      expect(() =>
+        encodeIntegrationConnectionCode({ kind: "obsidian-plugin", endpoint, clientId, token })
+      ).toThrow();
+    const forged = `${integrationConnectionCodePrefix}${btoa(
+      JSON.stringify({
+        v: 1,
+        kind: "chrome-extension",
+        endpoint: "http://[::1]:47831",
+        clientId,
+        token
+      })
+    ).replace(/=+$/, "")}`;
+    expect(() => parseIntegrationConnectionCode(forged)).toThrow("invalid_connection_code");
+  });
+
+  it("refuses a text longer than a code can be before decoding it", () => {
+    const valid = encodeIntegrationConnectionCode({
+      kind: "chrome-extension",
+      endpoint: "http://127.0.0.1:47831",
+      clientId,
+      token
+    });
+    expect(valid.length).toBeLessThan(1_024);
+    const atob = globalThis.atob;
+    let decoded = 0;
+    globalThis.atob = (value: string) => {
+      decoded += 1;
+      return atob(value);
+    };
+    try {
+      expect(() =>
+        parseIntegrationConnectionCode(valid + "A".repeat(integrationConnectionCodeMaxLength))
+      ).toThrow("invalid_connection_code");
+      expect(decoded).toBe(0);
+      expect(parseIntegrationConnectionCode(valid).clientId).toBe(clientId);
+      expect(decoded).toBe(1);
+    } finally {
+      globalThis.atob = atob;
+    }
+  });
+
   it("refuses anything that is not a complete code of this version", () => {
     const valid = encodeIntegrationConnectionCode({
       kind: "obsidian-plugin",
-      endpoint: "http://localhost:47831",
+      endpoint: "http://127.0.0.1:47831",
       clientId,
       token
     });

@@ -443,6 +443,13 @@ const constants: Constant[] = [
     reads: ["this.config.followedJobsPerSessionMax"]
   },
   {
+    name: "gateway refused-request log interval",
+    file: gateway,
+    key: "network.gateway.refusedLogIntervalMs",
+    value: 60_000,
+    reads: ["this.config.refusedLogIntervalMs"]
+  },
+  {
     name: "gateway reads that may miss a followed job",
     file: gateway,
     key: "network.gateway.followedJobMissesMax",

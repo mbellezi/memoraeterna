@@ -128,19 +128,18 @@ const handshakePath = "/v1/handshake";
  * and `WebSocket`, so its requests carry this Origin and its POSTs are preflighted (CORS).
  */
 export const obsidianDesktopOrigin = "app://obsidian.md";
-/** A Chrome extension's origin: the scheme and its 32-letter id (letters a to p). */
-const chromeExtensionOrigin = /^chrome-extension:\/\/[a-p]{32}$/;
 
 /**
- * Who may call the gateway (CHX-1): a client without an Origin (a Chrome extension's service worker
- * with host permission, Node), a Chrome extension and the Obsidian app. A web page (`http:`,
- * `https:`), a sandboxed or file page (`null`) and every other origin are refused, whatever token
- * they hold.
+ * Who may call the gateway (CHX-1): a caller from a non-web origin. No Origin (a Chrome extension's
+ * service worker with host permission, Node) and any non-web scheme (`chrome-extension:`,
+ * `moz-extension:`, the Obsidian app's `app:`, `capacitor:` …) are allowed; a web page (`http:`,
+ * `https:`) and a sandboxed, file or data page (`null`) are refused, whatever token they hold. An
+ * Origin that names no scheme is not one a browser sends and is refused too.
  */
 export function isAllowedClientOrigin(origin: string | undefined): boolean {
-  return (
-    origin === undefined || origin === obsidianDesktopOrigin || chromeExtensionOrigin.test(origin)
-  );
+  if (origin === undefined) return true;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(origin)?.[1]?.toLowerCase();
+  return scheme !== undefined && scheme !== "http" && scheme !== "https";
 }
 
 /**
@@ -197,6 +196,8 @@ export class IntegrationGateway {
    * refused; the map holds at most `authFailureKeysMax` client ids (the oldest go first).
    */
   private readonly handshakeFailures = new Map<string, { at: number[]; lockedUntil: number }>();
+  /** Refused requests per origin since that origin's last log line (`logRefusal`). */
+  private readonly refusals = new Map<string, { since: number; count: number }>();
   private readonly config: GatewayConfig;
   private status: IntegrationGatewayStatus = {
     state: "stopped",
@@ -288,6 +289,7 @@ export class IntegrationGateway {
     this.sockets.clear();
     this.sessions.clear();
     this.handshakeFailures.clear();
+    this.refusals.clear();
     await this.pollPromise;
     this.webSockets?.close();
     this.webSockets = null;
@@ -332,36 +334,35 @@ export class IntegrationGateway {
 
   /**
    * Sends an event to the open sockets that may hear it: a job's progress only to the sessions whose
-   * own command created that job and that hold `receive-job-progress`; any other event to all.
+   * own command created that job and that hold `receive-job-progress`; a vault file's sync status
+   * only to the sessions that hold `watch-obsidian-files` (the Obsidian plugin's).
    */
   public publish(event: IntegrationEvent): void {
     const payload = JSON.stringify(event);
     for (const client of this.sockets) {
       if (client.socket.readyState !== WebSocket.OPEN) continue;
-      if (
-        event.type === "job-progress" &&
-        (!client.session.capabilities.has("receive-job-progress") ||
-          !client.session.followedJobs.has(event.jobId))
-      )
-        continue;
-      client.socket.send(payload);
+      const { capabilities, followedJobs } = client.session;
+      const hears =
+        event.type === "job-progress"
+          ? capabilities.has("receive-job-progress") && followedJobs.has(event.jobId)
+          : capabilities.has("watch-obsidian-files");
+      if (hears) client.socket.send(payload);
     }
   }
 
   /**
    * Whether a request may reach the gateway at all: its Host must be the gateway's own loopback
-   * authority (a DNS-rebinding page sends its own host name), its Origin one of the clients'
+   * authority (a DNS-rebinding page sends its own host name), its Origin a non-web one
    * (`isAllowedClientOrigin`), and it must not be a browser's no-cors or navigation request, which
-   * a web page can send without an Origin (an image, a script, a link).
+   * a web page can send without an Origin (an image, a script, a link). The gateway listens on
+   * 127.0.0.1 only, the address its connection code names; `localhost` is accepted as well for a
+   * person who typed it into a client's address field (a request that reached this socket through
+   * it resolved to 127.0.0.1). `[::1]` is never bound, so no request names it.
    */
   private requestAllowed(request: IncomingMessage): boolean {
     const port = this.status.port;
     const host = request.headers.host?.toLowerCase();
-    if (
-      port === null ||
-      !host ||
-      ![`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].includes(host)
-    )
+    if (port === null || !host || ![`127.0.0.1:${port}`, `localhost:${port}`].includes(host))
       return false;
     if (!isAllowedClientOrigin(request.headers.origin)) return false;
     const mode = request.headers["sec-fetch-mode"];
@@ -396,12 +397,38 @@ export class IntegrationGateway {
     return new GatewayError("unauthorized", "integrations.errors.unauthorized", false, 401);
   }
 
+  /**
+   * Logs a refused request once per origin per interval, with how many that origin sent since its
+   * last line: a page that keeps calling the gateway cannot flood the log. At most
+   * `authFailureKeysMax` origins are remembered (the oldest go first).
+   */
+  private logRefusal(origin: string | undefined, path: string): void {
+    const key = (origin ?? "none").slice(0, 200);
+    const now = Date.now();
+    const entry = this.refusals.get(key);
+    if (entry && now - entry.since < this.config.refusedLogIntervalMs) {
+      entry.count += 1;
+      return;
+    }
+    this.options.logger?.warn("integration_gateway_request_refused", {
+      origin: key,
+      path,
+      refusedSinceLastLog: entry?.count ?? 0
+    });
+    this.refusals.delete(key);
+    this.refusals.set(key, { since: now, count: 0 });
+    for (const oldest of this.refusals.keys()) {
+      if (this.refusals.size <= this.config.authFailureKeysMax) break;
+      this.refusals.delete(oldest);
+    }
+  }
+
   private async handleHttp(request: IncomingMessage, response: ServerResponse): Promise<void> {
     response.setHeader("cache-control", "no-store");
     const path = safePath(request.url);
     if (!this.requestAllowed(request)) {
       // No CORS header: a page that sent this cannot read even the refusal.
-      this.options.logger?.warn("integration_gateway_request_refused", path);
+      this.logRefusal(request.headers.origin, path);
       this.sendJson(
         response,
         403,

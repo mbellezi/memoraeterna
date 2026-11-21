@@ -248,21 +248,52 @@ describe("the gateway against a hostile web page (CHX-1)", () => {
     { method: "POST", path: "/v1/obsidian/editorial/manifest" }
   ];
 
-  it("allows no Origin, a Chrome extension and the Obsidian app, and nothing else", () => {
-    expect(isAllowedClientOrigin(undefined)).toBe(true);
-    expect(isAllowedClientOrigin(extensionOrigin)).toBe(true);
-    expect(isAllowedClientOrigin("app://obsidian.md")).toBe(true);
+  it("allows no Origin and any non-web origin, and refuses a web page and a null origin", () => {
+    for (const origin of [
+      undefined,
+      extensionOrigin,
+      "app://obsidian.md",
+      "moz-extension://4b9e88e3-0abc-40ac-969d-8616bf381ce1",
+      "capacitor://localhost",
+      "safari-web-extension://abc"
+    ])
+      expect(isAllowedClientOrigin(origin), origin).toBe(true);
     for (const origin of [
       "https://example.com",
       "http://127.0.0.1:47831",
       "http://localhost",
+      "HTTPS://Example.com",
       "null",
-      "file://",
-      "chrome-extension://short",
-      "moz-extension://abc",
-      "app://obsidian.md.evil.com"
+      "",
+      "example.com"
     ])
       expect(isAllowedClientOrigin(origin), origin).toBe(false);
+  });
+
+  it("logs refused requests once per origin per interval, with how many came since", async () => {
+    const warn = vi.fn();
+    const { status } = await startGateway(
+      { logger: { warn } as unknown as IntegrationGatewayOptions["logger"] },
+      { refusedLogIntervalMs: 150 }
+    );
+    const authority = `127.0.0.1:${status.port}`;
+    const refused = (origin: string) =>
+      raw(status.port!, { method: "GET", path: "/health", headers: { host: authority, origin } });
+    for (let index = 0; index < 5; index += 1) await refused("https://evil.example");
+    await refused("https://other.example");
+    const lines = () =>
+      warn.mock.calls.filter(([message]) => message === "integration_gateway_request_refused");
+    expect(lines().map(([, detail]) => detail)).toEqual([
+      { origin: "https://evil.example", path: "/health", refusedSinceLastLog: 0 },
+      { origin: "https://other.example", path: "/health", refusedSinceLastLog: 0 }
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await refused("https://evil.example");
+    expect(lines()[2]![1]).toEqual({
+      origin: "https://evil.example",
+      path: "/health",
+      refusedSinceLastLog: 4
+    });
   });
 
   it("refuses a web Origin, a null Origin and a foreign Host on every route, the preflight included", async () => {
@@ -279,6 +310,8 @@ describe("the gateway against a hostile web page (CHX-1)", () => {
       { host: authority, origin: "null" },
       { host: `evil.example:${status.port}` },
       { host: "127.0.0.1" },
+      // The gateway never listens on ::1, so no request reaching it names that address.
+      { host: `[::1]:${status.port}` },
       { host: authority, "sec-fetch-mode": "no-cors" },
       { host: authority, "sec-fetch-mode": "navigate" }
     ]) {
@@ -340,11 +373,47 @@ describe("the gateway against a hostile web page (CHX-1)", () => {
     expect(preflight.headers["access-control-allow-origin"]).toBe("app://obsidian.md");
     expect(preflight.headers["access-control-allow-headers"]).toBe("authorization, content-type");
     expect(preflight.headers.vary).toBe("Origin");
-    for (const host of [authority, `localhost:${status.port}`, `[::1]:${status.port}`]) {
+    for (const host of [authority, `localhost:${status.port}`]) {
       const health = await raw(status.port!, { method: "GET", path: "/health", headers: { host } });
       expect(health.status, host).toBe(200);
       expect(health.headers["access-control-allow-origin"]).toBeUndefined();
     }
+    // Any non-web origin is echoed back, only that one.
+    for (const origin of ["moz-extension://abc", "capacitor://localhost"]) {
+      const health = await raw(status.port!, {
+        method: "GET",
+        path: "/health",
+        headers: { host: authority, origin }
+      });
+      expect(health.status, origin).toBe(200);
+      expect(health.headers["access-control-allow-origin"]).toBe(origin);
+    }
+  });
+
+  it("sends a vault file's sync status only to the sessions that watch the vault", async () => {
+    const { status, gateway } = await startGateway();
+    const open = async (clientType: "chrome-extension" | "obsidian-plugin") => {
+      const pairing = await gateway.createPairing({ clientType, displayName: clientType });
+      const session = await createSession(status.baseUrl!, pairing, clientType);
+      const socket = await openSocket(session.eventUrl);
+      const events: unknown[] = [];
+      socket.on("message", (data) => events.push(JSON.parse(data.toString())));
+      return { socket, events };
+    };
+    const extension = await open("chrome-extension");
+    const plugin = await open("obsidian-plugin");
+    gateway.publish({
+      eventId: randomUUID(),
+      type: "sync-status",
+      memoraId: randomUUID(),
+      status: "synced",
+      emittedAt: new Date().toISOString()
+    });
+    await waitFor(() => plugin.events.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(extension.events).toEqual([]);
+    extension.socket.close();
+    plugin.socket.close();
   });
 
   it("keeps the real client working while another caller fails a hundred times", async () => {
@@ -600,6 +669,7 @@ async function startGateway(
     captureWebPage: IntegrationGatewayOptions["ingestionService"]["captureWebPage"];
     captureSelection: IntegrationGatewayOptions["ingestionService"]["captureSelection"];
     list: IntegrationGatewayOptions["jobSupervisor"]["list"];
+    logger: IntegrationGatewayOptions["logger"];
   }> = {},
   config: Partial<GatewayConfig> = {},
   store = createMemoryStore(),
@@ -635,7 +705,8 @@ async function startGateway(
       reconcileSnapshot: async () => ({ synced: 0, conflicts: 0, deleted: 0 }),
       reconcileVault: async () => ({ synced: 0, conflicts: 0, deleted: 0 })
     },
-    jobSupervisor: { list: overrides.list ?? (async () => []) }
+    jobSupervisor: { list: overrides.list ?? (async () => []) },
+    ...(overrides.logger ? { logger: overrides.logger } : {})
   });
   gateways.push(gateway);
   const status = await gateway.start();
@@ -644,7 +715,8 @@ async function startGateway(
 
 async function createSession(
   baseUrl: string,
-  pairing: { clientId: string; token: string }
+  pairing: { clientId: string; token: string },
+  kind: "chrome-extension" | "obsidian-plugin" = "chrome-extension"
 ): Promise<IntegrationHandshakeResponse> {
   const response = await fetch(`${baseUrl}/v1/handshake`, {
     method: "POST",
@@ -652,12 +724,8 @@ async function createSession(
     body: JSON.stringify({
       contractVersion: integrationContractVersion,
       clientId: pairing.clientId,
-      client: {
-        kind: "chrome-extension",
-        name: "Chrome",
-        contractVersion: integrationContractVersion
-      },
-      capabilities: chromeCapabilities
+      client: { kind, name: kind, contractVersion: integrationContractVersion },
+      capabilities: kind === "chrome-extension" ? chromeCapabilities : ["watch-obsidian-files"]
     })
   });
   expect(response.status).toBe(200);

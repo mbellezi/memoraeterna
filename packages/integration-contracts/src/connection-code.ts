@@ -9,6 +9,20 @@ import { z } from "zod";
 export const integrationConnectionCodePrefix = "memora-connect-1.";
 
 /**
+ * The longest text read as a code; a real one is under 1 KB (a 512-character token at most). A
+ * longer paste is refused before it is decoded.
+ */
+export const integrationConnectionCodeMaxLength = 4_096;
+
+/**
+ * The one address a code names: the gateway listens on 127.0.0.1 only. `localhost` can resolve to
+ * `::1` first, and `[::1]` is never bound, so a code naming either could miss the gateway; a person
+ * who types `localhost` into a client's address field still reaches it (the gateway accepts that
+ * Host, and the client's loopback check accepts it).
+ */
+export const integrationGatewayHost = "127.0.0.1";
+
+/**
  * Where a client looks for the gateway without a code (1.1.0): the default port, then the next
  * ports in order, which the gateway tries when the default one is taken before any free port.
  * A gateway on a configured or free port outside this range is reached only through its code.
@@ -46,7 +60,11 @@ export const integrationConnectionSchema = z
     kind: z.enum(["chrome-extension", "obsidian-plugin"]),
     endpoint: z
       .string()
-      .refine(isLoopbackGatewayUrl, "The endpoint must be a loopback http address with a port.")
+      .refine(
+        (value) =>
+          isLoopbackGatewayUrl(value) && new URL(value).hostname === integrationGatewayHost,
+        "The endpoint must be http://127.0.0.1 with a port."
+      )
       .transform((value) => new URL(value).origin),
     clientId: z.string().uuid(),
     token: z.string().min(32).max(512)
@@ -63,9 +81,11 @@ export function encodeIntegrationConnectionCode(
 
 /**
  * Reads a connection code; surrounding whitespace is ignored. Throws `invalid_connection_code` for
- * anything that is not a complete, valid code of this version.
+ * anything that is not a complete, valid code of this version, and for any text longer than
+ * `integrationConnectionCodeMaxLength` without decoding it.
  */
 export function parseIntegrationConnectionCode(code: string): IntegrationConnection {
+  if (code.length > integrationConnectionCodeMaxLength) throw new Error("invalid_connection_code");
   const trimmed = code.trim();
   if (!trimmed.startsWith(integrationConnectionCodePrefix))
     throw new Error("invalid_connection_code");

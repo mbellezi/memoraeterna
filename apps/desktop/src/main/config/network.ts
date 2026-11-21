@@ -72,8 +72,13 @@ export const NetworkConfigSchema = z
         authFailureLimit: positive(10_000),
         authFailureWindowMs: ms,
         authLockoutMs: ms,
-        /** The client ids whose failed handshakes are remembered at most (a bound on memory). */
+        /**
+         * The client ids whose failed handshakes, and the origins whose refused requests, are
+         * remembered at most (a bound on memory).
+         */
         authFailureKeysMax: positive(100_000),
+        /** One log line per origin per this interval for refused requests, with their count. */
+        refusedLogIntervalMs: ms,
         /** How often the jobs a client started are read while it listens for their progress. */
         jobPollIntervalMs: ms,
         /** The jobs one session follows; the oldest are dropped beyond. */
@@ -144,6 +149,7 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       authFailureWindowMs: 60_000,
       authLockoutMs: 30_000,
       authFailureKeysMax: 1_000,
+      refusedLogIntervalMs: 60_000,
       jobPollIntervalMs: 500,
       followedJobsPerSessionMax: 200,
       followedJobMissesMax: 2
