@@ -222,15 +222,19 @@ describe("R30 on a synthetic golden-small", () => {
   });
 
   it("reads the larger of the fit and the direct count when the check fails by more than 2.0 calls", () => {
-    // Transinformacao alone costs 20 extra calls: the line barely moves, the direct count does.
+    // Transinformacao alone costs 8 extra calls: the fit passes between its point and the rest, the direct count does not.
     const { nodes, rows } = goldenSmall();
-    for (let i = 0; i < 20; i += 1) rows.push(row("graph_source_chunks", ["transinformacao"]));
+    const base = computeR30(buildTree(nodes), rows);
+    expect(base.check).toMatchObject({ toleranceCalls: 2, within: true });
+    for (let i = 0; i < 8; i += 1)
+      rows.push(row("graph_source_chunks", [subject.transinformacao.key]));
     const result = computeR30(buildTree(nodes), rows);
     expect(result.check.within).toBe(false);
     expect(result.check.difference).toBeGreaterThan(2);
     expect(result.e2Reading.basis).toBe("larger-of-fit-and-direct");
     expect(result.e2Reading.value).toBeCloseTo(Math.max(result.r30, result.direct.scaledTo30));
     expect(result.e2Reading.value).toBeGreaterThan(result.r30 - 1e-9);
+    expect(result.e2Reading.value).toBeCloseTo(result.direct.scaledTo30);
   });
 
   it("puts the check exactly at the tolerance inside it", () => {
@@ -308,7 +312,7 @@ describe("L1 alone and the summary independence check", () => {
     });
     const dependent = checkSummaryIndependence(b1, { label: "L2a", result: arm(2, 3) });
     expect(dependent.independent).toBe(false);
-    expect(dependent.differences.length).toBe(subject.sources);
+    expect(dependent.differences.length).toBe(goldenSmallNodes().chapters.length);
   });
 
   it("averages the readings of a pair of arms", () => {

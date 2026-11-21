@@ -19,6 +19,7 @@ import {
   buildTree,
   computeR30,
   fitCallsPerChunk,
+  fitPoints,
   readFit,
   type R30Result
 } from "../golden/r30.ts";
@@ -149,7 +150,7 @@ export function forecastR30(exported: ArmExport, options: ForecastOptions = {}):
     };
   });
   const fit = fitCallsPerChunk(
-    perSource.map((row) => ({ chunks: row.chunks, calls: row.forecast }))
+    fitPoints(perSource.map((row) => ({ chunks: row.chunks, calls: row.forecast })))
   );
   const r30 = readFit(fit, subject.referenceChapterChunks);
   return {
@@ -325,7 +326,7 @@ export interface O1Report {
   format: "memora-ab-o1";
   version: 1;
   createdAt: string;
-  reference: { id: string; chunks: number; sources: number };
+  reference: { id: string; chunks: number; items: number; sources: number };
   /** The dry run on the recorded run: the no-lever R30 and X7N that 4.3's no-control rule reads. */
   dryRun: {
     r30: R30Result["r30"];
@@ -362,6 +363,7 @@ export function buildO1Report(input: {
     reference: {
       id: input.referenceId,
       chunks: tree.leaves.reduce((sum, id) => sum + tree.nodes.get(id)!.chunks, 0),
+      items: tree.nodes.size,
       sources: tree.leaves.length
     },
     dryRun: {
@@ -386,7 +388,7 @@ export function renderO1Markdown(report: O1Report): string {
   const lines = [
     "# O1: R30 forecast and floor pre-estimate",
     "",
-    `Reference: ${report.reference.id} (${report.reference.sources} sources, ${report.reference.chunks} chunks). $0, no live call.`,
+    `Reference: ${report.reference.id} (${report.reference.items} source items, ${report.reference.sources} holding chunks, ${report.reference.chunks} chunks). $0, no live call.`,
     "",
     "## Dry run on the recorded run (the no-lever R30)",
     "",

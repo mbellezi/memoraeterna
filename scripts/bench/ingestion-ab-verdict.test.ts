@@ -143,7 +143,7 @@ describe("pass", () => {
     expect(a2.r30.r30).toBeCloseTo(33);
     expect(b1.r30.r30).toBeGreaterThan(11);
     expect(b1.r30.r30).toBeLessThan(15);
-    expect(b1.share).toMatchObject({ firstCalls: 75, repairCalls: 0, value: 0 });
+    expect(b1.share).toMatchObject({ firstCalls: 77, repairCalls: 0, value: 0 });
   });
 });
 
@@ -281,13 +281,13 @@ describe("each condition that makes the comparison inconclusive", () => {
   });
 
   it("when recall is within 1 point of its bar, on either side, the edge included", () => {
-    // 150 entities in A1: dropping n of them puts B1's recall at (150 - n) / 150, the bar at 0.95.
+    // 140 entities in A1: dropping n of them puts B1's recall at (140 - n) / 140, the bar at 0.95.
     for (const [dropped, expected] of [
       [6, "inconclusive"],
       [7, "inconclusive"],
-      [9, "inconclusive"],
+      [8, "inconclusive"],
       [5, "pass"],
-      [10, "fail"],
+      [9, "fail"],
       [15, "fail"]
     ] as const) {
       const comparison = inconclusive({ dropTotal: dropped }).comparisons[0]!;
@@ -355,7 +355,7 @@ describe("the reserves and the means", () => {
     );
 
   it("asks for B2 and A3 once and decides on the means and the pooled pairs", () => {
-    // A2 recall 130/150 = 0.867: the floor holds, B1 equals it, and a 4-of-40 panel is inconclusive.
+    // A2 recall 120/140 = 0.857: the floor holds, B1 equals it, and a 4-of-40 panel is inconclusive.
     const first = afterFloor({}, [round("B1", "A2", 4)]);
     expect(first.status).toBe("pending");
     expect(first.needs.map((need) => (need.kind === "panel" ? need.kind : need.arm))).toEqual([

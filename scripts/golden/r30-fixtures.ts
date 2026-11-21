@@ -1,7 +1,8 @@
 /**
- * Synthetic golden-small for the A/B tools' tests: invented titles and counts only, no text of any profile. It has the
- * registered subject's shape (10 roots, 30 chapters, 197 chunks, Transinformacao the single 32-chunk document), so the
- * registered-shape check passes on it.
+ * Synthetic golden-small for the A/B tools' tests: invented counts only, no text of any profile, on the registered
+ * subject's shape as F4's recorded run has it: 10 roots and 30 source items; eight roots are one document each, one
+ * (`plos-one-murre-dros-2015`) holds 17 divisions and one (`machado-o-alienista`) 3 chapters, so 28 items hold chunks
+ * (197 in all, Transinformacao one document of 32). The registered-shape check passes on it.
  */
 import { subject } from "../bench/ingestion-ab-registration.ts";
 import type { CallRow, SourceNode } from "./r30.ts";
@@ -25,54 +26,61 @@ export function callRow(
   };
 }
 
-/** Chunks of the 29 chapters that are not Transinformacao: they sum to 165, so the library holds 197. */
-const chapterChunks = [
-  2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 3, 4, 5, 6, 7, 8, 9, 3, 4, 5
+/** The eight single-document roots (manifest keys) and their chunks; Transinformacao is the 32-chunk one. */
+const documents: Array<[string, number]> = [
+  ["wikipedia-en-forgetting-curve", 11],
+  ["wikipedia-pt-curva-do-esquecimento", 11],
+  [subject.transinformacao.key, subject.transinformacao.chunks],
+  ["wikibooks-en-memory-and-language", 17],
+  ["machado-a-cartomante", 14],
+  ["poe-the-tell-tale-heart", 10],
+  ["o-henry-the-gift-of-the-magi", 8],
+  ["turing-way-fair-principles", 6]
 ];
-chapterChunks[chapterChunks.length - 1]! +=
-  165 - chapterChunks.reduce((sum, value) => sum + value, 0);
+/** The paper's 17 divisions (71 chunks) and the book's 3 chapters (17). */
+const divisions = [10, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 4, 4, 4, 3, 3, 1];
+const chapters = [5, 7, 5];
 
 export interface GoldenSmallFixture {
   nodes: SourceNode[];
-  /** The ids of every chapter (a leaf of the tree), Transinformacao included. */
+  /** The ids of every item that holds chunks (a leaf of the tree), Transinformacao included: 28. */
   chapters: string[];
 }
 
+const withChars = (chunks: number): number[] => Array.from({ length: chunks }, () => 2_000);
+
 export function goldenSmallNodes(): GoldenSmallFixture {
-  const nodes: SourceNode[] = [
-    {
-      id: "transinformacao",
+  const nodes: SourceNode[] = [];
+  for (const [key, chunks] of documents)
+    nodes.push({
+      id: key,
       parentId: null,
-      path: subject.transinformacao.key,
-      title: "Transinformacao",
-      key: subject.transinformacao.key,
-      chunks: subject.transinformacao.chunks,
-      chunkChars: Array.from({ length: subject.transinformacao.chunks }, () => 2_000)
-    }
-  ];
-  let at = 0;
-  for (let rootIndex = 0; rootIndex < 9; rootIndex += 1) {
-    const id = `root-${rootIndex}`;
-    nodes.push({ id, parentId: null, path: id, title: id, key: id, chunks: 0 });
-    const count = rootIndex < 7 ? 3 : 4;
-    for (let child = 0; child < count; child += 1) {
-      const chunks = chapterChunks[at]!;
+      path: key,
+      title: key,
+      key,
+      chunks,
+      chunkChars: withChars(chunks)
+    });
+  for (const [key, parts] of [
+    ["plos-one-murre-dros-2015", divisions],
+    ["machado-o-alienista", chapters]
+  ] as const) {
+    nodes.push({ id: key, parentId: null, path: key, title: key, key, chunks: 0 });
+    parts.forEach((chunks, index) =>
       nodes.push({
-        id: `${id}-c${child}`,
-        parentId: id,
-        path: `${id}/c${child}`,
-        title: `c${child}`,
+        id: `${key}-p${index}`,
+        parentId: key,
+        path: `${key}/p${index}`,
+        title: `p${index}`,
         chunks,
-        chunkChars: Array.from({ length: chunks }, () => 2_000)
-      });
-      at += 1;
-    }
+        chunkChars: withChars(chunks)
+      })
+    );
   }
+  const parents = new Set(nodes.map((node) => node.parentId).filter((id) => id !== null));
   return {
     nodes,
-    chapters: nodes
-      .filter((node) => node.parentId !== null || node.key === subject.transinformacao.key)
-      .map((node) => node.id)
+    chapters: nodes.filter((node) => !parents.has(node.id)).map((node) => node.id)
   };
 }
 

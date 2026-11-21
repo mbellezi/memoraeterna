@@ -97,7 +97,7 @@ describe("--o1", () => {
     const files: string[] = [];
     for (const [name, shape] of [
       ["first", { startOffsetMs: 0 }],
-      ["second", { startOffsetMs: 1000, dropTotal: 30 }]
+      ["second", { startOffsetMs: 1000, dropTotal: 28 }]
     ] as const) {
       const summary = join(root, `${name}-summary.json`);
       const exported = join(root, `${name}-export.json`);
@@ -121,7 +121,7 @@ describe("--o1", () => {
     ]);
     expect(result.exitCode).toBe(0);
     const report = JSON.parse(await readFile(join(out, "o1.json"), "utf8"));
-    expect(report.floor.preEstimate).toBeCloseTo(120 / 150);
+    expect(report.floor.preEstimate).toBeCloseTo(112 / 140);
     expect(report.floor.threshold).toBeCloseTo(0.75);
     expect(report.toRecord.floor).toMatch(
       /floor pre-estimate: 0\.8000 between .*first-summary\.json and .*second-summary\.json/

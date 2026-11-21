@@ -244,9 +244,9 @@ describe("the pipeline on synthetic arms: filed arms, panel pages, judges, repor
 
     // The blind pages: one per item and arm, in files that name no arm; the key is apart.
     const pages = await writePanelRound(root, run, parseRound("B1:A2"));
-    expect(pages).toMatchObject({ pages: 78, skipped: 0, candidateMissing: 0, seed: commit });
+    expect(pages).toMatchObject({ pages: 60, skipped: 0, candidateMissing: 0, seed: commit });
     const folder = join(abFolder(root, run), "panel", "B1-A2");
-    expect((await readdir(join(folder, "pages"))).length).toBe(78);
+    expect((await readdir(join(folder, "pages"))).length).toBe(60);
     const page = await readFile(join(folder, "pages", "001.txt"), "utf8");
     expect(page).toMatch(/^You are one of three independent judges\./);
     // The invented texts name their arm; with them out, the page holds the frozen prompt and nothing else.
@@ -261,7 +261,7 @@ describe("the pipeline on synthetic arms: filed arms, panel pages, judges, repor
     // Three judges that call every candidate the same as the reference: m = 0, a pass.
     const files = await answerFiles("B1-A2", () => "same");
     const round = await writePanelVerdict(root, run, parseRound("B1:A2"), files);
-    expect(round.items).toHaveLength(39);
+    expect(round.items).toHaveLength(30);
     expect(await readPanelRounds(root, run)).toHaveLength(1);
 
     const final = await writeFinalReport(root, run);
@@ -308,7 +308,7 @@ describe("the pipeline on synthetic arms: filed arms, panel pages, judges, repor
     const final = await writeFinalReport(root, run);
     const comparison = final.report.decision.comparisons[0]!;
     expect(comparison.salvage).toMatchObject({ holds: false });
-    expect(comparison.salvage.lever).toBeCloseTo(30 / 75);
+    expect(comparison.salvage.lever).toBeCloseTo(30 / 77);
     expect(comparison.e3.reasons.join(" ")).toMatch(/repair and salvage share/);
   });
 });

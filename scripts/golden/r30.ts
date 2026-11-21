@@ -14,7 +14,9 @@
  *     kept out of the fit, never guessed;
  *   - only generative rows count (`classify` of calls-per-chapter: embeddings and rankers excluded, topic calls apart);
  *     every row counts once (repairs, retries and failed attempts are calls).
- * R30 is the line calls = a + b x chunks fitted over the sources (ordinary least squares), read at 30; Transinformacao
+ * R30 is the line calls = a + b x chunks fitted over the sources that hold chunks (ordinary least squares: the
+ * chapters, and the single-document roots, which are their own chapter; a root with children holds none and its calls
+ * are amortized onto them), read at 30; Transinformacao
  * (one document of 32 chunks) is counted directly and scaled by 30/32 as the check: outside 2.0 calls the larger of the
  * two is E2's reading. X7N is today's normalization (generative calls over chunks, times 30), beside it.
  */
@@ -63,15 +65,16 @@ export interface CallRow {
   jobSourceItemId?: string | null | undefined;
 }
 
+/** The registered subject's shape: roots, source items (roots with children included) and chunks. */
 export interface SubjectShape {
   roots: number;
-  sources: number;
+  items: number;
   chunks: number;
 }
 
 export const registeredSubjectShape: SubjectShape = {
   roots: subject.roots,
-  sources: subject.sources,
+  items: subject.sources,
   chunks: subject.chunks
 };
 
@@ -130,8 +133,8 @@ export function requireSubjectShape(
   tree: Tree,
   shape: SubjectShape = registeredSubjectShape
 ): void {
-  const chunks = tree.leaves.reduce((sum, id) => sum + tree.nodes.get(id)!.chunks, 0);
-  const actual = { roots: tree.roots.length, sources: tree.leaves.length, chunks };
+  const chunks = [...tree.nodes.values()].reduce((sum, node) => sum + node.chunks, 0);
+  const actual = { roots: tree.roots.length, items: tree.nodes.size, chunks };
   const wrong = (Object.keys(shape) as Array<keyof SubjectShape>)
     .filter((name) => actual[name] !== shape[name])
     .map((name) => `${name} ${actual[name]} (registered ${shape[name]})`);
@@ -303,6 +306,10 @@ export function fitCallsPerChunk(points: ReadonlyArray<{ chunks: number; calls: 
 
 export const readFit = (fit: Fit, chunks: number): number => fit.intercept + fit.slope * chunks;
 
+/** The sources the fit runs over: the chapters that hold chunks (a container's calls are amortized onto them). */
+export const fitPoints = <T extends { chunks: number }>(rows: readonly T[]): T[] =>
+  rows.filter((row) => row.chunks > 0);
+
 export interface R30Result {
   fit: Fit;
   /** fit(30). */
@@ -363,7 +370,7 @@ export function fitAttribution(
       byOperation: entry.byOperation
     };
   });
-  return { fit: fitCallsPerChunk(rows), rows };
+  return { fit: fitCallsPerChunk(fitPoints(rows)), rows };
 }
 
 export function computeR30(
@@ -464,7 +471,7 @@ export function computeL1Alone(a2: R30Result, b1: R30Result): L1Alone {
       throw new R30InputError(`${path} has different chunk counts in A2 and B1`);
     return { path, chunks: a.chunks, calls: sumOf(a, false) + sumOf(b, true) };
   });
-  const fit = fitCallsPerChunk(perSource);
+  const fit = fitCallsPerChunk(fitPoints(perSource));
   return {
     r30: readFit(fit, subject.referenceChapterChunks),
     fit,

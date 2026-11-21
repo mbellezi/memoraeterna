@@ -67,9 +67,9 @@ describe("the R30 forecast of L1 + L2b", () => {
 
   it("puts the recorded repair rate on each window, and a writer budget into the summary calls", () => {
     const repaired = forecastR30(recording({ repairRows: 1 }));
-    expect(repaired.modelCheck.recordedRepairRate).toBeCloseTo(30 / 197);
+    expect(repaired.modelCheck.recordedRepairRate).toBeCloseTo(28 / 197);
     const row = repaired.perSource.find((item) => item.chunks === 10)!;
-    expect(row.repairCalls).toBeCloseTo((30 / 197) * 2);
+    expect(row.repairCalls).toBeCloseTo((28 / 197) * 2);
     expect(repaired.r30).toBeGreaterThan(forecastR30(recording()).r30);
     // A chapter of 10 chunks is 20,000 characters: a 12,000-character budget makes it a map of two and a reduce.
     const budgeted = forecastR30(recording(), { summaryBudgetCharacters: 12_000 });
@@ -152,12 +152,12 @@ describe("the floor pre-estimate", () => {
   it("is rec(later|earlier) by the arms' rule, and the threshold follows the registration", () => {
     const pair = pickFloorPair([
       candidate("first", { startOffsetMs: 0 }),
-      // The later recording keeps 140 of the earlier one's 150 mentions: rec 0.9333.
+      // The later recording keeps 130 of the earlier one's 140 mentions: rec 0.9286.
       candidate("second", { startOffsetMs: 1000, dropTotal: 10 })
     ]);
     const estimate = floorEstimate(pair);
     expect(estimate.pair).toMatchObject({ earlier: "first", later: "second" });
-    expect(estimate.preEstimate).toBeCloseTo(140 / 150);
+    expect(estimate.preEstimate).toBeCloseTo(130 / 140);
     expect(estimate.precision).toBe(1);
     // The reverse direction has the earlier's extra mentions as misses: rec 1.0.
     expect(estimate.reverseRecall).toBe(1);
@@ -168,10 +168,10 @@ describe("the floor pre-estimate", () => {
   it("lowers the threshold to the pre-estimate - 0.05 when the pre-estimate is below 0.85", () => {
     const pair = pickFloorPair([
       candidate("first", { startOffsetMs: 0 }),
-      candidate("second", { startOffsetMs: 1000, dropTotal: 30 })
+      candidate("second", { startOffsetMs: 1000, dropTotal: 28 })
     ]);
     const estimate = floorEstimate(pair);
-    expect(estimate.preEstimate).toBeCloseTo(120 / 150);
+    expect(estimate.preEstimate).toBeCloseTo(112 / 140);
     expect(estimate.threshold).toBeCloseTo(0.8 - 0.05);
     expect(floorThresholdFor(0.84)).toBeCloseTo(0.79);
     expect(floorThresholdFor(0.85)).toBe(0.85);
@@ -223,7 +223,7 @@ describe("the O1 report", () => {
       format: "memora-ab-o1",
       version: 1,
       createdAt: "2026-11-22T10:00:00.000Z",
-      reference: { chunks: 197, sources: 30 }
+      reference: { chunks: 197, items: 30, sources: 28 }
     });
     // The no-lever R30 of the recording: 33 (a = 3, b = 1: graph per chunk, two summaries and a note call).
     expect(report.dryRun.r30).toBeCloseTo(33);
@@ -256,7 +256,7 @@ describe("the O1 report", () => {
       reference: armExportFixture("A1"),
       floor: floorEstimate(pair)
     });
-    expect(report.toRecord.floor).toMatch(/floor pre-estimate: 0\.9333 between r1 and r2/);
+    expect(report.toRecord.floor).toMatch(/floor pre-estimate: 0\.9286 between r1 and r2/);
     expect(report.toRecord.floor).toMatch(/floor threshold in force 0\.8500/);
   });
 });

@@ -34,8 +34,8 @@ describe("a clean arm", () => {
 
   it("lets A1 call the note layer live: it is the control that records it", () => {
     const a1 = classifyArm(armFactsFixture("A1"));
-    expect(a1.live.calls.atomic_note_generation).toBe(30);
-    expect(a1.live.calls.note_embedding).toBe(30);
+    expect(a1.live.calls.atomic_note_generation).toBe(28);
+    expect(a1.live.calls.note_embedding).toBe(28);
     expect(a1.valid).toBe(true);
   });
 });
@@ -317,10 +317,10 @@ describe("the arm's live calls and timings", () => {
     const facts = armFactsFixture("A2");
     const table = liveCallsByOperation(facts.export.calls);
     expect(table.calls.graph_source_chunks).toBe(197);
-    expect(table.calls.summary).toBe(60);
+    expect(table.calls.summary).toBe(56);
     expect(table.timings.summary).toMatchObject({
-      n: 60,
-      totalMs: 60_000,
+      n: 56,
+      totalMs: 56_000,
       p50Ms: 1000,
       maxMs: 1000
     });
