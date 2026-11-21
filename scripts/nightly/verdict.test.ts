@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBar } from "../kpi/bar.ts";
-import { KpiLineSchema, measured } from "../kpi/lines.ts";
+import { KpiLineSchema, measured, missing } from "../kpi/lines.ts";
 import {
   c1Processes,
   c1Refusals,
@@ -14,6 +14,8 @@ import {
 import {
   at,
   commitA,
+  commitB,
+  digests,
   hardEnd,
   minute,
   notStartedUnit,
@@ -28,6 +30,8 @@ import {
   firstHostEvent,
   isRealRemoteRow,
   observationsFromRecord,
+  observedKeys,
+  observedRefusal,
   readPlan,
   recomputeRecord,
   refusalConditions,
@@ -334,7 +338,9 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
       expect(recomputeRecord(record)).toMatchObject({
         verdict: "red",
         rule: 1,
-        reasons: expect.arrayContaining([expect.stringContaining("statusPorcelain")])
+        reasons: expect.arrayContaining([
+          expect.stringContaining("git status --porcelain is not empty")
+        ])
       });
     });
 
@@ -363,8 +369,7 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
         runnerPid: 1000,
         runnerWorktree: "/w/nightly",
         repositoryRoots: [repo, "/w/nightly"],
-        bootTimeMs: t0 - 600 * minute,
-        lockAtMs: t0
+        runWindows: [{ runId: "X-01", startMs: t0 - 120 * minute, endMs: t0 - 30 * minute }]
       });
       const refusal = firstRefusal(c1Refusals(findings));
       expect(refusal?.condition).toBe("C1-leftover");
@@ -487,8 +492,7 @@ describe("table-driven cases (exit-runs.md 3.5)", () => {
         runnerPid: 1000,
         runnerWorktree: "/w/nightly",
         repositoryRoots: [repo, "/w/nightly"],
-        bootTimeMs: t0 - 600 * minute,
-        lockAtMs: t0
+        runWindows: []
       });
       const refusal = firstRefusal(c1Refusals(findings))!;
       expect(refusal.condition).toBe("C1-electron");
@@ -697,6 +701,8 @@ describe("the enumeration, against literal tables written from exit-runs.md 3.2-
     { rule: 4, when: (f) => f.hStar },
     { rule: 5, when: () => true }
   ];
+  const siblingStepEnd = hardEnd + 500;
+  const siblingHardEnd: HostEvent = { kind: "hard-end", atMs: hardEnd + 800, evidence: "late" };
   const kpiCases: Record<KpiCase, KpiReading[]> = {
     none: [],
     in: [{ id: "k", status: "measured", within: true }],
@@ -715,113 +721,123 @@ describe("the enumeration, against literal tables written from exit-runs.md 3.2-
             for (const failures of [[], ["survivor"]])
               for (const time of ["none", "event-before-end", "event-after-end"] as TimeCase[])
                 for (const tallyBad of [false, true])
-                  for (const runningMinutes of state === "interrupted" ? [15, 20] : [10]) {
-                    const label = `${state} exit=${exitCode} kpi=${kpiCase} fatal=${fatalJobs} failures=${failures.length} ${time} tally=${tallyBad} running=${runningMinutes}`;
-                    const firstFailure = hardEnd - minute;
-                    const unit: UnitObservation =
-                      state === "not-started"
-                        ? notStartedUnit("u", {
-                            exitCode,
-                            fatalJobs,
-                            kpis: kpiCases[kpiCase],
-                            failures
-                          })
-                        : state === "interrupted"
-                          ? interrupted("u", runningMinutes, {
+                  for (const runningMinutes of state === "interrupted" ? [15, 20] : [10])
+                    for (const sibling of state === "not-started" ? [false, true] : [false]) {
+                      const label = `${state} exit=${exitCode} kpi=${kpiCase} fatal=${fatalJobs} failures=${failures.length} ${time} tally=${tallyBad} running=${runningMinutes} sibling=${sibling}`;
+                      const firstFailure = hardEnd - minute;
+                      const unit: UnitObservation =
+                        state === "not-started"
+                          ? notStartedUnit("u", {
                               exitCode,
                               fatalJobs,
                               kpis: kpiCases[kpiCase],
                               failures,
-                              firstFailureAtMs: firstFailure
+                              // F1's sibling: its step (an interrupted unit before it) ended at H+0.5 s.
+                              ...(sibling ? { stepEndedAtMs: siblingStepEnd } : {})
                             })
-                          : passUnit({
-                              id: "u",
-                              state,
-                              exitCode,
-                              fatalJobs,
-                              kpis: kpiCases[kpiCase],
-                              failures,
-                              startedAtMs: at(30),
-                              endedAtMs: at(40)
-                            });
-                    const other = passUnit({ id: "other" });
-                    const start = unit.startedAtMs ?? at(25);
-                    const end = unit.endedAtMs ?? hardEnd;
-                    const events: HostEvent[] =
-                      state === "interrupted" || state === "not-started" ? [hardEndEvent] : [];
-                    if (time === "event-before-end")
-                      events.push({ kind: "sleep", atMs: start + 1, evidence: "" });
-                    if (time === "event-after-end")
-                      events.push({ kind: "battery", atMs: end + minute, evidence: "" });
-                    const observations = ran([other, unit], {
-                      hostEvents: events,
-                      tally: {
-                        prepare: zeroTally,
-                        other: zeroTally,
-                        ...(state === "not-started" ? {} : { u: zeroTally }),
-                        ...(tallyBad ? { prepare: { ...zeroTally, misses: 1 } } : {})
+                          : state === "interrupted"
+                            ? interrupted("u", runningMinutes, {
+                                exitCode,
+                                fatalJobs,
+                                kpis: kpiCases[kpiCase],
+                                failures,
+                                firstFailureAtMs: firstFailure
+                              })
+                            : passUnit({
+                                id: "u",
+                                state,
+                                exitCode,
+                                fatalJobs,
+                                kpis: kpiCases[kpiCase],
+                                failures,
+                                startedAtMs: at(30),
+                                endedAtMs: at(40)
+                              });
+                      const other = passUnit({ id: "other" });
+                      const start = unit.startedAtMs ?? at(25);
+                      const end = unit.endedAtMs ?? hardEnd;
+                      const events: HostEvent[] = sibling
+                        ? [siblingHardEnd]
+                        : state === "interrupted" || state === "not-started"
+                          ? [hardEndEvent]
+                          : [];
+                      if (time === "event-before-end")
+                        events.push({ kind: "sleep", atMs: start + 1, evidence: "" });
+                      if (time === "event-after-end")
+                        events.push({ kind: "battery", atMs: end + minute, evidence: "" });
+                      const observations = ran([other, unit], {
+                        hostEvents: events,
+                        tally: {
+                          prepare: zeroTally,
+                          other: zeroTally,
+                          ...(state === "not-started" ? {} : { u: zeroTally }),
+                          ...(tallyBad ? { prepare: { ...zeroTally, misses: 1 } } : {})
+                        }
+                      });
+                      let result: ReturnType<typeof verdict>;
+                      try {
+                        result = v(observations);
+                      } catch (error) {
+                        if (!(error instanceof VerdictInputError)) throw error;
+                        if (state !== "not-started")
+                          mismatches.push(`${label}: threw ${error.message}`);
+                        refusedAsInput += 1;
+                        continue;
                       }
-                    });
-                    let result: ReturnType<typeof verdict>;
-                    try {
-                      result = v(observations);
-                    } catch (error) {
-                      if (!(error instanceof VerdictInputError)) throw error;
-                      if (state !== "not-started")
-                        mismatches.push(`${label}: threw ${error.message}`);
-                      refusedAsInput += 1;
-                      continue;
-                    }
-                    checked += 1;
-                    const facts: Facts = {
-                      state,
-                      overrun:
-                        state === "interrupted" && runningMinutes * minute > factor * 12 * minute,
-                      evidence: (fatalJobs ?? 0) > 0 || kpiCase === "out" || failures.length > 0,
-                      fatal: (fatalJobs ?? 0) > 0,
-                      out: kpiCase === "out",
-                      clean:
-                        exitCode === 0 &&
-                        fatalJobs === 0 &&
-                        failures.length === 0 &&
-                        (kpiCase === "in" || kpiCase === "none")
-                    };
-                    const row = unitTable.find((candidate) => matches(facts, candidate.when))!;
-                    // tEnd (3.2) and h* from the text: U1 the overrun; a stopped failure its first
-                    // failure; an unfinished interrupted unit its stop; never started the hard end.
-                    const tEnd =
-                      row.row === "U1"
-                        ? start + factor * 12 * minute
-                        : state === "not-started"
-                          ? hardEnd
-                          : state === "interrupted" && row.outcome === "fail"
-                            ? firstFailure
-                            : end;
-                    const notEnded = (event: HostEvent) =>
-                      state === "not-started" || end >= event.atMs;
-                    const hStar = Math.min(
-                      ...events.filter(notEnded).map((event) => event.atMs),
-                      Number.POSITIVE_INFINITY
-                    );
-                    const validBefore =
-                      (row.outcome === "fail" || row.outcome === "unfinished") && tEnd < hStar;
-                    const rule = runTable.find((candidate) =>
-                      candidate.when({
-                        tallyBad,
-                        validBefore,
-                        hStar: hStar < Number.POSITIVE_INFINITY
-                      })
-                    )!.rule;
-                    const got = result.units.find((entry) => entry.id === "u");
-                    if (got?.row !== row.row || result.rule !== rule)
-                      mismatches.push(
-                        `${label}: got ${got?.row}/rule ${result.rule}, want ${row.row}/rule ${rule}`
+                      checked += 1;
+                      const facts: Facts = {
+                        state,
+                        overrun:
+                          state === "interrupted" && runningMinutes * minute > factor * 12 * minute,
+                        evidence: (fatalJobs ?? 0) > 0 || kpiCase === "out" || failures.length > 0,
+                        fatal: (fatalJobs ?? 0) > 0,
+                        out: kpiCase === "out",
+                        clean:
+                          exitCode === 0 &&
+                          fatalJobs === 0 &&
+                          failures.length === 0 &&
+                          (kpiCase === "in" || kpiCase === "none")
+                      };
+                      const row = unitTable.find((candidate) => matches(facts, candidate.when))!;
+                      // tEnd (3.2) and h* from the text: U1 the overrun; a stopped failure its first
+                      // failure; an unfinished interrupted unit its stop; never started, its step's
+                      // end or the hard end stamped within 30 s after it, the later (F1); with no
+                      // step end, the hard end.
+                      const tEnd =
+                        row.row === "U1"
+                          ? start + factor * 12 * minute
+                          : state === "not-started"
+                            ? sibling
+                              ? Math.max(siblingStepEnd, siblingHardEnd.atMs)
+                              : hardEnd
+                            : state === "interrupted" && row.outcome === "fail"
+                              ? firstFailure
+                              : end;
+                      const notEnded = (event: HostEvent) =>
+                        state === "not-started" || end >= event.atMs;
+                      const hStar = Math.min(
+                        ...events.filter(notEnded).map((event) => event.atMs),
+                        Number.POSITIVE_INFINITY
                       );
-                    if (result.units.find((entry) => entry.id === "other")?.outcome !== "pass")
-                      mismatches.push(`${label}: the other unit did not pass`);
-                  }
+                      const validBefore =
+                        (row.outcome === "fail" || row.outcome === "unfinished") && tEnd < hStar;
+                      const rule = runTable.find((candidate) =>
+                        candidate.when({
+                          tallyBad,
+                          validBefore,
+                          hStar: hStar < Number.POSITIVE_INFINITY
+                        })
+                      )!.rule;
+                      const got = result.units.find((entry) => entry.id === "u");
+                      if (got?.row !== row.row || result.rule !== rule)
+                        mismatches.push(
+                          `${label}: got ${got?.row}/rule ${result.rule}, want ${row.row}/rule ${rule}`
+                        );
+                      if (result.units.find((entry) => entry.id === "other")?.outcome !== "pass")
+                        mismatches.push(`${label}: the other unit did not pass`);
+                    }
     expect(mismatches).toEqual([]);
-    expect(checked).toBeGreaterThan(2500);
+    expect(checked).toBeGreaterThan(2600);
     expect(refusedAsInput).toBeGreaterThan(0);
   });
 
@@ -1200,5 +1216,176 @@ describe("the 5.1 margin on the collector's bar type", () => {
     expect(withinBarWithMargin(parseBar("<=4.5"), 81 / 20, 0.1)).toBe(true);
     expect(withinBarWithMargin(parseBar(">=0.8"), 0.8 * 1.1, 0.1)).toBe(true);
     throwsInput(() => withinBarWithMargin(parseBar("4..9"), 5, 0.1));
+  });
+});
+
+describe("F1: a never-started unit ends at its step's end or the stopping event just after it", () => {
+  const replay1 = interrupted("replay1", 10, {
+    kpis: [],
+    endedAtMs: hardEnd + 500,
+    stepEndedAtMs: hardEnd + 500
+  });
+  const replay2 = notStartedUnit("replay2", { stepEndedAtMs: hardEnd + 500 });
+
+  it("P30: the step ends at H+0.5 s and the hard end is stamped at H+0.8 s: inconclusive, not red", () => {
+    const result = v(
+      ran([passUnit(), replay1, replay2], {
+        hostEvents: [{ kind: "hard-end", atMs: hardEnd + 800, evidence: "" }]
+      })
+    );
+    expect(result).toMatchObject({ verdict: "inconclusive", rule: 4, hStarMs: hardEnd + 800 });
+    expect(result.units.find((unit) => unit.id === "replay2")).toMatchObject({
+      row: "U2",
+      tEndMs: hardEnd + 800,
+      valid: false
+    });
+  });
+
+  it("a slot conflict stamped within the grace after the step's end stops it the same way", () => {
+    expect(
+      v(
+        ran([passUnit(), replay1, replay2], {
+          hostEvents: [{ kind: "slot-conflict", atMs: hardEnd + 800, evidence: "4000 Memora" }]
+        })
+      )
+    ).toMatchObject({ verdict: "inconclusive", rule: 4 });
+  });
+
+  it("a step that ended long before the hard end with a unit never started is red", () => {
+    const early = notStartedUnit("replay2", { stepEndedAtMs: at(100) });
+    expect(v(ran([passUnit(), early], { hostEvents: [hardEndEvent] }))).toMatchObject({
+      verdict: "red",
+      rule: 3
+    });
+  });
+});
+
+describe("F6: the C7/C8 values", () => {
+  const nulls = () => Object.fromEntries(observedKeys.map((key) => [key, null]));
+
+  it("P35: all six keys null at the start contradict a run that ran (throws); after the tally they are unclean (red)", () => {
+    const record = recordFixture({ runId: "X-01", commit: commitA });
+    Object.assign(record.observed as object, { atStart: nulls(), afterTally: nulls() });
+    expect(() => recomputeRecord(record)).toThrow(/C7 HEAD null/u);
+    const after = recordFixture({ runId: "X-01", commit: commitA, afterTally: nulls() });
+    expect(recomputeRecord(after)).toMatchObject({
+      verdict: "red",
+      rule: 1,
+      reasons: expect.arrayContaining([expect.stringContaining("C7/C8 after the tally: C7")])
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, "C7" | "C8" | null]>([
+    ["a clean observation", {}, null],
+    ["HEAD another commit", { head: commitB }, "C7"],
+    ["a dirty status", { statusPorcelain: "?? stray.txt" }, "C7"],
+    ["an unread status", { statusPorcelain: null }, "C7"],
+    ["a newer file", { newerFiles: ["node_modules/x/index.js"] }, "C8"],
+    ["an unread newer-file scan", { newerFiles: null }, "C8"],
+    ["a short lockfile digest", { lockfileSha256: "abc" }, "C8"],
+    ["no helper digest", { helperSourcesSha256: null }, "C8"],
+    ["no provisioning digest", { provisioningDigests: {} }, "C8"],
+    ["a provisioning digest that is not sha256", { provisioningDigests: { models: "x" } }, "C8"]
+  ])("observedRefusal: %s", (_name, change, condition) => {
+    const refusal = observedRefusal({ ...digests(commitA), ...change }, commitA);
+    expect(refusal?.condition ?? null).toBe(condition);
+  });
+});
+
+describe("F7: not applicable under a true shape flag", () => {
+  const swap = (line: Record<string, unknown>) => (lines: Record<string, unknown>[]) => {
+    lines[lines.findIndex((candidate) => candidate.id === line.id)] = line;
+  };
+  const soak = { step: "soak-style", profile: "soak-style" };
+
+  it("P31: a missing shape line flagged not gating fails the soak-style unit", () => {
+    const line = missing("shape.soak.meanDepth", { ...soak, gating: false }, "report unreadable");
+    const record = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: swap(line as never)
+    });
+    expect(recomputeRecord(record)).toMatchObject({ verdict: "red", rule: 3 });
+    const reported = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      plan: planFixture({ soakStyleShapeGating: false }),
+      patchLines: swap(line as never)
+    });
+    expect(recomputeRecord(reported).verdict).toBe("green");
+  });
+
+  it("P31b: an Unsorted line is not applicable only when its detail says under 50 items", () => {
+    const line = (detail: Record<string, number>) =>
+      missing("unsorted.soak", { ...soak, gating: false }, "target does not apply", detail);
+    const of = (detail: Record<string, number>) =>
+      recomputeRecord(
+        recordFixture({ runId: "X-01", commit: commitA, patchLines: swap(line(detail) as never) })
+      ).verdict;
+    expect(of({ items: 30 })).toBe("green");
+    expect(of({ items: 50 })).toBe("red");
+    expect(of({})).toBe("red");
+  });
+
+  it("P41: under a true flag a shape line out of bar fails whether it is flagged gating or not", () => {
+    for (const gating of [true, false]) {
+      const line = measured("shape.soak.meanDepth", 4.8, { ...soak, gating });
+      const record = recordFixture({
+        runId: "X-01",
+        commit: commitA,
+        patchLines: swap(line as never)
+      });
+      expect(recomputeRecord(record).verdict).toBe("red");
+    }
+    const reported = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      plan: planFixture({ soakStyleShapeGating: false }),
+      patchLines: swap(measured("shape.soak.meanDepth", 4.8, { ...soak, gating: false }) as never)
+    });
+    expect(recomputeRecord(reported).verdict).toBe("green");
+  });
+});
+
+describe("readPlan (P39, P40)", () => {
+  it.each(["<=10:00", "≤10", "<= 10"])("P39: refuses the plan bar %s (not the table's)", (bar) => {
+    const plan = planFixture();
+    (plan.steps[1]!.kpis[1] as { bar?: string }).bar = bar;
+    throwsInput(() => readPlan(plan));
+  });
+
+  it("P40: refuses a table-gating KPI under a non-gating step, or with no unit in a step of several", () => {
+    const reported = planFixture();
+    (reported.steps[3]!.kpis as unknown[]).push({ id: "import.gestures", profile: "base-j" });
+    expect(() => readPlan(reported)).toThrow(/non-gating step cmdk/u);
+    const unitless = planFixture();
+    delete (unitless.steps[1]!.kpis[0] as { gatingUnit?: string }).gatingUnit;
+    expect(() => readPlan(unitless)).toThrow(/names no gatingUnit/u);
+  });
+
+  it("a shape KPI under a non-gating step is refused only while the flag makes it gate", () => {
+    const plan = planFixture({ soakStyleShapeGating: false });
+    (plan.steps[3]!.kpis as unknown[]).push({ id: "unsorted.tree", profile: "base-j" });
+    expect(() => readPlan(plan)).not.toThrow();
+    throwsInput(() => readPlan({ ...plan, soakStyleShapeGating: true }));
+  });
+
+  it("P40: a gating line of a reported step in a record is an input error; a reported line nobody expected is ignored", () => {
+    const stray = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        lines.push(measured("import.gestures", 5, { step: "cmdk", profile: "base-j" }) as never);
+      }
+    });
+    expect(() => recomputeRecord(stray)).toThrow(/no gating unit of its step/u);
+    const reported = recordFixture({
+      runId: "X-01",
+      commit: commitA,
+      patchLines: (lines) => {
+        lines.push(measured("cmdk.p95", 99_999, { step: "j1", profile: "base-j" }) as never);
+      }
+    });
+    expect(recomputeRecord(reported).verdict).toBe("green");
   });
 });

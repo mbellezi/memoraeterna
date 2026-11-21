@@ -226,7 +226,7 @@ describe("C1's processes", () => {
       expect(runsFromWorktree(command, tree), command).toBe(false);
   });
 
-  it("finds leftovers running code of the runner worktree, started after boot and by the lock (or unread), outside the runner's tree", () => {
+  it("F2: a leftover (red) needs a readable start inside a logged run's window; other worktree code refuses inconclusively", () => {
     const rows = [
       row(700, 1, "python3 -c import os"),
       row(800, 700, "caffeinate -i -s npx tsx scripts/nightly/run.ts"),
@@ -238,6 +238,13 @@ describe("C1's processes", () => {
       row(2003, 1, "/w/nightly/bin/new", lockAt + minute),
       row(2004, 1, "/w/nightly/bin/unknown-start", null),
       row(2005, 1, "vim /w/nightly/scripts/nightly/run.ts"),
+      // P37b: an editor's language server of the worktree, started hours before.
+      row(
+        2006,
+        777,
+        "node /w/nightly/node_modules/typescript/lib/tsserver.js --useInferredProjectPerProjectRoot",
+        t0 - 180 * minute
+      ),
       row(3000, 1, `${npmElectron} ${repo}/scripts/verify-graph-webgl.mjs`),
       row(3001, 1, otherElectron),
       row(3002, 1, "/Applications/Visual Studio Code.app/Contents/MacOS/Code")
@@ -247,15 +254,103 @@ describe("C1's processes", () => {
       runnerPid: 1000,
       runnerWorktree: "/w/nightly/",
       repositoryRoots: roots,
-      bootTimeMs: boot,
-      lockAtMs: lockAt
+      runWindows: [{ runId: "X-01", startMs: t0 - 60 * minute, endMs: t0 - 5 * minute }]
     });
-    expect(findings.leftovers.map((line) => Number(line.split(" ")[0]))).toEqual([2000, 2004]);
-    expect(findings.foreignElectrons.map((line) => Number(line.split(" ")[0]))).toEqual([3000]);
+    const pids = (lines: string[]) => lines.map((line) => Number(line.split(" ")[0]));
+    expect(pids(findings.leftovers)).toEqual([2000]);
+    expect(findings.leftovers[0]).toContain("(inside X-01)");
+    expect(pids(findings.worktreeProcesses)).toEqual([2002, 2003, 2004, 2006]);
+    expect(findings.worktreeProcesses[2]).toContain("start unread");
+    expect(pids(findings.foreignElectrons)).toEqual([3000]);
     const refusals = c1Refusals(findings);
-    expect(refusals.map((refusal) => refusal.condition)).toEqual(["C1-leftover", "C1-electron"]);
+    expect(refusals.map((refusal) => refusal.condition)).toEqual([
+      "C1-leftover",
+      "C1-worktree",
+      "C1-electron"
+    ]);
+    expect(refusals[1]?.detail).toContain("tsserver.js");
     expect(firstRefusal([...refusals].reverse())?.condition).toBe("C1-leftover");
     expect(firstRefusal([])).toBeNull();
+  });
+
+  it("P37b: the language server alone, with no logged run around its start, refuses C1-worktree (inconclusive), never C1-leftover", () => {
+    const findings = c1Processes({
+      rows: [
+        row(6000, 777, "node /w/nightly/node_modules/typescript/lib/tsserver.js", t0 - 180 * minute)
+      ],
+      runnerPid: 1000,
+      runnerWorktree: "/w/nightly",
+      repositoryRoots: roots,
+      runWindows: [{ runId: "X-01", startMs: t0, endMs: t0 + 420 * minute }]
+    });
+    expect(firstRefusal(c1Refusals(findings))?.condition).toBe("C1-worktree");
+  });
+
+  it("P34: real command lines, with the worktree's own trees (the main checkout's are invisible)", () => {
+    const tree = "/Users/m/Projetos/memoraeterna-f6-nightly";
+    const main = "/Users/m/Projetos/memoraeterna";
+    const nodeBin = "/Users/m/.nvm/versions/node/v24.18.0/bin/node";
+    const table: [string, string, boolean][] = [
+      ["tsx cli", `node ${tree}/node_modules/.bin/tsx scripts/nightly/run.ts`, true],
+      [
+        "tsx child: relative script after --require/--import values",
+        `${nodeBin} --require ${tree}/node_modules/tsx/dist/preflight.cjs --import file://${tree}/node_modules/tsx/dist/loader.mjs scripts/x.ts`,
+        false
+      ],
+      [
+        "--import <url> then an absolute script",
+        `${nodeBin} --import file://${tree}/loader.mjs ${tree}/scripts/x.ts`,
+        true
+      ],
+      [
+        "an option with a space-separated value",
+        `node --max-old-space-size 8192 ${tree}/node_modules/.bin/playwright test`,
+        true
+      ],
+      ["env node", `/usr/bin/env node ${tree}/scripts/x.mjs`, true],
+      ["env with an assignment", `/usr/bin/env -i FOO=1 node ${tree}/scripts/x.mjs`, true],
+      ["python3 -I script", `/usr/bin/python3 -I ${tree}/scripts/x.py`, true],
+      ["node relative", `node scripts/x.ts`, false],
+      ["node -e", `node -e "x" ${tree}/marker`, false],
+      ["npx", `node /Users/m/.nvm/versions/node/v24.18.0/bin/npx tsx scripts/x.ts`, false],
+      ["sh -c", `sh -c tsx scripts/firstrun-e2e/run.ts --replays 2`, false],
+      [
+        "electron of the worktree",
+        `${tree}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .`,
+        true
+      ],
+      [
+        "electron of the main checkout (a symlinked node_modules)",
+        `${main}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ${tree}/out/main/index.js`,
+        false
+      ],
+      [
+        "postgres of the worktree",
+        `${tree}/vendor/sidecars/postgres/bin/postgres -D ${tree}/.cache/x`,
+        true
+      ],
+      [
+        "postgres of the main checkout",
+        `${main}/vendor/sidecars/postgres/bin/postgres -D ${tree}/.cache/x`,
+        false
+      ],
+      ["a postgres worker", "postgres: checkpointer", false],
+      [
+        "the helper of the worktree",
+        `${tree}/native/mlx-helper/.build/release/memora-mlx-helper`,
+        true
+      ],
+      ["caffeinate", "caffeinate -w 812", false],
+      ["vim", `/usr/bin/vim ${tree}/plan.json`, false]
+    ];
+    for (const [name, command, expected] of table)
+      expect(runsFromWorktree(command, tree), name).toBe(expected);
+  });
+
+  it("P38: a pid reused by a process whose start is unread counts as live (never proven dead); a readable later start proves the reuse", () => {
+    const context = { isAlive: () => true, bootTimeMs: boot, notAfterMs: t0 };
+    expect(pidLive(99, { ...context, rows: [row(99, 1, "x", null)] })).toBe(true);
+    expect(pidLive(99, { ...context, rows: [row(99, 1, "x", t0 + 5000)] })).toBe(false);
   });
 
   it("B2: a pid is live when kill 0 finds it and no readable start proves it reused", () => {

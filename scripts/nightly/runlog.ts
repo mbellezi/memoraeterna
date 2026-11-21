@@ -1,7 +1,9 @@
 // The run log of the nightly runs (F6 `exit-runs.md` 3.4, 4 and 6; D48; T194a). `runs.jsonl` holds one
 // line per run, written once at its end (or by `recover`) with one `O_APPEND` write and an fsync,
 // never edited: no chain, fold or streak. Reading, the duplicate check and the append happen under
-// an exclusive lock file (`runs.jsonl.lock`, `wx`). A torn last line (no newline) that is a complete
+// an exclusive lock file (`runs.jsonl.lock`, `wx`, holding `pid <pid> <iso>`); a lock whose pid is
+// dead is moved aside (`runs.jsonl.lock.stale-<n>`), never deleted, and the runner refuses to
+// start while a live one exists (`logLockHolder`). A torn last line (no newline) that is a complete
 // valid line gets its newline; any other torn tail goes to `runs.torn` and its run is recovered.
 // `exitPassed` reads E1 off the lines; `gateX` is gate X's instrument (checks a-g).
 //
@@ -13,6 +15,7 @@ import {
   constants,
   fsyncSync,
   ftruncateSync,
+  linkSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -26,24 +29,25 @@ import { mainCheckoutRoot } from "../../e2e/support/slots.ts";
 import { parseBar } from "../kpi/bar.ts";
 import {
   ancestors,
+  heartbeatMs,
   identity,
   pidLive,
   processTree,
+  realIsAlive,
   runsFromWorktree,
   startResolutionMs,
-  type HostProcess
+  type HostProcess,
+  type RunWindow
 } from "./host.ts";
 import { parseLock, releaseLine } from "./lock.ts";
 import {
   canonicalJson,
-  keyLabel,
   kindOfRunId,
   readPlan,
   recomputeRecord,
   recordLines,
   ruleVerdict,
   runIdPattern,
-  shapeGatedIds,
   soakShapeIds,
   verdict,
   withinBarWithMargin,
@@ -237,25 +241,85 @@ export function repairTornTail(
 /** `runs.jsonl.lock`: held (created with `wx`) while the log is read, checked and appended (S12). */
 export const logLockSuffix = ".lock";
 
-function takeLogLock(logPath: string): () => void {
+/** How a log lock's recorded pid is judged (F4); the default is `process.kill(pid, 0)` alone. */
+export interface LogLockLiveness {
+  isAlive: (pid: number) => boolean;
+  rows?: readonly HostProcess[];
+  bootTimeMs?: number;
+}
+
+const defaultLiveness: LogLockLiveness = { isAlive: realIsAlive };
+
+/**
+ * Who holds `runs.jsonl.lock` (F4): `held` while the file exists and its recorded pid is live (or
+ * cannot be read); a lock whose pid is dead is not held (the next take moves it aside). The runner
+ * calls it at its start and refuses while it is held.
+ */
+export function logLockHolder(
+  logPath: string,
+  liveness: LogLockLiveness = defaultLiveness
+): { held: false; stale: string | null } | { held: true; detail: string } {
   const lockPath = `${logPath}${logLockSuffix}`;
-  let fd: number;
+  let text: string;
   try {
-    fd = openSync(lockPath, "wx", 0o644);
+    text = readFileSync(lockPath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-      let holder: string;
-      try {
-        holder = readFileSync(lockPath, "utf8").trim();
-      } catch {
-        holder = "unreadable";
-      }
-      throw new RunLogError(
-        `${lockPath} is held (${holder}); another append or recover is running, or one died: remove it only when none is live`
-      );
-    }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { held: false, stale: null };
     throw error;
   }
+  const match = /^pid (\d+)(?:\s+(\S+))?/u.exec(text.trim());
+  if (match === null)
+    return { held: true, detail: `${lockPath} names no pid: ${text.trim().slice(0, 80)}` };
+  const pid = Number(match[1]);
+  const writtenAt = match[2] === undefined ? Number.NaN : Date.parse(match[2]);
+  const live = pidLive(pid, {
+    rows: liveness.rows ?? [],
+    isAlive: liveness.isAlive,
+    bootTimeMs: liveness.bootTimeMs ?? Number.NEGATIVE_INFINITY,
+    notAfterMs: Number.isFinite(writtenAt) ? writtenAt : Number.POSITIVE_INFINITY
+  });
+  return live
+    ? { held: true, detail: `${lockPath} is held by live pid ${pid} (${text.trim().slice(0, 80)})` }
+    : { held: false, stale: text };
+}
+
+/** Moves a dead log lock to a free `runs.jsonl.lock.stale-<n>` (a hard link never overwrites). */
+function moveLogLockAside(lockPath: string, expected: string): void {
+  for (let index = 1; index < 1000; index += 1) {
+    const target = `${lockPath}.stale-${index}`;
+    try {
+      linkSync(lockPath, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    if (readFileSync(target, "utf8") !== expected) {
+      unlinkSync(target);
+      throw new RunLogError(`${lockPath} changed while it was being moved aside`);
+    }
+    unlinkSync(lockPath);
+    return;
+  }
+  throw new RunLogError(`${lockPath}: 999 stale log locks are already aside`);
+}
+
+function takeLogLock(logPath: string, liveness: LogLockLiveness): () => void {
+  const lockPath = `${logPath}${logLockSuffix}`;
+  let fd: number | null = null;
+  for (let attempt = 0; attempt < 2 && fd === null; attempt += 1) {
+    try {
+      fd = openSync(lockPath, "wx", 0o644);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const holder = logLockHolder(logPath, liveness);
+      if (holder.held)
+        throw new RunLogError(
+          `${holder.detail}; another append or recover is running: wait for it`
+        );
+      if (holder.stale !== null && attempt === 0) moveLogLockAside(lockPath, holder.stale);
+    }
+  }
+  if (fd === null) throw new RunLogError(`${lockPath} could not be taken`);
   try {
     writeSync(fd, `pid ${process.pid} ${new Date().toISOString()}\n`);
     fsyncSync(fd);
@@ -265,8 +329,12 @@ function takeLogLock(logPath: string): () => void {
   return () => unlinkSync(lockPath);
 }
 
-export function withLogLock<T>(logPath: string, body: () => T): T {
-  const release = takeLogLock(logPath);
+export function withLogLock<T>(
+  logPath: string,
+  body: () => T,
+  liveness: LogLockLiveness = defaultLiveness
+): T {
+  const release = takeLogLock(logPath, liveness);
   try {
     return body();
   } finally {
@@ -274,8 +342,12 @@ export function withLogLock<T>(logPath: string, body: () => T): T {
   }
 }
 
-export async function withLogLockAsync<T>(logPath: string, body: () => Promise<T>): Promise<T> {
-  const release = takeLogLock(logPath);
+export async function withLogLockAsync<T>(
+  logPath: string,
+  body: () => Promise<T>,
+  liveness: LogLockLiveness = defaultLiveness
+): Promise<T> {
+  const release = takeLogLock(logPath, liveness);
   try {
     return await body();
   } finally {
@@ -304,8 +376,12 @@ function appendUnlocked(logPath: string, line: RunLogLine): void {
  * Appends one line under the log lock: one `O_APPEND` write of the whole line and its newline,
  * then fsync. Refuses a torn log and a run id that already has its line (written once).
  */
-export function appendRunLine(logPath: string, line: RunLogLine): void {
-  withLogLock(logPath, () => appendUnlocked(logPath, line));
+export function appendRunLine(
+  logPath: string,
+  line: RunLogLine,
+  liveness: LogLockLiveness = defaultLiveness
+): void {
+  withLogLock(logPath, () => appendUnlocked(logPath, line), liveness);
 }
 
 /** E1 on the lines (4): two green exit runs on `commit` and no red line of any kind on it. */
@@ -340,6 +416,8 @@ export interface Progress {
   commit: string;
   pid: number;
   startedAt: string;
+  /** F3: refreshed on every 30 s heartbeat; `recover`'s window ends a heartbeat after it. */
+  heartbeatAt: string;
   /** Ruling 6: the build's state; a runner that died with it `started` is red when recovered. */
   build: "not-started" | "started" | "done";
   locked: boolean;
@@ -364,6 +442,9 @@ function validateProgress(value: unknown, where: string): Progress {
     bad("commit is not a full sha");
   if (!Number.isInteger(progress.pid) || (progress.pid as number) <= 0) bad("pid is not a pid");
   if (!isIso(progress.startedAt)) bad("startedAt is not an ISO instant");
+  if (!isIso(progress.heartbeatAt)) bad("heartbeatAt is not an ISO instant");
+  if (Date.parse(progress.heartbeatAt as string) < Date.parse(progress.startedAt as string))
+    bad("heartbeatAt is before startedAt");
   if (!["not-started", "started", "done"].includes(progress.build as string))
     bad("build must be not-started, started or done");
   if (typeof progress.locked !== "boolean") bad("locked is not a boolean");
@@ -493,10 +574,10 @@ const asObject = (value: unknown): Record<string, unknown> | null =>
 
 /**
  * What one informational record says of `soakStyleShapeGating` (5.1, ruling 7): null (undecided)
- * unless the run ran and its soak-style step's units are all `done`; then true iff each soak-style
- * shape and Unsorted line its plan places is measured and in bar with a 10 % margin (mean depth ≤
- * 4.05, internal nodes at 4-9 children ≥ 88 %, 0 single-child chains, Unsorted ≤ 1.8 %), judged on
- * the collector's bar type.
+ * unless the run ran and its soak-style step's units are all `done`. Then only measured lines
+ * decide: any shape or Unsorted line measured outside its bar tightened by 10 % (mean depth ≤
+ * 4.05, internal nodes at 4-9 children ≥ 88 %, 0 single-child chains, Unsorted ≤ 1.8 %) gives
+ * false; else a line missing or absent leaves it null; else true. Judged on the collector's bars.
  */
 export function soakStyleShapeGatingFromRecord(record: unknown): boolean | null {
   const value = asObject(record);
@@ -523,17 +604,17 @@ export function soakStyleShapeGatingFromRecord(record: unknown): boolean | null 
   const units = (stepRecord.units as unknown[]).map(asObject);
   if (units.length === 0 || units.some((unit) => unit?.state !== "done")) return null;
   const lines = recordLines(value.kpis);
-  return shape.every(({ step, kpi }) => {
+  const judged = shape.map(({ step, kpi }) => {
     const line = lines.find(
       (candidate) =>
         candidate.id === kpi.id && candidate.profile === kpi.profile && candidate.step === step.id
     );
-    return (
-      line !== undefined &&
-      line.status === "measured" &&
-      withinBarWithMargin(parseBar(line.bar), line.value, soakStyleShapeMargin)
-    );
+    if (line === undefined || line.status !== "measured") return null;
+    return withinBarWithMargin(parseBar(line.bar), line.value, soakStyleShapeMargin);
   });
+  if (judged.includes(false)) return false;
+  if (judged.includes(null)) return null;
+  return true;
 }
 
 function recordOfLine(
@@ -563,24 +644,12 @@ export function decideSoakStyleShapeGating(
 }
 
 /**
- * The bar, unit and table gating of every KPI line of a record, by key. A shape or Unsorted id's
- * gating is left out: `soakStyleShapeGating` decides it, and gate X compares that apart.
- */
-export function lineBars(record: unknown): Record<string, string> {
-  const value = asObject(record);
-  const out: Record<string, string> = {};
-  for (const line of recordLines(value?.kpis))
-    out[keyLabel(line)] =
-      `${line.bar} ${line.unit}${shapeGatedIds.has(line.id) ? "" : ` gating=${line.gating}`}`;
-  return out;
-}
-
-/**
  * The registered part of a plan (6 (g), spec 3.8, ruling 10): every step's id, gating and timing
  * flags, profile, units and fatal-job declaration, every KPI key it places with its unit and its
  * declared gating, and `hardEndOverrunFactor`. Left out, so free to change: a step's command,
  * argv, environment and timeout, the calibrated values (5.1, `longestInformationalMs` included)
- * and documentation fields. Bars and table gating are compared on the records' lines (`lineBars`).
+ * and documentation fields. Bars and table gating are not compared (F5): every record line is
+ * forced to the collector's table by `recordLines`, and `readPlan` refuses a plan bar that is not.
  */
 export function registeredPart(plan: PlanJson): {
   steps: Record<string, unknown>;
@@ -628,39 +697,41 @@ function registeredDifferences(final: PlanJson, i01: PlanJson): string[] {
   return out;
 }
 
-function barDifferences(final: Record<string, string>, i01: Record<string, string>): string[] {
-  const out: string[] = [];
-  for (const key of [...new Set([...Object.keys(final), ...Object.keys(i01)])].sort())
-    if (final[key] !== i01[key])
-      out.push(`KPI ${key}: ${i01[key] ?? "absent"} at I-01, ${final[key] ?? "absent"} now`);
-  return out;
-}
-
 export interface RegisteredAtI01 {
   /** I-01's commit's `plan.json`. */
   plan: PlanJson;
   /** Ruling 7: what the first informational run with a done soak-style unit gives; null = undecided. */
   soakStyleShapeGating: boolean | null;
-  /** The bars, units and table gating of the first informational ran record's lines (`lineBars`). */
-  lineBars: Record<string, string>;
 }
 
-/** The registered values from the log: I-01's commit's plan, the decided flag, the first ran informational record's bars. */
+/** The registered values from the log: I-01's commit's plan and the decided shape flag. */
 export function registeredFromLog(
   i01Plan: PlanJson,
   log: RunLogRead,
   folders: readonly RunFolder[]
 ): RegisteredAtI01 {
-  const decided = decideSoakStyleShapeGating(log, folders);
-  let bars: Record<string, string> = {};
-  for (const line of log.lines) {
-    if (line.kind !== "informational") continue;
-    const record = recordOfLine(line, folders);
-    if (record === null || record.recovered !== false || record.refused !== null) continue;
-    bars = lineBars(record);
-    break;
-  }
-  return { plan: i01Plan, soakStyleShapeGating: decided.value, lineBars: bars };
+  return { plan: i01Plan, soakStyleShapeGating: decideSoakStyleShapeGating(log, folders).value };
+}
+
+/**
+ * Every logged run's window (F2, C1's leftover rule): a line's `[startedAt, endedAt]`; a folder
+ * without a line, its progress's `[startedAt, heartbeatAt + one heartbeat]`.
+ */
+export function runWindowsFromLog(log: RunLogRead, folders: readonly RunFolder[]): RunWindow[] {
+  const windows: RunWindow[] = log.lines.map((line) => ({
+    runId: line.id,
+    startMs: Date.parse(line.startedAt),
+    endMs: Date.parse(line.endedAt)
+  }));
+  const logged = new Set(log.lines.map((line) => line.id));
+  for (const folder of folders)
+    if (!logged.has(folder.runId) && folder.progress !== null)
+      windows.push({
+        runId: folder.runId,
+        startMs: Date.parse(folder.progress.startedAt),
+        endMs: Date.parse(folder.progress.heartbeatAt) + heartbeatMs
+      });
+  return windows;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -741,7 +812,7 @@ const provisioningOf = (record: Record<string, unknown> | undefined): string | n
  * no duplicate id, no torn tail; (c) the greens built the commit; (d) two greens share one
  * provisioning with no line of another provisioning between them; (e) every run folder of the
  * commit has its line; (f) no line of any kind on it is red; (g) each green's registered plan and
- * line bars equal I-01's, and `soakStyleShapeGating` is decided and equals what the records give.
+ * equals I-01's (F5), and `soakStyleShapeGating` is decided and equals what the records give.
  */
 export function gateX(
   log: RunLogRead,
@@ -905,8 +976,6 @@ export function gateX(
     g.push(
       "soakStyleShapeGating is undecided: no informational run has ended its soak-style step yet"
     );
-  if (Object.keys(registeredAtI01.lineBars ?? {}).length === 0)
-    g.push("no informational ran record gives the registered bars");
   for (const line of greens) {
     const record = recordOf.get(line.id);
     if (record === undefined || i01Plan === null) continue;
@@ -919,9 +988,6 @@ export function gateX(
     }
     for (const difference of registeredDifferences(plan, i01Plan))
       g.push(`${line.id}: ${difference}`);
-    if (Object.keys(registeredAtI01.lineBars ?? {}).length > 0)
-      for (const difference of barDifferences(lineBars(record), registeredAtI01.lineBars))
-        g.push(`${line.id}: ${difference}`);
     if (plan.soakStyleShapeGating !== registeredAtI01.soakStyleShapeGating)
       g.push(
         `${line.id}: soakStyleShapeGating ${String(plan.soakStyleShapeGating)}, but the records give ${String(registeredAtI01.soakStyleShapeGating)}`
@@ -958,6 +1024,8 @@ export interface RecoverOptions {
   fallback?: { commit: string; startedAt: string };
   /** SIGTERM, then SIGKILL after this long (3.1: 30 s). */
   killGraceMs?: number;
+  /** `recover <id> --assume-foreign <pid…>` (F3): pids left alone, recorded in `recovered.json`. */
+  assumeForeign?: readonly number[];
 }
 
 export interface RecoverResult {
@@ -965,26 +1033,49 @@ export interface RecoverResult {
   killed: string[];
   lock: "removed" | "absent" | "not-ours" | "extra-lines";
   torn: ReturnType<typeof repairTornTail>;
+  /** The window a leftover's start had to lie in. */
+  window: { fromMs: number; toMs: number };
+  assumedForeign: string[];
 }
+
+export interface AmbiguousProcess {
+  row: HostProcess;
+  why: string;
+}
+
+const describeProcess = ({ row, why }: AmbiguousProcess): string =>
+  `pid ${row.pid} started ${row.startedAtMs === null ? "unknown" : new Date(row.startedAtMs).toISOString()} ${row.command.slice(0, 200)} (${why})`;
 
 /** `recover` found processes it cannot prove the run's or not: it killed nothing and wrote nothing. */
 export class RecoverAmbiguityError extends RunLogError {
   public readonly ambiguous: string[];
-  public constructor(ambiguous: string[]) {
+  public readonly pids: number[];
+  public constructor(
+    runId: string,
+    ambiguous: readonly AmbiguousProcess[],
+    window: { fromMs: number; toMs: number }
+  ) {
+    const pids = ambiguous.map(({ row }) => row.pid);
     super(
-      `recover stopped: ${ambiguous.length} process(es) run code of the runner worktree but cannot be proven the run's (an unreadable start, or one outside the run's window); nothing was killed or written:\n  ${ambiguous.join("\n  ")}`
+      [
+        `recover ${runId} stopped: ${ambiguous.length} process(es) run code of the runner worktree but cannot be proven the run's; nothing was killed or written.`,
+        `The run's window: a readable start from ${new Date(window.fromMs).toISOString()} to ${new Date(window.toMs).toISOString()}.`,
+        ...ambiguous.map((entry) => `  ${describeProcess(entry)}`),
+        `Stop these yourself, then run \`run.ts recover ${runId}\` again; or, if they are not the run's, run \`run.ts recover ${runId} --assume-foreign ${pids.join(" ")}\` (they are left alone and recorded in ${recoveredName}).`
+      ].join("\n")
     );
     this.name = "RecoverAmbiguityError";
-    this.ambiguous = ambiguous;
+    this.ambiguous = ambiguous.map(describeProcess);
+    this.pids = pids;
   }
 }
 
 /**
- * C1's leftover set of a dead run (B3): processes running code of the runner worktree (its
- * executable, or an interpreter's script, inside it), outside the recovering process's tree, with
- * a readable start between the run's start (minus 1 s) and the later of its lock line's and its
- * progress's mtime (plus 1 s), and their descendants with a readable start. Anything else running
- * code of the worktree is ambiguous.
+ * C1's leftover set of a dead run (B3, F3): processes running code of the runner worktree (its
+ * executable, or an interpreter's absolute script, inside it), whatever their parent, outside the
+ * recovering process's tree and not assumed foreign, with a readable start inside the run's window
+ * (`runStartMs` − 1 s to `windowEndMs` + 1 s), and their descendants with a readable start. Any
+ * other process running worktree code, or a descendant whose start cannot be read, is ambiguous.
  */
 export function leftoverSet(input: {
   rows: readonly HostProcess[];
@@ -992,30 +1083,51 @@ export function leftoverSet(input: {
   selfPid: number;
   runStartMs: number;
   windowEndMs: number;
-}): { kill: HostProcess[]; ambiguous: string[] } {
+  assumeForeign?: ReadonlySet<number>;
+}): { kill: HostProcess[]; ambiguous: AmbiguousProcess[]; foreign: HostProcess[] } {
   const own = new Set([
     ...processTree(input.rows, input.selfPid),
     ...ancestors(input.rows, input.selfPid)
   ]);
+  const foreignPids = input.assumeForeign ?? new Set<number>();
   const lower = input.runStartMs - startResolutionMs;
   const upper = input.windowEndMs + startResolutionMs;
-  const candidates = input.rows.filter(
+  const worktreeCode = input.rows.filter(
     (row) => !own.has(row.pid) && runsFromWorktree(row.command, input.runnerWorktree)
   );
+  const foreign = input.rows.filter((row) => foreignPids.has(row.pid));
+  const candidates = worktreeCode.filter((row) => !foreignPids.has(row.pid));
   const confirmed = candidates.filter(
     (row) => row.startedAtMs !== null && row.startedAtMs >= lower && row.startedAtMs <= upper
   );
   const kill = new Map<number, HostProcess>(confirmed.map((row) => [row.pid, row]));
-  const ambiguous = new Map<number, string>();
+  const ambiguous = new Map<number, AmbiguousProcess>();
   for (const row of confirmed)
     for (const pid of processTree(input.rows, row.pid)) {
-      if (own.has(pid) || kill.has(pid)) continue;
+      if (own.has(pid) || kill.has(pid) || foreignPids.has(pid)) continue;
       const child = input.rows.find((candidate) => candidate.pid === pid) as HostProcess;
       if (child.startedAtMs !== null && child.startedAtMs >= lower) kill.set(pid, child);
-      else ambiguous.set(pid, identity(child));
+      else
+        ambiguous.set(pid, {
+          row: child,
+          why:
+            child.startedAtMs === null
+              ? `a descendant of ${row.pid} whose start cannot be read`
+              : `a descendant of ${row.pid} started before the run`
+        });
     }
-  for (const row of candidates) if (!kill.has(row.pid)) ambiguous.set(row.pid, identity(row));
-  return { kill: [...kill.values()], ambiguous: [...ambiguous.values()] };
+  for (const row of candidates)
+    if (!kill.has(row.pid))
+      ambiguous.set(row.pid, {
+        row,
+        why:
+          row.startedAtMs === null
+            ? "its start cannot be read"
+            : row.startedAtMs < lower
+              ? "started before the run"
+              : "started after the run's last heartbeat"
+      });
+  return { kill: [...kill.values()], ambiguous: [...ambiguous.values()], foreign };
 }
 
 async function mtimeOrNull(path: string): Promise<number | null> {
@@ -1028,10 +1140,13 @@ async function mtimeOrNull(path: string): Promise<number | null> {
 }
 
 /**
- * `run.ts recover <run-id>` (3.4): refuses a live run; under the log lock, repairs a torn tail,
- * refuses a run that has its line, stops on an ambiguous process, kills the leftover set, removes
- * the run's lock line and appends the line: red (rule 1) if a step started or the build was
- * started and not done, else inconclusive `no-step-started`; it reads no tally.
+ * `run.ts recover <run-id> [--assume-foreign <pid…>]` (3.4): refuses a live run; under the log lock
+ * repairs a torn tail and refuses a run that has its line; stops on an ambiguous process; outside
+ * the log lock kills the leftover set (SIGTERM, the grace, SIGKILL only an unchanged start) and
+ * removes the run's lock line; under the log lock again checks once more, writes `recovered.json`
+ * and appends the line: red (rule 1) if a step started or the build was started and not done, else
+ * inconclusive `no-step-started`. It reads no tally. The window ends a heartbeat after the last of
+ * the run's heartbeat, progress write and lock write (F3).
  */
 export async function recover(options: RecoverOptions): Promise<RecoverResult> {
   const { runId } = options;
@@ -1051,6 +1166,11 @@ export async function recover(options: RecoverOptions): Promise<RecoverResult> {
   // No live process (3.4): the runner's pid, from its progress or its lock line, is gone, or its
   // readable start proves it reused. A pid `ps` hides but `kill -0` finds is live.
   const rows = options.processes.rows();
+  const liveness: LogLockLiveness = {
+    isAlive: options.processes.isAlive,
+    rows,
+    bootTimeMs: options.bootTimeMs
+  };
   const live = (pid: number) =>
     pidLive(pid, {
       rows,
@@ -1068,87 +1188,108 @@ export async function recover(options: RecoverOptions): Promise<RecoverResult> {
   if (ownsLock && lock?.pid !== null && lock?.pid !== undefined && live(lock.pid))
     throw new RunLogError(`${runId}'s lock holder pid ${lock.pid} is live`);
 
-  return withLogLockAsync(logPath, async () => {
-    const torn = repairTornTail(logPath);
-    if (readRunLog(logPath).lines.some((line) => line.id === runId))
-      throw new RunLogError(`${runId} already has its line: nothing to recover`);
+  const hasLine = () => readRunLog(logPath).lines.some((line) => line.id === runId);
+  const torn = withLogLock(
+    logPath,
+    () => {
+      const repaired = repairTornTail(logPath);
+      if (hasLine()) throw new RunLogError(`${runId} already has its line: nothing to recover`);
+      return repaired;
+    },
+    liveness
+  );
 
-    const progressMtime = await mtimeOrNull(join(runFolder, progressName));
-    const windowEndMs = Math.max(
-      startMs,
-      ownsLock && lockStatus !== null ? lockStatus : Number.NEGATIVE_INFINITY,
-      progressMtime ?? Number.NEGATIVE_INFINITY
-    );
-    const { kill, ambiguous } = leftoverSet({
-      rows,
-      runnerWorktree: options.runnerWorktree,
-      selfPid: options.selfPid,
-      runStartMs: startMs,
-      windowEndMs
-    });
-    if (ambiguous.length > 0) throw new RecoverAmbiguityError(ambiguous);
-    const killed: string[] = [];
+  const progressMtime = await mtimeOrNull(join(runFolder, progressName));
+  const lastSign = Math.max(
+    startMs,
+    progress === null ? Number.NEGATIVE_INFINITY : Date.parse(progress.heartbeatAt),
+    progressMtime ?? Number.NEGATIVE_INFINITY,
+    ownsLock && lockStatus !== null ? lockStatus : Number.NEGATIVE_INFINITY
+  );
+  const window = { fromMs: startMs, toMs: lastSign + heartbeatMs };
+  const { kill, ambiguous, foreign } = leftoverSet({
+    rows,
+    runnerWorktree: options.runnerWorktree,
+    selfPid: options.selfPid,
+    runStartMs: window.fromMs,
+    windowEndMs: window.toMs,
+    assumeForeign: new Set(options.assumeForeign ?? [])
+  });
+  if (ambiguous.length > 0) throw new RecoverAmbiguityError(runId, ambiguous, window);
+  const assumedForeign = foreign.map(identity);
+  const killed: string[] = [];
+  for (const row of kill) {
+    options.processes.signal(row.pid, "SIGTERM");
+    killed.push(`SIGTERM ${identity(row)}`);
+  }
+  if (kill.length > 0) {
+    await options.processes.sleep(options.killGraceMs ?? 30_000);
+    const after = options.processes.rows();
     for (const row of kill) {
-      options.processes.signal(row.pid, "SIGTERM");
-      killed.push(`SIGTERM ${identity(row)}`);
-    }
-    if (kill.length > 0) {
-      await options.processes.sleep(options.killGraceMs ?? 30_000);
-      const after = options.processes.rows();
-      for (const row of kill) {
-        // The same process: same pid and the same readable start (never SIGKILL on an unread start).
-        if (
-          row.startedAtMs !== null &&
-          after.some((other) => other.pid === row.pid && other.startedAtMs === row.startedAtMs)
-        ) {
-          options.processes.signal(row.pid, "SIGKILL");
-          killed.push(`SIGKILL ${row.pid}`);
-        }
+      // The same process: same pid and the same readable start (never SIGKILL on an unread start).
+      if (
+        row.startedAtMs !== null &&
+        after.some((other) => other.pid === row.pid && other.startedAtMs === row.startedAtMs)
+      ) {
+        options.processes.signal(row.pid, "SIGKILL");
+        killed.push(`SIGKILL ${row.pid}`);
       }
     }
+  }
 
-    const lockResult: RecoverResult["lock"] =
-      lock === null
-        ? "absent"
-        : ownsLock
-          ? await releaseLine(options.lockPath, lock.first)
-          : "not-ours";
+  const lockResult: RecoverResult["lock"] =
+    lock === null
+      ? "absent"
+      : ownsLock
+        ? await releaseLine(options.lockPath, lock.first)
+        : "not-ours";
 
-    const startedStep =
-      progress === null || progress.steps.length === 0 ? null : (progress.steps.at(-1) ?? null);
-    const buildInterrupted = progress?.build === "started";
-    const endedAt = new Date(options.now()).toISOString();
-    const recordValue = {
-      schema: "memora-nightly/v1",
-      runId,
-      kind,
-      commit,
-      recovered: true,
-      startedStep,
-      buildInterrupted,
-      startedAt,
-      recoveredAt: endedAt,
-      progress,
-      killed,
-      lock: lockResult,
-      torn
-    };
-    const recordSha256 = await writeJsonByRename(join(runFolder, recoveredName), recordValue);
-    const result = verdict({ outcome: "recovered", startedStep, buildInterrupted }, 1);
-    const line: RunLogLine = {
-      id: runId,
-      kind,
-      commit,
-      startedAt,
-      endedAt,
-      verdict: result.verdict,
-      rule: result.rule,
-      reasons: result.reasons,
-      recovered: true,
-      record: `${runId}/${recoveredName}`,
-      recordSha256
-    };
-    appendUnlocked(logPath, line);
-    return { line, killed, lock: lockResult, torn };
-  });
+  const startedStep =
+    progress === null || progress.steps.length === 0 ? null : (progress.steps.at(-1) ?? null);
+  const buildInterrupted = progress?.build === "started";
+  return withLogLockAsync(
+    logPath,
+    async () => {
+      if (hasLine()) throw new RunLogError(`${runId} got its line while it was being recovered`);
+      const endedAt = new Date(options.now()).toISOString();
+      const recordValue = {
+        schema: "memora-nightly/v1",
+        runId,
+        kind,
+        commit,
+        recovered: true,
+        startedStep,
+        buildInterrupted,
+        startedAt,
+        recoveredAt: endedAt,
+        progress,
+        window: {
+          from: new Date(window.fromMs).toISOString(),
+          to: new Date(window.toMs).toISOString()
+        },
+        killed,
+        assumedForeign,
+        lock: lockResult,
+        torn
+      };
+      const recordSha256 = await writeJsonByRename(join(runFolder, recoveredName), recordValue);
+      const result = verdict({ outcome: "recovered", startedStep, buildInterrupted }, 1);
+      const line: RunLogLine = {
+        id: runId,
+        kind,
+        commit,
+        startedAt,
+        endedAt,
+        verdict: result.verdict,
+        rule: result.rule,
+        reasons: result.reasons,
+        recovered: true,
+        record: `${runId}/${recoveredName}`,
+        recordSha256
+      };
+      appendUnlocked(logPath, line);
+      return { line, killed, lock: lockResult, torn, window, assumedForeign };
+    },
+    liveness
+  );
 }

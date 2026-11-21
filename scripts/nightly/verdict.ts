@@ -12,6 +12,7 @@ import { evaluateBar, type Bar } from "../kpi/bar.ts";
 import {
   KpiLineSchema,
   gatingProblems,
+  isNotApplicable,
   lineKeyOf,
   tableRow,
   type KpiLine,
@@ -43,12 +44,16 @@ export type HostEventKind = (typeof hostEventKinds)[number];
 
 /**
  * Why a run did not run (2, start conditions). C5 (the build failed) and C1's leftover of the
- * runner worktree are red (3.3 row 1); every other refusal is inconclusive (row 2).
+ * runner worktree are red (3.3 row 1); every other refusal is inconclusive (row 2). `C1-leftover`
+ * is a process running worktree code whose readable start lies inside a logged run's window (F2);
+ * `C1-worktree` is any other process running worktree code at the lock instant (an editor's
+ * language server, an unread start): it refuses, inconclusive, never red.
  */
 export const refusalConditions = [
   "C1-holder",
   "C1-electron",
   "C1-leftover",
+  "C1-worktree",
   "C2",
   "C3",
   "C4",
@@ -279,8 +284,9 @@ function failureEvidence(unit: UnitObservation): string[] {
  * The unit table (3.2), first matching row. `tEndMs`: U1 the overrun instant (start + factor ×
  * longest: exact up to the first host event, the only instant it is compared with); an
  * interrupted unit failed by U4/U5/U7 its first failure; an interrupted unfinished unit the later
- * of its end and the event that stopped it; a never-started unit `notStartedEndMs` (its step's
- * end, else the hard-end event, else the run's end); otherwise its end.
+ * of its end and the event that stopped it; a never-started unit its step's end, or the later
+ * stopping event within `stopGraceMs` after it (F1), else `notStartedEndMs` (the hard-end event,
+ * else the run's end); otherwise its end.
  */
 export function unitOutcome(
   unit: UnitObservation,
@@ -314,7 +320,10 @@ export function unitOutcome(
       tEndMs:
         unit.state === "interrupted"
           ? Math.max(unit.endedAtMs as number, stoppedAtMs ?? Number.NEGATIVE_INFINITY)
-          : (unit.stepEndedAtMs ?? notStartedEndMs),
+          : Math.max(
+              unit.stepEndedAtMs ?? notStartedEndMs,
+              stoppedAtMs ?? Number.NEGATIVE_INFINITY
+            ),
       why: unit.state
     };
   const failedAt = (): number =>
@@ -367,10 +376,19 @@ export const tallyFields = [
 
 type Ran = Extract<RunObservations, { outcome: "ran" }>;
 
-/** The event that stopped an interrupted unit: a hard end or a stopping conflict, up to the stop grace after its end. */
+/**
+ * The event that stopped a unit: for an interrupted unit, measured from its end; for a never-started
+ * unit whose step ended, from the step's end (F1: the step ends a moment before the hard-end event
+ * is stamped). The latest hard end or stopping conflict up to `stopGraceMs` after that end.
+ */
 function stoppingEvent(unit: UnitObservation, hostEvents: readonly HostEvent[]): HostEvent | null {
-  if (unit.state !== "interrupted" || unit.endedAtMs === null) return null;
-  const end = unit.endedAtMs;
+  const end =
+    unit.state === "interrupted"
+      ? unit.endedAtMs
+      : unit.state === "not-started"
+        ? unit.stepEndedAtMs
+        : null;
+  if (end === null) return null;
   return (
     [...hostEvents]
       .filter(
@@ -378,7 +396,7 @@ function stoppingEvent(unit: UnitObservation, hostEvents: readonly HostEvent[]):
           (event.kind === "hard-end" || event.kind === "slot-conflict") &&
           event.atMs <= end + stopGraceMs
       )
-      .sort((one, two) => one.atMs - two.atMs)[0] ?? null
+      .sort((one, two) => two.atMs - one.atMs)[0] ?? null
   );
 }
 
@@ -724,6 +742,8 @@ export const keyLabel = (key: LineKey): string => `${key.id} / ${key.profile ?? 
 /** The plan as the verdict and gate X read it; throws on a plan they cannot read. */
 export function readPlan(value: unknown, where = "plan"): PlanJson {
   const plan = objectAt(value, where);
+  if (plan.soakStyleShapeGating !== null && typeof plan.soakStyleShapeGating !== "boolean")
+    fail(`${where}.soakStyleShapeGating must be a boolean or null`);
   const keys = new Set<string>();
   const steps = arrayAt(plan.steps, `${where}.steps`).map((raw, index) => {
     const step = objectAt(raw, `${where}.steps[${index}]`);
@@ -786,11 +806,22 @@ export function readPlan(value: unknown, where = "plan"): PlanJson {
     return step as PlanStep;
   });
   const ids = steps.map((step) => step.id);
+  for (const step of steps) {
+    const units = step.units ?? [step.id];
+    for (const kpi of step.kpis) {
+      if (!resolvedGating(kpi, plan as PlanJson)) continue;
+      const label = keyLabel({ id: kpi.id, profile: kpi.profile, step: step.id });
+      if (!step.gating)
+        fail(`${where} kpi ${label}: a gating KPI under the non-gating step ${step.id}`);
+      if (kpi.gatingUnit === undefined && units.length !== 1)
+        fail(
+          `${where} kpi ${label}: a gating KPI of a step of ${units.length} units names no gatingUnit`
+        );
+    }
+  }
   if (new Set(ids).size !== ids.length) fail(`${where}: a step id appears twice`);
   if (!(isInstant(plan.hardEndOverrunFactor) && plan.hardEndOverrunFactor > 0))
     fail(`${where}.hardEndOverrunFactor must be a positive number`);
-  if (plan.soakStyleShapeGating !== null && typeof plan.soakStyleShapeGating !== "boolean")
-    fail(`${where}.soakStyleShapeGating must be a boolean or null`);
   return plan as PlanJson;
 }
 
@@ -936,17 +967,69 @@ function tallyFromRecord(value: unknown): Record<string, StepTally> {
   return tally;
 }
 
-function observedClean(value: unknown): { clean: boolean; detail: string } {
+const sha256Hex = /^[0-9a-f]{64}$/u;
+
+/**
+ * C7 and C8 on one observation (2, F6): C7 HEAD is the commit and `git status --porcelain` is
+ * empty; C8 the newer-file scan is empty, the lockfile and helper-source digests are sha256 hex,
+ * and the provisioning digests a non-empty object of sha256 hex. Returns the first violation as a
+ * refusal (the runner refuses with it at the start), or null.
+ */
+export function observedRefusal(
+  value: unknown,
+  commit: string
+): { condition: "C7" | "C8"; detail: string } | null {
+  if (!isObject(value)) return { condition: "C7", detail: "no C7/C8 observation" };
+  const absent = observedKeys.filter((key) => value[key] === undefined);
+  if (absent.length > 0)
+    return { condition: "C7", detail: `the observation lacks ${absent.join(", ")}` };
+  if (value.head !== commit)
+    return { condition: "C7", detail: `HEAD ${String(value.head)} is not ${commit}` };
+  if (value.statusPorcelain !== "")
+    return {
+      condition: "C7",
+      detail:
+        typeof value.statusPorcelain === "string"
+          ? `git status --porcelain is not empty: ${value.statusPorcelain.slice(0, 160)}`
+          : "git status --porcelain was not read"
+    };
+  if (!Array.isArray(value.newerFiles) || value.newerFiles.length > 0)
+    return {
+      condition: "C8",
+      detail: Array.isArray(value.newerFiles)
+        ? `newer files: ${value.newerFiles.slice(0, 5).map(String).join(", ")}`
+        : "the newer-file scan was not read"
+    };
+  for (const key of ["lockfileSha256", "helperSourcesSha256"] as const)
+    if (typeof value[key] !== "string" || !sha256Hex.test(value[key]))
+      return { condition: "C8", detail: `${key} is not a sha256` };
+  const digests = value.provisioningDigests;
+  if (
+    !isObject(digests) ||
+    Object.keys(digests).length === 0 ||
+    Object.values(digests).some((digest) => typeof digest !== "string" || !sha256Hex.test(digest))
+  )
+    return { condition: "C8", detail: "provisioningDigests is not a non-empty object of sha256" };
+  return null;
+}
+
+function observedClean(value: unknown, commit: string): { clean: boolean; detail: string } {
   const observed = objectAt(value, "record.observed");
   const atStart = objectAt(observed.atStart, "record.observed.atStart");
-  const absentAtStart = observedKeys.filter((key) => atStart[key] === undefined);
-  if (absentAtStart.length > 0) fail(`record.observed.atStart lacks ${absentAtStart.join(", ")}`);
+  const startRefusal = observedRefusal(atStart, commit);
+  if (startRefusal !== null)
+    fail(
+      `record.observed.atStart: ${startRefusal.condition} ${startRefusal.detail}: a run that ran must have passed C7/C8 at its start`
+    );
   const afterTally = observed.afterTally;
   if (!isObject(afterTally))
     return { clean: false, detail: "C7/C8 were not repeated after the tally" };
-  const absentAfter = observedKeys.filter((key) => afterTally[key] === undefined);
-  if (absentAfter.length > 0)
-    return { clean: false, detail: `C7/C8 after the tally lack ${absentAfter.join(", ")}` };
+  const afterRefusal = observedRefusal(afterTally, commit);
+  if (afterRefusal !== null)
+    return {
+      clean: false,
+      detail: `C7/C8 after the tally: ${afterRefusal.condition} ${afterRefusal.detail}`
+    };
   const changed = observedKeys.filter(
     (key) => canonicalJson(atStart[key]) !== canonicalJson(afterTally[key])
   );
@@ -956,6 +1039,19 @@ function observedClean(value: unknown): { clean: boolean; detail: string } {
         clean: false,
         detail: `C7/C8 after the tally differ from the run's start: ${changed.join(", ")}`
       };
+}
+
+/** Under 50 items the Unsorted target does not apply (5.1); the shape targets always do. */
+export const unsortedMinItems = 50;
+
+/**
+ * Whether a not-applicable line stays not applicable under the plan's shape flag (F7): with the
+ * flag true, only an Unsorted line whose `detail.items` is under 50; with the flag not true, any.
+ */
+export function applicableUnderFlag(line: KpiLine, shapeGating: boolean): boolean {
+  if (!shapeGating || !shapeGatedIds.has(line.id)) return true;
+  const items = (line.detail as Record<string, unknown> | undefined)?.items;
+  return line.id.startsWith("unsorted.") && typeof items === "number" && items < unsortedMinItems;
 }
 
 /** The KPI readings of each gating unit, and the failures of lines nobody expected (B5). */
@@ -974,7 +1070,14 @@ function kpiJudgement(
   const absent = new Set(problems.absent.map(lineKeyOf));
   const missing = new Map(problems.missing.map((line) => [lineKeyOf(line), line]));
   const outOfBar = new Set(problems.outOfBar.map(lineKeyOf));
-  const notApplicable = new Set(problems.notApplicable.map(lineKeyOf));
+  // F7: under a true flag a shape line is never "not applicable", and an Unsorted line only when
+  // its detail says the tree held fewer than 50 items; any other is a missing gating line.
+  const notApplicable = new Set<string>();
+  for (const line of problems.notApplicable) {
+    if (!(isNotApplicable(line) && applicableUnderFlag(line, plan.soakStyleShapeGating === true)))
+      missing.set(lineKeyOf(line), line);
+    else notApplicable.add(lineKeyOf(line));
+  }
   const readings = new Map<string, KpiReading[]>();
   for (const unitPlan of unitPlans) {
     const list: KpiReading[] = [];
@@ -1086,7 +1189,10 @@ export function observationsFromRecord(value: unknown): {
   const startedSteps = steps
     .filter((step) => step.started === true)
     .map((step) => step.id as string);
-  const { clean, detail } = observedClean(record.observed);
+  const { clean, detail } = observedClean(
+    record.observed,
+    stringAt(record.commit, "record.commit")
+  );
   const hostEvents: HostEvent[] = arrayAt(record.hostEvents, "record.hostEvents").map(
     (raw, index) => {
       const event = objectAt(raw, `record.hostEvents[${index}]`);

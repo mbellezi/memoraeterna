@@ -361,7 +361,7 @@ export function recordFixture(options: RecordOptions): Record<string, unknown> {
   };
 }
 
-/** A progress file of a run whose build is done and whose steps started in order. */
+/** A progress file of a run whose build is done, whose steps started in order, last beating at minute 120. */
 export function progressFixture(
   runId: string,
   steps: string[],
@@ -374,6 +374,8 @@ export function progressFixture(
     commit: commitA,
     pid: 812,
     startedAt: new Date(t0).toISOString(),
+    // The last heartbeat: two hours into the run.
+    heartbeatAt: isoAt(120),
     build: "done",
     locked: true,
     steps,

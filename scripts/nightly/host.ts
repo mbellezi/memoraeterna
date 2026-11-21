@@ -4,6 +4,15 @@
 // runs with `LC_ALL=C TZ=UTC`: this Mac's locale is pt_BR (`ps` prints `seg 16 nov …`) and its zone
 // follows the owner's travel; `ps lstart` read in UTC is parsed as UTC. Thresholds are arguments:
 // their calibrated values live in `plan.json` (5.1); the defaults are 5.1's registered values.
+//
+// Worktree code (B3, F2): a process runs code of the runner worktree when its executable lies in
+// it, or when it is an interpreter (node, python, a shell, deno, bun; `/usr/bin/env` is looked
+// through) whose script, its first argument that is neither an option nor an option's value, is an
+// ABSOLUTE path in it. A relative script (`node scripts/x.ts`) cannot be resolved without the
+// process's cwd, which `ps` does not print: it is not a candidate. So the runner worktree must hold
+// its own `node_modules`, `vendor/` and helper binary (real folders or APFS clones, never symlinks
+// into the main checkout): an Electron, PostgreSQL or helper whose executable lies under the main
+// checkout is invisible to `recover` and to C1's leftover rule (`provision.ts` checks it, T194b).
 import { execFileSync } from "node:child_process";
 import { loadavg } from "node:os";
 
@@ -287,21 +296,67 @@ export function runnerOwn(rows: readonly HostProcess[], runnerPid: number): Set<
 }
 
 const interpreters = new Set(["node", "python", "python3", "bash", "sh", "zsh", "deno", "bun"]);
+/** Options whose value is the next argument (node, python). */
+const valueOptions = new Set([
+  "--import",
+  "--require",
+  "-r",
+  "--loader",
+  "--experimental-loader",
+  "--env-file",
+  "--conditions",
+  "-C",
+  "--title",
+  "--inspect-port",
+  "-W",
+  "-X"
+]);
+/** Options after which there is no script: the code is inline, or a module is named. */
+const inlineOptions = new Set(["-e", "--eval", "-p", "--print", "-c", "-m"]);
+const looksLikeScript = (arg: string) =>
+  arg.includes("/") || /\.(?:[cm]?[jt]s|tsx?|py|sh)$/u.test(arg);
+
+/** The script an interpreter's argv runs, or null (inline code, a module, no script). */
+function scriptOf(args: readonly string[]): string | null {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (arg === "--") return args[index + 1] ?? null;
+    if (!arg.startsWith("-")) return arg;
+    if (inlineOptions.has(arg)) return null;
+    if (arg.includes("=")) continue;
+    const next = args[index + 1];
+    // A known value option, or `--opt value` whose value is not a path or script.
+    if (
+      valueOptions.has(arg) ||
+      (next !== undefined && !next.startsWith("-") && !looksLikeScript(next))
+    )
+      index += 1;
+  }
+  return null;
+}
 
 /**
- * Whether a process runs code of the worktree (B3): its executable (argv[0]) lies inside it, or it
- * is an interpreter whose script (its first argument that is not an option) does. An editor, a
- * pager, `tail -f` or `git -C` naming a file of the worktree is not.
+ * Whether a process runs code of the worktree (B3; header): its executable (argv[0]) lies inside
+ * it, or it is an interpreter whose script is an absolute path inside it. `/usr/bin/env` is looked
+ * through. An editor, a pager, `tail -f`, `git -C`, `sh -c …` or `node <relative script>` is not.
  */
 export function runsFromWorktree(command: string, worktree: string): boolean {
   const root = `${worktree.replace(/\/+$/u, "")}/`;
-  const argv = command.trim().split(/\s+/u);
+  let argv = command.trim().split(/\s+/u);
+  const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  if (baseOf(argv[0] ?? "") === "env") {
+    // `env [-i] [NAME=value …] program args`.
+    const rest = argv.slice(1);
+    const at = rest.findIndex(
+      (arg) => !arg.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/u.test(arg)
+    );
+    argv = at < 0 ? [] : rest.slice(at);
+  }
   const executable = argv[0] ?? "";
   if (executable.startsWith(root)) return true;
-  const base = executable.slice(executable.lastIndexOf("/") + 1);
-  if (!interpreters.has(base)) return false;
-  const script = argv.slice(1).find((arg) => !arg.startsWith("-"));
-  return script !== undefined && script.startsWith(root);
+  if (!interpreters.has(baseOf(executable))) return false;
+  const script = scriptOf(argv.slice(1));
+  return script !== null && script.startsWith(root);
 }
 
 /** `<pid> started <iso> <command…>` (cut to 200 characters): a process's identity at a sighting. */
@@ -313,8 +368,17 @@ export function identity(row: HostProcess): string {
 export interface C1ProcessFindings {
   /** Memora Electrons not the run's: C1, inconclusive (rule 2). */
   foreignElectrons: string[];
-  /** Processes running code of the runner worktree, not the run's, started by the lock: C1, red (rule 1). */
+  /** Worktree code with a readable start inside a logged run's window: C1, red (rule 1). */
   leftovers: string[];
+  /** Any other worktree code not the run's (an unread start, a language server): C1, inconclusive. */
+  worktreeProcesses: string[];
+}
+
+/** A run of the log: its line's `[startedAt, endedAt]`, or a folder's progress (start to last heartbeat). */
+export interface RunWindow {
+  runId: string;
+  startMs: number;
+  endMs: number;
 }
 
 export interface C1ProcessInput {
@@ -323,36 +387,65 @@ export interface C1ProcessInput {
   runnerWorktree: string;
   /** The main checkout and every worktree of it (`git worktree list`). */
   repositoryRoots: readonly string[];
-  bootTimeMs: number;
-  /** The lock's mtime: a leftover started before it (an unread start counts). */
-  lockAtMs: number;
+  /** Every logged run's window (`runWindowsFromLog` in `runlog.ts`). */
+  runWindows: readonly RunWindow[];
 }
 
-/** C1's process part at the lock instant (the holder part is `lock.ts`). */
+/** The logged run whose window holds a readable start (1 s resolution), or null. */
+export function windowOf(
+  startedAtMs: number | null,
+  windows: readonly RunWindow[]
+): RunWindow | null {
+  if (startedAtMs === null) return null;
+  return (
+    windows.find(
+      (window) =>
+        startedAtMs >= window.startMs - startResolutionMs &&
+        startedAtMs <= window.endMs + startResolutionMs
+    ) ?? null
+  );
+}
+
+/**
+ * C1's process part at the lock instant (the holder part is `lock.ts`; ruling 1, F2): a process
+ * running worktree code is a leftover (red) only with a readable start inside a logged run's
+ * window; any other one refuses inconclusively; a Memora Electron refuses inconclusively.
+ */
 export function c1Processes(input: C1ProcessInput): C1ProcessFindings {
   const own = runnerOwn(input.rows, input.runnerPid);
   const foreignElectrons: string[] = [];
   const leftovers: string[] = [];
+  const worktreeProcesses: string[] = [];
   for (const row of input.rows) {
     if (own.has(row.pid)) continue;
-    const started =
-      row.startedAtMs === null ||
-      (row.startedAtMs > input.bootTimeMs && row.startedAtMs <= input.lockAtMs + startResolutionMs);
-    if (runsFromWorktree(row.command, input.runnerWorktree) && started)
-      leftovers.push(identity(row));
-    else if (isMemoraElectron(row.command, input.repositoryRoots))
+    if (runsFromWorktree(row.command, input.runnerWorktree)) {
+      const window = windowOf(row.startedAtMs, input.runWindows);
+      if (window !== null) leftovers.push(`${identity(row)} (inside ${window.runId})`);
+      else
+        worktreeProcesses.push(
+          `${identity(row)} (${row.startedAtMs === null ? "start unread" : "started outside every logged run"})`
+        );
+    } else if (isMemoraElectron(row.command, input.repositoryRoots))
       foreignElectrons.push(identity(row));
   }
-  return { foreignElectrons, leftovers };
+  return { foreignElectrons, leftovers, worktreeProcesses };
 }
 
-/** C1's refusals from its process findings: a leftover is `C1-leftover` (red), an Electron `C1-electron`. */
+/**
+ * C1's refusals from its process findings: a leftover is `C1-leftover` (red), other worktree code
+ * `C1-worktree` and an Electron `C1-electron` (inconclusive).
+ */
 export function c1Refusals(findings: C1ProcessFindings): Refusal[] {
   const refusals: Refusal[] = [];
   if (findings.leftovers.length > 0)
     refusals.push({
       condition: "C1-leftover",
-      detail: `leftover of the runner worktree: ${findings.leftovers.join(" | ")}`
+      detail: `leftover of a logged run in the runner worktree: ${findings.leftovers.join(" | ")}`
+    });
+  if (findings.worktreeProcesses.length > 0)
+    refusals.push({
+      condition: "C1-worktree",
+      detail: `code of the runner worktree is running (stop it, then launch again): ${findings.worktreeProcesses.join(" | ")}`
     });
   if (findings.foreignElectrons.length > 0)
     refusals.push({

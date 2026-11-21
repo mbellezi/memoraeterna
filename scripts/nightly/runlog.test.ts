@@ -1,18 +1,20 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { HostProcess } from "./host.ts";
+import { heartbeatMs, type HostProcess } from "./host.ts";
 import {
   appendRunLine,
   decideSoakStyleShapeGating,
   exitPassed,
   gateX,
   leftoverSet,
-  lineBars,
+  logLockHolder,
+  runWindowsFromLog,
   loadRunFolders,
   logLockSuffix,
   readProgress,
@@ -183,7 +185,9 @@ describe("the run log's lines", () => {
 
   it("S12: refuses to append while the log lock is held, and leaves the lock alone", async () => {
     await writeFile(`${logPath}${logLockSuffix}`, "pid 1 2026-12-03T00:00:00.000Z\n");
-    expect(() => appendRunLine(logPath, bareLine("X-01", commitA, "green"))).toThrow(/is held/u);
+    expect(() =>
+      appendRunLine(logPath, bareLine("X-01", commitA, "green"), { isAlive: () => true })
+    ).toThrow(/is held/u);
     expect(await readFile(`${logPath}${logLockSuffix}`, "utf8")).toContain("pid 1");
     expect(readRunLog(logPath).lines).toEqual([]);
   });
@@ -285,7 +289,9 @@ describe("the shape flag (5.1, ruling 7)", () => {
     );
     expect(soakStyleShapeGatingFromRecord(i01({ values: { "unsorted.soak": 0.019 } }))).toBe(false);
     expect(
-      soakStyleShapeGatingFromRecord(i01({ values: { "shape.soak.fanOutInTarget": null } }))
+      soakStyleShapeGatingFromRecord(
+        i01({ values: { "shape.soak.fanOutInTarget": null, "shape.soak.meanDepth": 4.3 } })
+      )
     ).toBe(false);
     expect(() =>
       soakStyleShapeGatingFromRecord(recordFixture({ runId: "X-01", commit: commitI01 }))
@@ -300,6 +306,23 @@ describe("the shape flag (5.1, ruling 7)", () => {
     expect(
       soakStyleShapeGatingFromRecord(
         i01({ units: { "soak-style": { state: "failed", exitCode: 1 } } })
+      )
+    ).toBeNull();
+  });
+
+  it("P13b (ruling 7): a done soak-style unit with a shape or Unsorted line missing leaves it undecided", () => {
+    expect(
+      soakStyleShapeGatingFromRecord(i01({ values: { "shape.soak.meanDepth": null } }))
+    ).toBeNull();
+    expect(
+      soakStyleShapeGatingFromRecord(
+        i01({
+          patchLines: (lines) =>
+            lines.splice(
+              lines.findIndex((l) => l.id === "unsorted.soak"),
+              1
+            )
+        })
       )
     ).toBeNull();
   });
@@ -328,11 +351,7 @@ describe("the shape flag (5.1, ruling 7)", () => {
       value: false,
       decidedBy: "I-03"
     });
-    const fromLog = registered();
-    expect(fromLog.soakStyleShapeGating).toBe(false);
-    expect(fromLog.lineBars).toEqual(
-      lineBars(recordFixture({ runId: "I-02", commit: commitI01, plan: i01Plan() }))
-    );
+    expect(registered()).toEqual({ plan: i01Plan(), soakStyleShapeGating: false });
   });
 });
 
@@ -518,7 +537,7 @@ describe("gateX(log, folders, commit, registeredAtI01)", () => {
   });
 
   const variants: [string, (plan: PlanJson) => void][] = [
-    ["a step's gating flag", (plan) => Object.assign(plan.steps[2]!, { gating: false })],
+    ["a step's gating flag", (plan) => Object.assign(plan.steps[3]!, { gating: true })],
     ["a timing flag", (plan) => Object.assign(plan.steps[2]!, { timing: true })],
     [
       "a fatal-job declaration",
@@ -553,18 +572,32 @@ describe("gateX(log, folders, commit, registeredAtI01)", () => {
     expect(failedChecks(result)).toEqual(["g"]);
   });
 
-  it("(g) fails on a line's bar, unit or table gating that differs from I-01's records", async () => {
+  it("P32 (F5): I-01's partial record (it lacks the cmdk.p95 line) does not fail (g): bars come from the table", async () => {
+    await rm(logPath);
+    await rm(join(logDir, "I-01"), { recursive: true });
+    await logRun({
+      runId: "I-01",
+      commit: commitI01,
+      plan: i01Plan(),
+      patchLines: (lines) =>
+        lines.splice(
+          lines.findIndex((line) => line.id === "cmdk.p95"),
+          1
+        )
+    });
     await logRun({ runId: "X-01", commit: commitA });
     await logRun({ runId: "X-02", commit: commitA });
-    const bars = {
-      ...registered().lineBars,
-      "import.gestures / base-j / j1": "<=3 count gating=true"
-    };
-    const result = gate({ lineBars: bars });
-    expect(failedChecks(result)).toEqual(["g"]);
-    expect(result.checks.g.reasons[0]).toContain(
-      "KPI import.gestures / base-j / j1: <=3 count gating=true at I-01"
-    );
+    expect(failedChecks(gate())).toEqual([]);
+  });
+
+  it("the logged runs' windows: a line's start and end; a folder without a line, its start to a heartbeat after its last", async () => {
+    await logRun({ runId: "X-01", commit: commitA });
+    await writeProgress(join(logDir, "X-02"), progressFixture("X-02", ["static"]));
+    expect(runWindowsFromLog(readRunLog(logPath), loadRunFolders(logDir))).toEqual([
+      { runId: "I-01", startMs: Date.parse(isoAt(0)), endMs: Date.parse(isoAt(400)) },
+      { runId: "X-01", startMs: Date.parse(isoAt(0)), endMs: Date.parse(isoAt(400)) },
+      { runId: "X-02", startMs: t0, endMs: Date.parse(isoAt(120)) + heartbeatMs }
+    ]);
   });
 
   it("(g) fails on soakStyleShapeGating other than what the records give, and while it is undecided", async () => {
@@ -799,7 +832,8 @@ describe("recover <run-id>", () => {
 
   it("S12: refuses while the log lock is held, killing and writing nothing", async () => {
     await deadRun(["static"]);
-    await writeFile(`${logPath}${logLockSuffix}`, "pid 1\n");
+    // A live appender (pid 2000, alive in the table) holds the log lock.
+    await writeFile(`${logPath}${logLockSuffix}`, `pid 2000 ${isoAt(300)}\n`);
     const leftover = fakeProcesses([
       { pid: 2000, ppid: 1, startedAtMs: t0 + minute, command: `${worktree}/bin/x` }
     ]);
@@ -822,7 +856,7 @@ describe("recover <run-id>", () => {
       {
         pid: 2000,
         ppid: 1,
-        startedAtMs: windowEnd + 5_000,
+        startedAtMs: windowEnd + heartbeatMs + 5_000,
         command: `node ${worktree}/scripts/x.ts`
       }
     ]
@@ -840,8 +874,9 @@ describe("recover <run-id>", () => {
       const error = await recover(options(api)).catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(RecoverAmbiguityError);
       expect((error as RecoverAmbiguityError).ambiguous).toEqual([
-        expect.stringMatching(/^2000 started /u)
+        expect.stringMatching(/^pid 2000 started /u)
       ]);
+      expect((error as RecoverAmbiguityError).pids).toEqual([2000]);
       expect(calls).toEqual([]);
       expect(readRunLog(logPath).lines).toEqual([]);
       await expect(readFile(join(logDir, "X-01", "recovered.json"))).rejects.toThrow();
@@ -884,7 +919,160 @@ describe("recover <run-id>", () => {
       windowEndMs: windowEnd
     });
     expect(result.kill.map((row) => row.pid)).toEqual([2000]);
-    expect(result.ambiguous).toEqual([expect.stringMatching(/^2001 started unknown/u)]);
+    expect(result.ambiguous).toEqual([
+      {
+        row: expect.objectContaining({ pid: 2001 }),
+        why: "a descendant of 2000 whose start cannot be read"
+      }
+    ]);
+  });
+
+  it("P33 (F3): a dead step's orphans (Electron with ppid 1, its PostgreSQL, the helper) started after the last progress write are killed while the heartbeat ran", async () => {
+    const lastProgress = t0 + 300 * minute;
+    await writeProgress(
+      join(logDir, "X-01"),
+      progressFixture("X-01", ["static", "firstrun", "j1"], {
+        heartbeatAt: new Date(lastProgress + 3 * 3_600_000).toISOString()
+      })
+    );
+    await touch(join(logDir, "X-01", "progress.json"), lastProgress);
+    const { api, calls } = fakeProcesses([
+      {
+        pid: 4000,
+        ppid: 1,
+        startedAtMs: lastProgress + 15_000,
+        command: `${worktree}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ${worktree}/out/main/index.js`
+      },
+      {
+        pid: 4001,
+        ppid: 4000,
+        startedAtMs: lastProgress + 18_000,
+        command: `${worktree}/vendor/sidecars/postgres/bin/postgres -D ${worktree}/.cache/x`
+      },
+      {
+        pid: 4002,
+        ppid: 4001,
+        startedAtMs: lastProgress + 18_000,
+        command: "postgres: checkpointer"
+      },
+      {
+        pid: 4003,
+        ppid: 4000,
+        startedAtMs: lastProgress + 40_000,
+        command: `${worktree}/native/mlx-helper/.build/release/memora-mlx-helper`
+      },
+      self
+    ]);
+    const result = await recover(options(api));
+    expect(calls.filter((call) => call.startsWith("SIGTERM")).sort()).toEqual([
+      "SIGTERM 4000",
+      "SIGTERM 4001",
+      "SIGTERM 4002",
+      "SIGTERM 4003"
+    ]);
+    expect(result.window).toEqual({ fromMs: t0, toMs: lastProgress + 3 * 3_600_000 + heartbeatMs });
+    expect(result.line).toMatchObject({ verdict: "red", rule: 1 });
+  });
+
+  it("P33c: a step started through npm: the tsx process of the worktree is killed, npm and sh are not worktree code", async () => {
+    await deadRun(["static", "firstrun"]);
+    const { api, calls } = fakeProcesses([
+      {
+        pid: 5100,
+        ppid: 1,
+        startedAtMs: t0 + 60 * minute,
+        command:
+          "node /Users/m/.nvm/versions/node/v24.18.0/lib/node_modules/npm/bin/npm-cli.js run firstrun:e2e -- --replays 2"
+      },
+      {
+        pid: 5101,
+        ppid: 5100,
+        startedAtMs: t0 + 60 * minute + 1000,
+        command: "sh -c tsx scripts/firstrun-e2e/run.ts --replays 2"
+      },
+      {
+        pid: 5102,
+        ppid: 5101,
+        startedAtMs: t0 + 60 * minute + 2000,
+        command: `node ${worktree}/node_modules/.bin/tsx scripts/firstrun-e2e/run.ts --replays 2`
+      }
+    ]);
+    await recover(options(api));
+    expect(calls).toEqual(["SIGTERM 5102"]);
+  });
+
+  it("F3 (c): the ambiguity message prints the window, each process and why, and the exact actions", async () => {
+    await deadRun(["static"]);
+    const tsserver: HostProcess = {
+      pid: 6000,
+      ppid: 777,
+      startedAtMs: t0 - 3 * 3_600_000,
+      command: `node ${worktree}/node_modules/typescript/lib/tsserver.js --useInferredProjectPerProjectRoot`
+    };
+    const error = (await recover(options(fakeProcesses([tsserver]).api)).catch(
+      (caught: unknown) => caught
+    )) as RecoverAmbiguityError;
+    expect(error).toBeInstanceOf(RecoverAmbiguityError);
+    expect(error.message).toContain(
+      `from ${new Date(t0).toISOString()} to ${new Date(windowEnd + heartbeatMs).toISOString()}`
+    );
+    expect(error.message).toContain(
+      `pid 6000 started ${new Date(t0 - 3 * 3_600_000).toISOString()} node ${worktree}/node_modules/typescript/lib/tsserver.js`
+    );
+    expect(error.message).toContain("(started before the run)");
+    expect(error.message).toContain("Stop these yourself, then run `run.ts recover X-01` again");
+    expect(error.message).toContain("`run.ts recover X-01 --assume-foreign 6000`");
+  });
+
+  it("P37 (F3): --assume-foreign leaves the listed pids alone, recovers, and records them", async () => {
+    await deadRun(["static"]);
+    const tsserver: HostProcess = {
+      pid: 6000,
+      ppid: 777,
+      startedAtMs: t0 - 3 * 3_600_000,
+      command: `node ${worktree}/node_modules/typescript/lib/tsserver.js`
+    };
+    const leftover: HostProcess = {
+      pid: 2000,
+      ppid: 1,
+      startedAtMs: t0 + minute,
+      command: `${worktree}/bin/x`
+    };
+    const { api, calls } = fakeProcesses([tsserver, leftover]);
+    const result = await recover(options(api, { assumeForeign: [6000] }));
+    expect(calls).toEqual(["SIGTERM 2000"]);
+    expect(result.assumedForeign).toEqual([expect.stringMatching(/^6000 started /u)]);
+    const record = JSON.parse(await readFile(join(logDir, "X-01", "recovered.json"), "utf8"));
+    expect(record.assumedForeign).toEqual(result.assumedForeign);
+    expect(record.window).toEqual({
+      from: new Date(t0).toISOString(),
+      to: new Date(windowEnd + heartbeatMs).toISOString()
+    });
+  });
+
+  it("F4: recover does not hold the log lock across the kill grace", async () => {
+    await deadRun(["static"]);
+    const fake = fakeProcesses([
+      { pid: 2000, ppid: 1, startedAtMs: t0 + minute, command: `${worktree}/bin/x` }
+    ]);
+    let lockedDuringGrace: boolean | null = null;
+    const api: ProcessApi = {
+      ...fake.api,
+      sleep: async () => {
+        lockedDuringGrace = existsSync(`${logPath}${logLockSuffix}`);
+      }
+    };
+    await recover(options(api));
+    expect(lockedDuringGrace).toBe(false);
+    expect(existsSync(`${logPath}${logLockSuffix}`)).toBe(false);
+  });
+
+  it("P36b (F4): a log lock whose pid is dead is moved aside, and recover proceeds", async () => {
+    await deadRun(["static"]);
+    await writeFile(`${logPath}${logLockSuffix}`, "pid 424242 2026-12-03T05:00:00.000Z\n");
+    const result = await recover(options(fakeProcesses([]).api));
+    expect(result.line.id).toBe("X-01");
+    expect(await readFile(`${logPath}${logLockSuffix}.stale-1`, "utf8")).toContain("pid 424242");
   });
 
   it("needs the commit and start when the folder has no progress", async () => {
@@ -948,5 +1136,48 @@ describe("recover <run-id>", () => {
     await exited;
     expect(gone).toBe(true);
     expect(result.killed).toEqual([expect.stringMatching(new RegExp(`^SIGTERM ${pid} `, "u"))]);
+  });
+});
+
+describe("the log lock (F4)", () => {
+  const lockFile = () => `${logPath}${logLockSuffix}`;
+  const dead = { isAlive: () => false };
+  const alive = { isAlive: () => true };
+
+  it("logLockHolder: absent, live, dead (stale) and pid-less", async () => {
+    expect(logLockHolder(logPath, alive)).toEqual({ held: false, stale: null });
+    await writeFile(lockFile(), "pid 77 2026-12-03T05:00:00.000Z\n");
+    expect(logLockHolder(logPath, alive)).toMatchObject({ held: true });
+    expect(logLockHolder(logPath, dead)).toEqual({
+      held: false,
+      stale: "pid 77 2026-12-03T05:00:00.000Z\n"
+    });
+    expect(
+      logLockHolder(logPath, {
+        isAlive: () => true,
+        rows: [
+          { pid: 77, ppid: 1, startedAtMs: Date.parse("2026-12-03T06:00:00.000Z"), command: "x" }
+        ]
+      })
+    ).toMatchObject({ held: false });
+    await writeFile(lockFile(), "garbage\n");
+    expect(logLockHolder(logPath, dead)).toMatchObject({ held: true });
+  });
+
+  it("P36: an append over a dead log lock moves it aside (never deletes it) and appends", async () => {
+    await writeFile(lockFile(), "pid 424242 2026-12-03T05:00:00.000Z\n");
+    await writeFile(`${lockFile()}.stale-1`, "an earlier one\n");
+    appendRunLine(logPath, bareLine("X-01", commitA, "green"), dead);
+    expect(readRunLog(logPath).lines.map((line) => line.id)).toEqual(["X-01"]);
+    expect(await readFile(`${lockFile()}.stale-1`, "utf8")).toBe("an earlier one\n");
+    expect(await readFile(`${lockFile()}.stale-2`, "utf8")).toContain("pid 424242");
+    expect(existsSync(lockFile())).toBe(false);
+  });
+
+  it("a pid-less log lock is held: the append refuses", async () => {
+    await writeFile(lockFile(), "\n");
+    expect(() => appendRunLine(logPath, bareLine("X-01", commitA, "green"), dead)).toThrow(
+      /names no pid/u
+    );
   });
 });
