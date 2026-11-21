@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
+import { StanceGlyph } from "../ui/glyphs";
+import { kind as kindScale, type RelationKind } from "./scales";
 
 /**
  * "Como ler" (F6 T200, D17; design §4.6 round 3-4): the one-line legend under a chart that draws
@@ -140,6 +142,69 @@ export function SwatchDot({
 }
 
 /**
+ * A neighbour's mark at ≤12 (design §5.1 round 3, the record's legend): a 16 px disc in the kind
+ * hue with the kind glyph knocked out in the sheet colour, or, for a suggestion, the same disc
+ * hollow (a 2 px ring in the hue) with the glyph in the hue. The glyph is the same `StanceGlyph`
+ * the headers, chips and lists draw (10 px by default), so the mark names its kind without colour.
+ * The dial (T212), the tree's and the lens's cards place it in SVG at (`cx`, `cy`); at 13-40 the
+ * record draws an 8 px dot with no glyph (the header, the position and the list twin name it).
+ */
+export function KindMark({
+  kind,
+  cx,
+  cy,
+  r = 8,
+  hollow = false,
+  glyph = 10,
+  sheet = "--surface-raised"
+}: {
+  kind: RelationKind;
+  cx: number;
+  cy: number;
+  /** The disc's radius: 8 for the record's 16 px disc. */
+  r?: number;
+  /** A suggestion: a ring with the glyph in the hue. */
+  hollow?: boolean;
+  /** The glyph's size in px. */
+  glyph?: number;
+  /** The token of what the mark sits on: the knock-out colour and the hollow disc's fill. */
+  sheet?: string;
+}) {
+  const scale = kindScale(kind);
+  const at = (value: number) => Math.round(value * 10) / 10;
+  return (
+    <g data-viz-mark={kind} {...(hollow ? { "data-viz-mark-hollow": "" } : {})}>
+      {hollow ? (
+        <circle
+          cx={at(cx)}
+          cy={at(cy)}
+          r={r - 1}
+          style={{ fill: `var(${sheet})`, stroke: scale.color, strokeWidth: 2 }}
+        />
+      ) : (
+        <circle cx={at(cx)} cy={at(cy)} r={r} style={{ fill: scale.color }} />
+      )}
+      <g
+        transform={`translate(${at(cx - glyph / 2)} ${at(cy - glyph / 2)})`}
+        style={{ color: hollow ? scale.color : `var(${sheet})` }}
+        data-viz-mark-glyph={scale.glyph}
+      >
+        <StanceGlyph stance={scale.glyph} size={glyph} />
+      </g>
+    </g>
+  );
+}
+
+/** `KindMark` as a legend or list swatch (16 px square). */
+export function SwatchKindMark({ kind, hollow = false }: { kind: RelationKind; hollow?: boolean }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" className="block">
+      <KindMark kind={kind} cx={8} cy={8} hollow={hollow} />
+    </svg>
+  );
+}
+
+/**
  * A disc and its spoke (design round 4: "disc + spoke · decidida"), or the hollow disc and the
  * dashed spoke of a suggestion (6-4 dashes, as the dial draws them).
  */
@@ -188,37 +253,27 @@ export function SwatchArc({ tokens }: { tokens: readonly [string, string] }) {
 }
 
 /**
- * The three confidence steps in a strip (round 4): the alta band, the média band and the sheet,
- * with `--thread` dividers, outlined in `--border-strong` so the lightest step still reads.
+ * The three confidence steps (round 4): the alta band, the média band and the sheet, as three
+ * separate cells in that order, each outlined in `--border-strong`, with a 2 px gap between them.
+ * The band tokens are the dial's own, one step of 1.10-1.17:1 apart (design §3.2), and no other
+ * token pair would still mean "the bands": the outlines make the three steps read as three boxes
+ * (T200 review round 3, item 8).
  */
 export function BandStrip() {
+  const cells = ["--viz-band-1", "--viz-band-2", "--surface-raised"] as const;
   return (
-    <svg width={30} height={11} viewBox="0 0 30 11" className="block">
-      <rect x={0.5} y={0.5} width={10} height={10} style={{ fill: "var(--viz-band-1)" }} />
-      <rect x={10.5} y={0.5} width={9} height={10} style={{ fill: "var(--viz-band-2)" }} />
-      <rect x={19.5} y={0.5} width={10} height={10} style={{ fill: "var(--surface-raised)" }} />
-      <line
-        x1={10.5}
-        y1={0.5}
-        x2={10.5}
-        y2={10.5}
-        style={{ stroke: "var(--thread)", strokeWidth: 1 }}
-      />
-      <line
-        x1={19.5}
-        y1={0.5}
-        x2={19.5}
-        y2={10.5}
-        style={{ stroke: "var(--thread)", strokeWidth: 1 }}
-      />
-      <rect
-        x={0.5}
-        y={0.5}
-        width={29}
-        height={10}
-        rx={2}
-        style={{ fill: "none", stroke: "var(--border-strong)", strokeWidth: 1 }}
-      />
+    <svg width={40} height={12} viewBox="0 0 40 12" className="block">
+      {cells.map((token, index) => (
+        <rect
+          key={token}
+          x={0.5 + index * 14}
+          y={0.5}
+          width={11}
+          height={11}
+          rx={2}
+          style={{ fill: `var(${token})`, stroke: "var(--border-strong)", strokeWidth: 1 }}
+        />
+      ))}
     </svg>
   );
 }
