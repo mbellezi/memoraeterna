@@ -17,13 +17,22 @@
  *   --text-*, --accent*, --state-*       4.5:1 on every --surface-* (and on --state-*-soft)
  *   --text-on-solid                      4.5:1 on --accent, --accent-hover and the solid states
  *   --object-*, --stance-*, --border-strong   3:1 on every --surface-* (glyphs and boundaries)
+ *   --stance-*                           4.5:1 as words on raised, soft, hover and selected, and
+ *                                        CIEDE2000 apart under normal and CVD vision (kindCvd)
+ *   --accent                             3:1 on every --state-*-soft
+ *   --viz-seq-3..5, --viz-loss-*         3:1 on --surface-raised (chart marks)
+ *   --viz-cell-*                         --text-primary 7:1 on each, adjacent steps CIEDE2000 >= 5
+ *   --viz-leader                         2:1 on raised, selected and both --viz-band-*
  *   --graph-topic-1..12                  3:1 on every --surface-*, and CIEDE2000 >= 20 between
  *                                        neighbouring indices (12 wraps to 1)
  * Graphs read the theme: the canvas is --surface-raised, labels --text-primary, edges --stance-*,
  * and a note's dot is the colour of its topic group (--graph-topic-*, Map › Grafo only).
+ * Hue means the relation kind (--stance-*) on lines, glyphs and words; ordered values use
+ * --viz-seq-*, --viz-cell-* and --viz-loss-*; receding marks step down the ink ranks, never a
+ * runtime opacity (design record F6 3.6).
  * Colour is never the only signal: pair --object-*, --stance-* and --graph-topic-* with a glyph,
  * a word or a legend that names it.
- * Every colour is an opaque hex literal so the check can read it.
+ * Every colour is an opaque hex literal, or an alias `var(--token)` of one, so the check can read it.
  */
 
 :root {
@@ -57,13 +66,36 @@
   --object-question: #7048b8;
   --object-entity: #b03a79;
 
-  /* Relation stances. depends_on and example_of use kebab-case in CSS. */
-  --stance-supports: #1a7345;
-  --stance-contradicts: #b3261e;
-  --stance-extends: #2a5f9e;
-  --stance-depends-on: #9a4a00;
-  --stance-example-of: #7048b8;
+  /*
+   * Relation kinds (F6 D6, design record F6 3.2): the hue of a relation's lines, glyphs and words.
+   * depends_on and example_of use kebab-case in CSS. Apart from the state colours on purpose.
+   */
+  --stance-supports: #117950;
+  --stance-contradicts: #9a1f29;
+  --stance-extends: #2b5ac3;
+  --stance-depends-on: #945e02;
+  --stance-example-of: #6a3378;
   --stance-related: #5a6577;
+
+  /*
+   * Visualization scales (design record F6 3.3). Sequential steps 1-5 (5 is the accent), loss
+   * steps, the Árvore cells (nothing new, under 15 %, 15 % or more) and the dial's leader. The
+   * band and stay-ribbon tokens are aliases of base tokens, chosen per theme.
+   */
+  --viz-seq-1: #cdeaf0;
+  --viz-seq-2: #8ccad6;
+  --viz-seq-3: #3fa0b1;
+  --viz-seq-4: #178495;
+  --viz-seq-5: #07707f;
+  --viz-loss-1: #c07a49;
+  --viz-loss-2: #9a5317;
+  --viz-cell-0: #eef2f6;
+  --viz-cell-1: #bfe6ef;
+  --viz-cell-2: #7fcbdb;
+  --viz-band-1: var(--border-subtle);
+  --viz-band-2: var(--surface-soft);
+  --viz-flow-stay: var(--thread);
+  --viz-leader: #95a1b2;
 
   /* State: text, glyphs and solid fills; the -soft tints are the matching backgrounds. */
   --state-info: #2a5f9e;
@@ -193,12 +225,27 @@
   --object-question: #b9a3f0;
   --object-entity: #ee93bd;
 
-  --stance-supports: #5fd08f;
-  --stance-contradicts: #f58b84;
-  --stance-extends: #7db4ee;
-  --stance-depends-on: #f0a35a;
-  --stance-example-of: #b9a3f0;
+  --stance-supports: #4fd0a0;
+  --stance-contradicts: #ff8c72;
+  --stance-extends: #6aa3f5;
+  --stance-depends-on: #ebcd68;
+  --stance-example-of: #f4b9ee;
   --stance-related: #9daabd;
+
+  --viz-seq-1: #1c3f47;
+  --viz-seq-2: #185a66;
+  --viz-seq-3: #0f7e8c;
+  --viz-seq-4: #22a7b8;
+  --viz-seq-5: #65d6e8;
+  --viz-loss-1: #b4744a;
+  --viz-loss-2: #f2a066;
+  --viz-cell-0: #1d2632;
+  --viz-cell-1: #193233;
+  --viz-cell-2: #01555d;
+  --viz-band-1: var(--surface-hover);
+  --viz-band-2: var(--surface-soft);
+  --viz-flow-stay: var(--surface-hover);
+  --viz-leader: #56647a;
 
   --graph-topic-1: #8db7e0;
   --graph-topic-2: #e39b74;
@@ -258,12 +305,27 @@
     --object-question: #b9a3f0;
     --object-entity: #ee93bd;
 
-    --stance-supports: #5fd08f;
-    --stance-contradicts: #f58b84;
-    --stance-extends: #7db4ee;
-    --stance-depends-on: #f0a35a;
-    --stance-example-of: #b9a3f0;
+    --stance-supports: #4fd0a0;
+    --stance-contradicts: #ff8c72;
+    --stance-extends: #6aa3f5;
+    --stance-depends-on: #ebcd68;
+    --stance-example-of: #f4b9ee;
     --stance-related: #9daabd;
+
+    --viz-seq-1: #1c3f47;
+    --viz-seq-2: #185a66;
+    --viz-seq-3: #0f7e8c;
+    --viz-seq-4: #22a7b8;
+    --viz-seq-5: #65d6e8;
+    --viz-loss-1: #b4744a;
+    --viz-loss-2: #f2a066;
+    --viz-cell-0: #1d2632;
+    --viz-cell-1: #193233;
+    --viz-cell-2: #01555d;
+    --viz-band-1: var(--surface-hover);
+    --viz-band-2: var(--surface-soft);
+    --viz-flow-stay: var(--surface-hover);
+    --viz-leader: #56647a;
 
     --graph-topic-1: #8db7e0;
     --graph-topic-2: #e39b74;

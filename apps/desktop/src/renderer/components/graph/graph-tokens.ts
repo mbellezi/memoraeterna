@@ -57,11 +57,11 @@ export const fallbackGraphPalette: GraphPalette = {
   labelMuted: "#4a5668",
   note: "#527017",
   stance: {
-    supports: "#1a7345",
-    contradicts: "#b3261e",
-    extends: "#2a5f9e",
-    depends_on: "#9a4a00",
-    example_of: "#7048b8",
+    supports: "#117950",
+    contradicts: "#9a1f29",
+    extends: "#2b5ac3",
+    depends_on: "#945e02",
+    example_of: "#6a3378",
     related: "#5a6577"
   },
   topic: [

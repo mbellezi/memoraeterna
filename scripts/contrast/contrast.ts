@@ -11,6 +11,10 @@
 export const textMinimum = 4.5;
 /** Minimum ratio for large text and for glyph/icon/boundary colours (1.4.3 large, 1.4.11). */
 export const glyphMinimum = 3;
+/** Minimum ratio for names and titles on chart grounds (WCAG AAA, design record F6 3). */
+export const nameMinimum = 7;
+/** Minimum ratio for the dial's 13-40 leaders on every band they cross (F6 D21, A1). */
+export const leaderMinimum = 2;
 
 export type ThemeName = "light" | "dark";
 
@@ -90,11 +94,54 @@ export const contract: readonly ContrastRule[] = [
     minimum: glyphMinimum
   },
   {
-    id: "border-strong",
-    description: "control boundaries on the surfaces that host controls",
+    id: "stanceWordOnGrounds",
+    description: "relation-kind words on the grounds a kind word sits on (F6 D21)",
+    foreground: /^--stance-[a-z-]+$/u,
+    background: /^--surface-(raised|soft|hover|selected)$/u,
+    minimum: textMinimum
+  },
+  {
+    id: "borderStrongOnSurfaces",
+    description:
+      "control boundaries, spokes and bars on every surface, hover and selected included",
     foreground: /^--border-strong$/u,
-    background: /^--surface-(canvas|raised|soft)$/u,
+    background: /^--surface-[a-z]+$/u,
     minimum: glyphMinimum
+  },
+  {
+    id: "accentOnStateSoft",
+    description: "accent focus ring and selection bar on the state tints",
+    foreground: /^--accent$/u,
+    background: /^--state-[a-z]+-soft$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "dangerPair",
+    description: "the danger button: its label on its solid fill",
+    foreground: /^--text-on-solid$/u,
+    background: /^--state-danger$/u,
+    minimum: textMinimum
+  },
+  {
+    id: "vizSeqMarks",
+    description: "sequential and loss marks (ribbons, bars, cells) on the chart ground",
+    foreground: /^--viz-(seq-[345]|loss-[12])$/u,
+    background: /^--surface-raised$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "vizCellNames",
+    description: "names on every Árvore cell step",
+    foreground: /^--text-primary$/u,
+    background: /^--viz-cell-\d+$/u,
+    minimum: nameMinimum
+  },
+  {
+    id: "vizLeaderOnBands",
+    description: "the dial's 13-40 leaders on the sheet, both bands and the selection",
+    foreground: /^--viz-leader$/u,
+    background: /^--(surface-raised|surface-selected|viz-band-[12])$/u,
+    minimum: leaderMinimum
   },
   {
     id: "graph-topic",
@@ -105,8 +152,18 @@ export const contract: readonly ContrastRule[] = [
   }
 ];
 
-/** Colour tokens that are deliberately not part of any pair (decorative separators). */
-export const decorativeTokens: ReadonlySet<string> = new Set(["--border-subtle", "--thread"]);
+/**
+ * Colour tokens that are deliberately not part of any pair: decorative separators, the two
+ * lowest sequential steps (fills that carry nothing alone) and the stay ribbon, which the moved
+ * ribbon (`--viz-seq-3`, a checked mark) is drawn over.
+ */
+export const decorativeTokens: ReadonlySet<string> = new Set([
+  "--border-subtle",
+  "--thread",
+  "--viz-seq-1",
+  "--viz-seq-2",
+  "--viz-flow-stay"
+]);
 
 /**
  * Neighbouring topic colours (index i and i + 1, the last and the first) differ by at least this
@@ -114,7 +171,9 @@ export const decorativeTokens: ReadonlySet<string> = new Set(["--border-subtle",
  */
 export const topicColourMinimumDeltaE = 20;
 const topicToken = /^--graph-topic-(\d+)$/u;
-const colourFamily = /^--(surface|text|border|accent|object|stance|state|graph)(-|$)/u;
+const colourFamily = /^--(surface|text|border|accent|object|stance|state|graph|viz)(-|$)/u;
+/** An alias: a colour token whose value is another colour token of the same theme. */
+const aliasValue = /^var\(\s*(--[a-z0-9-]+)\s*\)$/u;
 const hexColour = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 
 export function parseHexColour(value: string): Rgb | null {
@@ -293,6 +352,40 @@ function effectiveTheme(sets: TokenSets, theme: ThemeName): Map<string, string> 
   return new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
 }
 
+/**
+ * The theme's tokens with every alias (`var(--token)`) replaced by the hex value of the token it
+ * names in the same theme. An alias is one level deep: it must name a token whose own value is an
+ * opaque hex colour, so the check always reads the colour that is drawn.
+ */
+export function resolveAliases(
+  tokens: Map<string, string>,
+  theme: ThemeName
+): { tokens: Map<string, string>; problems: string[] } {
+  const resolved = new Map<string, string>();
+  const problems: string[] = [];
+  for (const [name, value] of tokens) {
+    const alias = aliasValue.exec(value.trim());
+    if (!alias) {
+      resolved.set(name, value);
+      continue;
+    }
+    const target = tokens.get(alias[1] as string);
+    if (target === undefined)
+      problems.push(`${theme} ${name}: alias of ${alias[1]}, which is not a colour token`);
+    else if (!parseHexColour(target))
+      problems.push(
+        `${theme} ${name}: alias of ${alias[1]}, whose value "${target}" is not an opaque hex colour (aliases are one level deep)`
+      );
+    else resolved.set(name, target);
+  }
+  return { tokens: resolved, problems };
+}
+
+/** Every colour token of the theme, aliases resolved (the colours as drawn). */
+export function themeTokens(css: string, theme: ThemeName): Map<string, string> {
+  return resolveAliases(effectiveTheme(parseTokenSets(css), theme), theme).tokens;
+}
+
 function sameMap(first: Map<string, string>, second: Map<string, string>): string[] {
   const differences: string[] = [];
   for (const name of new Set([...first.keys(), ...second.keys()])) {
@@ -310,8 +403,10 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
   if (sets.dark.size === 0) problems.push("no colour tokens found under .dark");
 
   for (const [name, value] of [...sets.light, ...sets.dark, ...sets.systemDark]) {
-    if (!parseHexColour(value))
-      problems.push(`${name}: "${value}" is not an opaque #rgb or #rrggbb colour`);
+    if (!parseHexColour(value) && !aliasValue.test(value.trim()))
+      problems.push(
+        `${name}: "${value}" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)`
+      );
   }
 
   const lightOnly = [...sets.light.keys()].filter((name) => !sets.dark.has(name));
@@ -325,12 +420,19 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
   for (const name of sameMap(dark, systemDark))
     problems.push(`${name}: the system dark fallback differs from the .dark theme`);
 
+  const themes = new Map<ThemeName, Map<string, string>>();
+  for (const theme of ["light", "dark"] as const) {
+    const resolved = resolveAliases(effectiveTheme(sets, theme), theme);
+    problems.push(...resolved.problems);
+    themes.set(theme, resolved.tokens);
+  }
+
   for (const theme of ["light", "dark"] as const)
-    problems.push(...topicColourProblems(effectiveTheme(sets, theme), theme));
+    problems.push(...topicColourProblems(themes.get(theme) as Map<string, string>, theme));
 
   const covered = new Set<string>();
   for (const theme of ["light", "dark"] as const) {
-    const tokens = effectiveTheme(sets, theme);
+    const tokens = themes.get(theme) as Map<string, string>;
     for (const rule of rules) {
       const foregrounds = [...tokens.keys()].filter((name) => rule.foreground.test(name));
       const backgrounds = [...tokens.keys()].filter((name) => rule.background.test(name));

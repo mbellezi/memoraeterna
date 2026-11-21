@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -267,6 +271,122 @@ describe("checkTokens", () => {
     const gap = "--graph-topic-1: #3d6f9e;\n--graph-topic-3: #3f7f4f;";
     expect(checkTokens(sheet(gap, gap), topicRules).problems).toContain(
       "--graph-topic-2: missing in light (topic colours count from 1)"
+    );
+  });
+});
+
+describe("aliases", () => {
+  it("resolve to the hex value of the token they name, in each theme", () => {
+    const result = checkTokens(
+      stylesheet({
+        light: "--surface-soft: #f0f0f0; --text-secondary: var(--text-primary);",
+        dark: "--surface-soft: #101010; --text-secondary: var(--text-primary);",
+        system: "--surface-soft: #101010; --text-secondary: var(--text-primary);"
+      }),
+      rules
+    );
+    expect(result.problems).toEqual([]);
+    const secondary = result.pairs.filter((pair) => pair.foreground === "--text-secondary");
+    expect(secondary.map((pair) => `${pair.theme} ${pair.foregroundValue}`).sort()).toEqual([
+      "dark #eeeeee",
+      "dark #eeeeee",
+      "light #111111",
+      "light #111111"
+    ]);
+  });
+
+  it("are one level deep and name an existing colour token", () => {
+    const result = checkTokens(
+      stylesheet({
+        light: "--text-secondary: var(--text-missing); --text-tertiary: var(--text-secondary);",
+        dark: "--text-secondary: #dddddd; --text-tertiary: #dddddd;",
+        system: "--text-secondary: #dddddd; --text-tertiary: #dddddd;"
+      }),
+      rules
+    );
+    expect(result.problems).toEqual(
+      expect.arrayContaining([
+        "light --text-secondary: alias of --text-missing, which is not a colour token",
+        expect.stringMatching(/^light --text-tertiary: alias of --text-secondary, whose value/u)
+      ])
+    );
+  });
+});
+
+describe("the F6 contract rules (T197, D21)", () => {
+  const tokensCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../apps/desktop/src/renderer/tokens.css"),
+    "utf8"
+  );
+  /** The failing pairs of `rule` once each declaration is replaced in every block it appears in. */
+  const failingUnder = (rule: string, plants: Record<string, string>) => {
+    let css = tokensCss;
+    for (const [from, to] of Object.entries(plants)) {
+      expect(css, from).toContain(from);
+      css = css.replaceAll(from, to);
+    }
+    return checkTokens(css)
+      .failures.filter((pair) => pair.rule.id === rule)
+      .map((pair) => `${pair.theme} ${pair.foreground} on ${pair.background}`);
+  };
+
+  it("pass on the shipped tokens", () => {
+    const result = checkTokens(tokensCss);
+    expect(result.failures.length + result.problems.length, formatReport(result)).toBe(0);
+  });
+
+  it("stanceWordOnGrounds: a kind that is a glyph at 3:1 but not a word at 4.5:1 fails", () => {
+    const failing = failingUnder("stanceWordOnGrounds", {
+      "--stance-supports: #117950;": "--stance-supports: #2e8b57;"
+    });
+    expect(failing).toContain("light --stance-supports on --surface-hover");
+    expect(
+      checkTokens(tokensCss.replace("#117950;", "#2e8b57;")).failures.filter(
+        (pair) => pair.rule.id === "stance-glyph"
+      )
+    ).toEqual([]);
+  });
+
+  it("borderStrongOnSurfaces: a border that passes on soft but not on hover or selected fails", () => {
+    const failing = failingUnder("borderStrongOnSurfaces", {
+      "--border-strong: #7a899f;": "--border-strong: #777777;"
+    });
+    expect(failing).toContain("dark --border-strong on --surface-hover");
+    expect(failing).not.toContain("dark --border-strong on --surface-soft");
+  });
+
+  it("accentOnStateSoft: a pale accent fails on the state tints", () => {
+    expect(
+      failingUnder("accentOnStateSoft", { "--accent: #07707f;": "--accent: #6cc4d2;" })
+    ).toContain("light --accent on --state-danger-soft");
+  });
+
+  it("dangerPair: a danger fill too light for its label fails", () => {
+    expect(
+      failingUnder("dangerPair", { "--state-danger: #b3261e;": "--state-danger: #e05a50;" })
+    ).toEqual(["light --text-on-solid on --state-danger"]);
+  });
+
+  it("vizSeqMarks: a moved ribbon below 3:1 on the chart ground fails", () => {
+    expect(
+      failingUnder("vizSeqMarks", { "--viz-seq-3: #3fa0b1;": "--viz-seq-3: #8ccad6;" })
+    ).toEqual(["light --viz-seq-3 on --surface-raised"]);
+  });
+
+  it("vizCellNames: a cell step under which names fall below 7:1 fails", () => {
+    expect(
+      failingUnder("vizCellNames", { "--viz-cell-2: #01555d;": "--viz-cell-2: #0a6a73;" })
+    ).toEqual(["dark --text-primary on --viz-cell-2"]);
+  });
+
+  it("vizLeaderOnBands: a leader below 2:1 on a band fails, the band read through its alias", () => {
+    expect(
+      failingUnder("vizLeaderOnBands", { "--viz-leader: #56647a;": "--viz-leader: #3e4a5c;" })
+    ).toEqual(
+      expect.arrayContaining([
+        "dark --viz-leader on --viz-band-1",
+        "dark --viz-leader on --viz-band-2"
+      ])
     );
   });
 });
