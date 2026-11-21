@@ -315,7 +315,11 @@ export function CatalogueBlock({
       ) : state === "error" ? (
         <p
           role="alert"
-          className="m-0 flex flex-wrap items-center gap-2 rounded-lg border border-border border-l-2 border-l-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
+          className={cn(
+            "m-0 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-foreground",
+            "border border-border border-l-2 border-l-warning bg-warning-soft",
+            "[&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
+          )}
         >
           <AlertTriangle aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("import.catalogue.error")}</span>
