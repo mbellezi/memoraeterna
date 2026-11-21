@@ -538,9 +538,9 @@ export function PrimitivesForms({
         <SelectBlock copy={copy.select} />
         <CheckboxBlock copy={copy.checkbox} />
         <RadioBlock copy={copy.radio} />
-        <DisclosureBlock copy={copy.disclosure} />
-        <TextareaBlock copy={copy.textarea} />
         <ConfirmBlock t={t} copy={copy.confirm} state={state} retry={retry} />
+        <TextareaBlock copy={copy.textarea} />
+        <DisclosureBlock copy={copy.disclosure} />
       </div>
     </div>
   );

@@ -42,7 +42,7 @@ const english: FormsGalleryCopy = {
     rowMeta: "24 pages",
     rights: "I may import this file",
     rightsError: "Confirm to import.",
-    attachments: "Also import the attachments and images of every chapter",
+    attachments: "Also import the attachments, the images and the footnotes of every chapter",
     attachmentsError: "The attachments pass the 50 MB limit."
   },
   radio: {
@@ -135,7 +135,7 @@ const portuguese: FormsGalleryCopy = {
     rowMeta: "24 páginas",
     rights: "Posso importar este arquivo",
     rightsError: "Confirme para importar.",
-    attachments: "Importar também os anexos e as imagens de cada capítulo",
+    attachments: "Importar também os anexos, as imagens e as notas de rodapé de cada capítulo",
     attachmentsError: "Os anexos passam do limite de 50 MB."
   },
   radio: {
