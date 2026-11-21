@@ -544,8 +544,9 @@ export class IngestionService {
   /**
    * The plan of a capture (CHX-1): searchable processing (chunks and embeddings, never a writing or
    * any other generative stage) whatever mode the person saved for imports, because nobody saw the
-   * capture start. With no embedding model ready to run now the capture is stored only and says so
-   * (`stored_only`): a searchable plan would end with no vectors or wait for a download.
+   * capture start. With no LOCAL embedding model ready to run now the capture is stored only and
+   * says so (`stored_only`): a searchable plan would end with no vectors, wait for a download or send
+   * a page nobody chose to share to a remote provider.
    */
   private async capturePlan(
     options: CaptureOptions
@@ -558,16 +559,18 @@ export class IngestionService {
 
   private async captureEmbeddingReady(): Promise<boolean> {
     try {
+      // The application hands in the AI service's answer (`AiService.localEmbeddingReady`), which
+      // also seeds the routes of a library that has none yet.
       if (this.options.captureEmbeddingReady) return await this.options.captureEmbeddingReady();
-      // The route the embedding stage resolves (its class route, then the task route); a route is
-      // returned only when its provider is configured or its local model is installed and ready.
-      return Boolean(
-        await createAiConfigRepository(this.requirePool()).getDefaultTask(
-          "embedding",
-          undefined,
-          aiRouteKeys("embedding", { workloadClass: "embed" })
-        )
+      // Without it: the route the embedding stage resolves (its class route, then the task route),
+      // returned only when its local model is installed and ready or its provider is configured;
+      // only a local one counts.
+      const route = await createAiConfigRepository(this.requirePool()).getDefaultTask(
+        "embedding",
+        undefined,
+        aiRouteKeys("embedding", { workloadClass: "embed" })
       );
+      return Boolean(route && (route.localModelId || route.provider.startsWith("local-")));
     } catch {
       return false;
     }
