@@ -17,7 +17,8 @@
  *     another order, `firstrun-e2e/assertions.ts`).
  * It is REFUSED, not judged, when the arm's record is not what it claims: a run that failed or diverged, a replay
  * instead of a record, a cap that is not the registered one (or its double after a `token_limit`), a cap the run did
- * not run under, or a summary without the digests the guards read.
+ * not run under, or a summary without the digests the guards read. A cap raised while the arm ran (F6 D54, a cap file)
+ * is neither: the run starts under the registered cap and its summary lists the raises; the arm stays valid.
  */
 import { defaultDecisionsLimits } from "@app/ai";
 
@@ -107,6 +108,20 @@ export const goldenSummaryFactsSchema = z
         maxLiveTokens: z.number().nullable()
       })
       .passthrough(),
+    /** A record with a cap file (F6 D54): the start cap, the cap in force at the end and every raise the app read. */
+    tokenCap: z
+      .object({
+        file: z.string(),
+        start: z.number().nullable(),
+        final: z.number().nullable(),
+        capRaises: z.array(
+          z
+            .object({ at: z.string(), from: z.number(), to: z.number(), liveTokens: z.number() })
+            .passthrough()
+        )
+      })
+      .passthrough()
+      .optional(),
     recordRetries: z
       .object({
         calls: z.number(),
@@ -449,7 +464,17 @@ export function requireArmRecord(facts: ArmFacts): void {
       `${facts.arm}: the cap ${facts.cap} is not the registered ${allowed}` +
         `${facts.capDoubled ? " (doubled after a token_limit)" : ""}`
     );
-  if (summary.cassette.maxLiveTokens !== facts.cap)
+  // A raised cap is the arm's own (D54): the run started under the registered cap and ended under the last raise it read.
+  if (summary.tokenCap) {
+    if (summary.tokenCap.start !== facts.cap)
+      throw new ArmConfigurationError(
+        `${facts.arm}: the run's summary says it started under a cap of ${summary.tokenCap.start}, not ${facts.cap}`
+      );
+    if (summary.cassette.maxLiveTokens !== summary.tokenCap.final)
+      throw new ArmConfigurationError(
+        `${facts.arm}: the run's summary ends under a cap of ${summary.tokenCap.final} but its cassette reports ${summary.cassette.maxLiveTokens}`
+      );
+  } else if (summary.cassette.maxLiveTokens !== facts.cap)
     throw new ArmConfigurationError(
       `${facts.arm}: the run's summary says it ran under a cap of ${summary.cassette.maxLiveTokens}, not ${facts.cap}`
     );

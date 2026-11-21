@@ -20,6 +20,7 @@ import {
   readRunRecord,
   writePaidRoute,
   runRecordSchema,
+  type ArmCapRaise,
   type ArmRecord,
   type RunRecord
 } from "./ingestion-ab-arm-runner.ts";
@@ -548,6 +549,8 @@ export interface ArmReport {
   commit: string;
   helperSha256: string;
   cap: number;
+  /** The raises of the cap while the arm ran (F6 D54, arm.json); present only when there was one. */
+  capRaises?: ArmCapRaise[];
   graphWindow: string;
   validity: ArmValidity;
   liveTokens: number;
@@ -620,6 +623,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     commit: loaded.record.commit,
     helperSha256: loaded.record.helperSha256,
     cap: loaded.record.cap,
+    ...(loaded.record.capRaises?.length ? { capRaises: loaded.record.capRaises } : {}),
     graphWindow: loaded.record.graphWindow,
     validity: read.validity,
     recordRetries: read.validity.recordRetries,
@@ -727,6 +731,13 @@ export function renderArmMarkdown(report: ArmReport): string {
     `# ${report.arm}${report.attempt === 2 ? " (rerun)" : ""}: ${v.valid ? "valid" : "VOID"}`,
     "",
     `Build commit ${report.commit.slice(0, 8)}; helper sha256 ${report.helperSha256}; window ${report.graphWindow}; cap ${report.cap}; live tokens ${report.liveTokens}.`,
+    ...(report.capRaises?.length
+      ? [
+          `Cap raised while the arm ran (D54, not a token_limit): ${report.capRaises
+            .map((raise) => `${raise.from} -> ${raise.to} at ${raise.at}`)
+            .join("; ")}.`
+        ]
+      : []),
     ...(v.valid
       ? []
       : ["", "Void because:", ...v.reasons.map((reason) => `- ${describeVoid(reason)}`)]),

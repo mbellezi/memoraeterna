@@ -466,6 +466,47 @@ describe("an arm report", () => {
     expect(markdown).toContain("Live embeddings that are not the note layer's");
   });
 
+  it("lists the raises of the cap and keeps a raised arm valid (F6 D54)", async () => {
+    await init();
+    await fileArm("A1");
+    const folder = join(abFolder(root, run), "A1");
+    const patch = async (name: string, change: (value: Record<string, unknown>) => object) =>
+      writeFile(
+        join(folder, name),
+        JSON.stringify(change(JSON.parse(await readFile(join(folder, name), "utf8"))))
+      );
+    const raises = [
+      { at: "2026-11-23T23:30:00.000Z", from: 1_200_000, to: 1_500_000 },
+      { at: "2026-11-23T23:40:00.000Z", from: 1_500_000, to: 2_000_000 }
+    ];
+    await patch("arm.json", (record) => ({ ...record, capRaises: raises }));
+    await patch("golden-summary.json", (summary) => ({
+      ...summary,
+      cassette: { ...(summary.cassette as object), maxLiveTokens: 2_000_000 },
+      tokenCap: {
+        file: join(folder, "cap"),
+        start: 1_200_000,
+        final: 2_000_000,
+        capRaises: raises.map((raise) => ({ ...raise, liveTokens: 1_000_000 }))
+      }
+    }));
+    const { report } = await writeArmReport(root, run, "A1", 1);
+    expect(report.validity.valid).toBe(true);
+    expect(report.cap).toBe(1_200_000);
+    expect(report.capRaises).toEqual(raises);
+    expect(renderArmMarkdown(report)).toContain(
+      "Cap raised while the arm ran (D54, not a token_limit): 1200000 -> 1500000 at 2026-11-23T23:30:00.000Z; 1500000 -> 2000000 at 2026-11-23T23:40:00.000Z."
+    );
+  });
+
+  it("prints no raise line and no raise field for an arm that ran under its cap", async () => {
+    await init();
+    await fileArm("A1");
+    const { report } = await writeArmReport(root, run, "A1", 1);
+    expect(report).not.toHaveProperty("capRaises");
+    expect(renderArmMarkdown(report)).not.toContain("Cap raised");
+  });
+
   it("prints the record's retries and flags a lever that retried more graph calls than its control", async () => {
     await init();
     const retries = (graph: number) => ({

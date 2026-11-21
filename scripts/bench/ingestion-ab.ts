@@ -22,6 +22,7 @@ import {
   defaultMaxWallMinutes,
   finishArm,
   planArm,
+  raiseArmCap,
   runArm,
   type ArmRequest,
   type RunDeps
@@ -88,6 +89,12 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
         Files an arm whose runner died: copies the golden summary the app left since it started (or files the arm void,
         no summary), sets its end and moves its own lock line aside. Refuses while the runner's process is alive.
 
+  --raise-cap <arm> --run <id> --tokens <n> [--attempt 1|2]
+        Raises a running arm's live-token cap (F6 D54): writes <arm>/cap atomically (the app re-reads it at every check
+        through MEMORA_GOLDEN_MAX_TOKENS_FILE and logs token_limit_raised) and appends the raise to arm.json's capRaises.
+        Refuses a value not above the cap in force, an arm that is not running (a stop already taken is final), an arm
+        launched without a cap file, and any run under the paid-route stop (exit 6). The cumulative stop is unchanged.
+
   --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2]
         Reads the arm's scratch database (read-only SQL) into its export.json (written once, never overwritten). A
         --db file must lie inside the arm's own clone.
@@ -143,6 +150,8 @@ const options = {
   "init-run": { type: "boolean" },
   arm: { type: "string" },
   "arm-finish": { type: "string" },
+  "raise-cap": { type: "string" },
+  tokens: { type: "string" },
   "max-wall-minutes": { type: "string" },
   export: { type: "string" },
   "arm-report": { type: "string" },
@@ -279,6 +288,7 @@ export async function runIngestionAb(
       values["init-run"],
       values.arm !== undefined,
       values["arm-finish"] !== undefined,
+      values["raise-cap"] !== undefined,
       values.export !== undefined,
       values["arm-report"] !== undefined,
       values["panel-pages"],
@@ -330,6 +340,21 @@ export async function runIngestionAb(
         otherJobs: io.otherJobs
       });
       return ok(finished.message);
+    }
+    if (values["raise-cap"] !== undefined) {
+      const arm = armOf(values["raise-cap"], "--raise-cap");
+      const tokens = Number(need(values.tokens, "--tokens"));
+      if (!Number.isSafeInteger(tokens) || tokens <= 0)
+        throw new UsageError("--tokens must be a positive integer (live tokens)");
+      const raised = await raiseArmCap({
+        root,
+        run,
+        arm,
+        attempt: await attemptOf(root, run, arm, values.attempt),
+        tokens,
+        now: io.now
+      });
+      return ok(raised.message);
     }
     if (values.export !== undefined) return ok(await exportMode(values, root, run, io));
     if (values["arm-report"] !== undefined) {

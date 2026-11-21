@@ -28,6 +28,7 @@ import { promptDefinition } from "@app/domain";
 import {
   ArmRunnerError,
   abFolder,
+  armCapInForce,
   armExitCodes,
   armRecordSchema,
   cassetteSpent,
@@ -39,6 +40,7 @@ import {
   findPaidRoute,
   ownAppLeader,
   planArm,
+  raiseArmCap,
   superviseChild,
   readRunRecord,
   runArm,
@@ -263,8 +265,12 @@ describe("planning an arm writes and starts nothing", () => {
       MEMORA_AI_CASSETTE_DIR: ".cache/f6/ab/ab-fixture/A1/cassette",
       MEMORA_GOLDEN_RUN: "scripts/golden/manifest.json",
       MEMORA_GOLDEN_MAX_TOKENS: "1200000",
+      // The arm's cap file (F6 D54): absent until --raise-cap writes it.
+      MEMORA_GOLDEN_MAX_TOKENS_FILE: ".cache/f6/ab/ab-fixture/A1/cap",
       MEMORA_GRAPH_WINDOW: "off"
     });
+    expect(plan.childEnv.MEMORA_GOLDEN_MAX_TOKENS_FILE).toBe(".cache/f6/ab/ab-fixture/A1/cap");
+    expect(plan.record.childEnvironment).toContain("MEMORA_GOLDEN_MAX_TOKENS_FILE");
     expect(plan.record.lanes).toBe("product+record-breaker");
     expect(plan.command).toContain("npm run dev -w @app/desktop");
     expect(plan.strip).toBeNull();
@@ -1717,5 +1723,146 @@ describe("an app that ended with no summary but a Decisions spend is still the h
     expect(
       JSON.parse(await readFile(join(abFolder(root, run), "paid-route.json"), "utf8"))
     ).toMatchObject({ arm: "A1", tokens: 90 });
+  });
+});
+
+describe("raising a running arm's cap (F6 D54, TCAP)", () => {
+  const at = () => new Date(Date.UTC(2026, 10, 25, 22, 0, 0));
+  const folderOf = (arm: ArmName = "A1") => join(abFolder(root, run), arm);
+  const raise = (tokens: number, extra: Partial<Parameters<typeof raiseArmCap>[0]> = {}) =>
+    raiseArmCap({ root, run, arm: "A1", attempt: 1, tokens, now: at, ...extra });
+
+  /** Launches A1 with a fake app that runs `during` while it is alive, then leaves a summary. */
+  async function launchA1(during: (env: Record<string, string>) => Promise<void>) {
+    await writeRun();
+    await makeScratch("A1");
+    return runArm(requestFor("A1"), {
+      now: (() => {
+        let tick = 0;
+        return () => new Date(Date.UTC(2026, 10, 25, 21, 0, tick++));
+      })(),
+      pid: () => 4242,
+      startApp: async ({ env, logPath, onSpawn }) => {
+        await onSpawn?.(9100);
+        await writeFile(logPath, "log\n");
+        await during(env);
+        const directory = join(root, ".cache", "golden", "runs", "2026-11-25T21-00-05-000Z");
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          join(directory, "summary.json"),
+          JSON.stringify({
+            format: "memora-golden-run",
+            startedAt: "2026-11-25T21:00:05.000Z",
+            status: "completed"
+          })
+        );
+        return { exitCode: 0 };
+      },
+      leaderInfo: () => ({ start: "Wed Nov 25 21:00:00 2026", command: "npm run dev" })
+    });
+  }
+
+  it("writes the arm's cap file atomically and records the raise, which the finished record keeps", async () => {
+    const seen: { env?: Record<string, string>; first?: unknown; second?: unknown } = {};
+    const result = await launchA1(async (env) => {
+      seen.env = env;
+      seen.first = await raise(1_500_000);
+      seen.second = await raise(2_400_000);
+    });
+    expect(result.exitCode).toBe(armExitCodes.ok);
+    // The child read the file through its environment: the arm's own folder, relative to the root.
+    expect(seen.env!.MEMORA_GOLDEN_MAX_TOKENS_FILE).toBe(".cache/f6/ab/ab-fixture/A1/cap");
+    expect(seen.first).toMatchObject({ from: 1_200_000, to: 1_500_000 });
+    expect(seen.second).toMatchObject({ from: 1_500_000, to: 2_400_000 });
+    expect(await readFile(join(folderOf(), "cap"), "utf8")).toBe("2400000\n");
+    // No temporary file is left beside it.
+    expect((await readdir(folderOf())).filter((name) => name.includes(".tmp-"))).toEqual([]);
+    const finished = armRecordSchema.parse(
+      JSON.parse(await readFile(join(folderOf(), "arm.json"), "utf8"))
+    );
+    expect(finished.finishedAt).not.toBeNull();
+    expect(finished.pgid).toBe(9100);
+    expect(finished.cap).toBe(1_200_000);
+    expect(finished.capRaises).toEqual([
+      { at: "2026-11-25T22:00:00.000Z", from: 1_200_000, to: 1_500_000 },
+      { at: "2026-11-25T22:00:00.000Z", from: 1_500_000, to: 2_400_000 }
+    ]);
+  });
+
+  it("refuses a value not above the cap in force, and writes nothing", async () => {
+    await launchA1(async () => {
+      for (const tokens of [1_200_000, 900_000])
+        await expect(raise(tokens)).rejects.toThrow(/is not above A1's cap in force 1200000/);
+      expect(existsSync(join(folderOf(), "cap"))).toBe(false);
+      await raise(2_000_000);
+      await expect(raise(1_500_000)).rejects.toThrow(/cap in force 2000000/);
+      // A larger value already in the file (written by hand) is the cap in force too.
+      await writeFile(join(folderOf(), "cap"), "3000000");
+      await expect(raise(2_500_000)).rejects.toThrow(/cap in force 3000000/);
+      await expect(raise(Number.NaN)).rejects.toThrow("--tokens must be a positive integer");
+    });
+    const finished = armRecordSchema.parse(
+      JSON.parse(await readFile(join(folderOf(), "arm.json"), "utf8"))
+    );
+    expect(finished.capRaises?.map((entry) => entry.to)).toEqual([2_000_000]);
+  });
+
+  it("refuses an arm that is not filed, has finished, or was launched without a cap file", async () => {
+    await writeRun();
+    await expect(raise(2_000_000)).rejects.toThrow(/is not filed under ab-fixture/);
+    await launchA1(async () => undefined);
+    // A stop already taken is final: a raise resumes nothing.
+    await expect(raise(2_000_000)).rejects.toThrow(/is finished: a raise does not resume/);
+    expect(existsSync(join(folderOf(), "cap"))).toBe(false);
+    // A record filed before TCAP names no cap file (and parses: capRaises is optional).
+    const old = await planArmUnchecked("A2", 1);
+    await mkdir(folderOf("A2"), { recursive: true });
+    await writeFile(
+      join(folderOf("A2"), "arm.json"),
+      JSON.stringify({
+        ...old,
+        startedAt: "2026-11-21T20:00:00.000Z",
+        finishedAt: null,
+        exitCode: null,
+        summary: null,
+        cassette: ".cache/f6/ab/ab-fixture/A2/cassette"
+      })
+    );
+    expect(
+      armRecordSchema.parse(JSON.parse(await readFile(join(folderOf("A2"), "arm.json"), "utf8")))
+        .capRaises
+    ).toBeUndefined();
+    await expect(raise(2_000_000, { arm: "A2" })).rejects.toThrow(
+      /launched without a cap file \(a build before TCAP\)/
+    );
+  });
+
+  it("cannot lift the paid-route stop: exit 6 and nothing written", async () => {
+    await launchA1(async () => {
+      await writeFile(join(abFolder(root, run), "paid-route.json"), "{}");
+      const error = await raise(2_000_000).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ArmRunnerError);
+      expect((error as ArmRunnerError).exitCode).toBe(armExitCodes.paidRoute);
+      expect(existsSync(join(folderOf(), "cap"))).toBe(false);
+    });
+  });
+
+  it("reads the cap in force from the record, its raises and a larger file", async () => {
+    const record = armRecordSchema.parse({
+      ...(await planArmUnchecked("A1", 1)),
+      env: { MEMORA_GOLDEN_MAX_TOKENS_FILE: ".cache/f6/ab/ab-fixture/A1/cap" },
+      cassette: "c",
+      startedAt: "",
+      finishedAt: null,
+      exitCode: null,
+      summary: null,
+      capRaises: [{ at: "x", from: 1_200_000, to: 1_800_000 }]
+    });
+    expect(await armCapInForce(root, record)).toBe(1_800_000);
+    await mkdir(folderOf(), { recursive: true });
+    await writeFile(join(folderOf(), "cap"), "not a number");
+    expect(await armCapInForce(root, record)).toBe(1_800_000);
+    await writeFile(join(folderOf(), "cap"), " 2500000\n");
+    expect(await armCapInForce(root, record)).toBe(2_500_000);
   });
 });
