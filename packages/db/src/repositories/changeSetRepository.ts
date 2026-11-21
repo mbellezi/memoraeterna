@@ -366,6 +366,8 @@ export const changeSetSql = {
     ), levels(id, depth) as (
       -- The depth below the root, top down over the nodes alone (each node once), not a walk up
       -- from every node counted per node.
+      -- A chain deeper than the ceiling (corrupt data only) is not reached from the root within it and
+      -- reads 0 (the earlier per-node count read ceiling + 1).
       select n.id, 0 from nodes n where n.parent_id is null
       union all
       select n.id, l.depth + 1 from levels l join nodes n on n.parent_id = l.id
@@ -1117,7 +1119,8 @@ export function createChangeSetRepository(pool: PgPool) {
               ...items.keys()
             ])
           ];
-          const left = leftParentIds(events);
+          // The parents a moved topic left are read only for the siblings' stay blocks.
+          const left = options.includeSiblings ? leftParentIds(events) : [];
           const current =
             touched.length > 0
               ? (
@@ -1201,7 +1204,12 @@ export function createChangeSetRepository(pool: PgPool) {
             applied
           });
           const siblingNodes = filled.nodes.filter((node) => !baseIds.has(node.id));
-          const siblingItems = siblingNodes.reduce((sum, node) => sum + node.itemsBefore, 0);
+          // Today's items of the siblings shown, the same base as the total (not the rebuilt counts).
+          const todayOf = byTopic(currentCounts, (row) => row.n);
+          const siblingItems = siblingNodes.reduce(
+            (sum, node) => sum + (todayOf.get(node.id) ?? 0),
+            0
+          );
           return {
             kind: "topic",
             summary,

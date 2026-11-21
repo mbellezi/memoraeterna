@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
-import { createChangeSetRepository } from "./changeSetRepository.js";
+import { changeSetSql, createChangeSetRepository } from "./changeSetRepository.js";
 import { createTopicTreeRepository } from "./topicTreeRepository.js";
 
 // `changes.diff` of a topic change-set on a real PostgreSQL (F6 T185, spec 3.2): the moved items as
@@ -620,6 +620,8 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
 
   it("gives the stay blocks of the parent a moved topic left, and shows a sibling created later as today's tree has it", async () => {
     const plain = await diff("v");
+    // The plain diff is the diff it always was: neither the parent Z left nor its other child.
+    expect(plain.byId.has(lab.y)).toBe(false);
     expect(plain.byId.has(lab.y2)).toBe(false);
     const wide = await diff("v", true);
     // Z left Y for X: Y is listed as context (the parent it left) with its other child Y2 as a stay
@@ -684,6 +686,136 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
     expect(await changes().diff("topic", setId, { includeSiblings: true })).toEqual(
       await changes().diff("topic", setId, { includeSiblings: true })
     );
+  });
+
+  /** Notes beyond the fixed ones, copied from note 1's source and passage. */
+  async function extraNotes(count: number): Promise<string[]> {
+    const rows = await db().query<{ id: string }>(
+      `insert into atomic_notes (id, title, body_markdown, idea_statement, status, supersession_status,
+         ownership, created_from_source_item_id, owning_source_item_id, evidence_chunk_id,
+         generation_provider, generation_model, generation_runtime, generation_prompt_version,
+         generation_key, language, created_at, updated_at)
+       select gen_random_uuid(), 'Extra ' || n, 'Body.', 'Idea.', 'active', 'current', 'source',
+              s.created_from_source_item_id, s.owning_source_item_id, s.evidence_chunk_id,
+              'seed', 'seed', 'local', 'seed', 'extra-' || gen_random_uuid() || n, 'en', now(), now()
+         from atomic_notes s, generate_series(1, $2::int) n where s.id = $1
+       returning id`,
+      [note.n1, count]
+    );
+    return rows.rows.map((row) => row.id);
+  }
+
+  const renamePayload = (title: string) => ({
+    title,
+    nameState: "named" as const,
+    nameSource: "llm" as const,
+    nameLanguage: "en",
+    namedChangeSetId: null,
+    aliases: []
+  });
+  const renamed = (id: string, from: string, to: string): StructureEvent => ({
+    op: "topic.rename",
+    topicId: id,
+    before: renamePayload(from),
+    after: renamePayload(to)
+  });
+
+  it("gives every context row the depth below the root, ancestors first, through a retired topic and the left-parent seeds", async () => {
+    // Root > A > B (retired) > C > D, A > E, A > LP. Seeds C and E share A; LP is a left parent.
+    const [a, b, c, d, e, lp] = Array.from({ length: 6 }, () => randomUUID());
+    await apply("rebalance", [
+      created(a!, rootId, "Chain A", 30),
+      created(b!, a!, "Chain B", 0),
+      created(c!, b!, "Chain C", 0),
+      created(d!, c!, "Chain D", 0),
+      created(e!, a!, "Chain E", 1),
+      created(lp!, a!, "Chain LP", 2)
+    ]);
+    await db().query("update topics set retired_at = now() where id = $1", [b]);
+    const rows = (
+      await db().query<{
+        id: string;
+        parentId: string | null;
+        touched: boolean;
+        retired: boolean;
+        depth: number;
+      }>(changeSetSql.topicContext, [[c, e], 16, [lp]])
+    ).rows;
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    // D is neither a seed nor an ancestor of one; the retired B still hangs C from A.
+    expect([...byId.keys()].sort()).toEqual([rootId, a, b, c, e, lp].sort());
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.depth]))).toEqual({
+      [rootId]: 0,
+      [a!]: 1,
+      [b!]: 2,
+      [c!]: 3,
+      [e!]: 2,
+      [lp!]: 2
+    });
+    expect(byId.get(b!)).toMatchObject({ retired: true, touched: false });
+    expect(byId.get(c!)).toMatchObject({ touched: true });
+    expect(byId.get(lp!)).toMatchObject({ touched: false });
+    // Ancestors come before what hangs from them in depth order, so the 200-node cap keeps them.
+    const ordered = [...rows].sort((left, right) => left.depth - right.depth);
+    for (const row of ordered)
+      if (row.parentId) expect(byId.get(row.parentId)!.depth).toBe(row.depth - 1);
+    // A chain deeper than the depth ceiling (corrupt data only) reads depth 0 here: the walk stops at
+    // the ceiling and the node is not reached from the root (the earlier count read ceiling + 1).
+  });
+
+  it("counts a topic past the node cap's moves in the listed topic's numbers and in flowsHidden", async () => {
+    // 210 renamed topics under the root (the cap lists 199 of them after the root) and a topic S below
+    // the first, which sends 50 notes to T; T sorts first among the renamed (it takes in 50), S is deeper.
+    const target = randomUUID();
+    const first = randomUUID();
+    const others = Array.from({ length: 208 }, () => randomUUID());
+    const source = randomUUID();
+    const notes = await extraNotes(50);
+    const all = [target, first, ...others];
+    await apply("rebalance", [
+      ...all.map((id, index) => created(id, rootId, `Old ${index}`, 40 + index)),
+      created(source, first, "Source", 0),
+      ...notes.map((id) => place(id, source))
+    ]);
+    const setId = await apply("rebalance", [
+      ...notes.map((id) => move(id, source, target)),
+      ...all.map((id, index) => renamed(id, `Old ${index}`, `New ${index}`))
+    ]);
+    cs.capMove = setId;
+    const { answer, byId } = await diff("capMove");
+    expect(answer.nodes).toHaveLength(changeSetReadLimits.diffNodesMax);
+    expect(byId.has(source)).toBe(false);
+    expect(answer.hidden).toBeGreaterThan(0);
+    // The listed topic counts all 50 notes; the flow from the unlisted topic is cut and counted.
+    expect(byId.get(target)).toMatchObject({ itemsBefore: 0, itemsAfter: 50, itemsIn: 50 });
+    expect(answer.flows).toEqual([]);
+    expect(answer.flowsHidden).toBe(50);
+    expect(answer.countsClamped).toBe(false);
+  });
+
+  it("counts the items the hidden siblings hold today, though a later change-set touched a shown one", async () => {
+    // Q has 210 children; the change-set renames the first, so 197 siblings fit and 12 are left out.
+    const parent = randomUUID();
+    const children = Array.from({ length: 210 }, () => randomUUID());
+    await apply("rebalance", [
+      created(parent, rootId, "Siblings", 99),
+      ...children.map((id, position) => created(id, parent, `Child ${position}`, position))
+    ]);
+    const setId = await apply("rebalance", [renamed(children[0]!, "Child 0", "Renamed child")]);
+    cs.siblingBase = setId;
+    // Later: one note into a shown sibling (position 1), three into the last, which is left out.
+    const later = await extraNotes(4);
+    await apply("rebalance", [
+      place(later[0]!, children[1]!),
+      place(later[1]!, children[209]!),
+      place(later[2]!, children[209]!),
+      place(later[3]!, children[209]!)
+    ]);
+    const { answer, byId } = await diff("siblingBase", true);
+    expect(byId.get(children[1]!)).toMatchObject({ itemsBefore: 0, itemsAfter: 0 });
+    expect(byId.has(children[209]!)).toBe(false);
+    // Today the hidden siblings hold the three notes; the shown sibling's one note is not among them.
+    expect(answer.siblingsHidden).toEqual({ topics: 12, items: 3 });
   });
 
   it("reads a change-set of a retired tree as it reads one of the active tree", async () => {
