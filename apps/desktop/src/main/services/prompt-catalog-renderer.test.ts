@@ -19,8 +19,15 @@ import {
   promptFingerprint,
   promptPinWithCandidate,
   embeddingPromptIdentity,
-  stagePromptFingerprints
+  legacyStagePromptFingerprints,
+  stagePromptFingerprints,
+  windowedGraphPromptIds
 } from "./prompt-runtime.js";
+import {
+  defaultIngestionConfig,
+  ingestionConfigForRun,
+  type IngestionConfig
+} from "../config/ingestion-levers.js";
 const locales = {
   en: "Synthetic input",
   "pt-BR": "Entrada sintética",
@@ -160,6 +167,71 @@ describe("prompt catalog deterministic renderer", () => {
     pin.entries.find((e) => e.id === "embedding.query_instruction")!.fields.body +=
       " Prioritize exact definitions.";
     expect(embeddingPromptIdentity(pin)).toMatch(/^[a-f0-9]{64}$/);
+  });
+});
+
+/**
+ * The knowledgeGraph stage fingerprints of 237691b0, before the windowed extraction's two prompts
+ * were registered (F6 D15, T183 review FP-1). Every graph receipt and ingestion run stores this
+ * value and the reuse decision compares it, so neither lever may move it: the window prompts are
+ * left out of the family (`windowedGraphPromptIds`) and fingerprinted in the receipt's window block.
+ */
+describe("the knowledgeGraph stage fingerprints with the windowed extraction's prompts registered", () => {
+  const today = {
+    codexOrUnset: "edc237587c832f87148212c62cbf883ce2acae6d4a3ee4e8e8cc7c05aa84f627",
+    otherProvider: "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94",
+    legacy: "766fec8c060f644ee615f7a81bcf0723ffdc02b2f9a811ee7ecb942c25f1ac8d",
+    legacyOtherProvider: "a554f365d27603e5c6d878f7c97fdf2b64fd2d539bee193b03c1a4da381b7859"
+  };
+  const levers: Record<string, IngestionConfig> = {
+    off: defaultIngestionConfig,
+    on: ingestionConfigForRun({ MEMORA_GRAPH_WINDOW: "10500" }, { isPackaged: false })
+  };
+
+  it.each(Object.keys(levers))("keeps today's five values with the levers %s", (arm) => {
+    expect(levers[arm]!.levers.windowedExtraction.enabled).toBe(arm === "on");
+    const pin = defaultPromptPin();
+    expect(stagePromptFingerprints(pin).knowledgeGraph).toBe(today.codexOrUnset);
+    expect(stagePromptFingerprints(pin, false, ["openai-codex"]).knowledgeGraph).toBe(
+      today.codexOrUnset
+    );
+    expect(stagePromptFingerprints(pin, false, "local").knowledgeGraph).toBe(today.otherProvider);
+    expect(legacyStagePromptFingerprints().knowledgeGraph).toBe(today.legacy);
+    expect(
+      legacyStagePromptFingerprints({ "knowledge-graph-generation": "local" }).knowledgeGraph
+    ).toBe(today.legacyOtherProvider);
+  });
+
+  it("registers the window prompts and fingerprints them apart from the stage", () => {
+    const ids = promptDefinitions.map((definition) => definition.id);
+    for (const id of windowedGraphPromptIds) expect(ids).toContain(id);
+    const pin = defaultPromptPin();
+    const graphIds = ids.filter((id) => id.startsWith("graph."));
+    expect(promptFingerprint(graphIds, pin)).not.toBe(today.codexOrUnset);
+    expect(
+      promptFingerprint(
+        graphIds.filter((id) => !(windowedGraphPromptIds as readonly string[]).includes(id)),
+        pin
+      )
+    ).toBe(today.codexOrUnset);
+    expect(promptFingerprint(windowedGraphPromptIds, pin)).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("moves the stage on a batch prompt edit and leaves it on a window prompt edit", () => {
+    const edit = (pin: ReturnType<typeof defaultPromptPin>, id: string) => {
+      const fields = pin.entries.find((entry) => entry.id === id)!.fields;
+      expect(typeof fields.body).toBe("string");
+      fields.body += " Be brief.";
+      return pin;
+    };
+    const pin = edit(defaultPromptPin(), "graph.source_chunks");
+    expect(stagePromptFingerprints(pin).knowledgeGraph).not.toBe(today.codexOrUnset);
+    const windowEdit = edit(defaultPromptPin(), "graph.source_window");
+    // A window prompt edit leaves the stage alone; the receipt's window fingerprint records it.
+    expect(stagePromptFingerprints(windowEdit).knowledgeGraph).toBe(today.codexOrUnset);
+    expect(promptFingerprint(windowedGraphPromptIds, windowEdit)).not.toBe(
+      promptFingerprint(windowedGraphPromptIds, defaultPromptPin())
+    );
   });
 });
 

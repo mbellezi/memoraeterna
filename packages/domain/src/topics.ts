@@ -262,6 +262,13 @@ export const TopicNodeSummarySchema = z
     nameState: TopicNameStateSchema,
     management: TopicManagementSchema,
     items: count,
+    /**
+     * `items` told apart (FU-09): the notes and the sources placed in the subtree, `noteItems` +
+     * `sourceItems` = `items`, so a row can read "N notas · M fontes". Absent in an answer that
+     * predates the split; a reader then says "N itens".
+     */
+    noteItems: count.optional(),
+    sourceItems: count.optional(),
     directItems: count,
     unsorted: count,
     children: count,

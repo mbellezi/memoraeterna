@@ -710,13 +710,26 @@ Registered at `9207f945`. Deadline: before O-AB's first arm (the night of Mon 11
   once, like any void arm (X7c2's void pass read 29.5 calls per chapter against 36.36); X7N comes from these runs, so
   the same rule covers it.
 - **Validity:** each arm's report lists live calls by operation. A live call of `atomic_note_generation`,
-  `atomic_note_repair` or an embedding voids the arm (the note layer must be A1's); live ranker decide and
+  `atomic_note_repair` or a note-layer embedding (operation `note_creation_embedding`, `note_embedding` or
+  `note_matching_embedding`) voids the arm (the note layer must be A1's); *Amended 2026-11-21 before A1 (D53, R1): the
+  words said "or an embedding", which voids every stripped arm by construction, because re-asked extraction names
+  entities and predicates differently and their identity embeddings miss the cassette; other live embeddings are
+  expected, counted per operation in the arm report, and the notes digest guard protects the note layer.* Live ranker decide and
   `relation_typing` calls are allowed (timing moves the matching neighbours: in deterministic mode a run decides its
   own notes as they arrive, `golden-runner.ts:72-77`, verified), counted in R30 like any call and reported per arm;
   the notes digest guard stays. A provider incident (stall, open breaker, 429/5xx, retry exhaustion) or a
   `token_limit` stop voids the arm, which runs again once (after a `token_limit`, with the cap doubled; not a provider
-  incident); a second void makes the comparison inconclusive. A1 records with the first-run record retry ported to the
+  incident); a second void makes the comparison inconclusive. *Amended 2026-11-21 before A1 (D53, R4): a transient
+  failure that the record's retry answers is not a provider incident in any arm; each arm report prints
+  `recordRetries` (calls, recovered, exhausted, by task) and the final table has a column for it; a lever whose recovered
+  retries on `graph_source_chunks` exceed its control's is flagged (information, no gate). D53, R5: A1's replayable rule
+  stays (any failed row voids) and the arm report lists failed rows by task and lane beside the void reason.* A1 records with the first-run record retry ported to the
   golden runner (T182), so a transient remote failure is retried in the record, not left as a gap in CA1.
+  *Amended 2026-11-21 before A1 (D53, R8): a row on the paid Decisions route (an export row on provider
+  `openai-decisions`, a summary or a cassette that counts Decisions tokens) is a hard stop of the whole A/B, never a
+  rerun: the report files `paid-route.json` (arm, attempt, rows, tokens; no key), every arm refuses with exit code 6
+  while it exists or any filed attempt shows the spend, and no flag clears it; the orchestrator looks at how the route
+  was switched on and moves the file aside by hand.*
 - **Per-arm cap:** the golden runner refuses a record without `MEMORA_GOLDEN_MAX_TOKENS` and stops at it with
   `token_limit` (`golden-runner.ts:544-546,1593-1596`, verified): 1,200,000 for A1 and 900,000 for A2, B1, B2, A3 and
   L2a (about 1.5× each arm's forecast), written in the report before the arm. The cumulative stop (3.5M) is checked by
@@ -748,8 +761,12 @@ Registered at `9207f945`. Deadline: before O-AB's first arm (the night of Mon 11
   (paired): for each summary i judged in both arms, d_i = w_i(B1) − w_i(A2), where w = 1 when the majority of the three
   judges says "worse" and 0 otherwise (a 1-1-1 split counts as "same"); m is the mean of d_i and hw = 1.96 × sd(d) /
   √n. Panel pass: m ≤ 0.05. Panel fail: m − hw > 0.05. Panel inconclusive: m > 0.05 and m − hw ≤ 0.05. After B2/A3 the
-  same rule on the pooled d_i.
-- **Guards:** notes digest (sorted note texts' hash) equal across A1, A2, B1; 0 failed graph stages; repair + salvage
+  same rule on the pooled d_i. *Amended 2026-11-21 before A1 (D53, R3): a summary present in one arm of a pair and
+  missing in the other, in either direction, makes the panel inconclusive and is listed; otherwise the rule above
+  (m and its half-width only).*
+- **Guards:** notes digest (sorted note texts' hash) equal across A1, A2, B1; 0 failed graph stages (*Amended 2026-11-21
+  before A1 (D53, R2): this and the deadline guard below read the lever arm's own counts for a fail; a count above 0 in
+  A1 or in a control makes that comparison inconclusive, with a reason naming the arm*); repair + salvage
   share = (repair calls + first answers kept only by salvage) / first extraction calls, per arm, from the arm's
   cassette entries and `ai_task_runs.is_repair`, B1's ≤ A1's + 2 points (`scripts/golden/graph-salvage-share.ts`, which
   T182 reworks: today it selects answers by the old prompt text and reports kept-over-rejected, `:2-4,47,62-64`); 0
@@ -1016,13 +1033,14 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (18; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (19; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
 | `apps/desktop/src/renderer/**/*.screen.tsx` | screens | screen modules (the screens tool's entries) |
 | `apps/desktop/src/renderer/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}` | screens | the frames, parts, copy and fake data that screen modules share |
 | `apps/desktop/src/renderer/workspace/screen-locale.ts` | screens | the screens' locale (`screenTranslator`) |
+| `apps/desktop/src/renderer/workspace/screen-variant.ts` | tests | the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it; no screen does until T212, T213 and T216 land (the entry then moves to `screens`) |
 | `apps/desktop/src/renderer/settings/sections/general/section-screen.tsx` | screens | the Settings sections' screen frame |
 | `apps/desktop/src/renderer/**/*-fixtures.{ts,tsx}` | screens | the fake data of screen modules |
 | `apps/desktop/src/renderer/workspace/surfaces.ts` | screens | the surface registry the screens tool reads |
@@ -1199,6 +1217,33 @@ build (Wed 12-02 night aggressive, Thu 12-03 night likely).
 
 *To fill:* one row per change of a step's command, argv, environment or timeout after I-01 — the orchestrator with
 each such change (a defect card's step fix with its test, or a calibration).
+
+### Ingestion A/B rulings added before A1 (D53, section 4)
+
+- *Amended 2026-11-21 before A1 (D53, R6):* R30 counts calls on remote generative lanes. Rows on a local lane (local
+  reranking, embeddings) are not in R30, as in X7 and in today's figure of about 27. "Counted in R30 like any call"
+  applies to a decide or `relation_typing` call when it ran on the remote lane. The arm report keeps listing the local
+  rows per task.
+- *Amended 2026-11-21 before A1 (D53, R7):* `mixedRows` (rows that name chapters together with a single-document root,
+  attributed to the chapters) is printed by O1 and by every arm report. O1's reading must show 0 on the reference run;
+  otherwise the orchestrator decides the attribution before A1.
+- *Amended 2026-11-21 before A1 (D53, R9):* O1 read `mixedRows` 44 of 1,774 calls on the reference run. The
+  attribution stays as `scripts/golden/r30.ts` counts it: such a row goes to the chapters only. Every registered figure
+  was produced by that rule, every arm is counted by it alike, and it errs against the lever. `mixedRows` stays printed
+  per arm and is compared between a lever arm and its control when the report is read (information, no gate).
+
+### O1's reading (2026-11-21, $0; `.cache/f6/ab/o1/o1.md`, `o1.json`, `o1.log`)
+
+- Reference: F4's GOLDN2 (golden-small, pin extraction, started 2026-10-24T09:21:43Z), exported read-only from a
+  scratch clone of its database: 30 source items, 28 holding chunks, 195 chunks, 1,774 calls, 511 entities.
+- No-lever dry run on that recorded run: R30 41.04 (E2 would read 41.04, fit), X7N 51.4, unresolved rows 0, mixed
+  rows 44.
+- **R30 forecast of L1 + L2b: 21.93 per 30-chunk chapter, above 14.5, so T184 runs** (windows of 10,500 characters at
+  chunk boundaries over the recorded chunk sizes; the recorded coverage-repair rate 0.4158; one summary call per
+  chapter within the product's 24,371-character budget, else map and reduce; every other recorded call kept; model
+  check at 3,500 characters: 98 modelled first graph calls against 101 recorded).
+- Floor pre-estimate: **none** (one live, unpinned golden-small recording with a database exists, LIVE-R1 of
+  2026-11-18; a pair needs two), so the floor threshold in force is **0.85**.
 
 ### Exit section (T234)
 

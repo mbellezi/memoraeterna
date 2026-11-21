@@ -19,6 +19,7 @@ import {
 } from "@app/domain";
 
 import { currentNoteSql, shownNoteRelationSql } from "./note-relation-sql.js";
+import { readNoteSuccessors } from "./noteSuccessor.js";
 import { questionCitedNotesSql } from "./questionCitationSql.js";
 import { currentSourceRelationSql } from "./sourceRelationRepository.js";
 import { currentDocumentSql, sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
@@ -46,6 +47,8 @@ interface Facts {
   title: string;
   status: ObjectStatus;
   redirectTo?: string;
+  /** A note's handover to its live successor (`redirectTo` is that note's address). */
+  mergedAt?: Date;
   /** Raw text of the preview; plain-texted when the summary is built. */
   raw: string;
   language: string | null;
@@ -61,6 +64,7 @@ interface FactRow extends QueryResultRow {
   updatedAt: Date;
   status?: ObjectStatus;
   redirectTo?: string | null;
+  current?: boolean;
 }
 
 const key = (kind: ObjectKind, id: string) => `${kind}/${id}`;
@@ -447,6 +451,20 @@ export function createObjectReadRepository(db: Queryable) {
       else entry = { ...base, status: "current", counts: { answers: count("answers") } };
       found.set(key(kind, row.id), entry);
     }
+    if (kind === "note") {
+      // A note taken out of use that was merged or split into one live note names it (F6 ND5);
+      // `status` stays as it was, `retired`.
+      const successors = await readNoteSuccessors(
+        db,
+        result.rows.filter((row) => !row.current).map((row) => row.id)
+      );
+      for (const [id, successor] of successors) {
+        const entry = found.get(key("note", id));
+        if (!entry) continue;
+        entry.redirectTo = toAddress("note", successor.successorId);
+        entry.mergedAt = successor.mergedAt;
+      }
+    }
     return found;
   };
 
@@ -541,6 +559,7 @@ export function createObjectReadRepository(db: Queryable) {
           title: found.title,
           status: found.status,
           ...(found.redirectTo ? { redirectTo: found.redirectTo } : {}),
+          ...(found.mergedAt ? { mergedAt: found.mergedAt.toISOString() } : {}),
           preview,
           ...(found.language ? { language: found.language } : {}),
           updatedAt: found.updatedAt.toISOString(),

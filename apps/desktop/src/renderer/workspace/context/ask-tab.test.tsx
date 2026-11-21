@@ -30,7 +30,8 @@ const question = (n: number, scope: AskScope): QuestionListItemView => ({
   status: "complete",
   createdAt: "2026-11-10T10:00:00.000Z",
   updatedAt: "2026-11-10T10:00:00.000Z",
-  answerCount: 1
+  answerCount: 1,
+  citationCount: null
 });
 
 const view = (t: typeof en, props: Partial<AskViewProps> = {}) =>

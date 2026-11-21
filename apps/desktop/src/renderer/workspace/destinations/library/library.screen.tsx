@@ -199,7 +199,9 @@ const question = (
   scope: unknown,
   status: string,
   answerCount: number,
-  days: number
+  days: number,
+  /** The citations of the latest answer; null while the question has no stored answer (ND11). */
+  citationCount: number | null
 ) => ({
   id: uuid(300 + n),
   text,
@@ -208,7 +210,8 @@ const question = (
   status,
   createdAt: at(days, 20, 15),
   updatedAt: at(days, 20, 20),
-  answerCount
+  answerCount,
+  citationCount
 });
 
 const questions = [
@@ -218,7 +221,8 @@ const questions = [
     { kind: "library" },
     "complete",
     1,
-    1
+    1,
+    6
   ),
   question(
     2,
@@ -226,7 +230,8 @@ const questions = [
     { kind: "topic", topicId: nutrition.id },
     "complete",
     2,
-    3
+    3,
+    11
   ),
   question(
     3,
@@ -234,7 +239,17 @@ const questions = [
     { kind: "sources", sourceIds: [uuid(2), uuid(7)] },
     "complete",
     1,
-    9
+    9,
+    0
+  ),
+  question(
+    4,
+    "Como a salmoura muda o sabor do chucrute?",
+    { kind: "library" },
+    "running",
+    0,
+    0,
+    null
   )
 ];
 

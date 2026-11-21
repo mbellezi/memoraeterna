@@ -6,9 +6,20 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { processingPresetStages } from "@app/domain";
 import type { SourceRelationChunk } from "@app/db";
-import type { AiCassetteStats } from "@app/ai";
+import {
+  AiCassette,
+  AiModelRegistry,
+  AiProviderError,
+  setAiAdapterDecorator,
+  type AiCassetteStats,
+  type AiModelAdapter,
+  type AiModelDescriptor,
+  type AiTaskRequest,
+  type AiTaskResult
+} from "@app/ai";
 
 import {
+  buildGoldenSummary,
   classifyGoldenLibrary,
   mergeGoldenManifests,
   contentDigest,
@@ -19,6 +30,8 @@ import {
   goldenSourcePath,
   goldenUserAgent,
   importSources,
+  installGoldenRecordRetry,
+  isDeciderSkip,
   prepareGoldenRun,
   readGoldenRunEnvironment,
   readLimitedBody,
@@ -127,6 +140,8 @@ beforeEach(async () => {
   );
 });
 afterEach(async () => {
+  // A recording's preparation installs the process-wide adapter decorator (the record retry).
+  setAiAdapterDecorator(null);
   await rm(workspace, { recursive: true, force: true });
 });
 
@@ -225,7 +240,8 @@ function fakeServices(
     limitLiveTokens: (max: number | null) => {
       calls.push(["limitLiveTokens", max]);
       limits.push(max);
-    }
+    },
+    wrap: (adapter: AiModelAdapter) => adapter
   };
   return {
     calls,
@@ -2061,7 +2077,8 @@ describe("golden topics: G1 and the topic barrier (D23)", () => {
           : behavior.replayMissesAfterRelease
             ? stats("replay")
             : stats("record"),
-      limitLiveTokens: () => undefined
+      limitLiveTokens: () => undefined,
+      wrap: (adapter: AiModelAdapter) => adapter
     };
     const ingestion = {
       captureWebPage: async () => imported("web"),
@@ -2335,5 +2352,342 @@ describe("golden topic lane waiting", () => {
     await expect(waitForTopicLane(options)).rejects.toThrow(
       "still had queued or running topic jobs"
     );
+  });
+});
+
+describe("the record's retry of the golden runner (F6 T182, FRMISS)", () => {
+  const descriptor: AiModelDescriptor = {
+    providerId: "openai-codex",
+    modelId: "gpt-test",
+    runtime: "remote",
+    capabilities: ["knowledge-graph-generation"],
+    parameterCapabilities: {},
+    limits: {},
+    requirements: { network: true }
+  };
+  const request = (input: string): AiTaskRequest => ({
+    taskType: "knowledge-graph-generation",
+    input,
+    modelId: "gpt-test",
+    requiredCapabilities: ["knowledge-graph-generation"],
+    parameters: {},
+    metadata: {}
+  });
+  const stalled = () =>
+    new AiProviderError("AI provider stream stalled for 20000 ms.", {
+      kind: "stalled",
+      transient: true
+    });
+
+  /** A remote provider that fails its first calls with the given errors, then answers. */
+  class Flaky implements AiModelAdapter {
+    public calls = 0;
+    public constructor(private readonly failures: Array<() => Error> = []) {}
+    public describe() {
+      return descriptor;
+    }
+    public canHandle() {
+      return true;
+    }
+    public async run(call: AiTaskRequest): Promise<AiTaskResult> {
+      this.calls += 1;
+      const failure = this.failures[this.calls - 1];
+      if (failure) throw failure();
+      return {
+        taskType: call.taskType,
+        output: { entities: [call.input] },
+        providerId: descriptor.providerId,
+        modelId: descriptor.modelId,
+        runtime: "remote",
+        durationMs: 5,
+        inputTokens: 10,
+        outputTokens: 4
+      };
+    }
+  }
+
+  const fastTiming = { delaysMs: [1, 1, 1], sleep: async () => undefined };
+  const keysOf = async (directory: string) =>
+    (await readdir(join(directory, "entries"), { recursive: true }))
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+
+  it("answers a transient failure below the cassette, so the record holds the call a replay serves", async () => {
+    const directory = join(workspace, "cassette");
+    const cassette = new AiCassette({ mode: "record", directory });
+    const events: Array<[string, Record<string, unknown>]> = [];
+    const retry = installGoldenRecordRetry(
+      cassette,
+      null,
+      (event, data) => events.push([event, data]),
+      fastTiming
+    );
+    const flaky = new Flaky([stalled, stalled]);
+    const held = new AiModelRegistry().register(flaky);
+    const result = await held.run(request("Introduction"));
+    expect(result.output).toEqual({ entities: ["Introduction"] });
+    // Three tries, one recorded answer: the product saw one slow call.
+    expect(flaky.calls).toBe(3);
+    expect(cassette.stats()).toMatchObject({ recorded: 1, misses: 0 });
+    expect(retry.stats()).toMatchObject({ calls: 1, retries: 2, recovered: 1, exhausted: 0 });
+    expect(events.map(([event]) => event)).toEqual(["record_retry", "record_retry"]);
+    expect(events[0]![1]).toMatchObject({
+      taskType: "knowledge-graph-generation",
+      attempt: 2,
+      error: "AI provider stream stalled for 20000 ms."
+    });
+    // The recorded entry replays with no provider and no miss.
+    const replay = new AiCassette({ mode: "replay", directory });
+    const offline = new Flaky();
+    expect((await replay.wrap(offline).run(request("Introduction"))).output).toEqual({
+      entities: ["Introduction"]
+    });
+    expect(offline.calls).toBe(0);
+    expect(replay.stats()).toMatchObject({ served: 1, misses: 0 });
+  });
+
+  it("moves no cassette key: the record through the retry holds the entries of a plain record", async () => {
+    const calls = ["Introduction", "Method", "Results"].map(request);
+    const plainDirectory = join(workspace, "plain");
+    const plain = new AiCassette({ mode: "record", directory: plainDirectory });
+    for (const call of calls) await plain.wrap(new Flaky()).run(call);
+
+    const retriedDirectory = join(workspace, "retried");
+    const retried = new AiCassette({ mode: "record", directory: retriedDirectory });
+    installGoldenRecordRetry(retried, null, () => undefined, fastTiming);
+    const registry = new AiModelRegistry();
+    // Every call fails once first: the retry answers it, the entry is the same.
+    for (const call of calls) await registry.register(new Flaky([stalled])).run(call);
+
+    expect(await keysOf(retriedDirectory)).toEqual(await keysOf(plainDirectory));
+    expect(await keysOf(plainDirectory)).toHaveLength(3);
+    for (const name of await keysOf(plainDirectory)) {
+      const read = async (directory: string) =>
+        JSON.parse(await readFile(join(directory, "entries", name), "utf8")) as {
+          key: string;
+          request: unknown;
+        };
+      const [a, b] = [await read(plainDirectory), await read(retriedDirectory)];
+      expect(b.key).toBe(a.key);
+      expect(b.request).toEqual(a.request);
+    }
+    // And the plain recording replays through the retry's decorator-free path with no miss.
+    const replay = new AiCassette({ mode: "replay", directory: retriedDirectory });
+    for (const call of calls) await replay.wrap(new Flaky()).run(call);
+    expect(replay.stats()).toMatchObject({ served: 3, misses: 0 });
+  });
+
+  it("gives up at the live token cap and when the delays run out, and the product sees the failure", async () => {
+    const cassette = new AiCassette({ mode: "record", directory: join(workspace, "capped") });
+    const retry = installGoldenRecordRetry(cassette, null, () => undefined, {
+      delaysMs: [1],
+      sleep: async () => undefined
+    });
+    const flaky = new Flaky([stalled, stalled, stalled]);
+    await expect(new AiModelRegistry().register(flaky).run(request("x"))).rejects.toThrow(
+      "stalled"
+    );
+    expect(retry.stats()).toMatchObject({ calls: 1, retries: 1, exhausted: 1 });
+    expect(flaky.calls).toBe(2);
+    // Past the cap no retry starts: the call's first failure reaches the product.
+    const spent = installGoldenRecordRetry(
+      { stats: () => ({ ...stats("record"), liveTokens: 99 }), wrap: (adapter) => adapter },
+      10,
+      () => undefined,
+      fastTiming
+    );
+    const again = new Flaky([stalled]);
+    await expect(new AiModelRegistry().register(again).run(request("y"))).rejects.toThrow(
+      "stalled"
+    );
+    expect(again.calls).toBe(1);
+    expect(spent.stats()).toMatchObject({ calls: 1, retries: 0, exhausted: 1 });
+  });
+
+  it("is installed by a recording's preparation and never by a replay's", async () => {
+    const manifestPath = await writeSources(testManifest());
+    // A replay installs nothing: an adapter registers as it is.
+    const replay = fakeServices();
+    replay.cassette.stats = () => stats("replay");
+    await prepareGoldenRun(
+      prepareInput(manifestPath, replay, { env: { MEMORA_GOLDEN_RUN: manifestPath } })
+    );
+    const plain = new Flaky();
+    expect(new AiModelRegistry().register(plain)).toBe(plain);
+
+    // A recording wraps remote adapters with the cassette over the retry; the cassette here is the fake's identity.
+    const record = fakeServices();
+    const run = await prepareGoldenRun(prepareInput(manifestPath, record));
+    expect(run.manifest.name).toBe("test");
+    const wrapped = new AiModelRegistry().register(plain);
+    expect(wrapped).not.toBe(plain);
+    expect(wrapped.describe()).toEqual(descriptor);
+    // A local adapter is left alone by the retry: it is not a remote call.
+    const local = new Flaky();
+    local.describe = () => ({ ...descriptor, runtime: "local" });
+    expect(new AiModelRegistry().register(local)).toBe(local);
+  });
+
+  it("is not installed when the preparation is refused, and the cap is still armed first", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const services = fakeServices({ sources: 3 });
+    await expect(prepareGoldenRun(prepareInput(manifestPath, services))).rejects.toThrow(
+      "not empty"
+    );
+    const plain = new Flaky();
+    expect(new AiModelRegistry().register(plain)).toBe(plain);
+  });
+});
+
+describe("the run summary's skipped stages and its decider check (F6 T182, FU-20)", () => {
+  const stage = (
+    stage: string,
+    status: string,
+    skipReason: string | null = null,
+    sourceItemId = "item"
+  ) => ({
+    sourceItemId,
+    stage,
+    status,
+    attempts: 1,
+    reused: false,
+    wallMs: 10,
+    error: null,
+    skipReason
+  });
+
+  it("knows a decider skip: waiting_for_decider anywhere, a reason naming a decider on a matching stage", () => {
+    expect(isDeciderSkip(stage("atomicNoteMatching", "skipped", "waiting_for_decider"))).toBe(true);
+    expect(isDeciderSkip(stage("sourceMatching", "skipped", "waiting_for_decider"))).toBe(true);
+    expect(isDeciderSkip(stage("sourceMatching", "skipped", "no_decider_available"))).toBe(true);
+    // Another reason, another stage, or a stage that ran is not one.
+    expect(isDeciderSkip(stage("atomicNoteMatching", "skipped", "not_requested"))).toBe(false);
+    expect(isDeciderSkip(stage("summarization", "skipped", "decider unavailable"))).toBe(false);
+    expect(isDeciderSkip(stage("atomicNoteMatching", "completed", null))).toBe(false);
+    expect(isDeciderSkip(stage("atomicNoteMatching", "skipped", null))).toBe(false);
+  });
+
+  /** A database that answers the summary's queries from the rows the case gives. */
+  async function summaryOf(input: {
+    stages?: ReturnType<typeof stage>[];
+    ai?: Array<{ taskType: string; status: string; calls: number }>;
+  }) {
+    const pool = {
+      query: async (sql: string) => {
+        if (sql.includes("with recursive tree"))
+          return {
+            rows: [
+              {
+                rootId: "root",
+                id: "root",
+                title: "Root",
+                type: "Document",
+                parentTitle: null,
+                chunks: 4,
+                notes: 2
+              }
+            ]
+          };
+        if (sql.includes("from ingestion_runs r where r.batch_id"))
+          return {
+            rows: [
+              {
+                id: "run",
+                sourceItemId: "root",
+                batchId: "b",
+                status: "succeeded",
+                error: null,
+                wallMs: 5,
+                queueMs: 1
+              }
+            ]
+          };
+        if (sql.includes("from ingestion_run_stages st"))
+          return { rows: (input.stages ?? []).map((row) => ({ ...row, sourceItemId: "root" })) };
+        if (sql.includes("from ai_task_runs r"))
+          return { rows: input.ai ?? [{ taskType: "embedding", status: "succeeded", calls: 3 }] };
+        return { rows: [] };
+      }
+    };
+    const options = {
+      environment: { manifestPath: "m", maxLiveTokens: null },
+      pool,
+      cassette: null
+    } as unknown as GoldenRunOptions;
+    return buildGoldenSummary(options, {
+      manifest: testManifest(),
+      imported: [{ key: "web", kind: "document", sourceItemId: "root" }],
+      batchId: "b",
+      startedAt: new Date("2026-11-21T00:00:00Z"),
+      importedAt: new Date("2026-11-21T00:00:10Z"),
+      finishedAt: new Date("2026-11-21T00:01:00Z"),
+      outcome: "settled",
+      context: {}
+    });
+  }
+
+  it("lists every skipped stage with its skip_reason and keeps a clean run completed", async () => {
+    const summary = await summaryOf({
+      stages: [
+        stage("summarization", "completed"),
+        stage("obsidianProjection", "skipped", "not_requested")
+      ]
+    });
+    expect(summary.skippedStages).toEqual([
+      { title: "Root", stage: "obsidianProjection", skipReason: "not_requested" }
+    ]);
+    expect(summary.status).toBe("completed");
+    expect(summary.failures).toMatchObject({ deciderSkips: [], aiCalls: [] });
+  });
+
+  it("fails a run whose matching was skipped for want of a decider", async () => {
+    const summary = await summaryOf({
+      stages: [
+        stage("atomicNoteMatching", "skipped", "waiting_for_decider"),
+        stage("sourceMatching", "skipped", "waiting_for_decider")
+      ]
+    });
+    expect(summary.status).toBe("completed_with_failures");
+    expect(summary.skippedStages).toHaveLength(2);
+    expect((summary.failures as { deciderSkips: unknown[] }).deciderSkips).toHaveLength(2);
+  });
+
+  it("fails a recording that holds a failed AI call, and lists it by task, but not a canceled one", async () => {
+    const failed = await summaryOf({
+      ai: [
+        { taskType: "knowledge-graph-generation", status: "succeeded", calls: 9 },
+        { taskType: "knowledge-graph-generation", status: "failed", calls: 2 }
+      ]
+    });
+    expect(failed.status).toBe("completed_with_failures");
+    expect(failed.failures).toMatchObject({
+      aiCalls: [{ taskType: "knowledge-graph-generation", status: "failed", calls: 2 }]
+    });
+    const canceled = await summaryOf({
+      ai: [{ taskType: "summarization", status: "canceled", calls: 1 }]
+    });
+    expect(canceled.status).toBe("completed");
+  });
+
+  it("keeps a run that did not settle at its own status, whatever it skipped", async () => {
+    const pool = { query: async () => ({ rows: [] }) };
+    const summary = await buildGoldenSummary(
+      {
+        environment: { manifestPath: "m", maxLiveTokens: null },
+        pool,
+        cassette: null
+      } as unknown as GoldenRunOptions,
+      {
+        manifest: testManifest(),
+        imported: [],
+        batchId: "b",
+        startedAt: new Date(0),
+        importedAt: new Date(1),
+        finishedAt: new Date(2),
+        outcome: "token_limit",
+        context: {}
+      }
+    );
+    expect(summary.status).toBe("token_limit");
   });
 });

@@ -202,6 +202,41 @@ describe("Note page header", () => {
     expect(discarded).not.toContain(">Edit<");
   });
 
+  it("says where a merged note went and when, with the way to the current version (F6 ND5)", () => {
+    const merged = {
+      ...notePage().placement,
+      redirectTo: `memora://note/${fixtureId(9)}`,
+      mergedAt: "2026-11-09T12:00:00.000Z"
+    };
+    const superseded = { ...notePage().note, superseded: true };
+    const html = render(
+      ready(
+        notePage({
+          note: superseded,
+          successors: [{ id: fixtureId(9), title: "Merged note" }],
+          placement: merged
+        })
+      )
+    );
+    expect(html).toMatch(
+      /This note was merged into <button[^>]*>Merged note<\/button> on Nov\s9\./
+    );
+    expect(html).toContain(">Open the current version<");
+    expect(html).not.toContain("Superseded · history retained");
+    expect(html).not.toContain(">Edit<");
+    // A chain's live end is not among the successors the page lists: no title, a neutral word.
+    const chain = render(ready(notePage({ note: superseded, successors: [], placement: merged })));
+    expect(chain).toMatch(/merged into <button[^>]*>another note<\/button> on Nov\s9\./);
+    // Without a successor in the location the header says only what it said before.
+    const plain = render(
+      ready(
+        notePage({ note: superseded, successors: [{ id: fixtureId(9), title: "Merged note" }] })
+      )
+    );
+    expect(plain).toContain("Superseded · history retained");
+    expect(plain).not.toContain("was merged into");
+  });
+
   it("edits inline with labelled fields, a hint and the review failure", () => {
     const note = notePage().note;
     const draft = {

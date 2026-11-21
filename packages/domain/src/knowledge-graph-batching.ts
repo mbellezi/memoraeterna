@@ -19,6 +19,12 @@ const batchSchema = z
 export const knowledgeGraphBatchingSchema = z
   .object({
     remote: batchSchema,
+    /**
+     * The window of the windowed extraction on a remote writer (F6 D15, L2b): consecutive passages
+     * up to this many characters per call, with the per-passage coverage contract. Read only while
+     * `windowedExtraction` is on; a local writer and a pinned run never take it.
+     */
+    remoteWindowed: batchSchema,
     local: batchSchema
   })
   .strict();
@@ -28,8 +34,44 @@ export type KnowledgeGraphBatch = z.infer<typeof batchSchema>;
 export const defaultKnowledgeGraphBatching: KnowledgeGraphBatching =
   knowledgeGraphBatchingSchema.parse({
     remote: { maxInputCharacters: 3_500, maxEntities: 12, maxRelations: 12 },
+    remoteWindowed: { maxInputCharacters: 10_500, maxEntities: 36, maxRelations: 36 },
     local: { maxInputCharacters: 3_500, maxEntities: 12, maxRelations: 12 }
   });
+
+/**
+ * The ladder's second window (D16, L2a): F3 D36's 7,000 characters with 24/24 caps, with the coverage
+ * contract. Only the A/B's DEV knob selects it (`MEMORA_GRAPH_WINDOW=7000`); no product path does.
+ */
+export const ladderKnowledgeGraphWindow: KnowledgeGraphBatch = batchSchema.parse({
+  maxInputCharacters: 7_000,
+  maxEntities: 24,
+  maxRelations: 24
+});
+
+const leverSchema = z.object({ enabled: z.boolean() }).strict();
+
+/**
+ * The lean-ingestion levers (F6 D15), each off until gate AB settles which step ships (T211, D18).
+ * `windowedExtraction` (L2b) extracts a remote writer's passages in windows of `remoteWindowed`
+ * under the window prompt; `summaryOneCallOnRemote` (L1) groups a remote writer's summary by its
+ * prompt budget instead of the fixed 12,000 characters, so a source that fits is one call. Both leave
+ * local writers and pinned runs as they are. `coverageRepair.maxRounds` bounds the calls that ask a
+ * window again for the passages its answer left unaccounted for (only those, `rules/ai.md`).
+ */
+export const ingestionLeversSchema = z
+  .object({
+    windowedExtraction: leverSchema,
+    summaryOneCallOnRemote: leverSchema,
+    coverageRepair: z.object({ maxRounds: z.number().int().min(0).max(3) }).strict()
+  })
+  .strict();
+export type IngestionLevers = z.infer<typeof ingestionLeversSchema>;
+
+export const defaultIngestionLevers: IngestionLevers = ingestionLeversSchema.parse({
+  windowedExtraction: { enabled: false },
+  summaryOneCallOnRemote: { enabled: false },
+  coverageRepair: { maxRounds: 1 }
+});
 
 /**
  * The batch recorded fixtures were extracted with. Under `MEMORA_GOLDEN_PIN=extraction` every writer
@@ -44,15 +86,16 @@ export const pinnedKnowledgeGraphBatch: KnowledgeGraphBatch = batchSchema.parse(
 /**
  * The batch for a writer. A pinned run, a writer that runs on this machine and a task with no route
  * (nothing is known about it) take the small batch: larger batches are only for a writer that is
- * known to be remote.
+ * known to be remote, and the window only when the caller extracts in windows.
  */
 export function knowledgeGraphBatchFor(
   locality: "local" | "remote" | null,
-  options: { pinned: boolean },
+  options: { pinned: boolean; windowed?: boolean },
   config: KnowledgeGraphBatching = defaultKnowledgeGraphBatching
 ): KnowledgeGraphBatch {
   if (options.pinned) return pinnedKnowledgeGraphBatch;
-  return locality === "remote" ? config.remote : config.local;
+  if (locality !== "remote") return config.local;
+  return options.windowed ? config.remoteWindowed : config.remote;
 }
 
 /** The most rows one identity call may ask about: the confirmation answer's contract allows this many. */

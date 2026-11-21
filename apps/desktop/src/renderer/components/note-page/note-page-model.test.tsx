@@ -31,6 +31,7 @@ import {
   noteActions,
   noteHeaderState,
   noteRefSegments,
+  noteHandover,
   provenanceMessage,
   refreshRelationLimit,
   relationSentence,
@@ -613,5 +614,51 @@ describe("note page loading", () => {
       title: "Forgetting curve",
       parentAddress: `memora://source/${fixtureId(3)}`
     });
+  });
+});
+
+describe("noteHandover (F6 ND5)", () => {
+  const placement = notePage().placement;
+  const successors = [{ id: fixtureId(9), title: "Merged note" }];
+
+  it("reads the successor and the handover time from the location, titled when the page lists it", () => {
+    const named = {
+      successors,
+      placement: {
+        ...placement,
+        redirectTo: `memora://note/${fixtureId(9)}`,
+        mergedAt: "2026-11-09T12:00:00.000Z"
+      }
+    };
+    expect(noteHandover(named)).toEqual({
+      noteId: fixtureId(9),
+      title: "Merged note",
+      mergedAt: "2026-11-09T12:00:00.000Z"
+    });
+    expect(noteHandover({ ...named, successors: [] })).toEqual({
+      noteId: fixtureId(9),
+      title: null,
+      mergedAt: "2026-11-09T12:00:00.000Z"
+    });
+  });
+
+  it("is none without both fields, or when the address is not a note", () => {
+    expect(noteHandover({ successors, placement })).toBeNull();
+    expect(
+      noteHandover({
+        successors,
+        placement: { ...placement, mergedAt: "2026-11-09T12:00:00.000Z" }
+      })
+    ).toBeNull();
+    expect(
+      noteHandover({
+        successors,
+        placement: {
+          ...placement,
+          redirectTo: `memora://topic/${fixtureId(9)}`,
+          mergedAt: "2026-11-09T12:00:00.000Z"
+        }
+      })
+    ).toBeNull();
   });
 });

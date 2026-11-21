@@ -89,7 +89,8 @@ describe("scopes and the questions asked before", () => {
     status: "complete",
     createdAt: "2026-11-10T10:00:00.000Z",
     updatedAt: "2026-11-10T10:00:00.000Z",
-    answerCount: 1
+    answerCount: 1,
+    citationCount: null
   });
 
   it("compares scopes by what they ask (sources as sets)", () => {

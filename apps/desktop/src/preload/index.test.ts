@@ -64,11 +64,12 @@ describe("the preload's window.app (F5 T170)", () => {
       "get",
       "locate",
       "neighborhood",
+      "relationDetail",
       "resolveMany"
     ]);
   });
 
-  it("sends objects.get, resolveMany and backlinks on the area's channels", async () => {
+  it("sends objects.get, resolveMany, backlinks and relationDetail on the area's channels", async () => {
     electron.invoke.mockClear();
     electron.invoke.mockResolvedValueOnce({ status: "missing" });
     await app.objects.get({ address: note });
@@ -76,10 +77,13 @@ describe("the preload's window.app (F5 T170)", () => {
     await app.objects.resolveMany({ addresses: [note] });
     electron.invoke.mockResolvedValueOnce({ items: [] });
     await app.objects.backlinks({ address: note });
+    electron.invoke.mockResolvedValueOnce({ relations: [], missing: [] });
+    await app.objects.relationDetail({ relationIds: ["00000000-0000-4000-8000-0000000000a1"] });
     expect(electron.invoke.mock.calls.map((call) => call[0])).toEqual([
       ipcChannels.objectsGet,
       ipcChannels.objectsResolveMany,
-      ipcChannels.objectsBacklinks
+      ipcChannels.objectsBacklinks,
+      ipcChannels.objectsRelationDetail
     ]);
   });
 

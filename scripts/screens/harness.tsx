@@ -9,16 +9,31 @@
  * check then needs DOM evidence that the surface really is in that state: an alert for error, a
  * busy or status region for loading, and neither for empty and success. The text of empty must
  * also differ from the text of success (`run.ts` compares the signatures).
+ *
+ * The harness additions (F6 T201) are all read back from the page, never echoed from the plan, so a
+ * capture that silently rendered something else is caught: the variant the surface actually read
+ * (`window.__screenVariant`, an accessor that notes the read), the language, theme class, viewport
+ * width and reduced-motion setting the page really had, the time to the state and to the first paint
+ * after it, the largest `data-label-drift-px` a surface wrote, and, in a reduced-motion run, every
+ * element that still has a transition or an animation.
  */
 import { createRoot, type Root } from "react-dom/client";
 
+import { normalizeLanguageCode } from "../../packages/i18n/src/index";
 import type {
   ScreenModule,
   ScreenMode,
   SurfaceKind
 } from "../../apps/desktop/src/renderer/workspace/surfaces";
+import {
+  firstLineDifference,
+  serializeDom,
+  describeLineDifference,
+  type DomSnapshot
+} from "./determinism";
 import { readEvidence } from "./evidence";
 import { createFakeApi } from "./fake-api";
+import { buildVariant, type ScreenVariantPayload } from "./fixtures/variants";
 import {
   resolveFrame,
   standStyle,
@@ -31,6 +46,75 @@ import {
 
 export type { FrameSource };
 export type ScreenTheme = "light" | "dark";
+
+/** What the page says it rendered: read from the document, not from the plan. */
+export interface RenderedFacts {
+  htmlLang: string;
+  /** `dark`, `light`, `both` or `none` by the class on `<html>`. */
+  themeClass: "dark" | "light" | "both" | "none";
+  innerWidth: number;
+  innerHeight: number;
+  devicePixelRatio: number;
+  reducedMotion: boolean;
+  /** The surface says it expects a blank page (`[data-expects-blank]`): the flat-capture check stands down. */
+  expectsBlank: boolean;
+}
+
+/** One read of the variant through `screenVariant(family)`: the family asked for and the name handed over. */
+export interface VariantRead {
+  family: string;
+  name: string;
+}
+
+export interface VariantReading {
+  requested: string | null;
+  /** The name the surface was handed by its last read through `screenVariant()`, or null when it never read one. */
+  consumed: string | null;
+  /** Every read of this mount, in order. */
+  reads?: VariantRead[];
+}
+
+export interface TimingReading {
+  /** Milliseconds from `render()` to the surface's own frame reporting the state; null when only polling saw it. */
+  frameMs: number | null;
+  /**
+   * Milliseconds from `render()` until the state was in the DOM, styled and laid out (a forced
+   * layout one task after it was seen): the earliest a first paint can start, and the stable number
+   * A8's 100 ms bars are read from.
+   */
+  layoutMs: number | null;
+  /**
+   * Milliseconds from `render()` to the second animation frame after the state was seen. The
+   * offscreen window schedules frames coarsely, so this runs well above `layoutMs`; it is logged, not barred.
+   */
+  paintMs: number | null;
+  source: "frame" | "poll" | "none";
+}
+
+export interface MotionReading {
+  /** Elements with a non-zero transition duration. */
+  transitions: number;
+  /** Elements with a running CSS animation, and Web Animations still running. */
+  animations: number;
+  /** The first few offenders, as `tag.class property duration`. */
+  samples: string[];
+}
+
+export interface MountOptions {
+  /** The named fixture variant to hand the surface, or null. */
+  variant?: string | null;
+  /** Measure what still moves (the run emulates `prefers-reduced-motion: reduce`). */
+  reducedMotion?: boolean;
+  /** Keep a serialization of the mounted DOM for `compare()`. */
+  snapshot?: boolean;
+  /**
+   * Test-only defects planted after mounting, to prove each check fails on them: `nondeterminism`,
+   * `timer-throws`, `click-throws` (a button `[data-planted-click]`), `zero-target`
+   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`; and for the
+   * self-test surface `render-throws` and `handler-throws` (read from `window.__screenPlants`).
+   */
+  plants?: readonly string[];
+}
 
 export interface MountResult {
   surface: string;
@@ -51,6 +135,13 @@ export interface MountResult {
   missing: string[];
   /** Uncaught page errors (an unhandled promise rejection is not one). */
   pageErrors: string[];
+  // Harness additions; absent in a legacy run's lines.
+  rendered?: RenderedFacts;
+  variant?: VariantReading;
+  timing?: TimingReading;
+  /** The largest `data-label-drift-px` on the page, or null when no element sets one. */
+  driftPx?: number | null;
+  motion?: MotionReading | null;
 }
 
 export const frameTimeoutMs = 5000;
@@ -58,11 +149,38 @@ const pollMs = 50;
 const settleMs = 200;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const nextFrames = (count: number) =>
+  new Promise<void>((resolve) => {
+    const step = (left: number) =>
+      requestAnimationFrame(() => (left <= 1 ? resolve() : step(left - 1)));
+    step(count);
+  });
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 const pageErrors: string[] = [];
-window.addEventListener("error", (event) => pageErrors.push(String(event.message)));
+/** Every uncaught error since the job started, across its mounts (`forget()` starts a job). */
+const jobErrors: string[] = [];
+window.addEventListener("error", (event) => {
+  pageErrors.push(String(event.message));
+  jobErrors.push(String(event.message));
+});
+
+/** The fixture variant of the current mount, and each read of it through `screenVariant()`. */
+const variantState: { current: ScreenVariantPayload | null; reads: VariantRead[] } = {
+  current: null,
+  reads: []
+};
+Object.defineProperty(window, "__screenVariant", {
+  configurable: true,
+  get: () => variantState.current ?? undefined
+});
+// `screenVariant(family)` reports each read here: the raw global above counts for nothing.
+(
+  window as unknown as { __screenVariantRead: (family: string, name: string) => void }
+).__screenVariantRead = (family, name) => {
+  variantState.reads.push({ family, name });
+};
 
 interface Registry {
   modules: Readonly<Record<string, ScreenModule>>;
@@ -70,11 +188,159 @@ interface Registry {
   kinds: Readonly<Record<string, SurfaceKind>>;
 }
 
+/** The time to the state and to the paint after it, noted by whichever of the observer or the poll sees it first. */
+function readyTimer(start: number) {
+  const reading: TimingReading = { frameMs: null, layoutMs: null, paintMs: null, source: "none" };
+  let paint: Promise<void> = Promise.resolve();
+  const mark = (source: "frame" | "poll") => {
+    if (reading.source !== "none") return;
+    const now = performance.now();
+    reading.source = source;
+    if (source === "frame") reading.frameMs = now - start;
+    const layout = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        void document.body.offsetHeight;
+        reading.layoutMs = performance.now() - start;
+        resolve();
+      }, 0)
+    );
+    paint = Promise.all([
+      layout,
+      nextFrames(2).then(() => {
+        reading.paintMs = performance.now() - start;
+      })
+    ]).then(() => undefined);
+  };
+  return { mark, reading, done: () => paint.then(() => reading) };
+}
+
+function observeFrame(id: string, mode: ScreenMode, mark: () => void): () => void {
+  // The surface's own frame only: the stand-in the harness labels for a hosted screen is not a frame.
+  const selector = `[data-surface="${id}"][data-state="${mode}"]:not([data-harness])`;
+  const test = () => {
+    if (document.querySelector(selector)) {
+      observer.disconnect();
+      mark();
+    }
+  };
+  const observer = new MutationObserver(test);
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["data-state", "data-surface"]
+  });
+  test();
+  return () => observer.disconnect();
+}
+
+function readDrift(): number | null {
+  const values = [...document.querySelectorAll("[data-label-drift-px]")]
+    .map((element) => Number(element.getAttribute("data-label-drift-px")))
+    .filter((value) => Number.isFinite(value));
+  return values.length === 0 ? null : Math.max(...values);
+}
+
+function readMotion(scope: Element): MotionReading {
+  const samples: string[] = [];
+  let transitions = 0;
+  let animations = 0;
+  const seconds = (value: string) =>
+    Math.max(
+      0,
+      ...value
+        .split(",")
+        .map((part) => Number.parseFloat(part) * (part.trim().endsWith("ms") ? 0.001 : 1) || 0)
+    );
+  for (const element of [scope, ...scope.querySelectorAll("*")]) {
+    const style = getComputedStyle(element);
+    const label = () =>
+      `${element.tagName.toLowerCase()}${typeof element.className === "string" && element.className ? `.${element.className.split(/\s+/u)[0]}` : ""}`;
+    if (style.transitionProperty !== "none" && seconds(style.transitionDuration) > 0) {
+      transitions += 1;
+      if (samples.length < 5)
+        samples.push(
+          `${label()} transition ${style.transitionProperty} ${style.transitionDuration}`
+        );
+    }
+    if (style.animationName !== "none" && seconds(style.animationDuration) > 0) {
+      animations += 1;
+      if (samples.length < 5)
+        samples.push(`${label()} animation ${style.animationName} ${style.animationDuration}`);
+    }
+  }
+  const running = document.getAnimations().filter((animation) => animation.playState === "running");
+  animations += running.length;
+  return { transitions, animations, samples };
+}
+
+function readRendered(): RenderedFacts {
+  const classes = document.documentElement.classList;
+  const dark = classes.contains("dark");
+  const light = classes.contains("light");
+  return {
+    htmlLang: document.documentElement.lang,
+    themeClass: dark && light ? "both" : dark ? "dark" : light ? "light" : "none",
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    expectsBlank: document.querySelector("[data-expects-blank]") !== null
+  };
+}
+
+/** Test-only defects, planted after a mount so each check can be shown to fail on one. */
+function plant(stand: HTMLElement, kinds: readonly string[]): void {
+  const box = (name: string, css: string, text = "") => {
+    const element = document.createElement("button");
+    element.setAttribute(name, "");
+    element.style.cssText = `position:absolute;${css}`;
+    element.textContent = text;
+    stand.append(element);
+    return element;
+  };
+  if (kinds.includes("nondeterminism")) {
+    // A value that is different on every render: the determinism check must fail on it.
+    const mark = document.createElement("div");
+    mark.setAttribute("data-planted", "nondeterminism");
+    mark.style.cssText = `position:absolute;right:8px;top:8px;width:24px;height:24px;background:hsl(${Math.floor(Math.random() * 360)} 70% 50%)`;
+    mark.textContent = String(Math.random());
+    stand.append(mark);
+  }
+  if (kinds.includes("timer-throws"))
+    setTimeout(() => {
+      throw new Error("planted: a timer threw after the mount");
+    }, 120);
+  if (kinds.includes("click-throws"))
+    box("data-planted-click", "left:8px;top:8px;width:72px;height:24px", "boom").addEventListener(
+      "click",
+      () => {
+        throw new Error("planted: a click handler threw");
+      }
+    );
+  if (kinds.includes("zero-target"))
+    box(
+      "data-planted-zero",
+      "left:96px;top:8px;width:0;height:0;padding:0;border:0;overflow:hidden",
+      "zero"
+    );
+  if (kinds.includes("covered-target")) {
+    box("data-planted-covered", "left:96px;top:48px;width:72px;height:24px", "covered");
+    const cover = document.createElement("div");
+    cover.style.cssText = "position:fixed;left:88px;top:40px;width:96px;height:40px;z-index:99999";
+    stand.append(cover);
+  }
+  if (kinds.includes("blank")) stand.style.visibility = "hidden";
+}
+
+const snapshots: DomSnapshot[] = [];
+
 async function mount(
   registry: Registry,
   id: string,
   mode: ScreenMode,
-  theme: ScreenTheme
+  theme: ScreenTheme,
+  options: MountOptions = {}
 ): Promise<MountResult> {
   const module = registry.modules[id];
   const base = { surface: id, mode, theme, locale: document.documentElement.lang };
@@ -97,6 +363,15 @@ async function mount(
   document.documentElement.classList.remove("light", "dark");
   document.documentElement.classList.add(theme);
 
+  // The variant, built for the run's language before the surface renders; an unknown name throws here.
+  variantState.reads = [];
+  (window as unknown as { __screenPlants: readonly string[] }).__screenPlants =
+    options.plants ?? [];
+  const requested = options.variant ?? null;
+  variantState.current = requested
+    ? buildVariant(requested, normalizeLanguageCode(document.documentElement.lang))
+    : null;
+
   const fake = createFakeApi(
     mode,
     mode === "success" || mode === "empty" ? module.fixtures[mode] : {},
@@ -116,6 +391,10 @@ async function mount(
   stand.style.overflow = box.overflow;
   host.append(stand);
   root = createRoot(stand);
+
+  const start = performance.now();
+  const timer = readyTimer(start);
+  const stopObserving = observeFrame(id, mode, () => timer.mark("frame"));
   root.render(module.render());
 
   const kind = registry.kinds[id] ?? "panel";
@@ -136,6 +415,7 @@ async function mount(
       mounted: stand.isConnected,
       missing: fake.missing()
     });
+    if (reasons.length === 0) timer.mark("poll");
     return { frame: frame.frame, state: frame.state, reasons };
   };
 
@@ -144,26 +424,89 @@ async function mount(
     pollMs,
     settleMs
   });
+  stopObserving();
   await document.fonts.ready;
+  if (options.plants && options.plants.length > 0) plant(stand, options.plants);
+  const timing = await timer.done();
+  if (options.snapshot) snapshots.push(serializeDom(stand));
+
+  const reasons = [...last.reasons];
+  const reads = [...variantState.reads];
+  const consumed = reads.length > 0 ? (reads[reads.length - 1]?.name ?? null) : null;
+  // A variant counts for the success state, where the surface draws the data; the others draw no
+  // dataset. Only a read through `screenVariant()` counts, and it must have asked for the run's
+  // family (or any, for tooling) and been handed the name the run requested.
+  if (requested && mode === "success") {
+    const family = variantState.current?.family;
+    if (reads.length === 0)
+      reasons.push(`the surface never read the variant ${requested} through screenVariant()`);
+    for (const read of reads) {
+      if (read.family !== "*" && read.family !== family)
+        reasons.push(
+          `the surface asked for the ${read.family} variants, the run's is ${requested}`
+        );
+      if (read.name !== requested)
+        reasons.push(`the surface was handed ${read.name}, not ${requested}`);
+    }
+  }
+  if (pageErrors.length > 0) reasons.push("uncaught page error");
   return {
     ...base,
     frame: last.frame,
     state: last.state,
     signature: textSignature(stand.innerText),
-    ok: last.reasons.length === 0 && pageErrors.length === 0,
-    reasons: pageErrors.length > 0 ? [...last.reasons, "uncaught page error"] : last.reasons,
+    ok: reasons.length === 0,
+    reasons,
     fits: [...document.querySelectorAll<HTMLElement>("[data-fit]")].map(
       (element) =>
         `${element.dataset.fit}=${element.dataset.fitLevel}@${Math.round(element.getBoundingClientRect().width)}/${element.parentElement?.clientWidth ?? 0}`
     ),
     missing: fake.missing(),
-    pageErrors: [...pageErrors]
+    pageErrors: [...pageErrors],
+    rendered: readRendered(),
+    variant: { requested, consumed, reads },
+    timing,
+    driftPx: readDrift(),
+    motion: options.reducedMotion ? readMotion(document.body) : null
+  };
+}
+
+export interface CompareResult {
+  same: boolean;
+  /** The first place the last two snapshots differ, as a sentence. */
+  message: string | null;
+  lines: [number, number];
+}
+
+/** Compares the last two serialized mounts (`snapshot: true`), element by element. */
+function compare(): CompareResult {
+  const [first, second] = snapshots.slice(-2);
+  if (!first || !second) throw new Error("compare() needs two snapshots");
+  const difference = firstLineDifference(first, second);
+  return {
+    same: difference === null,
+    message: difference ? describeLineDifference(difference) : null,
+    lines: [first.lines.length, second.lines.length]
   };
 }
 
 export interface ScreensApi {
   ids: string[];
-  mount(id: string, mode: ScreenMode, theme: ScreenTheme): Promise<MountResult>;
+  mount(
+    id: string,
+    mode: ScreenMode,
+    theme: ScreenTheme,
+    options?: MountOptions
+  ): Promise<MountResult>;
+  compare(): CompareResult;
+  /** Forgets the snapshots (a new job starts). */
+  forget(): void;
+  /** The uncaught errors of the current mount so far (it changes after the mount returns). */
+  errors(): string[];
+  /** The uncaught errors since the job started, across all its mounts. */
+  jobErrors(): string[];
+  /** What still moves now, over the whole body (portals included). */
+  motion(): MotionReading;
 }
 
 /** Called by the generated entry: publishes the screens the bundle holds. */
@@ -175,7 +518,15 @@ export function registerScreens(
   const registry: Registry = { modules, ribbons, kinds };
   const api: ScreensApi = {
     ids: Object.keys(modules),
-    mount: (id, mode, theme) => mount(registry, id, mode, theme)
+    mount: (id, mode, theme, options) => mount(registry, id, mode, theme, options),
+    compare,
+    forget: () => {
+      snapshots.length = 0;
+      jobErrors.length = 0;
+    },
+    jobErrors: () => [...jobErrors],
+    errors: () => [...pageErrors],
+    motion: () => readMotion(document.body)
   };
   (window as unknown as { __screens: ScreensApi }).__screens = api;
 }

@@ -4,7 +4,9 @@ import {
   ObjectGetInputSchema,
   ObjectGetResultSchema,
   ObjectResolveManyInputSchema,
-  ObjectResolveManyResultSchema
+  ObjectResolveManyResultSchema,
+  RelationDetailInputSchema,
+  RelationDetailResultSchema
 } from "@app/domain";
 
 import { objectsIpcChannels, type ObjectsApi } from "../shared/ipc-objects.js";
@@ -15,7 +17,7 @@ export interface ObjectsInvoker {
 }
 
 /**
- * `window.app.objects` get, resolveMany and backlinks: the request is validated before it leaves
+ * `window.app.objects` get, resolveMany, backlinks and relationDetail: the request is validated before it leaves
  * the renderer's process and the response before the page sees it.
  */
 export function createObjectsApi(ipc: ObjectsInvoker): ObjectsApi {
@@ -36,6 +38,13 @@ export function createObjectsApi(ipc: ObjectsInvoker): ObjectsApi {
         await ipc.invoke(
           objectsIpcChannels.objectsBacklinks,
           ObjectBacklinksInputSchema.parse(input)
+        )
+      ),
+    relationDetail: async (input) =>
+      RelationDetailResultSchema.parse(
+        await ipc.invoke(
+          objectsIpcChannels.objectsRelationDetail,
+          RelationDetailInputSchema.parse(input)
         )
       )
   };
