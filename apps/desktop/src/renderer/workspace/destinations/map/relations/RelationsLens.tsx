@@ -172,7 +172,8 @@ function CenterLens({
 }: RelationsLensProps & { noteId: string }) {
   const [display, setDisplay] = useState<RelationsDisplay>(frame?.display ?? "both");
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<DialState>("loading");
+  // Null until the dial reports: its loading state waits for the skeleton's delay.
+  const [state, setState] = useState<DialState | null>(null);
   useObjectChanged(
     [formatObjectAddress({ kind: "note", id: noteId })],
     () => setRevision((value) => value + 1),
@@ -180,7 +181,7 @@ function CenterLens({
   );
   const { load, retry } = useNeighbourhood(noteId, active, revision);
   useEffect(() => {
-    onState?.(state);
+    if (state !== null) onState?.(state);
   }, [onState, state]);
   const focus =
     load.status === "ready"
@@ -190,7 +191,7 @@ function CenterLens({
   return (
     <section
       data-surface={frame?.surface ?? surfaceId}
-      data-state={state}
+      data-state={state ?? undefined}
       aria-label={t("map.lens.relations")}
       className="flex min-w-0 flex-col gap-4"
     >
@@ -211,7 +212,12 @@ function CenterLens({
               : undefined
           }
         />
-        <DisplayToggle t={t} value={display} onChange={setDisplay} disabled={state === "loading"} />
+        <DisplayToggle
+          t={t}
+          value={display}
+          onChange={setDisplay}
+          disabled={state === null || state === "loading"}
+        />
       </div>
       <DialView
         t={t}

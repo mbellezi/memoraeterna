@@ -386,6 +386,8 @@ async function run() {
       }
       await evalJs("window.__screens.forget && window.__screens.forget()");
       reported.clear();
+      // The pointer a previous job's hover left over the page would hover the new mount.
+      if (plan.shots) await parkPointer();
       result = await mountJob(job, Boolean(plan.determinism));
       if (plan.focus) {
         const found = await applyFocus(plan.focus);

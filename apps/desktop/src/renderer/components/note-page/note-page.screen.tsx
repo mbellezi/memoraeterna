@@ -1,4 +1,5 @@
-import { screenTranslator } from "../../workspace/screen-locale";
+import { screenLocale, screenTranslator } from "../../workspace/screen-locale";
+import { dialNeighbourhood, dialSet } from "../viz/dial/__fixtures__/dial-fixtures";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { fixtureId, notePage } from "./note-page-fixtures";
 import { NotePage } from "./NotePage";
@@ -14,7 +15,13 @@ export const fixtures: ScreenModule["fixtures"] = {
     "notes.relations": { items: [], total: 0 },
     "objects.locate": null,
     "viewHistory.record": null,
-    "knowledge.reviewNote": null
+    "knowledge.reviewNote": null,
+    // The Relations section's Graph tab draws the small dial (F6 T212): the record's eleven around
+    // this page's note.
+    "objects.neighborhood": () => {
+      const input = dialSet("neighbours-11", screenLocale() === "pt-BR" ? "pt-BR" : "en");
+      return dialNeighbourhood({ ...input, center: { ...input.center, id: fixtureId(1) } });
+    }
   },
   empty: {
     // A note that nothing supports or connects yet: no evidence and no relations.

@@ -35,7 +35,10 @@ describe("the dial's view", () => {
   });
 
   it("keeps the frame for loading, empty and error", () => {
-    expect(view({ status: "loading" })).toContain('data-dial-state="loading"');
+    // Loading is reported only once the skeleton's delay has passed; the frame is there at once.
+    const loading = view({ status: "loading" });
+    expect(loading).toContain('data-viz-state="loading"');
+    expect(loading).not.toContain("data-dial-state=");
     expect(view({ status: "error" })).toContain('data-dial-state="error"');
     const input = dialSet("neighbours-5");
     expect(

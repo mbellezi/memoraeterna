@@ -16,7 +16,7 @@ import { cn } from "../../../lib/cn";
 import { useObjectChanged } from "../../../lib/object-events";
 import { Button } from "../../ui/button";
 import { StanceGlyph } from "../../ui/glyphs";
-import { Skeleton } from "../../ui/skeleton";
+import { Skeleton, skeletonDelayMs, useAfterDelay } from "../../ui/skeleton";
 import { DialBackdrop } from "../backdrop";
 import { ChartFrame, type ChartState, type ChartView } from "../chart-frame";
 import { cursorStep, useChartCursor } from "../chart-cursor";
@@ -531,6 +531,7 @@ const DialItem = memo(function DialItem({
       data-dial-item={item.id}
       data-dial-selected={selected ? "" : undefined}
       data-dial-hover={hovered ? "" : undefined}
+      data-dial-suggested={item.suggested ? "" : undefined}
       className="group cursor-pointer outline-none"
       onKeyDown={(event) => handlers.onKey(item.id, event)}
       onFocus={() => handlers.onFocus(item.id)}
@@ -1446,14 +1447,20 @@ export function DialView({
 
   // The canvas probe failing is not the dial failing: the table measure drew it (round 2, item 7).
   const surfaceState: DialState = chartState.status === "ready" ? "success" : chartState.status;
+  // The frame's skeleton waits out a short delay (LoadingState): the loading state is reported, and
+  // the inspector's skeleton drawn, only once it shows, so a capture never takes the bare frame.
+  const skeletonShown = useAfterDelay(skeletonDelayMs);
+  const reported = surfaceState === "loading" && !skeletonShown ? null : surfaceState;
   useEffect(() => {
-    onState?.(surfaceState);
-  }, [onState, surfaceState]);
+    if (reported !== null) onState?.(reported);
+  }, [onState, reported]);
 
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const loading = chartState.status === "loading";
   const inspector = loading ? (
-    <InspectorSkeleton />
+    skeletonShown ? (
+      <InspectorSkeleton />
+    ) : null
   ) : !ready || !model ? null : (
     <div className="grid min-w-0 content-start gap-5" data-dial-inspector="">
       {selected ? (
@@ -1482,7 +1489,7 @@ export function DialView({
         "grid min-w-0 gap-6",
         spans ? "" : "min-[1180px]:grid-cols-[minmax(0,1fr)_25rem]"
       )}
-      data-dial-state={surfaceState}
+      data-dial-state={reported ?? undefined}
       {...(drift === null ? {} : { "data-label-drift-px": drift.toFixed(2) })}
       {...(defects ? { "data-layout-defects": defects } : {})}
     >
