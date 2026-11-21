@@ -90,10 +90,11 @@ export function rematchFlags(summary: RematchSummary): string[] {
   const cassette = summary.cassette;
   if (cassette && cassette.misses > 0)
     flags.push(`${cassette.misses} cassette misses (the first ones are listed below).`);
+  // A call refused at the cap counts even when a raise put the cap in force above the tokens afterwards (F6 D54).
   if (
     cassette?.mode === "record" &&
-    cassette.maxLiveTokens !== null &&
-    cassette.liveTokens >= cassette.maxLiveTokens
+    ((cassette.tokenLimitRefusals ?? 0) > 0 ||
+      (cassette.maxLiveTokens !== null && cassette.liveTokens >= cassette.maxLiveTokens))
   )
     flags.push("The live token cap was reached: later calls were refused.");
   const failed = summary.aiCalls.reduce((sum, call) => sum + call.failed, 0);

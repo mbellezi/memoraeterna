@@ -8,7 +8,9 @@ import type { PgPool } from "@app/db";
 
 import { contentDigest } from "../golden-runner.js";
 import { relationLinkRuntime, resetRelationLinkRuntime } from "../relations/link-runtime.js";
+import { createLiveTokenCap } from "../golden-token-cap.js";
 import {
+  createRematchPorts,
   planRematch,
   prepareRelationsRematch,
   readPartitionMapping,
@@ -560,6 +562,61 @@ describe("preparing a run", () => {
     stats.mockReturnValue(cassetteStats("record") as never);
     await prepareRelationsRematch(prepared);
     expect(limitLiveTokens).toHaveBeenCalledWith(40_000);
+  });
+
+  it("arms a recording with a reader of the cap file, whose raises the summary's cassette facts list (F6 D54)", async () => {
+    await pinFixture();
+    const info = vi.fn();
+    const { prepared, stats, limitLiveTokens } = options({
+      env: { ...knob, MEMORA_GOLDEN_MAX_TOKENS: "40000", MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" },
+      logger: { info, error: vi.fn() }
+    });
+    stats.mockReturnValue(cassetteStats("record") as never);
+    await prepareRelationsRematch(prepared);
+    const reader = limitLiveTokens.mock.calls[0]![0] as (live: number) => number | null;
+    expect(typeof reader).toBe("function");
+    expect(reader(0)).toBe(40_000);
+    await writeFile(join(workspace, "cap"), "90000\n");
+    expect(reader(1000)).toBe(90_000);
+    expect(info).toHaveBeenCalledWith("RELATIONS_REMATCH token_limit_raised", {
+      from: 40_000,
+      to: 90_000,
+      liveTokens: 1000
+    });
+
+    // The ports' cassette facts carry the record, and the summary schema reads it.
+    const capped = createLiveTokenCap({
+      start: 40_000,
+      filePath: join(workspace, "cap"),
+      log: () => undefined
+    });
+    capped.current(1000);
+    const ports = createRematchPorts({
+      pool: {} as never,
+      knowledge: {} as never,
+      cassette: {
+        stats: () => ({ ...cassetteStats("record"), maxLiveTokens: 90_000, tokenLimitRefusals: 1 })
+      },
+      tokenCap: capped,
+      wake: () => undefined,
+      composites: { ensure: async () => false, remaining: async () => 0 },
+      logger: { info: () => undefined }
+    });
+    expect(ports.cassette()).toMatchObject({
+      tokenLimitRefusals: 1,
+      tokenCap: { start: 40_000, final: 90_000, capRaises: [{ from: 40_000, to: 90_000 }] }
+    });
+    // A replay ignores the file: nothing is armed.
+    const replay = options({
+      env: { ...knob, MEMORA_GOLDEN_MAX_TOKENS: "40000", MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" }
+    });
+    await prepareRelationsRematch(replay.prepared);
+    expect(replay.limitLiveTokens).not.toHaveBeenCalled();
+    // A packaged build never reaches the golden reader; the knob alone with no start cap is refused.
+    const noCap = options({ env: { ...knob, MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" } });
+    await expect(prepareRelationsRematch(noCap.prepared)).rejects.toThrow(
+      expect.objectContaining({ code: "invalidValue" })
+    );
   });
 
   it("is refused beside MEMORA_GOLDEN_RUN, whatever else is right", async () => {

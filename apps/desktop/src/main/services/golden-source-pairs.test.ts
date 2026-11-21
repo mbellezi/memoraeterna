@@ -8,6 +8,7 @@ import type { PgPool, SourceRelationChunk, SourceRelationNote } from "@app/db";
 import type { AiCassetteStats } from "@app/ai";
 
 import { goldenManifestSchema, type GoldenManifest } from "./golden-runner.js";
+import { createLiveTokenCap } from "./golden-token-cap.js";
 import {
   createSourcePairReader,
   groupSourcePairsByRoot,
@@ -670,6 +671,58 @@ describe("source pair verdicts", () => {
     expect(limited.pairs.map((entry) => entry.status)).toEqual(["judged", "skipped"]);
     expect(limited.stopReason).toContain("MEMORA_GOLDEN_MAX_TOKENS");
     expect(limited.cassette).toMatchObject({ mode: "record", directory: "/c" });
+  });
+
+  it("goes on past the start cap when the cap file raised it, and reports the raise (F6 D54)", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "memora-source-pairs-cap-"));
+    const capFile = join(directory, "cap");
+    const attempt = async (raise: boolean) => {
+      const tokenCap = createLiveTokenCap({ start: 1500, filePath: capFile, log: () => undefined });
+      let calls = 0;
+      const capped = run([pair(), pair(), pair()], {
+        outputs: [{ relations: [] }, { relations: [] }, { relations: [] }],
+        cassette: { stats: () => cassetteAt({ liveTokens: calls * 1000 }).stats() },
+        tokenCap
+      });
+      const original = capped.ai.ai.runDefaultTask;
+      capped.ai.ai.runDefaultTask = (async (...args: Parameters<typeof original>) => {
+        calls++;
+        // The operator raises the cap while the second call runs.
+        if (raise && calls === 2) await writeFile(capFile, "5000");
+        return original(...args);
+      }) as typeof original;
+      const report = await capped.report;
+      await rm(capFile, { force: true });
+      return report;
+    };
+    try {
+      const stopped = await attempt(false);
+      expect(stopped.status).toBe("token_limit");
+      expect(stopped.pairs.map((entry) => entry.status)).toEqual(["judged", "judged", "skipped"]);
+
+      const raised = await attempt(true);
+      expect(raised.status).toBe("completed");
+      expect(raised.pairs.map((entry) => entry.status)).toEqual(["judged", "judged", "judged"]);
+      expect(raised.tokenCap).toMatchObject({
+        file: capFile,
+        start: 1500,
+        final: 5000,
+        capRaises: [{ from: 1500, to: 5000, liveTokens: 2000 }]
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("stops on a call the cassette refused at the cap, whatever the cap in force is now (D54)", async () => {
+    const refused = run([pair(), pair()], {
+      outputs: [{ relations: [] }, { relations: [] }],
+      cassette: cassetteAt({ liveTokens: 1000, maxLiveTokens: 5000, tokenLimitRefusals: 1 }),
+      tokenCap: createLiveTokenCap({ start: 5000, filePath: null, log: () => undefined })
+    });
+    const report = await refused.report;
+    expect(report.status).toBe("token_limit");
+    expect(report.pairs.map((entry) => entry.status)).toEqual(["judged", "skipped"]);
   });
 
   it("publishes the report after every pair and writes it atomically next to the summary", async () => {

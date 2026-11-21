@@ -14,6 +14,11 @@ import { createSourceRelationRepository, type PgPool, type SourceRelationNote } 
 
 import type { AiService } from "./ai-service.js";
 import type { GoldenManifest } from "./golden-runner.js";
+import {
+  reachedLiveTokenCap,
+  type LiveTokenCap,
+  type LiveTokenCapRecord
+} from "./golden-token-cap.js";
 import { joinPrompts, renderPrompt } from "./prompt-runtime.js";
 import {
   aliasOrder,
@@ -354,6 +359,8 @@ export interface SourcePairVerdictsReport {
   settings: SourceRelationSettings;
   contentLanguage: string;
   cassette: Pick<AiCassetteStats, "mode" | "directory" | "served" | "recorded" | "misses"> | null;
+  /** With a cap file only (F6 D54): the start cap, the cap in force and every raise. */
+  tokenCap?: LiveTokenCapRecord;
   totals: Record<string, number>;
   pairs: SourcePairReport[];
 }
@@ -370,6 +377,8 @@ export interface SourcePairVerdictsInput {
   /** The run's typed relations configuration; the shipped one when absent. */
   relations?: Pick<RelationsConfig, "discovery" | "sourceJudge">;
   cassette: { stats(): AiCassetteStats } | null;
+  /** The golden run's live-token cap in force (D54); without it the stop reads the cassette's own cap. */
+  tokenCap?: LiveTokenCap;
   now?: () => Date;
   /** Called with the report after every pair (state `running`) and at the end (state `finished`). */
   onUpdate?: (report: SourcePairVerdictsReport) => void | Promise<void>;
@@ -1012,6 +1021,8 @@ export async function runSourcePairVerdicts(
   const publish = async () => {
     report.totals = totals(report.pairs);
     report.cassette = cassetteStats();
+    const capRecord = input.tokenCap?.record();
+    if (capRecord) report.tokenCap = capRecord;
     await input.onUpdate?.(report);
   };
   let stopReason: { status: SourcePairRunStatus; reason: string } | null = null;
@@ -1096,11 +1107,7 @@ export async function runSourcePairVerdicts(
           status: "diverged",
           reason: "a call missed the replay cassette: the request differs from every recorded one"
         };
-      else if (
-        after?.mode === "record" &&
-        after.maxLiveTokens !== null &&
-        after.liveTokens >= after.maxLiveTokens
-      )
+      else if (after?.mode === "record" && reachedLiveTokenCap(after, input.tokenCap))
         stopReason = {
           status: "token_limit",
           reason: "the live token cap (MEMORA_GOLDEN_MAX_TOKENS) was reached"
