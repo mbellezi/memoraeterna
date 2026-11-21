@@ -1,10 +1,12 @@
 import { AlertTriangle, CheckCircle2, CircleHelp } from "lucide-react";
-import type { SourceDescriptor } from "@app/domain";
+import type { ProcessingPlanRequest, SourceDescriptor } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { DuplicateCandidate, DuplicatePolicy } from "../../../../shared/ipc";
+import type { ChunkBasis } from "../../../components/onboarding/import-estimate";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { ImportEstimate } from "./ImportEstimate";
 import {
   FooterPrimary,
   ImportFooter,
@@ -29,7 +31,8 @@ const noteLine =
 
 /**
  * The confirmation before a save (T202 keeps the panel's step until T236 lands D46's direct save):
- * what will be made, the duplicate found with its three choices, and the mode it is processed in.
+ * what will be made, the duplicate found with its three choices, the mode it is processed in and
+ * what that plan costs on the writing route (a quiet line after the duplicate answer).
  * A duplicate check that failed says so instead of claiming there is none; the save then makes a
  * new source, which never loses anything.
  */
@@ -43,6 +46,7 @@ export function ConfirmStep({
   policy,
   onPolicy,
   modeName,
+  estimate,
   busy,
   failure,
   saved = null,
@@ -59,6 +63,11 @@ export function ConfirmStep({
   policy: DuplicatePolicy;
   onPolicy: (policy: DuplicatePolicy) => void;
   modeName: string;
+  /**
+   * The plan this save runs and the size of what is saved: the page says what the plan costs on the
+   * writing route. Absent, it says nothing.
+   */
+  estimate?: { plan: ProcessingPlanRequest; basis: ChunkBasis };
   busy: boolean;
   failure: string | null;
   /**
@@ -186,6 +195,7 @@ export function ConfirmStep({
             {t("import.confirm.noDuplicate")}
           </p>
         )}
+        {estimate ? <ImportEstimate t={t} {...estimate} /> : null}
       </div>
     </ImportPageFrame>
   );

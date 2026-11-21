@@ -10,6 +10,7 @@ import type {
   FileStructurePreview,
   IngestionResult
 } from "../../../../shared/ipc";
+import { importChunkBasis, type ChunkBasis } from "../../../components/onboarding/import-estimate";
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { watchImportProgress } from "../../../lib/bus-followers";
@@ -430,6 +431,8 @@ export function ImportPanelNext({
   }
 
   const fileOfConfirm = useRef<FileMetadataExtractionResult | null>(null);
+  /** What the confirmation's cost line prices: the text, or the file as far as its preview shows it. */
+  const [confirmBasis, setConfirmBasis] = useState<ChunkBasis>({ kind: "unknown" });
 
   async function toConfirm(draft: ComposerDraft, file: FileMetadataExtractionResult | null = null) {
     const descriptor = descriptorOf(draft);
@@ -438,6 +441,13 @@ export function ImportPanelNext({
       return;
     }
     fileOfConfirm.current = file;
+    setConfirmBasis(
+      importChunkBasis({
+        origin: file ? "file" : "manual",
+        content: draft.content,
+        file
+      })
+    );
     const token = ++confirmToken.current;
     setFailure(null);
     setDuplicate(null);
@@ -810,6 +820,7 @@ export function ImportPanelNext({
                 policy={policy}
                 onPolicy={setPolicy}
                 modeName={modeName}
+                estimate={{ plan, basis: confirmBasis }}
                 busy={busy}
                 failure={failure ? t(failure) : null}
                 saved={

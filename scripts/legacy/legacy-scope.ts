@@ -468,12 +468,6 @@ export const legacyScope: LegacyScope = {
       reason: "the shared kit of the Settings section tests"
     },
     {
-      pattern: `${R}/components/onboarding/import-estimate.ts`,
-      reachedBy: "tests",
-      reason:
-        "the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip; owner question 33); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; it goes with its test if the answer is no"
-    },
-    {
       pattern: `${R}/workspace/test-panels/*.panel.tsx`,
       reachedBy: "tests",
       reason: "the panel the panel-stack tests register; not a surface of the app"
@@ -503,11 +497,6 @@ export const legacyScope: LegacyScope = {
   ],
 
   watchList: [
-    {
-      path: `${R}/components/onboarding/import-estimate.ts`,
-      reason:
-        "reached only by tests since the swap: the rebuilt import draws no cost chip (owner question 33); it goes with its test if the answer is no"
-    },
     {
       path: `${R}/lib/cover-cache.ts`,
       reason:
