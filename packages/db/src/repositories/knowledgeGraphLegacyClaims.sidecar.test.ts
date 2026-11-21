@@ -10,13 +10,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePgPool, createPgPool, type PgPool } from "../client.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import {
+  cleanupLegacyClaimNodes,
   createKnowledgeGraphRepository,
   removeLegacyClaimNodes
 } from "./knowledgeGraphRepository.js";
 
 // The legacy `Claim` vertices leave in code, not in migration 0068 (F6 D31, T210): the graph is
 // created at runtime. `removeLegacyClaimNodes` is idempotent with and without the graph, and the
-// first graph statement of a process (`initializeAge`) runs it once.
+// start runs it once, batched and bounded (`cleanupLegacyClaimNodes`), never failing its caller.
 const workspace = resolve(import.meta.dirname, "../../../..");
 const sidecar = resolvePostgresSidecarPaths({ cwd: workspace, env: process.env });
 const sidecarInstalled = existsSync(join(sidecar.binDir, "postgres"));
@@ -119,22 +120,31 @@ describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", 
     if (workDir) await rm(workDir, { recursive: true, force: true });
   });
 
+  const one = { batchSize: 1, budgetMs: 60_000 };
+  const nothing = { removed: 0, batches: 0, remaining: 0 };
+  const result = (outcome: { removed: number; batches: number; remaining: number }) => ({
+    removed: outcome.removed,
+    batches: outcome.batches,
+    remaining: outcome.remaining
+  });
+
   it("removes nothing and creates nothing without the extension or the graph, twice", async () => {
     const pool = await database();
     await withClient(pool, async (client) => {
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
     });
     const extension = await pool.query("select 1 from pg_extension where extname = 'age'");
     expect(extension.rowCount).toBe(0);
 
     await pool.query("create extension age");
     await withClient(pool, async (client) => {
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
     });
     const graphs = await pool.query("select 1 from ag_catalog.ag_graph where name = $1", [graph]);
     expect(graphs.rowCount).toBe(0);
+    expect(await cleanupLegacyClaimNodes(pool)).toMatchObject({ ok: true, ...nothing });
   });
 
   it("removes nothing from a graph that never held a claim", async () => {
@@ -142,12 +152,12 @@ describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", 
     await withClient(pool, async (client) => {
       await loadAge(client);
       await client.query("select ag_catalog.create_graph($1)", [graph]);
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
-      expect(await removeLegacyClaimNodes(client)).toBe(0);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
+      expect(result(await removeLegacyClaimNodes(client, one))).toEqual(nothing);
     });
   });
 
-  it("removes the claims and their edges and keeps the rest of the graph, idempotently", async () => {
+  it("removes the claims and their edges in batches, keeps the rest of the graph, and is idempotent", async () => {
     const pool = await database();
     await withClient(pool, seedLegacyGraph);
     expect(await withClient(pool, counts)).toEqual({
@@ -156,28 +166,98 @@ describe.skipIf(!sidecarInstalled)("removeLegacyClaimNodes on a real database", 
       about: 2,
       ...kept
     });
-    expect(await withClient(pool, removeLegacyClaimNodes)).toBe(2);
+    // Batches of one: two full batches, then an empty one ends it.
+    expect(result(await withClient(pool, (client) => removeLegacyClaimNodes(client, one)))).toEqual(
+      { removed: 2, batches: 3, remaining: 0 }
+    );
     const after = { claims: 0, supportedBy: 0, about: 1, ...kept };
     expect(await withClient(pool, counts)).toEqual(after);
-    expect(await withClient(pool, removeLegacyClaimNodes)).toBe(0);
+    expect(result(await withClient(pool, (client) => removeLegacyClaimNodes(client, one)))).toEqual(
+      { removed: 0, batches: 1, remaining: 0 }
+    );
     expect(await withClient(pool, counts)).toEqual(after);
   });
 
-  it("is run by the first graph statement of the process, once", async () => {
+  it("stops at its budget, says what is left, and the next start continues", async () => {
     const pool = await database();
     await withClient(pool, seedLegacyGraph);
+    const info: string[] = [];
+    const logger = {
+      info: (line: string) => info.push(line),
+      warn: (line: string) => info.push(line)
+    };
+    const cut = await cleanupLegacyClaimNodes(pool, { batchSize: 1, budgetMs: 0, logger });
+    expect(cut).toMatchObject({ ok: true, removed: 1, batches: 1, remaining: 1 });
+    expect(info).toEqual([
+      expect.stringMatching(
+        /^Legacy Claim vertices: 1 removed in 1 batches, \d+ ms, 1 left \(the next start continues\)$/u
+      )
+    ]);
+    expect(await cleanupLegacyClaimNodes(pool, { batchSize: 1, logger })).toMatchObject({
+      ok: true,
+      removed: 1,
+      remaining: 0
+    });
+    expect((await withClient(pool, counts)).claims).toBe(0);
+  });
+
+  it("never throws when a batch fails, and the next start removes what is left", async () => {
+    const pool = await database();
+    await withClient(pool, seedLegacyGraph);
+    // A pool whose session fails the second delete statement (after one committed batch).
+    let deletes = 0;
+    const failing = {
+      connect: async () => {
+        const client = await pool.connect();
+        const query = client.query.bind(client) as (...args: unknown[]) => Promise<unknown>;
+        (client as unknown as { query: unknown }).query = (...args: unknown[]) => {
+          if (typeof args[0] === "string" && args[0].includes("DETACH DELETE") && ++deletes === 2)
+            return Promise.reject(new Error("Entity could not be locked for updating"));
+          return query(...args);
+        };
+        return client;
+      }
+    } as unknown as PgPool;
+    const warnings: string[] = [];
+    const logger = { info: () => undefined, warn: (line: string) => warnings.push(line) };
+    const failed = await cleanupLegacyClaimNodes(failing, { batchSize: 1, logger });
+    expect(failed).toMatchObject({ ok: false, removed: 1, batches: 1 });
+    expect(warnings).toEqual([
+      expect.stringMatching(
+        /^Legacy Claim vertex cleanup failed after 1 removed in 1 batches, \d+ ms \(the next start runs it again\): Entity could not be locked/u
+      )
+    ]);
+    expect((await withClient(pool, counts)).claims).toBe(1);
+    expect(await cleanupLegacyClaimNodes(pool, { logger })).toMatchObject({ ok: true, removed: 1 });
+    expect((await withClient(pool, counts)).claims).toBe(0);
+  });
+
+  it("a graph write that arrives during the cleanup waits for it and does not fail", async () => {
+    const pool = await database();
+    await withClient(pool, seedLegacyGraph);
+    await withClient(pool, async (client) => {
+      await loadAge(client);
+      await cypher(client, "UNWIND range(1, 3000) AS i CREATE (:Claim {n: i}) RETURN count(*)");
+    });
+    const cleanup = cleanupLegacyClaimNodes(pool, { batchSize: 200 });
     const repository = createKnowledgeGraphRepository(pool);
-    await repository.removeSourceProjections([randomUUID()]);
+    const writes = await Promise.allSettled(
+      Array.from({ length: 4 }, () => repository.removeSourceProjections([randomUUID()]))
+    );
+    expect(writes.map((write) => write.status)).toEqual(Array(4).fill("fulfilled"));
+    expect(await cleanup).toMatchObject({ ok: true, removed: 3002, remaining: 0 });
     expect(await withClient(pool, counts)).toEqual({
       claims: 0,
       supportedBy: 0,
       about: 1,
       ...kept
     });
-    // Once per process: a later database's claims are left to `removeLegacyClaimNodes` itself.
-    const later = await database();
-    await withClient(later, seedLegacyGraph);
-    await createKnowledgeGraphRepository(later).removeSourceProjections([randomUUID()]);
-    expect((await withClient(later, counts)).claims).toBe(2);
+  });
+
+  it("a graph statement does not start a cleanup of its own", async () => {
+    const pool = await database();
+    await withClient(pool, seedLegacyGraph);
+    await createKnowledgeGraphRepository(pool).removeSourceProjections([randomUUID()]);
+    expect((await withClient(pool, counts)).claims).toBe(2);
   });
 });

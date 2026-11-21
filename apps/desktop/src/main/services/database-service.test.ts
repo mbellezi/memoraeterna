@@ -12,6 +12,13 @@ const fakes = vi.hoisted(() => ({
   queries: [] as string[],
   history: { table: true, max: "1000" as string | null },
   runMigrations: vi.fn(async () => ({ seed: { applied: false, seededMigrations: [] } })),
+  cleanupLegacyClaimNodes: vi.fn(async () => ({
+    ok: true,
+    removed: 0,
+    batches: 0,
+    ms: 0,
+    remaining: 0
+  })),
   closePgPool: vi.fn(async () => undefined),
   managerStop: vi.fn(async () => undefined)
 }));
@@ -25,6 +32,7 @@ vi.mock("electron", () => ({
 }));
 
 vi.mock("@app/db", () => ({
+  cleanupLegacyClaimNodes: fakes.cleanupLegacyClaimNodes,
   closePgPool: fakes.closePgPool,
   createPgPool: () => ({
     query: async (text: string) => {
@@ -89,6 +97,7 @@ describe("DatabaseService default-profile guard", () => {
     fakes.history.table = true;
     fakes.history.max = "1000";
     fakes.runMigrations.mockClear();
+    fakes.cleanupLegacyClaimNodes.mockClear();
     fakes.closePgPool.mockClear();
     fakes.managerStop.mockClear();
   });
@@ -191,6 +200,27 @@ describe("DatabaseService default-profile guard", () => {
     expect(status.state).toBe("ready");
     expect(fakes.runMigrations).toHaveBeenCalledTimes(1);
     expect(fakes.queries).toEqual([]);
+    await service.stop();
+  });
+
+  it("runs the legacy Claim cleanup once per start, after the migrations and before ready", async () => {
+    const { service } = createService();
+    let migrated = false;
+    fakes.runMigrations.mockImplementationOnce(async () => {
+      migrated = true;
+      return { seed: { applied: false, seededMigrations: [] } };
+    });
+    fakes.cleanupLegacyClaimNodes.mockImplementationOnce(async () => {
+      expect(migrated).toBe(true);
+      expect(service.getStatus().state).toBe("migrating");
+      return { ok: false, error: "boom", removed: 0, batches: 0, ms: 0, remaining: -1 };
+    });
+
+    // A failed cleanup does not fail the start: it logged and the next start runs it again.
+    const status = await service.start();
+
+    expect(status.state).toBe("ready");
+    expect(fakes.cleanupLegacyClaimNodes).toHaveBeenCalledTimes(1);
     await service.stop();
   });
 

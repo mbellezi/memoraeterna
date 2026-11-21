@@ -13,6 +13,7 @@ import {
   closePgPool,
   createPgPool,
   PostgresSidecarManager,
+  legacyClaimCleanupDefaults,
   type PgPool,
   removeLegacyClaimNodes,
   resolvePostgresSidecarPaths,
@@ -319,13 +320,14 @@ async function graphCounts(db: PgPool): Promise<GraphCounts> {
 }
 
 /** Runs the cleanup twice (timed); the first leaves the rest of the graph, the second removes 0. */
-async function verifyClaimCleanup(db: PgPool, label: string) {
+async function verifyClaimCleanup(db: PgPool, label: string, batchSize: number) {
   const before = await graphCounts(db);
-  const started = performance.now();
-  const removed = await withClient(db, removeLegacyClaimNodes);
-  const claimRemovalMs = Math.round(performance.now() - started);
+  // The whole cleanup, timed: gate M learns whether one start's budget would finish it.
+  const run = await withClient(db, (client) =>
+    removeLegacyClaimNodes(client, { batchSize, budgetMs: Number.POSITIVE_INFINITY })
+  );
   const after = await graphCounts(db);
-  assert.equal(removed, before.claims, `${label}: every Claim vertex is removed`);
+  assert.equal(run.removed, before.claims, `${label}: every Claim vertex is removed`);
   assert.deepEqual(
     after,
     {
@@ -337,9 +339,19 @@ async function verifyClaimCleanup(db: PgPool, label: string) {
     },
     `${label}: only the Claim vertices and their edges leave the graph`
   );
-  assert.equal(await withClient(db, removeLegacyClaimNodes), 0, `${label}: a second run removes 0`);
+  const again = await withClient(db, (client) =>
+    removeLegacyClaimNodes(client, { batchSize, budgetMs: 0 })
+  );
+  assert.equal(again.removed, 0, `${label}: a second run removes 0`);
   assert.deepEqual(await graphCounts(db), after, `${label}: a second run changes nothing`);
-  return { claimNodesBefore: before.claims, claimEdgesBefore: before.claimEdges, claimRemovalMs };
+  return {
+    claimNodesBefore: before.claims,
+    claimEdgesBefore: before.claimEdges,
+    claimRemovalMs: run.ms,
+    claimBatches: run.batches,
+    claimBatchSize: batchSize,
+    claimCleanupFitsOneStart: run.ms <= legacyClaimCleanupDefaults.budgetMs
+  };
 }
 
 /** A graph with two `Claim` vertices (and their edges) beside the vertices that stay. */
@@ -477,7 +489,8 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
       assert.ok(n > 0, `the fixture puts rows in ${object}`);
     await seedGraph(history);
     const drop = await verifyDrop(history, journal, workDir, dropped);
-    const graphPresent = await verifyClaimCleanup(history, "with the graph");
+    // Batches of one: the loop runs, not only the first statement.
+    const graphPresent = await verifyClaimCleanup(history, "with the graph", 1);
     assert.equal(graphPresent.claimNodesBefore, 2, "the graph held two Claim vertices");
 
     // 2. An empty database from the baseline: the same shape, and no graph to clean.
@@ -490,7 +503,7 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
     const seededShape = await shape(empty);
     for (const key of Object.keys(final) as Array<keyof Shape>)
       assertSameLines(seededShape[key], final[key], `baseline and pending paths agree: ${key}`);
-    const graphAbsent = await verifyClaimCleanup(empty, "without the graph");
+    const graphAbsent = await verifyClaimCleanup(empty, "without the graph", 1);
     assert.equal((await graphCounts(empty)).graph, false, "the cleanup creates no graph");
 
     return {
@@ -634,7 +647,7 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
     await migrateTo(pool, journal, workDir, false);
     const earlierMs = Math.round(performance.now() - started);
     const drop = await verifyDrop(pool, journal, workDir, dropped);
-    const cleanup = await verifyClaimCleanup(pool, "clone");
+    const cleanup = await verifyClaimCleanup(pool, "clone", legacyClaimCleanupDefaults.batchSize);
     return {
       mode: "profile",
       profile: relative(workspaceRoot, clone),

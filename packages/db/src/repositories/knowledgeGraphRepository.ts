@@ -1085,50 +1085,150 @@ function normalizeEntityName(value: string): string {
     .toLocaleLowerCase();
 }
 
-/** Whether this process has run the removal of the legacy `Claim` nodes (D31): once is enough. */
-let legacyClaimNodesChecked = false;
+/**
+ * The start's legacy `Claim` cleanup while it runs (`cleanupLegacyClaimNodes`): a graph statement
+ * that arrives first waits for it instead of racing its deletes.
+ */
+let pendingLegacyClaimCleanup: Promise<unknown> | null = null;
 
 async function initializeAge(client: PoolClient): Promise<void> {
+  if (pendingLegacyClaimCleanup) await pendingLegacyClaimCleanup;
   await prepareAge(client);
   const existing = await client.query("select 1 from ag_catalog.ag_graph where name = $1", [
     graphName
   ]);
   if (existing.rowCount === 0)
     await client.query("select ag_catalog.create_graph($1)", [graphName]);
-  if (!legacyClaimNodesChecked) {
-    legacyClaimNodesChecked = true;
-    await deleteLegacyClaimVertices(client);
-  }
+}
+
+/** How the legacy `Claim` cleanup works through a large graph (F6 D31, T210). */
+export interface LegacyClaimCleanupOptions {
+  /** Vertices per statement: one `DETACH DELETE` over all of them grows about N² (26.8 s at 100k). */
+  readonly batchSize: number;
+  /** After a batch that ends past this, the cleanup stops; the next start continues it. */
+  readonly budgetMs: number;
+}
+
+export const legacyClaimCleanupDefaults: LegacyClaimCleanupOptions = {
+  batchSize: 2_000,
+  budgetMs: 15_000
+};
+
+export interface LegacyClaimCleanupResult {
+  /** `Claim` vertices removed (with their edges). */
+  readonly removed: number;
+  /** Delete statements run (each its own transaction). */
+  readonly batches: number;
+  readonly ms: number;
+  /** `Claim` vertices left when the budget ran out (0 when done). */
+  readonly remaining: number;
 }
 
 /**
  * Removes the `Claim` vertices (and their edges) an earlier build projected into the graph from the
  * `claims` rows, which migration 0068 dropped (F6 D31). Nothing reads them; they leave in code
- * because the graph is created at runtime, not by a migration. Idempotent: no graph, an absent
- * label or an empty one remove nothing. Returns how many vertices it removed. It loads AGE on this
- * session (as every graph statement does) and never creates the extension or the graph.
+ * because the graph is created at runtime, not by a migration. In batches of `batchSize`, each its
+ * own statement, until none is left or a batch ends past `budgetMs`. Idempotent: no extension, no
+ * graph, no label or an empty one remove nothing. It loads AGE on this session (as every graph
+ * statement does) and never creates the extension or the graph. Throws on a database error (the
+ * batches already committed stay removed); `cleanupLegacyClaimNodes` is the never-throwing form.
  */
-export async function removeLegacyClaimNodes(client: PoolClient): Promise<number> {
+export async function removeLegacyClaimNodes(
+  client: PoolClient,
+  options: LegacyClaimCleanupOptions = legacyClaimCleanupDefaults,
+  onBatch?: (removed: number) => void
+): Promise<LegacyClaimCleanupResult> {
+  const started = Date.now();
+  const done = (removed: number, batches: number, remaining: number) => ({
+    removed,
+    batches,
+    ms: Date.now() - started,
+    remaining
+  });
   const extension = await client.query("select 1 from pg_extension where extname = 'age'");
-  if (extension.rowCount === 0) return 0;
+  if (extension.rowCount === 0) return done(0, 0, 0);
   await prepareAge(client);
-  return deleteLegacyClaimVertices(client);
-}
-
-/** `removeLegacyClaimNodes` on a session that has loaded AGE. */
-async function deleteLegacyClaimVertices(client: PoolClient): Promise<number> {
   const label = await client.query(
     `select 1 from ag_catalog.ag_label l join ag_catalog.ag_graph g on g.graphid = l.graph
       where g.name = $1 and l.name = $2`,
     [graphName, legacyClaimLabel]
   );
-  if (label.rowCount === 0) return 0;
-  const removed = await readCypher<{ removed: unknown } & QueryResultRow>(
-    client,
-    `MATCH (c:${legacyClaimLabel}) DETACH DELETE c RETURN count(c)`,
-    `removed agtype`
-  );
-  return Number(agString(removed.rows[0]?.removed ?? 0)) || 0;
+  if (label.rowCount === 0) return done(0, 0, 0);
+  const batchSize = Math.max(1, Math.floor(options.batchSize));
+  const count = async (statement: string) =>
+    Number(
+      agString(
+        (await readCypher<{ n: unknown } & QueryResultRow>(client, statement, "n agtype")).rows[0]
+          ?.n ?? 0
+      )
+    ) || 0;
+  let removed = 0;
+  let batches = 0;
+  for (;;) {
+    const batch = await count(
+      `MATCH (c:${legacyClaimLabel}) WITH c LIMIT ${batchSize} DETACH DELETE c RETURN count(c)`
+    );
+    batches += 1;
+    removed += batch;
+    onBatch?.(batch);
+    if (batch < batchSize) return done(removed, batches, 0);
+    if (Date.now() - started >= options.budgetMs)
+      return done(removed, batches, await count(`MATCH (c:${legacyClaimLabel}) RETURN count(c)`));
+  }
+}
+
+export interface LegacyClaimCleanupOutcome extends LegacyClaimCleanupResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+/**
+ * The start's cleanup of the legacy `Claim` vertices: run once per database start, right after the
+ * migrations and before any service or worker touches the graph (the main process's database
+ * service; the nightly base preparation). It never throws: a failure is logged in one line and the
+ * next start runs it again, as it continues a cleanup the budget cut short. One line is logged
+ * whenever the label existed (count, batches, ms, what is left) or the cleanup failed; a graph with
+ * no `Claim` label logs nothing. A graph statement that arrives while it runs waits for it.
+ */
+export function cleanupLegacyClaimNodes(
+  pool: Pick<PgPool, "connect">,
+  options: Partial<LegacyClaimCleanupOptions> & {
+    readonly logger?: Pick<Console, "info" | "warn">;
+  } = {}
+): Promise<LegacyClaimCleanupOutcome> {
+  const settings = { ...legacyClaimCleanupDefaults, ...options };
+  const run = (async (): Promise<LegacyClaimCleanupOutcome> => {
+    const started = Date.now();
+    let removed = 0;
+    let batches = 0;
+    let client: PoolClient | null = null;
+    try {
+      client = await pool.connect();
+      const result = await removeLegacyClaimNodes(client, settings, (batch) => {
+        removed += batch;
+        batches += 1;
+      });
+      if (result.batches > 0)
+        options.logger?.info(
+          `Legacy Claim vertices: ${result.removed} removed in ${result.batches} batches, ` +
+            `${result.ms} ms, ${result.remaining} left` +
+            (result.remaining > 0 ? " (the next start continues)" : "")
+        );
+      return { ok: true, ...result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const ms = Date.now() - started;
+      options.logger?.warn(
+        `Legacy Claim vertex cleanup failed after ${removed} removed in ${batches} batches, ` +
+          `${ms} ms (the next start runs it again): ${message}`
+      );
+      return { ok: false, error: message, removed, batches, ms, remaining: -1 };
+    } finally {
+      client?.release();
+    }
+  })();
+  pendingLegacyClaimCleanup = run;
+  return run;
 }
 
 async function prepareAge(client: PoolClient): Promise<void> {
