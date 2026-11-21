@@ -19,6 +19,7 @@ import { readSoakPlan } from "../../apps/desktop/src/main/services/dev/soak-plan
 import { maxOf, minOf } from "./extremes.ts";
 import { e1RunLines, setAsideAges } from "./report-e1.ts";
 import {
+  styleReportSchema,
   endStateSpecOf,
   sleepCheck,
   soakStyleChecks,
@@ -117,6 +118,12 @@ const run = (overrides: Partial<LoadedRun> = {}): LoadedRun => ({
   invalid: {},
   ...overrides
 });
+
+// The watchdog's stamp of its last successful pmset read: after the run's end (minute 120).
+const powerStamp = `# pmset-read-at ${at(2 * hour + 5 * minute)}`;
+
+const sleepAt = (clock: string) =>
+  `2026-11-28 ${clock} +0000 Sleep               \tEntering Sleep state due to 'Clamshell Sleep'`;
 
 const context = { injected: new Map<string, string>(), injectedJobs: new Map<string, string>() };
 const checkOf = (checks: Check[] | null, id: string) => checks?.find((entry) => entry.id === id);
@@ -595,7 +602,7 @@ describe("the soak-style end state", () => {
       );
       const reading = checkOf(soakStyleChecks(run({ samples }), context), "style-e1")!;
       expect(reading.status).toBe("pass");
-      expect(reading.data).toMatchObject({ events: 0 });
+      expect(reading.data).toMatchObject({ blocked: 0, lockEvents: 0 });
       expect(reading.value).toContain("0 blocked task(s)");
       expect(Number(reading.data!.exposure)).toBeGreaterThan(0);
 
@@ -607,7 +614,7 @@ describe("the soak-style end state", () => {
       );
       const blockedRead = checkOf(soakStyleChecks(run({ samples: idle }), context), "style-e1")!;
       expect(blockedRead.status).toBe("fail");
-      expect(Number(blockedRead.data!.events)).toBeGreaterThan(0);
+      expect(Number(blockedRead.data!.blocked)).toBeGreaterThan(0);
     });
   });
 
@@ -842,7 +849,12 @@ describe("the soak-style end state", () => {
     const good = [...fourExact, ...Array.from({ length: 100 }, (_, index) => finished(index))];
     const samples = [sample(0), sample(90 * minute)];
     const read = (overrides: Partial<LoadedRun>) => {
-      const loaded = run({ events: [shapeRecord(), ...good], samples, ...overrides });
+      const loaded = run({
+        events: [shapeRecord(), ...good],
+        samples,
+        sleepLines: [powerStamp],
+        ...overrides
+      });
       const checks = soakStyleChecks(loaded, context)!;
       return { checks, verdict: styleVerdictOf(loaded, checks) };
     };
@@ -931,7 +943,7 @@ describe("the soak-style end state", () => {
         events?: SoakEvent[];
         shape?: Partial<NonNullable<EndStateRecord["shape"]>>;
         plan?: object;
-        sleep?: string;
+        sleep?: string | null;
       } = {}
     ) {
       const directory = mkdtempSync(join(tmpdir(), "soak-style-run-"));
@@ -950,8 +962,9 @@ describe("the soak-style end state", () => {
         `${[sample(0), sample(90 * minute)].map((entry) => JSON.stringify(entry)).join("\n")}\n`
       );
       writeFileSync(join(directory, "task-runs.ndjson"), "");
-      if (options.sleep !== undefined)
-        writeFileSync(join(directory, pmsetSleepFile), options.sleep);
+      // A run meant to pass has its power record kept to the end; `sleep: null` writes none.
+      if (options.sleep !== null)
+        writeFileSync(join(directory, pmsetSleepFile), options.sleep ?? `${powerStamp}\n`);
       const result = await runSoakReport([directory]);
       const json = JSON.parse(readFileSync(join(directory, "report.json"), "utf8")) as {
         styleVerdict: string | null;
@@ -978,13 +991,132 @@ describe("the soak-style end state", () => {
 
     it("gives inconclusive and exit code 2 for a Sleep line inside the run, with its timestamp", async () => {
       const result = await reported({
-        sleep:
-          "2026-11-28 03:10:00 +0000 Sleep               \tEntering Sleep state due to 'Clamshell Sleep'\n"
+        sleep: `${powerStamp}\n${sleepAt("03:10:00")}\n`
       });
       expect(result.json.styleVerdict).toBe("inconclusive");
       expect(result.code).toBe(2);
       const sleep = result.json.checks.find((entry) => entry.id === "host-sleep")!;
       expect(sleep.details[0]).toContain("the Mac slept at 2026-11-28 03:10:00 +0000");
+      expect(sleep.data).toMatchObject({ sleepLines: 1, firstSleepAt: "2026-11-28T03:10:00.000Z" });
+    });
+
+    // A failure BEFORE a host event is red; one after it is inconclusive (exit-runs.md).
+    const failingDrillAt = (minutes: number) => {
+      const events = goodEvents();
+      const failed = drill(3, "failed", "not_exact", "The undo did not restore the stored records");
+      failed.startedAt = at(minutes * minute);
+      events[3] = failed;
+      return events;
+    };
+
+    it("keeps fail and exit code 1 when the drill failed at minute 20 and the Mac slept at minute 100", async () => {
+      const result = await reported({
+        events: failingDrillAt(20),
+        sleep: `${powerStamp}\n${sleepAt("04:10:00")}\n`
+      });
+      expect(result.json.styleVerdict).toBe("fail");
+      expect(result.code).toBe(1);
+    });
+
+    it("reads inconclusive and exit code 2 when the Mac slept at minute 10 and the drill failed at minute 20", async () => {
+      const result = await reported({
+        events: failingDrillAt(20),
+        sleep: `${powerStamp}\n${sleepAt("02:40:00")}\n`
+      });
+      expect(result.json.styleVerdict).toBe("inconclusive");
+      expect(result.code).toBe(2);
+    });
+
+    it("reads an end-of-run failure (no timestamp) as inconclusive once the Mac slept", () => {
+      const loaded = run({ sleepLines: [powerStamp, sleepAt("04:10:00")] });
+      const gatingFail = (id: string, extra: Partial<Check> = {}): Check => ({
+        id,
+        title: id,
+        bar: "",
+        gating: true,
+        status: "fail",
+        value: "",
+        details: [],
+        ...extra
+      });
+      const sleeping = sleepCheck(loaded, { requireStamp: true })!;
+      // Stuck jobs, quarantine and completeness come after any sleep in the window.
+      for (const id of ["style-stuck", "style-quarantine", "style-complete"])
+        expect(styleVerdictOf(loaded, [gatingFail(id), sleeping])).toBe("inconclusive");
+      // An E1 event due at minute 30 precedes the sleep at minute 100; one at minute 110 does not.
+      const e1At = (minutes: number) =>
+        gatingFail("style-e1", { data: { blocked: 1, firstFailureAt: at(minutes * minute) } });
+      expect(styleVerdictOf(loaded, [e1At(30), sleeping])).toBe("fail");
+      expect(styleVerdictOf(loaded, [e1At(110), sleeping])).toBe("inconclusive");
+    });
+
+    it("reads inconclusive for a missing power record, with exit code 2: no record is not 'no sleep'", async () => {
+      const result = await reported({ sleep: null });
+      expect(result.json.styleVerdict).toBe("inconclusive");
+      expect(result.code).toBe(2);
+      const sleep = result.json.checks.find((entry) => entry.id === "host-sleep")!;
+      expect(sleep).toMatchObject({ status: "review", value: "power record missing" });
+      expect(sleep.details[0]).toContain("must run under watch-soak.sh");
+      expect(sleep.data).toBeUndefined();
+    });
+
+    it("reads inconclusive when the power record ends before the run, or carries no read stamp", async () => {
+      const early = await reported({ sleep: `# pmset-read-at ${at(60 * minute)}\n` });
+      expect(early.json.styleVerdict).toBe("inconclusive");
+      expect(early.code).toBe(2);
+      const check = early.json.checks.find((entry) => entry.id === "host-sleep")!;
+      expect(check.details[0]).toContain("power record ends before the run");
+      expect(check.data).toMatchObject({ sleepLines: 0, recordEndsAt: at(60 * minute) });
+      const unstamped = await reported({ sleep: "" });
+      expect(unstamped.json.styleVerdict).toBe("inconclusive");
+      expect(
+        unstamped.json.checks.find((entry) => entry.id === "host-sleep")!.details[0]
+      ).toContain("no read stamp");
+    });
+
+    it("pins the shape of a full report in styleReportSchema, for the collector", async () => {
+      const result = await reported();
+      const parsed = styleReportSchema.parse(result.json);
+      expect(parsed.styleVerdict).toBe("pass");
+      expect(
+        parsed.checks
+          .filter((check) => check.id.startsWith("style-") || check.id === "host-sleep")
+          .map((check) => check.id)
+          .toSorted()
+      ).toEqual([
+        "host-sleep",
+        "style-areas",
+        "style-complete",
+        "style-e1",
+        "style-quarantine",
+        "style-shape",
+        "style-stuck",
+        "style-undo-drill",
+        "style-unsorted"
+      ]);
+      const data = (id: string) => parsed.checks.find((check) => check.id === id)?.data;
+      expect(data("style-undo-drill")).toMatchObject({
+        scheduled: 4,
+        recorded: 4,
+        exact: 4,
+        failed: 0
+      });
+      expect(data("style-quarantine")).toEqual({ quarantined: 0, inputs: 100 });
+      expect(data("style-stuck")).toEqual({ count: 0, thresholdMinutes: 60 });
+      expect(data("style-complete")).toMatchObject({ endReason: "duration", endState: true });
+      expect(data("style-shape")).toMatchObject({ meanDepth: 3.4, fanOutInTarget: 0.9 });
+      expect(data("style-unsorted")).toEqual({ items: 180, share: 0.012 });
+      expect(data("host-sleep")).toMatchObject({ sleepLines: 0 });
+      // A style check with a field the schema does not name, or the wrong type, does not parse.
+      const broken = structuredClone(result.json);
+      broken.checks.find((check) => check.id === "style-e1")!.data = { events: 0 };
+      expect(styleReportSchema.safeParse(broken).success).toBe(false);
+    });
+
+    it("carries no event count for E1 with no sample, and a review", () => {
+      const check = checkOf(soakStyleChecks(run({ samples: [] }), context), "style-e1")!;
+      expect(check.status).toBe("review");
+      expect(check.data).toBeUndefined();
     });
 
     it("gives fail and exit code 1 for a gating miss, a failed drill", async () => {
@@ -1016,7 +1148,7 @@ describe("the soak-style end state", () => {
       expect(result.code).toBe(2);
     });
 
-    it("keeps the exit behaviour of a plan with no endState exactly as it was", async () => {
+    it("gives a plan with no endState no style verdict and no style line (its exit codes: report.test.ts)", async () => {
       const plain = {
         ...planProfile,
         endState: undefined,
@@ -1025,15 +1157,7 @@ describe("the soak-style end state", () => {
       const result = await reported({ events: [], plan: plain });
       expect(result.json.styleVerdict).toBeNull();
       expect(result.text).not.toContain("Style verdict");
-      // The verdict of all checks: this run's p0-wait and the like read REVIEW or pass as before.
-      expect([0, 1, 2]).toContain(result.code);
-      expect(result.code).toBe(
-        result.json.checks.some((entry) => entry.status === "fail")
-          ? 1
-          : result.json.checks.some((entry) => entry.status === "review")
-            ? 2
-            : 0
-      );
+      expect(result.json.checks.some((entry) => entry.id.startsWith("style-"))).toBe(false);
     });
   });
 });

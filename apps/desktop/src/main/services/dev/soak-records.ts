@@ -109,6 +109,8 @@ const exchangeRecord = z
     forwardedBytes: milliseconds.optional(),
     /** The reply was built by the harness from our parser's patterns, not recorded from a provider. */
     synthetic: z.boolean().optional(),
+    /** The fault planned for a request the client cancelled before it took effect (`stall`); never injected. */
+    plannedFault: z.string().max(40).optional(),
     /** `soak-injected` on every exchange the fetch layer injected. */
     tag: z.literal(injectedTag).optional(),
     /** The window that caused it, when one did. */

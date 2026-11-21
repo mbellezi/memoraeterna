@@ -13,6 +13,10 @@
 # local-model lock of the data root if the lock still names this run (the app releases it itself on a
 # clean end). Runs at background priority: a soak is measured, and so is the Mac it runs on (D2).
 #
+# A plan with an `endState` section (the soak-style run) stops only on a FAIL "Soak-style ..." (a
+# gating check) and at the hard stop; the checks below are then reported, not stops. The run's power
+# record <run>/pmset-sleep.log starts with a `# pmset-read-at <UTC>` stamp of the last successful read.
+#
 # Stop checks (spec 5.4; STOP, then D38): calls past deadline; jobs stuck or past twice their
 # deadline; any E1 event; swap; P0 wait; the breaker not closed 60 s after a window; helper restarts
 # not equal to the kills; remote deadline faults off their bounds; the token budget (the hard cap
@@ -48,6 +52,19 @@ LIMIT=$(node -e '
   if (!profile) { console.error(`no profile ${process.argv[2]} in the plan`); process.exit(1); }
   console.log(Math.round((profile.durationHours + Number(process.argv[3])) * 3600));
 ' "$PLAN" "$PROFILE" "$GRACE_HOURS") || { print "watch: the plan has no profile $PROFILE"; exit 1; }
+
+# A soak-style plan (an `endState` section) stops only on the FAIL of a check that gates it, and at the
+# hard stop: the other checks' FAILs stay in the report as reported, since a STOP would end the run
+# early and the plan's own completeness check would turn it red. Other plans stop on the checks below.
+ENDSTATE=$(node -e '
+  const plan = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  console.log(plan.profiles[process.argv[2]]?.endState ? 1 : 0);
+' "$PLAN" "$PROFILE" 2>/dev/null) || ENDSTATE=0
+if [[ $ENDSTATE == 1 ]]; then
+  STOP_RE="^FAIL Soak-style "
+else
+  STOP_RE="^FAIL (Calls past deadline|Jobs|Swap|P0 wait|Breaker|Helper restarts|Remote deadlines|E1 blocked|Tokens)"
+fi
 
 RUNNAME=${RUN:t}
 # <data root>/f4/soak/<run>, or <checkout>/.cache/f3/soak/<run>: the lock sits two folders above the family.
@@ -109,8 +126,13 @@ record_sleep() {
     print "watch: pmset failed; the power record is not updated"
     return 0
   fi
-  grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} [+-][0-9]{4} (Sleep|Wake|DarkWake)[[:space:]]{2,}' $raw \
-    | awk -v from="$from" '($1 " " $2) >= from' > $RUN/pmset-sleep.log.tmp \
+  # The first line stamps the time of this SUCCESSFUL read: the report requires it to be at or after
+  # the run's end, so a record that stopped being kept hours early never reads "no sleep".
+  {
+    print "# pmset-read-at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} [+-][0-9]{4} (Sleep|Wake|DarkWake)[[:space:]]{2,}' $raw \
+      | awk -v from="$from" '($1 " " $2) >= from'
+  } > $RUN/pmset-sleep.log.tmp \
     && mv $RUN/pmset-sleep.log.tmp $RUN/pmset-sleep.log
   rm -f $raw
 }
@@ -124,7 +146,7 @@ while kill -0 $PID 2>/dev/null; do
   out=$(nice -n 19 npm run -s soak:report -- "$RUN" --status ${=FLAGS} 2>&1)
   { print "==== $(date '+%Y-%m-%d %H:%M:%S')"; print -r -- "$out"; } >> $RUN/status-hourly.log
   print -r -- "$out" | grep -E "^(Soak|FAIL|REVIEW)" | sed "s/^/watch $(date '+%H:%M') /"
-  if print -r -- "$out" | grep -qE "^FAIL (Calls past deadline|Jobs|Swap|P0 wait|Breaker|Helper restarts|Remote deadlines|E1 blocked|Tokens)"; then
+  if print -r -- "$out" | grep -qE "$STOP_RE"; then
     touch $RUN/STOP
     print "watch: FAIL on a stop check -> STOP file written"
     # The driver ends the run and the app quits; a driver that does not is ended (D38: STOP, then

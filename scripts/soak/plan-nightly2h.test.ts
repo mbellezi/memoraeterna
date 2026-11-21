@@ -20,6 +20,7 @@ import {
   createSoakPorts,
   missingCorpusFiles
 } from "../../apps/desktop/src/main/services/dev/soak-ports.ts";
+import { retrySpacingMs } from "../../apps/desktop/src/main/services/dev/soak-style.ts";
 import { prepareSoak } from "../../apps/desktop/src/main/services/dev/soak-startup.ts";
 
 // F6 T195: the soak-style profile. A compressed 2 h day on a clone of `env-g-local-m2b` (the Local
@@ -114,11 +115,17 @@ describe("the nightly2h plan: the compressed schedule", () => {
     const total = plan.durationHours * 60 + driverSettleMinutes + end.startAndQuitMinutes;
     expect(end.budgetMinutes).toBe(150);
     expect(total).toBeLessThanOrEqual(end.budgetMinutes - 5);
-    // The last drill, with every retry spaced as far as the seeded draw allows (1.25 x the plan's
-    // seconds), still ends inside the plan's hours: nothing of it runs into the settle.
+    // The last drill, with every retry spaced as far as the seeded draw ever gives (the widest of the
+    // draw over many drills and attempts), still ends inside the plan's hours: nothing of it runs
+    // into the settle.
     const lastDrill = Math.max(...at("undo_drill"));
-    const retries = ((end.undoDrill.attempts - 1) * end.undoDrill.retrySeconds * 1.25) / 60;
-    expect(lastDrill + retries).toBeLessThan(plan.durationHours * 60);
+    let widestMs = 0;
+    for (let index = 0; index < 500; index += 1)
+      for (let attempt = 0; attempt < end.undoDrill.attempts; attempt += 1)
+        widestMs = Math.max(widestMs, retrySpacingMs(end.undoDrill, plan.seed, index, attempt));
+    expect(widestMs).toBeGreaterThan(end.undoDrill.retrySeconds * 1_000);
+    const retriesMinutes = ((end.undoDrill.attempts - 1) * widestMs) / minute;
+    expect(lastDrill + retriesMinutes).toBeLessThan(plan.durationHours * 60);
     // The warm-up is a tenth of the day, so the swap bar counts for most of it.
     expect(plan.warmupMinutes).toBeLessThanOrEqual(plan.durationHours * 6);
   });

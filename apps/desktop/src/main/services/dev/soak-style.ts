@@ -37,17 +37,43 @@ export interface SoakStyleDeps {
   sleep?: (milliseconds: number) => Promise<void>;
 }
 
-/** The digest of the active tree's stored records: equal strings are an equal persistent structure. */
-export function repositoryDigest(pool: PgPool): SoakStyleDeps["digest"] {
+/** What `repositoryDigest` reads through: the product's repository and dump; tests give fakes. */
+type TopicRepository = ReturnType<typeof createTopicTreeRepository>;
+export interface DigestSeams {
+  repositoryOf?: (pool: PgPool) => Pick<TopicRepository, "activeTree" | "readTreeRecords">;
+  dump?: (records: Awaited<ReturnType<TopicRepository["readTreeRecords"]>>) => string;
+}
+
+/**
+ * The digest of the active tree's stored records, with the tree's generation. Both are read in ONE
+ * `REPEATABLE READ READ ONLY` transaction on one client, so the generation and the records are of the
+ * same snapshot: a write landing between the two reads (a PLACE queued behind the drill's undo) can
+ * no longer leave a generation that says "no other change" beside records that hold one.
+ */
+export function repositoryDigest(pool: PgPool, seams: DigestSeams = {}): SoakStyleDeps["digest"] {
+  const repositoryOf = seams.repositoryOf ?? createTopicTreeRepository;
+  const dump = seams.dump ?? topicTreeRecordsDump;
   return async () => {
-    const repository = createTopicTreeRepository(pool);
-    const tree = await repository.activeTree();
-    if (!tree) return null;
-    return {
-      treeId: tree.id,
-      digest: topicTreeRecordsDump(await repository.readTreeRecords(tree.id)),
-      generation: tree.generation
-    };
+    const client = await pool.connect();
+    try {
+      await client.query("begin isolation level repeatable read read only");
+      const repository = repositoryOf(pool);
+      const tree = await repository.activeTree(client);
+      const result = tree
+        ? {
+            treeId: tree.id,
+            digest: dump(await repository.readTreeRecords(tree.id, client)),
+            generation: tree.generation
+          }
+        : null;
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   };
 }
 
@@ -79,6 +105,20 @@ export function endStateOf(shape: TopicShape | null, at: string, error?: string)
       truncated: shape.truncated
     }
   };
+}
+
+/**
+ * How long the drill waits before its next attempt: the plan's seconds, spread by a draw that is a
+ * function of the seed, the drill and the attempt (never of a clock).
+ */
+export function retrySpacingMs(
+  drill: SoakEndStateSpec["undoDrill"],
+  seed: number,
+  index: number,
+  attempt: number
+): number {
+  const spread = 0.75 + 0.5 * seededUnit(seed, "undo-drill", index, String(attempt));
+  return Math.round(drill.retrySeconds * 1_000 * spread);
 }
 
 export interface StylePortOptions {
@@ -137,7 +177,21 @@ export function createStylePorts(
       title: drillTitle(index)
     });
     const applied = now();
-    const undone = await deps.topics.undo({ changeSetId: created.changeSetId });
+    // An undo that throws leaves the created topic in the tree, like a blocked one: say which.
+    const undone = await deps.topics
+      .undo({ changeSetId: created.changeSetId })
+      .catch(async (error: unknown) => {
+        throw new SoakActionFailure(
+          failureText(error),
+          {
+            attempt: attempt + 1,
+            outcome: "error",
+            changeSetId: created.changeSetId,
+            createdTopicId: await leftTopic(index)
+          },
+          { cause: error }
+        );
+      });
     const ended = now();
     const base = { attempt: attempt + 1, applyMs: applied - began, undoMs: ended - applied };
     if (undone.status !== "undone")
@@ -188,8 +242,7 @@ export function createStylePorts(
           throw new SoakActionFailure(failureText(error), { outcome: "error" }, { cause: error });
         }
         if (attempt + 1 < drill.attempts) {
-          const spacing = 0.75 + 0.5 * seededUnit(seed, "undo-drill", index, String(attempt));
-          await sleep(Math.round(drill.retrySeconds * 1_000 * spacing));
+          await sleep(retrySpacingMs(drill, seed, index, attempt));
         }
       }
       return last;

@@ -23,6 +23,9 @@ import type {
   EndStateRecord,
   JobDoneRecord
 } from "../../apps/desktop/src/main/services/dev/soak-records.ts";
+import { z } from "zod";
+
+import { maxOf, minOf } from "./extremes.ts";
 import { computeE1, e2Check, type F4Context } from "./report-f4.ts";
 import type { Check, CheckStatus, LoadedRun } from "./report.ts";
 
@@ -50,7 +53,8 @@ function stuckAtEnd(run: LoadedRun, spec: SoakEndStateSpec): Check {
       gating: true,
       status: "review",
       value: "no sample",
-      details: []
+      details: [],
+      data: { thresholdMinutes: spec.stuckAfterMinutes }
     };
   const at = toMs(last.at);
   const runStart = toMs(run.meta.startedAt);
@@ -84,7 +88,7 @@ function stuckAtEnd(run: LoadedRun, spec: SoakEndStateSpec): Check {
           ]
         : [])
     ],
-    data: { count: stuck.length }
+    data: { count: stuck.length, thresholdMinutes: spec.stuckAfterMinutes }
   };
 }
 
@@ -147,12 +151,19 @@ function undoDrillCheck(run: LoadedRun, spec: SoakEndStateSpec): Check {
         : [])
     ],
     data: {
-      drills: drills.length,
-      scheduled: scheduled?.length ?? -1,
+      ...(scheduled === null ? {} : { scheduled: scheduled.length }),
+      recorded: drills.length,
       exact: exact.length,
       failed: failed.length,
       inconclusive: inconclusive.length,
-      unrecorded: missing.length
+      unrecorded: missing.length,
+      ...(failed.length > 0
+        ? {
+            firstFailureAt: new Date(
+              minOf(failed.map((drill) => toMs(drill.startedAt)))
+            ).toISOString()
+          }
+        : {})
     }
   };
 }
@@ -183,11 +194,27 @@ function e1Reading(run: LoadedRun): Check {
         ? ["Worker states were derived from the samples' jobs and lanes (they were not recorded)."]
         : [])
     ],
-    data: {
-      events,
-      exposure: Math.round(exposure * 100) / 100,
-      scopedExposure: Math.round(scoped * 100) / 100
-    }
+    // With no sample there is no reading: the data carries no event count (not a 0).
+    ...(run.samples.length === 0
+      ? {}
+      : {
+          data: {
+            blocked: result.events.length,
+            lockEvents: result.lockEvents.length,
+            exposure: Math.round(exposure * 100) / 100,
+            scopedExposure: Math.round(scoped * 100) / 100,
+            ...(events > 0
+              ? {
+                  firstFailureAt: new Date(
+                    minOf([
+                      ...result.events.map((event) => event.since),
+                      ...result.lockEvents.map((event) => event.at)
+                    ])
+                  ).toISOString()
+                }
+              : {})
+          }
+        })
   };
 }
 
@@ -254,7 +281,7 @@ function shapeChecks(run: LoadedRun, spec: SoakEndStateSpec): Check[] {
     details: [
       `I-01 qualification (${pct(margin)} margin, reported only): Unsorted <= ${pct(spec.shape.unsortedShareMax * (1 - margin))}: ${tooFew ? "not read" : yes(read.unsortedShare <= spec.shape.unsortedShareMax * (1 - margin))}`
     ],
-    data: { items: read.items, unsortedShare: read.unsortedShare }
+    data: { items: read.items, ...(tooFew ? {} : { share: read.unsortedShare }) }
   };
   const share = read.internalNodes === 0 ? null : read.internalAt4to9 / read.internalNodes;
   // No internal node below the root over placed items is a tree that was never grouped: not a pass.
@@ -287,9 +314,10 @@ function shapeChecks(run: LoadedRun, spec: SoakEndStateSpec): Check[] {
     ],
     data: {
       meanDepth: read.meanDepth,
+      ...(share === null ? {} : { fanOutInTarget: share }),
+      singleChildChains: read.singleChildChains,
       internalNodes: read.internalNodes,
       internalAt4to9: read.internalAt4to9,
-      singleChildChains: read.singleChildChains,
       topics: read.topics
     }
   };
@@ -349,31 +377,87 @@ export function topicAreasCheck(run: LoadedRun, spec: SoakEndStateSpec): Check {
   };
 }
 
-/** The Mac's Sleep lines inside the run, from the watchdog's `pmset-sleep.log` (a Sleep voids what follows). */
-export function sleepCheck(run: LoadedRun): Check | null {
+const powerStampPattern = /^# pmset-read-at (\S+)$/u;
+
+/**
+ * The Mac's Sleep lines inside the run, from the watchdog's `pmset-sleep.log` (a Sleep voids what
+ * follows). With `requireStamp` (a plan with an `endState` section) the record must also say it was
+ * kept to the end: its first line stamps the time of the watchdog's last SUCCESSFUL `pmset` read, and
+ * that must be at or after the run's end, else a record that stopped early would read "no sleep".
+ */
+export function sleepCheck(
+  run: LoadedRun,
+  options: { requireStamp?: boolean; inProgress?: boolean } = {}
+): Check | null {
   if (run.sleepLines === undefined) return null;
   const start = toMs(run.meta.startedAt);
   const end = run.meta.endedAt ? toMs(run.meta.endedAt) : Number.POSITIVE_INFINITY;
-  const entering = run.sleepLines.filter((line) => {
+  const powerLines = run.sleepLines.filter((line) => !line.startsWith("#"));
+  const stampMatch = run.sleepLines.map((line) => powerStampPattern.exec(line)).find(Boolean);
+  const stampMs = stampMatch ? Date.parse(stampMatch[1]!) : Number.NaN;
+  const sleeps = powerLines.flatMap((line) => {
     const stamp = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}) +Sleep(?:\s{2,}|\t)/u.exec(
       line
     );
-    if (!stamp) return false;
+    if (!stamp) return [];
     const at = Date.parse(stamp[1]!.replace(" ", "T").replace(/ ([+-]\d{2})(\d{2})$/u, "$1:$2"));
     // A stamp that does not parse still counts: the watchdog filtered the log to the run's own span.
-    return Number.isNaN(at) || (at >= start - minute && at <= end + minute);
+    return Number.isNaN(at) || (at >= start - minute && at <= end + minute) ? [{ line, at }] : [];
   });
+  const firstSleep = sleeps
+    .filter((entry) => !Number.isNaN(entry.at))
+    .toSorted((a, b) => a.at - b.at)[0];
+  // The record must reach the run's end (the last sample's time when the run never wrote an end).
+  const lastSample = maxOf(
+    run.samples.map((sample) => toMs(sample.at)),
+    start
+  );
+  const runEnd = run.meta.endedAt ? end : lastSample;
+  const stampProblem =
+    options.requireStamp !== true || options.inProgress === true
+      ? null
+      : Number.isNaN(stampMs)
+        ? "the power record has no read stamp: it does not say it was kept to the run's end"
+        : stampMs < runEnd
+          ? `power record ends before the run: its last successful pmset read was at ${new Date(stampMs).toISOString()}, the run ended at ${new Date(runEnd).toISOString()}`
+          : null;
   return {
     id: "host-sleep",
     title: "Mac sleep during the run",
-    bar: "0 Sleep lines in `pmset -g log` between the run's start and end (a Sleep voids the timings after it: the style verdict reads inconclusive)",
+    bar: "0 Sleep lines in `pmset -g log` between the run's start and end, and a power record kept to the run's end (a Sleep voids the timings after it: the style verdict reads inconclusive)",
     gating: true,
-    status: entering.length === 0 ? "pass" : "review",
-    value: `${entering.length} Sleep line(s) among ${run.sleepLines.length} power line(s) recorded`,
-    details: entering
-      .slice(0, 12)
-      .map((line) => `inconclusive: the Mac slept at ${line.slice(0, 25)} (${line})`),
-    data: { sleeps: entering.length }
+    status: sleeps.length === 0 && stampProblem === null ? "pass" : "review",
+    value: `${sleeps.length} Sleep line(s) among ${powerLines.length} power line(s) recorded${stampProblem ? "; power record incomplete" : ""}`,
+    details: [
+      ...sleeps
+        .slice(0, 12)
+        .map(
+          (entry) => `inconclusive: the Mac slept at ${entry.line.slice(0, 25)} (${entry.line})`
+        ),
+      ...(stampProblem ? [`inconclusive: ${stampProblem}`] : [])
+    ],
+    data: {
+      sleepLines: sleeps.length,
+      ...(firstSleep ? { firstSleepAt: new Date(firstSleep.at).toISOString() } : {}),
+      ...(Number.isNaN(stampMs) ? {} : { recordEndsAt: new Date(stampMs).toISOString() })
+    }
+  };
+}
+
+/** A soak-style run with no power record at all: the watchdog was not there, so "no sleep" is unknown. */
+function missingPowerRecord(inProgress: boolean): Check {
+  return {
+    id: "host-sleep",
+    title: "Mac sleep during the run",
+    bar: "a power record (`pmset-sleep.log`, kept by watch-soak.sh) with 0 Sleep lines in the run's window",
+    gating: true,
+    status: inProgress ? "n/a" : "review",
+    value: inProgress ? "in progress" : "power record missing",
+    details: inProgress
+      ? []
+      : [
+          "inconclusive: power record missing (the soak-style step must run under watch-soak.sh, or write pmset-sleep.log itself); the Mac may have slept"
+        ]
   };
 }
 
@@ -411,7 +495,11 @@ function completeCheck(run: LoadedRun, inProgress: boolean): Check {
         ? `ended by duration at ${run.meta.endedAt}`
         : "the run did not complete",
     details: inProgress ? [] : problems,
-    data: { complete: problems.length === 0 && !inProgress ? 1 : 0 }
+    data: {
+      endReason: reason ?? "none",
+      ...(run.meta.endedAt === null ? {} : { endedAt: run.meta.endedAt }),
+      endState: record !== null
+    }
   };
 }
 
@@ -442,8 +530,13 @@ export function soakStyleChecks(
   options: SoakStyleOptions = {}
 ): Check[] | null {
   const spec = endStateSpecOf(run);
-  const sleep = sleepCheck(run);
-  if (!spec) return sleep ? [sleep] : null;
+  if (!spec) {
+    const sleep = sleepCheck(run);
+    return sleep ? [sleep] : null;
+  }
+  const inProgress = options.inProgress === true;
+  const sleep =
+    sleepCheck(run, { requireStamp: true, inProgress }) ?? missingPowerRecord(inProgress);
   const complete = completeCheck(run, options.inProgress === true);
   const incomplete = complete.status === "fail";
   const gate = (check: Check) => (incomplete ? demoted(check) : check);
@@ -455,24 +548,178 @@ export function soakStyleChecks(
     gate(undoDrillCheck(run, spec)),
     ...shapeChecks(run, spec),
     topicAreasCheck(run, spec),
-    ...(sleep ? [sleep] : [])
+    sleep
   ];
 }
 
 export type StyleVerdict = "pass" | "fail" | "inconclusive";
 
 /**
- * The verdict of a soak-style run, from the gating checks alone (reported checks never move it): a
- * Sleep line in the run's window makes it `inconclusive` (the timings after it are void, whatever
- * else reads); otherwise any gating FAIL makes it `fail`; a gating reading that could not be taken
- * (REVIEW) makes it `inconclusive`; else `pass`. Null for a run whose plan has no `endState`.
+ * The verdict of a soak-style run, from the gating checks alone (reported checks never move it).
+ * A failure BEFORE a host event is red; only a failure after one is inconclusive (`exit-runs.md`):
+ * with a Sleep line in the run's window, a gating FAIL that carries the time it happened
+ * (`data.firstFailureAt`: a drill's start, an E1 event's due time) and precedes the first Sleep stays
+ * `fail`; the end-of-run readings (stuck, quarantine, complete, the end state) come after any sleep in
+ * the window, so with a Sleep line they read `inconclusive`. A power record that is missing or ends
+ * before the run says nothing of when the Mac slept, so it too reads `inconclusive`. Otherwise any
+ * gating FAIL is `fail`, a gating reading that could not be taken (REVIEW) is `inconclusive`, else
+ * `pass`. Null for a run whose plan has no `endState`.
  */
 export function styleVerdictOf(run: LoadedRun, checks: readonly Check[]): StyleVerdict | null {
   if (endStateSpecOf(run) === null) return null;
   const gating = checks.filter((check) => check.gating === true);
-  if (gating.some((check) => check.id === "host-sleep" && check.status === "review"))
+  const power = gating.find((check) => check.id === "host-sleep");
+  if (power?.status === "review") {
+    const sleptAt = Date.parse(String(power.data?.firstSleepAt ?? ""));
+    const slept = Number(power.data?.sleepLines ?? 0) > 0;
+    // A timestamped failure before the first Sleep line is red whatever the Mac did afterwards.
+    if (
+      slept &&
+      !Number.isNaN(sleptAt) &&
+      gating.some(
+        (check) =>
+          check.status === "fail" && Date.parse(String(check.data?.firstFailureAt ?? "")) < sleptAt
+      )
+    )
+      return "fail";
     return "inconclusive";
+  }
   if (gating.some((check) => check.status === "fail")) return "fail";
   if (gating.some((check) => check.status === "review")) return "inconclusive";
   return "pass";
 }
+
+// --- the report's shape for the KPI collector ----------------------------------------------------
+
+const count = z.number().int().nonnegative();
+const checkBase = {
+  title: z.string(),
+  bar: z.string(),
+  status: z.enum(["pass", "fail", "review", "n/a"]),
+  gating: z.boolean(),
+  value: z.string(),
+  details: z.array(z.string())
+};
+const isoTime = z.string().datetime();
+
+/**
+ * Each soak-style check with the structured data it carries (F6 T195; card T193 reads them, never the
+ * text). A field that could not be read is absent, never a 0: `style-e1` with no sample has no `data`,
+ * `style-stuck` has no `count` with no sample, `style-undo-drill` has no `scheduled` when the plan
+ * cannot be read, `style-unsorted` has no `share` under the plan's minimum items, `style-shape` has
+ * no `fanOutInTarget` with no internal node, and `host-sleep` has no `data` when there is no power
+ * record. `firstFailureAt` is the time of the earliest failure, when the check has one.
+ */
+export const styleCheckSchema = z.discriminatedUnion("id", [
+  z.object({
+    id: z.literal("style-complete"),
+    ...checkBase,
+    data: z
+      .object({ endReason: z.string(), endedAt: isoTime.optional(), endState: z.boolean() })
+      .strict()
+  }),
+  z.object({
+    id: z.literal("style-stuck"),
+    ...checkBase,
+    data: z.object({ count: count.optional(), thresholdMinutes: z.number().positive() }).strict()
+  }),
+  z.object({
+    id: z.literal("style-quarantine"),
+    ...checkBase,
+    data: z.object({ quarantined: count, inputs: count }).strict()
+  }),
+  z.object({
+    id: z.literal("style-e1"),
+    ...checkBase,
+    data: z
+      .object({
+        blocked: count,
+        lockEvents: count,
+        exposure: z.number().nonnegative(),
+        scopedExposure: z.number().nonnegative(),
+        firstFailureAt: isoTime.optional()
+      })
+      .strict()
+      .optional()
+  }),
+  z.object({
+    id: z.literal("style-undo-drill"),
+    ...checkBase,
+    data: z
+      .object({
+        scheduled: count.optional(),
+        recorded: count,
+        exact: count,
+        failed: count,
+        inconclusive: count,
+        unrecorded: count,
+        firstFailureAt: isoTime.optional()
+      })
+      .strict()
+  }),
+  z.object({
+    id: z.literal("style-unsorted"),
+    ...checkBase,
+    data: z
+      .object({ items: count, share: z.number().min(0).max(1).optional() })
+      .strict()
+      .optional()
+  }),
+  z.object({
+    id: z.literal("style-shape"),
+    ...checkBase,
+    data: z
+      .object({
+        meanDepth: z.number().nonnegative(),
+        fanOutInTarget: z.number().min(0).max(1).optional(),
+        singleChildChains: count,
+        internalNodes: count,
+        internalAt4to9: count,
+        topics: count
+      })
+      .strict()
+      .optional()
+  }),
+  z.object({
+    id: z.literal("style-areas"),
+    ...checkBase,
+    data: z.object({ jobs: count, asked: count, calls: count, repairCalls: count }).strict()
+  }),
+  z.object({
+    id: z.literal("host-sleep"),
+    ...checkBase,
+    data: z
+      .object({
+        sleepLines: count,
+        firstSleepAt: isoTime.optional(),
+        recordEndsAt: isoTime.optional()
+      })
+      .strict()
+      .optional()
+  })
+]);
+
+const otherCheckSchema = z.object({
+  id: z
+    .string()
+    .refine(
+      (id) => !id.startsWith("style-") && id !== "host-sleep",
+      "a style check has its own schema"
+    ),
+  ...checkBase,
+  data: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional()
+});
+
+/**
+ * The part of a soak-style run's `report.json` the KPI collector reads: the run, the profile, when it
+ * was generated, the style verdict (the gating checks alone) and the checks, each style check with
+ * its own data. The report's other fields are not part of it.
+ */
+export const styleReportSchema = z.object({
+  run: z.string(),
+  profile: z.string(),
+  generatedAt: isoTime,
+  styleVerdict: z.enum(["pass", "fail", "inconclusive"]),
+  checks: z.array(z.union([styleCheckSchema, otherCheckSchema]))
+});
+export type StyleReport = z.infer<typeof styleReportSchema>;

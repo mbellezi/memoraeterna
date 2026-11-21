@@ -51,7 +51,13 @@ function rehearsal(status: string, durationHours = 0.0006) {
   const plan = join(root, "plan.json");
   writeFileSync(
     plan,
-    JSON.stringify({ profiles: { quick: { durationHours }, long: { durationHours: 168 } } })
+    JSON.stringify({
+      profiles: {
+        quick: { durationHours },
+        long: { durationHours: 168 },
+        styled: { durationHours, endState: {} }
+      }
+    })
   );
   return { root, data, run, bin, plan, lock: join(data, "f2", "LOCAL_MODEL_BUSY") };
 }
@@ -142,6 +148,58 @@ describe("the watchdog of a soak", () => {
     20_000
   );
 
+  it.each([
+    ["FAIL Swap: worst 24 h 80.0 MB"],
+    ["FAIL P0 wait: 2 lane/class group(s) over the bound"],
+    ["FAIL Helper restarts: 3 restart(s) for 2 injected kill(s)"],
+    ["FAIL Remote deadlines: 1 of 3 stalls did not end at the 20000 ms bound"],
+    ["FAIL Jobs stuck over 1 h: 1"]
+  ])(
+    "leaves %s as reported for a plan with an endState section: no STOP",
+    async (line) => {
+      const setup = rehearsal(`Soak run: FAIL so far\n${line}`, 0.01);
+      const target = app();
+      const child = watch(setup, "styled", target.pid!);
+      const text = output(child);
+      await new Promise((done) => setTimeout(done, 2_200));
+      expect(existsSync(join(setup.run, "STOP"))).toBe(false);
+      expect(text()).not.toContain("STOP file written");
+      process.kill(target.pid!, "SIGKILL");
+      await exited(child);
+    },
+    20_000
+  );
+
+  it.each([
+    ["FAIL Soak-style exact-undo drill: 3 exact, 1 failed"],
+    ["FAIL Soak-style E1 blocked by another: 1 blocked task(s)"],
+    ["FAIL Soak-style end: stuck jobs: 2 of 14 listed job(s)"]
+  ])(
+    "writes STOP on %s for a plan with an endState section",
+    async (line) => {
+      const setup = rehearsal(`Soak run: FAIL so far\n${line}`, 0.01);
+      const target = app();
+      const child = watch(setup, "styled", target.pid!);
+      const text = output(child);
+      await new Promise((done) => setTimeout(done, 2_200));
+      expect(existsSync(join(setup.run, "STOP"))).toBe(true);
+      expect(text()).toContain("STOP file written");
+      process.kill(target.pid!, "SIGKILL");
+      await exited(child);
+    },
+    20_000
+  );
+
+  it("still writes STOP on a Swap FAIL for a plan without an endState section", async () => {
+    const setup = rehearsal("Soak run: FAIL so far\nFAIL Swap: worst 24 h 80.0 MB", 0.01);
+    const target = app();
+    const child = watch(setup, "quick", target.pid!);
+    await new Promise((done) => setTimeout(done, 2_200));
+    expect(existsSync(join(setup.run, "STOP"))).toBe(true);
+    process.kill(target.pid!, "SIGKILL");
+    await exited(child);
+  }, 20_000);
+
   it("ends an app that does not quit after a stop check's STOP (a wedged driver), so the spending stops", async () => {
     const setup = rehearsal("Soak run: FAIL so far\nFAIL Tokens and cap: 4700000 tokens", 0.01);
     const target = app();
@@ -204,7 +262,9 @@ describe("the watchdog of a soak", () => {
     process.kill(target.pid!, "SIGKILL");
     await exited(child);
     const kept = readFileSync(join(setup.run, "pmset-sleep.log"), "utf8").trimEnd().split("\n");
-    expect(kept).toEqual(lines.slice(1, 4));
+    // The first line stamps the successful read; the rest are the power events since the start.
+    expect(kept[0]).toMatch(/^# pmset-read-at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$/u);
+    expect(kept.slice(1)).toEqual(lines.slice(1, 4));
   }, 20_000);
 
   it("writes an empty power record for a run that never slept, so a missing file means no watchdog", async () => {
@@ -214,7 +274,9 @@ describe("the watchdog of a soak", () => {
     await new Promise((done) => setTimeout(done, 1_800));
     process.kill(target.pid!, "SIGKILL");
     await exited(child);
-    expect(readFileSync(join(setup.run, "pmset-sleep.log"), "utf8")).toBe("");
+    expect(readFileSync(join(setup.run, "pmset-sleep.log"), "utf8")).toMatch(
+      /^# pmset-read-at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\n$/u
+    );
   }, 20_000);
 
   it("creates the run folder before its first power record", async () => {

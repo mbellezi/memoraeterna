@@ -673,7 +673,8 @@ export function e2Check(run: LoadedRun, context: F4Context): Check {
     bar: "<= 1 % of distinct (kind, subject, fingerprint) inputs with a non-skipped attempt (inputs whose failures were all injected are left out of both)",
     status: inputs.length === 0 ? "review" : rate <= 0.01 ? "pass" : "fail",
     value: `${counted.length} quarantined of ${inputs.length} input(s) = ${pct(counted.length, inputs.length)}; ${[...attempts.keys()].filter(excluded).length} injected-only input(s) left out`,
-    details: counted.slice(0, 12).map((key) => key.replaceAll("\u0000", " ").trimEnd())
+    details: counted.slice(0, 12).map((key) => key.replaceAll("\u0000", " ").trimEnd()),
+    data: { quarantined: counted.length, inputs: inputs.length }
   };
 }
 
@@ -1457,7 +1458,13 @@ function exchangeFailure(exchange: ExchangeRecord): LaneFailure | "answer" | nul
   if (exchange.outcome === "server_stopped") return null;
   // A request the caller cancelled in flight says nothing of the provider (it neither failed nor
   // answered): it must not reset the lane's remembered failure (F6 T195, FU-25).
-  if (exchange.outcome === "client_closed" && exchange.kind === "none") return null;
+  if (
+    exchange.outcome === "client_closed" &&
+    exchange.status === 0 &&
+    exchange.kind === "none" &&
+    !exchange.injected
+  )
+    return null;
   if (exchange.kind === "enotfound") return "unreachable";
   if (["refused", "stall", "late_first_byte"].includes(exchange.kind)) return "unavailable";
   if (exchange.status === 401 || exchange.status === 403) return "unauthorized";

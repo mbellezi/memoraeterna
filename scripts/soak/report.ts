@@ -80,7 +80,7 @@ export interface Check {
   /** What to look at, in plain lines (at most a few dozen). */
   details: string[];
   /** The numbers behind the value, where a joined report (D38a) sums or compares them. */
-  data?: Record<string, number | string>;
+  data?: Record<string, number | string | boolean>;
   /**
    * Whether a miss moves a soak-style run's verdict (F6 T195). Every check of a report carries it
    * (`analyzeRun` fills it with false where a check does not say); only a plan with an `endState`

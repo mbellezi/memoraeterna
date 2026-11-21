@@ -2,7 +2,12 @@ import type { TopicShape } from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import { SoakActionFailure } from "./soak-driver.js";
-import { createStylePorts, endStateOf, type SoakStyleDeps } from "./soak-style.js";
+import {
+  createStylePorts,
+  endStateOf,
+  repositoryDigest,
+  type SoakStyleDeps
+} from "./soak-style.js";
 
 // The two reads a soak-style run adds (F6 T195): the exact-undo drill and the end-state read, on
 // fake topic services, so the drill's verdicts are the ones the report gates on.
@@ -201,6 +206,27 @@ describe("the exact-undo drill", () => {
     });
   });
 
+  it("names the topic left in the tree when the undo throws instead of returning blocked", async () => {
+    const base = shape([3, 5]);
+    const h = harness([{}], {
+      shape: {
+        ...base,
+        nodes: [...base.nodes, { ...base.nodes[1]!, id: id(78), title: "Undo drill 1" }]
+      } as TopicShape
+    });
+    h.undo.mockRejectedValue(new Error("topics.errors.stale"));
+    const error = await ports(h.deps)
+      .undoDrill(0)
+      .catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(SoakActionFailure);
+    expect((error as Error).message).toBe("topics.errors.stale");
+    expect((error as SoakActionFailure).detail).toMatchObject({
+      outcome: "error",
+      changeSetId: id(9),
+      createdTopicId: id(78)
+    });
+  });
+
   it("reports an engine error as a failed drill with its message", async () => {
     const h = harness();
     h.mutate.mockRejectedValue(new Error("topics.errors.stale"));
@@ -276,5 +302,81 @@ describe("the end-state read", () => {
     };
     await createStylePorts(h.deps).endState();
     expect(reads[0]).toMatchObject({ rootId: null, depth: 7, nodeLimit: 2_000 });
+  });
+});
+
+describe("the digest's read (A: one snapshot for the generation and the records)", () => {
+  /**
+   * A fake database: the live state moves when a write lands; a client in a transaction reads the
+   * snapshot taken at its `begin`, a read on the pool reads the live state.
+   */
+  function database() {
+    const live = { generation: 7, records: "records@7" };
+    const queries: string[] = [];
+    let released = 0;
+    let landOnRecordsRead = true;
+    const client = {
+      snapshot: null as null | typeof live,
+      query: async (sql: string) => {
+        queries.push(sql);
+        if (sql.startsWith("begin")) client.snapshot = { ...live };
+        if (sql === "commit" || sql === "rollback") client.snapshot = null;
+        return { rows: [] };
+      },
+      release: () => {
+        released += 1;
+      }
+    };
+    const pool = { connect: async () => client } as never;
+    const repository = {
+      activeTree: async (db?: { snapshot?: typeof live | null }) => ({
+        id: "tree",
+        generation: (db?.snapshot ?? live).generation
+      }),
+      readTreeRecords: async (_id: string, db?: { snapshot?: typeof live | null }) => {
+        // A write lands between the generation read and the records read.
+        if (landOnRecordsRead) {
+          landOnRecordsRead = false;
+          live.generation = 8;
+          live.records = "records@8";
+        }
+        return (db?.snapshot ?? live).records;
+      }
+    };
+    return { pool, repository, queries, released: () => released, live };
+  }
+
+  it("reads the generation and the records of one snapshot, in one read-only repeatable-read transaction", async () => {
+    const db = database();
+    const digest = await repositoryDigest(db.pool, {
+      repositoryOf: () => db.repository as never,
+      dump: (records) => String(records)
+    })();
+    // The write landed in the middle, and the read still holds one moment: 7 with the records of 7.
+    expect(db.live.generation).toBe(8);
+    expect(digest).toEqual({ treeId: "tree", digest: "records@7", generation: 7 });
+    expect(db.queries).toEqual(["begin isolation level repeatable read read only", "commit"]);
+    expect(db.released()).toBe(1);
+  });
+
+  it("rolls back and gives the client back when a read fails", async () => {
+    const db = database();
+    db.repository.readTreeRecords = async () => {
+      throw new Error("connection lost");
+    };
+    await expect(
+      repositoryDigest(db.pool, { repositoryOf: () => db.repository as never })()
+    ).rejects.toThrow("connection lost");
+    expect(db.queries).toEqual(["begin isolation level repeatable read read only", "rollback"]);
+    expect(db.released()).toBe(1);
+  });
+
+  it("returns null with no active tree", async () => {
+    const db = database();
+    db.repository.activeTree = async () => null as never;
+    expect(
+      await repositoryDigest(db.pool, { repositoryOf: () => db.repository as never })()
+    ).toBeNull();
+    expect(db.queries.at(-1)).toBe("commit");
   });
 });

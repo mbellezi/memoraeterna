@@ -220,8 +220,16 @@ export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
   // is the run's too (F6 T195). Later reads follow the driver's cursor, which only moves forward.
   const appStartedAtMs = deps.appStartedAtMs ?? Date.now() - process.uptime() * 1_000;
   const firstRead = new Set<string>(["jobs", "outcomes"]);
-  const fromAppStart = (sinceMs: number, ledger: "jobs" | "outcomes") =>
-    firstRead.delete(ledger) ? Math.min(sinceMs, appStartedAtMs) : sinceMs;
+  // The marker is cleared only once the query succeeded: a transient error keeps the boot window.
+  const readLedger = async <T>(
+    ledger: "jobs" | "outcomes",
+    sinceMs: number,
+    read: (from: number) => Promise<T>
+  ): Promise<T> => {
+    const result = await read(firstRead.has(ledger) ? Math.min(sinceMs, appStartedAtMs) : sinceMs);
+    firstRead.delete(ledger);
+    return result;
+  };
   const f4 = deps.f4 ? createF4Ports(deps.f4) : null;
   const articlesDirectory = join(directory, "articles");
   await mkdir(articlesDirectory, { recursive: true });
@@ -289,9 +297,9 @@ export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
           undoDrill: style.undoDrill,
           endState: style.endState,
           finishedJobs: (sinceMs: number) =>
-            readFinishedJobs(deps.pool, fromAppStart(sinceMs, "jobs")),
+            readLedger("jobs", sinceMs, (from) => readFinishedJobs(deps.pool, from)),
           outcomeChanges: (sinceMs: number) =>
-            readOutcomeChanges(deps.pool, fromAppStart(sinceMs, "outcomes"))
+            readLedger("outcomes", sinceMs, (from) => readOutcomeChanges(deps.pool, from))
         }
       : {}),
     async importArticle() {

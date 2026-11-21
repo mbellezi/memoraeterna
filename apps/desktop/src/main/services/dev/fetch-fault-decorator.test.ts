@@ -518,7 +518,7 @@ describe("a forwarded request the caller cancels in flight (F6 T195, FU-25)", ()
     expect(exchange!.closedAfterMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("records a planned stall cancelled before the headers under its own kind, not none", async () => {
+  it("records a planned stall cancelled before the headers as a plain abandoned forward that names the plan", async () => {
     const sink = new MemoryEventSink();
     const injector = new FetchFaultInjector({
       plan: plan({
@@ -547,9 +547,12 @@ describe("a forwarded request the caller cancels in flight (F6 T195, FU-25)", ()
     const [exchange] = sink.events.filter(
       (event): event is ExchangeRecord => event.type === "exchange"
     );
+    // Not an injected stall: it never took effect, so no stall-bound reading may count it.
     expect(exchange).toMatchObject({
-      kind: "stall",
-      injected: true,
+      kind: "none",
+      injected: false,
+      status: 0,
+      plannedFault: "stall",
       outcome: "client_closed",
       forwardedBytes: 5
     });

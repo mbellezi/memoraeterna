@@ -491,6 +491,20 @@ describe("the ports", () => {
       [d.pool, 400],
       [d.pool, 4_000]
     ]);
+    // A transient error on the first read keeps the boot window for the next one.
+    queries.readFinishedJobs.mockReset();
+    queries.readFinishedJobs
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValue([]);
+    const fresh = await createSoakPorts({
+      ...d,
+      appStartedAtMs: 400,
+      style: { ...d.style!, topics: {} as never, digest: async () => null }
+    });
+    await expect(fresh.finishedJobs!(1_000)).rejects.toThrow("connection reset");
+    await fresh.finishedJobs!(1_000);
+    await fresh.finishedJobs!(5_000);
+    expect(queries.readFinishedJobs.mock.calls.map((call) => call[1])).toEqual([400, 400, 5_000]);
     // F3's plans have none of these.
     const plain = await createSoakPorts(deps().deps);
     expect(plain.undoDrill).toBeUndefined();
