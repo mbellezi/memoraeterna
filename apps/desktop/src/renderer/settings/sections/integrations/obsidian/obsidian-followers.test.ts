@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AppEvent } from "../../shared/app-events";
-import type { StorageSettings } from "../../shared/ipc";
-import { createFakeAppEvents, type FakeAppEvents } from "../lib/fake-app-events";
+import type { AppEvent } from "../../../../../shared/app-events";
+import type { StorageSettings } from "../../../../../shared/ipc";
+import { createFakeAppEvents, type FakeAppEvents } from "../../../../lib/fake-app-events";
 import {
   followEditorialConflicts,
   followLayout,

@@ -14,7 +14,7 @@ import type { Translator } from "@app/i18n";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { ErrorState } from "../../../components/ui/error-state";
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Kbd } from "../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";

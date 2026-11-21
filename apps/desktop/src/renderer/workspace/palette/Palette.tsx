@@ -22,7 +22,7 @@ import type { ObjectKind, ObjectResolved } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 import type { LucideIcon } from "lucide-react";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../components/ui/glyphs";
 import { Button } from "../../components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "../../components/ui/command";
 import { ErrorState } from "../../components/ui/error-state";

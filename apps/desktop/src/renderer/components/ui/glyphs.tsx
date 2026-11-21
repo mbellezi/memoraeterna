@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { ObjectKind } from "@app/domain";
 
-import { cn } from "../lib/cn";
-import type { Stance } from "../lib/relation-stance";
+import { cn } from "../../lib/cn";
+import type { Stance } from "../../lib/relation-stance";
 
 /**
  * First-party glyphs for object kinds and relation stances (16 px grid, drawn for these meanings;

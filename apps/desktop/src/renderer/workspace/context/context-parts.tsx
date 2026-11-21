@@ -2,8 +2,8 @@ import { useEffect, type ComponentPropsWithoutRef, type MouseEvent, type ReactNo
 import type { ObjectKind, ObjectResolved } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../components/glyphs";
-import { RelationStanceLabel } from "../../components/RelationStanceLabel";
+import { ObjectKindGlyph, objectKindTextClass } from "../../components/ui/glyphs";
+import { RelationStanceLabel } from "../../components/relations/RelationStanceLabel";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { objectKinds } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
-import { stances } from "../lib/relation-stance";
+import { stances } from "../../lib/relation-stance";
 import { ObjectKindGlyph, StanceGlyph, objectKindTextClass } from "./glyphs";
-import { RelationStanceLabel } from "./RelationStanceLabel";
+import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 
 const common = (html: string) => {
   expect(html).toContain('viewBox="0 0 16 16"');

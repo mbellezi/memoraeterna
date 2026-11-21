@@ -4,7 +4,7 @@ import type { TopicPlacementRole } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
-import { ObjectKindGlyph, objectKindTextClass } from "../../glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../ui/glyphs";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { opsErrorText } from "./topic-ops";

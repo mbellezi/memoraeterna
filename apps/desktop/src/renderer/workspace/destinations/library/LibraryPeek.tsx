@@ -2,7 +2,7 @@ import { Eye } from "lucide-react";
 import { parseObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { ErrorState } from "../../../components/ui/error-state";
 import { Kbd } from "../../../components/ui/kbd";
 import {

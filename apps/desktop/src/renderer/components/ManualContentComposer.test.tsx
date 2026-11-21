@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { MarkdownEditor, MarkdownPreview } from "./MarkdownEditor";
+import { MarkdownEditor, MarkdownPreview } from "./reading/MarkdownEditor";
 import { compileManualSubitems, validateManualSubitems } from "./ManualContentComposer";
 
 describe("manual content composition", () => {

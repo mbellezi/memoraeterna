@@ -1,7 +1,7 @@
 import { formatObjectAddress } from "@app/domain";
 
 import { citationTarget, type PassageAnchor } from "../../lib/object-navigation";
-import type { OpenableNavigation } from "../../components/WhereIsThis";
+import type { OpenableNavigation } from "../../components/reading/WhereIsThis";
 import type { PanelLoadState } from "../PanelFrame";
 
 /**

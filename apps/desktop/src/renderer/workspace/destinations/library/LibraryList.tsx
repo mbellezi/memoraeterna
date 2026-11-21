@@ -1,7 +1,7 @@
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import type { LibraryRow } from "../../../../shared/ipc-library";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import type { Density } from "../../state";

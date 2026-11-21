@@ -15,7 +15,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { isSingular } from "../../lib/plural";
 import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
-import { ObjectKindGlyph, objectKindTextClass } from "../glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
 import { actionRowOf, actionsLabelKey, itemIdentity, type NavRowOps } from "./ops/nav-ops";
 import { isExpandableRow, type NavRow, type PlaceEntry } from "./topic-navigation";

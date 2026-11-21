@@ -7,7 +7,7 @@ import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { MarkdownEditor } from "./MarkdownEditor";
+import { MarkdownEditor } from "./reading/MarkdownEditor";
 
 export interface ManualSubitemDraft {
   id: string;

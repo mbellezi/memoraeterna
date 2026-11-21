@@ -4,7 +4,7 @@ import { formatObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 import { ChevronLeft } from "lucide-react";
 import { WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
-import { ObjectKindGlyph, objectKindTextClass } from "../glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";

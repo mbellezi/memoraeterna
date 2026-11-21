@@ -4,7 +4,7 @@ import type { NotePage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
-import { AiNoteBadge } from "../AiNoteBadge";
+import { AiNoteBadge } from "../relations/AiNoteBadge";
 import { Button } from "../ui/button";
 import { NoteEditForm, type EditError } from "./NoteEditForm";
 import { PlaceInTopic } from "./PlaceInTopic";

@@ -4,7 +4,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
-import { ObjectKindGlyph } from "../../../../components/glyphs";
+import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { Button } from "../../../../components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import type { BranchModel, BranchScope } from "./branch-model";

@@ -11,7 +11,7 @@ import {
   sourceRelationOpenReducer,
   type SourceRelationExplanationView
 } from "./source-relation-explanation-state";
-import { notePageTiming } from "./note-page/note-page-model";
+import { notePageTiming } from "../note-page/note-page-model";
 
 const relation = {
   sourceItemId: "A",

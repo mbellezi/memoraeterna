@@ -4,8 +4,8 @@ import type { Translator } from "@app/i18n";
 
 import { connectionCountWords } from "../../lib/connection-words";
 import { countText } from "../../workspace/context-model";
-import { ObjectKindGlyph } from "../glyphs";
-import { RelationStanceLabel } from "../RelationStanceLabel";
+import { ObjectKindGlyph } from "../ui/glyphs";
+import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 import { TopicAskSlot } from "./TopicAskSlot";
 import {
   connectionsLabel,

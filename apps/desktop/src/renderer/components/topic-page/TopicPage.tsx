@@ -6,7 +6,7 @@ import { useAppEvent } from "../../lib/app-events";
 import { closePanelPriority, subscribeClosePanel } from "../../lib/close-panel";
 import { recordView } from "../../lib/view-history";
 import { TopicOpsOverlay, useTopicOps } from "../topics/ops/use-topic-ops";
-import { useObjectOpener, type OpenableNavigation } from "../WhereIsThis";
+import { useObjectOpener, type OpenableNavigation } from "../reading/WhereIsThis";
 import type { HeaderOps } from "./TopicHeader";
 import { TopicPageController } from "./topic-page-controller";
 import { redirectTarget, type TopicPageActions } from "./topic-page-model";

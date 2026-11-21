@@ -2,7 +2,7 @@ import { useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { objectKinds, type ObjectKind, type ObjectResolved } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { ErrorState } from "../../../components/ui/error-state";

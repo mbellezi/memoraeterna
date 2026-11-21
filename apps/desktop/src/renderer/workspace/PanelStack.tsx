@@ -11,7 +11,7 @@ import {
 import { objectKinds, parseObjectAddress, type ObjectKind, type ObjectSummary } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../components/ui/glyphs";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAppEvent } from "../lib/app-events";

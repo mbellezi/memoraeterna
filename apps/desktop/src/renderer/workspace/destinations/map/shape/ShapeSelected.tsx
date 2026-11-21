@@ -2,7 +2,7 @@ import { Fragment, useId } from "react";
 import { ArrowRight, ZoomIn } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph } from "../../../../components/glyphs";
+import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { Button } from "../../../../components/ui/button";
 import { countLabel } from "../../../../components/topic-page/topic-page-model";
 import { HealthMark } from "./health-marks";

@@ -1,9 +1,9 @@
 import { useId } from "react";
 import { Archive, FileWarning } from "lucide-react";
 import type { MessageKey } from "@app/i18n";
-import type { obsidianWikiRetiredSchema } from "../../shared/ipc";
+import type { obsidianWikiRetiredSchema } from "../../../../../shared/ipc";
 import type { z } from "zod";
-import { Button } from "./ui/button";
+import { Button } from "../../../../components/ui/button";
 
 type Retired = z.infer<typeof obsidianWikiRetiredSchema>;
 

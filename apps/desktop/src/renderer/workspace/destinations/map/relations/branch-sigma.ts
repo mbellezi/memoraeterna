@@ -357,7 +357,7 @@ export function branchEdgeDisplay(
 }
 
 /**
- * The stance glyphs of `components/glyphs.tsx` as path data for a canvas (a 16 px grid, stroked at
+ * The stance glyphs of `components/ui/glyphs.tsx` as path data for a canvas (a 16 px grid, stroked at
  * 1.5): Path2D takes no `<circle>` or `<rect>`, so circles and rounded rectangles are arcs here.
  */
 export const stanceGlyphPaths: Readonly<Record<RelationBranchStance, string>> = {

@@ -6,7 +6,7 @@ import type { NoteDeciderMode } from "@app/domain";
 import type { AppSettingsUpdate } from "../../../../shared/ipc";
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
-import { PromptsSettingsView } from "../../../components/PromptsSettingsView";
+import { PromptsSettingsView } from "../ai/PromptsSettingsView";
 import { InlineAction } from "../../InlineAction";
 import { PageRow } from "../../PageRow";
 import { RegistryRow } from "../../SettingRow";
