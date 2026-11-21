@@ -1,3 +1,6 @@
+import { useEffect, useRef, type ReactNode } from "react";
+
+import type { PanelLoadState } from "../../PanelFrame";
 import type { ScreenModule } from "../../surfaces";
 import "./CatalogueBlock";
 import { Composer } from "./Composer";
@@ -46,6 +49,40 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 type Lookup = "records" | "none" | "failed";
 
+/**
+ * A title search waits for the typing to settle before it goes out, so frame 4a reports success
+ * only once the records are listed (the panel's frame shows nothing else meanwhile).
+ */
+function ReportWhenListed({
+  report,
+  children
+}: {
+  report: (state: PanelLoadState) => void;
+  children: ReactNode;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return undefined;
+    report("loading");
+    const check = () => {
+      if (element.querySelector("li")) report("success");
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(element, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [report]);
+  return (
+    <div ref={host} className="contents">
+      {children}
+    </div>
+  );
+}
+
+const wrap = (report: (state: PanelLoadState) => void, node: ReactNode) =>
+  variant === "rows" ? <ReportWhenListed report={report}>{node}</ReportWhenListed> : node;
+
 function CatalogueScreen() {
   const entry =
     variant === "staged" || variant === "off"
@@ -61,7 +98,7 @@ function CatalogueScreen() {
     >
       {(report) => (
         <ScreenGate
-          report={report}
+          report={variant === "rows" ? noop : report}
           probe={async (): Promise<Lookup> => {
             await window.app.settings.getApp();
             try {
@@ -77,18 +114,21 @@ function CatalogueScreen() {
           stateOf={(lookup) =>
             lookup === "records" ? "success" : lookup === "none" ? "empty" : "error"
           }
-          render={() => (
-            <Composer
-              t={t}
-              initialKind="Book"
-              enrichmentEnabled={lookupOn}
-              modeName={t("addFlow.modes.secondBrain.name")}
-              {...(variant === "staged" ? { initialFocus: "catalogue" as const } : {})}
-              {...(entry ? { initialCatalogueEntry: entry } : {})}
-              onContinue={noop}
-              onCancel={noop}
-            />
-          )}
+          render={() =>
+            wrap(
+              report,
+              <Composer
+                t={t}
+                initialKind="Book"
+                enrichmentEnabled={lookupOn}
+                modeName={t("addFlow.modes.secondBrain.name")}
+                {...(variant === "staged" ? { initialFocus: "catalogue" as const } : {})}
+                {...(entry ? { initialCatalogueEntry: entry } : {})}
+                onContinue={noop}
+                onCancel={noop}
+              />
+            )
+          }
         />
       )}
     </FramedImportNext>

@@ -202,7 +202,8 @@ export function ImportTextEditor({
               onClick={() => run(editing)}
               className={cn(
                 "grid size-7 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
               )}
             >
               <Icon aria-hidden="true" />

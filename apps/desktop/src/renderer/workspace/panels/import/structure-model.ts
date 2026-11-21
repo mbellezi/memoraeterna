@@ -323,6 +323,8 @@ export function splitAt(
     ...(boundary.page !== undefined && selected.startPage !== undefined
       ? { endPage: Math.max(selected.startPage, boundary.page - 1) }
       : {}),
+    // The person placed this boundary: neither side is a guess any more.
+    confidence: 1,
     reviewStatus: "edited"
   };
   const second: Division = {
@@ -336,6 +338,7 @@ export function splitAt(
       ...selected.evidence,
       { kind: "manual-split", source: "user", score: 1, metadata: {} }
     ],
+    confidence: 1,
     reviewStatus: "edited"
   };
   return {

@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import {
   CatalogueBlock,
   emptyFieldsFilled,
+  isUnset,
   providerKeys,
   type CatalogueRecord,
   type LookupState
@@ -296,7 +297,7 @@ export function Composer({
     setValues((current) => ({
       ...current,
       ...Object.fromEntries(
-        Object.entries(written).filter(([name]) => !(current[name] ?? "").trim())
+        Object.entries(written).filter(([name]) => isUnset(name, current[name]))
       )
     }));
     setProvenance((current) => ({
@@ -406,6 +407,11 @@ export function Composer({
   const unitLabel: PartUnit =
     kind === "PeriodicalIssue" ? "articles" : kind === "AcademicPaper" ? "sections" : "chapters";
   const facts = catalogueFacts(values);
+  const pages = Number(values.pageCount ?? 0);
+  const fileMeta = [
+    facts[0] ?? "",
+    pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
+  ].filter(Boolean);
   const primaryLabel =
     continueLabel ??
     (isFile && container ? t("import.flow.reviewStructure") : t("import.flow.continue"));
@@ -606,7 +612,10 @@ export function Composer({
                         </span>
                       );
                     })}
-                    {!isFile && !text.trim() && fromCatalogue.size > 0 && facts.length > 0 ? (
+                    {isFile && fileMeta.length > 0 ? (
+                      // A read file says who wrote it and how long it is (frame 2b).
+                      <span>{fileMeta.join(" · ")}</span>
+                    ) : !isFile && !text.trim() && fromCatalogue.size > 0 && facts.length > 0 ? (
                       facts.map((fact, index) => (
                         <span key={fact} className="inline-flex items-center gap-3">
                           {index > 0 ? <span aria-hidden="true">·</span> : null}

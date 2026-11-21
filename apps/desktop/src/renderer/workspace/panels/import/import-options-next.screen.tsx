@@ -70,7 +70,7 @@ function OptionsScreen() {
           report={report}
           probe={() => window.app.settings.getApp()}
           stateOf={(settings) => ((settings.processingPresets ?? []).length ? "success" : "empty")}
-          render={() => (
+          render={(settings) => (
             <ImportStart
               t={t}
               modeName={modeName}
@@ -99,7 +99,7 @@ function OptionsScreen() {
                     customPlan={customPlan}
                     onCustomPlan={setCustomPlan}
                     portal={false}
-                    initialCustomizeOpen={variant === "1e"}
+                    initialCustomizeOpen={variant === "1e" || !settings.processingPresets?.length}
                     {...(variant === "1e" ? { initialRemovingId: savedPlans[1]!.id } : {})}
                   />
                 </SideSheet>

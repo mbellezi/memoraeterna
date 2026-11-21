@@ -64,9 +64,13 @@ export function recordOf(candidate: EnrichmentCandidate): Omit<CatalogueRecord, 
 }
 
 /** The fields a record fills in `current`: only the empty ones (D47). */
+/** A field nobody set: empty, or the language left at "Não especificado". */
+export const isUnset = (key: string, value: string | undefined) =>
+  !(value ?? "").trim() || (key === "language" && value === "und");
+
 export function emptyFieldsFilled(record: FormValues, current: FormValues): string[] {
   return Object.keys(record).filter(
-    (key) => !(current[key] ?? "").trim() && (record[key] ?? "").trim()
+    (key) => isUnset(key, current[key]) && !isUnset(key, record[key])
   );
 }
 

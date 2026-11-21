@@ -1604,12 +1604,12 @@
       "duplicateVersion": "Enregistrer comme nouvelle source",
       "duplicateUpdate": "Mettre à jour l’existante",
       "duplicateKeep": "Garder l’existante (ce texte n’est pas enregistré)",
-      "next": "Ensuite : enregistrer « {title} ».",
       "saving": "Enregistrement…",
       "save": "Enregistrer la source",
       "place": "Vérifiez avant d’enregistrer",
       "noDuplicate": "Aucune source semblable dans la Bibliothèque.",
-      "checkFailed": "Impossible de chercher une source semblable dans la Bibliothèque."
+      "checkFailed": "Impossible de chercher une source semblable dans la Bibliothèque.",
+      "nextAs": "Ensuite : enregistrer « {title} » et la traiter comme"
     },
     "edit": {
       "changedField": "Modifié",

@@ -39,7 +39,14 @@ export const fixtures: ScreenModule["fixtures"] = {
   success: choosesFile
     ? {
         ...start,
-        "ingestion.extractFileMetadata": alienistaFile,
+        // An ISBN in the metadata makes it a book, so the primary is "Revisar estrutura" (2b).
+        "ingestion.extractFileMetadata": {
+          ...alienistaFile,
+          draft: {
+            ...alienistaFile.draft,
+            values: { ...alienistaFile.draft.values, isbn13: "9788535911664" }
+          }
+        },
         "ingestion.findDuplicate": null
       }
     : start,

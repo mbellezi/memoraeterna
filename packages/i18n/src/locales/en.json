@@ -1604,12 +1604,12 @@
       "duplicateVersion": "Save as a new source",
       "duplicateUpdate": "Update the existing one",
       "duplicateKeep": "Keep the existing one (this text is not saved)",
-      "next": "Next: save “{title}”.",
       "saving": "Saving…",
       "save": "Save source",
       "place": "Check before saving",
       "noDuplicate": "No similar source in the Library.",
-      "checkFailed": "Could not look for a similar source in the Library."
+      "checkFailed": "Could not look for a similar source in the Library.",
+      "nextAs": "Next: save “{title}” and process it as"
     },
     "edit": {
       "changedField": "Changed",

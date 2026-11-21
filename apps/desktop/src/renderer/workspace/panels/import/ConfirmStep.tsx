@@ -74,8 +74,8 @@ export function ConfirmStep({
           {...(failure ? { status: failure, statusTone: "warning" as const } : {})}
           note={
             <span>
-              {t("import.confirm.next", { values: { title: descriptor.title } })}{" "}
-              <strong>{modeName}</strong>
+              {t("import.confirm.nextAs", { values: { title: descriptor.title } })}{" "}
+              <strong>{modeName}</strong>.
             </span>
           }
           actions={

@@ -352,9 +352,10 @@ function RowActions({ t, depth, children }: { t: Translator; depth: number; chil
       aria-label={t("import.structureEditor.rowActions")}
       className={cn(
         "relative flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-border bg-surface-selected py-1 pr-2",
+        "[&>*]:shrink-0 [&_button]:shrink-0 [&_button]:whitespace-nowrap",
         "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
       )}
-      style={{ paddingLeft: `${4.5 + depth * 1.125}rem` }}
+      style={{ paddingLeft: `${2.5 + depth * 1.125}rem` }}
     >
       {children}
     </div>

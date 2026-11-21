@@ -233,7 +233,9 @@ export function MoreOptions({
         </RadioCards>
         <Disclosure
           summary={t("import.options.customize")}
-          meta={t("import.options.stagesInPlan", { values: { count: effective.length } })}
+          meta={t("import.options.stagesInPlan", {
+            values: { count: optionalStages.filter((stage) => effective.includes(stage)).length }
+          })}
           defaultOpen={initialCustomizeOpen || customPlan !== null}
         >
           <div className="mt-3 grid gap-4">
@@ -300,6 +302,7 @@ export function MoreOptions({
                 />
                 <Button
                   variant="secondary"
+                  className="shrink-0 whitespace-nowrap"
                   disabled={busy || !name.trim() || saved.length >= maxSavedPlans}
                   onClick={() => void saveCurrent()}
                 >

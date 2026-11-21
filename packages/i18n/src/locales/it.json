@@ -1604,12 +1604,12 @@
       "duplicateVersion": "Salva come nuova fonte",
       "duplicateUpdate": "Aggiorna quella esistente",
       "duplicateKeep": "Mantieni quella esistente (questo testo non viene salvato)",
-      "next": "Poi: salvare «{title}».",
       "saving": "Salvataggio…",
       "save": "Salva fonte",
       "place": "Controlla prima di salvare",
       "noDuplicate": "Nessuna fonte simile nella Biblioteca.",
-      "checkFailed": "Non è stato possibile cercare una fonte simile nella Libreria."
+      "checkFailed": "Non è stato possibile cercare una fonte simile nella Libreria.",
+      "nextAs": "Poi: salvare «{title}» ed elaborarla come"
     },
     "edit": {
       "changedField": "Modificato",
