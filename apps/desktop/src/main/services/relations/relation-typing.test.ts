@@ -732,7 +732,6 @@ describe("the writer route", () => {
   const selection = {
     routeKey: "class:write-fast",
     profileId: randomUUID(),
-    privacyMode: "allow_remote",
     providerConfigId: randomUUID(),
     localModelId: null,
     provider: "openai-codex",

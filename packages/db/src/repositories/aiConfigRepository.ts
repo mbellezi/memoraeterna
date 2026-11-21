@@ -22,7 +22,6 @@ export interface AiProfileRecord {
   name: string;
   description: string | null;
   isDefault: boolean;
-  privacyMode: string;
   outputLanguage: string;
   providerConfigId: string | null;
   localModelId: string | null;
@@ -52,7 +51,6 @@ interface ProfileRow extends QueryResultRow {
   name: string;
   description: string | null;
   isDefault: boolean;
-  privacyMode: string;
   outputLanguage: string;
   providerConfigId: string | null;
   localModelId: string | null;
@@ -67,7 +65,7 @@ interface ProfileRow extends QueryResultRow {
 const providerReturning = `id, provider, display_name as "displayName", credential_ref as "credentialRef",
   base_url as "baseUrl", default_parameters as "defaultParameters", status, metadata,
   created_at as "createdAt", updated_at as "updatedAt"`;
-const profileReturning = `id, name, description, is_default as "isDefault", privacy_mode as "privacyMode",
+const profileReturning = `id, name, description, is_default as "isDefault",
   output_language as "outputLanguage", provider_config_id as "providerConfigId",
   local_model_id as "localModelId", model_id as "modelId", runtime, capabilities,
   status, created_at as "createdAt", updated_at as "updatedAt"`;
@@ -277,8 +275,6 @@ function aiConfigMethods(db: Queryable) {
       name: string;
       description?: string | null;
       isDefault?: boolean;
-      /** @deprecated Ignored: `privacy_mode` is no longer written (F5 T172); the column default applies. */
-      privacyMode?: string;
       outputLanguage?: string;
     }): Promise<AiProfileRecord> {
       const result = await db.query<ProfileRow>(
@@ -343,8 +339,6 @@ function aiConfigMethods(db: Queryable) {
     async updateProfile(input: {
       id: string;
       name?: string;
-      /** @deprecated Ignored: `privacy_mode` is no longer written (F5 T172). */
-      privacyMode?: string;
       outputLanguage?: string;
       providerConfigId?: string | null;
       localModelId?: string | null;
@@ -461,7 +455,6 @@ function aiConfigMethods(db: Queryable) {
     ): Promise<{
       routeKey: string;
       profileId: string;
-      privacyMode: string;
       providerConfigId: string | null;
       localModelId: string | null;
       provider: string;
@@ -482,7 +475,7 @@ function aiConfigMethods(db: Queryable) {
       const result = await db.query<QueryResultRow & Record<string, unknown>>(
         `${chosenProfileCte}
          select selected.route_key as "routeKey",
-                p.id as "profileId", p.privacy_mode as "privacyMode", p.provider_config_id as "providerConfigId",
+                p.id as "profileId", p.provider_config_id as "providerConfigId",
                 p.local_model_id as "localModelId", coalesce(c.provider, 'local-' || lm.runtime) as provider,
                 c.credential_ref as "credentialRef", c.base_url as "baseUrl",
                 p.model_id as "modelId", p.runtime, p.capabilities as "requiredCapabilities", t.parameters,
@@ -504,7 +497,6 @@ function aiConfigMethods(db: Queryable) {
       return {
         routeKey: String(row.routeKey),
         profileId: String(row.profileId),
-        privacyMode: String(row.privacyMode),
         providerConfigId: row.providerConfigId === null ? null : String(row.providerConfigId),
         localModelId: row.localModelId === null ? null : String(row.localModelId),
         provider: String(row.provider),

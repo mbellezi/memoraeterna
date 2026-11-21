@@ -221,7 +221,6 @@ try {
   const embeddingProfile = await service.createProfile({
     name: "Embedding",
     isDefault: true,
-    privacyMode: "offline_only",
     outputLanguage: "ui"
   });
   await service.updateProfile({
@@ -234,7 +233,6 @@ try {
   const rankerProfile = await service.createProfile({
     name: "Ranker",
     isDefault: false,
-    privacyMode: "offline_only",
     outputLanguage: "ui"
   });
   await service.updateProfile({

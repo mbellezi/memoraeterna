@@ -104,7 +104,6 @@ describe("knowledge graph repository", () => {
     const query = vi
       .fn()
       .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [
           {

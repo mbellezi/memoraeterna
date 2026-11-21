@@ -174,7 +174,6 @@ export function createMatchingEvaluationRepository(pool: PgPool) {
         source_spans: "source_item_id",
         atomic_notes: "created_from_source_item_id",
         entity_mentions: "source_item_id",
-        claims: "source_item_id",
         entity_relations: "source_item_id",
         source_summaries: "source_item_id"
       };

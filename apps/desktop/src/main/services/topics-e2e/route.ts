@@ -245,7 +245,6 @@ export async function seedFirstRun(input: {
     const created = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesCreate, {
       name: writerProfileName,
       isDefault: true,
-      privacyMode: "allow_remote",
       outputLanguage: "ui"
     });
     writer = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesUpdate, {
@@ -260,7 +259,6 @@ export async function seedFirstRun(input: {
     const created = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesCreate, {
       name: writerProfileName,
       isDefault: true,
-      privacyMode: "offline_only",
       outputLanguage: "ui"
     });
     writer = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesUpdate, {
@@ -276,7 +274,6 @@ export async function seedFirstRun(input: {
   const embeddingCreated = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesCreate, {
     name: embeddingProfileName,
     isDefault: false,
-    privacyMode: "offline_only",
     outputLanguage: "ui"
   });
   const embedding = await ipc.invoke<AiProfile>(ipcChannels.aiProfilesUpdate, {

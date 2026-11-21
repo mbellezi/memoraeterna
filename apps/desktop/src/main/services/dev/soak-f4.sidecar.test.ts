@@ -460,7 +460,6 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
         const profile = await repository.createProfile({
           name,
           isDefault,
-          privacyMode: "allow_remote",
           outputLanguage: "ui"
         });
         await repository.updateProfile({
@@ -532,7 +531,6 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
       const repository = createAiConfigRepository(pool);
       const profile = await repository.createProfile({
         name: "Ranker",
-        privacyMode: "offline_only",
         outputLanguage: "ui"
       });
       await repository.updateProfile({
@@ -701,7 +699,6 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
       });
       const profile = await repository.createProfile({
         name: "Writer",
-        privacyMode: "allow_remote",
         outputLanguage: "ui"
       });
       await repository.updateProfile({
@@ -952,7 +949,6 @@ describe.skipIf(!sidecarInstalled)("the F4 soak harness on a real PostgreSQL dat
       });
       const profile = await repository.createProfile({
         name: "Stray",
-        privacyMode: "allow_remote",
         outputLanguage: "ui"
       });
       await repository.updateProfile({

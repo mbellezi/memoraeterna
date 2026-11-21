@@ -573,10 +573,15 @@ try {
     generation: {},
     generationReceipt: { documentRevisionId: docRevision, metadata: graphMetadata }
   });
-  const claim = (
+  const probeEntity = (
     await pool.query(
-      "insert into claims(source_item_id,evidence_chunk_id,text,content_hash,confidence) values($1,$2,'Retained original claim','old-claim',0.9) returning id",
-      [source.id, chunkId]
+      "insert into entities(type,canonical_name,normalized_name,confidence) values('Concept','Rollback probe','rollback probe',0.9) returning id"
+    )
+  ).rows[0].id;
+  const mention = (
+    await pool.query(
+      "insert into entity_mentions(entity_id,source_item_id,chunk_id,surface_text,confidence) values($1,$2,$3,'Rollback probe',0.9) returning id",
+      [probeEntity, source.id, chunkId]
     )
   ).rows[0].id;
   await assert.rejects(
@@ -592,7 +597,8 @@ try {
     })
   );
   assert.equal(
-    (await pool.query("select count(*)::int n from claims where id=$1", [claim])).rows[0].n,
+    (await pool.query("select count(*)::int n from entity_mentions where id=$1", [mention])).rows[0]
+      .n,
     1,
     "Receipt failure rolls back canonical graph replacement"
   );
@@ -615,11 +621,12 @@ try {
       metadata: { ...graphMetadata, promptFingerprint: "graph-new" }
     }
   });
-  // Claims are no longer extracted and stored ones are read-only: a replacement leaves them alone.
+  // The committed replacement replaced the source's canonical graph rows.
   assert.equal(
-    (await pool.query("select count(*)::int n from claims where id=$1", [claim])).rows[0].n,
-    1,
-    "Graph replacement keeps stored claims"
+    (await pool.query("select count(*)::int n from entity_mentions where id=$1", [mention])).rows[0]
+      .n,
+    0,
+    "Graph replacement replaces the source's mentions"
   );
   assert.equal(
     (

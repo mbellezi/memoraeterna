@@ -339,7 +339,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       ...(real ? { metadata: { decideValidation: validationOn(real.validatedOn) } } : {})
     });
     const ai = createAiConfigRepository(pool);
-    const profile = await ai.createProfile({ name: "Ranker", privacyMode: "offline_only" });
+    const profile = await ai.createProfile({ name: "Ranker" });
     await ai.updateProfile({
       id: profile.id,
       localModelId: model.id,

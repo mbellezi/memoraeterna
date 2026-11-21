@@ -18,6 +18,8 @@ import type {
 } from "./types.js";
 
 const graphName = "memora_knowledge";
+/** The vertex label of the claims an earlier build projected (removed by `removeLegacyClaimNodes`). */
+const legacyClaimLabel = "Claim";
 
 export interface ExtractedEntityInput {
   key: string;
@@ -56,7 +58,6 @@ export interface ReplaceKnowledgeGraphInput {
 
 export interface AtomicNoteGraphElements {
   entities: Array<{ id: string; type: string; name: string; confidence: number }>;
-  claims: Array<{ id: string; text: string; confidence: number }>;
   relations: Array<{
     id: string;
     subject: string;
@@ -127,12 +128,6 @@ interface RelationProjectionRow extends QueryResultRow {
   subjectEntityId: string;
   objectEntityId: string;
   confidence: number;
-}
-
-interface ClaimProjectionRow extends QueryResultRow {
-  id: string;
-  evidenceChunkId: string;
-  entityId: string | null;
 }
 
 interface AtomicProjectionRow extends QueryResultRow {
@@ -452,12 +447,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
            from entity_relations where source_item_id = $1`,
           [sourceItemId]
         );
-        const claims = await client.query<ClaimProjectionRow>(
-          `select c.id, c.evidence_chunk_id as "evidenceChunkId", l.entity_id as "entityId"
-           from claims c left join claim_entity_links l on l.claim_id = c.id
-           where c.source_item_id = $1`,
-          [sourceItemId]
-        );
         const atomicLinks = await client.query<AtomicProjectionRow>(
           `select l.atomic_note_id as "atomicNoteId", l.entity_id as "entityId", l.confidence
            from atomic_note_entity_links l
@@ -469,10 +458,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
         await writeCypher(
           client,
           `MATCH (c:Chunk {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
-        );
-        await writeCypher(
-          client,
-          `MATCH (c:Claim {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
         );
         await writeCypher(
           client,
@@ -502,22 +487,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
             client,
             `MATCH (s:Entity {id: '${uuid(relation.subjectEntityId)}'}), (o:Entity {id: '${uuid(relation.objectEntityId)}'}) MERGE (s)-[r:RELATED {id: '${uuid(relation.id)}'}]->(o) SET r.sourceItemId = '${uuid(sourceItemId)}', r.confidence = ${score(relation.confidence)} RETURN r.id`
           );
-        }
-        for (const claim of claims.rows) {
-          await writeCypher(
-            client,
-            `MERGE (c:Claim {id: '${uuid(claim.id)}'}) SET c.sourceItemId = '${uuid(sourceItemId)}' RETURN c.id`
-          );
-          await writeCypher(
-            client,
-            `MATCH (c:Claim {id: '${uuid(claim.id)}'}), (chunk:Chunk {id: '${uuid(claim.evidenceChunkId)}'}) MERGE (c)-[:SUPPORTED_BY]->(chunk) RETURN c.id`
-          );
-          if (claim.entityId) {
-            await writeCypher(
-              client,
-              `MATCH (c:Claim {id: '${uuid(claim.id)}'}), (e:Entity {id: '${uuid(claim.entityId)}'}) MERGE (c)-[:ABOUT]->(e) RETURN c.id`
-            );
-          }
         }
         for (const link of atomicLinks.rows) {
           await writeCypher(
@@ -551,10 +520,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
           await writeCypher(
             client,
             `MATCH (c:Chunk {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
-          );
-          await writeCypher(
-            client,
-            `MATCH (c:Claim {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
           );
           await writeCypher(
             client,
@@ -814,20 +779,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
       );
       for (const row of entityRows.rows) {
         result.get(row.noteId)?.entities.push({ ...row, confidence: Number(row.confidence) });
-      }
-      const claimRows = await pool.query<{
-        noteId: string;
-        id: string;
-        text: string;
-        confidence: number;
-      }>(
-        `select distinct l.atomic_note_id as "noteId", c.id, c.text, c.confidence
-         from atomic_note_source_links l join claims c on c.evidence_chunk_id = l.chunk_id
-         where l.atomic_note_id = any($1::uuid[]) order by c.text`,
-        [noteIds]
-      );
-      for (const row of claimRows.rows) {
-        result.get(row.noteId)?.claims.push({ ...row, confidence: Number(row.confidence) });
       }
       const relationRows = await pool.query<{
         noteId: string;
@@ -1110,7 +1061,7 @@ export function inverseEntityFrequency(totalNotes: number, linkedNotes: number):
 }
 
 function emptyAtomicNoteElements(): AtomicNoteGraphElements {
-  return { entities: [], claims: [], relations: [] };
+  return { entities: [], relations: [] };
 }
 
 function mapEntity(row: EntityRow): GraphEntityRecord {
@@ -1134,13 +1085,150 @@ function normalizeEntityName(value: string): string {
     .toLocaleLowerCase();
 }
 
+/**
+ * The start's legacy `Claim` cleanup while it runs (`cleanupLegacyClaimNodes`): a graph statement
+ * that arrives first waits for it instead of racing its deletes.
+ */
+let pendingLegacyClaimCleanup: Promise<unknown> | null = null;
+
 async function initializeAge(client: PoolClient): Promise<void> {
+  if (pendingLegacyClaimCleanup) await pendingLegacyClaimCleanup;
   await prepareAge(client);
   const existing = await client.query("select 1 from ag_catalog.ag_graph where name = $1", [
     graphName
   ]);
   if (existing.rowCount === 0)
     await client.query("select ag_catalog.create_graph($1)", [graphName]);
+}
+
+/** How the legacy `Claim` cleanup works through a large graph (F6 D31, T210). */
+export interface LegacyClaimCleanupOptions {
+  /** Vertices per statement: one `DETACH DELETE` over all of them grows about N² (26.8 s at 100k). */
+  readonly batchSize: number;
+  /** After a batch that ends past this, the cleanup stops; the next start continues it. */
+  readonly budgetMs: number;
+}
+
+export const legacyClaimCleanupDefaults: LegacyClaimCleanupOptions = {
+  batchSize: 2_000,
+  budgetMs: 15_000
+};
+
+export interface LegacyClaimCleanupResult {
+  /** `Claim` vertices removed (with their edges). */
+  readonly removed: number;
+  /** Delete statements run (each its own transaction). */
+  readonly batches: number;
+  readonly ms: number;
+  /** `Claim` vertices left when the budget ran out (0 when done). */
+  readonly remaining: number;
+}
+
+/**
+ * Removes the `Claim` vertices (and their edges) an earlier build projected into the graph from the
+ * `claims` rows, which migration 0068 dropped (F6 D31). Nothing reads them; they leave in code
+ * because the graph is created at runtime, not by a migration. In batches of `batchSize`, each its
+ * own statement, until none is left or a batch ends past `budgetMs`. Idempotent: no extension, no
+ * graph, no label or an empty one remove nothing. It loads AGE on this session (as every graph
+ * statement does) and never creates the extension or the graph. Throws on a database error (the
+ * batches already committed stay removed); `cleanupLegacyClaimNodes` is the never-throwing form.
+ */
+export async function removeLegacyClaimNodes(
+  client: PoolClient,
+  options: LegacyClaimCleanupOptions = legacyClaimCleanupDefaults,
+  onBatch?: (removed: number) => void
+): Promise<LegacyClaimCleanupResult> {
+  const started = Date.now();
+  const done = (removed: number, batches: number, remaining: number) => ({
+    removed,
+    batches,
+    ms: Date.now() - started,
+    remaining
+  });
+  const extension = await client.query("select 1 from pg_extension where extname = 'age'");
+  if (extension.rowCount === 0) return done(0, 0, 0);
+  await prepareAge(client);
+  const label = await client.query(
+    `select 1 from ag_catalog.ag_label l join ag_catalog.ag_graph g on g.graphid = l.graph
+      where g.name = $1 and l.name = $2`,
+    [graphName, legacyClaimLabel]
+  );
+  if (label.rowCount === 0) return done(0, 0, 0);
+  const batchSize = Math.max(1, Math.floor(options.batchSize));
+  const count = async (statement: string) =>
+    Number(
+      agString(
+        (await readCypher<{ n: unknown } & QueryResultRow>(client, statement, "n agtype")).rows[0]
+          ?.n ?? 0
+      )
+    ) || 0;
+  let removed = 0;
+  let batches = 0;
+  for (;;) {
+    const batch = await count(
+      `MATCH (c:${legacyClaimLabel}) WITH c LIMIT ${batchSize} DETACH DELETE c RETURN count(c)`
+    );
+    batches += 1;
+    removed += batch;
+    onBatch?.(batch);
+    if (batch < batchSize) return done(removed, batches, 0);
+    if (Date.now() - started >= options.budgetMs)
+      return done(removed, batches, await count(`MATCH (c:${legacyClaimLabel}) RETURN count(c)`));
+  }
+}
+
+export interface LegacyClaimCleanupOutcome extends LegacyClaimCleanupResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+/**
+ * The start's cleanup of the legacy `Claim` vertices: run once per database start, right after the
+ * migrations and before any service or worker touches the graph (the main process's database
+ * service; the nightly base preparation). It never throws: a failure is logged in one line and the
+ * next start runs it again, as it continues a cleanup the budget cut short. One line is logged
+ * whenever the label existed (count, batches, ms, what is left) or the cleanup failed; a graph with
+ * no `Claim` label logs nothing. A graph statement that arrives while it runs waits for it.
+ */
+export function cleanupLegacyClaimNodes(
+  pool: Pick<PgPool, "connect">,
+  options: Partial<LegacyClaimCleanupOptions> & {
+    readonly logger?: Pick<Console, "info" | "warn">;
+  } = {}
+): Promise<LegacyClaimCleanupOutcome> {
+  const settings = { ...legacyClaimCleanupDefaults, ...options };
+  const run = (async (): Promise<LegacyClaimCleanupOutcome> => {
+    const started = Date.now();
+    let removed = 0;
+    let batches = 0;
+    let client: PoolClient | null = null;
+    try {
+      client = await pool.connect();
+      const result = await removeLegacyClaimNodes(client, settings, (batch) => {
+        removed += batch;
+        batches += 1;
+      });
+      if (result.batches > 0)
+        options.logger?.info(
+          `Legacy Claim vertices: ${result.removed} removed in ${result.batches} batches, ` +
+            `${result.ms} ms, ${result.remaining} left` +
+            (result.remaining > 0 ? " (the next start continues)" : "")
+        );
+      return { ok: true, ...result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const ms = Date.now() - started;
+      options.logger?.warn(
+        `Legacy Claim vertex cleanup failed after ${removed} removed in ${batches} batches, ` +
+          `${ms} ms (the next start runs it again): ${message}`
+      );
+      return { ok: false, error: message, removed, batches, ms, remaining: -1 };
+    } finally {
+      client?.release();
+    }
+  })();
+  pendingLegacyClaimCleanup = run;
+  return run;
 }
 
 async function prepareAge(client: PoolClient): Promise<void> {

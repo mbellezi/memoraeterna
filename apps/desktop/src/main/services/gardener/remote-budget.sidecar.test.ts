@@ -194,8 +194,7 @@ describe.skipIf(!sidecarInstalled)("the money cap against a priced fake (E4 part
       providerConfigId: provider.id,
       modelId,
       runtime: "remote",
-      capabilities,
-      privacyMode: "allow_remote"
+      capabilities
     });
   }, 120_000);
 

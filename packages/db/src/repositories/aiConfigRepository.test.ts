@@ -8,7 +8,6 @@ const profileRow = {
   name: "p",
   description: null,
   isDefault: false,
-  privacyMode: "allow_remote",
   outputLanguage: "ui",
   providerConfigId: null,
   localModelId: null,
@@ -32,35 +31,37 @@ function recordingDb() {
   return { db, calls };
 }
 
-/** The statement text before its `returning` list, which still reads `privacy_mode` until F6. */
-const writePart = (sql: string): string => sql.split(/returning/iu)[0] ?? sql;
-
-describe("the dead columns privacy_mode and fallback_policy are not written (F5 T172, D8)", () => {
-  it("createProfile omits privacy_mode and ignores the deprecated input", async () => {
+// Migration 0068 drops both columns (F6 D31); F5 T172 had stopped writing them (D8).
+describe("the dropped columns privacy_mode and fallback_policy are neither read nor written", () => {
+  it("createProfile neither writes nor returns privacy_mode", async () => {
     const { db, calls } = recordingDb();
-    await createAiConfigRepository(db).createProfile({ name: "p", privacyMode: "offline_only" });
+    const created = await createAiConfigRepository(db).createProfile({ name: "p" });
     const call = calls[0];
-    expect(writePart(call?.sql ?? "")).not.toMatch(/privacy_mode/u);
-    expect(call?.params).not.toContain("offline_only");
+    expect(call?.sql).not.toMatch(/privacy_mode/u);
     expect(call?.params).toEqual(["p", null, false, "ui"]);
+    expect(created).not.toHaveProperty("privacyMode");
   });
 
-  it("updateProfile omits privacy_mode and ignores the deprecated input", async () => {
+  it("updateProfile and listProfiles do not name privacy_mode", async () => {
     const { db, calls } = recordingDb();
-    await createAiConfigRepository(db).updateProfile({
-      id: profileRow.id,
-      name: "q",
-      privacyMode: "offline_only"
-    });
-    const call = calls[0];
-    expect(writePart(call?.sql ?? "")).not.toMatch(/privacy_mode/u);
-    expect(call?.params).not.toContain("offline_only");
+    const repository = createAiConfigRepository(db);
+    await repository.updateProfile({ id: profileRow.id, name: "q" });
+    await repository.listProfiles();
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of calls) expect(call.sql).not.toMatch(/privacy_mode/u);
   });
 
   it("cloneProfile copies neither privacy_mode nor fallback_policy", async () => {
     const { db, calls } = recordingDb();
     await createAiConfigRepository(db).cloneProfile(profileRow.id, "copy");
-    expect(writePart(calls[0]?.sql ?? "")).not.toMatch(/privacy_mode|fallback_policy/u);
+    for (const call of calls) expect(call.sql).not.toMatch(/privacy_mode|fallback_policy/u);
+  });
+
+  it("the route of a task does not read privacy_mode", async () => {
+    const { db, calls } = recordingDb();
+    await createAiConfigRepository(db).getDefaultTask("summarization");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.sql).not.toMatch(/privacy_mode/u);
   });
 
   it("setProfileTask and seedTaskRoute leave fallback_policy to its default", async () => {

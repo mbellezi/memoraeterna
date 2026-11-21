@@ -446,7 +446,6 @@ export class AiClassRouteService {
         const made = await this.options.ai.createProfile({
           name: `${model.displayName} (${model.runtime.toUpperCase()})`,
           isDefault: false,
-          privacyMode: "offline_only",
           outputLanguage: "ui"
         });
         const updated = await this.options.ai.updateProfile({
