@@ -215,11 +215,16 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
     await seedLab();
   }
 
+  const withoutId = <T extends { id: string }>(record: T): Omit<T, "id"> => {
+    const copy: Partial<T> = { ...record };
+    delete copy.id;
+    return copy as Omit<T, "id">;
+  };
   const created = (id: string, parent: string, title: string, position = 0): StructureEvent => ({
     op: "topic.create",
     topicId: id,
     before: null,
-    after: (({ id: _id, ...rest }) => rest)(
+    after: withoutId(
       topicRecord(id, parent, {
         role: "topic",
         title,

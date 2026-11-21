@@ -1133,10 +1133,9 @@ export function createChangeSetRepository(pool: PgPool) {
           let listed = base.nodes;
           const baseIds = new Set(listed.map((node) => node.id));
           const siblingTotals = { topics: 0, items: 0 };
-          let siblingParents: string[] = [];
           if (options.includeSiblings) {
             // Only under a parent the diff lists, so the tree stays whole.
-            siblingParents = siblingParentIds(listed).filter((parent) => baseIds.has(parent));
+            const siblingParents = siblingParentIds(listed).filter((parent) => baseIds.has(parent));
             const room = changeSetReadLimits.diffNodesMax - listed.length;
             if (siblingParents.length > 0) {
               const listedNow = listed.map((node) => node.id);
