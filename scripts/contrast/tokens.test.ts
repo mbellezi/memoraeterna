@@ -115,8 +115,8 @@ describe("colour tokens", () => {
     expect(stylesCss).not.toMatch(retired);
     for (const file of [
       "components/graph/graph-tokens.ts",
-      "components/graph/EgoGraph.tsx",
-      "components/graph/ego-graph-sigma.ts",
+      "components/viz/dial/Dial.tsx",
+      "components/viz/dial/SmallDial.tsx",
       "workspace/destinations/map/relations/RelationsCanvas.tsx",
       "workspace/destinations/map/relations/branch-sigma.ts"
     ])
@@ -153,10 +153,9 @@ describe("colour tokens", () => {
   it("leave a suggested relation, drawn softer and dashed, 3:1 against the graph canvas", () => {
     // A suggestion keeps its stance colour at a lower opacity (F3 decision 29); softer is never
     // below the 3:1 a graph line needs, on the canvas it is drawn on, in either theme.
-    // Both graphs: the note's ego graph and the Map's Grafo, each with its own opacity, on the
-    // raised surface (`bg-surface`) both canvases are drawn on.
+    // The Map's Grafo branch scope, on the raised surface (`bg-surface`) its canvas is drawn on.
+    // (The note's ego graph left with F6 T212; the dial draws a suggestion as an open ring.)
     const graphs = [
-      ["components/graph/ego-graph-sigma.ts", "egoSuggestionOpacity"],
       ["workspace/destinations/map/relations/branch-sigma.ts", "branchSuggestionOpacity"]
     ] as const;
     for (const [file, constant] of graphs) {
