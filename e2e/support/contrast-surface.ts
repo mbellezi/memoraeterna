@@ -7,16 +7,24 @@
 // the token check registered, and is listed apart. What the page cannot read (a gradient or a picture
 // behind a text, a canvas, a blend mode, a layer that covers the sample, a colour it cannot parse, an
 // element out of the capture) is `unverifiable` with its reason: counted, listed, never a pass.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import {
   contract,
   contrastRatio,
   glyphMinimum,
   nameMinimum,
-  type Rgb
+  parseHexColour,
+  themeTokens,
+  type Rgb,
+  type ThemeName
 } from "../../scripts/contrast/contrast.js";
 import {
   css,
   effectiveColours,
+  glyphCandidates,
   groundAt,
   isClippedAway,
   parseCssColor,
@@ -48,7 +56,53 @@ export const registeredExceptions: ReadonlyMap<string, RegisteredException> = ne
   )
 );
 
+const tokensFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../apps/desktop/src/renderer/tokens.css"
+);
+const tokenCache = new Map<ThemeName, Map<string, string>>();
+
+/** The colour tokens of a theme as the renderer's `tokens.css` draws them (aliases resolved). */
+function tokensOf(theme: ThemeName): Map<string, string> {
+  let found = tokenCache.get(theme);
+  if (!found) {
+    found = themeTokens(readFileSync(tokensFile, "utf8"), theme);
+    tokenCache.set(theme, found);
+  }
+  return found;
+}
+
+/**
+ * The colours a registered exception is for, as the capture's theme draws them: the foreground tokens
+ * of its rule (what the mark must be painted in) and its ground tokens (what it must be drawn on).
+ */
+export function exceptionColours(
+  name: string,
+  theme: ThemeName
+): { foregrounds: Rgb[]; grounds: Rgb[] } {
+  const rule = contract.find((entry) => entry.id === name);
+  const pick = (pattern: RegExp | undefined) =>
+    [...tokensOf(theme)]
+      .filter(([token]) => pattern?.test(token) === true)
+      .flatMap(([, value]) => {
+        const colour = parseHexColour(value);
+        return colour ? [colour] : [];
+      });
+  return { foregrounds: pick(rule?.foreground), grounds: pick(rule?.background) };
+}
+
+const nearColour = (one: Rgb, other: Rgb, step = 1.5) =>
+  Math.abs(one.r - other.r) <= step &&
+  Math.abs(one.g - other.g) <= step &&
+  Math.abs(one.b - other.b) <= step;
+
 export type JudgedKind = "text" | "glyph" | "boundary" | "mark" | "focus";
+
+/** What the options of a verdict say about the capture. */
+export interface JudgeOptions {
+  /** The theme the capture was drawn in (a registered exception is checked against its tokens). Default dark. */
+  theme?: ThemeName;
+}
 
 /** How a finding names its element: role, accessible name and a short selector. */
 export interface ElementRef {
@@ -58,7 +112,8 @@ export interface ElementRef {
 }
 
 export interface ContrastFailure {
-  kind: JudgedKind;
+  /** `capture`: the capture as a whole (it read nothing). */
+  kind: JudgedKind | "capture";
   element: ElementRef;
   /** The colour that has to stand out (the text, edge, mark or indicator) and the ground it stands on. Null when nothing is drawn. */
   foreground: string | null;
@@ -78,6 +133,17 @@ export interface UnverifiableEntry {
   reason: string;
   kind: JudgedKind | "canvas" | "skipped";
   element: ElementRef;
+}
+
+/** A hairline edge of a control that is identified by its label: listed, never a failure (R1). */
+export interface AdvisoryEntry {
+  kind: "boundary";
+  element: ElementRef;
+  foreground: string;
+  background: string;
+  ratio: number;
+  bar: number;
+  detail?: string;
 }
 
 export interface ExceptionUse {
@@ -105,6 +171,15 @@ export interface ContrastVerdict {
     listed: UnverifiableEntry[];
     truncated: number;
   };
+  /** Edges that are under 3:1 on controls a label identifies (WCAG 1.4.11 needs no boundary there). */
+  advisory: { total: number; listed: AdvisoryEntry[]; truncated: number };
+  /** Elements left out as inactive (disabled, `aria-disabled`, `data-disabled`, a disabled control's label). */
+  exempt: number;
+  /**
+   * How much of what the capture shows was read: `read` is what was judged, `unread` what could not be
+   * (by reason, the unverifiable of this verdict), `share` is read over both. A gate reads the share.
+   */
+  coverage: { read: number; unread: number; share: number | null };
   exceptions: ExceptionUse[];
   ok: boolean;
 }
@@ -114,7 +189,11 @@ const skippedReasons: Partial<Record<UnverifiableCode, string>> = {
   clipped: "cut away completely by a scroller or an overflow clip: not in the capture",
   offscreen: "drawn outside the capture's viewport",
   drawing:
-    "an svg larger than an icon: a drawing whose marks are judged only where the design tags them (data-contrast-mark)"
+    "an svg larger than an icon, or a legend swatch: a drawing whose marks are judged only where the design tags them (data-contrast-mark)",
+  cap: "left unread because the capture holds more of these than the page reads (a cap of the sampler)",
+  "generated-text": "text a ::before or ::after generates: its colours are not read",
+  frame: "an iframe: the page does not read inside it",
+  shadow: "a shadow root: the page does not read inside it"
 };
 
 /** The most unverifiable samples a capture lists one by one. */
@@ -179,6 +258,9 @@ export function parseShadows(value: string): ParsedShadow[] {
 /** A solid ring: no offset, no blur, outside, a width. The way the primitives draw an edge with a shadow. */
 const isRing = (shadow: ParsedShadow) =>
   !shadow.inset && shadow.x === 0 && shadow.y === 0 && shadow.blur === 0 && shadow.spread > 0;
+/** The same ring drawn inside the box. */
+const isInsetRing = (shadow: ParsedShadow) =>
+  shadow.inset && shadow.x === 0 && shadow.y === 0 && shadow.blur === 0 && shadow.spread > 0;
 
 // ---------------------------------------------------------------------------------------------
 // One sample, judged place by place.
@@ -275,36 +357,27 @@ function atPlaces(
 
 type Outcome =
   | { status: "pass" | "hidden" | "skip" }
+  | { status: "advisory"; advisory: AdvisoryEntry }
   | { status: "fail"; failure: ContrastFailure }
   | { status: "unverifiable"; entry: Unverifiable };
 
 interface Bar {
   minimum: number;
   basis: string;
-  /** The exception that set it, or a sentence when the sample names one that is not registered. */
+  /** The registered exception that set it. */
   exception?: string;
-  unregistered?: string;
   /** The bar the sample would have without its exception. */
   standard: number;
 }
 
-function barFor(sample: ContrastSample, standard: number, basis: string): Bar {
-  if (sample.exception !== undefined && sample.exception !== "") {
-    const registered = registeredExceptions.get(sample.exception);
-    if (!registered)
-      return {
-        minimum: standard,
-        basis,
-        standard,
-        unregistered: `the element names the exception "${sample.exception}", which scripts/contrast does not register (${[...registeredExceptions.keys()].join(", ") || "none"})`
-      };
+function barFor(standard: number, basis: string, rule?: RegisteredException): Bar {
+  if (rule)
     return {
-      minimum: registered.minimum,
-      basis: `registered exception ${registered.name} (${registered.minimum}:1, below the ${standard}:1 of ${basis})`,
-      exception: registered.name,
+      minimum: rule.minimum,
+      basis: `registered exception ${rule.name} (${rule.minimum}:1, below the ${standard}:1 of ${basis})`,
+      exception: rule.name,
       standard
     };
-  }
   return { minimum: standard, basis, standard };
 }
 
@@ -357,8 +430,31 @@ function judgeText(sample: ContrastSample): Outcome & { ratio?: number } {
         : standard === glyphMinimum
           ? "AA large text, 3:1 (WCAG 1.4.3)"
           : "AA text, 4.5:1 (WCAG 1.4.3)";
-  const bar = barFor(sample, standard, basis);
+  const bar = barFor(standard, basis);
+  if (kind === "text" && parseCssColor(sample.color)?.a === 0)
+    return {
+      status: "unverifiable",
+      entry: {
+        code: "unparsed-colour",
+        reason:
+          "the text paint is transparent (-webkit-text-fill-color, or a background-clip: text gradient): its colour is not what style.color says"
+      }
+    };
+  // A shape with a fill and a stroke is as visible as the better of the two (a dot with a strong ring).
+  const candidates = kind === "glyph" ? glyphCandidates(sample.shapes, sample.color) : [];
   const reading = atPlaces(sample, (point) => {
+    if (candidates.length > 1) {
+      let best: NonNullable<PlaceReading["value"]> | null = null;
+      for (const paint of candidates) {
+        const found = groundAt(sample, { ...(point ? { point } : {}), paint });
+        if ("code" in found) return { unverifiable: found };
+        const painted = found.painted as Rgb;
+        const ratio = contrastRatio(painted, found.background);
+        if (best === null || ratio > best.ratio)
+          best = { ratio, foreground: painted, background: found.background };
+      }
+      return best ? { value: best } : null;
+    }
     const found = effectiveColours(sample, point);
     if ("code" in found) return { unverifiable: found };
     return {
@@ -372,33 +468,72 @@ function judgeText(sample: ContrastSample): Outcome & { ratio?: number } {
   return judgeAgainst(sample, kind, bar, reading);
 }
 
-function judgeMark(sample: ContrastSample): Outcome & { ratio?: number } {
+/**
+ * A mark. A registered exception applies only when the mark is tagged, the exception is registered, the mark
+ * is painted in the rule's own foreground token (as the capture's theme draws it) and every place it is read
+ * sits on one of the rule's ground tokens; otherwise the claim is a failure and the standard bar applies.
+ */
+function judgeMark(
+  sample: ContrastSample,
+  claimed: RegisteredException | undefined,
+  theme: ThemeName
+): Outcome & { ratio?: number; claimProblem?: string } {
   const paint = parseCssColor(sample.color);
-  const bar = barFor(sample, glyphMinimum, "non-text mark, 3:1 (WCAG 1.4.11)");
   if (!paint)
     return {
       status: "unverifiable",
       entry: { code: "unparsed-colour", reason: `unparsed colour (${sample.color})` }
     };
   const alpha = paint.a * (sample.mark?.paintAlpha ?? 1) * (sample.opacities[0] ?? 1);
-  const reading = atPlaces(sample, (point) => {
-    const found = groundAt(sample, {
-      from: 1,
-      ...(point ? { point } : {}),
-      paint: { ...paint, a: alpha }
+  const grounds: Rgb[] = [];
+  const read = (rule: RegisteredException | undefined) => {
+    grounds.length = 0;
+    return atPlaces(sample, (point) => {
+      const found = groundAt(sample, {
+        from: 1,
+        ...(point ? { point } : {}),
+        paint: { ...paint, a: alpha }
+      });
+      if ("code" in found) return { unverifiable: found };
+      const painted = found.painted as Rgb;
+      grounds.push(found.background);
+      return {
+        value: {
+          ratio: contrastRatio(painted, found.background),
+          foreground: painted,
+          background: found.background,
+          note: sample.mark?.name ? `mark ${sample.mark.name}` : ""
+        }
+      };
     });
-    if ("code" in found) return { unverifiable: found };
-    const painted = found.painted as Rgb;
-    return {
-      value: {
-        ratio: contrastRatio(painted, found.background),
-        foreground: painted,
-        background: found.background,
-        note: sample.mark?.name ? `mark ${sample.mark.name}` : ""
-      }
-    };
-  });
-  return judgeAgainst(sample, "mark", bar, reading);
+  };
+  let rule = claimed;
+  let claimProblem: string | undefined;
+  if (rule) {
+    const colours = exceptionColours(rule.name, theme);
+    if (!colours.foregrounds.some((token) => nearColour(token, paint)) || alpha < 0.999)
+      claimProblem = `the mark is not painted in the rule's own colour (${colours.foregrounds.map(css).join(" or ") || "no token"} in ${theme})`;
+  }
+  let reading = read(rule);
+  if (rule && !claimProblem) {
+    const colours = exceptionColours(rule.name, theme);
+    const off = grounds.find(
+      (ground) => !colours.grounds.some((token) => nearColour(token, ground))
+    );
+    if (off)
+      claimProblem = `the mark sits on ${css(off)}, which is not one of the rule's grounds (${colours.grounds.map(css).join(", ")})`;
+  }
+  if (claimProblem) {
+    rule = undefined;
+    reading = read(undefined);
+  }
+  const outcome = judgeAgainst(
+    sample,
+    "mark",
+    barFor(glyphMinimum, "non-text mark, 3:1 (WCAG 1.4.11)", rule),
+    reading
+  );
+  return claimProblem ? { ...outcome, claimProblem } : outcome;
 }
 
 /** One way a control, or a box that hugs a field, draws its edge. */
@@ -412,7 +547,7 @@ interface Edge {
 }
 
 function judgeBoundary(sample: ContrastSample): Outcome & { ratio?: number } {
-  const bar = barFor(sample, glyphMinimum, "non-text boundary, 3:1 (WCAG 1.4.11)");
+  const bar = barFor(glyphMinimum, "non-text boundary, 3:1 (WCAG 1.4.11)");
   const control = sample.control;
   if (!control) return { status: "skip" };
   // Every way the control, or a box that hugs a field, draws its edge. Only a border or a ring makes
@@ -438,13 +573,36 @@ function judgeBoundary(sample: ContrastSample): Outcome & { ratio?: number } {
         drawsAnEdge = true;
       }
     }
-    for (const shadow of parseShadows(boxShadow))
+    for (const shadow of parseShadows(boxShadow)) {
       if (isRing(shadow)) {
         edges.push({ label: `${where}ring`, paint: shadow.colour, kind: "ring", level });
         drawsAnEdge = true;
+      } else if (isInsetRing(shadow)) {
+        // An inset ring is painted over the element's own fill, like a border.
+        edges.push({
+          label: `${where}inset ring`,
+          paint: shadow.colour,
+          kind: "border",
+          level
+        });
+        drawsAnEdge = true;
       }
+    }
   };
   addEdges(0, control.borders, control.boxShadow, "");
+  if (control.outline) {
+    const colour = parseCssColor(control.outline.color);
+    if (colour) {
+      // An outline at rest is an edge: outside the box (a ring over the host), or inside it with a negative offset.
+      edges.push({
+        label: "outline",
+        paint: colour,
+        kind: control.outline.offset < 0 ? "border" : "ring",
+        level: 0
+      });
+      drawsAnEdge = true;
+    }
+  }
   for (const wrapper of control.wrappers ?? [])
     addEdges(wrapper.depth, wrapper.borders, wrapper.boxShadow, "the box around it: ");
   if (!drawsAnEdge) return { status: "skip" };
@@ -484,7 +642,24 @@ function judgeBoundary(sample: ContrastSample): Outcome & { ratio?: number } {
       }
     };
   });
-  return judgeAgainst(sample, "boundary", bar, reading);
+  const outcome = judgeAgainst(sample, "boundary", bar, reading);
+  // A control a visible label or glyph identifies owes no boundary: a hairline under 3:1 is advisory.
+  if (outcome.status === "fail" && !control.owes) {
+    const failure = outcome.failure;
+    return {
+      status: "advisory",
+      advisory: {
+        kind: "boundary",
+        element: failure.element,
+        foreground: failure.foreground ?? "",
+        background: failure.background ?? "",
+        ratio: failure.ratio ?? 0,
+        bar: failure.bar,
+        ...(failure.detail ? { detail: failure.detail } : {})
+      }
+    };
+  }
+  return outcome;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -493,10 +668,16 @@ function judgeBoundary(sample: ContrastSample): Outcome & { ratio?: number } {
 interface Indicator {
   label: string;
   colour: Rgba;
-  /** Drawn inside the control's box (an inset ring, a border, a fill): compared with the host the box stands on. Outside rings stand on the host too. */
-  inside: boolean;
-  /** The ring is painted over the control's own fill (an inset shadow). */
+  /**
+   * `outline`, `ring` and `named` (a ring a component draws and names) are judged against what lies
+   * around them; a `border` or a `fill` that changed is judged against that and against what the
+   * control was before the focus, since a change nobody can see is no indicator.
+   */
+  kind: "outline" | "ring" | "border" | "fill" | "named";
+  /** The ring is painted over the control's own fill (an inset shadow, an outline inside the box). */
   onFill: boolean;
+  /** The colour a border had before the focus (a fill's is the control's own fill). */
+  before?: Rgba | null;
   native?: boolean;
 }
 
@@ -512,7 +693,7 @@ function indicatorsOf(before: FocusSignature, after: FocusSignature): Indicator[
       found.push({
         label: "the browser's own focus ring",
         colour: colour ?? { r: 0, g: 0, b: 0, a: 1 },
-        inside: false,
+        kind: "outline",
         onFill: false,
         native: true
       });
@@ -520,7 +701,7 @@ function indicatorsOf(before: FocusSignature, after: FocusSignature): Indicator[
       found.push({
         label: `outline ${after.outlineWidth}`,
         colour,
-        inside: Number.parseFloat(after.outlineOffset) < 0,
+        kind: "outline",
         onFill: Number.parseFloat(after.outlineOffset) < 0
       });
   }
@@ -531,12 +712,13 @@ function indicatorsOf(before: FocusSignature, after: FocusSignature): Indicator[
     found.push({
       label: `${shadow.inset ? "inset " : ""}${isRing(shadow) ? "ring" : "shadow"} ${shadow.spread}px`,
       colour: shadow.colour,
-      inside: shadow.inset,
+      kind: "ring",
       onFill: shadow.inset
     });
   }
   if (before.borderColor !== after.borderColor) {
     const widths = after.borderWidth.split("|").map(Number.parseFloat);
+    const wasWidths = before.borderWidth.split("|").map(Number.parseFloat);
     const colours = after.borderColor.split("|");
     const was = before.borderColor.split("|");
     colours.forEach((text, side) => {
@@ -545,20 +727,21 @@ function indicatorsOf(before: FocusSignature, after: FocusSignature): Indicator[
         found.push({
           label: `${["top", "right", "bottom", "left"][side]} border`,
           colour,
-          inside: false,
-          onFill: false
+          kind: "border",
+          onFill: false,
+          before: (wasWidths[side] ?? 0) > 0 ? parseCssColor(was[side] ?? "") : null
         });
     });
   }
   if (before.background !== after.background) {
     const colour = parseCssColor(after.background);
-    if (colour) found.push({ label: "fill", colour, inside: true, onFill: false });
+    if (colour) found.push({ label: "fill", colour, kind: "fill", onFill: false });
   }
   return found;
 }
 
 function judgeFocus(sample: ContrastSample): Outcome & { ratio?: number } {
-  const bar = barFor(sample, glyphMinimum, "focus indicator, 3:1 (WCAG 1.4.11, 2.4.7)");
+  const bar = barFor(glyphMinimum, "focus indicator, 3:1 (WCAG 1.4.11, 2.4.7)");
   const facts = sample.focus;
   if (!facts) return { status: "hidden" };
   if (!facts.took)
@@ -570,53 +753,67 @@ function judgeFocus(sample: ContrastSample): Outcome & { ratio?: number } {
       }
     };
   const point = sample.points?.[Math.min(1, (sample.points?.length ?? 1) - 1)];
-  type Scored = { ratio: number; painted: Rgb; ground: Rgb; label: string; native: boolean };
+  const place = point ? { point } : {};
+  type Scored = { ratio: number; painted: Rgb; ground: Rgb; label: string };
   let best: Scored | null = null;
   let native: Unverifiable | null = null;
   let unverifiable: Unverifiable | null = null;
   let any = false;
-  for (const level of facts.levels) {
-    for (const indicator of indicatorsOf(level.before, level.after)) {
-      any = true;
-      if (indicator.native) {
-        native ??= {
-          code: "native-focus-ring",
-          reason:
-            "the element draws the browser's own focus ring (outline: auto), whose colours the page does not set"
-        };
-        continue;
-      }
-      // An outside ring stands on what is beside the element; an inside one on the element's own fill.
-      const from = indicator.onFill ? level.depth : level.depth + 1;
-      const found = groundAt(sample, {
-        from,
-        ...(point ? { point } : {}),
-        paint: indicator.colour
-      });
-      if ("code" in found) {
-        unverifiable ??= found;
-        continue;
-      }
-      const painted = found.painted as Rgb;
-      // A fill or a border that replaces what the control was is judged against the host beside it.
-      const against =
-        indicator.inside && !indicator.onFill
-          ? groundAt(sample, { from: level.depth + 1, ...(point ? { point } : {}) })
-          : found;
-      if ("code" in against) {
-        unverifiable ??= against;
-        continue;
-      }
-      const ratio = contrastRatio(painted, against.background);
-      if (best === null || ratio > best.ratio)
-        best = {
-          ratio,
-          painted,
-          ground: against.background,
-          label: indicator.label,
-          native: false
-        };
+  const measure = (indicator: Indicator, depth: number) => {
+    any = true;
+    if (indicator.native) {
+      native ??= {
+        code: "native-focus-ring",
+        reason:
+          "the element draws the browser's own focus ring (outline: auto), whose colours the page does not set"
+      };
+      return;
     }
+    // An outside ring stands on what is beside the element; an inside one on the element's own fill.
+    const from = indicator.onFill ? depth : depth + 1;
+    const found = groundAt(sample, { from, ...place, paint: indicator.colour });
+    if ("code" in found) {
+      unverifiable ??= found;
+      return;
+    }
+    const painted = found.painted as Rgb;
+    let ratio = contrastRatio(painted, found.background);
+    let label = indicator.label;
+    if (indicator.kind === "border" || indicator.kind === "fill") {
+      // A border or a fill that changed has to differ from what it was, as well as from the host beside it.
+      const was =
+        indicator.kind === "border" && indicator.before
+          ? groundAt(sample, { from: depth, ...place, paint: indicator.before })
+          : groundAt(sample, { from: depth, ...place });
+      if ("code" in was) {
+        unverifiable ??= was;
+        return;
+      }
+      const wasPixel = was.painted ?? was.background;
+      const change = contrastRatio(painted, wasPixel);
+      if (change < ratio) {
+        ratio = change;
+        label = `${indicator.label} (from ${css(wasPixel)}, ${round2(change)}:1 against what it was)`;
+      }
+    }
+    if (best === null || ratio > best.ratio)
+      best = { ratio, painted, ground: found.background, label };
+  };
+  for (const level of facts.levels)
+    for (const indicator of indicatorsOf(level.before, level.after))
+      measure(indicator, level.depth);
+  if (facts.ring) {
+    const colour = parseCssColor(facts.ring.color);
+    if (colour)
+      measure(
+        {
+          label: "the ring the component draws",
+          colour: { ...colour, a: colour.a * facts.ring.alpha },
+          kind: "named",
+          onFill: false
+        },
+        0
+      );
   }
   const scored = best as Scored | null;
   if (scored && scored.ratio + 1e-9 >= bar.minimum) return { status: "pass", ratio: scored.ratio };
@@ -632,7 +829,6 @@ function judgeFocus(sample: ContrastSample): Outcome & { ratio?: number } {
         ratio: round2(scored.ratio),
         bar: bar.minimum,
         basis: bar.basis,
-        ...(bar.exception ? { exception: bar.exception } : {}),
         detail: `best indicator: ${scored.label}`
       }
     };
@@ -650,7 +846,7 @@ function judgeFocus(sample: ContrastSample): Outcome & { ratio?: number } {
       basis: bar.basis,
       detail: any
         ? "no indicator could be measured"
-        : "focusing the element changed no outline, ring, border or fill, on it or on a wrapper that hugs it"
+        : "focusing the element changed no outline, ring, border or fill, on it or on a box around it"
     }
   };
 }
@@ -659,13 +855,20 @@ function judgeFocus(sample: ContrastSample): Outcome & { ratio?: number } {
 // A capture's verdict.
 
 /** Judges the samples `collectInPage` returned for one capture. Pure and ordered: the same samples give the same verdict. */
-export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdict {
+export function judgeSurface(
+  samples: readonly ContrastSample[],
+  options: JudgeOptions = {}
+): ContrastVerdict {
+  const theme = options.theme ?? "dark";
   const verdict: ContrastVerdict = {
     asked: true,
     checked: { text: 0, glyph: 0, boundary: 0, mark: 0, focus: 0 },
     hidden: 0,
     failures: [],
     unverifiable: { total: 0, byReason: {}, listed: [], truncated: 0 },
+    advisory: { total: 0, listed: [], truncated: 0 },
+    exempt: 0,
+    coverage: { read: 0, unread: 0, share: null },
     exceptions: [],
     ok: true
   };
@@ -680,7 +883,12 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
   };
   for (const sample of samples) {
     if (sample.kind === "skipped") {
-      const code = (sample.reason ?? "offscreen") as UnverifiableCode;
+      const code = (sample.reason ?? "offscreen") as UnverifiableCode | "exempt";
+      // An inactive control is exempt by WCAG: counted apart, not unread.
+      if (code === "exempt") {
+        verdict.exempt += sample.count ?? 0;
+        continue;
+      }
       const examples = sample.text === "" ? [] : sample.text.split("\n");
       const count = sample.count ?? examples.length;
       verdict.unverifiable.total += count;
@@ -715,19 +923,38 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
       });
       continue;
     }
+    const kind = sample.kind as JudgedKind;
+    // An exception means something only on a mark that carries `data-contrast-mark`, and is checked
+    // against the rule's own colours (judgeMark); anywhere else it is a failure, however the sample reads.
+    let rule: RegisteredException | undefined;
+    let claimProblem: string | undefined;
+    if (sample.exception !== undefined) {
+      const registered = registeredExceptions.get(sample.exception);
+      if (kind !== "mark" || sample.markTag !== true)
+        claimProblem = `only a mark that carries data-contrast-mark may name an exception, and this is ${kind === "mark" ? "a mark without the tag" : `a ${kind}`}`;
+      else if (!registered)
+        claimProblem = `the exception "${sample.exception}" is not registered in scripts/contrast (${[...registeredExceptions.keys()].join(", ") || "none"})`;
+      else rule = registered;
+    }
     if (sample.boxes?.some(isClippedAway)) {
+      if (claimProblem) pushClaim(verdict, sample, kind, claimProblem);
       verdict.hidden += 1;
       continue;
     }
-    const kind = sample.kind as JudgedKind;
     const outcome =
       kind === "text" || kind === "glyph"
         ? judgeText(sample)
         : kind === "boundary"
           ? judgeBoundary(sample)
           : kind === "mark"
-            ? judgeMark(sample)
+            ? judgeMark(sample, rule, theme)
             : judgeFocus(sample);
+    const markProblem = (outcome as { claimProblem?: string }).claimProblem;
+    if (markProblem) {
+      claimProblem = markProblem;
+      rule = undefined;
+    }
+    if (claimProblem) pushClaim(verdict, sample, kind, claimProblem);
     // A control that draws no edge of its own is not a subject of the boundary rule: nothing to count.
     if (outcome.status === "skip") continue;
     if (outcome.status === "hidden") {
@@ -743,6 +970,13 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
       });
       continue;
     }
+    if (outcome.status === "advisory") {
+      verdict.advisory.total += 1;
+      if (verdict.advisory.listed.length < unverifiableListLimit)
+        verdict.advisory.listed.push(outcome.advisory);
+      else verdict.advisory.truncated += 1;
+      continue;
+    }
     verdict.checked[kind] += 1;
     const standard =
       kind === "text" || kind === "glyph"
@@ -750,44 +984,69 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
           ? nameMinimum
           : requiredRatio(sample)
         : glyphMinimum;
-    if (sample.exception) {
-      const registered = registeredExceptions.get(sample.exception);
-      if (!registered) {
-        verdict.failures.push({
-          kind,
-          element: ref(sample),
-          foreground: null,
-          background: null,
-          ratio: null,
-          bar: standard,
-          basis: "an exception must be registered in scripts/contrast",
-          detail: `the element names the exception "${sample.exception}", which is not registered (${[...registeredExceptions.keys()].join(", ") || "none"})`
-        });
-      } else {
-        const use = uses.get(registered.name) ?? {
-          name: registered.name,
-          minimum: registered.minimum,
-          basis: registered.basis,
-          samples: 0,
-          belowStandard: 0,
-          lowest: null
-        };
-        use.samples += 1;
-        const ratio =
-          "ratio" in outcome && outcome.ratio !== undefined ? round2(outcome.ratio) : null;
-        const shown = outcome.status === "fail" ? outcome.failure.ratio : ratio;
-        if (shown !== null) {
-          if (shown + 1e-9 < standard) use.belowStandard += 1;
-          use.lowest = use.lowest === null ? shown : Math.min(use.lowest, shown);
-        }
-        uses.set(registered.name, use);
+    if (rule) {
+      const use = uses.get(rule.name) ?? {
+        name: rule.name,
+        minimum: rule.minimum,
+        basis: rule.basis,
+        samples: 0,
+        belowStandard: 0,
+        lowest: null
+      };
+      use.samples += 1;
+      const ratio =
+        "ratio" in outcome && outcome.ratio !== undefined ? round2(outcome.ratio) : null;
+      const shown = outcome.status === "fail" ? outcome.failure.ratio : ratio;
+      if (shown !== null) {
+        if (shown + 1e-9 < standard) use.belowStandard += 1;
+        use.lowest = use.lowest === null ? shown : Math.min(use.lowest, shown);
       }
+      uses.set(rule.name, use);
     }
     if (outcome.status === "fail") verdict.failures.push(outcome.failure);
   }
   verdict.exceptions = [...uses.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const read = Object.values(verdict.checked).reduce((sum, count) => sum + count, 0);
+  verdict.coverage = {
+    read,
+    unread: verdict.unverifiable.total,
+    share:
+      read + verdict.unverifiable.total === 0
+        ? null
+        : round2(read / (read + verdict.unverifiable.total))
+  };
+  // A capture that read nothing proves nothing: it fails, it never passes.
+  if (read === 0 && verdict.unverifiable.total === 0 && verdict.hidden === 0)
+    verdict.failures.push({
+      kind: "capture",
+      element: { role: "", name: "", path: "" },
+      foreground: null,
+      background: null,
+      ratio: null,
+      bar: 0,
+      basis: "a capture has to be read",
+      detail: "nothing was read: no text, glyph, control or tab stop was sampled on this page"
+    });
   verdict.ok = verdict.failures.length === 0;
   return verdict;
+}
+
+function pushClaim(
+  verdict: ContrastVerdict,
+  sample: ContrastSample,
+  kind: JudgedKind,
+  problem: string
+): void {
+  verdict.failures.push({
+    kind,
+    element: ref(sample),
+    foreground: null,
+    background: null,
+    ratio: null,
+    bar: 0,
+    basis: "exception used outside its rule",
+    detail: `data-contrast-exception="${sample.exception}": ${problem}`
+  });
 }
 
 /** An element in one line: `button "Salvar" (button > span)`. */
@@ -799,6 +1058,12 @@ export function describeElement(element: ElementRef): string {
 
 /** One sentence per failure, for the run's list and the console. */
 export function contrastFailureText(failure: ContrastFailure): string {
+  // A claim or a capture failure has no bar of its own: it says what is wrong.
+  if (failure.bar === 0)
+    return `${failure.kind} ${describeElement(failure.element)}: ${failure.basis}${failure.detail ? `: ${failure.detail}` : ""}`.replace(
+      /\s+/gu,
+      " "
+    );
   const colours =
     failure.foreground !== null && failure.background !== null
       ? `${failure.foreground} on ${failure.background} is ${failure.ratio}:1`

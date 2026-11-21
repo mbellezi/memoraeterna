@@ -97,22 +97,23 @@ describe("the failures a capture lists", () => {
 });
 
 describe("the run's contrast", () => {
-  const exception = (colour: string): ContrastSample => ({
-    ...text("leader", colour),
+  // The dial's leader in dark (--viz-leader on --viz-band-1, 2.06:1): the only colour the exception is for.
+  const exception = (): ContrastSample => ({
+    ...text("leader", "rgb(86, 100, 122)", {
+      backgrounds: ["rgba(0, 0, 0, 0)", "rgb(40, 53, 72)"]
+    }),
     kind: "mark",
     mark: { name: "leader", paintAlpha: 1 },
+    markTag: true,
     exception: "vizLeaderOnBands"
   });
   const first = judgeSurface([
     text("dim", "rgb(58, 70, 88)"),
     text("fine", "rgb(228, 234, 242)"),
-    exception("rgb(89, 102, 120)"),
+    exception(),
     text("picture", "rgb(255, 255, 255)", { images: [true, false] })
   ]);
-  const second = judgeSurface([
-    text("fine", "rgb(228, 234, 242)"),
-    exception("rgb(100, 114, 132)")
-  ]);
+  const second = judgeSurface([text("fine", "rgb(228, 234, 242)"), exception()]);
 
   it("sums the captures: what was checked, failed, hidden and could not be read, by reason", () => {
     const totals = totalContrast([first, second]);
@@ -146,10 +147,37 @@ describe("the run's contrast", () => {
     ).toBe(true);
   });
 
+  it("prints the coverage and the advisory count, apart from the failures", () => {
+    const advisory = judgeSurface([
+      text("fine", "rgb(228, 234, 242)"),
+      {
+        ...text("edge", "rgb(228, 234, 242)"),
+        kind: "boundary",
+        role: "button",
+        control: {
+          field: false,
+          owes: false,
+          borders: [{ side: "top", width: 1, style: "solid", color: "rgb(42, 53, 68)" }],
+          boxShadow: "none"
+        }
+      }
+    ]);
+    const totals = totalContrast([first, advisory]);
+    expect(totals).toMatchObject({ advisory: 1, coverage: { read: 4, unread: 1 } });
+    const lines = contrastRunLines(totals);
+    expect(lines).toContain(
+      "  contrast coverage: 80 % read (4 read, 1 unread); 0 inactive element(s) exempt"
+    );
+    expect(lines).toContain(
+      "  contrast advisory (never a failure): 1 hairline edge(s) under 3:1 on controls a label identifies"
+    );
+  });
+
   it("says nothing of unverifiable samples or exceptions when there are none", () => {
     const lines = contrastRunLines(
       totalContrast([judgeSurface([text("fine", "rgb(228, 234, 242)")])])
     );
-    expect(lines).toHaveLength(1);
+    // The counts and the coverage line.
+    expect(lines).toHaveLength(2);
   });
 });

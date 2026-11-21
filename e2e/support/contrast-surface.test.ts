@@ -121,9 +121,20 @@ describe("the bars are the token check's own", () => {
 });
 
 describe("registered exceptions", () => {
-  // rgb(89, 102, 120) on rgb(23, 30, 40) is between 2:1 and 3:1.
-  it("lowers the bar by name and lists the use apart, with the ratio that needed it", () => {
-    const verdict = judgeSurface([mark("a leader", "rgb(89, 102, 120)", "vizLeaderOnBands")]);
+  // The dial's leader in dark: --viz-leader #56647a on --viz-band-1 #283548, 2.06:1 (the registered 2:1).
+  const leader = "rgb(86, 100, 122)";
+  const band = "rgb(40, 53, 72)";
+  const claim = (patch: Partial<ContrastSample> = {}): ContrastSample => ({
+    ...mark("a leader", leader, "vizLeaderOnBands"),
+    backgrounds: ["rgba(0, 0, 0, 0)", band],
+    markTag: true,
+    ...patch
+  });
+  const problem = (sample: ContrastSample) =>
+    judgeSurface([sample]).failures.find((failure) => failure.basis.includes("outside its rule"));
+
+  it("lowers the bar by name for the rule's own colour on one of its grounds, and lists the use apart", () => {
+    const verdict = judgeSurface([claim()]);
     expect(verdict.failures).toEqual([]);
     expect(verdict.exceptions).toEqual([
       {
@@ -139,17 +150,66 @@ describe("registered exceptions", () => {
     expect(verdict.exceptions[0]?.lowest).toBeLessThan(3);
   });
 
-  it("still fails a sample below the registered bar, naming the exception", () => {
-    const [failure] = judgeSurface([
-      mark("a dim leader", "rgb(40, 53, 72)", "vizLeaderOnBands")
-    ]).failures;
-    expect(failure).toMatchObject({ exception: "vizLeaderOnBands", bar: 2 });
-    expect(failure?.basis).toContain("registered exception vizLeaderOnBands");
+  it("reads the colours of the capture's theme: the light leader on its light band", () => {
+    const light = claim({
+      color: "rgb(149, 161, 178)",
+      backgrounds: ["rgba(0, 0, 0, 0)", "rgb(227, 232, 238)"]
+    });
+    expect(judgeSurface([light], { theme: "light" }).failures).toEqual([]);
+    // The dark leader is not the light leader: the colour is not the rule's in that theme.
+    expect(problem(claim())).toBeUndefined();
+    expect(
+      judgeSurface([claim()], { theme: "light" }).failures.some((failure) =>
+        failure.basis.includes("outside its rule")
+      )
+    ).toBe(true);
+  });
+
+  it("is a failure on text, whatever the ratio, and on a mark without its tag", () => {
+    const onText = problem({
+      ...text("tinted", "rgb(74, 86, 104)"),
+      exception: "vizLeaderOnBands"
+    });
+    expect(onText?.detail).toContain("only a mark that carries data-contrast-mark");
+    expect(problem(claim({ markTag: false }))?.detail).toContain("a mark without the tag");
+    // The text itself still fails its own bar: the exception lowered nothing.
+    expect(
+      judgeSurface([{ ...text("tinted", "rgb(74, 86, 104)"), exception: "vizLeaderOnBands" }])
+        .failures
+    ).toHaveLength(2);
+  });
+
+  it("is a failure for a colour that is not the rule's, or on a ground that is not one of its grounds", () => {
+    expect(problem(claim({ color: "rgb(89, 102, 120)" }))?.detail).toContain(
+      "not painted in the rule's own colour"
+    );
+    const wrongGround = problem(claim({ backgrounds: ["rgba(0, 0, 0, 0)", page] }));
+    expect(wrongGround?.detail).toContain("not one of the rule's grounds");
+    // And the mark is then held to the bar it would have without the exception.
+    expect(
+      judgeSurface([claim({ color: "rgb(89, 102, 120)" })]).failures.some(
+        (failure) => failure.bar === 3
+      )
+    ).toBe(true);
+  });
+
+  it("is a failure even when the sample is hidden, or cannot be read", () => {
+    const clipped = claim({
+      boxes: [{ width: 1, height: 1, overflow: "hidden", clip: "auto", clipPath: "none" }]
+    });
+    expect(problem({ ...clipped, kind: "text" })).toBeDefined();
+    expect(judgeSurface([{ ...clipped, kind: "text" }]).hidden).toBe(1);
+    const unreadable = {
+      ...text("in an image", "rgb(1, 1, 1)", { images: [true, false] }),
+      exception: "vizLeaderOnBands"
+    };
+    expect(problem(unreadable)).toBeDefined();
+    expect(judgeSurface([unreadable]).unverifiable.total).toBe(1);
   });
 
   it("never applies to a sample that names none, or one that is not registered", () => {
     expect(judgeSurface([mark("no exception", "rgb(89, 102, 120)")]).failures[0]?.bar).toBe(3);
-    const [failure] = judgeSurface([mark("invented", "rgb(200, 200, 200)", "madeUp")]).failures;
+    const [failure] = judgeSurface([{ ...claim(), exception: "madeUp" }]).failures;
     expect(failure?.detail).toContain('"madeUp"');
     expect(failure?.ratio).toBeNull();
   });
@@ -307,6 +367,7 @@ describe("boundaries", () => {
     fontWeight: 400,
     control: {
       field: true,
+      owes: true,
       borders: [{ side: "top", width: 1, style: "solid", color: borderColour }],
       boxShadow: "none"
     },
@@ -330,6 +391,7 @@ describe("boundaries", () => {
       backgrounds: ["rgb(91, 141, 239)", ground],
       control: {
         field: false,
+        owes: true,
         borders: [{ side: "top", width: 1, style: "solid", color: "rgb(42, 53, 68)" }],
         boxShadow: "none"
       }
@@ -340,16 +402,22 @@ describe("boundaries", () => {
   it("counts a solid ring drawn with a shadow, and not a soft shadow", () => {
     const ring = (shadow: string) =>
       field("rgba(0, 0, 0, 0)", {
-        control: { field: false, borders: [], boxShadow: shadow }
+        control: { field: false, owes: true, borders: [], boxShadow: shadow }
       });
     expect(judgeSurface([ring("rgb(122, 137, 159) 0px 0px 0px 1px")])).toMatchObject({
       failures: [],
       checked: { boundary: 1 }
     });
     // A drop shadow draws no edge: the control is not a subject of the rule.
-    expect(judgeSurface([ring("rgba(0, 0, 0, 0.4) 0px 4px 8px 0px")])).toMatchObject({
+    expect(
+      judgeSurface([
+        text("something else", "rgb(228, 234, 242)"),
+        ring("rgba(0, 0, 0, 0.4) 0px 4px 8px 0px")
+      ])
+    ).toMatchObject({
+      // (a page that read nothing at all would fail: this one read its text)
       failures: [],
-      checked: { boundary: 0 }
+      checked: { boundary: 0, text: 1 }
     });
   });
 
@@ -360,6 +428,7 @@ describe("boundaries", () => {
       opacities: [1, 1, 1],
       control: {
         field: true,
+        owes: true,
         borders: [],
         boxShadow: "none",
         wrappers: [

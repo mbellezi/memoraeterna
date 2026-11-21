@@ -575,7 +575,12 @@ export async function main(argv: readonly string[]): Promise<number> {
         const file = capture.contrastFile;
         if (!file || contrastVerdicts.has(file)) continue;
         try {
-          contrastVerdicts.set(file, judgeSurface(readContrastSamples(file)));
+          // A registered exception is checked against the tokens of the theme the capture was drawn in.
+          const theme = captured.indexed.get(capture.index)?.theme;
+          contrastVerdicts.set(
+            file,
+            judgeSurface(readContrastSamples(file), theme ? { theme } : {})
+          );
         } catch (error) {
           summary.failures.push(
             `${capture.file}: the contrast reading could not be judged: ${error instanceof Error ? error.message : String(error)}`

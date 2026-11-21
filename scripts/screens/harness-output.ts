@@ -131,9 +131,9 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       reducedMotion: input.reducedMotion,
       focus: input.focus,
       ...(input.scrollingPages ? { scrollingPages: input.scrollingPages } : {}),
-      ...(input.contrast && capture.kind !== "vision" ? { contrast: contrastVerdict } : {})
+      // A vision copy carries its base shot's verdict (so it is not "verified" beside a failing base).
+      ...(input.contrast ? { contrast: contrastVerdict } : {})
     });
-    if (input.contrast && capture.kind === "vision") sidecar.contrast = contrastVerdict;
     sidecars.push(sidecar);
     const path = join(input.outDirectory, capture.sidecar);
     mkdirSync(dirname(path), { recursive: true });

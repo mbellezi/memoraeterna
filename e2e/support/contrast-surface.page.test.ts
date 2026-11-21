@@ -73,12 +73,14 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <svg aria-label="Small icon" width="16" height="16" fill="none" stroke="#9daabd"><rect x="2" y="2" width="12" height="12"/></svg>
 </section>
 <section id="marks"><svg width="200" height="150" style="display:block">
-  <rect width="200" height="150" fill="#1f2833"/>
+  <rect width="200" height="150" fill="#283548"/>
+  <rect y="90" width="200" height="60" fill="#1f2833"/>
   <line aria-label="Mark pass" data-contrast-mark="ribbon" x1="10" y1="10" x2="190" y2="10" stroke="#8996a8" stroke-width="3"/>
-  <line aria-label="Leader pass" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="30" x2="190" y2="30" stroke="#596678" stroke-width="3"/>
-  <line aria-label="Leader fail" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="50" x2="190" y2="50" stroke="#454f5e" stroke-width="3"/>
-  <line aria-label="Mark without exception" data-contrast-mark="leader" x1="10" y1="70" x2="190" y2="70" stroke="#596678" stroke-width="3"/>
-  <line aria-label="Mark with invented exception" data-contrast-mark="leader" data-contrast-exception="madeUp" x1="10" y1="90" x2="190" y2="90" stroke="#8996a8" stroke-width="3"/>
+  <line aria-label="Leader pass" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="30" x2="190" y2="30" stroke="#56647a" stroke-width="3"/>
+  <line aria-label="Leader wrong colour" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="50" x2="190" y2="50" stroke="#596678" stroke-width="3"/>
+  <line aria-label="Mark without exception" data-contrast-mark="leader" x1="10" y1="65" x2="190" y2="65" stroke="#56647a" stroke-width="3"/>
+  <line aria-label="Mark with invented exception" data-contrast-mark="leader" data-contrast-exception="madeUp" x1="10" y1="80" x2="190" y2="80" stroke="#8996a8" stroke-width="3"/>
+  <line aria-label="Leader on a wrong ground" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="110" x2="190" y2="110" stroke="#56647a" stroke-width="3"/>
 </svg></section>
 <section id="focus">
   <button class="f1">Ring ok</button>
@@ -129,7 +131,12 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       (sample) => sample.kind === kind && (sample.name === name || sample.text === name)
     );
     expect(found, `one ${kind} sample named ${name}`).toHaveLength(1);
-    return judgeSurface(found);
+    const verdict = judgeSurface(found);
+    // One sample alone is not a capture: leave out "nothing was read" when it was only advisory or exempt.
+    return {
+      ...verdict,
+      failures: verdict.failures.filter((failure) => failure.kind !== "capture")
+    };
   };
 
   describe("text on a solid and on a nested ground", () => {
@@ -275,7 +282,10 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
 
     it("judges a bordered button by its border and by its fill, and a ring like a border", () => {
       expect(only("Button pass", "boundary").failures).toEqual([]);
-      expect(only("Button fail", "boundary").failures[0]).toMatchObject({ ratio: 1.35 });
+      // A button that shows its label is identified by it: the hairline is advisory, never a failure.
+      const hairline = only("Button fail", "boundary");
+      expect(hairline.failures).toEqual([]);
+      expect(hairline.advisory.listed[0]).toMatchObject({ ratio: 1.35, bar: 3 });
       expect(only("Button solid", "boundary").failures).toEqual([]);
       expect(only("Button ring", "boundary").failures).toEqual([]);
     });
@@ -287,7 +297,7 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       expect(only("Mark pass", "mark").checked.mark).toBe(1);
     });
 
-    it("holds the dial's leader to the registered 2:1, by name, and lists its use apart", () => {
+    it("holds the dial's leader to the registered 2:1 on its own colour and grounds, and lists its use apart", () => {
       expect(registeredExceptions.get("vizLeaderOnBands")).toMatchObject({ minimum: 2 });
       const pass = only("Leader pass", "mark");
       expect(pass.failures).toEqual([]);
@@ -299,19 +309,25 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
           belowStandard: 1
         })
       ]);
-      const fail = only("Leader fail", "mark");
-      expect(fail.failures[0]).toMatchObject({ exception: "vizLeaderOnBands", bar: 2, ratio: 1.8 });
     });
 
-    it("holds the same ratio to 3:1 when the mark names no exception", () => {
+    it("holds the same colour to 3:1 when the mark names no exception", () => {
       expect(only("Mark without exception", "mark").failures[0]).toMatchObject({
         bar: 3,
-        ratio: 2.55
+        ratio: 2.07
       });
     });
 
     it("fails an exception that scripts/contrast does not register", () => {
       expect(only("Mark with invented exception", "mark").failures[0]?.detail).toContain("madeUp");
+    });
+
+    it("fails an exception on a colour that is not the rule's, or on a ground that is not one of its grounds", () => {
+      const colour = only("Leader wrong colour", "mark").failures;
+      expect(colour.some((failure) => failure.basis.includes("outside its rule"))).toBe(true);
+      expect(colour.some((failure) => failure.bar === 3)).toBe(true);
+      const ground = only("Leader on a wrong ground", "mark").failures;
+      expect(ground[0]?.detail).toContain("not one of the rule's grounds");
     });
   });
 

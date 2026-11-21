@@ -399,6 +399,8 @@ describe("--contrast in a harness run's outputs", () => {
     expect(baseSidecar.problems.some((problem) => problem.startsWith("contrast: text"))).toBe(true);
     const copy = read(given, grey.sidecar);
     expect(copy.contrast).toEqual(baseSidecar.contrast);
+    // S8: a vision copy is not "verified" beside a failing base verdict.
+    expect(copy.verified).toBe(false);
   });
 
   it("passes a capture whose reading is clean and counts what it checked", () => {

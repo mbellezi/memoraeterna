@@ -29,7 +29,7 @@ export const contrastCollect: { limit: number; options: CollectOptions } = {
 };
 
 /** How long the capture process waits for the page's reading of one capture. */
-export const contrastReadTimeoutMs = 30_000;
+export const contrastReadTimeoutMs = 60_000;
 
 /** The failures one capture lists in the run's `failures`; the rest are in its verdict. */
 export const contrastFailuresListed = 10;
@@ -85,6 +85,12 @@ export interface ContrastTotals {
   /** Captures with at least one failure. */
   failedCaptures: number;
   unverifiable: { total: number; byReason: Record<string, number> };
+  /** Edges under 3:1 on controls a label identifies: listed, never a failure. */
+  advisory: number;
+  /** Inactive elements left out (disabled, aria-disabled, data-disabled). */
+  exempt: number;
+  /** What the run read against what it could not (the unverifiable, by reason above). */
+  coverage: { read: number; unread: number; share: number | null };
   exceptions: ExceptionUse[];
 }
 
@@ -97,6 +103,9 @@ export function totalContrast(verdicts: readonly ContrastVerdict[]): ContrastTot
     failures: 0,
     failedCaptures: 0,
     unverifiable: { total: 0, byReason: {} },
+    advisory: 0,
+    exempt: 0,
+    coverage: { read: 0, unread: 0, share: null },
     exceptions: []
   };
   const exceptions = new Map<string, ExceptionUse>();
@@ -106,6 +115,8 @@ export function totalContrast(verdicts: readonly ContrastVerdict[]): ContrastTot
     totals.hidden += verdict.hidden;
     totals.failures += verdict.failures.length;
     if (verdict.failures.length > 0) totals.failedCaptures += 1;
+    totals.advisory += verdict.advisory.total;
+    totals.exempt += verdict.exempt;
     totals.unverifiable.total += verdict.unverifiable.total;
     for (const [code, count] of Object.entries(verdict.unverifiable.byReason))
       totals.unverifiable.byReason[code] = (totals.unverifiable.byReason[code] ?? 0) + count;
@@ -127,6 +138,15 @@ export function totalContrast(verdicts: readonly ContrastVerdict[]): ContrastTot
       );
     }
   }
+  const read = Object.values(totals.checked).reduce((sum, count) => sum + count, 0);
+  totals.coverage = {
+    read,
+    unread: totals.unverifiable.total,
+    share:
+      read + totals.unverifiable.total === 0
+        ? null
+        : Math.round((read / (read + totals.unverifiable.total)) * 10000) / 10000
+  };
   totals.exceptions = [...exceptions.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
   return totals;
 }
@@ -142,6 +162,13 @@ export function contrastRunLines(totals: ContrastTotals): string[] {
   const lines = [
     `  contrast: ${totals.captures} capture(s) read; checked ${checked}; ${totals.failures} failure(s) in ${totals.failedCaptures} capture(s); ${totals.hidden} hidden (not judged)`
   ];
+  lines.push(
+    `  contrast coverage: ${totals.coverage.share === null ? "n/a" : `${Math.round(totals.coverage.share * 1000) / 10} %`} read (${totals.coverage.read} read, ${totals.coverage.unread} unread); ${totals.exempt} inactive element(s) exempt`
+  );
+  if (totals.advisory > 0)
+    lines.push(
+      `  contrast advisory (never a failure): ${totals.advisory} hairline edge(s) under 3:1 on controls a label identifies`
+    );
   if (totals.unverifiable.total > 0)
     lines.push(
       `  contrast unverifiable (never a pass): ${totals.unverifiable.total} (${Object.entries(
