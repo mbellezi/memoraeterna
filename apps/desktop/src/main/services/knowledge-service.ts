@@ -5,6 +5,7 @@ import {
   windowedGraphPromptIds,
   changedPromptIdentity
 } from "./prompt-runtime.js";
+import { knowledgeConfig } from "../config/knowledge.js";
 import { atomicNoteEmbeddingText } from "./note-embedding-text.js";
 import { noteMatchingEmbeddingOperation } from "./ai-task-parameters.js";
 import { createEntityIdentityResolver } from "./entity-identity-resolution.js";
@@ -104,8 +105,6 @@ import {
 } from "./knowledge-processing.js";
 import { summaryBudget, type SummaryBudget } from "./summary-batching.js";
 import { defaultIngestionConfig, type IngestionConfig } from "../config/ingestion-levers.js";
-
-const maxInlineAssetBytes = 5 * 1024 * 1024;
 
 function aggregateSourceLabel(type: SourceItemType): string {
   if (type === "Book") return "book";
@@ -521,7 +520,11 @@ export class KnowledgeService {
   public async getAssetDataUrl(assetId: string): Promise<string | null> {
     try {
       const asset = await createDocumentAssetRepository(this.requirePool()).findById(assetId);
-      if (!asset || !asset.mimeType.startsWith("image/") || asset.sizeBytes > maxInlineAssetBytes) {
+      if (
+        !asset ||
+        !asset.mimeType.startsWith("image/") ||
+        asset.sizeBytes > knowledgeConfig.maxInlineAssetBytes
+      ) {
         return null;
       }
       const absolutePath = await this.resolveAssetPath(assetId);

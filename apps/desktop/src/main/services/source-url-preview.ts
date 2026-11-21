@@ -1,6 +1,8 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+import { networkConfig } from "../config/network.js";
+
 export type SourceUrlPreviewError =
   | "errors.ingestion.urlInvalid"
   | "errors.ingestion.urlUnsafe"
@@ -93,7 +95,7 @@ export async function readPublicHtml(
       headers,
       redirect: "manual",
       credentials: "omit",
-      signal: AbortSignal.timeout(12_000)
+      signal: AbortSignal.timeout(networkConfig.urlPreview.fetchTimeoutMs)
     });
   } catch (error) {
     throw new Error(
@@ -145,7 +147,7 @@ export function chromeUserAgent(
 
 async function readBoundedResponseBody(response: Response): Promise<string> {
   const declaredSize = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredSize) && declaredSize > 5 * 1024 * 1024)
+  if (Number.isFinite(declaredSize) && declaredSize > networkConfig.urlPreview.bodyMaxBytes)
     throw new Error("errors.ingestion.urlTooLarge");
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -155,7 +157,7 @@ async function readBoundedResponseBody(response: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > 5 * 1024 * 1024) {
+    if (bytes > networkConfig.urlPreview.bodyMaxBytes) {
       await reader.cancel();
       throw new Error("errors.ingestion.urlTooLarge");
     }

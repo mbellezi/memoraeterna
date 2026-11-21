@@ -35,12 +35,14 @@ import {
 } from "@app/conversion";
 import {
   SourceDescriptorSchema,
+  defaultImportConfig,
   sanitizeStoredValue,
   type SourceDescriptor,
   type SourceDescriptorDraft,
   type SourceItemType,
   type ProcessingPlanRequest
 } from "@app/domain";
+import { importMaxBytes, resolveImportConfig } from "../config/import.js";
 import type {
   CaptureSelectionRequest,
   CaptureWebPageRequest,
@@ -305,10 +307,7 @@ export class IngestionService {
   ) {
     reportFileImportProgress(onProgress, { stage: "inspecting_file", progress: 0.02 });
     const file = await stat(path);
-    assertImportSize(
-      file.size,
-      readPositiveInteger(process.env.MEMORA_MAX_IMPORT_BYTES, 512 * 1024 * 1024)
-    );
+    assertImportSize(file.size, importMaxBytes());
     const fileName = basename(path);
     const extension = extname(fileName).toLowerCase();
     const isPdf = extension === ".pdf";
@@ -403,8 +402,8 @@ export class IngestionService {
       mimeType,
       draft,
       preview: {
-        text: conversion.markdown.slice(0, 20_000),
-        truncated: conversion.markdown.length > 20_000
+        text: conversion.markdown.slice(0, defaultImportConfig.previewCharacters),
+        truncated: conversion.markdown.length > defaultImportConfig.previewCharacters
       }
     };
   }
@@ -1136,11 +1135,11 @@ export class IngestionService {
   }
 
   private removeExpiredPreparedFiles(): void {
-    const cutoff = Date.now() - 30 * 60_000;
+    const cutoff = Date.now() - defaultImportConfig.preparedFileTtlMs;
     for (const [token, prepared] of this.preparedFiles) {
       if (prepared.preparedAt < cutoff) this.preparedFiles.delete(token);
     }
-    const excess = this.preparedFiles.size - 10;
+    const excess = this.preparedFiles.size - defaultImportConfig.preparedFilesMax;
     if (excess > 0) {
       for (const token of [...this.preparedFiles.keys()].slice(0, excess))
         this.preparedFiles.delete(token);
@@ -1343,24 +1342,20 @@ function resolveDoclingRuntime(options: IngestionServiceOptions) {
     ? join(options.resourcesPath, "docling", "docling_sidecar.py")
     : join(options.workspaceRoot, "packages", "conversion", "sidecar", "docling_sidecar.py");
   if (!existsSync(executablePath) || !existsSync(sidecarScriptPath)) return null;
+  const { docling } = resolveImportConfig(process.env);
   return {
     executablePath,
     sidecarScriptPath,
-    timeoutMs: readPositiveInteger(process.env.MEMORA_DOCLING_TIMEOUT_MS, 5 * 60_000),
-    maxOutputBytes: readPositiveInteger(
-      process.env.MEMORA_DOCLING_MAX_OUTPUT_BYTES,
-      256 * 1024 * 1024
-    ),
-    conversionOptions: {
-      maxPages: readPositiveInteger(process.env.MEMORA_DOCLING_MAX_PAGES, 500)
-    },
+    timeoutMs: docling.timeoutMs,
+    maxOutputBytes: docling.maxOutputBytes,
+    conversionOptions: { maxPages: docling.maxPages },
     env: {
       PATH: process.platform === "win32" ? root : join(root, "bin"),
       HOME: join(options.userDataPath, "docling-home"),
       TMPDIR: join(options.userDataPath, "tmp", "conversion"),
       LANG: "en_US.UTF-8",
       DOCLING_ARTIFACTS_PATH: join(root, "artifacts"),
-      DOCLING_NUM_THREADS: String(readPositiveInteger(process.env.MEMORA_DOCLING_NUM_THREADS, 4)),
+      DOCLING_NUM_THREADS: String(docling.numThreads),
       HF_HUB_OFFLINE: "1",
       TRANSFORMERS_OFFLINE: "1",
       HF_HUB_DISABLE_TELEMETRY: "1",
@@ -1400,11 +1395,6 @@ export function assertImportSize(sizeBytes: number, maxBytes: number): void {
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0 || sizeBytes > maxBytes) {
     throw new Error("errors.common.fileTooLarge");
   }
-}
-
-function readPositiveInteger(value: string | undefined, fallback: number): number {
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 function detectMimeType(fileName: string, data: Uint8Array): string {

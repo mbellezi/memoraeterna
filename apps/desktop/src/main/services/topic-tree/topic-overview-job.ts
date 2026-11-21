@@ -39,7 +39,7 @@ import type { OverviewRefreshResult, TopicOverviewService } from "./topic-overvi
 export { topicOverviewJobType };
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
-const dayMs = 86_400_000;
+const msPerDay = 86_400_000;
 
 /** The work of one REFRESH job: one topic. */
 export const TopicOverviewJobPayloadSchema = z.object({ topicId: z.string().uuid() }).strict();
@@ -101,7 +101,7 @@ export class TopicOverviewRefresh {
     const candidates = await repository.refreshCandidates({
       treeId,
       topicIds,
-      openedSince: new Date(now.getTime() - config.openedWithinDays * dayMs),
+      openedSince: new Date(now.getTime() - config.openedWithinDays * msPerDay),
       limit: config.maxTopicsPerChange
     });
     let queued = 0;
@@ -125,7 +125,7 @@ export class TopicOverviewRefresh {
           dirtiness,
           openCount: candidate.openCount,
           openedDaysAgo: candidate.openedAt
-            ? (now.getTime() - candidate.openedAt.getTime()) / dayMs
+            ? (now.getTime() - candidate.openedAt.getTime()) / msPerDay
             : null
         },
         config
