@@ -705,8 +705,10 @@ const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
 /**
  * One line of a text whose word is wider than the room: the whole words that fit, then as much of
- * the long word as fits before "…", cut at a grapheme. A number is never cut: the line stops before
- * it. Null when not even one grapheme fits.
+ * the long word as fits before "…", cut at a grapheme. A number is not cut when words stand before
+ * it (the line stops before it); a number that is the first word is cut at a grapheme like any
+ * word, or a required label would get no form at all (T200 review round 5, B7). Null when not even
+ * one grapheme fits.
  */
 function brokenLine(text: string, fits: (text: string) => boolean): string | null {
   const words = textWords(text);
@@ -716,7 +718,7 @@ function brokenLine(text: string, fits: (text: string) => boolean): string | nul
       shown.push(word);
       continue;
     }
-    if (numeric.test(word)) break;
+    if (numeric.test(word) && shown.length > 0) break;
     let part = "";
     for (const { segment } of graphemes.segment(word)) {
       const candidate = [...shown, part + segment].join(" ") + ellipsis;
@@ -1939,11 +1941,8 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     for (const mark of marks)
       if (mark.id !== leader.id && distanceToSegment(mark, leader) < s.markRadius + 1)
         defects.push(`leader over a mark: ${leader.id} / ${mark.id}`);
-    // A leader never runs through a kind header (its glyph included).
-    for (const header of headers)
-      if (segmentLengthInBox(leader, header.box, 0) > 0)
-        defects.push(`leader over a header: ${leader.id} / ${header.groupId}`);
   });
+  defects.push(...leadersOverHeaders(leaders, headers));
   const lengths = leaders.map((leader) => leader.length).sort((a, b) => a - b);
   const cutLabels = labels.filter((label) => label.cut);
   const stats: SweepStats = {
@@ -1964,4 +1963,130 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     leaderGapMin
   };
   return { headers, labels, marks, leaders, stats, defects };
+}
+
+/** A leader never runs through a kind header (its glyph included): one defect per crossing. */
+export function leadersOverHeaders(
+  leaders: readonly SweepLeader[],
+  headers: readonly Pick<SweepHeader, "groupId" | "box">[]
+): string[] {
+  return leaders.flatMap((leader) =>
+    headers
+      .filter((header) => segmentLengthInBox(leader, header.box, 0) > 0)
+      .map((header) => `leader over a header: ${leader.id} / ${header.groupId}`)
+  );
+}
+
+/**
+ * The ids of a sweep's marks clockwise from 12 o'clock (T200 review round 5, B4): the order a
+ * keyboard cursor steps in. `layout.labels` is not it: the right column runs top-down and the left
+ * groups are stacked bottom-up with their items top-down.
+ */
+export function sweepOrder(layout: Pick<SweepLayout, "marks">): string[] {
+  const turn = 2 * Math.PI;
+  const fromNoon = (angle: number) => (((angle + Math.PI / 2) % turn) + turn) % turn;
+  return [...layout.marks]
+    .sort((a, b) => fromNoon(a.angle) - fromNoon(b.angle) || a.id.localeCompare(b.id))
+    .map((mark) => mark.id);
+}
+
+/** Where a ring word goes: on a ring of radius `r` around (cx, cy), or on a row `y` (no ring). */
+export type RingWordSite = { cx: number; cy: number; r: number } | { cx: number; y: number };
+
+export interface RingWordOptions {
+  font: VizFont;
+  /** The knock-out's padding a side, tried in order (largest first). */
+  pads?: readonly number[];
+  /** What the knock-out keeps from a mark's edge, a leader and a label box (px). */
+  clearance?: number;
+  /**
+   * What the word's ink should keep from a mark's edge (px), tried first with every padding; when
+   * no spot gives it, `clearance` is enough. Defaults to `clearance`.
+   */
+  markClearance?: number;
+  /** How far the word may slide from 12 o'clock, either way, in px of x (default 48). */
+  maxShift?: number;
+}
+
+export interface PlacedRingWord {
+  text: string;
+  /** The ink's centre x and its baseline. */
+  x: number;
+  baseline: number;
+  /** The knock-out: the ink plus the padding, 14 px tall. */
+  box: Box;
+  /** The ink alone (no padding). */
+  ink: Box;
+  /** A sentence when no spot was clear: the word sits at the least-bad spot found. */
+  defect: string | null;
+}
+
+/**
+ * A word placed on a dial's ring at 12 o'clock (the confidence words, design §5.1 round 3; T200
+ * review round 5, B1). Marks own their positions and never move for a word: when a mark, a leader
+ * or a label sits on the spot, the word slides along its ring (its centre follows the circle; on a
+ * row it keeps its y), half a pixel at a time to either side, up to `maxShift`, to the first spot
+ * clear of all of them, trying the larger `markClearance` from the marks first, then the plain
+ * `clearance`, each with the padding shrinking from the largest. When no spot is clear it returns
+ * the least-bad one (the largest distance to the nearest mark among spots that cross no leader or
+ * label, else the centre) with a defect, as the sweep reports its own.
+ */
+export function placeRingWord(
+  text: string,
+  site: RingWordSite,
+  layout: Pick<SweepLayout, "marks" | "leaders" | "labels" | "headers">,
+  measure: MeasureText,
+  options: RingWordOptions
+): PlacedRingWord {
+  const pads = options.pads ?? [4, 3, 2, 1];
+  const clearance = options.clearance ?? 3;
+  const markClearance = options.markClearance ?? clearance;
+  const maxShift = options.maxShift ?? 48;
+  const width = measure(text, options.font);
+  const yAt = (x: number) =>
+    "r" in site ? site.cy - Math.sqrt(Math.max(0, site.r ** 2 - (x - site.cx) ** 2)) : site.y;
+  const boxAt = (x: number, pad: number): Box => {
+    const y = yAt(x);
+    return {
+      x0: round1(x - width / 2 - pad),
+      y0: round1(y - 7),
+      x1: round1(x + width / 2 + pad),
+      y1: round1(y + 7)
+    };
+  };
+  const others = [...layout.labels, ...layout.headers].map((item) => item.box);
+  const markGap = (box: Box) =>
+    Math.min(Infinity, ...layout.marks.map((mark) => distanceToBox(mark, box) - mark.outer));
+  const crosses = (box: Box) =>
+    layout.leaders.some((leader) => segmentLengthInBox(leader, box, clearance) > 0) ||
+    others.some((other) => boxesOverlap(box, other, clearance));
+  const xs: number[] = [site.cx];
+  for (let shift = 0.5; shift <= maxShift; shift += 0.5) xs.push(site.cx - shift, site.cx + shift);
+  const placed = (x: number, pad: number, defect: string | null): PlacedRingWord => ({
+    text,
+    x: round1(x),
+    baseline: round1(yAt(x) + 4),
+    box: boxAt(x, pad),
+    ink: boxAt(x, 0),
+    defect
+  });
+  for (const wanted of markClearance > clearance ? [markClearance, clearance] : [clearance])
+    for (const pad of pads)
+      for (const x of xs) {
+        const box = boxAt(x, pad);
+        if (markGap(boxAt(x, 0)) >= wanted && markGap(box) > clearance && !crosses(box))
+          return placed(x, pad, null);
+      }
+  const pad = pads.at(-1) ?? 0;
+  let best = { x: site.cx, gap: -Infinity };
+  for (const x of xs) {
+    const box = boxAt(x, pad);
+    const gap = crosses(box) ? -Infinity : markGap(box);
+    if (gap > best.gap) best = { x, gap };
+  }
+  return placed(
+    best.x,
+    pad,
+    `ring word "${text}" has no clear spot within ${maxShift} px of 12 o'clock`
+  );
 }

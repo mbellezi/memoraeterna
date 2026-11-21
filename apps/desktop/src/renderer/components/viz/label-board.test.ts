@@ -22,11 +22,14 @@ import {
   labelForeignGap,
   labelLineLeft,
   labelOwnership,
+  leadersOverHeaders,
+  placeRingWord,
   segmentLengthInBox,
   shownWordCount,
   sidesByClearance,
   sidesOutward,
   sweepDialLabels,
+  sweepOrder,
   sweepStyles,
   textForms,
   textWords,
@@ -828,6 +831,106 @@ describe("density: zero overlaps at 10, 100 and 400 dots", () => {
         JSON.stringify([...placed.entries()].sort())
       );
     });
+});
+
+describe("round 5 of the review: the sweep's order, ring words, defects, long numbers", () => {
+  const layoutOf = (dense: boolean) =>
+    sweepDialLabels({
+      groups: round3Groups(dense ? round3Neighbours40 : round3Neighbours11),
+      geometry: round3Geometry(dense),
+      style: { ...sweepStyles[dense ? "dense" : "full"], headerAnchor: "column" },
+      measure: tableMeasure,
+      locale: "pt-BR"
+    });
+
+  it("orders the marks clockwise from 12 o'clock (B4)", () => {
+    for (const dense of [false, true]) {
+      const layout = layoutOf(dense);
+      const order = sweepOrder(layout);
+      expect([...order].sort()).toEqual(layout.marks.map((mark) => mark.id).sort());
+      const turn = (id: string) => {
+        const mark = layout.marks.find((each) => each.id === id)!;
+        // Clockwise from 12 o'clock with y down: atan2(x, -y) from the centre, in [0, 2π).
+        const angle = Math.atan2(mark.x - 544, 540 - mark.y);
+        return angle < 0 ? angle + 2 * Math.PI : angle;
+      };
+      const turns = order.map(turn);
+      for (let i = 1; i < turns.length; i += 1)
+        expect(turns[i]!).toBeGreaterThanOrEqual(turns[i - 1]!);
+    }
+  });
+
+  it("fires 'leader over a header' when a leader runs through a header's box (B7)", () => {
+    const header = { groupId: "sup", box: { x0: 100, y0: 100, x1: 200, y1: 116 } };
+    const across = { id: "sup-01", x1: 90, y1: 108, x2: 210, y2: 108, length: 120 };
+    const beside = { id: "sup-02", x1: 90, y1: 130, x2: 210, y2: 130, length: 120 };
+    expect(leadersOverHeaders([across, beside], [header])).toEqual([
+      "leader over a header: sup-01 / sup"
+    ]);
+    for (const dense of [false, true])
+      expect(leadersOverHeaders(layoutOf(dense).leaders, layoutOf(dense).headers)).toEqual([]);
+  });
+
+  it("slides a ring word clear of a mark, and reports a defect when nothing is clear (B1)", () => {
+    const font: VizFont = { family: "ui", size: 11, weight: 400 };
+    const empty = { marks: [], leaders: [], labels: [], headers: [] };
+    const centred = placeRingWord("média", { cx: 500, cy: 500, r: 144 }, empty, tableMeasure, {
+      font
+    });
+    expect(centred.x).toBe(500);
+    expect(centred.defect).toBeNull();
+    const mark = (id: string, x: number) => ({
+      id,
+      angle: 0,
+      rayAngle: 0,
+      ring: 144,
+      x,
+      y: 356,
+      outer: 4
+    });
+    const pushed = placeRingWord(
+      "média",
+      { cx: 500, cy: 500, r: 144 },
+      { ...empty, marks: [mark("a", 500)] },
+      tableMeasure,
+      { font, markClearance: 12 }
+    );
+    expect(pushed.defect).toBeNull();
+    expect(distanceToBox({ x: 500, y: 356 }, pushed.ink) - 4).toBeGreaterThanOrEqual(12);
+    // Marks every 8 px along the ring's top: nowhere is clear.
+    const crowded = Array.from({ length: 30 }, (_, i) => mark(`m${i}`, 380 + i * 8));
+    const stuck = placeRingWord(
+      "média",
+      { cx: 500, cy: 500, r: 144 },
+      { ...empty, marks: crowded },
+      tableMeasure,
+      { font }
+    );
+    expect(stuck.defect).toMatch(/no clear spot/u);
+  });
+
+  it("gives a required label whose first word is a number wider than the room a broken form (B7)", () => {
+    const spec = {
+      text: "1234567890123456789012345 notas",
+      font: { family: "ui", size: 12, weight: 400 } as VizFont,
+      lineHeight: 16,
+      maxLines: 1,
+      maxWidth: 60,
+      breakLongWords: true
+    };
+    const forms = textForms(spec, 60, tableMeasure, "pt-BR");
+    expect(forms).toHaveLength(1);
+    expect(forms[0]!.broken).toBe(true);
+    expect(forms[0]!.lines[0]!.runs[0]!.text).toMatch(/^\d+…$/u);
+    // Words before a number still stop the line before it.
+    const later = textForms(
+      { ...spec, text: "notas 1234567890123456789012345", maxWidth: 80 },
+      80,
+      tableMeasure,
+      "pt-BR"
+    );
+    expect(later[0]?.lines[0]?.runs[0]?.text).toBe("notas…");
+  });
 });
 
 describe("bindFunctionWords (T200 review round 4, item 8)", () => {
