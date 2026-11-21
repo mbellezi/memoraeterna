@@ -2573,6 +2573,7 @@ describe("the run summary's skipped stages and its decider check (F6 T182, FU-20
   async function summaryOf(input: {
     stages?: ReturnType<typeof stage>[];
     ai?: Array<{ taskType: string; status: string; calls: number }>;
+    cassette?: AiCassetteStats;
   }) {
     const pool = {
       query: async (sql: string) => {
@@ -2614,7 +2615,7 @@ describe("the run summary's skipped stages and its decider check (F6 T182, FU-20
     const options = {
       environment: { manifestPath: "m", maxLiveTokens: null },
       pool,
-      cassette: null
+      cassette: input.cassette ? { stats: () => input.cassette } : null
     } as unknown as GoldenRunOptions;
     return buildGoldenSummary(options, {
       manifest: testManifest(),
@@ -2627,6 +2628,21 @@ describe("the run summary's skipped stages and its decider check (F6 T182, FU-20
       context: {}
     });
   }
+
+  it("calls a settled batch token_limit when the cassette refused a call at the cap, even after a raise (D54)", async () => {
+    // The raise came too late: the cap in force is now above the live tokens, but a call was refused before it.
+    const late = await summaryOf({
+      cassette: { ...stats("record", 0, 1200), maxLiveTokens: 5000, tokenLimitRefusals: 2 }
+    });
+    expect(late.status).toBe("token_limit");
+    expect(late.cassette).toMatchObject({ tokenLimitRefusals: 2 });
+    // The same run with no refusal is the clean run it was.
+    const clean = await summaryOf({
+      cassette: { ...stats("record", 0, 1200), maxLiveTokens: 5000 }
+    });
+    expect(clean.status).toBe("completed");
+    expect(clean.cassette).not.toHaveProperty("tokenLimitRefusals");
+  });
 
   it("lists every skipped stage with its skip_reason and keeps a clean run completed", async () => {
     const summary = await summaryOf({
@@ -2700,6 +2716,8 @@ describe("the live-token cap raised while the run is alive (F6 D54, TCAP)", () =
     start: number;
     step: number;
     raiseAt?: { poll: number; to: string };
+    /** From this poll on, the cassette reports a call it refused at the cap. */
+    refusedFrom?: number;
     file?: boolean;
     mode?: "record" | "replay";
   }) {
@@ -2725,7 +2743,12 @@ describe("the live-token cap raised while the run is alive (F6 D54, TCAP)", () =
         }
       },
       cassette: {
-        stats: () => stats(input.mode ?? "record", 0, poll * input.step)
+        stats: () => ({
+          ...stats(input.mode ?? "record", 0, poll * input.step),
+          ...(input.refusedFrom !== undefined && poll >= input.refusedFrom
+            ? { tokenLimitRefusals: 1 }
+            : {})
+        })
       },
       jobs: {
         wake: () => undefined,
@@ -2787,16 +2810,27 @@ describe("the live-token cap raised while the run is alive (F6 D54, TCAP)", () =
     });
   });
 
-  it("keeps a stop already taken: a raise after it resumes nothing", async () => {
-    const { options, canceled, polls } = growingRun({ start: 1000, step: 600 });
+  it("keeps a stop the cassette took: refused, then raised before the next poll, is still token_limit", async () => {
+    // Between two polls the live tokens crossed the cap of 1000, the cassette refused a call and the operator raised
+    // the cap to 5000: the next poll sees 1200 < 5000, and the refusal still stops the run.
+    const { options, events, canceled } = growingRun({
+      start: 1000,
+      step: 600,
+      raiseAt: { poll: 2, to: "5000" },
+      refusedFrom: 2
+    });
     await mkdir(join(workspace, "run"));
     expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("token_limit");
-    const stoppedAt = polls();
-    writeFileSync(join(workspace, "cap"), "5000");
-    // The batch was canceled and the wait returned; the raise only changes the cap in force.
-    expect(options.tokenCap!.current(1200)).toBe(5000);
+    expect(stopOf(events)).toMatchObject({ limit: 5000, liveTokens: 1200, tokenLimitRefusals: 1 });
     expect(canceled).toEqual(["batch"]);
-    expect(polls()).toBe(stoppedAt);
+    // The topic lane and the job waits read the same stop.
+    const lane = growingRun({
+      start: 1000,
+      step: 600,
+      raiseAt: { poll: 1, to: "5000" },
+      refusedFrom: 1
+    });
+    expect(await waitForTopicLane(lane.options)).toMatchObject({ outcome: "token_limit" });
   });
 
   it("the topic lane wait follows the raise the same way", async () => {
@@ -2904,7 +2938,7 @@ describe("the live-token cap raised while the run is alive (F6 D54, TCAP)", () =
     expect(events.find(([event]) => event === "prepared")?.[1]).not.toHaveProperty("capFile");
   });
 
-  it("reads the knob only in a golden run and refuses it in packaged builds", () => {
+  it("reads the knob beside a start cap in a golden run, ignores it outside one, and the reader refuses it for a packaged build", () => {
     const options = { isPackaged: false, workspaceRoot: "/repo" };
     expect(
       readGoldenRunEnvironment(

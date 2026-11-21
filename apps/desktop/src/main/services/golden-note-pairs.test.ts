@@ -493,6 +493,30 @@ describe("the verdicts", () => {
     expect(plain).not.toHaveProperty("tokenCap");
   });
 
+  it("stop on a call the cassette refused at the cap, even when the cap in force is above the tokens now (D54)", async () => {
+    const refused = fakeAi([{ results: [item(1, 50)] }, { results: [item(1, 50)] }]);
+    const report = await runNotePairVerdicts({
+      ...baseInput(
+        content([
+          ["s1", "a"],
+          ["s2", "a"]
+        ]),
+        refused.ai
+      ),
+      cassette: {
+        stats: () =>
+          stats({
+            liveTokens: 1000,
+            maxLiveTokens: 5000,
+            ...(refused.calls.length > 0 ? { tokenLimitRefusals: 1 } : {})
+          })
+      },
+      tokenCap: createLiveTokenCap({ start: 5000, filePath: null, log: () => undefined })
+    });
+    expect(report.status).toBe("token_limit");
+    expect(refused.calls).toHaveLength(1);
+  });
+
   it("report the fields the bake-off merge (scripts/relations/bakeoff-v9.ts) reads", async () => {
     const { ai } = fakeAi([{ results: [item(1, 85, "extends")] }]);
     const report = await runNotePairVerdicts(baseInput(content([["s", "a"]]), ai));

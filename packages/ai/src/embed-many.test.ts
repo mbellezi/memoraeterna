@@ -350,6 +350,25 @@ describe("cassette embedMany", () => {
       name.endsWith(".json")
     );
 
+  it("refuses a remote batch at the cap a reader gives, counts the refusal and follows a raise (F6 D54)", async () => {
+    const recorder = new AiCassette({ mode: "record", directory });
+    let cap = 5;
+    recorder.limitLiveTokens(() => cap);
+    const remote = new FakeEmbedder({ ...descriptor, runtime: "remote" });
+    const embedder = recorder.wrap(remote);
+    await embedder.embedMany!(["alpha", "beta"], batchOptions());
+    expect(recorder.stats()).toMatchObject({ liveTokens: 9, maxLiveTokens: 5 });
+    await expect(embedder.embedMany!(["gamma"], batchOptions())).rejects.toMatchObject({
+      code: "token_limit"
+    });
+    expect(recorder.stats().tokenLimitRefusals).toBe(1);
+    cap = 100;
+    await embedder.embedMany!(["gamma"], batchOptions());
+    expect(remote.batches).toEqual([["alpha", "beta"], ["gamma"]]);
+    // The refusal stays on the record after the raise: the run's stop was taken.
+    expect(recorder.stats()).toMatchObject({ liveTokens: 14, tokenLimitRefusals: 1 });
+  });
+
   it("keys each text by the single request of that text", async () => {
     const recorder = new AiCassette({ mode: "record", directory });
     await recorder.wrap(new FakeEmbedder()).embedMany!(["alpha", "beta"], batchOptions());

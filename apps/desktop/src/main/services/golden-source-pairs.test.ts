@@ -714,6 +714,17 @@ describe("source pair verdicts", () => {
     }
   });
 
+  it("stops on a call the cassette refused at the cap, whatever the cap in force is now (D54)", async () => {
+    const refused = run([pair(), pair()], {
+      outputs: [{ relations: [] }, { relations: [] }],
+      cassette: cassetteAt({ liveTokens: 1000, maxLiveTokens: 5000, tokenLimitRefusals: 1 }),
+      tokenCap: createLiveTokenCap({ start: 5000, filePath: null, log: () => undefined })
+    });
+    const report = await refused.report;
+    expect(report.status).toBe("token_limit");
+    expect(report.pairs.map((entry) => entry.status)).toEqual(["judged", "skipped"]);
+  });
+
   it("publishes the report after every pair and writes it atomically next to the summary", async () => {
     const states: string[] = [];
     const { report } = run([pair(), pair("key-b", "key-a")], {

@@ -63,7 +63,7 @@ describe("the live-token cap knob (MEMORA_GOLDEN_MAX_TOKENS_FILE)", () => {
     ).toBe("/repo/.cache/ab/A1/cap");
   });
 
-  it("is refused in packaged builds and without a start cap to raise", () => {
+  it("the reader throws when asked for a packaged build, and without a start cap to raise", () => {
     expect(() =>
       readLiveTokenCapFile(
         { MEMORA_GOLDEN_MAX_TOKENS: "10", MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" },
@@ -168,7 +168,9 @@ describe("the live-token cap resolver (F6 D54)", () => {
       "malformed",
       "malformed"
     ]);
-    expect(events[0]![1]).toMatchObject({ content: "abc" });
+    // Only the size is logged, never what the file holds.
+    expect(events[0]![1]).toEqual({ reason: "malformed", size: 3, cap: 1000, file: capFile });
+    expect(events.every(([, data]) => !("content" in data))).toBe(true);
     // A folder where the file should be is not a cap either.
     await rm(capFile);
     const { cap: folderCap, events: folderEvents } = resolver(1000, workspace);
@@ -177,6 +179,19 @@ describe("the live-token cap resolver (F6 D54)", () => {
     // A good value after the bad ones still raises.
     await writeCap("4000");
     expect(cap.current(2)).toBe(4000);
+  });
+
+  it("never logs what a malformed file holds, only its size", async () => {
+    const { cap, events } = resolver(1000);
+    // An invented 51-character string standing in for anything pasted into the file by mistake.
+    const pasted = "token=zzQ4-invented-not-a-secret-but-shaped-like-on";
+    expect(pasted).toHaveLength(51);
+    await writeCap(pasted);
+    expect(cap.current(1)).toBe(1000);
+    expect(events).toEqual([
+      ["token_limit_file_ignored", { reason: "malformed", size: 51, cap: 1000, file: capFile }]
+    ]);
+    expect(JSON.stringify(events)).not.toContain("zzQ4");
   });
 
   it("logs token_limit_near once at 80 % and once at 90 %, and re-arms both after a raise", async () => {
@@ -212,6 +227,10 @@ describe("the live-token cap resolver (F6 D54)", () => {
     expect(reachedLiveTokenCap({ liveTokens: 1000, maxLiveTokens: 1000 }, cap)).toBe(false);
     expect(reachedLiveTokenCap({ liveTokens: 1000, maxLiveTokens: 1000 }, undefined)).toBe(true);
     expect(reachedLiveTokenCap({ liveTokens: 1000, maxLiveTokens: null }, undefined)).toBe(false);
+    // A refusal at the cassette is a stop taken: it stays one after the raise.
+    expect(
+      reachedLiveTokenCap({ liveTokens: 1000, maxLiveTokens: 2000, tokenLimitRefusals: 1 }, cap)
+    ).toBe(true);
   });
 });
 

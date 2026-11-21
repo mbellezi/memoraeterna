@@ -143,6 +143,11 @@ export interface AiCassetteStats {
   liveDecisionsTokens?: number;
   /** The live-token cap enforced before every live call, or null when there is none. */
   maxLiveTokens: number | null;
+  /**
+   * Live calls refused at the cap (record mode); present only when there was one. A refusal is a stop: a run that
+   * reads this above 0 has stopped on its cap, whatever the cap in force is now (F6 D54).
+   */
+  tokenLimitRefusals?: number;
   /** The first misses, for diagnostics (bounded). */
   missDetails: AiCassetteMiss[];
 }
@@ -387,6 +392,11 @@ async function waitUnlessAborted(ms: number, signal: AbortSignal | undefined): P
   }
 }
 
+/** A live-token cap: a positive safe integer. */
+function isLiveTokenCap(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
 export class AiCassette {
   public readonly mode: AiCassetteConfig["mode"];
   public readonly directory: string;
@@ -396,10 +406,12 @@ export class AiCassette {
   private readonly occurrences = new Map<string, number>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly wrapped = new WeakSet<AiModelAdapter>();
-  /** The live-token cap in force, read before every live call (F6 D54: a reader lets the run raise it). */
-  private liveTokenCap: (liveTokens: number) => number | null = () => null;
-  /** The last valid cap the reader gave; a reader that answers anything else keeps it. */
+  /** A reader of the live-token cap, read before every live call (F6 D54: it lets the run raise it). */
+  private liveTokenCapReader: ((liveTokens: number) => unknown) | null = null;
+  /** The live-token cap in force: the fixed cap, or the last valid answer of the reader. */
   private lastLiveTokenCap: number | null = null;
+  /** Live calls refused at the cap: a stop taken here is final, whatever the cap becomes later (D54). */
+  private tokenLimitRefusals = 0;
   private readonly counters: Omit<AiCassetteStats, "mode" | "directory" | "maxLiveTokens"> = {
     served: 0,
     recorded: 0,
@@ -484,31 +496,52 @@ export class AiCassette {
   /**
    * Caps the tokens of live remote calls: once the live calls made through this cassette reached the
    * cap, every further live call fails before it reaches the provider. Calls already running finish,
-   * so the total can exceed the cap by what the in-flight calls consume. Null removes the cap. A function is read before
-   * every live call and by `stats()`, with the live tokens so far (F6 D54: a golden run's cap can be raised while it
-   * runs); it answers a positive integer or null, and any other answer keeps the last valid cap. The cap never enters a
+   * so the total can exceed the cap by what the in-flight calls consume. Null removes the cap.
+   *
+   * A function is a reader of the cap in force (F6 D54: a golden run's cap can be raised while it runs). It is called
+   * once here, and its answer must be a positive integer like a fixed cap (anything else throws); afterwards it is read
+   * before every live call and by `stats()`, with the live tokens so far, and an answer that is not a positive integer
+   * (null, undefined, NaN, 0, a negative or a fraction) keeps the last valid cap: a reader never removes the cap. A call
+   * refused at the cap is counted (`tokenLimitRefusals`), so a run can treat the stop as final. The cap never enters a
    * request key.
    */
   public limitLiveTokens(max: number | null | ((liveTokens: number) => number | null)): void {
     if (typeof max === "function") {
-      this.lastLiveTokenCap = null;
-      this.liveTokenCap = max;
+      const first = max(this.counters.liveTokens);
+      if (!isLiveTokenCap(first))
+        throw new AiCassetteError(
+          "unsupported_value",
+          "The live token cap reader must answer a positive integer"
+        );
+      this.lastLiveTokenCap = first;
+      this.liveTokenCapReader = max;
       return;
     }
-    if (max !== null && (!Number.isSafeInteger(max) || max <= 0))
+    if (max !== null && !isLiveTokenCap(max))
       throw new AiCassetteError(
         "unsupported_value",
         "The live token cap must be a positive integer"
       );
     this.lastLiveTokenCap = max;
-    this.liveTokenCap = () => max;
+    this.liveTokenCapReader = null;
   }
 
   /** The live-token cap in force now. */
   private capInForce(): number | null {
-    const cap = this.liveTokenCap(this.counters.liveTokens);
-    if (cap === null || (Number.isSafeInteger(cap) && cap > 0)) this.lastLiveTokenCap = cap;
+    if (this.liveTokenCapReader) {
+      const cap = this.liveTokenCapReader(this.counters.liveTokens);
+      if (isLiveTokenCap(cap)) this.lastLiveTokenCap = cap;
+    }
     return this.lastLiveTokenCap;
+  }
+
+  /** Refuses a live call at the cap and counts the refusal. */
+  private refuseAtCap(cap: number): AiCassetteError {
+    this.tokenLimitRefusals += 1;
+    return new AiCassetteError(
+      "token_limit",
+      `AI cassette live token cap reached (${this.counters.liveTokens} of ${cap}); the provider was not called`
+    );
   }
 
   public stats(): AiCassetteStats {
@@ -519,7 +552,8 @@ export class AiCassette {
       ...(this.timing === "recorded"
         ? { timing: "recorded" as const, waitedMs: this.waitedMs }
         : {}),
-      ...this.counters
+      ...this.counters,
+      ...(this.tokenLimitRefusals > 0 ? { tokenLimitRefusals: this.tokenLimitRefusals } : {})
     });
   }
 
@@ -568,11 +602,7 @@ export class AiCassette {
         });
       }
       const cap = this.capInForce();
-      if (cap !== null && this.counters.liveTokens >= cap)
-        throw new AiCassetteError(
-          "token_limit",
-          `AI cassette live token cap reached (${this.counters.liveTokens} of ${cap}); the provider was not called`
-        );
+      if (cap !== null && this.counters.liveTokens >= cap) throw this.refuseAtCap(cap);
       const result = await live();
       if (result.runtime === "remote") {
         const tokens = (result.inputTokens ?? 0) + (result.outputTokens ?? 0);
@@ -689,11 +719,7 @@ export class AiCassette {
       let live: AiEmbedManyResult | undefined;
       if (missing.length > 0) {
         const cap = this.capInForce();
-        if (cap !== null && this.counters.liveTokens >= cap)
-          throw new AiCassetteError(
-            "token_limit",
-            `AI cassette live token cap reached (${this.counters.liveTokens} of ${cap}); the provider was not called`
-          );
+        if (cap !== null && this.counters.liveTokens >= cap) throw this.refuseAtCap(cap);
         live = await adapter.embedMany!(
           missing.map((index) => texts[index]!),
           options

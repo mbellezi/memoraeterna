@@ -16,7 +16,7 @@ import {
   type SourceDescriptor
 } from "@app/domain";
 import { captureWebPageRequestSchema } from "@app/integration-contracts";
-import { setAiAdapterDecorator, type AiCassette } from "@app/ai";
+import { setAiAdapterDecorator, type AiCassette, type AiCassetteStats } from "@app/ai";
 import type { PgPool } from "@app/db";
 
 import type { AppSettings, IngestionResult } from "../../shared/ipc.js";
@@ -1674,11 +1674,33 @@ async function stopReason(options: GoldenRunOptions): Promise<BatchOutcome | nul
     return "diverged";
   }
   const limit = cassette?.mode === "record" ? capInForce(options, cassette.liveTokens) : null;
-  if (cassette?.mode === "record" && limit !== null && cassette.liveTokens >= limit) {
-    log(options, "token_limit", { limit, liveTokens: cassette.liveTokens });
+  if (cassette?.mode === "record" && stoppedAtCap(cassette, limit)) {
+    log(options, "token_limit", {
+      limit,
+      liveTokens: cassette.liveTokens,
+      ...refusalsOf(cassette)
+    });
     return "token_limit";
   }
   return null;
+}
+
+/**
+ * A recording stopped on its cap (D54): the cassette refused a live call at the cap (final, whatever the cap in force
+ * is now), or the live tokens reached the cap in force.
+ */
+function stoppedAtCap(
+  cassette: Pick<AiCassetteStats, "liveTokens" | "tokenLimitRefusals">,
+  limit: number | null
+): boolean {
+  return (cassette.tokenLimitRefusals ?? 0) > 0 || (limit !== null && cassette.liveTokens >= limit);
+}
+
+/** The refusals for a log line or a summary; nothing when there were none, so such runs log as before. */
+function refusalsOf(cassette: Pick<AiCassetteStats, "tokenLimitRefusals"> | null | undefined) {
+  return (cassette?.tokenLimitRefusals ?? 0) > 0
+    ? { tokenLimitRefusals: cassette!.tokenLimitRefusals }
+    : {};
 }
 
 /** Releases the hold, waits for the light lane to run what is queued, then holds again if asked. */
@@ -2058,8 +2080,8 @@ export async function waitForBatch(
       return "diverged";
     }
     const limit = cassette?.mode === "record" ? capInForce(options, usage.liveTokens) : null;
-    if (cassette?.mode === "record" && limit !== null && usage.liveTokens >= limit) {
-      log(options, "token_limit", { limit, ...usage });
+    if (cassette?.mode === "record" && stoppedAtCap(cassette, limit)) {
+      log(options, "token_limit", { limit, ...usage, ...refusalsOf(cassette) });
       await options.jobs.cancelBatch(batchId);
       return "token_limit";
     }
@@ -2262,16 +2284,22 @@ export async function buildGoldenSummary(
   // leaves no cassette entry, so a recording that holds one is not replayable either.
   const deciderSkips = stageRows.filter(isDeciderSkip);
   const failedAiCalls = ai.rows.filter((row) => row.status === "failed");
+  const cassette = options.cassette?.stats() ?? null;
+  // A live call the cassette refused at the cap is a stop taken (D54): a batch that settled after it is still one that
+  // stopped on its cap, even if a raise came before the next poll.
+  const refusedAtCap = cassette?.mode === "record" && (cassette.tokenLimitRefusals ?? 0) > 0;
   const status: GoldenRunStatus =
     run.outcome !== "settled"
       ? run.outcome
-      : failedRuns.length ||
-          unsettledStages.length ||
-          failedStages.length ||
-          deciderSkips.length ||
-          failedAiCalls.length
-        ? "completed_with_failures"
-        : "completed";
+      : refusedAtCap
+        ? "token_limit"
+        : failedRuns.length ||
+            unsettledStages.length ||
+            failedStages.length ||
+            deciderSkips.length ||
+            failedAiCalls.length
+          ? "completed_with_failures"
+          : "completed";
   const titleById = new Map(tree.rows.map((row) => [row.id, row.title]));
   return {
     format: "memora-golden-run",
@@ -2289,7 +2317,7 @@ export async function buildGoldenSummary(
       path: options.environment.manifestPath,
       sha256: sha(JSON.stringify(run.manifest))
     },
-    cassette: options.cassette?.stats() ?? null,
+    cassette,
     plan: { requestedStages: goldenRunStages, excluded: ["organizeKnowledge"] },
     batchId: run.batchId,
     ...run.context,
@@ -2437,9 +2465,18 @@ function capInForce(
     : options.environment.maxLiveTokens;
 }
 
-/** Adds the cap file's record (start, cap in force, raises) to a summary; nothing without a cap file. */
-function recordTokenCap(options: Pick<GoldenRunOptions, "tokenCap">, summary: GoldenRunSummary) {
-  const record = options.tokenCap?.record();
+/**
+ * Adds the cap file's record (start, cap in force, raises) to a summary; nothing without a cap file. With one, the
+ * summary's cassette figures are read again first, so they and the record agree on the cap in force even when a raise
+ * came after the batch's figures were taken (during the source-pair phase).
+ */
+function recordTokenCap(
+  options: Pick<GoldenRunOptions, "tokenCap" | "cassette">,
+  summary: GoldenRunSummary
+) {
+  if (!options.tokenCap?.filePath) return;
+  if (summary.cassette && options.cassette) summary.cassette = options.cassette.stats();
+  const record = options.tokenCap.record();
   if (record) summary.tokenCap = record;
 }
 

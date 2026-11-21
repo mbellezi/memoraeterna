@@ -184,6 +184,20 @@ describe("the re-match report", () => {
     expect(markdown).toContain("| promoted | accepted | 2 |");
   });
 
+  it("flags a cap reached by a refusal even when a raise put the cap above the tokens (F6 D54)", () => {
+    const base = summary().cassette!;
+    expect(base.mode).toBe("record");
+    const raised = summary({
+      cassette: { ...base, liveTokens: 41_000, maxLiveTokens: 90_000, tokenLimitRefusals: 1 }
+    });
+    expect(rematchFlags(raised)).toContain(
+      "The live token cap was reached: later calls were refused."
+    );
+    expect(
+      rematchFlags(summary({ cassette: { ...base, liveTokens: 41_000, maxLiveTokens: 90_000 } }))
+    ).not.toContain("The live token cap was reached: later calls were refused.");
+  });
+
   it("flags a miss, a failure, a cap that was reached, an undrained run and another digest", () => {
     expect(rematchFlags(summary())).toEqual([]);
     const bad = summary({

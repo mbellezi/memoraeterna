@@ -5,6 +5,7 @@
 // Every effect goes through `RematchPorts`, so the order of things is tested without a database.
 import type { RetrievalFence } from "@app/db";
 
+import type { LiveTokenCapRecord } from "../golden-token-cap.js";
 import {
   RematchFence,
   type RematchMode,
@@ -59,6 +60,10 @@ export interface CassetteFacts {
     { served: number; recorded: number; misses: number; liveLocalMisses?: number | undefined }
   >;
   missDetails: Array<{ taskType: string; key: string }>;
+  /** Live calls refused at the cap (F6 D54); present only when there was one. */
+  tokenLimitRefusals?: number | undefined;
+  /** With a cap file only (F6 D54): the start cap, the cap in force and every raise. */
+  tokenCap?: LiveTokenCapRecord | undefined;
 }
 
 export interface RematchPorts {
@@ -539,7 +544,12 @@ function summarize(context: {
               }
             ])
           ),
-          missDetails: cassette.missDetails.slice(0, 20)
+          missDetails: cassette.missDetails.slice(0, 20),
+          // F6 D54: present only with a refusal at the cap, and with a cap file.
+          ...(cassette.tokenLimitRefusals
+            ? { tokenLimitRefusals: cassette.tokenLimitRefusals }
+            : {}),
+          ...(cassette.tokenCap ? { tokenCap: cassette.tokenCap } : {})
         }
       : null,
     aiCalls: facts.aiCalls,

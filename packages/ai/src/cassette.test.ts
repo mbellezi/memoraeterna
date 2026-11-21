@@ -411,6 +411,8 @@ describe("AI cassette record and replay", () => {
     expect(seen).toContain(121);
     cap = -1;
     expect(cassette.stats().maxLiveTokens).toBe(500);
+    // The refusal is counted and stays counted after the raise: the stop was taken.
+    expect(cassette.stats().tokenLimitRefusals).toBe(1);
 
     // The cap never enters a request: the entries are those of a recording with no cap at all.
     const plainDirectory = await mkdtemp(join(tmpdir(), "memora-cassette-plain-"));
@@ -428,6 +430,38 @@ describe("AI cassette record and replay", () => {
     } finally {
       await rm(plainDirectory, { recursive: true, force: true });
     }
+  });
+
+  it("validates a cap reader's first answer at arming and never lets it remove the cap (F6 D54)", async () => {
+    const cassette = new AiCassette({ mode: "record", directory });
+    expect(() => cassette.limitLiveTokens(() => Number.NaN)).toThrow(AiCassetteError);
+    expect(() => cassette.limitLiveTokens(() => null)).toThrow(AiCassetteError);
+    expect(() => cassette.limitLiveTokens(() => 12.5)).toThrow(AiCassetteError);
+    // A failed arming leaves no reader behind: there is still no cap.
+    expect(cassette.stats().maxLiveTokens).toBeNull();
+
+    let answer: unknown = 100;
+    cassette.limitLiveTokens(() => answer as number | null);
+    const live = new FakeAdapter(() => "fresh");
+    const adapter = cassette.wrap(live);
+    await adapter.run(noteRequest([chunkA, chunkB], { input: "one" }));
+    for (const later of [null, undefined, Number.NaN, 0, -5, 300.5]) {
+      answer = later;
+      // The cap stays the last valid one, and the call past it is refused at that cap.
+      expect(cassette.stats().maxLiveTokens).toBe(100);
+      await expect(adapter.run(noteRequest([chunkA, chunkB], { input: "two" }))).rejects.toThrow(
+        "cap reached (121 of 100)"
+      );
+    }
+    expect(live.calls).toBe(1);
+    expect(cassette.stats().tokenLimitRefusals).toBe(6);
+  });
+
+  it("reports no refusal field while no call was refused", async () => {
+    const cassette = new AiCassette({ mode: "record", directory });
+    cassette.limitLiveTokens(1000);
+    await cassette.wrap(new FakeAdapter(() => "fresh")).run(noteRequest([chunkA, chunkB]));
+    expect(cassette.stats()).not.toHaveProperty("tokenLimitRefusals");
   });
 
   it("counts only remote tokens against the live cap", async () => {

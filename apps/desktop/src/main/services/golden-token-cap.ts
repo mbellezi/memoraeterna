@@ -7,9 +7,14 @@ import { resolve } from "node:path";
  * The start cap is `MEMORA_GOLDEN_MAX_TOKENS`. With `MEMORA_GOLDEN_MAX_TOKENS_FILE=<path>` (DEV only, refused in packaged
  * builds, never read by a replay) the cap in force is re-read from that file at every check: the file holds one positive
  * integer, and it can only RAISE the cap. A missing file keeps the cap in force; an unreadable, malformed or lower value is
- * ignored and logged once per distinct content, never thrown. Every raise is a `token_limit_raised` event and is listed in
- * the run's summary; `token_limit_near` is logged once at 80 % and once at 90 % of the cap in force (re-armed after a raise),
- * so a watcher can wake the operator in time. A stop already taken is final: a later raise resumes nothing.
+ * ignored and logged once per distinct value (a lower value's digits are logged, a malformed file only by its size: its
+ * content never reaches a log), never thrown. Every raise is a `token_limit_raised` event and is listed in the run's
+ * summary; `token_limit_near` is logged once at 80 % and once at 90 % of the cap in force (re-armed after a raise), so a
+ * watcher can wake the operator in time. A stop already taken is final: a live call the cassette refused at the cap
+ * (`tokenLimitRefusals`) stops the run as `token_limit` whatever the cap in force becomes.
+ *
+ * The knob is read only on the golden paths (`MEMORA_GOLDEN_RUN`, `MEMORA_GOLDEN_NOTE_PAIRS`, the relation re-match): a
+ * packaged build never enters them, and a run without the golden knobs never reads the cap-file knob at all.
  *
  * Without a cap file the resolver is the start cap and nothing else: no event, no summary field, the cassette is armed with
  * the same number as before.
@@ -105,8 +110,9 @@ export function createLiveTokenCap(options: LiveTokenCapOptions): LiveTokenCap {
   const ignored = new Set<string>();
   const announced = new Set<number>();
 
-  const ignore = (reason: string, details: Record<string, unknown>) => {
-    const key = `${reason}:${JSON.stringify(details)}`;
+  /** Logs an ignored file once per distinct value; `seen` tells values apart and is never logged. */
+  const ignore = (reason: string, details: Record<string, unknown>, seen = "") => {
+    const key = `${reason}:${JSON.stringify(details)}:${seen}`;
     if (ignored.has(key)) return;
     ignored.add(key);
     options.log("token_limit_file_ignored", { reason, ...details, cap, file: filePath });
@@ -139,12 +145,13 @@ export function createLiveTokenCap(options: LiveTokenCapOptions): LiveTokenCap {
     }
     const value = parseLiveTokenCap(text);
     if (value === null) {
-      ignore("malformed", { content: text.trim() });
+      // The size only: a file that is not a cap may hold anything, and none of it is logged.
+      ignore("malformed", { size: info.size }, text.trim());
       return;
     }
     if (cap === null || value === cap) return;
     if (value < cap) {
-      ignore("lower", { content: text.trim() });
+      ignore("lower", { content: String(value) });
       return;
     }
     const raise = { at: now().toISOString(), from: cap, to: value, liveTokens };
@@ -184,13 +191,15 @@ export function createLiveTokenCap(options: LiveTokenCapOptions): LiveTokenCap {
 }
 
 /**
- * Whether a recording's live tokens reached the cap in force: the resolver's when the run has one, else the cap the
- * cassette reports (a caller that passes no resolver).
+ * Whether a recording stopped on its cap: the cassette refused a live call at the cap (a stop taken is final, whatever
+ * the cap in force is now), or its live tokens reached the cap in force (the resolver's when the run has one, else the
+ * cap the cassette reports).
  */
 export function reachedLiveTokenCap(
-  stats: { liveTokens: number; maxLiveTokens: number | null },
+  stats: { liveTokens: number; maxLiveTokens: number | null; tokenLimitRefusals?: number },
   tokenCap: LiveTokenCap | undefined
 ): boolean {
+  if ((stats.tokenLimitRefusals ?? 0) > 0) return true;
   const cap = tokenCap ? tokenCap.current(stats.liveTokens) : stats.maxLiveTokens;
   return cap !== null && stats.liveTokens >= cap;
 }
