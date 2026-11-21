@@ -211,27 +211,20 @@ export const surfaces: readonly SurfaceEntry[] = [
   ),
   panel("ask"),
   panel("search"),
-  panel("import"),
-  // The advanced import on a stored source, scrolled to the end of its form (the footer on the edge).
+  // The import (D20, T208): a new import at `memora://import` and "Editar fonte" at
+  // `memora://import?source=<id>`, then the parts of the import in their panel frame and the first
+  // run's import step.
+  entry(
+    "import",
+    "panel",
+    "workspace/panels/import.panel.tsx",
+    "workspace/panels/import/import.screen.tsx"
+  ),
   entry(
     "import-edit",
     "panel",
-    "workspace/panels/import-scroller.tsx",
-    "workspace/panels/import-edit.screen.tsx"
-  ),
-  // The rebuilt import (T202) beside the old one until T208 retires it: the new import, the source
-  // edit form, the parts of the new import in its panel frame, and the first run's import step.
-  entry(
-    "import-next",
-    "panel",
-    "workspace/panels/import/ImportHost.tsx",
-    "workspace/panels/import/import-next.screen.tsx"
-  ),
-  entry(
-    "import-edit-next",
-    "panel",
     "workspace/panels/import/SourceEditForm.tsx",
-    "workspace/panels/import/import-edit-next.screen.tsx"
+    "workspace/panels/import/import-edit.screen.tsx"
   ),
   entry(
     "import-options-next",

@@ -3,12 +3,10 @@ import { describe, expect, it } from "vitest";
 import { resolveProcessingPlan } from "@app/domain";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import { confirmedStatus } from "./ImportView";
-import {
-  interactiveProcessingPlan,
-  ProcessingPlanPicker,
-  resolveInteractivePlan
-} from "./ProcessingPlanPicker";
+import { interactiveProcessingPlan, resolveInteractivePlan } from "../workspace/add/plan-options";
+import { importModes, planOfMode } from "../workspace/add/add-model";
+import { confirmedStatus } from "../workspace/panels/import/ImportPanelNext";
+import { MoreOptions } from "../workspace/panels/import/MoreOptions";
 
 const stages = (plan: ReturnType<typeof interactiveProcessingPlan>) =>
   resolveProcessingPlan(plan).effectiveStages;
@@ -31,30 +29,47 @@ describe("interactive processing defaults", () => {
     }
   });
 
-  it("keeps import only one click away", () => {
+  // The import options sheet draws the modes the plan is made from (one per preset the default
+  // can be), so the old picker's guards hold over it: every mode stays selectable, one is chosen.
+  it("keeps import only one click away: every mode is offered and the chosen one is marked", () => {
     for (const language of supportedLanguageCodes) {
       const t = createTranslator(language);
-      const html = renderToString(
-        <ProcessingPlanPicker
-          value={interactiveProcessingPlan(true)}
-          onChange={() => undefined}
-          t={t}
-        />
-      );
-      // The second brain plan is the one selected; the other presets stay selectable.
-      expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-      for (const preset of ["import_only", "search_ready", "summary", "full_knowledge"] as const)
-        expect(html).toContain(t(`processing.presets.${preset}.title`));
+      for (const writerRouteReady of [true, false, null]) {
+        const html = renderToString(
+          <MoreOptions
+            t={t}
+            mode="secondBrain"
+            writerRouteReady={writerRouteReady}
+            onMode={() => undefined}
+            reviewStructure={false}
+            onReviewStructure={() => undefined}
+            customPlan={null}
+            onCustomPlan={() => undefined}
+            portal={false}
+          />
+        );
+        const radios = html.match(/<button[^>]*role="radio"[^>]*>/g) ?? [];
+        expect(radios.filter((radio) => radio.includes('aria-checked="true"'))).toHaveLength(1);
+        for (const mode of importModes)
+          expect(html, `${language} ${mode}`).toContain(t(`addFlow.modes.${mode}.name`));
+      }
     }
   });
 
   it("no longer offers or promises Wiki integration with the full knowledge plan, in any locale", () => {
     for (const language of supportedLanguageCodes) {
       const html = renderToString(
-        <ProcessingPlanPicker
-          value={interactiveProcessingPlan(true)}
-          onChange={() => undefined}
+        <MoreOptions
           t={createTranslator(language)}
+          mode="secondBrain"
+          writerRouteReady
+          onMode={() => undefined}
+          reviewStructure={false}
+          onReviewStructure={() => undefined}
+          customPlan={planOfMode("secondBrain")}
+          onCustomPlan={() => undefined}
+          portal={false}
+          initialCustomizeOpen
         />
       );
       expect(html, language).not.toMatch(/wiki/i);
@@ -62,34 +77,25 @@ describe("interactive processing defaults", () => {
     }
   });
 
-  it("explains the searchable default only when no writer route is ready", () => {
+  it("names the mode that needs a model only when no writer route is ready", () => {
     const render = (ready: boolean | null) =>
       renderToString(
-        <ProcessingPlanPicker
-          value={interactiveProcessingPlan(ready)}
-          onChange={() => undefined}
-          writerRouteReady={ready}
+        <MoreOptions
           t={createTranslator("en")}
+          mode="searchable"
+          writerRouteReady={ready}
+          onMode={() => undefined}
+          reviewStructure={false}
+          onReviewStructure={() => undefined}
+          customPlan={null}
+          onCustomPlan={() => undefined}
+          portal={false}
         />
       );
-    expect(render(false)).toContain("No AI model is ready for writing");
-    expect(render(true)).not.toContain("No AI model is ready for writing");
-    expect(render(null)).not.toContain("No AI model is ready for writing");
+    expect(render(false)).toContain("needs a model");
+    expect(render(true)).not.toContain("needs a model");
+    expect(render(null)).not.toContain("needs a model");
     expect(render(true)).toContain("Second brain");
-  });
-
-  it("offers the hint and the second brain name in every locale", () => {
-    for (const language of supportedLanguageCodes) {
-      const html = renderToString(
-        <ProcessingPlanPicker
-          value={interactiveProcessingPlan(false)}
-          onChange={() => undefined}
-          writerRouteReady={false}
-          t={createTranslator(language)}
-        />
-      );
-      expect(html).not.toContain("[[missing");
-    }
   });
 });
 

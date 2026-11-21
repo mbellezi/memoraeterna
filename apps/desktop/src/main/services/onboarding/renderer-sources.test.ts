@@ -20,7 +20,6 @@ describe("the onboarding sources", () => {
         "ModeStep.tsx",
         "SetupStep.tsx",
         "LanguagesStep.tsx",
-        "ImportEstimateChip.tsx",
         "onboarding-controller.ts"
       ])
     );

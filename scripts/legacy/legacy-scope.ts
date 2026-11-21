@@ -398,21 +398,9 @@ export const legacyScope: LegacyScope = {
       reason: "the forms gallery that `primitives-forms.screen.tsx` draws (T198)"
     },
     {
-      pattern: `${R}/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx`,
+      pattern: `${R}/workspace/panels/import/screen-variant.ts`,
       reachedBy: "screens",
-      reason:
-        "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
-    },
-    {
-      pattern: `${R}/workspace/panels/import/{CatalogueBlock,Composer,ComposerParts,ConfirmStep,FieldGrid,FileReading,FirstImportStep,ImportHost,ImportPanelNext,ImportStart,ImportTextEditor,KindChip,MoreOptions,RecentImports,SourceEditForm,StructureEditor,StructureRow,page-parts}.tsx`,
-      reachedBy: "screens",
-      reason:
-        "T202's rebuilt import, drawn by its `*-next` screens; the app reaches it when T208 switches the import panel (the entry then matches nothing and goes)"
-    },
-    {
-      pattern: `${R}/workspace/panels/import/{descriptor-values,field-registry,import-model,import-options,screen-variant,structure-model}.ts`,
-      reachedBy: "screens",
-      reason: "the rebuilt import's models and page parts (T202), reached with it at T208"
+      reason: "the import screens' fixture variant (T202): only `*.screen.tsx` modules read it"
     },
     {
       pattern: `${R}/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx`,
@@ -478,6 +466,12 @@ export const legacyScope: LegacyScope = {
       pattern: `${R}/settings/sections/general/test-kit.tsx`,
       reachedBy: "tests",
       reason: "the shared kit of the Settings section tests"
+    },
+    {
+      pattern: `${R}/components/onboarding/import-estimate.ts`,
+      reachedBy: "tests",
+      reason:
+        "the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; the owner decides whether the rebuilt import shows the estimate, else it goes with that test"
     },
     {
       pattern: `${R}/workspace/test-panels/*.panel.tsx`,
