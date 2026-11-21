@@ -95,9 +95,13 @@ describe("what the cost line says of an estimate", () => {
     expect(costLine(priced(1.234), known, "en")).toEqual({
       kind: "metered",
       key: "import.cost.aboutAmount",
-      values: { amount: "$1.23" }
+      figure: { key: "import.cost.figureAbout", amount: "$1.23" }
     });
-    expect(String(costLine(priced(1.234), known, "pt-BR").values?.amount)).toMatch(/^US\$\s1,23$/u);
+    expect(String(costLine(priced(1.234), known, "pt-BR").figure?.amount)).toMatch(/^US\$\s1,23$/u);
+    // The amount phrase is its own key, so the line can set it heavier.
+    expect(costLine(priced(1), { kind: "atLeast", chunks: 13 }, "en").figure?.key).toBe(
+      "import.cost.figureAtLeast"
+    );
   });
 
   it("says one hedge at a time: at least, an estimated price, or both in one sentence", () => {
@@ -114,7 +118,7 @@ describe("what the cost line says of an estimate", () => {
     expect(costLine(priced(0.004), known, "en")).toEqual({
       kind: "metered",
       key: "import.cost.underCent",
-      values: { amount: "$0.01" }
+      figure: { key: "import.cost.figureUnder", amount: "$0.01" }
     });
     expect(costLine(priced(0.004, false), known, "en").key).toBe("import.cost.underCentEstimated");
     expect(costLine(priced(0.006), known, "en").key).toBe("import.cost.aboutAmount");
@@ -141,7 +145,7 @@ describe("what the cost line says of an estimate", () => {
     expect(costLine(priced(1), known, "en", false)).toEqual({
       kind: "metered",
       key: "import.cost.aboutAmount",
-      values: { amount: "$1.00" }
+      figure: { key: "import.cost.figureAbout", amount: "$1.00" }
     });
   });
 
@@ -161,7 +165,8 @@ describe("what the cost line says of an estimate", () => {
     expect(costLine(priced(0.5, false), known, "en", undefined, "gpt-4.1")).toEqual({
       kind: "metered",
       key: "import.cost.aboutAmountEstimatedNamed",
-      values: { amount: "$0.50", model: "gpt-4.1" }
+      values: { model: "gpt-4.1" },
+      figure: { key: "import.cost.figureAbout", amount: "$0.50" }
     });
     expect(
       costLine(priced(0.5, false), { kind: "atLeast", chunks: 13 }, "en", undefined, "m").key

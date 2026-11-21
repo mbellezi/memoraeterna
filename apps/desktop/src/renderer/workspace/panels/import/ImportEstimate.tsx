@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleDollarSign, CircleHelp, Info, Laptop } from "lucide-react";
+import { CircleDollarSign, CircleHelp, Info, Laptop, Minus } from "lucide-react";
 import type { ProcessingPlanRequest } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -34,7 +34,7 @@ const rowClass: Record<EstimateVariant, string> = {
   caption: "min-h-10 text-xs leading-5"
 };
 
-type Glyph = "money" | "laptop" | "info" | "help" | "ring" | "attention";
+type Glyph = "money" | "minus" | "laptop" | "info" | "help" | "ring" | "attention";
 
 /**
  * How loud a line is: the lines that speak of spending money take the primary ink, the no-cost and
@@ -45,9 +45,10 @@ type Tone = "money" | "quiet";
 
 const glyphOfKind: Record<CostKind, Glyph> = {
   metered: "money",
-  subscription: "money",
-  searchable: "money",
-  storeOnly: "money",
+  // Nothing owed: a short dash, not a check (the duplicate answer above has one) and not a coin.
+  subscription: "minus",
+  searchable: "minus",
+  storeOnly: "minus",
   local: "laptop",
   noModel: "info"
 };
@@ -62,6 +63,8 @@ function GlyphMark({ glyph, variant }: { glyph: Glyph; variant: EstimateVariant 
     >
       {glyph === "money" ? (
         <CircleDollarSign className={size} />
+      ) : glyph === "minus" ? (
+        <Minus className={size} />
       ) : glyph === "laptop" ? (
         <Laptop className={size} />
       ) : glyph === "info" ? (
@@ -83,6 +86,7 @@ function Line({
   glyph,
   tone = "quiet",
   text,
+  emphasis,
   action,
   state
 }: {
@@ -91,9 +95,14 @@ function Line({
   glyph: Glyph;
   tone?: Tone;
   text: string;
+  /** The phrase of `text` set heavier (the amount). */
+  emphasis?: string;
   action?: { label: string; onPress: () => void };
   state: string;
 }) {
+  // An action follows after a middle dot: the sentence's own full stop would be a double.
+  const sentence = action ? text.replace(/\.$/u, "") : text;
+  const at = emphasis ? sentence.indexOf(emphasis) : -1;
   return (
     <section
       aria-label={t("import.cost.title")}
@@ -108,7 +117,15 @@ function Line({
       <GlyphMark glyph={glyph} variant={variant} />
       <div className="min-w-0 flex-1">
         <span role="status" aria-live="polite">
-          {text}
+          {emphasis && at >= 0 ? (
+            <>
+              {sentence.slice(0, at)}
+              <span className="font-medium text-foreground">{emphasis}</span>
+              {sentence.slice(at + emphasis.length)}
+            </>
+          ) : (
+            sentence
+          )}
         </span>
         {action ? (
           <>
@@ -262,13 +279,22 @@ function EstimateLine({
         state="error"
       />
     );
+  const figure = line.figure
+    ? t(line.figure.key, { values: { amount: line.figure.amount } })
+    : null;
   return (
     <Line
       t={t}
       variant={variant}
       glyph={line.attention ? "attention" : glyphOfKind[line.kind]}
       tone={line.kind === "metered" ? "money" : "quiet"}
-      text={t(line.key, line.values ? { values: line.values } : undefined)}
+      text={t(line.key, {
+        values: {
+          ...line.values,
+          ...(figure ? { figure } : {})
+        }
+      })}
+      {...(figure ? { emphasis: figure } : {})}
       state={line.attention ? "meteredAttention" : line.kind}
       {...(line.kind === "noModel" && onOpenAiSettings
         ? { action: { label: t("import.cost.noModelAction"), onPress: onOpenAiSettings } }

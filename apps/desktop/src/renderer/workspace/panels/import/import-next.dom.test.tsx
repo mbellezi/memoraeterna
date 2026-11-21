@@ -1589,12 +1589,14 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(sizes).toEqual([0]);
     // The route's model is named as Settings shows it.
     expect(costText()).toBe(
-      "writer charges by use. Without the structure review, a file is imported without showing the cost first."
+      "The writer model charges by use. Without the structure review, a file is imported without showing the cost first."
     );
     expect(costLine()?.getAttribute("data-cost")).toBe("meteredAttention");
     await click(dom.document.getElementById("options-review")!);
     await settle();
-    expect(costText()).toBe("writer charges by use. You see the estimate before importing.");
+    expect(costText()).toBe(
+      "The writer model charges by use. You see the estimate before importing."
+    );
     expect(costLine()?.getAttribute("data-cost")).toBe("metered");
     expect(sizes, "the checkbox is no new question for the price").toEqual([0]);
     expect(onDirtyChange.mock.calls.every(([dirty]) => dirty === false)).toBe(true);
@@ -1726,9 +1728,7 @@ describe("the cost line in the import (owner question 33)", () => {
     await click(button("Continue")!);
     await settle(4);
     expect(sizes.at(-1)).toBe(3);
-    expect(costText()).toBe(
-      "At least $0.30 for this import (the file is larger than the part read)."
-    );
+    expect(costText()).toBe("At least $0.30 for this import (only part of the file was read).");
   });
 
   it("shows a book's amount in its structure review too, where the review lands", async () => {
@@ -1769,7 +1769,7 @@ describe("the cost line in the import (owner question 33)", () => {
     app({ "ingestion.findDuplicate": null, "ingestion.createManual": createManual });
     await compose({ onSaved });
     expect(costText()).toContain(
-      "The cost could not be estimated. You can still import, without seeing the amount first."
+      "The cost could not be estimated. You can import without seeing the amount first"
     );
     expect(button("Try again")).toBeTruthy();
     expect(button("Save source")!.disabled, "the save does not wait for the estimate").toBe(false);
@@ -1786,7 +1786,7 @@ describe("the cost line in the import (owner question 33)", () => {
     app({ "ingestion.findDuplicate": null }, false);
     await compose({ onOpenAiSettings });
     expect(costText()).toContain(
-      "No writing model is ready: the source is only made searchable, with no notes. No\u00a0cost."
+      "No writing model is ready: the source is only made searchable, with no notes. No\u00a0cost"
     );
     expect(text()).toContain("process it as Searchable and organized");
     expect(text()).not.toContain("Second brain");

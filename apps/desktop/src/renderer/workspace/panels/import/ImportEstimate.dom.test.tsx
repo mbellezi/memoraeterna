@@ -38,6 +38,8 @@ const buttonNamed = (label: string) =>
   );
 const glyph = () => dom.document.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
 const state = () => dom.document.querySelector("[data-cost]")?.getAttribute("data-cost") ?? null;
+const heavy = () =>
+  [...dom.document.querySelectorAll(".font-medium")].map((element) => element.textContent);
 const tone = () => dom.document.querySelector("[data-tone]")?.getAttribute("data-tone") ?? null;
 
 const known: ChunkBasis = { kind: "known", chunks: 40 };
@@ -93,6 +95,7 @@ describe("the import's cost line", () => {
     await show(estimateImport);
     expect(estimateImport).toHaveBeenCalledWith({ chunkCount: 40 });
     expect(text()).toBe("About $0.42 for this import.");
+    expect(heavy(), "the figure is set heavier than its sentence").toEqual(["About $0.42"]);
     expect(glyph()).toBe("money");
     expect(tone(), "an amount speaks of spending: the primary ink").toBe("money");
     expect(state()).toBe("metered");
@@ -112,6 +115,7 @@ describe("the import's cost line", () => {
       answering({ billing: "per_token", usd: 0.003, known: true, priceTableVersion: "v1" })
     );
     expect(text()).toBe("Less than $0.01 for this import.");
+    expect(heavy()).toEqual(["Less than $0.01"]);
   });
 
   it("says at least the amount when the file is larger than what was read, in the interface language", async () => {
@@ -120,7 +124,7 @@ describe("the import's cost line", () => {
       { basis: { kind: "atLeast", chunks: 13 }, t: ptBR }
     );
     expect(text()).toMatch(
-      /^Pelo menos US\$\s1,50 para esta importação \(o arquivo é maior que a parte lida\)\.$/u
+      /^Pelo menos US\$\s1,50 para esta importação \(só parte do arquivo foi lida\)\.$/u
     );
   });
 
@@ -153,7 +157,7 @@ describe("the import's cost line", () => {
       model: "gpt-4.1"
     });
     expect(text()).toBe(
-      "gpt-4.1 cobra por uso. Sem a revisão da estrutura, um arquivo é importado sem mostrar o custo antes."
+      "O modelo gpt-4.1 cobra por uso. Sem a revisão da estrutura, um arquivo é importado sem mostrar o custo antes."
     );
     expect(glyph()).toBe("attention");
     expect(state()).toBe("meteredAttention");
@@ -220,7 +224,7 @@ describe("the import's cost line", () => {
     await show(answering({ billing: "subscription" }), { t: ptBR });
     expect(text()).toBe("Sem custo extra: esta importação usa sua assinatura do ChatGPT.");
     expect(text()).not.toMatch(/\d/u);
-    expect(glyph()).toBe("money");
+    expect(glyph()).toBe("minus");
     expect(tone(), "a no-cost line stays in the secondary ink").toBe("quiet");
     expect(state()).toBe("subscription");
   });
@@ -235,12 +239,10 @@ describe("the import's cost line", () => {
     const onOpenAiSettings = vi.fn();
     await show(answering({ billing: "none" }), { onOpenAiSettings, t: ptBR });
     expect(text()).toContain(
-      "Nenhum modelo de escrita está pronto: a fonte fica só pesquisável, sem notas. Sem\u00a0custo."
+      "Nenhum modelo de escrita está pronto: a fonte fica só pesquisável, sem notas. Sem\u00a0custo\u00a0· Configurar modelo"
     );
     expect(glyph()).toBe("info");
-    expect(text(), "a middle dot keeps the link out of the sentence").toContain(
-      "Sem\u00a0custo.\u00a0· Configurar modelo"
-    );
+    expect(text(), "no full stop before the dot").not.toContain(".\u00a0·");
     await click(buttonNamed("Configurar modelo")!);
     expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
   });
@@ -254,7 +256,7 @@ describe("the import's cost line", () => {
     const estimateImport = answering({ billing: "subscription" });
     await show(estimateImport, { plan: defaultProcessingPlan("search_ready") });
     expect(text()).toBe("This mode does not write notes with AI. No\u00a0cost.");
-    expect(glyph()).toBe("money");
+    expect(glyph()).toBe("minus");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -263,7 +265,7 @@ describe("the import's cost line", () => {
     await show(estimateImport, { plan: defaultProcessingPlan("import_only"), t: ptBR });
     expect(text()).toBe("Só guardar não usa IA. Sem\u00a0custo.");
     expect(state()).toBe("storeOnly");
-    expect(glyph()).toBe("money");
+    expect(glyph(), "nothing owed: a dash, not a check, a coin or a ban").toBe("minus");
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
@@ -284,7 +286,7 @@ describe("the import's cost line", () => {
       .mockResolvedValue({ billing: "local" });
     await show(estimateImport);
     expect(text()).toContain(
-      "The cost could not be estimated. You can still import, without seeing the amount first."
+      "The cost could not be estimated. You can import without seeing the amount first\u00a0· Try again"
     );
     expect(glyph(), "a quiet question mark, never a red triangle").toBe("help");
     expect(dom.document.querySelector("section")?.innerHTML).not.toMatch(/danger|triangle/iu);

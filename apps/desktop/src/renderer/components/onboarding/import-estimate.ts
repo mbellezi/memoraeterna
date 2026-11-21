@@ -77,7 +77,12 @@ export type CostKind =
 export interface CostLine {
   kind: CostKind;
   key: MessageKey;
-  values?: { amount?: string; model?: string };
+  values?: { model?: string };
+  /**
+   * The amount phrase ("Cerca de US$ 0,01"), kept apart so the line can set it heavier: the
+   * sentence's `{figure}` is this phrase, translated from its own key.
+   */
+  figure?: { key: MessageKey; amount: string };
   /** Money can be spent with no number shown first: the one line that asks for attention. */
   attention?: boolean;
 }
@@ -144,7 +149,8 @@ export function costLine(
               ? "import.cost.underCentEstimatedNamed"
               : "import.cost.underCentEstimated"
             : "import.cost.underCent",
-          values: { amount: formatUsd(locale, 0.01), ...(model ? { model } : {}) }
+          ...(model && estimated ? { values: { model } } : {}),
+          figure: { key: "import.cost.figureUnder", amount: formatUsd(locale, 0.01) }
         };
       const amount = formatUsd(locale, reading.usd);
       const atLeast = basis.kind === "atLeast";
@@ -159,7 +165,15 @@ export function costLine(
             ? "import.cost.aboutAmountEstimatedNamed"
             : "import.cost.aboutAmountEstimated"
           : "import.cost.aboutAmount";
-      return { kind: "metered", key, values: { amount, ...(model && estimated ? { model } : {}) } };
+      return {
+        kind: "metered",
+        key,
+        ...(model && estimated ? { values: { model } } : {}),
+        figure: {
+          key: atLeast ? "import.cost.figureAtLeast" : "import.cost.figureAbout",
+          amount
+        }
+      };
     }
   }
 }
