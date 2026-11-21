@@ -1,0 +1,1025 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+import {
+  closePgPool,
+  createAtomicNoteRelationRepository,
+  createPgPool,
+  createRelationDecisionRepository,
+  createRelationMatchRunRepository,
+  PostgresSidecarManager,
+  resolvePostgresSidecarPaths,
+  runMigrations,
+  type PgPool
+} from "@app/db";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { RelationReviewService } from "../../apps/desktop/src/main/services/relation-review-service.js";
+import type { MatchingMapping } from "../golden/matching-fixture.js";
+import { contextFormat, type LibraryContext } from "../relations/labels/common.js";
+import { contentHash, displayedItem, type RenderSources } from "../relations/labels/render.js";
+import { labelFixtureSchema, type LabelFixture } from "../relations/labels/tally.js";
+import { storedBody } from "../relations/note-texts.js";
+import {
+  assertScratchTarget,
+  exclusionReasons,
+  isSeedTargetPath,
+  parseSeedArgs,
+  parseSeedDocument,
+  runSeedCli,
+  seedLabelsOnPool,
+  seedUsage,
+  summarize,
+  summaryLines,
+  type SeedDocument,
+  type SeedOptions,
+  type SeedRecord,
+  type SeedResult
+} from "./seed-labels.js";
+
+const root = resolve(import.meta.dirname, "../..");
+const sidecar = resolvePostgresSidecarPaths({ cwd: root, env: process.env });
+const sidecarInstalled = existsSync(join(sidecar.binDir, "postgres"));
+
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const fixedNow = () => new Date("2026-11-21T12:00:00Z");
+const options: SeedOptions = {
+  profile: "clone",
+  commit: "abc123",
+  library: "fixture",
+  now: fixedNow
+};
+
+describe("the writer's own rules", () => {
+  it("accepts a connection file only under .cache/f<N>/scratch/, and never a backup or a profile", () => {
+    expect(isSeedTargetPath("/repo/.cache/f6/scratch/env-f/database/dev-connection.json")).toBe(
+      true
+    );
+    // T225's reader also opens F0's flat files; this writer does not.
+    expect(isSeedTargetPath("/repo/.cache/f0/scratch-env-c.json")).toBe(false);
+    expect(isSeedTargetPath("/repo/.cache/profiles/env-c/database/dev-connection.json")).toBe(
+      false
+    );
+    expect(isSeedTargetPath("/repo/.cache/f6/scratch/backup/env-c/c.json")).toBe(false);
+    expect(isSeedTargetPath("/repo/.cache/f6/scratch/ab/x/c.json")).toBe(false);
+    expect(isSeedTargetPath("/repo/.cache/f6/scratch/nightly-bases/x/c.json")).toBe(false);
+    expect(isSeedTargetPath("/repo/.cache/f6/scratch/")).toBe(false);
+    expect(isSeedTargetPath("/Users/x/Library/Application Support/Memora/c.json")).toBe(false);
+  });
+
+  it("parses the command line and says in --help that there is no way outside scratch", () => {
+    expect(
+      parseSeedArgs([
+        "--db",
+        "c.json",
+        "--panel",
+        "p.json",
+        "--library",
+        "fixture",
+        "--out",
+        "o.json"
+      ])
+    ).toEqual({
+      kind: "run",
+      db: "c.json",
+      panel: "p.json",
+      library: "fixture",
+      fixtureMapping: null,
+      out: "o.json",
+      dryRun: false,
+      profile: null,
+      commit: null
+    });
+    expect(parseSeedArgs(["--db", "c", "--fixture-mapping", "m.json", "--dry-run"])).toMatchObject({
+      dryRun: true,
+      out: null
+    });
+    expect(parseSeedArgs(["--help"])).toEqual({ kind: "help" });
+    expect(() => parseSeedArgs([])).toThrow(/--db is required/u);
+    expect(() => parseSeedArgs(["--db", "c", "--out", "o"])).toThrow(
+      /--panel and --fixture-mapping/u
+    );
+    expect(() => parseSeedArgs(["--db", "c", "--panel", "p"])).toThrow(/--out is required/u);
+    expect(() =>
+      parseSeedArgs(["--db", "c", "--panel", "p", "--out", "o", "--library", "x"])
+    ).toThrow(/--library must be one of/u);
+    // No flag opens the gate.
+    expect(() =>
+      parseSeedArgs(["--db", "c", "--panel", "p", "--out", "o", "--allow-outside-scratch"])
+    ).toThrow();
+    expect(seedUsage).toMatch(/no\s+--allow-outside-scratch/u);
+    expect(seedUsage).toMatch(/\.cache\/f<N>\/scratch\//u);
+  });
+
+  it("counts a document's labels per class and per reason", () => {
+    const base: SeedRecord = {
+      id: "x",
+      class: "panel",
+      scope: "note",
+      library: "fixture",
+      pair: ["a", "b"],
+      related: true,
+      expectation: null,
+      panel: null,
+      outcome: "applied",
+      reason: null,
+      relationId: null,
+      hashChecked: false,
+      decisions: []
+    };
+    const decision = {
+      deciderKey: "d",
+      scoreScale: "probability" as const,
+      scoreLoHi: 0.5,
+      scoreHiLo: null,
+      loHash: "l",
+      hiHash: "h"
+    };
+    const summary = summarize([
+      base,
+      { ...base, outcome: "joined_offline", reason: "no_relation_row", decisions: [decision] },
+      { ...base, outcome: "joined_offline", reason: "no_relation_row" },
+      { ...base, outcome: "excluded", reason: "hash_changed" },
+      { ...base, class: "synthetic", outcome: "excluded", reason: "hash_changed" },
+      { ...base, class: "synthetic", outcome: "excluded", reason: "hash_changed" }
+    ]);
+    expect(summary.panel).toEqual({
+      total: 4,
+      applied: 1,
+      joinedOffline: 2,
+      joinedOfflineWithDecisions: 1,
+      excluded: 1
+    });
+    expect(summary.synthetic.excluded).toBe(2);
+    expect(summary.excluded).toEqual([
+      { class: "panel", reason: "hash_changed", count: 1 },
+      { class: "synthetic", reason: "hash_changed", count: 2 }
+    ]);
+  });
+});
+
+describe("the scratch gate", () => {
+  let dir = "";
+  const connection = JSON.stringify({ connectionString: "postgresql://u:p@127.0.0.1:1/x" });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "memora-seed-gate-"));
+  });
+  afterAll(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  const file = async (relative: string, text = connection) => {
+    const path = join(dir, relative);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+    return path;
+  };
+
+  it("refuses a URL, a path outside scratch, a backup, a flat F0 file and a link out of scratch", async () => {
+    await expect(assertScratchTarget("postgresql://u:p@127.0.0.1:5432/x")).rejects.toThrow(
+      /Refusing a postgres:\/\/ URL/u
+    );
+    for (const outside of [
+      await file("elsewhere/database/dev-connection.json"),
+      await file(".cache/profiles/env-c/database/dev-connection.json"),
+      await file(".cache/f0/scratch-env-c.json"),
+      await file(".cache/f6/scratch/backup/env-c/dev-connection.json"),
+      await file(".cache/f6/scratch/ab/x/dev-connection.json")
+    ])
+      await expect(assertScratchTarget(outside)).rejects.toThrow(
+        /outside \.cache\/f<N>\/scratch\//u
+      );
+    // A link inside scratch to a file outside it is judged by where it leads.
+    const target = await file("profiles/real/dev-connection.json");
+    const link = join(dir, ".cache/f6/scratch/link/dev-connection.json");
+    await mkdir(dirname(link), { recursive: true });
+    await symlink(target, link);
+    await expect(assertScratchTarget(link)).rejects.toThrow(/outside \.cache\/f<N>\/scratch\//u);
+    await expect(assertScratchTarget(join(dir, "missing.json"))).rejects.toThrow(/Cannot read/u);
+  });
+
+  it("accepts a connection file under .cache/f<N>/scratch/", async () => {
+    await expect(
+      assertScratchTarget(await file(".cache/f6/scratch/env-f/database/dev-connection.json"))
+    ).resolves.toBeUndefined();
+  });
+
+  it("stops the command line at the gate, before it reads a label file or opens a connection", async () => {
+    const outside = await file("elsewhere/dev-connection.json");
+    await expect(
+      runSeedCli([
+        "--db",
+        outside,
+        "--panel",
+        join(dir, "no-such-panel.json"),
+        "--out",
+        join(dir, "o.json")
+      ])
+    ).rejects.toThrow(/Refusing a target outside/u);
+    await expect(
+      runSeedCli(["--db", "postgresql://u:p@127.0.0.1:5432/x", "--panel", "p", "--out", "o"])
+    ).rejects.toThrow(/Refusing a postgres:\/\/ URL/u);
+  });
+});
+
+describe.skipIf(!sidecarInstalled)("the label writer on a real PostgreSQL database", () => {
+  let workDir = "";
+  let manager: PostgresSidecarManager;
+  let pool: PgPool;
+  let connectionString = "";
+
+  /** The notes: id n has these words (SECRET markers must never reach an output). */
+  const noteText = (n: number) => ({
+    title: `SECRET-TITLE note ${n}`,
+    idea: `SECRET-IDEA ${n}`,
+    body: `SECRET-BODY ${n} ${"word [link](http://example.com/x) more text. ".repeat(60)}`
+  });
+  const sourceNumber = (n: number) => Number(sourceOf(n).slice(-12));
+  /** The source of each note: a chapter of root A, root B, C, D, or A itself. */
+  const sourceOf = (n: number) =>
+    n <= 12
+      ? uid(5)
+      : n <= 14
+        ? uid(2)
+        : n === 41 || n === 42
+          ? uid(3)
+          : n === 43 || n === 44
+            ? uid(4)
+            : uid(1);
+
+  /** The panel's hash of a note pair, from the same words, by the panel's own code and no database read. */
+  const panelHash = (lo: number, hi: number): string => {
+    const sources = [
+      {
+        id: uid(1),
+        parentId: null,
+        rootId: uid(1),
+        title: "SECRET-TITLE root A",
+        language: "pt-BR"
+      },
+      { id: uid(5), parentId: uid(1), rootId: uid(1), title: "SECRET-CHAPTER", language: "pt-BR" },
+      {
+        id: uid(2),
+        parentId: null,
+        rootId: uid(2),
+        title: "SECRET-TITLE root B",
+        language: "pt-BR"
+      },
+      {
+        id: uid(3),
+        parentId: null,
+        rootId: uid(3),
+        title: "SECRET-TITLE root C",
+        language: "pt-BR"
+      },
+      {
+        id: uid(4),
+        parentId: null,
+        rootId: uid(4),
+        title: "SECRET-TITLE root D",
+        language: "pt-BR"
+      }
+    ];
+    const numbers = Array.from({ length: 40 }, (_, index) => index + 11);
+    const context: LibraryContext = {
+      format: contextFormat,
+      version: 1,
+      profile: "fixture",
+      libraryDigest: "",
+      rootVectorBasis: "",
+      sources,
+      notes: numbers.map((n) => ({
+        id: uid(n),
+        sourceItemId: sourceOf(n),
+        rootId: sources.find((source) => source.id === sourceOf(n))!.rootId,
+        language: "pt-BR",
+        leafTopicId: null
+      })),
+      roots: []
+    };
+    const render: RenderSources = {
+      contexts: { fixture: context },
+      evidence: {},
+      texts: {
+        fixture: new Map(
+          numbers.map((n): [string, { title: string; idea: string; body: string }] => {
+            const text = noteText(n);
+            return [uid(n), { ...text, body: storedBody(text.body) }];
+          })
+        )
+      },
+      spikeRoots: new Map(),
+      spikeRootTitles: new Map()
+    };
+    return contentHash(
+      displayedItem(
+        {
+          pairId: "x",
+          kind: "note",
+          library: "fixture",
+          lo: uid(lo),
+          hi: uid(hi),
+          loRoot: uid(lo),
+          hiRoot: uid(hi),
+          group: "g",
+          sets: [],
+          pool: null,
+          stratum: null,
+          score: null,
+          split: null,
+          partitions: null
+        },
+        render
+      )
+    );
+  };
+
+  const item = (
+    pairId: string,
+    lo: string,
+    hi: string,
+    overrides: Partial<LabelFixture["items"][number]> = {}
+  ): LabelFixture["items"][number] => ({
+    pairId,
+    kind: "note",
+    library: "fixture",
+    lo,
+    hi,
+    group: `fixture:${lo}|${hi}`,
+    sets: ["pool-A"],
+    pool: "A",
+    stratum: 1,
+    split: "fit",
+    contentSha256: "0".repeat(64),
+    related: true,
+    type: "supports",
+    direction: "symmetric",
+    votes: { yes: 3, no: 0 },
+    unanimous: true,
+    ...overrides
+  });
+  const noteItem = (
+    pairId: string,
+    lo: number,
+    hi: number,
+    related: boolean | null,
+    overrides: Partial<LabelFixture["items"][number]> = {}
+  ) =>
+    item(pairId, uid(lo), uid(hi), {
+      contentSha256: panelHash(lo, hi),
+      related,
+      type: related ? "supports" : null,
+      direction: related ? "symmetric" : null,
+      votes: related === false ? { yes: 0, no: 3 } : { yes: 3, no: 0 },
+      ...overrides
+    });
+  const fixtureOf = (items: LabelFixture["items"]): LabelFixture =>
+    labelFixtureSchema.parse({
+      format: "memora-f3-relation-labels",
+      version: 1,
+      seed: 20261018,
+      labelSetSha256: "ab".repeat(32),
+      panel: 3,
+      agreement: {},
+      items
+    });
+
+  const relation: Record<string, string> = {};
+  let editedHashLabel: LabelFixture["items"][number];
+
+  const panelItems = (): LabelFixture["items"] => [
+    noteItem("keep", 11, 12, true),
+    noteItem("remove", 13, 14, false),
+    noteItem("invA", 31, 32, true),
+    noteItem("invR", 35, 36, false),
+    noteItem("same", 15, 16, true),
+    noteItem("other", 17, 18, false),
+    editedHashLabel,
+    item("missing", uid(901), uid(902), { contentSha256: "0".repeat(64) }),
+    noteItem("offline", 21, 22, true),
+    noteItem("offlineEmpty", 23, 24, false),
+    item("sourcePair", uid(1), uid(2), { kind: "source", contentSha256: "1".repeat(64) }),
+    item("sourceMissing", uid(1), uid(903), { kind: "source", contentSha256: "1".repeat(64) }),
+    item("spike", uid(904), uid(905), { library: "spike-a" }),
+    noteItem("otherLibrary", 25, 26, true, { library: "golden" }),
+    noteItem("noMajority", 47, 48, null),
+    noteItem("legacy", 27, 28, true),
+    noteItem("withdrawn", 29, 30, false),
+    noteItem("forbiddenAlso", 41, 43, false),
+    // The same pair as "keep" under another id.
+    noteItem("keepAgain", 11, 12, true)
+  ];
+
+  const mapping = (): MatchingMapping => {
+    const rootOf = (id: string, title: string) => ({
+      id,
+      manifestKey: `mf-${id}`,
+      title,
+      partition: "tuning" as const,
+      family: "f",
+      kind: "document" as const,
+      nonconceptual: false,
+      records: []
+    });
+    return {
+      format: "memora-golden-matching-mapping",
+      version: 1,
+      fixture: {
+        path: "scripts/fixtures/matching-benchmark.json",
+        version: "matching-benchmark-v1",
+        sha256: "cd".repeat(32)
+      },
+      manifest: { name: "golden-matching-fixture", path: "manifest.json" },
+      roots: [
+        rootOf("P01", "SECRET-TITLE root A"),
+        rootOf("P02", "SECRET-TITLE root B"),
+        rootOf("P03", "SECRET-TITLE root C"),
+        rootOf("P04", "SECRET-TITLE root D"),
+        rootOf("P05", "SECRET-TITLE not in the clone")
+      ],
+      expectedRootPairs: [
+        { pair: ["P01", "P03"], partition: "tuning", rationale: "SECRET-RATIONALE" },
+        { pair: ["P02", "P04"], partition: "holdout", rationale: "SECRET-RATIONALE" }
+      ],
+      forbiddenRootPairs: [
+        { pair: ["P03", "P04"], partition: "tuning", rationale: "SECRET-RATIONALE" },
+        { pair: ["P01", "P02"], partition: "holdout", rationale: "SECRET-RATIONALE" },
+        { pair: ["P01", "P05"], partition: "tuning", rationale: "SECRET-RATIONALE" }
+      ],
+      ambiguousRootPairs: [],
+      subsets: { tuning: [], holdout: [] }
+    };
+  };
+
+  beforeAll(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "memora-seed-labels-"));
+    manager = new PostgresSidecarManager({
+      binDir: sidecar.binDir,
+      dataDir: join(workDir, "data"),
+      database: "seed_fixture",
+      user: "seed_fixture",
+      password: `seed-${randomUUID()}`,
+      startupTimeoutMs: 30_000,
+      shutdownTimeoutMs: 10_000
+    });
+    connectionString = (await manager.start()).connectionString;
+    pool = createPgPool({ connectionString, max: 3 });
+    await runMigrations(pool, join(root, "packages/db/drizzle"), {
+      seedFolder: join(root, "packages/db/seed")
+    });
+    await seedLibrary();
+    await seedRelations();
+    // The panel's hash of pair 19-20 is taken before note 20's title changes.
+    editedHashLabel = noteItem("hashChanged", 19, 20, true);
+    await pool.query(`update atomic_notes set title = 'SECRET-TITLE changed' where id = $1`, [
+      uid(20)
+    ]);
+  }, 180_000);
+
+  afterAll(async () => {
+    if (pool) await closePgPool(pool);
+    if (manager) await manager.stop().catch(() => undefined);
+    if (workDir) await rm(workDir, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function seedLibrary(): Promise<void> {
+    const sources: [number, string, number | null][] = [
+      [1, "SECRET-TITLE root A", null],
+      [5, "SECRET-CHAPTER", 1],
+      [2, "SECRET-TITLE root B", null],
+      [3, "SECRET-TITLE root C", null],
+      [4, "SECRET-TITLE root D", null]
+    ];
+    for (const [n, title, parent] of sources)
+      await pool.query(
+        `insert into source_items (id, type, title, language, parent_source_item_id)
+         values ($1, 'Book', $2, 'pt-BR', $3)`,
+        [uid(n), title, parent === null ? null : uid(parent)]
+      );
+    // Each source has a document and a chunk: a note's evidence must be a chunk of its own source.
+    for (const [n] of sources) {
+      await pool.query(
+        `insert into documents (id, source_item_id, title, canonical_markdown, content_hash)
+         values ($1, $2, 'SECRET-TITLE doc', 'SECRET-BODY', $3)`,
+        [uid(80 + n), uid(n), `doc-hash-${n}`]
+      );
+      await pool.query(
+        `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+         values ($1, $2, $3, 0, 'SECRET-BODY', $4)`,
+        [uid(90 + n), uid(80 + n), uid(n), `chunk-hash-${n}`]
+      );
+    }
+    for (let n = 11; n <= 50; n += 1) {
+      const text = noteText(n);
+      await pool.query(
+        `insert into atomic_notes (id, title, body_markdown, idea_statement, language,
+           created_from_source_item_id, evidence_chunk_id, generation_provider, generation_model,
+           generation_runtime, generation_prompt_version, generation_key, status, supersession_status)
+         values ($1, $2, $3, $4, 'pt-BR', $5, $6, 'p', 'm', 'remote', 'v', $7, 'active', 'current')`,
+        [
+          uid(n),
+          text.title,
+          text.body,
+          text.idea,
+          sourceOf(n),
+          uid(90 + sourceNumber(n)),
+          `key-${n}`
+        ]
+      );
+    }
+  }
+
+  async function seedRelations(): Promise<void> {
+    const relations = createAtomicNoteRelationRepository(pool);
+    const runs = createRelationMatchRunRepository(pool);
+    const decisions = createRelationDecisionRepository(pool);
+    const run = await runs.start({ kind: "match", deciderKey: "decider-a" });
+    const decide = async (
+      name: string,
+      pair: [number, number],
+      input: {
+        band: "apply" | "suggest" | null;
+        probability: number | null;
+        deciderKey?: string | null;
+      } = { band: "suggest", probability: 0.64 }
+    ) => {
+      const written = await relations.upsertDecided({
+        subjectAtomicNoteId: uid(pair[0]),
+        objectAtomicNoteId: uid(pair[1]),
+        relationType: "supports",
+        band: input.band,
+        probability: input.probability,
+        deciderKey: input.deciderKey === undefined ? "decider-a" : input.deciderKey,
+        finalScore: input.probability ?? 0.5,
+        explanation: "SECRET-EXPLANATION",
+        metadata: { note: "SECRET-METADATA" },
+        runId: run.id
+      });
+      relation[name] = written.relation.id;
+    };
+    await decide("keep", [11, 12]);
+    await decide("remove", [13, 14]);
+    await decide("same", [15, 16]);
+    await decide("other", [17, 18]);
+    await decide("hashChanged", [19, 20]);
+    await decide("legacy", [27, 28], { band: null, probability: null, deciderKey: null });
+    await decide("withdrawn", [29, 30], { band: "apply", probability: 0.9 });
+    // Four relations of one shape: two for the writer, two for the Inbox's verb (the equality check).
+    await decide("invA", [31, 32]);
+    await decide("invAViaService", [33, 34]);
+    await decide("invR", [35, 36]);
+    await decide("invRViaService", [37, 38]);
+    await decide("forbiddenAlso", [41, 43]);
+    await decide("forbidden", [42, 44]);
+    await relations.veto(relation.withdrawn!, "explainer", run.id);
+    await runs.finish(run.id, { outcome: "seed" });
+
+    // Pair 21-22 has no relation row but two deciders' scores; 41-44 has one decision, no relation.
+    await decisions.record({
+      sourceAtomicNoteId: uid(21),
+      targetAtomicNoteId: uid(22),
+      sourceContentHash: "hash-lo",
+      targetContentHash: "hash-hi",
+      deciderKey: "decider-a",
+      score: 0.7,
+      relationType: "supports",
+      aiTaskRunId: null
+    });
+    await decisions.recordRankerScores({
+      loAtomicNoteId: uid(21),
+      hiAtomicNoteId: uid(22),
+      loInputHash: "rank-lo",
+      hiInputHash: "rank-hi",
+      deciderKey: "ranker-r",
+      loToHi: 1.25,
+      hiToLo: -0.5,
+      aiTaskRunId: null
+    });
+    await decisions.recordRankerScores({
+      loAtomicNoteId: uid(41),
+      hiAtomicNoteId: uid(44),
+      loInputHash: "rank-41",
+      hiInputHash: "rank-44",
+      deciderKey: "ranker-r",
+      loToHi: -2,
+      hiToLo: -3,
+      aiTaskRunId: null
+    });
+    // The owner already decided two relations (through the Inbox's own verb).
+    const service = new RelationReviewService({ getPool: () => pool });
+    await service.review({ relationId: relation.same!, verdict: "keep" });
+    await service.review({ relationId: relation.other!, verdict: "keep" });
+  }
+
+  const reviewCount = async () =>
+    Number(
+      (
+        await pool.query<{ n: string }>(
+          `select count(*) as n from relation_events where kind in ('kept', 'removed')`
+        )
+      ).rows[0]!.n
+    );
+  const runCount = async () =>
+    Number(
+      (
+        await pool.query<{ n: string }>(
+          `select count(*) as n from relation_match_runs where kind = 'review'`
+        )
+      ).rows[0]!.n
+    );
+  const stateOf = async (id: string) =>
+    (
+      await pool.query<{ status: string }>(
+        `select status::text as status from atomic_note_relations where id = $1`,
+        [id]
+      )
+    ).rows[0]!.status;
+
+  let first: SeedResult;
+  let doc: SeedDocument;
+  const byId = (id: string) => doc.labels.find((label) => label.id === id)!;
+  const inputs = () => ({ panel: fixtureOf(panelItems()), mapping: mapping() });
+
+  it("classifies on a dry run and writes nothing", async () => {
+    const eventsBefore = await reviewCount();
+    const runsBefore = await runCount();
+    const dry = await seedLabelsOnPool(pool, inputs(), { ...options, dryRun: true });
+    expect(dry.document).toBeNull();
+    expect(dry.wouldWrite).toBe(8);
+    expect(dry.writtenNow).toBe(0);
+    expect(await reviewCount()).toBe(eventsBefore);
+    expect(await runCount()).toBe(runsBefore);
+    expect(await stateOf(relation.keep!)).toBe("pending_review");
+    const lines = summaryLines(dry, true);
+    expect(lines.join("\n")).toMatch(/dry run: 8 verdicts would be written, 1 already stand/u);
+  });
+
+  it("writes panel and synthetic labels through the review path and reports each outcome", async () => {
+    first = await seedLabelsOnPool(pool, inputs(), options);
+    doc = first.document!;
+    expect(parseSeedDocument(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    expect(doc.schema).toBe("memora-labels-seed/v1");
+    expect(doc.inputs).toEqual({
+      panelLabelSetSha256: "ab".repeat(32),
+      fixtureSha256: "cd".repeat(32),
+      library: "fixture"
+    });
+    // Eight verdicts written now; the owner's own (same) verdict stood.
+    expect(first.writtenNow).toBe(8);
+    expect(first.alreadyApplied).toBe(1);
+
+    // A panel label applied as kept and as removed.
+    expect(byId("keep")).toMatchObject({
+      outcome: "applied",
+      relationId: relation.keep,
+      related: true,
+      hashChecked: true,
+      panel: { type: "supports", split: "fit", pool: "A", unanimous: true }
+    });
+    expect(await stateOf(relation.keep!)).toBe("accepted");
+    expect(byId("remove")).toMatchObject({
+      outcome: "applied",
+      relationId: relation.remove,
+      related: false
+    });
+    expect(await stateOf(relation.remove!)).toBe("rejected");
+    // A pre-0056 row (no band, probability or decider) and a withdrawn one are reviewed like the rest.
+    expect(byId("legacy")).toMatchObject({ outcome: "applied", relationId: relation.legacy });
+    expect(await stateOf(relation.legacy!)).toBe("accepted");
+    expect(byId("withdrawn")).toMatchObject({ outcome: "applied", relationId: relation.withdrawn });
+    expect(await stateOf(relation.withdrawn!)).toBe("rejected");
+    // Each applied label has one event of its verdict, in a run of kind `review`.
+    const events = await pool.query<{ kind: string; runKind: string }>(
+      `select e.kind, r.kind as "runKind" from relation_events e join relation_match_runs r on r.id = e.run_id
+        where e.relation_id = $1 and e.kind in ('kept', 'removed')`,
+      [relation.keep]
+    );
+    expect(events.rows).toEqual([{ kind: "kept", runKind: "review" }]);
+
+    // A synthetic label: the forbidden tuning pair across roots C and D, written as removed.
+    expect(byId("synthetic:forbidden:" + `${uid(42)}:${uid(44)}`)).toMatchObject({
+      class: "synthetic",
+      scope: "note",
+      related: false,
+      expectation: "forbidden",
+      outcome: "applied",
+      relationId: relation.forbidden,
+      hashChecked: false,
+      panel: null
+    });
+    expect(await stateOf(relation.forbidden!)).toBe("rejected");
+    // The pair the panel also labelled keeps the panel's verdict; the synthetic one is set aside.
+    expect(byId("forbiddenAlso")).toMatchObject({ outcome: "applied", class: "panel" });
+    expect(byId(`synthetic:forbidden:${uid(41)}:${uid(43)}`)).toMatchObject({
+      outcome: "excluded",
+      reason: "already_labelled_by_panel"
+    });
+  });
+
+  it("leaves a verdict that already stands, and never overwrites a different one", async () => {
+    // The same verdict: counted as applied, nothing written for it.
+    expect(byId("same")).toMatchObject({ outcome: "applied", relationId: relation.same });
+    // The other verdict: excluded, and the owner's Keep is still there.
+    expect(byId("other")).toMatchObject({ outcome: "excluded", reason: "reviewed_other_verdict" });
+    expect(byId("other").relationId).toBeNull();
+    expect(await stateOf(relation.other!)).toBe("accepted");
+    const removedEvents = await pool.query(
+      `select 1 from relation_events where relation_id = $1 and kind = 'removed'`,
+      [relation.other]
+    );
+    expect(removedEvents.rowCount).toBe(0);
+  });
+
+  it("counts a pair whose content changed since the panel, and does not apply it", () => {
+    expect(byId("hashChanged")).toMatchObject({
+      outcome: "excluded",
+      reason: "hash_changed",
+      hashChecked: true,
+      relationId: null,
+      decisions: []
+    });
+  });
+
+  it("excludes a pair that is not in the clone, a missing source, a library with no clone and an unresolved label", () => {
+    expect(byId("missing")).toMatchObject({ outcome: "excluded", reason: "note_missing" });
+    expect(byId("sourceMissing")).toMatchObject({ outcome: "excluded", reason: "source_missing" });
+    expect(byId("spike")).toMatchObject({ outcome: "excluded", reason: "library_without_clone" });
+    expect(byId("otherLibrary")).toMatchObject({ outcome: "excluded", reason: "library_other" });
+    expect(byId("noMajority")).toMatchObject({ outcome: "excluded", reason: "panel_unresolved" });
+    // The same pair twice in the input: the first is applied, the second set aside.
+    expect(doc.labels.filter((label) => label.id === "keepAgain")).toEqual([
+      expect.objectContaining({ outcome: "excluded", reason: "duplicate_pair" })
+    ]);
+  });
+
+  it("joins the rest offline, with the decisions of the pair", () => {
+    // A note pair with no relation row: the clone's decisions, both deciders.
+    expect(byId("offline")).toMatchObject({
+      outcome: "joined_offline",
+      reason: "no_relation_row",
+      relationId: null,
+      related: true,
+      hashChecked: true
+    });
+    expect(byId("offline").decisions).toEqual([
+      {
+        deciderKey: "decider-a",
+        scoreScale: "probability",
+        scoreLoHi: 0.7,
+        scoreHiLo: null,
+        loHash: "hash-lo",
+        hiHash: "hash-hi"
+      },
+      {
+        deciderKey: "ranker-r",
+        scoreScale: "log_odds",
+        scoreLoHi: 1.25,
+        scoreHiLo: -0.5,
+        loHash: "rank-lo",
+        hiHash: "rank-hi"
+      }
+    ]);
+    expect(byId("offlineEmpty")).toMatchObject({
+      outcome: "joined_offline",
+      reason: "no_relation_row",
+      decisions: []
+    });
+    // A source pair (no review verb) and the fixture's root pairs.
+    expect(byId("sourcePair")).toMatchObject({
+      outcome: "joined_offline",
+      reason: "source_pair",
+      scope: "source",
+      hashChecked: false
+    });
+    expect(byId("synthetic:root:forbidden:P03:P04")).toMatchObject({
+      scope: "root",
+      outcome: "joined_offline",
+      reason: "root_pair",
+      related: false,
+      expectation: "forbidden",
+      pair: [uid(3), uid(4)]
+    });
+    expect(byId("synthetic:root:expected:P01:P03")).toMatchObject({
+      scope: "root",
+      outcome: "joined_offline",
+      related: true,
+      expectation: "expected"
+    });
+    // A synthetic note pair across a forbidden tuning pair with a decision but no relation.
+    const offlineNote = byId(`synthetic:forbidden:${uid(41)}:${uid(44)}`);
+    expect(offlineNote).toMatchObject({ outcome: "joined_offline", reason: "no_relation_row" });
+    expect(offlineNote.decisions).toEqual([
+      {
+        deciderKey: "ranker-r",
+        scoreScale: "log_odds",
+        scoreLoHi: -2,
+        scoreHiLo: -3,
+        loHash: "rank-41",
+        hiHash: "rank-44"
+      }
+    ]);
+  });
+
+  it("keeps the held-out fixture pairs sealed and counts unresolved roots", () => {
+    expect(byId("synthetic:root:forbidden:P01:P02")).toMatchObject({
+      outcome: "excluded",
+      reason: "holdout_partition"
+    });
+    expect(byId("synthetic:root:expected:P02:P04")).toMatchObject({
+      outcome: "excluded",
+      reason: "holdout_partition"
+    });
+    expect(byId("synthetic:root:forbidden:P01:P05")).toMatchObject({
+      outcome: "excluded",
+      reason: "root_unresolved"
+    });
+    // Nothing is derived from a held-out pair: no note pair of roots A and B is a label.
+    expect(
+      doc.labels.filter((label) => label.class === "synthetic" && label.scope === "note")
+    ).toHaveLength(3);
+  });
+
+  it("reports the two classes apart, with the exclusion reasons and their counts", () => {
+    expect(doc.summary.panel).toEqual({
+      total: 19,
+      applied: 8,
+      joinedOffline: 3,
+      joinedOfflineWithDecisions: 1,
+      excluded: 8
+    });
+    expect(doc.summary.synthetic).toEqual({
+      total: 8,
+      applied: 1,
+      joinedOffline: 3,
+      joinedOfflineWithDecisions: 1,
+      excluded: 4
+    });
+    expect(doc.summary.excluded).toEqual([
+      { class: "panel", reason: "duplicate_pair", count: 1 },
+      { class: "panel", reason: "hash_changed", count: 1 },
+      { class: "panel", reason: "library_other", count: 1 },
+      { class: "panel", reason: "library_without_clone", count: 1 },
+      { class: "panel", reason: "note_missing", count: 1 },
+      { class: "panel", reason: "panel_unresolved", count: 1 },
+      { class: "panel", reason: "reviewed_other_verdict", count: 1 },
+      { class: "panel", reason: "source_missing", count: 1 },
+      { class: "synthetic", reason: "already_labelled_by_panel", count: 1 },
+      { class: "synthetic", reason: "holdout_partition", count: 2 },
+      { class: "synthetic", reason: "root_unresolved", count: 1 }
+    ]);
+    for (const entry of doc.summary.excluded)
+      expect(Object.keys(exclusionReasons)).toContain(entry.reason);
+    const lines = summaryLines(first, false);
+    expect(lines).toContain(
+      "[seed] panel: 19 labels: applied 8, joined offline 3 (1 with decisions), excluded 8"
+    );
+    expect(lines).toContain("[seed] verdicts written now: 8; already applied: 1");
+    expect(lines.some((line) => line.includes("excluded panel hash_changed: 1"))).toBe(true);
+  });
+
+  it("leaves what the Inbox's own verb leaves: the same relation state and the same events", async () => {
+    // The writer reviewed `invA` (Keep) and `invR` (Remove); the Inbox's path (RelationReviewService.review,
+    // the call behind its Keep and Remove verbs) reviews the twins of the same shape directly.
+    const service = new RelationReviewService({ getPool: () => pool });
+    await service.review({ relationId: relation.invAViaService!, verdict: "keep" });
+    await service.review({ relationId: relation.invRViaService!, verdict: "remove" });
+    const scrub = (value: unknown) =>
+      JSON.stringify(value)
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu, "<id>")
+        .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})?/gu, "<time>");
+    const picture = async (id: string) => {
+      const row = (
+        await pool.query(
+          `select status::text as status, relation_type, band, direction, direction_source, probability,
+                  final_score, vetoed_at is null as "notVetoed", decider_key
+             from atomic_note_relations where id = $1`,
+          [id]
+        )
+      ).rows[0];
+      const events = (
+        await pool.query(
+          `select e.kind, e.before, e.after, r.kind as "runKind", r.outcome as "runOutcome", r.counts as "runCounts"
+             from relation_events e join relation_match_runs r on r.id = e.run_id
+            where e.relation_id = $1 order by e.seq`,
+          [id]
+        )
+      ).rows;
+      return scrub({ row, events });
+    };
+    for (const [written, viaService, verdict] of [
+      ["invA", "invAViaService", "kept"],
+      ["invR", "invRViaService", "removed"]
+    ] as const) {
+      expect(byId(written)).toMatchObject({ outcome: "applied" });
+      const mine = await picture(relation[written]!);
+      const theirs = await picture(relation[viaService]!);
+      expect(mine.length).toBeGreaterThan(300);
+      expect(mine).toBe(theirs);
+      // And it is a real review: one event of the verdict, in a review run, after the match run's own events.
+      expect(mine).toContain(`"kind":"${verdict}"`);
+      expect(mine).toContain('"runKind":"review"');
+    }
+  });
+
+  it("is idempotent: a second run writes nothing and reports the same document", async () => {
+    const events = await reviewCount();
+    const runs = await runCount();
+    const jobs = Number(
+      (await pool.query<{ n: string }>(`select count(*) as n from jobs`)).rows[0]!.n
+    );
+    const second = await seedLabelsOnPool(pool, inputs(), options);
+    expect(second.writtenNow).toBe(0);
+    // Every applied label now stands: the 8 written before and the owner's own.
+    expect(second.alreadyApplied).toBe(9);
+    expect(second.document).toEqual(first.document);
+    expect(await reviewCount()).toBe(events);
+    expect(await runCount()).toBe(runs);
+    expect(
+      Number((await pool.query<{ n: string }>(`select count(*) as n from jobs`)).rows[0]!.n)
+    ).toBe(jobs);
+  });
+
+  it("carries no text of the library: ids, hashes, scores and enumerations only", () => {
+    const text = JSON.stringify(doc) + summaryLines(first, false).join("\n");
+    expect(text).not.toMatch(/SECRET/u);
+    expect(text).not.toMatch(/example\.com/u);
+  });
+
+  it("runs from the command line on a scratch connection file and refuses one outside scratch", async () => {
+    const scratch = join(workDir, ".cache/f6/scratch/clone1/database/dev-connection.json");
+    await mkdir(dirname(scratch), { recursive: true });
+    await writeFile(scratch, JSON.stringify({ connectionString, slug: "clone1" }));
+    const panelFile = join(workDir, "panel.json");
+    await writeFile(panelFile, JSON.stringify(fixtureOf(panelItems())));
+    const mappingFile = join(workDir, "mapping.json");
+    await writeFile(mappingFile, JSON.stringify(mapping()));
+    const out = join(workDir, "out", "seed-labels.json");
+    const printed: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      printed.push(args.join(" "));
+    });
+    const events = await reviewCount();
+
+    expect(
+      await runSeedCli([
+        "--db",
+        scratch,
+        "--panel",
+        panelFile,
+        "--library",
+        "fixture",
+        "--fixture-mapping",
+        mappingFile,
+        "--out",
+        out,
+        "--commit",
+        "abc123"
+      ])
+    ).toBe(0);
+    const written = parseSeedDocument(JSON.parse(await readFile(out, "utf8")));
+    expect(written.profile).toBe("clone1");
+    expect(written.labels.map((label) => [label.id, label.outcome])).toEqual(
+      doc.labels.map((label) => [label.id, label.outcome])
+    );
+    expect(await reviewCount()).toBe(events);
+    const output = printed.join("\n");
+    expect(output).toMatch(/\[seed\] verdicts written now: 0; already applied: 9/u);
+    expect(output).toMatch(/\[seed\] wrote /u);
+    expect(output).not.toMatch(/SECRET|postgresql:|seed-[0-9a-f]{8}-/u);
+
+    // The same connection outside scratch: refused before anything is read, nothing written.
+    const outside = join(workDir, "profiles", "env-c", "database", "dev-connection.json");
+    await mkdir(dirname(outside), { recursive: true });
+    await writeFile(outside, JSON.stringify({ connectionString }));
+    await expect(
+      runSeedCli(["--db", outside, "--panel", panelFile, "--out", join(workDir, "out2.json")])
+    ).rejects.toThrow(/Refusing a target outside \.cache\/f<N>\/scratch\//u);
+    expect(await reviewCount()).toBe(events);
+  });
+
+  it("does not turn a second, different verdict into an overwrite when the label flips", async () => {
+    // Flip the panel's verdict on the pair the writer removed: the relation keeps the Remove.
+    const flipped = panelItems().map((entry) =>
+      entry.pairId === "remove" ? { ...entry, related: true, type: "supports" } : entry
+    );
+    const before = await reviewCount();
+    const result = await seedLabelsOnPool(
+      pool,
+      { panel: fixtureOf(flipped), mapping: null },
+      options
+    );
+    expect(result.writtenNow).toBe(0);
+    const entry = result.document!.labels.find((label) => label.id === "remove")!;
+    expect(entry).toMatchObject({ outcome: "excluded", reason: "reviewed_other_verdict" });
+    expect(await stateOf(relation.remove!)).toBe("rejected");
+    expect(await reviewCount()).toBe(before);
+  });
+});
