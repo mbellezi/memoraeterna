@@ -23,6 +23,7 @@ import {
   sampleShape,
   shapeId
 } from "./shape-fixtures";
+import { relativeDepth } from "./ShapeView";
 
 const t = createTranslator("en");
 const proposalId = shapeId(sample.pendingChange);
@@ -216,6 +217,64 @@ describe("showing the shape", () => {
 });
 
 describe("zooming into a branch", () => {
+  it("adds a nested zoom's relative level once (S4): the view's absolute depth minus its root's", async () => {
+    const h = harness();
+    h.controller.show(true, t);
+    await settle();
+    // Memory and learning is at level 1 of the whole tree; Forgetting curve at level 2 of it.
+    h.controller.zoomInto(shapeId(sample.memory), "Memory and learning", relativeDepth(1, 0));
+    await settle();
+    h.controller.zoomInto(shapeId(sample.forgetting), "Forgetting curve", relativeDepth(2, 1));
+    await settle();
+    expect(h.controller.getSnapshot().zoom.map((step) => step.depth)).toEqual([0, 1, 2]);
+  });
+
+  it("drops a growth read when the zoom changes or the view is disposed (S9)", async () => {
+    const h = harness();
+    let release: () => void = () => undefined;
+    h.api.history.mockImplementation(
+      (input) =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve(
+              input.topicIds.map((topicId) => ({
+                topicId,
+                daily: [{ day: "2026-10-15", arrivals: 5 }]
+              }))
+            );
+        })
+    );
+    h.controller.show(true, t);
+    await settle();
+    expect(h.controller.getSnapshot().growth.status).toBe("loading");
+    h.controller.zoomInto(shapeId(sample.memory), "Memory and learning", 1);
+    release();
+    await settle();
+    // The old tree's answer never lands on the branch (its own read starts with it).
+    const growth = h.controller.getSnapshot().growth;
+    if (growth.status === "ready") expect(growth.byTopic.has(shapeId(sample.root))).toBe(false);
+    h.controller.dispose();
+    release();
+    await settle();
+    expect(h.controller.getSnapshot().growth.status).not.toBe("ready");
+  });
+
+  it("shows a failed growth batch as failed, never the older numbers (S9)", async () => {
+    const h = harness();
+    h.controller.show(true, t);
+    await settle();
+    await settle();
+    expect(h.controller.getSnapshot().growth.status).toBe("ready");
+    h.api.history.mockRejectedValue(new Error("down"));
+    h.api.shape.mockResolvedValue(
+      sampleShape({ generation: 99, nodes: sampleNodes().slice(0, 5) })
+    );
+    h.emit({ generation: 99 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await settle();
+    expect(h.controller.getSnapshot().growth.status).toBe("error");
+  });
+
   it("reads the branch alone, selects it and remembers the way back", async () => {
     const h = harness();
     h.controller.show(true, t);

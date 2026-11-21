@@ -1,4 +1,5 @@
 import type { TopicShape, TopicShapeNode, TopicShapeWarning } from "@app/domain";
+import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 
 import type { TopicHistorySeries } from "../../../../../../shared/ipc-topics-history";
 
@@ -14,9 +15,14 @@ import type { TopicHistorySeries } from "../../../../../../shared/ipc-topics-his
  * - Growth is the record's subtree growth: a topic's own 7-day arrivals are its growth less its
  *   children's, laid one a day backwards from today, and a third of its own notes arrived earlier
  *   in the 90 days (so the sparkline rises), deterministically.
- * - `warn` is the fan-out warning with the record's limit (6) in its params; `selected` is the
- *   selection the record's frame shows; where the person was is the `here` node, or else the first
- *   child of the deepest node on the path (the 300 set's Medida de savings).
+ * - Warnings follow the product rule (I3, the topic-tree configuration's fan-out band: outside
+ *   `fanOut.min..max` soft, above `hardMax` hard), never the record's `warn` flags: the record's
+ *   limit (6) is not the configuration's (12), and the renderer reads the limit from it (S5).
+ * - `selected` is the selection the record's frame shows; where the person was is the `here` node,
+ *   else the first child of the deepest node on the path (the 300 set's Medida de savings), else
+ *   (the synthetic 1975 set, which has neither) the first subtopic of the busiest area's largest
+ *   topic, so its hoisted view draws the path and "aqui".
+ * - Made-up `deep` nodes stop at the third level (subtopics): the Árvore draws three.
  */
 export interface TreeFixtureNode {
   id: string;
@@ -49,8 +55,6 @@ export interface ArvoreFixture {
   originTitle: string | null;
 }
 
-/** The fan-out limit the record's warnings name ("o limite é 6"). */
-export const fixtureFanOutLimit = 6;
 const days = 90;
 const rootId = "00000000-0000-4000-8000-00000000f000";
 /** The made-up nodes below a `deep` node: their own id range, numbered in reading order. */
@@ -62,6 +66,17 @@ export function fixtureDay(index: number, today = "2026-11-21"): string {
   at.setUTCDate(at.getUTCDate() - (days - 1 - index));
   return at.toISOString().slice(0, 10);
 }
+
+/** I3 on a node's fan-out (not the root's: the Areas band is its own rule): the warning code, or null. */
+function fanOutCode(count: number): TopicShapeWarning["code"] | null {
+  const { fanOut } = defaultTopicTreeConfig;
+  if (count === 0) return null;
+  if (count > fanOut.hardMax) return "fan-out-above-hard-max";
+  return count < fanOut.min || count > fanOut.max ? "fan-out-outside-range" : null;
+}
+
+const healthOf = (code: TopicShapeWarning["code"] | null): TopicShapeNode["health"] =>
+  code === null ? "good" : code === "fan-out-above-hard-max" ? "violation" : "attention";
 
 export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
   const nodes: TopicShapeNode[] = [];
@@ -86,7 +101,7 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
     const directs = node.children.filter((child) => child.direct);
     const directNotes = directs.reduce((sum, child) => sum + child.notes, 0);
     const childGrowth = topics.reduce((sum, child) => sum + child.growth, 0);
-    const deepCount = topics.length === 0 ? node.deep : 0;
+    const deepCount = topics.length === 0 && depth < 3 ? node.deep : 0;
     const ownGrowth = Math.max(0, node.growth - childGrowth);
     // `deep` nodes split the notes; the remainder stays on the node itself.
     const deepShare = deepCount > 0 ? Math.max(1, Math.floor(node.notes / (deepCount + 1))) : 0;
@@ -105,21 +120,21 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
       items: node.notes,
       directItems: ownNotes,
       children: topics.length + deepCount,
-      health: node.warn ? "attention" : "good",
+      health: healthOf(fanOutCode(topics.length + deepCount)),
       newThisWeek: node.growth,
       coherence: 0.8
     });
     daily.set(node.id, series(ownGrowth, ownNotes));
-    if (node.warn)
+    const code = fanOutCode(topics.length + deepCount);
+    if (code !== null)
       warnings.push({
         topicId: node.id,
-        code: "fan-out-outside-range",
+        code,
         params: {
           invariant: "I3",
-          severity: "soft",
+          severity: code === "fan-out-above-hard-max" ? "hard" : "soft",
           awaitingApproval: false,
-          value: topics.length + deepCount,
-          limit: fixtureFanOutLimit
+          value: topics.length + deepCount
         },
         changeSetId: null,
         pendingReview: false
@@ -171,6 +186,19 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
       ? null
       : ((deepestPath as { node: TreeFixtureNode }).node.children.find((child) => !child.direct) ??
         (deepestPath as { node: TreeFixtureNode }).node));
+  // A tree with no "here" and no path (the synthetic set): the busiest area's largest topic's first
+  // subtopic, so the hoisted view opens where the person was and draws the way there.
+  const fallback = (): TreeFixtureNode | null => {
+    const area = fixture.areas.reduce<TreeFixtureNode | null>(
+      (best, each) => (best === null || each.growth > best.growth ? each : best),
+      null
+    );
+    const topic = area?.children
+      .filter((child) => !child.direct)
+      .sort((a, b) => b.notes - a.notes)[0];
+    return topic?.children.find((child) => !child.direct) ?? topic ?? null;
+  };
+  const where = origin ?? fallback();
   const topics = nodes.length - 1;
   const shape: TopicShape = {
     generation: 1,
@@ -181,8 +209,8 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
       reachable: 1,
       unsortedShare: 0,
       needsVector: 0,
-      soft: warnings.length,
-      hard: 0
+      soft: warnings.filter((each) => each.params.severity === "soft").length,
+      hard: warnings.filter((each) => each.params.severity === "hard").length
     },
     nodes,
     truncated: false,
@@ -193,8 +221,8 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
     shape,
     daily,
     selectedId,
-    originId: origin?.id ?? null,
-    originTitle: origin?.name ?? null
+    originId: where?.id ?? null,
+    originTitle: where?.name ?? null
   };
 }
 

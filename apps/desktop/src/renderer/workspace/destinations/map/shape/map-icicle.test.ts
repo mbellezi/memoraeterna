@@ -20,7 +20,7 @@ import {
   type ArvoreFixture,
   type TreeFixtureInput
 } from "./__fixtures__/tree-fixtures";
-import { growthRequests, ownGrowth, subtreeDaily } from "./shape-growth";
+import { growthRequests, subtreeDaily } from "./shape-growth";
 import { arvHeadline, arvWords, nodeName } from "./shape-model";
 
 /**
@@ -62,9 +62,7 @@ interface Built {
 async function build(variant: Variant, language: "pt-BR" | "en" = "pt-BR"): Promise<Built> {
   const fx = await fixture(variant, language);
   const t = language === "pt-BR" ? pt : createTranslator("en");
-  const tree = buildArvTree(fx.shape.nodes, ownGrowth(fx.daily), (node) =>
-    nodeName(t, node, true)
-  )!;
+  const tree = buildArvTree(fx.shape.nodes, (node) => nodeName(t, node, true))!;
   const originKey = fx.originId ? topicKey(fx.originId) : null;
   const path = originKey ? arvPath(tree, originKey) : [];
   const pathKeys = new Set(path.map((node) => node.key));
@@ -101,6 +99,43 @@ describe("cellStepOf (D9)", () => {
     expect(cellStepOf(15, 100)).toBe(2);
     expect(cellStepOf(3, 0)).toBe(0);
   });
+});
+
+describe("the hoisted view of topics-1975 (the page's default over 300 topics)", () => {
+  for (const width of [832, 560]) {
+    it(`opens at the area where the person was, its path and "aqui" drawn, every part named (${width} px)`, async () => {
+      const fx = await fixture("topics-1975");
+      const tree = buildArvTree(fx.shape.nodes, (node) => nodeName(pt, node, true))!;
+      const originKey = topicKey(fx.originId!);
+      const path = arvPath(tree, originKey);
+      const area = path[1]!;
+      const layout = layoutArvore({
+        roots: area.children,
+        width,
+        height: 533,
+        // Over 60 topics: only the first column opens (ShapeView's rule).
+        open: (_node, column) => column === 0,
+        selectedKey: null,
+        originKey,
+        pathKeys: new Set(path.map((node) => node.key)),
+        measure: tableMeasure,
+        words: arvWords(pt),
+        maxLevels: width < 640 ? 2 : 3
+      });
+      expect(layout.stats.unlabelled).toBe(0);
+      expect(layout.stats.aloneSmall).toBe(0);
+      expect(layout.stats.cutNames).toBe(0);
+      expect(layout.stats.sumErrors).toEqual([]);
+      expect(layout.hereId).not.toBeNull();
+      expect(layout.parts.some((part) => part.path)).toBe(true);
+      // The product rule's warnings (15 and 16 children) are drawn wherever they fall in view.
+      const warned = area.children.filter((child) => child.health !== "good");
+      for (const child of warned) {
+        const drawn = layout.byId.get(child.key);
+        if (drawn) expect(drawn.marks.some((mark) => mark.kind === "warn")).toBe(true);
+      }
+    });
+  }
 });
 
 describe("layoutArvore on the record's trees", () => {
@@ -159,13 +194,18 @@ describe("layoutArvore on the record's trees", () => {
     const roll = layout.parts.find(
       (part) => part.kind === "roll" && part.members[0]?.name === "Sílabas sem sentido"
     )!;
-    expect(text(layout, roll.id)).toContain("Intervalos de retenção 11");
+    // S1: a taller roll gives "+1 no grupo" a line of its own under its members, never beside one.
+    expect(text(layout, roll.id)).toContain("Sílabas sem sentido 13");
     expect(roll.plus!.runs[0]!.text).toBe("+1 no grupo");
+    expect(roll.plus!.top).toBeGreaterThanOrEqual(
+      roll.lines.at(-1)!.top + roll.lines.at(-1)!.lh - 1
+    );
     // The one form of the direct notes.
     const direct = layout.parts.find((part) => part.kind === "direct" && part.notes === 27)!;
     expect(text(layout, direct.id)).toBe("notas diretas 27");
     expect(fx.selectedId).not.toBeNull();
-    expect(named(layout, "Ciência aberta")!.marks.some((mark) => mark.kind === "warn")).toBe(true);
+    // Warnings follow the product rule (I3: outside 2..12 children): Ciência aberta's 7 are inside.
+    expect(named(layout, "Ciência aberta")!.marks.some((mark) => mark.kind === "warn")).toBe(false);
   });
 
   it("states D9's headline on both frames", async () => {
@@ -257,11 +297,13 @@ describe("the Árvore's keyboard", () => {
 });
 
 describe("the growth read", () => {
-  it("asks for 300 topics in two batches and sums each subtree's arrivals", async () => {
+  it("asks for the topics in batches of 200 and sums each subtree's arrivals", async () => {
     const fx = await fixture("topics-300");
     const nodes: TopicShapeNode[] = fx.shape.nodes;
-    expect(growthRequests(nodes).map((batch) => batch.length)).toEqual([200, nodes.length - 200]);
-    const tree = buildArvTree(nodes, ownGrowth(fx.daily), (node) => node.title ?? "")!;
+    const batches = growthRequests(nodes).map((batch) => batch.length);
+    expect(Math.max(...batches)).toBeLessThanOrEqual(200);
+    expect(batches.reduce((sum, n) => sum + n, 0)).toBe(nodes.length);
+    const tree = buildArvTree(nodes, (node) => node.title ?? "")!;
     for (const area of tree.children.filter((child) => child.kind === "topic")) {
       const daily = subtreeDaily(nodes, fx.daily, area.topicId);
       expect(daily.slice(-7).reduce((sum, value) => sum + value, 0)).toBe(area.grow);

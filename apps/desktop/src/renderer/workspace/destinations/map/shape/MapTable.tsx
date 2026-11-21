@@ -28,8 +28,11 @@ export interface MapTableProps {
 export const rowIndent = (level: number): number => 8 + 12 * Math.min(Math.max(level, 0), 3);
 
 const head = "px-2 py-1.5 text-xs font-semibold text-secondary-foreground whitespace-nowrap";
-const selectedRow = "bg-surface-selected [box-shadow:inset_2px_0_0_0_var(--accent)]";
-const focusRing = "has-[:focus-visible]:[box-shadow:inset_0_0_0_2px_var(--accent)]";
+// The selected row: 2 px accent inset all round, as the chart's selected block (never a left bar,
+// which is the path's mark). Focus: a 2 px accent ring just outside the row, apart from selection.
+const selectedRow = "bg-surface-selected [box-shadow:inset_0_0_0_2px_var(--accent)]";
+const focusRing =
+  "has-[:focus-visible]:[outline:2px_solid_var(--accent)] has-[:focus-visible]:[outline-offset:-1px]";
 
 const growthText = (t: Translator, grow: number) =>
   grow > 0 ? `+${formatCount(t.locale, grow)}` : formatCount(t.locale, 0);
@@ -82,10 +85,7 @@ export function MapTable({
         data-row-key={key}
         className={cn(
           "border-t border-border first:border-t-0",
-          selected &&
-            (extra.root
-              ? "bg-surface-selected [box-shadow:inset_0_0_0_2px_var(--accent)]"
-              : selectedRow),
+          selected && selectedRow,
           focusRing
         )}
         {...(key === currentKey ? { "aria-current": "true" as const } : {})}
@@ -102,6 +102,7 @@ export function MapTable({
           >
             <span className={cn("min-w-0 [overflow-wrap:anywhere]", extra.root && "font-semibold")}>
               {name}
+              <span className="sr-only">{`, ${t("map.shape.table.level", { values: { level: formatCount(t.locale, level + 1) } })}`}</span>
             </span>
             {extra.health && extra.health !== "good" ? (
               <HealthMark t={t} health={extra.health} short glyphOnly className="shrink-0" />
@@ -127,6 +128,7 @@ export function MapTable({
   return (
     <div className="grid min-w-0 gap-2">
       <table className="w-full min-w-0 table-fixed border-collapse" data-map-table="">
+        <caption className="sr-only">{t("map.shape.table.caption")}</caption>
         <colgroup>
           <col />
           <col className="w-16" />

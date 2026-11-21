@@ -126,6 +126,8 @@ export function MapRoot({
             onChange={openLens}
           />
         )}
+        {/* The lens's own display control (Árvore: "Gráfico e tabela" / "Só tabela") lands here (T213). */}
+        {compact ? null : <div data-map-header-slot="" className="ml-auto flex items-center" />}
       </header>
       {/* The previous panel has no tabs to answer to: a tab panel there would point at nothing. */}
       <div

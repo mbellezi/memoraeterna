@@ -1,5 +1,6 @@
 import {
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -15,8 +16,10 @@ import {
   type VizFont
 } from "../../../../components/viz";
 import {
+  arvorePad,
   arvorePillFont,
   arvoreMove,
+  cellStepOf,
   type ArvInk,
   type ArvLayout,
   type ArvLine,
@@ -138,13 +141,66 @@ function AquiPill({
   );
 }
 
+/** Where a part sits in the tree, for a screen reader: level, place among its siblings, open or not. */
+interface PartAria {
+  level: number;
+  setsize: number;
+  posinset: number;
+  expanded: boolean | null;
+}
+
+/**
+ * Under a row whose subtopics are not drawn (the hoisted view's other topics), a 6 px strip split by
+ * its subtopics' notes, each filled with its own step: the row's inside at a glance (round 2, §3 b).
+ */
+function SubtopicStrip({ part }: { part: ArvPart }) {
+  const node = part.node;
+  if (part.kind !== "row" || !node || part.folded === 0) return null;
+  const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
+  const bottom = Math.max(part.y, ...part.lines.map((line) => line.top + line.lh));
+  const y = part.y + part.h - 9;
+  if (kids.length < 2 || y - bottom < 2) return null;
+  const x0 = part.x + arvorePad;
+  const width = part.w - 2 * arvorePad;
+  const total = kids.reduce((sum, child) => sum + child.notes, 0);
+  const starts = kids.map(
+    (_, index) =>
+      x0 + (kids.slice(0, index).reduce((sum, child) => sum + child.notes, 0) / total) * width
+  );
+  return (
+    <g aria-hidden="true" data-mark="strip">
+      {kids.map((child, index) => {
+        const w = (child.notes / total) * width;
+        const x = starts[index]!;
+        if (w < 2) return null;
+        return (
+          <rect
+            key={child.key}
+            x={round1(x)}
+            y={round1(y)}
+            width={round1(Math.max(1, w - 1))}
+            height={6}
+            style={{
+              fill: `var(${cell(cellStepOf(child.grow, child.notes))})`,
+              stroke: "var(--thread)",
+              strokeWidth: 0.5
+            }}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
 function Part({
   part,
   here,
   focusable,
   focused,
   label,
-  title
+  title,
+  aria,
+  selected
 }: {
   part: ArvPart;
   here: string;
@@ -152,6 +208,8 @@ function Part({
   focused: boolean;
   label: string;
   title: string;
+  aria: PartAria | undefined;
+  selected: boolean;
 }) {
   const direct = part.kind === "direct";
   return (
@@ -159,13 +217,21 @@ function Part({
       data-part={part.id}
       data-kind={part.kind}
       data-step={part.step}
-      {...(part.selected ? { "data-selected": "" } : {})}
+      {...(selected ? { "data-selected": "" } : {})}
       {...(part.here ? { "data-here": "" } : {})}
       {...(focusable
         ? {
             role: "treeitem",
             "aria-label": label,
-            "aria-selected": part.selected,
+            "aria-selected": selected,
+            ...(aria
+              ? {
+                  "aria-level": aria.level,
+                  "aria-setsize": aria.setsize,
+                  "aria-posinset": aria.posinset,
+                  ...(aria.expanded === null ? {} : { "aria-expanded": aria.expanded })
+                }
+              : {}),
             tabIndex: focused ? 0 : -1
           }
         : { "aria-hidden": true })}
@@ -178,8 +244,14 @@ function Part({
         width={part.w}
         height={part.h}
         rx={3}
-        style={{ fill: `var(${cell(part.step)})` }}
+        // A 1 px edge, so two blocks of one step never read as one (light mode above all).
+        style={{
+          fill: `var(${cell(part.step)})`,
+          stroke: direct ? "none" : "var(--thread)",
+          strokeWidth: 1
+        }}
       />
+      <SubtopicStrip part={part} />
       {direct ? (
         <rect
           x={round1(part.x + 0.5)}
@@ -205,7 +277,7 @@ function Part({
           data-mark="path"
         />
       ) : null}
-      {part.selected ? (
+      {selected ? (
         <rect
           x={round1(part.x + 1)}
           y={round1(part.y + 1)}
@@ -270,6 +342,48 @@ export function MapChart({
     svg.setAttribute("data-label-drift-px", String(round1(Math.max(0, drift))));
   }, [layout]);
 
+  // B2: a new layout (Enter opened a part, Esc went back, a zoom read arrived, the band's button)
+  // drops the old cursor and ring; when the focus was in the chart, or fell to the page because its
+  // part is gone, it moves to the new current part, so Esc and the arrows keep working.
+  const hadFocus = useRef(false);
+  const shownLayout = useRef(layout);
+  useLayoutEffect(() => {
+    if (shownLayout.current === layout) return;
+    shownLayout.current = layout;
+    setCursor(null);
+    setRing(false);
+    const svg = svgRef.current;
+    if (!svg || !hadFocus.current) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !svg.contains(active)) return;
+    const target =
+      selectedId !== null && layout.order.includes(selectedId) ? selectedId : layout.order[0];
+    if (target) svg.querySelector<SVGGElement>(`[data-part="${CSS.escape(target)}"]`)?.focus();
+  }, [layout, selectedId]);
+
+  const aria = useMemo(() => {
+    const byParent = new Map<string | null, ArvPart[]>();
+    const focusable = layout.parts.filter((part) => part.kind !== "direct");
+    for (const part of focusable) {
+      const list = byParent.get(part.parentId);
+      if (list) list.push(part);
+      else byParent.set(part.parentId, [part]);
+    }
+    const out = new Map<string, PartAria>();
+    for (const part of focusable) {
+      const siblings = byParent.get(part.parentId)!;
+      const drawnKids = byParent.has(part.id);
+      const hasKids = part.node?.children.some((child) => child.kind === "topic") ?? false;
+      out.set(part.id, {
+        level: part.column + 1,
+        setsize: siblings.length,
+        posinset: siblings.indexOf(part) + 1,
+        expanded: drawnKids ? true : hasKids ? false : null
+      });
+    }
+    return out;
+  }, [layout]);
+
   const moveTo = (id: string) => {
     setCursor(id);
     setRing(true);
@@ -315,13 +429,17 @@ export function MapChart({
       data-area-size={layout.areaSize}
       onKeyDown={onKeyDown}
       onFocus={(event) => {
+        hadFocus.current = true;
         const id = (event.target as Element).closest<SVGGElement>("[data-part]")?.dataset.part;
         if (id && id !== current) setCursor(id);
         // The ring shows for the keyboard only (focus-visible), never after a click.
         setRing((event.target as Element).matches(":focus-visible"));
       }}
       onBlur={(event) => {
-        if (!svgRef.current?.contains(event.relatedTarget as Node | null)) setRing(false);
+        const next = event.relatedTarget as Node | null;
+        if (!svgRef.current?.contains(next)) setRing(false);
+        // Focus that went elsewhere on purpose stays there; a part that vanished drops it to null.
+        if (next !== null && !svgRef.current?.contains(next)) hadFocus.current = false;
       }}
       onPointerMove={(event) => onHover(partAt(event))}
       onPointerLeave={() => onHover(null)}
@@ -398,6 +516,8 @@ export function MapChart({
             focused={part.id === current}
             label={partLabel(part)}
             title={partTitle(part)}
+            aria={aria.get(part.id)}
+            selected={part.id === selectedId}
           />
         ))}
       </g>

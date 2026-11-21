@@ -2872,9 +2872,7 @@
       },
       "changed": {
         "title": "Mudou hoje",
-        "none": "Nada mudou hoje.",
         "undo": "Desfazer",
-        "undoing": "Desfazendo...",
         "undone": "Mudança desfeita.",
         "blocked": "Não dá para desfazer agora: uma mudança posterior depende dela.",
         "failed": "Não foi possível desfazer a mudança. Tente novamente.",
@@ -5210,9 +5208,7 @@
   },
   "map": {
     "band": {
-      "action": "Voltar",
-      "back": "volta para {topic}, onde você estava.",
-      "whole": "Você está vendo a árvore inteira."
+      "action": "Voltar"
     },
     "chart": {
       "columns": {
@@ -5220,19 +5216,7 @@
         "subtopics": "Subtópicos",
         "topics": "Tópicos"
       },
-      "deeper": "{count} tópicos estão mais fundo: a tabela lista todos, e Enter amplia um ramo.",
-      "deeperOne": "1 tópico está mais fundo: a tabela o lista, e Enter amplia um ramo.",
-      "here": "aqui",
-      "label": "Árvore de tópicos. Cada bloco é um botão que seleciona um tópico: as setas movem e Enter amplia.",
-      "legend": {
-        "attention": "precisa de atenção",
-        "direct": "itens colocados direto no tópico",
-        "height": "Altura = itens (notas e fontes)",
-        "here": "aqui = contém onde você estava",
-        "selected": "selecionado"
-      },
-      "merged": "Blocos pequenos aparecem agrupados; a tabela lista cada um.",
-      "moreTopics": "mais {count} · {notes}"
+      "here": "aqui"
     },
     "count": {
       "topics": "{count} tópicos",
@@ -5265,18 +5249,22 @@
       "headline": "O grafo das conexões chega em breve"
     },
     "selected": {
-      "growth": "{growth} itens em {days} dias",
-      "growthOne": "{growth} item em {days} dias",
-      "subtopics": "{count} subtópicos diretos",
-      "subtopicsOne": "1 subtópico direto",
       "wholeTree": "Árvore inteira"
     },
     "shape": {
+      "among": "entre eles {name}",
       "areasOne": "{count} área",
       "areasOther": "{count} áreas",
+      "band": {
+        "hoistBusy": "A árvore tem {count} tópicos; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
+        "hoistHere": "A árvore tem {count} tópicos; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
+        "narrowBusy": "A árvore inteira não cabe nesta largura; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
+        "narrowHere": "A árvore inteira não cabe nesta largura; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
+        "showWhole": "Ver a árvore inteira",
+        "whole": "Você está vendo a árvore inteira. Esc volta para {name}, onde você estava."
+      },
       "chartLabel": "Árvore: altura é notas, a profundidade vai da esquerda para a direita, a cor é a parte que chegou em 7 dias. Setas movem, Enter abre um ramo.",
       "description": "Tamanho e saúde da árvore: {notes} em {topics}",
-      "descriptionPlain": "Tamanho e saúde da árvore.",
       "direct": "notas diretas {count}",
       "headline": {
         "all": "{name} recebeu todas as {total} notas novas da semana",
@@ -5288,14 +5276,14 @@
         "only": "{name} recebeu a única nota nova da semana"
       },
       "key": {
-        "direct": "notas diretas no tópico",
+        "direct": "notas diretas",
         "here": "onde você estava, e o caminho até lá",
         "lead": "altura = notas · cor = parte das notas que chegou em 7 dias:",
-        "loud": "15 % ou mais",
+        "loud": "{share} ou mais",
         "none": "nenhuma (sem +N)",
         "openOnly": "subtópicos só em {name} (↵ abre outra área)",
         "openOnlyHere": "subtópicos só em {name}, onde você estava (↵ abre outra área)",
-        "quiet": "menos de 15 %",
+        "quiet": "menos de {share}",
         "rolledSubtopicsOne": "{count} subtópico pequeno aparece junto a outros, em ordem de tamanho",
         "rolledSubtopicsOther": "{count} subtópicos pequenos aparecem juntos, em ordem de tamanho",
         "rolledTopicsOne": "{count} tópico pequeno aparece junto a outros, em ordem de tamanho",
@@ -5312,8 +5300,9 @@
         "topic": "tópico"
       },
       "panel": {
-        "empty": "Ainda sem subtópicos: as {notes} estão no próprio tópico.",
-        "error": "Não foi possível ler a forma do tópico.",
+        "emptyOne": "Ainda sem subtópicos: a {notes} é nota direta.",
+        "emptyOther": "Ainda sem subtópicos: as {notes} são notas diretas.",
+        "error": "Não foi possível ler os subtópicos deste tópico.",
         "openBranch": "Abrir no Ramo",
         "openTree": "Abrir na Árvore",
         "title": "Dentro deste tópico"
@@ -5332,12 +5321,21 @@
         "inArea": "tópico em {name}",
         "inTopic": "subtópico em {name}",
         "label": "Leitura da árvore",
-        "limit": "limite {limit}",
         "meterValue": "{count} · limite {limit}",
+        "nextStep": "Abra para ver as partes e decidir se algumas merecem um tópico próprio.",
         "noSubtopics": "nenhum subtópico",
         "noTopics": "nenhum tópico",
         "notesOne": "nota",
         "notesOther": "notas",
+        "only": {
+          "area": "Ver só esta área",
+          "topic": "Ver só este tópico"
+        },
+        "open": {
+          "area": "Abrir área",
+          "subtopic": "Abrir subtópico",
+          "topic": "Abrir tópico"
+        },
         "proposals": "Ver as propostas na Caixa de entrada",
         "share": "parte nova",
         "sparkLabel": "Notas nos últimos 90 dias: de {from} a {to}",
@@ -5355,8 +5353,12 @@
       "table": {
         "allRowsOne": "A {count} linha da árvore está em Só tabela.",
         "allRowsOther": "Todas as {count} linhas da árvore estão em Só tabela.",
+        "branchRowsOne": "A {count} linha de {name} está em Só tabela.",
+        "branchRowsOther": "Todas as {count} linhas de {name} estão em Só tabela.",
+        "caption": "Os números do gráfico, uma linha por área, tópico ou subtópico",
         "growth": "7 dias",
         "growthTip": "Notas que chegaram nos últimos 7 dias, no tópico e abaixo dele",
+        "level": "nível {level}",
         "name": "Área, tópico ou subtópico",
         "notes": "Notas"
       },
@@ -5373,13 +5375,6 @@
       "emptyBody": "Quando a primeira fonte virar notas, os tópicos nascem sozinhos e o mapa os mostra aqui.",
       "error": "Não foi possível carregar o mapa.",
       "errorKept": "Suas fontes e notas continuam intactas."
-    },
-    "table": {
-      "caption": "Os mesmos números do gráfico, uma linha por tópico",
-      "growth": "7 dias",
-      "health": "Saúde",
-      "notes": "Itens",
-      "topic": "Tópico"
     },
     "title": "Mapa",
     "warnings": {

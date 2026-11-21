@@ -4,15 +4,8 @@ import { createTranslator, messages, supportedLanguageCodes, type LanguageCode }
 
 import { topicCellKey } from "./icicle-layout";
 import type { ChangeAction, ChangeDetail, ShapeSnapshot } from "./shape-controller";
-import {
-  sample,
-  sampleChange,
-  sampleChangeSet,
-  sampleNodes,
-  sampleShape,
-  shapeId
-} from "./shape-fixtures";
-import { escapeStep, ShapeView, type ShapeViewProps } from "./ShapeView";
+import { sample, sampleChangeSet, sampleNodes, sampleShape, shapeId } from "./shape-fixtures";
+import { escapeStep, ShapeView, tableFooter, type ShapeViewProps } from "./ShapeView";
 
 const noop = () => undefined;
 
@@ -80,7 +73,7 @@ describe("the Árvore", () => {
     const html = view(snapshot());
     expect(html).toContain("data-arvore");
     expect(html).toMatch(
-      /TREE · 161\sNOTES · 3\sAREAS, \d+\sTOPICS, \d+\sSUBTOPICS · \+12\sIN 7\sDAYS/u
+      /TREE · 161\sNOTES · 3\sAREAS, \d+\sTOPICS, \d+\sSUBTOPICS · \+44\sIN 7\sDAYS/u
     );
     expect(html).toContain("received");
     expect(html).toContain("How to read");
@@ -134,11 +127,73 @@ describe("the Árvore", () => {
   it("says the zero growth in words, never +0", () => {
     const html = view(
       snapshot({
-        growth: { status: "ready", byTopic: new Map(), own: new Map(), daily: new Map() }
+        load: {
+          status: "ready",
+          shape: sampleShape({
+            nodes: sampleNodes().map((node) => ({ ...node, newThisWeek: 0 }))
+          })
+        }
       })
     );
     expect(html).toContain("NOTHING NEW IN 7 DAYS");
     expect(html).not.toContain("+0");
+  });
+});
+
+describe("round 2: level-aware actions, the footer, the key and the empty tree", () => {
+  const en = createTranslator("en");
+  const pt = createTranslator("pt-BR");
+
+  it("names its buttons by level, and a leaf has no zoom button", () => {
+    const area = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.memory)) }));
+    expect(area).toContain("Open area");
+    expect(area).toContain("Show only this area");
+    const topic = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.forgetting)) }));
+    expect(topic).toContain("Open topic");
+    expect(topic).toContain("Show only this topic");
+    const leaf = view(snapshot({ selectedKey: topicCellKey(shapeId(sample.retrieval)) }));
+    expect(leaf).toContain("Open topic");
+    expect(leaf).not.toContain("Show only this");
+  });
+
+  it("counts the table's rows with their root row, in the branch's words in a branch (S7)", () => {
+    expect(tableFooter(pt, 18, null)).toBe("Todas as 18 linhas da árvore estão em Só tabela.");
+    expect(tableFooter(pt, 7, "Memória e aprendizagem")).toBe(
+      "Todas as 7 linhas de Memória e aprendizagem estão em Só tabela."
+    );
+    expect(tableFooter(en, 1, "Ciência aberta")).toBe(
+      "The 1 row of Ciência aberta is in Table only."
+    );
+  });
+
+  it("puts the key's lead words inside its first item, so no separator follows them", () => {
+    const html = view(snapshot());
+    const items = html.split("data-viz-how-to-read-item").length - 1;
+    expect(items).toBeGreaterThanOrEqual(3);
+    expect(html).toMatch(
+      /height = notes · colour = share of the notes that arrived in 7 days:<\/span>/u
+    );
+    // One percent style, through the formatter: "15%" in English.
+    expect(html).toContain("15% or more");
+    expect(html).toContain("under 15%");
+  });
+
+  it("says the whole-tree band in the frame, once, with Esc and the origin (§3)", () => {
+    const origin = { topicId: shapeId(sample.forgetting), title: "Forgetting curve" };
+    const html = view(snapshot(), { origin, onBack: noop });
+    expect(html.match(/You are seeing the whole tree\./gu)).toHaveLength(1);
+    expect(html).toContain("Esc goes back to Forgetting curve, where you were.");
+  });
+
+  it("shows the empty state for notes with no topic yet (S8)", () => {
+    const root = sampleNodes()[0]!;
+    const notesOnly = sampleShape({
+      nodes: [{ ...root, items: 12, directItems: 12, children: 0 }],
+      summary: { ...sampleShape().summary, items: 12, topics: 0 }
+    });
+    const html = view(snapshot({ load: { status: "ready", shape: notesOnly } }));
+    expect(html).toContain("The map appears when there are topics");
+    expect(html).not.toContain("data-arvore");
   });
 });
 
@@ -245,22 +300,10 @@ describe("warnings and proposals", () => {
 });
 
 describe("what changed today", () => {
-  it("lists a change with its time, its before and after and an Undo", () => {
+  it("draws no list of the day's changes (the 7-day change list is a later card's)", () => {
     const html = view(snapshot());
-    expect(html).toContain("8 items moved when the structure was rebalanced");
-    expect(html).toMatch(/· \d{1,2}:\d{2}/);
-    expect(html).toContain(">Undo<");
-  });
-
-  it("offers no Undo for a change that cannot be undone, and says why when a later change depends on it", () => {
-    const html = (undo: "blocked" | "unavailable") =>
-      view(
-        snapshot({
-          load: { status: "ready", shape: sampleShape({ changedToday: [sampleChange({ undo })] }) }
-        })
-      );
-    expect(html("unavailable")).not.toContain(">Undo<");
-    expect(html("blocked")).toContain("It cannot be undone now: a later change depends on it.");
+    expect(html).not.toContain("8 items moved when the structure was rebalanced");
+    expect(html).not.toContain(">Undo<");
   });
 });
 

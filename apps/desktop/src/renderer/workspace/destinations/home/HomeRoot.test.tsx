@@ -215,7 +215,8 @@ describe("the parts of the day's page", () => {
     expect(words).toContain("Sua árvore");
     expect(words).toContain("412 notas em 38 tópicos");
     expect(words).toContain("4 níveis de profundidade");
-    expect(words).toContain("41 notas novas esta semana");
+    // The Home read carries no growth per area: the strip says no week's count (T213 round 2).
+    expect(words).not.toContain("notas novas esta semana");
     expect(words).toContain("1 tópico grande demais");
     expect(words).toContain("Ver no Mapa");
     expect(words).toContain("Nutrição 96");

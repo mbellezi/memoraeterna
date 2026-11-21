@@ -2872,9 +2872,7 @@
       },
       "changed": {
         "title": "Cambiato oggi",
-        "none": "Oggi non è cambiato nulla.",
         "undo": "Annulla",
-        "undoing": "Annullamento...",
         "undone": "Modifica annullata.",
         "blocked": "Non si può annullare ora: una modifica successiva ne dipende.",
         "failed": "Non è stato possibile annullare la modifica. Riprova.",
@@ -5210,9 +5208,7 @@
   },
   "map": {
     "band": {
-      "action": "Indietro",
-      "back": "torna a {topic}, dove eri.",
-      "whole": "Stai vedendo l’albero intero."
+      "action": "Indietro"
     },
     "chart": {
       "columns": {
@@ -5220,19 +5216,7 @@
         "subtopics": "Sottoargomenti",
         "topics": "Argomenti"
       },
-      "deeper": "{count} argomenti sono più in profondità: la tabella li elenca tutti e Invio ingrandisce un ramo.",
-      "deeperOne": "1 argomento è più in profondità: la tabella lo elenca e Invio ingrandisce un ramo.",
-      "here": "qui",
-      "label": "Albero degli argomenti. Ogni blocco è un pulsante che seleziona un argomento: le frecce si spostano e Invio ingrandisce.",
-      "legend": {
-        "attention": "richiede attenzione",
-        "direct": "elementi collocati direttamente nell’argomento",
-        "height": "Altezza = elementi (note e fonti)",
-        "here": "qui = contiene dove eri",
-        "selected": "selezionato"
-      },
-      "merged": "I blocchi piccoli sono raggruppati; la tabella elenca ciascuno.",
-      "moreTopics": "{count} in più · {notes}"
+      "here": "qui"
     },
     "count": {
       "topics": "{count} argomenti",
@@ -5265,18 +5249,22 @@
       "headline": "Il grafo delle connessioni arriverà presto"
     },
     "selected": {
-      "growth": "{growth} elementi in {days} giorni",
-      "growthOne": "{growth} elemento in {days} giorni",
-      "subtopics": "{count} sottoargomenti diretti",
-      "subtopicsOne": "1 sottoargomento diretto",
       "wholeTree": "Albero intero"
     },
     "shape": {
+      "among": "tra cui {name}",
       "areasOne": "{count} area",
       "areasOther": "{count} aree",
+      "band": {
+        "hoistBusy": "L’albero ha {count} argomenti; lo abbiamo aperto su {name}, l’area con più note nuove. Esc mostra l’albero intero.",
+        "hoistHere": "L’albero ha {count} argomenti; lo abbiamo aperto su {name}, dove eri. Esc mostra l’albero intero.",
+        "narrowBusy": "L’albero intero non entra in questa larghezza; lo abbiamo aperto su {name}, l’area con più note nuove. Esc mostra l’albero intero.",
+        "narrowHere": "L’albero intero non entra in questa larghezza; lo abbiamo aperto su {name}, dove eri. Esc mostra l’albero intero.",
+        "showWhole": "Vedi l’albero intero",
+        "whole": "Stai vedendo l’albero intero. Esc torna a {name}, dove eri."
+      },
       "chartLabel": "Albero: l’altezza sono le note, la profondità va da sinistra a destra, il colore è la parte arrivata in 7 giorni. Le frecce spostano, Invio apre un ramo.",
       "description": "Dimensione e salute dell’albero: {notes} in {topics}",
-      "descriptionPlain": "Dimensione e salute dell’albero.",
       "direct": "note dirette {count}",
       "headline": {
         "all": "{name} ha ricevuto tutte le {total} note nuove della settimana",
@@ -5288,14 +5276,14 @@
         "only": "{name} ha ricevuto l’unica nota nuova della settimana"
       },
       "key": {
-        "direct": "note dirette nell’argomento",
+        "direct": "note dirette",
         "here": "dove eri, e la strada fin lì",
         "lead": "altezza = note · colore = parte delle note arrivata in 7 giorni:",
-        "loud": "15 % o più",
+        "loud": "{share} o più",
         "none": "nessuna (niente +N)",
         "openOnly": "sottoargomenti solo in {name} (↵ apre un’altra area)",
         "openOnlyHere": "sottoargomenti solo in {name}, dove eri (↵ apre un’altra area)",
-        "quiet": "meno del 15 %",
+        "quiet": "meno di {share}",
         "rolledSubtopicsOne": "{count} sottoargomento piccolo appare con altri, per dimensione",
         "rolledSubtopicsOther": "{count} sottoargomenti piccoli appaiono insieme, per dimensione",
         "rolledTopicsOne": "{count} argomento piccolo appare con altri, per dimensione",
@@ -5312,8 +5300,9 @@
         "topic": "argomento"
       },
       "panel": {
-        "empty": "Ancora nessun sottoargomento: le sue {notes} sono nell’argomento stesso.",
-        "error": "Non è stato possibile leggere la forma dell’argomento.",
+        "emptyOne": "Ancora nessun sottoargomento: la sua {notes} è una nota diretta.",
+        "emptyOther": "Ancora nessun sottoargomento: le sue {notes} sono note dirette.",
+        "error": "Impossibile leggere i sottoargomenti di questo argomento.",
         "openBranch": "Apri in Ramo",
         "openTree": "Apri in Albero",
         "title": "Dentro di questo argomento"
@@ -5332,12 +5321,21 @@
         "inArea": "argomento in {name}",
         "inTopic": "sottoargomento in {name}",
         "label": "Lettura dell’albero",
-        "limit": "limite {limit}",
         "meterValue": "{count} · limite {limit}",
+        "nextStep": "Aprilo per vederne le parti e decidere se alcune meritano un argomento proprio.",
         "noSubtopics": "nessun sottoargomento",
         "noTopics": "nessun argomento",
         "notesOne": "nota",
         "notesOther": "note",
+        "only": {
+          "area": "Vedi solo quest’area",
+          "topic": "Vedi solo questo argomento"
+        },
+        "open": {
+          "area": "Apri area",
+          "subtopic": "Apri sottoargomento",
+          "topic": "Apri argomento"
+        },
         "proposals": "Vedi le proposte nella Posta in arrivo",
         "share": "parte nuova",
         "sparkLabel": "Note negli ultimi 90 giorni: da {from} a {to}",
@@ -5355,8 +5353,12 @@
       "table": {
         "allRowsOne": "La {count} riga dell’albero è in Solo tabella.",
         "allRowsOther": "Tutte le {count} righe dell’albero sono in Solo tabella.",
+        "branchRowsOne": "La {count} riga di {name} è in Solo tabella.",
+        "branchRowsOther": "Tutte le {count} righe di {name} sono in Solo tabella.",
+        "caption": "I numeri del grafico, una riga per area, argomento o sottoargomento",
         "growth": "7 giorni",
         "growthTip": "Note arrivate negli ultimi 7 giorni, nell’argomento e sotto",
+        "level": "livello {level}",
         "name": "Area, argomento o sottoargomento",
         "notes": "Note"
       },
@@ -5373,13 +5375,6 @@
       "emptyBody": "Quando la tua prima fonte diventa note, gli argomenti nascono da soli e la mappa li mostra qui.",
       "error": "Non è stato possibile caricare la mappa.",
       "errorKept": "Le tue fonti e le tue note sono intatte."
-    },
-    "table": {
-      "caption": "Gli stessi numeri del grafico, una riga per argomento",
-      "growth": "7 giorni",
-      "health": "Salute",
-      "notes": "Elementi",
-      "topic": "Argomento"
     },
     "title": "Mappa",
     "warnings": {

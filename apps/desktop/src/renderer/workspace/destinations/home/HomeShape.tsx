@@ -63,7 +63,8 @@ export function ShapeStrip({
       }
     }),
     shape.depth > 0 ? countText(t, "levels", shape.depth) : null,
-    shape.arrivalsThisWeek > 0 ? countText(t, "weekNotes", shape.arrivalsThisWeek) : null
+    // No week count over tiles that show no growth: the Home read carries none per root (T213).
+    null
   ].filter((part): part is string => part !== null);
   return (
     <section aria-label={t("home.shape.label")} className="grid min-w-0 gap-3">
@@ -335,7 +336,8 @@ function MoreSegment({
       data-shape-more=""
       // No topic, so no share of the notes: as wide as its own words on two lines (the fold's
       // width), and the named roots share the rest (gate U2, fifth reading).
-      style={{ flex: `0 0 ${more.width}px` }}
+      // To scale like the named roots (its notes), never narrower than its two lines of words.
+      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: more.width }}
     >
       <button
         type="button"
@@ -345,7 +347,8 @@ function MoreSegment({
         disabled={!onOpen}
         className={cn(
           cellClass,
-          "border-dashed border-border-strong bg-soft text-secondary-foreground"
+          // A solid chip: the dashed outline means notes filed on a topic itself, on the Map.
+          "border-border-strong bg-soft text-secondary-foreground"
         )}
       >
         {/* Two lines, the two counts: no "·" left dangling at the end of the first (T213 polish). */}

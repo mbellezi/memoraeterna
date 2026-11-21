@@ -8,12 +8,12 @@ import { arvKicker, arvNodeReadout, arvWholeReadout, arvWords, nodeName } from "
 /** The Árvore's words (F6 D9, design §5.2): forms with plural and zero in every language. */
 const pt = createTranslator("pt-BR");
 const shape = sampleShape();
-const own = new Map([
-  [shapeId(sample.forgetting), 8],
-  [shapeId(sample.memory), 1]
-]);
-const tree = (t = pt, growth: ReadonlyMap<string, number> = own) =>
-  buildArvTree(shape.nodes, growth, (node) => nodeName(t, node, true))!;
+// Growth is each node's own `newThisWeek` (B1); `quiet` reads the same tree with none.
+const quietShape = sampleShape({
+  nodes: shape.nodes.map((node) => ({ ...node, newThisWeek: 0 }))
+});
+const tree = (t = pt, source = shape) =>
+  buildArvTree(source.nodes, (node) => nodeName(t, node, true))!;
 
 describe("the Árvore's words", () => {
   it("says the direct notes in one form, without a separator, and the roll's group growth", () => {
@@ -28,9 +28,9 @@ describe("the Árvore's words", () => {
 
   it("states the kicker's counts and its zero growth in words", () => {
     expect(arvKicker(pt, tree(), true)).toMatch(
-      /^Árvore · 161\snotas · 3\sáreas, .* · \+9\sem 7\sdias$/u
+      /^Árvore · 161\snotas · 3\sáreas, .* · \+44\sem 7\sdias$/u
     );
-    expect(arvKicker(pt, tree(pt, new Map()), true)).toMatch(/nada novo em 7\sdias$/u);
+    expect(arvKicker(pt, tree(pt, quietShape), true)).toMatch(/nada novo em 7\sdias$/u);
     for (const code of supportedLanguageCodes) {
       const t = createTranslator(code);
       expect(arvKicker(t, tree(t), true)).not.toMatch(/\{|\}|\[\[/u);
@@ -47,7 +47,7 @@ describe("the Árvore's words", () => {
     });
     expect(readout.facts.map((fact) => fact.value)).toEqual(["26", "2", "+8"]);
     expect(readout.facts[2]!.label).toMatch(/^em 7\sdias \(31\s?%\)$/u);
-    const quiet = findArvNode(root, topicKey(shapeId(sample.literature)))!;
+    const quiet = findArvNode(root, topicKey(shapeId(sample.science)))!;
     const still = arvNodeReadout(pt, quiet, arvPath(root, quiet.key), {
       warnings: [],
       nodes: shape.nodes,
@@ -56,7 +56,7 @@ describe("the Árvore's words", () => {
     expect(still.facts[2]).toMatchObject({ value: "0", label: "nada novo em 7 dias" });
   });
 
-  it("measures a fan-out warning against its limit when the read gives one", () => {
+  it("measures a fan-out warning against the configuration's limit (S5: never the read's)", () => {
     const root = tree();
     const node = findArvNode(root, topicKey(shapeId(sample.memory)))!;
     const warned = { ...node, health: "attention" as const };
@@ -65,7 +65,7 @@ describe("the Árvore's words", () => {
         {
           topicId: node.topicId,
           code: "fan-out-outside-range",
-          params: { value: 7, limit: 6, severity: "soft" },
+          params: { value: 13, severity: "soft" },
           changeSetId: null,
           pendingReview: false
         }
@@ -75,15 +75,15 @@ describe("the Árvore's words", () => {
     });
     expect(readout.warning).toEqual({
       word: "grande demais",
-      text: "7 tópicos diretos; o limite é 6."
+      text: "13 tópicos diretos; o limite é 12."
     });
-    expect(readout.meter).toMatchObject({ value: 7, limit: 6, valueText: "7 · limite 6" });
+    expect(readout.meter).toMatchObject({ value: 13, limit: 12, valueText: "13 · limite 12" });
   });
 
   it("reads the whole tree with its new notes by area, busiest first", () => {
     const whole = arvWholeReadout(pt, tree(), true, []);
     expect(whole.title).toBe("Árvore inteira");
-    expect(whole.bars[0]).toMatchObject({ grow: 9, step: 1 });
+    expect(whole.bars[0]).toMatchObject({ grow: 36, step: 2 });
     expect(whole.warnings).toEqual([]);
   });
 });

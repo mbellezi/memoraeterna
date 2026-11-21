@@ -8,6 +8,7 @@ import type {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 import { countLabel, type HealthTone } from "../../../../components/topic-page/topic-page-model";
 import { countPhrase, formatCount, sentenceCase } from "../../../../components/viz";
 import { isSingular } from "../../../../lib/plural";
@@ -548,7 +549,8 @@ export function arvWords(t: Translator): ArvWords {
     direct: (n) => t("map.shape.direct", { values: { count: count(n) } }),
     unsorted: (n) => t("map.shape.unsorted", { values: { count: count(n) } }),
     plusGroup: (n) => t("map.shape.plusGroup", { values: { count: count(n) } }),
-    here: t("map.chart.here")
+    here: t("map.chart.here"),
+    among: (name) => t("map.shape.among", { values: { name } })
   };
 }
 
@@ -715,7 +717,10 @@ export function arvPartLabel(t: Translator, part: ArvPart): string {
           ? member.unsorted
             ? words.unsorted(member.notes)
             : words.direct(member.notes)
-          : `${member.name} ${formatCount(t.locale, member.notes)}`
+          : // S10: a rolled member with a warning says it too.
+            [member.name, formatCount(t.locale, member.notes)]
+              .concat(member.health !== "good" ? [t(arvHealthWordKeys[member.health])] : [])
+              .join(" ")
       )
       .join(", ");
     const topics = part.members.filter((member) => member.kind === "topic").length;
@@ -738,6 +743,10 @@ export function arvPartLabel(t: Translator, part: ArvPart): string {
     node.kind === "direct" ? null : countPhrase(t, "notes", node.notes),
     growth,
     node.health !== "good" ? t(arvHealthWordKeys[node.health]) : null,
+    // Children a row names itself: their warnings are named with it (S10).
+    ...(part.inline ?? [])
+      .filter((child) => child.kind === "topic" && child.health !== "good")
+      .map((child) => `${child.name}: ${t(arvHealthWordKeys[child.health])}`),
     part.here ? t("map.chart.here") : null
   ];
   return parts.filter((each): each is string => each !== null && each.length > 0).join(", ");
@@ -772,6 +781,8 @@ export interface ArvMeter {
 export interface ArvSpark {
   values: number[];
   label: string;
+  /** "41 → 64", printed above the line. */
+  range: string;
   start: string;
   week: string;
 }
@@ -798,11 +809,15 @@ function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
   );
   if (!warning) return null;
   const value = warning.params.value;
-  const limit = warning.params.limit;
+  // S5: the invariant reports the value only; its limit is the topic-tree configuration's own
+  // (`fanOut.max`, or `hardMax` past the hard limit: invariants.ts I3), read here, never sent.
+  const { fanOut } = defaultTopicTreeConfig;
+  // Below the band (one child) the generic reason reads better than a limit (single-child, I6).
+  if (typeof value === "number" && value < fanOut.min) return null;
   return {
     warning,
     value: typeof value === "number" ? value : null,
-    limit: typeof limit === "number" ? limit : null
+    limit: warning.code === "fan-out-above-hard-max" ? fanOut.hardMax : fanOut.max
   };
 }
 
@@ -833,8 +848,9 @@ export function arvNodeReadout(
     daily: ReadonlyMap<string, readonly number[]> | null;
   }
 ): ArvNodeReadout {
-  const children = topicsOf(node).length;
-  const deeper = countTopicsBelow(node) - children;
+  // S6: the read's own child count (`children`), listed or not.
+  const children = node.subtopics;
+  const deeper = Math.max(0, countTopicsBelow(node) - topicsOf(node).length);
   const childDepth = node.depth + 1;
   const counted = (n: number, depth: number) =>
     n === 0
@@ -866,9 +882,10 @@ export function arvNodeReadout(
   let warning: ArvWarningLine | null = null;
   let meter: ArvMeter | null = null;
   if (node.health !== "good") {
-    const fan = fanOutOf(input.warnings, node.topicId);
+    // A leaf has no children to count: it prints no fan-out line (S6).
+    const fan = children > 0 ? fanOutOf(input.warnings, node.topicId) : null;
     const shown = fan?.value ?? children;
-    if (fan && fan.limit !== null) {
+    if (fan) {
       warning = {
         word: t("map.shape.readout.tooBig"),
         text: t("map.shape.readout.fanOut", {
@@ -907,6 +924,7 @@ export function arvNodeReadout(
       spark = {
         values,
         label: t("map.shape.readout.sparkLabel", { values: { from, to } }),
+        range: `${from} → ${to}`,
         start: t("map.shape.readout.sparkStart", { values: { count: from } }),
         week: t("map.shape.readout.sparkWeek", {
           values: {
@@ -993,17 +1011,20 @@ export function arvWholeReadout(
     if (!node) return;
     const fan = fanOutOf([warning], warning.topicId);
     const shown = fan?.value ?? topicsOf(node).length;
-    const counted =
-      node.depth + 1 <= 2 ? countPhrase(t, "topics", shown) : countPhrase(t, "subtopics", shown);
+    // Each row names its cause: "7 tópicos diretos; o limite é 6." (round 2, §3).
     rows.push({
       key: `${warning.topicId}:${warning.code}:${index}`,
       cellKey: node.key,
       name: node.name,
       where: whereText(t, node, path.at(-2)),
-      measure:
-        fan && fan.limit !== null
-          ? `${counted} · ${t("map.shape.readout.limit", { values: { limit: formatCount(t.locale, fan.limit) } })}`
-          : reasonText(t, warning),
+      measure: fan
+        ? t("map.shape.readout.fanOut", {
+            values: {
+              count: `${formatCount(t.locale, shown)} ${directChildrenLabel(t, shown, node.depth + 1)}`,
+              limit: formatCount(t.locale, fan.limit)
+            }
+          })
+        : reasonText(t, warning),
       tone: warning.params.severity === "hard" ? "danger" : "warning"
     });
   });

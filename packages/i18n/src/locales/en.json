@@ -2872,9 +2872,7 @@
       },
       "changed": {
         "title": "Changed today",
-        "none": "Nothing changed today.",
         "undo": "Undo",
-        "undoing": "Undoing...",
         "undone": "Change undone.",
         "blocked": "It cannot be undone now: a later change depends on it.",
         "failed": "The change could not be undone. Try again.",
@@ -5210,9 +5208,7 @@
   },
   "map": {
     "band": {
-      "action": "Back",
-      "back": "goes back to {topic}, where you were.",
-      "whole": "You are seeing the whole tree."
+      "action": "Back"
     },
     "chart": {
       "columns": {
@@ -5220,19 +5216,7 @@
         "subtopics": "Subtopics",
         "topics": "Topics"
       },
-      "deeper": "{count} topics sit deeper: the table lists them all, and Enter zooms into a branch.",
-      "deeperOne": "1 topic sits deeper: the table lists it, and Enter zooms into a branch.",
-      "here": "here",
-      "label": "Topic tree. Each block is a button that selects a topic: arrows move, Enter zooms in.",
-      "legend": {
-        "attention": "needs attention",
-        "direct": "items placed directly in the topic",
-        "height": "Height = items (notes and sources)",
-        "here": "here = holds where you were",
-        "selected": "selected"
-      },
-      "merged": "Small blocks are grouped; the table lists each one.",
-      "moreTopics": "{count} more · {notes}"
+      "here": "here"
     },
     "count": {
       "topics": "{count} topics",
@@ -5265,18 +5249,22 @@
       "headline": "The graph of connections is on its way"
     },
     "selected": {
-      "growth": "{growth} items in {days} days",
-      "growthOne": "{growth} item in {days} days",
-      "subtopics": "{count} direct subtopics",
-      "subtopicsOne": "1 direct subtopic",
       "wholeTree": "Whole tree"
     },
     "shape": {
+      "among": "including {name}",
       "areasOne": "{count} area",
       "areasOther": "{count} areas",
+      "band": {
+        "hoistBusy": "The tree has {count} topics; we opened it at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "hoistHere": "The tree has {count} topics; we opened it at {name}, where you were. Esc shows the whole tree.",
+        "narrowBusy": "The whole tree does not fit this width; we opened it at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "narrowHere": "The whole tree does not fit this width; we opened it at {name}, where you were. Esc shows the whole tree.",
+        "showWhole": "Show the whole tree",
+        "whole": "You are seeing the whole tree. Esc goes back to {name}, where you were."
+      },
       "chartLabel": "Tree: height is notes, depth runs left to right, colour is the share that arrived in 7 days. Arrows move, Enter opens a branch.",
       "description": "Size and health of the tree: {notes} in {topics}",
-      "descriptionPlain": "Size and health of the tree.",
       "direct": "direct notes {count}",
       "headline": {
         "all": "{name} received all {total} of the week’s new notes",
@@ -5288,14 +5276,14 @@
         "only": "{name} received the week’s only new note"
       },
       "key": {
-        "direct": "notes filed on the topic itself",
+        "direct": "direct notes",
         "here": "where you were, and the way there",
         "lead": "height = notes · colour = share of the notes that arrived in 7 days:",
-        "loud": "15 % or more",
+        "loud": "{share} or more",
         "none": "none (no +N)",
         "openOnly": "subtopics only in {name} (↵ opens another area)",
         "openOnlyHere": "subtopics only in {name}, where you were (↵ opens another area)",
-        "quiet": "under 15 %",
+        "quiet": "under {share}",
         "rolledSubtopicsOne": "{count} small subtopic is named with others, in size order",
         "rolledSubtopicsOther": "{count} small subtopics appear together, in size order",
         "rolledTopicsOne": "{count} small topic is named with others, in size order",
@@ -5312,8 +5300,9 @@
         "topic": "topic"
       },
       "panel": {
-        "empty": "No subtopics yet: its {notes} sit in the topic itself.",
-        "error": "The topic’s shape could not be read.",
+        "emptyOne": "No subtopics yet: its {notes} is a direct note.",
+        "emptyOther": "No subtopics yet: its {notes} are direct notes.",
+        "error": "Could not read this topic’s subtopics.",
         "openBranch": "Open in Branch",
         "openTree": "Open in Tree",
         "title": "Inside this topic"
@@ -5332,12 +5321,21 @@
         "inArea": "topic in {name}",
         "inTopic": "subtopic in {name}",
         "label": "Tree readout",
-        "limit": "limit {limit}",
         "meterValue": "{count} · limit {limit}",
+        "nextStep": "Open it to see its parts and decide whether some of them belong in a topic of their own.",
         "noSubtopics": "no subtopics",
         "noTopics": "no topics",
         "notesOne": "note",
         "notesOther": "notes",
+        "only": {
+          "area": "Show only this area",
+          "topic": "Show only this topic"
+        },
+        "open": {
+          "area": "Open area",
+          "subtopic": "Open subtopic",
+          "topic": "Open topic"
+        },
         "proposals": "See the proposals in the Inbox",
         "share": "new share",
         "sparkLabel": "Notes in the last 90 days: from {from} to {to}",
@@ -5355,8 +5353,12 @@
       "table": {
         "allRowsOne": "The tree’s {count} row is in Table only.",
         "allRowsOther": "All {count} rows of the tree are in Table only.",
+        "branchRowsOne": "The {count} row of {name} is in Table only.",
+        "branchRowsOther": "All {count} rows of {name} are in Table only.",
+        "caption": "The chart’s numbers, one row per area, topic or subtopic",
         "growth": "7 days",
         "growthTip": "Notes that arrived in the last 7 days, in the topic and below it",
+        "level": "level {level}",
         "name": "Area, topic or subtopic",
         "notes": "Notes"
       },
@@ -5373,13 +5375,6 @@
       "emptyBody": "When your first source becomes notes, topics are born on their own and the map shows them here.",
       "error": "The map could not be loaded.",
       "errorKept": "Your sources and notes are untouched."
-    },
-    "table": {
-      "caption": "The same numbers as the chart, one row per topic",
-      "growth": "7 days",
-      "health": "Health",
-      "notes": "Items",
-      "topic": "Topic"
     },
     "title": "Map",
     "warnings": {

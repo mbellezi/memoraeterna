@@ -95,13 +95,14 @@ const byNotesThenName = (a: ArvNode, b: ArvNode): number =>
   b.notes - a.notes || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.key < b.key ? -1 : 1);
 
 /**
- * The tree of a `topics.shape` read with each topic's own 7-day arrivals (`own`, D20's definition,
- * `topicNewItemsSql`): a node's growth is its own plus its children's, and a topic with subtopics and
- * notes filed on itself gets a direct part. Returns null for an empty or rootless read.
+ * The tree of a `topics.shape` read (F6 D9, refresh 2026-11-20): each part's growth is the read's own
+ * `newThisWeek` (the topic and everything under it), so the "+N" and the fill never wait for, or
+ * fall back to zero without, the history read (which feeds the sparkline only). A topic with
+ * subtopics and notes filed on itself gets a direct part, whose growth is the topic's less its
+ * children's. Returns null for an empty or rootless read.
  */
 export function buildArvTree(
   nodes: readonly TopicShapeNode[],
-  own: ReadonlyMap<string, number> | null,
   nameOf: (node: TopicShapeNode) => string,
   options: { wholeTree: boolean; baseDepth?: number } = { wholeTree: true }
 ): ArvNode | null {
@@ -127,8 +128,8 @@ export function buildArvTree(
       listedNotes += built.notes;
     }
     children.sort(byNotesThenName);
-    let grow = own?.get(node.id) ?? 0;
-    for (const child of children) grow += child.grow;
+    const grow = Math.max(0, node.newThisWeek);
+    const childGrow = children.reduce((sum, child) => sum + child.grow, 0);
     if (children.length > 0 && node.directItems > 0) {
       children.push({
         key: depth === baseDepth && options.wholeTree ? "unsorted" : `direct:${node.id}`,
@@ -136,7 +137,7 @@ export function buildArvTree(
         topicId: node.id,
         name: "",
         notes: node.directItems,
-        grow: own?.get(node.id) ?? 0,
+        grow: Math.max(0, grow - childGrow),
         health: "good",
         subtopics: 0,
         children: [],
@@ -229,6 +230,8 @@ export interface ArvWords {
   plusGroup: (n: number) => string;
   /** "aqui". */
   here: string;
+  /** "entre eles Medida de savings": the path's child named after a folded row's count. */
+  among: (name: string) => string;
 }
 
 export type ArvInk = "primary" | "secondary" | "tertiary";
@@ -424,13 +427,22 @@ export function planSiblings(
   const sum = (run: readonly Placed[]) => run.reduce((total, p) => total + p.h, 0);
   const tail = (from: number, direct: boolean) => [...tops.slice(from), ...(direct ? directs : [])];
   const short = (run: readonly Placed[]) => run.length < 2 || small(sum(run) - arvoreGap);
-  while (f > 0 && !kept(tops[f - 1]!) && short(tail(f, withDirect))) f -= 1;
+  // A sibling that would open (it has topics below and the height to show them) is never pulled into
+  // a roll, and the first column (`forced`) never absorbs: a short roll stays short (B3).
+  const opens = (p: Placed) =>
+    p.node.children.some((child) => child.kind === "topic") && p.h >= arvoreOpenMin;
+  let blocked = forced;
+  while (!blocked && f > 0 && short(tail(f, withDirect))) {
+    const before = tops[f - 1]!;
+    if (kept(before) || opens(before)) blocked = true;
+    else f -= 1;
+  }
   let directIn = withDirect;
   // The direct notes stand after the tail in the sort order: taking them keeps the run in one piece.
   if (short(tail(f, directIn)) && !directIn && directs.length > 0) directIn = true;
   const run = tail(f, directIn);
   const whole = f === 0 && (directIn || directs.length === 0);
-  if (short(run) && !whole && !forced) return { ok: false, out: [], whole: false };
+  if (short(run) && !whole && !forced && !blocked) return { ok: false, out: [], whole: false };
   const rolled: PlanItem = { roll: true, run, off: run[0]!.off, h: sum(run) };
   const out: PlanItem[] = [...tops.slice(0, f).map(one), rolled];
   if (!directIn) out.push(...directs.map(one));
@@ -547,9 +559,17 @@ const plusWidth = (grow: number, words: ArvWords, measure: MeasureText) =>
   grow > 0 ? measure(plusText(grow, words), plusFont) * measureMargin + 12 : 0;
 const pillWidth = (words: ArvWords, measure: MeasureText) => measure(words.here, pillFont) + 12;
 
+/** A topic with a warning (the ⚠ is drawn wherever it is drawn or named: S10). */
+const warned = (node: ArvNode) => node.kind === "topic" && node.health !== "good";
+/** A row carries the ⚠ for itself and for the children it names inline. */
+const rowWarns = (part: ArvPart) =>
+  part.kind === "row" &&
+  part.node !== null &&
+  (warned(part.node) || (part.inline ?? []).some(warned));
+
 /** Room the marks after a name need: ⚠ (14 + 6) and the "aqui" pill (+ 6). */
 function marksWidth(part: ArvPart, words: ArvWords, measure: MeasureText): number {
-  const warn = part.node && part.node.health !== "good" && part.kind === "row" ? 20 : 0;
+  const warn = rowWarns(part) ? 20 : 0;
   return warn + (part.here ? pillWidth(words, measure) + 6 : 0);
 }
 
@@ -564,7 +584,7 @@ function marksAfter(
 ): ArvMark[] {
   const marks: ArvMark[] = [];
   let at = x;
-  if (part.node && part.node.health !== "good" && part.kind === "row") {
+  if (rowWarns(part)) {
     marks.push({ kind: "warn", x: round1(at), y: round1(top + (lh - 14) / 2), w: 14, h: 14 });
     at += 20;
   }
@@ -572,9 +592,10 @@ function marksAfter(
     marks.push({
       kind: "aqui",
       x: round1(at),
-      y: round1(top + (lh - 16) / 2),
+      // 14 px tall, so a 16 px row's 2 px selection inset never clips it.
+      y: round1(top + (lh - 14) / 2),
       w: round1(pillWidth(words, measure)),
-      h: 16
+      h: 14
     });
   return marks;
 }
@@ -584,36 +605,36 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
   const ink = metaInk(part.step);
   const lineCount = part.h >= 28 ? Math.max(1, Math.floor((part.h - 1) / 14)) : 1;
   const lh = Math.min(16, (part.h - 1) / lineCount);
-  const room = part.w - 2 * arvorePad;
+  // A rolled member with a warning: the ⚠ after the roll's words, its room kept (S10).
+  const warnRoll = part.members.some(warned);
+  const room = part.w - 2 * arvorePad - (warnRoll ? 20 : 0);
   const group = part.grow > 0 ? words.plusGroup(part.grow) : "";
   const bare = part.grow > 0 ? plusText(part.grow, words) : "";
   const widthOf = (text: string) => (text ? measure(text, plusFont) * measureMargin + 12 : 0);
-  // Tries, best first (round-4 polish: a bare "+N" beside one member reads as that member's):
-  // "+N no grupo" on the last line; the bare "+N" centred on the right edge (one-line roll: beside
-  // it); then, rather than cut a name, "+N no grupo" and the bare "+N" at the first line's end.
-  type Try = { plus: string; where: "last" | "edge" | "first" };
+  // Tries, best first (S1: a bare "+N" beside a member reads as that member's): "+N no grupo" at
+  // on its own line under the members (a taller roll), else at the end of the last line; a bare "+N" only
+  // on a one-line roll. Fewer members ("e mais N") come before the "+N" ever moves.
+  type Try = { plus: string; where: "last" | "own" };
   const tries: Try[] =
     part.grow === 0
       ? [{ plus: "", where: "last" }]
-      : [
-          { plus: group, where: "last" },
-          { plus: bare, where: lineCount === 1 ? "last" : "edge" },
-          ...(lineCount > 1
-            ? [
-                { plus: group, where: "first" as const },
-                { plus: bare, where: "first" as const }
-              ]
-            : [])
-        ];
+      : lineCount === 1
+        ? [
+            { plus: group, where: "last" },
+            { plus: bare, where: "last" }
+          ]
+        : [
+            { plus: group, where: "own" },
+            { plus: group, where: "last" }
+          ];
   let chosen: { lay: ListLayout; plus: Try } | null = null;
   for (const option of tries) {
     const reserve = widthOf(option.plus);
-    const first =
-      option.where === "first" || option.where === "edge" || lineCount === 1
-        ? room - reserve
-        : room;
-    const rest = option.where === "first" ? room : room - reserve;
-    const lay = layoutList(part.members, { first, rest, maxLines: lineCount, ink }, measure, words);
+    const own = option.where === "own";
+    const first = !own && lineCount === 1 ? room - reserve : room;
+    const rest = own ? room : room - reserve;
+    const maxLines = own ? lineCount - 1 : lineCount;
+    const lay = layoutList(part.members, { first, rest, maxLines, ink }, measure, words);
     // A roll of two or more lines names at least two members; "+N" on the last line needs it filled.
     if (lay && (lay.lines.length < 2 || lay.shown >= Math.min(2, lay.total))) {
       chosen = { lay, plus: option };
@@ -645,14 +666,19 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
     part.cut = true;
     part.labelled = true;
     if (part.grow > 0) {
-      part.plus = plusLine(part, top, bare, measure);
+      // A bare "+N" only on a one-line roll; a taller one gives "+N no grupo" its own line.
+      part.plus =
+        lineCount > 1
+          ? plusLine(part, Math.min(top + 16, part.y + part.h - 16), group, measure)
+          : plusLine(part, top, bare, measure);
       part.printed = part.grow;
     }
     return;
   }
   const { lay, plus } = chosen;
   // "+N no grupo" under a one-line list in a taller roll takes a line of its own.
-  const ownLine = plus.where === "last" && lineCount > 1 && lay.lines.length === 1 && part.grow > 0;
+  const ownLine =
+    part.grow > 0 && lineCount > 1 && (plus.where === "own" || lay.lines.length === 1);
   const blockLines = lay.lines.length + (ownLine ? 1 : 0);
   const top = part.y + Math.max(0, Math.min(4, (part.h - blockLines * lh) / 2));
   part.lines = lay.lines.map((members, index) =>
@@ -662,17 +688,22 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
   part.labelled = true;
   if (part.grow > 0) {
     const lastTop = top + (blockLines - 1) * lh;
-    part.plus =
-      plus.where === "edge"
-        ? plusLine(part, part.y + (part.h - 16) / 2, plus.plus, measure)
-        : plusLine(
-            part,
-            (plus.where === "first" ? top : lastTop) + (lh - 16) / 2,
-            plus.plus,
-            measure
-          );
+    part.plus = plusLine(part, lastTop + (lh - 16) / 2, plus.plus, measure);
     part.printed = part.grow;
   }
+}
+
+/** The ⚠ of a roll that holds a member with a warning, after its last line's words (S10). */
+function warnAfterRoll(part: ArvPart): void {
+  const last = part.lines.at(-1);
+  if (!last || !part.members.some(warned)) return;
+  part.marks.push({
+    kind: "warn",
+    x: round1(last.x + last.width + 6),
+    y: round1(last.top + (last.lh - 14) / 2),
+    w: 14,
+    h: 14
+  });
 }
 
 /** A direct-notes part: "notas diretas 12" (one form) and its "+N". */
@@ -750,14 +781,32 @@ function labelRow(
           [12, 16]
         ]
       : [[12, 16]];
-  const tailRuns = (colon: boolean, withChild: boolean): ArvRun[] => [
+  const tailRuns = (colon: boolean, withChild: boolean, withFold = true): ArvRun[] => [
     { text: ` ${words.number(node.notes)}`, font: metaFont, ink },
-    ...(foldWords ? [{ text: foldWords + (colon ? ":" : ""), font: metaFont, ink }] : []),
+    ...(foldWords && withFold
+      ? [{ text: foldWords + (colon ? ":" : ""), font: metaFont, ink }]
+      : []),
     ...(withChild && pathChild
-      ? [{ text: `${separator}${pathChild.name}`, font: metaFont, ink: "primary" as const }]
+      ? [
+          {
+            text:
+              foldWords && withFold
+                ? `, ${words.among(pathChild.name)}`
+                : `${separator}${pathChild.name}`,
+            font: metaFont,
+            ink: "primary" as const
+          }
+        ]
       : [])
   ];
-  for (const withChild of pathChild ? [true, false] : [false]) {
+  // S2: a name is never cut to keep words after it: drop the path child, then the fold words, and
+  // only then wrap to more lines or smaller type (the loops below), before any cut.
+  const variants: [boolean, boolean][] = [
+    ...(pathChild ? ([[true, true]] as [boolean, boolean][]) : []),
+    [false, true],
+    ...(foldWords && !part.inline ? ([[false, false]] as [boolean, boolean][]) : [])
+  ];
+  for (const [withChild, withFold] of variants) {
     for (const [size, lh] of sizes) {
       const font = ui(size, weight);
       // Up to three lines where the row is tall enough (a long name in a narrow column, 960 px).
@@ -774,7 +823,8 @@ function labelRow(
           wrapped = { ...wrapped, lines: splitInTwo(node.name, measure, font) };
         if (wrapped.cut || wrapped.lines.length !== nameLines) continue;
         const lastWidth = measure(wrapped.lines.at(-1)!, font);
-        if (!fitsRoom(lastWidth + runsWidth(tailRuns(false, withChild), measure), room)) continue;
+        if (!fitsRoom(lastWidth + runsWidth(tailRuns(false, withChild, withFold), measure), room))
+          continue;
         const blockH = nameLines * lh;
         let list: ListLayout | null = null;
         let below = false;
@@ -797,7 +847,8 @@ function labelRow(
           if (!list) {
             const after =
               room -
-              (lastWidth + runsWidth(tailRuns(true, withChild), measure)) * measureMargin -
+              (lastWidth + runsWidth(tailRuns(true, withChild, withFold), measure)) *
+                measureMargin -
               6;
             list = layoutList(
               part.inline,
@@ -818,7 +869,7 @@ function labelRow(
         const lines: ArvLine[] = wrapped.lines.map((text, index) => {
           const runs: ArvRun[] = [{ text, font, ink: "primary" }];
           if (index === nameLines - 1) {
-            runs.push(...tailRuns(list !== null && !below, withChild));
+            runs.push(...tailRuns(list !== null && !below, withChild, withFold));
             if (list && !below)
               runs.push({ text: " ", font: metaFont, ink }, ...listRuns(list.lines[0]!, ink));
           }
@@ -851,7 +902,7 @@ function labelRow(
   }
   // Nothing whole fits: one line, the name cut at a word, the count and the fold kept.
   const font = ui(12, weight);
-  const tail = tailRuns(false, false);
+  const tail = tailRuns(false, false, false);
   const cut = wrapTextBalanced(node.name, room / measureMargin - runsWidth(tail, measure), {
     measure,
     font,
@@ -859,7 +910,10 @@ function labelRow(
     maxLines: 1
   });
   const top = part.y + Math.max(0, (part.h - 16) / 2);
-  const runs: ArvRun[] = [{ text: cut.lines[0] ?? "", font, ink: "primary" }, ...tail];
+  // Never a bare "…": at least the first word stands before it.
+  const head = cut.lines[0] ?? "";
+  const named = head === "" || head === "…" ? `${node.name.split(" ")[0] ?? node.name}…` : head;
+  const runs: ArvRun[] = [{ text: named, font, ink: "primary" }, ...tail];
   const shown = line(part.x + arvorePad, top, 16, runs, measure);
   part.lines = [shown];
   part.marks = marksAfter(part, shown.x + shown.width + 6, top, 16, words, measure);
@@ -1040,14 +1094,19 @@ export function rulerStep(total: number): { step: number; label: number } {
   return { step: Math.max(1, step), label: Math.max(1, label) };
 }
 
-function rulerTicks(total: number, y0: number, y1: number, words: ArvWords): ArvTick[] {
+function rulerTicks(
+  total: number,
+  y0: number,
+  y1: number,
+  words: ArvWords,
+  yOf: (value: number) => number = (value) => y0 + (value * (y1 - y0)) / total
+): ArvTick[] {
   const { step, label } = rulerStep(total);
-  const k = (y1 - y0) / total;
   const ticks: ArvTick[] = [];
   for (let value = 0; value < total; value += step) {
     const major = Math.abs(value / label - Math.round(value / label)) < 1e-9;
     ticks.push({
-      y: round1(y0 + value * k),
+      y: round1(yOf(value)),
       major,
       label: major && total - value > label * 0.35 ? words.number(value) : null
     });
@@ -1090,7 +1149,9 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     stats
   };
   if (total <= 0 || roots.length === 0) return empty;
-  const k = (y1 - y0) / total;
+  let k = (y1 - y0) / total;
+  /** Notes to y: one scale, but for a first-column roll too short to read (below). */
+  let yOf = (off: number) => y0 + off * k;
   // Levels: how deep the drawing could go (three columns at most).
   const deepest = (node: ArvNode, level: number): number =>
     node.children.some((child) => child.kind === "topic")
@@ -1150,6 +1211,9 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     };
   };
 
+  /** Spans (in notes from the top) of rolls drawn too short, and the spans widened so far. */
+  const thin: { a: number; b: number }[] = [];
+  const widened: { a: number; b: number }[] = [];
   const place = (
     items: readonly PlanItem[],
     column: number,
@@ -1157,13 +1221,18 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     parentId: string | null
   ) => {
     for (const item of items) {
-      const top = y0 + (base + (item.roll ? item.off : item.p.off)) * k;
+      const start = base + (item.roll ? item.off : item.p.off);
+      const notes = item.roll
+        ? item.run.reduce((sum, p) => sum + p.node.notes, 0)
+        : item.p.node.notes;
+      const top = yOf(start);
+      const span = yOf(start + notes) - top;
       if (item.roll) {
         const part = newPart(
           "roll",
           column,
           top,
-          item.h,
+          span,
           x1,
           null,
           item.run.map((p) => p.node),
@@ -1172,14 +1241,21 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         parts.push(part);
         stats.rolls += 1;
         stats.sharedTopics += item.run.filter((p) => p.node.kind === "topic").length;
-        if (small(part.h)) stats.aloneSmall += 1;
+        if (small(part.h)) {
+          stats.aloneSmall += 1;
+          thin.push({ a: start, b: start + notes });
+        }
         continue;
       }
-      const { node, h } = item.p;
+      const { node } = item.p;
+      const h = span;
       if (node.kind === "direct") {
         const part = newPart("direct", column, top, h, x1, node, [], parentId);
         parts.push(part);
-        if (small(part.h)) stats.aloneSmall += 1;
+        if (small(part.h)) {
+          stats.aloneSmall += 1;
+          thin.push({ a: start, b: start + notes });
+        }
         continue;
       }
       const kids = node.children;
@@ -1216,7 +1292,53 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       if (sub) place(sub.out, column + 1, base + item.p.off, part.id);
     }
   };
-  place(planSiblings(roots, k, keep, true).out, 0, 0, null);
+  // B3: no column folds a large sibling (or, in the first column, any area) into a roll to make a
+  // tiny tail readable. A roll (or a direct part) too short for its words gets the 16 px it needs,
+  // taken evenly from every other note: the mapping from notes to y is one scale with those spans
+  // widened, monotonic, so every column below stays inside its row; the ruler follows it.
+  const need = arvoreRowMin + arvoreGap;
+  for (let pass = 0; pass < 4; pass += 1) {
+    parts.length = 0;
+    thin.length = 0;
+    Object.assign(stats, {
+      unlabelled: 0,
+      aloneSmall: 0,
+      cutNames: 0,
+      inlineCounted: 0,
+      rowTopics: 0,
+      sharedTopics: 0,
+      rolls: 0,
+      sumErrors: []
+    });
+    place(planSiblings(roots, k, keep, true).out, 0, 0, null);
+    const fresh = thin.filter(
+      (span) =>
+        !widened.some(
+          (each) => Math.abs(each.a - span.a) < 1e-9 && Math.abs(each.b - span.b) < 1e-9
+        )
+    );
+    if (fresh.length === 0) break;
+    widened.push(...fresh);
+    widened.sort((one, two) => one.a - two.a);
+    const narrow = widened.reduce((sum, span) => sum + (span.b - span.a), 0);
+    const room = y1 - y0 - need * widened.length;
+    if (room <= 0) break;
+    const k2 = room / Math.max(1e-9, total - narrow);
+    k = k2;
+    const spans = [...widened];
+    yOf = (off: number) => {
+      let y = y0;
+      let at = 0;
+      for (const span of spans) {
+        if (off <= span.a) return y + (off - at) * k2;
+        y += (span.a - at) * k2;
+        if (off <= span.b) return y + ((off - span.a) / Math.max(1e-9, span.b - span.a)) * need;
+        y += need;
+        at = span.b;
+      }
+      return y + (off - at) * k2;
+    };
+  }
 
   // Where the person was: the path's rows get the accent bar, the deepest one the "aqui" pill.
   let hereId: string | null = null;
@@ -1239,8 +1361,10 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     ) ?? 13;
   for (const part of parts) {
     if (small(part.h)) continue;
-    if (part.kind === "roll") labelRoll(part, measure, words);
-    else if (part.kind === "direct") labelDirect(part, measure, words);
+    if (part.kind === "roll") {
+      labelRoll(part, measure, words);
+      warnAfterRoll(part);
+    } else if (part.kind === "direct") labelDirect(part, measure, words);
     else if (part.node!.depth === 1) {
       if (!labelArea(part, areaSize, measure, words, stats))
         labelRow(part, measure, words, input.pathKeys, stats);
@@ -1297,7 +1421,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     y0,
     y1,
     total,
-    ticks: rulerTicks(total, y0, y1, words),
+    ticks: rulerTicks(total, y0, y1, words, yOf),
     areaSize,
     hereId,
     stats
