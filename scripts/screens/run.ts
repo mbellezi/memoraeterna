@@ -34,6 +34,15 @@
  *                                  `unchanged:<variant>[,…]` (those): a step that changes nothing by design
  *   --determinism                  render every capture twice from scratch, compare the DOM and the pixels,
  *                                  and fail naming the first place they differ
+ *   --contrast                     AA in place (F6 T221, D21): after each capture (base, focus and interaction
+ *                                  states) read the page's text against its real ground (ancestors and the
+ *                                  layers painted beneath it), the boundary of every field and bordered control,
+ *                                  the marks the design tags (`data-contrast-mark`) and the focus indicator of
+ *                                  every tab stop (focus is driven), against the bars of `scripts/contrast`; a
+ *                                  failure fails the capture and lands in `check.json` (`captures[].contrast`);
+ *                                  what cannot be read (a gradient or picture behind text, a canvas, a blend, a
+ *                                  layer over the text, an element out of the capture) is `unverifiable`, listed
+ *                                  with its reason and never counted as a pass
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
  *   --list-variants                print the variant names and exit
@@ -82,6 +91,8 @@ import {
   type LanguageCode
 } from "../../packages/i18n/src/index";
 import { buildBundle, rendererRoot, repositoryRoot } from "./build-bundle";
+import { judgeSurface, type ContrastVerdict } from "../../e2e/support/contrast-surface";
+import { contrastPlan, readContrastSamples } from "./contrast-check";
 import { filterMatrices, parseVisionFilters } from "./filters";
 import { expandVariants, variantNames } from "./fixtures/variants";
 import {
@@ -177,6 +188,7 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
       args.interactions.push(parseInteraction(values(flag, index++)));
     } else if (flag === "--contact-sheet") args.contactSheet = true;
     else if (flag === "--determinism") args.determinism = true;
+    else if (flag === "--contrast") args.contrast = true;
     else if (flag === "--plant-nondeterminism") args.plants.push("nondeterminism");
     else if (flag === "--plant") {
       const kind = values(flag, index++);
@@ -199,6 +211,7 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
   if (!args.shots) {
     const needing = [
       args.determinism ? "--determinism" : null,
+      args.contrast ? "--contrast" : null,
       args.vision.length > 0 ? "--vision" : null,
       args.interactions.length > 0 ? "--interact" : null,
       args.contactSheet ? "--contact-sheet" : null
@@ -515,6 +528,8 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     const resultsFile = join(scratch, "results.json");
     const planFile = join(scratch, "plan.json");
+    const contrastDirectory = join(scratch, "contrast");
+    if (args.contrast) mkdirSync(contrastDirectory, { recursive: true });
     const planned = harness
       ? jobs.map((job) => ({
           ...job,
@@ -537,6 +552,7 @@ export async function main(argv: readonly string[]): Promise<number> {
               harness: true,
               reducedMotion: args.reducedMotion,
               determinism: args.determinism,
+              ...(args.contrast ? { contrast: contrastPlan(contrastDirectory) } : {}),
               plants: [...new Set(args.plants)],
               filters: filterMatrices
             }
@@ -551,6 +567,21 @@ export async function main(argv: readonly string[]): Promise<number> {
     const summary = summarize(captured.results, jobs.length, code, args.locale);
     let harnessSummary: string[] = [];
     let timings: unknown[] = [];
+    let contrastTotals: unknown = null;
+    // The readings are judged one at a time and dropped: a full run never holds every page's samples.
+    const contrastVerdicts = new Map<string, ContrastVerdict>();
+    if (harness && args.contrast)
+      for (const capture of captured.captures) {
+        const file = capture.contrastFile;
+        if (!file || contrastVerdicts.has(file)) continue;
+        try {
+          contrastVerdicts.set(file, judgeSurface(readContrastSamples(file)));
+        } catch (error) {
+          summary.failures.push(
+            `${capture.file}: the contrast reading could not be judged: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+      }
     if (harness) {
       const written = writeHarnessOutputs({
         outDirectory,
@@ -566,8 +597,10 @@ export async function main(argv: readonly string[]): Promise<number> {
         results: captured.indexed,
         captures: captured.captures,
         determinism: captured.determinism,
-        determinismAsked: args.determinism
+        determinismAsked: args.determinism,
+        ...(args.contrast ? { contrast: { verdicts: contrastVerdicts } } : {})
       });
+      contrastTotals = written.contrast;
       summary.failures.push(...written.failures);
       if (written.sheets.length > 0) {
         const sheetPlan = join(scratch, "sheets.json");
@@ -610,6 +643,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         surfaces: selected.map((entry) => entry.id),
         ...summary,
         ...(nearEqual ? { determinism: { nearEqual } } : {}),
+        ...(contrastTotals ? { contrast: contrastTotals } : {}),
         blockedRequests: captured.blocked,
         results: captured.results,
         ...(harness
@@ -623,9 +657,16 @@ export async function main(argv: readonly string[]): Promise<number> {
                   steps: source
                 })),
                 determinism: args.determinism,
+                contrast: args.contrast,
                 contactSheet: args.contactSheet
               },
-              captures: captured.captures,
+              // Each capture's contrast verdict (D21) replaces the capture process's own reading.
+              captures: captured.captures.map(({ contrastFile, ...capture }) => ({
+                ...capture,
+                ...(args.contrast && capture.kind !== "vision"
+                  ? { contrast: (contrastFile && contrastVerdicts.get(contrastFile)) || null }
+                  : {})
+              })),
               determinismResults: captured.determinism,
               timings
             }

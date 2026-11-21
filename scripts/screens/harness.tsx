@@ -113,7 +113,7 @@ export interface MountOptions {
   /**
    * Test-only defects planted after mounting, to prove each check fails on them: `nondeterminism`,
    * `timer-throws`, `click-throws` (a button `[data-planted-click]`), `zero-target`
-   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`; and for the
+   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`, `low-contrast` (a failing sample of each `--contrast` kind); and for the
    * self-test surface `render-throws` and `handler-throws` (read from `window.__screenPlants`).
    */
   plants?: readonly string[];
@@ -422,6 +422,32 @@ function plant(stand: HTMLElement, kinds: readonly string[]): void {
     stand.append(cover);
   }
   if (kinds.includes("blank")) stand.style.visibility = "hidden";
+  if (kinds.includes("low-contrast")) {
+    // One failing sample of each kind `--contrast` judges, on a ground of its own: a text at 1.75:1, a
+    // field whose only edge is a 1.35:1 border, a tab stop that shows nothing when focused, and a canvas
+    // (unverifiable). The ground is opaque and set here, so the plant fails whatever the surface is.
+    const planted = document.createElement("div");
+    planted.setAttribute("data-planted", "low-contrast");
+    planted.style.cssText =
+      "position:absolute;right:8px;bottom:8px;width:260px;padding:6px;background:#171e28;color:#e4eaf2";
+    const text = document.createElement("p");
+    text.textContent = "planted low-contrast text";
+    text.style.cssText = "margin:0 0 6px;color:#3a4658";
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "planted weak field");
+    field.style.cssText =
+      "display:block;margin-bottom:6px;background:transparent;border:1px solid #2a3544;outline:none;color:#e4eaf2";
+    const button = document.createElement("button");
+    button.textContent = "planted no ring";
+    button.style.cssText = "background:transparent;border:0;outline:none;color:#e4eaf2";
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "planted canvas");
+    canvas.width = 40;
+    canvas.height = 12;
+    canvas.style.cssText = "display:block;margin-top:6px";
+    planted.append(text, field, button, canvas);
+    stand.append(planted);
+  }
 }
 
 const snapshots: DomSnapshot[] = [];

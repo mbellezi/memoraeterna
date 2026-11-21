@@ -14,7 +14,14 @@
 // reported as a `{"capture": …}` line; with `plan.determinism` it renders every job twice and reports
 // the first place the two differ (`{"determinism": …}`). A plan with `sheets` instead renders the
 // contact sheets (HTML pages `run.ts` wrote) to PNG and does nothing else.
+//
+// With `plan.contrast` (`--contrast`, F6 T221) it also reads the page in place after each base,
+// focus and interaction shot: the sampler's source (`e2e/support/contrast.ts`, shipped by `run.ts`
+// as text) runs in the page with its options, drives focus on every tab stop and puts the page back,
+// and the reading is written gzipped to its own file, named in the capture line (`contrastFile`),
+// for `run.ts` to judge: nothing here judges a colour.
 const { app, BrowserWindow, nativeImage, session } = require("electron");
+const { gzipSync } = require("node:zlib");
 const {
   appendFileSync,
   mkdtempSync,
@@ -118,9 +125,9 @@ async function run() {
   const window = createWindow(plan.jobs[0]?.width ?? 1440);
   await window.loadFile(plan.bundle);
   const hasInteractions = plan.jobs.some((job) => (job.files?.interactions ?? []).length > 0);
-  if (plan.focus || hasInteractions || plan.reducedMotion) {
+  if (plan.focus || hasInteractions || plan.reducedMotion || plan.contrast) {
     window.webContents.debugger.attach("1.3");
-    if (plan.focus || hasInteractions) {
+    if (plan.focus || hasInteractions || plan.contrast) {
       // A window that is not shown has no focus of its own: let the page believe it has it, so a
       // focused element matches :focus and :focus-visible.
       await window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {
@@ -187,6 +194,35 @@ async function run() {
 
   const evalJs = (code) => window.webContents.executeJavaScript(code);
   const messageOf = (error) => String(error && error.message ? error.message : error);
+
+  /**
+   * `--contrast`: the sampler's reading of the page as it is now, written gzipped beside the run's
+   * scratch files. As the keyboard would, the window has focus and the last input was a key, so the
+   * focus sweep shows `:focus-visible` rings. Returns the file, or null and a problem for the capture.
+   */
+  async function readContrast(file, problems) {
+    if (!plan.contrast) return null;
+    try {
+      window.webContents.focus();
+      window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Shift" });
+      window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Shift" });
+      // The transform that built `run.ts` may wrap named functions in a helper the page does not have.
+      const samples = await withTimeout(
+        evalJs(
+          `(() => { var __name = (target) => target; return (${plan.contrast.source})(${J(plan.contrast.limit)}, ${J(plan.contrast.options)}); })()`
+        ),
+        plan.contrast.timeoutMs,
+        `the contrast reading of ${file}`
+      );
+      const path = join(plan.contrast.directory, `${file.replace(/[\\/]/gu, "__")}.json.gz`);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, gzipSync(JSON.stringify(samples)));
+      return path;
+    } catch (error) {
+      problems.push(`the contrast reading failed: ${messageOf(error)}`);
+      return null;
+    }
+  }
 
   /** Uncaught errors the page raised since the mount returned: after it, a surface can still throw. */
   const reported = new Set();
@@ -428,6 +464,9 @@ async function run() {
         const baseProblems = plan.harness
           ? await checkImage(image, job, result, "after the shot")
           : [];
+        // After every other reading of the base state: the focus sweep puts the page back, but last.
+        const baseContrast =
+          plan.harness && plan.contrast ? await readContrast(baseFile, baseProblems) : null;
         if (job.files) {
           emit({
             capture: {
@@ -439,6 +478,7 @@ async function run() {
               vision: null,
               size: image.getSize(),
               overflow: baseOverflow,
+              contrastFile: baseContrast,
               problems: baseProblems
             }
           });
@@ -464,6 +504,7 @@ async function run() {
                 size: image.getSize(),
                 source: baseFile,
                 overflow: baseOverflow,
+                contrastFile: baseContrast,
                 problems
               }
             });
@@ -483,6 +524,7 @@ async function run() {
           const problems = [];
           let stateImage = null;
           let stateOverflow = null;
+          let stateContrast = null;
           try {
             await parkPointer();
             const mounted = await mountJob(job, false);
@@ -502,6 +544,7 @@ async function run() {
             stateOverflow = plan.harness ? await readOverflow() : null;
             writeImage(state.file, stateImage);
             problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
+            if (plan.contrast) stateContrast = await readContrast(state.file, problems);
             if (
               expectsChange(state) &&
               baseBitmap !== null &&
@@ -527,6 +570,7 @@ async function run() {
               vision: null,
               size: stateImage ? stateImage.getSize() : null,
               overflow: stateOverflow,
+              contrastFile: stateContrast,
               problems: [...new Set(problems)]
             }
           });
