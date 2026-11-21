@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { judgeSurface, type ContrastVerdict } from "../../e2e/support/contrast-surface";
+import type { ContrastSample } from "../../e2e/support/contrast";
 import { writeHarnessOutputs, type HarnessOutputInput } from "./harness-output";
 import { plannedFiles, noHarness } from "./harness-plan";
 import type { CaptureLine, CheckedResult } from "./verify";
@@ -250,6 +252,15 @@ describe("every check that was asked for leaves a result per job", () => {
     );
   });
 
+  it("names --contrast asked for under --no-shots instead of passing it", () => {
+    const failures = writeHarnessOutputs(
+      input({ shots: false, contrast: { verdicts: new Map() } })
+    ).failures;
+    expect(failures.some((failure) => /--contrast.*asked for with --no-shots/u.test(failure))).toBe(
+      true
+    );
+  });
+
   it("carries a capture's own problems (an empty image, a late error, a step that missed) into the failures", () => {
     const bad: CaptureLine = {
       ...base,
@@ -334,5 +345,88 @@ describe("every check that was asked for leaves a result per job", () => {
         `${base.file}: the page reported no size of its page (no overflow check)`
       ]);
     });
+  });
+});
+
+describe("--contrast in a harness run's outputs", () => {
+  const sample = (name: string, colour: string): ContrastSample => ({
+    kind: "text",
+    text: name,
+    name,
+    role: "p",
+    path: "section > p",
+    color: colour,
+    backgrounds: ["rgba(0, 0, 0, 0)", "rgb(23, 30, 40)"],
+    images: [false, false],
+    opacities: [1, 1],
+    fontSizePx: 14,
+    fontWeight: 400
+  });
+  const failing = judgeSurface([
+    sample("dim", "rgb(58, 70, 88)"),
+    sample("fine", "rgb(228, 234, 242)")
+  ]);
+  const passing = judgeSurface([sample("fine", "rgb(228, 234, 242)")]);
+  /** The capture lines of the dial's job, each naming the reading it came from (a vision copy shares its base's). */
+  const lines: CaptureLine[] = [
+    { ...base, contrastFile: "scratch/base.json.gz" },
+    { ...grey, contrastFile: "scratch/base.json.gz" }
+  ];
+  const verdicts = (verdict: ContrastVerdict) => new Map([["scratch/base.json.gz", verdict]]);
+  const read = (given: HarnessOutputInput, name: string) =>
+    JSON.parse(readFileSync(join(given.outDirectory, name), "utf8")) as {
+      verified: boolean;
+      contrast: ContrastVerdict | null;
+      problems: string[];
+    };
+
+  it("fails the capture on each contrast failure, once, naming the element and both colours", () => {
+    const given = input({ captures: lines, contrast: { verdicts: verdicts(failing) } });
+    const out = writeHarnessOutputs(given);
+    expect(out.failures).toEqual([
+      `${base.file}: contrast: text p "dim" (section > p): rgb(58, 70, 88) on rgb(23, 30, 40) is 1.75:1, the bar is 4.5:1 (AA text, 4.5:1 (WCAG 1.4.3))`
+    ]);
+    expect(out.contrast).toMatchObject({ captures: 1, failures: 1, failedCaptures: 1 });
+    expect(out.summary.some((line) => line.includes("contrast: 1 capture(s) read"))).toBe(true);
+  });
+
+  it("writes the verdict into the sidecar of the capture and of its vision copy", () => {
+    const given = input({ captures: lines, contrast: { verdicts: verdicts(failing) } });
+    writeHarnessOutputs(given);
+    const baseSidecar = read(given, base.sidecar);
+    expect(baseSidecar.verified).toBe(false);
+    expect(baseSidecar.contrast?.failures[0]?.ratio).toBe(1.75);
+    expect(baseSidecar.problems.some((problem) => problem.startsWith("contrast: text"))).toBe(true);
+    const copy = read(given, grey.sidecar);
+    expect(copy.contrast).toEqual(baseSidecar.contrast);
+    // S8: a vision copy is not "verified" beside a failing base verdict.
+    expect(copy.verified).toBe(false);
+  });
+
+  it("passes a capture whose reading is clean and counts what it checked", () => {
+    const out = writeHarnessOutputs(
+      input({ captures: lines, contrast: { verdicts: verdicts(passing) } })
+    );
+    expect(out.failures).toEqual([]);
+    expect(out.contrast?.checked.text).toBe(1);
+  });
+
+  it("fails a capture whose reading never came back: asked for and never read is not a pass", () => {
+    const out = writeHarnessOutputs(
+      input({
+        captures: [{ ...base, contrastFile: null }, grey],
+        contrast: { verdicts: new Map() }
+      })
+    );
+    expect(out.failures).toEqual([
+      `${base.file}: the page reported no contrast reading (asked for with --contrast)`
+    ]);
+  });
+
+  it("adds nothing to a run that did not ask for it", () => {
+    const given = input();
+    const out = writeHarnessOutputs(given);
+    expect(out.contrast).toBeNull();
+    expect(read(given, base.sidecar).contrast).toBeNull();
   });
 });

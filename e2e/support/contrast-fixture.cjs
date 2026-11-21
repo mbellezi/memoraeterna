@@ -4,6 +4,7 @@
 // userData, no network, no Memora process, no database and no model. It loads one HTML fixture, then
 // runs each expression of the plan in the page in order (`{ html, steps: [{ source, waitMs }] }`),
 // and writes the results as JSON to the plan's `out` file: `electron contrast-fixture.cjs <plan.json>`.
+// `plan.emulateFocus` gives the page window focus, as the screens tool does, for the focus sampler.
 const { app, BrowserWindow, session } = require("electron");
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -35,6 +36,17 @@ async function run() {
     }
   });
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(plan.html)}`);
+  if (plan.emulateFocus) {
+    // A window that is not shown has no focus of its own: let the page believe it has it, and make the
+    // last input a key, so a focused element matches :focus and :focus-visible (as the screens tool does).
+    window.webContents.debugger.attach("1.3");
+    await window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {
+      enabled: true
+    });
+    window.webContents.focus();
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Shift" });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Shift" });
+  }
   const results = [];
   for (const step of plan.steps) {
     if (step.waitMs) await sleep(step.waitMs);

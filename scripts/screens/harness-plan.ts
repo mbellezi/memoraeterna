@@ -34,6 +34,8 @@ export interface HarnessOptions {
   interactions: Interaction[];
   contactSheet: boolean;
   determinism: boolean;
+  /** `--contrast`: judge every capture's colours in place (text, edges, marks, focus; D21). */
+  contrast: boolean;
   /** A folder name under the main checkout's `.cache/f6/screens/`, or null. */
   out: string | null;
   /** Test-only defects planted in every mount (`--plant <kind>`), to prove each check fails on one. */
@@ -51,6 +53,7 @@ export const plantKinds = [
   "render-throws",
   "handler-throws",
   "motion-after-click",
+  "low-contrast",
   "capture-crash"
 ] as const;
 export type PlantKind = (typeof plantKinds)[number];
@@ -62,6 +65,7 @@ export const noHarness = (): HarnessOptions => ({
   interactions: [],
   contactSheet: false,
   determinism: false,
+  contrast: false,
   out: null,
   plants: []
 });
@@ -75,6 +79,7 @@ export function isHarnessRun(options: HarnessOptions): boolean {
     options.interactions.length > 0 ||
     options.contactSheet ||
     options.determinism ||
+    options.contrast ||
     options.out !== null ||
     options.plants.length > 0
   );
