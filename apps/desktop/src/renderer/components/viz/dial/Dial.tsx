@@ -1,6 +1,8 @@
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -62,7 +64,9 @@ import {
   otherBranchPrefix,
   plainKicker,
   relationPhrase,
+  selectionPhrase,
   sectorHeader,
+  sectorSuggested,
   sectors,
   standfirst,
   topicName,
@@ -98,6 +102,8 @@ function bandFillAt(r: number, bands: readonly [number, number]): string {
 
 const cardHere: VizFont = { family: "ui", size: 12, weight: 550, tracking: 0.06, caps: true };
 const cardTitle: VizFont = { family: "reading", size: 16, weight: 550 };
+/** The centre card's faces, for the "no chart text under 12 px" test. */
+export const centreCardFonts: readonly VizFont[] = [cardHere, cardTitle];
 
 /** One neighbour's mark: a disc (≤12), a dot (13-40), or a square for an unknown confidence. */
 function Mark({
@@ -396,27 +402,37 @@ const DialBase = memo(function DialBase({ t, layout }: { t: Translator; layout: 
         const right = header.side === "R";
         const glyphSize = 12;
         const lineHeight = header.height / header.lines.length;
+        // The glyph touches the first line's words (T212 round 4): on the left it stands before
+        // the right-aligned phrase, not at the box's far edge; a second line aligns with the text.
+        const firstWidth = header.lineWidths[0] ?? header.width;
         return (
           <g key={`${header.groupId}${header.side}`} data-viz-header={header.groupId}>
             <g
-              transform={`translate(${round1(right ? header.x : header.box.x0)} ${round1(
-                header.top + (lineHeight - glyphSize) / 2
-              )})`}
+              transform={`translate(${round1(
+                right ? header.x : header.x - firstWidth - style.headerGlyph
+              )} ${round1(header.top + (lineHeight - glyphSize) / 2)})`}
               style={{ color: scale.color }}
             >
               <StanceGlyph stance={scale.glyph} size={glyphSize} />
             </g>
-            {header.lines.map((line, index) => (
-              <text
-                key={index}
-                x={round1(right ? header.x + style.headerGlyph : header.x)}
-                y={round1(baselineOf(header.top + index * lineHeight, lineHeight, style.header))}
-                textAnchor={right ? "start" : "end"}
-                style={{ ...vizTextStyle(style.header), fill: scale.color }}
-              >
-                {line}
-              </text>
-            ))}
+            {header.lines.map((line, index) => {
+              const secondary = header.subheader && index > 0;
+              return (
+                <text
+                  key={index}
+                  x={round1(right ? header.x + style.headerGlyph : header.x)}
+                  y={round1(baselineOf(header.top + index * lineHeight, lineHeight, style.header))}
+                  textAnchor={right ? "start" : "end"}
+                  data-viz-subheader={secondary ? "" : undefined}
+                  style={{
+                    ...vizTextStyle(secondary ? { ...style.header, weight: 400 } : style.header),
+                    fill: secondary ? ink("--text-secondary") : scale.color
+                  }}
+                >
+                  {line}
+                </text>
+              );
+            })}
           </g>
         );
       })}
@@ -494,6 +510,9 @@ interface ItemHandlers {
  * accent ring outside the mark with its gap, and a 1 px accent outline around the label. Memoised:
  * only the neighbours whose state changed re-render.
  */
+/** The chart card a cut label's tooltip stays inside (T212 round 4). */
+const DialBoundary = createContext<Element | null>(null);
+
 const DialItem = memo(function DialItem({
   t,
   item,
@@ -520,6 +539,7 @@ const DialItem = memo(function DialItem({
   handlers: ItemHandlers;
 }) {
   const style = sweepStyles[dense ? "dense" : "full"];
+  const boundary = useContext(DialBoundary);
   const right = label.side === "R";
   const sheet = bandFillAt(mark.ring, bands);
   const r = dense ? 4 : 8;
@@ -648,9 +668,29 @@ const DialItem = memo(function DialItem({
       </g>
     </g>
   );
-  // A cut name's whole title in the app's tooltip, on hover and on keyboard focus (round 3).
+  // A cut name's whole title in the app's tooltip, on hover and on keyboard focus (round 3), with
+  // its kind and confidence under it; it stays inside the chart card, flipping to the side that
+  // fits, on the raised surface (round 4).
+  const words = selectionPhrase(t, item);
   return label.cut ? (
-    <Tooltip label={item.title} side={right ? "right" : "left"}>
+    <Tooltip
+      label={
+        <span className="grid gap-0.5" data-dial-tooltip="">
+          <span className="text-sm font-medium text-foreground">{item.title}</span>
+          <span className="font-normal text-secondary-foreground">
+            {`${words.prefix}${words.phrase} · ${
+              item.band === "unknown"
+                ? t("map.grafo.center.readout.noData")
+                : bandWord(t, item.band)
+            }`}
+          </span>
+        </span>
+      }
+      tone="raised"
+      side="top"
+      align={right ? "start" : "end"}
+      collisionBoundary={boundary}
+    >
       {group}
     </Tooltip>
   ) : (
@@ -771,24 +811,30 @@ function trailingWord(t: Translator, item: DialNeighbour): string {
   return item.suggested ? `${t("map.grafo.center.meta.suggested")} · ${word}` : word;
 }
 
-/** A sector heading in the list: the kind's glyph and the dial's own header words. */
+/**
+ * A sector heading in the list: the kind's glyph and the dial's own two-part header (T212 round 4):
+ * the phrase with the whole count, then "1 sugerida" in the secondary colour when it has any.
+ */
 function SectorHeading({
   t,
-  sector,
-  withSuggested
+  sector
 }: {
   t: Translator;
   sector: ReturnType<typeof sectors>[number];
-  withSuggested: boolean;
 }) {
   const scale = kindScale(sector.kind);
+  const suggested = sectorSuggested(t, sector.members);
   return (
-    <h4
-      className="m-0 flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold"
-      style={{ color: scale.color }}
-    >
-      <StanceGlyph stance={scale.glyph} size={12} />
-      {sectorHeader(t, sector.kind, sector.members, withSuggested)}
+    <h4 className="m-0 grid gap-0.5 px-2 pt-1 pb-1 text-xs">
+      <span className="flex items-center gap-1.5 font-semibold" style={{ color: scale.color }}>
+        <StanceGlyph stance={scale.glyph} size={12} />
+        {sectorHeader(t, sector.kind, sector.members)}
+      </span>
+      {suggested ? (
+        <span className="pl-4.5 font-normal text-secondary-foreground" data-dial-subheader="">
+          {suggested}
+        </span>
+      ) : null}
     </h4>
   );
 }
@@ -801,15 +847,12 @@ export function DialList({
   t,
   model,
   selectedId,
-  onSelect,
-  withSuggested = true
+  onSelect
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours">;
   selectedId: string | null;
   onSelect?: (id: string) => void;
-  /** The figure's one choice of header form (`layout.headerSuggested`). */
-  withSuggested?: boolean;
 }) {
   return (
     <section className="grid min-w-0 gap-2" data-dial-list="">
@@ -823,9 +866,14 @@ export function DialList({
       </div>
       {sectors(model).map((sector) => (
         <div key={sector.kind} className="grid min-w-0 gap-0.5">
-          <SectorHeading t={t} sector={sector} withSuggested={withSuggested} />
+          <SectorHeading t={t} sector={sector} />
           <ReadoutList
-            label={sectorHeader(t, sector.kind, sector.members, withSuggested)}
+            label={[
+              sectorHeader(t, sector.kind, sector.members),
+              sectorSuggested(t, sector.members)
+            ]
+              .filter(Boolean)
+              .join(", ")}
             rows={sector.members.map((item): ReadoutRow => ({
               id: item.id,
               title: item.title,
@@ -900,6 +948,7 @@ function SelectionBlock({
 }) {
   const scale = kindScale(item.kind);
   const verdict = verdictLine(t, item, detail);
+  const words = selectionPhrase(t, item);
   return (
     <Readout
       label={t("viz.readout.label")}
@@ -916,11 +965,11 @@ function SelectionBlock({
             <StanceGlyph stance={scale.glyph} size={14} />
           </span>
           <span>
-            {item.suggested ? (
-              <span className="font-semibold text-foreground">{`${t("map.grafo.center.meta.suggested")} · `}</span>
+            {words.prefix ? (
+              <span className="font-semibold text-foreground">{words.prefix}</span>
             ) : null}
             <span className="font-semibold" style={{ color: scale.color }}>
-              {relationPhrase(t, item.kind, item.direction)}
+              {words.phrase}
             </span>
             {" · "}
             <span className="whitespace-nowrap">
@@ -955,6 +1004,52 @@ function SelectionBlock({
         </div>
       </div>
     </Readout>
+  );
+}
+
+/**
+ * The selection above the fold when the inspector sits under the chart (T212 round 4): one line
+ * under the standfirst, "Selecionada: <título> · apoia esta nota · confiança média (64%)", with
+ * "Abrir ao lado" as a link. Absent when the inspector sits beside the chart.
+ */
+function SelectedStrip({
+  t,
+  item,
+  detail,
+  onOpen
+}: {
+  t: Translator;
+  item: DialNeighbour;
+  detail: RelationDetail | undefined;
+  onOpen: () => void;
+}) {
+  const scale = kindScale(item.kind);
+  const words = selectionPhrase(t, item);
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-secondary-foreground"
+      data-dial-selected-strip=""
+    >
+      <p className="m-0 min-w-0">
+        <span className="text-muted-foreground">{t("map.grafo.center.readout.selectedStrip")}</span>{" "}
+        <span className="font-semibold text-foreground">{item.title}</span>
+        {" · "}
+        {words.prefix}
+        <span style={{ color: scale.color }}>{words.phrase}</span>
+        {" · "}
+        <span className="whitespace-nowrap">
+          {confidenceText(t, item.band, detail?.probability ?? null)}
+        </span>
+      </p>
+      <button
+        type="button"
+        className="text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+        onClick={onOpen}
+        data-dial-strip-open=""
+      >
+        {t("map.grafo.center.readout.open")}
+      </button>
+    </div>
   );
 }
 
@@ -1024,7 +1119,7 @@ function DenseReading({
                   {/* No suggested suffix: "Sugestões no desenho · N" counts them below. */}
                   <span className="inline-flex items-center gap-1.5">
                     <StanceGlyph stance={scale.glyph} size={12} />
-                    {sectorHeader(t, sector.kind, sector.members, false)}
+                    {sectorHeader(t, sector.kind, sector.members)}
                   </span>
                 </th>
                 {bands.map((value) => (
@@ -1379,6 +1474,11 @@ export function DialView({
   // focus goes to the cursor's stop, never to the page's body. Only when the focus was inside the
   // chart: a click on the page's text, then a revision, never pulls the focus back (round 3).
   const svgHost = useRef<HTMLDivElement | null>(null);
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
+  const cardRef = useCallback((element: HTMLDivElement | null) => {
+    svgHost.current = element;
+    setCard(element);
+  }, []);
   const focusInside = useRef(false);
   const onHostFocus = useCallback(() => {
     focusInside.current = true;
@@ -1484,7 +1584,7 @@ export function DialView({
               }
             : { status: "ready" };
   const ready = chartState.status === "ready";
-  const reservedGeometry = dialGeometry(size, dialRegime(Math.max(count, 1), size));
+  const reservedGeometry = dialGeometry(size, dialRegime(Math.max(count, 1)));
   const headline = model ? model.focus.title : "";
   const figureLabel = t("map.grafo.center.chart.label", {
     values: { connections: countPhrase(t, "connections", count) }
@@ -1519,6 +1619,15 @@ export function DialView({
     skeletonShown ? (
       <InspectorSkeleton />
     ) : null
+  ) : chartState.status === "empty" || chartState.status === "error" ? (
+    // Never a blank column (round 4): one muted paragraph says what will be read here.
+    <p className="m-0 max-w-prose text-sm text-muted-foreground" data-dial-inspector-note="">
+      {t(
+        chartState.status === "error"
+          ? "map.grafo.center.states.errorReading"
+          : "map.grafo.center.states.emptyReading"
+      )}
+    </p>
   ) : !ready || !model ? null : (
     <div className="grid min-w-0 content-start gap-5" data-dial-inspector="">
       {selected ? (
@@ -1535,13 +1644,7 @@ export function DialView({
       )}
       {dense ? <DenseReading t={t} model={model} onShowAll={() => onOpenNote(focusId)} /> : null}
       <div className="border-t border-border pt-3">
-        <DialList
-          t={t}
-          model={model}
-          selectedId={selectedId}
-          onSelect={handlers.onPick}
-          withSuggested={layout?.headerSuggested ?? true}
-        />
+        <DialList t={t} model={model} selectedId={selectedId} onSelect={handlers.onPick} />
       </div>
     </div>
   );
@@ -1560,7 +1663,7 @@ export function DialView({
       {...(defects ? { "data-layout-defects": defects } : {})}
     >
       <div
-        ref={svgHost}
+        ref={cardRef}
         onFocus={onHostFocus}
         onBlur={onHostBlur}
         className={cn(
@@ -1568,55 +1671,63 @@ export function DialView({
           beside ? "p-6" : "p-4"
         )}
       >
-        <ChartFrame
-          t={t}
-          label={figureLabel}
-          kicker={kicker}
-          headline={headline}
-          standfirst={model && ready ? standfirst(t, model) : ""}
-          state={chartState}
-          reservedHeight={reservedGeometry.height + 190}
-          stateMaxWidth="26.25rem"
-          backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
-          chart={
-            // The figure is drawn at its own size, never scaled: a host narrower than it scrolls,
-            // so no chart text falls under 12 px (round 3).
-            <div ref={widthRef} className="flex w-full flex-1 items-center overflow-x-auto">
-              {layout && model && measure ? (
-                <DialFigure
-                  t={t}
-                  model={model}
-                  layout={layout}
-                  measure={measure}
-                  selectedId={selectedId}
-                  hoverId={hoverId}
-                  stopId={cursor.stopId}
-                  label={figureLabel}
-                  handlers={handlers}
-                />
-              ) : null}
-            </div>
-          }
-          table={
-            model ? (
-              <DialList
-                t={t}
-                model={model}
-                selectedId={selectedId}
-                onSelect={handlers.onPick}
-                withSuggested={layout?.headerSuggested ?? true}
-              />
-            ) : null
-          }
-          twin="list"
-          view={view}
-          onViewChange={onViewChange}
-          howToRead={model ? <DialKey t={t} model={model} dense={dense} /> : null}
-          {...(model ? { truncation: truncationNote(t, model) } : {})}
-          footer={footer}
-          skeleton={<DialSkeleton />}
-          announcement={announcement}
-        />
+        <DialBoundary.Provider value={card}>
+          <ChartFrame
+            t={t}
+            label={figureLabel}
+            kicker={kicker}
+            headline={headline}
+            standfirst={model && ready ? standfirst(t, model) : ""}
+            {...(!beside && selected
+              ? {
+                  subhead: (
+                    <SelectedStrip
+                      t={t}
+                      item={selected}
+                      detail={details.get(selected.edgeId)}
+                      onOpen={() => onOpenNote(selected.id)}
+                    />
+                  )
+                }
+              : {})}
+            state={chartState}
+            reservedHeight={reservedGeometry.height + 190}
+            stateMaxWidth="26.25rem"
+            backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
+            chart={
+              // The figure is drawn at its own size, never scaled: a host narrower than it scrolls,
+              // so no chart text falls under 12 px (round 3).
+              <div ref={widthRef} className="flex w-full flex-1 items-center overflow-x-auto">
+                {layout && model && measure ? (
+                  <DialFigure
+                    t={t}
+                    model={model}
+                    layout={layout}
+                    measure={measure}
+                    selectedId={selectedId}
+                    hoverId={hoverId}
+                    stopId={cursor.stopId}
+                    label={figureLabel}
+                    handlers={handlers}
+                  />
+                ) : null}
+              </div>
+            }
+            table={
+              model ? (
+                <DialList t={t} model={model} selectedId={selectedId} onSelect={handlers.onPick} />
+              ) : null
+            }
+            twin="list"
+            view={view}
+            onViewChange={onViewChange}
+            howToRead={model ? <DialKey t={t} model={model} dense={dense} /> : null}
+            {...(model ? { truncation: truncationNote(t, model) } : {})}
+            footer={footer}
+            skeleton={<DialSkeleton />}
+            announcement={announcement}
+          />
+        </DialBoundary.Provider>
         <p className="sr-only">{t("map.grafo.center.chart.help")}</p>
       </div>
       <aside className={cn("min-w-0", beside ? "" : "max-w-[40rem]")}>{inspector}</aside>

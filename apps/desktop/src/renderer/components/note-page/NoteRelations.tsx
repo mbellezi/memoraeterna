@@ -87,8 +87,7 @@ function NoteDial({
   revision,
   active,
   onOpenNote,
-  onUnavailable,
-  onShowList
+  onUnavailable
 }: {
   t: Translator;
   noteId: string;
@@ -96,7 +95,6 @@ function NoteDial({
   active: boolean;
   onOpenNote: (noteId: string) => void;
   onUnavailable: () => void;
-  onShowList: () => void;
 }) {
   const { load } = useNeighbourhood(noteId, active, revision);
   const model = useMemo(
@@ -121,7 +119,8 @@ function NoteDial({
   if (!model) return null;
   return (
     <div data-note-dial="">
-      <SmallDial t={t} model={model} onOpenNote={onOpenNote} onShowList={onShowList} side />
+      {/* No "Ver como lista" here: the Lista/Grafo toggle right above already says it (round 4). */}
+      <SmallDial t={t} model={model} onOpenNote={onOpenNote} side />
     </div>
   );
 }
@@ -917,10 +916,6 @@ export function NoteRelations({
             active={graph.active}
             onOpenNote={onOpenNote}
             onUnavailable={() => dispatchView({ type: "unavailable" })}
-            onShowList={() => {
-              dispatchView({ type: "choose", view: "list" });
-              listTab.current?.focus();
-            }}
           />
         ) : (
           <>

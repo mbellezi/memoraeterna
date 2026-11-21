@@ -23,6 +23,7 @@ import {
 } from "./dial-layout";
 import {
   buildDialModel,
+  confidenceText,
   connectionsCount,
   directionFromFocus,
   kicker,
@@ -31,12 +32,15 @@ import {
   plainKicker,
   relationPhrase,
   sectorHeader,
+  selectionPhrase,
+  sectorSuggested,
   sectors,
   standfirst,
   truncationNote,
   type DialModel
 } from "./dial-model";
-import { sectorJump, shownSelection, verdictLine } from "./Dial";
+import { centreCardFonts, sectorJump, shownSelection, verdictLine } from "./Dial";
+import { smallDialFonts } from "./SmallDial";
 
 const pt = createTranslator("pt-BR");
 const en = createTranslator("en");
@@ -177,21 +181,22 @@ describe("the dial's model", () => {
     expect(sectorHeader(en, "related", [{ direction: "none" as const }])).toBe("related · 1");
   });
 
-  it("says how many of a sector are suggestions in its header", () => {
+  it("heads a sector with its whole count, its suggestions on a second line", () => {
     const members = [
       { direction: "in" as const, suggested: false },
       { direction: "in" as const, suggested: false },
       { direction: "in" as const, suggested: false },
       { direction: "none" as const, suggested: true }
     ];
-    expect(sectorHeader(pt, "supports", members)).toBe("apoiam esta nota · 4, 1 sugerida");
-    expect(sectorHeader(en, "supports", members)).toBe("supporting this note · 4, 1 suggested");
-    // Without the suffix (the figure's one choice, and the Leitura table): the count alone.
-    expect(sectorHeader(pt, "supports", members, false)).toBe("apoiam esta nota · 4");
-    // A sector of suggestions only says so in place of its count, never "1 (1 sugerida)".
+    expect(sectorHeader(pt, "supports", members)).toBe("apoiam esta nota · 4");
+    expect(sectorSuggested(pt, members)).toBe("1 sugerida");
+    expect(sectorSuggested(en, members)).toBe("1 suggested");
+    expect(sectorSuggested(pt, members.slice(0, 3))).toBe("");
+    // A sector of suggestions only still shows its total on the first line (round 4).
     const only = [{ direction: "none" as const, suggested: true }];
-    expect(sectorHeader(pt, "contradicts", only)).toBe("em contradição com esta nota · 1 sugerida");
-    expect(sectorHeader(pt, "example_of", only)).toBe("exemplo · 1 sugerida");
+    expect(sectorHeader(pt, "contradicts", only)).toBe("em contradição com esta nota · 1");
+    expect(sectorHeader(pt, "example_of", only)).toBe("exemplo · 1");
+    expect(sectorSuggested(pt, [...only, ...only])).toBe("2 sugeridas");
   });
 
   it("puts a kept relation on the alta ring and an unknown confidence on the baixa ring", () => {
@@ -277,6 +282,49 @@ describe("the dial's model", () => {
   });
 });
 
+describe("a suggestion with and without a direction (round 4)", () => {
+  /** The record's eleven with every suggestion's direction given by the decider. */
+  const directed = (language: "pt-BR" | "en" = "pt-BR") => {
+    const input = dialSet("neighbours-11", language);
+    return buildDialModel(
+      dialNeighbourhood({
+        ...input,
+        neighbours: input.neighbours.map((each) =>
+          each.suggested ? { ...each, directed: true as const } : each
+        )
+      })
+    );
+  };
+  const supportsSuggestion = (model: DialModel) =>
+    model.neighbours.find((each) => each.kind === "supports" && each.suggested)!;
+
+  it("reads a directed suggestion like a decided relation, prefixed 'sugerida'", () => {
+    const model = directed();
+    const item = supportsSuggestion(model);
+    expect(item.direction).toBe("in");
+    expect(selectionPhrase(pt, item)).toEqual({ prefix: "sugerida · ", phrase: "apoia esta nota" });
+    // The header is directed, so the label's meta says only "sugerida" and its place.
+    const sector = sectors(model).find((each) => each.kind === "supports")!;
+    expect(sectorHeader(pt, "supports", sector.members)).toBe("apoiam esta nota · 4");
+    expect(sectorSuggested(pt, sector.members)).toBe("1 sugerida");
+    expect(metaLine(pt, item, true).startsWith("sugerida")).toBe(true);
+    expect(metaLine(pt, item, true)).not.toContain("apoio");
+    // The standfirst counts it once, in the suggestion clause, by kind.
+    expect(standfirst(pt, model)).toContain("3 sugestões aguardam decisão: 1 apoio");
+    expect(standfirst(en, directed("en"))).toContain(
+      "3 suggestions await a decision (1 as support"
+    );
+  });
+
+  it("says what an undirected suggestion was suggested as, never 'ligada por apoio'", () => {
+    const item = supportsSuggestion(setModel("neighbours-11"));
+    expect(item.direction).toBe("none");
+    expect(selectionPhrase(pt, item)).toEqual({ prefix: "", phrase: "sugerida como apoio" });
+    expect(selectionPhrase(en, item)).toEqual({ prefix: "", phrase: "suggested as support" });
+    expect(confidenceText(pt, "low", 0.41)).toBe("confiança baixa (41%)");
+  });
+});
+
 describe("the standfirst", () => {
   const sf = (model: DialModel) => standfirst(pt, model);
 
@@ -340,10 +388,11 @@ describe("the standfirst", () => {
 describe("the dial's layout", () => {
   const sets: DialSetName[] = ["neighbours-5", "neighbours-11", "neighbours-24", "neighbours-40"];
 
-  it("picks the regime and the leader gap by count and width", () => {
-    expect(dialRegime(12, "wide")).toBe("full");
-    expect(dialRegime(13, "wide")).toBe("dense");
-    expect(dialRegime(9, "compact")).toBe("dense");
+  it("picks the regime and the leader gap by count", () => {
+    // The count alone, at every width from 960 (round 4).
+    expect(dialRegime(9)).toBe("full");
+    expect(dialRegime(12)).toBe("full");
+    expect(dialRegime(13)).toBe("dense");
     expect([
       leaderGapFor("full", 11),
       leaderGapFor("dense", 24),
@@ -374,6 +423,24 @@ describe("the dial's layout", () => {
           }
         });
 
+  for (const language of ["pt-BR", "en"] as const)
+    for (const name of ["neighbours-5", "neighbours-11"] as const)
+      for (const size of ["wide", "compact"] as const)
+        it(`names every neighbour of ${name} in full (${language}, ${size}: 1200 and 960 px)`, () => {
+          const t = createTranslator(language);
+          const layout = layoutDial({
+            t,
+            model: setModel(name, language),
+            size,
+            measure: tableMeasure
+          });
+          expect(layout.geometry.regime).toBe("full");
+          expect(layout.sweep.labels.filter((label) => label.cut).map((label) => label.id)).toEqual(
+            []
+          );
+          expect(layout.sweep.stats.cut).toBe(0);
+        });
+
   it("keeps leaders 12 px apart at their label ends at 11 and 6 px at 40", () => {
     const at = (name: DialSetName) =>
       layoutDial({ t: pt, model: setModel(name), size: "wide", measure: tableMeasure }).sweep.stats
@@ -389,6 +456,9 @@ describe("the dial's layout", () => {
       for (const regime of ["full", "dense"] as const) {
         const style = dialStyle(regime, regime === "dense" ? 40 : 11);
         for (const font of [style.label, style.meta, style.header, ringWordFont])
+          expect(font.size).toBeGreaterThanOrEqual(12);
+        // The small dial's numerals (10-12 included) and pill, and the centre card (round 4).
+        for (const font of [...smallDialFonts, ...centreCardFonts])
           expect(font.size).toBeGreaterThanOrEqual(12);
         expect(dialGeometry(size, regime).width).toBeLessThanOrEqual(wideHostFrom);
       }

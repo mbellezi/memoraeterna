@@ -3543,7 +3543,7 @@
     },
     "relations": {
       "title": "Relaciones",
-      "hint": "pasa el cursor o enfoca para ver la evidencia; conserva o elimina las sugeridas",
+      "hint": "pasa el cursor o usa el teclado para ver la evidencia; conserva o elimina las sugeridas",
       "empty": "No se encontraron relaciones con otras notas.",
       "decided": "decidió",
       "explained": "explicó",
@@ -5256,8 +5256,6 @@
           "dependsOnOutOther": "esta nota depende de {count}",
           "relatedOne": "relacionada · {count}",
           "relatedOther": "relacionadas · {count}",
-          "suggestedOne": "{header}, {count} sugerida",
-          "suggestedOther": "{header}, {count} sugeridas",
           "contradictsNoneOne": "en contradicción con esta nota · {count}",
           "contradictsNoneOther": "en contradicción con esta nota · {count}",
           "allSuggestedOne": "{count} sugerida",
@@ -5301,7 +5299,7 @@
           "keptOn": "mantenida por ti el {date}",
           "list": "Las mismas conexiones en lista",
           "listConfidence": "confianza",
-          "noData": "sin dato",
+          "noData": "desconocida",
           "noDecider": "sin registro de quién decidió",
           "open": "Abrir al lado",
           "selected": "Seleccionada",
@@ -5311,7 +5309,9 @@
           "suggestedUnknown": "Propuesta sin registro de autor; aún sin decisión.",
           "decide": "Decidir en las conexiones de la nota",
           "nothingSelected": "Nada seleccionado",
-          "nothingHint": "Elige una conexión en el dibujo o en la lista; las flechas también recorren el dibujo."
+          "nothingHint": "Elige una conexión en el dibujo o en la lista; las flechas también recorren el dibujo.",
+          "suggestedAs": "sugerida como {kind}",
+          "selectedStrip": "Seleccionada:"
         },
         "scope": {
           "branchHint": "Las notas de un tema y los vínculos entre ellas",
@@ -5338,7 +5338,19 @@
           "contradictsUndirectedOne": "en contradicción con {count} nota",
           "contradictsUndirectedOther": "en contradicción con {count} notas",
           "separator": "; ",
-          "otherBranchMark": "{kind} (↗)"
+          "otherBranchMark": "{kind} (↗)",
+          "pendingSupportsOne": "{count} apoyo",
+          "pendingSupportsOther": "{count} apoyos",
+          "pendingExtendsOne": "{count} extensión",
+          "pendingExtendsOther": "{count} extensiones",
+          "pendingExampleOfOne": "{count} ejemplo",
+          "pendingExampleOfOther": "{count} ejemplos",
+          "pendingDependsOnOne": "{count} dependencia",
+          "pendingDependsOnOther": "{count} dependencias",
+          "pendingRelatedOne": "{count} relacionada",
+          "pendingRelatedOther": "{count} relacionadas",
+          "pendingContradictsOne": "{count} contradicción",
+          "pendingContradictsOther": "{count} contradicciones"
         },
         "states": {
           "emptyAction": "Abrir la nota",
@@ -5346,7 +5358,9 @@
           "emptyHeadline": "Esta nota aún no tiene conexiones",
           "error": "No se pudieron dibujar las conexiones de esta nota.",
           "missing": "Esta nota ya no está en la biblioteca",
-          "missingBody": "Abre otra nota en el Grafo, o mira una rama."
+          "missingBody": "Abre otra nota en el Grafo, o mira una rama.",
+          "emptyReading": "Nada que leer todavía. Cuando haya conexiones, la lectura por tipo aparece aquí.",
+          "errorReading": "La lectura por tipo aparece aquí cuando el dibujo cargue. Usa Reintentar en el dibujo."
         },
         "truncationOne": "Las {shown} conexiones más fuertes de {total}. La más débil no entra en el dibujo; está en Conexiones.",
         "truncationOther": "Las {shown} conexiones más fuertes de {total}. Las {rest} más débiles no entran en el dibujo; están todas en Conexiones.",
@@ -6538,7 +6552,6 @@
     "graph": {
       "hint": "Más cerca del centro, más confianza.",
       "listLabel": "Las conexiones numeradas",
-      "more": "y {count} más",
       "openMap": "Abrir en el Mapa",
       "showList": "Ver como lista",
       "suggested": "sugerida"

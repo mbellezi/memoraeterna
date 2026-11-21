@@ -163,6 +163,10 @@ const stem: Readonly<Record<RelationKind, string>> = {
   example_of: "exampleOf",
   related: "related"
 };
+/** The stem capitalised, for keys that follow a word ("pendingSupportsOne"). */
+const stemUpper = Object.fromEntries(
+  Object.entries(stem).map(([k, value]) => [k, value[0]!.toUpperCase() + value.slice(1)])
+) as Readonly<Record<RelationKind, string>>;
 
 /**
  * The phrase of one neighbour's relation to this note, by direction (D7's direction words):
@@ -182,6 +186,29 @@ export function relationPhrase(t: Translator, k: RelationKind, direction: DialDi
   return t(`map.grafo.center.phrase.${stem[k]}Out` as MessageKey);
 }
 
+/**
+ * The selected neighbour's relation words (T212 round 4): a decided relation and a suggestion whose
+ * direction the decider gave read as a predicate ("apoia esta nota", the suggestion prefixed
+ * "sugerida · "); a suggestion with no direction says what it was suggested as ("sugerida como
+ * apoio"), never "ligada por apoio a esta nota".
+ */
+export function selectionPhrase(
+  t: Translator,
+  item: Pick<DialNeighbour, "kind" | "direction" | "suggested">
+): { prefix: string; phrase: string } {
+  if (item.suggested && item.direction === "none")
+    return {
+      prefix: "",
+      phrase: t("map.grafo.center.readout.suggestedAs", {
+        values: { kind: kindWord(t, item.kind, 1) }
+      })
+    };
+  return {
+    prefix: item.suggested ? `${t("map.grafo.center.meta.suggested")} · ` : "",
+    phrase: relationPhrase(t, item.kind, item.direction)
+  };
+}
+
 /** The one direction every edge of a sector whose direction is known points, or null. */
 function sectorWay(members: readonly Pick<DialNeighbour, "direction">[]): DialDirection | null {
   const ways = new Set(members.map((member) => member.direction).filter((way) => way !== "none"));
@@ -189,53 +216,52 @@ function sectorWay(members: readonly Pick<DialNeighbour, "direction">[]): DialDi
 }
 
 /**
- * The sector header (D7, design D-V12 round 4; T212 round 2): the phrase with the count when every
- * edge whose direction is known points the same way ("apoiam esta nota · 4"; an unknown direction
- * does not split it), else the kind's noun and count ("apoio · 4"), each label then saying its own
- * direction. dependsOn out carries its count inside ("esta nota depende de 5"). A sector holding
- * suggestions says how many ("apoiam esta nota · 4 (1 sugerida)"), so the header and the
- * standfirst, which counts decided connections only, never look contradictory. English uses
- * participles ("supporting this note · 4"): a bare plural verb reads as a command.
+ * The sector header's first line (D7, design D-V12 round 4; T212 rounds 2 and 4): the phrase with
+ * the sector's whole count when every edge whose direction is known points the same way ("apoiam
+ * esta nota · 4"; an unknown direction does not split it), else the kind's noun and count ("apoio ·
+ * 4"), each label then saying its own direction. dependsOn out carries its count inside ("esta nota
+ * depende de 5"). The count is always the total, suggestions included; how many of them are
+ * suggestions is the header's second line (`sectorSuggested`). English uses participles
+ * ("supporting this note · 4"): a bare plural verb reads as a command.
  */
 export function sectorHeader(
   t: Translator,
   k: RelationKind,
-  members: readonly (Pick<DialNeighbour, "direction"> & { suggested?: boolean })[],
-  withSuggested = true
+  members: readonly Pick<DialNeighbour, "direction">[]
 ): string {
   const count = members.length;
-  const suggested = members.filter((member) => member.suggested).length;
-  const suggestedText = (n: number) =>
-    t(
-      isSingular(t.locale, n)
-        ? "map.grafo.center.header.allSuggestedOne"
-        : "map.grafo.center.header.allSuggestedOther",
-      { values: { count: formatCount(t.locale, n) } }
-    );
-  // A sector of suggestions only says so in place of its count: "· 1 sugerida", never "1 (1 …)".
-  const all = withSuggested && suggested === count;
-  const values = { count: all ? suggestedText(count) : formatCount(t.locale, count) };
+  const values = { count: formatCount(t.locale, count) };
   const n = isSingular(t.locale, count) ? "One" : "Other";
   const way = sectorWay(members);
-  const header =
-    k === "related"
-      ? t(`map.grafo.center.header.related${n}` as MessageKey, { values })
-      : way === null && k === "contradicts"
-        ? t(`map.grafo.center.header.contradictsNone${n}` as MessageKey, { values })
-        : way === null
-          ? t("map.grafo.center.header.mixed", {
-              values: { kind: kindWord(t, k, 1), count: values.count }
-            })
-          : t(
-              `map.grafo.center.header.${stem[k]}${way === "in" ? "In" : "Out"}${n}` as MessageKey,
-              { values }
-            );
-  if (!withSuggested || suggested === 0 || all) return header;
+  return k === "related"
+    ? t(`map.grafo.center.header.related${n}` as MessageKey, { values })
+    : way === null && k === "contradicts"
+      ? t(`map.grafo.center.header.contradictsNone${n}` as MessageKey, { values })
+      : way === null
+        ? t("map.grafo.center.header.mixed", {
+            values: { kind: kindWord(t, k, 1), count: values.count }
+          })
+        : t(`map.grafo.center.header.${stem[k]}${way === "in" ? "In" : "Out"}${n}` as MessageKey, {
+            values
+          });
+}
+
+/**
+ * The sector header's second line: "1 sugerida", "3 sugeridas"; empty when the sector holds no
+ * suggestion (T212 round 4: the header and the standfirst, which counts decided connections only,
+ * never look contradictory, and the first line keeps one form).
+ */
+export function sectorSuggested(
+  t: Translator,
+  members: readonly { suggested?: boolean }[]
+): string {
+  const suggested = members.filter((member) => member.suggested).length;
+  if (suggested === 0) return "";
   return t(
     isSingular(t.locale, suggested)
-      ? "map.grafo.center.header.suggestedOne"
-      : "map.grafo.center.header.suggestedOther",
-    { values: { header, count: formatCount(t.locale, suggested) } }
+      ? "map.grafo.center.header.allSuggestedOne"
+      : "map.grafo.center.header.allSuggestedOther",
+    { values: { count: formatCount(t.locale, suggested) } }
   );
 }
 
@@ -378,7 +404,11 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
       const ofKind = suggested.filter((each) => each.kind === k);
       const n = ofKind.length;
       if (n === 0) return "";
-      const words = `${formatCount(locale, n)}\u00a0${kindWord(t, k, n)}`;
+      // "2 apoios"; English "2 as support" (T212 round 4: the noun stays undirected).
+      const words = t(
+        `map.grafo.center.standfirst.pending${stemUpper[k]}${isSingular(locale, n) ? "One" : "Other"}` as MessageKey,
+        { values: { count: formatCount(locale, n) } }
+      );
       return full && ofKind.some((each) => each.otherBranch)
         ? t("map.grafo.center.standfirst.otherBranchMark", { values: { kind: words } })
         : words;

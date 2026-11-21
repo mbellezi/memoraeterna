@@ -450,6 +450,13 @@ export function wrapTextBalanced(text: string, width: number, options: WrapOptio
 }
 
 /**
+ * How much an uneven wrap of three lines or more costs beside its widest line, per px between its
+ * widest and narrowest line (T212 round 4: "Reaprender é mais / rápido mesmo / sem lembrança consciente" reads as three
+ * fragments; "Reaprender é mais / rápido mesmo sem / lembrança consciente" as one name).
+ */
+export const raggedWeight = 0.5;
+
+/**
  * What a wrapped line ending on a function word ("Savings superestima a / retenção…") costs in the
  * balance, in em of the font: another break of the same line count is taken when it widens the
  * widest line by less than this (T200 review C2-15), and when it adds no one-word line. 3 em (36-39
@@ -475,7 +482,7 @@ export function danglingLineEnds(lines: readonly string[], locale: string): numb
 function lessDangling(base: WrapResult, width: number, options: WrapOptions): WrapResult | null {
   const { measure, font, locale } = options;
   const count = base.lines.length;
-  if (count < 2 || count > 4 || danglingLineEnds(base.lines, locale) === 0) return null;
+  if (count < 2 || count > 4) return null;
   const words = textWords(base.lines.join(" "));
   const reserve = options.lastLineReserve ?? 0;
   const penalty = danglingWordPenaltyEm * font.size;
@@ -489,11 +496,14 @@ function lessDangling(base: WrapResult, width: number, options: WrapOptions): Wr
     }
     return value;
   };
-  const score = (lines: readonly string[], widest: number) =>
-    widest + penalty * danglingLineEnds(lines, locale);
+  const score = (lines: readonly string[], widest: number, narrowest: number) =>
+    widest +
+    penalty * danglingLineEnds(lines, locale) +
+    (count >= 3 ? raggedWeight * (widest - narrowest) : 0);
+  const baseWidths = base.lines.map((line) => measure(line, font));
   let best: { lines: string[]; score: number } = {
     lines: base.lines,
-    score: score(base.lines, Math.max(...base.lines.map((line) => measure(line, font))))
+    score: score(base.lines, Math.max(...baseWidths), Math.min(...baseWidths))
   };
   // The balanced wrap's other promise holds: no more one-word lines than it had ("Sílabas / sem
   // sentido controlam…" is worse than "…controlam o / conhecimento prévio").
@@ -505,8 +515,8 @@ function lessDangling(base: WrapResult, width: number, options: WrapOptions): Wr
       const ends = [...breaks, words.length];
       if (starts.filter((start, index) => ends[index]! - start === 1).length > alone) return;
       const lines = ends.map((end, index) => words.slice(starts[index], end).join(" "));
-      const widest = Math.max(...ends.map((end, index) => lineWidth(starts[index]!, end)));
-      const value = score(lines, widest);
+      const each = ends.map((end, index) => lineWidth(starts[index]!, end));
+      const value = score(lines, Math.max(...each), Math.min(...each));
       if (value < best.score - 1e-6) best = { lines, score: value };
       return;
     }
@@ -1350,9 +1360,15 @@ export interface SweepItem {
 }
 
 /** A sector: its header ("apoiam esta nota · 4") and its items, in sort order. */
+/** How far past the label frame a one-line sector header may run (its view widens to hold it). */
+export const headerOverhang = 48;
+
 export interface SweepGroup {
   id: string;
+  /** One line, never broken inside (T212 round 4). */
   header: string;
+  /** A second line under the header ("1 sugerida"), drawn in the secondary colour. */
+  subheader?: string;
   items: readonly SweepItem[];
 }
 
@@ -1472,10 +1488,14 @@ export interface SweepHeader {
   top: number;
   height: number;
   text: string;
-  /** The text's lines: one, or two balanced when it is wider than the narrowest column. */
+  /** The header's line, then its subheader's when it has one. */
   lines: string[];
-  /** Drawn width of the words, without the glyph. */
+  /** Whether the second line is a subheader (drawn in the secondary colour). */
+  subheader: boolean;
+  /** Drawn width of the widest line, without the glyph. */
   width: number;
+  /** Drawn width of each line, so the glyph can touch the first. */
+  lineWidths: number[];
   box: Box;
 }
 
@@ -1637,18 +1657,9 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
   const blocksOf = (list: readonly SweepGroup[], side: SweepSide): Block[] => {
     const blocks: Block[] = [];
     for (const group of list) {
-      // A header wider than the narrowest column takes two balanced lines (T212 round 3: "em
-      // contradição com esta nota · 3, 1 sugerida" is a phrase, not a noun).
-      const headWidth = measure(group.header, s.header) * measureMargin + s.headerGlyph;
-      const headLines =
-        headWidth > minWidth
-          ? // The count stays with the phrase it ends ("nota · 13"): no line starts with "·".
-            wrapTextBalanced(
-              group.header.replace(/ · /gu, " · "),
-              room(minWidth - s.headerGlyph),
-              wrapOptions(s.header, 2)
-            ).lines
-          : [group.header];
+      // The header is one line, never broken inside its phrase; a phrase wider than the label
+      // column takes the column's full width. Its suggestions are a second line (T212 round 4).
+      const headLines = group.subheader ? [group.header, group.subheader] : [group.header];
       blocks.push({
         ...blank(group, "head", side),
         h: s.headerHeight * headLines.length,
@@ -1875,7 +1886,8 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
     const atRight = block.side === "R";
     if (block.type === "head") {
       const headLines = block.lines.length > 0 ? block.lines : [block.group.header];
-      const width = Math.max(...headLines.map((line) => measure(line, s.header)));
+      const lineWidths = headLines.map((line) => measure(line, s.header));
+      const width = Math.max(...lineWidths);
       const full = width * measureMargin + s.headerGlyph;
       // "column": the x of the group's first label, the block right after its header.
       const first = blocks[index + 1];
@@ -1884,7 +1896,9 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
           ? first.x
           : block.x;
       const avail = atRight ? g.right - x : x - g.left;
-      if (full > avail) defects.push(`header too wide: ${block.group.id}`);
+      // A one-line header may run past the label frame by `headerOverhang` (T212 round 4: a phrase
+      // is never broken; the figure's view is measured from what is drawn, so it widens instead).
+      if (full > avail + headerOverhang) defects.push(`header too wide: ${block.group.id}`);
       block.x = x;
       headers.push({
         groupId: block.group.id,
@@ -1894,7 +1908,9 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
         height: block.h,
         text: block.group.header,
         lines: headLines,
+        subheader: headLines.length > 1,
         width,
+        lineWidths,
         box: atRight
           ? { x0: block.x, y0: block.top, x1: block.x + full, y1: block.top + block.h }
           : { x0: block.x - full, y0: block.top, x1: block.x, y1: block.top + block.h }

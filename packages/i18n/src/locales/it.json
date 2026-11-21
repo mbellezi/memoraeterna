@@ -3543,7 +3543,7 @@
     },
     "relations": {
       "title": "Relazioni",
-      "hint": "passa il puntatore o metti a fuoco per vedere l’evidenza; mantieni o rimuovi quelle suggerite",
+      "hint": "passa il puntatore o usa la tastiera per vedere l’evidenza; mantieni o rimuovi quelle suggerite",
       "empty": "Non sono state trovate relazioni con altre note.",
       "decided": "ha deciso",
       "explained": "ha spiegato",
@@ -5256,8 +5256,6 @@
           "dependsOnOutOther": "questa nota dipende da {count}",
           "relatedOne": "collegata · {count}",
           "relatedOther": "collegate · {count}",
-          "suggestedOne": "{header}, {count} suggerita",
-          "suggestedOther": "{header}, {count} suggerite",
           "contradictsNoneOne": "in contraddizione con questa nota · {count}",
           "contradictsNoneOther": "in contraddizione con questa nota · {count}",
           "allSuggestedOne": "{count} suggerita",
@@ -5311,7 +5309,9 @@
           "suggestedUnknown": "Proposta senza traccia dell’autore; non ancora decisa.",
           "decide": "Decidere nelle connessioni della nota",
           "nothingSelected": "Niente di selezionato",
-          "nothingHint": "Scegli una connessione nel disegno o nell’elenco; anche le frecce percorrono il disegno."
+          "nothingHint": "Scegli una connessione nel disegno o nell’elenco; anche le frecce percorrono il disegno.",
+          "suggestedAs": "suggerita come {kind}",
+          "selectedStrip": "Selezionata:"
         },
         "scope": {
           "branchHint": "Le note di un argomento e i legami tra loro",
@@ -5338,7 +5338,19 @@
           "contradictsUndirectedOne": "in contraddizione con {count} nota",
           "contradictsUndirectedOther": "in contraddizione con {count} note",
           "separator": "; ",
-          "otherBranchMark": "{kind} (↗)"
+          "otherBranchMark": "{kind} (↗)",
+          "pendingSupportsOne": "{count} sostegno",
+          "pendingSupportsOther": "{count} sostegni",
+          "pendingExtendsOne": "{count} estensione",
+          "pendingExtendsOther": "{count} estensioni",
+          "pendingExampleOfOne": "{count} esempio",
+          "pendingExampleOfOther": "{count} esempi",
+          "pendingDependsOnOne": "{count} dipendenza",
+          "pendingDependsOnOther": "{count} dipendenze",
+          "pendingRelatedOne": "{count} collegata",
+          "pendingRelatedOther": "{count} collegate",
+          "pendingContradictsOne": "{count} contraddizione",
+          "pendingContradictsOther": "{count} contraddizioni"
         },
         "states": {
           "emptyAction": "Apri la nota",
@@ -5346,7 +5358,9 @@
           "emptyHeadline": "Questa nota non ha ancora connessioni",
           "error": "Non è stato possibile disegnare le connessioni di questa nota.",
           "missing": "Questa nota non è più nella biblioteca",
-          "missingBody": "Apri un’altra nota nel Grafo, o guarda un ramo."
+          "missingBody": "Apri un’altra nota nel Grafo, o guarda un ramo.",
+          "emptyReading": "Niente da leggere per ora. Quando ci saranno connessioni, la lettura per tipo comparirà qui.",
+          "errorReading": "La lettura per tipo compare qui quando il disegno si carica. Usa Riprova nel disegno."
         },
         "truncationOne": "Le {shown} connessioni più forti su {total}. La più debole non è disegnata; è in Connessioni.",
         "truncationOther": "Le {shown} connessioni più forti su {total}. Le {rest} più deboli non sono disegnate; sono tutte in Connessioni.",
@@ -6538,7 +6552,6 @@
     "graph": {
       "hint": "Più vicino al centro, più confidenza.",
       "listLabel": "Le connessioni numerate",
-      "more": "e altre {count}",
       "openMap": "Apri nella Mappa",
       "showList": "Vedi come elenco",
       "suggested": "suggerita"

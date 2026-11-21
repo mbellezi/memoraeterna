@@ -7,7 +7,7 @@ import type { ObjectNeighborhood, RelationDetailResult } from "@app/domain";
 
 import { dialNeighbourhood, dialRelationDetail, dialSet } from "./__fixtures__/dial-fixtures";
 import { DialView } from "./Dial";
-import { SmallDial } from "./SmallDial";
+import { SmallDial, SmallDialCounts } from "./SmallDial";
 import { buildDialModel } from "./dial-model";
 
 // The dial in a real DOM (round 2, item 9): the reads, the keyboard, the selection and the live
@@ -308,10 +308,17 @@ describe("selection and the keyboard", () => {
 });
 
 describe("the small dial", () => {
-  it("says how many related notes are not drawn, the truncated total included", async () => {
+  it("says how many of the related notes are drawn, the truncated total included", async () => {
     const model = buildDialModel(dialNeighbourhood(dialSet("neighbours-40")));
-    await dom.render(<SmallDial t={pt} model={model} onOpenNote={() => undefined} />);
-    expect(dom.document.body.textContent).toContain("e mais 45");
+    await dom.render(
+      <>
+        <SmallDialCounts t={pt} model={model} />
+        <SmallDial t={pt} model={model} onOpenNote={() => undefined} />
+      </>
+    );
+    expect(dom.document.body.textContent).toMatch(/57\s+conexões/u);
+    expect(dom.document.body.textContent).toContain("12 no desenho");
+    expect(dom.document.body.textContent).not.toContain("e mais");
     const row = dom.document.querySelector("[data-small-dial] ol button")!;
     expect(row.getAttribute("title")).toContain("confiança");
     expect(row.querySelector(".sr-only")?.textContent).toContain("confiança");

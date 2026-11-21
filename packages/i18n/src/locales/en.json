@@ -3543,7 +3543,7 @@
     },
     "relations": {
       "title": "Relations",
-      "hint": "hover or focus a relation to see its evidence; keep or remove the suggested ones",
+      "hint": "hover or use the keyboard to see a relation’s evidence; keep or remove the suggested ones",
       "empty": "No relations to other notes were found.",
       "decided": "decided",
       "explained": "explained",
@@ -5256,8 +5256,6 @@
           "dependsOnOutOther": "this note depends on {count}",
           "relatedOne": "related · {count}",
           "relatedOther": "related · {count}",
-          "suggestedOne": "{header}, {count} suggested",
-          "suggestedOther": "{header}, {count} suggested",
           "contradictsNoneOne": "in contradiction with this note · {count}",
           "contradictsNoneOther": "in contradiction with this note · {count}",
           "allSuggestedOne": "{count} suggested",
@@ -5311,7 +5309,9 @@
           "suggestedUnknown": "Proposed with no record of by whom; not decided yet.",
           "decide": "Decide in the note’s connections",
           "nothingSelected": "Nothing selected",
-          "nothingHint": "Pick a connection in the drawing or in the list; the arrow keys move through the drawing too."
+          "nothingHint": "Pick a connection in the drawing or in the list; the arrow keys move through the drawing too.",
+          "suggestedAs": "suggested as {kind}",
+          "selectedStrip": "Selected:"
         },
         "scope": {
           "branchHint": "The notes of one topic and the links among them",
@@ -5327,8 +5327,8 @@
           "none": "No support or contradiction decided",
           "otherBranchesOne": "linked to {count} other branch (↗)",
           "otherBranchesOther": "linked to {count} other branches (↗)",
-          "pendingOne": "{count} suggestion awaits a decision: {kinds}",
-          "pendingOther": "{count} suggestions await a decision: {kinds}",
+          "pendingOne": "{count} suggestion awaits a decision ({kinds})",
+          "pendingOther": "{count} suggestions await a decision ({kinds})",
           "supportedByOne": "supported by {count} note",
           "supportedByOther": "supported by {count} notes",
           "supportsOne": "supports {count} note",
@@ -5338,7 +5338,19 @@
           "contradictsUndirectedOne": "in contradiction with {count} note",
           "contradictsUndirectedOther": "in contradiction with {count} notes",
           "separator": "; ",
-          "otherBranchMark": "{kind} (↗)"
+          "otherBranchMark": "{kind} (↗)",
+          "pendingSupportsOne": "{count} as support",
+          "pendingSupportsOther": "{count} as support",
+          "pendingExtendsOne": "{count} as extension",
+          "pendingExtendsOther": "{count} as extension",
+          "pendingExampleOfOne": "{count} as example",
+          "pendingExampleOfOther": "{count} as example",
+          "pendingDependsOnOne": "{count} as dependency",
+          "pendingDependsOnOther": "{count} as dependency",
+          "pendingRelatedOne": "{count} as related",
+          "pendingRelatedOther": "{count} as related",
+          "pendingContradictsOne": "{count} as contradiction",
+          "pendingContradictsOther": "{count} as contradiction"
         },
         "states": {
           "emptyAction": "Open the note",
@@ -5346,7 +5358,9 @@
           "emptyHeadline": "This note has no connections yet",
           "error": "The connections of this note could not be drawn.",
           "missing": "This note is no longer in the library",
-          "missingBody": "Open another note in the Graph, or see a branch."
+          "missingBody": "Open another note in the Graph, or see a branch.",
+          "emptyReading": "Nothing to read yet. Once there are connections, the reading by kind appears here.",
+          "errorReading": "The reading by kind appears here once the drawing loads. Use Retry in the drawing."
         },
         "truncationOne": "The {shown} strongest connections of {total}. The weakest one is not drawn; it is in Connections.",
         "truncationOther": "The {shown} strongest connections of {total}. The {rest} weakest are not drawn; they are all in Connections.",
@@ -6538,7 +6552,6 @@
     "graph": {
       "hint": "Nearer the centre, more confidence.",
       "listLabel": "The numbered connections",
-      "more": "and {count} more",
       "openMap": "Open in the Map",
       "showList": "Show as a list",
       "suggested": "suggested"

@@ -14,6 +14,9 @@ export function Tooltip({
   shortcut,
   children,
   side = "bottom",
+  align = "center",
+  collisionBoundary,
+  tone = "inverse",
   portal = true,
   className,
   ...rootProps
@@ -23,17 +26,29 @@ export function Tooltip({
   shortcut?: string;
   children: ReactElement;
   side?: ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>["side"];
+  align?: ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>["align"];
+  /** The element the tooltip stays inside (it flips to the side that fits); the viewport by default. */
+  collisionBoundary?: Element | null;
+  /**
+   * "inverse" (default): the dark-on-light chip for a control's name. "raised": the app's raised
+   * surface with its border, for a longer text that belongs to the content (a chart's cut label).
+   */
+  tone?: "inverse" | "raised";
   portal?: boolean;
   className?: string;
 } & Omit<ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>, "children">) {
   const content = (
     <TooltipPrimitive.Content
       side={side}
+      align={align}
       sideOffset={6}
       collisionPadding={8}
+      {...(collisionBoundary ? { collisionBoundary } : {})}
       className={cn(
-        "z-50 flex max-w-64 items-center gap-2 rounded-md bg-foreground px-2 py-1 text-xs font-medium",
-        "text-background shadow-[var(--shadow-pop)]",
+        "z-50 flex items-center gap-2 rounded-md px-2 py-1 text-xs font-medium shadow-[var(--shadow-pop)]",
+        tone === "raised"
+          ? "max-w-[17.5rem] border border-border-strong bg-surface px-3 py-2 text-foreground"
+          : "max-w-64 bg-foreground text-background",
         "data-[state=delayed-open]:animate-[ui-pop-in_var(--motion-fast)_var(--ease-out)_both]",
         "data-[state=instant-open]:animate-[ui-pop-in_var(--motion-fast)_var(--ease-out)_both]",
         className

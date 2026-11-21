@@ -38,6 +38,8 @@ export interface NeighbourFixture {
   path: string[];
   /** A connection the Gardener proposed and the person has not decided. */
   suggested: boolean;
+  /** A suggestion whose direction the decider gave (production keeps it); absent: none given. */
+  directed?: true;
   /** The confidence as a percentage, where the record gives one. */
   confidencePercent: number | null;
   /** The day the person kept the connection (ISO date), or null. */
@@ -81,6 +83,7 @@ interface Row {
   band: ConfidenceBand | "unknown";
   path: PathNames;
   suggested?: true;
+  directed?: true;
   percent?: number;
   keptOn?: string;
   quote?: Text;
@@ -439,6 +442,11 @@ export const neighbourSets = {
   "neighbours-unknown": rows11.map((row, index) =>
     [2, 5, 9].includes(index) ? withoutPercent({ ...row, band: "unknown" }) : row
   ),
+  // The record's eleven with every suggestion's direction given by the decider (T212 round 4:
+  // "sugerida · apoia esta nota"; the undirected form is "sugerida como apoio").
+  "neighbours-directed": rows11.map((row) =>
+    row.suggested ? { ...row, directed: true as const } : row
+  ),
   "panel-8": picks(rows11, [0, 1, 3, 4, 6, 7, 9, 10]),
   "panel-20": firstOfEach(rows40, {
     supports: 6,
@@ -480,6 +488,7 @@ export function buildNeighbours(
       band: row.band,
       path: row.path.map((name) => text(name, language)),
       suggested: row.suggested === true,
+      ...(row.directed ? { directed: true as const } : {}),
       confidencePercent: row.percent ?? null,
       keptOn: row.keptOn ?? null,
       quote: row.quote ? text(row.quote, language) : null

@@ -49,6 +49,8 @@ export interface ChartFrameProps {
    */
   headline: string;
   standfirst?: string;
+  /** A line under the standfirst, in success only (the dial's selection when its inspector is below). */
+  subhead?: ReactNode;
   state: ChartState;
   /** The drawing, shown in success with `view` "chart". */
   chart: ReactNode;
@@ -108,6 +110,7 @@ export function ChartFrame({
   kicker,
   headline,
   standfirst,
+  subhead,
   state,
   chart,
   table,
@@ -178,6 +181,7 @@ export function ChartFrame({
               {standfirst}
             </p>
           ) : null}
+          {subhead && ready ? subhead : null}
         </header>
         {zoomOut && ready ? (
           <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">

@@ -4,7 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import { dialNeighbourhood, dialSet } from "./__fixtures__/dial-fixtures";
 import { DialView } from "./Dial";
-import { SmallDial } from "./SmallDial";
+import { SmallDial, SmallDialCounts } from "./SmallDial";
 import { buildDialModel } from "./dial-model";
 
 const pt = createTranslator("pt-BR");
@@ -48,13 +48,14 @@ describe("the dial's view", () => {
 });
 
 describe("the small dial's rows", () => {
-  it("numbers the twelve strongest of 40 and says how many more", () => {
+  it("numbers the twelve strongest of 40; the caption says how many are drawn", () => {
     const model = buildDialModel(dialNeighbourhood(dialSet("neighbours-40")));
     const html = renderToString(<SmallDial t={pt} model={model} onOpenNote={noop} />);
     expect(html).toContain(">12<");
     expect(html).not.toContain(">13<");
-    // 57 related, 12 drawn: the line names the 45 not drawn, the truncated total included.
-    expect(html).toContain("e mais 45");
+    // 57 related, 12 drawn: the caption says how many are drawn; the dial adds no "e mais" (round 4).
+    expect(html).not.toContain("e mais");
+    expect(renderToString(<SmallDialCounts t={pt} model={model} />)).toContain("12 no desenho");
   });
 
   it("draws the record's sets without a layout defect", () => {

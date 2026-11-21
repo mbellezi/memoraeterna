@@ -6,7 +6,7 @@ import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
 import { Skeleton } from "../../ui/skeleton";
 import { baselineOf, vizTextStyle, type VizFont } from "../font-metrics";
-import { formatCount } from "../headline";
+import { countPhrase, formatCount } from "../headline";
 import { round1 } from "../label-board";
 import { kind as kindScale } from "../scales";
 import { layoutSmallDial, smallDial, type SmallMark } from "./dial-layout";
@@ -24,13 +24,15 @@ import {
  * knocked out (hollow with a 2 px ring for a suggestion), its spoke weighted by band (dashed for a
  * suggestion), "esta nota" in the centre; below it one row per number with the same disc, the kind
  * glyph and the title (two lines, "· sugerida"). Above 12 the twelve strongest are numbered and a
- * row says "e mais N". The context panel's Grafo tab and the Note page draw it.
+ * caption says how many are drawn. The context panel's Grafo tab and the Note page draw it.
  */
 
 const numberFont: VizFont = { family: "ui", size: 12, weight: 650 };
-/** Two digits (10-12) take a smaller, tighter face in the 20 px disc, so they are not cramped. */
-const twoDigitFont: VizFont = { family: "ui", size: 10, weight: 650, tracking: -0.04 };
+/** Two digits (10-12) keep 12 px with tighter tracking in the 20 px disc (round 4: no text under 12 px). */
+const twoDigitFont: VizFont = { family: "ui", size: 12, weight: 650, tracking: -0.08 };
 const pillFont: VizFont = { family: "ui", size: 12, weight: 550 };
+/** Every face the small dial draws, for the "no chart text under 12 px" test. */
+export const smallDialFonts: readonly VizFont[] = [numberFont, twoDigitFont, pillFont];
 const ink = (token: string) => `var(${token})`;
 
 function bandFillAt(r: number): string {
@@ -124,14 +126,9 @@ export function SmallDial({
             "@min-[640px]:grid-cols-[minmax(0,380px)_minmax(0,1fr)] @min-[640px]:items-start @min-[640px]:gap-x-6"
         )}
       >
-        {/* "e mais 8 · Abrir no Mapa" and "Ver como lista" right under the caption, never below the
-          fold (round 3). */}
+        {/* "Abrir no Mapa" and "Ver como lista" right under the caption, never below the fold
+          (round 3); the caption already says how many are drawn ("12 no desenho", round 4). */}
         <p className="col-span-full m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          {layout.rest > 0 ? (
-            <span className="text-muted-foreground">
-              {t("context.graph.more", { values: { count: formatCount(t.locale, layout.rest) } })}
-            </span>
-          ) : null}
           {onOpenMap ? (
             <button
               type="button"
@@ -295,7 +292,12 @@ export function SmallDialCounts({
   // When not everything is drawn: "20 conexões, 1 delas sugerida · 12 no desenho" (round 3).
   const drawn = Math.min(model.neighbours.length, smallDial.numbered);
   const total = Math.max(model.total ?? 0, model.neighbours.length);
-  const line = connectionsLine(t, model.neighbours);
+  // The note's whole count when the read was truncated (57 related, 40 read): its suggestions are
+  // known for the read ones only, so the line says the total alone (round 4).
+  const line =
+    total > model.neighbours.length
+      ? countPhrase(t, "connections", total)
+      : connectionsLine(t, model.neighbours);
   return (
     <p className={cn("m-0 grid text-xs text-muted-foreground", className)}>
       <span>

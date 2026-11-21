@@ -1,6 +1,6 @@
 import type { Translator } from "@app/i18n";
 
-import { measureMargin, withArrowSlot, type MeasureText, type VizFont } from "../font-metrics";
+import { withArrowSlot, type MeasureText, type VizFont } from "../font-metrics";
 import { confidenceWord } from "../scales";
 import {
   boxesOverlap,
@@ -10,7 +10,6 @@ import {
   sweepDialLabels,
   sweepOrder,
   sweepStyles,
-  wrapTextBalanced,
   type Box,
   type PlacedRingWord,
   type Segment,
@@ -24,6 +23,7 @@ import {
   metaLine,
   otherBranchTail,
   sectorHeader,
+  sectorSuggested,
   sectors,
   type DialBand,
   type DialModel,
@@ -39,7 +39,7 @@ import {
  * the same numbers, so two renders are the same SVG (A7).
  *
  * Two sizes: `wide` (a figure 832 px across, the record's 1440 frame) and `compact` (a figure about
- * 800 px across at 960, where the record says rings and RL × 0.75 and one line from 9 neighbours).
+ * 800 px across at 960: rings and RL × 0.85 at ≤12; the record's rings at density).
  * Two regimes: `full` (≤12: 16 px discs with glyphs, spokes, three-line names and a meta line) and
  * `dense` (13-40: 8 px dots, no spokes but the selected one's, one or two lines).
  */
@@ -99,7 +99,9 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
   // 1.9-2.2 px apart), and the 800 px figure still leaves each label column 190 px.
   // Measured in round 3 at a 685 px column: rings × 0.75 at density leave 40 marks touching
   // (19-28 defects), × 0.85 still 9-10; so density keeps the record's rings.
-  const factor = size === "compact" && regime === "full" ? 0.75 : 1;
+  // Round 4: the full regime holds to 12 at compact width too; rings × 0.75 leave an alta mark at
+  // 3 o'clock no room for its spoke past the centre card, so compact full is × 0.85 on a 540 px band.
+  const factor = size === "compact" && regime === "full" ? 0.85 : 1;
   const base =
     regime === "full"
       ? { rings: [128, 164, 200], bands: [146, 182], disc: 212, arc: 217, rl: 230, max: 224 }
@@ -112,7 +114,7 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
         : compactDenseHeight
       : size === "wide"
         ? 560
-        : 500;
+        : 540;
   const [high, medium, low] = base.rings.map((r) => scaled(r, factor)) as [number, number, number];
   return {
     size,
@@ -128,16 +130,17 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
     arcWidth: 6,
     labelRadius: scaled(base.rl, factor),
     corridor: scaled(64, factor),
-    maxWidth: base.max
+    // Compact density keeps every label inside its 800 px frame (round 4: the English 40).
+    maxWidth: size === "compact" && regime === "dense" ? base.max - 8 : base.max
   };
 }
 
 /**
- * The regime for a count at a size: ≤12 full at 1440; at compact width one-line mode starts at 9
- * neighbours (design §5.1 "Compact").
+ * The regime for a count: ≤12 full (every neighbour named in full), 13-40 dense, at every width
+ * from 960 (T212 round 4: the count alone decides; the size only scales the full rings).
  */
-export function dialRegime(count: number, size: DialSize): DialRegime {
-  return count > (size === "compact" ? 8 : fullRegimeMax) ? "dense" : "full";
+export function dialRegime(count: number): DialRegime {
+  return count > fullRegimeMax ? "dense" : "full";
 }
 
 /**
@@ -176,49 +179,19 @@ export function ringOf(geometry: DialGeometry, value: DialBand): number {
 
 const strengthOf: Readonly<Record<DialBand, number>> = { high: 0, medium: 1, low: 2, unknown: 3 };
 
-/**
- * Whether the figure's headers say how many of their relations are suggestions (", 1 sugerida"):
- * decided once per figure (T212 round 3), so every header, and the list twin's, take one form. The
- * sweep then reserves each header's whole width; when one would not fit its column, none says it.
- */
-export function headersKeepSuggested(
-  t: Translator,
-  model: Pick<DialModel, "neighbours">,
-  geometry: DialGeometry,
-  measure?: MeasureText
-): boolean {
-  if (!measure) return true;
-  const style = sweepStyles[geometry.regime];
-  const column =
-    Math.min(
-      geometry.width - (geometry.cx + geometry.labelRadius),
-      geometry.cx - geometry.labelRadius
-    ) - style.headerGlyph;
-  // A header may take two balanced lines; the suffix stays only if every header still fits two.
-  return sectors(model).every(
-    ({ kind, members }) =>
-      !wrapTextBalanced(sectorHeader(t, kind, members), column / measureMargin, {
-        measure,
-        font: style.header,
-        locale: t.locale,
-        maxLines: 2
-      }).cut
-  );
-}
-
 /** The sweep's groups: the model's sectors, their headers, their labels and meta lines. */
 export function dialGroups(
   t: Translator,
   model: Pick<DialModel, "neighbours">,
-  geometry: DialGeometry,
-  measure?: MeasureText
+  geometry: DialGeometry
 ): SweepGroup[] {
-  const withSuggested = headersKeepSuggested(t, model, geometry, measure);
   return sectors(model).map(({ kind, members }) => {
     const directed = headerIsDirected(kind, members);
+    const subheader = sectorSuggested(t, members);
     return {
       id: kind,
-      header: sectorHeader(t, kind, members, withSuggested),
+      header: sectorHeader(t, kind, members),
+      ...(subheader ? { subheader } : {}),
       items: members.map((each) => {
         const meta = geometry.regime === "full" ? metaLine(t, each, directed) : "";
         return {
@@ -266,8 +239,6 @@ export interface DialLayout {
   order: string[];
   /** The drawn extent, padded: the SVG's viewBox. */
   view: Box;
-  /** Whether the headers say their suggestions (", 1 sugerida"): the list twin follows it. */
-  headerSuggested: boolean;
   /** Every defect: the sweep's, the ring words' and the dial's own checks. */
   defects: string[];
 }
@@ -328,12 +299,12 @@ export function layoutDial({
   measure: MeasureText;
 }): DialLayout {
   const count = model.neighbours.length;
-  const regime = dialRegime(count, size);
+  const regime = dialRegime(count);
   const geometry = dialGeometry(size, regime);
   const { cx, cy } = geometry;
   const style = dialStyle(regime, count);
   const sweep = sweepDialLabels({
-    groups: dialGroups(t, model, geometry, measure),
+    groups: dialGroups(t, model, geometry),
     geometry: {
       cx,
       cy,
@@ -521,7 +492,6 @@ export function layoutDial({
     ringWords,
     order: sweepOrder(sweep),
     view,
-    headerSuggested: headersKeepSuggested(t, model, geometry, measure),
     defects
   };
 }

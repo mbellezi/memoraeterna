@@ -268,7 +268,11 @@ async function run() {
       `(() => {
         const el = document.querySelector(${J(step.selector)});
         if (!el) return { error: "no element matches" };
-        el.scrollIntoView({ block: "center", inline: "center" });
+        // A focus step brings its target to the middle (it is how a frame reaches a section); a click
+        // or a hover scrolls only as far as needed, so a target already on screen leaves the page
+        // where it is and the frame shows what the click did, not the harness's scroll (T212 round 4).
+        const where = ${J(step.kind === "focus" ? "center" : "nearest")};
+        el.scrollIntoView({ block: where, inline: where });
         const r = el.getBoundingClientRect();
         const style = getComputedStyle(el);
         if (r.width === 0 || r.height === 0) return { error: "the element has a zero-size box" };

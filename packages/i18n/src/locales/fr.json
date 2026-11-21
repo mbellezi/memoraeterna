@@ -3543,7 +3543,7 @@
     },
     "relations": {
       "title": "Relations",
-      "hint": "survolez ou sélectionnez une relation pour voir ses preuves ; conservez ou supprimez les suggestions",
+      "hint": "survolez ou utilisez le clavier pour voir les preuves d’une relation ; conservez ou supprimez les suggestions",
       "empty": "Aucune relation avec d’autres notes n’a été trouvée.",
       "decided": "a décidé",
       "explained": "a expliqué",
@@ -5256,8 +5256,6 @@
           "dependsOnOutOther": "cette note dépend de {count}",
           "relatedOne": "liée · {count}",
           "relatedOther": "liées · {count}",
-          "suggestedOne": "{header}, {count} suggérée",
-          "suggestedOther": "{header}, {count} suggérées",
           "contradictsNoneOne": "en contradiction avec cette note · {count}",
           "contradictsNoneOther": "en contradiction avec cette note · {count}",
           "allSuggestedOne": "{count} suggérée",
@@ -5311,7 +5309,9 @@
           "suggestedUnknown": "Proposée sans trace de son auteur ; pas encore décidée.",
           "decide": "Décider dans les connexions de la note",
           "nothingSelected": "Rien de sélectionné",
-          "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin."
+          "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin.",
+          "suggestedAs": "suggérée comme {kind}",
+          "selectedStrip": "Sélectionnée :"
         },
         "scope": {
           "branchHint": "Les notes d’un sujet et les liens entre elles",
@@ -5338,7 +5338,19 @@
           "contradictsUndirectedOne": "en contradiction avec {count} note",
           "contradictsUndirectedOther": "en contradiction avec {count} notes",
           "separator": " ; ",
-          "otherBranchMark": "{kind} (↗)"
+          "otherBranchMark": "{kind} (↗)",
+          "pendingSupportsOne": "{count} appui",
+          "pendingSupportsOther": "{count} appuis",
+          "pendingExtendsOne": "{count} prolongement",
+          "pendingExtendsOther": "{count} prolongements",
+          "pendingExampleOfOne": "{count} exemple",
+          "pendingExampleOfOther": "{count} exemples",
+          "pendingDependsOnOne": "{count} dépendance",
+          "pendingDependsOnOther": "{count} dépendances",
+          "pendingRelatedOne": "{count} liée",
+          "pendingRelatedOther": "{count} liées",
+          "pendingContradictsOne": "{count} contradiction",
+          "pendingContradictsOther": "{count} contradictions"
         },
         "states": {
           "emptyAction": "Ouvrir la note",
@@ -5346,7 +5358,9 @@
           "emptyHeadline": "Cette note n’a pas encore de connexions",
           "error": "Les connexions de cette note n’ont pas pu être dessinées.",
           "missing": "Cette note n’est plus dans la bibliothèque",
-          "missingBody": "Ouvrez une autre note dans le Graphe, ou regardez une branche."
+          "missingBody": "Ouvrez une autre note dans le Graphe, ou regardez une branche.",
+          "emptyReading": "Rien à lire pour l’instant. Quand il y aura des connexions, la lecture par type apparaîtra ici.",
+          "errorReading": "La lecture par type apparaît ici quand le dessin se charge. Utilisez Reessayer dans le dessin."
         },
         "truncationOne": "Les {shown} connexions les plus fortes sur {total}. La plus faible n’est pas dessinée ; elle est dans Connexions.",
         "truncationOther": "Les {shown} connexions les plus fortes sur {total}. Les {rest} plus faibles ne sont pas dessinées ; elles sont toutes dans Connexions.",
@@ -6538,7 +6552,6 @@
     "graph": {
       "hint": "Plus près du centre, plus de confiance.",
       "listLabel": "Les connexions numérotées",
-      "more": "et {count} de plus",
       "openMap": "Ouvrir dans la Carte",
       "showList": "Voir en liste",
       "suggested": "suggérée"
