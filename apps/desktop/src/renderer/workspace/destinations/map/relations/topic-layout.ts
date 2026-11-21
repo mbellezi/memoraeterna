@@ -30,7 +30,7 @@ export interface TopicDisc {
 }
 
 /** The biggest disc's radius in unit space, and the least (for a topic of one note beside a big one). */
-export const unitDisc = { max: 0.28, min: 0.08, gap: 0.05 } as const;
+export const unitDisc = { max: 0.28, min: 0.08, gap: 0.07 } as const;
 
 const goldenAngle = 2.399963229728653;
 

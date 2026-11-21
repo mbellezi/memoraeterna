@@ -66,24 +66,41 @@ describe("packing a key into lines", () => {
 describe("the Grafo's key", () => {
   it("draws the line at rest, each kind's glyph and word, the dashed suggestion and the zoom note, in one run", () => {
     const model = built(en, largeBranch());
-    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
-    expect(html).toContain("How to read");
-    expect(html).toContain(en("mapRelations.key.line"));
+    const items = branchKeyItems(en, model, null, true, "notes");
+    const words = items.map((item) => item.text);
+    expect(words).toContain(en("mapRelations.key.line"));
     for (const stance of model.stances)
-      expect(html).toContain(en(`notePage.stance.${stance}` as never));
-    expect(html).toContain(en("mapRelations.legend.suggested"));
-    // The notes view's own marks: the arrowhead, the size of a dot (B3, B5).
-    expect(html).toContain(en("mapRelations.key.arrow"));
-    expect(html).toContain(en("mapRelations.key.size"));
-    expect(html).toContain(en("mapRelations.key.views"));
+      expect(words).toContain(en(`notePage.stance.${stance}` as never));
+    expect(words).toContain(en("mapRelations.legend.suggested"));
+    // The notes view's own marks: the arrowhead, the size of a dot (B3, B5), and the one clause that
+    // says the colour systems take turns (A4).
+    expect(words).toContain(en("mapRelations.key.arrow"));
+    expect(words).toContain(en("mapRelations.key.size"));
+    expect(words).toContain(en("mapRelations.key.views"));
+    expect(words).toContain(en("mapRelations.key.colours"));
+    // The key is behind "Como ler ›" at every width in this view; the topic swatches show.
+    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
+    expect(html).toContain('data-ramo-key-disclosure="closed"');
+    expect(html).toContain("data-branch-topic-key");
     // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
-    expect(html).toContain("var(--stance-supports)");
-    expect(html).toContain("var(--border-strong)");
+    const marks = renderToStaticMarkup(<>{items.map((item) => item.mark)}</>);
+    expect(marks).toContain("var(--stance-supports)");
+    expect(marks).toContain("var(--border-strong)");
+  });
+
+  it("says in the topic view that the discs count the notes shown, when the branch was drawn in part (C4)", () => {
+    const model = built(en, largeBranch());
+    const words = (capped: boolean) =>
+      branchKeyItems(en, { ...model, capped }, null, true, "topics").map((item) => item.text);
+    expect(words(true)).toContain(en("mapRelations.key.shown"));
+    expect(words(false)).not.toContain(en("mapRelations.key.shown"));
   });
 
   it("keeps the topic swatches in a group apart from the kind key, each topic named beside its colour", () => {
     const model = built(en, largeBranch());
-    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
+    const html = renderToStaticMarkup(
+      <BranchKey t={en} model={model} folds={false} view="topics" />
+    );
     const kind = html.indexOf("data-viz-how-to-read");
     const topics = html.indexOf("data-branch-topic-key");
     expect(kind).toBeGreaterThan(-1);
@@ -135,6 +152,6 @@ describe("the Grafo's key", () => {
     }
     expect(branchKeyItems(en, model, 360).some((entry) => entry.breakBefore)).toBe(true);
     // A wide room needs no break.
-    expect(branchKeyItems(en, model, 2400).some((entry) => entry.breakBefore)).toBe(false);
+    expect(branchKeyItems(en, model, 4000).some((entry) => entry.breakBefore)).toBe(false);
   });
 });

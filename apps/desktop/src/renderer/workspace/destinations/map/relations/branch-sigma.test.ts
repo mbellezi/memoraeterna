@@ -17,6 +17,7 @@ import {
   nodeEmphasis,
   relationColour,
   relationOf,
+  shapeToFrame,
   stanceGlyphPaths,
   superEdgeThickness,
   turnPositions
@@ -62,7 +63,8 @@ describe("the Grafo's Sigma graph", () => {
     const target = { type: "node" as const, key: branchNotes.acid.id };
     const chosen = branchNodeDisplay(graph, branchNotes.acid.id, target, false, palette);
     expect(chosen.emphasised).toBe(true);
-    expect(chosen.color).toBe(palette.topic[1]);
+    // While connections are emphasised no dot keeps a topic hue: the chosen note is in the primary ink.
+    expect(chosen.color).toBe(palette.label);
     const far = branchNodeDisplay(graph, branchNotes.yeast.id, target, false, palette);
     // A receding dot is the boundary ink: no topic hue, and no alpha form of any colour.
     expect(far.color).toBe(palette.edge);
@@ -79,10 +81,10 @@ describe("the Grafo's Sigma graph", () => {
     const receding = branchEdgeDisplay(graph, apart.id, target, false, palette);
     expect(receding.color).toBe(palette.edge);
     expect(receding.glyphColor).toBe(palette.quiet);
-    // The same note with nothing emphasised: every line at rest, every glyph in its kind's hue.
+    // The same note with nothing emphasised: every line and every glyph at rest in the neutral ink.
     expect(branchEdgeDisplay(graph, touching.id, null, false, palette).color).toBe(palette.edge);
     expect(branchEdgeDisplay(graph, touching.id, null, false, palette).glyphColor).toBe(
-      palette.stance[touching.stance]
+      palette.quiet
     );
     expect(nodeEmphasis(graph, branchNotes.acid.id, target)).toBe("focus");
     expect(nodeEmphasis(graph, branchNotes.yeast.id, target)).toBe("receding");
@@ -285,7 +287,7 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
         .edges(note.id)
         .some((key) => g.getEdgeAttribute(key, "stance") === "depends_on");
       expect(branchNodeDisplay(g, note.id, target, false, palette).color).toBe(
-        touches ? palette.topic[note.colourIndex!] : palette.edge
+        touches ? palette.label : palette.edge
       );
     }
   });
@@ -314,8 +316,15 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
         note.groupId === topic.id ? palette.topic[note.colourIndex!] : palette.edge
       );
     }
-    for (const key of lines(g))
-      expect(branchEdgeDisplay(g, key, target, false, palette).color).toBe(palette.edge);
+    for (const key of lines(g)) {
+      const display = branchEdgeDisplay(g, key, target, false, palette);
+      const touches = g
+        .extremities(key)
+        .every((end) => g.getNodeAttribute(end, "group") === topic.id);
+      // Only the lines among the topic's own notes are drawn (B4).
+      if (touches) expect(display.color).toBe(palette.edge);
+      else expect(display.hidden).toBe(true);
+    }
     expect(nodeEmphasis(g, model.nodes.find((note) => note.groupId === topic.id)!.id, target)).toBe(
       "near"
     );
@@ -423,5 +432,71 @@ describe("the arrowhead's geometry (B3)", () => {
   it("draws none where the two dots leave no room for it", () => {
     expect(arrowHead(near, { x: 20, y: 0, size: 6 }, 2)).toBeNull();
     expect(arrowHead(near, { x: 60, y: 0, size: 6 }, 2)).not.toBeNull();
+  });
+});
+
+describe("one colour system at a time (D6 amended, round 3)", () => {
+  it("never puts a topic hue and a kind hue on the same canvas, in any emphasis state", () => {
+    const graph = buildBranchSigmaGraph(model, palette);
+    const topics = new Set(palette.topic);
+    const ink = new Set([
+      palette.quiet,
+      palette.labelMuted,
+      palette.label,
+      palette.edge,
+      palette.canvas
+    ]);
+    const hues = new Set(Object.values(palette.stance).filter((color) => !ink.has(color)));
+    const targets = [
+      null,
+      ...model.nodes.map((node) => ({ type: "node" as const, key: node.id })),
+      ...model.edges.map((edge) => ({ type: "edge" as const, key: edge.id })),
+      ...model.stances.map((stance) => ({ type: "kind" as const, key: stance })),
+      { type: "suggested" as const, key: "suggested" },
+      ...model.groups.map((group) => ({ type: "topic" as const, key: group.id }))
+    ];
+    for (const target of targets) {
+      const dots = new Set<string>();
+      const lines = new Set<string>();
+      graph.forEachNode((key) => {
+        const color = branchNodeDisplay(graph, key, target, false, palette).color;
+        if (color) dots.add(color);
+      });
+      graph.forEachEdge((key) => {
+        const display = branchEdgeDisplay(graph, key, target, false, palette);
+        for (const color of [display.color, display.glyphColor]) if (color) lines.add(color);
+      });
+      const topicOnCanvas = [...dots].some((color) => topics.has(color));
+      const kindOnCanvas = [...lines].some((color) => hues.has(color));
+      expect(topicOnCanvas && kindOnCanvas, JSON.stringify(target)).toBe(false);
+      // At rest it is the topics' canvas; with connections emphasised, the kinds'.
+      if (target === null) expect(topicOnCanvas && !kindOnCanvas).toBe(true);
+      if (target && target.type !== "topic") expect(topicOnCanvas).toBe(false);
+    }
+  });
+});
+
+describe("the notes' layout takes the frame's shape (B1)", () => {
+  const column = Float32Array.from([0, 0, 10, 0, 20, 200, 0, 200, 10, 100].flatMap((v) => [v]));
+
+  it("stretches a narrow cluster along the long side of a wide frame, by at most the configured factor", () => {
+    const tall = Float32Array.from([0, 0, 40, 0, 40, 200, 0, 200, 20, 100]);
+    const shaped = shapeToFrame(tall, { width: 1000, height: 400 });
+    const xs = [0, 2, 4, 6, 8].map((i) => shaped[i]!);
+    const ys = [1, 3, 5, 7, 9].map((i) => shaped[i]!);
+    const width = Math.max(...xs) - Math.min(...xs);
+    const height = Math.max(...ys) - Math.min(...ys);
+    expect(height).toBeCloseTo(200, 6);
+    expect(width / height).toBeGreaterThan(40 / 200);
+    expect(width / 40).toBeLessThanOrEqual(2.6 + 1e-9);
+    // A layout already as wide as the frame is left as it is.
+    const wide = Float32Array.from([0, 0, 300, 0, 300, 100, 0, 100]);
+    expect(Array.from(shapeToFrame(wide, { width: 396, height: 196 }))).toEqual(Array.from(wide));
+    expect(column.length).toBe(10);
+  });
+
+  it("keeps a single note and an empty layout as they are", () => {
+    expect(Array.from(shapeToFrame([3, 4], { width: 900, height: 500 }))).toEqual([3, 4]);
+    expect(shapeToFrame([], { width: 900, height: 500 })).toHaveLength(0);
   });
 });

@@ -1,6 +1,7 @@
 import Graph from "graphology";
 
 import type { RelationBranchStance } from "../../../../../shared/ipc-relations-branch";
+import { branchConfig } from "./branch-config";
 import { topicColour, type GraphPalette } from "../../../../components/graph/graph-tokens";
 import {
   graphLayoutRadius,
@@ -37,7 +38,7 @@ export const branchEdgeThickness = 2;
 export const branchSuggestionThickness = 1.6;
 /** What an emphasised line grows to, so the hue is not the only thing that sets it apart. */
 export const branchEmphasisGrowth = 1.35;
-export const branchChosenGrowth = 1.8;
+export const branchChosenGrowth = 2.2;
 /** The glyph of the chosen connection is one step larger than the others. */
 export const branchChosenGlyphScale = 1.3;
 
@@ -273,9 +274,18 @@ export function branchNodeDisplay(
   const attributes = graph.getNodeAttributes(key);
   const emphasis = nodeEmphasis(graph, key, target);
   const chosen = target?.type === "node" && target.key === key;
+  // One colour system at a time (D6 amended, round 3): at rest and under a topic the dots wear the
+  // topic's hue; while connections are emphasised the lines wear the kind's hue and every dot steps
+  // to ink (the chosen note and the notes the emphasised lines reach in the primary ink).
+  const connections = target !== null && target.type !== "topic";
   return {
     hidden: false,
-    color: emphasis === "receding" ? palette.edge : noteColour(attributes.colourIndex, palette),
+    color:
+      emphasis === "receding"
+        ? palette.edge
+        : connections
+          ? palette.label
+          : noteColour(attributes.colourIndex, palette),
     emphasised: chosen,
     zIndex: chosen ? 3 : emphasis === "receding" ? 0 : 2
   };
@@ -297,11 +307,17 @@ export function branchEdgeDisplay(
   arrowsAtRest = false
 ): Partial<BranchEdgeAttributes> {
   if (hidden) return { hidden: true };
+  // Under a topic's emphasis only the lines between its own notes are drawn (B4): the topic's notes
+  // and the lines among them are the picture; the rest recedes to dots in the lowest ink, with no lines.
+  if (
+    target?.type === "topic" &&
+    !graph.extremities(key).every((end) => graph.getNodeAttribute(end, "group") === target.key)
+  )
+    return { hidden: true };
   const attributes = graph.getEdgeAttributes(key);
   if (attributes.interactionTarget !== null) return { hidden: false, zIndex: hitZIndex };
   const stance = attributes.stance ?? "related";
   const emphasised = target !== null && edgeIn(graph, key, target) && target.type !== "topic";
-  const receding = target !== null && !emphasised;
   const chosen = target?.type === "edge" && target.key === key;
   const resting = attributes.suggested ? branchSuggestionThickness : branchEdgeThickness;
   const arrow = attributes.directed && (arrowsAtRest || emphasised);
@@ -311,7 +327,8 @@ export function branchEdgeDisplay(
     type,
     head: arrow,
     color: emphasised ? relationColour(stance, palette) : palette.edge,
-    glyphColor: receding ? palette.quiet : relationColour(stance, palette),
+    // The glyphs are in the neutral ink at rest and take the kind's hue only on the emphasised lines.
+    glyphColor: emphasised ? relationColour(stance, palette) : palette.quiet,
     glyphScale: chosen ? branchChosenGlyphScale : 1,
     size: chosen
       ? resting * branchChosenGrowth
@@ -546,4 +563,42 @@ export function carryBranchLayout(
     graph.mergeNodeAttributes(id, { x: drawn[index * 2]!, y: drawn[index * 2 + 1]! });
   });
   return seeds;
+}
+
+/**
+ * `positions` ([x0, y0, x1, y1, ...]) stretched along one axis until their extent has the shape of
+ * the frame's drawing area (the frame less the stage padding), by at most `branchConfig.stretchMax`
+ * (B1): a gathered small branch is as wide as the frame is, not a column in one side of it.
+ */
+export function shapeToFrame(
+  positions: ArrayLike<number>,
+  frame: { width: number; height: number }
+): Float32Array {
+  const out = Float32Array.from(positions as ArrayLike<number>);
+  const count = out.length / 2;
+  if (count < 2) return out;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < count; i += 1) {
+    x0 = Math.min(x0, out[i * 2]!);
+    x1 = Math.max(x1, out[i * 2]!);
+    y0 = Math.min(y0, out[i * 2 + 1]!);
+    y1 = Math.max(y1, out[i * 2 + 1]!);
+  }
+  const width = Math.max(1e-6, x1 - x0);
+  const height = Math.max(1e-6, y1 - y0);
+  const wanted = Math.max(1, frame.width - 96) / Math.max(1, frame.height - 96);
+  const k = wanted / (width / height);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  if (k > 1) {
+    const f = Math.min(k, branchConfig.stretchMax);
+    for (let i = 0; i < count; i += 1) out[i * 2] = cx + (out[i * 2]! - cx) * f;
+  } else if (k < 1) {
+    const f = Math.min(1 / k, branchConfig.stretchMax);
+    for (let i = 0; i < count; i += 1) out[i * 2 + 1] = cy + (out[i * 2 + 1]! - cy) * f;
+  }
+  return out;
 }

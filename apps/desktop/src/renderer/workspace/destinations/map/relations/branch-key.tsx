@@ -139,6 +139,8 @@ function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEn
       32,
       t("mapRelations.key.topicLine")
     );
+    // A branch drawn in part: the discs count the notes drawn, not the branch's (C4).
+    if (model.capped) add("shown", undefined, 0, t("mapRelations.key.shown"));
     return entries;
   }
   add(
@@ -172,6 +174,8 @@ function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEn
   if (model.edges.some((edge) => edge.directed))
     add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
   add("size", <SizeMark />, 22, t("mapRelations.key.size"));
+  // The two colour systems take turns on this canvas (D6 amended): said once, in one clause.
+  add("colours", undefined, 0, t("mapRelations.key.colours"));
   // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
   if (model.nodes.some((node) => node.degree === 0))
     add("rim", undefined, 0, t("mapRelations.key.rim"));
@@ -273,6 +277,9 @@ export function TopicKey({
               <span key={id} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                 <span
                   aria-hidden="true"
+                  // A topic swatch is a mark with a bar of its own (3:1 on the surface): tagged so the
+                  // contrast reading judges it (`--contrast`).
+                  data-contrast-mark="topic-swatch"
                   className={cn(
                     "size-2.5 shrink-0 rounded-full",
                     topic.token === null && "bg-secondary-foreground"
@@ -333,7 +340,10 @@ export function BranchKey({
   const [width, ref] = useBoxWidth();
   const [open, setOpen] = useState(false);
   const label = t("viz.howToRead.label");
-  const items = branchKeyItems(t, model, width, !folds, view);
+  // The notes view's key is long (every kind, the arrow, the sizes): it stays behind "Como ler ›" at
+  // every width and the topic swatches beside it are what shows (B7).
+  const fold = folds || view === "notes";
+  const items = branchKeyItems(t, model, width, !fold, view);
   const topics = <TopicKey t={t} model={model} width={width} />;
   return (
     <div
@@ -343,7 +353,7 @@ export function BranchKey({
       className="grid min-w-0 gap-1.5"
       data-branch-key=""
     >
-      {folds ? (
+      {fold ? (
         // The topic swatches are short: they stay in view outside the disclosure (F5).
         <>
           <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />

@@ -5312,10 +5312,12 @@
     },
     "key": {
       "arrow": "the arrowhead points to the target note",
+      "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "hueShared": "There are more topics than colours: some repeat a colour, and the names tell them apart.",
       "line": "line = connection, in its kind’s colour on hover",
       "rim": "tiny dot = a note with no connection in this branch",
+      "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
       "topicLine": "line between discs: thickness = number of connections, the number at its middle",
       "views": "Topics: one disc for each topic · Notes: one dot for each note"
@@ -5360,6 +5362,7 @@
       "showTopic": "See this topic’s notes",
       "suggestionsMeta": "no decision yet",
       "suggestionsRow": "Suggestions",
+      "topNotes": "Most connected notes",
       "topicLinks": "Links with other topics"
     },
     "scope": {

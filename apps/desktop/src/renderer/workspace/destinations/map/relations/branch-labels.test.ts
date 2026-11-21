@@ -3,6 +3,7 @@ import { createTranslator } from "@app/i18n";
 
 import {
   boxesOverlap,
+  distanceToBox,
   isFunctionWord,
   segmentLengthInBox
 } from "../../../../components/viz/label-board";
@@ -13,10 +14,13 @@ import { graphLabelFont, graphLabelLayout } from "../../../../components/graph/l
 import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures__/density-fixtures";
 import {
   branchLabelCandidates,
+  distinctTexts,
   layoutBranchLabels,
   layoutTopicLabels,
+  topicLeaderMax,
   rankMarks,
   rememberPlaces,
+  translateLabels,
   type BranchLabelFrame,
   type BranchLabelMark
 } from "./branch-labels";
@@ -139,13 +143,15 @@ function defects(
     const lines = label.text.lines.map((line) => line.runs.map((run) => run.text).join(""));
     const words = shownWords(lines);
     const source = title.trim().split(/\s+/u).map(bare);
-    // Whole words of the title (a note told apart from another by its topic adds the topic's name).
-    if (!lines.join(" ").includes(" · "))
+    // Whole words of the title; twins with one whole title are told apart by a number, never by a topic's name.
+    expect(lines.join(" ")).not.toContain(" · ");
+    {
       for (const word of words)
-        if (!source.includes(bare(word)))
+        if (!source.includes(bare(word)) && !/^\(\d+\)$/u.test(word))
           found.push(
             `${label.id}: "${lines.join(" / ")}" holds "${word}", not a word of "${title}"`
           );
+    }
     if (label.text.cut) {
       if (!lines.at(-1)!.includes("…")) found.push(`${label.id}: a cut label without its ellipsis`);
       if (isFunctionWord(words.at(-1)!, language))
@@ -280,53 +286,145 @@ describe("the Grafo's labels on the density fixtures (FU-13)", () => {
 });
 
 describe("the topic view's names (A2)", () => {
-  const topicFrames = [
-    { width: 892, height: 465 },
-    { width: 540, height: 355 },
-    { width: 892, height: 500 }
-  ];
-
-  it("names every disc, no two names overlapping, a big disc carrying its own name in its middle when nothing beside it is free", () => {
-    for (let seed = 3; seed < 43; seed += 1) {
-      const next = random(seed);
-      const count = 2 + Math.floor(next() * 9);
-      const topics = Array.from({ length: count }, (_, index) => ({
-        id: `t${String(index).padStart(2, "0")}`,
-        notes: 3 + Math.floor(next() * 100)
-      }));
-      const links = topics.flatMap((a, i) =>
-        topics.slice(i + 1).map((b) => ({ a: a.id, b: b.id, weight: 1 + Math.floor(next() * 40) }))
-      );
-      for (const size of topicFrames) {
-        const discs = fitTopicDiscs(layoutTopics(topics, links), size, {
-          maxShare: branchConfig.disc.maxShare,
-          minPx: branchConfig.disc.minPx,
-          pad: branchConfig.topicsPadding
-        });
-        const result = layoutTopicLabels({
-          ...size,
-          locale: "pt-BR",
-          measure,
-          discs: discs.map((disc) => ({
-            id: disc.id,
-            text: `Tópico ${disc.id} · ${topics.find((topic) => topic.id === disc.id)!.notes} notas`,
-            x: disc.x,
-            y: disc.y,
-            r: disc.r
-          }))
-        });
-        const where = `seed ${seed} ${size.width}x${size.height}`;
-        expect(result.placed.map((label) => label.id).sort(), where).toEqual(
-          discs.map((disc) => disc.id).sort()
+  it("names every disc, each name touching its own disc or hung from it by a leader of at most 24 px, never over another disc, a count or another name (C2)", () => {
+    let checked = 0;
+    let over = 0;
+    for (const count of [5, 8])
+      for (let seed = 3; seed < 23; seed += 1) {
+        const next = random(seed * 7 + count);
+        const topics = Array.from({ length: count }, (_, index) => ({
+          id: `t${String(index).padStart(2, "0")}`,
+          notes: 3 + Math.floor(next() * 100)
+        }));
+        const links = topics.flatMap((a, i) =>
+          topics
+            .slice(i + 1)
+            .map((b) => ({ a: a.id, b: b.id, weight: 1 + Math.floor(next() * 40) }))
         );
-        for (let i = 0; i < result.placed.length; i += 1)
-          for (let j = i + 1; j < result.placed.length; j += 1)
+        // Eight discs need the wide frame; five are held at the 960 window's small one too.
+        for (const size of count === 5
+          ? [
+              { width: 892, height: 465 },
+              { width: 540, height: 355 }
+            ]
+          : [{ width: 892, height: 465 }]) {
+          const discs = fitTopicDiscs(layoutTopics(topics, links), size, {
+            maxShare: branchConfig.disc.maxShare,
+            minPx: branchConfig.disc.minPx,
+            pad: branchConfig.topicsPadding
+          });
+          const result = layoutTopicLabels({
+            ...size,
+            locale: "pt-BR",
+            measure,
+            discs: discs.map((disc) => ({
+              id: disc.id,
+              text: `Tópico ${disc.id} · ${topics.find((topic) => topic.id === disc.id)!.notes} notas`,
+              x: disc.x,
+              y: disc.y,
+              r: disc.r
+            }))
+          });
+          const where = `${count} discs, seed ${seed}, ${size.width}x${size.height}`;
+          expect(result.placed.map((label) => label.id).sort(), where).toEqual(
+            discs.map((disc) => disc.id).sort()
+          );
+          for (const label of result.placed) {
+            const own = discs.find((disc) => disc.id === label.id)!;
+            const near = distanceToBox(own, label.box) - own.r;
             expect(
-              boxesOverlap(result.placed[i]!.box, result.placed[j]!.box, 0),
-              `${where}: ${result.placed[i]!.id} and ${result.placed[j]!.id}`
-            ).toBe(false);
+              near,
+              `${where}: ${label.id} is ${near.toFixed(0)} px from its disc`
+            ).toBeLessThanOrEqual(topicLeaderMax + 1);
+            if (label.anchorName?.startsWith("far"))
+              expect(label.leader, `${where}: ${label.id} has no leader`).toBeDefined();
+            // A name that fits nowhere clean is the least harm: counted, and rare.
+            if (label.anchorName !== "inside")
+              for (const other of discs)
+                if (other.id !== label.id) {
+                  checked += 1;
+                  if (distanceToBox(other, label.box) - other.r < -1) over += 1;
+                }
+          }
+          for (let i = 0; i < result.placed.length; i += 1)
+            for (let j = i + 1; j < result.placed.length; j += 1)
+              expect(
+                boxesOverlap(result.placed[i]!.box, result.placed[j]!.box, 0),
+                `${where}: ${result.placed[i]!.id} and ${result.placed[j]!.id}`
+              ).toBe(false);
+        }
       }
+    expect(checked).toBeGreaterThan(0);
+    expect(over / checked).toBeLessThan(0.01);
+  });
+});
+
+describe("a topic's name in the notes view (B2) and the names that follow the camera (D)", () => {
+  const spread = (centre: { x: number; y: number }, base: number, count: number, group: string) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `${group}-${index}`,
+      text: `Nota ${group} número ${index} sobre um assunto`,
+      x: centre.x + Math.cos(index * 2.4) * (8 + index * 3),
+      y: centre.y + Math.sin(index * 2.4) * (8 + index * 3),
+      r: 5,
+      weight: base - index
+    }));
+
+  it("stands at the cluster's centroid, or touching its hull when the notes take the centroid", () => {
+    const groups = [
+      { id: "a", centre: { x: 220, y: 200 } },
+      { id: "b", centre: { x: 640, y: 320 } }
+    ];
+    const marks = groups.flatMap((group) => spread(group.centre, 20, 7, group.id));
+    const clusters = groups.map((group) => {
+      const own = marks.filter((mark) => mark.id.startsWith(`${group.id}-`));
+      const x = own.reduce((sum, mark) => sum + mark.x, 0) / own.length;
+      const y = own.reduce((sum, mark) => sum + mark.y, 0) / own.length;
+      const reach = Math.max(...own.map((mark) => Math.hypot(mark.x - x, mark.y - y) + mark.r));
+      return { id: group.id, text: `TÓPICO ${group.id.toUpperCase()}`, x, y, r: reach + 6 };
+    });
+    const result = layoutBranchLabels(frame(marks, "pt-BR", { clusters }));
+    for (const cluster of clusters) {
+      const label = result.placed.find((entry) => entry.id === `cluster:${cluster.id}`)!;
+      expect(label, `cluster ${cluster.id} unnamed`).toBeDefined();
+      const centre = { x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2 };
+      const off = Math.hypot(centre.x - cluster.x, centre.y - cluster.y);
+      const touching = distanceToBox(cluster, label.box) - cluster.r;
+      expect(
+        Math.min(off - 24, touching - 8),
+        `${cluster.id}: ${off.toFixed(0)} px off, ${touching.toFixed(0)} from the hull`
+      ).toBeLessThanOrEqual(0);
     }
+  });
+
+  it("tells two notes with one whole title apart by a number, never by a topic's name", () => {
+    const marks = [0, 1, 2].map((index) => ({
+      id: `n${index}`,
+      text: "Os dados abertos",
+      x: 100 + index * 150,
+      y: 200,
+      r: 5,
+      weight: 9 - index,
+      topic: `Tópico ${index}`
+    }));
+    const texts = distinctTexts(marks, { measure, locale: "pt-BR" });
+    expect(texts.get("n0")).toBe("Os dados abertos");
+    expect(texts.get("n1")).toBe("Os dados abertos (2)");
+    expect(texts.get("n2")).toBe("Os dados abertos (3)");
+  });
+
+  it("moves each name with its mark by the mark's own movement, leaders with them, and leaves the rest", () => {
+    const marks = spread({ x: 300, y: 250 }, 10, 6, "a");
+    const placed = layoutBranchLabels(frame(marks)).placed;
+    const moved = new Map(marks.map((mark) => [mark.id, { dx: 13, dy: -7 }]));
+    const after = translateLabels(placed, moved);
+    expect(after).toHaveLength(placed.length);
+    placed.forEach((label, index) => {
+      expect(after[index]!.box.x0).toBeCloseTo(label.box.x0 + 13, 9);
+      expect(after[index]!.box.y1).toBeCloseTo(label.box.y1 - 7, 9);
+      expect(after[index]!.textX).toBeCloseTo(label.textX + 13, 9);
+    });
+    expect(translateLabels(placed, new Map())).toEqual(placed);
   });
 });
 

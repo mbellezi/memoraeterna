@@ -26,7 +26,7 @@ import Sigma from "sigma";
 import { buildBranchSigmaGraph, branchEdgeDisplay, branchNodeDisplay, drawMidpointGlyph } from ${JSON.stringify(relations("branch-sigma.ts"))};
 import { fallbackGraphPalette } from ${JSON.stringify(graphModule("graph-tokens.ts"))};
 import { drawPlacedLabel } from ${JSON.stringify(graphModule("labels.ts"))};
-import { layoutBranchLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
+import { layoutBranchLabels, translateLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
 import { tableMeasure } from ${JSON.stringify(vizModule("font-metrics.ts"))};
 import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram, graphArrowOptions } from ${JSON.stringify(programs)};
 import { NodeCircleProgram, EdgeRectangleProgram } from "sigma/rendering";
@@ -104,6 +104,7 @@ export function branchFrames() {
     nodeReducer: (node, attributes) => ({ ...attributes, ...branchNodeDisplay(graph, node, target, false, palette) }),
     edgeReducer: (edge, attributes) => ({ ...attributes, ...branchEdgeDisplay(graph, edge, target, false, palette) })
   });
+  let settled = null;
   renderer.on("afterRender", () => {
     const context = renderer.getCanvases().labels.getContext("2d");
     const { width, height } = renderer.getDimensions();
@@ -114,8 +115,23 @@ export function branchFrames() {
       const point = renderer.framedGraphToViewport(display);
       marks.push({ id: key, text: attributes.label, x: point.x, y: point.y, r: renderer.scaleSize(display.size), weight: 10 });
     });
-    const result = layoutBranchLabels({ width, height, locale: "en", measure: tableMeasure, marks });
-    for (const label of result.placed) drawPlacedLabel(context, label, palette.label, palette);
+    // The names are placed when the camera settles and follow their marks while it moves (D): this
+    // scene moves the camera every frame, so the board runs once, for the first, and every later
+    // frame moves the names with their marks.
+    const at = new Map(marks.map((mark) => [mark.id, { x: mark.x, y: mark.y }]));
+    let placed;
+    if (settled === null) {
+      placed = layoutBranchLabels({ width, height, locale: "en", measure: tableMeasure, marks }).placed;
+      settled = { placed, at };
+    } else {
+      const moved = new Map();
+      for (const [id, was] of settled.at) {
+        const now = at.get(id);
+        if (now) moved.set(id, { dx: now.x - was.x, dy: now.y - was.y });
+      }
+      placed = translateLabels(settled.placed, moved);
+    }
+    for (const label of placed) drawPlacedLabel(context, label, palette.label, palette);
   });
   const camera = renderer.getCamera();
   // A frame is timed to the end of the GPU's work: reading one pixel back from each WebGL layer

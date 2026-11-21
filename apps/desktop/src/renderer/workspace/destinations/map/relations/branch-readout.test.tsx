@@ -4,7 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import { branchNotes, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
-import { BranchReadout } from "./BranchReadout";
+import { BranchReadout, kindCountWords, topNotes } from "./BranchReadout";
 import {
   branchHeadline,
   branchKicker,
@@ -173,5 +173,42 @@ describe("the Grafo's readout (design §4.3: pointing writes the panel, never a 
     );
     expect(html).toContain("Open beside");
     expect(html).not.toContain("Centre on this note");
+  });
+});
+
+describe("the overview's most connected notes and its singular rows (B5, C5)", () => {
+  it("ranks the five most connected notes, ties by title, each with its count and its topic", () => {
+    const ranked = topNotes(built());
+    expect(ranked.length).toBeGreaterThan(0);
+    expect(ranked.length).toBeLessThanOrEqual(5);
+    const counts = ranked.map((entry) => entry.decided + entry.suggested);
+    expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+    const html = readout(null);
+    expect(html).toContain(en("mapRelations.readout.topNotes"));
+    for (const entry of ranked) expect(html).toContain(entry.node.title);
+  });
+
+  it("chooses the note when its row is chosen", () => {
+    const first = topNotes(built())[0]!;
+    const picked: unknown[] = [];
+    // The row is a button whose id is the note's: the readout hands the choice to the host.
+    const html = renderToStaticMarkup(
+      <BranchReadout
+        t={en}
+        model={built()}
+        item={null}
+        onSelect={(item) => picked.push(item)}
+        onOpenNote={noop}
+      />
+    );
+    expect(html).toContain(first.node.title);
+    expect(picked).toEqual([]);
+  });
+
+  it("says a kind with only suggestions as the suggestions alone", () => {
+    expect(kindCountWords(en, 0, 1)).toBe("1\u00a0suggestion");
+    expect(kindCountWords(pt, 0, 2)).toBe("2\u00a0sugestões");
+    expect(kindCountWords(en, 3, 1)).toBe("3\u00a0connections · 1\u00a0suggestion");
+    expect(kindCountWords(en, 0, 0)).toBe("0\u00a0connections");
   });
 });

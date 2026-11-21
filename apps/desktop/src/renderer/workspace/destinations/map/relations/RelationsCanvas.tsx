@@ -8,7 +8,13 @@ import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
-import { countPhrase, tableMeasure, type Box, type Segment } from "../../../../components/viz";
+import {
+  boxesOverlap,
+  countPhrase,
+  tableMeasure,
+  type Box,
+  type Segment
+} from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
@@ -26,8 +32,10 @@ import {
 import { moveEgoCursor } from "../../../../components/graph/keyboard-cursor";
 import {
   drawPlacedLabel,
+  graphLabelCss,
   graphLabelFocusFont,
-  graphLabelFont
+  graphLabelFont,
+  graphLabelLayout
 } from "../../../../components/graph/labels";
 import { KnowledgeGraphLayout } from "../../../../components/graph/layout";
 import {
@@ -61,15 +69,20 @@ import {
   superEdgeThickness,
   turnPositions,
   type BranchCarry,
+  shapeToFrame,
   type BranchGraph,
   type BranchTarget
 } from "./branch-sigma";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
+import { inkOn } from "./ink-on";
 import {
   graphClusterFont,
+  graphKickerFont,
+  kickerTracking,
   layoutBranchLabels,
   layoutTopicLabels,
   rememberPlaces,
+  translateLabels,
   type BranchClusterMark,
   type BranchLabelMark,
   type TopicDiscMark
@@ -468,6 +481,19 @@ export function RelationsCanvas({
       // The labels: after each frame the board places what there is room for, over the dots.
       const labelLayer = renderer.getCanvases().labels;
       let places: ReturnType<typeof rememberPlaces> | null = null;
+      // The names are placed when the camera settles (D): while it moves they follow their marks by
+      // the marks' own movement and the board does not run. `session` is the last settled frame.
+      let cameraMovedAt = Number.NEGATIVE_INFINITY;
+      let session: {
+        key: string;
+        placed: ReturnType<typeof layoutBranchLabels>["placed"];
+        at: Map<string, { x: number; y: number }>;
+      } | null = null;
+      let settleTimer: ReturnType<typeof setTimeout> | null = null;
+      disposer.add(() => {
+        if (settleTimer !== null) clearTimeout(settleTimer);
+      });
+      const moving = () => performance.now() - cameraMovedAt < branchConfig.settleMs;
       const drawTopicsView = (context: CanvasRenderingContext2D) => {
         const { width, height } = renderer.getDimensions();
         const discs = topicDiscs();
@@ -509,12 +535,20 @@ export function RelationsCanvas({
             context.stroke();
           }
         }
-        // The count of a line, at its midpoint, when the gap between the discs holds it. The names
-        // keep clear of the counts: each count is an obstacle for the label board.
+        // The count of a line, at its midpoint, when the gap between the discs holds it. At rest only
+        // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
         context.font = `500 12px ${graphTypography.labelFont}`;
         context.textAlign = "center";
         context.textBaseline = "middle";
-        const counts: { text: string; x: number; y: number; box: Box }[] = [];
+        const candidates: {
+          text: string;
+          x: number;
+          y: number;
+          box: Box;
+          weight: number;
+          a: string;
+          b: string;
+        }[] = [];
         for (const link of model.superEdges) {
           const a = byId.get(link.a);
           const b = byId.get(link.b);
@@ -535,27 +569,26 @@ export function RelationsCanvas({
             )
           )
             continue;
-          counts.push({
+          candidates.push({
             text,
             x,
             y,
-            box: { x0: x - wide / 2 - 2, y0: y - 11, x1: x + wide / 2 + 2, y1: y + 11 }
+            box: { x0: x - wide / 2 - 2, y0: y - 11, x1: x + wide / 2 + 2, y1: y + 11 },
+            weight: link.weight,
+            a: link.a,
+            b: link.b
           });
         }
-        for (const count of counts) {
-          context.beginPath();
-          context.roundRect(
-            count.box.x0 + 2,
-            count.box.y0 + 2,
-            count.box.x1 - count.box.x0 - 4,
-            18,
-            4
-          );
-          context.fillStyle = palette.canvas;
-          context.fill();
-          context.fillStyle = palette.label;
-          context.fillText(count.text, count.x, count.y);
-        }
+        const thickest = new Set(
+          [...candidates]
+            .sort((p, q) => q.weight - p.weight || (p.a + p.b < q.a + q.b ? -1 : 1))
+            .slice(0, branchConfig.countsAtRest)
+        );
+        const counts = candidates.filter(
+          (count) =>
+            thickest.has(count) ||
+            (emphasisId !== null && (count.a === emphasisId || count.b === emphasisId))
+        );
         const marks: TopicDiscMark[] = discs.map((disc) => ({
           id: disc.id,
           text: `${groupById.get(disc.id)?.legendLabel ?? ""} · ${countPhrase(t, "notes", groupById.get(disc.id)?.notes ?? 0)}`,
@@ -577,17 +610,59 @@ export function RelationsCanvas({
           context.moveTo(leader.x1, leader.y1);
           context.lineTo(leader.x2, leader.y2);
           context.lineWidth = 1;
-          context.strokeStyle = palette.edge;
+          context.strokeStyle = palette.label;
           context.stroke();
         }
-        for (const label of result.placed)
+        for (const label of result.placed) {
+          const quiet = emphasisId !== null && label.id !== emphasisId;
+          if (label.anchorName === "inside") {
+            // A name inside its disc has no plate: it is set in the ink that reads on the fill (C1).
+            const disc = byId.get(label.id);
+            const receding = emphasisId !== null && label.id !== emphasisId;
+            const fill = receding
+              ? palette.edge
+              : topicColour(palette, groupById.get(label.id)?.colourIndex ?? 0);
+            context.font = graphLabelCss(graphClusterFont);
+            context.textAlign = "center";
+            context.textBaseline = "middle";
+            context.fillStyle = inkOn(fill, palette.canvas, palette.label);
+            label.text.lines.forEach((line, index) => {
+              context.fillText(
+                line.runs.map((run) => run.text).join(""),
+                label.textX,
+                label.top + index * label.text.lineHeight + label.text.lineHeight / 2
+              );
+            });
+            void disc;
+            continue;
+          }
           drawPlacedLabel(
             context,
             label,
-            emphasisId !== null && label.id !== emphasisId ? palette.quiet : palette.label,
+            quiet ? palette.quiet : palette.label,
             palette,
             graphClusterFont
           );
+        }
+        // The counts last, none under a name (C1).
+        context.font = `500 12px ${graphTypography.labelFont}`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        for (const count of counts) {
+          if (result.placed.some((label) => boxesOverlap(label.box, count.box, 0))) continue;
+          context.beginPath();
+          context.roundRect(
+            count.box.x0 + 2,
+            count.box.y0 + 2,
+            count.box.x1 - count.box.x0 - 4,
+            18,
+            4
+          );
+          context.fillStyle = palette.canvas;
+          context.fill();
+          context.fillStyle = palette.label;
+          context.fillText(count.text, count.x, count.y);
+        }
       };
       const drawArrowHeads = (context: CanvasRenderingContext2D) => {
         graph.forEachEdge((key, attributes, from, to) => {
@@ -614,6 +689,37 @@ export function RelationsCanvas({
           context.fillStyle = line.color;
           context.fill();
         });
+      };
+      /** A topic's name in the kicker style: capitals, tracked, on its plate (B2). */
+      const drawKicker = (
+        context: CanvasRenderingContext2D,
+        label: Parameters<typeof drawPlacedLabel>[1]
+      ) => {
+        const { box } = label;
+        context.beginPath();
+        context.roundRect(
+          box.x0,
+          box.y0,
+          box.x1 - box.x0,
+          box.y1 - box.y0,
+          graphLabelLayout.plateRadius
+        );
+        context.fillStyle = palette.canvas;
+        context.fill();
+        context.font = graphLabelCss(graphKickerFont);
+        context.letterSpacing = `${kickerTracking}px`;
+        context.textAlign =
+          label.align === "start" ? "left" : label.align === "end" ? "right" : "center";
+        context.textBaseline = "middle";
+        context.fillStyle = palette.label;
+        label.text.lines.forEach((line, index) => {
+          context.fillText(
+            line.runs.map((run) => run.text).join(""),
+            label.textX + (label.align === "middle" ? kickerTracking / 2 : 0),
+            label.top + index * label.text.lineHeight + label.text.lineHeight / 2
+          );
+        });
+        context.letterSpacing = "0px";
       };
       const drawLabels = () => {
         const context = labelLayer?.getContext("2d");
@@ -642,54 +748,91 @@ export function RelationsCanvas({
             weight: node?.degree ?? 0,
             ...(node?.groupId ? { topic: groupById.get(node.groupId)?.title ?? "" } : {}),
             focus: state === "focus",
-            near: state === "near"
+            near: state === "near",
+            // Under a topic only its notes are named: the rest recede to ink and lose their names.
+            quiet: target?.type === "topic" && state === "receding"
           });
         });
-        // Each topic's name beside its cluster (B1), where the layout has gathered one.
+        const at = new Map(marks.map((mark) => [mark.id, { x: mark.x, y: mark.y }]));
+        // Each topic's name at its cluster's centroid (B2): the circle is what its notes reach.
         const clusters: BranchClusterMark[] = [];
         if (gathers) {
-          for (const disc of unitDiscs) {
-            const centre = renderer.graphToViewport({ x: disc.x * unit, y: disc.y * unit });
-            const edge = renderer.graphToViewport({
-              x: (disc.x + disc.r) * unit,
-              y: disc.y * unit
-            });
-            // The circle is the topic's disc, no bigger than its notes reach: the name stands beside
-            // the notes, never beside empty room the disc was drawn with.
-            const room = Math.hypot(edge.x - centre.x, edge.y - centre.y) * 1.08 + 6;
-            let reach = 0;
-            for (const mark of marks)
-              if (nodesById.get(mark.id)?.groupId === disc.id)
-                reach = Math.max(reach, Math.hypot(mark.x - centre.x, mark.y - centre.y) + mark.r);
+          for (const group of model.groups) {
+            // Under a topic's emphasis only its own name stands (B4).
+            if (target?.type === "topic" && target.key !== group.id) continue;
+            const own = marks.filter((mark) => nodesById.get(mark.id)?.groupId === group.id);
+            if (own.length === 0) continue;
+            // The cluster's centre is the median of its notes, so a stray does not drag it off.
+            const median = (values: number[]) => {
+              const sorted = [...values].sort((a, b) => a - b);
+              return sorted[Math.floor(sorted.length / 2)]!;
+            };
+            const x = median(own.map((mark) => mark.x));
+            const y = median(own.map((mark) => mark.y));
+            // What the notes reach, without the strays: four fifths of them stand inside it.
+            const reaches = own
+              .map((mark) => Math.hypot(mark.x - x, mark.y - y) + mark.r)
+              .sort((a, b) => a - b);
+            const reach = reaches[Math.min(reaches.length - 1, Math.floor(reaches.length * 0.8))]!;
             clusters.push({
-              id: disc.id,
-              text: groupById.get(disc.id)?.legendLabel ?? "",
-              x: centre.x,
-              y: centre.y,
-              r: Math.min(room, Math.max(reach + 6, 12))
+              id: group.id,
+              text: (group.legendLabel ?? "").toLocaleUpperCase(t.locale),
+              x,
+              y,
+              r: Math.max(reach + 6, 12)
             });
+            at.set(`cluster:${group.id}`, { x, y });
           }
         }
-        // The chosen connection is the one coloured line: no name is laid over it.
+        // What a name must not lie over: the chosen connection, and the lines of a branch small
+        // enough to keep clear of (B1: a name is not put on a bundle where free room is beside the dot).
         const lines: Segment[] = [];
+        const softLines: Segment[] = [];
+        if (model.edges.length <= branchConfig.edgeObstacleMax)
+          graph.forEachEdge((edgeKey, attributes, from, to) => {
+            if (attributes.interactionTarget !== null) return;
+            const a = at.get(from);
+            const b = at.get(to);
+            if (a && b) softLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+          });
         if (chosen?.type === "edge" && graph.hasEdge(chosen.key)) {
           const [from, to] = graph.extremities(chosen.key);
-          const a = marks.find((mark) => mark.id === from);
-          const b = marks.find((mark) => mark.id === to);
+          const a = at.get(from);
+          const b = at.get(to);
           if (a && b) lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         }
-        const result = layoutBranchLabels({
-          width,
-          height,
-          locale: t.locale,
-          measure: tableMeasure,
-          marks: marks.filter((mark) => mark.text !== ""),
-          clusters,
-          zones: controlZones(),
-          lines,
-          previous: places
-        });
-        places = rememberPlaces(result.placed);
+        const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}`;
+        let placed: ReturnType<typeof layoutBranchLabels>["placed"];
+        if (session !== null && session.key === key && moving()) {
+          // The camera is moving: each name follows its mark, the board is not run.
+          const moved = new Map<string, { dx: number; dy: number }>();
+          for (const [id, was] of session.at) {
+            const now = at.get(id);
+            if (now) moved.set(id, { dx: now.x - was.x, dy: now.y - was.y });
+          }
+          placed = translateLabels(session.placed, moved);
+          if (settleTimer !== null) clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => {
+            settleTimer = null;
+            renderer.scheduleRefresh();
+          }, branchConfig.settleMs + 20);
+        } else {
+          const result = layoutBranchLabels({
+            width,
+            height,
+            locale: t.locale,
+            measure: tableMeasure,
+            marks: marks.filter((mark) => mark.text !== ""),
+            clusters,
+            zones: controlZones(),
+            lines,
+            softLines,
+            previous: places
+          });
+          places = rememberPlaces(result.placed);
+          placed = result.placed;
+          session = { key, placed: result.placed, at };
+        }
         // The arrowheads of the directed lines this frame draws them for, at the object's end.
         drawArrowHeads(context);
         // The chosen note wears the focus ring (design §4.3): accent, with a gap of the canvas.
@@ -721,9 +864,9 @@ export function RelationsCanvas({
           context.stroke();
           context.restore();
         }
-        for (const label of result.placed) {
+        for (const label of placed) {
           if (label.id.startsWith("cluster:")) {
-            drawPlacedLabel(context, label, palette.label, palette, graphClusterFont);
+            drawKicker(context, label);
             continue;
           }
           const state = emphasis.get(label.id) ?? "none";
@@ -765,6 +908,7 @@ export function RelationsCanvas({
       };
       camera.on("updated", ({ ratio }) => {
         cameraRatio = ratio;
+        cameraMovedAt = performance.now();
         // Zooming out of the notes past the threshold is the topic view; the wheel and the zoom-in
         // button cross the other way (`onWheel`, `zoom`).
         if (
@@ -784,7 +928,7 @@ export function RelationsCanvas({
         if (fitFrame !== null) cancelAnimationFrame(fitFrame);
       });
       /** Fits the camera to `ids` (the notes of the branch, or of one topic): they take the frame less its margins. */
-      const fitTo = (ids: readonly string[]) => {
+      const fitTo = (ids: readonly string[], margin = 96) => {
         renderer.refresh();
         const cameraState = camera.getState();
         const points = ids.map((id) =>
@@ -807,8 +951,8 @@ export function RelationsCanvas({
         const ratio =
           camera.ratio *
           Math.max(
-            (right - left) / Math.max(1, width - 96),
-            (bottom - top) / Math.max(1, height - 96)
+            (right - left) / Math.max(1, width - margin),
+            (bottom - top) / Math.max(1, height - margin)
           );
         fitting = true;
         camera.setState({ ...center, ratio: Math.max(0.08, Math.min(8, ratio || 0.5)) });
@@ -816,6 +960,7 @@ export function RelationsCanvas({
         // A fit is a new picture, not a little movement of the last: the names are placed afresh, so
         // the picture a fit leaves is the same however the frames before it went.
         places = null;
+        session = null;
       };
       const allNotes = graph.nodes();
       const fit = () => {
@@ -1012,12 +1157,16 @@ export function RelationsCanvas({
           turn = landscapeTurn(settled, width >= height, turn);
           positions = turnPositions(settled, turn);
         }
+        // The layout takes the frame's shape (B1): the long side stretched until the notes' extent
+        // has the frame's proportions, so a small branch is not squeezed into one side of it.
+        const shaped = shapeToFrame(positions, renderer.getDimensions());
         notes.forEach((id, position) => {
           graph.mergeNodeAttributes(id, {
-            x: positions[position * 2]!,
-            y: positions[position * 2 + 1]!
+            x: shaped[position * 2]!,
+            y: shaped[position * 2 + 1]!
           });
         });
+        cameraMovedAt = performance.now();
         scheduleFit();
       };
       capture = () => ({
@@ -1099,7 +1248,10 @@ export function RelationsCanvas({
           topicId = id;
           switchView("notes");
           interacted = true;
-          fitTo(allNotes.filter((note) => graph.getNodeAttribute(note, "group") === id));
+          fitTo(
+            allNotes.filter((note) => graph.getNodeAttribute(note, "group") === id),
+            branchConfig.topicFitMargin * 2
+          );
         }
       };
       if (selected) api.current.emphasise({ type: selected.type, key: selected.id });

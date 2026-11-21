@@ -16,13 +16,25 @@ export const branchConfig = {
   /** Both views fit their content to at least this share of the frame's limiting dimension (A3). */
   fitShare: 0.7,
   /** The topic view's discs: the biggest one's radius as a share of the frame's shorter side, the least in px, and the least radius at which a disc may carry its own name in its middle. */
-  disc: { maxShare: 0.13, minPx: 10, insideMinPx: 48 },
+  disc: { maxShare: 0.13, minPx: 10, insideMinPx: 56 },
   /** Padding kept around the topic view's drawing, in CSS pixels. */
   topicsPadding: 44,
   /** A line between two topics shows its count at its midpoint when the gap between the discs is this long. */
   countMinGapPx: 44,
   /** Zooming out of the notes view past this multiple of its fit crosses to the topic view; zooming in the other way, below this share. */
-  crossOut: 1.8
+  crossOut: 1.8,
+  /** The camera is settled after this long without a move: the names are placed then, never per frame (D). */
+  settleMs: 90,
+  /** At rest the topic view counts only this many lines, the thickest (C3). */
+  countsAtRest: 8,
+  /** A branch with this many connections or fewer keeps its names off the lines (B1); a larger one only off the chosen line. */
+  edgeObstacleMax: 120,
+  /** Keeping names off a small branch's lines holds only while it still names this share of the notes asked for. */
+  softLineShare: 0.85,
+  /** The notes view stretches the layout to the frame's shape by at most this factor along the long side (B1). */
+  stretchMax: 2.6,
+  /** A topic's notes fit the frame with this much margin, in px, on every side (B4). */
+  topicFitMargin: 80
 } as const;
 
 /** The camera of one topic's notes: the share of the frame the cluster fills (A2's "Ver as notas deste tópico"). */

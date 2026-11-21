@@ -76,6 +76,11 @@ export const surfaceId = "map-relations";
  * The view each branch was last left on, for the session (A1): the person's choice outlives a
  * re-read, a lens switch and a Map reopened; a branch not yet chosen opens on its default.
  */
+/** The suggestions toggle at the end of the standfirst: a quiet inline action, not a third accent (B8). */
+const suggestionsLinkClass =
+  "inline cursor-pointer rounded-sm border-0 bg-transparent p-0 align-baseline text-sm text-secondary-foreground underline underline-offset-2 outline-none hover:text-foreground " +
+  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 const viewChoices = new Map<string, BranchView>();
 
 /** Forgets every choice (a screen that mounts the lens again starts as a person opening the Map does). */
@@ -686,16 +691,20 @@ function BranchLens({
           kicker={model ? branchKicker(t, model) : t("map.lens.relations")}
           headline={headline}
           {...(standfirst ? { standfirst } : {})}
-          {...(frameState.status === "ready" && suggestions > 0
+          {...(frameState.status === "ready" && suggestions > 0 && standfirst
             ? {
-                subhead: (
-                  <Button variant="link" size="sm" className="w-fit" onClick={toggleSuggestions}>
+                standfirstAction: (
+                  <button
+                    type="button"
+                    className={suggestionsLinkClass}
+                    onClick={toggleSuggestions}
+                  >
                     {t(
                       filter?.type === "suggested"
                         ? "mapRelations.filter.showAll"
                         : "mapRelations.filter.showSuggestions"
                     )}
-                  </Button>
+                  </button>
                 )
               }
             : {})}

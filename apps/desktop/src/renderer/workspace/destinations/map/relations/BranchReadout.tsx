@@ -37,6 +37,38 @@ import { kindTotals, noteConnections, suggestedCount, topicSummary } from "./bra
  * (the canvas announces it, A11).
  */
 
+/** "5 conexões · 1 sugestão"; a kind with only suggestions says "1 sugestão", never "0 conexões · 1 sugestão" (C5). */
+export function kindCountWords(t: Translator, decided: number, suggested: number): string {
+  return decided === 0 && suggested > 0
+    ? suggestionWords(t, suggested)
+    : connectionCountWords(t, decided, suggested);
+}
+
+/** The notes the overview ranks: the most connected five, by connections drawn then by title (B5). */
+export const topNotesCount = 5;
+export function topNotes(
+  model: BranchModel
+): { node: BranchNode; decided: number; suggested: number }[] {
+  const counts = new Map<string, { decided: number; suggested: number }>();
+  for (const edge of model.edges)
+    for (const id of [edge.a, edge.b]) {
+      const entry = counts.get(id) ?? { decided: 0, suggested: 0 };
+      if (edge.suggested) entry.suggested += 1;
+      else entry.decided += 1;
+      counts.set(id, entry);
+    }
+  return model.nodes
+    .filter((node) => counts.has(node.id))
+    .map((node) => ({ node, ...counts.get(node.id)! }))
+    .sort(
+      (a, b) =>
+        b.decided + b.suggested - (a.decided + a.suggested) ||
+        (a.node.title < b.node.title ? -1 : a.node.title > b.node.title ? 1 : 0) ||
+        (a.node.id < b.node.id ? -1 : 1)
+    )
+    .slice(0, topNotesCount);
+}
+
 /** A kind's glyph in its hue: the relation hue is on glyphs and words, never on a fill. */
 function KindGlyph({ stance, size = 14 }: { stance: RelationKind; size?: number }) {
   return (
@@ -106,19 +138,21 @@ export function BranchReadout({
         onShowTopic={onShowTopic}
       />
     );
-  return <Overview t={t} model={model} filter={filter} onFilter={onFilter} />;
+  return <Overview t={t} model={model} filter={filter} onFilter={onFilter} onSelect={onSelect} />;
 }
 
 function Overview({
   t,
   model,
   filter,
-  onFilter
+  onFilter,
+  onSelect
 }: {
   t: Translator;
   model: BranchModel;
   filter: BranchFilter | null;
   onFilter: ((filter: BranchFilter | null) => void) | undefined;
+  onSelect: (item: BranchCursorItem) => void;
 }) {
   const suggestions = suggestedCount(model);
   const totals = kindTotals(model);
@@ -130,7 +164,7 @@ function Overview({
     lead: <KindGlyph stance={total.kind} size={14} />,
     // The decided connections at the right; under the name every row says the same way what it holds.
     trailing: formatCount(t.locale, total.decided),
-    meta: connectionCountWords(t, total.decided, total.suggested)
+    meta: kindCountWords(t, total.decided, total.suggested)
   }));
   if (suggestions > 0)
     rows.push({
@@ -144,6 +178,13 @@ function Overview({
       trailing: formatCount(t.locale, suggestions),
       meta: t("mapRelations.readout.suggestionsMeta")
     });
+  // The most connected notes, each a way to the note (B5): nobody has to hunt the biggest dot.
+  const ranked: ReadoutRow[] = topNotes(model).map(({ node, decided, suggested }) => ({
+    id: `note:${node.id}`,
+    title: node.title,
+    trailing: formatCount(t.locale, decided + suggested),
+    meta: `${kindCountWords(t, decided, suggested)} · ${nodeGroupLabel(model, node, t)}`
+  }));
   const selectedId =
     filter === null ? null : filter.type === "suggested" ? "suggested" : `kind:${filter.key}`;
   return (
@@ -197,6 +238,16 @@ function Overview({
         />
         <p className="m-0 text-xs text-muted-foreground">{t("mapRelations.readout.filterHint")}</p>
       </ReadoutSection>
+      {ranked.length > 0 ? (
+        <ReadoutSection title={t("mapRelations.readout.topNotes")}>
+          <ReadoutList
+            label={t("mapRelations.readout.topNotes")}
+            rows={ranked}
+            selectedId={null}
+            onSelect={(id) => onSelect({ type: "node", id: id.slice(5) })}
+          />
+        </ReadoutSection>
+      ) : null}
     </Readout>
   );
 }

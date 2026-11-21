@@ -5312,10 +5312,12 @@
     },
     "key": {
       "arrow": "a ponta indica a nota de destino",
+      "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
       "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
       "line": "linha = conexão, na cor do tipo ao apontar",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
+      "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
       "topicLine": "linha entre discos: espessura = número de conexões, o número no meio",
       "views": "Tópicos: um disco por tópico · Notas: um ponto por nota"
@@ -5360,6 +5362,7 @@
       "showTopic": "Ver as notas deste tópico",
       "suggestionsMeta": "ainda sem decisão",
       "suggestionsRow": "Sugestões",
+      "topNotes": "Notas mais ligadas",
       "topicLinks": "Ligações com outros tópicos"
     },
     "scope": {
