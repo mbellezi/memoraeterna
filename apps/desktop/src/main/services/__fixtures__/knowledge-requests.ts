@@ -213,6 +213,13 @@ function recordingWriter(requests: RecordedKnowledgeRequest[]) {
   });
 }
 
+/** One monitoring operation a stage traced: its name, its context and its details. */
+export interface RecordedKnowledgeTrace {
+  operation: string;
+  context: Record<string, unknown>;
+  details: Record<string, unknown>;
+}
+
 /** The path a run takes: where the writers run, and whether the extraction pin is set. */
 export type KnowledgeRequestPath = "remote" | "local" | "unrouted" | "pinned";
 
@@ -244,14 +251,29 @@ function routeAnswers(path: KnowledgeRequestPath): Partial<AiService> {
 export async function recordKnowledgeRequests(
   repositories: KnowledgeRequestRepositories,
   path: KnowledgeRequestPath,
-  extraOptions: Partial<KnowledgeServiceOptions> = {}
+  extraOptions: Partial<KnowledgeServiceOptions> = {},
+  /** When given, the monitoring operations the stages trace are recorded here, in order. */
+  traces?: RecordedKnowledgeTrace[]
 ): Promise<RecordedKnowledgeRequest[]> {
   const requests: RecordedKnowledgeRequest[] = [];
   const service = new KnowledgeService({
     getPool: () => ({}) as PgPool,
     aiService: {
       runDefaultTask: recordingWriter(requests),
-      ...routeAnswers(path)
+      ...routeAnswers(path),
+      ...(traces
+        ? {
+            traceOperation: async (
+              operation: string,
+              context: Record<string, unknown>,
+              work: () => Promise<unknown>,
+              details: Record<string, unknown> = {}
+            ) => {
+              traces.push({ operation, context, details });
+              return work();
+            }
+          }
+        : {})
     } as unknown as AiService,
     userDataPath: "/tmp/memora-test",
     getStorageSettings: async () => ({}) as never,

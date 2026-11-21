@@ -16,8 +16,15 @@ import {
   knowledgeRequestSources,
   recordKnowledgeRequests,
   useKnowledgeRequestSource,
-  type KnowledgeRequestPath
+  type KnowledgeRequestPath,
+  type RecordedKnowledgeTrace
 } from "./__fixtures__/knowledge-requests.js";
+import {
+  recordedKnowledgeFile,
+  stageFingerprintVariants,
+  storedKnowledgeRows,
+  storedRowsSnapshot
+} from "./__fixtures__/knowledge-rows.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { knowledgeGraphWindowPromptVersion } from "./knowledge-processing.js";
 import { capturePromptPin, promptFingerprint, windowedGraphPromptIds } from "./prompt-runtime.js";
@@ -114,14 +121,49 @@ describe("with the flags off, the recorded requests byte for byte", () => {
 
 describe("with the flags on", () => {
   it.each(["local", "unrouted", "pinned"] as const)(
-    "leaves every request of the %s path as recorded",
+    "leaves every request and every stored row of the %s path as recorded",
     async (path) => {
-      const requests = await recordKnowledgeRequests(mocks(), path, {
-        ingestionConfig: leversOn()
-      });
+      const traces: RecordedKnowledgeTrace[] = [];
+      const requests = await recordKnowledgeRequests(
+        mocks(),
+        path,
+        { ingestionConfig: leversOn() },
+        traces
+      );
       expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
+      expect(storedRowsSnapshot(storedKnowledgeRows(mocks(), traces))).toBe(
+        await recordedKnowledgeFile(`${path}.rows.json`)
+      );
     }
   );
+
+  it("stores today's stage fingerprint on a window-made graph, with the window's own beside it", async () => {
+    const traces: RecordedKnowledgeTrace[] = [];
+    await recordKnowledgeRequests(mocks(), "remote", { ingestionConfig: leversOn() }, traces);
+    const rows = storedKnowledgeRows(mocks(), traces);
+    const receipts = (
+      rows.graphExtractions as Array<{ generationReceipt: { metadata: Record<string, unknown> } }>
+    ).map((extraction) => extraction.generationReceipt.metadata);
+    // Passages in windows (twice: alone and with the notes pass), then the catalog header in a batch.
+    expect(receipts.map((metadata) => "window" in metadata)).toEqual([true, true, false]);
+    for (const metadata of receipts)
+      expect(metadata.promptFingerprint).toBe(
+        "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94"
+      );
+    expect((receipts[0]!.window as { promptFingerprint: string }).promptFingerprint).toBe(
+      promptFingerprint(windowedGraphPromptIds, capturePromptPin(), ["fixture"])
+    );
+    // The coverage this fixture leaves (one entity per call) is stored, chunk by chunk.
+    const coverage = (receipts[0]!.window as { coverage: Record<string, unknown> }).coverage;
+    expect(coverage).toMatchObject({ windows: 2, passages: 9, coverage_repairs: 2 });
+    expect(coverage.unaccounted_chunk_ids).toHaveLength(coverage.unaccounted_passages as number);
+    expect(
+      traces.filter((trace) => trace.operation === "graph_window_coverage").map((t) => t.details)
+    ).toEqual([coverage, coverage]);
+    expect(storedRowsSnapshot(stageFingerprintVariants())).toBe(
+      await recordedKnowledgeFile("stage-fingerprints.json")
+    );
+  });
 
   it("groups a remote writer's summaries by its budget and its passages in windows", async () => {
     const requests = await recordKnowledgeRequests(mocks(), "remote", {
