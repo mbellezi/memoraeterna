@@ -486,7 +486,7 @@ function judgeMark(
     };
   const alpha = paint.a * (sample.mark?.paintAlpha ?? 1) * (sample.opacities[0] ?? 1);
   const grounds: Rgb[] = [];
-  const read = (rule: RegisteredException | undefined) => {
+  const read = () => {
     grounds.length = 0;
     return atPlaces(sample, (point) => {
       const found = groundAt(sample, {
@@ -514,7 +514,7 @@ function judgeMark(
     if (!colours.foregrounds.some((token) => nearColour(token, paint)) || alpha < 0.999)
       claimProblem = `the mark is not painted in the rule's own colour (${colours.foregrounds.map(css).join(" or ") || "no token"} in ${theme})`;
   }
-  let reading = read(rule);
+  let reading = read();
   if (rule && !claimProblem) {
     const colours = exceptionColours(rule.name, theme);
     const off = grounds.find(
@@ -525,7 +525,7 @@ function judgeMark(
   }
   if (claimProblem) {
     rule = undefined;
-    reading = read(undefined);
+    reading = read();
   }
   const outcome = judgeAgainst(
     sample,
