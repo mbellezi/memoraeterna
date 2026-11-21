@@ -1,0 +1,1047 @@
+# F6 measurements
+
+Pre-registration of F6's measurement (Lenses, lean ingestion, consolidation), written before the code that could
+move it (card T178). Its sources are section 4 of the F6 spec (`.cache/f6/spec-final.md`, signed 2026-11-15) with
+the decisions D12-D16, D23-D26, D29, D31, D32 and D48 (`docs/f6-decisions.md` holds them with their reasons and
+wins where the two differ), and `.cache/f6/exit-runs.md`, whose sections 0-9 are section 3's "Exit runs".
+Records: the measurement runs in `.cache/f6/nightly/` (`<run-id>/run.json`, `run.md` and the run log
+`runs.jsonl`), the A/B arms in `.cache/f6/ab/<run>/<arm>/`, each orchestrator step's record in
+`.cache/f6/proofs/<step>/<date>/` (spec 6.1).
+
+Every bar here is pre-registered in `docs/kpi-f6.md` by T178 before the first run that reads it; the A/B section
+(including the per-root amortization, the floor threshold from O1, the arm validity rule and the panel prompt) before
+O-AB's first arm, the exit-runs section before the rehearsal run I-01 (the night of Fri 11-27), the Atlas and sigma 4 gates before their
+spikes. A
+run's verdict is green (pass), red (fail) or inconclusive, by the rule written before it. "Close" = within 10 % of the
+bar (D4, D44).
+
+Edits after this registration are chain links (spec section 8): T178 → T181 → O-TAG → T194b (step table) → the
+calibrated values after I-01 (orchestrator) → T227 (link 6, outside the registered sections) → T234, with the
+orchestrator's rows after each informational run (calibrated values, red-run fix rows, step-change rows; outside
+T227's section) in merge order; the registered bars and gating flags are not edited after I-01 (D48).
+
+How to read this file:
+- *(cal.)* marks a start value that a named measurement confirms or revises; a value without it is fixed. [I] marks
+  an inference that a named card checks.
+- Text quoted from the spec keeps its references: "section n", "design §n", "map <name> §n" and "Appendix A" there
+  are the spec's, D1-D48 are the decisions of `docs/f6-decisions.md`, "decision n" is `docs/plan.md`'s, and
+  `exit-runs.md` n is subsection n of "Exit runs" (section 3). Spec 4.1 is section 8 here, 4.2 is section 3's "Run
+  KPIs", 4.3 is section 4, 4.4 is section 5 and 4.5 is section 9.
+- Square brackets other than [I] mark a clause added to a quote, with its source.
+- Path:line references were read at `c07c402f`; the refresh pass of 2026-11-20 re-read them, and the delta pass after
+  F5's close (E' Fri 2026-11-20 22:01) re-read the journeys harness lines of section 3's "Exit runs" at `b050823d`.
+- Dates are those of the calendar adopted on 2026-11-15 (spec 6.2); times are the Mac's local time (-03).
+- A placeholder is a line that starts with *To fill:* and names who fills it and when.
+
+## 1. Profiles (D23)
+
+Registered at `<commit>`.
+
+- ENV-G = golden-small (10 roots, 197 chunks, 160 pinned notes; `docs/f2-decisions.md:128`); ENV-F = the matching
+  fixture (60 roots, 138 pinned notes; `:129`); ENV-C = the corpus clone (17,735 notes at F4/F5,
+  `docs/f4-decisions.md:561`; 18,632 vectors in the F5 spike, `docs/spikes/atlas-f5.md:12`); the soak-style profile =
+  a 2 h compressed day on the Local preset with two fake remotes and seeded faults, started from the base folder
+  `env-g-local-m2b` (the Local preset base; map kpi-runner §2 names it or a fresh `env-g` clone) [I: O-TAG confirms
+  the folder by name before it backs it up; T195's plan starts from it]; FR2 = the first-run harness's own empty
+  profile; BASE-J = per run an APFS clone of O-REC's journeys record run's stub base (refresh 2026-11-20, RX-12),
+  provisioned once (duty 1, digested) and passed as `MEMORA_JOURNEYS_BASE_FROM=<clone>/stub/profiles/base` (absolute,
+  realpath, its `base-empty` twin beside it); its `base-j.json` must name `journeys-f6` or global setup refuses
+  (`e2e/global-setup.ts:413-416`); the BASE-J step builds nothing (a base built in a replay differs from the recorded
+  one and later requests miss: F5 saw 14 vs 15 topics, then 10 vs 11). The soak-style step's local writer is the
+  copy inside `.cache/profiles/env-g-local-m2b/local-models/mlx-qwen3.5-9b-4bit` (5.6 GB; also in `env-soak24`,
+  `env-soak24b`, `env-soak7`; FU-17): `.cache/models` no longer holds it, so provisioning does not expect it from
+  `MEMORA_LOCAL_MODEL_SEED_DIR`, and O-TAG's backup and D41's housekeeping keep that folder (section 11 page 23).
+
+| Profile | Base folder | Content | Disk size (map) |
+| --- | --- | --- | --- |
+| ENV-G (= golden-small) | `env-g` | 10 roots, 197 chunks, 30 sources, 160 pinned notes | 9.7 GB |
+| ENV-F (the matching fixture) | `env-f` | 60 roots, 138 pinned notes | 9.7 GB |
+| ENV-C (the corpus clone) | `env-c` | 17,735 notes at F4/F5 (18,632 vectors in the F5 spike) | 11 GB |
+| Soak-style | `env-g-local-m2b` [I: O-TAG confirms the folder by name before it backs it up; T195's plan starts from it] | a 2 h compressed day on the Local preset with two fake remotes and seeded faults | as its base |
+| FR2 | none: the first-run harness's own empty profile, built in each run | — | — |
+| BASE-J | O-REC's journeys record run's stub base, cloned per run (provisioned once) | the stub base J1-J8 replay on | as its base |
+
+The bases live under the main checkout's `.cache/profiles/` (`docs/f5-decisions.md:198`), where PostgreSQL never
+starts (D32). Folder names: `docs/f3-decisions.md:469-471` (`env-f`, `env-g`, `env-c`) and
+`docs/f4-decisions.md:559` (`env-g-local-m2b`). Disk sizes: map kpi-runner §2, taken from documents, not
+measured. What each run measures on each profile: section 3, "Run KPIs" (its Profile column).
+
+**Base preparation (provisioning).**
+- D25: "At provisioning (the night of Fri 11-27 before I-01; after the removal, 0068,
+  O-L8b, T194b and T245; `exit-runs.md` 7, duty 1), `provision.ts` copies each stopped source base (APFS `cp -cR`) into
+  `<runner worktree>/.cache/f6/scratch/nightly-bases/<name>/`, starts it, migrates it with the product's
+  `runMigrations`, runs the verify scripts, stops it and records its digest."
+- D31: the AGE `Claim` nodes leave in code; `removeLegacyClaimNodes(client)` is called "by
+  `scripts/nightly/provision.ts`'s base preparation after `runMigrations` (T194b's one-line call, added after T210
+  merges)".
+- Every run APFS-clones the provisioned bases into `<runner worktree>/.cache/f6/scratch/nightly/<run-id>/<name>/`,
+  except the soak-style base, which goes to `.../nightly/<run-id>/soak/profiles/<base>/` with an APFS clone of the
+  provisioned `.cache/corpus/wikipedia/` at `.../soak/corpus/wikipedia/` (D25, quoted in section 3).
+- When (`exit-runs.md` 7, duty 1): "in the night window after O-L8b and T194b's merge, before I-01 (the night of Fri
+  11-27, 5.2); again after a C8 refusal, a lockfile or `native/` change, a macOS or Node update, or a new O-REC or cassette
+  re-record".
+
+## 2. Counted paths (D24; descriptive)
+
+Registered at `<commit>`.
+
+Descriptive since D48: nothing resets, freezes or waits on this list, and no digest is computed (no restart rule).
+
+**Include** (the main-process paths):
+- `apps/desktop/src/main/**`
+- `apps/desktop/src/preload/**`
+- `apps/desktop/src/shared/**`
+- `native/**`
+- `packages/**`
+- `package-lock.json`
+- `apps/desktop/electron.vite.config.ts`
+- `apps/desktop/tsconfig.main.json`
+- `apps/desktop/tsconfig.preload.json`
+- `apps/desktop/package.json`
+- `apps/desktop/tsconfig.json`
+- `tsconfig.base.json`
+
+**Exclude** (inside the included trees):
+- `packages/i18n/src/locales/*.json`
+- `packages/i18n/src/parity-allowlist.json`
+- `**/*.test.ts`
+- `**/*.test.tsx`
+- `**/*.sidecar.test.ts`
+- `**/__snapshots__/**`
+- `**/__fixtures__/**`
+- `**/test-fixtures/**`
+- `**/test-clock.ts`
+- `native/**/Tests/**`
+- `native/**/*.md`
+- a `fixtures/` folder only when no non-test module imports it (`packages/domain/src/topic-tree/fixtures/synthetic.ts`
+  stays counted)
+
+Everything else is not counted. D24 as signed:
+
+- **Counted** (the main-process paths): `apps/desktop/src/main/**`, `apps/desktop/src/preload/**`,
+  `apps/desktop/src/shared/**`, `native/**`, `packages/**`, `package-lock.json`, and the main-process build inputs
+  `apps/desktop/electron.vite.config.ts`, `apps/desktop/tsconfig.main.json`, `apps/desktop/tsconfig.preload.json`,
+  `apps/desktop/package.json`, and the configs they extend, `apps/desktop/tsconfig.json` and `tsconfig.base.json` (they
+  shape the measured bundle; `ls apps/desktop` and the `extends` chain, verified).
+  `apps/desktop/build-resources/` is not listed: it is untracked (`.gitignore:10`) and generated from
+  `packages/db/drizzle` by `scripts/prepare-desktop-resources.mjs`, which `packages/**` already counts.
+- DEV harness code under `M/services/dev/` and `M/services/firstrun-e2e/` is counted: it runs in the measured process
+  and moves the measured numbers. The informational runs (section 4.2) exist to find its defects before the exit runs.
+- **Not counted**, even inside those trees: `packages/i18n/src/locales/*.json` (copy; guarded in every run by the
+  parity test and by J1, J2, J5 and J-idle on the built app), `packages/i18n/src/parity-allowlist.json` (read only by
+  `parity.test.ts`, verified), and test-only files under every counted root (`**/*.test.ts`, `**/*.test.tsx`,
+  `**/*.sidecar.test.ts`, `**/__snapshots__/**`, `**/__fixtures__/**`, `**/test-fixtures/**`, `**/test-clock.ts`,
+  `native/**/Tests/**`, `native/**/*.md`; a `fixtures/` folder only when no non-test module imports it:
+  `packages/domain/src/topic-tree/fixtures/synthetic.ts` is exported by `topic-tree/index.ts:38` and stays counted,
+  verified). Screen fixtures live under `R/**/__fixtures__/` or `scripts/screens/fixtures/`, never under `packages/`.
+- **Not counted** elsewhere: `apps/desktop/src/renderer/**`, `scripts/**`, `e2e/**`, `docs/**`, `rules/**`, `RULES.md`,
+  `STACK.md`, `.cache/**`, the root `package.json` scripts block.
+- **What the list does now (D48).** Nothing resets, freezes or waits on it, and no digest is computed (the counted
+  digest, the reference digest and the restart rule of the seven nights are retired with them). It names the changes
+  the cassette rule watches (a counted merge after O-REC re-runs the flag-on request snapshots, D18), each card's
+  "Counted" line and the W tables' column, and the F7 items that touch the main process (D43).
+
+## 3. Run procedure (D25, D26, D48)
+
+Registered at `<commit>`. Deadline: at W0's merge (from the night of Fri 11-20, after F5's close) as planned, at the
+latest before the rehearsal I-01
+(the night of Fri 11-27, start about 00:30 Sat 11-28); the step
+table follows with T194b's merge, before provisioning.
+
+### The decision (D48)
+
+- **The owner's words**, after the seven nights were explained to him: "Nesse caso, faça testes curtos e depois durante
+  o uso real acredito que seja possível acompanhar o que aconteceu na F7, não?" (`.cache/f6/RUN.md`, 2026-11-15). The
+  orchestrator confirmed it is possible, that the date barely moves (the nights overlapped W3), what is gained (no reset
+  risk, no counted freeze, less harness) and what is lost (an intermittent failure may reach his use), and that he may
+  still choose one run or keep the seven nights.
+- **The bar:** F6's KPIs green on two consecutive measurement runs on the final build, on scratch profiles: two green
+  exit runs on the final commit with no red between them; an inconclusive run neither counts nor breaks; a red needs a
+  fix with a test, a new final build (the exit proof again) and two new exit runs (`exit-runs.md` 0, 6). The KPIs,
+  bars, profiles, fresh APFS clones, cassette replay with misses failing, $0 and the verdict function stay; the verdict
+  is written once to an append-only run log, with no chain, fold or streak.
+- **Before the runs:** `docs/kpi-f6.md` registers everything before the rehearsal I-01 (the night of Fri 11-27), and
+  the bars and gating flags never change after it. Informational runs (I-01, I-02 and I-03 on the nights of Fri 11-27
+  to Sun 11-29) are information only.
+- **When:** the exit runs go one per night window after the exit proof (the exit proof from the final build at a night
+  window's start, aggressive Wed 12-02 about 21:00, likely Thu 12-03 about 21:00, 13-15 h booked [I]; X-01 the next
+  night, started by 23:30, X-02 the night after; back to back only on a night before a weekend day), so T234 and gate
+  X fall on Sat 12-05 (aggressive) or Sun 12-06 (likely), no later than Fri 12-11 [I] (F5 closed on Fri 11-20 22:01; Sun 12-13 and
+  Sat 12-12 with F5's exit on Wed 11-25 or Tue 11-24 before that; section 6.2; re-dated
+  2026-11-20 for the night-only machine and, that evening, one night later for the 3D map spike (D49); Tue 12-01 /
+  Wed 12-02, Fri 12-04 / Sat 12-05 and Sat 12-12 / Thu 12-10 before the spike; Wed 12-02 / Tue 12-08 on 2026-11-15;
+  E+17, E+18 and the bound E+21 before).
+- **F7:** the runner runs every night on the build under the owner's test, on scratch profiles; T234 hands over the
+  command (`exit-runs.md` 9) and T231's guide says in pt-BR how he passes on what happened. F7's exit bar is unchanged.
+
+### Launch and the delegated lock (D25)
+
+- **Launch:** the orchestrator starts each run (the two exit runs one per night window, back to back only on a night
+  before a weekend day), detached in a new session as the
+  soaks ran (owner memory "detach long runs"; macOS has no `setsid` binary): `exit-runs.md` 7, duty 2 prefixes `run.ts`
+  with `python3 -c 'import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' caffeinate -i -s`, so a Claude
+  Code exit cannot kill it; `caffeinate` does not stop clamshell sleep (2026-11-17 04:37, "Clamshell Sleep"), so duty 2
+  checks `pgrep -fli amphetamine` and `pmset -g assertions` before a launch and tells the owner instead of launching
+  when Amphetamine is not holding (RX-25). It runs from the runner worktree `memoraeterna-f6-nightly`, which duty 2 checks out at
+  the run's commit (detached HEAD, clean) before the launch, so the runner code that judges a run is that commit's own
+  (`run.ts` refuses, C7, when its HEAD at load is another); `--at <hh:mm>` makes an informational run sleep to its start (by 23:30 on a night before a working day; about 00:30
+  is allowed on a night before a weekend day), and F7's `--nightly` repeats one run each night (start 23:00, hard end
+  08:00: the owner's default of 2026-11-16, to be confirmed at F7's start; `exit-runs.md` 9), launched without `caffeinate` since each run holds its own from its lock to its log line (`exit-runs.md` 9). No LaunchAgent and no supervisor (OWNER Q18, answered 2026-11-14: a detached process, no
+  permanent scheduler). Run ids `I-01` … and `X-01` … with the local date beside them.
+- **What a run builds and runs** is `exit-runs.md` 2: the commit named on the command line (an informational run the
+  newest `refactoring` commit, an exit run the final commit) with that commit's own `plan.json`, `e2e/` and
+  `scripts/`, so a run measures exactly what its commit holds. The run names its journeys by spec file
+  (`e2e/j1-first-run.spec.ts`, `j2-import.spec.ts`, `j5-inbox.spec.ts`, `j-idle.spec.ts`, and the reported
+  `cmdk-latency.spec.ts`), never by grep. The harness is never copied to another folder: it resolves the repository
+  and the scratch root from its own location (`e2e/support/profile.ts:20`, `scripts/topics/datasets.ts:17`,
+  `scripts/lib/profile-server.ts:37-57`, verified).
+- **Lock (a delegated hold).** At the lock instant the runner refuses, never waits, on `exit-runs.md` 2's C1 (a live
+  holder other than its own line, a Memora Electron that is not the run's, or a leftover process in the runner
+  worktree). It writes `nightly:<run-id> pid <pid> run <run-id>` once and passes the holder to every step as
+  `MEMORA_SLOT_HOLDER=nightly:<run-id>`; the journeys slot (`e2e/support/slots.ts`) and the first-run CLI if it
+  takes a lock [I: `rg` finds no lock acquisition under `M/services/firstrun-e2e/`; T191 confirms] accept a lock
+  whose owner equals that variable (logged as delegated) and resolve the lock through the main checkout
+  (`mainCheckoutRoot()`, `slots.ts:44-51`), never `<workspaceRoot>/.cache/f2/`. Under a delegated hold the harness
+  neither rewrites nor removes the lock: it reads it, checks the owner equals `MEMORA_SLOT_HOLDER`, and its release is
+  a no-op; only the runner writes and removes `nightly:<run-id>` (today `acquireJourneySlots` writes its own line over
+  a lock it accepts and removes it at teardown, `slots.ts:108-138`, verified). The soak takes no lock in a fake-remote
+  plan (`soak-startup.ts:276-283`, verified), so the soak-style step needs no delegation. T194a owns the helper; T191
+  lands the journeys edit and, if needed, the first-run edit (counted) before I-01. A lock whose pid is not live (C1:
+  live means a process with that pid started after the last boot and before the lock's mtime) is stale: logged, moved
+  to `.cache/f6/nightly/<run-id>/stale-lock.txt`, and the run proceeds (the lock line carries the pid,
+  `slots.ts:64-67`); a `nightly:<id>` line whose run has no log line is never stale, and no run starts until
+  `run.ts recover <id>` writes that line (`exit-runs.md` 2, 3.4). Agents write their lock with a pid (Appendix A); a non-`nightly:` lock without a pid found at the
+  lock instant is stale too, since no agent may hold a slot in a run's quiet time (D3). The run removes its line after
+  its log line; `run.ts recover` removes a dead run's (`exit-runs.md` 3.4, 5.3). `scripts/relations/local-model-lock.ts`
+  (which waits forever) is not used.
+
+### Paths inside the runner worktree (D25)
+
+- **Bases and paths (inside the runner worktree).** At provisioning (the night of Fri 11-27 before I-01; after the removal, 0068,
+  O-L8b, T194b and T245; `exit-runs.md` 7, duty 1), `provision.ts` copies each
+  stopped source base (APFS `cp -cR`) into `<runner worktree>/.cache/f6/scratch/nightly-bases/<name>/`, starts it,
+  migrates it with the product's `runMigrations`, runs the verify scripts, stops it and records its digest. Every run
+  APFS-clones those bases into `<runner worktree>/.cache/f6/scratch/nightly/<run-id>/<name>/`, except the soak-style
+  base, which goes to `.../nightly/<run-id>/soak/profiles/<base>/` with an APFS clone of the provisioned
+  `.cache/corpus/wikipedia/` at `.../soak/corpus/wikipedia/`; the soak step runs with `MEMORA_SOAK_DATA_ROOT=<runner
+  worktree>/.cache/f6/scratch/nightly/<run-id>/soak` (the journeys' pattern, `e2e/support/app.ts:242-245`), so
+  `readSoakKnob`'s profile guard (`M/services/dev/soak-plan.ts:352-357`, verified) accepts it and the run folder is
+  `<that>/f6/soak/<run>` (`runFolder: "f6"`, T195); an absent corpus file is skipped (`soak-ports.ts:78-80`; an empty
+  corpus already refuses, `:183-187`, verified) [the record's D25 and T195: the soak-style plan refuses to start when
+  either corpus file is missing], so the provisioning digest covers `en.jsonl` and `pt.jsonl` each. All
+  of these lie inside the roots `profile-server.ts` and `isScratchProfilePath` accept for a process started from that
+  worktree (section 0.27). Provisioning also clones into the worktree, because every step resolves its inputs from its
+  own checkout and all of them are untracked: APFS clones of `node_modules` (each workspace's too),
+  `.cache/topics/cassettes/<the cassettes the steps name>`, `.cache/golden/{cassettes,sources,matching-fixture}`
+  (`M/services/golden-runner.ts:198-205`; the re-match's mapping, `dev/relations-rematch.ts:164-165,365-369`),
+  `.cache/f3/m0/digests.json` (the re-match refuses without it, `:316-324`), the replay's dataset `corpus-notitle` (F2's
+  gate C dataset, 18,632 Wikipedia pseudo-notes; only its three files `corpus-notitle.{f32,index.jsonl,meta.json}`,
+  cloned into the worktree's `.cache/spikes/topic-tree/vectors/`, never that folder's `owner.*`;
+  `scripts/topics/datasets.ts:23-29`, `replay.ts:942`, verified), `.cache/corpus/wikipedia` and `.cache/models` (for
+  `MEMORA_LOCAL_MODEL_SEED_DIR`); a symlink `vendor/sidecars` (`packages/db/src/sidecar/paths.ts:43`); and
+  `native/mlx-helper/.build` built in the worktree from its own `native/**` by the owner's route (section 11 page 22;
+  `npm run mlx:build` cannot run while Xcode's Metal Toolchain is uninstalled, read 2026-11-20 16:52 -03: (a) after
+  the owner installs it, `npm run mlx:build`; (b) without a download, the default, `swift build -c release
+  --build-system native --disable-automatic-resolution --package-path native/mlx-helper` with the 2026-10-13
+  `mlx.metallib`, sha256 `b17a6b40…eae14`, cloned beside the binary, valid only while mlx-swift stays at 0.31.6 and
+  with the metallib's sha256 in the provisioning record; `scripts/build-mlx-helper.mjs` is not changed without the
+  owner), never linked
+  (`M/services/ai-service.ts:3805-3815`; the first run refuses without it, `firstrun-e2e/run.ts:362-372`; all verified).
+  Their digests, the helper binary's sha256 with the digest of the counted lines under `native/mlx-helper/` it was built
+  from, and the sidecar version go into the provisioning record and each run's record; a run compares them at its start
+  and after its tally (C8), never against another run. *Ranker re-validation (refresh 2026-11-20; repairs FU-06,
+  RX-17, repairs FU-08):* the local ranker's decide validation is bound to the helper binary's sha256
+  (`packages/ai/src/local-ranker-adapters.ts:179-181`), and so is the decider cache key (`relation-matcher.ts:115-116`,
+  `relation-decider-cache-key-v2`); golden and cassette runs never re-validate (`apps/desktop/src/main/index.ts:562-568`),
+  so a rank on another build throws `rankerNotValidated` (`M/services/ai-service.ts:1035,2746-2748,2864`) and the
+  matching stage is skipped for `waiting_for_decider` with no failure listed (X7c2's void first pass on 11-16,
+  `docs/f5-decisions.md:205-215`; the F5N1116b golden-small replays made 0 note relations). Each base names its build
+  (`env-g-m2b` 44d081e0, `env-g` 54c193c0, the main checkout 20153469). The runner builds its own helper, so
+  `provision.ts` re-validates each provisioned base's installed ranker, and O-AB's base, on the provisioned helper by
+  the LocalModelService path (smoke plus the 64-pair parity) on the base's own database with no app start, so that no
+  topic job and no live Codex call runs [I: T194b confirms the service runs outside Electron as `verify-ai-ranker.ts`
+  does; if not, one DEV start per base under the base's own preset with the fake remotes, F3's M2b pattern]; it
+  records per base `decideValidation.runtimeBuild` and the parity state, and an "uncalibrated" or failed outcome fails
+  provisioning. C8 refuses a run whose base validation names another build; the tally fails a unit with a
+  `waiting_for_decider` skip or a `rankerNotValidated` row. Since `topicAreasRepairRevision` 2, a non-golden start asks
+  Areas once when the last result is `invalid` or `invalid_output` below revision 2 (`topic-areas.ts:309-340`,
+  `topic-tree/index.ts:500-501`, `topic-ai.ts:25`); golden steps never ask, and the soak-style step would ask at its
+  first start in every run, since per-run clones never keep the answer; so if `env-g-local-m2b` qualifies,
+  provisioning asks once on the provisioned soak base (one non-golden start under its Local preset with the fake
+  remotes [I]), which also re-decides the decider cache once; otherwise the step records the job as expected (the
+  owner wants the ask, F6 `RUN.md` 338-346). The `node_modules` digest is the sha256 of the sorted list of
+  (relative path, `name@version`) of every `package.json` under the cloned `node_modules` trees, not following symbolic
+  links and skipping `.vite/` and `.cache/`, plus the newer-file list and the hidden lockfile's hash (checked against
+  the built commit's `package-lock.json`); the other items hash file contents. A macOS or Node update between runs is
+  taken by re-provisioning (duty 1); each run records the macOS build and its `node`. Only the records and the run log
+  are written to the main checkout's `.cache/f6/nightly/`. No step sets `MEMORA_WORKSPACE_ROOT` to a folder other than
+  the runner worktree (the journeys set it to their own checkout, `e2e/support/app.ts:230`, which is the worktree;
+  another root would make the app read the main checkout's migrations and cassettes). `.cache/profiles/*` is never
+  written or started. The runner writes `.metadata_never_index` into the worktree's `.cache/f6/scratch/` (a file, not a
+  setting) so Spotlight does not index 10-11 GB clones during a timing step.
+- **Record:** `.cache/f6/nightly/<run-id>/run.json` (`memora-nightly/v1`, section 3.8), `run.md`, and the run log
+  `.cache/f6/nightly/runs.jsonl` (`exit-runs.md` 4); the exit runs' table goes into `docs/kpi-f6.md` at exit.
+
+### Step table
+
+*To fill:* the step table of `scripts/nightly/plan.json` — T194b (chain link 4), with its merge: after T210 (the night
+of Wed 11-25 or Thu 11-26), before provisioning and I-01 (the night of Fri 11-27). T194b's
+doc-sync test asserts that this table equals the file.
+
+What the file holds (spec 3.8):
+
+- `scripts/nightly/plan.json`: the ordered steps with profile, command, argv, environment (an empty base plus the
+  listed variables), timeout, gating and timing flags, fatal-job declaration (registered before I-01), the cassette
+  copies each step replays, the journeys run folder it leaves and the KPI ids it produces (reported KPIs included, each
+  with the step that reads it), and per gating KPI the files that compute it (`computes`, documentation)
+  (`exit-runs.md` 2, 3.1); `docs/kpi-f6.md` quotes it; a drift-guard test asserts the doc's table equals the file. It
+  also holds the calibrated values of `exit-runs.md` 5.1 (`registeredLengthMinutes`, `startLoadThreshold`,
+  `minFreeDiskGiB`, `soakStyleShapeGating`, `hardEndOverrunFactor`, the step timeouts), written by the orchestrator
+  after I-01 and revised only from a later informational run's record (a scripts-only commit), fixed at the final
+  commit; quoted in `docs/kpi-f6.md` (D3, D25, D26). The bars and gating flags never change after I-01: gate X compares
+  the final commit's registered part (the gating step ids with their gating and timing flags, profiles and KPI ids; the
+  bars; the fatal-job declarations; `hardEndOverrunFactor`) with I-01's commit's, and `soakStyleShapeGating` with what
+  I-01's record gives (`gateX`, `exit-runs.md` 6), since the drift-guard test alone passes when the doc and the file
+  are edited together. A step's command, argv, environment and timeout may change after I-01 (a defect fix with its
+  test, or a calibration), each change with a `docs/kpi-f6.md` row (card, commit, reason).
+
+The registered steps, their order and their start durations until then (D25):
+
+- **Steps, serial, one local model at a time** (durations *(cal.)*, measured on the informational runs; map kpi-runner
+  §3.2): prepare and clone (5-10 min); static (ratchet values, contrast, parity; 5 min); churn and shape replay (about
+  10 min); `firstrun:e2e --replays 2` (about 80 min: one gated replay took 40:17-40:21 wall on 11-20); ENV-F S0 re-match (20-40 min); ENV-G TP-G timing (15-20 min);
+  ENV-C DB reads and audit (20-40 min); soak-style 2 h day (about 2 h 30 min); the BASE-J step (a clone of the
+  provisioned stub base, nothing built), then J1, J2, J5 and J-idle each as its own step on a clone of BASE-J (about
+  15-30 min: F5's J-idle+J1+J2+J3 took 10.5 min a pass, J4-J8 3 min); KPI reads, the tally read and the record (10-15
+  min). About 5.3-6.4 h of steps, 5.5-6.7 h with the run's build (refresh 2026-11-20, RX-19; *(cal.)* still). **No gating step is ever dropped**: the timing steps run early (only prepare, static, the replay and S0 precede them); the gating KPI read runs right
+  after the last gating step, the reported steps after it (the ENV-C benches last), the tally read over every started
+  step last; a run past its registered end keeps the lock and runs on to its hard end (its start + 9 h *(cal.)*;
+  agents read the holder; `exit-runs.md` 5); load is checked at the lock only, and a timing failure is red at any load.
+- **Disk:** refuse to start under 40 GB free *(cal.)*; keep each run's clones until the orchestrator's read removes all
+  but the two latest runs' (`exit-runs.md` 7, duty 3; free today 166 GiB, map kpi-runner §3.2).
+
+### Run KPIs (spec 4.2, registered for E1)
+
+| KPI | Bar | Profile | Gating | Source |
+| --- | --- | --- | --- | --- |
+| First run, each of two replays, T1 − T0 + D | ≤10:00 | FR2 | yes | `firstrun-e2e/config.ts:41`; F4 E6 (`docs/f4-decisions.md:576`) |
+| Reachability (every placed item reachable from a root; every topic on a path) | 100 % | every profile with a tree | yes | plan §8 (`docs/plan.md:1025-1033`) |
+| Unsorted share (from 50 items) | ≤2 % | the seeded weekly replay's end trees (median over the six evaluation seeds) | yes; ENV-C frozen, soak-style end and the small trees reported | plan §8; D26 |
+| Shape: mean depth, internal nodes at 4-9 children, single-child chains | ≤4.5; ≥80 %; 0 (`docs/plan.md:1028-1029`; F2's bars `docs/kpi-f2.md:178`) | the seeded weekly replay's end trees (median over the six seeds; 0 chains on every seed) | yes; ENV-C frozen, soak-style end and the small trees reported | plan §8; D26 |
+| Weekly churn (seeded replay, real engine) | ≤3 % at the median seed (`aggregateWeekly`) | the replay (`npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological`, F2's gate C arguments, invoked directly, `exit-runs.md` 2) | yes | plan §8; F2 E3 |
+| Exact-undo drill (apply, undo, compare digests) | pass | soak-style | yes; the rate reported | plan §8 |
+| Matching fixture: held-out found, forbidden found | 27/28 and 0/35 | ENV-F | yes | F5 S0; plan §8 |
+| 200 notes related (TP-G, MLX ranker, recorded timing) | ≤4.0 min | ENV-G | yes | plan §8; F3 X3, F4 C2 |
+| Tasks blocked by another task | 0 | soak-style | yes; exposure reported | F4 E1 |
+| Import to notes, path gestures | ≤2 | BASE-J (J1 first run, J2 Add) | yes | plan §8; J1 X1 |
+| J5 verdict journey (without the read-back) | pass | BASE-J | yes | F5 journeys |
+| Idle invocations without a cause (J-idle) | 0 | BASE-J | yes | F5 T154 |
+| `rawPaletteClasses`; pollers = `rendererSetIntervals` + `rendererPollLoops` (by value; the ratchet's exit code reported) | ≤200; 0 | the tree | yes | ratchet (`scripts/quality-ratchet.mjs:59,83-99`) |
+| Cassette misses (remote and local); live remote tokens; real remote rows; dollars (the tally) | 0; 0; 0; $0, and measured | every started step, gating or reported (`exit-runs.md` 3.1; "no cassette" steps by their route table) | yes | F4 rules |
+| Stuck jobs; quarantine share | 0; ≤1 % | soak-style end | yes | F4 soak bars |
+| Every gating unit's outcome (exit code, state, fatal jobs, its KPIs measured) | pass (`exit-runs.md` 3.2) | every gating step | yes | D26 |
+| Undo rate (a second, reported replay with `--undo-check`, `replay.ts:803`; the gating command stays F2's), rename drift (the replay report), Ask and locate p95 (`scripts/bench/omni-bench.ts` on the ENV-C clone), Cmd-K service p95 (`e2e/cmdk-latency.spec.ts` in the BASE-J step), Inbox count cost (Q38), the ratchet's exit code, shape and Unsorted where not gating | — | per step (`plan.json` names each) | reported | D26 |
+
+- **Informational runs** never pass or fail F6 (D48). I-01, the rehearsal, runs the night of Fri 11-27 (start about
+  00:30 Sat 11-28, hard end start + 9 h) on the provisioned runner worktree, the newest `refactoring` commit, the F6
+  cassettes and the delegated lock; I-02 and I-03 the nights of Sat 11-28 and Sun 11-29 (Sunday's started by 23:30),
+  more when the orchestrator wants a reading after a merge. They set the *(cal.)* values (the step timeouts, the
+  registered length, the thresholds) and the soak-style shape flag's value (I-01 alone, by a rule registered before
+  it), and every defect they find goes to its card with a test (`exit-runs.md` 5.1, 5.2).
+- **The exit runs** (X-01, X-02 …) run one per night window on the final commit after the exit proof (X-01 the night
+  after the proof's night, started by 23:30; X-02 the next night; back to back only on a night before a weekend day);
+  gate X reads them by day on Sat 12-05 (aggressive) or Sun 12-06 (likely) [I] (E1 above; `exit-runs.md` 6).
+
+### Gating and verdict (D26)
+
+- **Gating in every run:** first run ≤10:00 per replay (FR2); reachability 100 % (every profile with a tree); Unsorted
+  ≤2 % from 50 items and the shape bars (`docs/plan.md:1028-1029`: depth ≤4.5, ≥80 % of internal nodes at 4-9, 0
+  single-child chains; F2's bars `docs/kpi-f2.md:178`) on the **end trees of the seeded weekly replay**
+  (F2's `topics:replay -- weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation
+  --arrival chronological`, which the run invokes directly, `exit-runs.md` 2: F2's gate C command on its
+  dataset, `docs/kpi-f2.md:173-179` and
+  `.cache/topics/reports/t29c-final/weekly-chrono.log`; the product topic engine at the run's commit, $0, about 3
+  min for six seeds), read as the median over the six seeds' final trees with 0 single-child chains on every seed
+  [I: T193 confirms the replay's end tree yields the shape figures and Unsorted; if not, it adds the audit of the end
+  tree to the replay's report, a `scripts/` change]; weekly churn ≤3 % at the median seed (`aggregateWeekly`,
+  `scripts/topics/replay.ts:360-364`, F2 E3; the same replay). The replay is deterministic for a fixed commit: it is
+  a regression check that a counted or provisioning change would move, not repeated samples. Also gating: the
+  exact-undo drill passes (soak-style); fixture 27/28 held-out and 0/35 forbidden on ENV-F (S0, drain); 200 notes
+  related **≤4.0 min** on ENV-G (TP-G, MLX ranker, product lanes, recorded timing; F3 X3 and F4 C2's bar,
+  `docs/f3-decisions.md:384,393`; F3 read 2.72 min); 0 tasks blocked by another in the soak-style day (exposure
+  reported); import to notes and path ≤2 gestures (J1 first run, J2 Add); `rawPaletteClasses` ≤200 and pollers
+  (`rendererSetIntervals` + `rendererPollLoops`, `scripts/quality-ratchet.mjs:83-99`) 0 by value (the ratchet's exit
+  code is reported: it fails on any metric's growth, `scripts/quality-ratchet.mjs:218-221`) plus J-idle's 0 uncaused
+  invocations; 0 cassette misses, 0 remote live tokens, $0 (collected per step, below); stuck jobs 0 and quarantine
+  ≤1 % at the soak-style end; every gating step exits 0.
+- **Misses, tokens and dollars (the tally, `exit-runs.md` 3.1).** Summed over every started step, gating or
+  reported: cassette misses (the reports' stats; journeys: the files under each run's `cassettes/*/misses/`,
+  `e2e/support/app.ts:171-202`), live local misses, live remote tokens, real remote rows and dollars, read from each
+  step's kept databases; every step runs with `MEMORA_AI_CASSETTE_LOCAL_MISSES` unset (`fail`). A step
+  without a cassette (static, soak-style) reports "no cassette"; its AI routes name only fakes or local runtimes (read
+  from the step's route table; fakes report tokens, `dev/fake-remote-core.ts:204-205`, verified). The fakes speak the
+  real wires on loopback (`dev/fake-remote-core.ts:12-19`), so the base URL, not `provider`, separates them, and the
+  soak records each config's base URL (`dev/soak-startup.ts:540-552`; verified). T194b owns the collector.
+- **Reported, never gating:** the undo rate (proxy; real in F7), rename drift (7.4 %/week, F2 "not met, reported"),
+  shape and Unsorted on the frozen ENV-C tree (it cannot move: section 0.30), on ENV-G, ENV-F, BASE-J and FR2 (small
+  trees; BASE-J is one level deep, J9) and on the soak-style end state (gating there only if the rehearsal I-01 ended
+  the soak-style step with it in bar with a 10 % margin: the rule is registered before I-01 and I-01 alone sets its
+  value, `exit-runs.md` 5.1), E1 exposure, C3 Ask p95,
+  `objects.locate` and Cmd-K service p95, the Inbox count's cost on ENV-C (Q38). The label read-back is not a run KPI
+  (it is E8's, by day; T225).
+- **The verdict** is `exit-runs.md` section 3 (T194a): each gating unit's observation maps to pass, fail or
+  unfinished by one ordered table (3.2); the run is red on a failed build, on a leftover of the runner's own processes
+  and on any tally above 0 or unmeasured, inconclusive when it refused at start for another cause, red on a failure that ended before the first host event (a sleep, a switch to battery, a foreign
+  process or lock, the hard end), inconclusive after one, and otherwise green (3.3). Green is reached only when every
+  gating unit passed and the tally is 0. The verdict is written once, as the run's line in the run log, and is final
+  (`exit-runs.md` 3.4, 4): a red caused by a harness defect, a runner exception, a crash or reboot of the Mac, or an
+  unread tally stays red, and the fix lands with its test (on the final commit: a new final build, the exit proof and
+  two new exit runs, `exit-runs.md` 6); a run whose process died after its first step is read red by the recovery
+  without a tally. A reported step never changes the verdict except through the tally; it is listed in `reasons`.
+- **No second run for a verdict** (a near-bar value is reported, and the second exit run must hold it again; F4 D3).
+  A close local miss is red: decision 32's remote last check needs the Decisions API, a paid route, and F6 has $0
+  (D44; owner told, Q21).
+- **"Two consecutive" = two green exit runs on the final commit with no red between them**; an inconclusive run
+  neither counts nor breaks (the owner's decision of 2026-11-15, D48; Q8b's neutral rule kept for inconclusive runs).
+
+### The soak-style shape rule (registered before I-01)
+
+- `soakStyleShapeGating` (`exit-runs.md` 5.1): "gating iff I-01 ended the soak-style step with its shape and
+  Unsorted in bar with a 10 % margin"; the rule is registered here, before I-01, and "its value from I-01 alone,
+  once". The bars are the run KPIs' shape and Unsorted bars above (depth ≤4.5, ≥80 % of internal nodes at 4-9
+  children, 0 single-child chains; Unsorted ≤2 % from 50 items).
+- The 10 % margin is spec 4's "close" (within 10 % of the bar, D4, D44; this file's opening): in bar and not close,
+  the margin being 10 % of each bar's value. On I-01's soak-style end state: mean depth ≤4.05 (bar ≤4.5); internal
+  nodes at 4-9 children ≥88 % (bar ≥80 %); single-child chains 0 (bar 0, which has no margin); Unsorted ≤1.8 % (bar
+  ≤2 %). `soakStyleShapeGating` is true iff all four hold in I-01's record, and false otherwise; gate X compares the
+  final commit's flag with that value (`exit-runs.md` 6 (g)).
+- Until that value is written (section 10), shape and Unsorted on the soak-style end state are reported, never
+  gating (D26: "gating there only if the rehearsal I-01 ended the soak-style step with it in bar with a 10 % margin:
+  the rule is registered before I-01 and I-01 alone sets its value").
+
+### Exit runs
+
+`.cache/f6/exit-runs.md` sections 0-9 as they stand (written 2026-11-15 on the owner's decision of that day, D48,
+repaired the same day, re-dated by the refresh pass of 2026-11-20 and amended by the delta pass of 2026-11-20 night), copied unchanged except that their headings sit two levels lower. Section numbers
+inside are its own, and "spec" there is `.cache/f6/spec-final.md`.
+
+#### 0. The model in six points
+
+1. A **run** builds one commit in the runner worktree, runs every step of `plan.json` on fresh APFS clones of the
+   reference bases, replays the F6 cassettes with misses failing, spends $0 and gets one verdict (section 3):
+   inconclusive only for a host cause; a run that dies after its first step is red.
+2. The verdict is written once, as one line of the append-only run log (section 4); no chain, fold or streak.
+3. **Informational runs** (the rehearsal I-01 the night of Fri 11-27, I-02 and I-03 the nights of Sat 11-28 and Sun
+   11-29, more when the calendar allows, section 5.2) inform; they never pass
+   or fail F6, but a red one's defect is merged with its test before the final build (section 6).
+4. **Exit runs** follow the exit proof on the final commit, one per night window on working days (back to back only
+   on a night before a weekend day): E1 passes on two greens with no red between (an
+   inconclusive one neither counts nor breaks); a red needs a fix with a test, a new final build and two new runs.
+5. `docs/kpi-f6.md` registers the KPIs, bars, gating flags and this file before I-01; none of them changes after.
+6. In F7 the same runner runs every night on the build under the owner's test, on scratch profiles (section 9).
+
+#### 1. Vocabulary
+
+- **Worktrees**: the runner's `memoraeterna-f6-nightly` (detached, provisioned) and the proof `memoraeterna-f6-proof`;
+  nothing else measures. **Run ids**: `I-01` … (informational, `I-01` the rehearsal), `X-01` … (exit), `F7-01` … (F7).
+  **Final commit**: the last commit before T234's exit proof (spec 1.2); gate X reads it. **Exit commit**: the final
+  commit, or T232's when T232 (rules, `STACK.md`, docs; no code) merges after it, in the exit tail, with the same code;
+  T234 records both shas. **Gating unit**: a gating step of `plan.json` or a part with its own result (each first-run
+  replay, each journeys spec). **Reported step**: changes a verdict only through the tally. **Timing steps**: the first
+  run and TP-G, early (only prepare, static, the replay and S0 precede).
+
+#### 2. What a run is
+
+- **Steps** (serial, one local model at a time; durations *(cal.)*): prepare and clone (5-10 min); static (ratchet,
+  contrast, parity; 5 min); churn and shape replay (10 min); `firstrun:e2e --replays 2` (about 80 min: one gated replay
+  took 40:17-40:21 wall on 11-20); ENV-F S0 re-match (20-40 min); ENV-G TP-G (15-20 min); ENV-C reads and audit (20-40
+  min); soak-style 2 h day (about 2.5 h); BASE-J (a clone of the provisioned stub base, nothing built), then J1, J2, J5
+  and J-idle each on a clone (about 15-30 min: F5's J-idle+J1+J2+J3 took 10.5 min a pass, J4-J8 3 min); KPI reads, tally
+  and record (10-15 min). 5.3-6.4 h of steps, 5.5-6.7 h with the build (refresh 2026-11-20, RX-19). No gating step is dropped; the gating KPI read, then the reported steps, the tally last.
+- **Profiles** (D23): fresh APFS clones under `<runner worktree>/.cache/f6/scratch/nightly/<run-id>/` of ENV-G, ENV-F,
+  ENV-C and the soak-style base as provisioned (copied, migrated, verified, digested), FR2 built empty, and BASE-J an
+  APFS clone of O-REC's journeys record run's stub base (provisioned once by duty 1, digested; passed as
+  `MEMORA_JOURNEYS_BASE_FROM=<clone>/stub/profiles/base`, absolute, its `base-empty` twin beside it; its `base-j.json`
+  names `journeys-f6` or global setup refuses before it takes the slots, judged on the base's real path,
+  `e2e/global-setup.ts:413-416` and `readBaseFrom` in `e2e/support/base-record.ts`, since JINSTR `f93a6a46`). The soak-style step's local writer is the
+  copy inside the soak base's `local-models/mlx-qwen3.5-9b-4bit`, read only.
+- **Commands** (spec 3.8): direct invocations with argv, an empty base environment plus their variables, timeout,
+  flags, fatal jobs, cassette copies and KPI ids; journeys by spec file with BASE-J reused; the first run, S0 and TP-G
+  on the run's cassette clone; `MEMORA_AI_CASSETTE_LOCAL_MISSES` always unset. Every cassette launch of the journeys
+  harness sets `MEMORA_RELATIONS_DRAIN=1` and `MEMORA_TOPIC_NAMING_DRAIN=1` itself (`e2e/support/app.ts:229,235` at `b050823d`; read
+  at start in an unpackaged app, `M/services/relations/link-runtime.ts:75`, `topic-tree/topic-naming.ts:151`); the
+  runner neither adds nor unsets them, and `docs/kpi-f6.md`'s J1/J2/J5/J-idle rows say that link coalescing and
+  naming mid-import are drained (gate J's open item 5; T246). J3 and J8 require the Topic overview "ready". **Windows** (BGWIN, `81283b1c`; the owner's standing instruction of
+  2026-11-20): every window a step opens goes top-left, below every other window, without focus. The journeys harness
+  sets `MEMORA_WINDOW_BACKGROUND=1` on every launch by default (`e2e/support/window-mode.ts`; each `report.json` names
+  `config.metadata.journeysWindow: background`), and the runner never sets the opt-out `MEMORA_JOURNEYS_WINDOW=front`;
+  any other app start of a step sets `MEMORA_WINDOW_BACKGROUND=1` itself; `firstrun:e2e` and `topics:e2e` open no
+  window (an Electron stub), and `npm run screens` and `test:graph-webgl` are offscreen.
+- **Cassettes**: `firstrun-hybrid-f6`, `journeys-f6` and `e2e-plos-f6` (O-REC, the night of Wed 11-25; TP-G, S0 on a
+  miss), never written; a
+  request-changing merge after O-REC needs a new O-REC, and one that changes J1's or J2's import request a `journeys-f6`
+  re-record (spec D18), each before the next run and followed by duty 1. A record take is promoted only with an empty
+  void list: since JINSTR (`f93a6a46`) the record summary voids a take on a failed AI call, a job that ran again, or
+  work left running, queued or blocked at quit, and exempts only a periodic pass, a job due more than an hour later, a
+  model download and the queued jobs of a queue paused before the launch and never touched by it
+  (`e2e/support/record-summary.ts`, `classifyLeftoverJobs`).
+- **Start conditions** (any one refuses the run; no step runs; C5-C8 at the run's start, C1-C4 at the lock instant): C1
+  a live `LOCAL_MODEL_BUSY` holder other than the run's line, a Memora Electron not the run's (any Electron of the
+  repository, offscreen ones included: on 2026-11-20 F5's journeys refused their slot while the map mockup's offscreen
+  capture ran), or a leftover process
+  naming the runner worktree (live: started after the last boot and before the lock's mtime; a stale lock goes to `<run
+  folder>/stale-lock.txt`; a `nightly:<id>` line whose run has no log line is never stale); C2 load above
+  `startLoadThreshold`; C3 free disk under `minFreeDiskGiB`; C4 not on AC; C5 the build failed (red, 3.3 row 1, not a
+  refusal); C6 another commit built; C7 HEAD at load not that commit, or `git status --porcelain --untracked-files=all`
+  not empty; C8 a newer-file scan of `node_modules` or the sidecar trees not empty, the hidden lockfile's hash or the
+  MLX helper's source digest not the commit's, or any digest of the provisioning record (`.cache/models` included) not
+  equal, or any run base's ranker validation naming another build than the provisioned helper (refresh 2026-11-20). A
+  run that started no step for another reason is refused `no-step-started`. After the tally the run repeats C7
+  and C8 (within the run); a difference makes every started tally unmeasured.
+
+#### 3. The verdict function
+
+`verdict(observations, hardEndOverrunFactor) → {verdict, rule, reasons}`, pure and total (T194a).
+
+##### 3.1 Inputs
+
+- **Per gating unit**: state (done, failed, crashed, timeout, interrupted, not-started), exit code, fatal jobs, each
+  gating KPI's value (or null) and whether it is in bar, start and end, monotonic running time, its longest
+  informational duration (none: U1 does not apply). Crashed: a signal the runner did not send, an app crash, an OS kill;
+  interrupted: stopped at the hard end. A step exiting ≠ 0 with every unit report passed observes its last unit with
+  that code. 30 s after a step's main process exits, a Memora Electron of the worktree still alive is a **survivor**
+  (its last unit fails); then SIGTERM, SIGKILL after 30 s and `pg_ctl stop -m immediate`, recorded.
+- **Tally** (every started step, gating or reported): misses (the `misses/*.json` files of the step's own cassette
+  copy, or the report's count if larger; a named copy absent → unmeasured), live local misses, live remote tokens,
+  real remote rows (`ai_task_runs` on a `remote:<id>` lane, non-loopback base URL, not `cassette-replay`, no
+  `cassette.replayed` mark, and succeeded or with tokens or `cost_estimate` above 0) and dollars (their `cost_estimate`
+  + `budget_estimate_usd`), read by one read-only sidecar per kept data folder, three tries over 10 minutes; a
+  folder still unreadable, or a started journeys step's run folder absent, makes that step's tally unmeasured. The
+  journeys' cassette copy is the harness's own per-run APFS clone at
+  `<worktree>/.cache/f5/scratch/journeys/<run>/cassettes/<name>/misses/` (`app.ts:256-276` at `b050823d`, `profile.ts:28`) until
+  T191's phase parameter; a replay launch fails on any miss it leaves (`launchMissFailure`, `app.ts:368,541` at `b050823d`), so a
+  miss is a failed unit, not only a tally miss. A unit with a `waiting_for_decider` skip or a `rankerNotValidated` row
+  fails (refresh 2026-11-20, RX-17).
+- **Host events** (instant, evidence): sleep (a 30 s heartbeat's wall-clock interval over its monotonic one by 60 s),
+  battery, a lost slot, a slot conflict (a foreign Memora Electron with a readable command line), the hard end. Not
+  host events: any boot, an OS kill, a foreign signal, a stall, a survivor, a stop by anyone else.
+
+##### 3.2 The unit outcome (first matching row wins)
+
+| Row | A gating unit's observation | Outcome |
+| --- | --- | --- |
+| U1 | interrupted after running longer than `hardEndOverrunFactor` × its longest informational duration; tEnd := that instant | fail |
+| U2 | interrupted (other than U1) or not-started, with no fatal job and no gating KPI out of bar observed before it stopped | unfinished |
+| U3 | crashed | fail |
+| U4 | fatal jobs above 0 | fail |
+| U5 | a gating KPI measured out of its bar | fail |
+| U6 | done, exit 0, every gating KPI measured and in bar | pass |
+| U7 | anything else (exit ≠ 0 or none, failed, timeout, a gating KPI unmeasured, no readable report) | fail |
+
+h\* = the first host event at which a gating unit had not ended (∞ if none); tEnd(u) = its end (U1: the overrun; an
+interrupted U4/U5 unit: the first such observation; never started: its step's end or the hard end); valid(u) = u
+fails, or is unfinished with tEnd(u) < h\*. T194a enumerates state × exit × KPI status × fatal jobs × time.
+
+##### 3.3 The run table (first matching row wins)
+
+| Row | Condition | Verdict |
+| --- | --- | --- |
+| 1 | the build failed (C5), C1 found a leftover process of the runner worktree, or the tally of any started step is above 0 or unmeasured | red |
+| 2 | the run refused (C1's foreign holder or Electron, C2-C4, C6-C8, `no-step-started`) | inconclusive |
+| 3 | some gating unit u has valid(u) and tEnd(u) < h\* | red |
+| 4 | h\* < ∞ | inconclusive |
+| 5 | otherwise | green |
+
+Green only when every gating unit passed and the tally is 0; a failure before a host event is red, after one inconclusive.
+
+**3.4 Progress and recovery.** `<run folder>/progress.json` is written by rename (no step; `locked`; each step's id
+before it starts). No run starts while a run folder lacks its log line. `run.ts recover <run-id>` (no log line, no live
+process) kills C1's leftovers, removes the lock line and appends the line with `recovered: true`: red (rule 1) if a step
+started, else inconclusive `no-step-started`; it reads no tally.
+
+##### 3.5 Table-driven cases (T194a, beside one case per row)
+
+Red 1: a miss (hard end during J5; in a reported step); a database unreadable after three tries; a named cassette copy
+or journeys run folder missing; a file written into `.cache/models` or the worktree during the run; a recovered run that
+started a step (reboot, panic, throw, a hang); a failed build; the runner's own leftover. Red 3: the S0 app a survivor;
+the first run exiting 1 with both replays passed; exit 0 with no report; TP-G at 4.4 min under agent load; a replay at
+its timeout; J2's test timeout; J-idle past the factor at the hard end; J2's partial report with 3 gestures; a stall
+then a J1 failure; a `SlotRefusal` naming an unreadable pid; a KPI unmeasured. Inconclusive 2: load 9; a foreign
+Electron at the lock; a dirty worktree; a recovered run with no step. Inconclusive 4: a canceled replayed call at the
+hard end with J5 unfinished within the factor; J-idle within the factor at the hard end; a 2 h sleep (a Sleep line in
+`pmset -g log`; a closed lid alone is not a host event); a sleep, or
+battery, then a J1 failure; a foreign Electron then J5 refused. Green 5: only replayed remote rows; a database read on
+its second try; a reported step failed.
+
+#### 4. The run log
+
+- `runs.jsonl` in `run.ts`'s default `--log-dir`, `<main checkout>/.cache/f6/nightly/` (`mainCheckoutRoot`,
+  `e2e/support/slots.ts:45-51`): one line per run, written once at its end (or by `recover`) with `O_APPEND` and fsync:
+  `{id, kind, commit, startedAt, endedAt, verdict, rule, reasons, recovered, record, recordSha256}`; never edited; a
+  torn last line goes to `runs.torn` and the run is recovered. `run.json` (`memora-nightly/v1`, spec 3.8) holds the
+  observations, so `verdict()` recomputes each line. `exitPassed(lines, commit)`: two greens, no red on `commit`.
+
+#### 5. Timing, lock and quiet time
+
+##### 5.1 Calibration
+
+| Value | Rule | Written |
+| --- | --- | --- |
+| step durations, timeouts | longest informational run; timeout twice that, rounded up to 5 min, a timing step never below its bar-implied time | after I-01, revised only from a later informational run's record (one may run on a fix commit); fixed at the final commit |
+| registered length L | base + 60 min (base: the longest completed informational run's sum of step durations) | same; published for planning, never a verdict |
+| `startLoadThreshold`, `minFreeDiskGiB` | 8; 40 GiB raised to peak use + 10 % *(cal.)* | same |
+| `hardEndOverrunFactor` | 1.5 | registered before I-01 |
+| `soakStyleShapeGating` | gating iff I-01 ended the soak-style step with its shape and Unsorted in bar with a 10 % margin (in bar and not close, spec 4: mean depth ≤4.05, ≥88 % of internal nodes at 4-9 children, 0 single-child chains, Unsorted ≤1.8 %) | the rule before I-01; its value from I-01 alone, once |
+
+If L passes 9 h the orchestrator speeds steps up before the exit runs; no gating step is dropped or renamed.
+
+##### 5.2 Dates (re-dated 2026-11-20; spec 6.2; night-only machine on working days, owner 2026-11-16 and 2026-11-17)
+
+| Run | Day | Start | Hard end |
+| --- | --- | --- | --- |
+| I-01 (rehearsal) | the night of Fri 11-27 (after O-L8b, T194b's merge and provisioning from about 20:45) | about 00:30 Sat 11-28 | start + 9 h |
+| I-02, I-03 | the nights of Sat 11-28 and Sun 11-29 | about 00:30 Sun 11-29; by 23:30 Sun 11-29 | start + 9 h; I-03 by 08:30 Mon 11-30 |
+| exit proof (13-15 h booked [I]; likely 2-4 h at F5's durations [I]) | the final build's night: Wed 12-02 aggressive, Thu 12-03 likely (one night later for the 3D map spike, D49) | about 21:00 | split over two nights if it would pass 08:30 |
+| exit-proof rehearsal (never a result; sized on F5's chain, about 2 h [I]) | the night before the final build's night: Tue 12-01 aggressive (after T250's blocks, or with them on the Monday night), Wed 12-02 likely | about 21:00, after that night's merges | it stops at 08:30; items it did not reach run with `EXIT_ONLY` the next night only if the final build's night is unaffected, else the proof is their first run; its defects fixed with tests before the final build |
+| X-01, X-02 | one per night after the proof's night (X-01 the proof's own night if the proof ended by 23:15); back to back only on a night before a weekend day | by 23:30 before a working day | each run's start + 9 h, never past 08:30 before a working day |
+
+Provisioning and the real-run controls: the night of Fri 11-27, after O-L8b (the night of Thu 11-26) and T194b's
+merge. Gate X and T234: by day on Sat 12-05 (aggressive) or Sun 12-06 (likely; Sat 12-05 evening if the likely path's back-to-back pair of the Fri 12-04 night ends by about 15:00) [I]. Every run starts only on the
+owner's go for that night, lid closed with Amphetamine on; a Sleep line in `pmset -g log` makes it inconclusive.
+Informational runs build the newest `refactoring` commit. The exit-proof rehearsal runs the proof's script once end to
+end on the newest commit (F5's rehearsal of 2026-11-20 found two full-check-only guard tests and BRANCHNULL, which no
+per-card check reaches). An inconclusive exit run costs one more night; a red exit
+run or exit-proof step about 3-4 working nights (fix, new final build, exit proof, two runs), about 1.5 days on a
+weekend [I].
+
+##### 5.3 Lock and quiet time
+
+The run writes `nightly:<run-id> pid <pid> run <run-id>` to the main checkout's `.cache/f2/LOCAL_MODEL_BUSY` at its lock
+instant, passes `MEMORA_SLOT_HOLDER=nightly:<run-id>` to every step (T191: the journeys accept it and neither rewrite
+nor remove it) and removes the line after its log line. **Quiet time**: from 15 minutes before a run's start until no
+`nightly:` holder remains, no agent runs or starts beforehand a test, build, screens, journeys, sidecar or provisioning
+that may run then, and nobody edits the runner worktree.
+
+#### 6. The rerun rule and gate X
+
+- A red exit run ends the attempt on that commit: a fix with a test (a runner defect too) makes a new final commit, its
+  exit proof, then two new exit runs (`--runs 2` starts no X-02 after a red X-01). An inconclusive one neither counts
+  nor breaks: `--runs 2` goes on at once; the orchestrator removes a lasting host cause and launches what is missing.
+  On working days the two exit runs are two invocations on consecutive nights, `run.ts --kind exit --runs 1 --commit
+  <final>` each; "no red between" is read across them from the run log (gate X's (e) and (f) already read every line
+  of the commit), and a red X-01 means no X-02 is launched. `--runs 2` (back to back) is used only on a night before
+  a weekend day.
+- The final build waits until every red informational run's defect is merged with its test (`docs/kpi-f6.md` lists
+  each such run, its card and fix commit). A re-provisioning between exit runs restarts the pair (not a red).
+- Gate X: `run.ts gate-x --commit <final>` (T194a's `gateX`): (a) `exitPassed`, (b) each verdict recomputed from its
+  record, (c) both greens built it and (d) share one provisioning (`provisioned`, `bases`, `cassettes`), (e) every exit
+  run folder of the commit has its line, (f) no line of any kind is red on it, (g) the registered part of its
+  `plan.json` (gating step ids and flags, profiles, KPI ids, bars, fatal jobs, `hardEndOverrunFactor`) equals I-01's
+  commit's, `soakStyleShapeGating` what I-01's record gives (5.1); a step's command, argv, environment or timeout may
+  change, each with a `docs/kpi-f6.md` row (card, commit, reason). The orchestrator checks each red informational run's
+  fix is an ancestor, the exit proof's records (E2-E9) name the commit, and `git diff --name-only <final> refactoring`
+  shows only T234's docs and, when T232 merged after the final commit, T232's (`rules/*.md`, `STACK.md`,
+  `docs/plan.md`, `docs/index.md`, `docs/design/**`, `docs/f6-decisions.md`'s state line), with `npm run check` green
+  on T232's commit.
+
+#### 7. Orchestrator duties (commands from the runner worktree; `<f>.ts` = `npx tsx scripts/nightly/<f>.ts`)
+
+| # | Duty | When | Command or checklist |
+| --- | --- | --- | --- |
+| 1 | Provision | in the night window after O-L8b and T194b's merge, before I-01 (the night of Fri 11-27, 5.2); again after a C8 refusal, a lockfile or `native/` change, a macOS or Node update, or a new O-REC or cassette re-record | `provision.ts` (inputs, run bases, digests in the provisioning record); `provision.ts --check` The helper is built by the owner's route (spec D25: (a) `npm run mlx:build` after the Metal Toolchain is installed; (b), the default, `swift build -c release --build-system native --disable-automatic-resolution --package-path native/mlx-helper` with the 2026-10-13 `mlx.metallib` cloned beside it, its sha256 in the record); every run base's ranker, and O-AB's base, is re-validated on the provisioned helper (smoke and 64-pair parity, no app start [I]) and its `decideValidation.runtimeBuild` recorded; BASE-J is provisioned from O-REC's journeys stub base; the soak base asks Areas once if it qualifies (refresh 2026-11-20). |
+| 2 | Launch | a run's start (by 23:30 before a working day; on the owner's go for that night) | check Amphetamine (`pgrep -fli amphetamine`, `pmset -g assertions`) and the last lines of `pmset -g log`, and tell the owner instead of launching when Amphetamine is not holding (`caffeinate` does not stop clamshell sleep, 2026-11-17 04:37); `git checkout --detach <sha>` in the runner worktree, `git status --porcelain --untracked-files=all` empty; then detached: `env PATH=<provisioned node dir>:/usr/bin:/bin python3 -c 'import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' caffeinate -i -s npx tsx scripts/nightly/run.ts --kind <informational\|exit> --commit <sha> [--runs 1\|2] [--at <hh:mm>]` |
+| 3 | Read | after each run ends | `run.md` and the log line; red or inconclusive: diagnose from the kept clones and logs; route a defect to its card (a fix with a test); remove clones of all but the two latest runs |
+| 4 | Recover | a run with no log line and no live process | `run.ts recover <run-id>`, then duty 3 |
+| 5 | Real-run controls | after provisioning, before I-01 (the night of Fri 11-27, 5.2); in the exit proof if `e2e/**` or the first-run step's files changed since | J1 on a cassette copy missing one entry; one first-run replay on a clone missing one; misses ≥ 1 each (about 30 min) |
+| 6 | Post-merge journeys | in the night window after a batch of W3 merges (by day on weekends), at most once a night | J1, J2, J5 and J-idle on the merged commit in the proof worktree; a failure goes back to its card; a miss from an intended import-request change takes a `journeys-f6` re-record (D18) |
+| 7 | Exit runs and gate X | the nights after the exit proof (5.2); the proof itself by `.cache/f6/exit/run-proof.sh` (spec D35), written on F5's `.cache/f5/night-1120/run-exit.sh`, `EXIT.md` and `exit-results.json` (`EXIT_DRY`, `EXIT_ONLY`, `EXIT_SKIP`; a Sleep line stops it between items), rehearsed once the night before the final build's night | duty 2 with `--kind exit --runs 1 --commit <final>` on each of two nights (or `--runs 2` before a weekend day); `npm run check` on T232's commit if it merged after the final commit (about 1 h, X-02's night); then `run.ts gate-x --commit <final>` by day and section 6's checklist |
+
+#### 8. Negative controls as tests
+
+`scripts/nightly/negative-controls/`: one fixture and test per control, run by `npx vitest run --config
+scripts/nightly/vitest.nightly.config.ts` (independent of the root config) in T194a, T194b, any card touching
+`scripts/nightly/` and the exit proof; plain tests, changed in review. T194a: out of bar → fail; dead run → red, rule 1;
+stall → no h\*; a token under its contrast minimum → exit 1; 201 raw classes → 201; a parity key removed → a failed
+test. T194b, through `run.ts`'s `runOne`: a journeys and a first-run miss → misses ≥ 1; an absent copy, an unreadable
+database → unmeasured; a remote row → realRemoteRows ≥ 1; a file changed after the lock → every tally unmeasured; a
+missing report, exit 1 with passing replays, a SIGKILL, a survivor → fail.
+
+#### 9. F7: the runner beside the owner's use
+
+- T234 hands over the command (runner worktree; duty 2's prefix less `caffeinate`): `npx tsx scripts/nightly/run.ts
+  --kind f7 --nightly --at 23:00 --commit <trial sha> --log-dir <main checkout>/.cache/f7/nightly`. Each night at
+  23:00 (wall clock polled each minute; the owner's default hour of 2026-11-16, re-confirmed at F7's start) it runs
+  one run on scratch clones, never his library (hard end 08:00), and appends its line, on that commit until restarted
+  on a new trial build (after duty 1 if its triggers apply). A run holds `caffeinate -i -s -w <its pid>` from its lock
+  to its log line (T194b): the Mac, on AC, stays awake only then; the loop holds none: a Mac asleep at 23:00 skips the
+  night (`skipped.txt` if woken after 23:30). He may keep Amphetamine (his way to keep the Mac awake, his words) or
+  macOS's "Impedir repouso automático" on, on AC (his choice, done by him; nothing installed, owner Q8); a skipped
+  night neither counts nor breaks F7's three consecutive green nights. His Memora open at 23:00 refuses the run (C1,
+  inconclusive); opened during a run, its first sighting stops it as at the hard end (D3). Duty 3 reads each line; a
+  red goes to F7's triage.
+
+## 4. Ingestion A/B (spec 4.3; D14, D15, D16)
+
+Registered at `<commit>`. Deadline: before O-AB's first arm (the night of Mon 11-23).
+
+### Protocol (spec 4.3)
+
+- **Subject and setup:** D16. One build commit for every arm: the merge that holds T183 and, if O1 called for it,
+  T184; the commit, cassette ids and the env lines written into the report before the first arm. Each arm on its own
+  fresh scratch clone of `env-g` migrated, under `.cache/f6/scratch/ab/<run>/<arm>/` of the proof worktree.
+- **Before A1 (O1, at T182's merge, $0):** the R30 forecast on recorded per-call sizes (T184's condition) and the
+  floor pre-estimate (two existing live, unpinned golden-small recordings with equal graph prompt fingerprints
+  replayed into scratch databases in replay mode, rec between them by the arms' rule below, or "none"; a cassette-only
+  figure is reported, never used); T178 writes the floor threshold, the arm validity rule, the per-root amortization,
+  the per-arm caps and the panel prompt.
+- **Arms and order:** A1 (live, `MEMORA_AI_CASSETTE=record` into an empty CA1; valid only if CA1 passes the
+  `replayable` check) → strip CA1 by the extraction family (`npm run golden:cassette-nonreg` extended mode, onto fresh
+  copies) → A2 (stripped copy, `MEMORA_AI_CASSETTE=record`, flag off) → B1 (another stripped copy, record mode, flag
+  on, `MEMORA_GRAPH_WINDOW=10500`). Contingency: B2 (second B1 on a fresh stripped copy), A3 (second A2), L2a
+  (`MEMORA_GRAPH_WINDOW=7000` + coverage). B2/A3 hold the night of Tue 11-24 (after gate M, about 23:00-01:00), L2a the same night
+  after them (about 01:00-02:30) (both slots, at most two other agents).
+- **Helper and credential** (refresh 2026-11-20; FU-20, repairs FU-07, RX-16): before A1, O1 and O-AB re-validate each
+  `env-g` clone's ranker on the helper of record (before T245's R6M the main checkout's `20153469`, after it R6's;
+  `env-g`'s validation names `54c193c0`), by D25's re-validation, and sync the Codex entry from `env-g-m2b` (D18's
+  Codex-credential bullet); the arm report names the helper's sha256. An arm with any matching stage skipped for
+  `waiting_for_decider`, a decider never available, or 0 note relations where A1 has some, is void and runs again
+  once, like any void arm (X7c2's void pass read 29.5 calls per chapter against 36.36); X7N comes from these runs, so
+  the same rule covers it.
+- **Validity:** each arm's report lists live calls by operation. A live call of `atomic_note_generation`,
+  `atomic_note_repair` or an embedding voids the arm (the note layer must be A1's); live ranker decide and
+  `relation_typing` calls are allowed (timing moves the matching neighbours: in deterministic mode a run decides its
+  own notes as they arrive, `golden-runner.ts:72-77`, verified), counted in R30 like any call and reported per arm;
+  the notes digest guard stays. A provider incident (stall, open breaker, 429/5xx, retry exhaustion) or a
+  `token_limit` stop voids the arm, which runs again once (after a `token_limit`, with the cap doubled; not a provider
+  incident); a second void makes the comparison inconclusive. A1 records with the first-run record retry ported to the
+  golden runner (T182), so a transient remote failure is retried in the record, not left as a gap in CA1.
+- **Per-arm cap:** the golden runner refuses a record without `MEMORA_GOLDEN_MAX_TOKENS` and stops at it with
+  `token_limit` (`golden-runner.ts:544-546,1593-1596`, verified): 1,200,000 for A1 and 900,000 for A2, B1, B2, A3 and
+  L2a (about 1.5× each arm's forecast), written in the report before the arm. The cumulative stop (3.5M) is checked by
+  the arm runner before each arm starts.
+- **Counting calls:** `ai_task_runs` rows joined to `monitoring_operations` on `ai_task_run_id` (operation,
+  `sources`; `DB/schema.ts:1465-1527,1573-1590`, verified), generative operations only (CPC's `classify`: embedding
+  and ranker rows excluded, as F3's X7), every row counted (repairs, retries and failed attempts included: each is a
+  call). `sources` lists source items (`monitoringRepository.ts:50-54` builds it from `source_items`; an item has a
+  parent, `DB/schema.ts:178`; verified). A row naming chapter items (golden-small's 30 sources) is split equally over
+  those chapters. A row naming only root items (the link job's typing and source judge, the hierarchy summary, the
+  catalog header) is split equally over those roots (a pair call counts ½ to each), then over each root's chapters
+  by chunk share (D14). A row with an empty `sources` list is attributed through `ai_task_runs.job_id` to its job's
+  source item [I: T182 checks that every generative row resolves], else it is reported and kept out of the fit. R30
+  by the per-source fit (D14). Check: |fit(30) −
+  direct(Transinformação) × 30/32| ≤ 2.0 calls; outside it, E2 reads the larger of the two and the report says why.
+  X7N by today's normalization. R30 of L1 alone, which no arm runs, is computed per source as A2's calls
+  outside the summary operations plus B1's summary-operation calls, through the same fit [I: T182 checks that B1's
+  summary calls do not depend on the window flag]; the summary operations are `summary`, `summary_map`,
+  `summary_reduce` and `hierarchy_summary` (`KP:254,289,331`, `KS:899`, verified); the re-base record names it
+  "computed (L1 alone)". After B2/A3, R30 is the mean of B1's and B2's (and recall the mean of the two arms). "No
+  lever" is A2's R30 (the A2/A3 mean after the reserves), or A1's when no A2 or A3 arm is valid.
+- **Mention recall and precision:** for each source, the entity mentions of A1 (normalized name + type, aliases folded
+  through the resolved identity) are the reference; rec(X|A1) = |mentions(X) ∩ mentions(A1)| / |mentions(A1)| and
+  prec(X|A1) = |mentions(X) ∩ mentions(A1)| / |mentions(X)|, pooled over sources; the matching rule is written in
+  T182's code and test before the first arm. Per-source values reported; relation recall reported the same way.
+- **Summary panel:** for each source and hierarchy summary in B1 and A2, three blind Opus 5.5 (high) judges (decision
+  21), each seeing only the pair against A1's summary, on "worse / same / better" (order randomized, arm names hidden;
+  text only, no AI provider of the product); the judging prompt is frozen in `docs/kpi-f6.md` with the arms. Rule
+  (paired): for each summary i judged in both arms, d_i = w_i(B1) − w_i(A2), where w = 1 when the majority of the three
+  judges says "worse" and 0 otherwise (a 1-1-1 split counts as "same"); m is the mean of d_i and hw = 1.96 × sd(d) /
+  √n. Panel pass: m ≤ 0.05. Panel fail: m − hw > 0.05. Panel inconclusive: m > 0.05 and m − hw ≤ 0.05. After B2/A3 the
+  same rule on the pooled d_i.
+- **Guards:** notes digest (sorted note texts' hash) equal across A1, A2, B1; 0 failed graph stages; repair + salvage
+  share = (repair calls + first answers kept only by salvage) / first extraction calls, per arm, from the arm's
+  cassette entries and `ai_task_runs.is_repair`, B1's ≤ A1's + 2 points (`scripts/golden/graph-salvage-share.ts`, which
+  T182 reworks: today it selects answers by the old prompt text and reports kept-over-rejected, `:2-4,47,62-64`); 0
+  remote deadline failures without a provider incident; B1's entities per source within [0.8, 1.25] × A2's;
+  prec(B1|A1) ≥ prec(A2|A1) − 0.05.
+- **Verdict:** pass = R30(B1) ≤15 (the B1/B2 mean after the reserves) and recall, panel and guards hold; fail = any
+  fails → ladder (L2a once; then L1 alone
+  if a panel passed; else no lever); inconclusive = rec(A2|A1) under the floor threshold, or rec(B1|A1) within 1 point
+  of rec(A2|A1) − 0.05, or the panel inconclusive → B2 and A3 once, decided on the means (recall) and the pooled pairs
+  (panel). Still inconclusive, or a ladder ending above 15 → the automatic resolution of D16 (E2 re-based, owner told,
+  exit not held). (a) If A1 is void twice, E2 is recorded "not met at 15, re-based (D16): no valid control" at the
+  no-lever R30 that T182's $0 dry run computes on F4's recorded golden-small run (GOLDN2's `ai_task_runs` and
+  `monitoring_operations` export, pinned extraction, named as such); the owner is told. (b) An inconclusive L2a counts
+  as not holding E3. (c) "A panel held" means a panel pass; panel-inconclusive does not hold. (d) If B1 holds E3 and
+  fails only on R30, L2a is skipped and the automatic resolution reads B1's R30. Gate AB settles by Wed 11-25 noon; T211 then
+  ships the step the record holds.
+- **Spend:** expected 1.4-1.8M Codex tokens (A1 0.6-0.8M, A2 0.4-0.6M, B1 0.35-0.5M; the six stripped operations are
+  about 71-73 % of the tokens of F4's GOLDN2 and X7G2 runs, X7-REF 203,789 tokens over 66 chunks,
+  `docs/f4-decisions.md:632`), about 2.5-3.4M with B2, A3 and one ladder arm. The 3.5M figure is a harness safety stop:
+  a run that reaches it stops at the next arm boundary, and the orchestrator raises the stop and resumes without the
+  owner (no ceiling, owner 11-11; `docs/f4-decisions.md:35-38` keeps caps as safety stops only).
+
+### Subject and scope (D16, D15)
+
+E2's bar is a Hybrid bar: the levers act on remote writers only, and the Local preset keeps today's requests (D15).
+
+- **Subject:** golden-small (10 roots, 197 chunks, 30 sources, 160 notes) on a fresh scratch profile cloned from the
+  `env-g` base and migrated (gate M rule), golden runner with `MEMORA_GOLDEN_RESET=1`, `MEMORA_GOLDEN_PIN=off`,
+  `MEMORA_GOLDEN_TOPICS=deterministic`, `MEMORA_GOLDEN_RELATIONS=live`, `MEMORA_AI_LANES=product`, manifest order, one
+  build commit for every arm (map ingestion §3.2). X7-REF's five roots are inside golden-small, so X7N comes from the
+  same runs.
+- **Scope:** remote writers only. The Local preset keeps 3,500 characters with 12/12 caps (`KGB:28-32`, verified),
+  12,000-character summary maps and today's requests: no grammar change, no C4 re-run. The pinned path
+  (`MEMORA_GOLDEN_PIN=extraction`, `KGB` `pinnedKnowledgeGraphBatch`) is unchanged, so every golden and E6
+  non-regression replay keeps its keys. The exit bar is a Hybrid bar; `docs/kpi-f6.md` says so.
+
+### R30 and the per-root amortization (D14)
+
+- **R30:** the generative calls one 30-chunk source costs. For each golden-small source, calls(source) is counted from
+  `ai_task_runs` rows joined to `monitoring_operations` (operation, `sources`; `ai_task_runs` holds neither,
+  `DB/schema.ts:1465-1527,1573-1590`, verified), every row a call; a row naming chapter items stays on those chapters,
+  a row naming only roots is split equally among them and then by chunk share (section 4.3); a line
+  calls = a + b × chunks is fitted over the 30 sources and read at
+  30; Transinformação (`transinformacao-esquecimento-destruicao-2025`, one document of 32 chunks, map ingestion §0.7) is
+  measured directly and scaled by 30/32 as the check. Per-root calls (typing and the source judge in the root's link
+  job; the hierarchy summary and the catalog header) are amortized over the root's chapters by chunk share (a
+  chapter of k chunks in a root of K carries k/K of them); T178 registers this rule before O-AB and T182 implements
+  it (the choice moves about 42 calls, section 0.8, so it is fixed before any arm). The bar reads "≤15 generative
+  calls on R30 *(cal.)*".
+
+### Mention matching
+
+The rule is 4.3's "Mention recall and precision" (above). Its exact normalization and alias folding are written in
+T182's `scripts/golden/mention-recall.ts` and its test before the first arm (spec 4.3, T182).
+
+### Arm validity (D16)
+
+- **Arm validity** (registered before A1): an arm is void when a provider incident occurs (a stall, an open breaker, a
+  429 or 5xx, retry exhaustion), classified from the call log, or when it stops on its per-arm token cap (4.3); a void
+  arm runs again once, then the comparison is inconclusive (A1 void twice: 4.3's no-control rule). Only a deadline
+  failure without a provider incident counts against the guard (on 2026-11-11 three of
+  four first-run records were void on Codex stalls and breaker refusals, `.cache/f4/RUN.md:894-895`).
+
+### The floor threshold (D16)
+
+- **Inconclusive:** rec(A2|A1) under the registered floor threshold, or rec(B1|A1) within 1 point of the recall bar,
+  or a panel whose mean excess of "worse" over 5 points its paired 95 % bound cannot exclude (section 4.3) → B2 and A3
+  once, decided on the means (recall; R30 the B1/B2 mean) and the pooled pairs (panel). The floor threshold is 0.85
+  unless O1 can replay
+  two existing live, unpinned golden-small recordings whose graph prompt fingerprints are equal into scratch databases
+  ($0, replay mode; T182 picks the pair or reports none) and compute rec between them with the arms' rule (4.3) below
+  0.85; then it is that value − 0.05. A cassette-only estimate (no identity folding) is reported, never used. T178
+  writes the value before A1.
+
+*To fill:* O1's floor pre-estimate (rec between the two replayed databases, with the pair named) or "none", and the
+floor threshold in force (0.85, or the pre-estimate − 0.05 when the pre-estimate is below 0.85) — the orchestrator,
+as T178's registration, from O1's output (`npm run ab:ingestion -- --o1`, at T182's merge, holiday window or the night
+of Mon 11-23 [I]), before A1 (O-AB, the night of Mon 11-23). "None" keeps 0.85 (spec 6.1, O1). A cassette-only figure is reported here, never used.
+
+### The panel prompt (frozen)
+
+Written by T178 from 4.3's "Summary panel", which fixes its elements but not its words:
+- Items: each source summary and each hierarchy summary judged in both B1 and A2. A pair is A1's summary of the
+  item (the reference) and the item's summary from B1 or from A2 (the candidate).
+- Judges: three Opus 5.5 judges at high effort (decision 21), each blind and independent: each sees only its pages,
+  one pair per page, text only, with no arm, run, model or file name; no AI provider of the product takes part.
+- Order: B1's and A2's pairs are mixed in one random order seeded by the arms' build commit sha, which the report
+  holds before the first arm (4.3), so the order is fixed before any arm runs and is never re-drawn. "Order
+  randomized" (4.3) is read as the order of the pairs: within a pair the reference is always shown first and
+  labelled, since the answer is relative to it.
+- Answer: one word per pair. The pair's verdict is the majority of the three; a 1-1-1 split counts as "same" (4.3).
+
+The prompt, word for word (the two lines in angle brackets are replaced by the pair's texts):
+
+```text
+You are one of three independent judges. Below are two summaries of the same text: a reference summary and a
+candidate summary. You do not see the original text, where either summary came from, or the other judges'
+answers.
+
+Is the candidate a worse summary than the reference, about the same, or a better one? Answer with exactly one
+word: worse, same or better.
+
+Reference summary:
+<A1's summary of the item>
+
+Candidate summary:
+<the item's summary from B1 or from A2>
+```
+
+### Ladder and automatic resolution (D16)
+
+- **Ladder if B1 loses:** an L2a arm (7,000 characters with the coverage contract) once; if it loses or is
+  inconclusive, L1 alone, which ships only if B1's (or L2a's) summary panel passed (4.3's panel rule; a
+  panel-inconclusive reading does not hold) (L1 changes summaries, which the panel measures); else neither lever
+  ships. If B1 holds E3 and fails only on R30, L2a is skipped (smaller windows cannot lower R30) and the automatic
+  resolution reads B1's R30.
+- **Automatic resolution (OWNER Q1c, signed 2026-11-14; the exit is never held):** if the ladder ends above
+  15, or the A/B stays inconclusive after B2/A3, E2 is recorded "not met at 15, re-based (D16)" at the R30 of the best
+  step that holds E3 (L2b, L2a, L1 or none: today's about 27; measured by its arm, or for L1 alone computed from A2
+  and B1, section 4.3), and that value is F6's exit reading; if A1 is void twice, E2 is recorded "not met at 15,
+  re-based (D16): no valid control" at the no-lever R30 of section 4.3. The owner
+  is told at once and may restore 15 in F7, as F3 re-based X7 to 45 with the owner (`docs/f3-decisions.md:288-291`,
+  "quality first"). Gate X reads that record.
+
+## 5. Visual acceptance bars (spec 4.4)
+
+Registered at `<commit>`.
+
+Gate V1; design §4.2-§4.5 and each §5.x "Acceptance"; map visualizations §5.2. The design record is
+`docs/design/f6-visualizations.md` (T179).
+
+| Id | Bar | How |
+| --- | --- | --- |
+| A1 | Names ≥7:1; coloured words and meta ≥4.5:1 on their worst ground; marks ≥3:1, except the dial's 13-40 leaders, whose bar is ≥2:1 on every band (D21, A12); the Árvore's dashed direct-notes outline is a mark with no exception (≥3:1 on every cell step in both themes, T213) | contrast sampler on the captures (T221) and token rules (T197) |
+| A2 | Zero label overlaps; no cut name except the stated "…" cases | LabelBoard debug output on the density fixtures |
+| A3 | Kind and band readable in greyscale and deutan/protan; moved vs stay ribbons in the alluvial | three blind Opus 5.5 judges (decision 21) each name kind and band of three sampled dots per capture (and moved vs stay for three sampled ribbons); pass = the majority correct on every capture |
+| A4 | Every chart has a list/table twin with the same numbers | test plus capture |
+| A5 | One tab stop per chart; arrows by structure; drawn focus ring ≥3:1 | `--focus` captures; the T221 focus sampler |
+| A6 | Reduced motion: no transition | the reduced-motion capture run |
+| A7 | Deterministic: two renders byte-identical (dial, Ramo, Árvore, alluvial) | unit test on the SVG string |
+| A8 | Dial first paint ≤100 ms at 40; Ramo ≤100 ms at 300 rows; Árvore hoist ≤100 ms at ENV-C | screens timing log *(cal.)* |
+| A9 | The headline is true for the data (template filled by the chart's own numbers) | unit test per template, 5 locales |
+| A10 | Two critics ≥4 on useful, beautiful, intuitive, professional, colour and composition | the critics' notes in the capture folder |
+| A11 | Composition (design §4.2-§4.3): the chart ≥70 % of the figure on its tighter axis, no empty band >25 %, headline ≤2 lines, "Como ler" one line at 1440 and two at 960, inspector 320 at compact; hit areas ≥24 px, Esc and Space as §4.3, the live region on focus and selection only | a layout-output unit test plus the captures |
+| A12 | The card's design §5.x "Acceptance" list, item by item (§5.1 leaders ≤140 px and, at 13-40, ≥2:1 on every band, outer ring ≥400 px at ≤12, marks ≥8 px, every mark on its ring, spokes ≥1.5 px, arcs 6 px, no leader crossing a leader or passing over a mark; §5.2 no part under 16 px alone and none unnamed, every grown part prints "+N" and is cell-1 or cell-2, printed "+N" and notes of a row's parts sum to the row, the areas' "+N" to the kicker, the headline's topic is a row, rows plus rolled topics equal the kicker's count, names ≥7:1 on every step, the sheet height filled, in the dark capture a reviewer names the headline's area by colour alone; §5.3 selected note never cut, every arc ends at a row naming its kind, "sugerida" above its phrase, arcs fanned (bulges ≥5 px apart per side), centred on the root, no empty quadrant >25 %; §5.5 no label under a ribbon or bar, the kind word reserves its width, "Nada muda até você aplicar…" beside Aplicar) | a unit test on the layout output where measurable, a capture otherwise; the V1 notes tick each item |
+
+## 6. Atlas gate (D12)
+
+Registered at `<commit>`.
+
+- The Atlas gate is frozen in `docs/spikes/atlas-f6.md`, written by T228 in its own commit before any run (D12; the
+  gate design §5.4 pre-registers). No Atlas lens in F6 either way (D12).
+- The sigma 4 spike's go rule (D13: a hack deleted and captures equal within a pre-registered tolerance) and its
+  tolerance are registered by T229 in `docs/spikes/sigma4-f6.md` before its run.
+
+## 7. Removal scope and "Kept, not legacy" (D29)
+
+Registered at `<commit>`.
+
+- **Pre-registration:** `docs/kpi-f6.md` gets a "Removal scope" section generated from the same list with sizes, the
+  commit at which it was frozen, and the rule "until the tag the list may grow; after the tag entries may be added with
+  a reason line, never removed; `mode` flips once, in T210"; and a "Kept, not legacy" section (section 1.1). A
+  drift-guard test asserts the doc's tables equal the module.
+
+### Removal scope
+
+Rule (D29): until the tag the list may grow; after the tag entries may be added with a reason line, never removed;
+`mode` flips once, in T210.
+
+*To fill:* the tables generated by `tsx scripts/legacy/legacy-scope.ts --markdown` from
+`scripts/legacy/legacy-scope.ts`, each entry with its size (without `knowledge.browseLibrary`) — T181 (chain link 2),
+merged before the tag (W1 #5, planned Sat 11-21 or Sun 11-22).
+
+*To fill:* the commit at which the list was frozen (the tag's commit, the list's `frozenAt`) — the orchestrator at
+O-TAG (Sat 11-21, by day or night, or Sun 11-22, holiday window).
+
+### Kept, not legacy
+
+*To fill:* each kept shim with its reason and its file (spec section 1.1), from `keptNotLegacy`, including
+`knowledge.browseLibrary` with D47's reason — T181 (chain link 2), with the removal scope.
+
+## 8. Exit registrations E1-E9 (spec 4.1)
+
+Registered at `<commit>`.
+
+| Id | Exit bar (`docs/plan.md:970-973`) | Method | Data | Command | Pass / fail / inconclusive |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Two consecutive green measurement runs on the final build, scratch profiles (owner, 2026-11-15, D48) | D25-D26; `exit-runs.md` 3, 4, 6 | ENV-G, ENV-F, ENV-C, soak-style, FR2 fresh clones of the run bases; BASE-J a fresh clone of O-REC's journeys stub base; the seeded replay | `npx tsx scripts/nightly/run.ts --kind exit --runs 1 --commit <final>` on each of two nights (`--runs 2` only before a weekend day), detached (`exit-runs.md` 7, duty 2; refresh 2026-11-20, EXR-03) | Pass: `exitPassed` on the final commit (two green exit runs, no red between them), read at gate X with each exit run's verdict recomputed from its record and both runs having built the final commit (`exit-runs.md` 6). Fail: a red exit run ends that attempt: a fix with its test, a new final build, the exit proof and two new exit runs. Inconclusive: an exit run that neither counts nor breaks; the next runs at once. |
+| E2 | ≤15 generative calls per reference chapter | D14 R30 fit (per-root calls amortized by chunk share); X7N reported | golden-small A/B arms (B1 or the ladder step) | `npm run ab:ingestion -- --report` | Pass: R30 ≤15.0 *(cal.)* with E3 holding. If the ladder ends above 15 or the A/B stays inconclusive after B2/A3: "not met at 15, re-based (D16)" at the best E3-holding step's R30 (measured, or computed for L1 alone, 4.3; "no valid control" at the no-lever R30 if A1 is void twice), which gate X reads; the owner is told (Q1c) and the exit is not held. |
+| E3 | Note quality within 5 % (knowledge quality with notes fixed, D16, Q1b) | rec(B1\|A1) vs rec(A2\|A1); precision and entity-count guards; three-judge summary panel; guards | same arms | same | Pass: recall, panel and guards hold. Fail: any holds not → ladder. Inconclusive: 4.3's rule → B2/A3 once. |
+| E4 | Lenses ship with their design | gate V1 per card, V2 at T233 | T201's named fixtures, live U2 profile (the stub base of O-REC's `journeys-f6` record run, overviews recorded, with a list file `.cache/f6/u2/<card>-screens.json` from F5's `night-1118/u2c-screens.json`, 31 screens; `MEMORA_LIVE_SCREENS=<absolute list file>`; refresh 2026-11-20) | `npm run screens -- --check --contrast`, live-screens | Pass: V1 scores ≥4 (or T233's V2 ≥4 for a card merged after the escalation, D1), A-bars of 4.4 met, 0 contrast failures. Fail: T233's V2 below 4 after the escalation; F6 slips (gate X). |
+| E5 | Legacy removed | scope test in post-removal mode, reachability test (with its screen-only graph), 0068 verify | the tree at the exit commit; sidecar | `npx vitest run scripts/legacy`; `npm run db:f6-drop:verify -w @app/db` | Pass: both tests green, verify exit 0, `tsc -b` and `typecheck:scripts` clean. Fail: any listed module, channel, entry, key, table or column present. |
+| E6 | Full check and e2e on the post-removal and final build | D35 | built app, F6 journeys cassette | `npm run check`; `npm run journeys` ×2; `firstrun:e2e --replays 2`; `topics:e2e -- --lane-timeout 45` (`e2e-plos-f6`); screens `--check --contrast`; `db:seed:verify`; `npm run db:f6-drop:verify -w @app/db`; the read-back spec twice | Pass: every command exit 0, journeys green twice with `retries: 0`. |
+| E7 | Design system: raw palette, pt-BR, AA | ratchet; accent tests; contrast | the tree | `npm run ratchet`; `npx vitest run packages/i18n`; `npm run contrast` | Pass: `rawPaletteClasses` ≤200 (expected 0), `rawColourClassesAll` 0 outside the allowlist, `arbitraryFontSizes` 0, `windowDialogs` 0, accent tests green in all namespaces, 0 contrast failures. |
+| E8 | Calibration: label export and dry run | T225 read-back spec; T227 report | J5 clone; scratch clones of ENV-F, ENV-G, ENV-C | `npm run journeys -- --grep readback` twice [I: T225 confirms the harness selector]; `npm run labels:export`; `npm run recal:dry-run` | Pass: the read-back spec green twice by day and in the exit proof, each F4 D29 kind exported, the report written (reported, decision 29). |
+| E9 | Typed config and the trial guide | T190's enumeration test; guide proof | the tree; a fresh folder outside the repository | `npx vitest run <T190's config tests>`; the guide's command (T231's proof, again in the exit proof on the final build) | Pass: every constant of D34's four groups is read from its config module (`untypedTunables` reported); the guide's command opens an empty pt-BR first run on the final build. |
+
+## 9. Reported values (spec 4.5)
+
+Registered at `<commit>`.
+
+X7N (expected about 26); per-source recall; the summary panel's "better" share; the windowed p50/p99 latencies; the
+Atlas gate numbers (record); the sigma 4 spike's diff and hack deletions (record); the recalibration proposal; the
+`rawColourClassesAll` series; `productLinesOver200`; the undo rate proxy; rename drift; Ask, locate and Cmd-K p95; the
+Inbox count cost; each run's durations per step. From the soak-style day's `scripts/soak/report.ts` (refresh
+2026-11-20; repairs FU-09, FU-17): R4's naming line (re-asks of first calls by bucket shape/bounds/quality, first-try
+rejections by kind, `rejectedFirst`/`rejectedFinal`, `sameAsParentHidden`, `reasksBy`); R2's `coverage.undecidedPairs`
+beside the failed jobs; the Areas jobs' outcome and repair calls. The soak-style day is the first live run of the
+local writer with R1's, R5's and R7's call grammars; R5's change to the local naming request has had no replay on a
+real local model since `topics:e2e` moved to the Hybrid route (2026-11-20); I-01 reads these lines first. The Cmd-K
+longest wait (FU-19, T193). **Comparison marks** (refresh repairs 2026-11-20): any note-yield, Areas or naming value
+of a Local-preset run compared with a reference measured before F5's R7 (the note call states `callContract`,
+`atomicNotesCallSchema`), R1c (`topicAreasCallContract`) or R5 (`topicNamingCallContract`) is marked "grammar
+narrowed" (R7) or "call grammar" (R1c, R5) beside the value, as `docs/f5-decisions.md:979` requires for R7 (R5 at
+`:938`, R1 at `:952`, R7 at `:967`); the F4 and E1 references predate all three, and F5's soak rows ran at an
+effective temperature of 0.7.
+
+## 10. Placeholders filled later
+
+Registered at `<commit>`.
+
+### Backups and the tag (D32)
+
+- **Backups (orchestrator, O-TAG), from clones:** for each reference base (ENV-G, ENV-F, ENV-C, the soak-style base
+  `env-g-local-m2b` [I: O-TAG confirms the folder]): the base stopped; an APFS clone into
+  `.cache/f6/scratch/backup/<name>/` (PostgreSQL may never start on `.cache/profiles/*`, Appendix A); a `pg_dump` in the
+  desktop backup format taken from the clone; restored into the restore tool's scratch cluster
+  (`.cache/f0/scratch-f6-backup-<name>/`, the only root `scripts/db/scratch-cluster.ts:134-150` accepts, verified) by
+  T181's `scripts/legacy/backup-references.ts` and compared:
+  `backupKeyTables` (`M/services/backup-verifier.ts:19-29`: sources, documents, chunks, notes, three embedding tables,
+  settings, profile sets) plus the row counts of `claims`, `claim_entity_links`, `atomic_note_source_links`,
+  `atomic_note_relations`, `relation_events`, `topic_placements`, `change_sets` and the AGE vertex and edge counts per
+  label (the verifier's list covers none of what 0068 destroys); then `runMigrations` on the restored copy to the F6
+  head proves the dump upgrades. The cold copy is `cp -c` of the stopped base. Paths, counts and hashes go into
+  `docs/kpi-f6.md`. Kept until F7 closes. O-TAG also reads, on each restored copy, the latest `topic-areas` job's
+  `status` and `repairRevision` and the ranker's `decideValidation.runtimeBuild`, and writes them into `docs/kpi-f6.md`
+  (refresh 2026-11-20, repairs FU-08; D25's Areas note); the soak-style base's backup keeps its
+  `local-models/mlx-qwen3.5-9b-4bit` folder (FU-17).
+- **The tag** `f6-pre-legacy-removal` on the commit just before F6's first deleting commit: after T180 (keeper moves)
+  and T181 (scope list) merge and before T206; kept until F7 closes; pushed only on the owner's request
+  (`RULES.md:86-87`; the owner approved the tag, `docs/plan.md:184-186`).
+
+*To fill:* for ENV-G, ENV-F, ENV-C and the soak-style base, the clone, dump and cold-copy paths, the restore root,
+the compared counts (clone and restore), the `runMigrations` result and the hashes; the tag's commit; the link to
+`.cache/f6/proofs/o-tag/<date>/` — the orchestrator at O-TAG (chain link 3), Sat 11-21 (by day or night) or Sun 11-22, after T180 and T181
+merge. On a failure there is no tag and the failing base is re-cloned once (spec 6.1, O-TAG).
+
+### Rollback recipe (D32)
+
+- **Rollback recipe** (recorded in `docs/kpi-f6.md`): revert the range T206 … T210 on `refactoring` (0068 has no down
+  step); restore the four backups into `.cache/f6/scratch/`; re-provision the run bases (`exit-runs.md` 7, duty 1);
+  the informational runs resume on the reverted build, and the exit runs run on the new final commit. The trial guide
+  says that this build refuses to open the DEV profile while a migration is pending (F5 D25,
+  `M/services/dev/default-profile-guard.ts:10-18`); upgrading it needs the owner's explicit
+  `MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1` (`rules/architecture.md:114-115`), follows a verified backup
+  (`rules/data.md:55-56`) and drops `claims` there; its rollback is that backup or F4 Q9's `dev-database-pre-f4` cold
+  copy (`docs/plan.md:993-995`).
+
+*To fill:* the tag's commit and the four backups' paths — the orchestrator at O-TAG (Sat 11-21, by day or night, or Sun 11-22). The range
+stays named by its cards, T206 … T210 (D32).
+
+### Calibrated values after I-01 (`exit-runs.md` 5.1)
+
+| Value | Start value | Calibrated value |
+| --- | --- | --- |
+| Step durations and timeouts | D25's durations *(cal.)* (section 3) | *To fill* |
+| Registered length L | — | *To fill* |
+| `startLoadThreshold` | 8, written after I-01 (`exit-runs.md` 5.1) | *To fill* |
+| `minFreeDiskGiB` | 40 GiB *(cal.)* | *To fill* |
+| `hardEndOverrunFactor` | 1.5 | fixed: registered before I-01 |
+| `soakStyleShapeGating` | the rule of section 3 | *To fill* (from I-01 alone, once) |
+
+*To fill:* the calibrated values — the orchestrator after I-01 (Sat 11-28), in one scripts-only commit with
+`scripts/nightly/plan.json`; revised only from a later informational run's record; fixed at the final commit
+(`exit-runs.md` 5.1; spec 3.8).
+
+### Red informational runs and their fixes (`exit-runs.md` 6)
+
+| Run | Card | Fix commit |
+| --- | --- | --- |
+
+*To fill:* one row per red informational run — the orchestrator after each red informational run, before the final
+build (Wed 12-02 night aggressive, Thu 12-03 night likely).
+
+### Step changes after I-01 (`exit-runs.md` 6; spec 3.8)
+
+| Card | Commit | Reason |
+| --- | --- | --- |
+
+*To fill:* one row per change of a step's command, argv, environment or timeout after I-01 — the orchestrator with
+each such change (a defect card's step fix with its test, or a calibration).
+
+### Exit section (T234)
+
+*To fill:* the exit runs' table with the informational runs beside it, the E1-E9 results, the final commit and, if
+T232 merged in the exit tail, the exit commit (T232's, same code; `exit-runs.md` 1), and the F7 runner command
+(`exit-runs.md` 9) — T234 at gate X (Sat 12-05 aggressive, Sun 12-06 likely; no later than Fri 12-11 [I], F5 having closed on Fri 11-20).

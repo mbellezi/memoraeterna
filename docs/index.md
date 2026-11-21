@@ -75,6 +75,8 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
 - [f6-decisions.md](f6-decisions.md) — the binding F6 decisions (D1-D49), the owner answers of 2026-11-14,
   2026-11-15 (two exit runs replace the seven nights) and 2026-11-20 (the 3D map spike), the gates, the exit bars
   E1-E9, the slot plan and the budget.
+- [kpi-f6.md](kpi-f6.md) — F6 measurements: the pre-registration (profiles, counted paths, the run procedure and
+  "Exit runs", the ingestion A/B, the visual bars, E1-E9) and, at exit, the exit runs.
 - [spikes/atlas-f5.md](spikes/atlas-f5.md) — F5 T153, record only: whether a 2-D UMAP map of the topic tree keeps its
   branches together and stable across seeds; no-go on the frozen criterion (contiguity met, seed disparity not).
 - [design/f5-workspace.md](design/f5-workspace.md) — the binding F5 workspace design (gate D): layout, tokens,
