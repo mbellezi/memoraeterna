@@ -1,0 +1,7 @@
+{
+  "control": "ratchet: 201 raw palette classes in one renderer TSX file against the <=200 bar",
+  "file": "apps/desktop/src/renderer/NegativeControl.tsx",
+  "classes": ["text-slate-500", "bg-cyan-100", "border-gray-300"],
+  "count": 201,
+  "bar": "<=200"
+}

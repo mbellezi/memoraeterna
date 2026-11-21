@@ -109,8 +109,8 @@ Renderer -> typed preload API (window.app) -> Zod-validated IPC
 - Manual and automated UI validation uses only the DEV app; journeys and live screens run the unpackaged build
   (`out/main/index.js`) on a scratch profile. Never open an installed or packaged copy unless the owner asks for
   release validation. Run one Memora Eterna instance at a time, targeted by repository path or `localhost` content.
-- Agent proofs, screenshots and journeys use scratch or cloned profiles (`MEMORA_USER_DATA_DIR`); agents never start
-  the owner's profiles (the default DEV userData and the F7 trial profile) unless the owner asks (plan decision 34).
+- Agent proofs, screenshots, journeys and the nightly runner use scratch or cloned profiles (`MEMORA_USER_DATA_DIR`);
+  agents never start the owner's profiles (the default DEV userData and the F7 trial profile) unless the owner asks (plan decision 34).
 - An unpackaged build refuses to apply pending migrations to the default userData without
   `MEMORA_ALLOW_DEFAULT_PROFILE_UPGRADE=1`; a blank or relative `MEMORA_USER_DATA_DIR` is refused.
 - Background relaunches use `MEMORA_DEV_BACKGROUND=1` so the DEV window does not steal focus; automated runs (journeys,

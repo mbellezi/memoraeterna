@@ -1,0 +1,7 @@
+{
+  "control": "parity: one key removed from the pt-BR catalogue",
+  "locale": "pt-BR",
+  "path": ["hierarchy", "root"],
+  "failingTest": "has the same key set as en",
+  "untouchedLocale": "es"
+}
