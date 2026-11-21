@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { isFunctionWord } from "../../../../components/viz/label-board";
+import {
+  boxesOverlap,
+  isFunctionWord,
+  segmentLengthInBox
+} from "../../../../components/viz/label-board";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
 import { createGraphPhysics } from "../../../../components/graph/physics";
 import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens";
@@ -10,12 +14,14 @@ import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures_
 import {
   branchLabelCandidates,
   layoutBranchLabels,
+  layoutTopicLabels,
   rankMarks,
   rememberPlaces,
   type BranchLabelFrame,
   type BranchLabelMark
 } from "./branch-labels";
 import { branchConfig } from "./branch-config";
+import { fitTopicDiscs, layoutTopics } from "./topic-layout";
 import { buildBranchModel } from "./branch-model";
 import { branchForces, buildBranchSigmaGraph, carryBranchLayout } from "./branch-sigma";
 
@@ -251,6 +257,77 @@ describe("the Grafo's labels on the density fixtures (FU-13)", () => {
         `${label.id} stands in the zone`
       ).toBe(false);
   }, 60_000);
+
+  it("keeps the chosen connection's line uncovered: no name is laid over it, the two ends keep theirs (B4)", async () => {
+    const marks = await settledMarks("density-100", "pt-BR");
+    const [first, second] = [...marks].sort((a, b) => b.weight - a.weight).slice(0, 2);
+    const line = { x1: first!.x, y1: first!.y, x2: second!.x, y2: second!.y };
+    const ends = marks.map((mark) =>
+      mark.id === first!.id || mark.id === second!.id ? { ...mark, focus: true } : mark
+    );
+    const result = layoutBranchLabels(frame(ends, "pt-BR", { lines: [line] }));
+    expect(result.placed.map((label) => label.id)).toEqual(
+      expect.arrayContaining([first!.id, second!.id])
+    );
+    for (const label of result.placed) {
+      if (label.id === first!.id || label.id === second!.id) continue;
+      expect(
+        segmentLengthInBox(line, label.box),
+        `${label.id} covers the chosen line`
+      ).toBeLessThan(1);
+    }
+  }, 60_000);
+});
+
+describe("the topic view's names (A2)", () => {
+  const topicFrames = [
+    { width: 892, height: 465 },
+    { width: 540, height: 355 },
+    { width: 892, height: 500 }
+  ];
+
+  it("names every disc, no two names overlapping, a big disc carrying its own name in its middle when nothing beside it is free", () => {
+    for (let seed = 3; seed < 43; seed += 1) {
+      const next = random(seed);
+      const count = 2 + Math.floor(next() * 9);
+      const topics = Array.from({ length: count }, (_, index) => ({
+        id: `t${String(index).padStart(2, "0")}`,
+        notes: 3 + Math.floor(next() * 100)
+      }));
+      const links = topics.flatMap((a, i) =>
+        topics.slice(i + 1).map((b) => ({ a: a.id, b: b.id, weight: 1 + Math.floor(next() * 40) }))
+      );
+      for (const size of topicFrames) {
+        const discs = fitTopicDiscs(layoutTopics(topics, links), size, {
+          maxShare: branchConfig.disc.maxShare,
+          minPx: branchConfig.disc.minPx,
+          pad: branchConfig.topicsPadding
+        });
+        const result = layoutTopicLabels({
+          ...size,
+          locale: "pt-BR",
+          measure,
+          discs: discs.map((disc) => ({
+            id: disc.id,
+            text: `Tópico ${disc.id} · ${topics.find((topic) => topic.id === disc.id)!.notes} notas`,
+            x: disc.x,
+            y: disc.y,
+            r: disc.r
+          }))
+        });
+        const where = `seed ${seed} ${size.width}x${size.height}`;
+        expect(result.placed.map((label) => label.id).sort(), where).toEqual(
+          discs.map((disc) => disc.id).sort()
+        );
+        for (let i = 0; i < result.placed.length; i += 1)
+          for (let j = i + 1; j < result.placed.length; j += 1)
+            expect(
+              boxesOverlap(result.placed[i]!.box, result.placed[j]!.box, 0),
+              `${where}: ${result.placed[i]!.id} and ${result.placed[j]!.id}`
+            ).toBe(false);
+      }
+    }
+  });
 });
 
 /** A deterministic generator for the property tests (the same marks on every machine). */

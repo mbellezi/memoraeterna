@@ -1,7 +1,7 @@
 import { screenTranslator } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
 import { branchTopics, sampleBranch, unconnectedBranch } from "./branch-fixtures";
-import { RelationsLens, surfaceId } from "./RelationsLens";
+import { forgetBranchViews, RelationsLens, surfaceId } from "./RelationsLens";
 import { densityBranch, densityScopeId, settledLayout } from "./screen-fixtures";
 
 export const surface = surfaceId;
@@ -29,6 +29,7 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 export function render() {
+  forgetBranchViews();
   const variant = densityBranch();
   return (
     // The Map page's box: as tall as the window, the lens bounded inside it (F6 OVF).

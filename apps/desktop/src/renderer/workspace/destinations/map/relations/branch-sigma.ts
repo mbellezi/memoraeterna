@@ -65,14 +65,16 @@ export interface BranchNodeAttributes {
 }
 
 export interface BranchEdgeAttributes {
-  /** Sigma's program: a line or a dashed one, with an arrowhead when the direction is given. */
-  type: "line" | "dashed" | "arrow" | "dashedArrow";
+  /** Sigma's program: a line or a dashed one (a hit area is a line in the canvas's own colour). */
+  type: "line" | "dashed";
   size: number;
   color: string;
   stance: RelationBranchStance | null;
   suggested: boolean;
   /** The direction is given: the line ends in an arrowhead at its object (the edge's target). */
   directed: boolean;
+  /** This frame draws the arrowhead (the canvas draws it over the line, `arrowHead`). */
+  head?: boolean;
   /** A hit area has this set to the relation it stands for. */
   interactionTarget: string | null;
   /** Drawn by the edge-label layer: the stance glyph at the midpoint. */
@@ -164,6 +166,7 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       stance: edge.stance,
       suggested: edge.suggested,
       directed: edge.directed,
+      head: false,
       interactionTarget: null,
       forceLabel: true
     });
@@ -302,16 +305,11 @@ export function branchEdgeDisplay(
   const chosen = target?.type === "edge" && target.key === key;
   const resting = attributes.suggested ? branchSuggestionThickness : branchEdgeThickness;
   const arrow = attributes.directed && (arrowsAtRest || emphasised);
-  const type: BranchEdgeAttributes["type"] = arrow
-    ? attributes.suggested
-      ? "dashedArrow"
-      : "arrow"
-    : attributes.suggested
-      ? "dashed"
-      : "line";
+  const type: BranchEdgeAttributes["type"] = attributes.suggested ? "dashed" : "line";
   return {
     hidden: false,
     type,
+    head: arrow,
     color: emphasised ? relationColour(stance, palette) : palette.edge,
     glyphColor: receding ? palette.quiet : relationColour(stance, palette),
     glyphScale: chosen ? branchChosenGlyphScale : 1,
@@ -322,6 +320,45 @@ export function branchEdgeDisplay(
         : resting,
     zIndex: chosen ? 3 : emphasised ? 2 : 0
   };
+}
+
+/** An arrowhead's proportions: its length and its width, as multiples of the line's thickness (in px), within bounds. */
+export const arrowHeadShape = { length: 4, width: 3, minLength: 8, maxLength: 14 } as const;
+
+/**
+ * The arrowhead at the object's end of a line, in screen pixels: its tip stands on the edge of the
+ * object's dot, pointing along the line from the subject. Null when the line is too short on screen
+ * to carry one beside the two dots.
+ */
+export function arrowHead(
+  source: { x: number; y: number; size: number },
+  target: { x: number; y: number; size: number },
+  thickness: number
+): { tip: Point; left: Point; right: Point } | null {
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
+  const length = Math.hypot(dx, dy);
+  const long = Math.min(
+    arrowHeadShape.maxLength,
+    Math.max(arrowHeadShape.minLength, arrowHeadShape.length * thickness)
+  );
+  if (length - source.size - target.size < long + 2) return null;
+  const ux = dx / length;
+  const uy = dy / length;
+  const tip = { x: target.x - ux * (target.size + 1.5), y: target.y - uy * (target.size + 1.5) };
+  const baseX = tip.x - ux * long;
+  const baseY = tip.y - uy * long;
+  const half = Math.max(3.5, (arrowHeadShape.width * thickness) / 2);
+  return {
+    tip,
+    left: { x: baseX - uy * half, y: baseY + ux * half },
+    right: { x: baseX + uy * half, y: baseY - ux * half }
+  };
+}
+
+interface Point {
+  x: number;
+  y: number;
 }
 
 /**

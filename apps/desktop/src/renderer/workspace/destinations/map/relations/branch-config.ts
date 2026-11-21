@@ -15,10 +15,10 @@ export const branchConfig = {
   minCutWords: 3,
   /** Both views fit their content to at least this share of the frame's limiting dimension (A3). */
   fitShare: 0.7,
-  /** The topic view's discs: the biggest one's radius as a share of the frame's shorter side, and the least in px. */
-  disc: { maxShare: 0.16, minPx: 10 },
+  /** The topic view's discs: the biggest one's radius as a share of the frame's shorter side, the least in px, and the least radius at which a disc may carry its own name in its middle. */
+  disc: { maxShare: 0.13, minPx: 10, insideMinPx: 48 },
   /** Padding kept around the topic view's drawing, in CSS pixels. */
-  topicsPadding: 28,
+  topicsPadding: 44,
   /** A line between two topics shows its count at its midpoint when the gap between the discs is this long. */
   countMinGapPx: 44,
   /** Zooming out of the notes view past this multiple of its fit crosses to the topic view; zooming in the other way, below this share. */

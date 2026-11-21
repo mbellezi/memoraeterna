@@ -78,6 +78,11 @@ export const surfaceId = "map-relations";
  */
 const viewChoices = new Map<string, BranchView>();
 
+/** Forgets every choice (a screen that mounts the lens again starts as a person opening the Map does). */
+export function forgetBranchViews(): void {
+  viewChoices.clear();
+}
+
 type Load =
   | { status: "loading" }
   | { status: "error" }

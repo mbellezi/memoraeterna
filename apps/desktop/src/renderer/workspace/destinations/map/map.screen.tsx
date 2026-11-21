@@ -6,6 +6,7 @@ import { AddSourceContext } from "../../workspace-bridge";
 import { MapRoot } from "./MapRoot";
 import { sampleBranch } from "./relations/branch-fixtures";
 import { densityBranch, densityScopeId, settledLayout } from "./relations/screen-fixtures";
+import { forgetBranchViews } from "./relations/RelationsLens";
 import {
   ramoNeighbourhood,
   ramoNotesPage,
@@ -141,6 +142,7 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 export function render() {
+  forgetBranchViews();
   const ramo = ramoVariant();
   const variant = treeVariant();
   const origin =

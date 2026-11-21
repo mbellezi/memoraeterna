@@ -8,7 +8,7 @@ import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
-import { countPhrase, tableMeasure } from "../../../../components/viz";
+import { countPhrase, tableMeasure, type Box, type Segment } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
@@ -47,6 +47,7 @@ import {
   type BranchModel
 } from "./branch-model";
 import {
+  arrowHead,
   branchEdgeDisplay,
   branchCarryKey,
   branchForces,
@@ -202,6 +203,7 @@ export function RelationsCanvas({
     setView: (view: BranchView) => void;
     setFilter: (filter: BranchFilter | null) => void;
     setTopic: (topic: string | null) => void;
+    setCursorTopic: (topic: string | null) => void;
     showTopic: (topic: string) => void;
   } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -322,6 +324,8 @@ export function RelationsCanvas({
       let filterTarget: BranchTarget | null = latest.current.filter;
       let topicId: string | null = latest.current.topic;
       let hoveredTopic: string | null = null;
+      // The topic under the keyboard cursor: marked like a hovered one.
+      let cursorTopic: string | null = null;
       const effective = (): BranchTarget | null =>
         hovered ??
         chosen ??
@@ -340,9 +344,7 @@ export function RelationsCanvas({
             nodeHoverProgramClasses: { circle: programs.GraphNodeProgram },
             edgeProgramClasses: {
               line: programs.GraphEdgeProgram,
-              dashed: programs.GraphDashedEdgeProgram,
-              arrow: programs.createGraphArrowProgram(programs.graphArrowOptions),
-              dashedArrow: programs.createGraphDashedArrowProgram(programs.graphArrowOptions)
+              dashed: programs.GraphDashedEdgeProgram
             },
             enableEdgeEvents: true,
             renderEdgeLabels: true,
@@ -469,7 +471,7 @@ export function RelationsCanvas({
       const drawTopicsView = (context: CanvasRenderingContext2D) => {
         const { width, height } = renderer.getDimensions();
         const discs = topicDiscs();
-        const emphasisId = hoveredTopic ?? topicId;
+        const emphasisId = hoveredTopic ?? cursorTopic ?? topicId;
         const byId = new Map(discs.map((disc) => [disc.id, disc]));
         // The lines: as thick as the connections between the two topics (the key says it).
         for (const link of model.superEdges) {
@@ -507,10 +509,12 @@ export function RelationsCanvas({
             context.stroke();
           }
         }
-        // The count of a line, at its midpoint, when the gap between the discs holds it.
+        // The count of a line, at its midpoint, when the gap between the discs holds it. The names
+        // keep clear of the counts: each count is an obstacle for the label board.
         context.font = `500 12px ${graphTypography.labelFont}`;
         context.textAlign = "center";
         context.textBaseline = "middle";
+        const counts: { text: string; x: number; y: number; box: Box }[] = [];
         for (const link of model.superEdges) {
           const a = byId.get(link.a);
           const b = byId.get(link.b);
@@ -519,14 +523,38 @@ export function RelationsCanvas({
           if (gap < branchConfig.countMinGapPx) continue;
           const text = String(link.weight);
           const wide = tableMeasure(text, { family: "ui", size: 12, weight: 500 }) + 8;
-          const mx = (a.x + b.x) / 2;
-          const my = (a.y + b.y) / 2;
+          // The middle of the part of the line that shows (between the two discs' edges).
+          const run = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const along = (a.r + (run - b.r)) / 2 / run;
+          const x = a.x + (b.x - a.x) * along;
+          const y = a.y + (b.y - a.y) * along;
+          // A line whose middle is behind another disc has nowhere to be counted: that disc is on top of it.
+          if (
+            discs.some(
+              (disc) => disc !== a && disc !== b && Math.hypot(disc.x - x, disc.y - y) < disc.r + 14
+            )
+          )
+            continue;
+          counts.push({
+            text,
+            x,
+            y,
+            box: { x0: x - wide / 2 - 2, y0: y - 11, x1: x + wide / 2 + 2, y1: y + 11 }
+          });
+        }
+        for (const count of counts) {
           context.beginPath();
-          context.roundRect(mx - wide / 2, my - 9, wide, 18, 4);
+          context.roundRect(
+            count.box.x0 + 2,
+            count.box.y0 + 2,
+            count.box.x1 - count.box.x0 - 4,
+            18,
+            4
+          );
           context.fillStyle = palette.canvas;
           context.fill();
           context.fillStyle = palette.label;
-          context.fillText(text, mx, my);
+          context.fillText(count.text, count.x, count.y);
         }
         const marks: TopicDiscMark[] = discs.map((disc) => ({
           id: disc.id,
@@ -542,7 +570,7 @@ export function RelationsCanvas({
           measure: tableMeasure,
           discs: marks,
           focus: emphasisId,
-          zones: controlZones()
+          zones: [...controlZones(), ...counts.map((count) => count.box)]
         });
         for (const [, leader] of result.leaders) {
           context.beginPath();
@@ -560,6 +588,32 @@ export function RelationsCanvas({
             palette,
             graphClusterFont
           );
+      };
+      const drawArrowHeads = (context: CanvasRenderingContext2D) => {
+        graph.forEachEdge((key, attributes, from, to) => {
+          if (attributes.interactionTarget !== null) return;
+          // The reducer's own attributes ride on the display data (`head` is one of them).
+          const line = renderer.getEdgeDisplayData(key) as
+            (ReturnType<Sigma["getEdgeDisplayData"]> & { head?: boolean }) | undefined;
+          const a = renderer.getNodeDisplayData(from);
+          const b = renderer.getNodeDisplayData(to);
+          if (!line || line.hidden || !line.head || !a || !b || a.hidden || b.hidden) return;
+          const start = renderer.framedGraphToViewport(a);
+          const end = renderer.framedGraphToViewport(b);
+          const head = arrowHead(
+            { ...start, size: renderer.scaleSize(a.size) },
+            { ...end, size: renderer.scaleSize(b.size) },
+            line.size
+          );
+          if (!head) return;
+          context.beginPath();
+          context.moveTo(head.tip.x, head.tip.y);
+          context.lineTo(head.left.x, head.left.y);
+          context.lineTo(head.right.x, head.right.y);
+          context.closePath();
+          context.fillStyle = line.color;
+          context.fill();
+        });
       };
       const drawLabels = () => {
         const context = labelLayer?.getContext("2d");
@@ -609,6 +663,14 @@ export function RelationsCanvas({
             });
           }
         }
+        // The chosen connection is the one coloured line: no name is laid over it.
+        const lines: Segment[] = [];
+        if (chosen?.type === "edge" && graph.hasEdge(chosen.key)) {
+          const [from, to] = graph.extremities(chosen.key);
+          const a = marks.find((mark) => mark.id === from);
+          const b = marks.find((mark) => mark.id === to);
+          if (a && b) lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        }
         const result = layoutBranchLabels({
           width,
           height,
@@ -617,9 +679,12 @@ export function RelationsCanvas({
           marks: marks.filter((mark) => mark.text !== ""),
           clusters,
           zones: controlZones(),
+          lines,
           previous: places
         });
         places = rememberPlaces(result.placed);
+        // The arrowheads of the directed lines this frame draws them for, at the object's end.
+        drawArrowHeads(context);
         // The chosen note wears the focus ring (design §4.3): accent, with a gap of the canvas.
         const chosenMark =
           chosen?.type === "node" ? marks.find((mark) => mark.id === chosen!.key) : undefined;
@@ -681,6 +746,7 @@ export function RelationsCanvas({
         currentView = next;
         hovered = null;
         hoveredTopic = null;
+        cursorTopic = null;
         inspect(null);
         inspectTopic(null);
         if (next === "notes") {
@@ -1015,6 +1081,10 @@ export function RelationsCanvas({
           topicId = next;
           renderer.scheduleRefresh();
         },
+        setCursorTopic: (next) => {
+          cursorTopic = next;
+          renderer.scheduleRefresh();
+        },
         showTopic: (id) => {
           topicId = id;
           switchView("notes");
@@ -1043,6 +1113,7 @@ export function RelationsCanvas({
     setTopicCursor(next);
     const group = next === null ? undefined : topicsBySize[next];
     inspectTopic(group?.id ?? null);
+    api.current?.setCursorTopic(group?.id ?? null);
     if (group) setAnnouncement(describeTopic(group.id));
   };
 
@@ -1065,7 +1136,7 @@ export function RelationsCanvas({
             stand(null);
           } else if (topic !== null && topic !== undefined) {
             consume();
-            setTopicCursor(null);
+            standTopic(null);
             onSelectTopic?.(null);
           } else if (filter) {
             consume();

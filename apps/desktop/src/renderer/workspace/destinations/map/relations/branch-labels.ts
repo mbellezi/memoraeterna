@@ -80,6 +80,8 @@ export interface BranchLabelFrame {
   clusters?: readonly BranchClusterMark[];
   /** Areas labels keep out of (the controls). */
   zones?: readonly Box[];
+  /** Lines no label covers: the chosen connection is the one coloured line, so nothing hides it. */
+  lines?: readonly Segment[];
   /** Last frame's places by mark ID, kept while they still hold (no flicker while the camera moves). */
   previous?: ReadonlyMap<string, { anchor: string; form: number }> | null;
 }
@@ -119,7 +121,7 @@ const noteSpec = (text: string, focus: boolean): TextSpec => ({
   minCutWords: branchConfig.minCutWords
 });
 
-const visibleText = (spec: TextSpec, frame: BranchLabelFrame): string | null => {
+const visibleTextOf = (spec: TextSpec, frame: BranchLabelFrame): string | null => {
   const form = fitText(spec, spec.maxWidth, frame.measure, frame.locale);
   return form
     ? form.lines.map((line) => line.runs.map((run) => run.text).join("")).join(" ")
@@ -138,6 +140,14 @@ export function distinctTexts(
   frame: Pick<BranchLabelFrame, "measure" | "locale">
 ): Map<string, string | null> {
   const wanted = new Map<string, string | null>(marks.map((mark) => [mark.id, mark.text]));
+  // What a text is written as in a label, remembered for this call: the same words are asked again and again.
+  const memo = new Map<string, string | null>();
+  const visibleText = (spec: TextSpec, frame: BranchLabelFrame): string | null => {
+    if (memo.has(spec.text)) return memo.get(spec.text) ?? null;
+    const shown = visibleTextOf(spec, frame);
+    memo.set(spec.text, shown);
+    return shown;
+  };
   const seen = (list: readonly BranchLabelMark[]) => {
     const groups = new Map<string, BranchLabelMark[]>();
     for (const mark of list) {
@@ -208,29 +218,31 @@ export function distinctTexts(
 }
 
 export function layoutBranchLabels(frame: BranchLabelFrame): BranchLabelResult {
+  const result = layoutPass(frame);
   // No two notes may show the same text (B2): where the words did not tell two apart, the one
-  // later in importance gives way and the board runs again without it.
-  const drop = new Set<string>();
-  let result = layoutPass(frame, drop);
-  for (let pass = 0; pass < 4; pass += 1) {
-    const seen = new Set<string>();
-    const twins: string[] = [];
-    for (const label of result.placed) {
-      if (label.id.startsWith("cluster:")) continue;
-      const text = label.text.lines
-        .map((line) => line.runs.map((run) => run.text).join(""))
-        .join(" ");
-      if (seen.has(text)) twins.push(label.id);
-      else seen.add(text);
+  // later in importance (placed later) gives way. One pass, never a second board run: a frame costs
+  // what it did before the twins were counted.
+  const seen = new Set<string>();
+  const gaveWay: string[] = [];
+  const placed = result.placed.filter((label) => {
+    if (label.id.startsWith("cluster:")) return true;
+    const text = label.text.lines
+      .map((line) => line.runs.map((run) => run.text).join(""))
+      .join(" ");
+    if (seen.has(text)) {
+      gaveWay.push(label.id);
+      return false;
     }
-    if (twins.length === 0) break;
-    for (const id of twins) drop.add(id);
-    result = layoutPass(frame, drop);
-  }
-  return result;
+    seen.add(text);
+    return true;
+  });
+  // A note that gave way is not named on the canvas: the readout and the table name it, as any refused one.
+  return gaveWay.length === 0
+    ? result
+    : { ...result, placed, refused: [...result.refused, ...gaveWay] };
 }
 
-function layoutPass(frame: BranchLabelFrame, drop: ReadonlySet<string>): BranchLabelResult {
+function layoutPass(frame: BranchLabelFrame): BranchLabelResult {
   const { width, height } = frame;
   const board = new LabelBoard({
     width,
@@ -248,6 +260,7 @@ function layoutPass(frame: BranchLabelFrame, drop: ReadonlySet<string>): BranchL
   );
   for (const mark of onScreen) board.addMark(mark.id, { x: mark.x, y: mark.y, r: mark.r });
   frame.zones?.forEach((zone, index) => board.addZone(`zone:${index}`, zone));
+  frame.lines?.forEach((line, index) => board.addLine(`line:${index}`, line));
   const asked = rankMarks(onScreen).slice(0, branchLabelCandidates);
   const texts = distinctTexts(asked, frame);
   let notes = 0;
@@ -278,12 +291,12 @@ function layoutPass(frame: BranchLabelFrame, drop: ReadonlySet<string>): BranchL
     const text = texts.get(mark.id);
     if (text === null || text === undefined) return;
     const focus = mark.focus === true;
-    if (drop.has(mark.id) && !focus) return;
     notes += 1;
     const dot = { x: mark.x, y: mark.y, r: mark.r };
     const previous = frame.previous?.get(mark.id) ?? null;
     // The most connected notes are named wherever they can be read; the others where there is room.
-    const hub = !focus && index < branchConfig.hubLabels;
+    // With a connection chosen (the one coloured line) no name insists over it: it stands clear or is left to the readout.
+    const hub = !focus && index < branchConfig.hubLabels && (frame.lines?.length ?? 0) === 0;
     requests.push({
       id: mark.id,
       priority: index,
@@ -332,6 +345,17 @@ export interface TopicLabelResult {
   audit: readonly string[];
 }
 
+const farDirections = [
+  { name: "right", angle: 0 },
+  { name: "below", angle: Math.PI / 2 },
+  { name: "left", angle: Math.PI },
+  { name: "above", angle: -Math.PI / 2 },
+  { name: "belowRight", angle: Math.PI / 4 },
+  { name: "belowLeft", angle: (3 * Math.PI) / 4 },
+  { name: "aboveLeft", angle: (-3 * Math.PI) / 4 },
+  { name: "aboveRight", angle: -Math.PI / 4 }
+] as const;
+
 /**
  * Every disc of the topic view is named in ink with its count, none unnamed (A2): the name stands
  * beside its disc where there is room; where there is none it stands farther out with a leader to
@@ -348,33 +372,20 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
   });
   for (const disc of frame.discs) board.addMark(disc.id, { x: disc.x, y: disc.y, r: disc.r });
   frame.zones?.forEach((zone, index) => board.addZone(`zone:${index}`, zone));
-  const cx = frame.width / 2;
-  const cy = frame.height / 2;
   const requests: LabelRequest[] = frame.discs.map((disc, index) => {
     const dot = { x: disc.x, y: disc.y, r: disc.r };
-    const near = anchorsAround(dot, { sides: noteSides, gap: 6, slide: 120 });
-    // Farther anchors, outward from the middle of the drawing, each with a leader to the disc.
-    const away = Math.atan2(disc.y - cy, disc.x - cx) || 0;
-    const far: LabelAnchor[] = [34, 70].flatMap((distance) =>
-      (["right", "left", "below", "above"] as const).map((side): LabelAnchor => {
+    const near = anchorsAround(dot, { sides: noteSides, gap: 6, slide: 40 });
+    // Farther anchors, all round the disc and at three distances, each with a leader to the disc:
+    // the name stands in the open and a line says whose it is, where no place beside the disc is free.
+    const far: LabelAnchor[] = [30, 62, 100].flatMap((distance) =>
+      farDirections.map(({ name, angle }): LabelAnchor => {
         const reach = disc.r + distance;
-        const lean =
-          side === "right"
-            ? 0
-            : side === "left"
-              ? Math.PI
-              : side === "below"
-                ? Math.PI / 2
-                : -Math.PI / 2;
-        const angle = Math.abs(Math.cos(lean - away)) > 0.2 ? lean : away;
-        const x = disc.x + Math.cos(angle) * reach;
-        const y = disc.y + Math.sin(angle) * reach;
         return {
-          x,
-          y,
+          x: disc.x + Math.cos(angle) * reach,
+          y: disc.y + Math.sin(angle) * reach,
           align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
           vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
-          name: `far${distance}${side}`
+          name: `far${distance}${name}`
         };
       })
     );
@@ -390,7 +401,15 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
         maxWidth: 190,
         minCutWords: 2
       },
-      anchors: [...near, ...far],
+      // A disc big enough to carry its own name keeps it as the last resort before a far one: the
+      // name on its plate in the middle of the disc leaves no doubt whose it is (A2).
+      anchors: [
+        ...near,
+        ...(disc.r >= branchConfig.disc.insideMinPx
+          ? [{ x: disc.x, y: disc.y, align: "middle", vertical: "middle", name: "inside" } as const]
+          : []),
+        ...far
+      ],
       target: dot,
       leader: (box: Box): Segment => {
         // From the disc's edge to the nearest point of the box.
@@ -406,7 +425,14 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
       }
     };
   });
-  board.placeAll(requests);
+  // Each name first in a place that harms nothing (beside its disc, inside it, or farther out with a
+  // leader); only a name with no such place is laid where it harms least, so none goes unnamed.
+  const ordered = [...requests].sort(
+    (a, b) => (a.priority ?? 0) - (b.priority ?? 0) || (a.id < b.id ? -1 : 1)
+  );
+  for (const request of ordered) {
+    if (!board.place({ ...request, required: false })) board.place(request);
+  }
   const leaders = new Map<string, Segment>();
   for (const label of board.placed) {
     const disc = frame.discs.find((entry) => entry.id === label.id);

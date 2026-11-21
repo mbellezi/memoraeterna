@@ -5,6 +5,8 @@ import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens"
 import { branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
 import {
+  arrowHead,
+  arrowHeadShape,
   branchEdgeDisplay,
   branchNodeDisplay,
   branchCarryKey,
@@ -271,7 +273,7 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
       const display = branchEdgeDisplay(g, key, target, false, palette);
       if (g.getEdgeAttribute(key, "stance") === "depends_on") {
         expect(display.color).toBe(palette.stance.depends_on);
-        expect(display.type).toMatch(/arrow/iu);
+        expect(display.head).toBe(g.getEdgeAttribute(key, "directed"));
       } else {
         expect(display.color).toBe(palette.edge);
         expect(display.glyphColor).toBe(palette.quiet);
@@ -297,7 +299,8 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
       expect(display.color).toBe(
         suggested ? palette.stance[g.getEdgeAttribute(key, "stance")!] : palette.edge
       );
-      expect(display.type).toMatch(suggested ? /^dashed/u : /^(line|arrow)$/u);
+      expect(display.type).toBe(suggested ? "dashed" : "line");
+      expect(display.head).toBe(suggested && g.getEdgeAttribute(key, "directed"));
     }
   });
 
@@ -338,12 +341,14 @@ describe("the arrowhead of a directed relation (B3)", () => {
   it("is drawn at rest only in a small branch, and on every emphasised line at any size", () => {
     const directed = lines.find((key) => g.getEdgeAttribute(key, "directed"))!;
     const suggested = g.getEdgeAttribute(directed, "suggested");
-    const head = suggested ? "dashedArrow" : "arrow";
-    expect(branchEdgeDisplay(g, directed, null, false, palette, true).type).toBe(head);
+    const shape = suggested ? "dashed" : "line";
+    const atRest = branchEdgeDisplay(g, directed, null, false, palette, true);
+    expect(atRest.head).toBe(true);
+    expect(atRest.type).toBe(shape);
+    // The head rests in the neutral ink, never in a hue.
+    expect(atRest.color).toBe(palette.edge);
     // A large branch: no head at rest …
-    expect(branchEdgeDisplay(g, directed, null, false, palette, false).type).toBe(
-      suggested ? "dashed" : "line"
-    );
+    expect(branchEdgeDisplay(g, directed, null, false, palette, false).head).toBe(false);
     // … but the emphasised line wears it, in the kind's hue.
     const emphasised = branchEdgeDisplay(
       g,
@@ -353,13 +358,14 @@ describe("the arrowhead of a directed relation (B3)", () => {
       palette,
       false
     );
-    expect(emphasised.type).toBe(head);
+    expect(emphasised.head).toBe(true);
+    expect(emphasised.type).toBe(shape);
     expect(emphasised.color).toBe(palette.stance[g.getEdgeAttribute(directed, "stance")!]);
     // A line that reads both ways has none, emphasised or not.
     const plain = lines.find((key) => !g.getEdgeAttribute(key, "directed"))!;
     expect(
-      branchEdgeDisplay(g, plain, { type: "edge", key: plain }, false, palette, true).type
-    ).toMatch(/^(line|dashed)$/u);
+      branchEdgeDisplay(g, plain, { type: "edge", key: plain }, false, palette, true).head
+    ).toBe(false);
   });
 
   it("makes the chosen connection the one coloured line, its glyph one step larger (B4)", () => {
@@ -378,5 +384,44 @@ describe("the arrowhead of a directed relation (B3)", () => {
     const ends = g.extremities(chosen);
     for (const note of model.nodes)
       expect(nodeEmphasis(g, note.id, target) === "focus").toBe(ends.includes(note.id));
+  });
+});
+
+describe("the arrowhead's geometry (B3)", () => {
+  const near = { x: 0, y: 0, size: 5 };
+
+  it("puts the tip on the edge of the object's dot, pointing along the line from the subject", () => {
+    const head = arrowHead(near, { x: 100, y: 0, size: 6 }, 2)!;
+    expect(head.tip.x).toBeCloseTo(100 - 6 - 1.5, 6);
+    expect(head.tip.y).toBeCloseTo(0, 6);
+    // The base stands back from the tip along the line, the two corners either side of it.
+    expect(head.left.x).toBeCloseTo(head.right.x, 6);
+    expect(head.left.x).toBeLessThan(head.tip.x);
+    expect(head.left.y).toBeCloseTo(-head.right.y, 6);
+    expect(Math.abs(head.left.y)).toBeGreaterThanOrEqual(3.5);
+  });
+
+  it("follows the line's direction whatever the angle, and keeps its length inside its bounds", () => {
+    for (const angle of [0.3, 1.2, 2.5, 4, 5.5]) {
+      const target = { x: Math.cos(angle) * 120, y: Math.sin(angle) * 120, size: 4 };
+      for (const thickness of [1, 2.7, 3.6, 8]) {
+        const head = arrowHead(near, target, thickness)!;
+        const base = { x: (head.left.x + head.right.x) / 2, y: (head.left.y + head.right.y) / 2 };
+        const length = Math.hypot(head.tip.x - base.x, head.tip.y - base.y);
+        expect(length).toBeGreaterThanOrEqual(arrowHeadShape.minLength - 1e-6);
+        expect(length).toBeLessThanOrEqual(arrowHeadShape.maxLength + 1e-6);
+        // The tip is on the line, 5.5 px from the object's centre.
+        expect(Math.hypot(head.tip.x - target.x, head.tip.y - target.y)).toBeCloseTo(5.5, 6);
+        expect(Math.atan2(head.tip.y - base.y, head.tip.x - base.x)).toBeCloseTo(
+          angle > Math.PI ? angle - 2 * Math.PI : angle,
+          6
+        );
+      }
+    }
+  });
+
+  it("draws none where the two dots leave no room for it", () => {
+    expect(arrowHead(near, { x: 20, y: 0, size: 6 }, 2)).toBeNull();
+    expect(arrowHead(near, { x: 60, y: 0, size: 6 }, 2)).not.toBeNull();
   });
 });

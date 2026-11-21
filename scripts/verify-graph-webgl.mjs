@@ -88,9 +88,7 @@ export function branchFrames() {
     nodeHoverProgramClasses: { circle: GraphNodeProgram },
     edgeProgramClasses: {
       line: GraphEdgeProgram,
-      dashed: GraphDashedEdgeProgram,
-      arrow: createGraphArrowProgram(graphArrowOptions),
-      dashedArrow: createGraphDashedArrowProgram(graphArrowOptions)
+      dashed: GraphDashedEdgeProgram
     },
     renderEdgeLabels: true,
     // The LabelBoard names the notes, as the canvas does (F6 D8): Sigma's own grid is off.
