@@ -218,7 +218,9 @@ describe("Note page header", () => {
         })
       )
     );
-    expect(html).toMatch(/This note was merged into <button[^>]*>Merged note<\/button> on Nov\s9\./);
+    expect(html).toMatch(
+      /This note was merged into <button[^>]*>Merged note<\/button> on Nov\s9\./
+    );
     expect(html).toContain(">Open the current version<");
     expect(html).not.toContain("Superseded · history retained");
     expect(html).not.toContain(">Edit<");
