@@ -502,12 +502,14 @@ export function Composer({
           : {})}
       note={
         // What the primary does next, never a promise it does not keep: a note waits for its text,
-        // a file goes to its structure or its confirmation first. A book without text says so once,
-        // in the box under its text (not again here).
+        // a file goes to its structure or its confirmation first. A book without text says what is
+        // saved once, in the box under its text; here only the next step (nothing is processed yet).
         needsText ? (
           t("import.composer.textRequired")
         ) : isFile ? (
           t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
+        ) : container && !text.trim() ? (
+          t("import.composer.nextConfirm")
         ) : (
           <span>
             {t("import.composer.modeLine")} <strong>{modeName}</strong>
