@@ -23,6 +23,8 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 
+import { knowledgeConfig } from "../config/knowledge.js";
+
 import {
   matchAtomicNotesFromCheckpoint,
   readAtomicNoteMatchingCheckpoint
@@ -209,9 +211,6 @@ export interface JobSupervisorOptions {
    */
   backgroundPolicy?: JobBackgroundPolicy;
 }
-
-/** How often an idle heavy loop looks for relation maintenance (decider waits, the daily sweep). */
-const relationMaintenanceIntervalMs = 30_000;
 
 /** Deterministic: the document has no text, so a retry can only fail again. */
 const emptyDocumentError = "errors.conversion.emptyResult";
@@ -1157,7 +1156,7 @@ export class JobSupervisor {
     const knowledge = this.options.knowledgeService;
     if (!this.linker || typeof knowledge?.noteDeciderAvailable !== "function") return;
     const now = Date.now();
-    if (now - this.lastRelationMaintenance < relationMaintenanceIntervalMs) return;
+    if (now - this.lastRelationMaintenance < knowledgeConfig.relationMaintenanceIntervalMs) return;
     this.lastRelationMaintenance = now;
     const pool = this.requirePool();
     const waiting = await createIngestionRunRepository(pool).listSkippedMatching(

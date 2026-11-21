@@ -5,6 +5,8 @@ import { hasReservedObsidianContent, wikiProjectionCapability } from "@app/integ
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
+import { networkConfig } from "../config/network.js";
+
 import {
   captureSelectionRequestSchema,
   captureWebPageRequestSchema,
@@ -103,8 +105,6 @@ interface SocketClient {
 }
 
 const handshakePath = "/v1/handshake";
-const maxBodyBytes = 10 * 1024 * 1024;
-const sessionLifetimeMs = 24 * 60 * 60 * 1000;
 
 export class IntegrationGateway {
   private server: Server | null = null;
@@ -491,7 +491,7 @@ export class IntegrationGateway {
       throw new GatewayError("forbidden", "integrations.errors.forbidden", false, 403);
     await this.store().touch(client.id, { capabilities, contractVersion: input.contractVersion });
     const sessionToken = randomBytes(32).toString("base64url");
-    const expiresAt = Date.now() + sessionLifetimeMs;
+    const expiresAt = Date.now() + networkConfig.gateway.sessionLifetimeMs;
     this.sessions.set(hashToken(sessionToken), {
       clientId: client.id,
       capabilities: new Set(capabilities),
@@ -663,7 +663,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > maxBodyBytes)
+    if (size > networkConfig.gateway.bodyMaxBytes)
       throw new GatewayError("invalid_request", "integrations.errors.payloadTooLarge", false, 413);
     chunks.push(buffer);
   }

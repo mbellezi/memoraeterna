@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { CircleCheck, Database, LoaderCircle } from "lucide-react";
+import { CircleCheck, Database } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
+import { Skeleton } from "../ui/skeleton";
 import { LanguagesStep } from "./LanguagesStep";
 import { ModeStep } from "./ModeStep";
 import { SetupStep } from "./SetupStep";
@@ -71,12 +72,12 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
   }, [phase]);
   // Once every part is set up the title says so: "Configurando" stayed over rows that all said
   // "Concluído" (gate U2, the interactions' first reading).
-  const titleKey =
-    phase === "testing" && snapshot.setup.status === "done"
-      ? failedTestCount(snapshot.setup.tests) === 0
-        ? "onboarding.setup.titleDone"
-        : "onboarding.setup.titleDoneProblems"
-      : titles[phase];
+  const setupDone = phase === "testing" && snapshot.setup.status === "done";
+  const titleKey = setupDone
+    ? failedTestCount(snapshot.setup.tests) === 0
+      ? "onboarding.setup.titleDone"
+      : "onboarding.setup.titleDoneProblems"
+    : titles[phase];
 
   return (
     <div
@@ -96,7 +97,8 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
           <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             {stepLabels.map(({ step, label }) => {
               const current = step === snapshot.step;
-              const done = step < snapshot.step;
+              // Once the set-up is done its own step is done too (gate U2, eighth reading).
+              const done = step < snapshot.step || (setupDone && step === snapshot.step);
               return (
                 <li
                   key={step}
@@ -127,7 +129,7 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
             })}
           </ol>
         </nav>
-        {phase !== "checking" ? (
+        {phase !== "checking" && !setupDone ? (
           <Button
             type="button"
             variant="ghost"
@@ -140,23 +142,27 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
       </header>
       <main className="min-h-0 flex-1 overflow-auto px-5 py-8">
         {phase === "checking" ? (
-          <p
-            role="status"
-            className="mx-auto flex w-full max-w-2xl items-center justify-center gap-2 text-sm text-secondary-foreground"
-          >
-            <LoaderCircle
-              className="h-4 w-4 animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            {t("onboarding.checking")}
-          </p>
+          // A skeleton of the step, kept to its column: a title, two lead lines, three cards.
+          <div role="status" aria-busy="true" className="mx-auto grid w-full max-w-2xl gap-5">
+            <span className="sr-only">{t("onboarding.checking")}</span>
+            <Skeleton className="h-7 w-2/5" />
+            <div className="grid gap-2">
+              <Skeleton className="w-4/5" />
+              <Skeleton className="w-3/5" />
+            </div>
+            <div className="grid gap-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          </div>
         ) : (
           <div className="mx-auto grid w-full max-w-2xl gap-5">
             {titleKey ? (
               <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="text-xl font-semibold text-foreground focus:outline-none"
+                className="font-reading text-2xl font-semibold text-foreground focus:outline-none"
               >
                 {t(titleKey)}
               </h1>

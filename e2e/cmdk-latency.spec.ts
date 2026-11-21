@@ -15,7 +15,7 @@
 // gate, `byKeyPosition` reports the first key, the second key and the later keys of a query
 // apart (`analyzeKeyPositions`); it gates nothing.
 //
-// Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f5/scratch/`, closed, no
+// Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f<N>/scratch/`, closed, no
 // `postmaster.pid`) is cloned into the run. It is required: the bar is stated on ENV-C's library, so a
 // run on a smaller one (BASE-J) would meet it and prove nothing. The source's name is written into
 // the report and the annotations. The clone's database credential was written by the DEV app and is

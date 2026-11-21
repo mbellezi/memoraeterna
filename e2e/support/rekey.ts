@@ -42,7 +42,7 @@ export interface RekeyOptions {
  * a deeper folder and a symbolic link out of the run all refuse.
  */
 export async function assertRekeyTarget(
-  run: Pick<JourneysRun, "repoRoot" | "profilesDir">,
+  run: Pick<JourneysRun, "repoRoot" | "profilesDir"> & Partial<Pick<JourneysRun, "phase">>,
   cloneDir: string
 ): Promise<string> {
   const refusal = () =>
@@ -50,7 +50,7 @@ export async function assertRekeyTarget(
       `Refusing to re-key ${cloneDir}: it must be a profile folder directly inside ${run.profilesDir}${sep}`
     );
   if (!isAbsolute(cloneDir)) throw refusal();
-  const real = await assertJourneysScratchPath(cloneDir, run.repoRoot);
+  const real = await assertJourneysScratchPath(cloneDir, run.repoRoot, run.phase);
   if (!existsSync(run.profilesDir)) throw refusal();
   const inside = relative(await realpath(run.profilesDir), real);
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside) || inside.includes(sep))
@@ -90,7 +90,7 @@ async function runElectronOneShot(
  * re-key and the clone's own credential is left as it is.
  */
 export async function rekeyDatabaseCredentials(
-  run: Pick<JourneysRun, "repoRoot" | "profilesDir">,
+  run: Pick<JourneysRun, "repoRoot" | "profilesDir"> & Partial<Pick<JourneysRun, "phase">>,
   cloneDir: string,
   options: RekeyOptions = {}
 ): Promise<RekeyResult> {

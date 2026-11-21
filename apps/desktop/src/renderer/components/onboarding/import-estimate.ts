@@ -5,6 +5,8 @@
 // route reads "not metered", a local one costs nothing, and a source whose size is not known yet
 // never gets an invented number.
 import {
+  defaultChunkingConfig,
+  defaultImportConfig,
   resolveProcessingPlan,
   type ImportEstimate,
   type ProcessingPlanRequest,
@@ -15,13 +17,10 @@ import type { DesktopApi, FileMetadataExtractionResult } from "../../../shared/i
 import { formatUsd, type OnboardingMessage } from "./onboarding-model";
 
 /**
- * The size of a chunk the pipeline cuts a source into, in characters
- * (`packages/conversion/src/chunking.ts`, `targetCharacters`).
+ * The preview of a picked file stops here (`fileMetadataExtractionResultSchema`); the length is the
+ * import config's, which the main process cuts the preview with.
  */
-export const charactersPerChunk = 1_600;
-
-/** The preview of a picked file stops here (`fileMetadataExtractionResultSchema`). */
-export const previewCharacterLimit = 20_000;
+export const previewCharacterLimit = defaultImportConfig.previewCharacters;
 
 /** How many chunks the import has, as far as it is known. */
 export type ChunkBasis =
@@ -31,7 +30,7 @@ export type ChunkBasis =
   | { kind: "unknown" };
 
 export function chunksOfText(text: string): number {
-  return text.trim() === "" ? 0 : Math.ceil(text.length / charactersPerChunk);
+  return text.trim() === "" ? 0 : Math.ceil(text.length / defaultChunkingConfig.targetCharacters);
 }
 
 /**

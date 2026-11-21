@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -493,6 +493,41 @@ describe("preparing a run", () => {
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+
+  it("gates on a scratch profile: refuses the default userData, a sibling and a link out; accepts a nightly base (F6 D27)", async () => {
+    await pinFixture();
+    const real = await realpath(workspace);
+    const nightly = join(real, ".cache", "f6", "scratch", "nightly", "20261128T003000Z");
+    const descriptor = JSON.stringify({ developmentOnly: true });
+    const profile = async (path: string) => {
+      await mkdir(join(path, "database"), { recursive: true });
+      await writeFile(join(path, "database", "dev-connection.json"), descriptor);
+      await writeFile(join(path, "profile.json"), JSON.stringify({ kind: "env-f", name: "base" }));
+      return path;
+    };
+    const outside = await profile(join(real, "outside", "owner-profile"));
+    const sibling = await profile(join(real, ".cache", "f6", "scratch-sibling", "run", "base"));
+    await mkdir(nightly, { recursive: true });
+    await symlink(outside, join(nightly, "escape"));
+    // A stand-in for the default userData (a full profile, made inside the temp tree), so it is
+    // refused for its place and for nothing else.
+    const defaultPath = await profile(
+      join(real, "home", "Library", "Application Support", "@app", "desktop")
+    );
+
+    for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
+      const { prepared, statements } = options({ userDataPath: refused });
+      await expect(prepareRelationsRematch(prepared), refused).rejects.toThrow(
+        expect.objectContaining({ code: "outsideProfiles" })
+      );
+      expect(statements, refused).toEqual([]);
+    }
+    const base = await profile(join(nightly, "base"));
+    resetRelationLinkRuntime();
+    await expect(
+      prepareRelationsRematch(options({ userDataPath: base }).prepared)
+    ).resolves.toBeDefined();
   });
 
   it("refuses a profile that is not a DEV database, a missing cassette and an unbounded recording", async () => {

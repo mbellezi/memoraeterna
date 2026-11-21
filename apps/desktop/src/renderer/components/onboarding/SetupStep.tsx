@@ -32,6 +32,17 @@ const stepNameKeys = {
   tests: "onboarding.setup.steps.tests"
 } as const;
 
+/** Once the set-up is done the steps read in their done forms (gate U2, eighth reading). */
+const stepDoneKeys = {
+  writer: "onboarding.setup.stepsDone.writer",
+  models: "onboarding.setup.stepsDone.models",
+  preset: "onboarding.setup.stepsDone.preset",
+  tests: "onboarding.setup.stepsDone.tests"
+} as const;
+
+/** One bordered list per group, rows parted by hairlines. */
+const groupList = "grid divide-y divide-border rounded-lg border border-border bg-surface";
+
 const stepStateKeys = {
   pending: "onboarding.setup.state.pending",
   running: "onboarding.setup.state.running",
@@ -87,18 +98,21 @@ export interface SetupStepProps {
  */
 export function SetupStep({ t, setup, actions }: SetupStepProps) {
   const failedCount = failedTestCount(setup.tests);
+  const done = setup.status === "done";
   return (
     <div className="grid gap-5">
-      <p className="text-sm text-secondary-foreground">{t("onboarding.setup.description")}</p>
-      <ol className="grid gap-2">
+      <p className="text-sm text-secondary-foreground">
+        {t(done ? "onboarding.setup.descriptionDone" : "onboarding.setup.description")}
+      </p>
+      <ol className={groupList}>
         {setupOrder.map((name) => (
           <li
             key={name}
-            className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm"
+            className="flex min-h-9 items-center justify-between gap-3 px-4 py-1.5 text-sm"
           >
             <span className="flex items-center gap-2 text-foreground">
               <StepGlyph status={setup.steps[name]} />
-              {t(stepNameKeys[name])}
+              {t(done && setup.steps[name] === "done" ? stepDoneKeys[name] : stepNameKeys[name])}
             </span>
             <span className="text-xs text-secondary-foreground">
               {t(stepStateKeys[setup.steps[name]])}
@@ -166,7 +180,7 @@ function Downloads({ t, downloads }: { t: Translator; downloads: readonly Downlo
       <h3 id={titleId} className="text-sm font-medium text-foreground">
         {t("onboarding.setup.models.title")}
       </h3>
-      <ul className="grid gap-2">
+      <ul className={groupList}>
         {downloads.map((download) => (
           <DownloadRow key={download.catalogId} t={t} download={download} />
         ))}
@@ -186,10 +200,15 @@ function Downloads({ t, downloads }: { t: Translator; downloads: readonly Downlo
 
 function DownloadRow({ t, download }: { t: Translator; download: DownloadView }) {
   const share = downloadShare(download);
-  const name = t(modelRoleKeys[download.role]);
+  // "Ranqueador" is jargon: the ranker is named for what it does (gate U2, eighth reading).
+  const name = t(
+    download.role === "ranker"
+      ? "onboarding.setup.models.connectionsModel"
+      : modelRoleKeys[download.role]
+  );
   const minutes = etaMinutes(download.etaSeconds);
   return (
-    <li className="grid gap-1.5 rounded-lg border border-border bg-surface px-4 py-2.5">
+    <li className="grid min-h-9 gap-1.5 px-4 py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="flex items-center gap-2 text-foreground">
           <StepGlyph
@@ -252,11 +271,11 @@ function Checks({ t, setup }: { t: Translator; setup: SetupState }) {
       <h3 id={titleId} className="text-sm font-medium text-foreground">
         {t("onboarding.setup.tests.title")}
       </h3>
-      <ul className="grid gap-1.5">
+      <ul className={groupList}>
         {setup.tests.map((test) => (
           <li
             key={test.route}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm"
+            className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-sm"
           >
             <span className="flex items-center gap-2 text-foreground">
               <StepGlyph status={test.state} />

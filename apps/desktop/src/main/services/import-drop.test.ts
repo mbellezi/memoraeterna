@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DroppedFilesSchema } from "../../shared/ipc-drop.js";
 import {
   acceptedDropExtensions,
-  importMaxBytes,
   oneConversionAtATime,
   prepareDroppedFiles,
   validateDroppedPath,
@@ -62,12 +61,6 @@ describe("validateDroppedPath (the table)", () => {
   it("does not accept an archive among its extensions", () => {
     expect(acceptedDropExtensions).not.toContain(".zip");
     expect(acceptedDropExtensions).toContain(".pdf");
-  });
-
-  it("reads the cap from the environment like the dialog path does", () => {
-    expect(importMaxBytes({ MEMORA_MAX_IMPORT_BYTES: "1000" })).toBe(1000);
-    expect(importMaxBytes({ MEMORA_MAX_IMPORT_BYTES: "-1" })).toBe(512 * 1024 * 1024);
-    expect(importMaxBytes({})).toBe(512 * 1024 * 1024);
   });
 });
 
