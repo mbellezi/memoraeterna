@@ -33,7 +33,7 @@ import {
 } from "./determinism";
 import { readEvidence } from "./evidence";
 import { createFakeApi } from "./fake-api";
-import type { OverflowBox, PageOverflowReading } from "./page-overflow";
+import type { OverflowBox, OverflowPlace, PageOverflowReading } from "./page-overflow";
 import { buildVariant, type ScreenVariantPayload } from "./fixtures/variants";
 import {
   resolveFrame,
@@ -324,11 +324,60 @@ const boxOf = (element: Element): OverflowBox => ({
 function readPageOverflow(): PageOverflowReading {
   const stand = host?.querySelector("[data-harness]") ?? null;
   const frame = stand?.querySelector("[data-surface]") ?? null;
+  const places: [OverflowPlace, Element | null][] = [
+    ["document", document.scrollingElement ?? document.documentElement],
+    ["stand", stand],
+    ["frame", frame]
+  ];
+  const culprits: NonNullable<PageOverflowReading["culprits"]> = {};
+  for (const [place, element] of places) {
+    if (!element) continue;
+    for (const axis of ["x", "y"] as const) {
+      const found = furthestElement(element, axis);
+      if (found) culprits[`${place}.${axis}`] = found;
+    }
+  }
   return {
     document: boxOf(document.scrollingElement ?? document.documentElement),
     stand: stand ? boxOf(stand) : null,
-    frame: frame ? boxOf(frame) : null
+    frame: frame ? boxOf(frame) : null,
+    culprits
   };
+}
+
+/**
+ * The element under `root` that reaches furthest past `root`'s own edge on one axis, skipping what a
+ * scroller between it and `root` already clips; written as `tag.class (edge px past)`, or null.
+ */
+function furthestElement(root: Element, axis: "x" | "y"): string | null {
+  const rootRect = root.getBoundingClientRect();
+  const limit = axis === "y" ? rootRect.top + root.clientHeight : rootRect.left + root.clientWidth;
+  let best: { element: Element; edge: number } | null = null;
+  for (const element of root.querySelectorAll("*")) {
+    // A scroller clips what its box contains: an absolutely positioned element is contained by its
+    // nearest positioned ancestor, so only that one and those above it clip it; a fixed one adds no scroll.
+    const position = getComputedStyle(element).position;
+    if (position === "fixed") continue;
+    let skipping = position === "absolute";
+    let clipped = false;
+    for (let up = element.parentElement; up && up !== root; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      if (skipping && (style.position !== "static" || style.transform !== "none")) skipping = false;
+      if (skipping) continue;
+      if ((axis === "y" ? style.overflowY : style.overflowX) !== "visible") {
+        clipped = true;
+        break;
+      }
+    }
+    if (clipped) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const edge = axis === "y" ? rect.bottom : rect.right;
+    if (!best || edge > best.edge) best = { element, edge };
+  }
+  if (!best || best.edge <= limit + 1) return null;
+  const klass = (best.element.getAttribute("class") ?? "").split(/\s+/u).slice(0, 6).join(".");
+  return `${best.element.tagName.toLowerCase()}${klass ? `.${klass}` : ""} (${Math.round(best.edge - limit)} px past)`;
 }
 
 /** Test-only defects, planted after a mount so each check can be shown to fail on one. */
@@ -430,6 +479,9 @@ async function mount(
   const box = standStyle(module.fullWindow === true);
   stand.style.padding = box.padding;
   stand.style.boxSizing = "border-box";
+  // The window's own box: an absolutely positioned child (an `sr-only` label deep in a scroller) is
+  // contained and clipped here, as the app's `body { overflow: hidden }` does, and adds no page height.
+  stand.style.position = "relative";
   stand.style.overflow = box.overflow;
   host.append(stand);
   root = createRoot(stand);

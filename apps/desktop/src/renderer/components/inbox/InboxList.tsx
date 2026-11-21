@@ -101,7 +101,7 @@ export function InboxList({
 }: InboxListProps) {
   const selectedIndex = items.findIndex((item) => keyOf(item) === selectedKey);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+    <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
       <ul
         ref={listRef}
         role="listbox"

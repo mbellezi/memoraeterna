@@ -1,3 +1,4 @@
+import { PanelBodyStand } from "../../workspace/panel-body-stand";
 import { screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { topicFixtureId, topicPage } from "./topic-page-fixtures";
@@ -34,5 +35,9 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 export function render() {
-  return <TopicPage topicId={topicFixtureId(3)} active t={t} onNavigate={noop} onClose={noop} />;
+  return (
+    <PanelBodyStand>
+      <TopicPage topicId={topicFixtureId(3)} active t={t} onNavigate={noop} onClose={noop} />
+    </PanelBodyStand>
+  );
 }

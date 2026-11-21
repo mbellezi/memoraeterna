@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { sourceDetailSchema, type SourceDetail } from "../../../shared/ipc";
+import { PanelBodyStand } from "../panel-body-stand";
 import { screenTranslator } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { Component } from "./source.panel";
@@ -119,7 +120,7 @@ function SourceDeleteScreen() {
   }, []);
   return (
     <div className="h-full bg-background">
-      <div className="max-w-[57rem] px-6 py-4">
+      <PanelBodyStand>
         <Component
           t={t}
           address={sourceFixtureAddress}
@@ -129,7 +130,7 @@ function SourceDeleteScreen() {
           onPlace={noop}
           onOpen={noop}
         />
-      </div>
+      </PanelBodyStand>
       {/* A new scene is a new confirmation: the key remounts it with its own plan. */}
       <Confirmation key={scene ?? "pending"} scene={scene} />
     </div>

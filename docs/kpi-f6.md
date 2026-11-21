@@ -1085,13 +1085,14 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (29; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
 | `apps/desktop/src/renderer/**/*.screen.tsx` | screens | screen modules (the screens tool's entries) |
 | `apps/desktop/src/renderer/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}` | screens | the frames, parts, copy and fake data that screen modules share |
 | `apps/desktop/src/renderer/workspace/screen-locale.ts` | screens | the screens' locale (`screenTranslator`) |
+| `apps/desktop/src/renderer/workspace/panel-body-stand.tsx` | screens | the screens' panel stand (`PanelBodyStand`, OVF-3): a page that lives in a panel is mounted by its `*.screen.tsx` in the bounded body chain PanelFrame gives it, so a capture never outgrows its page |
 | `apps/desktop/src/renderer/workspace/screen-variant.ts` | screens | the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it (T212's dial and small dial first) |
 | `apps/desktop/src/renderer/settings/sections/general/section-screen.tsx` | screens | the Settings sections' screen frame |
 | `apps/desktop/src/renderer/**/*-fixtures.{ts,tsx}` | screens | the fake data of screen modules |

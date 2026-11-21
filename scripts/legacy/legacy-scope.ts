@@ -361,6 +361,12 @@ export const legacyScope: LegacyScope = {
       reason: "the screens' locale (`screenTranslator`)"
     },
     {
+      pattern: `${R}/workspace/panel-body-stand.tsx`,
+      reachedBy: "screens",
+      reason:
+        "the screens' panel stand (`PanelBodyStand`, OVF-3): a page that lives in a panel is mounted by its `*.screen.tsx` in the bounded body chain PanelFrame gives it, so a capture never outgrows its page"
+    },
+    {
       pattern: `${R}/workspace/screen-variant.ts`,
       reachedBy: "screens",
       reason:

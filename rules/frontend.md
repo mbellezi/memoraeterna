@@ -53,7 +53,7 @@ accessibility, visualizations or user-visible backend messages.
   partial or waiting states). Failures stay visible and retryable.
 - Every persisted setting has a registry entry (section, label, help, keywords, default, reset, reader); a setting no code reads is removed.
 - Every surface in `workspace/surfaces.ts` has a screen module with loading, empty, error and success states over a fake `window.app` (`npm run screens -- --check`).
-- A surface never outgrows its page: its height chain is bounded (`flex-1`, `min-h-0`) and what is long scrolls inside it. The screens harness draws no scrollbar (one layout under every macOS setting) and fails a capture whose page overflows by more than 1 px, unless the surface is registered with a reason in `scrollingPages` (`scripts/screens/page-overflow.ts`, empty).
+- A surface never outgrows its page: its height chain is bounded (`flex-1`, `min-h-0`) and what is long scrolls inside it. The screens harness draws no scrollbar (one layout under every macOS setting) and fails a capture whose page overflows by more than 1 px, unless the surface is registered with a reason in `scrollingPages` (`scripts/screens/page-overflow.ts`: the specimen sheets only; the app's own screens never). A scroller that holds an absolutely positioned child (a screen-reader label) is `relative`, so the label never lengthens the window.
 - Product copy speaks from the user's side: what is happening and what they can
   do. State-machine terms, raw IDs and UUIDs never appear in normal UI (Diagnostics).
 - Cancelable work offers cancellation (destructive actions: `security-privacy.md`).

@@ -117,35 +117,40 @@ export function HomeView({
       aria-label={t("home.label")}
       data-surface="destination-home"
       data-state={state}
-      className="h-full min-h-0 min-w-0 overflow-y-auto bg-background text-foreground"
+      className="h-full min-h-0 min-w-0 bg-background text-foreground"
     >
-      <div className={contentWrap(compact)}>
-        {snapshot.read.status === "loading" ? (
-          <HomeLoading t={t} compact={compact} />
-        ) : snapshot.read.status === "error" ? (
-          <>
-            <p className="m-0 text-sm text-muted-foreground">{dateLine(t.locale, new Date(now))}</p>
-            <ErrorState
+      {/* The frame is bounded by the window; the briefing scrolls inside it (page-overflow rule). */}
+      <div className="h-full min-h-0 overflow-y-auto">
+        <div className={contentWrap(compact)}>
+          {snapshot.read.status === "loading" ? (
+            <HomeLoading t={t} compact={compact} />
+          ) : snapshot.read.status === "error" ? (
+            <>
+              <p className="m-0 text-sm text-muted-foreground">
+                {dateLine(t.locale, new Date(now))}
+              </p>
+              <ErrorState
+                t={t}
+                className="max-w-[40rem]"
+                message={t("home.states.error")}
+                kept={t("home.states.errorKept")}
+                retryLabel={t("shell.actions.retry")}
+                {...(actions.retry ? { onRetry: actions.retry } : {})}
+                {...(snapshot.read.unavailable ? { details: t("home.errors.unavailable") } : {})}
+              />
+            </>
+          ) : homeMode(snapshot.read.data) === "firstRun" ? (
+            <HomeFirstRun t={t} onAdd={actions.addSource} />
+          ) : (
+            <HomeContent
               t={t}
-              className="max-w-[40rem]"
-              message={t("home.states.error")}
-              kept={t("home.states.errorKept")}
-              retryLabel={t("shell.actions.retry")}
-              {...(actions.retry ? { onRetry: actions.retry } : {})}
-              {...(snapshot.read.unavailable ? { details: t("home.errors.unavailable") } : {})}
+              data={snapshot.read.data}
+              undo={snapshot.undo}
+              compact={compact}
+              actions={actions}
             />
-          </>
-        ) : homeMode(snapshot.read.data) === "firstRun" ? (
-          <HomeFirstRun t={t} onAdd={actions.addSource} />
-        ) : (
-          <HomeContent
-            t={t}
-            data={snapshot.read.data}
-            undo={snapshot.undo}
-            compact={compact}
-            actions={actions}
-          />
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

@@ -591,7 +591,9 @@ export function ContextPanel({
         aria-labelledby={`${id}-tab-${tab}`}
         tabIndex={-1}
         data-scroll=""
-        className="min-h-0 flex-1 scroll-pb-4 overflow-y-auto px-4 pt-4 pb-8 outline-none"
+        // `relative`: an absolutely positioned node of a tab (a screen-reader-only label) is held by
+        // the body's own scroll area and never lengthens the window.
+        className="relative min-h-0 flex-1 scroll-pb-4 overflow-y-auto px-4 pt-4 pb-8 outline-none"
       >
         <ContextBody
           t={t}
