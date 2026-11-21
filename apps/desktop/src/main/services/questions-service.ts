@@ -71,7 +71,7 @@ import {
  *
  * The reads (T129): `get` returns the Question with every answer version and whether each is stale
  * (a cited target changed or is gone, computed on read), `list` pages the Questions newest first,
- * `delete` and `clear` remove them (publishing `object.changed`, and canceling an Ask that is still
+ * `clear` removes them all (publishing `object.changed`, and canceling an Ask that is still
  * writing one), `askAgain` writes a new answer version for the same Question. A Question that the
  * store holds as running while no Ask of this process writes it (the app quit mid-answer) reads as
  * failed: the status is derived, never written.
@@ -81,8 +81,7 @@ import {
 export type QuestionStore = Pick<QuestionRepository, "create" | "appendAnswer" | "setStatus">;
 
 /** What the reads add to the store. */
-export type QuestionsStore = QuestionStore &
-  Pick<QuestionRepository, "get" | "list" | "delete" | "clear">;
+export type QuestionsStore = QuestionStore & Pick<QuestionRepository, "get" | "list" | "clear">;
 
 /** The message key of a Question that was left running by an app that quit. */
 export const interruptedErrorKey = "questions.errors.interrupted";

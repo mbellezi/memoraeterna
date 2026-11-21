@@ -140,10 +140,6 @@ function harness(
         nextCursor: options.nextCursor ?? null
       } as never;
     },
-    delete: async (id) => {
-      log.push("store:delete");
-      return questions.delete(id);
-    },
     clear: async () => {
       log.push("store:clear");
       const count = questions.size;
