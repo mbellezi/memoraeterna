@@ -12,9 +12,10 @@ const R = "apps/desktop/src/renderer";
 
 const scope = (
   overrides: Partial<LegacyScope>
-): Pick<LegacyScope, "modules" | "reachabilityAllowlist"> => ({
+): Pick<LegacyScope, "modules" | "reachabilityAllowlist" | "watchList"> => ({
   modules: [],
   reachabilityAllowlist: [],
+  watchList: [],
   ...overrides
 });
 
@@ -103,6 +104,72 @@ describe("reachability on a fixture graph", () => {
     });
     expect(result.onlyThroughLegacy).toEqual([`${R}/helper.ts`]);
     expect(result.legacy).toEqual([`${R}/lazy.tsx`]);
+  });
+});
+
+describe("sweeps and mocks on a fixture graph", () => {
+  const sweeps: Record<string, string> = {
+    [`${R}/main.tsx`]: `export const app = 1;\n`,
+    [`${R}/workspace/stale-fixtures.ts`]: `export const stale = 1;\n`,
+    [`${R}/workspace/test-panels/fake.panel.tsx`]: `export const panel = 1;\n`,
+    [`${R}/workspace/mocked.ts`]: `export const mocked = 1;\n`,
+    [`${R}/styles.test.ts`]: [
+      `const sources = import.meta.glob(["./**/*.ts", "./**/*.tsx"], { query: "?raw", eager: true });`,
+      `const present = new Set(Object.keys(import.meta.glob(["./**/*.ts", "./**/*.tsx"])));`,
+      `vi.mock("./workspace/mocked", () => ({ mocked: 2 }));`,
+      `void [sources, present];`
+    ].join("\n"),
+    [`${R}/panel-stack.test.ts`]: `const panels = import.meta.glob("./workspace/test-panels/*.panel.tsx", { eager: true });\nvoid panels;\n`
+  };
+  const allowFixtures = {
+    pattern: `${R}/**/*-fixtures.ts`,
+    reachedBy: "tests" as const,
+    reason: "test fixtures"
+  };
+
+  it("never follows a raw glob, a lazy glob read only through Object.keys, or a vi.mock", () => {
+    tree = fixtureTree(sweeps);
+    const result = report({ reachabilityAllowlist: [allowFixtures] });
+    expect(Object.fromEntries(result.unreached)).toEqual({
+      [`${R}/workspace/mocked.ts`]: "dead",
+      [`${R}/workspace/stale-fixtures.ts`]: "dead",
+      [`${R}/workspace/test-panels/fake.panel.tsx`]: "test-only"
+    });
+    expect(result.failures).toEqual([
+      { path: `${R}/workspace/mocked.ts`, reach: "dead" },
+      { path: `${R}/workspace/stale-fixtures.ts`, reach: "dead" },
+      { path: `${R}/workspace/test-panels/fake.panel.tsx`, reach: "test-only" }
+    ]);
+    expect(result.unusedAllowlist).toEqual([allowFixtures.pattern]);
+  });
+
+  it("names the watch reason of a module orphaned after the removal", () => {
+    tree = fixtureTree(sweeps);
+    const result = report({
+      reachabilityAllowlist: [
+        {
+          pattern: `${R}/workspace/{mocked,stale-fixtures}.ts`,
+          reachedBy: "nothing",
+          reason: "shims"
+        }
+      ],
+      watchList: [
+        {
+          path: `${R}/workspace/test-panels/fake.panel.tsx`,
+          reason: "reached only through Old.tsx"
+        }
+      ]
+    });
+    expect(result.failures).toEqual([
+      {
+        path: `${R}/workspace/test-panels/fake.panel.tsx`,
+        reach: "test-only",
+        watch: "reached only through Old.tsx"
+      }
+    ]);
+    expect(formatReachability(result)).toContain(
+      `${R}/workspace/test-panels/fake.panel.tsx (test-only): on the watch list: reached only through Old.tsx`
+    );
   });
 });
 

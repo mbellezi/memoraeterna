@@ -4,7 +4,8 @@
  *
  * An edge is a static import or re-export, a dynamic `import("…")`, a `require("…")`, every file an
  * `import.meta.glob(…)` pattern matches (Vite expands those at build time), and a worker
- * `new URL("…", import.meta.url)`. Specifiers resolve as the desktop build resolves them: relative
+ * `new URL("…", import.meta.url)`, and a test's `vi.mock("…")` or `vi.importActual("…")` (kind
+ * `mock`, which no reachability graph follows). Specifiers resolve as the desktop build resolves them: relative
  * paths with or without an extension (`.js` naming a `.ts` file), folder `index` files, the
  * `@desktop/` alias and the `@app/<package>` workspace entries; a query (`?raw`) is dropped.
  */
@@ -37,7 +38,7 @@ export interface SourceTree {
 }
 
 /** The kind of an edge: how the importer reaches the file. */
-export type EdgeKind = "static" | "dynamic" | "require" | "glob" | "worker";
+export type EdgeKind = "static" | "dynamic" | "require" | "glob" | "worker" | "mock";
 
 export interface Edge {
   readonly from: string;
@@ -45,7 +46,15 @@ export interface Edge {
   readonly kind: EdgeKind;
   /** The specifier or glob pattern as written. */
   readonly specifier: string;
+  /**
+   * A glob whose options carry a `query` (`?raw`): it reads files as text and imports nothing, so
+   * the reachability graphs never follow it.
+   */
+  readonly raw: boolean;
 }
+
+/** `vi.mock(…)` and its siblings: a test names a module it replaces or loads by hand. */
+const mockCalls = new Set(["mock", "doMock", "unmock", "doUnmock", "importActual", "importMock"]);
 
 const isSource = (name: string) => sourceExtensions.some((extension) => name.endsWith(extension));
 
@@ -198,12 +207,54 @@ const stringOf = (node: ts.Node | undefined): string | null =>
 interface RawEdge {
   readonly kind: EdgeKind;
   readonly specifiers: readonly string[];
+  readonly raw?: boolean;
 }
+
+/** Whether a glob call's options object has a `query` property (a text read, `?raw`). */
+const hasQueryOption = (options: ts.Expression | undefined) =>
+  options !== undefined &&
+  ts.isObjectLiteralExpression(options) &&
+  options.properties.some(
+    (property) =>
+      property.name !== undefined &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      property.name.text === "query"
+  );
+
+/** Whether a glob call's options set `eager: true` (the modules load with the file). */
+const hasEagerOption = (options: ts.Expression | undefined) =>
+  options !== undefined &&
+  ts.isObjectLiteralExpression(options) &&
+  options.properties.some(
+    (property) =>
+      ts.isPropertyAssignment(property) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      property.name.text === "eager" &&
+      property.initializer.kind === ts.SyntaxKind.TrueKeyword
+  );
+
+/**
+ * Whether a lazy glob's result only feeds `Object.keys(…)`: the keys list file paths without
+ * loading a module, so the glob is a sweep like a raw read.
+ */
+const onlyKeysRead = (call: ts.CallExpression) => {
+  const parent = call.parent;
+  return (
+    ts.isCallExpression(parent) &&
+    parent.arguments[0] === call &&
+    ts.isPropertyAccessExpression(parent.expression) &&
+    ts.isIdentifier(parent.expression.expression) &&
+    parent.expression.expression.text === "Object" &&
+    parent.expression.name.text === "keys" &&
+    !hasEagerOption(call.arguments[1])
+  );
+};
 
 /** The specifiers a file's syntax names, by kind; comments and strings that are not imports are skipped. */
 export function rawEdges(file: string, text: string): RawEdge[] {
   const out: RawEdge[] = [];
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, scriptKindOf(file));
+  // Parents are set: a glob read only through `Object.keys(…)` is told by its parent call.
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const visit = (node: ts.Node) => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -228,6 +279,14 @@ export function rawEdges(file: string, text: string): RawEdge[] {
         if (specifier !== null) out.push({ kind: "require", specifiers: [specifier] });
       } else if (
         ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "vi" &&
+        mockCalls.has(callee.name.text)
+      ) {
+        const specifier = stringOf(first);
+        if (specifier !== null) out.push({ kind: "mock", specifiers: [specifier] });
+      } else if (
+        ts.isPropertyAccessExpression(callee) &&
         callee.name.text === "glob" &&
         isImportMeta(callee.expression)
       ) {
@@ -236,7 +295,12 @@ export function rawEdges(file: string, text: string): RawEdge[] {
             ? first.elements.map((element) => stringOf(element))
             : [stringOf(first)];
         const strings = patterns.filter((pattern): pattern is string => pattern !== null);
-        if (strings.length > 0) out.push({ kind: "glob", specifiers: strings });
+        if (strings.length > 0)
+          out.push({
+            kind: "glob",
+            specifiers: strings,
+            raw: hasQueryOption(node.arguments[1]) || onlyKeysRead(node)
+          });
       }
     } else if (
       ts.isNewExpression(node) &&
@@ -274,12 +338,18 @@ export function buildEdges(tree: SourceTree, virtualFiles: readonly string[] = [
     for (const raw of rawEdges(from, tree.text(from))) {
       if (raw.kind === "glob") {
         for (const to of expandGlob(from, raw.specifiers, tree.files))
-          edges.push({ from, to, kind: "glob", specifier: raw.specifiers.join(", ") });
+          edges.push({
+            from,
+            to,
+            kind: "glob",
+            specifier: raw.specifiers.join(", "),
+            raw: raw.raw === true
+          });
         continue;
       }
       for (const specifier of raw.specifiers) {
         const to = resolveSpecifier(from, specifier, fileSet);
-        if (to !== null) edges.push({ from, to, kind: raw.kind, specifier });
+        if (to !== null) edges.push({ from, to, kind: raw.kind, specifier, raw: false });
       }
     }
   }

@@ -989,6 +989,8 @@ Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 | `sourceWorkspace.*` | 11 |
 | `structure.*` | 30 |
 
+sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f15123a7b224bb2dae85f12ef5a066`.
+
 **i18n prefixes:** none.
 
 **Tables** (2):
@@ -1012,11 +1014,14 @@ Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (12; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (16; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
-| `apps/desktop/src/renderer/**/*screen*.{ts,tsx}` | screens | screen modules and their frames, parts, copy and locale (the screens tool) |
+| `apps/desktop/src/renderer/**/*.screen.tsx` | screens | screen modules (the screens tool's entries) |
+| `apps/desktop/src/renderer/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}` | screens | the frames, parts, copy and fake data that screen modules share |
+| `apps/desktop/src/renderer/workspace/screen-locale.ts` | screens | the screens' locale (`screenTranslator`) |
+| `apps/desktop/src/renderer/settings/sections/general/section-screen.tsx` | screens | the Settings sections' screen frame |
 | `apps/desktop/src/renderer/**/*-fixtures.{ts,tsx}` | screens | the fake data of screen modules |
 | `apps/desktop/src/renderer/workspace/surfaces.ts` | screens | the surface registry the screens tool reads |
 | `apps/desktop/src/renderer/components/ui/primitives-sheet.tsx` | screens | the primitives sheet that `primitives.screen.tsx` draws |
@@ -1027,7 +1032,17 @@ Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 | `apps/desktop/src/renderer/workspace/test-panels/*.panel.tsx` | tests | the panel the panel-stack tests register; not a surface of the app |
 | `apps/desktop/src/renderer/**/*-fixture{,s}.ts` | tests | test fixtures |
 | `apps/desktop/src/renderer/workspace/palette/omni-latency.ts` | tests | the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26) |
-| `apps/desktop/src/renderer/components/topic-shape/*.ts` | tests | re-export shims; T215 deletes `components/topic-shape/` (spec T215) |
+| `apps/desktop/src/renderer/components/topic-shape/diff-tones.ts` | tests | a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
+| `apps/desktop/src/renderer/components/topic-shape/icicle-layout.ts` | nothing | a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
+
+**Watch list** (4; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
+
+| Path | Reason |
+| --- | --- |
+| `apps/desktop/src/renderer/components/onboarding/ImportEstimateChip.tsx` | reached only through ImportView at writing: T202's rebuild imports it or T208 deletes it (with `renderer-sources.test.ts:23`) |
+| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | reached only through ImportView at writing: T202 keeps it (spec: re-pointed to `W/add/plan-options.ts`) or T208 deletes it with `import-estimate.test.ts` |
+| `apps/desktop/src/renderer/components/ui/cover-image.tsx` | reached only through ImportView at writing: the import design's real cover (frames 4a/4b) keeps it, else T208 deletes it (and the exclusion at `primitives.test.tsx:417`) |
+| `apps/desktop/src/renderer/lib/cover-cache.ts` | reached only through ImportView at writing: goes or stays with `cover-image.tsx` |
 
 <!-- legacy-scope:removal-scope:end -->
 

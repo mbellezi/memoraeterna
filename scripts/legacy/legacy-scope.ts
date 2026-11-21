@@ -6,23 +6,33 @@
  *
  * Rule (D29): until the tag `f6-pre-legacy-removal` the list may grow; after it, entries may be
  * added with a reason line, never removed. `mode` flips once, to "post-removal", in T210 commit 3;
- * from then on every listed item still present fails the check. O-TAG writes `frozenAt`.
+ * from then on every listed item still present fails the check. O-TAG freezes the list with
+ * `--freeze <tag sha>`: it writes `frozen-scope.json` (every item at the tag) and `frozenAt`, and
+ * from then on a test fails when a frozen item leaves the list. `retiredBeforeF6` (F5's deletions,
+ * moved here from `R/legacy-modules.test.ts`) fails in every mode.
  *
  * Usage (from the repository root):
  *   npx tsx scripts/legacy/legacy-scope.ts               today's importers, callers and readers
  *   npx tsx scripts/legacy/legacy-scope.ts --markdown    the two generated tables of docs/kpi-f6.md
  *   npx tsx scripts/legacy/legacy-scope.ts --write-doc   rewrites those tables in docs/kpi-f6.md
  *   npx tsx scripts/legacy/legacy-scope.ts --recount-i18n  the message keys only legacy files name
- * In post-removal mode the default command exits 1 on any finding or reachability failure.
+ *   npx tsx scripts/legacy/legacy-scope.ts --freeze <sha>  O-TAG: freezes the list at the tag
+ * The default command exits 1 on a retired item or a reachability failure, and in post-removal
+ * mode on any finding (advisory "note" lines never fail).
  */
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { analyzeReachability, formatReachability } from "./reachability.ts";
 import {
+  checkRetired,
   checkScope,
+  failing,
   formatFindings,
+  frozenScopeOf,
   keptMarkdown,
   layout,
   legacyOnlyKeys,
@@ -352,9 +362,24 @@ export const legacyScope: LegacyScope = {
 
   reachabilityAllowlist: [
     {
-      pattern: `${R}/**/*screen*.{ts,tsx}`,
+      pattern: `${R}/**/*.screen.tsx`,
       reachedBy: "screens",
-      reason: "screen modules and their frames, parts, copy and locale (the screens tool)"
+      reason: "screen modules (the screens tool's entries)"
+    },
+    {
+      pattern: `${R}/**/{*-,}screen-{frame,parts,copy,fixtures}.{ts,tsx}`,
+      reachedBy: "screens",
+      reason: "the frames, parts, copy and fake data that screen modules share"
+    },
+    {
+      pattern: `${R}/workspace/screen-locale.ts`,
+      reachedBy: "screens",
+      reason: "the screens' locale (`screenTranslator`)"
+    },
+    {
+      pattern: `${R}/settings/sections/general/section-screen.tsx`,
+      reachedBy: "screens",
+      reason: "the Settings sections' screen frame"
     },
     {
       pattern: `${R}/**/*-fixtures.{ts,tsx}`,
@@ -408,9 +433,38 @@ export const legacyScope: LegacyScope = {
       reason: "the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26)"
     },
     {
-      pattern: `${R}/components/topic-shape/*.ts`,
+      pattern: `${R}/components/topic-shape/diff-tones.ts`,
       reachedBy: "tests",
-      reason: "re-export shims; T215 deletes `components/topic-shape/` (spec T215)"
+      reason:
+        "a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's)"
+    },
+    {
+      pattern: `${R}/components/topic-shape/icicle-layout.ts`,
+      reachedBy: "nothing",
+      reason:
+        "a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's)"
+    }
+  ],
+
+  watchList: [
+    {
+      path: `${R}/components/onboarding/ImportEstimateChip.tsx`,
+      reason:
+        "reached only through ImportView at writing: T202's rebuild imports it or T208 deletes it (with `renderer-sources.test.ts:23`)"
+    },
+    {
+      path: `${R}/components/onboarding/import-estimate.ts`,
+      reason:
+        "reached only through ImportView at writing: T202 keeps it (spec: re-pointed to `W/add/plan-options.ts`) or T208 deletes it with `import-estimate.test.ts`"
+    },
+    {
+      path: `${R}/components/ui/cover-image.tsx`,
+      reason:
+        "reached only through ImportView at writing: the import design's real cover (frames 4a/4b) keeps it, else T208 deletes it (and the exclusion at `primitives.test.tsx:417`)"
+    },
+    {
+      path: `${R}/lib/cover-cache.ts`,
+      reason: "reached only through ImportView at writing: goes or stays with `cover-image.tsx`"
     }
   ],
 
@@ -492,20 +546,260 @@ export const legacyScope: LegacyScope = {
       reason:
         "role `help` with no items is macOS's menu-search menu (T207's default: keep, with a test that pins it)"
     }
-  ]
+  ],
+
+  // What F5's T156-T158 and T166 deleted, moved here from F5's `R/legacy-modules.test.ts` (D29:
+  // the scope test absorbs it); checked in every mode, never removed.
+  retiredBeforeF6: {
+    files: [
+      "apps/desktop/src/renderer/components/KnowledgeGraphDashboard.tsx",
+      "apps/desktop/src/renderer/components/KnowledgeGraphDashboard.test.ts",
+      "apps/desktop/src/renderer/components/SourceConnectionGraph.tsx",
+      "apps/desktop/src/renderer/components/SourceConnectionGraph.test.ts",
+      "apps/desktop/src/renderer/components/source-connection-labels.ts",
+      "apps/desktop/src/renderer/components/source-connection-labels.test.ts",
+      "apps/desktop/src/renderer/components/ReviewQueueView.tsx",
+      "apps/desktop/src/renderer/components/SearchView.tsx",
+      "apps/desktop/src/renderer/components/search-result-opener.test.ts",
+      "apps/desktop/src/renderer/components/WikiWorkspace.tsx",
+      "apps/desktop/src/renderer/components/wiki-workspace.test.tsx",
+      "apps/desktop/src/renderer/components/WikiNavigationPane.tsx",
+      "apps/desktop/src/renderer/components/wiki-navigation-pane.test.tsx",
+      "apps/desktop/src/renderer/components/WikiThemeTree.tsx",
+      "apps/desktop/src/renderer/components/wiki-theme-tree.test.tsx",
+      "apps/desktop/src/renderer/components/wiki-navigation.ts",
+      "apps/desktop/src/renderer/components/wiki-navigation.test.ts",
+      "apps/desktop/src/renderer/components/topics/WikiPlaceholder.tsx",
+      "apps/desktop/src/renderer/components/topics/wiki-placeholder.test.tsx",
+      "apps/desktop/src/renderer/components/topics/wiki-topic-history.ts",
+      "apps/desktop/src/renderer/components/topics/wiki-topic-history.test.ts",
+      "apps/desktop/src/renderer/components/topic-shape/wiki-lens.ts",
+      "apps/desktop/src/renderer/workspace/destinations/map/shape/wiki-lens.ts",
+      "apps/desktop/src/renderer/workspace/destinations/map/shape/wiki-lens.test.ts",
+      "apps/desktop/src/main/services/search-service.ts",
+      "apps/desktop/src/main/services/search-service.test.ts",
+      "apps/desktop/src/renderer/components/LibraryView.tsx",
+      "apps/desktop/src/renderer/components/RecentObjects.tsx",
+      "apps/desktop/src/renderer/components/recent-objects.test.tsx",
+      "apps/desktop/src/renderer/components/library-hidden-view.test.ts",
+      "apps/desktop/src/renderer/components/ConsultationDialog.tsx",
+      "apps/desktop/src/renderer/components/consultation-dialog.test.tsx",
+      "apps/desktop/src/renderer/components/ask/ProfilePicker.tsx",
+      "apps/desktop/src/renderer/workspace/panels/source/source-parity.test.tsx",
+      "apps/desktop/src/main/services/consultation-ipc.ts",
+      "apps/desktop/src/main/services/consultation-ipc.test.ts",
+      "apps/desktop/src/renderer/workspace/panels/source/source-header.tsx",
+      "apps/desktop/src/renderer/workspace/panels/source/source-content.tsx",
+      "apps/desktop/src/renderer/workspace/panels/source/source-notes.tsx",
+      "apps/desktop/src/renderer/workspace/panels/source/source-overview.tsx",
+      "apps/desktop/src/renderer/workspace/panels/source/source-relations.tsx",
+      "apps/desktop/src/renderer/components/AtomicNoteRelationReferenceText.tsx",
+      "apps/desktop/src/renderer/components/AtomicNoteRelationReferenceText.test.tsx",
+      "apps/desktop/src/Old screens",
+      "apps/desktop/src/renderer/components/AdvancedMatchingSettings.tsx",
+      "apps/desktop/src/renderer/components/AiClassRoutes.test.tsx",
+      "apps/desktop/src/renderer/components/AiClassRoutes.tsx",
+      "apps/desktop/src/renderer/components/AiSettingsView.tsx",
+      "apps/desktop/src/renderer/components/BackupView.test.tsx",
+      "apps/desktop/src/renderer/components/BackupView.tsx",
+      "apps/desktop/src/renderer/components/DebugDashboard.tsx",
+      "apps/desktop/src/renderer/components/DecisionsDecider.test.tsx",
+      "apps/desktop/src/renderer/components/DecisionsDecider.tsx",
+      "apps/desktop/src/renderer/components/IntegrationGatewaySettings.tsx",
+      "apps/desktop/src/renderer/components/JobsView.tsx",
+      "apps/desktop/src/renderer/components/LocalModelsView.tsx",
+      "apps/desktop/src/renderer/components/MatchingPresetControls.tsx",
+      "apps/desktop/src/renderer/components/MatchingPresets.test.tsx",
+      "apps/desktop/src/renderer/components/MatchingResetButton.tsx",
+      "apps/desktop/src/renderer/components/MatchingSlider.test.tsx",
+      "apps/desktop/src/renderer/components/MatchingSlider.tsx",
+      "apps/desktop/src/renderer/components/MonitoringDashboard.test.tsx",
+      "apps/desktop/src/renderer/components/MonitoringDashboard.tsx",
+      "apps/desktop/src/renderer/components/ObsidianLayoutCard.tsx",
+      "apps/desktop/src/renderer/components/ObsidianSyncStatusCard.tsx",
+      "apps/desktop/src/renderer/components/RelationLabelsCard.tsx",
+      "apps/desktop/src/renderer/components/SettingsView.tsx",
+      "apps/desktop/src/renderer/components/TaskHistoryCleanup.tsx",
+      "apps/desktop/src/renderer/components/jobs-view-model.test.ts",
+      "apps/desktop/src/renderer/components/jobs-view-model.ts",
+      "apps/desktop/src/renderer/components/settings-appearance.test.tsx",
+      "apps/desktop/src/renderer/components/settings/AdvancedDisclosure.tsx",
+      "apps/desktop/src/renderer/components/settings/CalibratedValue.tsx",
+      "apps/desktop/src/renderer/components/settings/KnowledgeControls.test.tsx",
+      "apps/desktop/src/renderer/components/settings/KnowledgeControls.tsx",
+      "apps/desktop/src/renderer/components/settings/MatchingSettingsGroup.tsx",
+      "apps/desktop/src/renderer/components/settings/matching-group-model.test.ts",
+      "apps/desktop/src/renderer/components/settings/matching-group-model.ts",
+      "apps/desktop/src/renderer/components/settings/settings-scopes.test.tsx",
+      "apps/desktop/src/renderer/components/task-history-cleanup.test.tsx",
+      "apps/desktop/src/renderer/components/ui/switch.tsx",
+      "apps/desktop/src/renderer/components/ui/tabs.tsx",
+      "apps/desktop/src/renderer/settings/settings-place.test.tsx",
+      "apps/desktop/src/renderer/settings/settings-place.ts",
+      "apps/desktop/src/renderer/workspace/LegacyMenu.tsx",
+      "apps/desktop/src/renderer/workspace/views/legacy-views.test.ts",
+      "apps/desktop/src/renderer/workspace/views/legacy-views.tsx",
+      "apps/desktop/src/renderer/workspace/views/legacy.panel.tsx"
+    ],
+    channels: [
+      "knowledgeGraphDashboardGet",
+      "knowledgeGraphSourceConnectionDetailsGet",
+      "searchQuery",
+      "knowledgePendingNotesList",
+      "consultationAsk",
+      "consultationCancel",
+      "libraryList",
+      "libraryBrowse",
+      "debugSimilarityRunsList",
+      "ingestionBatchesList",
+      "jobsDelete",
+      "aiModelsList",
+      "aiParameterCapabilitiesGet",
+      "aiDecisionsRemoveKey"
+    ],
+    names: [
+      "getGraphDashboard",
+      "getGraphSourceConnectionDetails",
+      "knowledgeGraphDashboardSchema",
+      "knowledgeGraphSourceConnectionDetailsSchema",
+      "KnowledgeGraphDashboard",
+      "KnowledgeGraphSourceConnectionDetails",
+      "searchInputSchema",
+      "searchResultsSchema",
+      "pendingAtomicNoteSchema",
+      "PendingAtomicNote",
+      "listPendingNotes",
+      "SearchService",
+      "searchText",
+      "searchNotesText",
+      "defaultSearchViewState",
+      "SearchViewState",
+      "SearchResultCard",
+      "browseLibrary",
+      "listLibrary",
+      "libraryBrowseInputSchema",
+      "LibraryBrowseInput",
+      "librarySourceSchema",
+      "LibrarySource",
+      "registerConsultationIpc",
+      "watchViewHistoryChanged",
+      "LibraryExternalTarget",
+      "AtomicNoteCard",
+      "CollapsibleSection",
+      "SourceTypeBadge",
+      "expandedCardScrollBlock",
+      "syncModalDialog",
+      "groupRecents",
+      "applyRecentsFocus",
+      "openedLibraryObjects",
+      "listSimilarityRuns",
+      "listBatches",
+      "deleteCanceledHierarchy",
+      "processingBatchSchema",
+      "ProcessingBatch",
+      "jobsDeleteResultSchema",
+      "JobsDeleteResult",
+      "similarityDebugRunSchema",
+      "SimilarityDebugRun",
+      "similarityDebugResultSchema",
+      "libraryTargetForNavigation",
+      "legacyViewIds",
+      "LegacyViewId",
+      "legacyHostFor",
+      "legacyTitleKeys",
+      "LegacyMenu",
+      "LegacyScreen",
+      "LegacyViewsContext",
+      "HostedLegacyView",
+      "createScreenScroll",
+      "useClassicSettings",
+      "newSettingsShown",
+      "SettingsScopeMenu",
+      "onOpenClassic",
+      "onShowStack"
+    ],
+    namespaces: ["knowledgeGraph", "debug", "automation"],
+    localeOnlyNamespaces: ["monitoring", "backup"]
+  }
 };
 
 // ---------------------------------------------------------------------------------------------
 // CLI
 
 export const kpiDocPath = "docs/kpi-f6.md";
+/** O-TAG's record of the list at the tag (written by `--freeze`); absent before the freeze. */
+export const frozenScopePath = "scripts/legacy/frozen-scope.json";
+const scopeSourcePath = "scripts/legacy/legacy-scope.ts";
+
+const git = (root: string, args: readonly string[]) =>
+  execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
+    .toString()
+    .trim();
+
+/** Refuses a freeze commit that is not a full sha, not a commit, or not an ancestor of HEAD. */
+export function assertFreezeCommit(root: string, sha: string): void {
+  if (!/^[0-9a-f]{40}$/u.test(sha)) throw new Error(`--freeze needs a full commit sha: ${sha}`);
+  git(root, ["cat-file", "-e", `${sha}^{commit}`]);
+  git(root, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+}
+
+async function freeze(root: string, sha: string): Promise<number> {
+  if (legacyScope.frozenAt !== null) {
+    console.error(`The list is already frozen at ${legacyScope.frozenAt}.`);
+    return 1;
+  }
+  if (existsSync(resolve(root, frozenScopePath))) {
+    console.error(`${frozenScopePath} already exists: the list was frozen once.`);
+    return 1;
+  }
+  assertFreezeCommit(root, sha);
+  const source = await readFile(resolve(root, scopeSourcePath), "utf8");
+  const marker = "  frozenAt: null,\n";
+  if (source.split(marker).length !== 2)
+    throw new Error(`${scopeSourcePath} has no single \`frozenAt: null\` line to replace.`);
+  await writeFile(
+    resolve(root, frozenScopePath),
+    `${JSON.stringify(frozenScopeOf(legacyScope, sha), null, 2)}\n`
+  );
+  await writeFile(
+    resolve(root, scopeSourcePath),
+    source.replace(marker, `  frozenAt: "${sha}",\n`)
+  );
+  const doc = resolve(root, kpiDocPath);
+  await writeFile(
+    doc,
+    writeGeneratedBlocks(await readFile(doc, "utf8"), { ...legacyScope, frozenAt: sha })
+  );
+  console.log(
+    `Frozen at ${sha}: wrote ${frozenScopePath}, set frozenAt in ${scopeSourcePath} and rewrote ${kpiDocPath}.`
+  );
+  return 0;
+}
+
+export const usage = `Usage: npx tsx scripts/legacy/legacy-scope.ts [--markdown | --write-doc | --recount-i18n | --freeze <sha>]`;
 
 async function main(argv: readonly string[]): Promise<number> {
   const root = process.cwd();
+  const known = new Set(["--markdown", "--write-doc", "--recount-i18n", "--freeze"]);
+  const unknown = argv.filter(
+    (arg, index) => !known.has(arg) && !(index > 0 && argv[index - 1] === "--freeze")
+  );
+  if (unknown.length > 0) {
+    console.error(`Unknown argument ${unknown.join(" ")}\n${usage}`);
+    return 2;
+  }
   const problems = validateScope(legacyScope, root);
   if (problems.length > 0) {
     console.error(`The scope list is malformed:\n  ${problems.join("\n  ")}`);
     return 1;
+  }
+  if (argv.includes("--freeze")) {
+    const sha = argv[argv.indexOf("--freeze") + 1];
+    if (sha === undefined) {
+      console.error(`--freeze needs the tag's commit sha\n${usage}`);
+      return 2;
+    }
+    return freeze(root, sha);
   }
   if (argv.includes("--markdown")) {
     console.log(
@@ -530,12 +824,18 @@ async function main(argv: readonly string[]): Promise<number> {
     return 0;
   }
   const findings = checkScope(legacyScope, scopeTree);
+  const retired = checkRetired(legacyScope.retiredBeforeF6, scopeTree);
   const reachability = analyzeReachability(scopeTree.tree, scopeTree.edges, legacyScope);
   console.log(`Mode: ${legacyScope.mode}\n\n${formatFindings(findings)}\n`);
+  console.log(
+    `Retired before F6 (always a failure): ${retired.length === 0 ? "none left" : `\n${formatFindings(retired)}`}\n`
+  );
   console.log(formatReachability(reachability));
-  if (legacyScope.mode === "post-removal")
-    return findings.length > 0 || reachability.failures.length > 0 ? 1 : 0;
-  return reachability.failures.length > 0 ? 1 : 0;
+  const blocking =
+    retired.length > 0 ||
+    reachability.failures.length > 0 ||
+    (legacyScope.mode === "post-removal" && failing(findings).length > 0);
+  return blocking ? 1 : 0;
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
