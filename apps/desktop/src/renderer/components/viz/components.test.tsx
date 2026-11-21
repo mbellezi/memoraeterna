@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { toAnnouncement, VizAnnouncer } from "./announcer";
+import { cursorStep, useChartCursor } from "./chart-cursor";
 import { ChartFrame, type ChartState } from "./chart-frame";
 import { tableMeasure } from "./font-metrics";
 import { growShape, SvgFocusRing } from "./focus-ring";
@@ -75,6 +77,84 @@ describe("the chart frame owns the chart's four states (D17)", () => {
     expect(twin).toContain("data-twin");
     expect(twin).not.toContain("data-chart");
     expect(twin).toContain(pt("viz.chart.showChart"));
+    // The switch names its action; it is not also a pressed toggle (S6).
+    expect(twin).not.toContain("aria-pressed");
+  });
+
+  it("keeps the kicker and headline in empty and error, and its live region in every state", () => {
+    for (const state of [
+      { status: "empty", headline: "Esta nota ainda não tem conexões" },
+      { status: "error", message: "Não deu.", onRetry: () => undefined },
+      { status: "loading" },
+      { status: "ready" }
+    ] as const satisfies readonly ChartState[]) {
+      const html = frame(state);
+      expect(html, state.status).toContain('data-viz-announcer=""');
+      if (state.status === "empty" || state.status === "error") {
+        expect(html).toContain("11 CONEXÕES");
+        expect(html).toContain("3 sugestões aguardam decisão");
+      }
+    }
+  });
+});
+
+describe("the live region speaks on mount and on a repeated sentence (S7)", () => {
+  it("renders empty first, so a region mounted with a sentence still speaks it", () => {
+    const html = renderToStaticMarkup(<VizAnnouncer announcement="apoia esta nota" />);
+    expect(html).toContain('aria-live="polite"');
+    expect(html).not.toContain("apoia esta nota");
+  });
+
+  it("gives a repeated sentence a new event id", () => {
+    expect(toAnnouncement("a")).toEqual({ id: "a", text: "a" });
+    expect(toAnnouncement({ id: "n1:2", text: "a" })).toEqual({ id: "n1:2", text: "a" });
+    expect(toAnnouncement("")).toBeNull();
+    expect(toAnnouncement(null)).toBeNull();
+  });
+});
+
+describe("the chart cursor: one tab stop, arrows, Home and End, Enter, Esc (N7)", () => {
+  const ids = ["a", "b", "c"];
+  it("moves along the reading order without wrapping", () => {
+    expect(cursorStep(ids, null, "ArrowRight")).toEqual({ kind: "move", id: "a" });
+    expect(cursorStep(ids, "a", "ArrowDown")).toEqual({ kind: "move", id: "b" });
+    expect(cursorStep(ids, "c", "ArrowRight")).toEqual({ kind: "move", id: "c" });
+    expect(cursorStep(ids, "b", "ArrowLeft")).toEqual({ kind: "move", id: "a" });
+    expect(cursorStep(ids, "a", "ArrowUp")).toEqual({ kind: "move", id: "a" });
+    expect(cursorStep(ids, "b", "Home")).toEqual({ kind: "move", id: "a" });
+    expect(cursorStep(ids, "a", "End")).toEqual({ kind: "move", id: "c" });
+  });
+
+  it("selects with Enter or Space, clears with Esc, ignores other keys and stale ids", () => {
+    expect(cursorStep(ids, "b", "Enter")).toEqual({ kind: "select", id: "b" });
+    expect(cursorStep(ids, "b", " ")).toEqual({ kind: "select", id: "b" });
+    expect(cursorStep(ids, "gone", "Enter")).toEqual({ kind: "select", id: "a" });
+    expect(cursorStep(ids, "b", "Escape")).toEqual({ kind: "clear" });
+    expect(cursorStep(ids, "b", "x")).toEqual({ kind: "none" });
+    expect(cursorStep([], null, "ArrowRight")).toEqual({ kind: "none" });
+  });
+
+  it("makes the first mark the only tab stop before the chart is entered", () => {
+    function Marks() {
+      const cursor = useChartCursor({ ids, onSelect: () => undefined });
+      return (
+        <svg>
+          {ids.map((id) => {
+            const {
+              ref: _ref,
+              onKeyDown: _key,
+              onFocus: _focus,
+              ...attributes
+            } = cursor.itemProps(id);
+            return <g key={id} data-id={id} {...attributes} />;
+          })}
+        </svg>
+      );
+    }
+    const html = renderToStaticMarkup(<Marks />);
+    expect(html.match(/tabindex="0"/gu)).toHaveLength(1);
+    expect(html).toContain('data-id="a" tabindex="0"');
+    expect(html.match(/tabindex="-1"/gu)).toHaveLength(2);
   });
 });
 
@@ -155,15 +235,47 @@ describe("determinism (A7): two renders of the same input are the same bytes", (
               layout={sampleLayout(translator, list, tableMeasure)}
               list={list}
               label="dial"
+              measure={tableMeasure}
               debug={list.length > 12}
             />
           );
         const first = render();
         expect(first.length).toBeGreaterThan(2000);
         expect(render()).toBe(first);
-        // Coordinates carry one decimal at most.
-        expect(first).not.toMatch(/="-?\d+\.\d{2,}"/u);
+        // Layout coordinates carry one decimal at most (the shared 16-unit glyphs keep their own
+        // drawing coordinates, so they are left out of this count).
+        const layoutOnly = first.replace(/<svg[^>]*viewBox="0 0 16 16"[^>]*>.*?<\/svg>/gsu, "");
+        expect(layoutOnly.match(/[a-zA-Z-]+="-?\d+\.\d{2,}"/gu) ?? []).toEqual([]);
+        // The arrow is a path, never a character a system font draws (C2-06).
+        expect(first).not.toContain("↗");
       }
+  });
+
+  it("draws every kind header with its glyph in the slot the sweep reserved (C1-3)", () => {
+    for (const list of [fullSample.neighbours11, fullSample.neighbours40]) {
+      const layout = sampleLayout(pt, list, tableMeasure);
+      const html = renderToStaticMarkup(
+        <DialSample layout={layout} list={list} label="dial" measure={tableMeasure} />
+      );
+      const headers = html.match(/data-viz-header="/gu) ?? [];
+      const glyphs = html.match(/data-viz-header-glyph=""/gu) ?? [];
+      expect(headers.length).toBe(layout.headers.length);
+      expect(glyphs.length).toBe(layout.headers.length);
+      for (const header of layout.headers) {
+        const x = header.side === "R" ? header.x : header.box.x0;
+        expect(html).toContain(`translate(${Math.round(x * 10) / 10} `);
+      }
+      // Leaders are --viz-leader at every density: the sample draws no spokes.
+      expect(html).toContain("var(--viz-leader)");
+      expect(html).not.toMatch(/<line[^>]*stroke:var\(--thread\)/u);
+    }
+  });
+
+  it("names the headers with the record's relational phrases (C1-6)", () => {
+    const layout = sampleLayout(pt, fullSample.neighbours11, tableMeasure);
+    const texts = layout.headers.map((header) => header.text);
+    expect(texts).toContain("apoiam esta nota · 4");
+    expect(texts.some((text) => text.startsWith("esta nota depende de "))).toBe(true);
   });
 
   it("the sample has no defect in either language, and the table measures no drift against itself", () => {

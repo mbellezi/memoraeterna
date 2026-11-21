@@ -71,6 +71,64 @@ export function kindWord(t: Translator, k: RelationKind, count: number): string 
 /** Every kind is a stance the app knows (the legend's six). */
 export const allKinds: readonly RelationKind[] = stances;
 
+const kindKeyStem: Readonly<Record<RelationKind, string>> = {
+  supports: "supports",
+  contradicts: "contradicts",
+  extends: "extends",
+  depends_on: "dependsOn",
+  example_of: "exampleOf",
+  related: "related"
+};
+
+/**
+ * Where a kind's relational phrase stands (design D-V12, round 4): a sector `header` with its count
+ * ("apoiam esta nota · 4", "esta nota depende de 2"), the `readout`'s sentence about one neighbour
+ * ("apoia esta nota"), or a note page `chip` ("4 apoiam", "depende de 2").
+ */
+export type KindPhraseForm = "header" | "readout" | "chip";
+
+/**
+ * A kind as a relation to the note at the centre, in the translator's language, chosen by the
+ * count with the locale's plural rule; "depends on" carries its count inside the phrase. The
+ * readout form takes no count. The words are the kind's (`viz.kinds.*Header…`, `…Readout`,
+ * `…Chip…`), so the dial, the readout and the chips say the same thing.
+ */
+export function kindPhrase(
+  t: Translator,
+  k: RelationKind,
+  count: number,
+  form: KindPhraseForm
+): string {
+  const stem = kindKeyStem[k];
+  if (form === "readout") return t(`viz.kinds.${stem}Readout` as MessageKey);
+  const part = form === "header" ? "Header" : "Chip";
+  const number = isSingular(t.locale, count) ? "One" : "Other";
+  return t(`viz.kinds.${stem}${part}${number}` as MessageKey, {
+    values: { count: new Intl.NumberFormat(t.locale).format(count).replace(/ /gu, " ") }
+  });
+}
+
+/** The confidence bands of the dial, strongest first (`--viz-band-1` nearest the centre). */
+export type BandStep = 1 | 2;
+
+/** A confidence band's fill (`--viz-band-1`, `--viz-band-2`); outside the bands is the sheet. */
+export function band(step: BandStep): string {
+  return `--viz-band-${step}`;
+}
+
+/** The leader between a label and its mark where the leader is the only tie (D21: 2:1 on the bands). */
+export const leaderToken = "--viz-leader";
+
+/** The alluvial's ribbons: a moved note on the ramp (`--viz-seq-3`), a note that stayed receding. */
+export function flow(kind: "moved" | "stay"): string {
+  return kind === "stay" ? "--viz-flow-stay" : "--viz-seq-3";
+}
+
+/** The loss pair against the ramp's gain: a fill (`--viz-loss-1`) and its stronger mark (`--viz-loss-2`). */
+export function loss(step: 1 | 2): string {
+  return `--viz-loss-${step}`;
+}
+
 export type SeqStep = 1 | 2 | 3 | 4 | 5;
 
 /** The sequential ramp (`--viz-seq-1..5`, cyan ending in the accent): growth, moved notes, new cells. */
@@ -103,12 +161,12 @@ export interface DeltaScale {
   length: number;
 }
 
-/** A change: a bar from a zero tick and a signed number (design §5.5: 4 px per note by default). */
-export function delta(
-  n: number,
-  options: { locale?: string; pxPerUnit?: number } = {}
-): DeltaScale {
-  const locale = options.locale ?? "en";
+/**
+ * A change: a bar from a zero tick and a signed number (design §5.5: 4 px per note by default). The
+ * locale is required, so a Portuguese chart never prints English digit grouping (T200 review S9).
+ */
+export function delta(n: number, options: { locale: string; pxPerUnit?: number }): DeltaScale {
+  const locale = options.locale;
   const pxPerUnit = options.pxPerUnit ?? 4;
   const sign = n > 0 ? 1 : n < 0 ? -1 : 0;
   const magnitude = new Intl.NumberFormat(locale).format(Math.abs(n));

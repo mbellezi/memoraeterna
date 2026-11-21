@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 
+import { Button } from "../ui/button";
 import { StanceGlyph } from "../ui/glyphs";
 import { Skeleton } from "../ui/skeleton";
 import {
@@ -13,6 +14,7 @@ import {
   round3Rings,
   round3TitlesEn,
   fixtureId,
+  type Band,
   type FixtureKind,
   type FixtureNeighbour
 } from "./__fixtures__/round3-dial";
@@ -21,7 +23,7 @@ import { SvgFocusRing } from "./focus-ring";
 import {
   baselineOf,
   tableMeasure,
-  useVizMeasure,
+  useVizMeasureState,
   vizTextStyle,
   type MeasureText,
   type VizFont
@@ -29,26 +31,58 @@ import {
 import {
   countPhrase,
   formatCount,
+  joinPhrases,
   pluralize,
   sentenceCase,
   vizHeadlineTemplates,
   type VizCountName
 } from "./headline";
-import { HowToRead, SwatchBox, SwatchDot, SwatchLine } from "./how-to-read";
-import { round1, sweepDialLabels, sweepStyles, type SweepLayout } from "./label-board";
+import {
+  BandStrip,
+  HowToRead,
+  SwatchArc,
+  SwatchBox,
+  SwatchDot,
+  SwatchLine,
+  SwatchOtherBranch,
+  SwatchSpoke,
+  otherBranchPath
+} from "./how-to-read";
+import { round1, sweepDialLabels, sweepStyles, type Box, type SweepLayout } from "./label-board";
 import { Readout, ReadoutList, ReadoutSection, type ReadoutRow } from "./readout";
-import { allKinds, cell, delta, kind, kindWord, seq, type RelationKind } from "./scales";
+import {
+  band,
+  cell,
+  delta,
+  kind,
+  kindOrder,
+  kindPhrase,
+  kindWord,
+  leaderToken,
+  seq,
+  type RelationKind
+} from "./scales";
 import { Sparkline } from "./sparkline";
 
 /**
  * The primitives screen (F6 T200): every visualization primitive on the tokens, for the screens
  * tool and for the cards that build charts on them. The sample chart frame is live: it loads the
  * record's round-3 neighbours (11 and 40) through the fake `window.app` and shows the loading,
- * empty, error or success state of that load, which is what the sheet reports. Its labels are
- * measured by the canvas once the bundled faces are loaded, and the sheet writes the largest gap
- * between the canvas and the committed table, over every label it drew, to `data-label-drift-px`
- * (T201 logs it; the bar is 2 px). The screen module (`viz-primitives.screen.tsx`) only supplies
- * the fixtures and the load.
+ * empty, error or success state of that load, which is what the sheet reports. The screen module
+ * (`viz-primitives.screen.tsx`) only supplies the fixtures and the load.
+ *
+ * The sample is the LabelBoard's dial sweep, not the dial: it draws no spokes, no centre card and no
+ * kind arcs (T212's), so its leaders are `--viz-leader` at every density, the leader being the only
+ * tie between a label and its mark here.
+ *
+ * `data-label-drift-px` on the root: the largest gap, in CSS px, between the canvas measure and the
+ * committed table over every label text the sheet drew (Inter at 12-13 px, the gallery's own
+ * strings, in the screen's language). It proves the table's advances match the canvas for those
+ * strings on this machine, which is what lets the table-based tests stand for the drawn layout. It
+ * does not cover the reading face, tracked capitals, other strings, or characters the bundled faces
+ * lack (both measures give those the same fixed advance by construction). When the canvas measure
+ * failed it reads "unmeasured", and the sheet reports the error state with an alert, so the
+ * screens tool's success check fails instead of logging a false 0.00.
  */
 
 export interface VizSample {
@@ -58,10 +92,10 @@ export interface VizSample {
   sparkline: readonly number[];
 }
 
-/** A fixed 90-day series (no random numbers): a slow rise with a weekly rhythm. */
+/** A fixed 90-day series (no random numbers): a slow rise with a weekly peak. */
 export const sampleSparkline: readonly number[] = Array.from(
   { length: 90 },
-  (_, day) => 2 + Math.round(day / 18) + ((day * 5) % 7 === 0 ? 3 : (day * 3) % 4)
+  (_, day) => Math.round(2 + day / 12) + (day % 7 === 0 ? 2 : 0)
 );
 
 /** The record's round-3 neighbours and the series: what the success fixture answers. */
@@ -82,19 +116,22 @@ export const stanceOf: Readonly<Record<FixtureKind, RelationKind>> = {
   con: "contradicts"
 };
 
+/** A meta line that names another branch starts with this; the sheet draws it as a glyph. */
+const otherBranchMark = "↗ ";
+
 const english = (locale: string) => locale !== "pt-BR";
 const titleIn = (locale: string, title: string) =>
   english(locale) ? (round3TitlesEn[title] ?? title) : title;
 const placeIn = (locale: string, place: string) =>
   english(locale) ? (round3PlacesEn[place] ?? place) : place;
+const isCross = (item: FixtureNeighbour) => item.path[0] !== round3Centre.path[0];
 
 function metaFor(translator: Translator, item: FixtureNeighbour): string {
   const same = item.path.join("›") === round3Centre.path.join("›");
-  const cross = item.path[0] !== round3Centre.path[0];
   const place = same
     ? null
-    : cross
-      ? `↗ ${placeIn(translator.locale, item.path[0] ?? "")}`
+    : isCross(item)
+      ? `${otherBranchMark}${placeIn(translator.locale, item.path[0] ?? "")}`
       : translator("viz.sample.inPlace", {
           values: { place: placeIn(translator.locale, item.path.at(-1) ?? "") }
         });
@@ -111,8 +148,7 @@ export function sampleLayout(
 ): SweepLayout {
   const dense = list.length > 12;
   const groups = round3Groups(list, {
-    header: (k, count) =>
-      `${kindWord(translator, stanceOf[k], 1)} · ${formatCount(translator.locale, count)}`,
+    header: (k, count) => kindPhrase(translator, stanceOf[k], count, "header"),
     meta: (item) => metaFor(translator, item),
     title: (item) => titleIn(translator.locale, item.title)
   });
@@ -135,7 +171,13 @@ function drawnTexts(layout: SweepLayout, dense: boolean): { text: string; font: 
         text,
         font: label.selected ? style.labelSelected : style.label
       })),
-      ...label.meta.map((text) => ({ text, font: style.meta }))
+      // A meta line's "↗ " is drawn as a path: only its words are text.
+      ...label.meta.flatMap((text) =>
+        text
+          .split(otherBranchMark)
+          .filter(Boolean)
+          .map((part) => ({ text: part, font: style.meta }))
+      )
     ])
   ];
 }
@@ -152,20 +194,40 @@ export function labelDrift(
   );
 }
 
+/** What the dial draws, padded by 8 px: the viewBox (C1-4), a pure function of the layout. */
+function drawnBox(layout: SweepLayout, cx: number, cy: number, disc: number): Box {
+  const boxes = [
+    ...layout.headers.map((header) => header.box),
+    ...layout.labels.map((label) => label.box),
+    { x0: cx - disc, y0: cy - disc, x1: cx + disc, y1: cy + disc }
+  ];
+  return {
+    x0: Math.floor(Math.min(...boxes.map((box) => box.x0)) - 8),
+    y0: Math.floor(Math.min(...boxes.map((box) => box.y0)) - 8),
+    x1: Math.ceil(Math.max(...boxes.map((box) => box.x1)) + 8),
+    y1: Math.ceil(Math.max(...boxes.map((box) => box.y1)) + 8)
+  };
+}
+
+/** The sample dial's disc radius: the outer band's edge, 12 px past the outer ring. */
+const discOf = (dense: boolean) => (dense ? 188 : 212);
+
 /**
- * The sample dial: bands, rings, leaders, marks and the sweep's labels, in SVG. A pure function of
- * the layout (one decimal), so two renders of the same input are the same string (A7). `debug`
- * draws the LabelBoard's boxes over it.
+ * The sample dial: bands, rings, leaders, marks, the kind headers with their glyphs and the sweep's
+ * labels, in SVG. A pure function of the layout and the measure (one decimal), so two renders of
+ * the same input are the same string (A7). `debug` draws the LabelBoard's boxes over it.
  */
 export function DialSample({
   layout,
   list,
   label,
+  measure,
   debug = false
 }: {
   layout: SweepLayout;
   list: readonly FixtureNeighbour[];
   label: string;
+  measure: MeasureText;
   debug?: boolean;
 }) {
   const dense = list.length > 12;
@@ -173,22 +235,22 @@ export function DialSample({
   const style = sweepStyles[dense ? "dense" : "full"];
   const rings = dense ? round3Rings.dense : round3Rings.full;
   const zones = dense ? [128, 160] : [146, 182];
-  const disc = dense ? 188 : 212;
+  const disc = discOf(dense);
   const kinds = new Map(list.map((item, index) => [fixtureId(item, index), item] as const));
-  const x0 = geometry.left - 8;
-  const y0 = geometry.top - 8;
-  const width = geometry.right - geometry.left + 16;
-  const height = geometry.bottom - geometry.top + 16;
   const { cx, cy } = geometry;
+  const view = drawnBox(layout, cx, cy, disc);
+  const width = view.x1 - view.x0;
+  const height = view.y1 - view.y0;
   const ink = (token: string) => `var(${token})`;
+  const glyphSize = 12;
   return (
     <svg
       role="img"
       aria-label={label}
       width={width}
       height={height}
-      viewBox={`${x0} ${y0} ${width} ${height}`}
-      className="block h-auto max-w-full"
+      viewBox={`${view.x0} ${view.y0} ${width} ${height}`}
+      className="mx-auto block h-auto max-w-full"
     >
       <circle
         cx={cx}
@@ -196,8 +258,8 @@ export function DialSample({
         r={disc}
         style={{ fill: ink("--surface-raised"), stroke: ink("--thread"), strokeWidth: 1 }}
       />
-      <circle cx={cx} cy={cy} r={zones[1]} style={{ fill: ink("--viz-band-2") }} />
-      <circle cx={cx} cy={cy} r={zones[0]} style={{ fill: ink("--viz-band-1") }} />
+      <circle cx={cx} cy={cy} r={zones[1]} style={{ fill: ink(band(2)) }} />
+      <circle cx={cx} cy={cy} r={zones[0]} style={{ fill: ink(band(1)) }} />
       {Object.values(rings).map((r) => (
         <circle
           key={r}
@@ -214,7 +276,7 @@ export function DialSample({
           y1={round1(leader.y1)}
           x2={round1(leader.x2)}
           y2={round1(leader.y2)}
-          style={{ stroke: ink(dense ? "--viz-leader" : "--thread"), strokeWidth: 1 }}
+          style={{ stroke: ink(leaderToken), strokeWidth: 1 }}
         />
       ))}
       {layout.marks.map((mark) => {
@@ -250,24 +312,36 @@ export function DialSample({
         );
       })}
       {layout.headers.map((header) => {
-        const hue = kind(stanceOf[header.groupId as FixtureKind]).color;
+        const scale = kind(stanceOf[header.groupId as FixtureKind]);
         const right = header.side === "R";
+        // The glyph stands in the slot the sweep reserved: at the column's edge on the right, at
+        // the box's far edge on the left (gen-relations.mjs:551).
+        const glyphX = right ? header.x : header.box.x0;
+        const glyphY = header.top + (header.height - glyphSize) / 2;
         return (
-          <text
-            key={`${header.groupId}${header.side}`}
-            x={round1(right ? header.x + style.headerGlyph : header.x)}
-            y={round1(baselineOf(header.top, header.height, style.header))}
-            textAnchor={right ? "start" : "end"}
-            style={{ ...vizTextStyle(style.header), fill: hue }}
-          >
-            {header.text}
-          </text>
+          <g key={`${header.groupId}${header.side}`} data-viz-header={header.groupId}>
+            <g
+              transform={`translate(${round1(glyphX)} ${round1(glyphY)})`}
+              style={{ color: scale.color }}
+              data-viz-header-glyph=""
+            >
+              <StanceGlyph stance={scale.glyph} size={glyphSize} />
+            </g>
+            <text
+              x={round1(right ? header.x + style.headerGlyph : header.x)}
+              y={round1(baselineOf(header.top, header.height, style.header))}
+              textAnchor={right ? "start" : "end"}
+              style={{ ...vizTextStyle(style.header), fill: scale.color }}
+            >
+              {header.text}
+            </text>
+          </g>
         );
       })}
       {layout.labels.map((each) => {
         const right = each.side === "R";
         const item = kinds.get(each.id);
-        const cross = item ? item.path[0] !== round3Centre.path[0] : false;
+        const cross = item ? isCross(item) : false;
         return (
           <g key={each.id}>
             {each.selected ? (
@@ -296,26 +370,71 @@ export function DialSample({
                 {line}
               </text>
             ))}
-            {each.meta.map((line, index) => (
-              <text
-                key={`m${index}`}
-                x={round1(each.x)}
-                y={round1(
-                  baselineOf(
-                    each.top + each.lines.length * style.lineHeight + index * style.metaLineHeight,
-                    style.metaLineHeight,
-                    style.meta
-                  )
-                )}
-                textAnchor={each.align}
-                style={{
-                  ...vizTextStyle(style.meta),
-                  fill: ink(cross ? "--text-secondary" : "--text-tertiary")
-                }}
-              >
-                {line}
-              </text>
-            ))}
+            {each.meta.map((line, index) => {
+              const top =
+                each.top + each.lines.length * style.lineHeight + index * style.metaLineHeight;
+              const baseline = round1(baselineOf(top, style.metaLineHeight, style.meta));
+              const fill = ink(cross ? "--text-secondary" : "--text-tertiary");
+              const at = line.indexOf(otherBranchMark);
+              if (at < 0)
+                return (
+                  <text
+                    key={`m${index}`}
+                    x={round1(each.x)}
+                    y={baseline}
+                    textAnchor={each.align}
+                    style={{ ...vizTextStyle(style.meta), fill }}
+                  >
+                    {line}
+                  </text>
+                );
+              // "… ↗ área": the arrow is a path in the slot the measure gave "↗ ", never a
+              // system font's character; the words before and after it are text.
+              const before = line.slice(0, at);
+              const rest = line.slice(at + otherBranchMark.length);
+              const slot = measure(otherBranchMark, style.meta);
+              const beforeWidth = measure(before, style.meta);
+              const total = beforeWidth + slot + measure(rest, style.meta);
+              const start = right ? each.x : each.x - total;
+              const size = style.meta.size;
+              const arrowX = start + beforeWidth;
+              return (
+                <g key={`m${index}`}>
+                  {before ? (
+                    <text
+                      x={round1(start)}
+                      y={baseline}
+                      textAnchor="start"
+                      style={{ ...vizTextStyle(style.meta), fill }}
+                    >
+                      {before}
+                    </text>
+                  ) : null}
+                  <path
+                    d={otherBranchPath(
+                      round1(arrowX + (slot - size) / 2 - 1),
+                      round1(top + (style.metaLineHeight - size) / 2),
+                      size
+                    )}
+                    style={{
+                      fill: "none",
+                      stroke: fill,
+                      strokeWidth: 1.25,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round"
+                    }}
+                  />
+                  <text
+                    x={round1(arrowX + slot)}
+                    y={baseline}
+                    textAnchor="start"
+                    style={{ ...vizTextStyle(style.meta), fill }}
+                  >
+                    {rest}
+                  </text>
+                </g>
+              );
+            })}
           </g>
         );
       })}
@@ -369,11 +488,14 @@ export function DialSample({
 
 function Block({
   title,
+  note,
   children,
   className,
   id
 }: {
   title: string;
+  /** A line under the title. */
+  note?: string;
   children: ReactNode;
   className?: string;
   /** A target the screens tool's `--focus` can scroll to (focusable by script only). */
@@ -384,31 +506,40 @@ function Block({
       {...(id === undefined ? {} : { id, tabIndex: -1 })}
       className={`grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface p-4 [box-shadow:var(--shadow-sheet)] focus:outline-none ${className ?? ""}`}
     >
-      <h2 className="m-0 text-xs font-semibold text-secondary-foreground">{title}</h2>
+      <div className="grid gap-1">
+        <h2 className="m-0 text-xs font-semibold text-secondary-foreground">{title}</h2>
+        {note ? <p className="m-0 text-xs text-muted-foreground">{note}</p> : null}
+      </div>
       {children}
     </section>
   );
 }
 
-/** Loading in the dial's own shape: two label columns around a disc. */
+/** Loading in the dial's own shape and size: two label columns around the 424 px disc (C1-13). */
 function DialSkeleton() {
   const column = (side: string) => (
-    <div className={`grid w-40 content-center gap-3 ${side}`}>
-      {["w-32", "w-24", "w-36", "w-28", "w-32"].map((width, index) => (
+    <div className={`grid w-48 content-center gap-5 ${side}`}>
+      {["w-40", "w-32", "w-44", "w-36", "w-40", "w-28", "w-44"].map((width, index) => (
         <Skeleton key={index} className={width} />
       ))}
     </div>
   );
   return (
-    <div className="flex h-72 items-center justify-center gap-8">
+    <div className="flex h-[560px] items-center justify-center gap-6">
       {column("justify-items-end")}
-      <Skeleton className="h-56 w-56" style={{ borderRadius: "50%" }} />
+      <Skeleton className="h-[424px] w-[424px] shrink-0" style={{ borderRadius: "50%" }} />
       {column("justify-items-start")}
     </div>
   );
 }
 
-/** The list twin's rows, in the dial's order (kind, then band, then title). */
+const bandWordKey = {
+  alta: "viz.sample.bandHigh",
+  média: "viz.sample.bandMedium",
+  baixa: "viz.sample.bandLow"
+} as const satisfies Readonly<Record<Band, string>>;
+
+/** The list twin's rows, in the dial's order (kind, then band, then title), each with its band. */
 function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): ReadoutRow[] {
   const order = round3Groups(list).flatMap((group) => group.items.map((item) => item.id));
   const indexed = list.map((item, index) => ({ item, index }));
@@ -417,21 +548,70 @@ function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): Read
   );
   return indexed.map(({ item, index }) => {
     const hue = kind(stanceOf[item.kind]).token;
-    const row: ReadoutRow = {
+    const bandWord = translator(bandWordKey[item.band]);
+    return {
       id: fixtureId(item, index),
       title: titleIn(translator.locale, item.title),
       lead: <SwatchDot token={hue} hollow={item.suggested} />,
-      meta: kindWord(translator, stanceOf[item.kind], 1)
+      meta: kindWord(translator, stanceOf[item.kind], 1),
+      trailing: item.suggested ? `${translator("viz.sample.suggested")} · ${bandWord}` : bandWord
     };
-    return item.suggested ? { ...row, trailing: translator("viz.sample.suggested") } : row;
   });
 }
 
+/**
+ * The standfirst from the sample's own numbers (C1-10): "Apoiada por 3 notas e ligada a 1 outro
+ * ramo; 3 sugestões aguardam decisão: 1 apoio, 1 exemplo, 1 contradição."
+ */
+function standfirstOf(translator: Translator, list: readonly FixtureNeighbour[]): string {
+  const { locale } = translator;
+  const supports = list.filter((item) => item.kind === "sup" && !item.suggested).length;
+  const branches = new Set(list.filter(isCross).map((item) => item.path[0])).size;
+  const facts = joinPhrases(locale, [
+    supports > 0
+      ? translator("viz.sample.supportedBy", {
+          values: { notes: countPhrase(translator, "notes", supports) }
+        })
+      : "",
+    branches > 0
+      ? pluralize(
+          translator,
+          { one: "viz.sample.otherBranchesOne", other: "viz.sample.otherBranchesOther" },
+          branches
+        )
+      : ""
+  ]);
+  const suggested = list.filter((item) => item.suggested);
+  const byKind = kindOrder.flatMap((k) => {
+    const count = suggested.filter((item) => stanceOf[item.kind] === k).length;
+    return count > 0 ? [`${formatCount(locale, count)} ${kindWord(translator, k, count)}`] : [];
+  });
+  const awaiting =
+    suggested.length > 0
+      ? pluralize(
+          translator,
+          { one: "viz.sample.awaitingOne", other: "viz.sample.awaitingOther" },
+          suggested.length,
+          {
+            suggestions: countPhrase(translator, "suggestions", suggested.length),
+            kinds: byKind.join(", ")
+          }
+        )
+      : "";
+  return `${sentenceCase([facts, awaiting].filter(Boolean).join("; "), locale)}.`;
+}
+
 function ScalesBlock({ translator }: { translator: Translator }) {
+  const cells = [
+    { step: 0, key: "viz.sample.cellNone" },
+    { step: 1, key: "viz.sample.cellSome" },
+    { step: 2, key: "viz.sample.cellMany" }
+  ] as const;
   return (
     <Block title={translator("viz.sample.blocks.scales")}>
-      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 text-sm">
-        {allKinds.map((k) => {
+      {/* The kinds in the dial's clockwise order, read down each column (C1-11). */}
+      <ul className="m-0 grid list-none grid-flow-col grid-rows-3 gap-x-4 gap-y-2 p-0 text-sm">
+        {kindOrder.map((k) => {
           const scale = kind(k);
           return (
             <li key={k} className="flex items-center gap-2">
@@ -444,17 +624,26 @@ function ScalesBlock({ translator }: { translator: Translator }) {
           );
         })}
       </ul>
-      <div className="flex flex-wrap items-center gap-4 text-xs text-secondary-foreground">
-        <span className="inline-flex items-center gap-1">
-          {[1, 2, 3, 4, 5].map((step) => (
-            <SwatchBox key={step} token={seq(step)} outlined={step < 3} width={22} height={14} />
-          ))}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          {([0, 1, 2] as const).map((step) => (
-            <SwatchBox key={step} token={cell(step)} outlined width={22} height={14} />
-          ))}
-        </span>
+      <div className="flex flex-wrap items-start gap-6 text-xs text-secondary-foreground">
+        <figure className="m-0 grid gap-1">
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((step) => (
+              <SwatchBox key={step} token={seq(step)} outlined={step < 3} width={22} height={14} />
+            ))}
+          </span>
+          <figcaption>{translator("viz.sample.ramp")}</figcaption>
+        </figure>
+        <figure className="m-0 grid gap-1">
+          <span className="inline-flex items-start gap-2">
+            {cells.map(({ step, key }) => (
+              <span key={step} className="grid justify-items-center gap-1">
+                <SwatchBox token={cell(step)} outlined width={22} height={14} />
+                <span>{translator(key)}</span>
+              </span>
+            ))}
+          </span>
+          <figcaption>{translator("viz.sample.cells")}</figcaption>
+        </figure>
       </div>
       <ul className="m-0 grid list-none gap-1 p-0">
         {[3, -2, 0].map((value) => {
@@ -488,6 +677,37 @@ function ScalesBlock({ translator }: { translator: Translator }) {
           );
         })}
       </ul>
+      <div className="grid gap-1 border-t border-border pt-3">
+        <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
+          {translator("viz.sample.blocks.legend")}
+        </h3>
+        <HowToRead
+          label={translator("viz.howToRead.label")}
+          items={[
+            {
+              id: "decided",
+              mark: <SwatchSpoke token={kind("supports").token} />,
+              text: translator("viz.sample.decided")
+            },
+            {
+              id: "suggested",
+              mark: <SwatchSpoke token={kind("supports").token} dashed />,
+              text: translator("viz.sample.suggested")
+            },
+            {
+              id: "arc",
+              mark: <SwatchArc tokens={[kind("supports").token, kind("contradicts").token]} />,
+              text: translator("viz.sample.arc")
+            },
+            { id: "band", mark: <BandStrip />, text: translator("viz.sample.ring") },
+            {
+              id: "branch",
+              mark: <SwatchOtherBranch />,
+              text: translator("viz.sample.otherBranch")
+            }
+          ]}
+        />
+      </div>
     </Block>
   );
 }
@@ -510,7 +730,7 @@ function HeadlinesBlock({ translator }: { translator: Translator }) {
             <tr key={name} className="border-b border-border last:border-b-0">
               {[0, 1, 2, 40].map((count) => (
                 <td key={count} className="py-1 pr-3 tabular-nums">
-                  {pluralize(translator, vizHeadlineTemplates[name], count)}
+                  {pluralize(translator, vizHeadlineTemplates[name], count) || "—"}
                 </td>
               ))}
             </tr>
@@ -536,7 +756,9 @@ export function VizPrimitivesSheet({
 }) {
   const [state, setState] = useState<SampleState>({ status: "loading" });
   const [view, setView] = useState<ChartView>("chart");
-  const measure = useVizMeasure(tableMeasure);
+  const { measure, source } = useVizMeasureState(tableMeasure);
+  // The canvas failed in a renderer (not a server render, where the table is the measure).
+  const canvasFailed = source === "fallback" && typeof document !== "undefined";
   const fetchSample = useCallback(() => {
     loadSample().then(
       (sample) => setState({ status: "ready", sample }),
@@ -565,15 +787,17 @@ export function VizPrimitivesSheet({
   }, [sample, measure, translator]);
   const drift = useMemo(
     () =>
-      layouts && measure
+      layouts && measure && !canvasFailed
         ? labelDrift(measure, [
             ...drawnTexts(layouts.full, false),
             ...drawnTexts(layouts.dense, true)
           ])
         : null,
-    [layouts, measure]
+    [layouts, measure, canvasFailed]
   );
 
+  const kickerPlain = translator("viz.sample.kickerPlain");
+  const centreTitle = titleIn(translator.locale, round3Centre.title);
   const chartState: ChartState =
     state.status === "error"
       ? {
@@ -588,19 +812,28 @@ export function VizPrimitivesSheet({
         : sample.neighbours11.length === 0
           ? {
               status: "empty",
-              headline: translator("viz.states.emptyHeadline"),
-              body: translator("viz.states.emptyBody")
+              headline: translator("viz.sample.emptyHeadline"),
+              body: translator("viz.sample.emptyBody"),
+              action: <Button variant="secondary">{translator("viz.sample.emptyAction")}</Button>
             }
           : { status: "ready" };
-  const sheetState = chartState.status === "ready" ? "success" : chartState.status;
+  const sheetState = canvasFailed
+    ? "error"
+    : chartState.status === "ready"
+      ? "success"
+      : chartState.status;
   const list = sample?.neighbours11 ?? [];
   const suggestions = list.filter((item) => item.suggested).length;
-  const kicker = list.length
+  const ready = chartState.status === "ready";
+  // Kicker and headline stay in empty and error, so the person knows which chart it is (C2-12).
+  const kicker = ready
     ? translator("viz.sample.kicker", {
         values: { connections: countPhrase(translator, "connections", list.length) }
       })
-    : "";
-  const headline = list.length
+    : chartState.status === "loading"
+      ? ""
+      : kickerPlain;
+  const headline = ready
     ? sentenceCase(
         pluralize(
           translator,
@@ -613,19 +846,42 @@ export function VizPrimitivesSheet({
         ),
         translator.locale
       )
-    : "";
+    : chartState.status === "loading"
+      ? ""
+      : centreTitle;
   const rows = rowsOf(translator, list);
   const selectedId = layouts?.full.labels.find((each) => each.selected)?.id ?? null;
   const selected = list.find((item, index) => fixtureId(item, index) === selectedId);
+  const footer = list.length
+    ? `${countPhrase(translator, "connections", list.length)}, ${pluralize(
+        translator,
+        { one: "viz.sample.footerSuggestedOne", other: "viz.sample.footerSuggestedOther" },
+        suggestions
+      )}`
+    : "";
+  const driftText =
+    drift === null
+      ? null
+      : new Intl.NumberFormat(translator.locale, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }).format(drift);
+  const driftAttribute = canvasFailed ? "unmeasured" : drift === null ? null : drift.toFixed(2);
+  const lastValue = sample?.sparkline.at(-1) ?? 0;
 
   return (
     <div
       data-surface="viz-primitives"
       data-state={sheetState}
-      {...(drift === null ? {} : { "data-label-drift-px": drift.toFixed(2) })}
+      {...(driftAttribute === null ? {} : { "data-label-drift-px": driftAttribute })}
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{translator("viz.sample.title")}</h1>
+      {canvasFailed ? (
+        <p role="alert" className="m-0 text-sm text-secondary-foreground">
+          {translator("viz.sample.driftUnmeasured")}
+        </p>
+      ) : null}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Block title={translator("viz.sample.blocks.chart")}>
           <ChartFrame
@@ -633,10 +889,12 @@ export function VizPrimitivesSheet({
             label={translator("viz.sample.blocks.chart")}
             kicker={kicker}
             headline={headline}
-            standfirst={layouts ? translator("viz.sample.standfirst") : ""}
+            standfirst={layouts ? standfirstOf(translator, list) : ""}
             state={chartState}
             chart={
-              layouts ? <DialSample layout={layouts.full} list={list} label={headline} /> : null
+              layouts && measure ? (
+                <DialSample layout={layouts.full} list={list} label={headline} measure={measure} />
+              ) : null
             }
             table={<ReadoutList label={translator("viz.sample.listLabel")} rows={rows} />}
             twin="list"
@@ -656,15 +914,16 @@ export function VizPrimitivesSheet({
                     mark: <SwatchDot token={kind("supports").token} hollow />,
                     text: translator("viz.sample.suggested")
                   },
+                  { id: "ring", mark: <BandStrip />, text: translator("viz.sample.ring") },
                   {
-                    id: "ring",
-                    mark: <SwatchBox token="--viz-band-1" outlined width={30} height={11} />,
-                    text: translator("viz.sample.ring")
+                    id: "branch",
+                    mark: <SwatchOtherBranch />,
+                    text: translator("viz.sample.otherBranch")
                   }
                 ]}
               />
             }
-            footer={countPhrase(translator, "connections", list.length)}
+            footer={footer}
             skeleton={<DialSkeleton />}
           />
         </Block>
@@ -672,26 +931,33 @@ export function VizPrimitivesSheet({
           {selected && layouts ? (
             <Readout
               label={translator("viz.readout.label")}
-              kicker={kindWord(translator, stanceOf[selected.kind], 1)}
               title={titleIn(translator.locale, selected.title)}
               path={selected.path.map((place) => placeIn(translator.locale, place))}
-              facts={[
-                {
-                  id: "decided",
-                  label: translator("viz.sample.decided"),
-                  value: formatCount(translator.locale, list.length - suggestions)
-                },
-                {
-                  id: "suggestions",
-                  label: translator("viz.sample.suggested"),
-                  value: formatCount(translator.locale, suggestions)
-                }
+              lines={[
+                `${kindPhrase(translator, stanceOf[selected.kind], 1, "readout")} · ${translator(
+                  "viz.sample.confidence",
+                  { values: { band: translator(bandWordKey[selected.band]) } }
+                )}`
               ]}
             >
               <ReadoutSection
                 title={translator("viz.sample.listLabel")}
                 count={formatCount(translator.locale, rows.length)}
               >
+                <p className="m-0 text-xs tabular-nums text-secondary-foreground">
+                  {`${pluralize(
+                    translator,
+                    { one: "viz.sample.decidedCountOne", other: "viz.sample.decidedCountOther" },
+                    list.length - suggestions
+                  )} · ${pluralize(
+                    translator,
+                    {
+                      one: "viz.sample.suggestedCountOne",
+                      other: "viz.sample.suggestedCountOther"
+                    },
+                    suggestions
+                  )}`}
+                </p>
                 <ReadoutList
                   label={translator("viz.sample.listLabel")}
                   rows={rows.slice(0, 5)}
@@ -701,17 +967,24 @@ export function VizPrimitivesSheet({
             </Readout>
           ) : null}
           {sample && sample.sparkline.length > 0 ? (
-            <Sparkline
-              values={sample.sparkline}
-              label={translator("viz.sample.sparkline", {
-                values: {
-                  first: formatCount(translator.locale, sample.sparkline[0] ?? 0),
-                  last: formatCount(translator.locale, sample.sparkline.at(-1) ?? 0)
-                }
-              })}
-              lastText={formatCount(translator.locale, sample.sparkline.at(-1) ?? 0)}
-              width={240}
-            />
+            <figure className="m-0 grid gap-1">
+              <Sparkline
+                values={sample.sparkline}
+                label={translator("viz.sample.sparkline", {
+                  values: {
+                    first: formatCount(translator.locale, sample.sparkline[0] ?? 0),
+                    last: formatCount(translator.locale, lastValue)
+                  }
+                })}
+                lastText={translator("viz.sample.today", {
+                  values: { count: formatCount(translator.locale, lastValue) }
+                })}
+                width={220}
+              />
+              <figcaption className="text-xs text-secondary-foreground">
+                {translator("viz.sample.sparklineCaption")}
+              </figcaption>
+            </figure>
           ) : null}
           <figure className="m-0 flex items-center gap-3 text-xs text-secondary-foreground">
             <svg aria-hidden="true" width={48} height={48} viewBox="0 0 48 48" className="block">
@@ -722,13 +995,18 @@ export function VizPrimitivesSheet({
           </figure>
         </Block>
       </div>
-      <Block id="viz-label-board" title={translator("viz.sample.blocks.board")}>
-        {layouts ? (
+      <Block
+        id="viz-label-board"
+        title={translator("viz.sample.blocks.board")}
+        note={translator("viz.sample.boardNote")}
+      >
+        {layouts && measure ? (
           <>
             <DialSample
               layout={layouts.dense}
               list={sample?.neighbours40 ?? []}
               label={translator("viz.sample.blocks.board")}
+              measure={measure}
               debug
             />
             <HowToRead
@@ -746,27 +1024,24 @@ export function VizPrimitivesSheet({
                 },
                 {
                   id: "lines",
-                  mark: <SwatchLine token="--viz-leader" strokeWidth={1} />,
+                  mark: <SwatchLine token={leaderToken} strokeWidth={1} />,
                   text: translator("viz.sample.debugLines")
                 }
               ]}
             />
-            {drift !== null ? (
+            {driftText !== null ? (
               <p className="m-0 text-xs tabular-nums text-secondary-foreground">
-                {translator("viz.sample.drift", {
-                  values: {
-                    px: new Intl.NumberFormat(translator.locale, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    }).format(drift)
-                  }
-                })}
+                {translator("viz.sample.drift", { values: { px: driftText } })}
               </p>
             ) : null}
           </>
         ) : null}
       </Block>
-      <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      <div
+        id="viz-lower"
+        tabIndex={-1}
+        className="grid min-w-0 gap-4 focus:outline-none xl:grid-cols-2"
+      >
         <ScalesBlock translator={translator} />
         <HeadlinesBlock translator={translator} />
       </div>

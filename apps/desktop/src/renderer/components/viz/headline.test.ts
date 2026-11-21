@@ -8,6 +8,7 @@ import {
   pluralize,
   sentenceCase,
   vizHeadlineTemplates,
+  type PluralTemplate,
   type VizCountName
 } from "./headline";
 
@@ -21,9 +22,15 @@ describe("headline templates: each on 0, 1, 2 and 40 in each language (A9)", () 
       for (const name of names)
         for (const count of numbers) {
           const text = countPhrase(t, name, count);
-          expect(text, `${locale} ${name} ${count}`).toContain(formatCount(locale, count));
           expect(text).not.toMatch(/\{|\}|\[\[missing/u);
+          const zero = (vizHeadlineTemplates[name] as PluralTemplate).zero;
+          if (count === 0 && zero !== undefined) continue;
+          expect(text, `${locale} ${name} ${count}`).toContain(formatCount(locale, count));
         }
+      // Zero never reads as invalid copy: no "e mais 0", no "+0 em 7 dias".
+      expect(countPhrase(t, "andMore", 0)).toBe("");
+      expect(countPhrase(t, "newThisWeek", 0)).not.toMatch(/(^|\s)\+?0(\s|$)/u);
+      expect(countPhrase(t, "newThisWeek", 0).length).toBeGreaterThan(0);
     });
 
   it("chooses the singular for one and the plural for the rest, with Brazilian Portuguese's plural zero", () => {
@@ -52,6 +59,8 @@ describe("headline templates: each on 0, 1, 2 and 40 in each language (A9)", () 
   });
 
   it("writes numbers in the language's digits", () => {
+    // French groups with a narrow no-break space the bundled faces lack: it becomes U+00A0.
+    expect(formatCount("fr", 3000)).toBe("3 000");
     expect(countPhrase(createTranslator("pt-BR"), "notes", 3000)).toBe("3.000 notas");
     expect(countPhrase(createTranslator("en"), "notes", 3000)).toBe("3,000 notes");
   });

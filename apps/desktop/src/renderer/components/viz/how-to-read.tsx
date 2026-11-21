@@ -138,3 +138,116 @@ export function SwatchDot({
     </svg>
   );
 }
+
+/**
+ * A disc and its spoke (design round 4: "disc + spoke · decidida"), or the hollow disc and the
+ * dashed spoke of a suggestion (6-4 dashes, as the dial draws them).
+ */
+export function SwatchSpoke({ token, dashed = false }: { token: string; dashed?: boolean }) {
+  return (
+    <svg width={26} height={10} viewBox="0 0 26 10" className="block">
+      <line
+        x1={0}
+        y1={5}
+        x2={16}
+        y2={5}
+        style={{
+          stroke: `var(${token})`,
+          strokeWidth: 2,
+          strokeDasharray: dashed ? "6 4" : "none"
+        }}
+      />
+      <circle
+        cx={21}
+        cy={5}
+        r={dashed ? 3.25 : 4}
+        style={
+          dashed
+            ? { fill: "var(--surface-raised)", stroke: `var(${token})`, strokeWidth: 1.5 }
+            : { fill: `var(${token})` }
+        }
+      />
+    </svg>
+  );
+}
+
+/** Two kind arcs meeting (round 4: "arco = tipo de conexão"): two hues on one 3 px arc. */
+export function SwatchArc({ tokens }: { tokens: readonly [string, string] }) {
+  return (
+    <svg width={26} height={12} viewBox="0 0 26 12" className="block">
+      <path
+        d="M2 10 A 14 14 0 0 1 12.4 3.1"
+        style={{ fill: "none", stroke: `var(${tokens[0]})`, strokeWidth: 3 }}
+      />
+      <path
+        d="M14 2.8 A 14 14 0 0 1 24 10"
+        style={{ fill: "none", stroke: `var(${tokens[1]})`, strokeWidth: 3 }}
+      />
+    </svg>
+  );
+}
+
+/**
+ * The three confidence steps in a strip (round 4): the alta band, the média band and the sheet,
+ * with `--thread` dividers, outlined in `--border-strong` so the lightest step still reads.
+ */
+export function BandStrip() {
+  return (
+    <svg width={30} height={11} viewBox="0 0 30 11" className="block">
+      <rect x={0.5} y={0.5} width={10} height={10} style={{ fill: "var(--viz-band-1)" }} />
+      <rect x={10.5} y={0.5} width={9} height={10} style={{ fill: "var(--viz-band-2)" }} />
+      <rect x={19.5} y={0.5} width={10} height={10} style={{ fill: "var(--surface-raised)" }} />
+      <line
+        x1={10.5}
+        y1={0.5}
+        x2={10.5}
+        y2={10.5}
+        style={{ stroke: "var(--thread)", strokeWidth: 1 }}
+      />
+      <line
+        x1={19.5}
+        y1={0.5}
+        x2={19.5}
+        y2={10.5}
+        style={{ stroke: "var(--thread)", strokeWidth: 1 }}
+      />
+      <rect
+        x={0.5}
+        y={0.5}
+        width={29}
+        height={10}
+        rx={2}
+        style={{ fill: "none", stroke: "var(--border-strong)", strokeWidth: 1 }}
+      />
+    </svg>
+  );
+}
+
+/**
+ * The "another branch" arrow as a path, so it is drawn in the chart's own stroke and never by a
+ * system font's "↗" (T200 review C2-06). Its box is `size` px square with its top left at (x, y).
+ */
+export function otherBranchPath(x: number, y: number, size: number): string {
+  const k = size / 12;
+  const p = (px: number, py: number) =>
+    `${Math.round((x + px * k) * 10) / 10} ${Math.round((y + py * k) * 10) / 10}`;
+  return `M${p(2.5, 9.5)} L${p(9.5, 2.5)} M${p(4, 2.5)} L${p(9.5, 2.5)} L${p(9.5, 8)}`;
+}
+
+/** The "another branch" arrow as a swatch (the footer's "↗ = outro ramo"), in the text colour. */
+export function SwatchOtherBranch({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
+      <path
+        d={otherBranchPath(0, 0, size)}
+        style={{
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.25,
+          strokeLinecap: "round",
+          strokeLinejoin: "round"
+        }}
+      />
+    </svg>
+  );
+}

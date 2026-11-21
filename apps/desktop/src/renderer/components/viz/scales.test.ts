@@ -2,7 +2,21 @@ import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { graphStanceTokenNames } from "../graph/graph-tokens";
-import { allKinds, cell, delta, kind, kindOrder, kindWord, seq, seqStepOf } from "./scales";
+import {
+  allKinds,
+  band,
+  cell,
+  delta,
+  flow,
+  kind,
+  kindOrder,
+  kindPhrase,
+  kindWord,
+  leaderToken,
+  loss,
+  seq,
+  seqStepOf
+} from "./scales";
 
 describe("kind: a relation kind is a token, a glyph and a word", () => {
   it("maps each of the six kinds to its --stance-* token, its own glyph and its noun keys", () => {
@@ -70,10 +84,60 @@ describe("ordered scales", () => {
   });
 
   it("delta prints its sign (a true minus), gains on the ramp, losses on the loss pair, zero without a bar", () => {
-    expect(delta(3)).toEqual({ sign: 1, text: "+3", token: "--viz-seq-4", length: 12 });
-    expect(delta(-2)).toEqual({ sign: -1, text: "−2", token: "--viz-loss-2", length: 8 });
-    expect(delta(0)).toEqual({ sign: 0, text: "0", token: null, length: 0 });
+    expect(delta(3, { locale: "en" })).toEqual({
+      sign: 1,
+      text: "+3",
+      token: "--viz-seq-4",
+      length: 12
+    });
+    expect(delta(-2, { locale: "en" })).toEqual({
+      sign: -1,
+      text: "−2",
+      token: "--viz-loss-2",
+      length: 8
+    });
+    expect(delta(0, { locale: "en" })).toEqual({ sign: 0, text: "0", token: null, length: 0 });
     expect(delta(1200, { locale: "pt-BR", pxPerUnit: 0.1 }).text).toBe("+1.200");
     expect(delta(-1200, { locale: "en" }).text).toBe("−1,200");
+  });
+
+  it("names the other tokens later charts need, by name only (N5)", () => {
+    expect([band(1), band(2), leaderToken, flow("stay"), flow("moved"), loss(1), loss(2)]).toEqual([
+      "--viz-band-1",
+      "--viz-band-2",
+      "--viz-leader",
+      "--viz-flow-stay",
+      "--viz-seq-3",
+      "--viz-loss-1",
+      "--viz-loss-2"
+    ]);
+  });
+});
+
+describe("kind phrases: a kind as a relation to the note at the centre (D-V12)", () => {
+  it("reads the record's forms in Brazilian Portuguese", () => {
+    const pt = createTranslator("pt-BR", { missingKeyBehavior: "throw" });
+    const nb = " ";
+    expect(kindPhrase(pt, "supports", 4, "header")).toBe(`apoiam esta nota ·${nb}4`);
+    expect(kindPhrase(pt, "supports", 1, "header")).toBe(`apoia esta nota ·${nb}1`);
+    expect(kindPhrase(pt, "example_of", 4, "header")).toBe(`são exemplos desta nota ·${nb}4`);
+    expect(kindPhrase(pt, "depends_on", 2, "header")).toBe(`esta nota depende de${nb}2`);
+    expect(kindPhrase(pt, "supports", 1, "readout")).toBe("apoia esta nota");
+    expect(kindPhrase(pt, "depends_on", 1, "readout")).toBe("esta nota depende desta");
+    expect(kindPhrase(pt, "supports", 4, "chip")).toBe(`4${nb}apoiam`);
+    expect(kindPhrase(pt, "example_of", 1, "chip")).toBe(`1${nb}é exemplo`);
+    expect(kindPhrase(pt, "depends_on", 2, "chip")).toBe(`depende de${nb}2`);
+  });
+
+  it("has every form of every kind in each language, with its count", () => {
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale, { missingKeyBehavior: "throw" });
+      for (const k of allKinds)
+        for (const count of [1, 2, 40]) {
+          expect(kindPhrase(t, k, count, "header"), `${locale} ${k}`).toContain(String(count));
+          expect(kindPhrase(t, k, count, "chip")).toContain(String(count));
+          expect(kindPhrase(t, k, count, "readout").length).toBeGreaterThan(0);
+        }
+    }
   });
 });

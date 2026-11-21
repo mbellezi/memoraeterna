@@ -15,17 +15,27 @@ import { isSingular } from "../../lib/plural";
  * namespace and use the same helpers (`pluralize`, `joinPhrases`, `sentenceCase`).
  */
 
-/** A message pair chosen by a count. */
+/** A message pair chosen by a count, with an optional form for zero. */
 export interface PluralTemplate {
   one: MessageKey;
   other: MessageKey;
+  /**
+   * What zero says when the plural form would read as invalid copy ("+0 em 7 dias", "e mais 0"):
+   * a message ("nenhuma nova em 7 dias"), or null for nothing at all. Absent, zero takes the
+   * locale's plural rule ("0 notas").
+   */
+  zero?: MessageKey | null;
 }
 
 /** The count phrases every chart shares: "1 nota", "40 notas", "e mais 3", "+9 em 7 dias". */
 export const vizHeadlineTemplates = {
-  andMore: { one: "viz.headline.andMoreOne", other: "viz.headline.andMoreOther" },
+  andMore: { one: "viz.headline.andMoreOne", other: "viz.headline.andMoreOther", zero: null },
   connections: { one: "viz.headline.connectionsOne", other: "viz.headline.connectionsOther" },
-  newThisWeek: { one: "viz.headline.newThisWeekOne", other: "viz.headline.newThisWeekOther" },
+  newThisWeek: {
+    one: "viz.headline.newThisWeekOne",
+    other: "viz.headline.newThisWeekOther",
+    zero: "viz.headline.newThisWeekZero"
+  },
   notes: { one: "viz.headline.notesOne", other: "viz.headline.notesOther" },
   subtopics: { one: "viz.headline.subtopicsOne", other: "viz.headline.subtopicsOther" },
   suggestions: { one: "viz.headline.suggestionsOne", other: "viz.headline.suggestionsOther" },
@@ -34,14 +44,18 @@ export const vizHeadlineTemplates = {
 
 export type VizCountName = keyof typeof vizHeadlineTemplates;
 
-/** A number in the locale's digits ("3.000" in pt-BR, "3,000" in en). */
+/**
+ * A number in the locale's digits ("3.000" in pt-BR, "3,000" in en). French groups with U+202F,
+ * which the bundled faces lack (a system font would draw it): it becomes a no-break space.
+ */
 export function formatCount(locale: string, value: number): string {
-  return new Intl.NumberFormat(locale).format(value);
+  return new Intl.NumberFormat(locale).format(value).replace(/ /gu, " ");
 }
 
 /**
  * The message of `template` for `count`, filled: `{count}` takes the formatted count, and every
- * number among `values` is formatted too.
+ * number among `values` is formatted too. Zero takes the template's `zero` form when it has one
+ * (null: the empty string).
  */
 export function pluralize(
   t: Translator,
@@ -49,6 +63,8 @@ export function pluralize(
   count: number,
   values: Readonly<Record<string, InterpolationValue>> = {}
 ): string {
+  if (count === 0 && template.zero !== undefined)
+    return template.zero === null ? "" : t(template.zero);
   const filled: Record<string, InterpolationValue> = { count: formatCount(t.locale, count) };
   for (const [name, value] of Object.entries(values))
     filled[name] = typeof value === "number" ? formatCount(t.locale, value) : value;
