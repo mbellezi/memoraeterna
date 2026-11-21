@@ -10,6 +10,13 @@ import type { AiService } from "./ai-service.js";
 import { noteMatchDecisionOperations } from "./ai-task-parameters.js";
 import { compareContent, contentKey } from "./content-order.js";
 import {
+  createLiveTokenCap,
+  reachedLiveTokenCap,
+  readLiveTokenCapFile,
+  type LiveTokenCap,
+  type LiveTokenCapRecord
+} from "./golden-token-cap.js";
+import {
   atomicNoteMatchingVersion,
   buildBatchRerankPrompt,
   parseBatchRerankOutput
@@ -261,6 +268,8 @@ export interface NotePairVerdictsReport {
   settings: { maxRerankOutputTokens: number };
   contentLanguage: string;
   cassette: Pick<AiCassetteStats, "mode" | "directory" | "served" | "recorded" | "misses"> | null;
+  /** With a cap file only (F6 D54): the start cap, the cap in force and every raise. */
+  tokenCap?: LiveTokenCapRecord;
   totals: Record<string, number>;
   calls: NoteCallReport[];
   pairs: NotePairVerdict[];
@@ -273,6 +282,8 @@ export interface NotePairVerdictsInput {
   maxRerankOutputTokens: number;
   contentLanguage: string;
   cassette: { stats(): AiCassetteStats } | null;
+  /** The live-token cap in force (D54); without it the stop reads the cassette's own cap. */
+  tokenCap?: LiveTokenCap;
   now?: () => Date;
   /** Called with the report after every call (state `running`) and at the end (state `finished`). */
   onUpdate?: (report: NotePairVerdictsReport) => void | Promise<void>;
@@ -517,6 +528,8 @@ export async function runNotePairVerdicts(
   const publish = async () => {
     report.totals = totals(report);
     report.cassette = cassetteStats();
+    const capRecord = input.tokenCap?.record();
+    if (capRecord) report.tokenCap = capRecord;
     await input.onUpdate?.(report);
   };
   let stopReason: { status: NotePairRunStatus; reason: string } | null = null;
@@ -550,11 +563,7 @@ export async function runNotePairVerdicts(
           status: "diverged",
           reason: "a call missed the replay cassette: the request differs from every recorded one"
         };
-      else if (
-        after?.mode === "record" &&
-        after.maxLiveTokens !== null &&
-        after.liveTokens >= after.maxLiveTokens
-      )
+      else if (after?.mode === "record" && reachedLiveTokenCap(after, input.tokenCap))
         stopReason = {
           status: "token_limit",
           reason: "the live token cap (MEMORA_GOLDEN_MAX_TOKENS) was reached"
@@ -618,6 +627,8 @@ export interface GoldenNotePairsEnvironment {
   pairsPath: string;
   /** Cap on live remote tokens: required when recording. */
   maxLiveTokens: number | null;
+  /** MEMORA_GOLDEN_MAX_TOKENS_FILE (F6 D54): raises the cap while a recording runs. Absent when not set. */
+  maxLiveTokensFile?: string;
   /** MEMORA_GOLDEN_EXIT=1: quit when the pairs are judged. */
   exitWhenDone: boolean;
 }
@@ -639,9 +650,11 @@ export function readGoldenNotePairsEnvironment(
   const limit = rawLimit ? Number(rawLimit) : null;
   if (limit !== null && (!Number.isSafeInteger(limit) || limit <= 0))
     throw new Error("MEMORA_GOLDEN_MAX_TOKENS must be a positive integer");
+  const capFile = readLiveTokenCapFile(env, options);
   return {
     pairsPath: resolve(options.workspaceRoot, raw),
     maxLiveTokens: limit,
+    ...(capFile ? { maxLiveTokensFile: capFile } : {}),
     exitWhenDone: env.MEMORA_GOLDEN_EXIT === "1"
   };
 }
@@ -687,15 +700,27 @@ export async function prepareGoldenNotePairs(
     );
   const file = await readNotePairsFile(environment.pairsPath);
   const calls = planCalls(file.content).length;
-  // A recording may spend the remote route: past the cap the cassette makes no further provider call.
-  if (cassette.mode === "record") options.cassette.limitLiveTokens(environment.maxLiveTokens);
   const log = (event: string, data: Record<string, unknown> = {}) =>
     (
       options.log ??
       ((name, payload) =>
         console.log("GOLDEN_NOTE_PAIRS", JSON.stringify({ event: name, ...payload })))
     )(event, data);
-  log("prepared", { pairs: file.content.pairs.length, calls, cassette: cassette.mode });
+  // A recording re-reads its cap file at every check; a replay has no cap and ignores the file (D54).
+  const tokenCap = createLiveTokenCap({
+    start: environment.maxLiveTokens,
+    filePath: cassette.mode === "record" ? (environment.maxLiveTokensFile ?? null) : null,
+    log,
+    ...(options.now ? { now: options.now } : {})
+  });
+  // A recording may spend the remote route: past the cap the cassette makes no further provider call.
+  if (cassette.mode === "record") options.cassette.limitLiveTokens(tokenCap.limit());
+  log("prepared", {
+    pairs: file.content.pairs.length,
+    calls,
+    cassette: cassette.mode,
+    ...(tokenCap.filePath ? { capFile: tokenCap.filePath } : {})
+  });
   const now = options.now ?? (() => new Date());
   return {
     pairs: file.content.pairs.length,
@@ -716,6 +741,7 @@ export async function prepareGoldenNotePairs(
           maxRerankOutputTokens: app.atomicNoteMatchingSettings.maxRerankOutputTokens,
           contentLanguage: app.contentLanguage ?? "en",
           cassette: options.cassette,
+          tokenCap,
           ...(options.now ? { now: options.now } : {}),
           onUpdate: async (current) => {
             await writeNotePairVerdicts(runDirectory, current);

@@ -103,7 +103,21 @@ const cassetteSchema = z
         })
         .strict()
     ),
-    missDetails: z.array(z.object({ taskType: z.string(), key: z.string() }).loose())
+    missDetails: z.array(z.object({ taskType: z.string(), key: z.string() }).loose()),
+    /** Live calls refused at the cap (F6 D54): present only when there was one. */
+    tokenLimitRefusals: count.optional(),
+    /** With a cap file only (F6 D54): the start cap, the cap in force at the end and every raise. */
+    tokenCap: z
+      .object({
+        file: z.string(),
+        start: count.nullable(),
+        final: count.nullable(),
+        capRaises: z.array(
+          z.object({ at: z.string(), from: count, to: count, liveTokens: count }).strict()
+        )
+      })
+      .strict()
+      .optional()
   })
   .strict();
 

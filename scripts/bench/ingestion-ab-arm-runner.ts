@@ -8,6 +8,10 @@
  *   app.log             the app's output (breaker moves are read from it)
  *   golden-summary.json the golden runner's `summary.json`, copied
  *   cassette/           the arm's cassette: empty for A1, a stripped copy of A1's (extraction mode) for the others
+ *   cap                 the arm's cap file (F6 D54, `MEMORA_GOLDEN_MAX_TOKENS_FILE`): absent until `--raise-cap` writes it;
+ *                       the app re-reads it at every check and it only raises the cap (named only on a build that holds
+ *                       golden-token-cap.ts)
+ *   cap-raises.json     every raise `--raise-cap` filed, written only by it, under cap-raises.lock (never in arm.json)
  *   export.json         written afterwards by `ab:ingestion --export`, from the arm's scratch database
  *
  * It refuses, with a named reason and a non-zero exit, rather than guess: a run with no registered commit or a worktree
@@ -23,10 +27,12 @@ import { existsSync } from "node:fs";
 import {
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   realpath,
   rename,
+  rm,
   stat,
   writeFile
 } from "node:fs/promises";
@@ -35,6 +41,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { defaultDecisionsLimits } from "@app/ai";
 import { z } from "zod";
 
+import { parseLiveTokenCap } from "../../apps/desktop/src/main/services/golden-token-cap.ts";
 import { goldenRecordLanesName } from "../../apps/desktop/src/main/services/topics-e2e/record-retry.ts";
 import { otherLocalModelJobs } from "../spikes/topic-tree/local-model-slot.ts";
 import {
@@ -135,6 +142,9 @@ export const armRecordSchema = z.object({
   summary: z.string().nullable()
 });
 export type ArmRecord = z.infer<typeof armRecordSchema>;
+
+/** The arm's cap file, in its record folder (`MEMORA_GOLDEN_MAX_TOKENS_FILE` of the child). */
+export const capFileName = "cap";
 
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u;
 
@@ -420,6 +430,8 @@ export interface ArmRequest {
   parentEnv?: Readonly<Record<string, string | undefined>> | undefined;
   /** The wall-clock stop of the arm in minutes (default {@link defaultMaxWallMinutes}). */
   maxWallMinutes?: number | undefined;
+  /** Whether the run's build commit holds the cap-file module (`git cat-file -e`); tests replace it. */
+  commitHasCapFile?: ((root: string, commit: string) => Promise<boolean>) | undefined;
 }
 
 /** Six hours: longer than any registered arm's recorded run, short enough that a hung app never holds the lock for ever. */
@@ -582,6 +594,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     MEMORA_AI_CASSETTE_DIR: "",
     MEMORA_GOLDEN_RUN: "",
     MEMORA_GOLDEN_MAX_TOKENS: "",
+    MEMORA_GOLDEN_MAX_TOKENS_FILE: "",
     MEMORA_GRAPH_WINDOW: "",
     MEMORA_WORKSPACE_ROOT: root,
     MEMORA_WINDOW_BACKGROUND: "1",
@@ -601,6 +614,18 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
       `the worktree is on ${head.slice(0, 8)}, not the run's build commit ${run.commit.slice(0, 8)}: one commit for every arm`
     );
   checks.push(`the worktree is on the run's build commit ${run.commit.slice(0, 8)}`);
+  // A build before TCAP never reads a cap file: naming one would promise a raise the app cannot take (D54).
+  const capFileReadable = await (request.commitHasCapFile ?? gitCommitHasCapFile)(root, run.commit);
+  if (capFileReadable)
+    checks.push(
+      `the build commit holds ${capFileModule}: the arm's cap file is named and --raise-cap can raise the cap while it runs`
+    );
+  else {
+    delete env.MEMORA_GOLDEN_MAX_TOKENS_FILE;
+    checks.push(
+      `the build commit ${run.commit.slice(0, 8)} does not hold ${capFileModule}: no cap file is named (MEMORA_GOLDEN_MAX_TOKENS_FILE omitted), the cap cannot be raised while the arm runs and the registered doubling rule applies`
+    );
+  }
 
   const every = await readArmAttempts(root, request.run, request.arm, { includeMovedAside: true });
   // A configuration-refused attempt is not an attempt that ran: its number is planned again (the tool moves its folder
@@ -619,6 +644,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   const previous = every.filter((item) => !item.movedAside && !item.configRefused);
   let attempt: 1 | 2 = 1;
   let capDoubled = false;
+  let failedCap = "";
   if (previous.length > 0) {
     const first = previous[0]!;
     if (previous.length > 1)
@@ -646,11 +672,19 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
       );
     attempt = 2;
     capDoubled = (validity.reasons ?? []).some((reason) => reason.kind === "token_limit");
+    if (capDoubled) {
+      // The cap the failed attempt stopped under: its launch cap, raised by --raise-cap or not (D54).
+      const inForce = await armCapInForce(root, first.dir, first.record);
+      failedCap =
+        inForce > first.record.cap
+          ? `the failed attempt had its registered cap ${first.record.cap}, raised to ${inForce}`
+          : `the failed attempt had its registered cap ${first.record.cap}`;
+    }
   }
-  checks.push(
-    `${request.arm} attempt ${attempt}${capDoubled ? ", the cap doubled after a token_limit" : ""}`
-  );
   const cap = capDoubled ? spec.maxLiveTokens * 2 : spec.maxLiveTokens;
+  checks.push(
+    `${request.arm} attempt ${attempt}${capDoubled ? `, the cap doubled after a token_limit: ${failedCap}; this rerun starts at ${cap} (2 × the registered ${spec.maxLiveTokens})` : ""}`
+  );
 
   // An attempt whose runner died leaves a lock, a record without an end and tokens nobody counted (review S2, S3).
   for (const other of armNames)
@@ -787,6 +821,9 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   env.MEMORA_AI_CASSETTE_DIR = cassetteDir;
   env.MEMORA_GOLDEN_RUN = "scripts/golden/manifest.json";
   env.MEMORA_GOLDEN_MAX_TOKENS = String(cap);
+  // The cap file is absent until --raise-cap writes it: the app keeps the cap above until then (D54).
+  if (capFileReadable)
+    env.MEMORA_GOLDEN_MAX_TOKENS_FILE = relative(root, join(folder, capFileName));
   env.MEMORA_GRAPH_WINDOW = spec.graphWindow;
   const childEnv = childEnvironment(request.parentEnv ?? process.env, env);
   const maxWallMinutes = request.maxWallMinutes ?? defaultMaxWallMinutes;
@@ -1410,4 +1447,210 @@ export async function finishArm(
       ? `${request.arm}: finished from ${relative(root, found!)}; next: ab:ingestion -- --export, then --arm-report`
       : `${request.arm}: finished with no golden summary: void (no summary); it runs again with --arm`
   };
+}
+
+// --- Raising a running arm's cap (F6 D54) ---------------------------------------------------------------------------
+
+/** The module that reads a cap file; a build commit without it cannot raise a cap while an arm runs. */
+export const capFileModule = "apps/desktop/src/main/services/golden-token-cap.ts";
+
+/** True when `commit`'s tree holds {@link capFileModule} (`git cat-file -e`), so the arm's app reads a cap file. */
+export async function gitCommitHasCapFile(root: string, commit: string): Promise<boolean> {
+  return new Promise<boolean>((resolveHas) => {
+    const child = spawn("git", ["cat-file", "-e", `${commit}:${capFileModule}`], {
+      cwd: root,
+      stdio: "ignore"
+    });
+    child.on("error", () => resolveHas(false));
+    child.on("close", (code) => resolveHas(code === 0));
+  });
+}
+
+/** One raise of an arm's cap: when, from the cap in force, to the new one. */
+const capRaiseSchema = z.object({
+  at: z.string(),
+  from: z.number().int().positive(),
+  to: z.number().int().positive()
+});
+export type ArmCapRaise = z.infer<typeof capRaiseSchema>;
+
+/**
+ * `<arm folder>/cap-raises.json`: the raises `--raise-cap` filed, oldest first. Only `--raise-cap` writes it (whole, by a
+ * temporary file renamed over it, under {@link capRaisesLockName}); the arm runner never reads it back into `arm.json`.
+ */
+export const capRaisesSchema = z.object({
+  format: z.literal("memora-ab-cap-raises"),
+  version: z.literal(1),
+  raises: z.array(capRaiseSchema)
+});
+export type CapRaises = z.infer<typeof capRaisesSchema>;
+export const capRaisesFileName = "cap-raises.json";
+/** The exclusive lock of `--raise-cap` (created with `wx`, removed when the raise ends). */
+export const capRaisesLockName = "cap-raises.lock";
+/** A lock older than this is reported as stale (its holder probably died); it is never taken over silently. */
+export const staleCapLockSeconds = 60;
+
+/** The raises filed for an arm attempt (none when the file is absent); a file that does not parse is refused. */
+export async function readCapRaises(dir: string): Promise<ArmCapRaise[]> {
+  const path = join(dir, capRaisesFileName);
+  if (!existsSync(path)) return [];
+  try {
+    return capRaisesSchema.parse(JSON.parse(await readFile(path, "utf8"))).raises;
+  } catch (error) {
+    throw new ArmRunnerError(
+      `${basename(dir)}/${capRaisesFileName} is not a cap raises file (${error instanceof Error ? error.message.slice(0, 160) : "unreadable"}): look at it before anything reads the arm's raises`
+    );
+  }
+}
+
+/** Writes a file whole or not at all: a temporary file beside it, renamed over it. */
+async function writeAtomically(path: string, text: string): Promise<void> {
+  const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
+  await writeFile(temporary, text);
+  await rename(temporary, path);
+}
+
+/** The cap in force for an arm attempt: its launch cap, the raises filed for it, and a larger value in its cap file. */
+export async function armCapInForce(root: string, dir: string, record: ArmRecord): Promise<number> {
+  const file = record.env.MEMORA_GOLDEN_MAX_TOKENS_FILE;
+  const written =
+    file && existsSync(resolve(root, file))
+      ? parseLiveTokenCap(await readFile(resolve(root, file), "utf8").catch(() => ""))
+      : null;
+  const raises = await readCapRaises(dir);
+  return Math.max(record.cap, ...raises.map((raise) => raise.to), written ?? 0);
+}
+
+/** Holds `--raise-cap`'s lock for `work`: refuses a second caller, reports a stale lock and never takes it over. */
+async function withCapRaisesLock<T>(dir: string, now: Date, work: () => Promise<T>): Promise<T> {
+  const lockPath = join(dir, capRaisesLockName);
+  let handle;
+  try {
+    handle = await open(lockPath, "wx");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const age = await stat(lockPath).then(
+      (info) => Math.max(0, Math.round((now.getTime() - info.mtimeMs) / 1000)),
+      () => null
+    );
+    if (age !== null && age > staleCapLockSeconds)
+      throw new ArmRunnerError(
+        `${basename(dir)}'s ${capRaisesLockName} has been held for ${age} s (more than ${staleCapLockSeconds} s): its holder probably died. Nothing written and the lock is not taken over: look at the cap file and ${capRaisesFileName}, then remove ${lockPath} by hand and raise again`
+      );
+    throw new ArmRunnerError(
+      `another --raise-cap holds ${basename(dir)}'s ${capRaisesLockName}${age === null ? "" : ` (taken ${age} s ago)`}: nothing written; raise again once it ends`
+    );
+  }
+  try {
+    await handle.writeFile(`${process.pid} ${now.toISOString()}\n`);
+    return await work();
+  } finally {
+    await handle.close();
+    await rm(lockPath, { force: true });
+  }
+}
+
+export interface RaiseCapRequest {
+  root: string;
+  run: string;
+  arm: ArmName;
+  attempt: 1 | 2;
+  /** The new cap in live tokens: above the cap in force. */
+  tokens: number;
+  now?: (() => Date) | undefined;
+  /** Whether the run's build commit holds {@link capFileModule}; the command reads the repository, tests replace it. */
+  commitHasCapFile?: ((root: string, commit: string) => Promise<boolean>) | undefined;
+}
+
+export interface RaiseCapResult {
+  from: number;
+  to: number;
+  file: string;
+  message: string;
+  /** Printed beside the message; none refuses the raise. */
+  warnings: string[];
+}
+
+const rerunRule = (registered: number): string =>
+  `a rerun after a token_limit starts at 2 × the registered cap (${registered * 2} live tokens) and can itself be raised with --raise-cap`;
+
+/** The app's own token_limit stop line (`GOLDEN_RUN {"event":"token_limit",...}`), not token_limit_raised or _near. */
+const tokenLimitStopLine = /"event":"token_limit"[,}]/u;
+
+/**
+ * Raises a running arm's cap (`--raise-cap`, F6 D54): under an exclusive lock, writes the arm's cap file atomically, which
+ * the app re-reads at every check, and appends the raise to `cap-raises.json` beside it. It never writes `arm.json`: the
+ * arm runner owns that file. Refuses a value not above the cap in force, an arm that is not filed or has finished (a stop
+ * already taken is final: a raise resumes nothing), a run whose build cannot read a cap file, an arm launched without a
+ * cap file, and any run under the paid-route stop (exit 6: no cap file lifts it). The cumulative stop is not touched: a
+ * raise that could pass it is filed with a warning.
+ */
+export async function raiseArmCap(request: RaiseCapRequest): Promise<RaiseCapResult> {
+  const root = resolve(request.root);
+  await readRunRecord(root, request.run);
+  await assertNoPaidRoute(root, request.run);
+  if (!Number.isSafeInteger(request.tokens) || request.tokens <= 0)
+    throw new ArmRunnerError("--tokens must be a positive integer (live tokens)");
+  const dir = join(abFolder(root, request.run), armFolderName(request.arm, request.attempt));
+  const armPath = join(dir, "arm.json");
+  if (!existsSync(armPath))
+    throw new ArmRunnerError(
+      `${request.arm} attempt ${request.attempt} is not filed under ${request.run}: a cap is raised on a running arm`
+    );
+  const record = armRecordSchema.parse(JSON.parse(await readFile(armPath, "utf8")));
+  const registered = armSpecs[request.arm].maxLiveTokens;
+  if (!(await (request.commitHasCapFile ?? gitCommitHasCapFile)(root, record.commit)))
+    throw new ArmRunnerError(
+      `this run's build cannot read a cap file; the registered doubling rule applies (${record.commit.slice(0, 8)} does not hold ${capFileModule}): nothing written`
+    );
+  if (record.finishedAt !== null)
+    throw new ArmRunnerError(
+      `${request.arm} attempt ${request.attempt} is finished: a raise does not resume a stopped arm; ${rerunRule(registered)}`
+    );
+  const named = record.env.MEMORA_GOLDEN_MAX_TOKENS_FILE;
+  if (!named)
+    throw new ArmRunnerError(
+      `${request.arm} attempt ${request.attempt} was launched without a cap file (a build before TCAP): its cap cannot be raised while it runs; ${rerunRule(registered)}`
+    );
+  const file = resolve(root, named);
+  if (file !== join(dir, capFileName))
+    throw new ArmRunnerError(
+      `${request.arm}'s record names the cap file ${named}, not its own ${relative(root, join(dir, capFileName))}: nothing written`
+    );
+  const now = (request.now ?? (() => new Date()))();
+  return withCapRaisesLock(dir, now, async () => {
+    const raises = await readCapRaises(dir);
+    const inForce = await armCapInForce(root, dir, record);
+    if (request.tokens <= inForce)
+      throw new ArmRunnerError(
+        `--tokens ${request.tokens} is not above ${request.arm}'s cap in force ${inForce}: a cap file only raises the cap`
+      );
+    const raise: ArmCapRaise = { at: now.toISOString(), from: inForce, to: request.tokens };
+    // The file first: the app's own summary lists every raise it read, so a raises file that fails loses no raise.
+    await writeAtomically(file, `${request.tokens}\n`);
+    const filed: CapRaises = {
+      format: "memora-ab-cap-raises",
+      version: 1,
+      raises: [...raises, raise]
+    };
+    await writeAtomically(join(dir, capRaisesFileName), `${JSON.stringify(filed, null, 2)}\n`);
+    const warnings: string[] = [];
+    const reach = record.cumulativeBefore + request.tokens;
+    if (reach > record.cumulativeStopTokens)
+      warnings.push(
+        `WARNING: ${record.cumulativeBefore} live tokens spent before this arm plus its new cap ${request.tokens} is ${reach}, above the run's cumulative stop ${record.cumulativeStopTokens}: the arm may spend past the stop, which is checked only before the next arm`
+      );
+    const log = await readFile(join(dir, "app.log"), "utf8").catch(() => "");
+    const tooLate = tokenLimitStopLine.test(log);
+    const name = `${request.arm}${request.attempt === 2 ? ".2" : ""}`;
+    return {
+      from: inForce,
+      to: request.tokens,
+      file,
+      warnings,
+      message: tooLate
+        ? `${name}: cap file raised from ${inForce} to ${request.tokens} live tokens (${relative(root, file)}, filed in ${capRaisesFileName}), but the raise comes too late: app.log already shows a token_limit stop, which is final; ${rerunRule(registered)}`
+        : `${name}: cap raised from ${inForce} to ${request.tokens} live tokens (${relative(root, file)}, filed in ${capRaisesFileName}); the app takes it at its next check and logs token_limit_raised`
+    };
+  });
 }

@@ -184,6 +184,8 @@ describe("create", () => {
         MEMORA_AI_CASSETTE: "record",
         MEMORA_AI_CASSETTE_DIR: "x",
         MEMORA_MATCHING_PILOT: "1",
+        MEMORA_GOLDEN_MAX_TOKENS: "1000",
+        MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap",
         MEMORA_USER_DATA_DIR: "/Users/example/Library/Application Support/@app/desktop"
       },
       "/repo/.cache/profiles/env-f",
