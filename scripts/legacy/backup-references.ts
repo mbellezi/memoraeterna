@@ -31,8 +31,11 @@
  * against restore); the applied migrations; and the AGE rows per graph and label. The restore
  * tool's own `keyTables` (which still list the F4-dropped `wiki_pages`) are not the verdict.
  *
- * The tool removes nothing: it never calls `rm`, `fs.rm` or the restore tool's `--remove`. A
- * SIGINT or SIGTERM stops the servers it started and prints the commands that clean up by hand.
+ * The tool removes nothing: it never calls `rm`, `fs.rm` or the restore tool's `--remove`. On
+ * SIGINT, SIGTERM or SIGHUP it stops the servers running at that moment, prints the commands that
+ * stop the clone's and the restore's servers by hand and move the targets aside, and exits 130, 143
+ * or 129. No server, copy or base starts after the signal; a copy or query already running is cut
+ * by the exit.
  *
  * Usage, from the main checkout (the restore root and the scratch root are that checkout's):
  *   npx tsx scripts/legacy/backup-references.ts (--all | --base <name>...) [--profiles-root <abs dir>]
@@ -299,7 +302,10 @@ export interface RestoreReport {
 /** What the restored base says about Areas before `runMigrations` touches it. */
 export interface AreasState {
   readonly topicAreasJob: {
+    /** The job's own status (`jobs.status`). */
     readonly status: string;
+    /** The Areas outcome the job recorded (`result->>'status'`), when it recorded one. */
+    readonly resultStatus: string | null;
     readonly repairRevision: number | null;
     readonly createdAt: string;
   } | null;
@@ -401,13 +407,15 @@ export const requiredFreeBytes = (sourceBytes: number) => 2 * sourceBytes;
 
 /**
  * Backs up one base. Throws only on a refusal before anything is written. `active` holds the
- * servers running at any moment, for a signal handler to stop.
+ * servers running at any moment, for a signal handler to stop; once `interrupted()` is true no
+ * server or copy starts (the base fails with "interrupted").
  */
 export async function backupReference(
   plan: BackupPlan,
   ops: BackupOps,
   repoRoot: string,
-  active: Set<RunningDatabase> = new Set()
+  active: Set<RunningDatabase> = new Set(),
+  interrupted: () => boolean = () => false
 ): Promise<BackupResult> {
   const startedAt = ops.now().toISOString();
   for (const target of [plan.clone, plan.dumpRoot, plan.cold, plan.resultFile]) {
@@ -430,7 +438,7 @@ export async function backupReference(
   const sourceBefore = await ops.controlState(plan.source);
   if (sourceBefore.postmasterPid)
     throw new BackupRefusal(
-      `${plan.source} has a postmaster.pid: the base was not shut down cleanly; start and stop it in the app first.`
+      `${plan.source} has a postmaster.pid: the base was not shut down cleanly: stop here and ask the owner; never start PostgreSQL on a base or edit it (D32).`
     );
   const sourceBytes = await ops.sizeBytes(plan.source);
   const required = requiredFreeBytes(sourceBytes);
@@ -466,6 +474,9 @@ export async function backupReference(
         `pg_control of ${label} (${state.pgControlSha256}) differs from the base's (${sourceBefore.pgControlSha256})`
       );
   };
+  const notInterrupted = (step: string) => {
+    if (interrupted()) throw new Error(`interrupted before ${step}`);
+  };
   const running = async <T>(
     database: RunningDatabase,
     work: (database: RunningDatabase) => Promise<T>
@@ -491,12 +502,14 @@ export async function backupReference(
     sameControl("the base after the clone", afterClone);
 
     await assertStartable(plan.clone, repoRoot);
+    notInterrupted("the clone's server");
     await running(await ops.startServer(plan.clone), async (server) => {
       cloneCounts = await ops.count(server.connectionString);
       problems.push(...belowFloor(cloneCounts, plan.floor));
       dump = await ops.dump(server.connectionString, plan.dumpRoot);
     });
 
+    notInterrupted("the restore");
     const restored = await ops.restore(plan.slug, dirname(dump!.path));
     restoreSummary = restored.summary;
     problems.push(...failingRestoreWarnings(restored.summary));
@@ -507,14 +520,15 @@ export async function backupReference(
     });
 
     await stopped("before the cold copy");
+    notInterrupted("the cold copy");
     await ops.cloneTree(plan.source, plan.cold);
-    cold = plan.cold;
     const coldState = await ops.controlState(plan.cold);
     fingerprints.cold = coldState.pgControlSha256;
     const afterCold = await ops.controlState(plan.source);
     fingerprints.sourceAfterCold = afterCold.pgControlSha256;
     sameControl("the cold copy", coldState);
     sameControl("the base after the cold copy", afterCold);
+    cold = plan.cold;
   } catch (caught) {
     error = describeFailure(caught);
   }
@@ -557,14 +571,60 @@ export async function backupReference(
   };
 }
 
-/** The commands that clean up after an interrupted run of one base (printed, never run). */
-export function recoveryCommands(plan: BackupPlan, active: Iterable<RunningDatabase>): string[] {
+/** The command that stops a profile-shaped folder's server by hand. */
+export const pgCtlStop = (pgCtl: string, profileDir: string) =>
+  `${pgCtl} -D ${join(profileDir, "database", "postgres-data")} stop -m fast`;
+
+/**
+ * The commands that clean up after an interrupted run of one base (printed, never run). The
+ * clone's stop is always there: a signal during the server's start leaves no handle to stop.
+ */
+export function recoveryCommands(
+  plan: BackupPlan,
+  active: Iterable<RunningDatabase>,
+  pgCtl: string
+): string[] {
   return [
-    ...[...active].map((database) => database.recovery),
-    `npx tsx scripts/db/restore-backup.ts --stop --name ${plan.slug}`,
-    `mv ${plan.workDir} ~/.Trash/${plan.name}-backup-interrupted`,
-    `mv ${plan.restoreRoot} ${plan.restoreConnectionFile} ~/.Trash/`
+    ...new Set([
+      ...[...active].map((database) => database.recovery),
+      pgCtlStop(pgCtl, plan.clone),
+      `npx tsx scripts/db/restore-backup.ts --stop --name ${plan.slug}`,
+      `mv ${plan.workDir} ~/.Trash/${plan.name}-backup-interrupted`,
+      `mv ${plan.restoreRoot} ${plan.restoreConnectionFile} ~/.Trash/`
+    ])
   ];
+}
+
+/** The exit code after each handled signal (128 + its number). */
+export const signalExitCodes = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
+export type HandledSignal = keyof typeof signalExitCodes;
+
+/**
+ * What a signal does: stops every running server (a failed stop is printed), then prints the
+ * recovery commands of the base in progress. Returns the exit code; the caller exits with it.
+ */
+export async function stopOnSignal(
+  signal: HandledSignal,
+  state: {
+    readonly active: Set<RunningDatabase>;
+    readonly current: BackupPlan | null;
+    readonly pgCtl: string;
+  },
+  log: (line: string) => void
+): Promise<number> {
+  log(`[backup-references] ${signal}: stopping ${state.active.size} server(s)`);
+  for (const database of [...state.active])
+    try {
+      await database.stop();
+      state.active.delete(database);
+    } catch (error) {
+      log(`[backup-references] a stop failed: ${describeFailure(error)}`);
+    }
+  if (state.current)
+    log(
+      `[backup-references] ${state.current.name} was interrupted. To clean up by hand:\n  ${recoveryCommands(state.current, state.active, state.pgCtl).join("\n  ")}`
+    );
+  return signalExitCodes[signal];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -648,8 +708,14 @@ export async function readAreasState(pool: PgPool): Promise<AreasState> {
       );
     const job = (await present("jobs"))
       ? (
-          await client.query<{ status: string; repair: string | null; created: string }>(
-            `select status::text as status, result->>'repairRevision' as repair,
+          await client.query<{
+            status: string;
+            outcome: string | null;
+            repair: string | null;
+            created: string;
+          }>(
+            `select status::text as status, result->>'status' as outcome,
+                    result->>'repairRevision' as repair,
                     created_at::text as created
                from jobs where type = 'topic-areas'
               order by (status in ('queued', 'running')) desc, created_at desc limit 1`
@@ -669,6 +735,7 @@ export async function readAreasState(pool: PgPool): Promise<AreasState> {
       topicAreasJob: job
         ? {
             status: job.status,
+            resultStatus: job.outcome,
             repairRevision: job.repair === null ? null : Number(job.repair),
             createdAt: job.created
           }
@@ -759,7 +826,7 @@ export function realOps(repoRoot: string): BackupOps {
       });
       return {
         connectionString: server.connectionString,
-        recovery: `${join(sidecar().binDir, "pg_ctl")} -D ${join(profileDir, "database", "postgres-data")} stop -m fast`,
+        recovery: pgCtlStop(join(sidecar().binDir, "pg_ctl"), profileDir),
         stop: () => server.stop()
       };
     },
@@ -876,29 +943,31 @@ async function main(argv: readonly string[]): Promise<number> {
   const active = new Set<RunningDatabase>();
   let current: BackupPlan | null = null;
   let interrupted = false;
-  const onSignal = (signal: NodeJS.Signals) => {
+  const pgCtl = () => {
+    try {
+      return join(
+        resolvePostgresSidecarPaths({ cwd: repoRoot, env: process.env }).binDir,
+        "pg_ctl"
+      );
+    } catch {
+      return "pg_ctl";
+    }
+  };
+  const onSignal = (signal: HandledSignal) => {
     if (interrupted) return;
     interrupted = true;
-    void (async () => {
-      console.error(`[backup-references] ${signal}: stopping ${active.size} server(s)`);
-      for (const database of [...active])
-        await database.stop().catch((error: unknown) => {
-          console.error(`[backup-references] a stop failed: ${describeFailure(error)}`);
-        });
-      if (current)
-        console.error(
-          `[backup-references] ${current.name} was interrupted. To clean up by hand:\n  ${recoveryCommands(current, active).join("\n  ")}`
-        );
-      process.exit(130);
-    })();
+    void stopOnSignal(signal, { active, current, pgCtl: pgCtl() }, (line) =>
+      console.error(line)
+    ).then((code) => process.exit(code));
   };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  for (const signal of Object.keys(signalExitCodes) as HandledSignal[])
+    process.once(signal, () => onSignal(signal));
   try {
     const { bases, profilesRoot } = parseArgs(argv);
     const ops = realOps(repoRoot);
     const results: (BackupResult | BackupRefused)[] = [];
     for (const name of bases) {
+      if (interrupted) break;
       let result: BackupResult;
       try {
         const plan = planBackup(name, { repoRoot, ...(profilesRoot ? { profilesRoot } : {}) });
@@ -907,7 +976,8 @@ async function main(argv: readonly string[]): Promise<number> {
             `The restore tool's root ${scratchLayout(plan.slug).root} is not ${plan.restoreRoot}: run from one checkout.`
           );
         current = plan;
-        result = await backupReference(plan, ops, repoRoot, active);
+        result = await backupReference(plan, ops, repoRoot, active, () => interrupted);
+        if (interrupted) break;
         await mkdir(plan.workDir, { recursive: true });
         await writeFile(plan.resultFile, `${JSON.stringify(result, null, 2)}\n`);
         console.error(

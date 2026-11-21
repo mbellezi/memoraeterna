@@ -17,9 +17,12 @@ import {
   exitCodeOf,
   migrationsKey,
   parseArgs,
+  pgCtlStop,
   planBackup,
   realOps,
   recoveryCommands,
+  signalExitCodes,
+  stopOnSignal,
   type BackupOps,
   type ControlState,
   type Counts,
@@ -59,7 +62,12 @@ const summary = (warnings: readonly string[] = []): RestoreReport => ({
 });
 
 const areas = {
-  topicAreasJob: { status: "succeeded", repairRevision: 2, createdAt: "2026-11-19 10:00:00+00" },
+  topicAreasJob: {
+    status: "succeeded",
+    resultStatus: "applied",
+    repairRevision: 2,
+    createdAt: "2026-11-19 10:00:00+00"
+  },
   localModels: [{ modelId: "qwen3-4b", runtimeBuild: "mlx-swift 0.25.4" }]
 };
 
@@ -264,6 +272,7 @@ describe("the pg_control fingerprints", () => {
     const result = await backupReference(plan, fake, repoRoot);
     expect(result.error).toMatch(/pg_control of the base after the cold copy/u);
     expect(result.fingerprints.sourceAfterCold).toBe("c2".repeat(32));
+    expect(result.cold).toBeNull();
     expect(result.ok).toBe(false);
   });
 
@@ -424,20 +433,75 @@ describe("the path guards and the order of the steps", () => {
     ).rejects.toThrow(/Refusing/u);
   });
 
-  it("prints recovery commands that stop and move aside, never remove", () => {
+  it("prints recovery commands that stop and move aside, never remove, the clone's stop always", () => {
     const plan = planBackup("env-g", { repoRoot });
-    const commands = recoveryCommands(plan, [
+    const cloneStop = pgCtlStop("/bin/pg_ctl", plan.clone);
+    expect(cloneStop).toBe(
+      `/bin/pg_ctl -D ${join(plan.clone, "database", "postgres-data")} stop -m fast`
+    );
+    // No handle yet (a signal during the server's start): the clone's stop is still printed.
+    const before = recoveryCommands(plan, [], "/bin/pg_ctl");
+    expect(before[0]).toBe(cloneStop);
+    // The running clone's own recovery is the same line: printed once.
+    const during = recoveryCommands(
+      plan,
+      [{ connectionString: "x", recovery: cloneStop, stop: async () => undefined }],
+      "/bin/pg_ctl"
+    );
+    expect(during.filter((line) => line === cloneStop)).toHaveLength(1);
+    expect(during).toContain("npx tsx scripts/db/restore-backup.ts --stop --name f6-backup-env-g");
+    expect(during.join("\n")).not.toMatch(/\brm\b|--remove/u);
+  });
+
+  it("stops the running servers on a signal, prints the recovery and returns 128 + the signal", async () => {
+    expect(signalExitCodes).toEqual({ SIGHUP: 129, SIGINT: 130, SIGTERM: 143 });
+    const plan = planBackup("env-g", { repoRoot });
+    const stopped: string[] = [];
+    const active = new Set<RunningDatabase>([
+      { connectionString: "a", recovery: "stop a", stop: async () => void stopped.push("a") },
       {
-        connectionString: "x",
-        recovery: "pg_ctl -D clone stop -m fast",
-        stop: async () => undefined
+        connectionString: "b",
+        recovery: "stop b",
+        stop: async () => {
+          throw new Error("b would not stop");
+        }
       }
     ]);
-    expect(commands[0]).toBe("pg_ctl -D clone stop -m fast");
-    expect(commands).toContain(
-      "npx tsx scripts/db/restore-backup.ts --stop --name f6-backup-env-g"
+    const lines: string[] = [];
+    const code = await stopOnSignal(
+      "SIGTERM",
+      { active, current: plan, pgCtl: "/bin/pg_ctl" },
+      (line) => lines.push(line)
     );
-    expect(commands.join("\n")).not.toMatch(/\brm\b|--remove/u);
+    expect(code).toBe(143);
+    expect(stopped).toEqual(["a"]);
+    const text = lines.join("\n");
+    expect(text).toMatch(/a stop failed: b would not stop/u);
+    // The server that did not stop keeps its recovery line; the stopped one does not.
+    expect(text).toContain("stop b");
+    expect(text).not.toContain("stop a");
+    expect(text).toContain(pgCtlStop("/bin/pg_ctl", plan.clone));
+  });
+
+  it("starts no server or copy once interrupted, and fails the base", async () => {
+    let interrupted = false;
+    const { ops: fake, calls } = fakeOps(recorded, {
+      dump: async (connection, root) => {
+        interrupted = true;
+        return { path: join(root, "b", "database.dump"), sha256: connection, bytes: 1 };
+      }
+    });
+    const result = await backupReference(
+      planBackup("env-g", { repoRoot }),
+      fake,
+      repoRoot,
+      new Set(),
+      () => interrupted
+    );
+    expect(result.error).toBe("interrupted before the restore");
+    expect(result).toMatchObject({ ok: false, cold: null });
+    expect(ops(calls)).not.toContain("restore");
+    expect(ops(calls)).toContain("stopServer");
   });
 });
 
