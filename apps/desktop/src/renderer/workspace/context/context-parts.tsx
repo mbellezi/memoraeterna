@@ -75,7 +75,12 @@ export function useReportedCount(
   }, [count, onCount]);
 }
 
-/** The tab's own frame: the surface id and the state, which the screens tool and the journeys read. */
+/**
+ * The tab's own frame: the surface id and the state, which the screens tool and the journeys read.
+ * It spans the panel body's padding by 8 px each side (`-mx-2 px-2`) so the rows' hover boxes,
+ * which bleed 8 px past the text column, sit inside the frame and not outside it; the text stays
+ * where it was.
+ */
 export function ContextFrame({
   surface,
   state,
@@ -86,7 +91,7 @@ export function ContextFrame({
   children: ReactNode;
 }) {
   return (
-    <div data-surface={surface} data-state={state} className="min-w-0">
+    <div data-surface={surface} data-state={state} className="-mx-2 min-w-0 px-2">
       {children}
     </div>
   );

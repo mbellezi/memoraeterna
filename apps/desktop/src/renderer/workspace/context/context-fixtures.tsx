@@ -419,7 +419,7 @@ export function ContextColumn({ children }: { children: ReactNode }) {
       className="flex h-full justify-end bg-background"
       style={layoutCustomProperties(width) as CSSProperties}
     >
-      <div className="h-full w-(--ctx-w) flex-none overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-8">
+      <div className="relative h-full w-(--ctx-w) flex-none overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-8">
         {children}
       </div>
     </div>
