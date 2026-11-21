@@ -3137,6 +3137,7 @@
       "type": "Tipo di relazione",
       "atomic_notes": "Estrarre dalle note",
       "source_chunks": "Estrarre dai passaggi",
+      "source_window": "Estrarre da finestre di passaggi",
       "catalog_metadata": "Estrarre dai metadati del catalogo",
       "relation_identity": "Equivalenza dei tipi di relazione",
       "entity_identity": "Identità delle entità",
@@ -3785,6 +3786,10 @@
   },
   "ui": {
     "close": "Chiudi",
+    "confirm": {
+      "failed": "Non ha funzionato. Riprova o annulla.",
+      "working": "In corso…"
+    },
     "details": "Dettagli",
     "loading": "Caricamento in corso",
     "retry": "Riprova"

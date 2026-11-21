@@ -86,13 +86,14 @@ describe("closing a panel", () => {
 
 function fakeDialog(
   tagName: string,
-  options: { busy?: boolean; keepOpen?: boolean } = {}
+  options: { busy?: boolean | "data-busy"; keepOpen?: boolean } = {}
 ): DialogLike & { closed: boolean; events: string[] } {
+  const busyAttribute = options.busy === "data-busy" ? "data-busy" : "aria-busy";
   const dialog = {
     tagName,
     closed: false,
     events: [] as string[],
-    getAttribute: (name: string) => (name === "aria-busy" && options.busy ? "true" : null),
+    getAttribute: (name: string) => (name === busyAttribute && options.busy ? "true" : null),
     dispatchEvent: (event: Event) => {
       dialog.events.push(
         event.type === "keydown" ? `keydown:${(event as never as { key: string }).key}` : event.type
@@ -140,6 +141,12 @@ describe("closing the topmost dialog", () => {
 
   it("never dismisses a dialog that is busy, and does not fall through to what is below it", () => {
     const busy = fakeDialog("DIV", { busy: true });
+    expect(closeTopDialog([busy], escape)).toBe(true);
+    expect(busy.events).toEqual([]);
+  });
+
+  it("reads data-busy as busy too: the confirmation flags its run so, not with aria-busy", () => {
+    const busy = fakeDialog("DIV", { busy: "data-busy" });
     expect(closeTopDialog([busy], escape)).toBe(true);
     expect(busy.events).toEqual([]);
   });

@@ -1,0 +1,62 @@
+{
+  "current": {
+    "unset": {
+      "summarization": "4e69295662b18c704b4fc78b01dcfcb9f00184dca274b8f227642c261ca63b1c",
+      "atomicNotes": "ae8420232950e7b4a2e7baf0240fe7743a7e0f29c7d2cc05af8378885ffde78b",
+      "knowledgeGraph": "edc237587c832f87148212c62cbf883ce2acae6d4a3ee4e8e8cc7c05aa84f627",
+      "atomicNoteMatching": "90be550255d7568632659204d13048dd94a88a38b3767e7059fd16986b2c3aa8",
+      "sourceMatching": "4c561b559c3b1c12bc666cf4fa895e30fae916eb37195fbb6c56a6077551ae8e",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    },
+    "codex": {
+      "summarization": "4e69295662b18c704b4fc78b01dcfcb9f00184dca274b8f227642c261ca63b1c",
+      "atomicNotes": "ae8420232950e7b4a2e7baf0240fe7743a7e0f29c7d2cc05af8378885ffde78b",
+      "knowledgeGraph": "edc237587c832f87148212c62cbf883ce2acae6d4a3ee4e8e8cc7c05aa84f627",
+      "atomicNoteMatching": "90be550255d7568632659204d13048dd94a88a38b3767e7059fd16986b2c3aa8",
+      "sourceMatching": "4c561b559c3b1c12bc666cf4fa895e30fae916eb37195fbb6c56a6077551ae8e",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    },
+    "local": {
+      "summarization": "9ab38f5feede4ed889f83796b8e46b2bb49784c1adefa9b6500e00585f4bfa49",
+      "atomicNotes": "43717edfccdd2103dbe373955cce199ac973eaa3397da996c4fdd02ccce545f0",
+      "knowledgeGraph": "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94",
+      "atomicNoteMatching": "252489cc4f03e74ff4b7f5588e75bc364f07bb794b59eef71f67557c581ce09c",
+      "sourceMatching": "c748622e7bb906ac66413c18c0d96aaeafbfdcd2f0038178aea4259d7f1790f5",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    },
+    "perTaskCodex": {
+      "summarization": "4e69295662b18c704b4fc78b01dcfcb9f00184dca274b8f227642c261ca63b1c",
+      "atomicNotes": "ae8420232950e7b4a2e7baf0240fe7743a7e0f29c7d2cc05af8378885ffde78b",
+      "knowledgeGraph": "edc237587c832f87148212c62cbf883ce2acae6d4a3ee4e8e8cc7c05aa84f627",
+      "atomicNoteMatching": "90be550255d7568632659204d13048dd94a88a38b3767e7059fd16986b2c3aa8",
+      "sourceMatching": "4c561b559c3b1c12bc666cf4fa895e30fae916eb37195fbb6c56a6077551ae8e",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    }
+  },
+  "legacy": {
+    "unset": {
+      "summarization": "8f602bf1ba7ae9618bedcede74c8e242cacdf76864f862b50375041600c9436e",
+      "atomicNotes": "55efacff529756ec10091eb4e105504d9ca0771e295e1e263a12cda2b62aa02b",
+      "knowledgeGraph": "766fec8c060f644ee615f7a81bcf0723ffdc02b2f9a811ee7ecb942c25f1ac8d",
+      "atomicNoteMatching": "fd204cbc97f5f2713f262617624bc50a84d6dcbcd651510d66ea6124b3e10fac",
+      "sourceMatching": "bb7a21d2b0b04be4fcf304d7679af38297302b44f98a0efcdbb1d9ab25ce18cb",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    },
+    "graphLocal": {
+      "summarization": "d86f44c435a3b1e7c70ae2f5e65955c0cf709923dcb997248ab5d0334d5c33d7",
+      "atomicNotes": "89a9494d004db81ebce6c701a488c83176f4dac8395a001827be6ff43f7a071a",
+      "knowledgeGraph": "a554f365d27603e5c6d878f7c97fdf2b64fd2d539bee193b03c1a4da381b7859",
+      "atomicNoteMatching": "71ea77f15745e24cbdbbbcc6e29d10238c25ef66f5460805cbc058c2c2108afc",
+      "sourceMatching": "41bd415d7e930fdf7c1e3dda845671bbc1ce298aa38d6229c5f408cb8c573cc2",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    },
+    "perTaskCodex": {
+      "summarization": "8f602bf1ba7ae9618bedcede74c8e242cacdf76864f862b50375041600c9436e",
+      "atomicNotes": "55efacff529756ec10091eb4e105504d9ca0771e295e1e263a12cda2b62aa02b",
+      "knowledgeGraph": "766fec8c060f644ee615f7a81bcf0723ffdc02b2f9a811ee7ecb942c25f1ac8d",
+      "atomicNoteMatching": "fd204cbc97f5f2713f262617624bc50a84d6dcbcd651510d66ea6124b3e10fac",
+      "sourceMatching": "bb7a21d2b0b04be4fcf304d7679af38297302b44f98a0efcdbb1d9ab25ce18cb",
+      "embedding": "49de4b8a58f74c6c5bd5696b2716baf78dc37b0bc4759866429db937de161843"
+    }
+  }
+}

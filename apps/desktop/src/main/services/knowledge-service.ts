@@ -1,6 +1,8 @@
 import {
   capturePromptPin,
+  promptFingerprint,
   stagePromptFingerprints,
+  windowedGraphPromptIds,
   changedPromptIdentity
 } from "./prompt-runtime.js";
 import { atomicNoteEmbeddingText } from "./note-embedding-text.js";
@@ -92,13 +94,16 @@ import {
   hierarchyAggregateSummaryPromptVersion,
   normalizeSummaryText,
   knowledgeGraphPromptVersion,
+  knowledgeGraphWindowPromptVersion,
   parseKnowledgeGraphBatchCheckpoints,
   summarizeSubpartsWithinBudget,
   summaryPromptVersion,
   type KnowledgeGraphBatchCheckpoint,
-  type KnowledgeAiExecution
+  type KnowledgeAiExecution,
+  type SummaryGrouping
 } from "./knowledge-processing.js";
 import { summaryBudget, type SummaryBudget } from "./summary-batching.js";
+import { defaultIngestionConfig, type IngestionConfig } from "../config/ingestion-levers.js";
 
 const maxInlineAssetBytes = 5 * 1024 * 1024;
 
@@ -177,8 +182,16 @@ export interface KnowledgeServiceOptions {
   getContentLanguage?: () => Promise<string>;
   getEntityIdentitySimilarityThreshold?: () => Promise<number>;
   getRelationTypeSimilarityThreshold?: () => Promise<number>;
+  /** An explicit summary group size (tests); it keeps the fixed grouping on every writer. */
   summaryMaxInputCharacters?: number;
+  /** An explicit graph batch size (tests); it keeps the passage batches on every writer. */
   graphMaxInputCharacters?: number;
+  /**
+   * The lean-ingestion levers and graph batches (F6 D15), read by the composition root with the A/B's
+   * DEV knob (`MEMORA_GRAPH_WINDOW`, `ingestionConfigForRun` with `app.isPackaged`). Absent (tests,
+   * scripts), the typed defaults: the service itself never reads the environment.
+   */
+  ingestionConfig?: IngestionConfig;
   userDataPath: string;
   getStorageSettings: () => Promise<StorageSettings>;
   getUploadedFilesBasePath: () => Promise<string | null>;
@@ -558,6 +571,38 @@ export class KnowledgeService {
     }
   }
 
+  /** The lean-ingestion levers and graph batches (F6 D15): the options' own, else the typed defaults. */
+  private ingestion(): IngestionConfig {
+    return this.options.ingestionConfig ?? defaultIngestionConfig;
+  }
+
+  /**
+   * How a source's summary groups its chunks (F6 D15, L1). With `summaryOneCallOnRemote` on and a
+   * remote summary writer, one call takes as many chunks as the writer's prompt budget holds, so a
+   * source that fits is summarized in one call. Otherwise, and always under the extraction pin or an
+   * explicit group size, the fixed 12,000-character groups of today.
+   */
+  private async summaryGrouping(): Promise<SummaryGrouping> {
+    if (this.options.summaryMaxInputCharacters !== undefined || isExtractionPinned())
+      return this.summaryMaxInputCharacters;
+    const { levers } = this.ingestion();
+    if (!levers.summaryOneCallOnRemote.enabled) return this.summaryMaxInputCharacters;
+    const locality = await (async () => {
+      try {
+        return typeof this.options.aiService.taskRouteLocality === "function"
+          ? await this.options.aiService.taskRouteLocality("summarization", {
+              operation: "summary",
+              workloadClass: "write-fast"
+            })
+          : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (locality !== "remote") return this.summaryMaxInputCharacters;
+    return { promptBudgetBytes: (await this.summaryBudgetFor("summary")).bytes };
+  }
+
   public async summarizeSource(
     sourceItemId: string,
     documentId: string,
@@ -576,6 +621,7 @@ export class KnowledgeService {
     )
       throw new Error("source_document_not_found");
     const chunks = await createChunkRepository(pool).listByDocument(documentId);
+    const grouping = await this.summaryGrouping();
     const summary = await generateSummaryFromChunks(
       chunks.length > 0
         ? chunks.map((chunk) => ({ id: chunk.id, content: chunk.content }))
@@ -598,7 +644,7 @@ export class KnowledgeService {
             signal
           )
         ),
-      this.summaryMaxInputCharacters,
+      grouping,
       Math.max(
         0,
         Math.floor(
@@ -1215,12 +1261,35 @@ export class KnowledgeService {
             workloadClass: "write-quality"
           })
         : null;
-    const batch = knowledgeGraphBatchFor(locality, { pinned });
+    const ingestion = this.ingestion();
+    const batch = knowledgeGraphBatchFor(locality, { pinned }, ingestion.batching);
     // Every call states the same caps; no budget spans the source's batches (F5 D22), so they run up
     // to the writer's lane limit and each prompt depends only on its own input.
     const batchLimits = { maxEntities: batch.maxEntities, maxRelations: batch.maxRelations };
     const maxInputCharacters = this.graphMaxInputCharacters ?? batch.maxInputCharacters;
     const sourceInputKind = processingMode ? "catalog_metadata" : "source_chunks";
+    // A remote writer extracts a source's passages in windows when the lever is on (F6 D15, L2b);
+    // notes, catalog headers, local writers, the pinned path and an explicit batch size keep batches.
+    const windowed =
+      ingestion.levers.windowedExtraction.enabled &&
+      !pinned &&
+      locality === "remote" &&
+      sourceInputKind === "source_chunks" &&
+      this.graphMaxInputCharacters === null;
+    const windowBatch = windowed
+      ? knowledgeGraphBatchFor(locality, { pinned, windowed }, ingestion.batching)
+      : null;
+    const windowLimits = windowBatch
+      ? { maxEntities: windowBatch.maxEntities, maxRelations: windowBatch.maxRelations }
+      : null;
+    const coverage = {
+      windows: 0,
+      passages: 0,
+      repairs: 0,
+      failedRepairs: 0,
+      unaccountedChunkIds: [] as string[],
+      droppedAtBounds: { entities: 0, relations: 0 }
+    };
     const sourceConcurrency = await this.routeConcurrency(
       "knowledge-graph-generation",
       `graph_${sourceInputKind}`,
@@ -1353,15 +1422,31 @@ export class KnowledgeService {
             signal
           )
         ),
-      maxInputCharacters,
+      windowBatch?.maxInputCharacters ?? maxInputCharacters,
       {
         completedBatches,
         inputKind: sourceInputKind,
         pinned,
-        batchLimits,
+        batchLimits: windowLimits ?? batchLimits,
         concurrency: sourceConcurrency,
         signal,
         onSalvage,
+        ...(windowed
+          ? {
+              window: {
+                coverageRepairRounds: ingestion.levers.coverageRepair.maxRounds,
+                onCoverage: (window) => {
+                  coverage.windows += 1;
+                  coverage.passages += window.passages;
+                  coverage.repairs += window.repairs;
+                  coverage.failedRepairs += window.failedRepairs;
+                  coverage.unaccountedChunkIds.push(...window.unaccountedChunkIds);
+                  coverage.droppedAtBounds.entities += window.droppedAtBounds.entities;
+                  coverage.droppedAtBounds.relations += window.droppedAtBounds.relations;
+                }
+              }
+            }
+          : {}),
         checkpointNamespace: "source",
         chunkPositions: positions,
         contentLanguage,
@@ -1470,6 +1555,22 @@ export class KnowledgeService {
         normalized: salvaged.normalized,
         dropped: salvaged.dropped
       });
+    // The windows' coverage (F6 D15): the A/B reads its repair calls, what stayed unaccounted for and
+    // what the merge bounds left out. Windows reused from checkpoints are not counted again.
+    const windowCoverage = {
+      windows: coverage.windows,
+      passages: coverage.passages,
+      coverage_repairs: coverage.repairs,
+      failed_coverage_repairs: coverage.failedRepairs,
+      unaccounted_passages: coverage.unaccountedChunkIds.length,
+      unaccounted_chunk_ids: [...coverage.unaccountedChunkIds].sort(
+        (left, right) => (positions.get(left) ?? 0) - (positions.get(right) ?? 0)
+      ),
+      dropped_entities_at_bounds: coverage.droppedAtBounds.entities,
+      dropped_relations_at_bounds: coverage.droppedAtBounds.relations
+    };
+    if (windowed && coverage.windows > 0)
+      await trace("graph_window_coverage", async () => undefined, windowCoverage);
     const repository = createKnowledgeGraphRepository(pool);
     const hierarchy = createHierarchicalIngestionRepository(pool);
     const revisionId = await hierarchy.ensureCurrentDocumentRevision(
@@ -1496,6 +1597,24 @@ export class KnowledgeService {
           metadata: {
             graphModes,
             batchLimits,
+            ...(windowBatch
+              ? {
+                  window: {
+                    maxInputCharacters: windowBatch.maxInputCharacters,
+                    maxEntities: windowBatch.maxEntities,
+                    maxRelations: windowBatch.maxRelations,
+                    promptVersion: knowledgeGraphWindowPromptVersion,
+                    // The window prompts' own identity: they are outside the stage fingerprint
+                    // (`windowedGraphPromptIds`), and when a window-made graph may be reused is T211's.
+                    promptFingerprint: promptFingerprint(
+                      windowedGraphPromptIds,
+                      capturePromptPin(),
+                      generated.executions.map((e) => e.providerId)
+                    ),
+                    coverage: windowCoverage
+                  }
+                }
+              : {}),
             promptVersion: knowledgeGraphPromptVersion,
             promptFingerprint: stagePromptFingerprints(
               capturePromptPin(),
@@ -1506,7 +1625,10 @@ export class KnowledgeService {
         },
         generation: {
           profileId: finalExecution.profileId,
-          aiTaskRunIds: generated.executions.map((execution) => execution.aiTaskRunId),
+          // A window lists every call it made (F6 D15); a passage batch its one trace, as before.
+          aiTaskRunIds: generated.executions.flatMap(
+            (execution) => execution.aiTaskRunIds ?? [execution.aiTaskRunId]
+          ),
           provider: finalExecution.providerId,
           model: finalExecution.modelId,
           runtime: finalExecution.runtime,
