@@ -314,6 +314,68 @@ describe("IngestionService file imports without text", () => {
     expect(process).toHaveBeenCalledOnce();
   });
 
+  describe("a macOS file name in decomposed form (NFD)", () => {
+    // Built, never pasted: the name arrives decomposed from the file system, the user types it composed.
+    const nfdName = `${"ação".normalize("NFD")}.md`;
+    const nfcTitle = "ação".normalize("NFC");
+    const nonNfcStrings = (pool: TransactionRecordingPool) =>
+      pool.statements
+        .filter((statement) => statement.text.includes("insert into"))
+        .flatMap((statement) => statement.values)
+        .filter((value): value is string => typeof value === "string")
+        .filter((value) => value !== value.normalize("NFC"));
+
+    it("proposes an NFC title and keeps the path on disk byte-exact", async () => {
+      const { service } = setup();
+      const path = join(directory, nfdName);
+      await writeFile(path, "# Heading\n\nBody text about memory.");
+      expect(nfdName).not.toBe(nfdName.normalize("NFC"));
+
+      const prepared = await service.prepareFileMetadata(path, "StandaloneArticle");
+
+      expect(prepared.draft.values.title).toBe(nfcTitle);
+      expect(prepared.fileName).toBe(`${nfcTitle}.md`);
+    });
+
+    it("stores the title, the original file name and the asset names as NFC", async () => {
+      const { pool, service } = setup();
+      const path = join(directory, nfdName);
+      await writeFile(path, "# Heading\n\nBody text about memory.");
+      const prepared = await service.prepareFileMetadata(path, "StandaloneArticle");
+
+      await service.importPreparedFile(prepared.fileToken, {
+        descriptor: SourceDescriptorSchema.parse({
+          type: "StandaloneArticle",
+          title: String(prepared.draft.values.title)
+        }),
+        duplicatePolicy: "ignore",
+        processingPlan: plan
+      });
+
+      const stored = pool.statements.flatMap((statement) => statement.values);
+      expect(stored).toContain(nfcTitle);
+      expect(stored).toContain(`${nfcTitle}.md`);
+      expect(nonNfcStrings(pool)).toEqual([]);
+    });
+
+    it("stores a title typed in the manual entry as NFC", async () => {
+      const { pool, service } = setup();
+      const path = join(directory, "plain.md");
+      await writeFile(path, "# Heading\n\nBody text about memory.");
+
+      await service.importFile(path, {
+        descriptor: SourceDescriptorSchema.parse({
+          type: "StandaloneArticle",
+          title: "ação".normalize("NFD")
+        }),
+        duplicatePolicy: "ignore",
+        processingPlan: plan
+      });
+
+      expect(nonNfcStrings(pool)).toEqual([]);
+    });
+  });
+
   it.each([
     [
       "an HTML fragment with no text",
