@@ -237,18 +237,20 @@ export type LibraryPartsInput = z.infer<typeof LibraryPartsInputSchema>;
 export const LibraryPartSchema = z
   .object({
     id: z.string().uuid(),
-    title: z.string(),
+    title: z.string().max(1000),
     type: z.enum(librarySourceTypes),
-    /** The place in the container's materialized structure; null when the part has none. */
+    /** The place in the container's own latest materialized structure; null when it has none. */
     structurePosition: z.number().int().min(0).nullable(),
     /** The descriptor's chapter or section number as written; null when unnumbered. */
-    number: z.string().nullable(),
+    number: z.string().max(100).nullable(),
     /** The descriptor's first page as written; null when it has none. */
-    firstPage: z.string().nullable(),
+    firstPage: z.string().max(100).nullable(),
     /** Current notes of the part and of its own parts. */
     noteCount: z.number().int().min(0),
     /** The latest ingestion run's status; `pending` before any run. */
     processingStatus: z.enum(["pending", "running", "succeeded", "failed", "canceled"]),
+    /** When the part was created: the order of the parts that have no position. */
+    createdAt: z.string().datetime(),
     updatedAt: z.string().datetime()
   })
   .strict();

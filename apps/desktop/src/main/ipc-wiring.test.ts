@@ -95,7 +95,8 @@ describe("the W2 read areas wiring (F5 T171)", () => {
       registered((ipc) =>
         registerLibraryIpc(ipc, {
           rows: vi.fn(),
-          sourceProgress: vi.fn()
+          sourceProgress: vi.fn(),
+          parts: vi.fn()
         } as unknown as LibraryService)
       ),
       Object.values(libraryChannels)

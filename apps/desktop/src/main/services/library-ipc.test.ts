@@ -142,6 +142,7 @@ describe("library.parts' schemas", () => {
       firstPage: "iii",
       noteCount: 2,
       processingStatus: "succeeded",
+      createdAt: "2026-01-01T09:00:00.000000Z",
       updatedAt: "2026-01-01T10:00:00.000000Z"
     };
     expect(LibraryPartsResultSchema.parse({ parts: [part] }).parts[0]).toEqual(part);
@@ -157,6 +158,21 @@ describe("library.parts' schemas", () => {
     expect(LibraryPartsResultSchema.safeParse({ parts: [{ ...part, extra: 1 }] }).success).toBe(
       false
     );
+    // The strings are bounded as the repository clips them.
+    for (const over of [
+      { title: "t".repeat(1001) },
+      { number: "n".repeat(101) },
+      { firstPage: "p".repeat(101) },
+      { createdAt: "yesterday" }
+    ])
+      expect(LibraryPartsResultSchema.safeParse({ parts: [{ ...part, ...over }] }).success).toBe(
+        false
+      );
+    expect(
+      LibraryPartsResultSchema.safeParse({
+        parts: [{ ...part, title: "t".repeat(1000), number: "n".repeat(100) }]
+      }).success
+    ).toBe(true);
   });
 });
 

@@ -12,7 +12,9 @@ import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/
 import {
   createLibraryRowsRepository,
   encodeLibraryPartsCursor,
+  libraryPartLabelMax,
   libraryPartsStatement,
+  libraryPartTitleMax,
   type LibraryPart
 } from "./libraryRowsRepository.js";
 
@@ -34,12 +36,15 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
   const otherBook = randomUUID();
   const journal = randomUUID();
   const loneNote = randomUUID();
+  const lengthy = randomUUID();
+  const lengthyPart = randomUUID();
   const ids = {
     c1: randomUUID(),
     c2: randomUUID(),
     section: randomUUID(),
     c3: randomUUID(),
     tied: randomUUID(),
+    dropped: randomUUID(),
     u1: randomUUID(),
     u2: randomUUID(),
     u3: randomUUID()
@@ -52,13 +57,19 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
     id: string,
     title: string,
     type: string,
-    options: { parent?: string; descriptor?: Record<string, unknown>; updated?: string } = {}
+    options: {
+      parent?: string;
+      descriptor?: Record<string, unknown>;
+      updated?: string;
+      created?: string;
+      title?: string;
+    } = {}
   ) {
     await pool.query(
       `insert into source_items (id, type, title, language, content_hash, parent_source_item_id,
          metadata, created_at, updated_at)
-       values ($1, $2::source_item_type, $3, 'en', $4, $5, $6::jsonb, now(),
-         coalesce($7::timestamptz, now()))`,
+       values ($1, $2::source_item_type, $3, 'en', $4, $5, $6::jsonb,
+         coalesce($8::timestamptz, now()), coalesce($7::timestamptz, now()))`,
       [
         id,
         type,
@@ -66,7 +77,8 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
         `hash-${id}`,
         options.parent ?? null,
         JSON.stringify(options.descriptor ? { descriptor: options.descriptor } : {}),
-        options.updated ?? null
+        options.updated ?? null,
+        options.created ?? null
       ]
     );
     const document = randomUUID();
@@ -109,12 +121,15 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
     );
   }
 
-  /** A structure of `root` at `revision`, with one division per `[child, position]`. */
+  /**
+   * A structure of `root` at `revision`, with one division per `[child, position, parentChild?]`;
+   * a division with a parent child sits under the division that child has in this structure.
+   */
   async function structure(
     root: string,
     revision: number,
     status: string,
-    placed: Array<[string, number]>
+    placed: Array<[string, number] | [string, number, string]>
   ) {
     const structureId = randomUUID();
     await pool.query(
@@ -123,17 +138,37 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
        values ($1, $2, $3, 'pdf', 'test', $4::document_structure_status, 1, $5)`,
       [structureId, root, documents.get(root), status, revision]
     );
-    for (const [child, position] of placed)
-      await pool.query(
-        `insert into document_divisions (stable_id, structure_id, child_source_item_id, kind, title,
-           level, position, start_selector, end_selector, confidence)
-         values (gen_random_uuid(), $1, $2, 'chapter', 'Chapter', 0, $3, '{}'::jsonb, '{}'::jsonb, 1)`,
-        [structureId, child, position]
+    const divisionOf = new Map<string, string>();
+    for (const [child, position, parentChild] of placed) {
+      const { rows } = await pool.query<{ id: string }>(
+        `insert into document_divisions (stable_id, structure_id, parent_division_id,
+           child_source_item_id, kind, title, level, position, start_selector, end_selector, confidence)
+         values (gen_random_uuid(), $1, $2, $3, 'chapter', 'Chapter', $4, $5, '{}'::jsonb, '{}'::jsonb, 1)
+         returning id`,
+        [
+          structureId,
+          parentChild ? divisionOf.get(parentChild)! : null,
+          child,
+          parentChild ? 1 : 0,
+          position
+        ]
       );
+      divisionOf.set(child, rows[0]!.id);
+    }
   }
 
   const pageIds = (page: { parts: LibraryPart[] }) => page.parts.map((part) => part.id);
   const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  // Placed parts by position, then the unplaced in the order they were created (equal instants by id).
+  const bookOrder = () => [
+    ids.c1,
+    ids.c2,
+    ids.c3,
+    ids.u3,
+    ids.tied,
+    ...[ids.u1, ids.u2].sort(byId),
+    ids.dropped
+  ];
 
   beforeAll(async () => {
     workDir = await mkdtemp(join(tmpdir(), "memora-library-parts-"));
@@ -163,38 +198,62 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
     await source(otherBook, "Another book", "Book");
     await source(journal, "A journal issue", "PeriodicalIssue");
     await source(loneNote, "A note", "PersonalNote");
-    const chapter = (id: string, title: string, descriptor?: Record<string, unknown>) =>
+    const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000000Z`;
+    const chapter = (
+      id: string,
+      title: string,
+      created: string,
+      descriptor?: Record<string, unknown>
+    ) =>
       source(id, title, "BookChapter", {
         parent: book,
+        created,
         ...(descriptor ? { descriptor } : {}),
         updated: "2026-02-03T04:05:06.123456Z"
       });
-    await chapter(ids.c1, "Chapter one", {
+    await chapter(ids.c1, "Chapter one", at(10), {
       type: "BookChapter",
       chapterNumber: "1",
       pages: { start: "ix", end: "20" }
     });
-    await chapter(ids.c2, "Chapter two", { type: "BookChapter", chapterNumber: "II" });
-    await chapter(ids.c3, "An unnumbered chapter");
-    await chapter(ids.tied, "A chapter placed by another structure");
-    await chapter(ids.u1, "Unplaced one");
-    await chapter(ids.u2, "Unplaced two");
-    await chapter(ids.u3, "Unplaced three");
+    await chapter(ids.c2, "Chapter two", at(11), { type: "BookChapter", chapterNumber: "II" });
+    await chapter(ids.c3, "An unnumbered chapter", at(12));
+    // The unplaced parts, made in this order (`u1` and `u2` in the same instant): u3, tied, u1 and
+    // u2, dropped. The ids say nothing about it.
+    await chapter(ids.u3, "Unplaced three", at(20));
+    await chapter(ids.tied, "A chapter placed only by another book's structure", at(21));
+    await chapter(ids.u1, "Unplaced one", at(22));
+    await chapter(ids.u2, "Unplaced two", at(22));
+    await chapter(ids.dropped, "A chapter revision 2 dropped", at(23));
     await source(ids.section, "Section of chapter two", "DocumentSection", {
       parent: ids.c2,
       descriptor: { type: "DocumentSection", sectionNumber: "2.1" }
     });
-    for (const id of articles)
+    for (const [index, id] of articles.entries())
       await source(id, `Article ${id.slice(0, 4)}`, "StandaloneArticle", {
         parent: journal,
+        created: at(30 + index),
         descriptor: { type: "StandaloneArticle", pages: { start: "12" } }
       });
+    // A part whose stored strings are longer than the page hands out.
+    await source(lengthy, "A container", "Book");
+    await source(lengthyPart, "T".repeat(1500), "BookChapter", {
+      parent: lengthy,
+      descriptor: {
+        type: "BookChapter",
+        chapterNumber: "N".repeat(300),
+        pages: { start: "P".repeat(300) }
+      }
+    });
 
-    // Placement: the book's latest materialized structure decides; an older revision, a draft and
-    // a structure of another root that happens to place `tied` at 2 do not change the order.
+    // Placement: only the book's own latest materialized structure places its parts. Revision 1 is
+    // still `materialized` (re-materializing does not supersede it): the chapter revision 2 dropped
+    // keeps no position, and neither revision 1's positions of the others nor a draft count. Another
+    // book's structure that holds `tied` and `c2` at its top level places neither of them here.
     await structure(book, 1, "materialized", [
       [ids.c1, 5],
-      [ids.c2, 9]
+      [ids.c2, 9],
+      [ids.dropped, 3]
     ]);
     await structure(book, 2, "materialized", [
       [ids.c1, 0],
@@ -202,7 +261,12 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
       [ids.c3, 2]
     ]);
     await structure(book, 3, "draft", [[ids.c1, 99]]);
-    await structure(otherBook, 1, "materialized", [[ids.tied, 2]]);
+    // Chapter two's own parts: its section sits under chapter two's division of this structure.
+    await structure(otherBook, 1, "materialized", [
+      [ids.tied, 2],
+      [ids.c2, 0],
+      [ids.section, 4, ids.c2]
+    ]);
 
     await run(ids.c1, "succeeded", "2026-01-01T00:00:00Z");
     await run(ids.c2, "succeeded", "2026-01-01T00:00:00Z");
@@ -236,9 +300,7 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
 
   it("reads a book's numbered, unnumbered and unplaced chapters in structure order", async () => {
     const page = await library.parts({ parentId: book });
-    const tied = [ids.c3, ids.tied].sort(byId);
-    const unplaced = [ids.u1, ids.u2, ids.u3].sort(byId);
-    expect(pageIds(page)).toEqual([ids.c1, ids.c2, ...tied, ...unplaced]);
+    expect(pageIds(page)).toEqual(bookOrder());
     expect(page.next).toBeUndefined();
     const part = (id: string) => page.parts.find((entry) => entry.id === id)!;
     expect(part(ids.c1)).toEqual({
@@ -251,6 +313,7 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
       // The superseded document's note is not current.
       noteCount: 2,
       processingStatus: "succeeded",
+      createdAt: "2026-01-01T00:00:10.000000Z",
       updatedAt: "2026-02-03T04:05:06.123456Z"
     });
     // The newest materialized revision places it, and its section's notes are its own.
@@ -276,12 +339,16 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
     });
     // A part of a part is not a part of the book.
     expect(page.parts.find((entry) => entry.id === ids.section)).toBeUndefined();
-    expect(page.parts).toHaveLength(7);
+    expect(page.parts).toHaveLength(8);
+    // Parts nobody places: another root's structure, a revision that dropped them, a draft.
+    for (const id of [ids.tied, ids.dropped, ids.u1])
+      expect(part(id).structurePosition, id).toBeNull();
   });
 
   it("reads a journal's articles, which have no number and no structure", async () => {
     const page = await library.parts({ parentId: journal });
-    expect(pageIds(page)).toEqual([...articles].sort(byId));
+    // Neither numbered nor placed: the articles come in the order they were created.
+    expect(pageIds(page)).toEqual(articles);
     for (const part of page.parts)
       expect(part).toMatchObject({
         type: "StandaloneArticle",
@@ -292,16 +359,26 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
         processingStatus: "pending"
       });
     // A section's own number is read for the section.
+    // Its structure position comes from the structure that holds its container's division.
     expect((await library.parts({ parentId: ids.c2 })).parts[0]).toMatchObject({
       type: "DocumentSection",
       number: "2.1",
+      structurePosition: 4,
       noteCount: 3
     });
   });
 
-  it("pages across equal positions without skipping or repeating a part", async () => {
-    const expected = pageIds(await library.parts({ parentId: book }));
-    for (const limit of [1, 2, 3, 6, 7, 100]) {
+  it("clips a stored value longer than the page's bounds instead of failing the page", async () => {
+    const [part] = (await library.parts({ parentId: lengthy })).parts;
+    expect(part!.title).toBe("T".repeat(libraryPartTitleMax));
+    expect(part!.number).toBe("N".repeat(libraryPartLabelMax));
+    expect(part!.firstPage).toBe("P".repeat(libraryPartLabelMax));
+  });
+
+  it("pages in structure order then creation order, across equal keys and equal instants", async () => {
+    const expected = bookOrder();
+    expect(pageIds(await library.parts({ parentId: book }))).toEqual(expected);
+    for (const limit of [1, 2, 3, 5, 7, 8, 100]) {
       const seen: string[] = [];
       let cursor: string | undefined;
       let pages = 0;
@@ -313,14 +390,34 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
         pages += 1;
       } while (cursor);
       expect(seen, `limit ${limit}`).toEqual(expected);
-      expect(pages).toBe(Math.ceil(7 / limit));
+      expect(pages).toBe(Math.ceil(8 / limit));
     }
-    // Page two of three starts between the two parts placed at 2 and ends between unplaced ones.
+    // Page two of three starts among the unplaced parts, in the order they were made, and the
+    // boundary of page three falls between `u1` and `u2`, which were made in the same instant.
     const first = await library.parts({ parentId: book, limit: 3 });
     const second = await library.parts({ parentId: book, limit: 3, cursor: first.next! });
     expect(first.parts.map((part) => part.structurePosition)).toEqual([0, 1, 2]);
-    expect(second.parts.map((part) => part.structurePosition)).toEqual([2, null, null]);
-    expect(second.next).toBeDefined();
+    expect(pageIds(second)).toEqual(expected.slice(3, 6));
+    expect(second.parts.map((part) => part.structurePosition)).toEqual([null, null, null]);
+    const tail = await library.parts({
+      parentId: book,
+      limit: 1,
+      cursor: encodeLibraryPartsCursor(
+        book,
+        2_147_483_647,
+        "2026-01-01T00:00:22.000000Z",
+        [ids.u1, ids.u2].sort(byId)[0]!
+      )
+    });
+    expect(pageIds(tail)).toEqual([[ids.u1, ids.u2].sort(byId)[1]!]);
+    // The cursor carries the part's key, creation instant and id.
+    expect(JSON.parse(Buffer.from(first.next!, "base64url").toString("utf8"))).toEqual([
+      "parts",
+      book,
+      2,
+      "2026-01-01T00:00:12.000000Z",
+      ids.c3
+    ]);
   });
 
   it("answers an empty page for a part with no parts, a note and an id that names nothing", async () => {
@@ -334,15 +431,23 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
       "errors.common.validationFailed"
     );
     const lastId = ids.u1;
+    const instant = "2026-01-01T00:00:00.000000Z";
     for (const cursor of [
       "***",
       Buffer.from("[]").toString("base64url"),
       Buffer.from("not json").toString("base64url"),
-      encodeLibraryPartsCursor(book, -1, lastId),
-      encodeLibraryPartsCursor(book, 1.5, lastId),
-      encodeLibraryPartsCursor(book, 3_000_000_000, lastId),
-      encodeLibraryPartsCursor(book, 1, "not-a-uuid"),
-      Buffer.from(JSON.stringify(["rows", book, 1, lastId])).toString("base64url")
+      encodeLibraryPartsCursor(book, -1, instant, lastId),
+      encodeLibraryPartsCursor(book, 1.5, instant, lastId),
+      encodeLibraryPartsCursor(book, 3_000_000_000, instant, lastId),
+      encodeLibraryPartsCursor(book, 1, instant, "not-a-uuid"),
+      // A forged instant: not an instant, no microseconds, not in UTC, a date only.
+      encodeLibraryPartsCursor(book, 1, "yesterday", lastId),
+      encodeLibraryPartsCursor(book, 1, "2026-01-01T00:00:00Z", lastId),
+      encodeLibraryPartsCursor(book, 1, "2026-01-01T00:00:00.000000+02:00", lastId),
+      encodeLibraryPartsCursor(book, 1, "2026-01-01", lastId),
+      // The form of the first version, with no instant, and another read's cursor.
+      Buffer.from(JSON.stringify(["parts", book, 1, lastId])).toString("base64url"),
+      Buffer.from(JSON.stringify(["rows", book, 1, instant, lastId])).toString("base64url")
     ])
       await expect(library.parts({ parentId: book, cursor }), cursor).rejects.toThrow(
         "errors.common.validationFailed"
@@ -424,7 +529,7 @@ describe.skipIf(!sidecarInstalled)("library.parts on a real database", () => {
     // which is the cheaper plan there; a normal book is selective and uses the index.)
     const { rows: plan } = await pool.query<{ "QUERY PLAN": string }>(
       `explain ${libraryPartsStatement}`,
-      [book, null, null, 100]
+      [book, null, null, null, 100]
     );
     const text = plan.map((row) => row["QUERY PLAN"]).join("\n");
     expect(text).toContain("source_items_parent_source_item_id_idx");
