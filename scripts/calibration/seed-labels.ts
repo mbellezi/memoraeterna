@@ -4,17 +4,25 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { parseArgs, promisify } from "node:util";
 
-import { closePgPool, createPgPool, noteRelationStateLabelSql, type PgPool } from "@app/db";
+import {
+  closePgPool,
+  createPgPool,
+  noteRelationDirectionSql,
+  noteRelationStateLabelSql,
+  type PgPool
+} from "@app/db";
 import { z } from "zod";
 
 import { reviewNoteRelation } from "../../apps/desktop/src/main/services/relation-review-writer.js";
 import {
   createRootIndex,
   type NoteRow as FixtureNoteRow,
+  type RootIndex,
   type SourceRow as FixtureSourceRow
 } from "../golden/matching-evaluation.js";
 import { matchingMappingSchema, type MatchingMapping } from "../golden/matching-fixture.js";
 import { resolveConnection } from "../kpi/connection.js";
+import type { Db } from "../kpi/db.js";
 import { rootsOf } from "../relations/labels/context.js";
 import { contextFormat, type LabelItem, type LibraryContext } from "../relations/labels/common.js";
 import { labelFixtureSchema, type LabelFixture } from "../relations/labels/tally.js";
@@ -26,9 +34,12 @@ import {
 } from "../relations/labels/render.js";
 import { storedBody } from "../relations/note-texts.js";
 import {
+  assertClusterOwnsConnectionFile,
   assertLoopbackConnection,
   describeError,
-  isScratchConnectionFile
+  openReadOnlyClient,
+  repositoryRoot,
+  scratchCloneRoot
 } from "./export-labels.js";
 import { labelDecisionSchema, type LabelDecision } from "./labels-format.js";
 
@@ -57,7 +68,9 @@ import { labelDecisionSchema, type LabelDecision } from "./labels-format.js";
  *
  * Two classes of label, reported apart:
  * - `panel`: the 460 decision-21 labels (`scripts/fixtures/f3-relation-labels.json`), the pairs of the
- *   chosen `--library` (fixture = ENV-F, golden = ENV-G, corpus = ENV-C);
+ *   chosen `--library` (fixture = ENV-F, golden = ENV-G, corpus = ENV-C). A fixture pair that touches
+ *   a held-out fixture root is excluded (`holdout_partition`, D3) and so `--fixture-mapping` is
+ *   REQUIRED with the fixture library: the roots of each pair are resolved with the mapping;
  * - `synthetic`: derived from the matching fixture's root pairs (`--fixture-mapping`): each FORBIDDEN
  *   root pair of the tuning partition makes every note pair across its two roots a "not related"
  *   label; every tuning root pair, expected or forbidden, is also carried as a root-level label. The
@@ -65,8 +78,12 @@ import { labelDecisionSchema, type LabelDecision } from "./labels-format.js";
  *   an EXPECTED root pair says the roots are related, not which notes are, so it writes no verdict.
  *
  * Safety: this script WRITES, so the target must be a scratch clone. The connection must be a
- * connection FILE under `.cache/f<N>/scratch/` (the real path too, a link out is refused) on a
- * loopback host; there is no `--allow-outside-scratch` and a URL is refused. The output holds ids,
+ * connection FILE under THIS repository's `.cache/f<N>/scratch/<clone>/` (the real path too, a link out
+ * is refused) on a loopback host with no `host`/`hostaddr`/`port` override in the URL; there is no
+ * `--allow-outside-scratch` and a URL is refused. Before the first write the server is asked for its
+ * `data_directory`, which must be the file's own `dataDir` (else `postgres-data` beside it), inside
+ * the same clone folder: a file that names a live profile's port, or a stale port that now serves
+ * another cluster, writes nothing. A dry run opens a read-only session. The output holds ids,
  * hashes, scores and enumerations only, never a note's text. Order is plain code-unit order.
  *
  * Side effects of the product path, kept: `reviewNoteRelation` queues one deduplicated
@@ -77,16 +94,20 @@ const execFileAsync = promisify(execFile);
 
 export const seedUsage = `Usage: npx tsx scripts/calibration/seed-labels.ts --db <connection.json> [options]
 
-  --db <file>             Connection file of a SCRATCH CLONE, under .cache/f<N>/scratch/ (loopback only).
+  --db <file>             Connection file of a SCRATCH CLONE, under this repository's
+                          .cache/f<N>/scratch/<clone>/ (loopback only; its dataDir, else postgres-data
+                          beside it, must be the data directory of the server that answers).
                           Anything else is refused: this script writes, so there is no
                           --allow-outside-scratch and a postgres:// URL is not accepted.
   --panel <file.json>     The panel labels (scripts/fixtures/f3-relation-labels.json).
-  --library <name>        With --panel: the library of this clone: fixture (ENV-F), golden (ENV-G) or
-                          corpus (ENV-C). Labels of another library are counted and excluded.
-  --fixture-mapping <f>   The matching fixture's mapping (.cache/golden/matching-fixture/mapping.json):
-                          adds the synthetic labels (forbidden tuning root pairs make note pairs).
+  --library <name>        REQUIRED with --panel: the library of this clone: fixture (ENV-F), golden
+                          (ENV-G) or corpus (ENV-C). Labels of another library are counted and excluded.
+  --fixture-mapping <f>   The matching fixture's mapping (.cache/golden/matching-fixture/mapping.json).
+                          Only with --library fixture, and REQUIRED with --panel there: it resolves the
+                          roots of every fixture pair (a held-out root is excluded, D3) and adds the
+                          synthetic labels (forbidden tuning root pairs make note pairs).
   --out <file.json>       Write the memora-labels-seed/v1 document here (required unless --dry-run).
-  --dry-run               Classify only: write nothing to the clone and no document; print what would be applied.
+  --dry-run               Classify only, in a read-only session: write nothing to the clone and no document.
   --profile <name>        Name of the clone in the document (default: the connection file's slug or database name).
   --commit <sha>          The commit the run was made on (default: git rev-parse HEAD).
   --help                  Show this text.
@@ -112,7 +133,7 @@ export const exclusionReasons = {
   hash_changed: "the pair's content hash no longer matches the clone's note text",
   reviewed_other_verdict: "the relation already has the other human verdict (never overwritten)",
   relation_gone: "the relation was deleted while the labels were written",
-  holdout_partition: "a held-out fixture pair (sealed, D3)",
+  holdout_partition: "a fixture pair that touches a held-out root (sealed, D3)",
   root_unresolved: "a root of the fixture pair is not in the clone (or its title is ambiguous)",
   duplicate_pair: "the pair is labelled twice in the input",
   already_labelled_by_panel: "the pair already has a panel label"
@@ -140,6 +161,12 @@ export const seedRecordSchema = z
     pair: z.tuple([anyId, anyId]),
     /** The label: are the two related. */
     related: z.boolean(),
+    /**
+     * Fixture pairs only (the fixture library's panel pairs and every synthetic label): `tuning` when
+     * both roots are tuning roots, `holdout` when either is a held-out root (such a label is excluded),
+     * null when it is not known (a root outside the fixture or the clone).
+     */
+    partition: z.enum(["tuning", "holdout"]).nullable(),
     /** Synthetic only: the fixture says the pair is expected or forbidden. */
     expectation: z.enum(["expected", "forbidden"]).nullable(),
     /** Panel only: what the panel said beyond related (the dry run's typer precision reads these). */
@@ -168,7 +195,22 @@ export const seedRecordSchema = z
     /** True when the pair's content hash was compared with the clone's note text (panel note pairs). */
     hashChecked: z.boolean(),
     /** The clone's `relation_decisions` of the pair (note pairs not excluded): scores and hashes. */
-    decisions: z.array(labelDecisionSchema)
+    decisions: z.array(labelDecisionSchema),
+    /** The relation as stored, when the label stands on one (`applied`): its type and the direction it shows. */
+    stored: z
+      .object({ type: z.string().nullable(), direction: z.string().nullable() })
+      .strict()
+      .nullable(),
+    /**
+     * What the relation was before the verdict, from the verdict's own event: `applied` (the engine
+     * applied it, or a pre-0056 row), `suggested` or `withdrawn`; null when no event says. A Remove of an
+     * `applied` or `suggested` relation flips what the engine had shown.
+     */
+    priorState: z.enum(["applied", "suggested", "withdrawn"]).nullable(),
+    /** A Keep whose panel type differs from the stored relation's (the stored relation is not changed). */
+    typeMismatch: z.boolean(),
+    /** A Keep whose panel direction differs from the direction the stored relation shows. */
+    directionMismatch: z.boolean()
   })
   .strict();
 export type SeedRecord = z.infer<typeof seedRecordSchema>;
@@ -180,7 +222,14 @@ const classSummarySchema = z
     joinedOffline: z.number().int().nonnegative(),
     /** Of `joinedOffline`: those with at least one decision (a score to fit on). */
     joinedOfflineWithDecisions: z.number().int().nonnegative(),
-    excluded: z.number().int().nonnegative()
+    excluded: z.number().int().nonnegative(),
+    /** Of `applied`: Keeps whose panel type / shown direction differs from the stored relation's. */
+    typeMismatch: z.number().int().nonnegative(),
+    directionMismatch: z.number().int().nonnegative(),
+    /** Of `applied`: Removes of a relation the engine had applied, suggested or withdrawn (a flip). */
+    removedFromApplied: z.number().int().nonnegative(),
+    removedFromSuggested: z.number().int().nonnegative(),
+    removedFromWithdrawn: z.number().int().nonnegative()
   })
   .strict();
 export type ClassSummary = z.infer<typeof classSummarySchema>;
@@ -205,6 +254,8 @@ export const seedDocumentSchema = z
       .object({
         panel: classSummarySchema,
         synthetic: classSummarySchema,
+        /** `relation-promote` jobs waiting in the clone after the run (the reviews queue them; an app started on the clone would run them). Null on a clone without a jobs table. */
+        promoteJobsWaiting: z.number().int().nonnegative().nullable(),
         excluded: z.array(
           z
             .object({
@@ -240,6 +291,8 @@ export interface SeedLabel {
   /** The panel's content hash of a note pair; null: nothing to compare. */
   contentSha256: string | null;
   panel: SeedRecord["panel"];
+  /** Set when the label is about the fixture's roots and the mapping told (see `SeedRecord.partition`). */
+  partition: "tuning" | "holdout" | null;
   /** A reason decided before the clone is read (held-out, unresolved root). */
   preExcluded: ExclusionReason | null;
 }
@@ -269,6 +322,7 @@ export function panelLabels(fixture: LabelFixture): SeedLabel[] {
       unanimous: item.unanimous,
       votes: item.votes
     },
+    partition: null,
     preExcluded: item.related === null ? "panel_unresolved" : null
   }));
 }
@@ -293,10 +347,13 @@ export type RelationState = "kept" | "withdrawn" | "suggested" | "removed" | "ap
 export interface CloneRelation {
   id: string;
   state: RelationState;
+  /** The relation's type, and the direction it shows (`noteRelationDirectionSql`: `unknown` for a typer's guess). */
+  type: string | null;
+  direction: string | null;
 }
 
 /** The notes of the labels, read once. Text stays in memory: only the hash of it leaves. */
-async function readNotes(pool: PgPool, ids: readonly string[]): Promise<Map<string, CloneNote>> {
+async function readNotes(pool: Db, ids: readonly string[]): Promise<Map<string, CloneNote>> {
   const notes = new Map<string, CloneNote>();
   for (let start = 0; start < ids.length; start += 2_000) {
     const { rows } = await pool.query<CloneNote>(
@@ -311,7 +368,7 @@ async function readNotes(pool: PgPool, ids: readonly string[]): Promise<Map<stri
   return notes;
 }
 
-async function readSources(pool: PgPool): Promise<CloneSource[]> {
+async function readSources(pool: Db): Promise<CloneSource[]> {
   const { rows } = await pool.query<CloneSource>(
     `select id::text as id, parent_source_item_id::text as "parentId", title, language
        from source_items order by id`
@@ -324,15 +381,23 @@ async function readSources(pool: PgPool): Promise<CloneSource[]> {
  * label (`noteRelationStateLabelSql`): the only way this script reads a relation's state (I-R9).
  */
 async function readRelations(
-  pool: PgPool,
+  pool: Db,
   pairs: readonly (readonly [string, string])[]
 ): Promise<Map<string, CloneRelation>> {
   const found = new Map<string, CloneRelation>();
   for (let start = 0; start < pairs.length; start += 2_000) {
     const chunk = pairs.slice(start, start + 2_000);
-    const { rows } = await pool.query<{ id: string; lo: string; hi: string; state: RelationState }>(
+    const { rows } = await pool.query<{
+      id: string;
+      lo: string;
+      hi: string;
+      state: RelationState;
+      type: string | null;
+      shown: string | null;
+    }>(
       `select r.id::text as id, p.lo::text as lo, p.hi::text as hi,
-              ${noteRelationStateLabelSql("r")} as state
+              ${noteRelationStateLabelSql("r")} as state, r.relation_type as type,
+              ${noteRelationDirectionSql("r")} as shown
          from unnest($1::uuid[], $2::uuid[]) as p(lo, hi)
          join atomic_note_relations r
            on (r.source_atomic_note_id = p.lo and r.target_atomic_note_id = p.hi)
@@ -342,7 +407,8 @@ async function readRelations(
     );
     for (const row of rows) {
       const key = pairKey(sortedPair(row.lo, row.hi));
-      if (!found.has(key)) found.set(key, { id: row.id, state: row.state });
+      if (!found.has(key))
+        found.set(key, { id: row.id, state: row.state, type: row.type, direction: row.shown });
     }
   }
   return found;
@@ -350,7 +416,7 @@ async function readRelations(
 
 /** The decisions of the pairs (`relation_decisions`), per pair key, as the export carries them. */
 async function readDecisions(
-  pool: PgPool,
+  pool: Db,
   keys: readonly string[]
 ): Promise<Map<string, LabelDecision[]>> {
   const found = new Map<string, LabelDecision[]>();
@@ -371,6 +437,47 @@ async function readDecisions(
     }
   }
   return found;
+}
+
+/**
+ * What each relation was before its verdict, from the verdict's own event (`relation_events` of kind
+ * `kept` / `removed`, the first of the relation: a verdict is final). The image is stable across runs,
+ * unlike the relation's state, which is the verdict itself once written.
+ */
+async function readPriorStates(
+  db: Db,
+  relationIds: readonly string[]
+): Promise<Map<string, "applied" | "suggested" | "withdrawn">> {
+  const found = new Map<string, "applied" | "suggested" | "withdrawn">();
+  for (let start = 0; start < relationIds.length; start += 2_000) {
+    const { rows } = await db.query<{ id: string; band: string | null; vetoSource: string | null }>(
+      `select distinct on (e.relation_id) e.relation_id::text as id, e.before ->> 'band' as band,
+              e.before ->> 'veto_source' as "vetoSource"
+         from relation_events e
+        where e.relation_kind = 'note' and e.kind in ('kept', 'removed')
+          and e.relation_id = any($1::uuid[])
+        order by e.relation_id, e.seq`,
+      [relationIds.slice(start, start + 2_000)]
+    );
+    for (const row of rows)
+      found.set(
+        row.id,
+        row.vetoSource !== null ? "withdrawn" : row.band === "suggest" ? "suggested" : "applied"
+      );
+  }
+  return found;
+}
+
+/** `relation-promote` jobs waiting in the clone; null when the table is not there. */
+async function countPromoteJobs(db: Db): Promise<number | null> {
+  try {
+    const { rows } = await db.query<{ n: string }>(
+      `select count(*) as n from jobs where type = 'relation-promote' and status = 'queued'`
+    );
+    return Number(rows[0]?.n ?? 0);
+  } catch {
+    return null;
+  }
 }
 
 // --- The panel's content hash, recomputed ------------------------------------------------------------
@@ -442,22 +549,30 @@ export function noteContentHasher(
   };
 }
 
-// --- Synthetic labels from the fixture -----------------------------------------------------------------
+// --- The fixture's roots in the clone ---------------------------------------------------------------
 
-/**
- * The fixture's root pairs as labels. Held-out pairs are counted and excluded (D3). A root pair that
- * resolves in the clone is a root-level label; a FORBIDDEN tuning pair also makes a "not related" label
- * of every note pair across its two roots that the clone holds a relation row or a decision for.
- */
-export async function syntheticLabels(
-  pool: PgPool,
-  mapping: MatchingMapping
-): Promise<SeedLabel[]> {
-  const sources = await readSources(pool);
-  const { rows: noteRows } = await pool.query<FixtureNoteRow>(
-    `select n.id::text as id, n.created_from_source_item_id::text as "sourceItemId"
-       from atomic_notes n
-      where n.status not in ('rejected', 'archived') and n.supersession_status = 'current'`
+export type Partition = "tuning" | "holdout";
+
+/** The fixture's roots as the clone holds them, and the partition each belongs to. */
+export interface FixtureWorld {
+  mapping: MatchingMapping;
+  index: RootIndex;
+  /** Partition of each fixture root id: `mapping.roots[]` says, never a pair's own entry (not re-validated). */
+  partitionOfRoot: ReadonlyMap<string, Partition>;
+  /** Current notes per fixture root id. */
+  currentNotesOfRoot: ReadonlyMap<string, readonly string[]>;
+}
+
+/** Resolves the fixture's roots in the clone (by title, as the evaluator does) and every note's root. */
+export async function readFixtureWorld(
+  db: Db,
+  mapping: MatchingMapping,
+  sources: readonly CloneSource[]
+): Promise<FixtureWorld> {
+  const { rows } = await db.query<FixtureNoteRow & { current: boolean }>(
+    `select n.id::text as id, n.created_from_source_item_id::text as "sourceItemId",
+            (n.status not in ('rejected', 'archived') and n.supersession_status = 'current') as current
+       from atomic_notes n`
   );
   const index = createRootIndex({
     mapping,
@@ -466,15 +581,52 @@ export async function syntheticLabels(
       parentId: source.parentId,
       title: source.title
     })),
-    notes: noteRows
+    notes: rows.map(({ id, sourceItemId }) => ({ id, sourceItemId }))
   });
-  const dbRootOf = index.resolution.dbRootByRoot;
-  const notesOfRoot = new Map<string, string[]>();
-  for (const note of noteRows) {
+  const currentNotesOfRoot = new Map<string, string[]>();
+  for (const note of rows) {
+    if (!note.current) continue;
     const root = index.rootOfNote(note.id);
-    if (root) notesOfRoot.set(root, [...(notesOfRoot.get(root) ?? []), note.id]);
+    if (root) currentNotesOfRoot.set(root, [...(currentNotesOfRoot.get(root) ?? []), note.id]);
   }
+  return {
+    mapping,
+    index,
+    partitionOfRoot: new Map(mapping.roots.map((root) => [root.id, root.partition])),
+    currentNotesOfRoot
+  };
+}
 
+/** A pair's partition from its two roots': holdout if either is, tuning if both are, null if one is unknown. */
+export function pairPartition(
+  first: Partition | undefined,
+  second: Partition | undefined
+): Partition | null {
+  if (first === "holdout" || second === "holdout") return "holdout";
+  return first === "tuning" && second === "tuning" ? "tuning" : null;
+}
+
+const noteRootPartition = (world: FixtureWorld, noteId: string): Partition | undefined => {
+  const root = world.index.rootOfNote(noteId);
+  return root ? world.partitionOfRoot.get(root) : undefined;
+};
+const sourceRootPartition = (world: FixtureWorld, sourceId: string): Partition | undefined => {
+  const root = world.index.rootOfSource(sourceId);
+  return root ? world.partitionOfRoot.get(root) : undefined;
+};
+
+// --- Synthetic labels from the fixture -----------------------------------------------------------------
+
+/**
+ * The fixture's root pairs as labels. A pair that touches a held-out root is counted and excluded (D3):
+ * the partition comes from `mapping.roots[]`, so a pair filed as tuning that names a held-out root is
+ * still held out. A root pair that resolves in the clone is a root-level label; a FORBIDDEN tuning pair
+ * also makes a "not related" label of every note pair across its two roots that the clone holds a
+ * relation row or a decision for.
+ */
+export async function syntheticLabels(db: Db, world: FixtureWorld): Promise<SeedLabel[]> {
+  const { mapping, index } = world;
+  const dbRootOf = index.resolution.dbRootByRoot;
   const labels: SeedLabel[] = [];
   const base = {
     class: "synthetic" as const,
@@ -492,6 +644,9 @@ export async function syntheticLabels(
     const id = `synthetic:root:${entry.expectation}:${[a, b].sort(codeUnitOrder).join(":")}`;
     const dbA = dbRootOf.get(a);
     const dbB = dbRootOf.get(b);
+    const own = pairPartition(world.partitionOfRoot.get(a), world.partitionOfRoot.get(b));
+    // A pair is tuning only when its own entry and both of its roots say so.
+    const partition: Partition | null = entry.partition === "holdout" ? "holdout" : own;
     const rootLabel = (preExcluded: ExclusionReason | null): SeedLabel => ({
       ...base,
       id,
@@ -499,24 +654,25 @@ export async function syntheticLabels(
       pair: sortedPair(dbA ?? a, dbB ?? b),
       related: entry.expectation === "expected",
       expectation: entry.expectation,
+      partition,
       preExcluded
     });
-    if (entry.partition !== "tuning") {
+    if (partition === "holdout") {
       labels.push(rootLabel("holdout_partition"));
       continue;
     }
-    if (!dbA || !dbB) {
+    if (partition === null || !dbA || !dbB) {
       labels.push(rootLabel("root_unresolved"));
       continue;
     }
     labels.push(rootLabel(null));
     if (entry.expectation !== "forbidden") continue;
     // Every note pair across the two roots that the clone knows something about.
-    const left = notesOfRoot.get(a) ?? [];
-    const right = notesOfRoot.get(b) ?? [];
+    const left = world.currentNotesOfRoot.get(a) ?? [];
+    const right = world.currentNotesOfRoot.get(b) ?? [];
     if (left.length === 0 || right.length === 0) continue;
-    const near = await pairsAcross(pool, left, right);
-    for (const pair of near) forbiddenNotePairs.set(pairKey(pair), pair);
+    for (const pair of await pairsAcross(db, left, right))
+      forbiddenNotePairs.set(pairKey(pair), pair);
   }
   for (const pair of [...forbiddenNotePairs.values()].sort((x, y) =>
     codeUnitOrder(pairKey(x), pairKey(y))
@@ -528,6 +684,7 @@ export async function syntheticLabels(
       pair,
       related: false,
       expectation: "forbidden",
+      partition: "tuning",
       preExcluded: null
     });
   return labels;
@@ -535,7 +692,7 @@ export async function syntheticLabels(
 
 /** Note pairs across two note sets that have a relation row or a decision in the clone. */
 async function pairsAcross(
-  pool: PgPool,
+  db: Db,
   left: readonly string[],
   right: readonly string[]
 ): Promise<[string, string][]> {
@@ -544,7 +701,7 @@ async function pairsAcross(
     const pair = sortedPair(a, b);
     pairs.set(pairKey(pair), pair);
   };
-  const relations = await pool.query<{ a: string; b: string }>(
+  const relations = await db.query<{ a: string; b: string }>(
     `select r.source_atomic_note_id::text as a, r.target_atomic_note_id::text as b
        from atomic_note_relations r
       where (r.source_atomic_note_id = any($1::uuid[]) and r.target_atomic_note_id = any($2::uuid[]))
@@ -552,7 +709,7 @@ async function pairsAcross(
     [left, right]
   );
   for (const row of relations.rows) add(row.a, row.b);
-  const decisions = await pool.query<{ a: string; b: string }>(
+  const decisions = await db.query<{ a: string; b: string }>(
     `select d.lo_atomic_note_id::text as a, d.hi_atomic_note_id::text as b
        from relation_decisions d
       where (d.lo_atomic_note_id = any($1::uuid[]) and d.hi_atomic_note_id = any($2::uuid[]))
@@ -576,6 +733,10 @@ export interface PlanItem {
   label: SeedLabel;
   action: PlanAction;
   hashChecked: boolean;
+  /** The label's partition (a fixture label), as the plan resolved it. */
+  partition: Partition | null;
+  /** The relation row the label stands on or would be written to, as the clone holds it now. */
+  relation: CloneRelation | null;
 }
 
 /** What the plan needs to know about the clone. */
@@ -583,6 +744,8 @@ export interface CloneSnapshot {
   notes: ReadonlyMap<string, CloneNote>;
   sources: readonly CloneSource[];
   relations: ReadonlyMap<string, CloneRelation>;
+  /** The fixture's roots; required to place a fixture-library panel pair. */
+  world: FixtureWorld | null;
 }
 
 /** Classifies every label against the clone: the rules of the writer, in the order they apply. */
@@ -600,9 +763,25 @@ export function planLabels(
       .map((label) => pairKey(label.pair))
   );
   const items: PlanItem[] = [];
-  const exclude = (label: SeedLabel, reason: ExclusionReason, hashChecked = false): void => {
-    items.push({ label, action: { kind: "excluded", reason }, hashChecked });
+  const add = (
+    label: SeedLabel,
+    action: PlanAction,
+    extra: Partial<Pick<PlanItem, "hashChecked" | "partition" | "relation">> = {}
+  ): void => {
+    items.push({
+      label,
+      action,
+      hashChecked: extra.hashChecked ?? false,
+      partition: extra.partition ?? label.partition,
+      relation: extra.relation ?? null
+    });
   };
+  const exclude = (
+    label: SeedLabel,
+    reason: ExclusionReason,
+    extra: Partial<Pick<PlanItem, "hashChecked" | "partition">> = {}
+  ): void => add(label, { kind: "excluded", reason }, extra);
+
   for (const label of labels) {
     if (label.preExcluded) {
       exclude(label, label.preExcluded);
@@ -625,17 +804,23 @@ export function planLabels(
     }
     seen.add(identity);
     if (label.scope === "root") {
-      items.push({ label, action: { kind: "offline", reason: "root_pair" }, hashChecked: false });
+      add(label, { kind: "offline", reason: "root_pair" });
       continue;
     }
     if (label.scope === "source") {
-      if (!label.pair.every((id) => sourceIds.has(id))) exclude(label, "source_missing");
-      else
-        items.push({
-          label,
-          action: { kind: "offline", reason: "source_pair" },
-          hashChecked: false
-        });
+      if (!label.pair.every((id) => sourceIds.has(id))) {
+        exclude(label, "source_missing");
+        continue;
+      }
+      // A fixture source pair is placed by the same mapping; it is joined offline, so only recorded.
+      const world = label.library === "fixture" ? snapshot.world : null;
+      const partition = world
+        ? pairPartition(
+            sourceRootPartition(world, label.pair[0]),
+            sourceRootPartition(world, label.pair[1])
+          )
+        : null;
+      add(label, { kind: "offline", reason: "source_pair" }, { partition });
       continue;
     }
     // A note pair.
@@ -647,41 +832,54 @@ export function planLabels(
       exclude(label, "note_missing");
       continue;
     }
+    let partition = label.partition;
+    if (label.class === "panel" && label.library === "fixture") {
+      // D3: a fixture pair is written only when both notes sit under tuning roots.
+      const world = snapshot.world;
+      if (!world) throw new Error("A fixture pair cannot be placed without the fixture mapping.");
+      partition = pairPartition(
+        noteRootPartition(world, label.pair[0]),
+        noteRootPartition(world, label.pair[1])
+      );
+      if (partition === "holdout") {
+        exclude(label, "holdout_partition", { partition });
+        continue;
+      }
+      if (partition === null) {
+        exclude(label, "root_unresolved", { partition });
+        continue;
+      }
+    }
     let hashChecked = false;
     if (label.contentSha256 !== null) {
       hashChecked = true;
       const library = label.library as PanelLibrary;
       if (hashOf(library, label.pair) !== label.contentSha256) {
-        exclude(label, "hash_changed", true);
+        exclude(label, "hash_changed", { hashChecked: true, partition });
         continue;
       }
     }
     const relation = snapshot.relations.get(pairKey(label.pair));
     if (!relation) {
-      items.push({ label, action: { kind: "offline", reason: "no_relation_row" }, hashChecked });
+      add(label, { kind: "offline", reason: "no_relation_row" }, { hashChecked, partition });
       continue;
     }
     const wanted = label.related ? "kept" : "removed";
     if (relation.state === "kept" || relation.state === "removed") {
-      items.push({
+      add(
         label,
-        action:
-          relation.state === wanted
-            ? { kind: "standing", relationId: relation.id }
-            : { kind: "excluded", reason: "reviewed_other_verdict" },
-        hashChecked
-      });
+        relation.state === wanted
+          ? { kind: "standing", relationId: relation.id }
+          : { kind: "excluded", reason: "reviewed_other_verdict" },
+        { hashChecked, partition, relation }
+      );
       continue;
     }
-    items.push({
+    add(
       label,
-      action: {
-        kind: "review",
-        relationId: relation.id,
-        verdict: label.related ? "keep" : "remove"
-      },
-      hashChecked
-    });
+      { kind: "review", relationId: relation.id, verdict: label.related ? "keep" : "remove" },
+      { hashChecked, partition, relation }
+    );
   }
   return items;
 }
@@ -711,6 +909,11 @@ export interface SeedResult {
   alreadyApplied: number;
   /** Dry run: relations a real run would review. */
   wouldWrite: number;
+  /** `relation-promote` jobs this run's reviews queued (deduplicated by the product); null: no jobs table. */
+  promoteQueuedNow: number | null;
+  /** The records, also on a dry run (then with the plan's own facts only). */
+  records: SeedRecord[];
+  promoteJobsWaiting: number | null;
 }
 
 const emptySummary = (): ClassSummary => ({
@@ -718,37 +921,75 @@ const emptySummary = (): ClassSummary => ({
   applied: 0,
   joinedOffline: 0,
   joinedOfflineWithDecisions: 0,
-  excluded: 0
+  excluded: 0,
+  typeMismatch: 0,
+  directionMismatch: 0,
+  removedFromApplied: 0,
+  removedFromSuggested: 0,
+  removedFromWithdrawn: 0
 });
+
+/** The database a run reads from, and the pool it writes through (null: nothing is written). */
+export interface SeedDatabase {
+  readonly reader: Db;
+  readonly writer: PgPool | null;
+}
+
+const outcomeOf = (action: PlanAction): SeedRecord["outcome"] =>
+  action.kind === "standing" || action.kind === "review"
+    ? "applied"
+    : action.kind === "offline"
+      ? "joined_offline"
+      : "excluded";
 
 /**
  * Reads the clone, plans, writes the verdicts through the product's review path, and builds the
- * document. `pool` must be a pool on a SCRATCH clone: the callers check (`assertScratchTarget`).
+ * document. `database.writer` must be a pool on a SCRATCH clone (the callers check: `assertScratchTarget`
+ * and `assertClusterOwnsConnectionFile`); with none, nothing is written and no document is made.
  */
-export async function seedLabelsOnPool(
-  pool: PgPool,
+export async function seedLabels(
+  database: SeedDatabase,
   inputs: SeedInputs,
   options: SeedOptions
 ): Promise<SeedResult> {
+  const { reader, writer } = database;
+  const dryRun = options.dryRun === true || writer === null;
+  if (inputs.mapping && options.library !== "fixture")
+    throw new Error("--fixture-mapping only applies to --library fixture.");
+  const inScopeFixture =
+    inputs.panel !== null &&
+    (options.library === null || options.library === "fixture") &&
+    inputs.panel.items.some((item) => item.library === "fixture");
+  if (inScopeFixture && !inputs.mapping)
+    throw new Error(
+      "Refusing: the panel holds fixture pairs and --fixture-mapping is required, so that a pair " +
+        "that touches a held-out root can be told and excluded (D3)."
+    );
+  const sources = await readSources(reader);
+  const world = inputs.mapping ? await readFixtureWorld(reader, inputs.mapping, sources) : null;
   const labels: SeedLabel[] = [
     ...(inputs.panel ? panelLabels(inputs.panel) : []),
-    ...(inputs.mapping ? await syntheticLabels(pool, inputs.mapping) : [])
+    ...(world ? await syntheticLabels(reader, world) : [])
   ];
   const noteLabels = labels.filter((label) => label.scope === "note" && !label.preExcluded);
   const noteIds = [...new Set(noteLabels.flatMap((label) => label.pair))].sort(codeUnitOrder);
-  const [notes, sources, relations] = await Promise.all([
-    readNotes(pool, noteIds),
-    readSources(pool),
+  const [notes, relations] = await Promise.all([
+    readNotes(reader, noteIds),
     readRelations(
-      pool,
+      reader,
       noteLabels.map((label) => label.pair)
     )
   ]);
-  const plan = planLabels(labels, { notes, sources, relations }, { library: options.library });
+  const plan = planLabels(
+    labels,
+    { notes, sources, relations, world },
+    { library: options.library }
+  );
 
   let writtenNow = 0;
   let alreadyApplied = 0;
   let wouldWrite = 0;
+  const promoteBefore = dryRun ? null : await countPromoteJobs(reader);
   const outcomes = new Map<PlanItem, PlanAction>();
   for (const item of plan) {
     const action = item.action;
@@ -757,13 +998,13 @@ export async function seedLabelsOnPool(
       outcomes.set(item, action);
       continue;
     }
-    if (options.dryRun) {
+    if (dryRun) {
       wouldWrite += 1;
       outcomes.set(item, action);
       continue;
     }
     // The product's writer: the same call the Inbox's Keep and Remove verbs end in.
-    const reviewed = await reviewNoteRelation(pool, {
+    const reviewed = await reviewNoteRelation(writer, {
       relationId: action.relationId,
       verdict: action.verdict
     });
@@ -777,18 +1018,31 @@ export async function seedLabelsOnPool(
       outcomes.set(item, { kind: "standing", relationId: action.relationId });
     }
   }
-  if (options.dryRun) return { document: null, plan, writtenNow: 0, alreadyApplied, wouldWrite };
+  const promoteAfter = dryRun ? null : await countPromoteJobs(reader);
+  const promoteQueuedNow =
+    promoteBefore === null || promoteAfter === null
+      ? null
+      : Math.max(0, promoteAfter - promoteBefore);
 
   // The decisions of every note pair that is not left out: they are the scores T227 fits on.
   const decisionKeys = plan
     .filter((item) => item.label.scope === "note" && outcomes.get(item)!.kind !== "excluded")
     .map((item) => pairKey(item.label.pair));
-  const decisions = await readDecisions(pool, [...new Set(decisionKeys)].sort(codeUnitOrder));
+  const decisions = dryRun
+    ? new Map<string, LabelDecision[]>()
+    : await readDecisions(reader, [...new Set(decisionKeys)].sort(codeUnitOrder));
+  const standingIds = plan.flatMap((item) => {
+    const action = outcomes.get(item)!;
+    return action.kind === "standing" ? [action.relationId] : [];
+  });
+  const priors = dryRun ? new Map() : await readPriorStates(reader, [...new Set(standingIds)]);
 
   const records: SeedRecord[] = plan.map((item) => {
     const action = outcomes.get(item)!;
     const { label } = item;
     const own = label.scope === "note" && action.kind !== "excluded";
+    const standing = action.kind === "standing" || action.kind === "review";
+    const relation = standing ? item.relation : null;
     return {
       id: label.id,
       class: label.class,
@@ -796,18 +1050,35 @@ export async function seedLabelsOnPool(
       library: label.library,
       pair: label.pair,
       related: label.related,
+      partition: item.partition,
       expectation: label.expectation,
       panel: label.panel,
-      outcome:
-        action.kind === "standing" || action.kind === "review"
-          ? "applied"
-          : action.kind === "offline"
-            ? "joined_offline"
-            : "excluded",
+      outcome: outcomeOf(action),
       reason: action.kind === "offline" || action.kind === "excluded" ? action.reason : null,
-      relationId: action.kind === "standing" || action.kind === "review" ? action.relationId : null,
+      relationId: standing ? action.relationId : null,
       hashChecked: item.hashChecked,
-      decisions: own ? (decisions.get(pairKey(label.pair)) ?? []) : []
+      decisions: own ? (decisions.get(pairKey(label.pair)) ?? []) : [],
+      stored: relation ? { type: relation.type, direction: relation.direction } : null,
+      // A dry run has no event yet: the relation's own state stands for what it was.
+      priorState: !standing
+        ? null
+        : (priors.get(action.relationId) ??
+          (action.kind === "review" &&
+          (item.relation?.state === "applied" ||
+            item.relation?.state === "suggested" ||
+            item.relation?.state === "withdrawn")
+            ? item.relation.state
+            : null)),
+      typeMismatch:
+        relation !== null &&
+        label.related &&
+        label.panel?.type != null &&
+        relation.type !== label.panel.type,
+      directionMismatch:
+        relation !== null &&
+        label.related &&
+        label.panel?.direction != null &&
+        relation.direction !== label.panel.direction
     };
   });
   records.sort(
@@ -816,24 +1087,48 @@ export async function seedLabelsOnPool(
       codeUnitOrder(a.scope, b.scope) ||
       codeUnitOrder(a.id, b.id)
   );
-  const document = seedDocumentSchema.parse({
-    schema: seedSchemaId,
-    profile: options.profile,
-    generatedAt: (options.now?.() ?? new Date()).toISOString(),
-    commit: options.commit,
-    inputs: {
-      panelLabelSetSha256: inputs.panel?.labelSetSha256 ?? null,
-      fixtureSha256: inputs.mapping?.fixture.sha256 ?? null,
-      library: options.library
-    },
-    labels: records,
-    summary: summarize(records)
-  });
-  return { document, plan, writtenNow, alreadyApplied, wouldWrite: 0 };
+  const promoteJobsWaiting = dryRun ? null : promoteAfter;
+  const document = dryRun
+    ? null
+    : seedDocumentSchema.parse({
+        schema: seedSchemaId,
+        profile: options.profile,
+        generatedAt: (options.now?.() ?? new Date()).toISOString(),
+        commit: options.commit,
+        inputs: {
+          panelLabelSetSha256: inputs.panel?.labelSetSha256 ?? null,
+          fixtureSha256: inputs.mapping?.fixture.sha256 ?? null,
+          library: options.library
+        },
+        labels: records,
+        summary: summarize(records, promoteJobsWaiting)
+      });
+  return {
+    document,
+    plan,
+    writtenNow,
+    alreadyApplied,
+    wouldWrite,
+    promoteQueuedNow,
+    records,
+    promoteJobsWaiting
+  };
+}
+
+/** `seedLabels` on one pool: it reads and writes through it (a dry run only reads). */
+export function seedLabelsOnPool(
+  pool: PgPool,
+  inputs: SeedInputs,
+  options: SeedOptions
+): Promise<SeedResult> {
+  return seedLabels({ reader: pool, writer: options.dryRun ? null : pool }, inputs, options);
 }
 
 /** Counts per class and per exclusion reason, from the records only. */
-export function summarize(records: readonly SeedRecord[]): SeedDocument["summary"] {
+export function summarize(
+  records: readonly SeedRecord[],
+  promoteJobsWaiting: number | null = null
+): SeedDocument["summary"] {
   const byClass = { panel: emptySummary(), synthetic: emptySummary() };
   const excluded = new Map<
     string,
@@ -842,8 +1137,14 @@ export function summarize(records: readonly SeedRecord[]): SeedDocument["summary
   for (const record of records) {
     const summary = byClass[record.class];
     summary.total += 1;
-    if (record.outcome === "applied") summary.applied += 1;
-    else if (record.outcome === "joined_offline") {
+    if (record.outcome === "applied") {
+      summary.applied += 1;
+      if (record.typeMismatch) summary.typeMismatch += 1;
+      if (record.directionMismatch) summary.directionMismatch += 1;
+      if (!record.related && record.priorState === "applied") summary.removedFromApplied += 1;
+      if (!record.related && record.priorState === "suggested") summary.removedFromSuggested += 1;
+      if (!record.related && record.priorState === "withdrawn") summary.removedFromWithdrawn += 1;
+    } else if (record.outcome === "joined_offline") {
       summary.joinedOffline += 1;
       if (record.decisions.length > 0) summary.joinedOfflineWithDecisions += 1;
     } else {
@@ -856,6 +1157,7 @@ export function summarize(records: readonly SeedRecord[]): SeedDocument["summary
   }
   return {
     ...byClass,
+    promoteJobsWaiting,
     excluded: [...excluded.values()].sort(
       (a, b) => codeUnitOrder(a.class, b.class) || codeUnitOrder(a.reason, b.reason)
     )
@@ -865,7 +1167,7 @@ export function summarize(records: readonly SeedRecord[]): SeedDocument["summary
 /** The lines the run prints: counts, reason codes and their fixed descriptions, never a note's text. */
 export function summaryLines(result: SeedResult, dryRun: boolean): string[] {
   const lines: string[] = [];
-  const summary = result.document?.summary ?? summarize(planRecords(result.plan));
+  const summary = result.document?.summary ?? summarize(result.records);
   for (const cls of ["panel", "synthetic"] as const) {
     const value = summary[cls];
     if (value.total === 0) continue;
@@ -873,12 +1175,29 @@ export function summaryLines(result: SeedResult, dryRun: boolean): string[] {
       `[seed] ${cls}: ${value.total} labels: applied ${value.applied}, joined offline ${value.joinedOffline} ` +
         `(${value.joinedOfflineWithDecisions} with decisions), excluded ${value.excluded}`
     );
+    if (value.typeMismatch + value.directionMismatch > 0)
+      lines.push(
+        `[seed] ${cls}: kept where the panel's type differs from the stored one: ${value.typeMismatch}; ` +
+          `where its direction differs from the one shown: ${value.directionMismatch} (the stored relation is not changed)`
+      );
+    const flips =
+      value.removedFromApplied + value.removedFromSuggested + value.removedFromWithdrawn;
+    if (flips > 0)
+      lines.push(
+        `[seed] ${cls}: ${dryRun ? "would remove" : "removed"} what the engine had applied ${value.removedFromApplied}, ` +
+          `suggested ${value.removedFromSuggested}, withdrawn ${value.removedFromWithdrawn}`
+      );
   }
   lines.push(
     dryRun
       ? `[seed] dry run: ${result.wouldWrite} verdicts would be written, ${result.alreadyApplied} already stand`
       : `[seed] verdicts written now: ${result.writtenNow}; already applied: ${result.alreadyApplied}`
   );
+  if (!dryRun && result.promoteJobsWaiting !== null)
+    lines.push(
+      `[seed] relation-promote jobs queued by this run: ${result.promoteQueuedNow ?? 0}; ` +
+        `waiting in the clone: ${result.promoteJobsWaiting} (an app started on this clone would run them)`
+    );
   for (const entry of summary.excluded) {
     const text = (exclusionReasons as Record<string, string>)[entry.reason] ?? entry.reason;
     lines.push(`[seed] excluded ${entry.class} ${entry.reason}: ${entry.count} (${text})`);
@@ -886,71 +1205,51 @@ export function summaryLines(result: SeedResult, dryRun: boolean): string[] {
   return lines;
 }
 
-/** A dry run has no document: counts from the plan (a would-be review counts as applied). */
-function planRecords(plan: readonly PlanItem[]): SeedRecord[] {
-  return plan.map((item) => {
-    const action = item.action;
-    return {
-      id: item.label.id,
-      class: item.label.class,
-      scope: item.label.scope,
-      library: item.label.library,
-      pair: item.label.pair,
-      related: item.label.related,
-      expectation: item.label.expectation,
-      panel: item.label.panel,
-      outcome:
-        action.kind === "standing" || action.kind === "review"
-          ? "applied"
-          : action.kind === "offline"
-            ? "joined_offline"
-            : "excluded",
-      reason: action.kind === "offline" || action.kind === "excluded" ? action.reason : null,
-      relationId: null,
-      hashChecked: item.hashChecked,
-      decisions: []
-    };
-  });
-}
-
 // --- The scratch rule -------------------------------------------------------------------------------
 
-/** Folders under `.cache/f<N>/scratch/` that hold other people's data: never a target. */
-const protectedScratch = /\/scratch\/(backup|ab|nightly|nightly-bases)(\/|$)/u;
+/**
+ * Clone folders under `.cache/f<N>/scratch/` that hold other people's data, by the name's start and
+ * without regard to case: `backup`, `nightly` (also `nightly-bases`) and `ab` (`ab`, `ab-x`).
+ */
+const protectedCloneName = /^(?:backup|nightly|ab(?:$|[-_.]))/iu;
 
 /**
- * A path is a scratch clone's only under `.cache/f<N>/scratch/` (never a real profile, a backup or the
- * nightly bases). Strict on purpose: T225's `isScratchConnectionFile` also accepts F0's
- * `.cache/f0/scratch-<name>.json` files, which a reader may open and this writer may not.
+ * A path is a scratch clone's only under THIS repository's `.cache/f<N>/scratch/<clone>/` (never a real
+ * profile, a backup or the nightly bases, and not the same shape somewhere else on disk). Strict on
+ * purpose: T225's reader also accepts F0's flat `.cache/f0/scratch-<name>.json`, which this writer
+ * does not. `repo` is the repository's real path.
  */
-export function isSeedTargetPath(path: string): boolean {
-  const normal = path.split("\\").join("/");
-  return /\/\.cache\/f\d+\/scratch\/[^/]/u.test(normal) && !protectedScratch.test(normal);
+export function isSeedTargetPath(path: string, repo: string = repositoryRoot): boolean {
+  const clone = scratchCloneRoot(path, repo, false);
+  if (!clone) return false;
+  return !protectedCloneName.test(clone.slice(clone.lastIndexOf("/") + 1));
 }
 
 /**
- * Refuses everything that is not a connection file of a scratch clone: a URL, a path outside
- * `.cache/f<N>/scratch/` (also after links are resolved), a backup or nightly folder. There is no way
- * around it: this script writes.
+ * Refuses everything that is not a connection file of a scratch clone: a URL, a path outside this
+ * repository's `.cache/f<N>/scratch/<clone>/` (judged by the real path, so a link out is refused), a
+ * backup or nightly folder. There is no way around it: this script writes. That the server which
+ * answers is the clone's own is checked later, once connected (`assertClusterOwnsConnectionFile`).
  */
-export async function assertScratchTarget(db: string): Promise<void> {
+export async function assertScratchTarget(
+  db: string,
+  repo: string = repositoryRoot
+): Promise<void> {
   if (/^postgres(ql)?:\/\//iu.test(db))
     throw new Error(
       "Refusing a postgres:// URL: this script writes, so it takes only a scratch clone's connection file."
     );
-  const lexical = resolve(db);
   let real: string;
   try {
-    real = await realpath(lexical);
+    real = await realpath(resolve(db));
   } catch {
     throw new Error("Cannot read the connection file.");
   }
-  for (const candidate of [lexical, real])
-    if (!isScratchConnectionFile(candidate) || !isSeedTargetPath(candidate))
-      throw new Error(
-        "Refusing a target outside .cache/f<N>/scratch/ (it may be a real profile); this script writes " +
-          "and has no --allow-outside-scratch."
-      );
+  if (!isSeedTargetPath(real, repo))
+    throw new Error(
+      "Refusing a target outside this repository's .cache/f<N>/scratch/<clone>/ (it may be a real " +
+        "profile); this script writes and has no --allow-outside-scratch."
+    );
 }
 
 // --- Command line -----------------------------------------------------------------------------------
@@ -994,8 +1293,12 @@ export function parseSeedArgs(
     !(panelLibraries as readonly string[]).includes(values.library)
   )
     throw new Error(`--library must be one of ${panelLibraries.join(", ")}.`);
-  if (values.library !== undefined && !values.panel)
-    throw new Error("--library applies to --panel.");
+  if (values.panel && values.library === undefined)
+    throw new Error("--library is required with --panel.");
+  if (values["fixture-mapping"] && values.library !== "fixture")
+    throw new Error("--fixture-mapping applies only with --library fixture.");
+  if (values.library !== undefined && !values.panel && !values["fixture-mapping"])
+    throw new Error("--library applies to --panel and --fixture-mapping.");
   const dryRun = values["dry-run"] === true;
   if (!dryRun && !values.out) throw new Error("--out is required (or --dry-run).");
   return {
@@ -1036,15 +1339,24 @@ async function readJson(path: string, what: string): Promise<unknown> {
   }
 }
 
+/** The repository the gate anchors to; the tests point it at a temporary tree. */
+export interface SeedCliOptions {
+  readonly repoRoot?: string;
+}
+
 /** Runs the command line; resolves to the exit code. */
-export async function runSeedCli(argv: readonly string[]): Promise<number> {
+export async function runSeedCli(
+  argv: readonly string[],
+  cli: SeedCliOptions = {}
+): Promise<number> {
   const command = parseSeedArgs(argv);
   if (command.kind === "help") {
     console.info(seedUsage);
     return 0;
   }
+  const repo = cli.repoRoot ?? repositoryRoot;
   // Before anything is read or opened: this script writes.
-  await assertScratchTarget(command.db);
+  await assertScratchTarget(command.db, repo);
   const panel = command.panel
     ? labelFixtureSchema.parse(await readJson(command.panel, "panel label file"))
     : null;
@@ -1057,21 +1369,31 @@ export async function runSeedCli(argv: readonly string[]): Promise<number> {
   console.error(
     `[seed] ${command.dryRun ? "classifying" : "writing into"} ${connection.info.host}:${connection.info.port ?? "?"}/${connection.info.name}`
   );
-  const pool = createPgPool({ connectionString: connection.connectionString, max: 2 });
+  const seedOptions: SeedOptions = {
+    profile,
+    commit: command.commit ?? (await headCommit()),
+    library: command.library,
+    dryRun: command.dryRun
+  };
   let result: SeedResult;
-  try {
-    result = await seedLabelsOnPool(
-      pool,
-      { panel, mapping },
-      {
-        profile,
-        commit: command.commit ?? (await headCommit()),
-        library: command.library,
-        dryRun: command.dryRun
-      }
-    );
-  } finally {
-    await closePgPool(pool);
+  if (command.dryRun) {
+    // A dry run reads in a read-only session: a write is refused by the server.
+    const client = await openReadOnlyClient(connection.connectionString);
+    try {
+      await assertClusterOwnsConnectionFile(client, command.db, repo);
+      result = await seedLabels({ reader: client, writer: null }, { panel, mapping }, seedOptions);
+    } finally {
+      await client.end();
+    }
+  } else {
+    const pool = createPgPool({ connectionString: connection.connectionString, max: 2 });
+    try {
+      // The server must be this clone's own cluster, checked before the first write.
+      await assertClusterOwnsConnectionFile(pool, command.db, repo);
+      result = await seedLabels({ reader: pool, writer: pool }, { panel, mapping }, seedOptions);
+    } finally {
+      await closePgPool(pool);
+    }
   }
   for (const line of summaryLines(result, command.dryRun)) console.error(line);
   if (result.document && command.out) {
