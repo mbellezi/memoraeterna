@@ -1227,6 +1227,23 @@ each such change (a defect card's step fix with its test, or a calibration).
 - *Amended 2026-11-21 before A1 (D53, R7):* `mixedRows` (rows that name chapters together with a single-document root,
   attributed to the chapters) is printed by O1 and by every arm report. O1's reading must show 0 on the reference run;
   otherwise the orchestrator decides the attribution before A1.
+- *Amended 2026-11-21 before A1 (D53, R9):* O1 read `mixedRows` 44 of 1,774 calls on the reference run. The
+  attribution stays as `scripts/golden/r30.ts` counts it: such a row goes to the chapters only. Every registered figure
+  was produced by that rule, every arm is counted by it alike, and it errs against the lever. `mixedRows` stays printed
+  per arm and is compared between a lever arm and its control when the report is read (information, no gate).
+
+### O1's reading (2026-11-21, $0; `.cache/f6/ab/o1/o1.md`, `o1.json`, `o1.log`)
+
+- Reference: F4's GOLDN2 (golden-small, pin extraction, started 2026-10-24T09:21:43Z), exported read-only from a
+  scratch clone of its database: 30 source items, 28 holding chunks, 195 chunks, 1,774 calls, 511 entities.
+- No-lever dry run on that recorded run: R30 41.04 (E2 would read 41.04, fit), X7N 51.4, unresolved rows 0, mixed
+  rows 44.
+- **R30 forecast of L1 + L2b: 21.93 per 30-chunk chapter, above 14.5, so T184 runs** (windows of 10,500 characters at
+  chunk boundaries over the recorded chunk sizes; the recorded coverage-repair rate 0.4158; one summary call per
+  chapter within the product's 24,371-character budget, else map and reduce; every other recorded call kept; model
+  check at 3,500 characters: 98 modelled first graph calls against 101 recorded).
+- Floor pre-estimate: **none** (one live, unpinned golden-small recording with a database exists, LIVE-R1 of
+  2026-11-18; a pair needs two), so the floor threshold in force is **0.85**.
 
 ### Exit section (T234)
 
