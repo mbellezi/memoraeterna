@@ -5,6 +5,11 @@
 // 3:1 for large text (24 px, or 18.66 px at weight 700 or more) and for icons and glyphs. Disabled
 // controls are exempt (WCAG 1.4.3). A colour it cannot parse, or a background image under the text,
 // makes the sample unverifiable: listed apart, never a pass.
+//
+// The screens tool's `--contrast` (F6 T221, D21) runs the same page function with options: the ground
+// is then also read through the elements painted beneath and over the sample (`layers`), and boundary,
+// mark, canvas and focus samples join the text and glyph ones (`controls`, `focus`). Its verdicts
+// are in `contrast-surface.ts`; the journeys call it with no options and get what they always got.
 import type { Page } from "@playwright/test";
 
 import {
@@ -171,9 +176,82 @@ export function isClippedAway(box: ClipBox): boolean {
   return collapsed || clippedRect || clippedPath;
 }
 
-/** What the page reports for one text, input or icon (see `collectInPage`). */
+/** What the page can be asked to add to its reading (see `collectInPage`). All off by default (the journeys). */
+export interface CollectOptions {
+  /** Resolve each sample's ground through the elements painted beneath it and over it, not through its ancestors alone. */
+  layers?: boolean;
+  /** Sample the boundary of every field and bordered control, the marks the design tags, and every canvas. */
+  controls?: boolean;
+  /** Drive focus on every tab stop and sample the indicator it draws. */
+  focus?: boolean;
+  /** The most controls sampled for boundaries and marks (default 2,000). */
+  controlLimit?: number;
+  /** The most tab stops focused (default 400). */
+  focusLimit?: number;
+}
+
+/**
+ * Something painted at a sample point that is not one of the sample's ancestors: `at` is the index,
+ * in the sample's own chain (0 is the element, 1 its parent...), of the nearest ancestor they share.
+ * Beneath the sample it is painted over that ancestor's background and under the next one in; over
+ * the sample (`covers`) it hides or tints what the person reads.
+ */
+export interface Underlay {
+  path: string;
+  at: number;
+  /** The paint as a computed colour (a background colour, or an SVG shape's fill or stroke at the point). */
+  background: string;
+  /** The element's opacity and its ancestors' below the shared ancestor, times the paint's own opacity. */
+  opacity: number;
+  /** A background image the element paints (`url()`), or a gradient. */
+  image?: "image" | "gradient";
+  /** A canvas, picture, image or video: pixels the DOM cannot read. */
+  media?: string;
+  /** A blend mode, filter or backdrop filter on the element: the colour is not what its style says. */
+  effect?: string;
+}
+
+/** One place on a sample, with what the page found painted there beside its ancestors. */
+export interface GroundPoint {
+  x: number;
+  y: number;
+  /** Beneath the sample, in paint order from the bottom up. */
+  underlays?: Underlay[];
+  /** Over the sample, in paint order from the bottom up. */
+  covers?: Underlay[];
+  /** The element at the point could not be found (it takes no hit): the ground there is unknown. */
+  unresolved?: boolean;
+}
+
+/** The style a focus indicator can come from, read from one element (see `collectInPage`). */
+export interface FocusSignature {
+  outlineStyle: string;
+  outlineWidth: string;
+  outlineOffset: string;
+  outlineColor: string;
+  boxShadow: string;
+  /** Top, right, bottom, left, joined with `|`. */
+  borderColor: string;
+  borderWidth: string;
+  background: string;
+}
+
+/** What focusing a tab stop changed, per element from the control up (depth 0, 1, 2, 3). */
+export interface FocusFacts {
+  /** False when `focus()` did not leave the element focused. */
+  took: boolean;
+  levels: { depth: number; before: FocusSignature; after: FocusSignature }[];
+}
+
+/** What the page reports for one text, input, icon or control (see `collectInPage`). */
 export interface ContrastSample {
-  kind: "text" | "glyph";
+  /**
+   * `text` and `glyph` are judged by AA; `boundary` (a field or bordered control), `mark` (a tagged
+   * chart mark), `focus` (a tab stop's focus indicator), `canvas` (pixels the DOM cannot read) and
+   * `skipped` (a count of elements the page could not sample, with the reason) only come back when
+   * the page was asked for them.
+   */
+  kind: "text" | "glyph" | "boundary" | "mark" | "focus" | "canvas" | "skipped";
   /** The text (cut to 80 characters) or the icon's label. */
   text: string;
   /** A short CSS path of the element, for the report. */
@@ -204,10 +282,47 @@ export interface ContrastSample {
    * the fallback for an icon with no painted shape.
    */
   shapes?: ShapePaint[];
+  // From here on, only when the page was given options.
+  /** The element's role and accessible name, so a finding can be found by a person. */
+  role?: string;
+  name?: string;
+  /** Which of `images` is a gradient and not a picture. */
+  gradients?: boolean[];
+  /** Per chain element: `mix-blend-mode`, `filter` or `backdrop-filter` when it has one, else "". */
+  effects?: string[];
+  /** The places sampled, with what lies beneath and over each. */
+  points?: GroundPoint[];
+  /** The registered exception the element names (`data-contrast-exception`), a rule id of `scripts/contrast`. */
+  exception?: string;
+  /** `data-contrast-bar="name"`: the text is a chart name and meets the names bar. */
+  bar?: string;
+  /** A boundary sample: what the control draws as its edge (its fill is `backgrounds[0]`). */
+  control?: ControlFacts;
+  /** A mark sample: the mark's name and paint (`color` is the paint, `paintAlpha` its own opacity). */
+  mark?: { name: string; paintAlpha: number };
+  /** A focus sample: what focusing the element changed. */
+  focus?: FocusFacts;
+  /** A skipped sample: why, and how many. */
+  reason?: string;
+  count?: number;
+}
+
+/** The edge a control draws: its borders and the solid rings it paints with a shadow. */
+export interface ControlFacts {
+  /** A text field, select or the like: it always needs a boundary. */
+  field: boolean;
+  borders: {
+    side: "top" | "right" | "bottom" | "left";
+    width: number;
+    style: string;
+    color: string;
+  }[];
+  /** The computed `box-shadow`, parsed by the judge. */
+  boxShadow: string;
 }
 
 export interface ContrastFinding {
-  kind: ContrastSample["kind"];
+  kind: "text" | "glyph";
   text: string;
   path: string;
   ratio: number;
@@ -290,7 +405,7 @@ export function glyphForeground(
   return colour && { ...colour, a: colour.a * alpha };
 }
 
-const css = (colour: Rgb) =>
+export const css = (colour: Rgb) =>
   `rgb(${Math.round(colour.r)}, ${Math.round(colour.g)}, ${Math.round(colour.b)})`;
 
 /** A colour with premultiplied channels (0-255 scaled by alpha) and its alpha. */
@@ -315,20 +430,31 @@ const over = (top: Premultiplied, bottom: Premultiplied): Premultiplied => ({
   a: top.a + bottom.a * (1 - top.a)
 });
 
+/** A layer that is not an ancestor of the sample, painted over `chain[at]`'s own background (see `Underlay`). */
+interface PaintedUnder {
+  at: number;
+  colour: Rgba;
+}
+
 /**
  * What one pixel of the element looks like over the window's white, drawn the way the browser does:
- * each element paints its own background, then what it holds (the next element in, or the paint
- * itself at the sample's own element), and its `opacity` fades that whole group, so a faded ancestor
- * fades the opaque panel and the text inside it together and toward what lies behind it.
+ * each element paints its own background, then what lies beneath its content (`under`: elements that
+ * are not its ancestors, painted after it and before the next element in), then what it holds (the
+ * next element in, or the paint itself at the sample's own element), and its `opacity` fades that
+ * whole group, so a faded ancestor fades the opaque panel and the text inside it together and toward
+ * what lies behind it.
  */
 function renderPixel(
   layers: readonly Rgba[],
   opacities: readonly number[],
-  paint: Rgba | null
+  paint: Rgba | null,
+  under: readonly PaintedUnder[] = []
 ): Rgb {
   let group: Premultiplied | null = null;
   layers.forEach((layer, index) => {
     let buffer = premultiply(layer);
+    for (const lower of under)
+      if (lower.at === index) buffer = over(premultiply(lower.colour), buffer);
     if (index === 0 && paint) buffer = over(premultiply(paint), buffer);
     if (group) buffer = over(group, buffer);
     const opacity = opacities[index] ?? 1;
@@ -343,40 +469,139 @@ function renderPixel(
   return { r: pixel.r, g: pixel.g, b: pixel.b };
 }
 
+/** Why a ground cannot be known: a code to count by, and a sentence to read. */
+export type UnverifiableCode =
+  | "unparsed-colour"
+  | "transition"
+  | "image"
+  | "gradient"
+  | "canvas"
+  | "media"
+  | "effect"
+  | "covered"
+  | "unresolved-ground"
+  | "offscreen"
+  | "clipped"
+  | "native-focus-ring"
+  | "focus-lost";
+
+export interface Unverifiable {
+  code: UnverifiableCode;
+  reason: string;
+}
+
+export interface GroundOptions {
+  /** The first chain element that counts (0 is the element itself, 1 its parent: a control's host). */
+  from?: number;
+  /** The place sampled; its underlays join the chain. */
+  point?: GroundPoint;
+  /** Painted over the first counted element (the text, mark or border colour). */
+  paint?: Rgba | null;
+}
+
+export const isUnverifiable = (value: object): value is Unverifiable => "code" in value;
+
+/**
+ * The colour of what lies behind (and with `paint`, the paint over) one place of a sample: the
+ * chain of ancestors from `from` up, the elements painted beneath it at the point, everything
+ * composed over the window's white as the browser draws it. Whatever it cannot know (an unparsed
+ * colour, a colour in transition, an image, a gradient, a canvas, a blend or filter) is returned as
+ * an `Unverifiable`, never guessed.
+ */
+export function groundAt(
+  sample: ContrastSample,
+  options: GroundOptions = {}
+): { background: Rgb; painted: Rgb | null } | Unverifiable {
+  const from = options.from ?? 0;
+  const layers = sample.backgrounds.slice(from).map(parseCssColor);
+  const lower = (options.point?.underlays ?? []).filter((entry) => entry.at >= from);
+  const lowerColours = lower.map((entry) => parseCssColor(entry.background));
+  if (layers.some((layer) => layer === null) || lowerColours.some((layer) => layer === null))
+    return {
+      code: "unparsed-colour",
+      reason: `unparsed colour (${[sample.color, ...sample.backgrounds, ...lower.map((entry) => entry.background)].join(" | ")})`
+    };
+  if (sample.animating) return { code: "transition", reason: "colour in transition" };
+  const painted = layers as Rgba[];
+  const opacities = sample.opacities.slice(from);
+  // How much of a layer shows: its own alpha, faded by the opacity of its element and every ancestor.
+  const shown = (index: number) =>
+    (painted[index] as Rgba).a *
+    opacities.slice(index).reduce((product, value) => product * value, 1);
+  // A background image decides the colour only down to the nearest layer that hides what is behind.
+  const start = painted.findIndex((_layer, index) => shown(index) >= 0.999);
+  const reaches = start === -1 ? painted.length : start + 1;
+  const imageAt = sample.images.slice(from).slice(0, reaches).findIndex(Boolean);
+  if (imageAt !== -1) {
+    const gradient = sample.gradients?.[from + imageAt] === true;
+    return {
+      code: gradient ? "gradient" : "image",
+      reason: gradient
+        ? "background gradient under the element"
+        : "background image under the element"
+    };
+  }
+  const effect = sample.effects
+    ?.slice(from)
+    .slice(0, reaches)
+    .find((entry) => entry !== "");
+  if (effect) return { code: "effect", reason: `${effect} on an element under the sample` };
+  const under: PaintedUnder[] = [];
+  for (const [index, entry] of lower.entries()) {
+    const at = entry.at - from;
+    if (at >= reaches) continue; // hidden behind an opaque element
+    if (entry.media)
+      return {
+        code: entry.media === "canvas" ? "canvas" : "media",
+        reason: `${entry.media} under the sample (${entry.path}): pixels the page cannot read`
+      };
+    if (entry.image)
+      return {
+        code: entry.image === "gradient" ? "gradient" : "image",
+        reason: `background ${entry.image} under the sample (${entry.path})`
+      };
+    if (entry.effect)
+      return {
+        code: "effect",
+        reason: `${entry.effect} on an element under the sample (${entry.path})`
+      };
+    const colour = lowerColours[index] as Rgba;
+    under.push({ at, colour: { ...colour, a: colour.a * entry.opacity } });
+  }
+  return {
+    background: renderPixel(painted, opacities, null, under),
+    painted: options.paint ? renderPixel(painted, opacities, options.paint, under) : null
+  };
+}
+
 /**
  * The effective colours of a sample: the background and the foreground as the person sees them,
  * the layers of every ancestor (tints, translucent fills, opacity) composed over the window's white.
  * Null with a reason when that cannot be known.
  */
 export function effectiveColours(
-  sample: ContrastSample
-): { foreground: Rgb; background: Rgb } | { reason: string } {
+  sample: ContrastSample,
+  point?: GroundPoint
+): { foreground: Rgb; background: Rgb } | Unverifiable {
   const foreground =
     sample.kind === "glyph"
       ? glyphForeground(sample.shapes, sample.color)
       : parseCssColor(sample.color);
-  const layers = sample.backgrounds.map(parseCssColor);
-  if (!foreground || layers.some((layer) => layer === null))
-    return { reason: `unparsed colour (${[sample.color, ...sample.backgrounds].join(" | ")})` };
-  if (sample.animating) return { reason: "colour in transition" };
-  const painted = layers as Rgba[];
-  // How much of a layer shows: its own alpha, faded by the opacity of its element and every ancestor.
-  const shown = (index: number) =>
-    (painted[index] as Rgba).a *
-    sample.opacities.slice(index).reduce((product, value) => product * value, 1);
-  // A background image decides the colour only down to the nearest layer that hides what is behind.
-  const start = painted.findIndex((_layer, index) => shown(index) >= 0.999);
-  if (sample.images.slice(0, start === -1 ? undefined : start + 1).some(Boolean))
-    return { reason: "background image under the element" };
-  return {
-    foreground: renderPixel(painted, sample.opacities, foreground),
-    background: renderPixel(painted, sample.opacities, null)
-  };
+  if (!foreground)
+    return {
+      code: "unparsed-colour",
+      reason: `unparsed colour (${[sample.color, ...sample.backgrounds].join(" | ")})`
+    };
+  const found = groundAt(sample, point ? { point, paint: foreground } : { paint: foreground });
+  if (isUnverifiable(found)) return found;
+  return { foreground: found.painted as Rgb, background: found.background };
 }
 
 export function evaluateSamples(samples: readonly ContrastSample[]): ContrastResult {
   const result: ContrastResult = { checked: 0, hidden: 0, failures: [], unverifiable: [] };
   for (const sample of samples) {
+    // The text and glyph samples are the journeys' (the other kinds are judged by `judgeSurface`).
+    if (sample.kind !== "text" && sample.kind !== "glyph") continue;
     if (sample.boxes?.some(isClippedAway)) {
       result.hidden += 1;
       continue;
@@ -405,10 +630,17 @@ export function evaluateSamples(samples: readonly ContrastSample[]): ContrastRes
 
 /**
  * Runs in the page: the samples of the visible viewport. Self-contained (Playwright sends its
- * source), so it repeats nothing from Node: colours stay the computed strings.
+ * source, and the screens tool sends it as text), so it repeats nothing from Node: colours stay the
+ * computed strings. With no `options` it returns the text, input and icon samples the journeys judge.
+ * With options (the screens tool, F6 T221) it also reads each sample's ground through the elements
+ * painted beneath and over it, and samples the boundary of fields and bordered controls, the marks
+ * the design tags (`data-contrast-mark`), every canvas, and the focus indicator of every tab stop,
+ * then puts the page back (the injected style removed, the focus where it was).
  */
-export function collectInPage(limit: number): ContrastSample[] {
+export function collectInPage(limit: number, options?: CollectOptions): ContrastSample[] {
   const samples: ContrastSample[] = [];
+  const asked = options ?? {};
+  const layered = Boolean(asked.layers || asked.controls || asked.focus);
   const width = window.innerWidth;
   const height = window.innerHeight;
   const inView = (rect: DOMRect) =>
@@ -450,120 +682,613 @@ export function collectInPage(limit: number): ContrastSample[] {
     }
     return parts.join(" > ");
   };
-  const add = (element: Element, kind: "text" | "glyph", text: string, color: string) => {
-    const backgrounds: string[] = [];
-    const images: boolean[] = [];
-    const opacities: number[] = [];
-    const boxes: ClipBox[] = [];
-    let animating = false;
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      for (const animation of node.getAnimations()) {
-        const end = animation.effect?.getComputedTiming().endTime;
-        if (animation.playState === "running" && typeof end === "number" && Number.isFinite(end))
-          animating = true;
-      }
-      backgrounds.push(style.backgroundColor);
-      images.push(style.backgroundImage !== "none" && style.backgroundImage !== "");
-      opacities.push(Number(style.opacity));
-      const rect = node.getBoundingClientRect();
-      if (
-        (rect.width <= 1 && rect.height <= 1) ||
-        (style.clip !== "auto" && style.clip !== "") ||
-        style.clipPath !== "none"
-      )
-        boxes.push({
-          width: rect.width,
-          height: rect.height,
-          overflow: style.overflow,
-          clip: style.clip,
-          clipPath: style.clipPath
-        });
+  const clear = (colour: string) =>
+    colour === "" ||
+    colour === "transparent" ||
+    colour === "rgba(0, 0, 0, 0)" ||
+    /\/\s*0\s*\)$/u.test(colour);
+  const text80 = (value: string | null | undefined) =>
+    (value ?? "").replace(/\s+/gu, " ").trim().slice(0, 80);
+  const roleOf = (element: Element): string => {
+    const explicit = element.getAttribute("role")?.split(/\s+/u)[0];
+    if (explicit) return explicit;
+    const tag = element.tagName.toLowerCase();
+    if (tag === "a") return element.hasAttribute("href") ? "link" : "generic";
+    if (tag === "input") {
+      const kinds: Record<string, string> = {
+        checkbox: "checkbox",
+        radio: "radio",
+        range: "slider",
+        number: "spinbutton",
+        search: "searchbox",
+        button: "button",
+        submit: "button",
+        reset: "button"
+      };
+      return kinds[(element as HTMLInputElement).type] ?? "textbox";
     }
-    const style = getComputedStyle(element);
-    samples.push({
-      kind,
-      text: text.slice(0, 80),
-      path: pathOf(element),
-      color,
-      backgrounds,
-      images,
-      opacities,
-      fontSizePx: Number.parseFloat(style.fontSize),
-      fontWeight: Number(style.fontWeight) || 400,
-      boxes,
-      animating
-    });
+    const tags: Record<string, string> = {
+      button: "button",
+      summary: "button",
+      select: "combobox",
+      textarea: "textbox",
+      img: "img",
+      svg: "img",
+      canvas: "canvas",
+      h1: "heading",
+      h2: "heading",
+      h3: "heading",
+      h4: "heading",
+      h5: "heading",
+      h6: "heading"
+    };
+    return tags[tag] ?? tag;
   };
-  const seen = new Set<Element>();
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  for (let node = walker.nextNode(); node && samples.length < limit; node = walker.nextNode()) {
-    const text = node.textContent?.trim() ?? "";
-    const parent = node.parentElement;
-    if (!text || !parent || seen.has(parent)) continue;
-    if (parent.closest("script, style, noscript, template, title")) continue;
-    range.selectNodeContents(node);
-    if (!inView(range.getBoundingClientRect()) || !visible(parent) || exempt(parent)) continue;
-    seen.add(parent);
-    const style = getComputedStyle(parent);
-    const inSvg = parent.closest("svg") !== null;
-    const color = inSvg ? style.fill : style.color;
-    if (color === "none") continue;
-    add(parent, "text", text, color);
-  }
-  for (const field of Array.from(document.querySelectorAll("input, textarea, select"))) {
-    if (samples.length >= limit) break;
-    const input = field as HTMLInputElement;
-    const hiddenTypes = ["hidden", "checkbox", "radio", "range", "color", "file", "image"];
-    if (hiddenTypes.includes(input.type) || !visible(input) || exempt(input)) continue;
-    if (input.value) add(input, "text", input.value, getComputedStyle(input).color);
-    else if (input.placeholder)
-      add(input, "text", input.placeholder, getComputedStyle(input, "::placeholder").color);
-  }
-  for (const icon of Array.from(document.querySelectorAll("svg"))) {
-    if (samples.length >= limit) break;
-    if (icon.parentElement?.closest("svg")) continue;
-    const rect = icon.getBoundingClientRect();
-    if (rect.width < 8 || rect.height < 8 || !visible(icon) || exempt(icon)) continue;
-    const style = getComputedStyle(icon);
-    const stroke = style.stroke;
-    const color = stroke && stroke !== "none" && stroke !== "transparent" ? stroke : style.fill;
-    const shapes: ShapePaint[] = [];
-    for (const shape of Array.from(
-      icon.querySelectorAll("path, circle, rect, ellipse, line, polyline, polygon")
-    )) {
-      const paint = getComputedStyle(shape);
-      let area = 0;
-      try {
-        const box = (shape as SVGGraphicsElement).getBBox();
-        // A line has no area; one pixel of height keeps it comparable with the shapes beside it.
-        area = Math.max(box.width, 1) * Math.max(box.height, 1);
-      } catch {
-        // A shape that is not rendered has no box and nothing to judge.
-      }
-      shapes.push({
-        tag: shape.tagName.toLowerCase(),
-        fill: paint.fill,
-        stroke: paint.stroke,
-        fillOpacity: Number(paint.fillOpacity),
-        strokeOpacity: Number(paint.strokeOpacity),
-        opacity: Number(paint.opacity),
-        area
-      });
+  const nameOf = (element: Element): string => {
+    const label = element.getAttribute("aria-label");
+    if (label) return text80(label);
+    const by = element.getAttribute("aria-labelledby");
+    if (by) {
+      const named = by
+        .split(/\s+/u)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+      if (text80(named)) return text80(named);
     }
-    const drawn = (paint: string) => paint !== "" && paint !== "none";
-    if (!drawn(color) && !shapes.some((shape) => drawn(shape.fill) || drawn(shape.stroke)))
-      continue;
-    const label =
-      icon.getAttribute("aria-label") ??
-      icon.closest("[aria-label]")?.getAttribute("aria-label") ??
-      "icon";
-    add(icon, "glyph", label, color);
-    const added = samples[samples.length - 1];
-    if (added) added.shapes = shapes;
+    const labels = (element as HTMLInputElement).labels;
+    if (labels && labels.length > 0 && text80(labels[0]?.textContent))
+      return text80(labels[0]?.textContent);
+    const title = element.getAttribute("title");
+    const placeholder = element.getAttribute("placeholder");
+    return text80(element.textContent) || text80(placeholder) || text80(title);
+  };
+  // The ground of an element at a place: what is painted at the point besides its ancestors.
+  const isGraphic = (element: Element): element is SVGGeometryElement =>
+    typeof (element as SVGGeometryElement).isPointInFill === "function";
+  const opacityOf = (element: Element, stop: Element | null): number => {
+    let product = 1;
+    for (let node: Element | null = element; node && node !== stop; node = node.parentElement)
+      product *= Number(getComputedStyle(node).opacity);
+    return product;
+  };
+  const effectOf = (style: CSSStyleDeclaration): string => {
+    if (style.mixBlendMode && style.mixBlendMode !== "normal")
+      return `mix-blend-mode: ${style.mixBlendMode}`;
+    if (style.filter && style.filter !== "none") return `filter: ${style.filter}`;
+    const backdrop = style.getPropertyValue("backdrop-filter");
+    if (backdrop && backdrop !== "none") return `backdrop-filter: ${backdrop}`;
+    return "";
+  };
+  /** The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. */
+  const graphicPaintAt = (
+    shape: SVGGeometryElement,
+    x: number,
+    y: number
+  ): { colour: string; alpha: number; gradient: boolean } | null => {
+    const style = getComputedStyle(shape);
+    const matrix = shape.getScreenCTM();
+    if (!matrix) return null;
+    try {
+      const local = new DOMPoint(x, y).matrixTransform(matrix.inverse());
+      if (style.fill !== "none" && shape.isPointInFill(local))
+        return {
+          colour: style.fill,
+          alpha: Number(style.fillOpacity),
+          gradient: style.fill.startsWith("url(")
+        };
+      if (style.stroke !== "none" && shape.isPointInStroke(local))
+        return {
+          colour: style.stroke,
+          alpha: Number(style.strokeOpacity),
+          gradient: style.stroke.startsWith("url(")
+        };
+    } catch {
+      // A shape with no geometry has no paint.
+    }
+    return null;
+  };
+  const groundPoints = (
+    element: Element,
+    chain: readonly Element[],
+    places: readonly { x: number; y: number }[]
+  ): GroundPoint[] | undefined => {
+    const index = new Map<Element, number>();
+    chain.forEach((node, at) => index.set(node, at));
+    let any = false;
+    const found = places.map((place) => {
+      const point: GroundPoint = { x: Math.round(place.x), y: Math.round(place.y) };
+      const stack = document.elementsFromPoint(place.x, place.y);
+      const own = stack.indexOf(element);
+      if (own === -1) {
+        point.unresolved = true;
+        any = true;
+        return point;
+      }
+      const describeLayer = (other: Element): Underlay | null => {
+        let at = -1;
+        for (let up: Element | null = other; up; up = up.parentElement)
+          if (index.has(up)) {
+            at = index.get(up) as number;
+            break;
+          }
+        const style = getComputedStyle(other);
+        const layer: Underlay = {
+          path: pathOf(other),
+          at: Math.max(at, 0),
+          background: "rgba(0, 0, 0, 0)",
+          opacity: opacityOf(other, at >= 0 ? (chain[at] as Element) : null)
+        };
+        const tag = other.tagName.toLowerCase();
+        if (["canvas", "video", "img", "picture"].includes(tag)) layer.media = tag;
+        if (isGraphic(other)) {
+          const paint = graphicPaintAt(other, place.x, place.y);
+          if (paint) {
+            layer.background = paint.colour;
+            layer.opacity *= paint.alpha;
+            if (paint.gradient) layer.image = "gradient";
+          }
+        } else if (!clear(style.backgroundColor)) layer.background = style.backgroundColor;
+        if (style.backgroundImage !== "none" && style.backgroundImage !== "")
+          layer.image = style.backgroundImage.includes("url(") ? "image" : "gradient";
+        const effect = effectOf(style);
+        if (effect) layer.effect = effect;
+        const paints =
+          layer.media !== undefined ||
+          layer.image !== undefined ||
+          layer.effect !== undefined ||
+          !clear(layer.background);
+        // An element that paints nothing (a click catcher, a wrapper) changes nothing under or over the sample.
+        return paints ? layer : null;
+      };
+      const beneath: Underlay[] = [];
+      for (const other of stack.slice(own + 1).reverse()) {
+        if (index.has(other)) continue;
+        const layer = describeLayer(other);
+        if (layer) beneath.push(layer);
+      }
+      const above: Underlay[] = [];
+      for (const other of stack.slice(0, own).reverse()) {
+        if (element.contains(other) || index.has(other)) continue;
+        const layer = describeLayer(other);
+        if (layer) above.push(layer);
+      }
+      if (beneath.length > 0) {
+        point.underlays = beneath;
+        any = true;
+      }
+      if (above.length > 0) {
+        point.covers = above;
+        any = true;
+      }
+      return point;
+    });
+    return any ? found : undefined;
+  };
+  /** Up to three places along the first and the last line of a box, an inset from its edges. */
+  const placesOf = (rects: readonly DOMRect[]): { x: number; y: number }[] => {
+    const lines = rects.filter((rect) => rect.width > 0 && rect.height > 0);
+    const picked = lines.length > 1 ? [lines[0], lines[lines.length - 1]] : lines.slice(0, 1);
+    const places: { x: number; y: number }[] = [];
+    for (const rect of picked) {
+      if (!rect) continue;
+      for (const share of [0.2, 0.5, 0.8]) {
+        const x = Math.min(Math.max(rect.left + rect.width * share, 0.5), width - 0.5);
+        const y = Math.min(Math.max(rect.top + rect.height / 2, 0.5), height - 0.5);
+        if (!places.some((place) => Math.abs(place.x - x) < 1 && Math.abs(place.y - y) < 1))
+          places.push({ x, y });
+      }
+    }
+    return places;
+  };
+  const skipped = new Map<string, { count: number; examples: string[] }>();
+  const skip = (reason: string, example: string) => {
+    const entry = skipped.get(reason) ?? { count: 0, examples: [] };
+    entry.count += 1;
+    if (entry.examples.length < 25) entry.examples.push(example);
+    skipped.set(reason, entry);
+  };
+  /** An element a scroller or a `overflow: hidden` ancestor cuts away completely. */
+  const clippedAway = (element: Element, rect: DOMRect) => {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const box = node.getBoundingClientRect();
+      if (
+        rect.right <= box.left ||
+        rect.left >= box.right ||
+        rect.bottom <= box.top ||
+        rect.top >= box.bottom
+      )
+        return true;
+    }
+    return false;
+  };
+
+  const sweep = document.createElement("style");
+  sweep.setAttribute("data-contrast-sweep", "");
+  if (layered) {
+    // Every element answers a hit test while the page is read, so a label that takes no pointer and
+    // the layers around it are found all the same; removed before the function returns.
+    sweep.textContent = "*,*::before,*::after{pointer-events:auto!important}";
+    document.head.append(sweep);
   }
-  return samples;
+  try {
+    const add = (
+      element: Element,
+      kind: ContrastSample["kind"],
+      text: string,
+      color: string,
+      rects?: readonly DOMRect[]
+    ) => {
+      const backgrounds: string[] = [];
+      const images: boolean[] = [];
+      const gradients: boolean[] = [];
+      const effects: string[] = [];
+      const opacities: number[] = [];
+      const boxes: ClipBox[] = [];
+      const chain: Element[] = [];
+      let animating = false;
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        chain.push(node);
+        for (const animation of node.getAnimations()) {
+          const end = animation.effect?.getComputedTiming().endTime;
+          if (animation.playState === "running" && typeof end === "number" && Number.isFinite(end))
+            animating = true;
+        }
+        backgrounds.push(style.backgroundColor);
+        const image = style.backgroundImage !== "none" && style.backgroundImage !== "";
+        images.push(image);
+        gradients.push(image && !style.backgroundImage.includes("url("));
+        effects.push(layered ? effectOf(style) : "");
+        opacities.push(Number(style.opacity));
+        const rect = node.getBoundingClientRect();
+        if (
+          (rect.width <= 1 && rect.height <= 1) ||
+          (style.clip !== "auto" && style.clip !== "") ||
+          style.clipPath !== "none"
+        )
+          boxes.push({
+            width: rect.width,
+            height: rect.height,
+            overflow: style.overflow,
+            clip: style.clip,
+            clipPath: style.clipPath
+          });
+      }
+      const style = getComputedStyle(element);
+      const sample: ContrastSample = {
+        kind,
+        text: text.slice(0, 80),
+        path: pathOf(element),
+        color,
+        backgrounds,
+        images,
+        opacities,
+        fontSizePx: Number.parseFloat(style.fontSize),
+        fontWeight: Number(style.fontWeight) || 400,
+        boxes,
+        animating
+      };
+      if (layered) {
+        sample.role = roleOf(element);
+        sample.name = nameOf(element);
+        if (gradients.some(Boolean)) sample.gradients = gradients;
+        if (effects.some((entry) => entry !== "")) sample.effects = effects;
+        const places = placesOf(rects ?? [element.getBoundingClientRect()]);
+        const points = groundPoints(element, chain, places);
+        if (points) sample.points = points;
+        const exception = element.closest("[data-contrast-exception]");
+        if (exception) sample.exception = exception.getAttribute("data-contrast-exception") ?? "";
+        const bar = element.closest("[data-contrast-bar]");
+        if (bar) sample.bar = bar.getAttribute("data-contrast-bar") ?? "";
+      }
+      samples.push(sample);
+      return sample;
+    };
+
+    const seen = new Set<Element>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node && samples.length < limit; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? "";
+      const parent = node.parentElement;
+      if (!text || !parent || seen.has(parent)) continue;
+      if (parent.closest("script, style, noscript, template, title, [data-contrast-sweep]"))
+        continue;
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (layered && !inView(box)) {
+        // Drawn, but not in this capture: counted, never passed.
+        if (box.width > 0 && box.height > 0 && !exempt(parent)) {
+          const shown = (parent as Element & { checkVisibility?: (options: object) => boolean })
+            .checkVisibility;
+          if (!shown || shown.call(parent, { opacityProperty: true, visibilityProperty: true }))
+            skip(
+              clippedAway(parent, box) ? "clipped" : "offscreen",
+              `${pathOf(parent)}: ${text80(text)}`
+            );
+        }
+        continue;
+      }
+      if (!inView(box) || !visible(parent) || exempt(parent)) continue;
+      if (layered && clippedAway(parent, box)) {
+        skip("clipped", `${pathOf(parent)}: ${text80(text)}`);
+        continue;
+      }
+      seen.add(parent);
+      const style = getComputedStyle(parent);
+      const inSvg = parent.closest("svg") !== null;
+      const color = inSvg ? style.fill : style.color;
+      if (color === "none") continue;
+      add(parent, "text", text, color, Array.from(range.getClientRects()));
+    }
+    for (const field of Array.from(document.querySelectorAll("input, textarea, select"))) {
+      if (samples.length >= limit) break;
+      const input = field as HTMLInputElement;
+      const hiddenTypes = ["hidden", "checkbox", "radio", "range", "color", "file", "image"];
+      if (hiddenTypes.includes(input.type) || !visible(input) || exempt(input)) continue;
+      if (input.value) add(input, "text", input.value, getComputedStyle(input).color);
+      else if (input.placeholder)
+        add(input, "text", input.placeholder, getComputedStyle(input, "::placeholder").color);
+    }
+    for (const icon of Array.from(document.querySelectorAll("svg"))) {
+      if (samples.length >= limit) break;
+      if (icon.parentElement?.closest("svg")) continue;
+      const rect = icon.getBoundingClientRect();
+      if (rect.width < 8 || rect.height < 8 || !visible(icon) || exempt(icon)) continue;
+      const style = getComputedStyle(icon);
+      const stroke = style.stroke;
+      const color = stroke && stroke !== "none" && stroke !== "transparent" ? stroke : style.fill;
+      const shapes: ShapePaint[] = [];
+      for (const shape of Array.from(
+        icon.querySelectorAll("path, circle, rect, ellipse, line, polyline, polygon")
+      )) {
+        const paint = getComputedStyle(shape);
+        let area = 0;
+        try {
+          const box = (shape as SVGGraphicsElement).getBBox();
+          // A line has no area; one pixel of height keeps it comparable with the shapes beside it.
+          area = Math.max(box.width, 1) * Math.max(box.height, 1);
+        } catch {
+          // A shape that is not rendered has no box and nothing to judge.
+        }
+        shapes.push({
+          tag: shape.tagName.toLowerCase(),
+          fill: paint.fill,
+          stroke: paint.stroke,
+          fillOpacity: Number(paint.fillOpacity),
+          strokeOpacity: Number(paint.strokeOpacity),
+          opacity: Number(paint.opacity),
+          area
+        });
+      }
+      const drawn = (paint: string) => paint !== "" && paint !== "none";
+      if (!drawn(color) && !shapes.some((shape) => drawn(shape.fill) || drawn(shape.stroke)))
+        continue;
+      const label =
+        icon.getAttribute("aria-label") ??
+        icon.closest("[aria-label]")?.getAttribute("aria-label") ??
+        "icon";
+      const added = add(icon, "glyph", label, color);
+      added.shapes = shapes;
+    }
+
+    if (asked.controls) {
+      const controlLimit = asked.controlLimit ?? 2000;
+      const fieldSelector =
+        'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="image"]):not([type="button"]):not([type="submit"]):not([type="reset"]), textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"], [contenteditable=""], [contenteditable="true"]';
+      const buttonSelector =
+        'button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="option"]';
+      let controls = 0;
+      for (const control of Array.from(
+        document.querySelectorAll(`${fieldSelector}, ${buttonSelector}`)
+      )) {
+        if (controls >= controlLimit) break;
+        if (!visible(control) || exempt(control)) continue;
+        const rect = control.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) continue;
+        const style = getComputedStyle(control);
+        const field = control.matches(fieldSelector);
+        const borders = (["top", "right", "bottom", "left"] as const)
+          .map((side) => ({
+            side,
+            width: Number.parseFloat(style.getPropertyValue(`border-${side}-width`)),
+            style: style.getPropertyValue(`border-${side}-style`),
+            color: style.getPropertyValue(`border-${side}-color`)
+          }))
+          .filter(
+            (border) => border.width > 0 && border.style !== "none" && border.style !== "hidden"
+          );
+        // A button that draws no edge of its own has no boundary to judge (D21: its border is its only one).
+        if (!field && borders.length === 0 && style.boxShadow === "none") continue;
+        const sample = add(control, "boundary", nameOf(control), style.color, [
+          new DOMRect(rect.left + 0.25 * rect.width, rect.top, 0.5 * rect.width, rect.height)
+        ]);
+        sample.control = { field, borders, boxShadow: style.boxShadow };
+        controls += 1;
+      }
+      for (const mark of Array.from(document.querySelectorAll("[data-contrast-mark]"))) {
+        if (controls >= controlLimit) break;
+        const style = getComputedStyle(mark);
+        // A stroke is drawn outside the box of its geometry (a line has no height at all).
+        const grow = Math.max((Number.parseFloat(style.strokeWidth) || 0) / 2, 0.5);
+        const box = mark.getBoundingClientRect();
+        const grown = new DOMRect(
+          box.left - grow,
+          box.top - grow,
+          box.width + 2 * grow,
+          box.height + 2 * grow
+        );
+        const shown = (mark as Element & { checkVisibility?: (options: object) => boolean })
+          .checkVisibility;
+        if (
+          !inView(grown) ||
+          (shown && !shown.call(mark, { opacityProperty: true, visibilityProperty: true })) ||
+          exempt(mark)
+        )
+          continue;
+        let paint = style.backgroundColor;
+        let paintAlpha = 1;
+        if (isGraphic(mark) || mark.closest("svg")) {
+          // A line has no interior: its computed fill is the default black and nothing is drawn with it.
+          const drawn =
+            style.fill !== "none" && style.fill !== "" && mark.tagName.toLowerCase() !== "line"
+              ? "fill"
+              : "stroke";
+          paint = drawn === "fill" ? style.fill : style.stroke;
+          paintAlpha = Number(drawn === "fill" ? style.fillOpacity : style.strokeOpacity);
+        }
+        const rect = mark.getBoundingClientRect();
+        const rects: DOMRect[] = [];
+        if (isGraphic(mark)) {
+          // Places on the mark itself: along a stroke, a few inside a fill.
+          const matrix = mark.getScreenCTM();
+          const total = mark.getTotalLength();
+          if (matrix && total > 0) {
+            for (const share of [0.25, 0.5, 0.75]) {
+              const at = new DOMPoint(
+                mark.getPointAtLength(total * share).x,
+                mark.getPointAtLength(total * share).y
+              ).matrixTransform(matrix);
+              rects.push(new DOMRect(at.x - 0.5, at.y - 0.5, 1, 1));
+            }
+          }
+        }
+        const sample = add(
+          mark,
+          "mark",
+          mark.getAttribute("data-contrast-mark") ?? "",
+          paint,
+          rects.length > 0
+            ? rects
+            : [new DOMRect(rect.left + 0.25 * rect.width, rect.top, 0.5 * rect.width, rect.height)]
+        );
+        sample.mark = { name: mark.getAttribute("data-contrast-mark") ?? "", paintAlpha };
+        controls += 1;
+      }
+      for (const canvas of Array.from(document.querySelectorAll("canvas"))) {
+        if (!visible(canvas)) continue;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) continue;
+        samples.push({
+          kind: "canvas",
+          text: nameOf(canvas) || "canvas",
+          path: pathOf(canvas),
+          color: "",
+          backgrounds: [],
+          images: [],
+          opacities: [],
+          fontSizePx: 0,
+          fontWeight: 0,
+          role: "canvas",
+          name: nameOf(canvas)
+        });
+      }
+    }
+
+    if (asked.focus) {
+      const style = document.createElement("style");
+      style.setAttribute("data-contrast-sweep", "");
+      // A ring that fades in is read when it has finished, not on its first frame.
+      style.textContent = "*,*::before,*::after{transition:none!important}";
+      document.head.append(style);
+      const previous = document.activeElement as HTMLElement | null;
+      const signature = (element: Element): FocusSignature => {
+        const computed = getComputedStyle(element);
+        const sides = ["top", "right", "bottom", "left"];
+        return {
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineColor: computed.outlineColor,
+          boxShadow: computed.boxShadow,
+          borderColor: sides
+            .map((side) => computed.getPropertyValue(`border-${side}-color`))
+            .join("|"),
+          borderWidth: sides
+            .map((side) => computed.getPropertyValue(`border-${side}-width`))
+            .join("|"),
+          background: computed.backgroundColor
+        };
+      };
+      const stops = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable=""], [contenteditable="true"]'
+        )
+      ).filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !(element instanceof HTMLInputElement && element.type === "hidden") &&
+          visible(element) &&
+          !exempt(element)
+      );
+      const prepared = stops.slice(0, asked.focusLimit ?? 400).map((element) => {
+        const rect = element.getBoundingClientRect();
+        const chain: Element[] = [];
+        for (
+          let node: Element | null = element;
+          node && chain.length < 4;
+          node = node.parentElement
+        )
+          chain.push(node);
+        const sample = add(element, "focus", nameOf(element), getComputedStyle(element).color, [
+          new DOMRect(rect.left + 0.25 * rect.width, rect.top, 0.5 * rect.width, rect.height)
+        ]);
+        return { element, sample, chain, rect };
+      });
+      const before = new Map(
+        prepared.map(({ element, chain }) => [element, chain.map((node) => signature(node))])
+      );
+      for (const { element, sample, chain } of prepared) {
+        element.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+        const took = document.activeElement === element;
+        const levels: FocusFacts["levels"] = [];
+        if (took) {
+          const rect = element.getBoundingClientRect();
+          chain.forEach((node, depth) => {
+            // A wrapper draws the ring for a field it holds only when it hugs the field.
+            const box = node.getBoundingClientRect();
+            if (
+              depth > 0 &&
+              (rect.left - box.left > 24 ||
+                box.right - rect.right > 24 ||
+                rect.top - box.top > 24 ||
+                box.bottom - rect.bottom > 24)
+            )
+              return;
+            const was = (before.get(element) ?? [])[depth] as FocusSignature;
+            const now = signature(node);
+            if (JSON.stringify(was) !== JSON.stringify(now))
+              levels.push({ depth, before: was, after: now });
+          });
+        }
+        sample.focus = { took, levels };
+        element.blur();
+      }
+      if (previous && previous !== document.body && previous.isConnected)
+        previous.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      style.remove();
+    }
+
+    for (const [reason, entry] of [...skipped].sort(([one], [two]) => (one < two ? -1 : 1)))
+      samples.push({
+        kind: "skipped",
+        text: entry.examples.join("\n"),
+        path: "",
+        color: "",
+        backgrounds: [],
+        images: [],
+        opacities: [],
+        fontSizePx: 0,
+        fontWeight: 0,
+        reason,
+        count: entry.count
+      });
+    return samples;
+  } finally {
+    sweep.remove();
+  }
 }
 
 /**

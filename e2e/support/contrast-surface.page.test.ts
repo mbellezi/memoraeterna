@@ -1,0 +1,330 @@
+// The screens tool's contrast sampler on a real page (F6 T221, D21): `collectInPage` runs in Chromium
+// with its options over a fixture whose elements are one passing and one failing case of each
+// sample kind (text on a solid and on a nested ground, text over a layer that is not its ancestor, a
+// field's and a button's edge, a tagged mark, a registered exception, a focus ring), and one case of
+// each reason a sample cannot be read; `judgeSurface` judges what the page reports. The colours are
+// the dark theme's own greys, so a case reads as the app does.
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { call, electronBinary, runInPage } from "./contrast-page.js";
+import { judgeSurface, registeredExceptions, type ContrastVerdict } from "./contrast-surface.js";
+import { collectInPage, type ContrastSample } from "./contrast.js";
+
+const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #10151d; color: #e4eaf2; font: 14px sans-serif; }
+  section { position: relative; margin: 4px 8px; padding: 4px; background: #171e28; }
+  p { margin: 0; height: 18px; }
+  .stack { position: relative; height: 20px; }
+  .under { position: absolute; inset: 0; z-index: 0; }
+  .over { position: relative; z-index: 1; }
+  .cover { position: absolute; inset: 0; z-index: 2; }
+  input, button { font: inherit; color: #e4eaf2; }
+  button, input { background: transparent; border: 0; margin-right: 6px; }
+  .f1:focus-visible { outline: 2px solid #5b8def; outline-offset: 2px; }
+  .f2:focus-visible { outline: 2px solid #283548; outline-offset: 2px; }
+  .f3, .f3:focus-visible { outline: none; }
+  .f4:focus-visible { outline: none; box-shadow: 0 0 0 2px #5b8def; }
+  .wrap { display: inline-block; padding: 2px; }
+  .wrap:focus-within { box-shadow: 0 0 0 2px #5b8def; }
+  .wrap input { outline: none; }
+  @keyframes pulse { from { color: #e4eaf2; } to { color: #e4eaf3; } }
+</style></head><body>
+<section id="text">
+  <p style="color:#e4eaf2">Text pass solid</p>
+  <p style="color:#3a4658">Text fail solid</p>
+  <div style="background:#1f2833;padding:2px"><p style="color:#9daabd">Nested pass</p></div>
+  <div style="background:#1f2833;padding:2px"><p style="color:#4a5668">Nested fail</p></div>
+  <div class="stack"><div class="under" style="background:#f4f4f4"></div><p class="over" style="color:#e4eaf2">Under light fail</p></div>
+  <div class="stack"><div class="under" style="background:#0b0e14"></div><p class="over" style="color:#e4eaf2">Under dark pass</p></div>
+  <p data-contrast-bar="name" style="color:#7d8a9c">Name at five</p>
+  <p style="color:#7d8a9c">Meta at five</p>
+</section>
+<section id="unreadable">
+  <div class="stack"><p class="over" style="color:#e4eaf2">Covered translucent</p><div class="cover" style="background:rgba(0,0,0,0.4)"></div></div>
+  <div class="stack"><p class="over" style="color:#e4eaf2">Covered opaque</p><div class="cover" style="background:#000"></div></div>
+  <p style="color:#e4eaf2;background:linear-gradient(90deg,#000,#fff)">Gradient text</p>
+  <p style="color:#e4eaf2;background-image:url('data:image/gif;base64,R0lGODlhAQABAAAAACw=')">Image text</p>
+  <div class="stack"><canvas class="under" width="200" height="20" aria-label="Chart canvas"></canvas><p class="over" style="color:#e4eaf2">Over canvas</p></div>
+  <div style="mix-blend-mode:multiply"><p style="color:#e4eaf2">Blended text</p></div>
+  <p style="color:#e4eaf2;animation:pulse 30s">Moving colour</p>
+  <p style="position:absolute;top:3000px;color:#e4eaf2">Offscreen text</p>
+  <div style="height:20px;overflow:hidden"><p style="margin-top:100px;color:#e4eaf2">Clipped text</p></div>
+</section>
+<section id="edges">
+  <input aria-label="Field pass" style="border:1px solid #7a899f">
+  <input aria-label="Field fail" style="border:1px solid #2a3544">
+  <input aria-label="Field bare">
+  <input aria-label="Field filled" style="background:#5b8def">
+  <input aria-label="Field weak fill" style="background:#3a4a63">
+  <button style="border:1px solid #7a899f">Button pass</button>
+  <button style="background:#171e28;border:1px solid #2a3544">Button fail</button>
+  <button style="background:#5b8def;border:1px solid #2a3544;color:#10151d">Button solid</button>
+  <button style="box-shadow:0 0 0 1px #7a899f">Button ring</button>
+  <button>Ghost button</button>
+</section>
+<section id="marks"><svg width="200" height="150" style="display:block">
+  <rect width="200" height="150" fill="#1f2833"/>
+  <line aria-label="Mark pass" data-contrast-mark="ribbon" x1="10" y1="10" x2="190" y2="10" stroke="#8996a8" stroke-width="3"/>
+  <line aria-label="Leader pass" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="30" x2="190" y2="30" stroke="#596678" stroke-width="3"/>
+  <line aria-label="Leader fail" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="50" x2="190" y2="50" stroke="#454f5e" stroke-width="3"/>
+  <line aria-label="Mark without exception" data-contrast-mark="leader" x1="10" y1="70" x2="190" y2="70" stroke="#596678" stroke-width="3"/>
+  <line aria-label="Mark with invented exception" data-contrast-mark="leader" data-contrast-exception="madeUp" x1="10" y1="90" x2="190" y2="90" stroke="#8996a8" stroke-width="3"/>
+</svg></section>
+<section id="focus">
+  <button class="f1">Ring ok</button>
+  <button class="f2">Ring weak</button>
+  <button class="f3">No ring</button>
+  <button class="f4">Shadow ring ok</button>
+  <button class="f5">Native ring</button>
+  <button tabindex="-1" class="f3">Not a tab stop</button>
+  <button disabled class="f3">Disabled</button>
+  <span class="wrap"><input aria-label="Wrapped field" style="border:0"></span>
+</section>
+</body></html>`;
+
+const electronAvailable = electronBinary() !== null;
+
+describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page", () => {
+  let samples: ContrastSample[];
+  let plain: ContrastSample[];
+  let again: ContrastSample[];
+
+  beforeAll(async () => {
+    const options = { layers: true, controls: true, focus: true };
+    [samples, plain, again] = (await runInPage(
+      fixture,
+      [
+        call(collectInPage, 4000, options),
+        call(collectInPage, 4000),
+        call(collectInPage, 4000, options)
+      ],
+      { emulateFocus: true, height: 1800, timeoutMs: 90_000 }
+    )) as ContrastSample[][] as [ContrastSample[], ContrastSample[], ContrastSample[]];
+  }, 120_000);
+
+  /** The verdict of the one sample of `kind` that names `name`. */
+  const only = (name: string, kind: ContrastSample["kind"]): ContrastVerdict => {
+    const found = samples.filter(
+      (sample) => sample.kind === kind && (sample.name === name || sample.text === name)
+    );
+    expect(found, `one ${kind} sample named ${name}`).toHaveLength(1);
+    return judgeSurface(found);
+  };
+
+  describe("text on a solid and on a nested ground", () => {
+    it("passes text that meets AA on its own ground", () => {
+      const verdict = only("Text pass solid", "text");
+      expect(verdict.failures).toEqual([]);
+      expect(verdict.checked.text).toBe(1);
+    });
+
+    it("fails text below AA, naming the element, both colours, the ratio and the bar", () => {
+      const [failure] = only("Text fail solid", "text").failures;
+      expect(failure).toMatchObject({
+        kind: "text",
+        foreground: "rgb(58, 70, 88)",
+        background: "rgb(23, 30, 40)",
+        ratio: 1.75,
+        bar: 4.5
+      });
+      expect(failure?.element).toMatchObject({ name: "Text fail solid" });
+      expect(failure?.element.path).toContain("section#text");
+    });
+
+    it("composes the opaque grounds the text sits in", () => {
+      expect(only("Nested pass", "text").failures).toEqual([]);
+      expect(only("Nested fail", "text").failures[0]).toMatchObject({
+        background: "rgb(31, 40, 51)",
+        ratio: 2
+      });
+    });
+  });
+
+  describe("text over a layer that is not its ancestor", () => {
+    it("reads the light layer painted beneath the text, which the ancestors alone do not show", () => {
+      const verdict = only("Under light fail", "text");
+      expect(verdict.failures[0]).toMatchObject({ background: "rgb(244, 244, 244)", ratio: 1.1 });
+      // Without the layers the ancestors say dark section: the same text would have passed.
+      const sample = samples.find((entry) => entry.name === "Under light fail") as ContrastSample;
+      const { points: _points, ...ancestorsOnly } = sample;
+      expect(judgeSurface([ancestorsOnly]).failures).toEqual([]);
+    });
+
+    it("passes the same text over a dark layer", () => {
+      expect(only("Under dark pass", "text").failures).toEqual([]);
+    });
+  });
+
+  describe("the bar of a chart name", () => {
+    it("holds a tagged name to 7:1 and the same colour untagged to AA", () => {
+      expect(only("Name at five", "text").failures[0]).toMatchObject({ bar: 7, ratio: 4.78 });
+      expect(only("Meta at five", "text").failures).toEqual([]);
+    });
+  });
+
+  describe("what cannot be read is listed, never passed", () => {
+    const reasonOf = (name: string): string | undefined =>
+      only(name, "text").unverifiable.listed[0]?.code;
+
+    it("lists text under a translucent layer, a gradient, an image, a canvas, a blend and a moving colour", () => {
+      expect(reasonOf("Covered translucent")).toBe("covered");
+      expect(reasonOf("Gradient text")).toBe("gradient");
+      expect(reasonOf("Image text")).toBe("image");
+      expect(reasonOf("Over canvas")).toBe("canvas");
+      expect(reasonOf("Blended text")).toBe("effect");
+      expect(reasonOf("Moving colour")).toBe("transition");
+      for (const name of ["Covered translucent", "Gradient text", "Over canvas"])
+        expect(only(name, "text").checked.text).toBe(0);
+    });
+
+    it("does not judge text under an opaque layer: the person cannot see it", () => {
+      const verdict = only("Covered opaque", "text");
+      expect(verdict).toMatchObject({ hidden: 1, failures: [] });
+      expect(verdict.checked.text).toBe(0);
+    });
+
+    it("lists each canvas, which the page cannot read", () => {
+      const verdict = only("Chart canvas", "canvas");
+      expect(verdict.unverifiable.listed[0]).toMatchObject({
+        code: "canvas",
+        kind: "canvas",
+        element: { name: "Chart canvas" }
+      });
+    });
+
+    it("counts the text outside the capture and the text a clip cuts away", () => {
+      const verdict = judgeSurface(samples.filter((sample) => sample.kind === "skipped"));
+      expect(verdict.unverifiable.byReason).toMatchObject({ offscreen: 1, clipped: 1 });
+      expect(verdict.unverifiable.listed.map((entry) => entry.element.name)).toEqual([
+        expect.stringContaining("Clipped text"),
+        expect.stringContaining("Offscreen text")
+      ]);
+    });
+  });
+
+  describe("boundaries", () => {
+    it("passes a field whose border reaches 3:1 and fails one whose border does not", () => {
+      expect(only("Field pass", "boundary").failures).toEqual([]);
+      expect(only("Field fail", "boundary").failures[0]).toMatchObject({
+        kind: "boundary",
+        bar: 3,
+        ratio: 1.35
+      });
+    });
+
+    it("always asks a field for an edge, so a bare field fails", () => {
+      const [failure] = only("Field bare", "boundary").failures;
+      expect(failure).toMatchObject({ ratio: 1 });
+      expect(failure?.detail).toContain("no border or ring");
+    });
+
+    it("accepts a fill that stands out as the edge, and rejects one that does not", () => {
+      expect(only("Field filled", "boundary").failures).toEqual([]);
+      expect(only("Field weak fill", "boundary").failures[0]).toMatchObject({ ratio: 1.87 });
+    });
+
+    it("judges a bordered button by its border and by its fill, and a ring like a border", () => {
+      expect(only("Button pass", "boundary").failures).toEqual([]);
+      expect(only("Button fail", "boundary").failures[0]).toMatchObject({ ratio: 1.35 });
+      expect(only("Button solid", "boundary").failures).toEqual([]);
+      expect(only("Button ring", "boundary").failures).toEqual([]);
+    });
+
+    it("leaves a button that draws no edge of its own alone: its border is not its only boundary", () => {
+      expect(
+        samples.some((sample) => sample.kind === "boundary" && sample.name === "Ghost button")
+      ).toBe(false);
+    });
+  });
+
+  describe("marks and the registered exception", () => {
+    it("passes a mark at 3:1 against the band under it, read from the shape beneath", () => {
+      expect(only("Mark pass", "mark").failures).toEqual([]);
+      expect(only("Mark pass", "mark").checked.mark).toBe(1);
+    });
+
+    it("holds the dial's leader to the registered 2:1, by name, and lists its use apart", () => {
+      expect(registeredExceptions.get("vizLeaderOnBands")).toMatchObject({ minimum: 2 });
+      const pass = only("Leader pass", "mark");
+      expect(pass.failures).toEqual([]);
+      expect(pass.exceptions).toEqual([
+        expect.objectContaining({
+          name: "vizLeaderOnBands",
+          minimum: 2,
+          samples: 1,
+          belowStandard: 1
+        })
+      ]);
+      const fail = only("Leader fail", "mark");
+      expect(fail.failures[0]).toMatchObject({ exception: "vizLeaderOnBands", bar: 2, ratio: 1.8 });
+    });
+
+    it("holds the same ratio to 3:1 when the mark names no exception", () => {
+      expect(only("Mark without exception", "mark").failures[0]).toMatchObject({
+        bar: 3,
+        ratio: 2.55
+      });
+    });
+
+    it("fails an exception that scripts/contrast does not register", () => {
+      expect(only("Mark with invented exception", "mark").failures[0]?.detail).toContain("madeUp");
+    });
+  });
+
+  describe("focus", () => {
+    it("passes a ring that reaches 3:1 beside the control, as an outline or as a shadow", () => {
+      expect(only("Ring ok", "focus").failures).toEqual([]);
+      expect(only("Shadow ring ok", "focus").failures).toEqual([]);
+    });
+
+    it("fails a ring below 3:1 with its colours and ratio", () => {
+      expect(only("Ring weak", "focus").failures[0]).toMatchObject({
+        kind: "focus",
+        foreground: "rgb(40, 53, 72)",
+        ratio: 1.35,
+        bar: 3
+      });
+    });
+
+    it("fails a tab stop that shows nothing when focused", () => {
+      const [failure] = only("No ring", "focus").failures;
+      expect(failure).toMatchObject({ foreground: null, ratio: null });
+      expect(failure?.detail).toContain("changed no outline");
+    });
+
+    it("finds the ring a wrapper draws for the field it holds", () => {
+      expect(only("Wrapped field", "focus").failures).toEqual([]);
+    });
+
+    it("lists the browser's own ring as unverifiable, never as a pass", () => {
+      expect(only("Native ring", "focus").unverifiable.listed[0]?.code).toBe("native-focus-ring");
+    });
+
+    it("leaves a control that is not a tab stop or is disabled alone", () => {
+      const names = samples
+        .filter((sample) => sample.kind === "focus")
+        .map((sample) => sample.name);
+      expect(names).not.toContain("Not a tab stop");
+      expect(names).not.toContain("Disabled");
+    });
+  });
+
+  describe("the same capture gives the same samples", () => {
+    it("reads and judges identically twice, in the same order", () => {
+      expect(again).toEqual(samples);
+      expect(judgeSurface(again)).toEqual(judgeSurface(samples));
+    });
+  });
+
+  describe("a read with no options is the journeys' read", () => {
+    it("adds nothing of the screens tool and samples only text and glyphs", () => {
+      expect(plain.length).toBeGreaterThan(0);
+      for (const sample of plain) {
+        expect(["text", "glyph"]).toContain(sample.kind);
+        expect(sample).not.toHaveProperty("points");
+        expect(sample).not.toHaveProperty("role");
+      }
+    });
+  });
+});
