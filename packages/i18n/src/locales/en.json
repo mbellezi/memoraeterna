@@ -720,6 +720,7 @@
       "added": "Added",
       "answers": "Answers",
       "asked": "Asked",
+      "citations": "Citations",
       "notes": "Notes",
       "place": "Place in the tree",
       "question": "Question",
@@ -751,7 +752,7 @@
       "questionsLabel": "Filter questions",
       "questionsPlaceholder": "Filter by the words of the question",
       "sourcesLabel": "Filter sources",
-      "sourcesPlaceholder": "Filter by title"
+      "sourcesPlaceholder": "Filter by title, author or topic"
     },
     "keys": {
       "choose": "choose",
@@ -3060,6 +3061,11 @@
     "superseded": "Superseded · history retained",
     "openCurrent": "Open the current note",
     "openSuccessor": "Open “{title}”",
+    "gone": {
+      "merged": "This note was merged into {link} on {date}.",
+      "openCurrent": "Open the current version",
+      "otherNote": "another note"
+    },
     "actions": {
       "markReviewed": "Mark as reviewed",
       "edit": "Edit"
@@ -3630,6 +3636,8 @@
         "confidenceMedium": "medium confidence",
         "confidenceUnknown": "unknown confidence",
         "decideWhenever": "decide whenever you like",
+        "decidedToday": "today, {time}",
+        "decidedYesterday": "yesterday, {time}",
         "gardener": "Gardener",
         "gardenerSuggested": "suggested by the Gardener",
         "inCommon": "{notes} in common"
@@ -3861,7 +3869,8 @@
       "keyOpen": "opens beside",
       "keyPeek": "peeks without opening",
       "keySpace": "Space",
-      "keysLabel": "Keys"
+      "keysLabel": "Keys",
+      "unsortedOpen": "open the sources with no place in the Library"
     },
     "topic": {
       "error": "Could not open this topic.",

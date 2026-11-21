@@ -151,6 +151,14 @@ export function questionColumns(t: Translator, compact: boolean): GridColumn[] {
       track: "96px",
       align: "end"
     });
+  // The citations of the latest answer (ND11), beside the answers; it drops with them.
+  if (!compact)
+    columns.push({
+      id: "citations",
+      label: t("libraryTable.columns.citations"),
+      track: "96px",
+      align: "end"
+    });
   columns.push({ id: "status", label: t("libraryTable.columns.state"), track: "172px" });
   if (!compact)
     columns.push({ id: "asked", label: t("libraryTable.columns.asked"), track: "168px" });

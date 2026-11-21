@@ -238,6 +238,20 @@ describe("the connections list", () => {
     expect(html).not.toContain("data-hover-card");
   });
 
+  it("ends each row's meta with when the verdict was given, as the design reads it (ND1)", () => {
+    const html = connections(paged(fixtureRelations as unknown as NotePageRelation[]));
+    // The decider's verdict yesterday evening, the person's Keep this morning, and a suggestion's.
+    expect(html).toContain("Jardineiro");
+    expect(html).toContain("ontem, 23:14");
+    expect(html).toContain("hoje, 09:05");
+    expect(html).toContain("ontem, 23:40");
+    // A kept relation with no recorded time says only that the person kept it.
+    const untimed = fixtureRelations.map((row) => ({ ...row, decidedAt: null }));
+    const withoutTime = connections(paged(untimed as unknown as NotePageRelation[]));
+    expect(withoutTime).toContain("você manteve");
+    expect(withoutTime).not.toMatch(/ontem, \d|hoje, \d/u);
+  });
+
   it("offers Mostrar mais only while there is more, and says when it failed", () => {
     const rows = fixtureRelations.slice(0, 2) as unknown as NotePageRelation[];
     expect(connections(paged(rows))).not.toContain("Mostrar mais");

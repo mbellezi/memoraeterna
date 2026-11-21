@@ -130,7 +130,11 @@ function harness(
     get: async (id) => (questions.get(id) as never) ?? null,
     list: async (input) => {
       if (options.listError) throw options.listError;
-      const items = [...questions.values()].map((question) => ({ ...question, answerCount: 0 }));
+      const items = [...questions.values()].map((question) => ({
+        ...question,
+        answerCount: 0,
+        citationCount: null
+      }));
       return {
         items: items.slice(0, input?.limit ?? 25),
         nextCursor: options.nextCursor ?? null
@@ -880,7 +884,8 @@ describe("Ask persistence reads (F5 T129)", () => {
           status: "complete",
           createdAt: "2026-11-11T10:00:00.000Z",
           updatedAt: "2026-11-11T10:00:05.000Z",
-          answerCount: 0
+          answerCount: 0,
+          citationCount: null
         }
       ],
       next: "next-page"

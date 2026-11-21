@@ -720,6 +720,7 @@
       "added": "Adicionada",
       "answers": "Respostas",
       "asked": "Feita em",
+      "citations": "Citações",
       "notes": "Notas",
       "place": "Lugar na árvore",
       "question": "Pergunta",
@@ -751,7 +752,7 @@
       "questionsLabel": "Filtrar perguntas",
       "questionsPlaceholder": "Filtrar pelas palavras da pergunta",
       "sourcesLabel": "Filtrar fontes",
-      "sourcesPlaceholder": "Filtrar por título"
+      "sourcesPlaceholder": "Filtrar por título, autor ou tópico"
     },
     "keys": {
       "choose": "escolher",
@@ -3060,6 +3061,11 @@
     "superseded": "Superada · o histórico foi mantido",
     "openCurrent": "Abrir a nota atual",
     "openSuccessor": "Abrir “{title}”",
+    "gone": {
+      "merged": "Esta nota foi juntada a {link} em {date}.",
+      "openCurrent": "Abrir a versão atual",
+      "otherNote": "outra nota"
+    },
     "actions": {
       "markReviewed": "Marcar como revisada",
       "edit": "Editar"
@@ -3630,6 +3636,8 @@
         "confidenceMedium": "confiança média",
         "confidenceUnknown": "confiança desconhecida",
         "decideWhenever": "decida quando quiser",
+        "decidedToday": "hoje, {time}",
+        "decidedYesterday": "ontem, {time}",
         "gardener": "Jardineiro",
         "gardenerSuggested": "sugestão do Jardineiro",
         "inCommon": "{notes} em comum"
@@ -3861,7 +3869,8 @@
       "keyOpen": "abre ao lado",
       "keyPeek": "espia sem abrir",
       "keySpace": "Espaço",
-      "keysLabel": "Teclas"
+      "keysLabel": "Teclas",
+      "unsortedOpen": "abrir as fontes sem lugar na Biblioteca"
     },
     "topic": {
       "error": "Não foi possível abrir este tópico.",

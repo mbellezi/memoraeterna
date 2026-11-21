@@ -2,7 +2,9 @@ import {
   createObjectLocateRepository,
   createObjectNeighborhoodRepository,
   createObjectReadRepository,
-  type PgPool
+  createRelationDetailRepository,
+  type PgPool,
+  type RelationExplanationWriter
 } from "@app/db";
 import {
   decodeBacklinkCursor,
@@ -19,12 +21,15 @@ import {
   ObjectResolveManyInputSchema,
   ObjectResolveManyResultSchema,
   parseObjectAddress,
+  RelationDetailInputSchema,
+  RelationDetailResultSchema,
   type ObjectAddress,
   type ObjectBacklinksResult,
   type ObjectGetResult,
   type ObjectLocateResult,
   type ObjectNeighborhood,
-  type ObjectResolveManyResult
+  type ObjectResolveManyResult,
+  type RelationDetailResult
 } from "@app/domain";
 
 /**
@@ -32,7 +37,13 @@ import {
  * `memora://<kind>/<uuid>`. Nothing here calls AI or writes.
  */
 export class ObjectsService {
-  constructor(private readonly getPool: () => PgPool | null) {}
+  constructor(
+    private readonly getPool: () => PgPool | null,
+    /** The content language explanations are written in now (settings); absent, none counts as current. */
+    private readonly getContentLanguage?: () => Promise<string>,
+    /** Who writes an explanation now; absent or null, an explanation of the same facts counts. */
+    private readonly resolveWriter?: () => Promise<RelationExplanationWriter | null>
+  ) {}
 
   /**
    * Where an object is, in one read (D24): its primary path (the topics from the root of the topic
@@ -128,6 +139,28 @@ export class ObjectsService {
       items: page.items,
       ...(page.next ? { next: encodeBacklinkCursor(page.next) } : {})
     });
+  }
+
+  /**
+   * The evidence card of up to 20 relations in one read (F6 ND14): type, direction, confidence, both
+   * passages, decider, stored explanation and its writer. A relation that is not shown (unknown,
+   * removed, withdrawn, an endpoint no longer current) is listed in `missing`. Read-only, no AI.
+   */
+  async relationDetail(input: unknown): Promise<RelationDetailResult> {
+    const { relationIds, noteId } = RelationDetailInputSchema.parse(input);
+    const pool = this.pool();
+    // As the Note page asks (F3 D22): a written explanation counts only for the language and the
+    // writer of now. A writer that cannot be resolved is an unknown one, never a failed card.
+    const [contentLanguage, explanationWriter] = await Promise.all([
+      this.getContentLanguage ? this.getContentLanguage().catch(() => null) : null,
+      this.resolveWriter ? this.resolveWriter().catch(() => null) : null
+    ]);
+    return RelationDetailResultSchema.parse(
+      await createRelationDetailRepository(pool).read(
+        { relationIds, noteId },
+        { contentLanguage, explanationWriter }
+      )
+    );
   }
 
   private parse(address: string): ObjectAddress {

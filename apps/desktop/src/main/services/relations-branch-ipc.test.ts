@@ -27,7 +27,15 @@ const read: RelationBranchRead = {
     { id: id(11), title: "Dreams", topicId: id(2), degree: 1 }
   ],
   edges: [
-    { id: id(20), a: id(10), b: id(11), type: "contrasts", band: "suggest", suggested: true }
+    {
+      id: id(20),
+      a: id(10),
+      b: id(11),
+      direction: "symmetric",
+      type: "contrasts",
+      band: "suggest",
+      suggested: true
+    }
   ],
   outside: [{ topicId: id(3), title: "Memory", edgeCount: 4, suggestedCount: 1 }],
   superEdges: [{ a: id(1), b: id(2), weight: 3, suggested: 1 }],
@@ -107,6 +115,30 @@ describe("readRelationsBranch", () => {
 
   it("answers null for a scope that does not exist", async () => {
     expect(await readRelationsBranch(async () => null, { scope: { sourceId: id(5) } })).toBeNull();
+  });
+
+  it("keeps the direction of each edge as read, and refuses an edge without one (F6 ND17)", async () => {
+    for (const direction of ["lo_to_hi", "hi_to_lo", "symmetric", "unknown"] as const) {
+      const answer = await readRelationsBranch(
+        async () => ({ ...read, edges: [{ ...read.edges[0]!, direction }] }),
+        { scope: { topicId: id(1) } }
+      );
+      expect(answer?.edges[0]?.direction).toBe(direction);
+    }
+    // A reader that forgot the direction (a row read raw) fails loudly rather than drawing an arrow.
+    const { direction: _direction, ...withoutDirection } = read.edges[0]!;
+    void _direction;
+    await expect(
+      readRelationsBranch(async () => ({ ...read, edges: [withoutDirection] as never }), {
+        scope: { topicId: id(1) }
+      })
+    ).rejects.toThrow();
+    await expect(
+      readRelationsBranch(
+        async () => ({ ...read, edges: [{ ...read.edges[0]!, direction: "a_to_b" as never }] }),
+        { scope: { topicId: id(1) } }
+      )
+    ).rejects.toThrow();
   });
 
   it("never lets an answer out of its shape", async () => {

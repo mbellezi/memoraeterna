@@ -2,6 +2,7 @@ import { Fragment, createElement, type ReactNode } from "react";
 import {
   confidenceBand,
   notePageLimits,
+  parseObjectAddress,
   plainText,
   relationBandWord,
   type NotePage,
@@ -91,6 +92,26 @@ export function evidenceSummary(evidence: NotePage["evidence"]): {
 /** "12 nov, 01:26", the app's one date (`dateTime`): the year only when it is not the current one. */
 export function formatNoteDate(iso: string, locale: string, now: number = Date.now()): string {
   return dateTime(locale, new Date(iso), new Date(now));
+}
+
+/**
+ * Where a note that is out of use went (F6 ND5): the live note it was merged or split into and when
+ * it was handed over, from the location the page already holds. `title` is the successor's title
+ * when the page lists it among its successors (a chain's live end may not be listed); null otherwise.
+ * Null when the note names no single live successor: the header then says only that it is superseded.
+ */
+export function noteHandover(
+  page: Pick<NotePage, "successors" | "placement">
+): { noteId: string; title: string | null; mergedAt: string } | null {
+  const { redirectTo, mergedAt } = page.placement;
+  if (!redirectTo || !mergedAt) return null;
+  const target = parseObjectAddress(redirectTo);
+  if (!target || target.kind !== "note") return null;
+  return {
+    noteId: target.id,
+    title: page.successors.find((successor) => successor.id === target.id)?.title ?? null,
+    mergedAt
+  };
 }
 
 /** The provenance sentence under the idea statement: who wrote the note, from what, and when. */

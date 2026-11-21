@@ -2,7 +2,7 @@
 // of the topic tree or one source. The wave's wiring card (T171) spreads the channel into
 // `ipcChannels`, adds `branch` to `DesktopApi.relations` and registers the handler; until then this
 // is the area's own channel and typed surface, so the schemas, the handler and the bridge agree.
-import { NoteRelationBandSchema } from "@app/domain";
+import { NoteRelationBandSchema, NoteRelationDirectionSchema } from "@app/domain";
 import { z } from "zod";
 
 export const relationsBranchChannels = {
@@ -135,6 +135,14 @@ export const RelationsBranchResultSchema = z
             id: uuid,
             a: uuid,
             b: uuid,
+            /**
+             * How the pair reads (F6 ND17): `lo_to_hi` is a to b, `hi_to_lo` is b to a, given by the
+             * owner or the decider (a legacy relation reads as it was decided); `symmetric` reads
+             * both ways; `unknown` has no arrow, subject or verb (the typer's guess is never shown,
+             * decision 31b). Defined for every relation: a row from before migration 0056 (no band)
+             * carries its stored direction.
+             */
+            direction: NoteRelationDirectionSchema,
             type: z.string().min(1),
             stance: RelationBranchStanceSchema,
             band: NoteRelationBandSchema.nullable(),
