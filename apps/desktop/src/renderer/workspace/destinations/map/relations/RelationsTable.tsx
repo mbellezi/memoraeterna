@@ -34,7 +34,7 @@ export const tableSurfaceId = "map-relations-table";
 
 /**
  * Column widths (FU-13): the connection column is about 104 px, the rest is split evenly between
- * De and Para (and, in the wide table, the topic column keeps its own 9 rem).
+ * De and Para (and, in the wide table, the topic column keeps its own 12 rem).
  */
 export const connectionColumnPx = 104;
 
@@ -60,6 +60,13 @@ export interface RelationsTableProps {
    * stands under its title.
    */
   wide?: boolean;
+  /**
+   * The room is too narrow for De and Para to take a column each (under 1180 px of window, in the
+   * panel beside the drawing or in the card): the connection keeps its 104 px and the two notes
+   * stand one over the other in the rest, each with its word (De, Para) and its topic, so no title
+   * is broken inside a word.
+   */
+  stacked?: boolean;
 }
 
 /**
@@ -76,7 +83,8 @@ export function RelationsTable({
   selected,
   onSelect,
   onOpenNote,
-  wide = false
+  wide = false,
+  stacked = false
 }: RelationsTableProps) {
   const rows = useMemo(() => buildRelationRows(model, t), [model, t]);
   const sync = useMemo(() => tableSync(rows, selected), [rows, selected]);
@@ -137,6 +145,9 @@ export function RelationsTable({
     onSelect({ type: "edge", id: target.id });
   };
 
+  // The topic column needs room for De and Para as well: a stacked table has none, its topics stand
+  // under the titles.
+  const topicColumn = wide && !stacked;
   const count = rows.length;
   // Connections and suggestions are said apart, never as one sum (gate U2, `connection-words`).
   const suggested = rows.filter((row) => row.suggested).length;
@@ -153,23 +164,45 @@ export function RelationsTable({
         <table role="grid" className="w-full table-fixed border-collapse text-sm">
           <caption className="sr-only">{t("mapRelationsTable.caption")}</caption>
           <colgroup>
-            <col />
-            <col style={{ width: `${connectionColumnPx}px` }} />
-            <col />
-            {wide ? <col style={{ width: "9rem" }} /> : null}
+            {stacked ? (
+              <>
+                <col style={{ width: `${connectionColumnPx}px` }} />
+                <col />
+              </>
+            ) : (
+              <>
+                <col />
+                <col style={{ width: `${connectionColumnPx}px` }} />
+                <col />
+                {topicColumn ? <col style={{ width: "12rem" }} /> : null}
+              </>
+            )}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-soft">
             <tr>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.from")}
-              </th>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.link")}
-              </th>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.to")}
-              </th>
-              {wide ? (
+              {stacked ? (
+                <>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.link")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {`${t("mapRelationsTable.from")} ${t("mapRelationsTable.groups.and")} ${t("mapRelationsTable.to")}`}
+                  </th>
+                </>
+              ) : (
+                <>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.from")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.link")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.to")}
+                  </th>
+                </>
+              )}
+              {topicColumn ? (
                 <th scope="col" className={head}>
                   {t("mapRelationsTable.topic")}
                 </th>
@@ -182,7 +215,8 @@ export function RelationsTable({
                 key={row.id}
                 t={t}
                 row={row}
-                wide={wide}
+                wide={topicColumn}
+                stacked={stacked}
                 state={
                   row.id === sync.selectedRowId
                     ? "selected"
@@ -245,6 +279,7 @@ function TableRow({
   t,
   row,
   wide,
+  stacked,
   state,
   tabbable,
   register,
@@ -254,6 +289,7 @@ function TableRow({
   t: Translator;
   row: RelationRow;
   wide: boolean;
+  stacked: boolean;
   state: "idle" | "connected" | "selected";
   tabbable: boolean;
   register: (node: HTMLTableRowElement | null) => void;
@@ -274,7 +310,9 @@ function TableRow({
         rowClass(state)
       )}
     >
-      <NoteCell note={row.first} topic={!wide} onOpen={() => onOpen(row.first.id)} />
+      {stacked ? null : (
+        <NoteCell note={row.first} topic={!wide} onOpen={() => onOpen(row.first.id)} />
+      )}
       <td className="px-3 py-2 align-top">
         <span className="flex flex-col items-start gap-0.5">
           <RelationStanceLabel type={row.stance} t={t} size={12} className="font-semibold" />
@@ -291,7 +329,24 @@ function TableRow({
           ) : null}
         </span>
       </td>
-      <NoteCell note={row.second} topic={!wide} onOpen={() => onOpen(row.second.id)} />
+      {stacked ? (
+        <td className="px-3 py-2 align-top">
+          <div className="grid gap-2">
+            <StackedNote
+              word={t("mapRelationsTable.from")}
+              note={row.first}
+              onOpen={() => onOpen(row.first.id)}
+            />
+            <StackedNote
+              word={t("mapRelationsTable.to")}
+              note={row.second}
+              onOpen={() => onOpen(row.second.id)}
+            />
+          </div>
+        </td>
+      ) : (
+        <NoteCell note={row.second} topic={!wide} onOpen={() => onOpen(row.second.id)} />
+      )}
       {wide ? (
         <td className="px-3 py-2 align-top">
           <div className="grid gap-0.5">
@@ -301,6 +356,34 @@ function TableRow({
         </td>
       ) : null}
     </tr>
+  );
+}
+
+/** One of the two notes of a stacked row: its word (De, Para), its title and its topic. */
+function StackedNote({
+  word,
+  note,
+  onOpen
+}: {
+  word: string;
+  note: RowNote;
+  onOpen: () => void;
+}): ReactNode {
+  return (
+    <div
+      className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-1"
+      onDoubleClick={onOpen}
+    >
+      <span className="text-xs text-muted-foreground">{word}</span>
+      <span className="min-w-0">
+        <span className="block leading-snug text-foreground [overflow-wrap:break-word] [text-wrap:pretty]">
+          {note.title}
+        </span>
+        <span className="mt-0.5 block">
+          <TopicTag note={note} />
+        </span>
+      </span>
+    </div>
   );
 }
 

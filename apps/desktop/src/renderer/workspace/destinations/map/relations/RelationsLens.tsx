@@ -499,6 +499,7 @@ function BranchLens({
         onSelect={chooseItem}
         onOpenNote={onOpenNote}
         wide
+        stacked={viewportWidth < 1180}
       />
       <TableKeys t={t} />
     </div>
@@ -642,6 +643,7 @@ function BranchLens({
                       selected={selected}
                       onSelect={chooseItem}
                       onOpenNote={onOpenNote}
+                      stacked={viewportWidth < 1180}
                     />
                     <TableKeys t={t} />
                   </section>

@@ -85,7 +85,7 @@ describe("the relations table", () => {
     // De and Para have no width of their own, so a fixed table gives them the same share.
     expect(narrow.match(/<col\/>/g)).toHaveLength(2);
     const wide = table({ wide: true });
-    expect(wide).toContain('<col style="width:9rem"/>');
+    expect(wide).toContain('<col style="width:12rem"/>');
     expect(wide.match(/<col\/>/g)).toHaveLength(2);
   });
 
@@ -164,6 +164,22 @@ describe("the relations table", () => {
     );
     expect(html).toContain("sem direção dada");
     expect(html).toContain("uma estende a outra");
+  });
+
+  it("stacks De over Para in a panel too narrow for a column each, the connection keeping its 104 px", () => {
+    const html = table({ stacked: true }, pt);
+    expect(html).toContain('<col style="width:104px"/>');
+    expect(html.match(/<col\/>/g)).toHaveLength(1);
+    // Two heads, not three: the connection, then "De e Para".
+    expect(html.match(/<th /g)).toHaveLength(2);
+    expect(html).toContain(">De e Para</th>");
+    // Each note stands with its word and its topic; a row names the connection whole.
+    expect(html.match(/data-row-id=/g)).toHaveLength(7);
+    expect(html).toContain(">De</span>");
+    expect(html).toContain(">Para</span>");
+    expect(html).toContain("Fermentação lática");
+    // No title is broken inside a word to fit.
+    expect(html).not.toContain("break-words");
   });
 
   it("says how its keys work, each key a unit with its words, as a pair of keycaps where it has two", () => {

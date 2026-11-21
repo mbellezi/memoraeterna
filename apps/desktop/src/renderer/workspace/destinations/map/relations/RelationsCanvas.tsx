@@ -436,8 +436,8 @@ export function RelationsCanvas({
         const ratio =
           camera.ratio *
           Math.max(
-            (right - left) / Math.max(1, width - 200),
-            (bottom - top) / Math.max(1, height - 120)
+            (right - left) / Math.max(1, width - 128),
+            (bottom - top) / Math.max(1, height - 96)
           );
         // Fitting never jumps to the groups' view: the notes are what a fit shows.
         const groupsFrom = superNodeRatio(model);

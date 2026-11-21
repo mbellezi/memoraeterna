@@ -122,10 +122,12 @@ function Overview({ t, model, label }: { t: Translator; model: BranchModel; labe
             id: total.kind,
             title: kindWord(t, total.kind, total.count),
             lead: <KindGlyph stance={total.kind} size={14} />,
-            trailing:
-              total.suggested > 0
-                ? connectionCountWords(t, total.count - total.suggested, total.suggested)
-                : formatCount(t.locale, total.count)
+            // The number at the right; the connections and the suggestions, apart, under the name
+            // (a narrow panel has no room for both beside it).
+            trailing: formatCount(t.locale, total.count),
+            ...(total.suggested > 0
+              ? { meta: connectionCountWords(t, total.count - total.suggested, total.suggested) }
+              : {})
           }))}
         />
       </ReadoutSection>
