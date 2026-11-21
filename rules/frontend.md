@@ -18,9 +18,9 @@ accessibility, visualizations or user-visible backend messages.
 - Use semantic design tokens only: `tokens.css` is the one source of colour, type,
   spacing, radius and motion values. New code adds no raw palette classes, hex
   colours or arbitrary font sizes (the quality ratchet only lets them decrease).
-- Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`,
-  `--viz-cell-*` and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal:
-  pair it with a glyph, icon or label. Receding marks step down the ink ranks, never a runtime opacity.
+- Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`, `--viz-cell-*`
+  and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal: pair it with a glyph, icon
+  or label. Receding marks step down the ink ranks, never a runtime opacity (a 0-or-1 fade is none; viz folders: no alpha form).
 - Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in light and dark; `npm run contrast`
   (part of `npm run check`) enforces it for every token pair and prints D21's one registered exception (the dial's
   13-40 leaders at 2:1) apart. Fields and buttons bound themselves with `--border-strong`, never `--border-subtle`.

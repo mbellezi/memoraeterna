@@ -19,6 +19,7 @@ import {
   glyphMinimum,
   kindCvdEnforced,
   leaderMinimum,
+  greyscaleStepMinimum,
   nameMinimum,
   textMinimum,
   parseCssBlocks,
@@ -330,9 +331,12 @@ describe("checkTokens", () => {
     expect(planted("var(--surface-canvas)")).toEqual([
       "--foo: colour token is not part of any contrast rule"
     ]);
-    // A new non-colour token fails closed until it joins the non-colour list.
+    // A new non-colour token fails closed until it joins the non-colour list, and says how to join.
     expect(planted("12px").join("\n")).toContain(
       "--foo: colour token is not part of any contrast rule"
+    );
+    expect(planted("12px")).toContain(
+      '--foo: "12px" is not an opaque #rgb or #rrggbb colour nor an alias var(--token); if it is not a colour, add its prefix to nonColourToken in scripts/contrast/contrast.ts'
     );
     // A colour value under a non-colour name is refused; shadows and the scrim may hold colours.
     expect(
@@ -342,6 +346,16 @@ describe("checkTokens", () => {
       ).problems
     ).toEqual([
       '--space-9: "rgb(0 0 0 / 0.5)" in ":root" looks like a colour under a non-colour name'
+    ]);
+  });
+
+  it("lets a non-colour token alias another non-colour token, and refuses one that aliases a colour (S3)", () => {
+    const problems = (light: string) => checkTokens(stylesheet({ light }), rules).problems;
+    expect(problems("--space-gutter: var(--space-4); --radius-control: var(--radius-2);")).toEqual(
+      []
+    );
+    expect(problems("--space-gutter: var(--surface-canvas);")).toEqual([
+      '--space-gutter: "var(--surface-canvas)" in ":root" looks like a colour under a non-colour name'
     ]);
   });
 
@@ -489,7 +503,9 @@ describe("the F6 contract rules (T197, D21)", () => {
   });
 
   it("pin every rule's bar, so a lowered minimum fails a test (D21, spec 3.5)", () => {
-    expect([textMinimum, glyphMinimum, nameMinimum, leaderMinimum]).toEqual([4.5, 3, 7, 2]);
+    expect([textMinimum, glyphMinimum, nameMinimum, leaderMinimum, greyscaleStepMinimum]).toEqual([
+      4.5, 3, 7, 2, 2
+    ]);
     expect(Object.fromEntries(contract.map((rule) => [rule.id, rule.minimum]))).toEqual({
       "text-on-surface": 4.5,
       "text-on-tint": 4.5,
@@ -508,6 +524,7 @@ describe("the F6 contract rules (T197, D21)", () => {
       vizCellCounts: 4.5,
       vizCellMarks: 3,
       vizLeaderOnBands: 2,
+      vizMovedOverStay: 2,
       "graph-topic": 3
     });
     expect(
@@ -724,6 +741,15 @@ describe("the F6 contract rules (T197, D21)", () => {
     expect(result.distanceFailures.length).toBeGreaterThan(0);
   });
 
+  it("vizMovedOverStay: a stay ribbon of another hue but the moved ribbon's lightness fails the greyscale read (S4, A3)", () => {
+    const plant = { "--thread: #cfd7e1;": "--thread: #b98a6a;" };
+    expect(failingUnder("vizMovedOverStay", plant)).toEqual([
+      "light --viz-seq-3 on --viz-flow-stay"
+    ]);
+    // The hue half alone would let it through.
+    expect(distancesUnder("vizFlowMovedStay", plant).below).toEqual([]);
+  });
+
   it("vizLeaderOnBands: a leader below 2:1 on a band fails, the band read through its alias", () => {
     expect(
       failingUnder("vizLeaderOnBands", { "--viz-leader: #56647a;": "--viz-leader: #3e4a5c;" })
@@ -883,18 +909,66 @@ describe("runtimeOpacityAllowlist", () => {
     ).toEqual(["1 opacity", "2 opacity", "3 opacity", "4 opacity", "5 opacity", "6 opacity"]);
   });
 
-  it("finds rgb()/hsl() with a slash alpha, hsla(), #rrggbbaa and a two-digit alpha after a colour (F5)", () => {
+  it("finds rgb()/hsl() with a slash alpha and hsla() everywhere, #rrggbbaa and a two-digit alpha after a colour in the visualization folders (F5, S1)", () => {
+    const lines = [
+      'const a = "rgb(255 255 255 / 0.6)";',
+      'const b = "hsla(200, 50%, 50%, 0.3)";',
+      'const c = "#11223344";',
+      "ctx.fillStyle = `${palette.stance.extends}66`;",
+      'const d = "rgb(1, 2, 3)";',
+      'const e = "#112233";'
+    ];
+    expect(kindsOf(`${vizFolders[0]}a.ts`, ...lines)).toEqual([
+      "1 alpha-colour",
+      "2 rgba",
+      "3 alpha-colour",
+      "4 alpha-colour"
+    ]);
+    expect(kindsOf("R/a.ts", ...lines)).toEqual(["1 alpha-colour", "2 rgba"]);
+  });
+
+  it("lets an ordinary fade, an anchor and an ID pass outside the visualization folders, and still flags a receding literal everywhere (S1)", () => {
     expect(
       kindsOf(
-        "R/a.ts",
-        'const a = "rgb(255 255 255 / 0.6)";',
-        'const b = "hsla(200, 50%, 50%, 0.3)";',
-        'const c = "#11223344";',
-        "ctx.fillStyle = `${palette.stance.extends}66`;",
-        'const d = "rgb(1, 2, 3)";',
-        'const e = "#112233";'
+        "apps/desktop/src/renderer/settings/Drawer.tsx",
+        "<div style={{ opacity: open ? 1 : 0 }} />",
+        "<motion.div animate={{ opacity: 0 }} />",
+        "type Fade = { opacity: 0 | 1 };",
+        "const fadeOpacity = 0;",
+        '<a href="#deadbeef">x</a>',
+        'const id = "#550e8400-e29b-41d4-a716-446655440000";',
+        "const label = `${tokenCount}de`;",
+        "const style = { opacity: 0.4 };",
+        "const pct = { opacity: '40%' };",
+        "const full = { opacity: '100%' };"
       )
-    ).toEqual(["1 alpha-colour", "2 rgba", "3 alpha-colour", "4 alpha-colour"]);
+    ).toEqual(["8 opacity", "9 opacity"]);
+    expect(kindsOf(`${vizFolders[0]}a.ts`, "const style = { opacity: 0.4 };")).toEqual([
+      "1 opacity"
+    ]);
+  });
+
+  it("reads Tailwind arbitrary opacity and colour values in the visualization folders, and leaves fractions and type shorthands alone (S2)", () => {
+    const flagged = [
+      'className="opacity-[.4]"',
+      'className="opacity-40"',
+      'className="bg-[var(--stance-extends)]/40"',
+      'className="fill-stance-extends/[0.4]"',
+      'className="bg-surface/95"',
+      'className="text-foreground/70"'
+    ];
+    const clean = [
+      'className="transition-opacity"',
+      'className="w-1/2"',
+      'className="text-xs/5"',
+      'className="text-reading/7"',
+      'className="top-1/2 -translate-y-1/2"',
+      'className="text-2xl/8"'
+    ];
+    expect(kindsOf(`${vizFolders[0]}a.tsx`, ...flagged)).toEqual(
+      flagged.map((_, index) => `${index + 1} viz-opacity`)
+    );
+    expect(kindsOf(`${vizFolders[0]}a.tsx`, ...clean)).toEqual([]);
   });
 
   it("flags a blendGraphColor call with a literal 4th argument, multi-line too, but not a tracked constant (R1-5)", () => {

@@ -552,8 +552,10 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
     for (const entry of allowlist.entries) expect(entry.owner).toMatch(/^T21[234]$/u);
     // The list only shrinks: a new entry or use needs a visible edit of these caps (F6 of T197's
     // review; seed: 15 entries, 16 uses). Lower them as T212, T213 and T214 delete their code.
-    expect(allowlist.entries.length).toBeLessThanOrEqual(15);
-    expect(result.findings.length).toBeLessThanOrEqual(16);
+    const cap =
+      "the allowlist only shrinks: lower this cap when an owner removes entries; a new use is drawn in a lower ink token";
+    expect(allowlist.entries.length, cap).toBeLessThanOrEqual(15);
+    expect(result.findings.length, cap).toBeLessThanOrEqual(16);
   });
 
   it("resolves each alias to the base token it names in that theme", () => {

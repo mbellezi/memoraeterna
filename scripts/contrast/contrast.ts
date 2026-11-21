@@ -22,6 +22,11 @@ export const glyphMinimum = 3;
 export const nameMinimum = 7;
 /** Minimum ratio for the dial's 13-40 leaders on every band they cross (F6 D21, A1). */
 export const leaderMinimum = 2;
+/**
+ * Minimum lightness ratio between the alluvial's moved ribbon and the stay ribbon under it, so the
+ * greyscale read keeps them apart (spec F6 4.4 A3); a step between two marks, not a WCAG bar.
+ */
+export const greyscaleStepMinimum = 2;
 
 export type ThemeName = "light" | "dark";
 
@@ -170,6 +175,14 @@ export const contract: readonly ContrastRule[] = [
     minimum: leaderMinimum,
     exception:
       "D21: 2:1, below the 3:1 of WCAG 1.4.11; the dot-label tie is also given by label adjacency, the kind word, the list twin (A4) and the focus readout"
+  },
+  {
+    id: "vizMovedOverStay",
+    description:
+      "the alluvial's moved ribbon over the stay ribbon, by lightness alone (spec F6 4.4 A3, the greyscale read; vizFlowMovedStay holds the hue half)",
+    foreground: /^--viz-seq-3$/u,
+    background: /^--viz-flow-stay$/u,
+    minimum: greyscaleStepMinimum
   },
   {
     id: "graph-topic",
@@ -373,7 +386,9 @@ export function parseTokenSets(css: string): TokenSets {
       if (
         !isColourToken(name) &&
         !colourValuedNonColour.test(name) &&
-        colourLikeValue.test(value.trim())
+        colourLikeValue.test(value.trim()) &&
+        // An alias is colour-like only when it names a colour token (`var(--space-4)` is not one).
+        isColourToken(aliasValue.exec(value.trim())?.[1] ?? "--colour")
       )
         problems.push(
           `${name}: "${value}" in "${path}" looks like a colour under a non-colour name`
@@ -563,7 +578,10 @@ export function checkTokens(
   for (const [name, value] of [...sets.light, ...sets.dark, ...sets.systemDark]) {
     if (!parseHexColour(value) && !aliasValue.test(value.trim()))
       problems.push(
-        `${name}: "${value}" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)`
+        `${name}: "${value}" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)` +
+          (colourLikeValue.test(value.trim())
+            ? ""
+            : "; if it is not a colour, add its prefix to nonColourToken in scripts/contrast/contrast.ts")
       );
   }
 
@@ -958,16 +976,22 @@ export function formatReport(result: CheckResult, verbose = false): string {
 // (F6 D6, design record F6 3.6). The renderer's code (`R/**/*.{ts,tsx}`, tests excluded, comments
 // blanked) is scanned for:
 //   everywhere: an opacity property or assignment (`opacity: 0.4`, `fillOpacity={0.3}`,
-//     `plateOpacity = 0.9`, a ternary or call whose right-hand side holds a literal other than 1),
-//     rgba(), rgb()/hsl() with a slash alpha, hsla(), `#rrggbbaa`, a two-digit alpha suffix after
-//     a colour interpolation (`${palette.x}66`), assignments to globalAlpha, color-mix(), a
-//     blendGraphColor call with a 4th (opacity) argument that is not a tracked constant, and the
+//     `plateOpacity = 0.9`, a ternary or call) whose right-hand side holds a literal strictly between
+//     0 and 1 (or 0% and 100%): 0 hides and 1 is full, so a fade (`open ? 1 : 0`) is no receding
+//     mark; rgba(), rgb()/hsl() with a slash alpha, hsla(), assignments to globalAlpha, color-mix(),
+//     a blendGraphColor call with a 4th (opacity) argument that is not a tracked constant, and the
 //     six sigma constants tracked by name;
-//   in the visualization folders (`vizFolders`) also: any JSX/SVG opacity attribute
-//     (`opacity={dim}`, `fill-opacity=`), Tailwind `opacity-NN` and colour utilities with `/NN`.
+//   in the visualization folders (`vizFolders`) also: `#rrggbbaa`, a two-digit alpha suffix after a
+//     colour interpolation (`${palette.x}66`), any JSX/SVG opacity attribute (`opacity={dim}`,
+//     `fill-opacity=`), Tailwind `opacity-NN` / `opacity-[.4]` and colour utilities with `/NN` or
+//     `/[0.4]` (arbitrary colours too; the font-size/line-height shorthand `text-xs/5` is not one).
 // Outside the visualization folders Tailwind opacity utilities are disabled-state and Settings
-// styling, out of scope. A text scan cannot see an opacity that carries no literal outside the
-// visualization folders (`opacity: dim`); reviews keep that rule.
+// styling, and an 8-digit `#…` there is more often an anchor or an ID than a colour: out of scope.
+// A text scan cannot see an opacity that carries no literal (`style={{ opacity: dim }}`), in the
+// visualization folders as anywhere else; reviews keep that rule.
+// Review-only too (the scan cannot read them): `Object.assign(ctx, { globalAlpha })`,
+// `ctx["globalAlpha"] = …`, `rgb(var(--x) / .4)` (the slash after a nested call), a CSS
+// `filter: opacity()` and alpha helpers such as `withAlpha(colour, 0.4)`.
 // Every hit must be an entry of `scripts/contrast/runtime-opacity-allowlist.json` (an exact source
 // line, once per listed copy, or a tracked constant), and every entry must still match a hit, so
 // the list only shrinks (T212, T213 and T214 remove their own entries; empty at F6's exit). CSS
@@ -1054,12 +1078,19 @@ export const vizFolders = [
 
 /** An opacity property or assignment and its right-hand side up to the next `,` `;` or `}`. */
 const opacityAssignment = /(?<![\w$-])[A-Za-z]*[Oo]pacity\s*(?::|=(?![=>]))\s*([^,;}]*)/gu;
-/** A numeric literal (not part of a name or of another number). */
-const numericLiteral = /(?<![\w.$])(\d*\.\d+|\d+)(?![\w.])/gu;
+/** A numeric literal (not part of a name or of another number), with its percent sign if any. */
+const numericLiteral = /(?<![\w.$])(\d*\.\d+|\d+)(%?)(?![\w.])/gu;
 
-/** Whether an opacity right-hand side holds a numeric literal other than 1 (full opacity). */
+/**
+ * Whether an opacity right-hand side holds a literal that recedes: strictly between 0 and 1, or
+ * between 0% and 100%. 0 hides and 1 is full; neither draws a fainter mark.
+ */
 function hasReceding(rhs: string): boolean {
-  return [...rhs.matchAll(numericLiteral)].some((match) => Number(match[1]) !== 1);
+  return [...rhs.matchAll(numericLiteral)].some((match) => {
+    const value = Number(match[1]);
+    const full = match[2] === "%" ? 100 : 1;
+    return value > 0 && value < full;
+  });
 }
 
 const runtimeOpacityPatterns: readonly {
@@ -1069,21 +1100,24 @@ const runtimeOpacityPatterns: readonly {
 }[] = [
   { kind: "rgba", pattern: /\b(?:rgba|hsla)\(/u },
   { kind: "alpha-colour", pattern: /\b(?:rgb|hsl)\([^)]*\//u },
-  { kind: "alpha-colour", pattern: /#[0-9a-f]{8}\b/iu },
+  { kind: "alpha-colour", pattern: /#[0-9a-f]{8}\b/iu, vizOnly: true },
   {
     kind: "alpha-colour",
-    pattern: /\$\{[^}]*(?:hex|colou?r|stance|palette|token)[^}]*\}[0-9a-f]{2}\b/iu
+    pattern: /\$\{[^}]*(?:hex|colou?r|stance|palette|token)[^}]*\}[0-9a-f]{2}\b/iu,
+    vizOnly: true
   },
   // An assignment, compound ones included; `globalAlpha: number;` and comparisons are not.
   { kind: "globalAlpha", pattern: /\bglobalAlpha\s*[-+*/]?=(?!=)/u },
   { kind: "color-mix", pattern: /\bcolor-mix\(/u },
   { kind: "viz-opacity", pattern: /(?<![\w-])(?:fill|stroke|stop)?[Oo]pacity=\{/u, vizOnly: true },
   { kind: "viz-opacity", pattern: /\b(?:fill|stroke|stop)-opacity=/u, vizOnly: true },
-  { kind: "viz-opacity", pattern: /(?:^|[\s"'`:])opacity-\d+/u, vizOnly: true },
+  { kind: "viz-opacity", pattern: /(?:^|[\s"'`:])opacity-(?:\d+|\[)/u, vizOnly: true },
   {
     kind: "viz-opacity",
+    // A colour utility (named or arbitrary) with an opacity modifier, `/NN` or `/[0.4]`; `text-xs/5`
+    // and the other font-size/line-height shorthands are not colours.
     pattern:
-      /\b(?:bg|fill|stroke|text|border|ring|outline|divide|from|via|to|shadow|decoration|accent|caret)-[a-z][\w-]*\/\d{1,3}\b/u,
+      /\b(?:bg|fill|stroke|text(?!-(?:xs|sm|base|lg|\d*xl|reading)\/)|border|ring|outline|divide|from|via|to|shadow|decoration|accent|caret)-(?:[a-z][\w-]*|\[[^\]\s]+\])\/(?:\d{1,3}\b|\[[^\]\s]+\])/u,
     vizOnly: true
   }
 ];
