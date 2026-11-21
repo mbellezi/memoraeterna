@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { cn } from "../../../lib/cn";
 import type { LibraryRowStatus } from "../../../../shared/ipc-library";
 import { densities, type Density } from "../../state";
-import type { LibraryTab } from "../../route";
+import { libraryNoPlace, type LibraryTab } from "../../route";
 import {
   chipViews,
   orderKey,
@@ -365,7 +365,19 @@ export function TerritoryBar({
           </button>
         ) : null}
         {unplaced ? (
-          <span className="inline-flex h-6 items-center gap-1 px-2 text-secondary-foreground">
+          // The sources with no place are a filter like any area: `topic=none` (ND4).
+          <button
+            type="button"
+            aria-pressed={topic === libraryNoPlace}
+            onClick={() => onTopic(topic === libraryNoPlace ? undefined : libraryNoPlace)}
+            className={cn(
+              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs",
+              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
+              topic === libraryNoPlace
+                ? "bg-surface-selected text-foreground [box-shadow:inset_0_0_0_1px_var(--accent)]"
+                : "text-secondary-foreground hover:bg-surface-hover"
+            )}
+          >
             <Circle aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
             {t("libraryTable.place.none")}
             <b className="font-semibold text-foreground tabular-nums">
@@ -376,7 +388,7 @@ export function TerritoryBar({
                 ? "libraryTable.territory.sourceOne"
                 : "libraryTable.territory.sourceMany"
             )}
-          </span>
+          </button>
         ) : null}
       </div>
     </div>

@@ -247,6 +247,16 @@ const flaggedSql = `select p.topic_id,
    where p.tree_id = $1 and p.rank = 0 and (p.needs_gate or p.needs_split_check or p.needs_vector)
    group by p.topic_id`;
 
+/**
+ * $1 tree: the source placements (primary) per topic, so a topic's `items` can be told apart as notes
+ * and sources (FU-09). Sources are the minority: the partial index on `source_item_id` holds only
+ * their placements, so the read follows the number of sources and never the number of notes.
+ */
+const sourcePlacementsSql = `select p.topic_id, count(*)::int as n
+    from topic_placements p
+   where p.source_item_id is not null and p.item_kind = 'source' and p.role = 'primary' and p.tree_id = $1
+   group by p.topic_id`;
+
 export const topicReadSql = {
   activeTree: `select t.id, t.generation::text as generation, t.space_key as "spaceKey", r.id as "rootId"
       from topic_trees t
@@ -276,11 +286,14 @@ export const topicReadSql = {
         ${childrenOf("sub.id")}
     ), recent as (${recentPlacementsSql(3, "$4::uuid[]")}),
     flagged as (${flaggedSql}),
+    sources as (${sourcePlacementsSql}),
     totals as (
-      select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent
+      select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent,
+             coalesce(sum(x.n), 0)::int as sources
         from sub
         left join topic_stats s on s.topic_id = sub.id
         left join recent r on r.topic_id = sub.id
+        left join sources x on x.topic_id = sub.id
        group by sub.top
     )
     select t.id, t.parent_id as "parentId", t.role, t.title, t.name_state as "nameState",
@@ -288,7 +301,7 @@ export const topicReadSql = {
            t.updated_at as "updatedAt",
            coalesce(s.direct_items, 0) as "directItems", coalesce(s.children, 0) as children,
            coalesce(s.health, 'good') as health, s.coherence,
-           totals.items, totals.recent as "newThisWeek",
+           totals.items, totals.sources as "sourceItems", totals.recent as "newThisWeek",
            case when t.role = 'root'
                 then greatest(coalesce(s.direct_items, 0) - coalesce(f.vectorless, 0), 0)
                 else coalesce(f.waiting, 0) end as unsorted
@@ -595,6 +608,8 @@ interface NodeRow extends QueryResultRow {
   health: TopicHealth;
   coherence: number | null;
   items: number;
+  /** The source placements among `items`; absent from a statement that does not read them. */
+  sourceItems?: number | string | null;
   newThisWeek: number;
   unsorted: number;
 }
@@ -651,6 +666,9 @@ const unit = (value: number | null): number | null =>
   value === null || !Number.isFinite(value) ? null : Math.min(1, Math.max(0, value));
 
 function nodeOf(row: NodeRow): TopicNodeSummary {
+  // `items` is the engine's exact count and the sources are counted from the placements: the split
+  // never exceeds the whole, so a moment between the two reads cannot make a negative count.
+  const sourceItems = Math.min(row.items, Math.max(0, Number(row.sourceItems ?? 0)));
   return {
     id: row.id,
     parentId: row.parentId,
@@ -658,6 +676,8 @@ function nodeOf(row: NodeRow): TopicNodeSummary {
     nameState: row.nameState,
     management: row.management,
     items: row.items,
+    noteItems: row.items - sourceItems,
+    sourceItems,
     directItems: row.directItems,
     unsorted: row.unsorted,
     children: row.children,

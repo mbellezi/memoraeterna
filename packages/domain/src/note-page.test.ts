@@ -37,6 +37,7 @@ const relation = (overrides: Partial<NotePageRelation> = {}): NotePageRelation =
   decidedBy: { model: "decider", kind: null },
   typedBy: null,
   explainedBy: null,
+  decidedAt: null,
   explanation: null,
   other: {
     id: id(2),
@@ -125,6 +126,21 @@ describe("notes.page contract", () => {
     expect(NotePageRelationSchema.safeParse({ ...relation(), finalScore: 0.4 }).success).toBe(
       false
     );
+  });
+
+  it("adds decidedAt without breaking a payload that predates it", () => {
+    const old: Record<string, unknown> = { ...relation() };
+    delete old.decidedAt;
+    expect(NotePageRelationSchema.parse(old).decidedAt).toBeNull();
+    expect(
+      NotePageRelationSchema.parse(relation({ decidedAt: "2026-11-20T23:14:00.000Z" }))
+    ).toMatchObject({
+      decidedAt: "2026-11-20T23:14:00.000Z"
+    });
+    expect(NotePageRelationSchema.safeParse(relation({ decidedAt: "yesterday" })).success).toBe(
+      false
+    );
+    expect(NotePageRelationSchema.safeParse(relation({ decidedAt: "" })).success).toBe(false);
   });
 
   it("describes who decided, typed and explained a relation, and where each ran", () => {

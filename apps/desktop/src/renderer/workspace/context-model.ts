@@ -14,6 +14,7 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { connectionCountWords, countedWords, suggestionWords } from "../lib/connection-words";
+import { dateTime, timeOfDay } from "../lib/date-format";
 import { isSingular } from "../lib/plural";
 import { relationTypeView, stances, type Stance } from "../lib/relation-stance";
 import { contextTabLabelKeys } from "../../shared/app-menu";
@@ -244,6 +245,8 @@ export interface ConnectionRow {
   /** Direction, for the suggestion's sentence. */
   direction: NotePageRelation["direction"];
   directionSource: NotePageRelation["directionSource"];
+  /** When the verdict behind the state was given (ND1); null when none is recorded. */
+  decidedAt: string | null;
 }
 
 export function connectionRow(relation: NotePageRelation): ConnectionRow {
@@ -260,7 +263,8 @@ export function connectionRow(relation: NotePageRelation): ConnectionRow {
     confidence: confidenceBand(relation.probability),
     routesToInbox: routesToInbox({ stance: relation.type, probability: relation.probability }),
     direction: relation.direction,
-    directionSource: relation.directionSource
+    directionSource: relation.directionSource,
+    decidedAt: relation.decidedAt
   };
 }
 
@@ -380,20 +384,43 @@ const confidenceKeys: Readonly<Record<RelationConfidenceWord, MessageKey>> = {
 export const confidenceKey = (word: RelationConfidenceWord): MessageKey => confidenceKeys[word];
 
 /**
- * The meta line of a row as message keys (who decided, how sure, and for a suggestion what to do
- * next). A kept relation says the person kept it; an automatic one the Gardener and, when the
- * decider calibrated a probability, the word for it. A suggestion always has a word, and "unknown"
- * when there is no probability (Q37); its box heading already says it is a suggestion, so the meta
- * does not. `suggestionRouting` adds "também na Caixa de entrada" when the Inbox holds it too (D33)
- * and "decida quando quiser" when it only lives here.
+ * When a verdict was given, as the row says it: "hoje, 09:12", "ontem, 23:14", else the short date
+ * and the time ("12 nov, 01:26"). Computed from `now` when the row renders; nothing ticks it (D16).
+ * Null when the instant is not one.
  */
-export function connectionMeta(row: ConnectionRow): MessageKey[] {
-  if (row.state === "suggested")
-    return ["contextPanel.connections.meta.gardener", confidenceKeys[row.confidence]];
-  if (row.state === "kept") return ["contextPanel.connections.meta.byYou"];
-  const parts: MessageKey[] = ["contextPanel.connections.meta.gardener"];
-  if (row.probability !== null) parts.push(confidenceKeys[row.confidence]);
-  return parts;
+export function decidedWhen(t: Translator, iso: string, now: Date): string | null {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((day(now).getTime() - day(at).getTime()) / 86_400_000);
+  // A time never breaks from its "PM": its spaces are non-breaking.
+  const time = timeOfDay(t.locale, at).replace(/\s/gu, "\u00a0");
+  if (days === 0) return t("contextPanel.connections.meta.decidedToday", { values: { time } });
+  if (days === 1) return t("contextPanel.connections.meta.decidedYesterday", { values: { time } });
+  return dateTime(t.locale, at, now).replace(/\s(?=[AP]M$)/u, "\u00a0");
+}
+
+/**
+ * The meta line of a row (who decided, how sure, when, and for a suggestion what to do next). A
+ * kept relation says the person kept it; an automatic one the Gardener and, when the decider
+ * calibrated a probability, the word for it. A suggestion always has a word, and "unknown" when
+ * there is no probability (Q37); its box heading already says it is a suggestion, so the meta does
+ * not. The last part is when the verdict was given ("ontem, 23:14", ND1), left out when none is
+ * recorded (a relation from before migration 0056). `suggestionRouting` adds "também na Caixa de
+ * entrada" when the Inbox holds it too (D33) and "decida quando quiser" when it only lives here.
+ */
+export function connectionMeta(t: Translator, row: ConnectionRow, now: Date): string[] {
+  const keys: MessageKey[] =
+    row.state === "suggested"
+      ? ["contextPanel.connections.meta.gardener", confidenceKeys[row.confidence]]
+      : row.state === "kept"
+        ? ["contextPanel.connections.meta.byYou"]
+        : [
+            "contextPanel.connections.meta.gardener",
+            ...(row.probability !== null ? [confidenceKeys[row.confidence]] : [])
+          ];
+  const when = row.decidedAt === null ? null : decidedWhen(t, row.decidedAt, now);
+  return [...keys.map((key) => t(key)), ...(when === null ? [] : [when])];
 }
 
 /** What a suggestion's box says on its own line: where else it is held, or that nothing is urgent. */

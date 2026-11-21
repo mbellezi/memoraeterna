@@ -720,6 +720,7 @@
       "added": "Añadida",
       "answers": "Respuestas",
       "asked": "Hecha el",
+      "citations": "Citas",
       "notes": "Notas",
       "place": "Lugar en el árbol",
       "question": "Pregunta",
@@ -751,7 +752,7 @@
       "questionsLabel": "Filtrar preguntas",
       "questionsPlaceholder": "Filtrar por las palabras de la pregunta",
       "sourcesLabel": "Filtrar fuentes",
-      "sourcesPlaceholder": "Filtrar por título"
+      "sourcesPlaceholder": "Filtrar por título, autor o tema"
     },
     "keys": {
       "choose": "elegir",
@@ -3635,6 +3636,8 @@
         "confidenceMedium": "confianza media",
         "confidenceUnknown": "confianza desconocida",
         "decideWhenever": "decide cuando quieras",
+        "decidedToday": "hoy, {time}",
+        "decidedYesterday": "ayer, {time}",
         "gardener": "Jardinero",
         "gardenerSuggested": "sugerencia del Jardinero",
         "inCommon": "{notes} en común"
@@ -3866,7 +3869,8 @@
       "keyOpen": "abre al lado",
       "keyPeek": "echa un vistazo sin abrir",
       "keySpace": "Espacio",
-      "keysLabel": "Teclas"
+      "keysLabel": "Teclas",
+      "unsortedOpen": "abrir las fuentes sin lugar en la Biblioteca"
     },
     "topic": {
       "error": "No se pudo abrir este tema.",

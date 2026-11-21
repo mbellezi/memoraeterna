@@ -19,6 +19,8 @@ import {
   InboxCountsSchema,
   InboxListInputSchema,
   InboxListSchema,
+  InboxResolvedInputSchema,
+  InboxResolvedSchema,
   compareInboxPositions,
   emptyInboxCounts,
   inboxCursor,
@@ -37,6 +39,7 @@ import {
   type InboxItem,
   type InboxList,
   type InboxPosition,
+  type InboxResolved,
   type RelationReviewInput,
   type RelationReviewResult
 } from "@app/domain";
@@ -46,6 +49,7 @@ import type { MatchBacklogAcceptance } from "../relations/relation-match-backlog
 import {
   budgetVariant,
   inboxItems,
+  inboxResolvedItems,
   isUuid,
   obsidianItem,
   parseChangeSetItemId,
@@ -267,6 +271,22 @@ export class InboxService {
     counts.byRisk.medium += conflicts;
     counts.total = inboxKinds.reduce((sum, kind) => sum + counts.byKind[kind], 0);
     return InboxCountsSchema.parse(counts);
+  }
+
+  /**
+   * What was decided since `since` (the start of the person's day, as an instant), newest first, for
+   * "Resolvidas hoje" and "Ver resolvidas" (FU-10). A pure read of the stores' own records of the
+   * verdict; it offers nothing and writes nothing.
+   */
+  async resolved(input: unknown): Promise<InboxResolved> {
+    const parsed = InboxResolvedInputSchema.parse(input ?? {});
+    const pool = this.pool();
+    const { rows, total } = await createInboxRepository(pool).resolved({
+      since: new Date(parsed.since),
+      limit: parsed.limit
+    });
+    const items = await inboxResolvedItems(pool, rows);
+    return InboxResolvedSchema.parse({ items, total, omitted: rows.length - items.length });
   }
 
   /** Posts the MATCH backlog's offer for the decider of now, at most once a minute; never throws. */

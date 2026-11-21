@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { emptyInboxCounts } from "@app/domain";
 
 import { ipcChannels } from "../../../shared/ipc.js";
+import { inboxResolvedChannels } from "../../../shared/ipc-inbox.js";
 import { registerInboxIpc, type InboxPort } from "./inbox-ipc.js";
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
@@ -12,7 +13,8 @@ function register() {
   const service = {
     list: vi.fn<InboxPort["list"]>(async () => ({ items: [], nextCursor: null })),
     counts: vi.fn<InboxPort["counts"]>(async () => emptyInboxCounts()),
-    act: vi.fn<InboxPort["act"]>(async () => ({ status: "done", undoable: false }))
+    act: vi.fn<InboxPort["act"]>(async () => ({ status: "done", undoable: false })),
+    resolved: vi.fn<InboxPort["resolved"]>(async () => ({ items: [], total: 0, omitted: 0 }))
   };
   registerInboxIpc(
     { handle: (channel, handler) => void handlers.set(channel, handler as Handler) },
@@ -26,10 +28,33 @@ function register() {
 }
 
 describe("inbox.* handlers", () => {
-  it("registers the three channels and no others", () => {
+  it("registers the three channels and the resolved read, and no others", () => {
     expect([...register().handlers.keys()].sort()).toEqual(
-      [ipcChannels.inboxAct, ipcChannels.inboxCounts, ipcChannels.inboxList].sort()
+      [
+        ipcChannels.inboxAct,
+        ipcChannels.inboxCounts,
+        ipcChannels.inboxList,
+        inboxResolvedChannels.resolved
+      ].sort()
     );
+  });
+
+  it("reads what was decided since an instant, validated before the service sees it (FU-10)", async () => {
+    const { service, call } = register();
+    expect(() => call(inboxResolvedChannels.resolved)).toThrow();
+    expect(() => call(inboxResolvedChannels.resolved, { since: "today" })).toThrow();
+    expect(() =>
+      call(inboxResolvedChannels.resolved, { since: "2026-11-20T03:00:00.000Z", limit: 51 })
+    ).toThrow();
+    expect(() =>
+      call(inboxResolvedChannels.resolved, { since: "2026-11-20T03:00:00.000Z", extra: 1 })
+    ).toThrow();
+    expect(service.resolved).not.toHaveBeenCalled();
+    await call(inboxResolvedChannels.resolved, { since: "2026-11-20T03:00:00.000Z" });
+    expect(service.resolved).toHaveBeenLastCalledWith({
+      since: "2026-11-20T03:00:00.000Z",
+      limit: 50
+    });
   });
 
   it("lists with the defaults of a request that names nothing, and passes a valid one on", async () => {

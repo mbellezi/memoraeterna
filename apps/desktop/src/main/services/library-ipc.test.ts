@@ -73,6 +73,31 @@ describe("the library area over IPC", () => {
     });
   });
 
+  it("adds the unplaced filter without changing what older callers send (ND4)", async () => {
+    const topicId = randomUUID();
+    // Every request an older caller could send still parses to itself.
+    for (const old of [
+      {},
+      { sort: "added", dir: "desc", limit: 50, facets: true },
+      { filter: { kinds: ["Book"], status: "ready", topicId, query: "nutri" } }
+    ])
+      expect(LibraryRowsInputSchema.parse(old)).toEqual(old);
+    expect(LibraryRowsInputSchema.parse({ filter: { place: "none" } })).toEqual({
+      filter: { place: "none" }
+    });
+    expect(
+      LibraryRowsInputSchema.parse({ filter: { place: "none", status: "ready", query: " x " } })
+    ).toEqual({ filter: { place: "none", status: "ready", query: "x" } });
+    // `none` is the only value, and a topic and no place exclude each other.
+    expect(LibraryRowsInputSchema.safeParse({ filter: { place: "some" } }).success).toBe(false);
+    expect(LibraryRowsInputSchema.safeParse({ filter: { place: "none", topicId } }).success).toBe(
+      false
+    );
+    const { call, service } = register();
+    await call(libraryChannels.rows, { filter: { place: "none" } });
+    expect(service.rows).toHaveBeenCalledWith({ filter: { place: "none" } });
+  });
+
   it("asks for a source's progress by id only", async () => {
     const { call, service } = register();
     await expect(call(libraryChannels.sourceProgress, { sourceId: "nope" })).rejects.toThrow();
