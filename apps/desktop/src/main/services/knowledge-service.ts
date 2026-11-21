@@ -1318,6 +1318,9 @@ export class KnowledgeService {
       entity_identity: await routeLocality("entity_identity_resolution"),
       relation_type: await routeLocality("relation_type_resolution")
     };
+    // With the regroup lever on, a remote writer's identity calls carry up to 48 rows (F6 T184); a
+    // local or unknown writer and the pinned path keep their groups.
+    const identityRegroup = { regrouped: ingestion.levers.identityRegroup.enabled && !pinned };
     let extractedCheckpoints: KnowledgeGraphBatchCheckpoint[] = [];
     const identityProgress = (start: number, span: number) => (completed: number, total: number) =>
       context.onIdentityProgress?.({
@@ -1331,7 +1334,12 @@ export class KnowledgeService {
       });
     const resolveTypes = createRelationTypeResolver({
       pinned,
-      group: identityGroupFor(identityLocality.relation_type, canonicalSettings),
+      group: identityGroupFor(
+        identityLocality.relation_type,
+        canonicalSettings,
+        undefined,
+        identityRegroup
+      ),
       traceGroup,
       onProgress: identityProgress(0.9, 0.1),
       settings: canonicalSettings,
@@ -1351,7 +1359,12 @@ export class KnowledgeService {
     });
     const resolveEntities = createEntityIdentityResolver({
       pinned,
-      group: identityGroupFor(identityLocality.entity_identity, canonicalSettings),
+      group: identityGroupFor(
+        identityLocality.entity_identity,
+        canonicalSettings,
+        undefined,
+        identityRegroup
+      ),
       traceGroup,
       onProgress: identityProgress(0, 0.9),
       settings: canonicalSettings,

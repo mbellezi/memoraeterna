@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   identityGroupFor,
   promptDefinition,
+  regroupedRemoteIdentityGroup,
   toGrammarJsonSchema,
   type CanonicalMatchingSettings,
   type KnowledgeGraphGenerationOutput
@@ -868,40 +869,42 @@ it("leaves the identity templates byte-identical (stored identity keys stay vali
 describe("identity requests with the regroup lever off, byte for byte (F6 T184)", () => {
   const requestsOf = (ai: ReturnType<typeof writer>) =>
     `${JSON.stringify(
-      ai.runDefaultTask.mock.calls.map(([task, prompt, context]) => {
-        const stated = context as Record<string, unknown> & {
-          outputContract?: {
-            name: string;
-            callContract?: Parameters<typeof toGrammarJsonSchema>[0];
+      (ai.runDefaultTask.mock.calls as unknown as Array<[string, string, unknown]>).map(
+        ([task, prompt, context]) => {
+          const stated = context as Record<string, unknown> & {
+            outputContract?: {
+              name: string;
+              callContract?: Parameters<typeof toGrammarJsonSchema>[0];
+            };
           };
-        };
-        return {
-          task,
-          prompt,
-          ...(task === "embedding"
-            ? {}
-            : {
-                context: {
-                  operation: stated.operation,
-                  stage: stated.stage,
-                  attempt: stated.attempt,
-                  isRepair: stated.isRepair,
-                  promptVersion: stated.promptVersion,
-                  workloadClass: stated.workloadClass,
-                  priority: stated.priority,
-                  budgetClass: stated.budgetClass,
-                  contentLanguage: stated.contentLanguage,
-                  contract: stated.outputContract?.name,
-                  callGrammar: stated.outputContract?.callContract
-                    ? toGrammarJsonSchema(
-                        stated.outputContract.callContract,
-                        stated.outputContract.name
-                      )
-                    : null
-                }
-              })
-        };
-      }),
+          return {
+            task,
+            prompt,
+            ...(task === "embedding"
+              ? {}
+              : {
+                  context: {
+                    operation: stated.operation,
+                    stage: stated.stage,
+                    attempt: stated.attempt,
+                    isRepair: stated.isRepair,
+                    promptVersion: stated.promptVersion,
+                    workloadClass: stated.workloadClass,
+                    priority: stated.priority,
+                    budgetClass: stated.budgetClass,
+                    contentLanguage: stated.contentLanguage,
+                    contract: stated.outputContract?.name,
+                    callGrammar: stated.outputContract?.callContract
+                      ? toGrammarJsonSchema(
+                          stated.outputContract.callContract,
+                          stated.outputContract.name
+                        )
+                      : null
+                  }
+                })
+          };
+        }
+      ),
       null,
       2
     )}\n`;
@@ -964,5 +967,217 @@ describe("identity requests with the regroup lever off, byte for byte (F6 T184)"
     await expect(requests.types).toMatchFileSnapshot(
       `./__snapshots__/identity-requests/${locality}-types.json`
     );
+  });
+});
+
+describe("the regrouped remote identity group (F6 T184)", () => {
+  const regrouped = (stored = settings()) =>
+    identityGroupFor("remote", stored, undefined, { regrouped: true });
+  const asked = (ai: ReturnType<typeof writer>) =>
+    ai.generative().map((prompt) =>
+      (
+        JSON.parse(
+          prompt
+            .split("\n")
+            .filter((line) => line.startsWith("{"))
+            .at(-1)!
+        ) as { relations: Row[] }
+      ).relations.map((row) => row[1])
+    );
+
+  it("asks 60 rows in groups of 48 and 12 instead of 24, 24 and 12, in the same order", async () => {
+    storePeople(60);
+    const today = writer();
+    await createEntityIdentityResolver({
+      ...base,
+      ai: today,
+      settings: settings(),
+      group: identityGroupFor("remote", settings())
+    })(people(60, 4));
+    expect(asked(today).map((rows) => rows.length)).toEqual([24, 24, 12]);
+
+    fake.state.keys.clear();
+    fake.state.revision = 0;
+    const ai = writer();
+    const records: IdentityGroupRecord[] = [];
+    await createEntityIdentityResolver({
+      ...base,
+      ai,
+      settings: settings(),
+      group: regrouped(),
+      traceGroup: async (record, run) => {
+        records.push(record);
+        return run();
+      }
+    })(people(60, 4));
+    expect(asked(ai).map((rows) => rows.length)).toEqual([48, 12]);
+    // Same rows in the same order: the groups only concatenate differently.
+    expect(asked(ai).flat()).toEqual(asked(today).flat());
+    expect(asked(ai).flat()).toEqual(
+      Array.from({ length: 60 }, (_unused, index) => `Person: Person ${index}`)
+    );
+    expect(
+      records.map(({ rows, bound, maxRows, maxCharacters }) => ({
+        rows,
+        bound,
+        maxRows,
+        maxCharacters
+      }))
+    ).toEqual([
+      { rows: 48, bound: "rows", maxRows: 48, maxCharacters: 48_000 },
+      { rows: 12, bound: "end", maxRows: 48, maxCharacters: 48_000 }
+    ]);
+    // A 48-row prompt of this fixture's rows stays within the group's character cap.
+    expect(records[0]!.characters).toBeLessThan(regroupedRemoteIdentityGroup.maxCharacters);
+  });
+
+  it("is the same on repeat: one input, one grouping", async () => {
+    storePeople(60);
+    const runs: string[][][] = [];
+    for (let run = 0; run < 2; run++) {
+      fake.state.keys.clear();
+      fake.state.revision = 0;
+      const ai = writer();
+      await createEntityIdentityResolver({
+        ...base,
+        ai,
+        settings: settings(),
+        group: regrouped()
+      })(people(60, 4));
+      runs.push(asked(ai));
+    }
+    expect(runs[1]).toEqual(runs[0]);
+  });
+
+  it("never lets a row of another entity type close into a group it did not share before", async () => {
+    // Candidates stay per type: a Person row never lists an Organization candidate at 48 either.
+    storePeople(30);
+    const batches = people(30, 3);
+    batches[1]!.entities.push({ ...person("eo", "Person 3", 1), type: "Organization" });
+    const ai = writer();
+    await createEntityIdentityResolver({
+      ...base,
+      ai,
+      settings: settings(),
+      group: regrouped()
+    })(batches);
+    for (const prompt of ai.generative())
+      for (const row of rowsOf(prompt))
+        for (const key of row[3]) {
+          const candidate = (
+            JSON.parse(prompt.split("\n").at(-1)!) as { candidates: string[][] }
+          ).candidates.find(([id]) => id === key);
+          if (candidate) expect(candidate[1]!.split(":")[0]).toBe(row[1].split(":")[0]);
+        }
+  });
+
+  it("still closes at the character cap before the row cap when rows are long", async () => {
+    storePeople(60);
+    const ai = writer();
+    const records: IdentityGroupRecord[] = [];
+    await createEntityIdentityResolver({
+      ...base,
+      ai,
+      settings: settings(),
+      group: { maxRows: 48, maxCharacters: 6_000 },
+      traceGroup: async (record, run) => {
+        records.push(record);
+        return run();
+      }
+    })(people(60, 4));
+    expect(records.slice(0, -1).every((record) => record.bound === "characters")).toBe(true);
+    for (const prompt of ai.generative()) expect(prompt.length).toBeLessThanOrEqual(6_000);
+  });
+
+  it("repairs a 48-row answer that left rows out by asking those rows only, and converges", async () => {
+    storePeople(48);
+    const ai = writer();
+    const inner = ai.runDefaultTask.getMockImplementation()!;
+    ai.runDefaultTask.mockImplementation(async (task: string, input: string) => {
+      if (task === "embedding") return inner(task, input);
+      const payload = input
+        .split("\n")
+        .filter((line) => line.startsWith("{"))
+        .at(-1)!;
+      const rows = (JSON.parse(payload) as { relations: Row[] }).relations;
+      const result = await inner("embedding", "x");
+      // The first answer stops after 30 rows (a truncated answer); the repair answers every row it is given.
+      return {
+        ...result,
+        taskType: "knowledge-graph-generation",
+        output: {
+          matches: (rows.length === 48 ? rows.slice(0, 30) : rows).map(([key]) => [key, null])
+        }
+      };
+    });
+    await createEntityIdentityResolver({
+      ...base,
+      ai,
+      settings: settings(),
+      group: regrouped()
+    })(people(48, 4));
+    expect(ai.runDefaultTask.mock.calls.filter(([task]) => task !== "embedding")).toHaveLength(2);
+    const [first, repair] = asked(ai);
+    expect(first).toHaveLength(48);
+    expect(repair).toEqual(first!.slice(30));
+  });
+
+  it("fails the group, as before, when the repair leaves a row undecided", async () => {
+    storePeople(48);
+    const ai = writer();
+    const inner = ai.runDefaultTask.getMockImplementation()!;
+    ai.runDefaultTask.mockImplementation(async (task: string, input: string) => {
+      if (task === "embedding") return inner(task, input);
+      const result = await inner("embedding", "x");
+      return {
+        ...result,
+        taskType: "knowledge-graph-generation",
+        output: { matches: [] }
+      };
+    });
+    await expect(
+      createEntityIdentityResolver({ ...base, ai, settings: settings(), group: regrouped() })(
+        people(48, 4)
+      )
+    ).rejects.toThrow("errors.entityIdentity.invalidOutput");
+    expect(ai.runDefaultTask.mock.calls.filter(([task]) => task !== "embedding")).toHaveLength(2);
+  });
+
+  it("groups relation types the same way", async () => {
+    fake.state.types.push({
+      id: "00000000-0000-4000-8000-3000000000aa",
+      predicate: "works_at",
+      definition: "The subject works at the object."
+    });
+    const predicates = Array.from({ length: 30 }, (_unused, index) => `works_${index}`);
+    const batches = [
+      {
+        entities: [],
+        relations: predicates.slice(0, 15).map((predicate) => relation(predicate, 0))
+      },
+      {
+        entities: [],
+        relations: predicates.slice(15).map((predicate) => relation(predicate, 1))
+      }
+    ];
+    const run = async (group: ReturnType<typeof regrouped>) => {
+      fake.state.aliases.clear();
+      fake.state.types.length = 1;
+      const ai = writer();
+      // Every predicate embeds like `works_at`, so each row has the stored type as a candidate.
+      const embed = ai.runDefaultTask.getMockImplementation()!;
+      ai.runDefaultTask.mockImplementation(async (task: string, input: string) =>
+        embed(task, task === "embedding" ? "works at" : input)
+      );
+      await createRelationTypeResolver({ ...base, ai, settings: settings(), group })(batches);
+      return asked(ai).map((rows) => rows.length);
+    };
+    const narrow = await run(identityGroupFor("remote", settings()));
+    const wide = await run(regrouped());
+    expect(narrow.reduce((sum, rows) => sum + rows, 0)).toBe(
+      wide.reduce((sum, rows) => sum + rows, 0)
+    );
+    expect(wide.length).toBeLessThanOrEqual(narrow.length);
+    expect(Math.max(...wide)).toBeLessThanOrEqual(48);
   });
 });
