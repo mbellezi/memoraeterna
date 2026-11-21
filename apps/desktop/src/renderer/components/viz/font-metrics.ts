@@ -1,30 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import metrics from "./font-metrics.json";
 
 /**
  * How a chart measures text (F6 T200, D17). Every label is placed by its measured box, so the one
- * question "how wide is this text in this font" has one seam: a `MeasureText` port. In the renderer
- * it is the canvas (`measureText` once the bundled faces are loaded); in tests, which run without a
- * DOM, it is the committed table `font-metrics.json` (advance widths of the bundled WOFF2 files at
+ * question "how wide is this text in this font" has one seam: a `MeasureText` port.
+ *
+ * **The committed table decides the layout** (T200 review round 5, A1; this replaces the card's
+ * canvas-first wording). `font-metrics.json` holds the advance widths of the bundled WOFF2 files at
  * the chart weights, written by `scripts/screens/fixtures/gen-font-metrics.ts` from every subset
- * file the stylesheet loads). The two agree within 2 px (the primitives screen writes the largest
- * gap to `data-label-drift-px`).
+ * file the stylesheet loads. A text whose characters the bundled face all holds is measured by the
+ * table, always (`tableMeasure`), in the renderer as in the tests: the layout does not depend on
+ * which subset files the browser has fetched yet, on the measure cache, or on the machine. The
+ * canvas has two uses only (`layoutMeasure`, `useVizMeasureState`):
  *
- * What is guaranteed (D17, A7; T200 review C1-7): two renders of the same input on one machine are
- * the same bytes. Across machines the canvas may differ from the table by the measured drift
- * (0.01 px on the gallery's labels with kerning off); a wrap decision compares widths with
- * `wrapEpsilon` (0.05 px) of slack, so a difference that small does not flip a line break, but a
- * width that lands within the slack of a break can still break differently. The tests lay out
- * with the table, so they stand for the drawn layout to within that drift.
+ * - the drift probe: the primitives screen measures its drawn texts on the canvas and writes the
+ *   largest gap to the table to `data-label-drift-px` (the preload fetches every declared range
+ *   first, `preloadText`, so the probe compares like with like);
+ * - a text that holds a character neither bundled face has: that text, and only that one, is
+ *   measured on the canvas after `document.fonts.ready` (the system's fallback font draws it, so
+ *   only the canvas knows its width); with no canvas it takes the table's advance by class
+ *   (`fallbackAdvanceEmFor`: 1 em for East Asian wide characters, 1.3 em for pictographs, 0 for
+ *   combining marks and joiners, 0.85 em otherwise).
  *
- * The port answers the drawn width, without any safety margin; the LabelBoard grows its boxes by
- * `measureMargin` (3 %) for both measures alike. Text is measured in NFC (a decomposed "ã" is one
- * character). A character neither bundled face holds is never measured through the system's
- * fallback font, which differs by machine: both measures give it a fixed advance by its class
- * (`fallbackAdvanceEmFor`: 1 em for East Asian wide characters, 1.3 em for pictographs, 0 for
- * combining marks and joiners, 0.85 em otherwise), so a layout does not depend on what else is
- * installed. A chart draws a mark such as "↗" as an SVG glyph, not as a character.
+ * So two renders of the same input are the same layout on any machine for every bundled text
+ * (D17, A7; the first review's C1-7), and the tests, which lay out with the table, stand for the
+ * drawn layout exactly. The port answers the drawn width, without any safety margin; the
+ * LabelBoard grows its boxes by `measureMargin` (3 %). Text is measured in NFC (a decomposed "ã"
+ * is one character). A chart draws a mark such as "↗" as an SVG glyph, not as a character.
  */
 
 /** The interface face (Inter) or the reading face (Source Serif 4). */
@@ -232,9 +235,11 @@ interface MeasureContext {
 export const measureCacheSize = 20_000;
 
 /**
- * A measure over a 2D canvas context. Characters the bundled faces hold are measured by the canvas
- * (no kerning, as the table); the others take `fallbackAdvanceEmFor`, as in the table. It remembers
- * the last `measureCacheSize` texts. Exported for tests.
+ * A measure over a 2D canvas context: the whole text as the canvas draws it (no kerning, as the
+ * labels are drawn), bundled characters in the bundled faces and the others in the system's
+ * fallback font. It is the drift probe and the measure of texts the table cannot answer
+ * (`layoutMeasure`); it never decides the layout of a bundled text. It remembers the last
+ * `measureCacheSize` texts. Exported for tests.
  */
 export function contextMeasure(context: MeasureContext): MeasureText {
   const cache = new Map<string, number>();
@@ -249,20 +254,35 @@ export function contextMeasure(context: MeasureContext): MeasureText {
     }
     context.font = cssFont(font);
     if ("fontKerning" in context) context.fontKerning = "none";
-    let width = 0;
-    for (const run of coveredRuns(shown, font.family))
-      width += run.covered
-        ? context.measureText(run.text).width
-        : [...run.text].reduce(
-            (sum, ch) => sum + fallbackAdvanceEmFor(ch.codePointAt(0)!) * font.size,
-            0
-          );
-    width += trackingWidth(shown, font);
+    const width = context.measureText(shown).width + trackingWidth(shown, font);
     cache.set(key, width);
     if (cache.size > measureCacheSize) cache.delete(cache.keys().next().value!);
     return width;
   };
 }
+
+/** Whether a bundled face holds every character of the text as drawn (NFC, caps applied). */
+export function isBundledText(text: string, font: VizFont): boolean {
+  return coveredRuns(shownText(text, font), font.family).every((run) => run.covered);
+}
+
+/**
+ * The measure a chart lays out with (A1): the committed table for a text the bundled face holds
+ * entirely, always; for a text that holds a character it lacks, the canvas when there is one (after
+ * `document.fonts.ready`), else the table's advance by class. Pure given its canvas.
+ */
+export function layoutMeasure(canvas: MeasureText | null): MeasureText {
+  return (text, font) =>
+    canvas && !isBundledText(text, font) ? canvas(text, font) : tableMeasure(text, font);
+}
+
+/**
+ * One character of every `unicode-range` the stylesheet declares for the bundled faces (Inter and
+ * Source Serif 4 from `@fontsource-variable`: latin, latin-ext, cyrillic-ext, cyrillic, greek,
+ * greek-ext, vietnamese), so `document.fonts.load` fetches every subset file before the canvas
+ * measures, and the drift probe and the unbundled-text measure never see a half-loaded face.
+ */
+export const preloadText = "AaĀѢЖΔἀạ";
 
 /** The faces and weights the canvas must have loaded before it measures. */
 const preload: readonly VizFont[] = vizFontWeights.flatMap((weight) => [
@@ -273,14 +293,14 @@ const preload: readonly VizFont[] = vizFontWeights.flatMap((weight) => [
 let canvasMeasure: Promise<MeasureText> | null = null;
 
 /**
- * The renderer's measure: a canvas context once `document.fonts.ready` has resolved and the
- * bundled faces are loaded at every chart weight. One promise per window; it never re-measures a
- * text it measured. Rejects where there is no canvas (tests use `tableMeasure`).
+ * The canvas measure (`contextMeasure`) once every declared subset of the bundled faces is loaded
+ * at every chart weight and `document.fonts.ready` has resolved. One promise per window. Rejects
+ * where there is no canvas (a server render, a test).
  */
 export function loadCanvasMeasure(): Promise<MeasureText> {
   canvasMeasure ??= (async () => {
     if (typeof document === "undefined") throw new Error("no document to measure text in");
-    await Promise.all(preload.map((font) => document.fonts.load(cssFont(font), "Aa")));
+    await Promise.all(preload.map((font) => document.fonts.load(cssFont(font), preloadText)));
     await document.fonts.ready;
     const context = document.createElement("canvas").getContext("2d");
     if (!context) throw new Error("no 2D canvas to measure text in");
@@ -290,44 +310,67 @@ export function loadCanvasMeasure(): Promise<MeasureText> {
 }
 
 /**
- * The measure a chart lays out with and where it came from: `canvas` once the canvas measure is
- * ready; `fallback` when there is no canvas (a server render) or it failed (no 2D context, fonts
- * that would not load) and a fallback was given; `null` while waiting, or when it failed with no
- * fallback.
+ * What a chart lays out with and where it came from (A1). With a canvas, `measure` is
+ * `layoutMeasure`: the table for every bundled text, the canvas for an unbundled one (`source`
+ * "canvas"). Without one it is the caller's fallback (the table): "fallback" in a server render,
+ * where there is no canvas by design, "failed" in a renderer whose canvas or fonts failed (a
+ * chart that probes, as the primitives screen, then says so). `probe` is the canvas itself, for
+ * the drift check only; null without one. `measure` is null while the canvas is loading (or failed
+ * with no fallback), so a chart shows its loading state and no label with an unbundled character
+ * moves after it is first drawn.
  */
 export interface VizMeasureState {
   measure: MeasureText | null;
-  source: "canvas" | "fallback" | null;
+  probe: MeasureText | null;
+  source: "canvas" | "fallback" | "failed" | null;
 }
 
+const waiting: VizMeasureState = { measure: null, probe: null, source: null };
+
+/**
+ * The hook behind `VizMeasureState`. `fallback` is the measure to answer with when there is no
+ * canvas; it is read through a ref, so a caller may pass an inline function without re-running the
+ * load (T200 review round 5, B2), and the state is set only when the measure or its source changes.
+ */
 export function useVizMeasureState(fallback?: MeasureText): VizMeasureState {
+  const fallbackRef = useRef(fallback);
   const [state, setState] = useState<VizMeasureState>(() =>
     typeof document === "undefined" && fallback
-      ? { measure: fallback, source: "fallback" }
-      : { measure: null, source: null }
+      ? { measure: fallback, probe: null, source: "fallback" }
+      : waiting
   );
+  // Declared before the load, so the load reads this render's fallback.
+  useEffect(() => {
+    fallbackRef.current = fallback;
+  });
   useEffect(() => {
     let live = true;
+    const settle = (next: VizMeasureState) =>
+      setState((current) =>
+        current.source === next.source && current.probe === next.probe ? current : next
+      );
     loadCanvasMeasure().then(
-      (ready) => {
-        if (live) setState({ measure: ready, source: "canvas" });
+      (canvas) => {
+        if (live) settle({ measure: layoutMeasure(canvas), probe: canvas, source: "canvas" });
       },
       () => {
-        if (live && fallback) setState({ measure: fallback, source: "fallback" });
+        const given = fallbackRef.current;
+        if (live && given)
+          settle({
+            measure: given,
+            probe: null,
+            source: typeof document === "undefined" ? "fallback" : "failed"
+          });
       }
     );
     return () => {
       live = false;
     };
-  }, [fallback]);
+  }, []);
   return state;
 }
 
-/**
- * The measure a chart lays out with: `null` until the canvas measure is ready (the chart shows its
- * loading state meanwhile, so no label moves after it is first drawn). Where no canvas exists (a
- * test renders on the server) it answers `fallback` at once when one is given.
- */
+/** `useVizMeasureState(fallback).measure`: what a chart lays out with, or null while loading. */
 export function useVizMeasure(fallback?: MeasureText): MeasureText | null {
   return useVizMeasureState(fallback).measure;
 }

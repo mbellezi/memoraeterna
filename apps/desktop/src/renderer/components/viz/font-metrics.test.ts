@@ -9,10 +9,14 @@ import {
   fallbackAdvanceEm,
   fallbackAdvanceEmFor,
   hasGlyph,
+  isBundledText,
+  layoutMeasure,
   measureMargin,
+  preloadText,
   tableMeasure,
   vizFontWeights,
   vizTextStyle,
+  type MeasureText,
   type VizFont
 } from "./font-metrics";
 
@@ -70,7 +74,7 @@ describe("the table measure (tests and the drift check)", () => {
 });
 
 describe("the canvas measure", () => {
-  it("measures covered runs on the canvas and uncovered ones by the table's fixed advance", () => {
+  it("measures the whole text as the canvas draws it, once per text and font (the probe)", () => {
     const calls: { font: string; text: string }[] = [];
     const context = {
       font: "",
@@ -80,12 +84,11 @@ describe("the canvas measure", () => {
       }
     };
     const measure = contextMeasure(context);
-    expect(measure("ab ⌘ cd", ui13)).toBeCloseTo(3 * 7 + fallbackAdvanceEm * 13 + 3 * 7, 9);
-    expect(calls.map((call) => call.text)).toEqual(["ab ", " cd"]);
+    expect(measure("ab ⌘ cd", ui13)).toBeCloseTo(7 * 7, 9);
+    expect(calls.map((call) => call.text)).toEqual(["ab ⌘ cd"]);
     expect(calls[0]!.font).toBe(cssFont(ui13));
-    // A text is measured once per font.
     measure("ab ⌘ cd", ui13);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
   it("measures without kerning, as the labels are drawn (the table holds advances only)", () => {
@@ -128,7 +131,7 @@ describe("the canvas measure", () => {
     expect(vizTextStyle({ family: "reading", size: 13, weight: 400 }).fontKerning).toBe("normal");
   });
 
-  it("gives a character no face holds an advance by its class, the same in both measures (M5)", () => {
+  it("gives a character no face holds an advance by its class in the table (M5)", () => {
     const ui12: VizFont = { family: "ui", size: 12, weight: 400 };
     expect(tableMeasure("会议笔记", ui12)).toBeCloseTo(48, 9);
     expect(tableMeasure("🔥", ui12)).toBeCloseTo(1.3 * 12, 9);
@@ -137,16 +140,47 @@ describe("the canvas measure", () => {
     expect(fallbackAdvanceEmFor(0xfe0f)).toBe(0);
     expect(fallbackAdvanceEmFor("↗".codePointAt(0)!)).toBe(1.3);
     expect(fallbackAdvanceEmFor("⌘".codePointAt(0)!)).toBe(fallbackAdvanceEm);
-    const stub = contextMeasure({ font: "", measureText: (text) => ({ width: text.length * 7 }) });
-    for (const text of ["会议笔记", "🔥 Ideias", "a ↗ b"]) {
-      const covered = [...text].filter((ch) => hasGlyph("ui", ch.codePointAt(0)!));
-      const uncovered = tableMeasure(text, ui12) - tableMeasure(covered.join(""), ui12);
-      expect(stub(text, ui12)).toBeCloseTo(
-        // The stub's covered runs are 7 px a character; the uncovered ones follow the table.
-        covered.length * 7 + uncovered,
-        6
-      );
+  });
+});
+
+describe("the layout measure: the committed table decides (round 5, A1)", () => {
+  const ui12: VizFont = { family: "ui", size: 12, weight: 400 };
+  /** A canvas whose widths are 3 % off the table's, and counts its calls. */
+  const offCanvas = () => {
+    const seen: string[] = [];
+    const measure: MeasureText = (text, font) => {
+      seen.push(text);
+      return tableMeasure(text, font) * 1.03;
+    };
+    return { measure, seen };
+  };
+
+  it("measures a bundled text by the table, whatever the canvas says", () => {
+    const { measure: canvas, seen } = offCanvas();
+    const layout = layoutMeasure(canvas);
+    for (const text of ["Ebbinghaus reaprendeu", "Łódź · Δ Ж ạ", "confiança média"]) {
+      expect(isBundledText(text, ui12), text).toBe(true);
+      expect(layout(text, ui12)).toBe(tableMeasure(text, ui12));
     }
+    expect(seen).toEqual([]);
+  });
+
+  it("measures a text with a character no bundled face holds on the canvas, and only that one", () => {
+    const { measure: canvas, seen } = offCanvas();
+    const layout = layoutMeasure(canvas);
+    expect(isBundledText("会议 notes", ui12)).toBe(false);
+    expect(layout("会议 notes", ui12)).toBeCloseTo(tableMeasure("会议 notes", ui12) * 1.03, 9);
+    expect(seen).toEqual(["会议 notes"]);
+    // With no canvas the table's advance by class answers.
+    expect(layoutMeasure(null)("会议 notes", ui12)).toBe(tableMeasure("会议 notes", ui12));
+  });
+
+  it("loads every declared subset before the canvas measures (the probe compares like with like)", () => {
+    // latin, latin-ext, cyrillic-ext, cyrillic, greek, greek-ext, vietnamese: one each.
+    expect([...preloadText].map((ch) => ch.codePointAt(0))).toEqual([
+      0x41, 0x61, 0x100, 0x462, 0x416, 0x394, 0x1f00, 0x1ea1
+    ]);
+    for (const ch of preloadText) expect(hasGlyph("ui", ch.codePointAt(0)!), ch).toBe(true);
   });
 
   it("measures text in NFC, and holds the latin-ext letters the app draws (S8)", () => {
