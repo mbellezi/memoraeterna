@@ -63,12 +63,21 @@ export const PageRangeSchema = z
 
 // The contents plan of a container: the planned parts in reading order, as the person wrote them.
 // It is the container's own text, kept in its descriptor; it never enters a catalog run text or an
-// AI request (`buildCatalogMetadataMarkdown` excludes it).
+// AI request (`buildCatalogMetadataMarkdown` excludes it). A plan holds 1 to 500 entries, so an
+// absent `tableOfContents` is the only empty state: a reader treats "no plan" as the field missing
+// and a writer drops the field instead of storing `[]`.
+const ContentsPlanPageRangeSchema = z
+  .object({
+    start: z.string().trim().min(1).max(50),
+    end: z.string().trim().min(1).max(50).optional()
+  })
+  .strict();
+
 export const ContentsPlanEntrySchema = z
   .object({
     number: z.string().trim().min(1).max(100).optional(),
     title: z.string().trim().min(1).max(1000),
-    pages: PageRangeSchema.optional()
+    pages: ContentsPlanPageRangeSchema.optional()
   })
   .strict();
 
@@ -76,7 +85,10 @@ export type ContentsPlanEntry = z.infer<typeof ContentsPlanEntrySchema>;
 
 export const contentsPlanMaxEntries = 500;
 
-export const ContentsPlanSchema = z.array(ContentsPlanEntrySchema).max(contentsPlanMaxEntries);
+export const ContentsPlanSchema = z
+  .array(ContentsPlanEntrySchema)
+  .min(1)
+  .max(contentsPlanMaxEntries);
 
 export type ContentsPlan = z.infer<typeof ContentsPlanSchema>;
 

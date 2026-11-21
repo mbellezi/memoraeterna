@@ -128,16 +128,56 @@ describe("the contents plan (tableOfContents)", () => {
     expect(SourceDescriptorSchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
   });
 
-  it("is not accepted on the other types", () => {
-    for (const type of ["PersonalNote", "WebArticle", "BookChapter", "GenericDocument"]) {
+  it("is not accepted on any other type", () => {
+    const parentSourceItemId = "00000000-0000-4000-8000-000000000001";
+    const others = [
+      { type: "PersonalNote" },
+      { type: "DailyNote", noteDate: "2026-11-20" },
+      { type: "WebArticle" },
+      { type: "BookChapter", parentSourceItemId },
+      { type: "DocumentSection", parentSourceItemId },
+      { type: "StandaloneArticle", parentSourceItemId },
+      { type: "Video" },
+      { type: "GenericDocument" }
+    ];
+    // Every non-container type of the schema is listed here.
+    expect(others).toHaveLength(SourceDescriptorSchema.options.length - containers.length);
+    for (const other of others) {
+      const base = { ...other, title: "Title" };
+      expect(SourceDescriptorSchema.safeParse(base).success, `${other.type} without a plan`).toBe(
+        true
+      );
       expect(
-        SourceDescriptorSchema.safeParse({
-          type,
-          title: "Title",
-          parentSourceItemId: "00000000-0000-4000-8000-000000000001",
-          tableOfContents: plan(1)
-        }).success
+        SourceDescriptorSchema.safeParse({ ...base, tableOfContents: plan(1) }).success,
+        `${other.type} with a plan`
       ).toBe(false);
     }
   });
+
+  it.each(containers)("$type bounds the page range of an entry", (container) => {
+    const entryWith = (pages: { start: string; end?: string }) => ({
+      ...container,
+      tableOfContents: [{ title: "One", pages }]
+    });
+    expect(
+      SourceDescriptorSchema.safeParse(entryWith({ start: "x".repeat(50), end: "y".repeat(50) }))
+        .success
+    ).toBe(true);
+    expect(SourceDescriptorSchema.safeParse(entryWith({ start: "x".repeat(51) })).success).toBe(
+      false
+    );
+    expect(
+      SourceDescriptorSchema.safeParse(entryWith({ start: "1", end: "y".repeat(51) })).success
+    ).toBe(false);
+  });
+
+  it.each(containers)(
+    "$type refuses an empty plan: absent is the only empty state",
+    (container) => {
+      expect(SourceDescriptorSchema.safeParse({ ...container, tableOfContents: [] }).success).toBe(
+        false
+      );
+      expect(SourceDescriptorSchema.safeParse(container).success).toBe(true);
+    }
+  );
 });
