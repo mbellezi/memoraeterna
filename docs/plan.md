@@ -866,7 +866,9 @@ screenshots on a scratch profile (D1).
 
 Evidence (T167, 2026-11-20). A ticked box names the commit that landed the card on `refactoring` (its merge
 commit, or its first commit there when it landed without one); all are under the full check that passed on
-`72429206` (943 files, 11,608 tests; `docs/f5-decisions.md`, "Morning of 2026-11-18"). A UI box adds its gate U
+`72429206` (943 files, 11,608 tests; `docs/f5-decisions.md`, "Morning of 2026-11-18"), and the boxes ticked on
+2026-11-20 (T167, T168 and the gate U2 ones) under the exit run's full check on `81283b1c` (957 files, 11,845
+tests; `.cache/f5/night-1120/exit-results.json`). A UI box adds its gate U
 records: U1 is the merge entry of the hand-over log `.cache/f4/RUN.md` (times GMT), U2 the critics' records in
 `.cache/f5/u2/`; gate U2 passed on 2026-11-20 (`docs/kpi-f5.md`, gate U): Settings in `u2a-1117` and `u2c-1117`; the
 destinations group in `u2h-1120` (both critics 8.5 / 8 / 8.5 with no fix, capture `20261120T173420Z-u2h` at
@@ -942,8 +944,8 @@ Wave 3 (surfaces):
       interactions (`u2l-1120`; the hover card live in J4 and offline, quick-look on offline captures only).
 - [x] T145 Cmd-K and the search results panel (X3b): `8f7cd8d4`; U1 (log 11-12 02:34), U2 destinations
       (`u2h-1120`, the palette).
-- [x] T146 Ask panel and the Question page: `3cc5dc53`; U1 (log 11-12 03:23), U2 interactions (`u2l-1120`; J6 live
-      and offline captures).
+- [x] T146 Ask panel and the Question page: `3cc5dc53`; U1 (log 11-12 03:23), U2 interactions (`u2l-1120`; J6 live;
+      Ask and the Question page's stored and live forms offline).
 - [x] T147 Entity panel: `251dbd45`; U1 (log 11-12 00:56), U2 workspace (`u2i-1120`).
 - [x] T148 Home, with the Shape strip: `c84fc71a`; U1 (log 11-12 01:35), U2 destinations (`u2h-1120`).
 - [x] T149 Library table (Sources and Questions): `3ad73f96`; U1 (log 11-12 02:34), U2 destinations (`u2h-1120`).
