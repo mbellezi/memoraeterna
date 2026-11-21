@@ -197,6 +197,7 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
           <Button
             variant="chip"
             size="sm"
+            data-sample="chip"
             aria-pressed={books}
             onClick={() => setBooks((value) => !value)}
           >
