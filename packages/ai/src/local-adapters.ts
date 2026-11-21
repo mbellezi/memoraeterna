@@ -497,7 +497,10 @@ export class MlxAdapter implements AiModelAdapter {
     };
   }
 
-  /** The task result; a schema left out for thinking is recorded as refused, the answer as `none`. */
+  /**
+   * The task result; a schema left out for thinking is recorded as refused, the answer as `none`.
+   * A reasoning block is stripped only as the request asked for one (F5 R6).
+   */
   private taskResult(
     input: AiTaskRequest,
     execution: MlxExecutionInput,
@@ -509,10 +512,14 @@ export class MlxAdapter implements AiModelAdapter {
           requestOptions: { grammar: { refusal: execution.schemaRefusal } }
         }
       : {};
+    const thinking = mlxGenerationParameters(input.parameters).enableThinking === true;
     return taskResult(input, "local-mlx", this.options.modelId, {
       ...result,
       ...refused,
-      output: typeof result.output === "string" ? stripThinkingOutput(result.output) : result.output
+      output:
+        typeof result.output === "string"
+          ? stripThinkingOutput(result.output, thinking)
+          : result.output
     });
   }
 
@@ -669,8 +676,15 @@ function mlxGenerationParameters(parameters: Record<string, unknown>): MlxGenera
   };
 }
 
-export function stripThinkingOutput(output: string): string {
+/**
+ * The answer of a whole MLX output, read the way {@link mlxAnswerStream} streams it: with thinking
+ * on, the text after the first `</think>` (the chat template opens the block in the prompt); with
+ * thinking off, only an answer that starts with `<think>` has a block to drop, so a `</think>` inside
+ * an answer (a JSON string) stays (F5 R6). Without a closing tag the whole output is the answer.
+ */
+export function stripThinkingOutput(output: string, thinking: boolean): string {
   const closingTag = "</think>";
+  if (!thinking && !output.trimStart().startsWith("<think>")) return output.trim();
   const closingIndex = output.indexOf(closingTag);
   return (closingIndex >= 0 ? output.slice(closingIndex + closingTag.length) : output).trim();
 }

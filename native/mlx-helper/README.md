@@ -94,6 +94,12 @@ that announces nothing as an older build and kills it instead.
 - The `delta` pieces concatenate to the result's `output`; the generation is
   the same with or without `stream` (the same chat input, cache and token loop
   as MLX Swift LM's `ChatSession`), so a fixed seed gives the same text.
+- The text is assembled from the sampled token ids (`MemoraGrammar`'s
+  `TextAssembly`, F5 R6): every Unicode scalar of the tokenizer's decode of
+  the ids, a piece held back only while it ends in an incomplete character.
+  No tool-call processing (MLX Swift LM's dropped the text before a `<` that
+  ended a piece) and only the model configuration's own stop strings; the
+  stop token writes no text. `outputTokens` is the answer re-encoded.
 
 ### `generate` with a `schema` (JSON-constrained decoding)
 

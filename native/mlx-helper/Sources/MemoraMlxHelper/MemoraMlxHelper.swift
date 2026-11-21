@@ -272,11 +272,16 @@ private final class Worker {
 }
 
 enum Generator {
-    /// The answer to one user prompt, exactly as `ChatSession.respond(to:)` of MLX Swift LM 3.31.4
-    /// builds it (one user message, the same media processing, chat template context, KV cache,
-    /// token iterator and text handler), with the generation task in hand: a `cancel` stops it at
-    /// the next token, and with `stream` every piece of text is sent as a `delta` line. The streamed
-    /// pieces concatenate to the returned text.
+    /// The answer to one user prompt. The tokens are sampled as `ChatSession.respond(to:)` of MLX
+    /// Swift LM 3.31.4 samples them (one user message, the same media processing, chat template
+    /// context, KV cache and token iterator), with the generation task in hand: a `cancel` stops it
+    /// at the next token. The text is assembled here from the sampled token ids (`AnswerText`, F5 R6),
+    /// not by MLX Swift LM's text handler, whose tool-call processor drops the text before a `<` that
+    /// ends a decoded piece and whose streaming detokenizer drops a combining mark that joins the
+    /// previous character. No tool-call processing; only the model configuration's own stop strings
+    /// cut the text (none for a model loaded from a directory). The stop token writes no text. With
+    /// `stream` every piece of text is sent as a `delta` line; the pieces concatenate to the returned
+    /// text.
     ///
     /// With a grammar the iterator takes the request's penalty processor followed by the grammar's
     /// mask, and the same sampler (F4 D24); without one it is built exactly as before.
@@ -308,24 +313,36 @@ enum Generator {
                     input: input, model: context.model,
                     cache: context.model.newCache(parameters: parameters), parameters: parameters)
             }
-            let (generations, task) = generateTask(
+            // The raw token loop: the same stop tokens as `generateTask`, the stop token not yielded.
+            let (tokens, task) = generateTokenTask(
                 promptTokenCount: input.text.tokens.size,
                 modelConfiguration: context.configuration,
                 tokenizer: context.tokenizer,
-                iterator: iterator,
-                tools: nil
+                iterator: iterator
             )
             cancellation.onCancel(requestId) { task.cancel() }
-            var text = ""
-            for await generation in generations {
-                guard let chunk = generation.chunk else { continue }
-                text += chunk
-                if stream { Output.delta(requestId, chunk) }
+            let tokenizer = context.tokenizer
+            var answer = AnswerText(
+                decode: { tokenizer.decode(tokenIds: $0) },
+                stopTokens: stopTokenIds(context),
+                stopStrings: context.configuration.effectiveStopStrings
+            )
+            for await generation in tokens {
+                guard let token = generation.token else { continue }
+                let piece = answer.accept(token: token)
+                if stream { Output.delta(requestId, piece) }
+                if answer.isComplete {
+                    // A stop string: the text ends here, and so does the token loop.
+                    task.cancel()
+                    break
+                }
             }
+            let tail = answer.finish()
+            if stream { Output.delta(requestId, tail) }
             // The token loop has stopped (finished, or cancelled at its next token) before the
             // worker takes the next request.
             await task.value
-            return text
+            return answer.output
         }
         try cancellation.throwIfCancelled(requestId)
         return output

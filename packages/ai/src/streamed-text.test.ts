@@ -281,9 +281,42 @@ describe("the answer text of a local call", () => {
     expect(seen).toContainEqual({ progress: 0.65, messageKey: "localModels.progress.generating" });
     expect(executions).toEqual([{ stream: true, stallMs: 60_000 }]);
     // Without streaming the same text comes back whole.
-    expect((await adapter.run(request)).output).toBe("mlx answer");
+    expect(
+      (await adapter.run({ ...request, parameters: { maxTokens: 64, reasoningLevel: "low" } }))
+        .output
+    ).toBe("mlx answer");
     expect(executions[1]).toEqual({ stream: false, stallMs: undefined });
-    expect(stripThinkingOutput("a</think> b")).toBe("b");
+    expect(stripThinkingOutput("a</think> b", true)).toBe("b");
+  });
+
+  it("keeps a `</think>` inside an MLX answer when thinking is off (F5 R6)", async () => {
+    const answer = '{"a":"</think>","b":"x"}';
+    const adapter = new MlxAdapter(
+      {
+        ...base,
+        capabilities: ["text-generation", "supports-progress-events"],
+        helperPath: "/managed/helper"
+      },
+      async (input) => {
+        input.onDelta?.('{"a":"</think');
+        input.onDelta?.('>","b":"x"}');
+        return { output: answer, durationMs: 3 };
+      }
+    );
+    expect((await adapter.run(request)).output).toBe(answer);
+    const seen: AiProgressEvent[] = [];
+    const streamed = await adapter.runStreaming(request, undefined, (event) => seen.push(event));
+    expect(streamed.output).toBe(answer);
+    expect(wordsOf(seen).join("")).toBe(answer);
+    // Thinking off: only an answer that starts with a reasoning block loses it.
+    expect(stripThinkingOutput(answer, false)).toBe(answer);
+    expect(stripThinkingOutput(" <think>plan</think>\n{}", false)).toBe("{}");
+    expect(stripThinkingOutput("<think>plan, never closed", false)).toBe(
+      "<think>plan, never closed"
+    );
+    // Thinking on: everything up to the first `</think>` is reasoning.
+    expect(stripThinkingOutput("plan</think> {}", true)).toBe("{}");
+    expect(stripThinkingOutput(" no closing tag ", true)).toBe("no closing tag");
   });
 
   it("holds an MLX answer back only while it may be a reasoning block", () => {
