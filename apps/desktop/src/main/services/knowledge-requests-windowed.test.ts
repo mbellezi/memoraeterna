@@ -1,0 +1,334 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultIngestionLevers, defaultKnowledgeGraphBatching } from "@app/domain";
+import type { PgPool } from "@app/db";
+
+import type { AiService } from "./ai-service.js";
+import {
+  defaultIngestionConfig,
+  ingestionConfigForRun,
+  type IngestionConfig
+} from "../config/ingestion-levers.js";
+import type { KnowledgeRequestRepositories } from "./__fixtures__/knowledge-request-repositories.js";
+import {
+  knowledgeRequestSnapshot,
+  knowledgeRequestSources,
+  recordKnowledgeRequests,
+  useKnowledgeRequestSource,
+  type KnowledgeRequestPath
+} from "./__fixtures__/knowledge-requests.js";
+import { KnowledgeService } from "./knowledge-service.js";
+import { knowledgeGraphWindowPromptVersion } from "./knowledge-processing.js";
+
+/**
+ * The windowed extraction and the one-call summaries behind their flags (F6 T183, D15). With the
+ * flags off, stated or by default, every request equals the snapshot recorded before the levers
+ * existed (`knowledge-requests.test.ts`, which this file never rewrites); with them on, a remote
+ * writer's requests change as recorded here and a local, unrouted or pinned path stays as it was.
+ */
+
+const repositories = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@app/db", async (original) => {
+  const { knowledgeRequestRepositories: create } =
+    await import("./__fixtures__/knowledge-request-repositories.js");
+  const mocks = create();
+  repositories.current = mocks;
+  return {
+    ...(await original<typeof import("@app/db")>()),
+    createSourceItemRepository: () => mocks.sources,
+    createDocumentRepository: () => mocks.documents,
+    createChunkRepository: () => mocks.chunks,
+    createAtomicNoteRepository: () => mocks.notes,
+    createKnowledgeGraphRepository: () => mocks.graph,
+    createHierarchicalIngestionRepository: () => mocks.hierarchy,
+    createSourceSummaryRepository: () => mocks.summaries,
+    createRelationTypeRepository: () => ({ findExact: async () => new Map() }),
+    createEntityIdentityRepository: () => ({})
+  };
+});
+// Identity and relation types resolve after extraction and are covered by their own tests.
+vi.mock("./entity-identity-resolution.js", () => ({
+  createEntityIdentityResolver: () => async (batches: unknown) => batches
+}));
+vi.mock("./relation-type-resolution.js", async (original) => ({
+  ...(await original<typeof import("./relation-type-resolution.js")>()),
+  createRelationTypeResolver: () => async (batches: unknown) => batches
+}));
+
+const mocks = () => repositories.current as KnowledgeRequestRepositories;
+
+const recorded = (path: KnowledgeRequestPath) =>
+  readFile(
+    fileURLToPath(new URL(`./__snapshots__/knowledge-requests/${path}.json`, import.meta.url)),
+    "utf8"
+  );
+
+const leversOn = (batching = defaultKnowledgeGraphBatching): IngestionConfig => ({
+  levers: {
+    ...defaultIngestionLevers,
+    windowedExtraction: { enabled: true },
+    summaryOneCallOnRemote: { enabled: true }
+  },
+  batching
+});
+
+const paths = ["remote", "local", "unrouted", "pinned"] as const;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("with the flags off, the recorded requests byte for byte", () => {
+  it.each(paths)("states the typed defaults on the %s path", async (path) => {
+    const requests = await recordKnowledgeRequests(mocks(), path, {
+      ingestionConfig: defaultIngestionConfig
+    });
+    expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
+  });
+
+  it.each(paths)(
+    "states the control arm (MEMORA_GRAPH_WINDOW=off) on the %s path",
+    async (path) => {
+      const requests = await recordKnowledgeRequests(mocks(), path, {
+        ingestionConfig: ingestionConfigForRun(
+          { MEMORA_GRAPH_WINDOW: "off" },
+          { isPackaged: false }
+        )
+      });
+      expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
+    }
+  );
+
+  it("ignores the knob outside an unpackaged app (here: no Electron)", async () => {
+    vi.stubEnv("MEMORA_GRAPH_WINDOW", "10500");
+    const requests = await recordKnowledgeRequests(mocks(), "remote");
+    expect(knowledgeRequestSnapshot(requests)).toBe(await recorded("remote"));
+  });
+});
+
+describe("with the flags on", () => {
+  it.each(["local", "unrouted", "pinned"] as const)(
+    "leaves every request of the %s path as recorded",
+    async (path) => {
+      const requests = await recordKnowledgeRequests(mocks(), path, {
+        ingestionConfig: leversOn()
+      });
+      expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
+    }
+  );
+
+  it("groups a remote writer's summaries by its budget and its passages in windows", async () => {
+    const requests = await recordKnowledgeRequests(mocks(), "remote", {
+      ingestionConfig: leversOn()
+    });
+    // The chapter's summary in one call (13,500 characters fit a remote budget); the short source's
+    // as before; the chapter's passages in two windows (six passages, then three), the first answer
+    // repaired whole, each window then asked once for its unaccounted passages; the same with the
+    // notes pass, whose notes keep their batch; the catalog graph unchanged.
+    expect(requests.map((request) => request.context.operation)).toEqual([
+      "summary",
+      "summary",
+      "graph_source_chunks",
+      "graph_source_chunks_repair",
+      "graph_source_chunks_repair",
+      "graph_source_chunks",
+      "graph_source_chunks_repair",
+      "graph_source_chunks",
+      "graph_source_chunks_repair",
+      "graph_source_chunks",
+      "graph_source_chunks_repair",
+      "graph_atomic_notes",
+      "graph_catalog_metadata"
+    ]);
+    const graph = requests.filter((request) => request.context.operation === "graph_source_chunks");
+    for (const request of graph) {
+      expect(request.context.promptVersion).toBe(knowledgeGraphWindowPromptVersion);
+      expect(request.outputContract?.name).toBe("knowledge_graph_window");
+      expect(request.outputContract?.remoteSchema).not.toBeNull();
+      expect(request.outputContract?.grammarSchema).toBeNull();
+    }
+    expect(graph.map((request) => (request.context.chunkIds as string[]).length)).toEqual([
+      6, 3, 6, 3
+    ]);
+    await expect(knowledgeRequestSnapshot(requests)).toMatchFileSnapshot(
+      "./__snapshots__/knowledge-requests/windowed-remote.json"
+    );
+  });
+
+  it("takes the ladder's 7,000-character window under MEMORA_GRAPH_WINDOW=7000", async () => {
+    const requests = await recordKnowledgeRequests(mocks(), "remote", {
+      ingestionConfig: ingestionConfigForRun({ MEMORA_GRAPH_WINDOW: "7000" }, { isPackaged: false })
+    });
+    const first = requests.filter(
+      (request) =>
+        request.context.operation === "graph_source_chunks" &&
+        request.context.promptVersion === knowledgeGraphWindowPromptVersion
+    );
+    expect(first.map((request) => (request.context.chunkIds as string[]).length)).toEqual([
+      4, 4, 1, 4, 4, 1
+    ]);
+    expect(first[0]?.prompt).toContain("at most 24 entities and 24 relations");
+  });
+});
+
+/**
+ * A golden-small-like root end to end (golden-small averages about 20 chunks per root, up to 2,400
+ * characters each): summary and graph against a fake remote writer that accounts for every passage
+ * it is shown, flag off and flag on, through the service with its repositories faked.
+ */
+describe("a golden-small-like source end to end against a fake remote", () => {
+  const prose = (seed: number) =>
+    Array.from(
+      { length: 200 },
+      (_unused, index) => ["memória", "retrieval", "sono", "interval"][(seed + index) % 4]
+    ).join(" ");
+  const chunks = Array.from({ length: 20 }, (_unused, index) => ({
+    id: `5a1c2d3e-0000-4000-8000-00000000${String(4_000 + index).padStart(4, "0")}`,
+    chunkIndex: index,
+    content: `Trecho ${index + 1}. ${prose(index)}`,
+    sourceSpanId: null
+  }));
+  const { source, document } = knowledgeRequestSources.chapter;
+
+  const aliasesOf = (prompt: string): string[] => {
+    const match = /evidence aliases (\[[^\]]*\])/u.exec(prompt);
+    if (match) return JSON.parse(match[1]!) as string[];
+    return [
+      ...new Set([...prompt.matchAll(/evidence=([c\d,]+)/gu)].flatMap((m) => m[1]!.split(",")))
+    ];
+  };
+
+  const run = async (ingestionConfig: IngestionConfig) => {
+    useKnowledgeRequestSource(mocks(), "chapter");
+    mocks().chunks.listByDocument.mockResolvedValue(chunks.map((chunk) => ({ ...chunk })));
+    mocks().documents.findById.mockResolvedValue({
+      id: document,
+      sourceItemId: source.id,
+      contentHash: "hash-golden-like",
+      canonicalMarkdown: chunks.map((chunk) => chunk.content).join("\n\n"),
+      metadata: {}
+    });
+    const operations: string[] = [];
+    const traces: Array<{ operation: string; details: Record<string, unknown> }> = [];
+    const service = new KnowledgeService({
+      getPool: () => ({}) as PgPool,
+      aiService: {
+        runDefaultTask: vi.fn(
+          async (task: string, prompt: string, context: { operation: string }) => {
+            operations.push(context.operation);
+            // A window answer writes the strict terms (a null description, `empty`); a batch answer
+            // the passage batches' contract.
+            const window = prompt.includes("Account for every");
+            const output =
+              task === "summarization"
+                ? JSON.stringify({ summary: "Um resumo.", concepts: [] })
+                : JSON.stringify({
+                    entities: aliasesOf(prompt).map((alias) => ({
+                      key: `e_${alias}`,
+                      type: "Concept",
+                      canonicalName: `Conceito ${alias}`,
+                      identityDescription: "A concept defined in the supplied evidence.",
+                      aliases: [],
+                      ...(window ? { description: null } : {}),
+                      confidence: 0.9,
+                      evidenceChunkIds: [alias]
+                    })),
+                    relations: [],
+                    ...(window ? { empty: [] } : {})
+                  });
+            return {
+              taskType: task,
+              output,
+              providerId: "codex",
+              modelId: "remote-writer",
+              runtime: "remote",
+              durationMs: 1,
+              aiTaskRunId: `00000000-0000-4000-8000-${String(operations.length).padStart(12, "0")}`,
+              profileId: "profile-1",
+              outputLanguage: "pt-BR"
+            };
+          }
+        ),
+        taskRouteLocality: async () => "remote",
+        taskRouteCapacity: async () => ({
+          contextWindow: 272_000,
+          maxOutputTokens: 32_000,
+          source: "provider",
+          local: false
+        }),
+        traceOperation: vi.fn(
+          async (
+            operation: string,
+            _context: unknown,
+            work: () => Promise<unknown>,
+            details: Record<string, unknown> = {}
+          ) => {
+            traces.push({ operation, details });
+            return work();
+          }
+        )
+      } as unknown as AiService,
+      userDataPath: "/tmp/memora-test",
+      getStorageSettings: async () => ({}) as never,
+      getUploadedFilesBasePath: async () => null,
+      getContentLanguage: async () => "pt-BR",
+      ingestionConfig
+    });
+    const summary = await service.summarizeSource(source.id, document);
+    const graph = await service.generateKnowledgeGraph(source.id, document);
+    const persisted = mocks().graph.replaceSourceExtraction.mock.calls.at(-1)?.[0] as {
+      batches: Array<{ entities: Array<{ evidenceChunkIds: string[] }> }>;
+      generationReceipt: { metadata: Record<string, unknown> };
+    };
+    return { operations, traces, summary, graph, persisted };
+  };
+
+  it("makes fewer calls with the flags on, every passage in the graph and nothing repaired", async () => {
+    const off = await run(defaultIngestionConfig);
+    const on = await run(leversOn());
+    expect(off.summary.generated && on.summary.generated).toBe(true);
+    expect(off.graph.generated && on.graph.generated).toBe(true);
+    // Off: three summary maps and a reduction, ten passage batches. On: one summary, four windows.
+    expect(off.operations.filter((operation) => operation.startsWith("summary"))).toHaveLength(4);
+    expect(on.operations.filter((operation) => operation.startsWith("summary"))).toEqual([
+      "summary"
+    ]);
+    expect(off.operations.filter((operation) => operation === "graph_source_chunks")).toHaveLength(
+      10
+    );
+    expect(on.operations.filter((operation) => operation === "graph_source_chunks")).toHaveLength(
+      4
+    );
+    expect(on.operations.some((operation) => operation.endsWith("_repair"))).toBe(false);
+    expect(on.operations.length).toBeLessThan(off.operations.length);
+    // Every chunk is cited by the stored graph.
+    const cited = new Set(
+      on.persisted.batches.flatMap((batch) =>
+        batch.entities.flatMap((entity) => entity.evidenceChunkIds)
+      )
+    );
+    expect([...cited].sort()).toEqual(chunks.map((chunk) => chunk.id).sort());
+    // The receipt names the window; the coverage trace says nothing stayed unaccounted for.
+    expect(on.persisted.generationReceipt.metadata.window).toEqual({
+      maxInputCharacters: 10_500,
+      maxEntities: 36,
+      maxRelations: 36,
+      promptVersion: knowledgeGraphWindowPromptVersion
+    });
+    expect(off.persisted.generationReceipt.metadata).not.toHaveProperty("window");
+    expect(on.traces.find((trace) => trace.operation === "graph_window_coverage")?.details).toEqual(
+      {
+        windows: 4,
+        passages: 20,
+        coverage_repairs: 0,
+        unaccounted_passages: 0
+      }
+    );
+    expect(off.traces.some((trace) => trace.operation === "graph_window_coverage")).toBe(false);
+  });
+});

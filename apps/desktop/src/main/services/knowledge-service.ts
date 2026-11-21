@@ -92,13 +92,16 @@ import {
   hierarchyAggregateSummaryPromptVersion,
   normalizeSummaryText,
   knowledgeGraphPromptVersion,
+  knowledgeGraphWindowPromptVersion,
   parseKnowledgeGraphBatchCheckpoints,
   summarizeSubpartsWithinBudget,
   summaryPromptVersion,
   type KnowledgeGraphBatchCheckpoint,
-  type KnowledgeAiExecution
+  type KnowledgeAiExecution,
+  type SummaryGrouping
 } from "./knowledge-processing.js";
 import { summaryBudget, type SummaryBudget } from "./summary-batching.js";
+import { processIngestionConfig, type IngestionConfig } from "../config/ingestion-levers.js";
 
 const maxInlineAssetBytes = 5 * 1024 * 1024;
 
@@ -177,8 +180,15 @@ export interface KnowledgeServiceOptions {
   getContentLanguage?: () => Promise<string>;
   getEntityIdentitySimilarityThreshold?: () => Promise<number>;
   getRelationTypeSimilarityThreshold?: () => Promise<number>;
+  /** An explicit summary group size (tests); it keeps the fixed grouping on every writer. */
   summaryMaxInputCharacters?: number;
+  /** An explicit graph batch size (tests); it keeps the passage batches on every writer. */
   graphMaxInputCharacters?: number;
+  /**
+   * The lean-ingestion levers and graph batches (F6 D15). Absent, the typed defaults, with the A/B's
+   * DEV knob (`MEMORA_GRAPH_WINDOW`) applied when this process is an unpackaged app.
+   */
+  ingestionConfig?: IngestionConfig;
   userDataPath: string;
   getStorageSettings: () => Promise<StorageSettings>;
   getUploadedFilesBasePath: () => Promise<string | null>;
@@ -227,6 +237,7 @@ export class KnowledgeService {
   private readonly graphMaxInputCharacters: number | null;
   private readonly sourceDeletionService: SourceDeletionService;
   private readonly relationMatcher: RelationMatcher;
+  private processIngestion: Promise<IngestionConfig> | null = null;
 
   public constructor(private readonly options: KnowledgeServiceOptions) {
     this.summaryMaxInputCharacters = Math.max(2_000, options.summaryMaxInputCharacters ?? 12_000);
@@ -558,6 +569,43 @@ export class KnowledgeService {
     }
   }
 
+  /**
+   * The lean-ingestion levers and graph batches (F6 D15): the options' own, else the typed defaults
+   * with the DEV knob of an unpackaged app, read once per service.
+   */
+  private ingestion(): Promise<IngestionConfig> {
+    if (this.options.ingestionConfig) return Promise.resolve(this.options.ingestionConfig);
+    this.processIngestion ??= processIngestionConfig();
+    return this.processIngestion;
+  }
+
+  /**
+   * How a source's summary groups its chunks (F6 D15, L1). With `summaryOneCallOnRemote` on and a
+   * remote summary writer, one call takes as many chunks as the writer's prompt budget holds, so a
+   * source that fits is summarized in one call. Otherwise, and always under the extraction pin or an
+   * explicit group size, the fixed 12,000-character groups of today.
+   */
+  private async summaryGrouping(): Promise<SummaryGrouping> {
+    if (this.options.summaryMaxInputCharacters !== undefined || isExtractionPinned())
+      return this.summaryMaxInputCharacters;
+    const { levers } = await this.ingestion();
+    if (!levers.summaryOneCallOnRemote.enabled) return this.summaryMaxInputCharacters;
+    const locality = await (async () => {
+      try {
+        return typeof this.options.aiService.taskRouteLocality === "function"
+          ? await this.options.aiService.taskRouteLocality("summarization", {
+              operation: "summary",
+              workloadClass: "write-fast"
+            })
+          : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (locality !== "remote") return this.summaryMaxInputCharacters;
+    return { promptBudgetBytes: (await this.summaryBudgetFor("summary")).bytes };
+  }
+
   public async summarizeSource(
     sourceItemId: string,
     documentId: string,
@@ -576,6 +624,7 @@ export class KnowledgeService {
     )
       throw new Error("source_document_not_found");
     const chunks = await createChunkRepository(pool).listByDocument(documentId);
+    const grouping = await this.summaryGrouping();
     const summary = await generateSummaryFromChunks(
       chunks.length > 0
         ? chunks.map((chunk) => ({ id: chunk.id, content: chunk.content }))
@@ -598,7 +647,7 @@ export class KnowledgeService {
             signal
           )
         ),
-      this.summaryMaxInputCharacters,
+      grouping,
       Math.max(
         0,
         Math.floor(
@@ -1215,12 +1264,28 @@ export class KnowledgeService {
             workloadClass: "write-quality"
           })
         : null;
-    const batch = knowledgeGraphBatchFor(locality, { pinned });
+    const ingestion = await this.ingestion();
+    const batch = knowledgeGraphBatchFor(locality, { pinned }, ingestion.batching);
     // Every call states the same caps; no budget spans the source's batches (F5 D22), so they run up
     // to the writer's lane limit and each prompt depends only on its own input.
     const batchLimits = { maxEntities: batch.maxEntities, maxRelations: batch.maxRelations };
     const maxInputCharacters = this.graphMaxInputCharacters ?? batch.maxInputCharacters;
     const sourceInputKind = processingMode ? "catalog_metadata" : "source_chunks";
+    // A remote writer extracts a source's passages in windows when the lever is on (F6 D15, L2b);
+    // notes, catalog headers, local writers, the pinned path and an explicit batch size keep batches.
+    const windowed =
+      ingestion.levers.windowedExtraction.enabled &&
+      !pinned &&
+      locality === "remote" &&
+      sourceInputKind === "source_chunks" &&
+      this.graphMaxInputCharacters === null;
+    const windowBatch = windowed
+      ? knowledgeGraphBatchFor(locality, { pinned, windowed }, ingestion.batching)
+      : null;
+    const windowLimits = windowBatch
+      ? { maxEntities: windowBatch.maxEntities, maxRelations: windowBatch.maxRelations }
+      : null;
+    const coverage = { windows: 0, passages: 0, repairs: 0, unaccounted: 0 };
     const sourceConcurrency = await this.routeConcurrency(
       "knowledge-graph-generation",
       `graph_${sourceInputKind}`,
@@ -1353,15 +1418,28 @@ export class KnowledgeService {
             signal
           )
         ),
-      maxInputCharacters,
+      windowBatch?.maxInputCharacters ?? maxInputCharacters,
       {
         completedBatches,
         inputKind: sourceInputKind,
         pinned,
-        batchLimits,
+        batchLimits: windowLimits ?? batchLimits,
         concurrency: sourceConcurrency,
         signal,
         onSalvage,
+        ...(windowed
+          ? {
+              window: {
+                coverageRepairRounds: ingestion.levers.coverageRepair.maxRounds,
+                onCoverage: ({ passages, repairs, unaccounted }) => {
+                  coverage.windows += 1;
+                  coverage.passages += passages;
+                  coverage.repairs += repairs;
+                  coverage.unaccounted += unaccounted;
+                }
+              }
+            }
+          : {}),
         checkpointNamespace: "source",
         chunkPositions: positions,
         contentLanguage,
@@ -1470,6 +1548,14 @@ export class KnowledgeService {
         normalized: salvaged.normalized,
         dropped: salvaged.dropped
       });
+    // The windows' coverage (F6 D15): the A/B reads its repair calls and what stayed unaccounted for.
+    if (windowed && coverage.windows > 0)
+      await trace("graph_window_coverage", async () => undefined, {
+        windows: coverage.windows,
+        passages: coverage.passages,
+        coverage_repairs: coverage.repairs,
+        unaccounted_passages: coverage.unaccounted
+      });
     const repository = createKnowledgeGraphRepository(pool);
     const hierarchy = createHierarchicalIngestionRepository(pool);
     const revisionId = await hierarchy.ensureCurrentDocumentRevision(
@@ -1496,6 +1582,16 @@ export class KnowledgeService {
           metadata: {
             graphModes,
             batchLimits,
+            ...(windowBatch
+              ? {
+                  window: {
+                    maxInputCharacters: windowBatch.maxInputCharacters,
+                    maxEntities: windowBatch.maxEntities,
+                    maxRelations: windowBatch.maxRelations,
+                    promptVersion: knowledgeGraphWindowPromptVersion
+                  }
+                }
+              : {}),
             promptVersion: knowledgeGraphPromptVersion,
             promptFingerprint: stagePromptFingerprints(
               capturePromptPin(),

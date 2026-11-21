@@ -2755,6 +2755,7 @@
       "type": "Relation typing",
       "atomic_notes": "Extract from notes",
       "source_chunks": "Extract from passages",
+      "source_window": "Extract from passage windows",
       "catalog_metadata": "Extract from catalog metadata",
       "relation_identity": "Relation type equivalence",
       "entity_identity": "Entity identity",
