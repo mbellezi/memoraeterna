@@ -61,6 +61,37 @@ export const PageRangeSchema = z
   })
   .strict();
 
+// The contents plan of a container: the planned parts in reading order, as the person wrote them.
+// It is the container's own text, kept in its descriptor; it never enters a catalog run text or an
+// AI request (`buildCatalogMetadataMarkdown` excludes it). A plan holds 1 to 500 entries, so an
+// absent `tableOfContents` is the only empty state: a reader treats "no plan" as the field missing
+// and a writer drops the field instead of storing `[]`.
+const ContentsPlanPageRangeSchema = z
+  .object({
+    start: z.string().trim().min(1).max(50),
+    end: z.string().trim().min(1).max(50).optional()
+  })
+  .strict();
+
+export const ContentsPlanEntrySchema = z
+  .object({
+    number: z.string().trim().min(1).max(100).optional(),
+    title: z.string().trim().min(1).max(1000),
+    pages: ContentsPlanPageRangeSchema.optional()
+  })
+  .strict();
+
+export type ContentsPlanEntry = z.infer<typeof ContentsPlanEntrySchema>;
+
+export const contentsPlanMaxEntries = 500;
+
+export const ContentsPlanSchema = z
+  .array(ContentsPlanEntrySchema)
+  .min(1)
+  .max(contentsPlanMaxEntries);
+
+export type ContentsPlan = z.infer<typeof ContentsPlanSchema>;
+
 const commonDescriptorShape = {
   title: z.string().trim().min(1).max(1000),
   subtitle: z.string().trim().min(1).max(1000).optional(),
@@ -122,7 +153,8 @@ export const BookDescriptorSchema = z
     series: z.string().trim().min(1).max(500).optional(),
     volume: z.string().trim().min(1).max(100).optional(),
     pageCount: z.number().int().positive().optional(),
-    subjects: z.array(z.string().trim().min(1).max(300)).max(200).default([])
+    subjects: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
+    tableOfContents: ContentsPlanSchema.optional()
   })
   .strict();
 
@@ -149,7 +181,8 @@ export const PeriodicalIssueDescriptorSchema = z
     volume: z.string().trim().min(1).max(100).optional(),
     issue: z.string().trim().min(1).max(100).optional(),
     publisher: z.string().trim().min(1).max(500).optional(),
-    pageCount: z.number().int().positive().optional()
+    pageCount: z.number().int().positive().optional(),
+    tableOfContents: ContentsPlanSchema.optional()
   })
   .strict();
 
@@ -166,7 +199,8 @@ export const AcademicPaperDescriptorSchema = z
     year: z.number().int().min(1000).max(9999).optional(),
     abstract: z.string().trim().min(1).max(100_000).optional(),
     keywords: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
-    pages: PageRangeSchema.optional()
+    pages: PageRangeSchema.optional(),
+    tableOfContents: ContentsPlanSchema.optional()
   })
   .strict();
 
