@@ -337,6 +337,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/viz/viz-primitives-sheet.tsx",
     "components/viz/viz-primitives.screen.tsx"
+  ),
+
+  // The forms gallery (T198): the form and feedback primitives of D17 in each state.
+  entry(
+    "primitives-forms",
+    "chrome",
+    "components/ui/primitives-forms.tsx",
+    "components/ui/primitives-forms.screen.tsx"
   )
 ];
 

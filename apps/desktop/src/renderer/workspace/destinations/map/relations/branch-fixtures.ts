@@ -45,6 +45,8 @@ export const branchNotes = {
   pasteur: note("pasteur", "Pasteur e os germes", branchTopics.fermentation, 1)
 } as const;
 
+const directedFixtureTypes = new Set(["supports", "extends", "depends_on", "example_of"]);
+
 const edge = (
   name: string,
   a: string,
@@ -58,6 +60,12 @@ const edge = (
     id: branchId(`edge:${name}`),
     a: low,
     b: high,
+    // A directed type reads from the first note named to the second; the others read both ways.
+    direction: directedFixtureTypes.has(type)
+      ? a === low
+        ? ("lo_to_hi" as const)
+        : ("hi_to_lo" as const)
+      : ("symmetric" as const),
     type,
     stance,
     band,
@@ -218,6 +226,11 @@ export function largeBranch(overrides: Partial<RelationsBranchResult> = {}): Rel
       id: branchId(`large-edge:${index}`),
       a: low,
       b: high,
+      direction: directedFixtureTypes.has(type)
+        ? from.id === low
+          ? ("lo_to_hi" as const)
+          : ("hi_to_lo" as const)
+        : ("symmetric" as const),
       type,
       stance,
       band: index % 7 === 3 ? ("suggest" as const) : ("apply" as const),

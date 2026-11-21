@@ -4,6 +4,7 @@ import type { NotePage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { shortDate } from "../../lib/date-format";
 import { AiNoteBadge } from "../relations/AiNoteBadge";
 import { Button } from "../ui/button";
 import { NoteEditForm, type EditError } from "./NoteEditForm";
@@ -13,6 +14,7 @@ import {
   interpolateNodes,
   noteActions,
   noteHeaderState,
+  noteHandover,
   noteHeading,
   provenanceMessage,
   type NoteDraft,
@@ -78,10 +80,32 @@ export function NoteHeader({
   const provenance = provenanceMessage(page, t.locale);
   const heading = noteHeading(note, embedded);
   const showEditHint = note.authorship === "ai" && actions.edit;
+  const handover = noteHandover(page);
   const lang = note.language ?? undefined;
   return (
     <header className="flex flex-col gap-4">
-      {note.superseded ? (
+      {handover ? (
+        // The note was merged into a live one: where it went and when, and the way there.
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>
+            {interpolateNodes(t("notePage.gone.merged"), {
+              link: (
+                <button
+                  type="button"
+                  className={linkClass}
+                  onClick={() => onOpenNote(handover.noteId)}
+                >
+                  {handover.title ?? t("notePage.gone.otherNote")}
+                </button>
+              ),
+              date: shortDate(t.locale, new Date(handover.mergedAt), new Date())
+            })}
+          </span>
+          <button type="button" className={linkClass} onClick={() => onOpenNote(handover.noteId)}>
+            {t("notePage.gone.openCurrent")}
+          </button>
+        </p>
+      ) : note.superseded ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{t("notePage.superseded")}</span>
           {page.successors.length === 1 ? (

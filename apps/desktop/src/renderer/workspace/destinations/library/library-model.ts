@@ -9,7 +9,7 @@ import type {
   LibrarySort
 } from "../../../../shared/ipc-library";
 import type { QuestionListItemView, QuestionsListInput } from "../../../../shared/ipc-questions";
-import type { LibraryQuery } from "../../route";
+import { libraryNoPlace, type LibraryQuery } from "../../route";
 import type { Density } from "../../state";
 import { isSingular } from "../../../lib/plural";
 
@@ -106,7 +106,12 @@ export function rowsInput(
   const text = filterText(query);
   const filter = {
     ...(query.status ? { status: query.status } : {}),
-    ...(query.topic ? { topicId: query.topic } : {}),
+    // `topic=none` is the sources with no place, not a topic.
+    ...(query.topic === libraryNoPlace
+      ? { place: "none" as const }
+      : query.topic
+        ? { topicId: query.topic }
+        : {}),
     ...(text ? { query: text } : {})
   };
   return {

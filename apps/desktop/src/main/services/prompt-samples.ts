@@ -15,9 +15,12 @@ import {
   buildAtomicNoteRepairPrompt,
   buildKnowledgeGraphPrompt,
   buildKnowledgeGraphRepairPrompt,
+  buildKnowledgeGraphWindowPrompt,
+  buildKnowledgeGraphWindowRepairPrompt,
   buildBatchRerankPrompt,
   parseAtomicNoteGenerationOutput,
   parseKnowledgeGraphOutput,
+  parseKnowledgeGraphWindowOutput,
   parseBatchRerankOutput,
   normalizeSummaryText
 } from "./knowledge-processing.js";
@@ -240,6 +243,21 @@ export function promptSampleCall(
           : buildKnowledgeGraphPrompt(source, notes, aliases, kind),
         task: "knowledge-graph-generation",
         validate: (o) => parseKnowledgeGraphOutput(o, aliases)
+      };
+    }
+    if (promptId === "graph.source_window" || promptId === "graph.source_window.repair") {
+      const aliases = new Map([["c1", id(1)]]);
+      return {
+        input: promptId.endsWith(".repair")
+          ? buildKnowledgeGraphWindowRepairPrompt(
+              source,
+              notes,
+              aliases,
+              "- Passages not accounted for: c1"
+            )
+          : buildKnowledgeGraphWindowPrompt(source, notes, aliases),
+        task: "knowledge-graph-generation",
+        validate: (o) => parseKnowledgeGraphWindowOutput(o, aliases)
       };
     }
     if (/^graph\.(entity_identity|relation_identity)(\.repair)?$/.test(promptId)) {

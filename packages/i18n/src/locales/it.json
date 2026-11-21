@@ -720,6 +720,7 @@
       "added": "Aggiunta",
       "answers": "Risposte",
       "asked": "Fatta il",
+      "citations": "Citazioni",
       "notes": "Note",
       "place": "Posizione nell'albero",
       "question": "Domanda",
@@ -751,7 +752,7 @@
       "questionsLabel": "Filtra le domande",
       "questionsPlaceholder": "Filtra per le parole della domanda",
       "sourcesLabel": "Filtra le fonti",
-      "sourcesPlaceholder": "Filtra per titolo"
+      "sourcesPlaceholder": "Filtra per titolo, autore o argomento"
     },
     "keys": {
       "choose": "scegliere",
@@ -2755,6 +2756,7 @@
       "type": "Tipo di relazione",
       "atomic_notes": "Estrarre dalle note",
       "source_chunks": "Estrarre dai passaggi",
+      "source_window": "Estrarre da finestre di passaggi",
       "catalog_metadata": "Estrarre dai metadati del catalogo",
       "relation_identity": "Equivalenza dei tipi di relazione",
       "entity_identity": "Identità delle entità",
@@ -3059,6 +3061,11 @@
     "superseded": "Superata · la cronologia è conservata",
     "openCurrent": "Apri la nota attuale",
     "openSuccessor": "Apri «{title}»",
+    "gone": {
+      "merged": "Questa nota è stata unita a {link} il {date}.",
+      "openCurrent": "Apri la versione attuale",
+      "otherNote": "un’altra nota"
+    },
     "actions": {
       "markReviewed": "Segna come rivista",
       "edit": "Modifica"
@@ -3403,6 +3410,10 @@
   },
   "ui": {
     "close": "Chiudi",
+    "confirm": {
+      "failed": "Non ha funzionato. Riprova o annulla.",
+      "working": "In corso…"
+    },
     "details": "Dettagli",
     "loading": "Caricamento in corso",
     "retry": "Riprova"
@@ -3625,6 +3636,8 @@
         "confidenceMedium": "confidenza media",
         "confidenceUnknown": "confidenza sconosciuta",
         "decideWhenever": "decidi quando vuoi",
+        "decidedToday": "oggi, {time}",
+        "decidedYesterday": "ieri, {time}",
         "gardener": "Giardiniere",
         "gardenerSuggested": "suggerimento del Giardiniere",
         "inCommon": "{notes} in comune"
@@ -3856,7 +3869,8 @@
       "keyOpen": "apre accanto",
       "keyPeek": "dà un’occhiata senza aprire",
       "keySpace": "Spazio",
-      "keysLabel": "Tasti"
+      "keysLabel": "Tasti",
+      "unsortedOpen": "apri le fonti senza posizione nella Biblioteca"
     },
     "topic": {
       "error": "Impossibile aprire questo argomento.",

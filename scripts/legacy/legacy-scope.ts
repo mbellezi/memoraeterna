@@ -378,6 +378,12 @@ export const legacyScope: LegacyScope = {
       reason: "the screens' locale (`screenTranslator`)"
     },
     {
+      pattern: `${R}/workspace/screen-variant.ts`,
+      reachedBy: "tests",
+      reason:
+        "the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it; no screen does until T212, T213 and T216 land (the entry then moves to `screens`)"
+    },
+    {
       pattern: `${R}/settings/sections/general/section-screen.tsx`,
       reachedBy: "screens",
       reason: "the Settings sections' screen frame"
@@ -402,6 +408,17 @@ export const legacyScope: LegacyScope = {
       reachedBy: "screens",
       reason:
         "a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet"
+    },
+    {
+      pattern: `${R}/components/ui/primitives-forms.tsx`,
+      reachedBy: "screens",
+      reason: "the forms gallery that `primitives-forms.screen.tsx` draws (T198)"
+    },
+    {
+      pattern: `${R}/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx`,
+      reachedBy: "screens",
+      reason:
+        "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
     },
     {
       pattern: `${R}/workspace/test-dom.ts`,

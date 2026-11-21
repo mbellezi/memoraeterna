@@ -2,14 +2,19 @@ import { compareContent } from "./content-order.js";
 import { StructuredItemsError, salvageKnowledgeGraph, type GraphSalvage } from "./graph-salvage.js";
 import { renderPrompt, changedPromptIdentity } from "./prompt-runtime.js";
 import { combineWithinBudget } from "./summary-batching.js";
+import { AiProviderError } from "@app/ai";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   AtomicNoteGenerationCandidateSchema,
   AtomicNoteGenerationOutputSchema,
   AtomicNoteRelationTypeSchema,
+  ExtractedEntityRelationSchema,
+  ExtractedGraphEntitySchema,
+  GraphEntityTypeSchema,
   KnowledgeGraphGenerationOutputSchema,
   LanguageCodeSchema,
+  defaultKnowledgeGraphBatching,
   type AiOutputContract,
   type AtomicNoteGenerationOutput,
   type AtomicNoteRelationType,
@@ -23,10 +28,68 @@ export const hierarchyAggregateSummaryPromptVersion = "hierarchy-aggregate-v2";
 export const atomicNotePromptVersion = "atomic-note-v4";
 export const atomicNoteMatchingVersion = "atomic-note-matching-v9";
 export const knowledgeGraphPromptVersion = "knowledge-graph-v8";
+/** The windowed extraction's prompts and contract (F6 D15, L2b), beside the passage batches' v8. */
+export const knowledgeGraphWindowPromptVersion = "knowledge-graph-window-v1";
 /** The contracts the generative structured calls state (F4 D23); neither can be sent strictly. */
 const knowledgeGraphOutputContract: AiOutputContract = {
   name: "knowledge_graph",
   contract: KnowledgeGraphGenerationOutputSchema
+};
+/** The most items one graph answer holds: the bounds of `KnowledgeGraphGenerationOutputSchema`. */
+const graphAnswerBounds = { entities: 100, relations: 200 } as const;
+/**
+ * The window answer (F6 D15): the graph's entities and relations, and `empty`, the window's passages
+ * that hold no substantive entity. A window runs on remote writers only, so no local runtime is sent
+ * a grammar for it; a remote one is sent the strict terms (a strict twin, as the notes have): every
+ * member required, `description` null when there is none, objects closed, no refinement. The parser
+ * (`parseKnowledgeGraphWindowOutput`, salvage item by item) stays the final validator.
+ */
+export const knowledgeGraphWindowOutputContract: AiOutputContract = {
+  name: "knowledge_graph_window",
+  contract: z
+    .object({
+      entities: z.array(ExtractedGraphEntitySchema).max(graphAnswerBounds.entities),
+      relations: z.array(ExtractedEntityRelationSchema).max(graphAnswerBounds.relations),
+      empty: z.array(z.string()).default([])
+    })
+    .strict(),
+  strictContract: z
+    .object({
+      entities: z
+        .array(
+          z
+            .object({
+              key: z.string(),
+              type: GraphEntityTypeSchema,
+              identityDescription: z.string(),
+              canonicalName: z.string(),
+              aliases: z.array(z.string()),
+              description: z.string().nullable(),
+              confidence: z.number(),
+              evidenceChunkIds: z.array(z.string())
+            })
+            .strict()
+        )
+        .max(graphAnswerBounds.entities),
+      relations: z
+        .array(
+          z
+            .object({
+              subjectEntityKey: z.string(),
+              predicate: z.string(),
+              displayLabel: z.string(),
+              definition: z.string(),
+              objectEntityKey: z.string(),
+              confidence: z.number(),
+              evidenceChunkIds: z.array(z.string())
+            })
+            .strict()
+        )
+        .max(graphAnswerBounds.relations),
+      empty: z.array(z.string())
+    })
+    .strict(),
+  grammar: false
 };
 /** The note answer as the pinned path asks it (F3 D5): no schema for a remote runtime. */
 const atomicNotesOutputContract: AiOutputContract = {
@@ -84,7 +147,8 @@ const knowledgeGraphExecutionTraceSchema = z
     runtime: z.string(),
     profileId: z.string(),
     aiTaskRunId: z.string(),
-    outputLanguage: z.string().optional()
+    outputLanguage: z.string().optional(),
+    aiTaskRunIds: z.array(z.string()).optional()
   })
   .strict();
 
@@ -143,6 +207,12 @@ export interface KnowledgeGraphExecutionTrace {
   profileId: string;
   aiTaskRunId: string;
   outputLanguage?: string | undefined;
+  /**
+   * Every call of a window, in order (F6 D15): the first, a whole repair, coverage calls. A passage
+   * batch leaves it out and its `aiTaskRunId` stands alone, as before (the first call of a repaired
+   * batch is not listed; changing that would move the rows a flag-off run stores).
+   */
+  aiTaskRunIds?: string[] | undefined;
 }
 
 export interface KnowledgeGraphBatchCheckpoint {
@@ -188,6 +258,12 @@ export interface KnowledgeGraphGenerationOptions {
   /** Called for every batch whose answer was salvaged, so the items dropped with no call are counted. */
   onSalvage?: (input: { batchIndex: number; salvage: GraphSalvage; repaired: boolean }) => void;
   /**
+   * Extracts source passages in windows (F6 D15, L2b): each batch is one window under the window
+   * prompt and its coverage contract. Only source passages on an unpinned run take it; the caller
+   * sizes the window and its caps (`maxInputCharacters`, `batchLimits`). Absent, nothing changes.
+   */
+  window?: KnowledgeGraphWindowOptions;
+  /**
    * Called once per extracted batch, one call at a time in the order the batches finish, with every
    * checkpoint completed so far in batch order.
    */
@@ -196,6 +272,44 @@ export interface KnowledgeGraphGenerationOptions {
     total: number;
     checkpoints: KnowledgeGraphBatchCheckpoint[];
   }) => Promise<void>;
+}
+
+export interface KnowledgeGraphWindowOptions {
+  /**
+   * The calls that may ask a window again for the passages its answer left unaccounted for, only
+   * those (typed `coverageRepair.maxRounds`); passages still unaccounted for after them are kept as
+   * they are, with the valid items around them.
+   */
+  coverageRepairRounds: number;
+  /** Called once per extracted window with its passages, its coverage calls and what stayed unaccounted for. */
+  onCoverage?: (coverage: KnowledgeGraphWindowCoverage) => void;
+}
+
+/**
+ * What one window's coverage contract came to (F6 D15), never silent: the A/B and the receipt read
+ * it. Coverage counts entity evidence only: a passage cited by a relation alone is unaccounted for
+ * and asked again, which can return entities the window already has (identity merges them).
+ */
+export interface KnowledgeGraphWindowCoverage {
+  batchIndex: number;
+  passages: number;
+  /** Coverage calls sent, a failed one included. */
+  repairs: number;
+  /** Coverage calls that failed at the provider; the answer before them stands. */
+  failedRepairs: number;
+  unaccounted: number;
+  /** The chunks of the passages still unaccounted for, in window order. */
+  unaccountedChunkIds: string[];
+  /** Completion items left out at the bounds of one graph answer (100 entities, 200 relations). */
+  droppedAtBounds: { entities: number; relations: number };
+}
+
+/** A window's answer read item by item, and the passages it listed as holding no entity. */
+export interface KnowledgeGraphWindowAnswer {
+  output: KnowledgeGraphGenerationOutput;
+  /** The window's aliases the answer listed in `empty`, in answer order. */
+  empty: string[];
+  salvage: GraphSalvage;
 }
 
 /**
@@ -240,10 +354,17 @@ export function hasMinimumSummaryContent(
   return (words?.length ?? 0) >= minimumWords;
 }
 
+/**
+ * How a summary groups its chunks into calls: at most this many characters of chunk text per call,
+ * or (F6 D15, L1) every call's prompt within the writer's budget in bytes, so a source that fits the
+ * writer's window is summarized in one call.
+ */
+export type SummaryGrouping = number | { promptBudgetBytes: number };
+
 export async function generateSummaryFromChunks(
   chunks: ReadonlyArray<{ id: string; content: string }>,
   run: KnowledgeAiRunner,
-  maxInputCharacters = 3_500,
+  grouping: SummaryGrouping = 3_500,
   minimumWordCount = defaultSummaryMinimumWordCount,
   /**
    * The most bytes one reduction call's prompt may have (plan decision 28), or how to find out when
@@ -269,7 +390,10 @@ export async function generateSummaryFromChunks(
   ) {
     return { summary: "", mapReduce: false, executions: [], skippedReason: "too_short" };
   }
-  const groups = groupChunks(nonEmptyChunks, maxInputCharacters);
+  const groups =
+    typeof grouping === "number"
+      ? groupChunks(nonEmptyChunks, grouping)
+      : groupChunksWithinPromptBudget(nonEmptyChunks, grouping.promptBudgetBytes);
   const executions: KnowledgeAiExecution[] = [];
   if (groups.length === 1) {
     const execution = await run(summaryPrompt(groups[0] ?? [], false), {
@@ -460,6 +584,10 @@ export async function generateKnowledgeGraphFromAtomicNotes(
 } | null> {
   const inputKind = options.inputKind ?? "atomic_notes";
   const checkpointNamespace = options.checkpointNamespace ?? "";
+  // A window groups whole passages as a batch does, at chunk boundaries; a passage larger than the
+  // window is a window of its own (F6 D15).
+  const window =
+    options.window && inputKind === "source_chunks" && !options.pinned ? options.window : null;
   const groups = groupAtomicNotes(
     notes.filter((note) => graphNoteContent(note).trim().length > 0),
     maxInputCharacters
@@ -471,7 +599,7 @@ export async function generateKnowledgeGraphFromAtomicNotes(
       )
     : (options.completedBatches ?? []);
   const keys = groups.map((group) =>
-    knowledgeGraphBatchKey(group, checkpointNamespace, options.contentLanguage)
+    knowledgeGraphBatchKey(group, checkpointNamespace, options.contentLanguage, window !== null)
   );
   // No batch depends on another (F5 D22): every call states the same caps, the batches run up to
   // the lane limit, and a checkpoint is reused by its key (position and input), not as a prefix.
@@ -491,13 +619,26 @@ export async function generateKnowledgeGraphFromAtomicNotes(
       options.concurrency ?? 1,
       async (batchIndex) => {
         const group = groups[batchIndex] ?? [];
-        const extracted = await extractKnowledgeGraphBatch(
-          source,
-          group,
-          run,
-          { index: batchIndex, inputKind, limits: batchLimits },
-          options
-        );
+        const extracted: {
+          output: KnowledgeGraphGenerationOutput;
+          execution: KnowledgeAiExecution;
+          aiTaskRunIds?: string[];
+        } = window
+          ? await extractKnowledgeGraphWindow(
+              source,
+              group,
+              run,
+              { index: batchIndex, limits: batchLimits },
+              options,
+              window
+            )
+          : await extractKnowledgeGraphBatch(
+              source,
+              group,
+              run,
+              { index: batchIndex, inputKind, limits: batchLimits },
+              options
+            );
         // The raw batch is checkpointed (F4 D20): identity runs per source after extraction, so a
         // failed identity group never discards a batch's extraction, and a retried stage resumes
         // at identity.
@@ -505,7 +646,11 @@ export async function generateKnowledgeGraphFromAtomicNotes(
           batchKey: keys[batchIndex]!,
           batchIndex,
           batch: extracted.output,
-          execution: executionTrace(extracted.execution)
+          execution: {
+            ...executionTrace(extracted.execution),
+            // A window names every call it made (F6 D15); a batch keeps its one trace as before.
+            ...(extracted.aiTaskRunIds ? { aiTaskRunIds: extracted.aiTaskRunIds } : {})
+          }
         };
         const saved = completed();
         const write = writes.then(() =>
@@ -614,6 +759,333 @@ async function extractKnowledgeGraphBatch(
     finalExecution = repaired;
   }
   return { output: parsed, execution: finalExecution };
+}
+
+/**
+ * One window of the windowed extraction (F6 D15): one call over the window's passages. An answer
+ * with nothing valid is asked again whole, once, as a batch's is; an answer that leaves passages
+ * unaccounted for (in no entity's evidence and not in `empty`) is asked again for those passages
+ * only, at most `coverageRepairRounds` times, and what those calls return completes the answer.
+ * Passages still unaccounted for are left as they are: the valid items stay, as salvage keeps them,
+ * and their chunks are reported. A coverage call that fails at the provider keeps the answer before
+ * it (the call was optional); any other failure (abort, admission, a cassette miss) fails the window.
+ * The operation stays the passage batches' (`graph_source_chunks`, its repairs `_repair`). Throws
+ * {@link NoExecution} when no model answered the first call.
+ */
+async function extractKnowledgeGraphWindow(
+  source: { title: string; language: string },
+  group: ReadonlyArray<KnowledgeGraphAtomicNoteInput>,
+  run: KnowledgeAiRunner,
+  batch: { index: number; limits: KnowledgeGraphExtractionLimits },
+  options: KnowledgeGraphGenerationOptions,
+  window: KnowledgeGraphWindowOptions
+): Promise<{
+  output: KnowledgeGraphGenerationOutput;
+  execution: KnowledgeAiExecution;
+  /** Every call of the window that answered, in order: the first, a whole repair, coverage calls. */
+  aiTaskRunIds: string[];
+}> {
+  const { index: batchIndex, limits } = batch;
+  const aliases = createEvidenceAliases(group, options.chunkPositions);
+  const aiTaskRunIds: string[] = [];
+  const ask = async (prompt: string, attempt: number, asked: ReadonlyMap<string, string>) => {
+    const execution = await run(prompt, {
+      operation: attempt === 0 ? "graph_source_chunks" : "graph_source_chunks_repair",
+      promptVersion: knowledgeGraphWindowPromptVersion,
+      outputContract: knowledgeGraphWindowOutputContract,
+      batchIndex,
+      attempt,
+      chunkIds: [...asked.values()]
+    });
+    if (execution) aiTaskRunIds.push(execution.aiTaskRunId);
+    return execution;
+  };
+  const read = (output: unknown, asked: ReadonlyMap<string, string>, repaired: boolean) => {
+    const answer = parseKnowledgeGraphWindowOutput(output, asked);
+    if (answer.salvage.salvagedItems)
+      options.onSalvage?.({ batchIndex, salvage: answer.salvage, repaired });
+    return answer;
+  };
+  const execution = await ask(
+    buildKnowledgeGraphWindowPrompt(source, group, aliases, limits),
+    0,
+    aliases
+  );
+  if (!execution) throw new NoExecution();
+  let attempt = 1;
+  let answer: KnowledgeGraphWindowAnswer;
+  let finalExecution = execution;
+  try {
+    answer = read(execution.output, aliases, false);
+  } catch (initialError) {
+    const repaired = await ask(
+      buildKnowledgeGraphWindowRepairPrompt(
+        source,
+        group,
+        aliases,
+        structuredOutputRepairFeedback(initialError),
+        limits
+      ),
+      attempt++,
+      aliases
+    );
+    if (!repaired) throw initialError;
+    try {
+      answer = read(repaired.output, aliases, true);
+    } catch (repairError) {
+      throw new Error(
+        `knowledge_graph_output_invalid:${knowledgeGraphValidationCode(repairError)}`,
+        { cause: repairError }
+      );
+    }
+    finalExecution = repaired;
+  }
+  let unaccounted = unaccountedPassages(answer, aliases);
+  let repairs = 0;
+  let failedRepairs = 0;
+  const droppedAtBounds = { entities: 0, relations: 0 };
+  while (unaccounted.length > 0 && repairs < window.coverageRepairRounds) {
+    repairs += 1;
+    const asked = new Map(unaccounted.map((alias) => [alias, aliases.get(alias)!]));
+    const askedChunks = new Set(asked.values());
+    let repaired: KnowledgeAiExecution | null;
+    try {
+      repaired = await ask(
+        buildKnowledgeGraphWindowRepairPrompt(
+          source,
+          group.filter((input) =>
+            input.evidenceChunkIds.some((chunkId) => askedChunks.has(chunkId))
+          ),
+          asked,
+          `- Passages not accounted for: ${unaccounted.join(", ")}`,
+          limits
+        ),
+        attempt++,
+        asked
+      );
+    } catch (error) {
+      // Only a provider failure (timeout, stall, network, HTTP) of this optional call is absorbed.
+      if (options.signal?.aborted || !(error instanceof AiProviderError)) throw error;
+      failedRepairs += 1;
+      break;
+    }
+    if (!repaired) break;
+    let completion: KnowledgeGraphWindowAnswer;
+    try {
+      completion = read(repaired.output, asked, true);
+    } catch {
+      // An invalid completion adds nothing; the first answer's valid items stay.
+      break;
+    }
+    const completed = completeWindowAnswer(answer, completion);
+    answer = completed.answer;
+    const { dropped } = completed;
+    droppedAtBounds.entities += dropped.entities;
+    droppedAtBounds.relations += dropped.relations;
+    if (dropped.entities + dropped.relations > 0)
+      options.onSalvage?.({
+        batchIndex,
+        repaired: true,
+        salvage: {
+          output: answer.output,
+          dropped: {
+            ...(dropped.overLimit > 0 ? { over_limit: dropped.overLimit } : {}),
+            ...(dropped.unknownEntityKey > 0
+              ? { unknown_entity_key: dropped.unknownEntityKey }
+              : {})
+          },
+          normalized: 0,
+          salvagedItems: dropped.entities + dropped.relations,
+          problems: [],
+          nothingValid: false
+        }
+      });
+    unaccounted = unaccountedPassages(answer, aliases);
+  }
+  window.onCoverage?.({
+    batchIndex,
+    passages: aliases.size,
+    repairs,
+    failedRepairs,
+    unaccounted: unaccounted.length,
+    unaccountedChunkIds: unaccounted.map((alias) => aliases.get(alias)!),
+    droppedAtBounds
+  });
+  return { output: answer.output, execution: finalExecution, aiTaskRunIds };
+}
+
+/**
+ * The window's aliases, in alias order, that no entity cites and `empty` does not list. Entity
+ * evidence only: relation evidence does not account for a passage.
+ */
+function unaccountedPassages(
+  answer: KnowledgeGraphWindowAnswer,
+  aliases: ReadonlyMap<string, string>
+): string[] {
+  const aliasOf = new Map([...aliases].map(([alias, chunkId]) => [chunkId, alias]));
+  const accounted = new Set(answer.empty);
+  for (const entity of answer.output.entities)
+    for (const chunkId of entity.evidenceChunkIds) {
+      const alias = aliasOf.get(chunkId);
+      if (alias) accounted.add(alias);
+    }
+  return [...aliases.keys()].filter((alias) => !accounted.has(alias));
+}
+
+/** How an entity is matched across a window's answer and its completion: type and folded name. */
+const windowEntityIdentity = (entity: { type: string; canonicalName: string }) =>
+  `${entity.type}\0${entity.canonicalName.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase()}`;
+
+/**
+ * The answer completed by a call for its unaccounted passages. A completion entity with the key, the
+ * type and the folded name of an answer entity is that entity: its evidence and aliases join it
+ * (within the schema's bounds). Any other completion entity follows the answer's (a key the answer
+ * already uses is renamed, and the completion's relations follow it), up to the bounds of one graph
+ * answer; what the bounds leave out, and the relations that lose an endpoint with it, are counted.
+ * `empty` is the union of both lists.
+ */
+function completeWindowAnswer(
+  answer: KnowledgeGraphWindowAnswer,
+  completion: KnowledgeGraphWindowAnswer
+): {
+  answer: KnowledgeGraphWindowAnswer;
+  dropped: { entities: number; relations: number; overLimit: number; unknownEntityKey: number };
+} {
+  const dropped = { entities: 0, relations: 0, overLimit: 0, unknownEntityKey: 0 };
+  const used = new Set(answer.output.entities.map((entity) => entity.key));
+  const renamed = new Map<string, string>();
+  const entities = [...answer.output.entities];
+  const position = new Map(entities.map((entity, index) => [entity.key, index]));
+  for (const entity of completion.output.entities) {
+    const same = position.get(entity.key);
+    const existing = same === undefined ? undefined : entities[same];
+    if (
+      same !== undefined &&
+      existing &&
+      windowEntityIdentity(existing) === windowEntityIdentity(entity)
+    ) {
+      entities[same] = {
+        ...existing,
+        aliases: [...new Set([...existing.aliases, ...entity.aliases])].slice(0, 20),
+        evidenceChunkIds: [
+          ...new Set([...existing.evidenceChunkIds, ...entity.evidenceChunkIds])
+        ].slice(0, 50)
+      };
+      renamed.set(entity.key, entity.key);
+      continue;
+    }
+    if (entities.length >= graphAnswerBounds.entities) {
+      dropped.entities += 1;
+      dropped.overLimit += 1;
+      continue;
+    }
+    let key = entity.key;
+    for (let suffix = 2; used.has(key); suffix += 1) key = `${entity.key.slice(0, 100)}_${suffix}`;
+    used.add(key);
+    renamed.set(entity.key, key);
+    entities.push(key === entity.key ? entity : { ...entity, key });
+  }
+  const relations = [...answer.output.relations];
+  for (const relation of completion.output.relations) {
+    const subjectEntityKey = renamed.get(relation.subjectEntityKey);
+    const objectEntityKey = renamed.get(relation.objectEntityKey);
+    if (!subjectEntityKey || !objectEntityKey) {
+      dropped.relations += 1;
+      dropped.unknownEntityKey += 1;
+      continue;
+    }
+    if (relations.length >= graphAnswerBounds.relations) {
+      dropped.relations += 1;
+      dropped.overLimit += 1;
+      continue;
+    }
+    relations.push({ ...relation, subjectEntityKey, objectEntityKey });
+  }
+  return {
+    answer: {
+      output: { entities, relations },
+      empty: [...new Set([...answer.empty, ...completion.empty])],
+      salvage: answer.salvage
+    },
+    dropped
+  };
+}
+
+/**
+ * Reads a window answer item by item (F3 D35's salvage): valid entities and relations are kept with
+ * their aliases resolved to chunk IDs, `empty` keeps only the aliases asked, and a strict `null`
+ * description reads as no description. Throws when the answer is not JSON or holds nothing valid.
+ */
+export function parseKnowledgeGraphWindowOutput(
+  output: unknown,
+  aliases: ReadonlyMap<string, string>
+): KnowledgeGraphWindowAnswer {
+  const value = parseJsonOutput(output);
+  const record =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const entities = Array.isArray(record?.entities)
+    ? record.entities.map((entity: unknown) => withoutNullMember(entity, "description"))
+    : record?.entities;
+  const salvage = salvageKnowledgeGraph(record ? { ...record, entities } : value, aliases);
+  if (salvage.nothingValid)
+    throw new StructuredItemsError("knowledge_graph_nothing_valid", salvage.problems);
+  const empty = Array.isArray(record?.empty)
+    ? [
+        ...new Set(
+          record.empty.filter(
+            (alias: unknown): alias is string => typeof alias === "string" && aliases.has(alias)
+          )
+        )
+      ]
+    : [];
+  return { output: salvage.output, empty, salvage };
+}
+
+/** The window prompt (F6 D15): the passages of one window, with the coverage contract. */
+export function buildKnowledgeGraphWindowPrompt(
+  source: { title: string; language: string },
+  passages: ReadonlyArray<KnowledgeGraphAtomicNoteInput>,
+  evidenceAliases: ReadonlyMap<string, string> = createEvidenceAliases(passages),
+  limits: KnowledgeGraphExtractionLimits = defaultKnowledgeGraphBatching.remoteWindowed
+): string {
+  return renderPrompt("graph.source_window", {
+    input_kind: graphInputLabel("source_chunks"),
+    relation_language: renderPrompt("shared.relation_language"),
+    evidence_aliases: [...evidenceAliases.keys()],
+    max_entities: limits.maxEntities,
+    max_relations: limits.maxRelations,
+    source_title: source.title,
+    source_language: source.language,
+    input_heading: graphInputHeading("source_chunks"),
+    graph_inputs: formatGraphInputs(passages, evidenceAliases, "source_chunks")
+  });
+}
+
+/**
+ * The window repair (F6 D15): the passages asked again (the whole window after an invalid answer,
+ * else only the unaccounted ones, under the aliases they had in the window) and what was wrong.
+ */
+export function buildKnowledgeGraphWindowRepairPrompt(
+  source: { title: string; language: string },
+  passages: ReadonlyArray<KnowledgeGraphAtomicNoteInput>,
+  evidenceAliases: ReadonlyMap<string, string>,
+  problems: string,
+  limits: KnowledgeGraphExtractionLimits = defaultKnowledgeGraphBatching.remoteWindowed
+): string {
+  return renderPrompt("graph.source_window.repair", {
+    input_kind: graphInputLabel("source_chunks"),
+    relation_language: renderPrompt("shared.relation_language"),
+    validation_errors: problems,
+    max_entities: limits.maxEntities,
+    max_relations: limits.maxRelations,
+    evidence_aliases: [...evidenceAliases.keys()],
+    source_title: source.title,
+    source_language: source.language,
+    input_heading: graphInputHeading("source_chunks"),
+    graph_inputs: formatGraphInputs(passages, evidenceAliases, "source_chunks")
+  });
 }
 
 export function buildKnowledgeGraphPrompt(
@@ -1220,6 +1692,43 @@ function groupChunks(
   return groups;
 }
 
+const utf8Bytes = (text: string): number => Buffer.byteLength(text, "utf8");
+
+/**
+ * Consecutive chunks grouped so that each call's summary prompt fits `budgetBytes` (F6 D15, L1),
+ * the budget the admission counts a prompt in (one token per UTF-8 byte, `summary-batching.ts`). A
+ * prompt's size is the template's (the larger of the one-call and the partial template, since the
+ * number of groups is not known yet) plus each chunk with its `[cN]` line and the blank line between
+ * chunks, exactly as `summaryPrompt` joins them. A chunk too large for any prompt is not cut: it is a
+ * group of its own, and the admission refuses that call visibly.
+ */
+function groupChunksWithinPromptBudget(
+  chunks: ReadonlyArray<{ id: string; content: string }>,
+  budgetBytes: number
+): Array<Array<{ id: string; content: string }>> {
+  const lone = { id: "", content: "" };
+  const header = (position: number) => `[c${position}]\n`;
+  const template =
+    Math.max(utf8Bytes(summaryPrompt([lone], false)), utf8Bytes(summaryPrompt([lone], true))) -
+    utf8Bytes(header(1));
+  const entry = (position: number, content: string) =>
+    (position > 1 ? 2 : 0) + utf8Bytes(header(position)) + utf8Bytes(content);
+  const groups: Array<Array<{ id: string; content: string }>> = [];
+  let current: Array<{ id: string; content: string }> = [];
+  let size = template;
+  for (const chunk of chunks) {
+    if (current.length > 0 && size + entry(current.length + 1, chunk.content) > budgetBytes) {
+      groups.push(current);
+      current = [];
+      size = template;
+    }
+    current.push(chunk);
+    size += entry(current.length, chunk.content);
+  }
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
+
 function groupAtomicNotes(
   notes: ReadonlyArray<KnowledgeGraphAtomicNoteInput>,
   maxCharacters: number
@@ -1340,21 +1849,33 @@ function resolveGraphEvidenceAliases(
   };
 }
 
+/**
+ * A batch's checkpoint key: its prompts' version and wording, the content language and its inputs. A
+ * window's key names the window prompts, so a checkpoint of a passage batch never stands for a
+ * window, nor the reverse.
+ */
 function knowledgeGraphBatchKey(
   notes: ReadonlyArray<KnowledgeGraphAtomicNoteInput>,
   namespace = "",
-  contentLanguage = "en"
+  contentLanguage = "en",
+  windowed = false
 ): string {
   const hash = createHash("sha256");
-  hash.update(`${knowledgeGraphPromptVersion}\0${contentLanguage}\0`);
-  const promptIdentity = changedPromptIdentity([
-    "graph.atomic_notes",
-    "graph.source_chunks",
-    "graph.catalog_metadata",
-    "graph.atomic_notes.repair",
-    "graph.source_chunks.repair",
-    "graph.catalog_metadata.repair"
-  ]);
+  hash.update(
+    `${windowed ? knowledgeGraphWindowPromptVersion : knowledgeGraphPromptVersion}\0${contentLanguage}\0`
+  );
+  const promptIdentity = changedPromptIdentity(
+    windowed
+      ? ["graph.source_window", "graph.source_window.repair"]
+      : [
+          "graph.atomic_notes",
+          "graph.source_chunks",
+          "graph.catalog_metadata",
+          "graph.atomic_notes.repair",
+          "graph.source_chunks.repair",
+          "graph.catalog_metadata.repair"
+        ]
+  );
   if (promptIdentity) hash.update(promptIdentity + "\0");
   for (const note of notes) {
     hash.update(note.id);
@@ -1451,6 +1972,14 @@ function structuredOutputRepairFeedback(error: unknown): string {
     return "- One or more evidenceChunkIds are not allowed. Use only the supplied chunk ids listed below.";
   }
   return "- The response failed the required structured-output schema. Match the schema and all consistency rules exactly.";
+}
+
+/** A strict answer's null member, which reads as an absent one. */
+function withoutNullMember(item: unknown, member: string): unknown {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) return item;
+  const record = item as Record<string, unknown>;
+  if (record[member] !== null) return item;
+  return Object.fromEntries(Object.entries(record).filter(([key]) => key !== member));
 }
 
 /**

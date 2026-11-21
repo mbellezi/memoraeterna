@@ -1,0 +1,210 @@
+/**
+ * What a harness run writes after the capture process is done (F6 T201): the sidecar of every PNG,
+ * the timing log of every surface, the contact sheets' HTML, and the failures only a harness run can
+ * find (a capture that is not what was asked for, a file that was planned and not written, an
+ * interaction step that did not run, a render that was not deterministic).
+ */
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+import type { LanguageCode } from "../../packages/i18n/src/index";
+import {
+  contactSheetHtml,
+  paginate,
+  sheetRows,
+  sheetWidth,
+  type SheetEntry
+} from "./contact-sheet";
+import type { JobFiles } from "./harness-plan";
+import {
+  buildSidecar,
+  determinismFailures,
+  timingLines,
+  verifyRendered,
+  type CaptureLine,
+  type CheckedResult,
+  type DeterminismLine,
+  type Sidecar,
+  type TimingLine
+} from "./verify";
+
+export interface HarnessOutputInput {
+  /** The run folder. */
+  outDirectory: string;
+  run: string;
+  locale: LanguageCode;
+  reducedMotion: boolean;
+  focus: string | null;
+  contactSheet: boolean;
+  shots: boolean;
+  /** The checkout the tool runs in and the main checkout (the record's PNGs are searched in both). */
+  root: string;
+  mainRoot: string;
+  jobs: readonly { surface: string; files?: JobFiles }[];
+  /** The page's reading of each job, by job index. */
+  results: ReadonlyMap<number, CheckedResult>;
+  captures: readonly CaptureLine[];
+  determinism: readonly DeterminismLine[];
+  /** `--determinism` was asked for: every job must leave a determinism line. */
+  determinismAsked: boolean;
+  /** Overrides for the tests: the commit and dirty flag. */
+  repository?: { commit: string | null; dirty: boolean | null };
+}
+
+export interface SheetJob {
+  html: string;
+  png: string;
+  width: number;
+}
+
+export interface HarnessOutputs {
+  sidecars: Sidecar[];
+  timings: TimingLine[];
+  failures: string[];
+  sheets: SheetJob[];
+  /** One line per surface for the console: paint times and the label drift. */
+  summary: string[];
+}
+
+export function repositoryState(root: string): { commit: string | null; dirty: boolean | null } {
+  const git = (args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    return {
+      commit: git(["rev-parse", "HEAD"]).trim(),
+      dirty: git(["status", "--porcelain"]).trim() !== ""
+    };
+  } catch {
+    return { commit: null, dirty: null };
+  }
+}
+
+const median = (values: readonly number[]): number | null => {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? null;
+};
+
+export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
+  const state = input.repository ?? repositoryState(input.root);
+  const failures: string[] = [];
+  const sidecars: Sidecar[] = [];
+  const bySurface = new Map<string, SheetEntry[]>();
+
+  for (const capture of input.captures) {
+    const result = input.results.get(capture.index);
+    if (!result) {
+      failures.push(`${capture.file}: written for a job that reported no result`);
+      continue;
+    }
+    const sidecar = buildSidecar(capture, result, {
+      run: input.run,
+      commit: state.commit,
+      dirty: state.dirty,
+      locale: input.locale,
+      reducedMotion: input.reducedMotion,
+      focus: input.focus
+    });
+    sidecars.push(sidecar);
+    const path = join(input.outDirectory, capture.sidecar);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(sidecar, null, 2)}\n`);
+    for (const problem of capture.problems ?? []) failures.push(`${capture.file}: ${problem}`);
+    bySurface.set(result.surface, [
+      ...(bySurface.get(result.surface) ?? []),
+      { file: capture.file, sidecar }
+    ]);
+  }
+
+  // The page's reading of each job against the plan: one failure per job, however many files it wrote.
+  for (const result of input.results.values())
+    failures.push(
+      ...verifyRendered(result, { locale: input.locale, reducedMotion: input.reducedMotion })
+    );
+
+  // Every check that was asked for must leave a result per job: a missing one is a failure, never a pass.
+  if (!input.shots) {
+    const asked = [
+      input.determinismAsked ? "--determinism" : null,
+      input.jobs.some((job) => (job.files?.vision.length ?? 0) > 0) ? "--vision" : null,
+      input.jobs.some((job) => (job.files?.interactions.length ?? 0) > 0) ? "--interact" : null,
+      input.contactSheet ? "--contact-sheet" : null
+    ].filter((flag) => flag !== null);
+    if (asked.length > 0)
+      failures.push(`${asked.join(", ")} asked for with --no-shots: nothing was checked`);
+  }
+  if (input.determinismAsked) {
+    const checked = new Set(input.determinism.map((line) => line.index));
+    for (const [index, result] of input.results)
+      if (!checked.has(index))
+        failures.push(
+          `${result.surface} ${result.mode} ${result.theme} ${result.width}${result.variant?.requested ? ` ${result.variant.requested}` : ""}: no determinism result (asked for, never reported)`
+        );
+  }
+  // A file that was planned and never reported is a failure of its own.
+  if (input.shots) {
+    const written = new Set(input.captures.map((capture) => capture.file));
+    input.jobs.forEach((job, index) => {
+      if (!job.files || !input.results.has(index)) return;
+      const planned = [
+        job.files.base.file,
+        ...job.files.vision.map((entry) => entry.file),
+        ...job.files.interactions.map((entry) => entry.file)
+      ];
+      for (const file of planned)
+        if (!written.has(file)) failures.push(`${file}: planned and not written`);
+    });
+  }
+  failures.push(...determinismFailures(input.determinism));
+
+  const timings = timingLines([...input.results.values()], input.determinism);
+  const summary: string[] = [];
+  const surfaces = [...new Set(timings.map((line) => line.surface))];
+  for (const surface of surfaces) {
+    const lines = timings.filter((line) => line.surface === surface);
+    const path = join(input.outDirectory, surface, "timing.jsonl");
+    mkdirSync(dirname(path), { recursive: true });
+    // The log accumulates: every run of the folder appends its lines, each with its run and language.
+    appendFileSync(
+      path,
+      `${lines.map((line) => JSON.stringify({ run: input.run, locale: input.locale, ...line })).join("\n")}\n`
+    );
+    const paints = lines.flatMap((line) => (line.layoutMs === null ? [] : [line.layoutMs]));
+    const drifts = lines.flatMap((line) => (line.labelDriftPx === null ? [] : [line.labelDriftPx]));
+    summary.push(
+      `  timing ${surface}: state laid out in (median) ${median(paints) ?? "n/a"} ms, max ${paints.length ? Math.max(...paints) : "n/a"} ms over ${paints.length}; label drift ${drifts.length ? `max ${Math.max(...drifts)} px` : "not reported"}`
+    );
+  }
+
+  const sheets: SheetJob[] = [];
+  if (input.contactSheet && input.shots) {
+    for (const [surface, entries] of bySurface) {
+      const folder = join(input.outDirectory, surface);
+      const recordPath = (file: string): string | null => {
+        for (const root of [input.mainRoot, input.root]) {
+          const absolute = join(root, "docs/design/f6-mockups", file);
+          if (existsSync(absolute)) return relative(folder, absolute);
+        }
+        return null;
+      };
+      // A rerun in the same language must not leave pages of an older, longer sheet behind; another language's sheets stay.
+      if (existsSync(folder))
+        for (const name of readdirSync(folder))
+          if (name.startsWith(`contact-sheet.${input.locale}`) && /\.(html|png)$/u.test(name))
+            rmSync(join(folder, name));
+      const pages = paginate(sheetRows(entries, recordPath));
+      pages.forEach((rows, index) => {
+        const stem = `contact-sheet.${input.locale}${index === 0 ? "" : `.${index + 1}`}`;
+        const html = join(folder, `${stem}.html`);
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(
+          html,
+          contactSheetHtml({ surface, run: input.run, page: index + 1, pages: pages.length, rows })
+        );
+        sheets.push({ html, png: join(folder, `${stem}.png`), width: sheetWidth });
+      });
+    }
+  }
+  return { sidecars, timings, failures, sheets, summary };
+}

@@ -245,7 +245,8 @@ export class QuestionsService {
         status: this.statusOf(item.id, item.status, before),
         createdAt: item.createdAt.toISOString(),
         updatedAt: item.updatedAt.toISOString(),
-        answerCount: item.answerCount
+        answerCount: item.answerCount,
+        citationCount: item.citationCount
       })),
       ...(page.nextCursor === null ? {} : { next: page.nextCursor })
     };
