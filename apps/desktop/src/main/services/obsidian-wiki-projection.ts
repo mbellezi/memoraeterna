@@ -1,3 +1,4 @@
+import { knowledgeConfig, type KnowledgeConfig } from "../config/knowledge.js";
 import { inspectMirrorAssets, projectMirrorAssets } from "./obsidian-asset-projection.js";
 import { createObsidianLayoutRepository } from "@app/db";
 import {
@@ -78,28 +79,10 @@ const INDEX = "7cfe90b4-11fb-447d-9673-849b6a3dc000",
  * crash resumes from the last cursor. There is no count cap: a file larger than `fileBytes` fails
  * alone, by name, and the pass goes on.
  */
-export interface ObsidianDeliveryConfig {
-  /** Targets one page delivers at most. */
-  pageTargets: number;
-  /** Rendered bytes after which a page stops; a page always delivers at least one target. */
-  pageBytes: number;
-  /** Work after which a page stops, so placements on the same worker wait at most about this long. */
-  pageMs: number;
-  /** The largest managed file (the sync worker refuses larger writes too). */
-  fileBytes: number;
-  /** Targets rendered at once inside a page. */
-  renderBatch: number;
-  /** Failed files a page result names (the count is always exact). */
-  reportedFailures: number;
-}
-export const obsidianDeliveryConfig: Readonly<ObsidianDeliveryConfig> = Object.freeze({
-  pageTargets: 200,
-  pageBytes: 4_000_000,
-  pageMs: 1_000,
-  fileBytes: 2_000_000,
-  renderBatch: 8,
-  reportedFailures: 50
-});
+/** The delivery pages and caps (`config/knowledge.ts`, `obsidianDelivery`). */
+export type ObsidianDeliveryConfig = KnowledgeConfig["obsidianDelivery"];
+export const obsidianDeliveryConfig: Readonly<ObsidianDeliveryConfig> =
+  knowledgeConfig.obsidianDelivery;
 export const projectionHash = (text: string) =>
   createHash("sha256").update(normalizeProjectionText(text)).digest("hex");
 const active = (s: StorageSettings) =>

@@ -1,6 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { CorpusRefusal, defaultCorpusSeed, readCorpusConfig } from "./corpus-runner.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { SpaceResolver } from "./topic-space.js";
+import {
+  CorpusRefusal,
+  CorpusRunner,
+  defaultCorpusSeed,
+  readCorpusConfig,
+  type CorpusConfig
+} from "./corpus-runner.js";
 
 const workspaceRoot = "/work/memora";
 const profile = `${workspaceRoot}/.cache/profiles/env-c`;
@@ -118,5 +129,67 @@ describe("the corpus runner's knobs", () => {
       read({ ...base, MEMORA_AI_CASSETTE: "record", MEMORA_TOPIC_CORPUS_MAX_TOKENS: "50000" })
     ).toMatchObject({ cassette: "record", maxTokens: 50000 });
     expect(read({ ...base, MEMORA_AI_CASSETTE: "replay" })).toMatchObject({ cassette: "replay" });
+  });
+});
+
+describe("the corpus runner's scratch gate on disk (F6 D27)", () => {
+  let directory = "";
+  afterEach(async () => {
+    if (directory) await rm(directory, { recursive: true, force: true });
+    directory = "";
+  });
+
+  /** Runs the preflight on `userDataPath`; the summary says which refusal stopped it. */
+  async function attempt(userDataPath: string, workspaceRoot: string) {
+    const config: CorpusConfig = {
+      directory: join(workspaceRoot, ".cache", "corpus"),
+      stages: ["seed"],
+      holdout: null,
+      articleLimit: null,
+      seed: defaultCorpusSeed,
+      maxTokens: null,
+      exit: false,
+      cassette: null,
+      workspaceRoot,
+      userDataPath
+    };
+    const summary = await new CorpusRunner({
+      config,
+      getPool: () => null,
+      service: { holdTopicJobs: vi.fn(), releaseTopicJobs: async () => undefined },
+      triggers: { place: vi.fn(), sweep: vi.fn() } as never,
+      spaceResolver: {} as SpaceResolver,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      summaryDirectory: join(workspaceRoot, "summaries"),
+      quit: vi.fn()
+    }).run();
+    return { reason: summary.reason ?? "" };
+  }
+
+  it("refuses the default userData, a sibling and a link out of the scratch root; accepts a nightly base", async () => {
+    directory = await realpath(await mkdtemp(join(tmpdir(), "memora-corpus-gate-")));
+    const nightly = join(directory, ".cache/f6/scratch/nightly/20261128T003000Z");
+    const base = join(nightly, "base");
+    const sibling = join(directory, ".cache/f6/scratch-sibling/nightly/run/base");
+    const outside = join(directory, "outside/owner-profile");
+    for (const folder of [base, sibling, outside]) await mkdir(folder, { recursive: true });
+    await symlink(outside, join(nightly, "escape"));
+    // A stand-in for the default userData, made inside the temp tree, so it is refused for its place.
+    const defaultPath = join(directory, "home/Library/Application Support/@app/desktop");
+    await mkdir(defaultPath, { recursive: true });
+
+    for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
+      expect((await attempt(refused, directory)).reason, refused).toMatch(/^outsideProfiles:/u);
+    }
+    // Past the scratch gate the next check speaks: this folder has no DEV database descriptor.
+    const accepted = await attempt(base, directory);
+    expect(accepted.reason).toMatch(/^notDevelopmentDatabase:/u);
+  });
+
+  it("still takes a profile inside .cache/profiles/", async () => {
+    directory = await realpath(await mkdtemp(join(tmpdir(), "memora-corpus-gate-")));
+    const profile = join(directory, ".cache/profiles/env-c");
+    await mkdir(profile, { recursive: true });
+    expect((await attempt(profile, directory)).reason).toMatch(/^notDevelopmentDatabase:/u);
   });
 });

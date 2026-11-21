@@ -33,7 +33,7 @@ import { createRelationCallBudget } from "./relation-call-budget.js";
 export { relationExplainBackfillJobType };
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
-const dayMs = 86_400_000;
+const msPerDay = 86_400_000;
 
 /** The pass's own dedupe key: one pass queued at a time. */
 export const relationExplainBackfillPassKey = `${relationExplainBackfillJobType}:pass`;
@@ -101,7 +101,7 @@ export async function runExplainBackfillPass(
   const remaining = Math.max(0, config.dailyRelations - counted.calls);
   if (remaining === 0) return { remaining, queued: 0 };
   const candidates = await createRelationExplanationRepository(pool).backfillCandidates({
-    openedSince: new Date(options.now.getTime() - config.openedWithinDays * dayMs),
+    openedSince: new Date(options.now.getTime() - config.openedWithinDays * msPerDay),
     limit: remaining,
     jobType: relationExplainBackfillJobType
   });

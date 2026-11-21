@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { defaultChunkingConfig } from "@app/domain";
 import { sha256 } from "./markdown-normalizer.js";
 import type { ConversionBlock } from "./types.js";
 
@@ -28,8 +29,8 @@ export function chunkMarkdown(
   blocks: ConversionBlock[] = [],
   options: ChunkMarkdownOptions = {}
 ): MarkdownChunk[] {
-  const target = options.targetCharacters ?? 1_600;
-  const maximum = options.maxCharacters ?? 2_400;
+  const target = options.targetCharacters ?? defaultChunkingConfig.targetCharacters;
+  const maximum = options.maxCharacters ?? defaultChunkingConfig.maxCharacters;
   const sections = splitSections(markdown, maximum);
   const chunks: MarkdownChunk[] = [];
   let pending: typeof sections = [];
