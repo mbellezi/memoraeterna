@@ -14,11 +14,20 @@ import {
 } from "@app/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { armExportSchema, readArmExport, type Db } from "./ingestion-ab-export.ts";
+import {
+  armExportSchema,
+  readArmExport,
+  type ArmExport,
+  type Db,
+  type ExportInput
+} from "./ingestion-ab-export.ts";
+import { proveWindow, type ArmAttempt } from "./ingestion-ab-verdict.ts";
 
 // The export's SQL on a real PostgreSQL database built from the product's migrations: every statement runs against the
 // real schema (column names, the `?` operator on jsonb, the lateral join on monitoring_operations, the arrays). The
-// library is invented: a book with a chapter, one article, a few calls, entities and a summary.
+// library is invented: a book with a chapter, one article, a few calls, entities and a summary. The window coverage is
+// read from the receipts (`knowledge_generations.metadata.window.coverage`), never from monitoring operations, which
+// the product writes only while debug mode is on (`monitoring-service.ts`): this database has none, as an A/B profile.
 const workspace = resolve(import.meta.dirname, "..", "..");
 const sidecar = resolvePostgresSidecarPaths({ cwd: workspace, env: process.env });
 const sidecarInstalled = existsSync(join(sidecar.binDir, "postgres"));
@@ -37,6 +46,56 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
     run: randomUUID()
   };
   const started = new Date("2026-11-21T00:00:00.000Z");
+  /**
+   * A window receipt's metadata as the product writes it (`knowledge-service.ts`: `generationReceipt.metadata`, its
+   * `window` block with the `windowCoverage` object under `coverage`); `ingestion-ab-export.test.ts` pins the keys
+   * against the product's source, so a renamed field breaks that test.
+   */
+  const receiptMetadata = (coverage: Record<string, unknown> | null) => ({
+    graphModes: ["source_chunks"],
+    batchLimits: { maxEntities: 100, maxRelations: 200 },
+    window: {
+      maxInputCharacters: 10500,
+      maxEntities: 100,
+      maxRelations: 200,
+      promptVersion: "knowledge-graph-window-v1",
+      promptFingerprint: "fp-window",
+      ...(coverage ? { coverage } : {})
+    },
+    promptVersion: "knowledge-graph-v1",
+    promptFingerprint: "fp-graph"
+  });
+  const coverageBlock = (
+    windows: number,
+    passages: number,
+    extra: Record<string, unknown> = {}
+  ) => ({
+    windows,
+    passages,
+    coverage_repairs: 0,
+    failed_coverage_repairs: 0,
+    unaccounted_passages: 0,
+    unaccounted_chunk_ids: [],
+    dropped_entities_at_bounds: 0,
+    dropped_relations_at_bounds: 0,
+    ...extra
+  });
+  const exportInput = (roots: ExportInput["roots"]): ExportInput => ({
+    roots,
+    startedAt: started,
+    database: { host: "127.0.0.1", port: null, name: "fixture" }
+  });
+  const dbOf = (): Db => ({
+    query: async <T>(text: string, values?: readonly unknown[]) =>
+      (await pool.query(text, values as unknown[])) as unknown as { rows: T[] }
+  });
+  const bothRoots = [
+    { key: "book-key", sourceItemId: id.book },
+    { key: "article-key", sourceItemId: id.article }
+  ];
+  /** An arm as the verdict reads it: only what the window proof looks at. */
+  const attemptOf = (exported: ArmExport, windowAnswers: number) =>
+    ({ facts: { arm: "B1", export: exported }, share: { windowAnswers } }) as unknown as ArmAttempt;
 
   beforeAll(async () => {
     workDir = await mkdtemp(join(tmpdir(), "memora-ab-export-"));
@@ -123,28 +182,24 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
       "insert into ingestion_run_stages (ingestion_run_id, stage, status, skip_reason) values ($1, 'sourceMatching', 'skipped', 'waiting_for_decider')",
       [id.run]
     );
-    // T183's receipt of a windowed graph generation and its coverage operation.
+    // T183's receipts of two windowed graph generations, with their coverage blocks. No monitoring row is written: the
+    // profile runs with debug mode off, which drops `operation` rows (`graph_window_coverage` among them).
     await query(
-      "insert into knowledge_generations (source_item_id, stage, metadata) values ($1, 'knowledgeGraph', $2::jsonb)",
+      "insert into knowledge_generations (source_item_id, stage, metadata) values ($1, 'knowledgeGraph', $2::jsonb), ($3, 'knowledgeGraph', $4::jsonb)",
       [
         id.chapter,
-        JSON.stringify({
-          window: { maxInputCharacters: 10500, promptVersion: "knowledge-graph-window-v1" }
-        })
-      ]
-    );
-    await query(
-      "insert into monitoring_operations (kind, operation, stage, status, details, started_at) values ('operation', 'graph_window_coverage', 's', 'succeeded', $1::jsonb, '2026-11-21T00:00:30Z')",
-      [
-        JSON.stringify({
-          windows: 3,
-          passages: 7,
-          coverage_repairs: 2,
-          failed_coverage_repairs: 1,
-          unaccounted_passages: 0,
-          dropped_entities_at_bounds: 4,
-          dropped_relations_at_bounds: 5
-        })
+        JSON.stringify(
+          receiptMetadata(
+            coverageBlock(3, 7, {
+              coverage_repairs: 2,
+              failed_coverage_repairs: 1,
+              dropped_entities_at_bounds: 4,
+              dropped_relations_at_bounds: 5
+            })
+          )
+        ),
+        id.article,
+        JSON.stringify(receiptMetadata(coverageBlock(2, 5)))
       ]
     );
     // Three calls: a live remote graph call naming the chapter, a replayed ranker call with no sources but a job, and
@@ -201,18 +256,7 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
   });
 
   it("reads the tree, calls, entities, summaries, stages and fingerprints of a run against the real schema", async () => {
-    const db: Db = {
-      query: async <T>(text: string, values?: readonly unknown[]) =>
-        (await pool.query(text, values as unknown[])) as unknown as { rows: T[] }
-    };
-    const exported = await readArmExport(db, {
-      roots: [
-        { key: "book-key", sourceItemId: id.book },
-        { key: "article-key", sourceItemId: id.article }
-      ],
-      startedAt: started,
-      database: { host: "127.0.0.1", port: null, name: "fixture" }
-    });
+    const exported = await readArmExport(dbOf(), exportInput(bothRoots));
     expect(() => armExportSchema.parse(exported)).not.toThrow();
     expect(exported.tree.map((node) => [node.path, node.chunks, node.chunkChars ?? []])).toEqual([
       ["article-key", 1, [12]],
@@ -262,17 +306,24 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
     ]);
     expect(exported.graphPromptFingerprints).toEqual(["fp-graph"]);
     expect(exported.noteRelations).toBe(0);
-    expect(exported.windowReceipts).toEqual([
+    expect([...exported.windowReceipts].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      {
+        path: "article-key",
+        maxInputCharacters: 10500,
+        promptVersion: "knowledge-graph-window-v1"
+      },
       {
         path: "book-key/Chapter",
         maxInputCharacters: 10500,
         promptVersion: "knowledge-graph-window-v1"
       }
     ]);
+    // Summed over the two receipts' coverage blocks.
     expect(exported.windowCoverage).toEqual({
-      operations: 1,
-      windows: 3,
-      passages: 7,
+      operations: 2,
+      receiptsWithoutCoverage: 0,
+      windows: 5,
+      passages: 12,
       coverageRepairs: 2,
       failedCoverageRepairs: 1,
       unaccountedPassages: 0,
@@ -280,6 +331,59 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
       droppedRelationsAtBounds: 5
     });
     expect(exported.calls[0]).toMatchObject({ provider: "p", modelId: "m" });
+  });
+
+  it("proves a windowed arm from the receipts alone: a debug-off database has no coverage operation row", async () => {
+    const operations = await pool.query(
+      "select count(*)::int as n from monitoring_operations where operation = 'graph_window_coverage'"
+    );
+    expect(operations.rows[0].n).toBe(0);
+    const exported = await readArmExport(dbOf(), exportInput(bothRoots));
+    // The regression: the arm ran its coverage contract, the receipts say so, and the arm is valid.
+    expect(() => proveWindow(attemptOf(exported, 5))).not.toThrow();
+  });
+
+  it("voids a windowed arm whose summed windows are not the window answers", async () => {
+    const exported = await readArmExport(dbOf(), exportInput(bothRoots));
+    expect(() => proveWindow(attemptOf(exported, 6))).toThrow(
+      /sum to 5 windows but its cassette holds 6 window answers/
+    );
+    expect(() => proveWindow(attemptOf(exported, 4))).toThrow(/sum to 5 windows/);
+  });
+
+  it("counts a window receipt that carries no coverage block, and the arm is void", async () => {
+    const extra = await pool.query(
+      "insert into knowledge_generations (source_item_id, stage, metadata) values ($1, 'knowledgeGraph', $2::jsonb) returning id",
+      [id.book, JSON.stringify(receiptMetadata(null))]
+    );
+    try {
+      const exported = await readArmExport(dbOf(), exportInput(bothRoots));
+      expect(exported.windowReceipts).toHaveLength(3);
+      expect(exported.windowCoverage).toMatchObject({
+        operations: 2,
+        receiptsWithoutCoverage: 1,
+        windows: 5
+      });
+      expect(() => proveWindow(attemptOf(exported, 5))).toThrow(
+        /1 of 3 window receipts without a coverage block/
+      );
+    } finally {
+      await pool.query("delete from knowledge_generations where id = $1", [extra.rows[0].id]);
+    }
+  });
+
+  it("reads no coverage from a generation that is not windowed", async () => {
+    const plain = await pool.query(
+      "insert into knowledge_generations (source_item_id, stage, metadata) values ($1, 'knowledgeGraph', $2::jsonb) returning id",
+      [id.book, JSON.stringify({ graphModes: ["source_chunks"] })]
+    );
+    try {
+      const exported = await readArmExport(dbOf(), exportInput(bothRoots));
+      expect(exported.windowReceipts).toHaveLength(2);
+      expect(exported.windowCoverage).toMatchObject({ operations: 2, receiptsWithoutCoverage: 0 });
+    } finally {
+      await pool.query("delete from knowledge_generations where id = $1", [plain.rows[0].id]);
+    }
   });
 
   it("opens no write: the session is read-only for every statement it runs", async () => {

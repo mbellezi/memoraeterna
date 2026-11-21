@@ -466,6 +466,35 @@ describe("an arm report", () => {
     expect(markdown).toContain("Live embeddings that are not the note layer's");
   });
 
+  it("says the coverage is read from the receipts, and names an export a later tool read again", async () => {
+    await init();
+    await fileArm("A1");
+    const folder = join(abFolder(root, run), "A1");
+    const first = await writeArmReport(root, run, "A1", 1);
+    const plain = renderArmMarkdown(first.report);
+    expect(plain).toContain("coverage read from the receipts' coverage blocks");
+    expect(plain).not.toContain("coverage operations");
+    expect(plain).not.toContain("Export read again");
+    expect(first.report).not.toHaveProperty("exportReread");
+    const exported = JSON.parse(await readFile(join(folder, "export.json"), "utf8"));
+    await writeFile(
+      join(folder, "export.json"),
+      JSON.stringify({
+        ...exported,
+        tool: { commit: "b".repeat(40), dirty: false },
+        replaces: { file: "export.1.json", exportedAt: "2026-11-21T06:17:00.000Z", tool: null }
+      })
+    );
+    const { report } = await writeArmReport(root, run, "A1", 1);
+    expect(report.exportReread).toMatchObject({
+      replaced: { file: "export.1.json", tool: null },
+      tool: { commit: "b".repeat(40), dirty: false }
+    });
+    expect(renderArmMarkdown(report)).toContain(
+      `Export read again (--export --replace): the export of 2026-11-21T06:17:00.000Z, kept as export.1.json, was read by an earlier tool that recorded no commit; the run's build commit is ${commit}; this one was read at ${exported.exportedAt} by tool commit ${"b".repeat(40)}`
+    );
+  });
+
   it("lists the raises of the cap and keeps a raised arm valid (F6 D54)", async () => {
     await init();
     await fileArm("A1");
