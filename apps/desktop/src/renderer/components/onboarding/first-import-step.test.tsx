@@ -160,6 +160,11 @@ describe("onboarding's step 3: the first source in two gestures", () => {
     expect(text()).toContain("37%");
     // The import under way has its plan: the mode cannot be changed meanwhile.
     expect(button(en("addFlow.modes.storeOnly.name"))?.disabled).toBe(true);
+    // The mode the import uses stays marked while the group rests.
+    const chosen = button(en("addFlow.modes.secondBrain.name"));
+    expect(chosen?.getAttribute("data-state")).toBe("on");
+    expect(chosen?.className).toContain("disabled:data-[state=on]:bg-surface");
+    expect(button(en("addFlow.modes.storeOnly.name"))?.getAttribute("data-state")).toBe("off");
     await dom.act(() =>
       events.emit({
         type: "import.progress",
@@ -213,4 +218,82 @@ describe("onboarding's step 3: the first source in two gestures", () => {
       expect(button("Choose file")?.disabled).toBe(false);
     }
   );
+});
+
+describe("a file dropped on step 3", () => {
+  const ready = (name: string, n: number) => ({
+    status: "ready" as const,
+    fileToken: `00000000-0000-4000-8000-0000000000${n}`,
+    name,
+    size: 10,
+    kind: "pdf",
+    mimeType: "application/pdf",
+    draft: alienistaFile.draft
+  });
+  const drop = async (names: string[]) => {
+    const files = names.map((name) => ({ name }));
+    const event = new dom.window.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files, items: [] } });
+    await dom.act(() => void dom.window.dispatchEvent(event));
+    return event;
+  };
+
+  it("starts the import with the dropped file, in the shown mode, and lands on it", async () => {
+    installApp({
+      ...writer,
+      "ingestion.prepareDroppedFiles": (files: Array<{ name: string }>) =>
+        files.map((file) => ready(file.name, 11)),
+      "ingestion.importFile": { sourceItemId: "s-9", jobId: "j-9", duplicate: null }
+    });
+    const onSaved = vi.fn();
+    await dom.render(<FirstImportStep t={en} onSaved={onSaved} />);
+    await settle();
+    const event = await drop(["paper.pdf"]);
+    await settle(5);
+    expect(event.defaultPrevented).toBe(true);
+    expect(called("ingestion.extractFileMetadata")).toHaveLength(0);
+    const request = called("ingestion.importFile")[0]!.args as {
+      fileToken: string;
+      processingPlan: unknown;
+    };
+    expect(request.fileToken).toBe(ready("paper.pdf", 11).fileToken);
+    expect(request.processingPlan).toEqual(planOfMode("secondBrain"));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved.mock.calls[0]![0]).toBe("s-9");
+  });
+
+  it("lands on the first of several files, and the others follow it into the Library", async () => {
+    installApp({
+      ...writer,
+      "ingestion.prepareDroppedFiles": (files: Array<{ name: string }>) =>
+        files.map((file, index) => ready(file.name, 20 + index)),
+      "ingestion.importFile": () => ({ sourceItemId: "s-1", jobId: null, duplicate: null })
+    });
+    const onSaved = vi.fn();
+    await dom.render(<FirstImportStep t={en} onSaved={onSaved} />);
+    await settle();
+    await drop(["one.pdf", "two.pdf", "three.pdf"]);
+    await settle(8);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(called("ingestion.importFile")).toHaveLength(3);
+  });
+
+  it("says a refused file as the step's own state and imports nothing", async () => {
+    installApp({
+      ...writer,
+      "ingestion.prepareDroppedFiles": (files: Array<{ name: string }>) =>
+        files.map((file) => ({ status: "refused", name: file.name, reason: "unsupported" }))
+    });
+    const onReadState = vi.fn();
+    const onSaved = vi.fn();
+    await dom.render(<FirstImportStep t={en} onSaved={onSaved} onReadState={onReadState} />);
+    await settle();
+    await drop(["song.mp3"]);
+    await settle(5);
+    expect(called("ingestion.importFile")).toHaveLength(0);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onReadState).toHaveBeenLastCalledWith("error");
+    expect(text()).toContain("Format not accepted");
+    expect(button("Choose file")?.disabled).toBe(false);
+  });
 });

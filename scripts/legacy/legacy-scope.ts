@@ -471,7 +471,7 @@ export const legacyScope: LegacyScope = {
       pattern: `${R}/components/onboarding/import-estimate.ts`,
       reachedBy: "tests",
       reason:
-        "the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; the owner decides whether the rebuilt import shows the estimate, else it goes with that test"
+        "the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip; owner question 33); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; it goes with its test if the answer is no"
     },
     {
       pattern: `${R}/workspace/test-panels/*.panel.tsx`,
@@ -504,23 +504,14 @@ export const legacyScope: LegacyScope = {
 
   watchList: [
     {
-      path: `${R}/components/onboarding/ImportEstimateChip.tsx`,
-      reason:
-        "reached only through ImportView at writing: T202's rebuild imports it or T208 deletes it (with `renderer-sources.test.ts:23`)"
-    },
-    {
       path: `${R}/components/onboarding/import-estimate.ts`,
       reason:
-        "reached only through ImportView at writing: T202 keeps it (spec: re-pointed to `W/add/plan-options.ts`) or T208 deletes it with `import-estimate.test.ts`"
-    },
-    {
-      path: `${R}/components/ui/cover-image.tsx`,
-      reason:
-        "reached only through ImportView at writing: the import design's real cover (frames 4a/4b) keeps it, else T208 deletes it (and the exclusion at `primitives.test.tsx:417`)"
+        "reached only by tests since the swap: the rebuilt import draws no cost chip (owner question 33); it goes with its test if the answer is no"
     },
     {
       path: `${R}/lib/cover-cache.ts`,
-      reason: "reached only through ImportView at writing: goes or stays with `cover-image.tsx`"
+      reason:
+        "reached only through ImportView at writing; the rebuilt composer reads it (`W/panels/import/Composer.tsx`), so it stays"
     }
   ],
 

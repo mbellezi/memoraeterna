@@ -80,3 +80,23 @@ export function useWindowDrop(onFiles: (files: File[]) => void, enabled = true):
 
   return drag;
 }
+
+/**
+ * The window never navigates to a dropped file, whatever is on screen: the first run, the failed
+ * database screen and the loading screen have no drop handler of their own, and Chromium would open
+ * the file in place of the app. A drag that carries files is taken here (`preventDefault`); the
+ * screens that import them (`useWindowDrop`) read the same event. Text and links pass untouched.
+ */
+export function useSwallowFileDrops(): void {
+  useEffect(() => {
+    const take = (event: DragEvent) => {
+      if (dragCarriesFiles(event.dataTransfer)) event.preventDefault();
+    };
+    window.addEventListener("dragover", take);
+    window.addEventListener("drop", take);
+    return () => {
+      window.removeEventListener("dragover", take);
+      window.removeEventListener("drop", take);
+    };
+  }, []);
+}

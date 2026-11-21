@@ -39,6 +39,14 @@ const leaveCopy: LeaveCopy = {
   discard: "addFlow.importPanel.leave.discard"
 };
 
+/** The edit form's own question (`SourceEditForm`'s Esc): one wording for every way out of an edit. */
+const editLeaveCopy: LeaveCopy = {
+  title: "import.leave.title",
+  description: "import.leave.editBody",
+  keep: "shell.actions.cancel",
+  discard: "import.leave.confirm"
+};
+
 /**
  * The panels hold a long form or a composed text, so the panel registers a leave guard: a close, a
  * Back or a fold into a spine asks first while something was entered (the host says so through
@@ -95,7 +103,7 @@ export function Component({
       {guard.leaving ? (
         <NoteLeaveDialog
           t={t}
-          copy={leaveCopy}
+          copy={editedSourceId(address) ? editLeaveCopy : leaveCopy}
           onKeepEditing={guard.keep}
           onDiscard={guard.discard}
         />

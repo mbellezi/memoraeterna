@@ -215,6 +215,8 @@ function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" }) {
         <FirstImportStep
           t={t}
           onSaved={() => undefined}
+          // The first run is the surface here: the step's own frame would stand in for it.
+          ownFrame={false}
           {...(step === "importing"
             ? {
                 initialProgress: {

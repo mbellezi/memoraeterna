@@ -34,6 +34,7 @@ import { ExploreNavigator, hoistAction } from "./workspace/destinations/explore/
 import { ContextDockContext } from "./workspace/context-dock";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
 import { useAddFlow } from "./workspace/add/use-add-flow";
+import { useSwallowFileDrops } from "./workspace/add/use-window-drop";
 import { showImportPanelActions, showSourceActions } from "./workspace/add/add-navigation";
 import { AddSourceContext } from "./workspace/workspace-bridge";
 import { QuickLookHost } from "./workspace/QuickLook";
@@ -128,6 +129,8 @@ export function App({
   }, [hasLoadedAppData, appSettings.themeMode]);
   // Assistive technology and the browser read the interface language from the document.
   useDocumentLanguage(appSettings.language);
+  // A file dropped where nothing imports it is swallowed, never opened in place of the app.
+  useSwallowFileDrops();
   // A section of Settings v2 saves through main; the app follows what main announces (F5 T162).
   useFollowSavedSettings({
     enabled: hasLoadedAppData,

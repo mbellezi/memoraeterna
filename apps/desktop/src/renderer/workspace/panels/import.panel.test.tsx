@@ -29,8 +29,12 @@ vi.mock("./import/SourceEditForm", () => ({
   }
 }));
 vi.mock("../../components/note-page/NoteLeaveDialog", () => ({
-  NoteLeaveDialog: (props: { onKeepEditing: () => void; onDiscard: () => void }) => (
-    <div role="alertdialog">
+  NoteLeaveDialog: (props: {
+    copy: { title: string; description: string };
+    onKeepEditing: () => void;
+    onDiscard: () => void;
+  }) => (
+    <div role="alertdialog" data-title={props.copy.title} data-description={props.copy.description}>
       <button id="keep" onClick={props.onKeepEditing} />
       <button id="discard" onClick={props.onDiscard} />
     </div>
@@ -138,6 +142,38 @@ describe("the import panel's leave guard", () => {
     const go = vi.fn();
     guard?.(go);
     expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks an edit in the edit form's own words, and a new import in the import's", async () => {
+    await dom.act(() => panels.onDirtyChange?.(true));
+    await dom.act(() => guard?.(vi.fn()));
+    expect(dialog()?.getAttribute("data-description")).toBe(
+      "addFlow.importPanel.leave.description"
+    );
+    await dom.dispose();
+    dom = createTestDom();
+    (dom.window as unknown as { app: unknown }).app = {
+      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
+      knowledge: { getSourceDetail: async () => detail }
+    };
+    await dom.render(
+      <Component
+        t={en}
+        address={`memora://import?source=${sourceId}`}
+        mode="full"
+        active
+        onState={() => undefined}
+        onPlace={() => undefined}
+        onOpen={onOpen}
+        onLeaveGuard={(next) => {
+          guard = next;
+        }}
+      />
+    );
+    await dom.act(async () => undefined);
+    await dom.act(() => panels.onDirtyChange?.(true));
+    await dom.act(() => guard?.(vi.fn()));
+    expect(dialog()?.getAttribute("data-description")).toBe("import.leave.editBody");
   });
 
   it("closes the panel on Cancel, and asks nothing once the form reported itself clean", async () => {

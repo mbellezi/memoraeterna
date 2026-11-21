@@ -396,10 +396,12 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
       page.getByRole("heading", { level: 1, name: `${bookTitle} (revised)` }).first()
     ).toBeVisible({ timeout: 60_000 });
     await captureAndCheck(session, 5, "source-edited");
-    // Neither door made an AI request.
+    // The harness exposes only the cassette's misses (no request or hit count): this proves that
+    // neither door asked for an AI call the cassette does not hold ("Só guardar" and an edit ask
+    // for none), not that they asked for none.
     expect(
       (await cassetteMisses(cassetteDir)).total - missesBefore.total,
-      "the import's other doors made a call the cassette does not hold"
+      "the import's other doors made a call the cassette does not hold (a new miss)"
     ).toBe(missed);
   } finally {
     // A record run whose journey stopped after Cmd-N still lets the import's work settle.

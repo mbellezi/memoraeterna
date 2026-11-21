@@ -15,6 +15,8 @@ import { DropZone } from "./ImportStart";
 import { SectionLabel } from "./page-parts";
 import { savedStatus } from "./ImportPanelNext";
 import { cn } from "../../../lib/cn";
+import type { DroppedRefusal } from "../../../../shared/ipc-drop";
+import { useWindowDrop } from "../../add/use-window-drop";
 
 const thread: readonly MessageKey[] = [
   "import.firstStep.thread.read",
@@ -22,6 +24,16 @@ const thread: readonly MessageKey[] = [
   "import.firstStep.thread.place",
   "import.firstStep.thread.gardener"
 ];
+
+/** A dropped file's refusal as the error `readErrorOf` tells apart (frame 2d's reasons). */
+const refusalErrors: Readonly<Record<DroppedRefusal, string>> = {
+  notAFile: "errors.common.unknown",
+  symlink: "errors.common.unknown",
+  empty: "errors.ingestion.noText",
+  tooLarge: "errors.common.fileTooLarge",
+  unsupported: "errors.common.unsupportedFile",
+  unreadable: "errors.common.unknown"
+};
 
 const agreed: readonly MessageKey[] = [
   "import.firstStep.agreed.local",
@@ -56,6 +68,7 @@ export function FirstImportStep({
   onNote,
   autoChooseFile = false,
   initialProgress = null,
+  ownFrame = true,
   onReadState
 }: {
   t: Translator;
@@ -67,6 +80,11 @@ export function FirstImportStep({
   autoChooseFile?: boolean;
   /** Screens only: the import is under way, at this progress. */
   initialProgress?: FileImportProgress | null;
+  /**
+   * Whether the step is its own surface (`first-import-step`, what J1 reads). The onboarding
+   * screen, which is the surface there, passes false so the step's frame does not stand in for it.
+   */
+  ownFrame?: boolean;
   onReadState?: (state: "ready" | "empty" | "error") => void;
 }) {
   const writerReady = useWriterRouteReady(active);
@@ -79,6 +97,8 @@ export function FirstImportStep({
   const [progress, setProgress] = useState<FileImportProgress | null>(initialProgress);
   const [failure, setFailure] = useState<ReadError | null>(null);
   const runId = useRef<string | null>(null);
+  /** One import at a time, whichever door it came through (the button or a drop). */
+  const working = useRef(false);
 
   useEffect(
     () =>
@@ -109,6 +129,8 @@ export function FirstImportStep({
   }, [failure, onReadState]);
 
   async function chooseFile() {
+    if (working.current) return;
+    working.current = true;
     const requestId = window.crypto.randomUUID();
     runId.current = requestId;
     setFailure(null);
@@ -135,8 +157,58 @@ export function FirstImportStep({
       setFailure(readErrorOf(error));
     } finally {
       runId.current = null;
+      working.current = false;
     }
   }
+
+  /**
+   * Files dropped on the window (the workspace is not mounted during the first run, so its drop
+   * overlay is not listening): the first file takes the button's path, with the mode shown. The app
+   * lands on it; the others then follow it into the Library one at a time, as Add's drop does (a
+   * failure among them has no screen to show on once the first run has gone).
+   */
+  async function importDropped(files: File[]) {
+    if (working.current || files.length === 0) return;
+    working.current = true;
+    setFailure(null);
+    setProgress({
+      requestId: window.crypto.randomUUID(),
+      stage: "selecting_file",
+      progress: 0.01
+    });
+    try {
+      const [first, ...rest] = files;
+      const plan = await settledPlan();
+      const importOne = async (file: File) => {
+        const [prepared] = await window.app.ingestion.prepareDroppedFiles([file]);
+        if (!prepared) throw new Error("errors.common.unknown");
+        if (prepared.status === "refused") throw new Error(refusalErrors[prepared.reason]);
+        return window.app.ingestion.importFile({
+          fileToken: prepared.fileToken,
+          descriptor: descriptorFromFile({
+            fileName: prepared.name,
+            mimeType: prepared.mimeType,
+            draft: prepared.draft
+          }),
+          duplicatePolicy: "ignore",
+          processingPlan: plan
+        });
+      };
+      const result = await importOne(first!);
+      if (!result) {
+        setProgress(null);
+        return;
+      }
+      onSaved(result.sourceItemId, savedStatus(result));
+      for (const file of rest) await importOne(file).catch(() => null);
+    } catch (error) {
+      setProgress(null);
+      setFailure(readErrorOf(error));
+    } finally {
+      working.current = false;
+    }
+  }
+  useWindowDrop((files) => void importDropped(files), active);
 
   useEffect(() => {
     if (autoChooseFile) queueMicrotask(() => void chooseFile());
@@ -149,16 +221,19 @@ export function FirstImportStep({
     <div
       className="grid gap-7"
       aria-busy={writerReady === null || undefined}
-      data-surface="first-import-step"
-      data-state={
-        failure !== null
-          ? failure === "noText"
-            ? "empty"
-            : "error"
-          : writerReady === null
-            ? "loading"
-            : "success"
-      }
+      {...(ownFrame
+        ? {
+            "data-surface": "first-import-step",
+            "data-state":
+              failure !== null
+                ? failure === "noText"
+                  ? "empty"
+                  : "error"
+                : writerReady === null
+                  ? "loading"
+                  : "success"
+          }
+        : {})}
     >
       <p className="m-0 max-w-[37.5rem] text-base leading-7 text-secondary-foreground">
         {t("import.firstStep.lead")}
@@ -236,7 +311,17 @@ export function FirstImportStep({
           className="flex-wrap"
         >
           {importModes.map((mode) => (
-            <ToggleGroupItem key={mode} value={mode}>
+            <ToggleGroupItem
+              key={mode}
+              value={mode}
+              // While the file is read the group rests, but the mode the import uses stays marked:
+              // the shared segment draws its pressed look only when enabled.
+              className={cn(
+                "disabled:data-[state=on]:bg-surface disabled:data-[state=on]:font-semibold",
+                "disabled:data-[state=on]:text-foreground disabled:data-[state=on]:opacity-100",
+                "disabled:data-[state=on]:[box-shadow:0_0_0_1px_var(--border-strong)]"
+              )}
+            >
               {t(modeCopy(mode, readiness).name)}
             </ToggleGroupItem>
           ))}
