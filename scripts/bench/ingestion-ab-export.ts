@@ -222,6 +222,8 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
     chunks: Number(row.chunks),
     chunkChars: (row.chunkChars ?? []).map(Number)
   }));
+  // The ids differ in every clone: the tree is in path order, so two exports of one library are alike.
+  tree.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const seen = new Set<string>();
   for (const node of tree) {
     if (seen.has(node.path))
@@ -315,6 +317,10 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
       ? row.aliases.filter((a): a is string => typeof a === "string")
       : []
   }));
+  // Entity ids differ in every clone: by name and type first, so two exports of one library read alike.
+  entities.sort((a, b) =>
+    `${a.canonicalName}|${a.type}|${a.id}` < `${b.canonicalName}|${b.type}|${b.id}` ? -1 : 1
+  );
   const mentions = (
     await db.query<{ sourceItemId: string; entityId: string }>(exportQueries.mentions, [treeIds])
   ).rows.map((row) => ({
