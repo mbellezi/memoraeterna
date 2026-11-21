@@ -37,15 +37,31 @@ const pairs = [
   [titles.aim, titles.shape],
   [titles.duration, titles.curve]
 ] as const;
-const items: InboxItem[] = pairs.map(([first, second], index) =>
+const items: InboxItem[] = [
+  // A kind with a hue selected first, so the capture shows the kind word beside "Risco médio"
+  // (T197's review, C1-1/C2-2).
+  item("contradiction", {
+    id: uuid(311),
+    at: "2026-11-11T22:27:00.000000Z",
+    objects: [titles.shape, titles.curve]
+  }),
   item("suggestion", {
-    id: uuid(300 + index),
+    id: uuid(310),
     risk: "medium",
-    at: `2026-11-12T0${index}:27:00.000000Z`,
-    params: { relationType: "related", probability: 0.38 },
-    objects: [first, second]
-  })
-);
+    at: "2026-11-11T23:27:00.000000Z",
+    params: { relationType: "depends_on", probability: 0.71 },
+    objects: [titles.curve, titles.methods]
+  }),
+  ...pairs.map(([first, second], index) =>
+    item("suggestion", {
+      id: uuid(300 + index),
+      risk: "medium",
+      at: `2026-11-12T0${index}:27:00.000000Z`,
+      params: { relationType: "related", probability: 0.38 },
+      objects: [first, second]
+    })
+  )
+];
 
 const previews: Record<string, string> = {
   [titles.evolution.id]:

@@ -16,11 +16,17 @@ import {
   findRuntimeOpacity,
   formatReport,
   formatRuntimeOpacityReport,
+  glyphMinimum,
   kindCvdEnforced,
+  leaderMinimum,
+  greyscaleStepMinimum,
+  nameMinimum,
+  textMinimum,
   parseCssBlocks,
   parseHexColour,
   parseTokenSets,
   trackedOpacityConstants,
+  vizFolders,
   type ContrastRule
 } from "./contrast.ts";
 
@@ -41,28 +47,47 @@ const rules: readonly ContrastRule[] = [
   }
 ];
 
-/** A passing stylesheet: dark text on a light surface, light text on a dark surface. */
+/**
+ * A passing stylesheet: dark text on a light surface, light text on a dark surface. An override
+ * replaces a declaration of the same name (a block never declares a token twice); a missing value
+ * (`--x: ;`) removes it.
+ */
 function stylesheet(overrides: { light?: string; dark?: string; system?: string } = {}) {
+  const block = (base: Record<string, string>, extra = "") => {
+    const merged = new Map(Object.entries(base));
+    for (const declaration of extra.split(";")) {
+      const colon = declaration.indexOf(":");
+      if (colon <= 0) continue;
+      const name = declaration.slice(0, colon).trim();
+      const value = declaration.slice(colon + 1).trim();
+      if (value === "") merged.delete(name);
+      else merged.set(name, value);
+    }
+    return [...merged].map(([name, value]) => `${name}: ${value};`).join("\n");
+  };
+  const darkBase = {
+    "--surface-canvas": "#000000",
+    "--text-primary": "#eeeeee",
+    "--object-source": "#999999"
+  };
   return `
     :root {
-      --surface-canvas: #ffffff;
-      --text-primary: #111111;
-      --object-source: #6b6b6b;
-      --space-1: 0.25rem;
-      ${overrides.light ?? ""}
+      ${block(
+        {
+          "--surface-canvas": "#ffffff",
+          "--text-primary": "#111111",
+          "--object-source": "#6b6b6b",
+          "--space-1": "0.25rem"
+        },
+        overrides.light
+      )}
     }
     .dark {
-      --surface-canvas: #000000;
-      --text-primary: #eeeeee;
-      --object-source: #999999;
-      ${overrides.dark ?? ""}
+      ${block(darkBase, overrides.dark)}
     }
     @media (prefers-color-scheme: dark) {
       :root:not(.light):not(.dark) {
-        --surface-canvas: #000000;
-        --text-primary: #eeeeee;
-        --object-source: #999999;
-        ${overrides.system ?? ""}
+        ${block(darkBase, overrides.system)}
       }
     }
   `;
@@ -120,13 +145,15 @@ describe("parseTokenSets", () => {
   it("separates the light, dark and system-dark colour tokens and ignores other tokens", () => {
     const sets = parseTokenSets(`
       :root { --surface-canvas: #ffffff; --space-1: 0.25rem; --motion-fast: 120ms; }
-      .dark, .graph-surface { --surface-canvas: #000000; }
+      .dark { --surface-canvas: #000000; }
       @media (prefers-color-scheme: dark) { :root:not(.light):not(.dark) { --surface-canvas: #010101; } }
       @media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; } }
+      @keyframes pulse { from { opacity: 0; } to { opacity: 1; } }
     `);
     expect([...sets.light]).toEqual([["--surface-canvas", "#ffffff"]]);
     expect([...sets.dark]).toEqual([["--surface-canvas", "#000000"]]);
     expect([...sets.systemDark]).toEqual([["--surface-canvas", "#010101"]]);
+    // A block of non-colour tokens (the reduced-motion one) and keyframes are accepted anywhere.
     expect(sets.problems).toEqual([]);
   });
 
@@ -139,6 +166,52 @@ describe("parseTokenSets", () => {
     expect(sets.problems).toHaveLength(2);
     expect(sets.problems.join("\n")).toContain('".sepia"');
     expect(sets.problems.join("\n")).toContain("in the dark media query");
+  });
+
+  it("refuses a grouped selector that only includes .dark, and never files it as dark", () => {
+    const sets = parseTokenSets(`
+      :root { --surface-canvas: #ffffff; }
+      .dark, .graph-surface { --surface-canvas: #000000; }
+    `);
+    expect(sets.dark.size).toBe(0);
+    expect(sets.problems).toEqual([
+      'colour tokens under unclassified selector ".dark, .graph-surface"'
+    ]);
+  });
+
+  it("refuses colour tokens in any at-rule or nested rule outside the three theme blocks", () => {
+    const base = `:root { --text-primary: #111111; } .dark { --text-primary: #eeeeee; }`;
+    const planted = [
+      [
+        "@media (min-width: 0px) { .dark { --stance-supports: #1a1a1a; } }",
+        "@media (min-width: 0px)"
+      ],
+      ["@supports (color: red) { .dark { --text-primary: #222222; } }", "@supports (color: red)"],
+      ["@layer theme { :root { --text-primary: #eeeeee; } }", "@layer theme"],
+      [
+        "@media (prefers-color-scheme: light) { :root:not(.dark) { --text-primary: #eeeeee; } }",
+        "@media (prefers-color-scheme: light)"
+      ],
+      [
+        "@media not (prefers-color-scheme: dark) { :root:not(.light):not(.dark) { --text-primary: #333333; } }",
+        "@media not (prefers-color-scheme: dark)"
+      ],
+      [":root { &.dark { --text-primary: #333333; } }", ":root > &.dark"],
+      [
+        "@media (prefers-color-scheme: dark) { :root:not(.light):not(.dark) { @supports (color: red) { --text-primary: #333333; } } }",
+        "@media (prefers-color-scheme: dark) > :root:not(.light):not(.dark) > @supports (color: red)"
+      ]
+    ] as const;
+    for (const [css, where] of planted) {
+      const problems = parseTokenSets(`${base}\n${css}`).problems;
+      expect(problems.join("\n"), css).toContain(`"${where}"`);
+      expect(checkTokens(`${base}\n${css}`, rules).problems.length, css).toBeGreaterThan(0);
+    }
+  });
+
+  it("names a token declared twice in one block", () => {
+    const sets = parseTokenSets(`:root { --text-primary: #111111; --text-primary: #222222; }`);
+    expect(sets.problems).toEqual(['--text-primary declared twice in ":root"']);
   });
 });
 
@@ -237,6 +310,53 @@ describe("checkTokens", () => {
       "--accent-soft: colour token is not part of any contrast rule"
     );
     expect(uncovered.problems.join("\n")).not.toContain("--border-subtle");
+  });
+
+  it("treats every custom property outside the non-colour list as a colour token, whatever its name", () => {
+    const planted = (value: string) =>
+      checkTokens(
+        stylesheet({
+          light: `--foo: ${value};`,
+          dark: `--foo: ${value};`,
+          system: `--foo: ${value};`
+        }),
+        rules
+      ).problems;
+    expect(planted("oklch(0.9 0.05 200)")).toEqual([
+      '--foo: "oklch(0.9 0.05 200)" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)',
+      '--foo: "oklch(0.9 0.05 200)" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)',
+      '--foo: "oklch(0.9 0.05 200)" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)',
+      "--foo: colour token is not part of any contrast rule"
+    ]);
+    expect(planted("var(--surface-canvas)")).toEqual([
+      "--foo: colour token is not part of any contrast rule"
+    ]);
+    // A new non-colour token fails closed until it joins the non-colour list, and says how to join.
+    expect(planted("12px").join("\n")).toContain(
+      "--foo: colour token is not part of any contrast rule"
+    );
+    expect(planted("12px")).toContain(
+      '--foo: "12px" is not an opaque #rgb or #rrggbb colour nor an alias var(--token); if it is not a colour, add its prefix to nonColourToken in scripts/contrast/contrast.ts'
+    );
+    // A colour value under a non-colour name is refused; shadows and the scrim may hold colours.
+    expect(
+      checkTokens(
+        stylesheet({ light: "--space-9: rgb(0 0 0 / 0.5); --shadow-x: rgba(0, 0, 0, 0.2);" }),
+        rules
+      ).problems
+    ).toEqual([
+      '--space-9: "rgb(0 0 0 / 0.5)" in ":root" looks like a colour under a non-colour name'
+    ]);
+  });
+
+  it("lets a non-colour token alias another non-colour token, and refuses one that aliases a colour (S3)", () => {
+    const problems = (light: string) => checkTokens(stylesheet({ light }), rules).problems;
+    expect(problems("--space-gutter: var(--space-4); --radius-control: var(--radius-2);")).toEqual(
+      []
+    );
+    expect(problems("--space-gutter: var(--surface-canvas);")).toEqual([
+      '--space-gutter: "var(--surface-canvas)" in ":root" looks like a colour under a non-colour name'
+    ]);
   });
 
   it("flags a rule that matches no tokens, which means tokens were renamed", () => {
@@ -338,9 +458,117 @@ describe("the F6 contract rules (T197, D21)", () => {
       .map((pair) => `${pair.theme} ${pair.foreground} on ${pair.background}`);
   };
 
+  /**
+   * The relation kinds' values (design record F6 3.2, round 4; D6): the one place a test pins
+   * them. A palette round (D6's rounds 2-3, or the fall-back to F5's values with
+   * `kindCvdEnforced = false`) edits this table together with `tokens.css` and the light fallbacks
+   * of `graph-tokens.ts` (which `tokens.test.ts` ties to `tokens.css`, never to a copy).
+   */
+  const kindPalette = {
+    light: {
+      supports: "#117950",
+      contradicts: "#9a1f29",
+      extends: "#2b5ac3",
+      "depends-on": "#945e02",
+      "example-of": "#6a3378",
+      related: "#5a6577"
+    },
+    dark: {
+      supports: "#4fd0a0",
+      contradicts: "#ff8c72",
+      extends: "#6aa3f5",
+      "depends-on": "#ebcd68",
+      "example-of": "#f4b9ee",
+      related: "#9daabd"
+    }
+  } as const;
+  type Kind = keyof typeof kindPalette.light;
+  const kindDeclaration = (theme: "light" | "dark", kind: Kind) =>
+    `--stance-${kind}: ${kindPalette[theme][kind]};`;
+
   it("pass on the shipped tokens", () => {
     const result = checkTokens(tokensCss);
     expect(failureCount(result), formatReport(result)).toBe(0);
+  });
+
+  it("hold the relation kinds' values of the kind table in all three theme blocks", () => {
+    const sets = parseTokenSets(tokensCss);
+    for (const kind of Object.keys(kindPalette.light) as Kind[]) {
+      expect(sets.light.get(`--stance-${kind}`), `${kind} in :root`).toBe(kindPalette.light[kind]);
+      expect(sets.dark.get(`--stance-${kind}`), `${kind} in .dark`).toBe(kindPalette.dark[kind]);
+      expect(sets.systemDark.get(`--stance-${kind}`), `${kind} in the system block`).toBe(
+        kindPalette.dark[kind]
+      );
+    }
+  });
+
+  it("pin every rule's bar, so a lowered minimum fails a test (D21, spec 3.5)", () => {
+    expect([textMinimum, glyphMinimum, nameMinimum, leaderMinimum, greyscaleStepMinimum]).toEqual([
+      4.5, 3, 7, 2, 2
+    ]);
+    expect(Object.fromEntries(contract.map((rule) => [rule.id, rule.minimum]))).toEqual({
+      "text-on-surface": 4.5,
+      "text-on-tint": 4.5,
+      "accent-on-surface": 4.5,
+      "state-on-surface": 4.5,
+      "state-on-tint": 4.5,
+      "text-on-solid": 4.5,
+      "object-glyph": 3,
+      "stance-glyph": 3,
+      stanceWordOnGrounds: 4.5,
+      borderStrongOnSurfaces: 3,
+      accentOnStateSoft: 3,
+      vizSeqMarks: 3,
+      vizNamesOnSheet: 7,
+      vizCellNames: 7,
+      vizCellCounts: 4.5,
+      vizCellMarks: 3,
+      vizLeaderOnBands: 2,
+      vizMovedOverStay: 2,
+      "graph-topic": 3
+    });
+    expect(
+      distanceContract.map(({ id, pairs, minimum, enforced }) => ({ id, pairs, minimum, enforced }))
+    ).toEqual([
+      {
+        id: "kindCvd",
+        pairs: "all",
+        minimum: { normal: 12, deutan: 8, protan: 8, tritan: 8 },
+        enforced: kindCvdEnforced
+      },
+      {
+        id: "vizCellSteps",
+        pairs: "adjacent",
+        minimum: { normal: 5, deutan: 5, protan: 5, tritan: 5 },
+        enforced: true
+      },
+      {
+        id: "vizFlowMovedStay",
+        pairs: "all",
+        minimum: { normal: 15, deutan: 15, protan: 15, tritan: 15 },
+        enforced: true
+      }
+    ]);
+  });
+
+  it("print the leader bar as a registered exception, outside the AA summary (R1-2)", () => {
+    expect(contract.filter((rule) => rule.exception).map((rule) => rule.id)).toEqual([
+      "vizLeaderOnBands"
+    ]);
+    const result = checkTokens(tokensCss);
+    const report = formatReport(result);
+    const leaders = result.pairs.filter((pair) => pair.rule.id === "vizLeaderOnBands");
+    expect(report).toContain(
+      "Registered exception (not AA): vizLeaderOnBands, 4 pairs, lowest light"
+    );
+    expect(report).toContain(
+      "Registered exception (not AA): vizLeaderOnBands, 4 pairs, lowest dark"
+    );
+    expect(report).toContain(
+      `Contrast check passed: ${result.pairs.length - leaders.length} AA pairs (light ${(result.pairs.length - leaders.length) / 2}, dark ${(result.pairs.length - leaders.length) / 2}) plus ${leaders.length} registered-exception pairs`
+    );
+    // The AA summary's tightest margin is never an exception pair.
+    expect(report).not.toMatch(/tightest AA margin: [^)]*--viz-leader/u);
   });
 
   /** The distances of `rule` below its minimum once the declarations are replaced. */
@@ -372,12 +600,13 @@ describe("the F6 contract rules (T197, D21)", () => {
   });
 
   it("kindCvd: F5's stance values collapse under deuteranopia (dark extends / example-of)", () => {
+    // F5's dark stances (history, `237691b0`), planted over whatever the kind table holds.
     const f5Dark = {
-      "--stance-supports: #4fd0a0;": "--stance-supports: #5fd08f;",
-      "--stance-contradicts: #ff8c72;": "--stance-contradicts: #f58b84;",
-      "--stance-extends: #6aa3f5;": "--stance-extends: #7db4ee;",
-      "--stance-depends-on: #ebcd68;": "--stance-depends-on: #f0a35a;",
-      "--stance-example-of: #f4b9ee;": "--stance-example-of: #b9a3f0;"
+      [kindDeclaration("dark", "supports")]: "--stance-supports: #5fd08f;",
+      [kindDeclaration("dark", "contradicts")]: "--stance-contradicts: #f58b84;",
+      [kindDeclaration("dark", "extends")]: "--stance-extends: #7db4ee;",
+      [kindDeclaration("dark", "depends-on")]: "--stance-depends-on: #f0a35a;",
+      [kindDeclaration("dark", "example-of")]: "--stance-example-of: #b9a3f0;"
     };
     const { result, below } = distancesUnder("kindCvd", f5Dark);
     expect(below).toContain("dark deutan --stance-extends/--stance-example-of");
@@ -438,15 +667,10 @@ describe("the F6 contract rules (T197, D21)", () => {
   });
 
   it("stanceWordOnGrounds: a kind that is a glyph at 3:1 but not a word at 4.5:1 fails", () => {
-    const failing = failingUnder("stanceWordOnGrounds", {
-      "--stance-supports: #117950;": "--stance-supports: #2e8b57;"
-    });
+    const plant = { [kindDeclaration("light", "supports")]: "--stance-supports: #2e8b57;" };
+    const failing = failingUnder("stanceWordOnGrounds", plant);
     expect(failing).toContain("light --stance-supports on --surface-hover");
-    expect(
-      checkTokens(tokensCss.replace("#117950;", "#2e8b57;")).failures.filter(
-        (pair) => pair.rule.id === "stance-glyph"
-      )
-    ).toEqual([]);
+    expect(failingUnder("stance-glyph", plant)).toEqual([]);
   });
 
   it("borderStrongOnSurfaces: a border that passes on soft but not on hover or selected fails", () => {
@@ -457,16 +681,17 @@ describe("the F6 contract rules (T197, D21)", () => {
     expect(failing).not.toContain("dark --border-strong on --surface-soft");
   });
 
+  it("borderStrongOnSurfaces: a spoke that passes on every surface but not on the light alta band fails (R1-1)", () => {
+    const failing = failingUnder("borderStrongOnSurfaces", {
+      "--border-strong: #78859a;": "--border-strong: #7c899e;"
+    });
+    expect(failing).toEqual(["light --border-strong on --viz-band-1"]);
+  });
+
   it("accentOnStateSoft: a pale accent fails on the state tints", () => {
     expect(
       failingUnder("accentOnStateSoft", { "--accent: #07707f;": "--accent: #6cc4d2;" })
     ).toContain("light --accent on --state-danger-soft");
-  });
-
-  it("dangerPair: a danger fill too light for its label fails", () => {
-    expect(
-      failingUnder("dangerPair", { "--state-danger: #b3261e;": "--state-danger: #e05a50;" })
-    ).toEqual(["light --text-on-solid on --state-danger"]);
   });
 
   it("vizSeqMarks: a moved ribbon below 3:1 on the chart ground fails", () => {
@@ -475,10 +700,54 @@ describe("the F6 contract rules (T197, D21)", () => {
     ).toEqual(["light --viz-seq-3 on --surface-raised"]);
   });
 
+  it("vizNamesOnSheet: a secondary name that is text at 4.5:1 but under 7:1 on the sheet fails (R1-3)", () => {
+    expect(
+      failingUnder("vizNamesOnSheet", {
+        "--text-secondary: #4a5668;": "--text-secondary: #5a6577;"
+      })
+    ).toEqual(["light --text-secondary on --surface-raised"]);
+    expect(
+      failingUnder("vizNamesOnSheet", {
+        "--text-secondary: #b6c3d3;": "--text-secondary: #8693a5;"
+      })
+    ).toEqual(["dark --text-secondary on --surface-raised"]);
+  });
+
   it("vizCellNames: a cell step under which names fall below 7:1 fails", () => {
     expect(
       failingUnder("vizCellNames", { "--viz-cell-2: #01555d;": "--viz-cell-2: #0a6a73;" })
     ).toEqual(["dark --text-primary on --viz-cell-2"]);
+  });
+
+  it("vizCellCounts: a quiet cell step that keeps names at 7:1 but drops counts under 4.5:1 fails (R1-4)", () => {
+    const plant = { "--viz-cell-1: #bfe6ef;": "--viz-cell-1: #a6cad3;" };
+    expect(failingUnder("vizCellCounts", plant)).toEqual([
+      "light --text-secondary on --viz-cell-1"
+    ]);
+    expect(failingUnder("vizCellNames", plant)).toEqual([]);
+  });
+
+  it("vizCellMarks: a loud cell step under which the accent inset falls below 3:1 fails (R1-4)", () => {
+    expect(
+      failingUnder("vizCellMarks", { "--viz-cell-2: #7fcbdb;": "--viz-cell-2: #5fb5c8;" })
+    ).toContain("light --accent on --viz-cell-2");
+  });
+
+  it("vizFlowMovedStay: a stay ribbon moved toward the moved ribbon's hue fails (F10)", () => {
+    const { result, below } = distancesUnder("vizFlowMovedStay", {
+      "--thread: #cfd7e1;": "--thread: #7fa8b4;"
+    });
+    expect(below.some((pair) => pair.startsWith("light "))).toBe(true);
+    expect(result.distanceFailures.length).toBeGreaterThan(0);
+  });
+
+  it("vizMovedOverStay: a stay ribbon of another hue but the moved ribbon's lightness fails the greyscale read (S4, A3)", () => {
+    const plant = { "--thread: #cfd7e1;": "--thread: #b98a6a;" };
+    expect(failingUnder("vizMovedOverStay", plant)).toEqual([
+      "light --viz-seq-3 on --viz-flow-stay"
+    ]);
+    // The hue half alone would let it through.
+    expect(distancesUnder("vizFlowMovedStay", plant).below).toEqual([]);
   });
 
   it("vizLeaderOnBands: a leader below 2:1 on a band fails, the band read through its alias", () => {
@@ -505,7 +774,7 @@ describe("runtimeOpacityAllowlist", () => {
       "interface Plate { globalAlpha: number; }",
       "if (ctx.globalAlpha === 1) draw();",
       "// a comment that says rgba( and color-mix( is not code",
-      " * nor is rgba( inside a doc comment",
+      "/* nor is rgba( inside a block comment */",
       "const fill = `rgba(${r}, ${g}, ${b}, 0.3)`;",
       'const mix = "color-mix(in srgb, var(--accent) 20%, white)";'
     ),
@@ -527,13 +796,14 @@ describe("runtimeOpacityAllowlist", () => {
       "R/a.ts:4 globalAlpha",
       "R/a.ts:9 rgba",
       "R/a.ts:10 color-mix",
-      "R/b.ts:1 constant"
+      "R/b.ts:1 constant",
+      "R/b.ts:2 opacity"
     ]);
   });
 
   it("fails a use no entry lists, and passes once listed by its exact line or constant", () => {
     const empty = checkRuntimeOpacity(sources, { entries: [] });
-    expect(empty.unlisted).toHaveLength(6);
+    expect(empty.unlisted).toHaveLength(7);
     const listed = checkRuntimeOpacity(sources, {
       entries: [
         {
@@ -548,13 +818,19 @@ describe("runtimeOpacityAllowlist", () => {
           owner: "T000",
           reason: "planted"
         },
-        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T000", reason: "planted" }
+        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T000", reason: "planted" },
+        {
+          path: "R/b.ts",
+          lines: ["export const somethingElseOpacity = 0.5;"],
+          owner: "T000",
+          reason: "planted"
+        }
       ]
     });
     expect(listed.unlisted).toEqual([]);
     expect(listed.stale).toEqual([]);
     expect(listed.problems).toEqual([]);
-    expect(formatRuntimeOpacityReport(listed)).toContain("Runtime opacity check passed: 6");
+    expect(formatRuntimeOpacityReport(listed)).toContain("Runtime opacity check passed: 7");
     // The same line in another file is not allowed by the entry.
     const moved = checkRuntimeOpacity([file("R/c.ts", "ctx.globalAlpha = 0.5;")], {
       entries: [
@@ -598,6 +874,193 @@ describe("runtimeOpacityAllowlist", () => {
     ]);
   });
 
+  const kindsOf = (path: string, ...lines: string[]) =>
+    findRuntimeOpacity([file(path, ...lines)]).map((finding) => `${finding.line} ${finding.kind}`);
+
+  it("sees a use behind a leading block comment, but not inside comments (F4)", () => {
+    expect(
+      kindsOf(
+        "R/a.ts",
+        "/* eslint-disable-next-line */ ctx.globalAlpha = 0.4;",
+        "const full = { opacity: 1 }; // was 0.4",
+        "/* a block comment",
+        " * that says rgba( and ctx.globalAlpha = 0.2",
+        " */",
+        "const url = 'https://example.test/rgba(';"
+      )
+    ).toEqual(["1 globalAlpha", "6 rgba"]);
+  });
+
+  it("finds an opacity whose right-hand side holds a literal: ternary, quoted, call, camelCase, JSX (F4, R1-5)", () => {
+    expect(
+      kindsOf(
+        "R/a.tsx",
+        "style={{ opacity: faded ? 0.4 : 1 }}",
+        'style={{ opacity: "0.4" }}',
+        "opacity: Math.max(0.2, x),",
+        "plateOpacity: 0.9,",
+        "<line fillOpacity={0.4} />",
+        "<g opacity={0.3}>",
+        "opacity: number;",
+        "opacity: 1,",
+        "opacity: dim,",
+        "if (opacity === 0.5) {"
+      )
+    ).toEqual(["1 opacity", "2 opacity", "3 opacity", "4 opacity", "5 opacity", "6 opacity"]);
+  });
+
+  it("finds rgb()/hsl() with a slash alpha and hsla() everywhere, #rrggbbaa and a two-digit alpha after a colour in the visualization folders (F5, S1)", () => {
+    const lines = [
+      'const a = "rgb(255 255 255 / 0.6)";',
+      'const b = "hsla(200, 50%, 50%, 0.3)";',
+      'const c = "#11223344";',
+      "ctx.fillStyle = `${palette.stance.extends}66`;",
+      'const d = "rgb(1, 2, 3)";',
+      'const e = "#112233";'
+    ];
+    expect(kindsOf(`${vizFolders[0]}a.ts`, ...lines)).toEqual([
+      "1 alpha-colour",
+      "2 rgba",
+      "3 alpha-colour",
+      "4 alpha-colour"
+    ]);
+    expect(kindsOf("R/a.ts", ...lines)).toEqual(["1 alpha-colour", "2 rgba"]);
+  });
+
+  it("lets an ordinary fade, an anchor and an ID pass outside the visualization folders, and still flags a receding literal everywhere (S1)", () => {
+    expect(
+      kindsOf(
+        "apps/desktop/src/renderer/settings/Drawer.tsx",
+        "<div style={{ opacity: open ? 1 : 0 }} />",
+        "<motion.div animate={{ opacity: 0 }} />",
+        "type Fade = { opacity: 0 | 1 };",
+        "const fadeOpacity = 0;",
+        '<a href="#deadbeef">x</a>',
+        'const id = "#550e8400-e29b-41d4-a716-446655440000";',
+        "const label = `${tokenCount}de`;",
+        "const style = { opacity: 0.4 };",
+        "const pct = { opacity: '40%' };",
+        "const full = { opacity: '100%' };"
+      )
+    ).toEqual(["8 opacity", "9 opacity"]);
+    expect(kindsOf(`${vizFolders[0]}a.ts`, "const style = { opacity: 0.4 };")).toEqual([
+      "1 opacity"
+    ]);
+  });
+
+  it("reads Tailwind arbitrary opacity and colour values in the visualization folders, and leaves fractions and type shorthands alone (S2)", () => {
+    const flagged = [
+      'className="opacity-[.4]"',
+      'className="opacity-40"',
+      'className="bg-[var(--stance-extends)]/40"',
+      'className="fill-stance-extends/[0.4]"',
+      'className="bg-surface/95"',
+      'className="text-foreground/70"'
+    ];
+    const clean = [
+      'className="transition-opacity"',
+      'className="w-1/2"',
+      'className="text-xs/5"',
+      'className="text-reading/7"',
+      'className="top-1/2 -translate-y-1/2"',
+      'className="text-2xl/8"'
+    ];
+    expect(kindsOf(`${vizFolders[0]}a.tsx`, ...flagged)).toEqual(
+      flagged.map((_, index) => `${index + 1} viz-opacity`)
+    );
+    expect(kindsOf(`${vizFolders[0]}a.tsx`, ...clean)).toEqual([]);
+  });
+
+  it("flags a blendGraphColor call with a literal 4th argument, multi-line too, but not a tracked constant (R1-5)", () => {
+    expect(
+      kindsOf(
+        "R/a.ts",
+        "export function blendGraphColor(from: string, to: string, progress: number, opacity = 1) {",
+        "color: blendGraphColor(base, palette.canvas, 0, 0.3),",
+        "color: blendGraphColor(base, palette.canvas, 0, egoBackgroundOpacity),",
+        "color: blendGraphColor(base, palette.canvas, 0.5),",
+        "color: blendGraphColor(",
+        "  mix(base, other),",
+        "  palette.canvas,",
+        "  0,",
+        "  0.2",
+        "),"
+      )
+    ).toEqual(["2 blendGraphColor", "5 blendGraphColor"]);
+  });
+
+  it("refuses JSX/SVG opacity attributes and Tailwind opacity in the visualization folders only (F5)", () => {
+    const lines = [
+      "<line strokeOpacity={dim} />",
+      '<rect fill-opacity="0.4" />',
+      '<div className="bg-surface/95 opacity-60" />',
+      '<div className="w-2/3 h-1/2" />'
+    ];
+    expect(kindsOf(`${vizFolders[0]}Dial.tsx`, ...lines)).toEqual([
+      "1 viz-opacity",
+      "2 viz-opacity",
+      "3 viz-opacity"
+    ]);
+    expect(kindsOf("apps/desktop/src/renderer/settings/Row.tsx", ...lines)).toEqual([]);
+    expect([...vizFolders]).toEqual([
+      "apps/desktop/src/renderer/components/graph/",
+      "apps/desktop/src/renderer/components/viz/",
+      "apps/desktop/src/renderer/workspace/destinations/map/",
+      "apps/desktop/src/renderer/components/inbox/InboxDiff.tsx",
+      "apps/desktop/src/renderer/components/inbox/inbox-diff-model.ts",
+      "apps/desktop/src/renderer/components/inbox/risk-meter.ts"
+    ]);
+  });
+
+  it("lets a listed line allow one occurrence, so a second copy fails (F6)", () => {
+    const sourcesWithCopy = [
+      file("R/a.ts", "ctx.globalAlpha = alpha;", "foo();", "ctx.globalAlpha = alpha;")
+    ];
+    const once = checkRuntimeOpacity(sourcesWithCopy, {
+      entries: [{ path: "R/a.ts", lines: ["ctx.globalAlpha = alpha;"], owner: "T0", reason: "x" }]
+    });
+    expect(once.unlisted.map((finding) => finding.line)).toEqual([3]);
+    const twice = checkRuntimeOpacity(sourcesWithCopy, {
+      entries: [
+        {
+          path: "R/a.ts",
+          lines: ["ctx.globalAlpha = alpha;", "ctx.globalAlpha = alpha;"],
+          owner: "T0",
+          reason: "x"
+        }
+      ]
+    });
+    expect(twice.unlisted).toEqual([]);
+    const tooMany = checkRuntimeOpacity([file("R/a.ts", "ctx.globalAlpha = alpha;")], {
+      entries: [
+        {
+          path: "R/a.ts",
+          lines: ["ctx.globalAlpha = alpha;", "ctx.globalAlpha = alpha;"],
+          owner: "T0",
+          reason: "x"
+        }
+      ]
+    });
+    expect(tooMany.stale).toEqual([
+      'R/a.ts (lines): "ctx.globalAlpha = alpha;" is listed 2 times but used 1'
+    ]);
+  });
+
+  it("says what to do when an allowed line changed (F7)", () => {
+    const report = formatRuntimeOpacityReport(
+      checkRuntimeOpacity([file("R/a.ts", "ctx.globalAlpha = alpha *  plate;")], {
+        entries: [
+          { path: "R/a.ts", lines: ["ctx.globalAlpha = alpha * plate;"], owner: "T0", reason: "x" }
+        ]
+      })
+    );
+    expect(report).toContain('replace the old text in that entry\'s "lines"');
+    expect(report).toContain(
+      'the code is gone: remove the entry; if the line only changed, replace its text in "lines"'
+    );
+    expect(report).not.toContain("(remove the entry)");
+  });
+
   it("tracks the six sigma constants of spec 3.5 by name", () => {
     expect([...trackedOpacityConstants]).toEqual([
       "branchSuggestionOpacity",
@@ -638,8 +1101,10 @@ describe("deltaE2000", () => {
 describe("formatReport", () => {
   it("summarizes a passing run with its tightest margin", () => {
     const report = formatReport(checkTokens(stylesheet(), rules));
-    expect(report).toContain("Contrast check passed: 4 pairs");
-    expect(report).toContain("tightest margin");
+    expect(report).toContain(
+      "Contrast check passed: 4 AA pairs (light 2, dark 2) plus 0 registered-exception pairs"
+    );
+    expect(report).toContain("tightest AA margin");
   });
 
   it("lists every pair in verbose mode, passing ones included", () => {

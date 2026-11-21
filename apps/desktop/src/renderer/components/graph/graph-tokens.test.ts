@@ -159,17 +159,12 @@ describe("the graph token reader", () => {
       "--stance-related"
     ]);
     for (const kind of stances) expect(relationKindTokenName(kind)).not.toMatch(/^--graph-topic-/u);
-    // The fallbacks are the re-pointed light kinds, apart from the state colours (F5's equalled them).
-    expect(fallbackGraphPalette.stance).toEqual({
-      supports: "#117950",
-      contradicts: "#9a1f29",
-      extends: "#2b5ac3",
-      depends_on: "#945e02",
-      example_of: "#6a3378",
-      related: "#5a6577"
-    });
-    // A kind the element cannot resolve falls back to its re-pointed light value.
-    expect(readGraphPalette(element, styleOf({})).stance.extends).toBe("#2b5ac3");
+    // A kind the element cannot resolve falls back to its light value. Which value that is, is
+    // tied to tokens.css by scripts/contrast/tokens.test.ts, never by a copy here (one table).
+    for (const kind of stances)
+      expect(readGraphPalette(element, styleOf({})).stance[kind]).toBe(
+        fallbackGraphPalette.stance[kind]
+      );
   });
 
   it("compares palettes by every colour", () => {
