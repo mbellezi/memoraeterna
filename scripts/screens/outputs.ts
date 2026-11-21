@@ -5,8 +5,18 @@
  * a worktree land where the orchestrator and the critics look and survive the worktree's clean-up.
  */
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+
+import { supportedLanguageCodes } from "../../packages/i18n/src/index";
 
 export type Git = (args: string[], cwd: string) => string;
 
@@ -74,4 +84,70 @@ export function outputPlace(
     directory: join(base, out === null ? run : validateOutName(out)),
     scheme: "harness"
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run's verdict files. A harness folder collects runs, so no run may leave another's verdict
+// standing as its own: `check.json` and `check.<locale>.json` always name the latest run, every run
+// also keeps `check.<run id>.json`, and the files of the run before move aside (never deleted).
+
+/** `check.json` and `check.<locale>.json` of an earlier run move into `<directory>/previous/`, named by that run's id. */
+export function setAsideChecks(directory: string): string[] {
+  if (!existsSync(directory)) return [];
+  const locales = supportedLanguageCodes.join("|");
+  const latest = new RegExp(`^check(?:\\.(${locales}))?\\.json$`, "u");
+  const moved: string[] = [];
+  for (const name of readdirSync(directory)) {
+    const match = latest.exec(name);
+    if (!match) continue;
+    let run = "unknown";
+    try {
+      const parsed = JSON.parse(readFileSync(join(directory, name), "utf8")) as { run?: unknown };
+      if (typeof parsed.run === "string" && /^[\w.-]+$/u.test(parsed.run)) run = parsed.run;
+    } catch {
+      // A cut file still moves aside, as "unknown".
+    }
+    const previous = join(directory, "previous");
+    mkdirSync(previous, { recursive: true });
+    const stem = `check.${run}${match[1] ? `.${match[1]}` : ""}`;
+    let target = join(previous, `${stem}.json`);
+    for (let n = 2; existsSync(target); n += 1) target = join(previous, `${stem}.${n}.json`);
+    renameSync(join(directory, name), target);
+    moved.push(target);
+  }
+  return moved;
+}
+
+/** Writes `check.<run>.json`, `check.<locale>.json` and `check.json`: the run's verdict, and the latest in its language and overall. */
+export function writeChecks(directory: string, run: string, locale: string, text: string): void {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `check.${run}.json`), text);
+  writeFileSync(join(directory, `check.${locale}.json`), text);
+  writeFileSync(join(directory, "check.json"), text);
+}
+
+/** The verdict of a run that died before it had results: failed, with the reason. */
+export function failedCheckText(
+  run: string,
+  locale: string,
+  surfaces: readonly string[],
+  total: number,
+  error: unknown
+): string {
+  const reason = error instanceof Error ? error.message : String(error);
+  return `${JSON.stringify(
+    {
+      run,
+      locale,
+      surfaces,
+      passed: false,
+      total,
+      failed: 1,
+      failures: [`the run ended before it had results: ${reason}`],
+      blockedRequests: [],
+      results: []
+    },
+    null,
+    2
+  )}\n`;
 }

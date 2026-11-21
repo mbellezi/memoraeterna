@@ -46,6 +46,8 @@ export interface HarnessOutputInput {
   results: ReadonlyMap<number, CheckedResult>;
   captures: readonly CaptureLine[];
   determinism: readonly DeterminismLine[];
+  /** `--determinism` was asked for: every job must leave a determinism line. */
+  determinismAsked: boolean;
   /** Overrides for the tests: the commit and dirty flag. */
   repository?: { commit: string | null; dirty: boolean | null };
 }
@@ -121,6 +123,25 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
       ...verifyRendered(result, { locale: input.locale, reducedMotion: input.reducedMotion })
     );
 
+  // Every check that was asked for must leave a result per job: a missing one is a failure, never a pass.
+  if (!input.shots) {
+    const asked = [
+      input.determinismAsked ? "--determinism" : null,
+      input.jobs.some((job) => (job.files?.vision.length ?? 0) > 0) ? "--vision" : null,
+      input.jobs.some((job) => (job.files?.interactions.length ?? 0) > 0) ? "--interact" : null,
+      input.contactSheet ? "--contact-sheet" : null
+    ].filter((flag) => flag !== null);
+    if (asked.length > 0)
+      failures.push(`${asked.join(", ")} asked for with --no-shots: nothing was checked`);
+  }
+  if (input.determinismAsked) {
+    const checked = new Set(input.determinism.map((line) => line.index));
+    for (const [index, result] of input.results)
+      if (!checked.has(index))
+        failures.push(
+          `${result.surface} ${result.mode} ${result.theme} ${result.width}${result.variant?.requested ? ` ${result.variant.requested}` : ""}: no determinism result (asked for, never reported)`
+        );
+  }
   // A file that was planned and never reported is a failure of its own.
   if (input.shots) {
     const written = new Set(input.captures.map((capture) => capture.file));

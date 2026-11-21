@@ -25,6 +25,16 @@ interface Pixels {
     actual: number[] | null;
   } | null;
   countPixelDifferences(a: Uint8Array, b: Uint8Array): number;
+  isFlat(bitmap: Uint8Array): boolean;
+  inspectCapture(input: {
+    empty: boolean;
+    size: { width: number; height: number } | null;
+    bitmap: Uint8Array | null;
+    width: number;
+    height: number;
+    scale: number;
+    expectsBlank?: boolean;
+  }): string[];
 }
 const pixels = createRequire(import.meta.url)("./pixels.cjs") as Pixels;
 
@@ -145,5 +155,71 @@ describe("comparing two bitmaps", () => {
 
   it("calls two different sizes a difference", () => {
     expect(pixels.firstPixelDifference(solid(4, 3, 0), solid(4, 4, 0), 4)?.reason).toBe("size");
+  });
+
+  it("refuses an empty bitmap: two empty captures are not identical, they are not captures", () => {
+    const empty = new Uint8Array(0);
+    expect(() => pixels.firstPixelDifference(empty, empty, 4)).toThrow("empty bitmaps");
+    expect(() => pixels.firstPixelDifference(solid(2, 2, 1), empty, 2)).toThrow("empty bitmaps");
+  });
+});
+
+describe("judging a captured image", () => {
+  /** A page with something on it: two colours. */
+  const page = (width: number, height: number) => {
+    const bitmap = new Uint8Array(width * height * 4).fill(20);
+    bitmap.set([200, 200, 200, 255], 4 * (width + 3));
+    return bitmap;
+  };
+  const judge = (patch: Partial<Parameters<Pixels["inspectCapture"]>[0]> = {}) =>
+    pixels.inspectCapture({
+      empty: false,
+      size: { width: 20, height: 10 },
+      bitmap: page(20, 10),
+      width: 20,
+      height: 10,
+      scale: 1,
+      ...patch
+    });
+
+  it("passes an image of the job's size that has something on it", () => {
+    expect(judge()).toEqual([]);
+  });
+
+  it("fails an empty image, however it is reported", () => {
+    expect(judge({ empty: true })).toEqual(["the capture is empty"]);
+    expect(judge({ size: { width: 0, height: 0 }, bitmap: new Uint8Array(0) })).toEqual([
+      "the capture is empty"
+    ]);
+    expect(judge({ bitmap: new Uint8Array(0) })).toEqual(["the capture is empty"]);
+    expect(judge({ size: null })).toEqual(["the capture is empty"]);
+  });
+
+  it("fails an image that is not the size of the job's window, times the device pixel ratio", () => {
+    expect(judge({ size: { width: 20, height: 12 }, bitmap: page(20, 12) })).toEqual([
+      "the capture is 20x12, the job asked for 20x10"
+    ]);
+    expect(judge({ width: 10, height: 5, scale: 2 })).toEqual([]);
+    expect(judge({ width: 10, height: 5, scale: 1 })[0]).toContain("asked for 10x5");
+  });
+
+  it("fails a bitmap whose byte count does not match its size", () => {
+    expect(judge({ bitmap: new Uint8Array(20 * 10 * 4 - 4).fill(3) })).toEqual([
+      `the bitmap is ${20 * 10 * 4 - 4} bytes for a 20x10 image`
+    ]);
+  });
+
+  it("fails one flat colour over the whole page, unless the surface expects a blank page", () => {
+    const flat = new Uint8Array(20 * 10 * 4).fill(17);
+    expect(pixels.isFlat(flat)).toBe(true);
+    expect(pixels.isFlat(page(20, 10))).toBe(false);
+    expect(judge({ bitmap: flat })).toEqual([
+      "the capture is one flat colour over the whole page (a blank root)"
+    ]);
+    expect(judge({ bitmap: flat, expectsBlank: true })).toEqual([]);
+    // One different pixel is a page, not a blank: the check is for a blank root, not a sparse one.
+    const almost = new Uint8Array(flat);
+    almost[almost.length - 1] = 0;
+    expect(judge({ bitmap: almost })).toEqual([]);
   });
 });

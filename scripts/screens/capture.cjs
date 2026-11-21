@@ -25,7 +25,12 @@ const {
 } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
-const { applyMatrix, countPixelDifferences, firstPixelDifference } = require("./pixels.cjs");
+const {
+  applyMatrix,
+  countPixelDifferences,
+  firstPixelDifference,
+  inspectCapture
+} = require("./pixels.cjs");
 
 const plan = JSON.parse(readFileSync(process.argv[process.argv.length - 1], "utf8"));
 const temporary = mkdtempSync(join(tmpdir(), "memora-screens-"));
@@ -142,7 +147,7 @@ async function run() {
           variant: job.variant ?? null,
           reducedMotion: Boolean(plan.reducedMotion),
           snapshot,
-          planted: Boolean(plan.plant)
+          plants: plan.plants ?? []
         }
       : null;
     return withTimeout(
@@ -173,8 +178,47 @@ async function run() {
     return window.webContents.capturePage();
   }
 
+  const evalJs = (code) => window.webContents.executeJavaScript(code);
+  const messageOf = (error) => String(error && error.message ? error.message : error);
+
+  /** Uncaught errors the page raised since the mount returned: after it, a surface can still throw. */
+  async function lateErrors(when) {
+    const errors = await evalJs("window.__screens.errors ? window.__screens.errors() : []");
+    return errors.map((message) => `uncaught page error ${when}: ${message}`);
+  }
+
+  /** Under `--reduced-motion`: whatever still has a transition or an animation, in the whole body. */
+  async function motionProblems(when) {
+    if (!plan.reducedMotion) return [];
+    const motion = await evalJs("window.__screens.motion()");
+    if (motion.transitions + motion.animations === 0) return [];
+    return [
+      `motion under reduced motion ${when} (${motion.transitions} transitions, ${motion.animations} animations): ${motion.samples.join("; ")}`
+    ];
+  }
+
+  /** Empty, wrong size, a broken bitmap or a blank page; then the errors and the motion since the mount. */
+  async function checkImage(image, job, result, when) {
+    const scale = await evalJs("window.devicePixelRatio");
+    const problems = inspectCapture({
+      empty: image.isEmpty(),
+      size: image.getSize(),
+      bitmap: image.isEmpty() ? Buffer.alloc(0) : Buffer.from(image.toBitmap()),
+      width: job.width,
+      height: plan.height,
+      scale,
+      expectsBlank: Boolean(result.rendered && result.rendered.expectsBlank)
+    });
+    return [...problems, ...(await lateErrors(when)), ...(await motionProblems(when))];
+  }
+
   const modifiersOf = (step) => step.modifiers.map((name) => name.toLowerCase());
 
+  /**
+   * One interaction step. A pointer step needs an element with a box that the pointer would reach:
+   * a selector that matches nothing, a zero-size box, a hidden element or one covered by another
+   * all throw, so the shot never shows a state the steps did not reach.
+   */
   async function runStep(step) {
     if (step.kind === "wait") return sleep(step.ms);
     if (step.kind === "key") {
@@ -184,10 +228,27 @@ async function run() {
       window.webContents.sendInputEvent({ type: "keyUp", ...event });
       return sleep(80);
     }
-    const at = await window.webContents.executeJavaScript(
-      `(() => { const el = document.querySelector(${J(step.selector)}); if (!el) return null; el.scrollIntoView({ block: "center", inline: "center" }); const r = el.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`
+    const reach = step.kind !== "focus";
+    const at = await evalJs(
+      `(() => {
+        const el = document.querySelector(${J(step.selector)});
+        if (!el) return { error: "no element matches" };
+        el.scrollIntoView({ block: "center", inline: "center" });
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        if (r.width === 0 || r.height === 0) return { error: "the element has a zero-size box" };
+        if (style.display === "none" || style.visibility === "hidden") return { error: "the element is hidden" };
+        const x = Math.round(r.x + r.width / 2);
+        const y = Math.round(r.y + r.height / 2);
+        if (${reach}) {
+          const top = document.elementFromPoint(x, y);
+          if (!top || !(top === el || el.contains(top)))
+            return { error: "the element is covered at " + x + "," + y + " by " + (top ? top.tagName.toLowerCase() + (typeof top.className === "string" && top.className ? "." + top.className.split(" ")[0] : "") : "nothing") };
+        }
+        return { x, y };
+      })()`
     );
-    if (!at) throw new Error(`${step.kind}: no element matches ${step.selector}`);
+    if (at.error) throw new Error(`${step.kind}: ${at.error}: ${step.selector}`);
     if (step.kind === "focus") {
       if (!(await applyFocus(step.selector)))
         throw new Error(`focus: the element did not take focus: ${step.selector}`);
@@ -229,6 +290,56 @@ async function run() {
     return nativeImage.createFromBitmap(bitmap, size);
   }
 
+  /**
+   * `--determinism`: the second render of the job from scratch, compared with the first by DOM and
+   * by pixels. Whatever goes wrong still leaves a line (a failing one), never none.
+   */
+  async function determinismLine(job, index, result, firstBitmap, width) {
+    const line = {
+      index,
+      surface: job.surface,
+      mode: job.mode,
+      theme: job.theme,
+      width: job.width,
+      variant: job.variant ?? null
+    };
+    try {
+      const second = await mountJob(job, true);
+      if (plan.focus) await applyFocus(plan.focus);
+      const again = await shot();
+      const secondProblems = await checkImage(again, job, second, "in the second render");
+      const bitmap = Buffer.from(again.toBitmap());
+      const dom = await evalJs("window.__screens.compare()");
+      const difference = firstPixelDifference(firstBitmap, bitmap, width, "bgra");
+      const secondReasons = [...second.reasons, ...secondProblems];
+      return {
+        ...line,
+        dom: { same: dom.same, message: dom.message, lines: dom.lines },
+        pixels: difference
+          ? { ...difference, count: countPixelDifferences(firstBitmap, bitmap) }
+          : null,
+        secondOk: secondReasons.length === 0,
+        secondReasons,
+        timing: [result.timing ?? null, second.timing ?? null],
+        same: dom.same && difference === null && secondReasons.length === 0
+      };
+    } catch (error) {
+      return {
+        ...line,
+        dom: {
+          same: false,
+          message: `the determinism check could not run: ${messageOf(error)}`,
+          lines: [0, 0]
+        },
+        pixels: null,
+        secondOk: false,
+        secondReasons: [messageOf(error)],
+        timing: [result.timing ?? null, null],
+        same: false
+      };
+    }
+  }
+
   let done = 0;
   let width = null;
   for (const [index, job] of plan.jobs.entries()) {
@@ -239,9 +350,7 @@ async function run() {
         width = job.width;
         await sleep(150);
       }
-      await window.webContents.executeJavaScript(
-        "window.__screens.forget && window.__screens.forget()"
-      );
+      await evalJs("window.__screens.forget && window.__screens.forget()");
       result = await mountJob(job, Boolean(plan.determinism));
       if (plan.focus) {
         const found = await applyFocus(plan.focus);
@@ -258,6 +367,10 @@ async function run() {
         writeImage(baseFile, image);
         result.screenshot = baseFile;
         result.size = image.getSize();
+        // Only a harness run judges the image and what the page did after the mount.
+        const baseProblems = plan.harness
+          ? await checkImage(image, job, result, "after the shot")
+          : [];
         if (job.files) {
           emit({
             capture: {
@@ -267,11 +380,21 @@ async function run() {
               sidecar: job.files.base.sidecar,
               state: plan.focus ? "focus" : null,
               vision: null,
-              size: image.getSize()
+              size: image.getSize(),
+              problems: baseProblems
             }
           });
+          const usable =
+            !image.isEmpty() &&
+            Buffer.from(image.toBitmap()).length ===
+              image.getSize().width * image.getSize().height * 4;
           for (const entry of job.files.vision) {
-            writeImage(entry.file, filtered(image, plan.filters[entry.filter]));
+            const problems =
+              baseProblems.length > 0
+                ? [`the base capture it derives from has problems: ${baseProblems.join("; ")}`]
+                : [];
+            if (usable) writeImage(entry.file, filtered(image, plan.filters[entry.filter]));
+            else problems.push("not written: the base capture has no usable bitmap");
             emit({
               capture: {
                 index,
@@ -281,38 +404,22 @@ async function run() {
                 state: plan.focus ? "focus" : null,
                 vision: entry.filter,
                 size: image.getSize(),
-                source: baseFile
+                source: baseFile,
+                problems
               }
             });
           }
         }
-        if (plan.determinism) {
-          const first = Buffer.from(image.toBitmap());
-          const second = await mountJob(job, true);
-          if (plan.focus) await applyFocus(plan.focus);
-          const again = await shot();
-          const bitmap = Buffer.from(again.toBitmap());
-          const dom = await window.webContents.executeJavaScript("window.__screens.compare()");
-          const difference = firstPixelDifference(first, bitmap, image.getSize().width, "bgra");
+        if (plan.determinism)
           emit({
-            determinism: {
+            determinism: await determinismLine(
+              job,
               index,
-              surface: job.surface,
-              mode: job.mode,
-              theme: job.theme,
-              width: job.width,
-              variant: job.variant ?? null,
-              dom: { same: dom.same, message: dom.message, lines: dom.lines },
-              pixels: difference
-                ? { ...difference, count: countPixelDifferences(first, bitmap) }
-                : null,
-              secondOk: second.ok,
-              secondReasons: second.reasons,
-              timing: [result.timing ?? null, second.timing ?? null],
-              same: dom.same && difference === null && second.ok
-            }
+              result,
+              image.isEmpty() ? Buffer.alloc(0) : Buffer.from(image.toBitmap()),
+              image.getSize().width
+            )
           });
-        }
         for (const state of job.files?.interactions ?? []) {
           const problems = [];
           let stateImage = null;
@@ -322,12 +429,21 @@ async function run() {
               problems.push(
                 `the surface did not mount for ${state.name}: ${mounted.reasons.join("; ")}`
               );
-            for (const step of state.steps)
+            for (const [number, step] of state.steps.entries()) {
               await withTimeout(runStep(step), 5000, `${state.name} ${step.kind}`);
+              problems.push(
+                ...(await motionProblems(
+                  `after step ${number + 1} (${step.kind}) of ${state.name}`
+                ))
+              );
+            }
             stateImage = await shot();
             writeImage(state.file, stateImage);
+            problems.push(...(await checkImage(stateImage, job, mounted, `in ${state.name}`)));
           } catch (error) {
-            problems.push(String(error && error.message ? error.message : error));
+            problems.push(messageOf(error));
+            // A step that threw in the page is the more useful news than the step that stopped.
+            problems.push(...(await lateErrors(`in ${state.name}`)));
           }
           emit({
             capture: {
@@ -339,7 +455,7 @@ async function run() {
               steps: state.source,
               vision: null,
               size: stateImage ? stateImage.getSize() : null,
-              problems
+              problems: [...new Set(problems)]
             }
           });
         }
@@ -353,7 +469,7 @@ async function run() {
         frame: "none",
         state: null,
         ok: false,
-        reasons: [String(error && error.message ? error.message : error)],
+        reasons: [messageOf(error)],
         fits: [],
         missing: [],
         pageErrors: []

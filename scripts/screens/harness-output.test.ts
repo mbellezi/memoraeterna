@@ -47,7 +47,8 @@ const okResult = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     innerWidth: 1440,
     innerHeight: 900,
     devicePixelRatio: 1,
-    reducedMotion: false
+    reducedMotion: false,
+    expectsBlank: false
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 20, layoutMs: 30, paintMs: 90, source: "frame" },
@@ -92,6 +93,7 @@ function input(patch: Partial<HarnessOutputInput> = {}): HarnessOutputInput {
     results: new Map([[0, okResult()]]),
     captures: [base, grey],
     determinism: [],
+    determinismAsked: false,
     repository: { commit: "abc", dirty: false },
     ...patch
   };
@@ -201,5 +203,68 @@ describe("what a harness run writes", () => {
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(join(given.outDirectory, "dial/contact-sheet.pt-BR.4.png"))).toBe(false);
     expect(existsSync(join(given.outDirectory, "dial/contact-sheet.pt-BR.html"))).toBe(true);
+  });
+});
+
+describe("every check that was asked for leaves a result per job", () => {
+  const line = (patch = {}) => ({
+    index: 0,
+    surface: "dial",
+    mode: "success",
+    theme: "dark",
+    width: 1440,
+    variant: "neighbours-40",
+    dom: { same: true, message: null, lines: [3, 3] as [number, number] },
+    pixels: null,
+    secondOk: true,
+    secondReasons: [],
+    timing: [null, null] as [null, null],
+    same: true,
+    ...patch
+  });
+
+  it("fails a job with no determinism line when determinism was asked, and passes with one", () => {
+    const missing = writeHarnessOutputs(input({ determinismAsked: true }));
+    expect(missing.failures).toEqual([
+      "dial success dark 1440 neighbours-40: no determinism result (asked for, never reported)"
+    ]);
+    expect(
+      writeHarnessOutputs(input({ determinismAsked: true, determinism: [line()] })).failures
+    ).toEqual([]);
+    // Not asked: no line is no failure.
+    expect(writeHarnessOutputs(input()).failures).toEqual([]);
+  });
+
+  it("names a check asked for under --no-shots instead of passing it", () => {
+    const failures = writeHarnessOutputs(input({ shots: false, determinismAsked: true })).failures;
+    expect(failures).toContain(
+      "--determinism, --vision asked for with --no-shots: nothing was checked"
+    );
+  });
+
+  it("carries a capture's own problems (an empty image, a late error, a step that missed) into the failures", () => {
+    const bad: CaptureLine = {
+      ...base,
+      problems: ["the capture is empty", "uncaught page error after the shot: planted"]
+    };
+    expect(writeHarnessOutputs(input({ captures: [bad, grey] })).failures).toEqual([
+      `${base.file}: the capture is empty`,
+      `${base.file}: uncaught page error after the shot: planted`
+    ]);
+    const sidecar = JSON.parse(
+      readFileSync(
+        join(
+          (() => {
+            const given = input({ captures: [bad, grey] });
+            writeHarnessOutputs(given);
+            return given.outDirectory;
+          })(),
+          base.sidecar
+        ),
+        "utf8"
+      )
+    ) as { verified: boolean; problems: string[] };
+    expect(sidecar.verified).toBe(false);
+    expect(sidecar.problems).toContain("the capture is empty");
   });
 });

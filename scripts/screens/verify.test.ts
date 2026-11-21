@@ -32,7 +32,8 @@ const result = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     innerWidth: 1440,
     innerHeight: 900,
     devicePixelRatio: 1,
-    reducedMotion: false
+    reducedMotion: false,
+    expectsBlank: false
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 31.04, layoutMs: 40.26, paintMs: 210, source: "frame" },
@@ -302,3 +303,16 @@ const legacy: MountResult = {
   pageErrors: []
 };
 void legacy;
+
+describe("a reduced-motion run needs its reading", () => {
+  it("fails a page that reported no motion reading under --reduced-motion", () => {
+    const reduced = { locale: "pt-BR", reducedMotion: true } as const;
+    const rendered = { ...result().rendered!, reducedMotion: true };
+    const bare: Partial<CheckedResult> = result({ rendered });
+    delete bare.motion;
+    expect(verifyRendered(bare as CheckedResult, reduced)).toEqual([
+      "dial success dark 1440 neighbours-40: a reduced-motion run, and the page reported no motion reading"
+    ]);
+    expect(verifyRendered(result({ rendered, motion: null }), reduced)).toHaveLength(1);
+  });
+});

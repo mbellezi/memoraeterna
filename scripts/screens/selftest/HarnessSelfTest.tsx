@@ -11,6 +11,8 @@
  *   with no reduced-motion guard, so `--reduced-motion` has something real to fail on;
  * - hover (`[data-dot]`), click (selects the dot, writes the readout), the keyboard cursor
  *   (arrows on `[data-testid="selftest-chart"]`) and focus;
+ * - planted defects (`--plant render-throws|handler-throws`, read from `window.__screenPlants`): a throw
+ *   after a timer and a throw in a click handler, so the harness can be shown to report both;
  * - `data-label-drift-px` on its root, a constant 0.00 because it draws no labels of its own.
  * The four states come from the fake `window.app`, as for every surface.
  */
@@ -66,6 +68,17 @@ export function HarnessSelfTest(): ReactElement {
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
+
+  const [boom, setBoom] = useState(false);
+  const plants = (globalThis as { __screenPlants?: readonly string[] }).__screenPlants ?? [];
+
+  // `--plant render-throws`: the surface renders, then a timer makes it throw while rendering.
+  useEffect(() => {
+    if (!plants.includes("render-throws")) return undefined;
+    const timer = setTimeout(() => setBoom(true), 300);
+    return () => clearTimeout(timer);
+  }, [plants]);
+  if (boom) throw new Error("planted: the self-test threw while rendering");
 
   useEffect(() => {
     const app = (window as unknown as { app: unknown }).app as {
@@ -161,7 +174,12 @@ export function HarnessSelfTest(): ReactElement {
                     fill={stance[dot.kind] ?? "var(--stance-related)"}
                     onMouseEnter={() => setHovered(dot.id)}
                     onMouseLeave={() => setHovered(null)}
-                    onClick={() => setSelected(dot.id)}
+                    onClick={() => {
+                      // `--plant handler-throws`: a click handler that throws.
+                      if (plants.includes("handler-throws"))
+                        throw new Error("planted: the self-test's click handler threw");
+                      setSelected(dot.id);
+                    }}
                   />
                   {dot.id === shown ? (
                     <circle

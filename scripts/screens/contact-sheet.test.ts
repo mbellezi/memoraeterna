@@ -35,7 +35,8 @@ const entry = (
       innerWidth: width,
       innerHeight: 900,
       devicePixelRatio: 1,
-      reducedMotion: false
+      reducedMotion: false,
+      expectsBlank: false
     },
     variant: { requested: variant, consumed: variant },
     timing: { frameMs: 5, layoutMs: 12, paintMs: 50, source: "frame" },

@@ -36,9 +36,22 @@ export interface HarnessOptions {
   determinism: boolean;
   /** A folder name under the main checkout's `.cache/f6/screens/`, or null. */
   out: string | null;
-  /** Test-only: plants a random value in every mount, to prove the determinism check catches it. */
-  plant: boolean;
+  /** Test-only defects planted in every mount (`--plant <kind>`), to prove each check fails on one. */
+  plants: PlantKind[];
 }
+
+/** The defects `--plant` can add: what each one proves is in `harness.tsx` (`plant`) and `selftest/`. */
+export const plantKinds = [
+  "nondeterminism",
+  "timer-throws",
+  "click-throws",
+  "zero-target",
+  "covered-target",
+  "blank",
+  "render-throws",
+  "handler-throws"
+] as const;
+export type PlantKind = (typeof plantKinds)[number];
 
 export const noHarness = (): HarnessOptions => ({
   variants: [],
@@ -48,7 +61,7 @@ export const noHarness = (): HarnessOptions => ({
   contactSheet: false,
   determinism: false,
   out: null,
-  plant: false
+  plants: []
 });
 
 /** A run that uses any harness flag writes harness names and sidecars; one that uses none is the legacy run. */
@@ -61,7 +74,7 @@ export function isHarnessRun(options: HarnessOptions): boolean {
     options.contactSheet ||
     options.determinism ||
     options.out !== null ||
-    options.plant
+    options.plants.length > 0
   );
 }
 

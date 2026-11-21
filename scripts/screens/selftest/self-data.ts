@@ -1,8 +1,9 @@
 /**
- * The self-test surface's dataset: the active fixture variant (`window.__screenVariant`, read
- * straight from the global so any family is accepted) turned into dots, bars or lines, or a small
+ * The self-test surface's dataset: the active fixture variant (read through `anyScreenVariant()`, so
+ * any family is accepted and the read is reported) turned into dots, bars or lines, or a small
  * default dataset of its own when the run names no variant.
  */
+import { anyScreenVariant } from "../../../apps/desktop/src/renderer/workspace/screen-variant";
 import type { DensityFixture } from "../fixtures/density";
 import type { DiffFixture } from "../fixtures/diff";
 import type { NeighboursFixture } from "../fixtures/neighbours";
@@ -21,7 +22,7 @@ const defaultDots: SelfDot[] = [
 export const emptyData: SelfData = { variant: null, family: "none", dots: [], bars: [], lines: [] };
 
 export function selfData(): SelfData {
-  const variant = (globalThis as { __screenVariant?: ScreenVariantPayload }).__screenVariant;
+  const variant = anyScreenVariant() as ScreenVariantPayload | null;
   if (!variant) return { variant: null, family: "default", dots: defaultDots, bars: [], lines: [] };
   const base = { variant: variant.name, family: variant.family };
   switch (variant.family) {

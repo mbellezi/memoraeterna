@@ -46,9 +46,12 @@ function applyMatrix(bitmap, matrix, order = "bgra") {
 
 /**
  * The first pixel (row-major) at which two bitmaps of the same width differ, or null when they are
- * byte-identical. A different length is a difference of its own (`reason: "size"`).
+ * byte-identical. A different length is a difference of its own (`reason: "size"`). An empty
+ * bitmap is refused (it throws): two empty captures are not "identical", they are not captures.
  */
 function firstPixelDifference(a, b, width, order = "bgra") {
+  if (a.length === 0 || b.length === 0)
+    throw new Error("cannot compare empty bitmaps: an empty capture is not a render");
   if (a.length !== b.length)
     return {
       reason: "size",
@@ -80,6 +83,44 @@ function firstPixelDifference(a, b, width, order = "bgra") {
   return null;
 }
 
+/** Whether every pixel of the bitmap is the same colour (a blank page). An empty bitmap is flat. */
+function isFlat(bitmap) {
+  if (bitmap.length < 8) return true;
+  for (let at = 4; at + 3 < bitmap.length; at += 4) {
+    if (
+      bitmap[at] !== bitmap[0] ||
+      bitmap[at + 1] !== bitmap[1] ||
+      bitmap[at + 2] !== bitmap[2] ||
+      bitmap[at + 3] !== bitmap[3]
+    )
+      return false;
+  }
+  return true;
+}
+
+/**
+ * What is wrong with a captured image, as sentences (empty when it is a capture): empty, not the
+ * size of the job's window (width x height, times the device pixel ratio), a bitmap whose byte
+ * count does not match its size, or one flat colour over the whole page (a blank root) unless the
+ * surface says it expects that.
+ */
+function inspectCapture({ empty, size, bitmap, width, height, scale, expectsBlank }) {
+  if (empty || !size || size.width === 0 || size.height === 0 || !bitmap || bitmap.length === 0)
+    return ["the capture is empty"];
+  const problems = [];
+  const wantWidth = Math.round(width * scale);
+  const wantHeight = Math.round(height * scale);
+  if (size.width !== wantWidth || size.height !== wantHeight)
+    problems.push(
+      `the capture is ${size.width}x${size.height}, the job asked for ${wantWidth}x${wantHeight}`
+    );
+  if (bitmap.length !== size.width * size.height * 4)
+    problems.push(`the bitmap is ${bitmap.length} bytes for a ${size.width}x${size.height} image`);
+  else if (!expectsBlank && isFlat(bitmap))
+    problems.push("the capture is one flat colour over the whole page (a blank root)");
+  return problems;
+}
+
 /** How many pixels differ (for a one-line summary beside the first place). */
 function countPixelDifferences(a, b) {
   if (a.length !== b.length) return Math.max(a.length, b.length) / 4;
@@ -95,4 +136,12 @@ function countPixelDifferences(a, b) {
   return count;
 }
 
-module.exports = { applyMatrix, firstPixelDifference, countPixelDifferences, toLinear, toSrgb };
+module.exports = {
+  applyMatrix,
+  firstPixelDifference,
+  countPixelDifferences,
+  inspectCapture,
+  isFlat,
+  toLinear,
+  toSrgb
+};

@@ -41,6 +41,8 @@ export function verifyRendered(result: CheckedResult, expected: Expected): strin
     );
   if (result.driftPx !== null && result.driftPx !== undefined && result.driftPx > labelDriftLimitPx)
     reasons.push(`label drift ${result.driftPx} px exceeds ${labelDriftLimitPx} px`);
+  if (expected.reducedMotion && !result.motion)
+    reasons.push("a reduced-motion run, and the page reported no motion reading");
   if (
     expected.reducedMotion &&
     result.motion &&

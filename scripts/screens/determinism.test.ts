@@ -55,6 +55,39 @@ describe("serializing a DOM subtree", () => {
     ).not.toBeNull();
   });
 
+  it("does not turn two different class names into the same token", () => {
+    const swatch = (name: string) => dom(`<main><i class="${name}"></i></main>`);
+    expect(
+      firstLineDifference(serializeDom(swatch("bg-red-500")), serializeDom(swatch("bg-rose-500")))
+    ).not.toBeNull();
+    expect(
+      firstLineDifference(serializeDom(swatch("ring-r2-x")), serializeDom(swatch("ring-r9-x")))
+    ).toBeNull();
+  });
+
+  it("numbers ids by first appearance, so ids swapped between two targets show", () => {
+    const form = (first: string, second: string, firstTarget: string, secondTarget: string) =>
+      dom(
+        `<main><label for="${firstTarget}">a</label><input id="${first}">` +
+          `<label for="${secondTarget}">b</label><input id="${second}"></main>`
+      );
+    // The same structure under other counter values: no difference.
+    expect(
+      firstLineDifference(
+        serializeDom(form("_r_1_", "_r_2_", "_r_1_", "_r_2_")),
+        serializeDom(form("_r_7_", "_r_8_", "_r_7_", "_r_8_"))
+      )
+    ).toBeNull();
+    // Each label pointing at the other's input: a real difference, whatever the counter says.
+    const swapped = firstLineDifference(
+      serializeDom(form("_r_1_", "_r_2_", "_r_1_", "_r_2_")),
+      serializeDom(form("_r_7_", "_r_8_", "_r_8_", "_r_7_"))
+    );
+    expect(swapped).not.toBeNull();
+    expect(swapped?.expected).toContain('id="⟨id1⟩"');
+    expect(swapped?.actual).toContain('id="⟨id2⟩"');
+  });
+
   it("ignores whitespace-only text and collapses runs of spaces", () => {
     const snapshot = serializeDom(dom("<main>\n  <p>a   b</p>\n</main>"));
     expect(snapshot.lines).toEqual(["<main>", " <p>", '  "a b"']);

@@ -78,6 +78,8 @@ import {
   type CaptureJob,
   isHarnessRun,
   noHarness,
+  plantKinds,
+  type PlantKind,
   plannedFiles,
   type HarnessOptions
 } from "./harness-plan";
@@ -85,7 +87,14 @@ import type { MountResult, ScreenTheme } from "./harness";
 import { parseInteraction } from "./names";
 import { selfTestSurface } from "./selftest/index";
 import { writeHarnessOutputs } from "./harness-output";
-import { mainCheckoutRoot, outputPlace, validateOutName } from "./outputs";
+import {
+  failedCheckText,
+  mainCheckoutRoot,
+  outputPlace,
+  setAsideChecks,
+  validateOutName,
+  writeChecks
+} from "./outputs";
 import type { CaptureLine, DeterminismLine } from "./verify";
 
 export const allThemes: readonly ScreenTheme[] = ["light", "dark"];
@@ -157,8 +166,13 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
       args.interactions.push(parseInteraction(values(flag, index++)));
     } else if (flag === "--contact-sheet") args.contactSheet = true;
     else if (flag === "--determinism") args.determinism = true;
-    else if (flag === "--plant-nondeterminism") args.plant = true;
-    else if (flag === "--list-variants") args.listVariants = true;
+    else if (flag === "--plant-nondeterminism") args.plants.push("nondeterminism");
+    else if (flag === "--plant") {
+      const kind = values(flag, index++);
+      if (!(plantKinds as readonly string[]).includes(kind))
+        throw new Error(`Unknown plant ${kind}; one of ${plantKinds.join(", ")}`);
+      args.plants.push(kind as PlantKind);
+    } else if (flag === "--list-variants") args.listVariants = true;
     else if (flag === "--out") {
       args.out = validateOutName(values(flag, index++));
     } else if (flag === "--locale") {
@@ -170,6 +184,22 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
   }
   args.variants = expandVariants(requestedVariants);
   args.vision = parseVisionFilters(requestedVision);
+  // A check that needs the screenshots cannot run without them, and must not pass for it.
+  if (!args.shots) {
+    const needing = [
+      args.determinism ? "--determinism" : null,
+      args.vision.length > 0 ? "--vision" : null,
+      args.interactions.length > 0 ? "--interact" : null,
+      args.contactSheet ? "--contact-sheet" : null
+    ].filter((flag) => flag !== null);
+    if (needing.length > 0)
+      throw new Error(
+        `--no-shots cannot be combined with ${needing.join(", ")}: they need the screenshots`
+      );
+  }
+  // Interaction states are taken on the success state only.
+  if (args.interactions.length > 0 && args.modes.length > 0 && !args.modes.includes("success"))
+    throw new Error("--interact takes its shots on the success state, which --mode leaves out");
   const names = args.interactions.map((interaction) => interaction.name);
   if (new Set(names).size !== names.length)
     throw new Error("Two --interact states have the same name");
@@ -284,6 +314,8 @@ export interface CapturedLines {
   determinism: DeterminismLine[];
   /** Contact sheets the capture process could not render. */
   sheetErrors: string[];
+  /** Contact sheets it rendered (the PNG paths). */
+  sheetsWritten: string[];
 }
 
 /** The results file: one JSON line per finished capture or blocked request (a cut last line is ignored). */
@@ -294,7 +326,8 @@ export function readCaptureLines(text: string): CapturedLines {
     indexed: new Map(),
     captures: [],
     determinism: [],
-    sheetErrors: []
+    sheetErrors: [],
+    sheetsWritten: []
   };
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -305,7 +338,7 @@ export function readCaptureLines(text: string): CapturedLines {
         blocked?: string;
         capture?: CaptureLine;
         determinism?: DeterminismLine;
-        sheet?: { png: string; error?: string };
+        sheet?: { png: string; error?: string; size?: unknown };
       };
       if (parsed.result) {
         captured.results.push(parsed.result);
@@ -315,6 +348,7 @@ export function readCaptureLines(text: string): CapturedLines {
       else if (parsed.determinism) captured.determinism.push(parsed.determinism);
       else if (parsed.sheet?.error)
         captured.sheetErrors.push(`${parsed.sheet.png}: ${parsed.sheet.error}`);
+      else if (parsed.sheet) captured.sheetsWritten.push(parsed.sheet.png);
     } catch {
       // The last line of a capture that was killed can be cut.
     }
@@ -461,6 +495,9 @@ export async function main(argv: readonly string[]): Promise<number> {
   const outDirectory = place.directory;
   try {
     mkdirSync(outDirectory, { recursive: true });
+    // A harness folder collects runs: the last run's check files move aside, so a run that dies
+    // before it writes its own never leaves an older `passed: true` standing as its verdict.
+    if (harness) setAsideChecks(outDirectory);
     const bundle = await buildBundle(selected, scratch, rendererRoot, args.locale);
     console.log(
       `screens: ${selected.length} surface(s), ${jobs.length} capture(s) in ${args.locale}, bundle ${(bundle.bytes / 1e6).toFixed(1)} MB`
@@ -489,7 +526,7 @@ export async function main(argv: readonly string[]): Promise<number> {
               harness: true,
               reducedMotion: args.reducedMotion,
               determinism: args.determinism,
-              plant: args.plant,
+              plants: [...new Set(args.plants)],
               filters: filterMatrices
             }
           : {})
@@ -517,7 +554,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         jobs: planned,
         results: captured.indexed,
         captures: captured.captures,
-        determinism: captured.determinism
+        determinism: captured.determinism,
+        determinismAsked: args.determinism
       });
       summary.failures.push(...written.failures);
       if (written.sheets.length > 0) {
@@ -536,6 +574,13 @@ export async function main(argv: readonly string[]): Promise<number> {
           existsSync(sheetResults) ? readFileSync(sheetResults, "utf8") : ""
         );
         summary.failures.push(...sheetLines.sheetErrors.map((error) => `contact sheet ${error}`));
+        // A sheet that was planned must be reported written, or its absence is the failure.
+        for (const sheet of written.sheets)
+          if (
+            !sheetLines.sheetsWritten.includes(sheet.png) &&
+            !sheetLines.sheetErrors.some((e) => e.startsWith(sheet.png))
+          )
+            summary.failures.push(`contact sheet ${sheet.png}: planned and not written`);
         if (sheetCode !== 0)
           summary.failures.push(`the contact sheet process exited with ${sheetCode}`);
       }
@@ -575,8 +620,8 @@ export async function main(argv: readonly string[]): Promise<number> {
       2
     )}\n`;
     writeFileSync(join(outDirectory, "check.json"), checkText);
-    // A harness folder collects runs in several languages: each keeps its own check file.
-    if (harness) writeFileSync(join(outDirectory, `check.${args.locale}.json`), checkText);
+    // A harness folder collects runs: each keeps its own check file, and `check.<locale>.json` is the latest in that language.
+    if (harness) writeChecks(outDirectory, run, args.locale, checkText);
     console.log(
       `screens: ${summary.failed} failure(s) in ${summary.total} capture(s); ${outDirectory}`
     );
@@ -585,6 +630,22 @@ export async function main(argv: readonly string[]): Promise<number> {
     if (summary.failures.length > 30) console.log(`  ... ${summary.failures.length - 30} more`);
     // A harness run is a check: a capture that is not what was asked for never passes in silence.
     return (args.check || harness) && !summary.passed ? 1 : 0;
+  } catch (error) {
+    // A harness run that dies before it has results still says so where the next reader looks.
+    if (harness)
+      writeChecks(
+        outDirectory,
+        run,
+        args.locale,
+        failedCheckText(
+          run,
+          args.locale,
+          selected.map((entry) => entry.id),
+          jobs.length,
+          error
+        )
+      );
+    throw error;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
     release();

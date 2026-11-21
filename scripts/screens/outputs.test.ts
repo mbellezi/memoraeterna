@@ -1,10 +1,25 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mainCheckoutRoot, outputPlace, validateOutName } from "./outputs";
+import {
+  failedCheckText,
+  mainCheckoutRoot,
+  outputPlace,
+  setAsideChecks,
+  validateOutName,
+  writeChecks
+} from "./outputs";
 
 const directories: string[] = [];
 afterEach(() => {
@@ -72,5 +87,80 @@ describe("the --out folder name", () => {
     expect(validateOutName("T212-dial.v2")).toBe("T212-dial.v2");
     for (const bad of ["", ".", "..", "../x", "a/b", "a\\b", ".hidden", "a..b", "/etc", "a b"])
       expect(() => validateOutName(bad), bad).toThrow("--out");
+  });
+});
+
+describe("a run's verdict files", () => {
+  const folder = () => {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "screens-checks-")));
+    directories.push(directory);
+    return directory;
+  };
+
+  it("moves the last run's check files aside, named by that run, and never deletes them", () => {
+    const directory = folder();
+    writeFileSync(join(directory, "check.json"), JSON.stringify({ run: "r1", passed: true }));
+    writeFileSync(join(directory, "check.pt-BR.json"), JSON.stringify({ run: "r1", passed: true }));
+    writeFileSync(join(directory, "check.r0.json"), "{}");
+    const moved = setAsideChecks(directory);
+    expect(moved.map((path) => path.slice(directory.length + 1)).sort()).toEqual([
+      "previous/check.r1.json",
+      "previous/check.r1.pt-BR.json"
+    ]);
+    expect(readdirSync(directory).sort()).toEqual(["check.r0.json", "previous"]);
+    expect(JSON.parse(readFileSync(join(directory, "previous/check.r1.json"), "utf8")).passed).toBe(
+      true
+    );
+  });
+
+  it("keeps two files of one run id apart, and moves a cut file aside as unknown", () => {
+    const directory = folder();
+    mkdirSync(join(directory, "previous"));
+    writeFileSync(join(directory, "previous/check.r1.json"), "older");
+    writeFileSync(join(directory, "check.json"), JSON.stringify({ run: "r1" }));
+    writeFileSync(join(directory, "check.en.json"), '{"run": "r');
+    setAsideChecks(directory);
+    expect(readdirSync(join(directory, "previous")).sort()).toEqual([
+      "check.r1.2.json",
+      "check.r1.json",
+      "check.unknown.en.json"
+    ]);
+    expect(readFileSync(join(directory, "previous/check.r1.json"), "utf8")).toBe("older");
+    expect(setAsideChecks(join(directory, "nowhere"))).toEqual([]);
+  });
+
+  it("writes check.<run>.json, check.<locale>.json and check.json, and two runs of one locale both survive", () => {
+    const directory = folder();
+    writeChecks(directory, "r1", "en", '{"run":"r1"}');
+    setAsideChecks(directory);
+    writeChecks(directory, "r2", "en", '{"run":"r2"}');
+    expect(readdirSync(directory).sort()).toEqual([
+      "check.en.json",
+      "check.json",
+      "check.r1.json",
+      "check.r2.json",
+      "previous"
+    ]);
+    expect(JSON.parse(readFileSync(join(directory, "check.json"), "utf8")).run).toBe("r2");
+    expect(JSON.parse(readFileSync(join(directory, "check.r1.json"), "utf8")).run).toBe("r1");
+  });
+
+  it("says a run that died before it had results failed, with the reason", () => {
+    const text = failedCheckText(
+      "r9",
+      "pt-BR",
+      ["dial"],
+      16,
+      new Error("The bundle did not build")
+    );
+    expect(JSON.parse(text)).toMatchObject({
+      run: "r9",
+      locale: "pt-BR",
+      passed: false,
+      total: 16,
+      failed: 1,
+      failures: ["the run ended before it had results: The bundle did not build"],
+      results: []
+    });
   });
 });

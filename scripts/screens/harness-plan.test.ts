@@ -172,3 +172,49 @@ describe("reading the capture process's lines", () => {
     expect(read.sheetErrors).toEqual(["a/contact-sheet.png: boom"]);
   });
 });
+
+describe("a check that needs the screenshots cannot pass without them", () => {
+  it("refuses --no-shots with --determinism, --vision, --interact and --contact-sheet", () => {
+    for (const flags of [
+      ["--determinism"],
+      ["--vision", "greyscale"],
+      ["--interact", "a=hover:b"],
+      ["--contact-sheet"]
+    ])
+      expect(() => parseScreensArgs(["--no-shots", ...flags]), flags[0]).toThrow(
+        `--no-shots cannot be combined with ${flags[0]}`
+      );
+    expect(() => parseScreensArgs(["--no-shots", "--determinism", "--vision", "all"])).toThrow(
+      "--determinism, --vision"
+    );
+    // Without a check, --no-shots stays what it was (and a harness run may use it with --out).
+    expect(parseScreensArgs(["--no-shots"]).shots).toBe(false);
+    expect(parseScreensArgs(["--no-shots", "--out", "T201"]).out).toBe("T201");
+  });
+
+  it("refuses --interact with a --mode that leaves success out", () => {
+    expect(() => parseScreensArgs(["--interact", "a=hover:b", "--mode", "error"])).toThrow(
+      "success state"
+    );
+    expect(() =>
+      parseScreensArgs(["--mode", "empty", "--mode", "loading", "--interact", "a=hover:b"])
+    ).toThrow("success state");
+    expect(
+      parseScreensArgs(["--interact", "a=hover:b", "--mode", "error", "--mode", "success"])
+        .interactions
+    ).toHaveLength(1);
+    expect(parseScreensArgs(["--interact", "a=hover:b"]).modes).toEqual([]);
+  });
+});
+
+describe("planted defects", () => {
+  it("reads --plant kinds and the old --plant-nondeterminism, and refuses an unknown kind", () => {
+    expect(
+      parseScreensArgs(["--plant", "timer-throws", "--plant-nondeterminism", "--plant", "blank"])
+        .plants
+    ).toEqual(["timer-throws", "nondeterminism", "blank"]);
+    expect(() => parseScreensArgs(["--plant", "gremlin"])).toThrow("Unknown plant gremlin");
+    expect(isHarnessRun(parseScreensArgs(["--plant", "blank"]))).toBe(true);
+    expect(parseScreensArgs([]).plants).toEqual([]);
+  });
+});

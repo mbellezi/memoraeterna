@@ -29,14 +29,32 @@ const ELEMENT = 1;
 
 /**
  * React's `useId` counts up across mounts in a page (`_r_1_`, then `_r_9_` for the same element in
- * the next mount), so an id that appears in an attribute is not a difference between two renders.
- * Only that counter is made stable; every other value is compared as it is.
+ * the next mount), so the number inside an id is not a difference between two renders but the
+ * structure it makes is: which element an `aria-labelledby`, `htmlFor` or `aria-controls` points at.
+ * Each snapshot therefore renumbers these tokens in order of first appearance (`⟨id1⟩`, `⟨id2⟩`…):
+ * the same structure gets the same numbers in both renders, and ids swapped between two targets
+ * do not. The tokens are React's own forms (`_r_1_`, `:r1:`, `«r1»`) and the form the inbox builds by
+ * stripping the punctuation (`inbox-r0-option-0`: `r` and digits between dashes); a stripped id that
+ * carries letters (`r8a`) is not recognised and shows as a difference, to be fixed at its source.
+ * Nothing else is touched: `bg-red-500` and `bg-rose-500` stay different.
  */
-export function stableIds(value: string): string {
-  return value
-    .replace(/_r_[0-9a-z]+_/gu, "_r_#_")
-    .replace(/:r[0-9a-z]+:/gu, ":r#:")
-    .replace(/-r[0-9a-z]{1,3}-/gu, "-r#-");
+const idToken = /_r_[0-9a-v]+_|:r[0-9a-v]+:|«r[0-9a-v]+»|(?<=-)r[0-9]{1,3}(?=-)/gu;
+
+export function renumberIds(lines: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return lines.map((line) =>
+    // Only element lines: attribute values. A text run is compared as it is.
+    line.trimStart().startsWith("<")
+      ? line.replace(idToken, (token) => {
+          let number = seen.get(token);
+          if (number === undefined) {
+            number = seen.size + 1;
+            seen.set(token, number);
+          }
+          return `⟨id${number}⟩`;
+        })
+      : line
+  );
 }
 const TEXT = 3;
 
@@ -61,7 +79,7 @@ export function serializeDom(root: NodeLike): DomSnapshot {
     }
     if (node.nodeType !== ELEMENT) return;
     const attributes = Array.from(node.attributes ?? [])
-      .map((attribute) => `${attribute.name}="${stableIds(attribute.value)}"`)
+      .map((attribute) => `${attribute.name}="${attribute.value}"`)
       .join(" ");
     lines.push(
       `${" ".repeat(depth)}<${(node.tagName ?? "").toLowerCase()}${attributes ? ` ${attributes}` : ""}>`
@@ -72,7 +90,7 @@ export function serializeDom(root: NodeLike): DomSnapshot {
     );
   };
   visit(root, [label(root, 0)], 0);
-  return { lines, paths };
+  return { lines: renumberIds(lines), paths };
 }
 
 export interface LineDifference {

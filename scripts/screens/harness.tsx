@@ -56,12 +56,22 @@ export interface RenderedFacts {
   innerHeight: number;
   devicePixelRatio: number;
   reducedMotion: boolean;
+  /** The surface says it expects a blank page (`[data-expects-blank]`): the flat-capture check stands down. */
+  expectsBlank: boolean;
+}
+
+/** One read of the variant through `screenVariant(family)`: the family asked for and the name handed over. */
+export interface VariantRead {
+  family: string;
+  name: string;
 }
 
 export interface VariantReading {
   requested: string | null;
-  /** The variant the surface read through `window.__screenVariant`, or null when it never read one. */
+  /** The name the surface was handed by its last read through `screenVariant()`, or null when it never read one. */
   consumed: string | null;
+  /** Every read of this mount, in order. */
+  reads?: VariantRead[];
 }
 
 export interface TimingReading {
@@ -97,8 +107,13 @@ export interface MountOptions {
   reducedMotion?: boolean;
   /** Keep a serialization of the mounted DOM for `compare()`. */
   snapshot?: boolean;
-  /** Test-only: add a random value to the page after mounting (proves the determinism check). */
-  planted?: boolean;
+  /**
+   * Test-only defects planted after mounting, to prove each check fails on them: `nondeterminism`,
+   * `timer-throws`, `click-throws` (a button `[data-planted-click]`), `zero-target`
+   * (`[data-planted-zero]`), `covered-target` (`[data-planted-covered]`), `blank`; and for the
+   * self-test surface `render-throws` and `handler-throws` (read from `window.__screenPlants`).
+   */
+  plants?: readonly string[];
 }
 
 export interface MountResult {
@@ -146,18 +161,21 @@ let host: HTMLElement | null = null;
 const pageErrors: string[] = [];
 window.addEventListener("error", (event) => pageErrors.push(String(event.message)));
 
-/** The fixture variant of the current mount; `__screenVariant` reads it and notes that it was read. */
-const variantState: { current: ScreenVariantPayload | null; consumed: string | null } = {
+/** The fixture variant of the current mount, and each read of it through `screenVariant()`. */
+const variantState: { current: ScreenVariantPayload | null; reads: VariantRead[] } = {
   current: null,
-  consumed: null
+  reads: []
 };
 Object.defineProperty(window, "__screenVariant", {
   configurable: true,
-  get() {
-    if (variantState.current) variantState.consumed = variantState.current.name;
-    return variantState.current ?? undefined;
-  }
+  get: () => variantState.current ?? undefined
 });
+// `screenVariant(family)` reports each read here: the raw global above counts for nothing.
+(
+  window as unknown as { __screenVariantRead: (family: string, name: string) => void }
+).__screenVariantRead = (family, name) => {
+  variantState.reads.push({ family, name });
+};
 
 interface Registry {
   modules: Readonly<Record<string, ScreenModule>>;
@@ -218,7 +236,7 @@ function readDrift(): number | null {
   return values.length === 0 ? null : Math.max(...values);
 }
 
-function readMotion(stand: Element): MotionReading {
+function readMotion(scope: Element): MotionReading {
   const samples: string[] = [];
   let transitions = 0;
   let animations = 0;
@@ -229,7 +247,7 @@ function readMotion(stand: Element): MotionReading {
         .split(",")
         .map((part) => Number.parseFloat(part) * (part.trim().endsWith("ms") ? 0.001 : 1) || 0)
     );
-  for (const element of [stand, ...stand.querySelectorAll("*")]) {
+  for (const element of [scope, ...scope.querySelectorAll("*")]) {
     const style = getComputedStyle(element);
     const label = () =>
       `${element.tagName.toLowerCase()}${typeof element.className === "string" && element.className ? `.${element.className.split(/\s+/u)[0]}` : ""}`;
@@ -261,17 +279,53 @@ function readRendered(): RenderedFacts {
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
     devicePixelRatio: window.devicePixelRatio,
-    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    expectsBlank: document.querySelector("[data-expects-blank]") !== null
   };
 }
 
-/** A value that is different on every render: the determinism check must fail on it. */
-function plant(stand: HTMLElement): void {
-  const mark = document.createElement("div");
-  mark.setAttribute("data-planted", "nondeterminism");
-  mark.style.cssText = `position:absolute;right:8px;top:8px;width:24px;height:24px;background:hsl(${Math.floor(Math.random() * 360)} 70% 50%)`;
-  mark.textContent = String(Math.random());
-  stand.append(mark);
+/** Test-only defects, planted after a mount so each check can be shown to fail on one. */
+function plant(stand: HTMLElement, kinds: readonly string[]): void {
+  const box = (name: string, css: string, text = "") => {
+    const element = document.createElement("button");
+    element.setAttribute(name, "");
+    element.style.cssText = `position:absolute;${css}`;
+    element.textContent = text;
+    stand.append(element);
+    return element;
+  };
+  if (kinds.includes("nondeterminism")) {
+    // A value that is different on every render: the determinism check must fail on it.
+    const mark = document.createElement("div");
+    mark.setAttribute("data-planted", "nondeterminism");
+    mark.style.cssText = `position:absolute;right:8px;top:8px;width:24px;height:24px;background:hsl(${Math.floor(Math.random() * 360)} 70% 50%)`;
+    mark.textContent = String(Math.random());
+    stand.append(mark);
+  }
+  if (kinds.includes("timer-throws"))
+    setTimeout(() => {
+      throw new Error("planted: a timer threw after the mount");
+    }, 250);
+  if (kinds.includes("click-throws"))
+    box("data-planted-click", "left:8px;top:8px;width:72px;height:24px", "boom").addEventListener(
+      "click",
+      () => {
+        throw new Error("planted: a click handler threw");
+      }
+    );
+  if (kinds.includes("zero-target"))
+    box(
+      "data-planted-zero",
+      "left:96px;top:8px;width:0;height:0;padding:0;border:0;overflow:hidden",
+      "zero"
+    );
+  if (kinds.includes("covered-target")) {
+    box("data-planted-covered", "left:96px;top:48px;width:72px;height:24px", "covered");
+    const cover = document.createElement("div");
+    cover.style.cssText = "position:fixed;left:88px;top:40px;width:96px;height:40px;z-index:99999";
+    stand.append(cover);
+  }
+  if (kinds.includes("blank")) stand.style.visibility = "hidden";
 }
 
 const snapshots: DomSnapshot[] = [];
@@ -305,7 +359,9 @@ async function mount(
   document.documentElement.classList.add(theme);
 
   // The variant, built for the run's language before the surface renders; an unknown name throws here.
-  variantState.consumed = null;
+  variantState.reads = [];
+  (window as unknown as { __screenPlants: readonly string[] }).__screenPlants =
+    options.plants ?? [];
   const requested = options.variant ?? null;
   variantState.current = requested
     ? buildVariant(requested, normalizeLanguageCode(document.documentElement.lang))
@@ -365,17 +421,28 @@ async function mount(
   });
   stopObserving();
   await document.fonts.ready;
-  if (options.planted) plant(stand);
+  if (options.plants && options.plants.length > 0) plant(stand, options.plants);
   const timing = await timer.done();
   if (options.snapshot) snapshots.push(serializeDom(stand));
 
   const reasons = [...last.reasons];
-  const consumed = variantState.consumed;
-  // A variant counts for the success state, where the surface draws the data; the others draw no dataset.
+  const reads = [...variantState.reads];
+  const consumed = reads.length > 0 ? (reads[reads.length - 1]?.name ?? null) : null;
+  // A variant counts for the success state, where the surface draws the data; the others draw no
+  // dataset. Only a read through `screenVariant()` counts, and it must have asked for the run's
+  // family (or any, for tooling) and been handed the name the run requested.
   if (requested && mode === "success") {
-    if (consumed === null)
-      reasons.push(`the surface never read the variant ${requested} (screenVariant())`);
-    else if (consumed !== requested) reasons.push(`the surface read ${consumed}, not ${requested}`);
+    const family = variantState.current?.family;
+    if (reads.length === 0)
+      reasons.push(`the surface never read the variant ${requested} through screenVariant()`);
+    for (const read of reads) {
+      if (read.family !== "*" && read.family !== family)
+        reasons.push(
+          `the surface asked for the ${read.family} variants, the run's is ${requested}`
+        );
+      if (read.name !== requested)
+        reasons.push(`the surface was handed ${read.name}, not ${requested}`);
+    }
   }
   if (pageErrors.length > 0) reasons.push("uncaught page error");
   return {
@@ -392,10 +459,10 @@ async function mount(
     missing: fake.missing(),
     pageErrors: [...pageErrors],
     rendered: readRendered(),
-    variant: { requested, consumed },
+    variant: { requested, consumed, reads },
     timing,
     driftPx: readDrift(),
-    motion: options.reducedMotion ? readMotion(stand) : null
+    motion: options.reducedMotion ? readMotion(document.body) : null
   };
 }
 
@@ -429,6 +496,10 @@ export interface ScreensApi {
   compare(): CompareResult;
   /** Forgets the snapshots (a new job starts). */
   forget(): void;
+  /** The uncaught errors of the current mount so far (it changes after the mount returns). */
+  errors(): string[];
+  /** What still moves now, over the whole body (portals included). */
+  motion(): MotionReading;
 }
 
 /** Called by the generated entry: publishes the screens the bundle holds. */
@@ -444,7 +515,9 @@ export function registerScreens(
     compare,
     forget: () => {
       snapshots.length = 0;
-    }
+    },
+    errors: () => [...pageErrors],
+    motion: () => readMotion(document.body)
   };
   (window as unknown as { __screens: ScreensApi }).__screens = api;
 }
