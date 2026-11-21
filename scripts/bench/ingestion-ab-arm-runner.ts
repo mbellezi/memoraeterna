@@ -18,17 +18,29 @@
  * file, never touches a profile under `.cache/profiles/`, and the only thing it starts is the DEV app of the checkout it
  * runs in, with a scratch `MEMORA_USER_DATA_DIR`. Planning (the default) writes and starts nothing.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  stat,
+  writeFile
+} from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { defaultDecisionsLimits } from "@app/ai";
 import { z } from "zod";
 
+import { otherLocalModelJobs } from "../spikes/topic-tree/local-model-slot.ts";
 import {
   createNonRegressionCassette,
   type NonRegressionReport
 } from "../golden/cassette-nonreg.ts";
+import { parseArmExport } from "./ingestion-ab-export.ts";
 import {
   armNames,
   armSpecs,
@@ -90,6 +102,11 @@ export const armRecordSchema = z.object({
   ca1: z.string().nullable(),
   helperSha256: z.string().regex(/^[0-9a-f]{64}$/u),
   attestations: z.object({ rankerValidated: z.boolean(), credentialSynced: z.boolean() }),
+  /** Every name in the child's environment (values only for `env`, the arm's own lines): nothing else reached it. */
+  childEnvironment: z.array(z.string()).optional(),
+  /** The wall-clock stop in force, and how the app ended: exit, done, wall-clock, signal:<name>, arm-finish. */
+  maxWallMinutes: z.number().positive().optional(),
+  stoppedBy: z.string().nullable().optional(),
   cumulativeBefore: z.number().int().nonnegative(),
   cumulativeStopTokens: z.number().int().positive(),
   startedAt: z.string(),
@@ -114,6 +131,105 @@ export function scratchFolder(root: string, run: string, arm: ArmName, attempt: 
   return join(resolve(root), ".cache", "f6", "scratch", "ab", run, armFolderName(arm, attempt));
 }
 
+/** The names a child inherits from the launching shell; everything else is dropped (review M2). */
+export const inheritedEnvironment: readonly string[] = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "TERM",
+  "LANG",
+  "LANGUAGE",
+  "__CF_USER_TEXT_ENCODING"
+];
+export const inheritedPrefixes: readonly string[] = ["LC_"];
+/** A name the launching shell may not hold unless the arm sets it itself: a knob, a key, a route. */
+export const refusedEnvironmentPattern = /^(MEMORA_|OPENAI|OPENAPI)/u;
+
+/**
+ * The child's whole environment: the allowlist from the launching shell plus the arm's own lines. It refuses, naming
+ * them (never their values), a `MEMORA_*`, `OPENAI*` or `OPENAPI*` variable the shell holds that the arm does not set.
+ */
+export function childEnvironment(
+  parent: Readonly<Record<string, string | undefined>>,
+  own: Readonly<Record<string, string>>
+): Record<string, string> {
+  const strays = Object.keys(parent)
+    .filter((name) => refusedEnvironmentPattern.test(name) && !(name in own))
+    .sort();
+  if (strays.length > 0)
+    throw new ArmRunnerError(
+      `the launching shell holds ${strays.join(", ")} (names only, no value is read out), which this arm does not set: an arm takes no MEMORA_*, OPENAI* or OPENAPI* variable except its own lines, because one stray knob (MEMORA_RELATIONS_DECISIONS=on, a key file, a fake remote) would change the arm without a record or spend on a paid route that neither token cap counts. Unset them (for example env -u ${strays[0]} npm run ab:ingestion ...) and plan again`
+    );
+  const result: Record<string, string> = {};
+  for (const [name, value] of Object.entries(parent)) {
+    if (value === undefined) continue;
+    if (
+      inheritedEnvironment.includes(name) ||
+      inheritedPrefixes.some((prefix) => name.startsWith(prefix))
+    )
+      result[name] = value;
+  }
+  return { ...result, ...own };
+}
+
+const forbiddenRealPaths = [
+  `${sep}.cache${sep}profiles${sep}`,
+  `${sep}Library${sep}Application Support${sep}`
+];
+
+/**
+ * The clone must be real (review M1): not one symlink on the way from the root to it (`.cache`, `scratch`, `ab`, the
+ * run, the arm), none at the top of the clone or of its `database/`, its real path exactly the arm's scratch folder
+ * under the real root, and never under `.cache/profiles/` or the application's data folder.
+ */
+export async function assertRealClone(
+  root: string,
+  scratch: string,
+  profile: string
+): Promise<void> {
+  const here = relative(root, scratch);
+  let current = root;
+  for (const part of here.split(sep)) {
+    current = join(current, part);
+    const info = await lstat(current).catch(() => null);
+    if (info === null)
+      throw new ArmRunnerError(
+        `${relative(root, current)} does not exist: clone env-g there and migrate it first`
+      );
+    if (info.isSymbolicLink())
+      throw new ArmRunnerError(
+        `${relative(root, current)} is a symbolic link: a clone is a real folder, never a link to another profile`
+      );
+  }
+  const realRoot = await realpath(root);
+  const real = await realpath(profile);
+  const expected = join(realRoot, here);
+  if (real !== expected)
+    throw new ArmRunnerError(
+      `the clone's real path ${real} is not the arm's scratch folder ${expected}: each arm on its own real clone`
+    );
+  for (const forbidden of forbiddenRealPaths)
+    if (`${real}${sep}`.includes(forbidden))
+      throw new ArmRunnerError(
+        `the clone's real path ${real} is under ${forbidden.replaceAll(sep, "/")}: never an arm's`
+      );
+  for (const folder of [profile, join(profile, "database")]) {
+    const entries = await readdir(folder).catch(() => [] as string[]);
+    for (const entry of entries) {
+      const info = await lstat(join(folder, entry)).catch(() => null);
+      if (info?.isSymbolicLink())
+        throw new ArmRunnerError(
+          `${relative(root, join(folder, entry))} is a symbolic link inside the clone: a link there can point the database at another profile`
+        );
+    }
+  }
+}
+
 export async function readRunRecord(root: string, run: string): Promise<RunRecord> {
   const path = join(abFolder(root, run), "run.json");
   let text: string;
@@ -136,13 +252,20 @@ export async function readArmAttempts(
   run: string,
   arm: ArmName
 ): Promise<
-  Array<{ dir: string; record: ArmRecord; summaryStatus: string | null; liveTokens: number }>
+  Array<{
+    dir: string;
+    record: ArmRecord;
+    summaryStatus: string | null;
+    liveTokens: number;
+    decisionsTokens: number;
+  }>
 > {
   const result: Array<{
     dir: string;
     record: ArmRecord;
     summaryStatus: string | null;
     liveTokens: number;
+    decisionsTokens: number;
   }> = [];
   for (const attempt of [1, 2] as const) {
     const dir = join(abFolder(root, run), armFolderName(arm, attempt));
@@ -150,25 +273,70 @@ export async function readArmAttempts(
     const record = armRecordSchema.parse(JSON.parse(await readFile(join(dir, "arm.json"), "utf8")));
     let summaryStatus: string | null = null;
     let liveTokens = 0;
+    let decisionsTokens = 0;
     const summaryPath = join(dir, "golden-summary.json");
     if (existsSync(summaryPath)) {
       const summary = JSON.parse(await readFile(summaryPath, "utf8")) as {
         status?: string;
-        cassette?: { liveTokens?: number };
+        cassette?: { liveTokens?: number; liveDecisionsTokens?: number };
       };
       summaryStatus = summary.status ?? null;
       liveTokens = Number(summary.cassette?.liveTokens ?? 0);
+      decisionsTokens = Number(summary.cassette?.liveDecisionsTokens ?? 0);
     }
-    result.push({ dir, record, summaryStatus, liveTokens });
+    result.push({ dir, record, summaryStatus, liveTokens, decisionsTokens });
   }
   return result;
 }
 
-/** Live tokens spent so far by every attempt of every arm of the run (the cumulative stop reads it). */
+/**
+ * The remote tokens an attempt's cassette recorded since it started: input plus output of every remote response
+ * recorded at or after `since`, the paid Decisions route's apart. A stripped arm's copy holds A1's older responses,
+ * which are not counted. The cassette misses what a retried failure cost, so this is a floor beside the summary's figure.
+ */
+export async function cassetteSpent(
+  cassetteDir: string,
+  since: Date
+): Promise<{ live: number; decisions: number }> {
+  const spent = { live: 0, decisions: 0 };
+  const entries = join(cassetteDir, "entries");
+  if (!existsSync(entries)) return spent;
+  for (const file of await readdir(entries, { recursive: true })) {
+    if (!file.endsWith(".json")) continue;
+    let entry: { responses?: Array<Record<string, unknown>> };
+    try {
+      entry = JSON.parse(await readFile(join(entries, file), "utf8")) as typeof entry;
+    } catch {
+      continue;
+    }
+    for (const response of entry.responses ?? []) {
+      if (response.runtime !== "remote") continue;
+      if (Date.parse(String(response.recordedAt)) < since.getTime()) continue;
+      const tokens = Number(response.inputTokens ?? 0) + Number(response.outputTokens ?? 0);
+      if (response.providerId === defaultDecisionsLimits.providerId) spent.decisions += tokens;
+      else spent.live += tokens;
+    }
+  }
+  return spent;
+}
+
+/**
+ * Live tokens spent so far by every attempt of every arm of the run, the paid Decisions route included (the cumulative
+ * stop reads it): the larger of the summary's figure and the cassette's own record, so an attempt with no summary (a
+ * crash, a killed runner) still counts what it recorded (review S3).
+ */
 export async function cumulativeTokens(root: string, run: string): Promise<number> {
   let total = 0;
   for (const arm of armNames)
-    for (const attempt of await readArmAttempts(root, run, arm)) total += attempt.liveTokens;
+    for (const attempt of await readArmAttempts(root, run, arm)) {
+      const recorded = await cassetteSpent(
+        join(resolve(root), attempt.record.cassette),
+        new Date(attempt.record.startedAt || 0)
+      );
+      total +=
+        Math.max(attempt.liveTokens, recorded.live) +
+        Math.max(attempt.decisionsTokens, recorded.decisions);
+    }
   return total;
 }
 
@@ -187,7 +355,19 @@ export interface ArmRequest {
   head?: string | undefined;
   /** The machine lock file; the main checkout's `.cache/f2/LOCAL_MODEL_BUSY` unless a test names another. */
   lockFile?: string | undefined;
+  /** The launching shell's environment (process.env unless a test names another): only an allowlist reaches the app. */
+  parentEnv?: Readonly<Record<string, string | undefined>> | undefined;
+  /** The wall-clock stop of the arm in minutes (default {@link defaultMaxWallMinutes}). */
+  maxWallMinutes?: number | undefined;
 }
+
+/** Six hours: longer than any registered arm's recorded run, short enough that a hung app never holds the lock for ever. */
+export const defaultMaxWallMinutes = 360;
+
+/** The knobs every arm sets off explicitly, so a route that spends outside both caps cannot be on by inheritance. */
+export const explicitOffEnvironment: Readonly<Record<string, string>> = {
+  MEMORA_RELATIONS_DECISIONS: "off"
+};
 
 export interface ArmPlan {
   run: RunRecord;
@@ -196,13 +376,26 @@ export interface ArmPlan {
   cassetteDir: string;
   cassetteAbsolute: string;
   scratch: string;
+  /** The arm's own lines (recorded with their values). */
   env: Record<string, string>;
+  /** What the child gets: the allowlist from the launching shell plus `env`. */
+  childEnv: Record<string, string>;
   /** The command line the runner will start (it starts nothing in a plan). */
   command: string;
   strip: NonRegressionReport | null;
   /** Everything checked, in words, for the plan's print-out. */
   checks: string[];
 }
+
+/** The six extraction operations of the strip, by the names the export's rows carry (spec 4.3). */
+export const extractionKinds = [
+  "graph_source_chunks",
+  "graph_source_chunks_repair",
+  "summary",
+  "summary_map",
+  "summary_reduce",
+  "hierarchy_summary"
+] as const;
 
 const hex64 = /^[0-9a-f]{64}$/u;
 
@@ -250,6 +443,25 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     );
   checks.push("ranker re-validation and credential sync attested");
 
+  const env: Record<string, string> = {
+    // The later lines are placeholders here, so the shell's own copy of a name the arm sets is never called a stray.
+    MEMORA_USER_DATA_DIR: "",
+    MEMORA_AI_CASSETTE_DIR: "",
+    MEMORA_GOLDEN_RUN: "",
+    MEMORA_GOLDEN_MAX_TOKENS: "",
+    MEMORA_GRAPH_WINDOW: "",
+    MEMORA_WORKSPACE_ROOT: root,
+    MEMORA_WINDOW_BACKGROUND: "1",
+    ...goldenArmEnvironment,
+    ...explicitOffEnvironment
+  };
+  // The child's environment is decided here, before anything else is checked, so a stray knob in the shell refuses the
+  // plan as well as the launch.
+  const probe = childEnvironment(request.parentEnv ?? process.env, env);
+  checks.push(
+    `the launching shell holds no MEMORA_*, OPENAI* or OPENAPI* name the arm does not set (${Object.keys(probe).length - Object.keys(env).length} inherited names)`
+  );
+
   const head = request.head ?? (await headOf(root));
   if (head !== run.commit)
     throw new ArmRunnerError(
@@ -264,9 +476,9 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     const first = previous[0]!;
     if (previous.length > 1)
       throw new ArmRunnerError(`${request.arm} has run twice: an arm runs again once at most`);
-    if (first.record.finishedAt === null || first.summaryStatus === null)
+    if (first.record.finishedAt === null)
       throw new ArmRunnerError(
-        `${request.arm}'s first attempt has no finished record: finish or classify it before a rerun`
+        `${request.arm}'s first attempt has no finished record: finish it (--arm-finish) before a rerun`
       );
     // Only a void arm runs again; the classification is the report's, read from the arm folder's own classification.
     const classification = join(first.dir, "validity.json");
@@ -288,8 +500,17 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   );
   const cap = capDoubled ? spec.maxLiveTokens * 2 : spec.maxLiveTokens;
 
+  // An attempt whose runner died leaves a lock, a record without an end and tokens nobody counted (review S2, S3).
+  for (const other of armNames)
+    for (const unfinished of await readArmAttempts(root, request.run, other))
+      if (unfinished.record.finishedAt === null)
+        throw new ArmRunnerError(
+          `${basename(unfinished.dir)} never finished (its runner died or was killed): file it with --arm-finish ${other} --run ${request.run}${unfinished.record.attempt === 2 ? " --attempt 2" : ""} before another arm starts, so its tokens count against the stop`
+        );
+
   // CA1 is the cassette of A1's valid attempt (A1 may have run again after a void, then it is under A1.2).
   let ca1: string | null = null;
+  let a1Dir: string | null = null;
   if (request.arm !== "A1") {
     const a1 = await readArmAttempts(root, request.run, "A1");
     const classified = await Promise.all(
@@ -310,6 +531,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
         "A1 is not valid (CA1 must pass the replayable check): a stripped arm needs a valid A1"
       );
     ca1 = join(root, valid.candidate.record.cassette);
+    a1Dir = valid.candidate.dir;
     checks.push(`A1 is valid: CA1 (${valid.candidate.record.cassette}) is replayable`);
   }
 
@@ -340,7 +562,10 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   }
   if (!profileStat.isDirectory())
     throw new ArmRunnerError(`${relative(root, profile)} is not a folder`);
-  checks.push(`the clone is ${relative(root, profile)}`);
+  await assertRealClone(root, scratch, profile);
+  checks.push(
+    `the clone is ${relative(root, profile)}, a real folder under real folders (no link on the way)`
+  );
 
   const stop = Math.max(request.cumulativeStop ?? run.cumulativeStopTokens, cumulativeStopTokens);
   const before = await cumulativeTokens(root, request.run);
@@ -369,18 +594,36 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     checks.push(
       `CA1 strips by the extraction family: ${strip.entries.stripped} entries out, ${strip.entries.kept} kept`
     );
+    // Every kind A1 made live must be stripped, and nothing else: a prompt whose opening drifted would otherwise replay
+    // A1's text in the arm unnoticed (review S5).
+    const exportPath = join(a1Dir!, "export.json");
+    if (!existsSync(exportPath))
+      throw new ArmRunnerError(
+        "A1 has no export.json: --export A1 first (the strip is cross-checked against A1's rows by operation)"
+      );
+    const rows = parseArmExport(
+      JSON.parse(await readFile(exportPath, "utf8")),
+      "A1's export"
+    ).calls.filter((call) => call.status === "succeeded" && call.replayed !== true);
+    const disagree = extractionKinds.filter(
+      (kind) => rows.some((call) => call.operation === kind) !== (strip!.stripped[kind] ?? 0) > 0
+    );
+    if (disagree.length > 0)
+      throw new ArmRunnerError(
+        `CA1's strip and A1's export disagree on ${disagree.join(", ")} (${disagree.map((kind) => `${kind}: ${rows.filter((call) => call.operation === kind).length} rows, ${strip!.stripped[kind] ?? 0} entries stripped`).join("; ")}): a prompt no longer matches its rule, or a kind is missing from the cassette`
+      );
+    checks.push("the stripped kinds are the kinds A1's export made live (succeeded, not replayed)");
   }
 
-  const env: Record<string, string> = {
-    MEMORA_USER_DATA_DIR: profile,
-    MEMORA_WORKSPACE_ROOT: root,
-    MEMORA_WINDOW_BACKGROUND: "1",
-    ...goldenArmEnvironment,
-    MEMORA_AI_CASSETTE_DIR: cassetteDir,
-    MEMORA_GOLDEN_RUN: "scripts/golden/manifest.json",
-    MEMORA_GOLDEN_MAX_TOKENS: String(cap),
-    MEMORA_GRAPH_WINDOW: spec.graphWindow
-  };
+  env.MEMORA_USER_DATA_DIR = profile;
+  env.MEMORA_AI_CASSETTE_DIR = cassetteDir;
+  env.MEMORA_GOLDEN_RUN = "scripts/golden/manifest.json";
+  env.MEMORA_GOLDEN_MAX_TOKENS = String(cap);
+  env.MEMORA_GRAPH_WINDOW = spec.graphWindow;
+  const childEnv = childEnvironment(request.parentEnv ?? process.env, env);
+  const maxWallMinutes = request.maxWallMinutes ?? defaultMaxWallMinutes;
+  if (!(maxWallMinutes > 0))
+    throw new ArmRunnerError("--max-wall-minutes must be a positive number");
   const record: ArmRecord = {
     format: "memora-ab-arm",
     version: 1,
@@ -398,6 +641,9 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     ca1: ca1 ? relative(root, ca1) : null,
     helperSha256: request.helperSha256,
     attestations: { rankerValidated: true, credentialSynced: true },
+    childEnvironment: Object.keys(childEnv).sort(),
+    maxWallMinutes,
+    stoppedBy: null,
     cumulativeBefore: before,
     cumulativeStopTokens: stop,
     startedAt: "",
@@ -413,8 +659,9 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     cassetteAbsolute,
     scratch,
     env,
-    command: `cd ${root} && env ${Object.entries(env)
-      .map(([name, value]) => `${name}=${value}`)
+    childEnv,
+    command: `cd ${root} && env -i ${Object.entries(childEnv)
+      .map(([name, value]) => `${name}=${name in env ? value : "<inherited>"}`)
       .join(" ")} npm run dev -w @app/desktop`,
     strip,
     checks
@@ -423,37 +670,157 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
 
 // --- Running an arm ----------------------------------------------------------------------------------------------------
 
+export interface AppOutcome {
+  exitCode: number | null;
+  /** How the app ended: exit, done (a summary and a grace period passed), wall-clock, signal:<name>, error:<text>. */
+  stoppedBy?: string;
+}
+
 export interface RunDeps {
   now: () => Date;
   pid: () => number;
-  /** Starts the DEV app with this env and waits for it to exit; its output goes to `logPath`. */
-  startApp: (input: { cwd: string; env: Record<string, string>; logPath: string }) => Promise<{
-    exitCode: number | null;
-  }>;
+  /**
+   * Starts the DEV app with exactly this environment and waits for it to end; its output goes to `logPath`. The
+   * supervisor stops it at the wall-clock limit, once a summary has stood for the grace period, and on a signal to this
+   * command.
+   */
+  startApp: (input: {
+    cwd: string;
+    env: Record<string, string>;
+    logPath: string;
+    maxWallMs: number;
+    summaryReady: () => Promise<boolean>;
+  }) => Promise<AppOutcome>;
+  /** Other local-model processes and Memora apps on the machine (default none: tests; the real deps probe `ps`). */
+  otherModelJobs?: () => string[];
+}
+
+export interface SuperviseOptions {
+  file: string;
+  args: string[];
+  cwd: string;
+  env: Record<string, string>;
+  logPath: string;
+  maxWallMs: number;
+  summaryReady: () => Promise<boolean>;
+  pollMs?: number;
+  /** How long a summary stands before the app is told to stop (the app should exit by itself: MEMORA_GOLDEN_EXIT=1). */
+  doneGraceMs?: number;
+  /** How long after a stop request the process group is killed. */
+  killGraceMs?: number;
+  /** Where the signal handlers go (process unless a test names another emitter). */
+  host?: Pick<NodeJS.Process, "once" | "off">;
+}
+
+const supervisedSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/**
+ * Runs the app in its own process group, so that one signal reaches npm, electron-vite and Electron alike, and
+ * supervises it (review S2): a SIGINT, SIGTERM or SIGHUP to this command is passed to the group (SIGKILL after the grace
+ * period) and the command goes on to file the record and release the lock; the wall-clock limit stops it the same way;
+ * and once a golden summary exists and stands for the grace period without the app exiting, the group is stopped.
+ * The group is detached on purpose: it is the runner's to stop, and a SIGKILL of the runner itself leaves it running
+ * (then `--arm-finish` files the arm). Launch the runner under `nohup`/`setsid` when its terminal may close.
+ */
+export async function superviseChild(options: SuperviseOptions): Promise<AppOutcome> {
+  const { openSync, closeSync } = await import("node:fs");
+  const host = options.host ?? process;
+  const pollMs = options.pollMs ?? 5_000;
+  const doneGraceMs = options.doneGraceMs ?? 30_000;
+  const killGraceMs = options.killGraceMs ?? 30_000;
+  const log = openSync(options.logPath, "a");
+  const startedAt = Date.now();
+  try {
+    return await new Promise<AppOutcome>((resolveOutcome, reject) => {
+      const child = spawn(options.file, options.args, {
+        cwd: options.cwd,
+        env: options.env,
+        detached: true,
+        stdio: ["ignore", log, log]
+      });
+      let stoppedBy: string | null = null;
+      let killTimer: NodeJS.Timeout | null = null;
+      let doneSince: number | null = null;
+      let polling = false;
+      const killGroup = (signal: NodeJS.Signals): void => {
+        try {
+          if (child.pid !== undefined) process.kill(-child.pid, signal);
+        } catch {
+          // The group is already gone.
+        }
+      };
+      const stop = (signal: NodeJS.Signals, why: string): void => {
+        if (stoppedBy !== null) return;
+        stoppedBy = why;
+        killGroup(signal);
+        killTimer = setTimeout(() => killGroup("SIGKILL"), killGraceMs);
+      };
+      const handlers = supervisedSignals.map((signal) => {
+        const handler = (): void => stop(signal, `signal:${signal}`);
+        host.once(signal, handler);
+        return [signal, handler] as const;
+      });
+      const poll = setInterval(() => {
+        if (polling || stoppedBy !== null) return;
+        polling = true;
+        void (async () => {
+          try {
+            if (Date.now() - startedAt >= options.maxWallMs) return stop("SIGTERM", "wall-clock");
+            if (await options.summaryReady()) {
+              doneSince ??= Date.now();
+              if (Date.now() - doneSince >= doneGraceMs) stop("SIGTERM", "done");
+            }
+          } finally {
+            polling = false;
+          }
+        })();
+      }, pollMs);
+      const finish = (): void => {
+        clearInterval(poll);
+        if (killTimer) clearTimeout(killTimer);
+        for (const [signal, handler] of handlers) host.off(signal, handler);
+      };
+      child.on("error", (error) => {
+        finish();
+        reject(error);
+      });
+      child.on("close", (code) => {
+        finish();
+        resolveOutcome({ exitCode: code, stoppedBy: stoppedBy ?? "exit" });
+      });
+    });
+  } finally {
+    closeSync(log);
+  }
+}
+
+/** Other local-model jobs (the app's helper, a spike scorer, node-llama-cpp) and any other Memora Electron app. */
+export function realOtherModelJobs(): string[] {
+  const memoraApp =
+    /memoraeterna.*(Electron|electron-vite)|(Electron|electron-vite).*memoraeterna/iu;
+  const rows = execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(.*)$/u.exec(line))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .filter((match) => Number(match[1]) !== process.pid && memoraApp.test(match[2] ?? ""))
+    .map((match) => `${match[1]} ${(match[2] ?? "").slice(0, 160)}`);
+  return [...otherLocalModelJobs(), ...rows];
 }
 
 export const realRunDeps: RunDeps = {
   now: () => new Date(),
   pid: () => process.pid,
-  startApp: async ({ cwd, env, logPath }) => {
-    const { openSync, closeSync } = await import("node:fs");
-    const log = openSync(logPath, "a");
-    try {
-      return await new Promise<{ exitCode: number | null }>((resolveExit, reject) => {
-        // A new session (detached), so the arm's life does not hang on this command's terminal.
-        const child = spawn("npm", ["run", "dev", "-w", "@app/desktop"], {
-          cwd,
-          env: { ...process.env, ...env },
-          detached: true,
-          stdio: ["ignore", log, log]
-        });
-        child.on("error", reject);
-        child.on("close", (code) => resolveExit({ exitCode: code }));
-      });
-    } finally {
-      closeSync(log);
-    }
-  }
+  otherModelJobs: realOtherModelJobs,
+  startApp: (input) =>
+    superviseChild({
+      file: "npm",
+      args: ["run", "dev", "-w", "@app/desktop"],
+      cwd: input.cwd,
+      env: input.env,
+      logPath: input.logPath,
+      maxWallMs: input.maxWallMs,
+      summaryReady: input.summaryReady
+    })
 };
 
 /**
@@ -477,9 +844,19 @@ export async function defaultLockFile(root: string): Promise<string> {
   return join(dirname(common), ".cache", "f2", "LOCAL_MODEL_BUSY");
 }
 
+export function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /**
  * The machine lock (`.cache/f2/LOCAL_MODEL_BUSY`): taken when absent with `<id> pid <pid> run <id>`, never waited for,
- * released only if it still holds this arm's line. A lock held by anyone else refuses the arm.
+ * released (moved aside, never removed) only if it still holds this arm's line. A lock held by anyone else refuses the
+ * arm; the refusal says whether the holder's process is alive, and never breaks the lock itself.
  */
 export async function takeLock(
   path: string,
@@ -488,8 +865,14 @@ export async function takeLock(
 ): Promise<() => Promise<void>> {
   if (existsSync(path)) {
     const held = (await readFile(path, "utf8")).trim();
+    const holder = /\bpid (\d+)/u.exec(held);
+    const state = holder
+      ? pidAlive(Number(holder[1]))
+        ? "its process is alive"
+        : "its process is gone: a stale lock, for the owner of the machine to move aside"
+      : "no pid is named";
     throw new ArmRunnerError(
-      `the machine lock is held (${held}): never waited for, report`,
+      `the machine lock is held (${held}; ${state}): never waited for, report`,
       armExitCodes.lockHeld
     );
   }
@@ -505,6 +888,9 @@ export async function takeLock(
     }
   };
 }
+
+export const armLockId = (run: string, arm: ArmName, attempt: 1 | 2): string =>
+  `AB-${run}-${arm}${attempt === 2 ? ".2" : ""}`;
 
 /** The newest golden run folder whose summary started at or after `since`. */
 export async function findGoldenSummary(root: string, since: Date): Promise<string | null> {
@@ -531,9 +917,17 @@ export interface ArmRunResult {
   message: string;
 }
 
+/** An attempt that left no golden summary is void and says why; the rerun rule reads this file. */
+async function fileNoSummary(folder: string, detail: string): Promise<void> {
+  await writeFile(
+    join(folder, "validity.json"),
+    `${JSON.stringify({ valid: false, noSummary: true, reasons: [{ kind: "no_golden_summary", detail }] }, null, 2)}\n`
+  );
+}
+
 /**
  * Runs one arm: plan, folder, cassette, lock, app, summary, record. The arm's validity is the report's to say
- * (`--arm-report`); a run whose app failed or left no summary is exit 4 and its record says so.
+ * (`--arm-report`); an app that left no summary is exit 4, and its record and a void classification say so.
  */
 export async function runArm(
   request: ArmRequest,
@@ -541,7 +935,13 @@ export async function runArm(
 ): Promise<ArmRunResult> {
   const plan = await planArm(request);
   const root = resolve(request.root);
-  const id = `AB-${request.run}-${request.arm}${plan.record.attempt === 2 ? ".2" : ""}`;
+  const others = (deps.otherModelJobs ?? (() => []))();
+  if (others.length > 0)
+    throw new ArmRunnerError(
+      `another local-model process or Memora app is running (${others.join("; ")}): one local-model job per machine; never waited for, report`,
+      armExitCodes.lockHeld
+    );
+  const id = armLockId(request.run, request.arm, plan.record.attempt);
   const release = await takeLock(request.lockFile ?? (await defaultLockFile(root)), id, deps.pid());
   try {
     await mkdir(plan.folder, { recursive: true });
@@ -557,7 +957,22 @@ export async function runArm(
     const record: ArmRecord = { ...plan.record, startedAt: startedAt.toISOString() };
     await writeFile(join(plan.folder, "arm.json"), `${JSON.stringify(record, null, 2)}\n`);
     const logPath = join(plan.folder, "app.log");
-    const { exitCode } = await deps.startApp({ cwd: root, env: plan.env, logPath });
+    let outcome: AppOutcome;
+    try {
+      outcome = await deps.startApp({
+        cwd: root,
+        env: plan.childEnv,
+        logPath,
+        maxWallMs: (plan.record.maxWallMinutes ?? defaultMaxWallMinutes) * 60_000,
+        summaryReady: async () => (await findGoldenSummary(root, startedAt)) !== null
+      });
+    } catch (error) {
+      outcome = {
+        exitCode: null,
+        stoppedBy: `error:${error instanceof Error ? error.message : String(error)}`
+      };
+    }
+    const stoppedBy = outcome.stoppedBy ?? "exit";
     const summaryPath = await findGoldenSummary(root, startedAt);
     let copied: string | null = null;
     if (summaryPath) {
@@ -567,22 +982,89 @@ export async function runArm(
     }
     await writeFile(
       join(plan.folder, "arm.json"),
-      `${JSON.stringify({ ...record, finishedAt: deps.now().toISOString(), exitCode, summary: copied }, null, 2)}\n`
+      `${JSON.stringify({ ...record, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
     );
-    if (!copied)
+    if (!copied) {
+      await fileNoSummary(plan.folder, `the app ended by ${stoppedBy} (exit ${outcome.exitCode})`);
       return {
         plan,
         exitCode: armExitCodes.appFailed,
         summaryPath: null,
-        message: `${request.arm}: the app exited (${exitCode}) and left no golden summary since ${startedAt.toISOString()}; see ${relative(root, logPath)}`
+        message: `${request.arm}: the app ended by ${stoppedBy} (exit ${outcome.exitCode}) and left no golden summary since ${startedAt.toISOString()}; see ${relative(root, logPath)}; the arm is void (no summary) and runs again with --arm`
       };
+    }
     return {
       plan,
       exitCode: armExitCodes.ok,
       summaryPath: join(plan.folder, "golden-summary.json"),
-      message: `${request.arm}: filed under ${relative(root, plan.folder)}; next: ab:ingestion -- --export, then --arm-report`
+      message: `${request.arm}: filed under ${relative(root, plan.folder)} (the app ended by ${stoppedBy}); next: ab:ingestion -- --export, then --arm-report`
     };
   } finally {
     await release();
   }
+}
+
+export interface FinishRequest {
+  root: string;
+  run: string;
+  arm: ArmName;
+  attempt: 1 | 2;
+  lockFile?: string | undefined;
+  now?: (() => Date) | undefined;
+  /** Whether a process lives (tests replace it). */
+  alive?: ((pid: number) => boolean) | undefined;
+}
+
+/**
+ * Files an arm whose runner died (a SIGKILL, a power cut): copies the golden summary found since it started and sets
+ * `finishedAt`, or, with no summary, files it void (no summary). Refuses while the runner's process lives, and moves the
+ * arm's own lock line aside; another holder's lock is never touched (review S2).
+ */
+export async function finishArm(
+  request: FinishRequest
+): Promise<{ message: string; summary: boolean }> {
+  const root = resolve(request.root);
+  const dir = join(abFolder(root, request.run), armFolderName(request.arm, request.attempt));
+  const armPath = join(dir, "arm.json");
+  if (!existsSync(armPath))
+    throw new ArmRunnerError(
+      `${request.arm} attempt ${request.attempt} is not filed under ${request.run}`
+    );
+  const record = armRecordSchema.parse(JSON.parse(await readFile(armPath, "utf8")));
+  if (record.finishedAt !== null)
+    throw new ArmRunnerError(`${request.arm} attempt ${request.attempt} is already finished`);
+  const lockFile = request.lockFile ?? (await defaultLockFile(root));
+  const id = armLockId(request.run, request.arm, request.attempt);
+  let ownLock = false;
+  if (existsSync(lockFile)) {
+    const held = (await readFile(lockFile, "utf8")).trim();
+    const pid = /\bpid (\d+)/u.exec(held);
+    if (held.startsWith(`${id} `)) {
+      if (pid && (request.alive ?? pidAlive)(Number(pid[1])))
+        throw new ArmRunnerError(
+          `${request.arm}'s runner (pid ${pid[1]}) is still alive: stop it with a signal, never finish a running arm`
+        );
+      ownLock = true;
+    }
+  }
+  const startedAt = new Date(record.startedAt);
+  const found = await findGoldenSummary(root, startedAt);
+  let copied: string | null = null;
+  if (found) {
+    await writeFile(join(dir, "golden-summary.json"), await readFile(found));
+    copied = "golden-summary.json";
+  }
+  await writeFile(
+    armPath,
+    `${JSON.stringify({ ...record, finishedAt: (request.now ?? (() => new Date()))().toISOString(), exitCode: null, summary: copied, stoppedBy: "arm-finish" }, null, 2)}\n`
+  );
+  if (!copied)
+    await fileNoSummary(dir, "filed by --arm-finish: the runner died and no summary was left");
+  if (ownLock) await rename(lockFile, `${lockFile}.released-${Date.now()}`);
+  return {
+    summary: copied !== null,
+    message: copied
+      ? `${request.arm}: finished from ${relative(root, found!)}; next: ab:ingestion -- --export, then --arm-report`
+      : `${request.arm}: finished with no golden summary: void (no summary); it runs again with --arm`
+  };
 }

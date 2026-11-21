@@ -133,6 +133,8 @@ export async function loadAttempt(
   const dir = join(abFolder(root, run), armFolderName(arm, attempt));
   if (!existsSync(join(dir, "arm.json"))) return null;
   const record = armRecordSchema.parse(await readJson(join(dir, "arm.json"), `${arm}'s record`));
+  // A finished attempt with no golden summary is void and has nothing to read; it stays out of the evidence.
+  if (record.finishedAt !== null && record.summary === null) return null;
   const summary = parseGoldenSummary(
     await readJson(
       join(dir, "golden-summary.json"),
@@ -538,6 +540,18 @@ export async function writeArmReport(
   attempt: 1 | 2
 ): Promise<{ report: ArmReport; folder: string }> {
   await readRunRecord(root, run);
+  const armPath = join(abFolder(root, run), armFolderName(arm, attempt), "arm.json");
+  if (existsSync(armPath)) {
+    const filed = armRecordSchema.parse(await readJson(armPath, `${arm}'s record`));
+    if (filed.finishedAt === null)
+      throw new ArmInputError(
+        `${arm} attempt ${attempt} never finished: file it with --arm-finish ${arm} --run ${run} first`
+      );
+    if (filed.summary === null)
+      throw new ArmInputError(
+        `${arm} attempt ${attempt} left no golden summary (${filed.stoppedBy ?? "the app failed"}): it is void and runs again with --arm`
+      );
+  }
   const loaded = await loadSingleAttempt(root, run, arm, attempt);
   if (!loaded) throw new ArmInputError(`${arm} attempt ${attempt} is not filed under ${run}`);
   // The classification is filed first: a guard input that cannot be computed (an unresolved row, a window that did

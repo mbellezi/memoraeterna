@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AiCassette,
+  defaultDecisionsLimits,
   type AiModelAdapter,
   type AiModelDescriptor,
   type AiTaskRequest,
@@ -18,9 +20,13 @@ import {
   abFolder,
   armExitCodes,
   armRecordSchema,
+  cassetteSpent,
+  childEnvironment,
   cumulativeTokens,
+  finishArm,
   findGoldenSummary,
   planArm,
+  superviseChild,
   readRunRecord,
   runArm,
   runRecordSchema,
@@ -29,6 +35,7 @@ import {
   type ArmRequest,
   type RunDeps
 } from "./ingestion-ab-arm-runner.ts";
+import { armExportFixture } from "./ingestion-ab-fixtures.ts";
 import type { ArmName } from "./ingestion-ab-registration.ts";
 
 const commit = "9207f945".padEnd(40, "0");
@@ -144,6 +151,7 @@ const requestFor = (arm: ArmName, extra: Partial<ArmRequest> = {}): ArmRequest =
   attestCredentialSynced: true,
   head: commit,
   lockFile,
+  parentEnv: { PATH: "/usr/bin", HOME: "/home/test" },
   ...extra
 });
 
@@ -152,6 +160,7 @@ async function fileA1(valid: boolean, reasons: Array<{ kind: string }> = []) {
   const folder = join(abFolder(root, run), "A1");
   await mkdir(folder, { recursive: true });
   await recordCa1(join(folder, "cassette"));
+  await writeA1Export(folder);
   await writeFile(join(folder, "arm.json"), JSON.stringify(await fakeRecord("A1", 1, folder)));
   await writeFile(join(folder, "validity.json"), JSON.stringify({ valid, reasons }));
   await writeFile(
@@ -161,6 +170,19 @@ async function fileA1(valid: boolean, reasons: Array<{ kind: string }> = []) {
       cassette: { liveTokens: 700_000 }
     })
   );
+}
+
+/** A1's export, with the two kinds `recordCa1` strips (one live graph row and one live summary row). */
+async function writeA1Export(folder: string, operations = ["graph_source_chunks", "summary"]) {
+  const exported = armExportFixture("A1");
+  const calls = operations.map((operation) => {
+    const found = exported.calls.find((call) => call.operation === operation) ?? {
+      ...exported.calls.find((call) => call.operation === "summary")!,
+      operation
+    };
+    return found;
+  });
+  await writeFile(join(folder, "export.json"), JSON.stringify({ ...exported, calls }));
 }
 
 async function fakeRecord(arm: ArmName, attempt: 1 | 2, folder: string) {
@@ -216,6 +238,7 @@ describe("planning an arm writes and starts nothing", () => {
       MEMORA_USER_DATA_DIR: scratchFolder(root, run, "A1", 1),
       MEMORA_WORKSPACE_ROOT: root,
       MEMORA_WINDOW_BACKGROUND: "1",
+      MEMORA_RELATIONS_DECISIONS: "off",
       MEMORA_AI_CASSETTE: "record",
       MEMORA_GOLDEN_RESET: "1",
       MEMORA_GOLDEN_PIN: "off",
@@ -340,6 +363,7 @@ describe("what the runner refuses before an arm spends a token", () => {
     const second = join(abFolder(root, run), "A1.2");
     await mkdir(second, { recursive: true });
     await recordCa1(join(second, "cassette"));
+    await writeA1Export(second);
     await writeFile(join(second, "arm.json"), JSON.stringify(await fakeRecord("A1", 2, second)));
     await writeFile(join(second, "validity.json"), JSON.stringify({ valid: true, reasons: [] }));
     await writeFile(
@@ -626,5 +650,474 @@ describe("finding the golden summary of an arm", () => {
     });
     await writeRun({ commit: "abc" });
     await expect(readRunRecord(root, run)).rejects.toThrow(/is not a run record/);
+  });
+});
+
+describe("the app's environment is an allowlist (review M2)", () => {
+  it("passes the allowlist and the arm's own lines, and nothing else of the shell", () => {
+    const env = childEnvironment(
+      {
+        PATH: "/usr/bin",
+        HOME: "/home/test",
+        LC_ALL: "en_GB.UTF-8",
+        LANG: "en_GB.UTF-8",
+        SECRET_TOKEN: "t0p",
+        npm_config_cache: "/x",
+        NODE_OPTIONS: "--require /x.js",
+        ELECTRON_RUN_AS_NODE: "1",
+        MEMORA_GRAPH_WINDOW: "7000"
+      },
+      { MEMORA_GRAPH_WINDOW: "off", MEMORA_AI_CASSETTE: "record" }
+    );
+    expect(env).toEqual({
+      PATH: "/usr/bin",
+      HOME: "/home/test",
+      LC_ALL: "en_GB.UTF-8",
+      LANG: "en_GB.UTF-8",
+      MEMORA_GRAPH_WINDOW: "off",
+      MEMORA_AI_CASSETTE: "record"
+    });
+  });
+
+  it("refuses, naming them and never their values, a MEMORA_*, OPENAI* or OPENAPI* name the arm does not set", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const error = await planArm(
+      requestFor("A1", {
+        parentEnv: {
+          PATH: "/usr/bin",
+          MEMORA_RELATIONS_DECISIONS: "on",
+          MEMORA_RELATIONS_DECISIONS_KEY_FILE: "/secret/key/file",
+          OPENAI_API_KEY: "sk-live-123",
+          OPENAPI_KEY: "ak-456",
+          MEMORA_GRAPH_WINDOW: "7000"
+        }
+      })
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ArmRunnerError);
+    const message = (error as ArmRunnerError).message;
+    expect(message).toContain(
+      "the launching shell holds MEMORA_RELATIONS_DECISIONS_KEY_FILE, OPENAI_API_KEY, OPENAPI_KEY"
+    );
+    // MEMORA_RELATIONS_DECISIONS and MEMORA_GRAPH_WINDOW are lines the arm sets itself (the first off, the second its own).
+    expect(message).not.toContain("holds MEMORA_GRAPH_WINDOW");
+    expect(message).not.toMatch(/sk-live|ak-456|\/secret\/key/u);
+  });
+
+  it("records every name of the child's environment in arm.json, the paid route off in every arm", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const plan = await planArm(
+      requestFor("A1", {
+        parentEnv: { PATH: "/usr/bin", HOME: "/h", SECRET: "x", MEMORA_RELATIONS_DECISIONS: "on" }
+      })
+    );
+    // The shell's MEMORA_RELATIONS_DECISIONS=on is overridden by the arm's own explicit off.
+    expect(plan.childEnv.MEMORA_RELATIONS_DECISIONS).toBe("off");
+    expect(plan.childEnv.SECRET).toBeUndefined();
+    expect(plan.record.childEnvironment).toEqual(Object.keys(plan.childEnv).sort());
+    expect(plan.record.childEnvironment).toContain("HOME");
+    expect(plan.record.childEnvironment).not.toContain("SECRET");
+  });
+});
+
+describe("the clone is a real folder with no link on the way (review M1)", () => {
+  it("refuses a symbolic link as the clone itself, to another profile or to another arm's clone", async () => {
+    await writeRun();
+    const other = join(root, ".cache", "profiles", "env-g");
+    await mkdir(other, { recursive: true });
+    const leaf = scratchFolder(root, run, "A1", 1);
+    await mkdir(dirname(leaf), { recursive: true });
+    await symlink(other, leaf);
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(/A1 is a symbolic link/);
+    await rm(leaf);
+    await makeScratch("A2");
+    await symlink(scratchFolder(root, run, "A2", 1), leaf);
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(/A1 is a symbolic link/);
+  });
+
+  it("refuses a link higher up (the run's folder, a trailing slash included)", async () => {
+    await writeRun();
+    const base = join(root, ".cache", "f6", "scratch", "ab");
+    await mkdir(base, { recursive: true });
+    await mkdir(join(root, "elsewhere", "A1"), { recursive: true });
+    await symlink(join(root, "elsewhere"), join(base, run));
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(/ab-fixture is a symbolic link/);
+    await expect(
+      planArm(requestFor("A1", { profile: `${scratchFolder(root, run, "A1", 1)}/` }))
+    ).rejects.toThrow(/is a symbolic link/);
+  });
+
+  it("refuses a link inside the clone: its top level or its database folder", async () => {
+    await writeRun();
+    const clone = await makeScratch("A1");
+    const other = join(root, "somebody-elses-database");
+    await mkdir(other, { recursive: true });
+    await symlink(other, join(clone, "database"));
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(
+      /database is a symbolic link inside the clone/
+    );
+    await rm(join(clone, "database"));
+    await mkdir(join(clone, "database"), { recursive: true });
+    await symlink(other, join(clone, "database", "data"));
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(
+      /data is a symbolic link inside the clone/
+    );
+  });
+
+  it("refuses a root that sits under .cache/profiles/", async () => {
+    const outer = root;
+    root = join(outer, ".cache", "profiles", "env-x");
+    await mkdir(root, { recursive: true });
+    lockFile = join(root, "main", ".cache", "f2", "LOCAL_MODEL_BUSY");
+    await writeRun();
+    await makeScratch("A1");
+    await expect(planArm(requestFor("A1"))).rejects.toThrow(
+      /never an arm's|under \/\.cache\/profiles\//
+    );
+    root = outer;
+  });
+
+  it("accepts a real clone when the root itself is reached through a symbolic link (macOS /tmp)", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const link = join(dirname(root), `${basename(root)}-link`);
+    await symlink(root, link);
+    try {
+      const plan = await planArm(
+        requestFor("A1", { root: link, profile: scratchFolder(link, run, "A1", 1) })
+      );
+      expect(plan.checks.join("\n")).toMatch(/a real folder under real folders/);
+    } finally {
+      await rm(link);
+    }
+  });
+});
+
+describe("the strip is cross-checked against A1's export (review S5)", () => {
+  it("refuses when a kind A1 made live is not the kind the strip removes, or A1 has no export", async () => {
+    await writeRun();
+    await fileA1(true);
+    await makeScratch("A2");
+    const folder = join(abFolder(root, run), "A1");
+    await writeA1Export(folder, ["graph_source_chunks"]);
+    await expect(planArm(requestFor("A2"))).rejects.toThrow(
+      /disagree on summary \(summary: 0 rows, 1 entries stripped\)/
+    );
+    await writeA1Export(folder, ["graph_source_chunks", "summary", "hierarchy_summary"]);
+    await expect(planArm(requestFor("A2"))).rejects.toThrow(/disagree on hierarchy_summary/);
+    await rm(join(folder, "export.json"));
+    await expect(planArm(requestFor("A2"))).rejects.toThrow(/A1 has no export\.json/);
+  });
+});
+
+describe("the cumulative stop counts what was recorded, not only what was summarised (review S3)", () => {
+  const entry = async (dir: string, name: string, responses: object[]) => {
+    await mkdir(join(dir, "entries", "00"), { recursive: true });
+    await writeFile(join(dir, "entries", "00", `${name}.json`), JSON.stringify({ responses }));
+  };
+
+  it("reads the remote tokens of responses recorded since the start, the Decisions route's apart", async () => {
+    const dir = join(root, "cassette");
+    const response = (extra: object) => ({
+      runtime: "remote",
+      providerId: "openai-codex",
+      inputTokens: 100,
+      outputTokens: 20,
+      recordedAt: "2026-11-23T21:00:00.000Z",
+      ...extra
+    });
+    await entry(dir, "a", [
+      response({}),
+      response({ recordedAt: "2026-11-23T10:00:00.000Z" }),
+      response({ providerId: defaultDecisionsLimits.providerId, inputTokens: 50, outputTokens: 0 }),
+      response({ runtime: "local" })
+    ]);
+    expect(await cassetteSpent(dir, new Date("2026-11-23T20:00:00.000Z"))).toEqual({
+      live: 120,
+      decisions: 50
+    });
+  });
+
+  it("counts an attempt that left no summary by its cassette, and the Decisions tokens of one that did", async () => {
+    await writeRun();
+    const crashed = join(abFolder(root, run), "B1");
+    await mkdir(crashed, { recursive: true });
+    await writeFile(
+      join(crashed, "arm.json"),
+      JSON.stringify({
+        ...(await fakeRecord("B1", 1, crashed)),
+        finishedAt: null,
+        summary: null,
+        exitCode: null
+      })
+    );
+    await entry(join(crashed, "cassette"), "x", [
+      {
+        runtime: "remote",
+        providerId: "openai-codex",
+        inputTokens: 700_000,
+        outputTokens: 100_000,
+        recordedAt: "2026-11-23T20:30:00.000Z"
+      }
+    ]);
+    expect(await cumulativeTokens(root, run)).toBe(800_000);
+    await mkdir(join(abFolder(root, run), "A1"), { recursive: true });
+    await fileA1(true);
+    await writeFile(
+      join(abFolder(root, run), "A1", "golden-summary.json"),
+      JSON.stringify({
+        status: "completed",
+        cassette: { liveTokens: 700_000, liveDecisionsTokens: 40_000 }
+      })
+    );
+    expect(await cumulativeTokens(root, run)).toBe(800_000 + 740_000);
+  });
+
+  it("refuses another arm while an attempt never finished, and names the command that files it", async () => {
+    await writeRun();
+    await fileA1(true);
+    const folder = join(abFolder(root, run), "A2");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "arm.json"),
+      JSON.stringify({
+        ...(await fakeRecord("A2", 1, folder)),
+        finishedAt: null,
+        exitCode: null,
+        summary: null
+      })
+    );
+    await makeScratch("B1");
+    await expect(planArm(requestFor("B1"))).rejects.toThrow(
+      /A2 never finished.*--arm-finish A2 --run ab-fixture/
+    );
+  });
+});
+
+describe("running an arm: the lifecycle (review S2, S4)", () => {
+  const deps = (extra: Partial<RunDeps> = {}): RunDeps => ({
+    now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+    pid: () => 4242,
+    startApp: async ({ logPath }) => {
+      await writeFile(logPath, "log\n");
+      return { exitCode: 0 };
+    },
+    ...extra
+  });
+
+  it("refuses, exit 5 and nothing written, while another local-model process or Memora app runs", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const error = await runArm(
+      requestFor("A1"),
+      deps({ otherModelJobs: () => ["123 /x/memora-mlx-helper --serve"] })
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ArmRunnerError);
+    expect((error as ArmRunnerError).exitCode).toBe(armExitCodes.lockHeld);
+    expect((error as ArmRunnerError).message).toContain("123 /x/memora-mlx-helper");
+    expect(existsSync(join(abFolder(root, run), "A1"))).toBe(false);
+    expect(existsSync(lockFile)).toBe(false);
+  });
+
+  it("hands the app exactly the child environment and files the wall-clock limit", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    let seen: { env: Record<string, string>; maxWallMs: number } | null = null;
+    await runArm(
+      requestFor("A1", { maxWallMinutes: 90, parentEnv: { PATH: "/usr/bin", SECRET: "x" } }),
+      deps({
+        startApp: async (input) => {
+          seen = { env: input.env, maxWallMs: input.maxWallMs };
+          await writeFile(input.logPath, "log\n");
+          return { exitCode: 0, stoppedBy: "exit" };
+        }
+      })
+    );
+    expect(seen!.maxWallMs).toBe(90 * 60_000);
+    expect(seen!.env.SECRET).toBeUndefined();
+    expect(seen!.env.PATH).toBe("/usr/bin");
+    const record = armRecordSchema.parse(
+      JSON.parse(await readFile(join(abFolder(root, run), "A1", "arm.json"), "utf8"))
+    );
+    expect(record).toMatchObject({ maxWallMinutes: 90, stoppedBy: "exit" });
+    expect(record.childEnvironment).toContain("PATH");
+  });
+
+  it("files an app that left no summary as void (no summary), also when the app threw, and the arm runs again", async () => {
+    await writeRun();
+    await fileA1(true);
+    await makeScratch("B1");
+    const result = await runArm(
+      requestFor("B1"),
+      deps({
+        startApp: async () => {
+          throw new Error("spawn npm ENOENT");
+        }
+      })
+    );
+    expect(result.exitCode).toBe(armExitCodes.appFailed);
+    const folder = join(abFolder(root, run), "B1");
+    expect(JSON.parse(await readFile(join(folder, "arm.json"), "utf8"))).toMatchObject({
+      summary: null,
+      stoppedBy: "error:spawn npm ENOENT"
+    });
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8"))).toMatchObject({
+      valid: false,
+      noSummary: true
+    });
+    expect(existsSync(lockFile)).toBe(false);
+    // A rerun is attempt 2, with no report needed in between: the classification is on file.
+    await mkdir(scratchFolder(root, run, "B1", 2), { recursive: true });
+    const again = await planArm(requestFor("B1", { profile: scratchFolder(root, run, "B1", 2) }));
+    expect(again.record.attempt).toBe(2);
+  });
+
+  it("names a stale lock's process as gone, and never breaks the lock", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    await mkdir(dirname(lockFile), { recursive: true });
+    await writeFile(lockFile, "AB-old-A1 pid 2147483000 run AB-old-A1\n");
+    await expect(runArm(requestFor("A1"), deps())).rejects.toThrow(
+      /its process is gone: a stale lock/
+    );
+    expect(existsSync(lockFile)).toBe(true);
+  });
+});
+
+describe("supervising the app's process group (review S2)", () => {
+  const node = process.execPath;
+  const options = (script: string, extra: Record<string, unknown> = {}) => ({
+    file: node,
+    args: ["-e", script],
+    cwd: root,
+    env: { PATH: process.env.PATH ?? "" },
+    logPath: join(root, "child.log"),
+    maxWallMs: 60_000,
+    pollMs: 40,
+    doneGraceMs: 120,
+    killGraceMs: 800,
+    summaryReady: async () => false,
+    ...extra
+  });
+
+  it("returns the exit code of a child that ends by itself", async () => {
+    expect(await superviseChild(options("console.log('hello'); process.exit(3)"))).toEqual({
+      exitCode: 3,
+      stoppedBy: "exit"
+    });
+    expect(await readFile(join(root, "child.log"), "utf8")).toContain("hello");
+  });
+
+  it("stops the group at the wall-clock limit", async () => {
+    const outcome = await superviseChild(
+      options("setInterval(() => {}, 1000)", { maxWallMs: 250 })
+    );
+    expect(outcome.stoppedBy).toBe("wall-clock");
+  });
+
+  it("stops a child that stays up after the summary stood for the grace period", async () => {
+    const outcome = await superviseChild(
+      options("setInterval(() => {}, 1000)", { summaryReady: async () => true })
+    );
+    expect(outcome.stoppedBy).toBe("done");
+  });
+
+  it("passes SIGINT to the group, files how it ended and removes its handlers", async () => {
+    const host = new EventEmitter();
+    setTimeout(() => host.emit("SIGINT"), 300);
+    const outcome = await superviseChild(
+      options("setInterval(() => {}, 1000)", { host: host as never })
+    );
+    expect(outcome.stoppedBy).toBe("signal:SIGINT");
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+      expect(host.listenerCount(signal)).toBe(0);
+  });
+
+  it("kills a child that ignores the stop after the grace period", async () => {
+    const outcome = await superviseChild(
+      options("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", {
+        maxWallMs: 200,
+        killGraceMs: 400
+      })
+    );
+    expect(outcome.stoppedBy).toBe("wall-clock");
+  });
+});
+
+describe("--arm-finish: an arm whose runner died (review S2)", () => {
+  async function unfinished() {
+    await writeRun();
+    const folder = join(abFolder(root, run), "A1");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "arm.json"),
+      JSON.stringify({
+        ...(await planArmUnchecked("A1", 1)),
+        cassette: ".cache/f6/ab/ab-fixture/A1/cassette",
+        startedAt: "2026-11-23T20:00:00.000Z",
+        finishedAt: null,
+        exitCode: null,
+        summary: null
+      })
+    );
+    await mkdir(dirname(lockFile), { recursive: true });
+    await writeFile(lockFile, "AB-ab-fixture-A1 pid 4242 run AB-ab-fixture-A1\n");
+    return folder;
+  }
+
+  it("refuses while the runner's process is alive and leaves the lock", async () => {
+    await unfinished();
+    await expect(
+      finishArm({ root, run, arm: "A1", attempt: 1, lockFile, alive: () => true })
+    ).rejects.toThrow(/runner \(pid 4242\) is still alive/);
+    expect(existsSync(lockFile)).toBe(true);
+  });
+
+  it("copies the summary the app left, sets the end and moves its own lock aside", async () => {
+    const folder = await unfinished();
+    const summaries = join(root, ".cache", "golden", "runs", "x");
+    await mkdir(summaries, { recursive: true });
+    await writeFile(
+      join(summaries, "summary.json"),
+      JSON.stringify({ startedAt: "2026-11-23T20:30:00.000Z", status: "completed" })
+    );
+    const result = await finishArm({
+      root,
+      run,
+      arm: "A1",
+      attempt: 1,
+      lockFile,
+      alive: () => false
+    });
+    expect(result.summary).toBe(true);
+    const record = armRecordSchema.parse(
+      JSON.parse(await readFile(join(folder, "arm.json"), "utf8"))
+    );
+    expect(record).toMatchObject({ summary: "golden-summary.json", stoppedBy: "arm-finish" });
+    expect(record.finishedAt).not.toBeNull();
+    expect(existsSync(lockFile)).toBe(false);
+    await expect(
+      finishArm({ root, run, arm: "A1", attempt: 1, lockFile, alive: () => false })
+    ).rejects.toThrow(/already finished/);
+  });
+
+  it("files the arm void when no summary was left, and never touches another holder's lock", async () => {
+    const folder = await unfinished();
+    await writeFile(lockFile, "T245 pid 1\n");
+    const result = await finishArm({
+      root,
+      run,
+      arm: "A1",
+      attempt: 1,
+      lockFile,
+      alive: () => false
+    });
+    expect(result.summary).toBe(false);
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8"))).toMatchObject({
+      valid: false,
+      noSummary: true
+    });
+    expect((await readFile(lockFile, "utf8")).trim()).toBe("T245 pid 1");
   });
 });

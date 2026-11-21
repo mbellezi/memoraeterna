@@ -10,7 +10,7 @@
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { listGraphAnswerEntities } from "../golden/graph-salvage-share.ts";
@@ -19,6 +19,8 @@ import {
   abFolder,
   armExitCodes,
   armFolderName,
+  defaultMaxWallMinutes,
+  finishArm,
   planArm,
   runArm,
   type ArmRequest,
@@ -60,11 +62,24 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
 
   --arm <A1|A2|B1|B2|A3|L2a> --run <id> --profile <clone> --helper-sha256 <64 hex>
        --ranker-validated --credential-synced [--launch] [--cumulative-stop <n>] [--lock-file <path>]
+       [--max-wall-minutes <n>]
         Plans the arm (default: starts and writes nothing) or, with --launch, runs it. Exit 0 filed, 1 refused,
-        3 the cumulative stop is reached, 4 the app left no summary, 5 the machine lock is held.
+        3 the cumulative stop is reached, 4 the app left no summary, 5 the machine lock is held or another local-model
+        process or Memora app runs. The app gets an allowlisted environment (PATH, HOME, USER, LOGNAME, SHELL, TMPDIR,
+        TMP, TEMP, TERM, LANG, LANGUAGE, LC_*, __CF_USER_TEXT_ENCODING) plus the arm's own lines; a shell holding a
+        MEMORA_*, OPENAI* or OPENAPI* name the arm does not set refuses the plan. The clone must be a real folder with no
+        symbolic link on the way. The app runs in its own process group: SIGINT, SIGTERM and SIGHUP to this command stop
+        it (SIGKILL after 30 s) and file the record; a wall-clock stop (default ${defaultMaxWallMinutes} minutes) and a summary that stands for 30 s
+        without the app exiting stop it too. The arm's life is tied to this command: launch it under nohup or setsid when
+        its terminal may close. A SIGKILL of this command leaves the app running: use --arm-finish once it ended.
+
+  --arm-finish <arm> --run <id> [--attempt 1|2] [--lock-file <path>]
+        Files an arm whose runner died: copies the golden summary the app left since it started (or files the arm void,
+        no summary), sets its end and moves its own lock line aside. Refuses while the runner's process is alive.
 
   --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2]
-        Reads the arm's scratch database (read-only SQL) into its export.json.
+        Reads the arm's scratch database (read-only SQL) into its export.json (written once, never overwritten). A
+        --db file must lie inside the arm's own clone.
   --export <label> --summary <golden summary.json> --db <connection.json|postgres url> --out <export.json>
         The same for a recorded run outside an A/B run (F4's GOLDN2, a floor recording), for --o1.
 
@@ -91,6 +106,10 @@ export interface IngestionAbIo {
     info: { host: string; port: number | null; name: string };
   }>;
   runDeps?: RunDeps;
+  /** The launching shell's environment (process.env unless a test names another). */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Whether a process lives, for --arm-finish (tests replace it). */
+  alive?: (pid: number) => boolean;
   /** The worktree's HEAD, injected by tests. */
   head?: string;
   now?: () => Date;
@@ -106,6 +125,8 @@ const options = {
   o1: { type: "boolean" },
   "init-run": { type: "boolean" },
   arm: { type: "string" },
+  "arm-finish": { type: "string" },
+  "max-wall-minutes": { type: "string" },
   export: { type: "string" },
   "arm-report": { type: "string" },
   "panel-pages": { type: "boolean" },
@@ -241,6 +262,7 @@ export async function runIngestionAb(
       values.o1,
       values["init-run"],
       values.arm !== undefined,
+      values["arm-finish"] !== undefined,
       values.export !== undefined,
       values["arm-report"] !== undefined,
       values["panel-pages"],
@@ -278,6 +300,19 @@ export async function runIngestionAb(
       );
     }
     if (values.arm !== undefined) return await armMode(values, root, run, io);
+    if (values["arm-finish"] !== undefined) {
+      const arm = armOf(values["arm-finish"], "--arm-finish");
+      const finished = await finishArm({
+        root,
+        run,
+        arm,
+        attempt: await attemptOf(root, run, arm, values.attempt),
+        lockFile: values["lock-file"],
+        now: io.now,
+        alive: io.alive
+      });
+      return ok(finished.message);
+    }
     if (values.export !== undefined) return ok(await exportMode(values, root, run, io));
     if (values["arm-report"] !== undefined) {
       const arm = armOf(values["arm-report"], "--arm-report");
@@ -330,6 +365,17 @@ export async function runIngestionAb(
       stderr: `[ab:ingestion] refused: ${message.replace(/postgres(ql)?:\/\/\S+/giu, "postgres://***")}\n`,
       exitCode
     };
+  }
+}
+
+/** An export is written once: the flag refuses a second writer that raced the existence check. */
+async function writeOnce(target: string, text: string): Promise<void> {
+  try {
+    await writeFile(target, text, { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      throw new ArmExportError(`${target} already exists: an export is never overwritten`);
+    throw error;
   }
 }
 
@@ -404,7 +450,9 @@ async function armMode(
     attestCredentialSynced: values["credential-synced"] === true,
     cumulativeStop: positive(values["cumulative-stop"], "--cumulative-stop"),
     head: io.head,
-    lockFile: values["lock-file"]
+    lockFile: values["lock-file"],
+    parentEnv: io.env ?? process.env,
+    maxWallMinutes: positive(values["max-wall-minutes"], "--max-wall-minutes")
   };
   if (!values.launch) {
     const plan = await planArm(request);
@@ -450,7 +498,7 @@ async function standaloneExportMode(values: Values, io: IngestionAbIo): Promise<
       ...(io.now ? { now: io.now } : {})
     });
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, `${JSON.stringify(exported)}\n`);
+    await writeOnce(target, `${JSON.stringify(exported)}\n`);
     return `Exported ${values.export} to ${target}: ${exported.tree.length} sources, ${exported.calls.length} calls, ${exported.entities.length} entities.`;
   } finally {
     await session.close();
@@ -474,7 +522,23 @@ async function exportMode(
   const target = join(folder, "export.json");
   if (existsSync(target))
     throw new ArmExportError(`${target} already exists: an export is never overwritten`);
-  const session = await (io.openDb ?? realOpenDb)(need(values.db, "--db"));
+  const db = need(values.db, "--db");
+  // A connection file names the clone's own database: one from another folder reads another arm's data (review N2d).
+  if (!/^postgres(ql)?:/iu.test(db)) {
+    const record = (await readJsonFile(join(folder, "arm.json"), `${arm}'s record`)) as {
+      profile?: unknown;
+    };
+    if (typeof record.profile !== "string")
+      throw new ArmExportError(
+        `${arm}'s record names no clone: the export cannot tell whose database --db is`
+      );
+    const inside = relative(resolve(record.profile), resolve(db));
+    if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
+      throw new ArmExportError(
+        `--db ${db} is not inside ${arm}'s clone ${record.profile}: the export reads the arm's own database`
+      );
+  }
+  const session = await (io.openDb ?? realOpenDb)(db);
   try {
     const exported = await readArmExport(session.db, {
       roots: summary.sources.map((source) => ({
@@ -485,7 +549,7 @@ async function exportMode(
       database: session.info,
       ...(io.now ? { now: io.now } : {})
     });
-    await writeFile(target, `${JSON.stringify(exported)}\n`);
+    await writeOnce(target, `${JSON.stringify(exported)}\n`);
     return (
       `Exported ${arm}${attempt === 2 ? ".2" : ""} to ${target}: ${exported.tree.length} sources, ${exported.calls.length} calls, ` +
       `${exported.entities.length} entities, ${exported.summaries.length} summaries.\nNext: --arm-report ${arm} --run ${run}`

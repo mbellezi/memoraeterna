@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 const cli = (args: string[], io: IngestionAbIo = {}) =>
-  runIngestionAb(["--root", root, ...args], io);
+  runIngestionAb(["--root", root, ...args], { env: { PATH: "/usr/bin" }, ...io });
 
 describe("usage", () => {
   it("prints every mode and exits 0 on --help", async () => {
@@ -196,6 +196,73 @@ describe("--init-run and --arm", () => {
     expect(existsSync(join(abFolder(root, "r1"), "A1"))).toBe(false);
   });
 
+  it("refuses a plan while the shell holds a knob the arm does not set, naming the name and not the value", async () => {
+    await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"]);
+    await mkdir(scratchFolder(root, "r1", "A1", 1), { recursive: true });
+    const result = await cli(
+      [
+        "--arm",
+        "A1",
+        "--run",
+        "r1",
+        "--profile",
+        scratchFolder(root, "r1", "A1", 1),
+        "--helper-sha256",
+        helper,
+        "--ranker-validated",
+        "--credential-synced"
+      ],
+      { head: commit, env: { PATH: "/usr/bin", OPENAI_API_KEY: "sk-secret-value" } }
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("the launching shell holds OPENAI_API_KEY");
+    expect(result.stderr).not.toContain("sk-secret-value");
+  });
+
+  it("files an arm whose runner died with --arm-finish, void when it left no summary", async () => {
+    await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"]);
+    const profile = scratchFolder(root, "r1", "A1", 1);
+    await mkdir(profile, { recursive: true });
+    const failed = await cli(
+      [
+        "--arm",
+        "A1",
+        "--run",
+        "r1",
+        "--profile",
+        profile,
+        "--helper-sha256",
+        helper,
+        "--ranker-validated",
+        "--credential-synced",
+        "--launch",
+        "--lock-file",
+        join(root, "lock-finish")
+      ],
+      {
+        head: commit,
+        runDeps: {
+          now: () => new Date("2026-11-23T23:00:00.000Z"),
+          pid: () => 7,
+          startApp: async ({ logPath }) => {
+            await writeFile(logPath, "log\n");
+            return { exitCode: null, stoppedBy: "signal:SIGINT" };
+          }
+        }
+      }
+    );
+    expect(failed.exitCode).toBe(4);
+    expect(failed.stderr).toContain("ended by signal:SIGINT");
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, "r1"), "A1", "validity.json"), "utf8"))
+        .noSummary
+    ).toBe(true);
+    // Nothing is unfinished, so there is nothing to finish.
+    const again = await cli(["--arm-finish", "A1", "--run", "r1"]);
+    expect(again.exitCode).toBe(1);
+    expect(again.stderr).toContain("already finished");
+  });
+
   it("refuses with a named reason: no attestation, another commit", async () => {
     await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"]);
     await mkdir(scratchFolder(root, "r1", "A1", 1), { recursive: true });
@@ -335,6 +402,24 @@ describe("--export", () => {
     return folder;
   };
 
+  it("refuses a connection file that is not inside the arm's own clone", async () => {
+    const folder = await fileSummary();
+    await writeFile(
+      join(folder, "arm.json"),
+      JSON.stringify({ profile: scratchFolder(root, "r1", "A1", 1) })
+    );
+    const result = await cli(
+      ["--export", "A1", "--run", "r1", "--db", join(root, "other-clone", "dev-connection.json")],
+      {
+        openDb: async () => {
+          throw new Error("must not connect");
+        }
+      }
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/is not inside A1's clone/);
+  });
+
   it("reads the arm's database into export.json, once", async () => {
     const folder = await fileSummary();
     let closed = false;
@@ -393,11 +478,14 @@ describe("--export", () => {
     expect(missing.exitCode).toBe(1);
     expect(missing.stderr).toContain("golden summary is missing");
     await fileSummary();
-    const failing = await cli(["--export", "A1", "--run", "r1", "--db", "x"], {
-      openDb: async () => {
-        throw new Error("connect failed for postgres://memora:hunter2@127.0.0.1:64700/a1");
+    const failing = await cli(
+      ["--export", "A1", "--run", "r1", "--db", "postgres://127.0.0.1:1/a1"],
+      {
+        openDb: async () => {
+          throw new Error("connect failed for postgres://memora:hunter2@127.0.0.1:64700/a1");
+        }
       }
-    });
+    );
     expect(failing.exitCode).toBe(1);
     expect(failing.stderr).toContain("postgres://***");
     expect(failing.stderr).not.toContain("hunter2");
