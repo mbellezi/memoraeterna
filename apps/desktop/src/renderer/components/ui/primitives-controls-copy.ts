@@ -34,7 +34,7 @@ export const english: ControlsGalleryCopy = {
       books: "Books",
       articles: "Articles",
       videos: "Videos",
-      podcasts: "Podcasts",
+      podcasts: "Audio",
       states: {
         selected: "selected",
         rest: "rest",
@@ -192,7 +192,7 @@ export const portuguese: ControlsGalleryCopy = {
       books: "Livros",
       articles: "Artigos",
       videos: "Vídeos",
-      podcasts: "Podcasts",
+      podcasts: "Áudio",
       states: {
         selected: "selecionado",
         rest: "repouso",
