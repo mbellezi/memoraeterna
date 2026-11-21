@@ -169,7 +169,7 @@ export function StructureEditor({
       setFolded(new Set([...folded].filter((item) => !parents.includes(item))));
     window.requestAnimationFrame(() => {
       const node = rowRefs.current.get(id);
-      node?.scrollIntoView({ block: "nearest" });
+      node?.scrollIntoView?.({ block: "nearest" });
       node?.focus();
     });
   }

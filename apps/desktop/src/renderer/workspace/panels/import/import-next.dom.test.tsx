@@ -1,18 +1,29 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { createTranslator } from "@app/i18n";
 
+import type { FileStructurePreview } from "../../../../shared/ipc";
 import { createFakeAppEvents } from "../../../lib/fake-app-events";
 import { descriptorFromFile } from "../../add/add-descriptor";
+import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import { sourceFixture } from "../source/source-panel-fixtures";
+import { Composer } from "./Composer";
+import { PartsEditor, type ManualPart } from "./ComposerParts";
 import { ImportHost } from "./ImportHost";
 import { ImportPanelNext } from "./ImportPanelNext";
+import { reviewStructureStorageKey } from "./import-options";
 import { MoreOptions } from "./MoreOptions";
 import { SourceEditForm } from "./SourceEditForm";
 import { StructureEditor } from "./StructureEditor";
-import { alienistaFile, sertoesStructure } from "./screen-fixtures";
+import {
+  alienistaFile,
+  brasCubasRecord,
+  sertoesStructure,
+  sertoesWithProblem
+} from "./screen-fixtures";
 
 /**
  * The rebuilt import in a real DOM over a fake `window.app`: the default path imports what the
@@ -182,11 +193,16 @@ describe("the new import's default path", () => {
 });
 
 describe("the structure editor's keys", () => {
-  async function renderEditor(onImport = vi.fn()) {
+  const prelimId = sertoesStructure.divisions.find((item) => item.title === "Preliminares")!.id;
+  async function renderEditor(
+    onImport = vi.fn(),
+    structure: FileStructurePreview = sertoesStructure
+  ) {
     await dom.render(
       <StructureEditor
         t={en}
-        structure={sertoesStructure}
+        structure={structure}
+        initialSelectedId={prelimId}
         sourceTitle="Os sertões"
         modeName="Second brain"
         onImport={onImport}
@@ -199,11 +215,10 @@ describe("the structure editor's keys", () => {
   const titles = () =>
     rows().map((row) => row.querySelector("[data-row-title]")?.textContent ?? row.textContent);
 
-  it("moves a row with ⌘↓ and undoes it with ⌘Z", async () => {
+  it("moves a row among its siblings with ⌘↓ and undoes it with ⌘Z", async () => {
     const onImport = await renderEditor();
     const before = titles();
-    const prelim = rowNamed("Preliminares");
-    dom.key(prelim, "ArrowDown", { metaKey: true });
+    dom.key(rowNamed("Preliminares"), "ArrowDown", { metaKey: true });
     await settle();
     const after = titles();
     expect(after.findIndex((title) => title?.includes("Preliminares"))).toBe(
@@ -240,6 +255,28 @@ describe("the structure editor's keys", () => {
     dom.key(rowNamed("A terra"), "ArrowRight");
     await settle();
     expect(rows()).toHaveLength(count);
+  });
+
+  it("names the overlap on its row, reaches it from the banner, and fixes it to start after the part", async () => {
+    const onImport = vi.fn();
+    await renderEditor(onImport, sertoesWithProblem);
+    expect(text()).toContain("Fix 1 problem in the structure before importing.");
+    expect(text()).toContain("Starts on p. 590, inside “A luta” (233–597).");
+    // The import waits for the fix: ⌘↵ does nothing while a problem blocks it.
+    dom.key(rowNamed("Preliminares"), "Enter", { metaKey: true });
+    expect(onImport).not.toHaveBeenCalled();
+    await click(button("Show")!);
+    expect(dom.document.activeElement?.textContent).toContain("Notas à 2ª edição");
+    await click(button("Start on p. 598")!);
+    await settle();
+    expect(text()).not.toContain("Fix 1 problem");
+    expect(text()).toContain("fixed");
+    dom.key(rowNamed("Preliminares"), "Enter", { metaKey: true });
+    expect(onImport).toHaveBeenCalledTimes(1);
+    const notes = (onImport.mock.calls[0]![0] as Array<{ title: string; startPage?: number }>).find(
+      (item) => item.title === "Notas à 2ª edição"
+    );
+    expect(notes?.startPage).toBe(598);
   });
 });
 
@@ -354,5 +391,387 @@ describe("the import options", () => {
     await settle();
     expect(updateApp).toHaveBeenCalledTimes(1);
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+/** Window storage for the options the import keeps (the review, the mode). */
+const storage = new Map<string, string>();
+function installStorage() {
+  storage.clear();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, String(value)),
+      removeItem: (key: string) => void storage.delete(key)
+    }
+  });
+}
+
+const stored = (overrides: Partial<Record<string, unknown>> = {}) => ({
+  sourceItemId: "root-1",
+  documentId: null,
+  ingestionRunId: null,
+  jobId: null,
+  batchId: null,
+  structureId: "structure-1",
+  requiresStructureReview: true,
+  duplicate: false,
+  ...overrides
+});
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+};
+
+describe("the riskiest paths (review F15)", () => {
+  beforeEach(installStorage);
+
+  it("keeps the file's title and kind on Back from the structure, then imports once and confirms", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    // An ISBN in the file's metadata makes it a book, so it has a structure to review.
+    const book = {
+      ...alienistaFile,
+      draft: {
+        ...alienistaFile.draft,
+        values: { ...alienistaFile.draft.values, isbn13: "9788582850350" }
+      }
+    };
+    const importFile = vi.fn(() => stored({ sourceItemId: "s-1" }));
+    const confirmStructure = vi.fn(() => ({ queued: [{ jobId: "j-1" }] }));
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": book,
+      "ingestion.findDuplicate": null,
+      "ingestion.previewFileStructure": sertoesStructure,
+      "ingestion.importFile": importFile,
+      "ingestion.confirmStructure": confirmStructure
+    });
+    const onSaved = vi.fn();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={onSaved}
+        portal={false}
+        autoChooseFile
+      />
+    );
+    await settle(6);
+    const title = () => dom.document.getElementById("compose-title") as HTMLInputElement;
+    expect(title().value).toBe("O Alienista");
+    await type(title(), "O Alienista (1882)");
+    await click(button("Review structure")!);
+    await settle(5);
+    expect(text()).toContain("A terra");
+    await click(button("Back")!);
+    await settle();
+    expect(title().value).toBe("O Alienista (1882)");
+    expect(dom.document.querySelector('button[aria-label="Kind: Book"]')).toBeTruthy();
+    expect(importFile).not.toHaveBeenCalled();
+    await click(button("Review structure")!);
+    await settle(5);
+    await click(button("Import 10")!);
+    await settle(5);
+    expect(importFile).toHaveBeenCalledTimes(1);
+    const request = (importFile.mock.calls[0] as unknown as [{ descriptor: { title: string } }])[0];
+    expect(request.descriptor.title).toBe("O Alienista (1882)");
+    expect(confirmStructure).toHaveBeenCalledTimes(1);
+    expect(
+      (confirmStructure.mock.calls[0] as unknown as [{ structureId: string }])[0].structureId
+    ).toBe("structure-1");
+    expect(onSaved).toHaveBeenCalledWith("s-1", "import.status.queuedChildren");
+  });
+
+  it("reloads over a newer version keeping only the person's change, the contents plan and the cover", async () => {
+    const base = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
+    // A stored book with what the form never shows: a contents plan and a cover known by URL only.
+    const details = {
+      tableOfContents: [
+        { number: "I", title: "A terra", pages: { start: "11", end: "96" } },
+        { number: "II", title: "O homem", pages: { start: "97" } }
+      ],
+      cover: { sourceUrl: "https://covers.example.org/sertoes.jpg", mimeType: "image/jpeg" }
+    };
+    const withDetails = (source: typeof base, tags: string[], updatedAt: string) => ({
+      ...source,
+      type: "Book" as const,
+      updatedAt,
+      metadata: {
+        descriptor: {
+          type: "Book",
+          title: source.title,
+          creators: [{ name: "R. Andrade", role: "author" }],
+          language: "en",
+          ...details,
+          tags
+        }
+      }
+    });
+    const opened = withDetails(base, ["streets", "mobility"], base.updatedAt);
+    const fresh = withDetails(base, ["streets", "mobility", "transit"], "2026-11-20T12:30:00.000Z");
+    let first = true;
+    const editSource = vi.fn(() => {
+      if (first) {
+        first = false;
+        throw new Error("sourceWorkspace.conflict");
+      }
+      return { sourceItemId: base.id };
+    });
+    installApp({
+      "ingestion.editSource": editSource,
+      "knowledge.getSourceDetail": fresh,
+      "objects.locate": null
+    });
+    await dom.render(<SourceEditForm t={en} source={opened} onSaved={vi.fn()} />);
+    await settle();
+    await type(dom.document.getElementById("edit-title")!, "Complete streets, revised");
+    await click(button("Save changes")!);
+    await settle();
+    await click(button("Reload and keep my changes")!);
+    await settle();
+    await click(button("Save changes")!);
+    await settle();
+    expect(editSource).toHaveBeenCalledTimes(2);
+    const request = (editSource.mock.calls[1] as unknown as [Record<string, unknown>])[0];
+    const descriptor = request.descriptor as Record<string, unknown>;
+    expect(descriptor.title).toBe("Complete streets, revised");
+    expect(descriptor.tags).toEqual(["streets", "mobility", "transit"]);
+    expect(JSON.stringify(descriptor.tableOfContents)).toBe(
+      JSON.stringify(details.tableOfContents)
+    );
+    expect(JSON.stringify(descriptor.cover)).toBe(JSON.stringify(details.cover));
+    expect("content" in request, "the text did not change, so none is sent").toBe(false);
+    expect(request.expectedUpdatedAt).toBe("2026-11-20T12:30:00.000Z");
+  });
+
+  it("never creates twice when the stored structure fails to load, and keeps it for later once", async () => {
+    let structureReads = 0;
+    const createManual = vi.fn(() => stored());
+    const saveStructure = vi.fn(() => undefined);
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.findDuplicate": null,
+      "ingestion.createManual": createManual,
+      "ingestion.getStructure": () => {
+        structureReads += 1;
+        if (structureReads === 1) throw new Error("errors.common.unknown");
+        return { ...sertoesStructure, id: "structure-1", sourceItemId: "root-1" };
+      },
+      "ingestion.saveStructure": saveStructure
+    });
+    const onSaved = vi.fn();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        initialKind="Book"
+        onSaved={onSaved}
+        portal={false}
+      />
+    );
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Os sertões");
+    await type(dom.document.getElementById("compose-text")!, "# A terra\n\nO planalto central.");
+    await click(button("Continue")!);
+    await settle(4);
+    await click(button("Save source")!);
+    await settle(4);
+    expect(createManual).toHaveBeenCalledTimes(1);
+    expect(structureReads).toBe(1);
+    await click(button("Save source")!);
+    await settle(4);
+    expect(
+      createManual,
+      "the retry re-reads the structure, never creates again"
+    ).toHaveBeenCalledTimes(1);
+    expect(structureReads).toBe(2);
+    expect(text()).toContain("A terra");
+    await click(button("Finish later")!);
+    await settle(4);
+    expect(saveStructure).toHaveBeenCalledTimes(1);
+    expect(
+      (saveStructure.mock.calls[0] as unknown as [{ structureId: string }])[0].structureId
+    ).toBe("structure-1");
+    expect(onSaved).toHaveBeenCalledWith("root-1", "import.status.reviewStructure");
+  });
+});
+
+describe("the start page", () => {
+  beforeEach(installStorage);
+  const now = Date.now();
+  const recentRow = (n: number) => ({
+    id: `00000000-0000-4000-8000-00000000070${n}`,
+    title: `Source ${n}`,
+    type: "PersonalNote",
+    authors: [],
+    addedAt: new Date(now - n * 60 * 60_000).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    status: "ready",
+    reason: null,
+    noteCount: n,
+    place: null,
+    hasCover: false
+  });
+  async function renderStart(
+    answers: Record<string, unknown>,
+    props: { onCancel?: () => void; onOpenSource?: (id: string) => void } = {}
+  ) {
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      ...answers
+    });
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        {...props}
+      />
+    );
+    await settle(4);
+  }
+
+  it("closes with the Esc its footer prints", async () => {
+    const onCancel = vi.fn();
+    await renderStart({ "library.rows": { rows: [], total: 0 } }, { onCancel });
+    dom.key(dom.document.body, "Escape");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the structure is reviewed first when the review is kept on", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    await renderStart({ "library.rows": { rows: [], total: 0 } });
+    expect(text()).toContain("review the structure");
+    expect(text()).toContain("before importing.");
+  });
+
+  it("lists at most five recent imports, each opening its source, and nothing when there is none", async () => {
+    const onOpenSource = vi.fn();
+    await renderStart(
+      { "library.rows": { rows: [1, 2, 3, 4, 5, 6].map(recentRow), total: 6 } },
+      { onOpenSource }
+    );
+    expect(text()).toContain("Added today and yesterday");
+    expect(text()).toContain("Source 5");
+    expect(text()).not.toContain("Source 6");
+    await click(button("Source 2")!);
+    expect(onOpenSource).toHaveBeenCalledWith(recentRow(2).id);
+    await dom.dispose();
+    dom = createTestDom();
+    await renderStart({ "library.rows": { rows: [], total: 0 } });
+    expect(text()).not.toContain("Added today and yesterday");
+  });
+
+  it("imports a file chosen before the writer's readiness is known in the mode it settles on", async () => {
+    const importFile = vi.fn(() => stored({ requiresStructureReview: false, structureId: null }));
+    await renderStart({
+      "library.rows": { rows: [], total: 0 },
+      "ingestion.extractFileMetadata": alienistaFile,
+      "ingestion.importFile": importFile
+    });
+    await dom.dispose();
+    dom = createTestDom();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        autoChooseFile
+      />
+    );
+    await settle(6);
+    expect(importFile).toHaveBeenCalledTimes(1);
+    const request = (importFile.mock.calls[0] as unknown as [{ processingPlan: unknown }])[0];
+    expect(request.processingPlan).toEqual(planOfMode("secondBrain"));
+  });
+});
+
+describe("the composer's catalogue and parts", () => {
+  it("fills only what is still empty when a record lands after a keystroke, and drops an older answer", async () => {
+    const answers = [deferred<unknown[]>(), deferred<unknown[]>()];
+    let lookups = 0;
+    installApp({
+      "ingestion.enrichMetadata": () => answers[lookups++]!.promise,
+      "ingestion.applyEnrichmentCover": { assetId: "00000000-0000-4000-8000-000000000501" },
+      "knowledge.getAssetDataUrl": null
+    });
+    await dom.render(
+      <Composer
+        t={en}
+        initialKind="Book"
+        enrichmentEnabled
+        modeName="Second brain"
+        initialDetailsOpen
+        onContinue={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    await settle();
+    const field = (name: string) =>
+      dom.document.getElementById(`compose-${name}`) as HTMLInputElement;
+    await type(dom.document.getElementById("catalogue-entry")!, "9788582850350");
+    await settle();
+    await type(dom.document.getElementById("catalogue-entry")!, "9780306406157");
+    await settle();
+    expect(lookups).toBe(2);
+    await type(field("publisher"), "Editora da pessoa");
+    await dom.act(async () => {
+      answers[1]!.resolve([
+        {
+          ...brasCubasRecord,
+          title: "Second",
+          values: { ...brasCubasRecord.values, title: "Second" }
+        }
+      ]);
+    });
+    await settle();
+    await dom.act(async () => {
+      answers[0]!.resolve([brasCubasRecord]);
+    });
+    await settle();
+    expect(field("title").value).toBe("Second");
+    expect(field("publisher").value, "a keystroke before the answer wins").toBe(
+      "Editora da pessoa"
+    );
+    expect(field("publicationDate").value).toBe("2014");
+  });
+
+  it("restores a removed part with Undo or ⌘Z", async () => {
+    function Parts() {
+      const [parts, setParts] = useState<ManualPart[]>([
+        { id: "a", title: "One", content: "First." },
+        { id: "b", title: "Two", content: "Second." }
+      ]);
+      return <PartsEditor t={en} parts={parts} onParts={setParts} unit="chapters" />;
+    }
+    await dom.render(<Parts />);
+    const titlesNow = () =>
+      [...dom.document.querySelectorAll('input[aria-label^="Chapter"]')].map(
+        (input) => (input as HTMLInputElement).value
+      );
+    await click(dom.document.querySelector('button[aria-label="Remove part 1"]')!);
+    await settle();
+    expect(titlesNow()).toEqual(["Two"]);
+    expect(text()).toContain("Chapter 1 removed.");
+    dom.key(dom.document.querySelector('ol[aria-label="Parts"]')!, "z", { metaKey: true });
+    await settle();
+    expect(titlesNow()).toEqual(["One", "Two"]);
+    await click(dom.document.querySelector('button[aria-label="Remove part 2"]')!);
+    await settle();
+    await click(button("Undo")!);
+    await settle();
+    expect(titlesNow()).toEqual(["One", "Two"]);
   });
 });

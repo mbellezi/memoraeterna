@@ -63,7 +63,7 @@ export function ImportPageFrame({
         window.requestAnimationFrame(() =>
           root.current
             ?.querySelector<HTMLElement>("[data-reveal='true']")
-            ?.scrollIntoView({ block: "nearest" })
+            ?.scrollIntoView?.({ block: "nearest" })
         );
     });
     observer.observe(element);
