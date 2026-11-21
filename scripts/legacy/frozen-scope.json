@@ -64,10 +64,7 @@
       "value": "app:ai:task-routes:set"
     }
   ],
-  "preloadEntries": [
-    "changes.pendingCounts",
-    "ai.setTaskRoute"
-  ],
+  "preloadEntries": ["changes.pendingCounts", "ai.setTaskRoute"],
   "identifiers": [
     "createKnowledgeGraphDashboardRepository",
     "aiParameterCapabilitiesInputSchema",
@@ -76,9 +73,7 @@
     "isVisibleAutomation",
     "visibleAutomationSettings"
   ],
-  "schemaFields": [
-    "sourceDetailSchema.graph"
-  ],
+  "schemaFields": ["sourceDetailSchema.graph"],
   "i18nKeys": [
     "intake.addCreator",
     "intake.adjustSubitem",
@@ -172,16 +167,11 @@
     "structure.treeTitle"
   ],
   "i18nPrefixes": [],
-  "tables": [
-    "claims",
-    "claim_entity_links"
-  ],
+  "tables": ["claims", "claim_entity_links"],
   "columns": [
     "atomic_note_source_links.claim_id",
     "ai_profile_sets.privacy_mode",
     "ai_profile_tasks.fallback_policy"
   ],
-  "envNames": [
-    "MEMORA_LEGACY_WIPE"
-  ]
+  "envNames": ["MEMORA_LEGACY_WIPE"]
 }

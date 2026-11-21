@@ -1187,7 +1187,7 @@ Registered at `9207f945`.
   and T181 (scope list) merge and before T206; kept until F7 closes; pushed only on the owner's request
   (`RULES.md:86-87`; the owner approved the tag, `docs/plan.md:184-186`).
 
-**O-TAG, done Sat 2026-11-21 (the backups 00:21 to 00:26 -03, the tag 04:27 -03).** The four bases were backed up
+**O-TAG, done Sat 2026-11-21 (the backups 00:21 to 00:26 -03, the tag 04:20 -03).** The four bases were backed up
 with `npx tsx scripts/legacy/backup-references.ts --all` (a clone, a dump, a cold copy, a restore of the dump into a
 scratch cluster, `runMigrations` on the restore, counts and fingerprints compared); every base reads `ok`, 0 problems.
 Each base's files are under `.cache/f6/scratch/backup/<name>/` (`clone/`, `dump/memora-backup-<time>/database.dump`,
