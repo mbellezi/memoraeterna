@@ -126,7 +126,7 @@ export function StatusBand(props: StatusBandProps) {
       );
     if (canAskAgain)
       action = (
-        <Button variant="link" onClick={onAskAgain} className="h-7 min-h-0 px-2">
+        <Button variant="link" size="sm" onClick={onAskAgain}>
           {t("askPanel.band.again")}
         </Button>
       );
@@ -140,7 +140,7 @@ export function StatusBand(props: StatusBandProps) {
     );
   if (live && canStop)
     action = (
-      <Button variant="secondary" onClick={onStop} className="h-7 min-h-0 gap-2 px-2.5">
+      <Button variant="secondary" size="sm" onClick={onStop} className="gap-2">
         {t("askPanel.band.stop")}
         <Kbd>Esc</Kbd>
       </Button>

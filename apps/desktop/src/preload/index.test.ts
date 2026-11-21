@@ -137,7 +137,7 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
   it("adds search.omni beside home, library, entities, relations.branch and topics.history", () => {
     expect(Object.keys(app.search).sort()).toEqual(["omni"]);
     expect(Object.keys(app.home)).toEqual(["digest"]);
-    expect(Object.keys(app.library).sort()).toEqual(["rows", "sourceProgress"]);
+    expect(Object.keys(app.library).sort()).toEqual(["parts", "rows", "sourceProgress"]);
     expect(Object.keys(app.entities)).toEqual(["page"]);
     expect(Object.keys(app.relations)).toContain("branch");
     expect(Object.keys(app.relations)).toContain("explain");

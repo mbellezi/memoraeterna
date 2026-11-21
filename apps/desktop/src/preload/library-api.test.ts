@@ -35,6 +35,29 @@ describe("window.app.library", () => {
     expect(progressInvoke).toHaveBeenCalledWith(libraryChannels.sourceProgress, { sourceId });
   });
 
+  it("lists exactly the members the area defines, parts among them", () => {
+    expect(Object.keys(createLibraryApi(vi.fn())).sort()).toEqual([
+      "parts",
+      "rows",
+      "sourceProgress"
+    ]);
+  });
+
+  it("sends a parts request on its channel and checks the page that comes back", async () => {
+    const parentId = randomUUID();
+    const invoke = vi.fn(async () => ({ parts: [] }));
+    const api = createLibraryApi(invoke);
+    await expect(api.parts({ parentId, limit: 100 })).resolves.toEqual({ parts: [] });
+    expect(invoke).toHaveBeenCalledWith(libraryChannels.parts, { parentId, limit: 100 });
+    await expect(api.parts({ parentId, limit: 101 })).rejects.toThrow();
+    await expect(api.parts({ parentId: "nope" })).rejects.toThrow();
+    await expect(api.parts({ parentId, cursor: "no good!" })).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await expect(
+      createLibraryApi(async () => ({ parts: [{ id: "x" }] })).parts({ parentId })
+    ).rejects.toThrow();
+  });
+
   it("refuses a request that does not match before it leaves", async () => {
     const invoke = vi.fn(async () => null);
     const api = createLibraryApi(invoke);

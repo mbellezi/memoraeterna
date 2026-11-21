@@ -337,6 +337,30 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/ui/primitives-forms.tsx",
     "components/ui/primitives-forms.screen.tsx"
+  ),
+
+  // The controls gallery (T199): buttons in every state, text and number fields, sliders, switches and tags.
+  entry(
+    "primitives-controls",
+    "chrome",
+    "components/ui/primitives-controls.tsx",
+    "components/ui/primitives-controls.screen.tsx"
+  ),
+
+  // The settings gallery (T199): number fields, sliders, switches and toasts, in the four states of a load.
+  entry(
+    "primitives-settings",
+    "chrome",
+    "components/ui/primitives-settings.tsx",
+    "components/ui/primitives-settings.screen.tsx"
+  ),
+
+  // The feedback gallery (T199): the Meter and the table, in the four states of a load.
+  entry(
+    "primitives-feedback",
+    "chrome",
+    "components/ui/primitives-feedback.tsx",
+    "components/ui/primitives-feedback.screen.tsx"
   )
 ];
 

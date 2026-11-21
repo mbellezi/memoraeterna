@@ -6,8 +6,8 @@ import { ConfirmDialogStage } from "./confirm-dialog";
 import { Disclosure } from "./disclosure";
 import { RadioGroup } from "./radio-group";
 import { Select } from "./select";
-import { SolidTriangle } from "./solid-glyphs";
 import { Textarea } from "./textarea";
+import { Field, FieldError } from "./text-field";
 
 /**
  * The forms gallery (T198): the form and feedback primitives of D17 in the states each one can rest
@@ -150,7 +150,7 @@ const frameState = (state: RecordsState): "loading" | "error" | "empty" | "succe
 
 const noop = () => undefined;
 
-function Block({
+export function Block({
   title,
   meta,
   className,
@@ -174,66 +174,6 @@ function Block({
       </h2>
       {children}
     </section>
-  );
-}
-
-/** A label over its control, with the reason under it when the value fails its check. */
-function Field({
-  label,
-  aside,
-  error,
-  children
-}: {
-  label: string;
-  /** Quiet words at the end of the label's line (a count). */
-  aside?: ReactNode;
-  error?: string;
-  children: (ids: { id: string; describedBy?: string }) => ReactNode;
-}) {
-  const id = useId();
-  const errorId = `${id}-error`;
-  return (
-    <div className="grid min-w-0 content-start gap-1">
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-xs font-medium text-secondary-foreground">
-          {label}
-        </label>
-        {aside !== undefined ? (
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{aside}</span>
-        ) : null}
-      </div>
-      {children(error ? { id, describedBy: errorId } : { id })}
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
-    </div>
-  );
-}
-
-/**
- * The field-error line: the solid danger triangle and the sentence in primary ink, the same state
- * language as the dialog's failure and the error state (a solid shape and words). T199's text-field
- * lifts it into a primitive; until then it lives here. `inset` aligns it with a checkbox's or a
- * radio's words (16 px control + 8 px gap).
- */
-function FieldError({
-  id,
-  inset,
-  children
-}: {
-  id?: string;
-  inset?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <p
-      id={id}
-      className={cn(
-        "m-0 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-xs text-foreground [text-wrap:pretty]",
-        inset ? "pl-6" : null
-      )}
-    >
-      <SolidTriangle className="mt-0.5 size-3 text-danger" />
-      <span className="min-w-0">{children}</span>
-    </p>
   );
 }
 

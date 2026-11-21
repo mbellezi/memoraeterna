@@ -1305,8 +1305,9 @@ export class KnowledgeService {
         salvaged.dropped[reason] = (salvaged.dropped[reason] ?? 0) + (count ?? 0);
     };
     // Identity groups by the locality of the writer that answers them (D20, Q4): a remote writer takes
-    // 24 rows and 24,000 characters whatever is stored; a local or unknown one the stored values,
-    // capped at 12 / 12,000.
+    // 24 rows and 24,000 characters whatever is stored (48 rows and 48,000 characters while the
+    // identity regroup lever is on and the run is not pinned, T184); a local or unknown one the
+    // stored values, capped at 12 / 12,000.
     const routeLocality = async (operation: string) =>
       typeof this.options.aiService.taskRouteLocality === "function"
         ? this.options.aiService.taskRouteLocality("knowledge-graph-generation", {
@@ -1318,6 +1319,9 @@ export class KnowledgeService {
       entity_identity: await routeLocality("entity_identity_resolution"),
       relation_type: await routeLocality("relation_type_resolution")
     };
+    // With the regroup lever on, a remote writer's identity calls carry up to 48 rows (F6 T184); a
+    // local or unknown writer and the pinned path keep their groups.
+    const identityRegroup = { regrouped: ingestion.levers.identityRegroup.enabled && !pinned };
     let extractedCheckpoints: KnowledgeGraphBatchCheckpoint[] = [];
     const identityProgress = (start: number, span: number) => (completed: number, total: number) =>
       context.onIdentityProgress?.({
@@ -1331,7 +1335,12 @@ export class KnowledgeService {
       });
     const resolveTypes = createRelationTypeResolver({
       pinned,
-      group: identityGroupFor(identityLocality.relation_type, canonicalSettings),
+      group: identityGroupFor(
+        identityLocality.relation_type,
+        canonicalSettings,
+        undefined,
+        identityRegroup
+      ),
       traceGroup,
       onProgress: identityProgress(0.9, 0.1),
       settings: canonicalSettings,
@@ -1351,7 +1360,12 @@ export class KnowledgeService {
     });
     const resolveEntities = createEntityIdentityResolver({
       pinned,
-      group: identityGroupFor(identityLocality.entity_identity, canonicalSettings),
+      group: identityGroupFor(
+        identityLocality.entity_identity,
+        canonicalSettings,
+        undefined,
+        identityRegroup
+      ),
       traceGroup,
       onProgress: identityProgress(0, 0.9),
       settings: canonicalSettings,

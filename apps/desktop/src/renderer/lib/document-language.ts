@@ -14,6 +14,16 @@ export function applyDocumentLanguage(root: LanguageRoot, language: string): voi
   if (root.lang !== language) root.lang = language;
 }
 
+/**
+ * The interface language the app set on `<html lang>` (the rules make it follow the person's choice),
+ * for a primitive that formats or reads numbers: never the operating system's locale. English before
+ * the document has one.
+ */
+export function interfaceLanguage(): string {
+  const lang = typeof document === "undefined" ? "" : document.documentElement.lang;
+  return lang !== "" ? lang : "en";
+}
+
 /** Keeps `<html lang>` on the interface language as it changes. */
 export function useDocumentLanguage(language: string): void {
   useEffect(() => {

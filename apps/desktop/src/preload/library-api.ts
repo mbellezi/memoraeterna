@@ -1,5 +1,7 @@
 import {
   libraryChannels,
+  LibraryPartsInputSchema,
+  LibraryPartsResultSchema,
   LibraryRowsInputSchema,
   LibraryRowsResultSchema,
   LibrarySourceProgressInputSchema,
@@ -23,6 +25,10 @@ export function createLibraryApi(invoke: LibraryInvoke): LibraryApi {
     sourceProgress: async (input) =>
       LibrarySourceProgressSchema.parse(
         await invoke(libraryChannels.sourceProgress, LibrarySourceProgressInputSchema.parse(input))
+      ),
+    parts: async (input) =>
+      LibraryPartsResultSchema.parse(
+        await invoke(libraryChannels.parts, LibraryPartsInputSchema.parse(input))
       )
   };
 }
