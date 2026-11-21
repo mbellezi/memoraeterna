@@ -1,50 +1,44 @@
 /**
- * T183's windowed extraction prompts as the guard must read them, for the tests (T182 review M4). The strings are the
- * first line and the alias sentence of `graph.source_window` and `graph.source_window.repair` as T183 committed them
- * (`packages/domain/src/prompt-defaults.ts` on its branch at 89a701f5; `buildKnowledgeGraphWindowPrompt` renders
- * `input_kind` as `source excerpts`); the rest of each template is not read by the guard and is left out. When T183
- * merges, the shipped catalog holds the real ones and `assertGraphPromptTable` checks them against this table.
+ * T183's windowed extraction prompts, rendered by the build's own builders (`buildKnowledgeGraphWindowPrompt` and
+ * `buildKnowledgeGraphWindowRepairPrompt`, merged at 39a8c823), for the guard's tests: what the share guard reads is what
+ * the app sends, not a copy of its text. The passages themselves are synthetic.
  */
-import { shippedGraphCatalog, type GraphPromptTemplate } from "./graph-salvage-share.ts";
+import {
+  buildKnowledgeGraphWindowPrompt,
+  buildKnowledgeGraphWindowRepairPrompt,
+  type KnowledgeGraphAtomicNoteInput
+} from "../../apps/desktop/src/main/services/knowledge-processing.ts";
 
-export const windowTemplate: GraphPromptTemplate = {
-  id: "graph.source_window",
-  template:
-    "Extract knowledge graph elements only from the %input_kind% below. They form one window of consecutive passages of the source.\n" +
-    "Return exactly one complete JSON object. Do not use Markdown fences or add commentary.\n" +
-    "The passages of this window have the evidence aliases %evidence_aliases%. Never output any other alias.\n" +
-    "Source title: %source_title%"
-};
+const source = (suffix: string) => ({ title: `Synthetic${suffix}`, language: "en" });
 
-export const windowRepairTemplate: GraphPromptTemplate = {
-  id: "graph.source_window.repair",
-  template:
-    "The previous knowledge-graph response for these passages was invalid or did not account for every passage. Extract again using only the %input_kind% below.\n" +
-    "Return one complete compact JSON object only.\n" +
-    "The passages below have the evidence aliases %evidence_aliases%. Never output any other alias. Account for every one of them.\n" +
-    "Source title: %source_title%"
-};
-
-/** The shipped catalog with T183's window templates added when the build does not hold them yet. */
-export function catalogWithWindows(): GraphPromptTemplate[] {
-  const shipped = shippedGraphCatalog();
-  return [
-    ...shipped,
-    ...[windowTemplate, windowRepairTemplate].filter(
-      (entry) => !shipped.some((known) => known.id === entry.id)
-    )
-  ];
+function passagesOf(aliases: readonly string[]): {
+  passages: KnowledgeGraphAtomicNoteInput[];
+  aliasMap: Map<string, string>;
+} {
+  const aliasMap = new Map(aliases.map((alias) => [alias, `chunk-${alias}`] as const));
+  const passages = aliases.map((alias) => ({
+    id: `p-${alias}`,
+    title: `Passage ${alias}`,
+    ideaStatement: "",
+    bodyMarkdown: `Synthetic text of ${alias}.`,
+    evidenceChunkIds: [`chunk-${alias}`]
+  }));
+  return { passages, aliasMap };
 }
 
-/** A rendered window prompt, as `buildKnowledgeGraphWindowPrompt` renders it (the passages themselves left out). */
-export const renderWindowPrompt = (aliases = '["c1","c2"]', suffix = ""): string =>
-  "Extract knowledge graph elements only from the source excerpts below. They form one window of consecutive passages of the source.\n" +
-  "Return exactly one complete JSON object. Do not use Markdown fences or add commentary.\n" +
-  `The passages of this window have the evidence aliases ${aliases}. Never output any other alias.\n` +
-  `Source title: Synthetic${suffix}`;
+/** A rendered window prompt over passages with these evidence aliases. */
+export function renderWindowPrompt(aliases: readonly string[] = ["c1", "c2"], suffix = ""): string {
+  const { passages, aliasMap } = passagesOf(aliases);
+  return buildKnowledgeGraphWindowPrompt(source(suffix), passages, aliasMap);
+}
 
-export const renderWindowRepairPrompt = (aliases = '["c2"]'): string =>
-  "The previous knowledge-graph response for these passages was invalid or did not account for every passage. Extract again using only the source excerpts below.\n" +
-  "Return one complete compact JSON object only.\n" +
-  `The passages below have the evidence aliases ${aliases}. Never output any other alias. Account for every one of them.\n` +
-  "Source title: Synthetic";
+/** A rendered window repair (a whole repair or a coverage repair: one template) over these aliases. */
+export function renderWindowRepairPrompt(aliases: readonly string[] = ["c2"]): string {
+  const { passages, aliasMap } = passagesOf(aliases);
+  return buildKnowledgeGraphWindowRepairPrompt(
+    source(""),
+    passages,
+    aliasMap,
+    "- Passages not accounted for: c2"
+  );
+}

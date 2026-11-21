@@ -421,6 +421,11 @@ export interface ArmReport {
     sizes: Array<number | null>;
     answers: number;
     coverageOperations: number;
+    /** T183's coverage totals: repair calls sent, those that failed, passages left unaccounted for, items dropped at the merge bounds. */
+    coverageRepairs: number;
+    failedCoverageRepairs: number;
+    unaccountedPassages: number;
+    droppedAtBounds: { entities: number; relations: number };
   };
 }
 
@@ -459,7 +464,14 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
         )
       ],
       answers: loaded.attempt.share.windowAnswers,
-      coverageOperations: loaded.attempt.facts.export.windowCoverage.operations
+      coverageOperations: loaded.attempt.facts.export.windowCoverage.operations,
+      coverageRepairs: loaded.attempt.facts.export.windowCoverage.coverageRepairs,
+      failedCoverageRepairs: loaded.attempt.facts.export.windowCoverage.failedCoverageRepairs,
+      unaccountedPassages: loaded.attempt.facts.export.windowCoverage.unaccountedPassages,
+      droppedAtBounds: {
+        entities: loaded.attempt.facts.export.windowCoverage.droppedEntitiesAtBounds,
+        relations: loaded.attempt.facts.export.windowCoverage.droppedRelationsAtBounds
+      }
     }
   };
 }
@@ -508,7 +520,7 @@ export function renderArmMarkdown(report: ArmReport): string {
     `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}`,
     `Notes digest ${report.notesDigest}; entities ${report.entities}; repair and salvage share ${fixed(report.share.value)} (${report.share.repairCalls} repairs + ${report.share.salvageKept} salvaged over ${report.share.firstCalls} first calls)`,
     `Record retries: ${retriesText(report.recordRetries)}`,
-    `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers, ${report.window.coverageOperations} coverage operations`,
+    `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers, ${report.window.coverageOperations} coverage operations; coverage repairs ${report.window.coverageRepairs} (${report.window.failedCoverageRepairs} failed), ${report.window.unaccountedPassages} unaccounted passages, dropped at the merge bounds ${report.window.droppedAtBounds.entities} entities and ${report.window.droppedAtBounds.relations} relations (batch arms cannot drop at bounds: subtract before comparing any salvage figure, never add the two records)`,
     `Live embeddings that are not the note layer's (expected, D53 R1): ${
       Object.entries(report.liveOtherEmbeddings)
         .map(([operation, calls]) => `${operation} ${calls}`)

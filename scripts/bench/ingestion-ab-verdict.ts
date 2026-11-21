@@ -166,6 +166,9 @@ const failedStage = (stage: { stage: string; status: string }) =>
  * the graph generations, its coverage operation and the windowed prompt's answers in the cassette. Without it a build
  * that ignores MEMORA_GRAPH_WINDOW would make B1 a second A2 and the ladder would re-base E2 for nothing.
  */
+/** T183's prompt version on every window receipt (merged at 39a8c823). */
+export const windowPromptVersion = "knowledge-graph-window-v1";
+
 export function proveWindow(attempt: ArmAttempt): void {
   const { arm } = attempt.facts;
   const registered = armSpecs[arm].graphWindow;
@@ -185,6 +188,11 @@ export function proveWindow(attempt: ArmAttempt): void {
   if (receipts.length === 0 || attempt.share.windowAnswers === 0)
     throw new ArmInputError(
       `${arm} should have run windowed (MEMORA_GRAPH_WINDOW=${registered}) but shows ${receipts.length} window receipts and ${attempt.share.windowAnswers} window answers: the build may not know the knob`
+    );
+  const versions = [...new Set(receipts.map((receipt) => receipt.promptVersion))];
+  if (versions.length !== 1 || versions[0] !== windowPromptVersion)
+    throw new ArmInputError(
+      `${arm}'s window receipts name the prompt version ${versions.join(", ")}, not ${windowPromptVersion}: another build's windows`
     );
   const sizes = [...new Set(receipts.map((receipt) => receipt.maxInputCharacters))];
   if (sizes.length !== 1 || sizes[0] !== Number(registered))

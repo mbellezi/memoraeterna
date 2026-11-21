@@ -23,6 +23,7 @@ import { promptDefinitions } from "@app/domain";
 import { z } from "zod";
 
 import { salvageKnowledgeGraph } from "../../apps/desktop/src/main/services/graph-salvage.ts";
+import { parseKnowledgeGraphWindowOutput } from "../../apps/desktop/src/main/services/knowledge-processing.ts";
 import { promptBody } from "./cassette-nonreg.ts";
 import {
   parseJsonOutput,
@@ -234,16 +235,8 @@ export interface GraphPromptTemplate {
   template: string;
 }
 
-let catalogOverride: GraphPromptTemplate[] | null = null;
-
-/** Tests only: reads a catalog that holds T183's window templates before the build has them (null restores). */
-export function overrideGraphCatalogForTests(catalog: GraphPromptTemplate[] | null): void {
-  catalogOverride = catalog;
-}
-
 /** The shipped catalog's templates (the `body` field of each definition). */
 export function shippedGraphCatalog(): GraphPromptTemplate[] {
-  if (catalogOverride) return catalogOverride;
   return promptDefinitions.map((definition) => ({
     id: definition.id,
     template: definition.fields.find((field) => field.id === "body")?.template ?? ""
@@ -368,51 +361,13 @@ const strictGraphParser: GraphAnswerParser = (output, aliases) => {
 };
 
 /**
- * T183's window parser (`parseKnowledgeGraphWindowOutput`), imported from the build when it exists; else a stand-in with
- * the same contract (a strict null `description` reads as none, valid items are kept with the rest dropped, it throws when
- * nothing is valid or the answer is not JSON). `source` says which one read the cassette, and the report names it.
+ * T183's own parser reads the windowed answers (no copy of its rules): valid items are kept, a strict `null`
+ * description reads as none, and it throws only when nothing is valid. "Kept only by salvage" for a window is a parse
+ * with `salvage.salvagedItems > 0`.
  */
-export async function loadWindowParser(): Promise<{
-  parser: GraphAnswerParser;
-  source: "build" | "stand-in";
-}> {
-  const module =
-    (await import("../../apps/desktop/src/main/services/knowledge-processing.ts")) as unknown as Record<
-      string,
-      unknown
-    >;
-  const imported = module.parseKnowledgeGraphWindowOutput;
-  if (typeof imported === "function") {
-    const read = imported as (
-      output: unknown,
-      aliases: ReadonlyMap<string, string>
-    ) => { salvage: { salvagedItems: number } };
-    return {
-      source: "build",
-      parser: (output, aliases) => ({ salvagedItems: read(output, aliases).salvage.salvagedItems })
-    };
-  }
-  return { source: "stand-in", parser: standInWindowParser };
-}
-
-const standInWindowParser: GraphAnswerParser = (output, aliases) => {
-  const value = parseJsonOutput(output);
-  const record =
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  const entities = Array.isArray(record?.entities)
-    ? record.entities.map((entity: unknown) => {
-        if (entity === null || typeof entity !== "object" || Array.isArray(entity)) return entity;
-        const rest = { ...(entity as Record<string, unknown>) };
-        if (rest.description === null) delete rest.description;
-        return rest;
-      })
-    : record?.entities;
-  const salvage = salvageKnowledgeGraph(record ? { ...record, entities } : value, aliases);
-  if (salvage.nothingValid) throw new Error("knowledge_graph_nothing_valid");
-  return { salvagedItems: salvage.salvagedItems };
-};
+const windowParser: GraphAnswerParser = (output, aliases) => ({
+  salvagedItems: parseKnowledgeGraphWindowOutput(output, aliases).salvage.salvagedItems
+});
 
 export interface PromptTally {
   /** Answers to first attempts (a recorded call may hold several answers). */
@@ -446,8 +401,6 @@ export interface GraphShareReport {
   unrecognized: { count: number; examples: string[] };
   /** Recognised extraction prompts of other input kinds (atomic notes, catalog metadata): kept apart, counted by id. */
   excluded: Record<string, number>;
-  /** Which parser read the windowed answers: T183's from the build, or the stand-in. */
-  windowParser: "build" | "stand-in";
 }
 
 export interface GraphShareOptions {
@@ -473,10 +426,9 @@ export async function measureGraphShare(
 ): Promise<GraphShareReport> {
   const catalog = options.catalog ?? shippedGraphCatalog();
   assertGraphPromptTable(catalog, options.requireIds ?? []);
-  const window = await loadWindowParser();
   const parsers: Record<string, GraphAnswerParser> = {
     "graph.source_chunks": strictGraphParser,
-    "graph.source_window": window.parser,
+    "graph.source_window": windowParser,
     ...options.parsers
   };
   const report: GraphShareReport = {
@@ -484,8 +436,7 @@ export async function measureGraphShare(
     byPrompt: {},
     totals: emptyTally(),
     unrecognized: { count: 0, examples: [] },
-    excluded: {},
-    windowParser: window.source
+    excluded: {}
   };
   for (const name of await entryFiles(cassetteDirectory)) {
     const parsed = entrySchema.safeParse(

@@ -108,10 +108,25 @@ export const armExportSchema = z.object({
       operations: z.number().int().nonnegative(),
       windows: z.number().nonnegative(),
       passages: z.number().nonnegative(),
+      /** Coverage repair calls sent, failed ones included. */
       coverageRepairs: z.number().nonnegative(),
-      unaccountedPassages: z.number().nonnegative()
+      /** Coverage repairs that failed: the cassette records only successful calls, so a strict replay would miss. */
+      failedCoverageRepairs: z.number().nonnegative().default(0),
+      unaccountedPassages: z.number().nonnegative(),
+      /** Items dropped at the 100/200 merge bounds, which batch arms cannot produce: subtract before comparing salvage. */
+      droppedEntitiesAtBounds: z.number().nonnegative().default(0),
+      droppedRelationsAtBounds: z.number().nonnegative().default(0)
     })
-    .default({ operations: 0, windows: 0, passages: 0, coverageRepairs: 0, unaccountedPassages: 0 })
+    .default({
+      operations: 0,
+      windows: 0,
+      passages: 0,
+      coverageRepairs: 0,
+      failedCoverageRepairs: 0,
+      unaccountedPassages: 0,
+      droppedEntitiesAtBounds: 0,
+      droppedRelationsAtBounds: 0
+    })
 });
 export type ArmExport = z.infer<typeof armExportSchema>;
 
@@ -215,7 +230,10 @@ export const exportQueries = {
             coalesce(sum((m.details->>'windows')::numeric), 0)::float8 as windows,
             coalesce(sum((m.details->>'passages')::numeric), 0)::float8 as passages,
             coalesce(sum((m.details->>'coverage_repairs')::numeric), 0)::float8 as "coverageRepairs",
-            coalesce(sum((m.details->>'unaccounted_passages')::numeric), 0)::float8 as "unaccountedPassages"
+            coalesce(sum((m.details->>'failed_coverage_repairs')::numeric), 0)::float8 as "failedCoverageRepairs",
+            coalesce(sum((m.details->>'unaccounted_passages')::numeric), 0)::float8 as "unaccountedPassages",
+            coalesce(sum((m.details->>'dropped_entities_at_bounds')::numeric), 0)::float8 as "droppedEntitiesAtBounds",
+            coalesce(sum((m.details->>'dropped_relations_at_bounds')::numeric), 0)::float8 as "droppedRelationsAtBounds"
      from monitoring_operations m where m.operation = 'graph_window_coverage' and m.started_at >= $1`,
   noteRelations: `select count(*)::int as count
      from atomic_note_relations r
@@ -435,7 +453,10 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
       windows: number;
       passages: number;
       coverageRepairs: number;
+      failedCoverageRepairs: number;
       unaccountedPassages: number;
+      droppedEntitiesAtBounds: number;
+      droppedRelationsAtBounds: number;
     }>(exportQueries.windowCoverage, [input.startedAt])
   ).rows[0];
   const windowCoverage = {
@@ -443,7 +464,10 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
     windows: Number(coverage?.windows ?? 0),
     passages: Number(coverage?.passages ?? 0),
     coverageRepairs: Number(coverage?.coverageRepairs ?? 0),
-    unaccountedPassages: Number(coverage?.unaccountedPassages ?? 0)
+    failedCoverageRepairs: Number(coverage?.failedCoverageRepairs ?? 0),
+    unaccountedPassages: Number(coverage?.unaccountedPassages ?? 0),
+    droppedEntitiesAtBounds: Number(coverage?.droppedEntitiesAtBounds ?? 0),
+    droppedRelationsAtBounds: Number(coverage?.droppedRelationsAtBounds ?? 0)
   };
 
   return {

@@ -5,8 +5,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { catalogWithWindows, renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
-import { overrideGraphCatalogForTests } from "../golden/graph-salvage-share.ts";
+import { renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
 import { abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
 import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import { PanelInputError } from "./ingestion-ab-panel.ts";
@@ -33,11 +32,8 @@ let root = "";
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "memora-ab-run-"));
-  // The build under test may not hold T183's window templates yet (the coordinator drops this at T183's merge).
-  overrideGraphCatalogForTests(catalogWithWindows());
 });
 afterEach(async () => {
-  overrideGraphCatalogForTests(null);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -101,7 +97,7 @@ async function writeCassette(
         taskType: "knowledge-graph-generation",
         request: {
           input: windowed
-            ? renderWindowPrompt('["c1"]', ` #${index}`)
+            ? renderWindowPrompt(["c1"], ` #${index}`)
             : `Extract knowledge graph elements only from the source excerpts below.\n` +
               `The only allowed evidence aliases in this batch are: ["c1"]. Never output any other alias. #${index}`
         },

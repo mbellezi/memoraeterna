@@ -324,6 +324,23 @@ describe("matching skipped, and no note relations", () => {
   });
 });
 
+describe("a windowed arm with a failed coverage repair is not replayable (T183's failed_coverage_repairs)", () => {
+  it("names the failed repairs: only successful calls are recorded, so a strict replay would miss", () => {
+    const b1 = classifyArm(
+      armFactsFixture("B1", { failedCoverageRepairs: 2 }, { reference: true })
+    );
+    expect(b1.valid).toBe(false);
+    expect(b1.reasons).toEqual([
+      expect.objectContaining({ kind: "not_replayable", failedCoverageRepairs: 2 })
+    ]);
+    expect(describeVoid(b1.reasons[0]!)).toMatch(
+      /2 window coverage repairs failed \(failed_coverage_repairs\).*strict replay would miss/
+    );
+    // A coverage repair that succeeded is a repair row, not a void.
+    expect(classifyArm(armFactsFixture("B1", {}, { reference: true })).valid).toBe(true);
+  });
+});
+
 describe("A1 must be replayable", () => {
   it("is void with a failed AI call that no incident names, and a stripped arm with one is not", () => {
     const row = [

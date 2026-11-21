@@ -135,7 +135,17 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
     );
     await query(
       "insert into monitoring_operations (kind, operation, stage, status, details, started_at) values ('operation', 'graph_window_coverage', 's', 'succeeded', $1::jsonb, '2026-11-21T00:00:30Z')",
-      [JSON.stringify({ windows: 3, passages: 7, coverage_repairs: 1, unaccounted_passages: 0 })]
+      [
+        JSON.stringify({
+          windows: 3,
+          passages: 7,
+          coverage_repairs: 2,
+          failed_coverage_repairs: 1,
+          unaccounted_passages: 0,
+          dropped_entities_at_bounds: 4,
+          dropped_relations_at_bounds: 5
+        })
+      ]
     );
     // Three calls: a live remote graph call naming the chapter, a replayed ranker call with no sources but a job, and
     // one before the run's start (earlier work in the same database).
@@ -263,8 +273,11 @@ describe.skipIf(!sidecarInstalled)("the arm export on a real PostgreSQL database
       operations: 1,
       windows: 3,
       passages: 7,
-      coverageRepairs: 1,
-      unaccountedPassages: 0
+      coverageRepairs: 2,
+      failedCoverageRepairs: 1,
+      unaccountedPassages: 0,
+      droppedEntitiesAtBounds: 4,
+      droppedRelationsAtBounds: 5
     });
     expect(exported.calls[0]).toMatchObject({ provider: "p", modelId: "m" });
   });

@@ -19,11 +19,7 @@ import {
   windowedPromptIds,
   type GraphPromptTemplate
 } from "./graph-salvage-share.ts";
-import {
-  catalogWithWindows,
-  renderWindowPrompt,
-  renderWindowRepairPrompt
-} from "./graph-window-fixtures.ts";
+import { renderWindowPrompt, renderWindowRepairPrompt } from "./graph-window-fixtures.ts";
 
 const extraction = (aliases = '["c1","c2"]') =>
   `Extract knowledge graph elements only from the source excerpts below.\n` +
@@ -137,8 +133,12 @@ describe("measureSalvageShare", () => {
   });
 });
 
+/** A catalog of a build before T183: the shipped one without the window templates. */
+const withoutWindows = () =>
+  shippedGraphCatalog().filter((entry) => !entry.id.startsWith("graph.source_window"));
+
 describe("recognition by prompt id, from one table (the A/B's guard)", () => {
-  const windowed = catalogWithWindows();
+  const windowed = shippedGraphCatalog();
 
   it("knows today's extraction and repair prompts by the whole first line", () => {
     expect(recogniseGraphPrompt(extraction())).toEqual({
@@ -175,7 +175,9 @@ describe("recognition by prompt id, from one table (the A/B's guard)", () => {
       excluded: false
     });
     // Without the window templates in the catalog the same text is no known prompt (it opens like an extraction).
-    expect(recogniseGraphPrompt(renderWindowPrompt())).toEqual({ kind: "unknown" });
+    expect(recogniseGraphPrompt(renderWindowPrompt(), withoutWindows())).toEqual({
+      kind: "unknown"
+    });
   });
 
   it("recognises the other input kinds of the same sentence and sets them apart, never as source excerpts", () => {
@@ -235,7 +237,7 @@ describe("recognition by prompt id, from one table (the A/B's guard)", () => {
   });
 
   it("refuses a build whose catalog lacks the window ids when a windowed arm needs them", () => {
-    expect(() => assertGraphPromptTable(shippedGraphCatalog(), windowedPromptIds)).toThrow(
+    expect(() => assertGraphPromptTable(withoutWindows(), windowedPromptIds)).toThrow(
       /no graph\.source_window.*does not hold T183's levers/
     );
     expect(() => assertGraphPromptTable(windowed, windowedPromptIds)).not.toThrow();
@@ -249,8 +251,16 @@ describe("recognition by prompt id, from one table (the A/B's guard)", () => {
   });
 });
 
+describe("the table agrees with the build's own list of windowed prompt ids", () => {
+  it("is the same set as windowedGraphPromptIds (a rename on either side fails here)", async () => {
+    const { windowedGraphPromptIds } =
+      await import("../../apps/desktop/src/main/services/prompt-runtime.ts");
+    expect([...windowedPromptIds].sort()).toEqual([...windowedGraphPromptIds].sort());
+  });
+});
+
 describe("measureGraphShare", () => {
-  const windowed = catalogWithWindows();
+  const windowed = shippedGraphCatalog();
   const clean = JSON.stringify({ entities: [entity("e1")], relations: [] });
   const badRelation = JSON.stringify({
     entities: [entity("e1"), entity("e2")],
@@ -276,7 +286,7 @@ describe("measureGraphShare", () => {
     );
     await addEntry(
       "knowledge-graph-generation",
-      renderWindowPrompt('["c1","c2"]', " b"),
+      renderWindowPrompt(["c1", "c2"], " b"),
       JSON.stringify({
         entities: [{ ...entity("e1"), description: null }],
         relations: [],
@@ -285,13 +295,13 @@ describe("measureGraphShare", () => {
     );
     await addEntry(
       "knowledge-graph-generation",
-      renderWindowPrompt('["c1","c2"]', " c"),
+      renderWindowPrompt(["c1", "c2"], " c"),
       JSON.stringify({ entities: [entity("e1")], relations: [relation("e1", "ghost")], empty: [] })
     );
     // A window answer nothing in which is valid: rejected, empty after salvage.
     await addEntry(
       "knowledge-graph-generation",
-      renderWindowPrompt('["c1","c2"]', " d"),
+      renderWindowPrompt(["c1", "c2"], " d"),
       JSON.stringify({ entities: [{ key: "e1" }], relations: [] })
     );
     await addEntry("knowledge-graph-generation", renderWindowRepairPrompt(), clean);
@@ -319,7 +329,6 @@ describe("measureGraphShare", () => {
     });
     expect(report.totals).toMatchObject({ firstAnswers: 7, repairAnswers: 2, firstSalvageKept: 2 });
     expect(report.unrecognized.count).toBe(0);
-    expect(["build", "stand-in"]).toContain(report.windowParser);
   });
 
   it("sets recognised atomic-notes and catalog-metadata extraction apart: counted by id, never unrecognised", async () => {
@@ -349,7 +358,7 @@ describe("measureGraphShare", () => {
     );
     // Without the windowed template in the catalog, T183's window prompt is unknown too.
     await addEntry("knowledge-graph-generation", renderWindowPrompt(), clean);
-    const report = await measureGraphShare(directory);
+    const report = await measureGraphShare(directory, { catalog: withoutWindows() });
     expect(report.unrecognized.count).toBe(2);
     expect(report.unrecognized.examples).toHaveLength(2);
     expect(report.totals.firstAnswers).toBe(0);
@@ -357,9 +366,9 @@ describe("measureGraphShare", () => {
 
   it("refuses to read a windowed arm against a catalog without the window ids", async () => {
     await addEntry("knowledge-graph-generation", renderWindowPrompt(), clean);
-    await expect(measureGraphShare(directory, { requireIds: windowedPromptIds })).rejects.toThrow(
-      /no graph\.source_window/
-    );
+    await expect(
+      measureGraphShare(directory, { catalog: withoutWindows(), requireIds: windowedPromptIds })
+    ).rejects.toThrow(/no graph\.source_window/);
   });
 
   it("takes a parser per prompt id from its options", async () => {

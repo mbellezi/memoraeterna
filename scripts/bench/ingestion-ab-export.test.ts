@@ -232,7 +232,10 @@ describe("the arm export", () => {
       windows: 5,
       passages: 9,
       coverageRepairs: 1,
-      unaccountedPassages: 0
+      failedCoverageRepairs: 0,
+      unaccountedPassages: 0,
+      droppedEntitiesAtBounds: 0,
+      droppedRelationsAtBounds: 0
     });
     expect(exported.startedAt).toBe("2026-11-21T00:00:00.000Z");
     expect(exported.exportedAt).toBe("2026-11-21T01:00:00.000Z");

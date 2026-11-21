@@ -188,6 +188,8 @@ export type VoidReason =
       failedCalls: Record<string, number>;
       /** The same rows by task and lane: a local ranker problem is told from a remote gap (D53 R5). */
       failedRows: FailedRows;
+      /** Window coverage repairs that failed: only successful calls are recorded, so a strict replay would miss. */
+      failedCoverageRepairs?: number;
     };
 
 export type FailedRows = Array<{ task: string; lane: string; calls: number }>;
@@ -209,7 +211,11 @@ export function describeVoid(reason: VoidReason): string {
         .map(([task, count]) => `${count} ${task}`)
         .join(", ")} (by task and lane: ${reason.failedRows
         .map((row) => `${row.calls} ${row.task} on ${row.lane}`)
-        .join(", ")})`;
+        .join(", ")})${
+        reason.failedCoverageRepairs
+          ? `; ${reason.failedCoverageRepairs} window coverage repairs failed (failed_coverage_repairs): the cassette records only successful calls, so a strict replay would miss`
+          : ""
+      }`;
   }
 }
 
@@ -413,8 +419,14 @@ export function classifyArm(facts: ArmFacts): ArmValidity {
       failedCalls[call.taskType] = (failedCalls[call.taskType] ?? 0) + 1;
   const replayable = Object.keys(failedCalls).length === 0;
   const failedRows = failedRowsOf(calls);
-  if (arm === "A1" && !replayable)
-    reasons.push({ kind: "not_replayable", failedCalls, failedRows });
+  const failedCoverageRepairs = facts.export.windowCoverage.failedCoverageRepairs;
+  if ((arm === "A1" && !replayable) || failedCoverageRepairs > 0)
+    reasons.push({
+      kind: "not_replayable",
+      failedCalls,
+      failedRows,
+      ...(failedCoverageRepairs > 0 ? { failedCoverageRepairs } : {})
+    });
 
   // D53 R1: only a note-layer embedding (or a note operation) voids a stripped arm; identity and topic-label embeddings
   // are expected there (re-asked extraction names things differently) and are reported per operation.

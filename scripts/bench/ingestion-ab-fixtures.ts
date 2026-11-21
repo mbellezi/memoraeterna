@@ -48,6 +48,8 @@ export interface ArmShape {
   /** The extraction pin of the run (the fixture's default is `off`) and its graph prompt fingerprint. */
   pin?: string;
   fingerprint?: string;
+  /** Window coverage repairs that failed (T183's `failed_coverage_repairs`): the cassette cannot replay them. */
+  failedCoverageRepairs?: number;
 }
 
 let tick = 0;
@@ -208,8 +210,26 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
           })),
     windowCoverage:
       armSpecs[arm].graphWindow === "off"
-        ? { operations: 0, windows: 0, passages: 0, coverageRepairs: 0, unaccountedPassages: 0 }
-        : { operations: 28, windows: 75, passages: 197, coverageRepairs: 0, unaccountedPassages: 0 }
+        ? {
+            operations: 0,
+            windows: 0,
+            passages: 0,
+            coverageRepairs: 0,
+            failedCoverageRepairs: 0,
+            unaccountedPassages: 0,
+            droppedEntitiesAtBounds: 0,
+            droppedRelationsAtBounds: 0
+          }
+        : {
+            operations: 28,
+            windows: 75,
+            passages: 197,
+            coverageRepairs: shape.failedCoverageRepairs ?? 0,
+            failedCoverageRepairs: shape.failedCoverageRepairs ?? 0,
+            unaccountedPassages: 0,
+            droppedEntitiesAtBounds: 0,
+            droppedRelationsAtBounds: 0
+          }
   };
 }
 

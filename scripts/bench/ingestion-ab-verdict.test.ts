@@ -814,6 +814,22 @@ describe("each arm proves its window: lever arms windowed at their size, control
     expect(() => metricsOf(arm("B1", lever({ windowAnswers: 0 })))).toThrow(/0 window answers/);
   });
 
+  it("refuses receipts that name another prompt version than T183's", () => {
+    expect(() =>
+      metricsOf(
+        arm(
+          "B1",
+          lever({
+            noWindowReceipts: true,
+            windowReceipts: [
+              { path: "x", maxInputCharacters: 10500, promptVersion: "knowledge-graph-window-v0" }
+            ]
+          })
+        )
+      )
+    ).toThrow(/prompt version knowledge-graph-window-v0, not knowledge-graph-window-v1/);
+  });
+
   it("refuses L2a at another size than 7000 and B1 at another size than 10500", () => {
     expect(() => metricsOf(arm("L2a", lever({ windowSize: 10500 })))).toThrow(
       /L2a ran windows of 10500 characters, not the registered 7000/
