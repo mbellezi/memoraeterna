@@ -141,6 +141,10 @@ npm run dev -w @app/desktop
 For visual verification without taking focus from another application, launch
 with `MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop`. This development-only
 option shows the window inactive at its normal opening size (1600 × 1200).
+Automated runs (journeys, golden runs, profile starts) use `MEMORA_WINDOW_BACKGROUND=1`
+instead: the window opens at the top-left of the primary display, below every
+other window, without activating the app or showing it in the Dock, and keeps
+rendering at full speed while covered.
 
 Validate the installed PostgreSQL sidecar and its extensions:
 

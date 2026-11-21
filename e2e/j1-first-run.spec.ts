@@ -62,6 +62,7 @@ import {
   recordTimeout,
   storedCodexCredential
 } from "./support/record.js";
+import { revealTopicRow, topicShown } from "./support/workspace-steps.js";
 
 /** The first source of FR2 (as `global-setup.ts`). */
 const firstSourceKey = "plos-one-murre-dros-2015";
@@ -137,7 +138,7 @@ async function waitForPlacedRow(
   }
 }
 
-async function captureAndCheck(session: MemoraSession, index: number, step: string) {
+async function captureAndCheck(session: MemoraSession, index: number | string, step: string) {
   const record = await captureStep(session, "j1", index, step);
   // X12: each scan drawn in the theme it was asked for, and no contrast failure in either.
   expect.soft(stepFailures(record), `${step} (X12)`).toEqual([]);
@@ -254,6 +255,10 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     expect
       .soft(setupHadProblems, "the first-run setup ended with a part failed or a test not passed")
       .toBe(false);
+    // Done, the step's title says so ("Tudo pronto"; it stayed "Configurando" before gate U2's
+    // interactions reading).
+    if (!setupHadProblems)
+      await expect(page.locator("main h1")).toHaveText(t("onboarding.setup.titleDone"));
     // The writer the sign-in left is stored: one Codex configuration, holding a credential.
     const [writer] = await db.query<{ count: number; held: number }>(
       "select count(*)::int as count, count(credential_ref)::int as held from ai_provider_configs " +
@@ -280,7 +285,15 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     const file = await goldenSource(run.repoRoot, firstSourceKey);
     await stubOpenDialog(session.electronApp, [file.path]);
     await installGestureCounter(page);
-    await page.locator("main button[aria-pressed]").nth(1).click();
+    // The first run starts on the file origin (gate U2's interactions reading): the click keeps it
+    // chosen (the origin cards set, they never toggle) and stays the journey's gesture.
+    const fileOrigin = page.locator("main button[aria-pressed]").nth(1);
+    await expect(fileOrigin, "the first run does not start on the file origin").toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await fileOrigin.click();
+    await expect(fileOrigin).toHaveAttribute("aria-pressed", "true");
     await named("import.actions.continue").click();
     const [failedRow] = await db.query<{ failed: number }>(
       "select count(*)::int as failed from jobs where status::text = 'failed'"
@@ -359,12 +372,22 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       noteAddress!,
       recordTimeout(20_000, recording)
     );
+    // The chip's first topic is a top-level topic. While the first import settles it may not be
+    // named yet, and two or more unnamed siblings fold into one row ("Organizando · N tópicos",
+    // gate U2's interactions reading): the tree shows the topic in its branch, or the fold holds it
+    // and opens with its own control to show it. The step is captured as a person finds it, the
+    // fold closed, before the reveal opens it; an opened fold has a capture of its own.
     const navigator = page.locator('[data-region="navigator"]');
-    await expect(
-      navigator.locator(`[role="treeitem"][data-nav-key="t:${topics[0]!.id}"]`),
-      "the navigator does not show the new tree"
-    ).toBeVisible({ timeout: recordTimeout(60_000, recording) });
+    await topicShown(navigator, topics[0]!.id, null, recordTimeout(60_000, recording));
     await captureAndCheck(session, 5, "first-note-with-path");
+    const { via: navigatorRow } = await revealTopicRow(
+      navigator,
+      topics[0]!.id,
+      null,
+      recordTimeout(60_000, recording)
+    );
+    test.info().annotations.push({ type: "navigator row", description: navigatorRow });
+    if (navigatorRow === "fold") await captureAndCheck(session, "05b", "organizing-fold-open");
 
     const t1 = mark.firstNoteWithPath!;
     await settleTake();
@@ -378,6 +401,7 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       laps: mark,
       x1FirstRun: { fromFileChoice, log: atLanding.log },
       chip,
+      navigatorRow,
       railDestinations: destinations,
       misses: { count: missed, byTask: missesAfter.byTask }
     };

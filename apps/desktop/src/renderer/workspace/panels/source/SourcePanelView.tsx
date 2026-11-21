@@ -14,6 +14,7 @@ import { resolvePassage } from "../../../lib/object-navigation";
 import { useContextShowTab } from "../../context-dock";
 import { formatView } from "../../route";
 import { openInMapAddress } from "./open-in-map";
+import type { CitationOrigin } from "./citation-origin";
 import { SourceNoteRows } from "./source-note-rows";
 import type { SourceSnapshot } from "./source-controller";
 import { SourceMenu } from "./source-menu";
@@ -50,6 +51,8 @@ export interface SourcePanelHandlers {
   want: (noteIds: readonly string[]) => void;
   /** Opens the confirmation to delete the source; without it the page has no overflow. */
   onDelete?: () => void;
+  /** Back for this panel (⌘[): from a citation's landing, back to the answer. */
+  onBack?: () => void;
 }
 
 /**
@@ -138,7 +141,8 @@ export function SourcePanelView({
   snapshot,
   handlers,
   deleting,
-  menuRef
+  menuRef,
+  origin = null
 }: {
   t: Translator;
   address: string;
@@ -151,6 +155,8 @@ export function SourcePanelView({
   deleting?: boolean;
   /** The overflow's trigger, so the panel can return the focus to it. */
   menuRef?: Ref<HTMLButtonElement>;
+  /** The Question whose citation landed this panel on its passage, when one did. */
+  origin?: CitationOrigin | null;
 }) {
   const parsed = parseObjectAddress(address);
   const anchor = parsed?.anchor;
@@ -390,7 +396,14 @@ export function SourcePanelView({
             />
           ) : null}
           {tab === "content" ? (
-            <ContentTab t={t} detail={detail} cited={cited} asked={passage ? address : null} />
+            <ContentTab
+              t={t}
+              detail={detail}
+              cited={cited}
+              asked={passage ? address : null}
+              origin={origin}
+              onBack={handlers.onBack}
+            />
           ) : null}
           {tab === "details" ? (
             <DetailsTab

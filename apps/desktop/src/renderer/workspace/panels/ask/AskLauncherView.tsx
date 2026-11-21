@@ -12,7 +12,7 @@ import { useObjectPreview } from "../../ObjectLink";
 import { titleOf } from "../../ObjectLinkModel";
 import { AskComposer } from "./AskComposer";
 import type { LauncherSnapshot } from "./ask-launcher";
-import { askTextState, type ScopeRead } from "./ask-scope";
+import type { ScopeRead } from "./ask-scope";
 import { answerDate } from "./StatusBand";
 
 /**
@@ -173,11 +173,18 @@ export function AskLauncherView(props: AskLauncherViewProps) {
             onChange={onChange}
             onSend={onSend}
             busy={sending}
-            // After a failed send "Tentar de novo" is the one loud action, so the send steps down.
-            submitVariant={snapshot.send.status === "error" ? "secondary" : "primary"}
             label={t("askPanel.launcher.draftLabel")}
             placeholder={t("askPanel.launcher.placeholder")}
-            sendLabel={t("askPanel.launcher.submit")}
+            // After a failed send the field's own labelled primary button is the one "Tentar de
+            // novo" (every error has it, design record checklist), and the error sentence offers no
+            // second button that sends the same words (gate U2, the interactions' first reading:
+            // two controls retried the same thing and the send lost its label). Editing the words
+            // clears the failure and the button reads "Perguntar" again.
+            sendLabel={
+              snapshot.send.status === "error"
+                ? t("shell.actions.retry")
+                : t("askPanel.launcher.submit")
+            }
           />
           {sending ? (
             <p role="status" className="m-0 text-sm text-secondary-foreground">
@@ -193,8 +200,6 @@ export function AskLauncherView(props: AskLauncherViewProps) {
           className="max-w-(--measure)"
           message={t("askPanel.launcher.error.message")}
           kept={t("askPanel.launcher.error.kept")}
-          retryLabel={t("shell.actions.retry")}
-          {...(askTextState(value) === "ok" ? { onRetry: onSend } : {})}
         />
       ) : null}
 

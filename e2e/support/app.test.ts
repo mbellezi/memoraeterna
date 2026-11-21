@@ -100,12 +100,14 @@ describe("launchKnobs", () => {
   const base = {
     userDataDir: "/repo/.cache/f5/scratch/journeys/r/profiles/j1",
     repoRoot: "/repo",
-    seedDir: "/repo/.cache/models"
+    seedDir: "/repo/.cache/models",
+    window: "background" as const
   };
   const always = {
     MEMORA_USER_DATA_DIR: base.userDataDir,
     MEMORA_WORKSPACE_ROOT: "/repo",
     MEMORA_IPC_TRACE: "1",
+    MEMORA_WINDOW_BACKGROUND: "1",
     MEMORA_DEV_BACKGROUND: "1",
     MEMORA_LOCAL_MODEL_SEED_DIR: "/repo/.cache/models",
     NODE_ENV: "production"
@@ -157,6 +159,15 @@ describe("launchKnobs", () => {
       MEMORA_RELATIONS_DRAIN: "1",
       MEMORA_TOPIC_NAMING_DRAIN: "1",
       MEMORA_CATALOG_HEADERS: "off"
+    });
+  });
+
+  it("opens the window in the background unless the run asks for the front", () => {
+    const front = launchKnobs({ ...base, window: "front", cassette: null, fakeRemote: null });
+    expect(front).not.toHaveProperty("MEMORA_WINDOW_BACKGROUND");
+    expect(front).toMatchObject({ MEMORA_DEV_BACKGROUND: "1" });
+    expect(launchKnobs({ ...base, cassette: null, fakeRemote: null })).toMatchObject({
+      MEMORA_WINDOW_BACKGROUND: "1"
     });
   });
 
@@ -473,6 +484,19 @@ describe("captureStep", () => {
       ]);
       expect(record.unsettled).toBeUndefined();
       expect(stepFailures(record)).toEqual([]);
+    } finally {
+      await rm(memora.run.evidenceDir, { recursive: true, force: true });
+    }
+  });
+
+  it("names a step by its number, padded, or by the label of a step added after one", async () => {
+    const { session } = setThemeFake();
+    const memora = await sessionIn(session);
+    try {
+      const numbered = await captureStep(memora, "spec", 5, "first note", ["dark"]);
+      expect(numbered.screenshots[0]).toMatch(/[/\\]spec[/\\]05-first-note-dark\.png$/u);
+      const added = await captureStep(memora, "spec", "05b", "fold open", ["dark"]);
+      expect(added.screenshots[0]).toMatch(/[/\\]spec[/\\]05b-fold-open-dark\.png$/u);
     } finally {
       await rm(memora.run.evidenceDir, { recursive: true, force: true });
     }

@@ -194,7 +194,7 @@ describe("create", () => {
       MEMORA_USER_DATA_DIR: "/repo/.cache/profiles/env-f",
       MEMORA_WORKSPACE_ROOT: "/repo",
       MEMORA_PROFILE_RESET: "1",
-      MEMORA_DEV_BACKGROUND: "1"
+      MEMORA_WINDOW_BACKGROUND: "1"
     });
   });
 

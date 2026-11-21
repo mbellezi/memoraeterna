@@ -308,7 +308,7 @@ describe("the questions' scopes", () => {
   ]);
 
   it("says what each was asked about", () => {
-    expect(scopeLabel(pt, { kind: "library" }, titles)).toBe("Toda a Biblioteca");
+    expect(scopeLabel(pt, { kind: "library" }, titles)).toBe("Toda a biblioteca");
     expect(scopeLabel(pt, { kind: "topic", topicId: id(1) }, titles)).toBe("Tópico: Nutrição");
     expect(scopeLabel(pt, { kind: "topic", topicId: id(2) }, titles)).toBe(
       "Um tópico que não existe mais"

@@ -3,7 +3,8 @@
 // crumbs' words (`data-path`), not their addresses, so words are compared. Equal strings are not
 // enough on their own: a locate with no topic and an empty chip are two empty strings that agree, and
 // so are a topic not named yet (an empty title in `objects.locate`) and a chip that prints nothing
-// for it. A topic with no title must read as the app words it ("Tópico sem nome").
+// for it. A topic with no title must read as the app words it: "Lugar em definição"
+// (`panelFrame.ribbon.placing`, gate U2's interactions reading; it read "Tópico sem nome" before).
 import { createTranslator, normalizeLanguageCode } from "@app/i18n";
 import { expect, type Page } from "@playwright/test";
 
@@ -31,6 +32,11 @@ export function chipTopics(located: Located): Ref[] {
       !(ref.kind === located.object.kind && ref.id === located.object.id) &&
       !(index === 0 && ref.title === "")
   );
+}
+
+/** The app's words for a crumb whose topic has no title yet, in an interface language. */
+export function unnamedCrumb(language: string): string {
+  return createTranslator(normalizeLanguageCode(language))("panelFrame.ribbon.placing");
 }
 
 export type ChipVerdict = { agree: true; topics: Ref[] } | { agree: false; reason: string };
@@ -77,7 +83,7 @@ export async function chipAgreesWithLocate(
     .first();
   // The chip is worded in the app's interface language.
   const { language } = await invokeApp<{ language: string }>(page, "settings.getApp");
-  const unnamed = createTranslator(normalizeLanguageCode(language))("panelFrame.ribbon.untitled");
+  const unnamed = unnamedCrumb(language);
   let last: { chip: string; topics: Ref[] } = { chip: "", topics: [] };
   await expect
     .poll(

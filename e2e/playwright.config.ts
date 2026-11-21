@@ -6,9 +6,13 @@ import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 import { journeysRun } from "./support/profile.js";
+import { journeysWindowMode } from "./support/window-mode.js";
 
 // Sets MEMORA_JOURNEYS_RUN in the runner, which the global setup and the workers inherit.
 const run = journeysRun();
+// Background (the default: top-left, below every other window) or front (MEMORA_JOURNEYS_WINDOW=front);
+// a wrong value stops the run here, and the run's report.json names the mode (config.metadata).
+const journeysWindow = journeysWindowMode(process.env);
 
 export default defineConfig({
   testDir: ".",
@@ -22,5 +26,6 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   outputDir: join(run.evidenceDir, "playwright"),
   preserveOutput: "always",
+  metadata: { journeysWindow },
   reporter: [["list"], ["json", { outputFile: join(run.evidenceDir, "report.json") }]]
 });

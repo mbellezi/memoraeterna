@@ -24,6 +24,12 @@ export interface RelationTypeView {
    */
   linkedKey: MessageKey | null;
   /**
+   * The same phrase asked as one whole question ("Uma é exemplo da outra?",
+   * `notePage.linkedQuestion.<type>`): what a suggestion with no direction asks, in the words the
+   * note's own box uses; null for a type that reads the same both ways.
+   */
+  linkedQuestionKey: MessageKey | null;
+  /**
    * The type's sentences, each one whole in every language (`notePage.sentences.<type>`): no
    * preposition is joined to "esta nota" or "a outra nota" at run time ("depende desta nota",
    * "é um exemplo da outra nota"). The `this`/`other` forms exist for a directed type only.
@@ -67,6 +73,14 @@ const linkedKeys: Partial<Record<string, MessageKey>> = {
   clarifies: "notePage.linkedPhrase.clarifies"
 };
 
+const linkedQuestionKeys: Partial<Record<string, MessageKey>> = {
+  supports: "notePage.linkedQuestion.supports",
+  extends: "notePage.linkedQuestion.extends",
+  depends_on: "notePage.linkedQuestion.depends_on",
+  example_of: "notePage.linkedQuestion.example_of",
+  clarifies: "notePage.linkedQuestion.clarifies"
+};
+
 /**
  * Stored types that have a word and a verb of their own. Their stance is mapped once, in
  * `relationBranchStance` (shared with the main process), so a new type reads alike everywhere; a
@@ -97,6 +111,7 @@ export function relationTypeView(type: string): RelationTypeView {
     verbKey: `notePage.card.verbs.${known}`,
     directed: isDirectedRelationType(known),
     linkedKey: isDirectedRelationType(known) ? (linkedKeys[known] ?? null) : null,
+    linkedQuestionKey: isDirectedRelationType(known) ? (linkedQuestionKeys[known] ?? null) : null,
     sentences: {
       thisToTitle: `notePage.sentences.${known}.thisToTitle`,
       onThis: `notePage.sentences.${known}.onThis`,

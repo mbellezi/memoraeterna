@@ -48,8 +48,10 @@ export function LanguagesStep({
       }}
     >
       <p className="text-sm text-secondary-foreground">{t("onboarding.languages.description")}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-1.5">
+      {/* Both fields start at the top of the row and only the hint hangs below the second one:
+          stretched, the first select sat about 20 px lower (gate U2, the interactions' reading). */}
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor={interfaceId}>{t("onboarding.languages.interface")}</Label>
           <select
             id={interfaceId}
@@ -65,7 +67,7 @@ export function LanguagesStep({
             ))}
           </select>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor={contentId}>{t("onboarding.languages.content")}</Label>
           <select
             id={contentId}

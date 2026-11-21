@@ -86,6 +86,26 @@ describe("a relation's sentences in pt-BR", () => {
     );
     expect(say("same_as")).toEqual(both("Esta nota é igual a {title}", "é igual a esta nota"));
   });
+
+  it("asks a suggestion with no direction as one whole question, in the note's own words", () => {
+    // Gate U2, the interactions' first reading: "Ligadas por exemplo?" read as "Ligadas, por
+    // exemplo?", and the note's box said "uma é exemplo da outra" for the same suggestion.
+    const ask = (type: string) => {
+      const key = relationTypeView(type).linkedQuestionKey;
+      return key ? pt(key) : null;
+    };
+    expect(ask("supports")).toBe("Uma apoia a outra?");
+    expect(ask("extends")).toBe("Uma estende a outra?");
+    expect(ask("depends_on")).toBe("Uma depende da outra?");
+    expect(ask("example_of")).toBe("Uma é exemplo da outra?");
+    expect(ask("clarifies")).toBe("Uma esclarece a outra?");
+    for (const type of ["supports", "extends", "depends_on", "example_of", "clarifies"]) {
+      const { linkedKey } = relationTypeView(type);
+      expect(ask(type)?.toLowerCase()).toBe(`${pt(linkedKey!)}?`);
+    }
+    for (const type of ["contradicts", "contrasts", "similar_to", "mentions", "related", "same_as"])
+      expect(ask(type)).toBeNull();
+  });
 });
 
 describe("a relation's sentences in every language", () => {
@@ -122,6 +142,13 @@ describe("a relation's sentences in every language", () => {
           expect(text, `${code} ${type} ${form}`).not.toBe(key);
           expect(text.includes("{title}"), `${code} ${type} ${form}`).toBe(/title/iu.test(form));
           expect(text, `${code} ${type} ${form}`).not.toMatch(uncontracted[code] ?? /^$/u);
+        }
+        const question = relationTypeView(type).linkedQuestionKey;
+        if (question) {
+          const text = t(question);
+          expect(text, `${code} ${type} question`).not.toBe(question);
+          expect(text, `${code} ${type} question`).toMatch(/\?$/u);
+          expect(text, `${code} ${type} question`).not.toMatch(uncontracted[code] ?? /^$/u);
         }
       }
     }

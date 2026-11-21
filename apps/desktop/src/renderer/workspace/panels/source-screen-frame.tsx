@@ -21,11 +21,14 @@ const noop = () => undefined;
 export function FramedSource({
   surface,
   address,
-  title
+  title,
+  opener
 }: {
   surface: string;
   address: string;
   title: string;
+  /** Where the panel was reached from (a Question, for a citation's landing). */
+  opener?: string;
 }) {
   const [state, setState] = useState<PanelLoadState>("loading");
   const [place, setPlace] = useState<RibbonPlace>("placed");
@@ -69,6 +72,8 @@ export function FramedSource({
               onState={report}
               onPlace={(next) => setPlace(next.place)}
               onOpen={noop}
+              onBack={noop}
+              {...(opener ? { opener } : {})}
             />
           </ContextDockContext.Provider>
         </PanelFrame>

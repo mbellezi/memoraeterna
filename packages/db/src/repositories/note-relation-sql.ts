@@ -18,7 +18,9 @@
  * forbids any other filter on these columns in repositories, scripts and the main process.
  *
  * Every function returns a SQL expression over trusted aliases (checked here); no input value is
- * ever interpolated.
+ * ever interpolated. Each state is total (true or false, never NULL) over the stored rows, so a read
+ * may select it as a boolean column: `band` is null on legacy rows, and `band = 'suggest'` alone
+ * would make such a row's `suggested` NULL instead of false.
  */
 
 import { directedNoteRelationTypes } from "@app/domain";
@@ -42,7 +44,7 @@ export const noteRelationStateSql = {
   },
   suggested(relation: string): string {
     const r = alias(relation);
-    return `(${r}.status = 'pending_review' and ${r}.vetoed_at is null and ${r}.band = 'suggest')`;
+    return `(${r}.status = 'pending_review' and ${r}.vetoed_at is null and ${r}.band is not null and ${r}.band = 'suggest')`;
   },
   shown(relation: string): string {
     return `(${noteRelationStateSql.applied(relation)} or ${noteRelationStateSql.suggested(relation)})`;

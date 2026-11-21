@@ -345,7 +345,10 @@ export interface DeletePlan {
   /** Notes from the person's questions that cite this source and stay, evidence included. */
   keptNotes: number;
   passages: number;
+  /** The kept or applied connections of the notes that go, counted apart from the suggestions. */
   connections: number;
+  /** The suggestions waiting on the notes that go (the Conexões tab counts them apart too). */
+  suggestions: number;
   /** A run is making notes right now: the deletion stops it. */
   generating: boolean;
 }
@@ -364,6 +367,13 @@ export function deletePlan(detail: SourceDetail, generating: boolean): DeletePla
   const going = new Set(
     detail.atomicNotes.filter((note) => note.ownership !== "knowledge").map((note) => note.id)
   );
+  // Connections and suggestions are counted apart, as the Conexões tab behind the dialog counts
+  // them (gate U2, the interactions' first reading: "2 conexões" over "Conexões 1 · 1 sugestão").
+  const { applied, suggested } = relationCounts(
+    detail.relations.filter(
+      (relation) => going.has(relation.sourceAtomicNoteId) || going.has(relation.targetAtomicNoteId)
+    )
+  );
   return {
     title: detail.title,
     notes: owned.length,
@@ -372,9 +382,8 @@ export function deletePlan(detail: SourceDetail, generating: boolean): DeletePla
       (note) => note.ownership === "knowledge" && note.supersessionStatus === "current"
     ).length,
     passages: detail.documents.reduce((total, document) => total + document.chunks.length, 0),
-    connections: detail.relations.filter(
-      (relation) => going.has(relation.sourceAtomicNoteId) || going.has(relation.targetAtomicNoteId)
-    ).length,
+    connections: applied,
+    suggestions: suggested,
     generating
   };
 }
@@ -410,7 +419,11 @@ const counted = (t: Translator, count: number, one: MessageKey, many: MessageKey
 /** Nothing was made from the source yet and it has no parts: the "empty" confirmation. */
 export function nothingMade(plan: DeletePlan, parts: PartsRead): boolean {
   return (
-    plan.notes === 0 && plan.connections === 0 && parts.status === "ready" && parts.children === 0
+    plan.notes === 0 &&
+    plan.connections === 0 &&
+    plan.suggestions === 0 &&
+    parts.status === "ready" &&
+    parts.children === 0
   );
 }
 
@@ -449,16 +462,16 @@ export function goesLines(plan: DeletePlan, parts: PartsRead, t: Translator): De
         "sourcePage.delete.goes.passages"
       )
     });
-  if (plan.connections > 0)
+  if (plan.connections > 0 || plan.suggestions > 0) {
+    // "1 conexão · 1 sugestão entre as notas dela e outras notas", in the app's one wording; a
+    // part that is 0 is left out.
+    const counts = connectionCountParts(t, plan.connections, plan.suggestions);
+    if (plan.connections === 0) counts.shift();
     lines.push({
       id: "connections",
-      text: counted(
-        t,
-        plan.connections,
-        "sourcePage.delete.goes.connectionsOne",
-        "sourcePage.delete.goes.connections"
-      )
+      text: t("sourcePage.delete.goes.links", { values: { counts: counts.join(" · ") } })
     });
+  }
   if (parts.status === "loading")
     lines.push({ id: "parts", text: t("sourcePage.delete.goes.partsCounting"), counting: true });
   else if (parts.status === "error")

@@ -271,6 +271,38 @@ describe("the path ribbon", () => {
     expect(html).toContain("Lugar provável:");
   });
 
+  it("says a source's place is being chosen while its topics have no name or it has none yet", () => {
+    // Gate U2, the interactions' first reading: "Lugar provável: Tópico sem nome" (j1/05) and
+    // "Sem lugar" for a source still being read (j1/04).
+    const paper = `memora://source/${uuid(4)}`;
+    const unnamed = located([
+      ref("topic", 1, ""),
+      ref("topic", 2, ""),
+      ref("source", 4, "Food microbiology")
+    ]);
+    const html = ribbon(paper, { status: "ready", located: unnamed }, { place: "tentativeSource" });
+    expect(html).toContain('data-ribbon-state="tentative"');
+    expect(html).toContain("Lugar em definição");
+    expect(html).not.toContain("Lugar provável:");
+    expect(html).not.toContain("Tópico sem nome");
+    const none = located([ref("source", 4, "Food microbiology")]);
+    const reading = ribbon(paper, { status: "ready", located: none }, { place: "tentativeSource" });
+    expect(reading).toContain('data-ribbon-state="unsorted"');
+    expect(reading).toContain("Lugar em definição");
+    expect(reading).not.toContain("Sem lugar");
+    // A named topic with an unnamed one under it: the path, the unnamed crumb in the same words.
+    const mixed = located([
+      ref("topic", 1, ""),
+      ref("topic", 2, "Life sciences"),
+      ref("topic", 3, ""),
+      ref("note", 5, "Lactic acid")
+    ]);
+    const placed = ribbon(noteAddress, { status: "ready", located: mixed });
+    expect(placed).toContain("Life sciences");
+    expect(placed).toContain("Lugar em definição");
+    expect(placed).not.toContain("Tópico sem nome");
+  });
+
   it("says an entity's place is where it is most cited, before the path", () => {
     const read = located([
       ref("topic", 1, ""),

@@ -590,7 +590,7 @@ describe("the Questions tab", () => {
     expect(html).not.toContain("By area");
     expect(html).not.toContain("Por área");
     expect(html).toContain("Filtrar perguntas");
-    expect(html).toContain("Toda a Biblioteca");
+    expect(html).toContain("Toda a biblioteca");
     expect(html).toContain("Tópico: Nutrition");
     expect(html).toContain("Respondida");
   });

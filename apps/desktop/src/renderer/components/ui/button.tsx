@@ -18,7 +18,9 @@ const variants = {
     "border-transparent bg-transparent text-muted-foreground hover:bg-soft hover:text-foreground",
   // An action that reads as a link (accent text); `cn` does not merge classes, so variants own colour.
   link: "border-transparent bg-transparent text-accent hover:bg-soft hover:text-accent-hover",
-  danger: "border-rose-700 bg-rose-700 text-white hover:bg-rose-800",
+  // The solid danger state on its on-solid text, from the tokens in both themes (gate U2, the
+  // interactions' first reading: a raw rose-700 was a saturated crimson in dark, off the palette).
+  danger: "border-danger bg-danger text-accent-foreground hover:brightness-95",
   // The button that opens a step which erases for good: outlined and coloured, solid only in the confirmation.
   "danger-outline": "border-danger bg-surface text-danger hover:bg-danger-soft",
   // A filter or prefix chip that toggles (`aria-pressed`): the pressed one is soft-filled, semibold

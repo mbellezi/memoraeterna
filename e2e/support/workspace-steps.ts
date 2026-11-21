@@ -17,6 +17,7 @@ import {
 import { readGestures } from "./gestures.js";
 import { recordTimeout } from "./record.js";
 import { pressShortcut } from "./shortcuts.js";
+import { journeysWindowMode } from "./window-mode.js";
 
 /** The device-local layout key of the workspace (`R/workspace/persist.ts`, D8). */
 export const workspaceStorageKey = "memora.workspace.v1";
@@ -199,6 +200,78 @@ export function topPanel(page: Page): Locator {
   return page.locator("[data-panel-top]");
 }
 
+/**
+ * The top panel of the destination on screen, of one surface kind. Every destination keeps its stack
+ * mounted while it is hidden (`PanelStack`), each with its own top panel marked `data-panel-top`, so
+ * the same object on top of two stacks (a Question in Explore and in the Library) is two frames: the
+ * one a person sees is the one of the shown destination.
+ */
+export function shownTop(page: Page, kind: string): Locator {
+  return page.locator(`[data-surface="${kind}"][data-panel-top]`).filter({ visible: true });
+}
+
+/** A topic's navigator row key (`topicKey` of `R/components/topics/topic-navigation.ts`). */
+export const topicRowKey = (topicId: string) => `t:${topicId}`;
+
+/**
+ * The key of the navigator row that folds a branch's topics not named yet (two or more siblings with
+ * no title: "Organizando · N tópicos"; `unnamedKey` of topic-navigation.ts): `u:root` at the top
+ * level, `u:t:<parent>` under a topic.
+ */
+export const unnamedFoldKey = (parentId: string | null) =>
+  `u:${parentId === null ? "root" : topicRowKey(parentId)}`;
+
+const navRow = (navigator: Locator, key: string) =>
+  navigator.locator(`[role="treeitem"][data-nav-key="${key}"]`);
+
+/**
+ * Waits, touching nothing, until the navigator shows a topic: its row in its branch, or the closed
+ * or open fold of its branch's unnamed topics that holds it while it is not named yet. A journey
+ * captures this state, the one a person sees, before `revealTopicRow` opens the fold.
+ */
+export async function topicShown(
+  navigator: Locator,
+  topicId: string,
+  parentId: string | null,
+  timeoutMs: number
+): Promise<void> {
+  const row = navRow(navigator, topicRowKey(topicId));
+  const fold = navRow(navigator, unnamedFoldKey(parentId));
+  await expect(
+    row.or(fold).first(),
+    `the navigator shows neither the topic ${topicId} nor its branch's unnamed fold`
+  ).toBeVisible({ timeout: timeoutMs });
+}
+
+/**
+ * The navigator row of a topic, as the person reaches it: shown in its branch, or, while it is not
+ * named yet and has unnamed siblings, inside the branch's fold row. The fold is opened with its own
+ * control (the keyboard's Right, as a branch is) and the topic's row must then show, one level in.
+ * Which way it was reached is returned, so the journey can report it. `parentId` is the topic's
+ * parent in the tree (null at the top level); the branch must already be open.
+ */
+export async function revealTopicRow(
+  navigator: Locator,
+  topicId: string,
+  parentId: string | null,
+  timeoutMs: number
+): Promise<{ row: Locator; via: "branch" | "fold" }> {
+  const row = navRow(navigator, topicRowKey(topicId));
+  const fold = navRow(navigator, unnamedFoldKey(parentId));
+  await topicShown(navigator, topicId, parentId, timeoutMs);
+  if (await row.isVisible()) return { row, via: "branch" };
+  if ((await fold.getAttribute("aria-expanded")) === "false") {
+    await fold.focus();
+    await navigator.page().keyboard.press("ArrowRight");
+    await expect(fold, "the unnamed fold does not open").toHaveAttribute("aria-expanded", "true");
+  }
+  // A topic named meanwhile leaves the fold for its own row in the branch: either way it shows.
+  await expect(row, `the open fold does not hold the topic ${topicId}`).toBeVisible({
+    timeout: timeoutMs
+  });
+  return { row, via: "fold" };
+}
+
 export interface StepLogOptions {
   /**
    * The journey sets the app's theme itself (J7 proves the theme row and then picks "system"); the
@@ -235,10 +308,14 @@ export class StepLog {
   async step(name: string): Promise<void> {
     this.index += 1;
     // A window another app covers is occluded: it stops rendering, so the theme switch of the capture
-    // (its wait runs on animation frames) would never see the new colours. Bring it to the front.
-    await this.session.electronApp
-      .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.moveTop())
-      .catch(() => undefined);
+    // (its wait runs on animation frames) would never see the new colours. A front run raises it; a
+    // background run (the default, `window-mode.ts`) never does: its app counts a covered window as
+    // visible (`disable-backgrounding-occluded-windows`) and keeps it below the owner's windows.
+    if (journeysWindowMode(process.env) === "front")
+      await this.session.electronApp
+        .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.moveTop())
+        .catch(() => undefined);
+    // Page-level only (the web contents' focus); it does not order the native window.
     await this.session.page.bringToFront().catch(() => undefined);
     if (!this.themeFollowed && !this.options.themeSetByJourney) {
       await (this.options.followTheme ?? followSystemTheme)(this.session);

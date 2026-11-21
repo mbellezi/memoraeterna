@@ -232,13 +232,16 @@ describe("deleting the source: what the confirmation counts", () => {
 
   it("counts the notes the Notes tab lists, the passages of the text and the connections", () => {
     const plan = deletePlan(detail, false);
+    // The connections and the suggestions apart, as the Conexões tab behind the dialog counts them
+    // ("Conexões 1 · 1 sugestão"; gate U2, the interactions' first reading: the dialog said "2").
     expect(plan).toEqual({
       title: detail.title,
       notes: 7,
       editedNotes: 0,
       keptNotes: 0,
       passages: 4,
-      connections: 2,
+      connections: 1,
+      suggestions: 1,
       generating: false
     });
   });
@@ -287,7 +290,7 @@ describe("deleting the source: what the confirmation counts", () => {
       },
       false
     );
-    expect(plan).toMatchObject({ notes: 1, keptNotes: 1, connections: 2 });
+    expect(plan).toMatchObject({ notes: 1, keptNotes: 1, connections: 2, suggestions: 0 });
   });
 
   it("names no connection when the source owns no note, only a question note with relations", () => {
@@ -306,7 +309,7 @@ describe("deleting the source: what the confirmation counts", () => {
       },
       false
     );
-    expect(plan).toMatchObject({ notes: 0, connections: 0, keptNotes: 1 });
+    expect(plan).toMatchObject({ notes: 0, connections: 0, suggestions: 0, keptNotes: 1 });
     expect(nothingMade(plan, { status: "ready", children: 0 })).toBe(true);
   });
 
@@ -323,7 +326,13 @@ describe("deleting the source: what the confirmation counts", () => {
   });
 
   it("lists what goes, in words, with the one form for a count of one", () => {
-    const plan = { ...deletePlan(detail, false), editedNotes: 3, passages: 1, connections: 1 };
+    const plan = {
+      ...deletePlan(detail, false),
+      editedNotes: 3,
+      passages: 1,
+      connections: 1,
+      suggestions: 0
+    };
     const lines = goesLines(plan, { status: "ready", children: 3 }, en);
     expect(lines.map((line) => line.id)).toEqual([
       "notes",
@@ -337,7 +346,7 @@ describe("deleting the source: what the confirmation counts", () => {
       "7 notes made from it",
       "3 of them you edited",
       "1 passage of its text",
-      "1 connection between its notes and other notes",
+      "1\u00a0connection between its notes and other notes",
       "3 parts inside it, with their notes and passages",
       "Its summary, its search index and its stored files"
     ]);
@@ -347,6 +356,15 @@ describe("deleting the source: what the confirmation counts", () => {
       en
     );
     expect(one[0]?.text).toBe("1 note made from it");
+    // Connections and suggestions in the app's one wording, a part that is 0 left out.
+    const links = (connections: number, suggestions: number) =>
+      goesLines({ ...plan, connections, suggestions }, { status: "ready", children: 0 }, pt).find(
+        (line) => line.id === "connections"
+      )?.text;
+    expect(links(1, 1)).toBe("1\u00a0conexão · 1\u00a0sugestão entre as notas dela e outras notas");
+    expect(links(0, 2)).toBe("2\u00a0sugestões entre as notas dela e outras notas");
+    expect(links(3, 0)).toBe("3\u00a0conexões entre as notas dela e outras notas");
+    expect(links(0, 0)).toBeUndefined();
     expect(one[1]?.text).toBe("1 of them you edited");
     expect(one.find((line) => line.id === "parts")?.text).toBe(
       "1 part inside it, with its notes and passages"
@@ -354,8 +372,15 @@ describe("deleting the source: what the confirmation counts", () => {
   });
 
   it("says nothing was made when there is no note, no connection and no part", () => {
-    const plan = { ...deletePlan(detail, false), notes: 0, editedNotes: 0, connections: 0 };
+    const plan = {
+      ...deletePlan(detail, false),
+      notes: 0,
+      editedNotes: 0,
+      connections: 0,
+      suggestions: 0
+    };
     expect(nothingMade(plan, { status: "ready", children: 0 })).toBe(true);
+    expect(nothingMade({ ...plan, suggestions: 1 }, { status: "ready", children: 0 })).toBe(false);
     expect(nothingMade(plan, { status: "ready", children: 2 })).toBe(false);
     expect(nothingMade(plan, { status: "loading" })).toBe(false);
     expect(nothingMade(plan, { status: "error" })).toBe(false);

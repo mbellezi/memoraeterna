@@ -14,6 +14,7 @@ import {
   emptyBranch,
   branchDataFromTree,
   rootBranchKey,
+  unnamedKey,
   unsortedKey,
   type NavRow
 } from "./topic-navigation";
@@ -38,6 +39,7 @@ const data = (items = [noteLeaf(1), sourceLeaf(2)], moreItems = 0) =>
 const deps = (expanded: string[] = []) => {
   const calls = {
     expand: vi.fn(),
+    collapse: vi.fn(),
     toggle: vi.fn(),
     loadMoreTopics: vi.fn(),
     loadMoreItems: vi.fn(),
@@ -52,6 +54,7 @@ const deps = (expanded: string[] = []) => {
   const value: RowActionDeps = {
     store: {
       expand: calls.expand,
+      collapse: calls.collapse,
       toggle: calls.toggle,
       loadMoreTopics: calls.loadMoreTopics,
       loadMoreItems: calls.loadMoreItems,
@@ -86,6 +89,45 @@ describe("opening a topic row", () => {
     activateRow(topic, value);
     expect(calls.startExpand).not.toHaveBeenCalled();
     expect(calls.onOpenTopic).toHaveBeenCalledWith(area.id);
+  });
+});
+
+describe("the fold of the topics not named yet", () => {
+  const unnamed = (n: number) =>
+    nodeSummary({ id: id(n), parentId: id(1), title: null, nameState: "unnamed", items: 4 });
+  const tree = new Map([
+    [
+      rootBranchKey,
+      emptyBranch(
+        "ready",
+        branchDataFromTree({
+          generation: 1,
+          parent,
+          nodes: [unnamed(11), unnamed(12)],
+          items: [],
+          moreItems: 0,
+          unsorted: 0,
+          nextCursor: null
+        })
+      )
+    ]
+  ]);
+  const fold = unnamedKey(rootBranchKey);
+
+  it("opens on a click or a key, without measuring a branch", () => {
+    const { value, calls } = deps();
+    activateRow(topicRows(tree, new Set())[0]!, value);
+    expect(calls.expand).toHaveBeenCalledWith(fold);
+    expect(calls.startExpand).not.toHaveBeenCalled();
+    expect(calls.onOpenTopic).not.toHaveBeenCalled();
+  });
+
+  it("closes with the branches opened inside it, which would hold it open", () => {
+    const { value, calls } = deps([fold, id(12)]);
+    toggleRow(topicRows(tree, new Set([fold, id(12)]))[0]!, value);
+    expect(calls.collapse).toHaveBeenCalledWith(fold);
+    expect(calls.collapse).toHaveBeenCalledWith(id(12));
+    expect(calls.collapse).not.toHaveBeenCalledWith(id(11));
   });
 });
 

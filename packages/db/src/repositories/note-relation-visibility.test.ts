@@ -232,22 +232,77 @@ describe("the visibility predicates (D9)", () => {
     withdrawn: { status: "pending_review", band: "apply", vetoed: true },
     removed: { status: "rejected", band: "apply", vetoed: false }
   } as const;
-  type State = (typeof state)[keyof typeof state];
+  interface State {
+    status: string;
+    band: string | null;
+    vetoed: boolean;
+  }
 
-  /** Evaluates a state predicate's SQL on one row with a tiny interpreter of its grammar. */
-  function holds(sql: string, row: State): boolean {
+  /**
+   * A state predicate's SQL on one row, by a tiny interpreter of its grammar, read twice: a
+   * comparison with a null band is SQL's unknown, taken once as true and once as false. With only
+   * `and` and `or` (no `not`, which the grammar check refuses) the SQL is NULL on that row exactly
+   * when the two readings disagree.
+   */
+  function readings(sql: string, row: State): [boolean, boolean] {
     const js = sql
       .replace(/r\.status = '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.status === value))
       .replace(/r\.status <> '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.status !== value))
       .replace(/r\.vetoed_at is not null/gu, JSON.stringify(row.vetoed))
       .replace(/r\.vetoed_at is null/gu, JSON.stringify(!row.vetoed))
-      .replace(/r\.band = '([a-z_]+)'/gu, (_, value) => JSON.stringify(row.band === value))
+      .replace(/r\.band = '([a-z_]+)'/gu, (_, value) =>
+        row.band === null ? "unknown" : JSON.stringify(row.band === value)
+      )
+      .replace(/r\.band is not null/gu, JSON.stringify(row.band !== null))
       .replace(/r\.band is null/gu, JSON.stringify(row.band === null))
       .replace(/\band\b/gu, "&&")
       .replace(/\bor\b/gu, "||");
-    expect(js).toMatch(/^[()\s&|truefals]+$/u);
-    return Function(`return (${js});`)() as boolean;
+    expect(js).toMatch(/^[()\s&|truefalsunkow]+$/u);
+    const value = (unknown: boolean) =>
+      Function(`return (${js.replaceAll("unknown", String(unknown))});`)() as boolean;
+    return [value(true), value(false)];
   }
+
+  /** True or false on the row, never NULL. */
+  const total = (sql: string, row: State) => {
+    const [ifUnknownTrue, ifUnknownFalse] = readings(sql, row);
+    return ifUnknownTrue === ifUnknownFalse;
+  };
+
+  function holds(sql: string, row: State): boolean {
+    expect(total(sql, row), `${sql} is NULL on ${JSON.stringify(row)}`).toBe(true);
+    return readings(sql, row)[1];
+  }
+
+  /** Every stored combination: status x veto x band (18 rows), not only the 7 named states. */
+  const everyRow: State[] = (["accepted", "pending_review", "rejected"] as const).flatMap(
+    (status) =>
+      [false, true].flatMap((vetoed) =>
+        [null, "apply", "suggest"].map((band) => ({ status, band, vetoed }))
+      )
+  );
+
+  it("is total: every state predicate is true or false on every stored row, never NULL", () => {
+    // A read selects a state as a boolean column (BRANCHNULL: a legacy row's `suggested` was NULL).
+    expect(everyRow).toHaveLength(18);
+    for (const [name, predicate] of Object.entries(noteRelationStateSql))
+      for (const row of everyRow)
+        expect(total(predicate("r"), row), `${name} is NULL on ${JSON.stringify(row)}`).toBe(true);
+    // The check sees a NULL the 7 named states would miss.
+    for (const partial of [
+      "(r.status = 'pending_review' and r.vetoed_at is not null and r.band = 'apply')",
+      "(r.status = 'rejected' and r.band = 'apply')"
+    ]) {
+      expect(
+        Object.values(state).every((row) => total(partial, row)),
+        partial
+      ).toBe(true);
+      expect(
+        everyRow.every((row) => total(partial, row)),
+        partial
+      ).toBe(false);
+    }
+  });
 
   const expected: Record<keyof typeof state, string[]> = {
     accepted: ["applied", "kept", "shown", "reviewed"],

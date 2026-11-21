@@ -48,7 +48,7 @@ during the run (DEV restarts). Recording needs `MEMORA_GOLDEN_MAX_TOKENS`, a cap
 ```sh
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/golden-small \
 MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_MAX_TOKENS=<n> \
-MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 \
+MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 \
 npm run dev -w @app/desktop
 ```
 
@@ -87,7 +87,7 @@ digests.
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/dry-run \
 MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_MAX_TOKENS=<small cap> \
 MEMORA_GOLDEN_ONLY=wikipedia-en-forgetting-curve,plos-one-murre-dros-2015 \
-MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop
+MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 npm run dev -w @app/desktop
 ```
 
 `MEMORA_GOLDEN_ONLY` takes top-level manifest keys (a container key runs the whole book). A scratch
@@ -108,7 +108,7 @@ Settings click:
 ```sh
 MEMORA_AI_CASSETTE=replay MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/golden-small \
 MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_RESET=1 \
-MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 \
+MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 \
 npm run dev -w @app/desktop
 ```
 
@@ -211,7 +211,7 @@ Same flow as sections 2 and 3, with the fixture manifest and its own cassette fo
 ```sh
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/matching-fixture \
 MEMORA_GOLDEN_RUN=.cache/golden/matching-fixture/manifest.json MEMORA_GOLDEN_MAX_TOKENS=<n> \
-MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop
+MEMORA_WINDOW_BACKGROUND=1 npm run dev -w @app/desktop
 ```
 
 - The run processes the full plan like the small library (summaries, notes, knowledge graph, matching), so
@@ -412,7 +412,7 @@ per file with its manifest and cassette folder):
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/source-spike-gold \
 MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_ALLOW_NONEMPTY=1 \
 MEMORA_GOLDEN_SOURCE_PAIRS=scripts/golden/source-pairs/spike-f3-gold.json \
-MEMORA_GOLDEN_MAX_TOKENS=80000 MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 \
+MEMORA_GOLDEN_MAX_TOKENS=80000 MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 \
 npm run dev -w @app/desktop
 ```
 
@@ -518,7 +518,7 @@ M2 refreshed ENV-F, ENV-G and ENV-C, then clone that clone for the runs:
 
 ```sh
 MEMORA_USER_DATA_DIR="$PWD/.cache/profiles/<clone of env-g>" MEMORA_SMOKE_AUTO_QUIT_MS=150000 \
-MEMORA_CATALOG_HEADERS=off MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop
+MEMORA_CATALOG_HEADERS=off MEMORA_WINDOW_BACKGROUND=1 npm run dev -w @app/desktop
 ```
 
 `MEMORA_CATALOG_HEADERS=off` keeps that start from queuing the catalog-header refresh (with no cassette and no
@@ -570,7 +570,7 @@ MEMORA_USER_DATA_DIR=<absolute path of the clone> \
 MEMORA_AI_CASSETTE=replay MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/golden-small-f2-nonreg-<tag> \
 MEMORA_AI_CASSETTE_LOCAL_MISSES=live MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_RESET=1 \
 MEMORA_GOLDEN_TOPICS=deterministic MEMORA_GOLDEN_PIN=extraction MEMORA_GOLDEN_RELATIONS=local \
-MEMORA_AI_LANES=serial MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop
+MEMORA_AI_LANES=serial MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 npm run dev -w @app/desktop
 ```
 
 `MEMORA_GOLDEN_RELATIONS` is read only in a golden run: `live` (the default) or `local`, which switches relation
@@ -593,7 +593,7 @@ fallbacks (a backend that refused the strict format) and tokens, with no prompt 
 ```sh
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/schema-probe-f3 \
 MEMORA_GOLDEN_RUN=scripts/golden/manifest.json MEMORA_GOLDEN_SCHEMA_PROBE=12 \
-MEMORA_GOLDEN_MAX_TOKENS=30000 MEMORA_GOLDEN_EXIT=1 MEMORA_DEV_BACKGROUND=1 \
+MEMORA_GOLDEN_MAX_TOKENS=30000 MEMORA_GOLDEN_EXIT=1 MEMORA_WINDOW_BACKGROUND=1 \
 npm run dev -w @app/desktop
 ```
 
@@ -751,7 +751,7 @@ MEMORA_USER_DATA_DIR=<repository>/.cache/profiles/<fresh clone of env-f> MEMORA_
 MEMORA_RELATIONS_REMATCH=arrival:manifest MEMORA_RELATIONS_REMATCH_ROOTS=.cache/f3/freeze/x1/roots-s0.json \
 MEMORA_RELATIONS_REMATCH_CANDIDATES=record MEMORA_RELATIONS_REMATCH_OUT=.cache/f3/rematch/<run> \
 MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/golden/cassettes/<run> \
-MEMORA_GOLDEN_MAX_TOKENS=<cap> MEMORA_DEV_BACKGROUND=1 npm run dev -w @app/desktop
+MEMORA_GOLDEN_MAX_TOKENS=<cap> MEMORA_WINDOW_BACKGROUND=1 npm run dev -w @app/desktop
 ```
 
 A timing run adds `MEMORA_AI_LANES=product` and `MEMORA_RELATIONS_REMATCH_LINK=product`, plus

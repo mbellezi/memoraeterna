@@ -242,13 +242,21 @@ describe("the notes", () => {
     expect(html.match(/data-quick-look=/gu)?.length).toBe(html.match(/data-address=/gu)?.length);
     expect(html).toContain("section Introduction");
     expect(html).toContain("section Bogotá");
+    // The "·" before the section stays with the place: a wrapped section never starts on it.
+    expect(html).toMatch(/<\/span><span aria-hidden="true" class="[^"]*">\u00a0·<\/span><\/span>/u);
+    expect(html).not.toMatch(/<span aria-hidden="true">·<\/span>/u);
   });
 
-  it("name a topic the Gardener has not named yet in the chip, never a glyph alone", () => {
+  it("say a place is being chosen for a topic the Gardener has not named yet, never a glyph alone", () => {
+    // Gate U2, the interactions' first reading: five chips read "Tópico sem nome" at the first
+    // import; the chip now says the place is being chosen.
     const paths = new Map<string, NotePath>([[noteIds[1] as string, topicChip("")]]);
     const html = page(snapshot({ paths }), { t: pt });
-    expect(html).toContain('data-path="Tópico sem nome"');
-    expect(html).toMatch(/<span data-unnamed="" class="[^"]*italic[^"]*">Tópico sem nome<\/span>/u);
+    expect(html).toContain('data-path="Lugar em definição"');
+    expect(html).toMatch(
+      /<span data-unnamed="" class="[^"]*italic[^"]*">Lugar em definição<\/span>/u
+    );
+    expect(html).not.toContain("Tópico sem nome");
     // A named crumb beside it keeps its own words and no italic.
     const deeper = new Map<string, NotePath>([
       [
@@ -263,7 +271,7 @@ describe("the notes", () => {
       ]
     ]);
     expect(page(snapshot({ paths: deeper }), { t: pt })).toContain(
-      'data-path="Tópico sem nome › Mobilidade ativa"'
+      'data-path="Lugar em definição › Mobilidade ativa"'
     );
   });
 
@@ -452,12 +460,60 @@ describe("the tabs", () => {
     // The passage lands by its start, below the sticky ribbon.
     expect(tabBodies).toContain('block: "start"');
     expect(html.match(/<div id="cited-passage"[^>]*>/u)?.[0]).toContain("scroll-mt-14");
-    // A quiet mark (gate U2 b, 41): the selection tint and the 2 px bar, and no focus ring on the
-    // landing target, which the reader focuses for a screen reader only.
+    // A quiet mark (gate U2 b, 41): the 2 px bar and its caption, no focus ring on the landing
+    // target, which the reader focuses for a screen reader only, and no fill: a whole chunk
+    // painted with the selection tint was a 30-line block (gate U2, the interactions' reading).
     const passage = html.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
-    expect(passage).toContain("border-l-2 border-accent bg-surface-selected");
+    expect(passage).toContain("border-l-2 border-accent");
     expect(passage).toContain("outline-none");
-    expect(passage).not.toMatch(/ring-|focus-visible:outline-2|bg-accent-soft/u);
+    expect(passage).not.toMatch(
+      /ring-|focus-visible:outline-2|bg-accent-soft|bg-surface-selected/u
+    );
+  });
+
+  it("says which Question's citation opened the passage, with the way back to the answer", () => {
+    const paper = paperFixture(now);
+    const onBack = vi.fn();
+    const render = (origin: { question: string; number: number | null } | null) =>
+      renderToString(
+        <SourcePanelView
+          t={pt}
+          address={paperAddress}
+          mode="full"
+          detail={paper}
+          snapshot={snapshot({
+            load: { status: "ready", detail: paper },
+            ...stripOf(doneProgress(now))
+          })}
+          handlers={{
+            onOpen: vi.fn(),
+            onRetryStrip: vi.fn(),
+            onRun: vi.fn(),
+            want: vi.fn(),
+            onBack
+          }}
+          origin={origin}
+        />
+      );
+    const question = "How does what we remember fade as time passes after learning something new?";
+    const landed = render({ question, number: 2 });
+    expect(landed).toContain('data-landing="citation"');
+    // The marks J6 reads: the citation's number and the way back.
+    expect(landed).toContain('data-citation-number="2"');
+    expect(landed).toContain("data-back-to-answer");
+    expect(landed).toContain(
+      "Aberto pela citação 2 de “How does what we remember fade as time passes after learning…”"
+    );
+    expect(landed).toContain(`title="${question}"`);
+    expect(landed).toMatch(/Voltar à resposta(?:<!-- -->)?<kbd[^>]*>⌘\[<\/kbd>/u);
+    expect(landed).not.toContain("Mostrando o trecho citado");
+    // An answer still being written has no stored number yet: the Question alone.
+    expect(render({ question, number: null })).toContain("Aberto por uma citação de “");
+    // From anywhere else (a note's "Ver o trecho"), the plain line and no way back.
+    const plain = render(null);
+    expect(plain).toContain('data-landing="passage"');
+    expect(plain).toContain("Mostrando o trecho citado");
+    expect(plain).not.toContain("Voltar à resposta");
   });
 
   it("lists passages at the list's size: a heading is a line, a marker-only passage says so", () => {

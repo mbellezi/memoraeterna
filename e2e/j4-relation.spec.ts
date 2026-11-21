@@ -196,6 +196,27 @@ test("J4 follow a relation: the card opens the target beside it, Connections sho
     });
     await expect(objectCard).not.toHaveAttribute("data-state", "loading", { timeout: 15_000 });
     await expect(objectCard).not.toHaveAttribute("data-state", "error");
+    // The card hangs in the margin and runs clear of the note's Conexões rows, whose controls reach
+    // into that margin (gate U2's interactions reading: it fell over the first suggestion's buttons).
+    const cardFrame = page.locator('[role="group"]:has([data-surface="object-card"])').first();
+    const cardBox = await cardFrame.boundingBox();
+    expect(cardBox, "the hover card has no box").not.toBeNull();
+    const firstRow = panel.locator("li[data-relation-id]").first();
+    await expect(firstRow, "the note lists no Conexões row").toBeVisible();
+    const controls = firstRow.locator("button");
+    for (let index = 0; index < (await controls.count()); index += 1) {
+      const box = await controls.nth(index).boundingBox();
+      if (!box || !cardBox) continue;
+      const overlaps =
+        box.x < cardBox.x + cardBox.width &&
+        cardBox.x < box.x + box.width &&
+        box.y < cardBox.y + cardBox.height &&
+        cardBox.y < box.y + box.height;
+      expect(
+        overlaps,
+        `the hover card ${JSON.stringify(cardBox)} covers a control of the first Conexões row ${JSON.stringify(box)}`
+      ).toBe(false);
+    }
     await steps.step("hover-card");
     await page.mouse.move(2, 2);
     await expect(objectCard, "the hover card stayed after the pointer left").toHaveCount(0, {

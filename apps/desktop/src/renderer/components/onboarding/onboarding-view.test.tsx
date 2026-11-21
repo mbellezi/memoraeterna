@@ -254,6 +254,22 @@ describe("the setup", () => {
     expect(html).not.toContain("1 checks");
     expect(html).toContain("Continue");
     expect(html).not.toContain("Continue without it");
+    // Done, the title says so (gate U2, the interactions' first reading: "Configurando" stayed),
+    // the checks are named by what they do, and their time is on hover only.
+    expect(html).toContain("Setup finished");
+    expect(html).not.toContain("Setting things up");
+    expect(html).toContain("Search by meaning");
+    expect(html).not.toMatch(/Embeddings|judge|ranker/iu);
+    expect(html).not.toMatch(/>[^<]* ms</u);
+  });
+
+  it("titles a setup with every check passed as all set", async () => {
+    const { controller, recorded } = await running();
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    await settle();
+    const html = render(controller);
+    expect(html).toContain("Everything works.");
+    expect(html).toContain("All set");
   });
 
   it("says relations wait for the ranker while it installs, and when it could not be installed", async () => {

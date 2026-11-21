@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Upload } from "lucide-react";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 
 import { Skeleton } from "../../components/ui/skeleton";
 import { SolidTriangle } from "../../components/ui/solid-glyphs";
@@ -16,6 +16,17 @@ export function dropOverlayState(readiness: Readiness): "loading" | "empty" | "e
   if (readiness.status === "error") return "error";
   return readiness.writer ? "success" : "empty";
 }
+
+/**
+ * What the person sees after the drop, in the mode the files go in with: every mode lands on the
+ * first source in Explore, but only Segundo cérebro makes notes (gate U2, the interactions' first
+ * reading: the card promised "watch the notes arrive" under a mode that makes none).
+ */
+export const afterDropKeys: Readonly<Record<ImportMode, MessageKey>> = {
+  secondBrain: "addFlow.drop.after",
+  searchable: "addFlow.drop.afterSearchable",
+  storeOnly: "addFlow.drop.afterStoreOnly"
+};
 
 /**
  * Files over the window (design record 7.7, `#drop`): a dashed accent frame around the window and a
@@ -81,7 +92,8 @@ export function DropOverlay({
             role="alert"
             className="m-0 inline-flex max-w-prose items-start gap-2 text-left text-sm text-secondary-foreground [text-wrap:pretty]"
           >
-            <SolidTriangle className="mt-0.5 text-danger" />
+            {/* The drop still works (it falls back to a mode): a warning, never a failure. */}
+            <SolidTriangle className="mt-0.5 text-warning" />
             {t("addFlow.drop.modeError")}
           </p>
         ) : (
@@ -93,7 +105,7 @@ export function DropOverlay({
           </p>
         )}
         <p className="m-0 max-w-prose text-xs text-muted-foreground [text-wrap:balance]">
-          {t("addFlow.drop.after")}
+          {t(afterDropKeys[mode])}
         </p>
       </div>
     </div>

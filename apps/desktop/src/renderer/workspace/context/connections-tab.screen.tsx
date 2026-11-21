@@ -1,11 +1,24 @@
 import type { ScreenModule } from "../surfaces";
 import { ConnectionsTab } from "./connections-tab";
-import { ContextColumn, contextFixtures, focusedNote, t } from "./context-fixtures";
+import {
+  ContextColumn,
+  contextFixtures,
+  focusedNote,
+  relations,
+  t,
+  undirectedSuggestion
+} from "./context-fixtures";
 
 export const surface = "context-connections";
 
+/** The success scene adds a suggestion with no direction, so both questions a box asks are seen. */
+const withUndirected = [...relations, undirectedSuggestion];
+
 export const fixtures: ScreenModule["fixtures"] = {
-  success: contextFixtures(false),
+  success: {
+    ...contextFixtures(false),
+    "notes.relations": () => ({ items: withUndirected, total: withUndirected.length })
+  },
   empty: contextFixtures(true)
 };
 

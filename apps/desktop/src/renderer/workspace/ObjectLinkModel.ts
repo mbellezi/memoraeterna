@@ -127,6 +127,62 @@ export interface CardPlacement {
   side: "left" | "right";
   /** The distance from the link's own edge to the card: past the text block the link is in. */
   sideOffset: number;
+  /**
+   * Which way the card runs from the link (`cardRun`): down from its top (the default, "start"),
+   * or up from its foot ("end"), moved by `alignOffset` px along the link.
+   */
+  align?: "start" | "end";
+  alignOffset?: number;
+}
+
+/** A box of the page, in pixels of the viewport. */
+export interface PageRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** The marker of a block that reaches into the margin a card hangs in (relation rows, Evidence). */
+export const marginOccupiedAttribute = "data-occupies-margin";
+
+/**
+ * Which way a card in the margin runs so it covers nothing that sits in that margin (gate U2, the
+ * interactions' first reading: run down from its link, the card fell over the suggestion rows and
+ * their controls). Down from the link's top when that clears the first occupied block below; else
+ * up from the link's foot when that clears the last occupied block above; else ending just above
+ * the block below. Null is the default run.
+ */
+export function cardRun({
+  link,
+  span,
+  occupied,
+  height,
+  gap
+}: {
+  link: { top: number; bottom: number };
+  /** The columns the card takes: what lies outside them is not in its way. */
+  span: { left: number; right: number };
+  occupied: readonly PageRect[];
+  height: number;
+  gap: number;
+}): Pick<CardPlacement, "align" | "alignOffset"> | null {
+  const across = occupied.filter(
+    (rect) => rect.bottom > rect.top && rect.right > span.left && rect.left < span.right
+  );
+  const floor = Math.min(
+    Infinity,
+    ...across.filter((rect) => rect.top >= link.bottom).map((rect) => rect.top)
+  );
+  const ceiling = Math.max(
+    -Infinity,
+    ...across.filter((rect) => rect.bottom <= link.top).map((rect) => rect.bottom)
+  );
+  if (link.top + height + gap <= floor) return null;
+  if (link.bottom - height - gap >= ceiling) return { align: "end", alignOffset: 0 };
+  // Neither run is clear: the card ends just above what is below, whose rows hold controls, and
+  // covers the foot of what is above (Evidence's quotes are text) only as far as it must.
+  return { align: "start", alignOffset: floor - gap - height - link.top };
 }
 
 /**

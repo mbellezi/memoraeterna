@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { pairKey, pickFreePairs } from "./seed-inbox.js";
 import {
@@ -6,7 +6,9 @@ import {
   noteAddress,
   overviewOutcome,
   stackOf,
-  StepLog
+  StepLog,
+  topicRowKey,
+  unnamedFoldKey
 } from "./workspace-steps.js";
 
 const panel = (...history: string[]) => ({ id: history[0], history, index: history.length - 1 });
@@ -129,6 +131,27 @@ describe("StepLog", () => {
     expect(steps.contrastFailures()).toEqual([]);
   });
 
+  it("raises the window before a capture only in a front run", async () => {
+    for (const [mode, raised] of [
+      ["", 0],
+      ["background", 0],
+      ["front", 1]
+    ] as const) {
+      vi.stubEnv("MEMORA_JOURNEYS_WINDOW", mode);
+      const { session, capture, followTheme } = fake();
+      let evaluated = 0;
+      session.electronApp.evaluate = async () => {
+        evaluated += 1;
+        return undefined;
+      };
+      await new StepLog(session as never, "j4", { capture: capture as never, followTheme }).step(
+        "origin-note"
+      );
+      expect(evaluated, mode || "unset").toBe(raised);
+    }
+    vi.unstubAllEnvs();
+  });
+
   it("leaves the theme alone when the journey sets it itself", async () => {
     const { calls, session, capture, followTheme } = fake();
     const steps = new StepLog(session as never, "j7", {
@@ -161,5 +184,13 @@ describe("StepLog", () => {
       "import-running dark: colours still moving after 3001 ms (1 finite transitions or animations running)"
     ]);
     expect(steps.contrastFailures()).toEqual([]);
+  });
+});
+
+describe("the navigator's row keys", () => {
+  it("names a topic's row and the fold of a branch's unnamed topics as the app keys them", () => {
+    expect(topicRowKey("abc")).toBe("t:abc");
+    expect(unnamedFoldKey(null)).toBe("u:root");
+    expect(unnamedFoldKey("abc")).toBe("u:t:abc");
   });
 });

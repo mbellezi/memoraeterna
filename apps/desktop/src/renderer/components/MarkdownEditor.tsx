@@ -14,6 +14,7 @@ import {
   Minus,
   PencilLine,
   Quote,
+  SquareCode,
   Strikethrough
 } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
@@ -163,7 +164,8 @@ export function MarkdownEditor({
     },
     {
       key: "markdown.toolbar.codeBlock",
-      icon: Code2,
+      // Its own glyph: two identical "</>" side by side told the two buttons apart by nothing.
+      icon: SquareCode,
       action: () => insertBlock(`\`\`\`\n${t("markdown.placeholders.codeBlock")}\n\`\`\``)
     },
     { key: "markdown.toolbar.rule", icon: Minus, action: () => insertBlock("---"), divider: true }
@@ -180,7 +182,7 @@ export function MarkdownEditor({
           {required ? " *" : ""}
         </label>
         <div
-          className="flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950"
+          className="flex rounded-lg border border-border-strong bg-surface p-0.5"
           role="tablist"
           aria-label={t("markdown.modeLabel")}
         >
@@ -191,11 +193,14 @@ export function MarkdownEditor({
               role="tab"
               aria-selected={mode === item}
               onClick={() => setMode(item)}
+              // The segmented control's pressed segment (design record 5.11): soft fill, semibold
+              // and a ring, on the tokens; it was an inverted white block in dark (gate U2, the
+              // interactions' first reading). The rest of this legacy editor is F6's (D32).
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition",
+                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition",
                 mode === item
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-slate-100 dark:text-slate-950"
-                  : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
+                  ? "bg-soft font-semibold text-foreground [box-shadow:0_0_0_1px_var(--border-strong)]"
+                  : "font-medium text-secondary-foreground hover:text-foreground"
               )}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -310,11 +315,13 @@ export function MarkdownPreview({
     }
     let last = index;
     while (cited[last + 1]) last += 1;
-    // The passage keeps to the text column (no bleed past a sticky ribbon above it): the selection
-    // tint with the accent bar of the current item (design record 4.1), and room above it so a
-    // landing shows its first line below the ribbon. The landing focuses it for a screen reader;
-    // it is no control (never reached by Tab), so it draws no focus ring: with one, the passage
-    // read as a loud ringed teal block (gate U2 b, 41).
+    // The passage keeps to the text column (no bleed past a sticky ribbon above it): the accent
+    // bar of the current item and its caption, with no fill. A cited passage is a whole stored
+    // chunk, often thirty lines; the selection tint is the `<mark>` of a cited phrase (design
+    // record 4.1), and painted over a chunk it was the loudest thing on screen (gate U2, the
+    // interactions' first reading). Room above it lets a landing show its first line below the
+    // ribbon. The landing focuses it for a screen reader; it is no control (never reached by
+    // Tab), so it draws no focus ring: with one, it read as a loud ringed block (gate U2 b, 41).
     nodes.push(
       <div
         key={`cited-${index}`}
@@ -322,14 +329,14 @@ export function MarkdownPreview({
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
         className={cn(
-          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 rounded-r-md border-l-2 border-accent bg-surface-selected",
-          "py-2 pr-3 pl-3 outline-none"
+          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 border-l-2 border-accent",
+          "py-1 pr-0 pl-4 outline-none"
         )}
       >
         {highlight?.label && !anchored ? (
           <p
             data-cited-label=""
-            className="m-0 -mb-2 font-sans text-xs leading-5 font-medium text-secondary-foreground"
+            className="m-0 -mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs leading-5 font-medium text-secondary-foreground"
           >
             {highlight.label}
           </p>

@@ -43,6 +43,14 @@ import {
   recordMode
 } from "./record.js";
 import { cassetteResponseCounts, recordedSince, startLaunchRecord } from "./record-summary.js";
+import {
+  describePlacement,
+  journeysWindowMode,
+  placementProblems,
+  windowModeKnobs,
+  type JourneysWindowMode,
+  type WindowPlacement
+} from "./window-mode.js";
 
 export { defaultCassette } from "./record.js";
 /** FR2's second source (`defaultSecondSourceKey` of the first-run harness): J0 checks the cassette serves it. */
@@ -188,13 +196,16 @@ export function journeyEnvironment(
 }
 
 /**
- * The knobs a journey launch sets: the profile, the checkout, the IPC trace, the seed folder, the
- * cassette (replayed, or recorded by a record run, always on the run's copy) and the fake remote.
+ * The knobs a journey launch sets: the profile, the checkout, the IPC trace, the window's mode
+ * (`window-mode.ts`), the seed folder, the cassette (replayed, or recorded by a record run, always on
+ * the run's copy) and the fake remote.
  */
 export function launchKnobs(input: {
   userDataDir: string;
   repoRoot: string;
   seedDir: string;
+  /** Background (top-left, below every window, the default) or front (`MEMORA_JOURNEYS_WINDOW`). */
+  window: JourneysWindowMode;
   cassette: { mode: "replay" | "record"; dir: string } | null;
   /** A fill pass: a replay's misses on a local model run live (never in a proof). */
   localMissesLive?: boolean;
@@ -205,7 +216,7 @@ export function launchKnobs(input: {
     MEMORA_USER_DATA_DIR: input.userDataDir,
     MEMORA_WORKSPACE_ROOT: input.repoRoot,
     MEMORA_IPC_TRACE: "1",
-    MEMORA_DEV_BACKGROUND: "1",
+    ...windowModeKnobs(input.window),
     MEMORA_LOCAL_MODEL_SEED_DIR: input.seedDir,
     NODE_ENV: "production"
   };
@@ -419,6 +430,71 @@ export async function recordedWriterModel(
   return record.writer.modelId;
 }
 
+/** How long `reportPlacement` waits for the window to be shown (its ready-to-show). */
+const shownWithinMs = 15_000;
+
+/** Where the window stands once shown: main's view of it and the page's. */
+async function readPlacement(electronApp: ElectronApplication, page: Page) {
+  const deadline = Date.now() + shownWithinMs;
+  for (;;) {
+    const native = await electronApp.evaluate(({ app, BrowserWindow, screen }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      if (!window) return null;
+      const { x, y } = screen.getPrimaryDisplay().workArea;
+      return {
+        bounds: window.getBounds(),
+        workArea: { x, y },
+        visible: window.isVisible(),
+        focused: window.isFocused(),
+        levelChanged: window.isAlwaysOnTop(),
+        dockVisible: app.dock ? app.dock.isVisible() : null
+      };
+    });
+    if (native && (native.visible || Date.now() >= deadline)) {
+      const inPage = await page.evaluate(() => ({
+        pageHasFocus: document.hasFocus(),
+        visibility: document.visibilityState as string
+      }));
+      return { ...native, ...inPage } satisfies WindowPlacement;
+    }
+    if (Date.now() >= deadline) return null;
+    await new Promise((done) => setTimeout(done, 200));
+  }
+}
+
+/**
+ * Logs (and, inside a test, annotates) where the launched window stands: `journeys: <profile> window
+ * background: bounds 0,30 1600x1200 (work area origin 0,30), level normal-1, focused false, ...`. A
+ * background window out of place is named (`window placement`), never a failure: the journey's own
+ * checks do not depend on it. Page focus is Playwright's emulation (`Emulation.setFocusEmulationEnabled`,
+ * on for every Electron page), so `document.hasFocus()` is true although the window is never key.
+ */
+async function reportPlacement(
+  electronApp: ElectronApplication,
+  page: Page,
+  profile: string,
+  mode: JourneysWindowMode
+): Promise<void> {
+  const placement = await readPlacement(electronApp, page).catch(() => null);
+  const line = placement
+    ? describePlacement(mode, placement)
+    : `window ${mode}: not shown within ${shownWithinMs / 1000} s`;
+  const problems = placement ? placementProblems(mode, placement, process.platform) : [];
+  console.log(`journeys: ${profile} ${line}`);
+  if (problems.length > 0)
+    console.log(`journeys: ${profile} window placement: ${problems.join("; ")}`);
+  try {
+    test.info().annotations.push({ type: "window", description: `${profile} ${line}` });
+    if (problems.length > 0)
+      test.info().annotations.push({
+        type: "window placement",
+        description: `${profile} ${problems.join("; ")}`
+      });
+  } catch {
+    // Outside a test (the global setup): the log line is the record.
+  }
+}
+
 export async function launchMemora(options: LaunchOptions): Promise<MemoraSession> {
   const { run } = options;
   const userDataDir = await assertJourneysScratchPath(options.userDataDir, run.repoRoot);
@@ -441,10 +517,12 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
   // A record run's credential was checked by global setup; its values are hidden from the app log.
   const recordRun = recording ? await loadRecordRun(run.repoRoot) : null;
   const cassetteDir = cassette === false ? null : await prepareCassette(run, cassette);
+  const windowMode = journeysWindowMode(process.env);
   const journey = launchKnobs({
     userDataDir,
     repoRoot: run.repoRoot,
     seedDir: modelSeedDir(run),
+    window: windowMode,
     cassette: cassetteDir ? { mode: recording ? "record" : "replay", dir: cassetteDir } : null,
     localMissesLive: process.env.MEMORA_JOURNEYS_LOCAL_MISSES?.trim() === "live",
     fakeRemote: options.fakeRemote ? { plan: fakeRemotePlan, dataRoot: run.scratchDir } : null
@@ -512,6 +590,7 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
   try {
     const page = await electronApp.firstWindow({ timeout: options.timeoutMs ?? 120_000 });
     await page.waitForLoadState("domcontentloaded");
+    await reportPlacement(electronApp, page, profile, windowMode);
     return { electronApp, page, userDataDir, run, close };
   } catch (error) {
     await close();
@@ -671,13 +750,15 @@ export interface StepRecord {
 export async function captureStep(
   session: MemoraSession,
   spec: string,
-  index: number,
+  /** The step's place in the journey: a number ("05"), or a label for a step added after one ("05b"). */
+  index: number | string,
   step: string,
   themes: readonly Theme[] = ["light", "dark"]
 ): Promise<StepRecord> {
   const folder = join(session.run.evidenceDir, spec);
   await mkdir(folder, { recursive: true });
-  const base = `${String(index).padStart(2, "0")}-${step.replace(/[^a-z0-9-]+/giu, "-")}`;
+  const place = typeof index === "number" ? String(index).padStart(2, "0") : index;
+  const base = `${place}-${step.replace(/[^a-z0-9-]+/giu, "-")}`;
   const record: StepRecord = {
     step,
     screenshots: [],
