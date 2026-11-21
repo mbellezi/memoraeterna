@@ -3,15 +3,16 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
-import { abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
+import { ArmRunnerError, abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
 import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import { PanelInputError } from "./ingestion-ab-panel.ts";
 import { armSpecs, type ArmName } from "./ingestion-ab-registration.ts";
 import {
   buildArmReport,
+  gitCommitHasLanes,
   gitCommitHasLevers,
   initRun,
   loadEvidence,
@@ -27,8 +28,8 @@ import {
 } from "./ingestion-ab-run.ts";
 import { ArmInputError } from "./ingestion-ab-validity.ts";
 
-// The pipeline tests build 30-source fixtures many times: slow under a loaded machine, never wrong.
-vi.setConfig({ testTimeout: 60_000 });
+// The three pipeline tests below build 30-source fixtures many times: slow under a loaded machine, never wrong.
+const slow = 60_000;
 
 const commit = "9207f945".padEnd(40, "1");
 const helper = "20153469".padEnd(64, "b");
@@ -196,6 +197,7 @@ async function init() {
     helperSha256: helper,
     o1: o1NoPair,
     commitHasLevers: hasLevers,
+    commitHasLanes: hasLevers,
     now: () => new Date("2026-11-23T19:00:00.000Z")
   });
 }
@@ -250,7 +252,8 @@ describe("initRun", () => {
       commit,
       helperSha256: helper,
       o1,
-      commitHasLevers: hasLevers
+      commitHasLevers: hasLevers,
+      commitHasLanes: hasLevers
     });
     expect(record).toMatchObject({
       floorThreshold: 0.7933,
@@ -268,6 +271,7 @@ describe("initRun", () => {
         commit,
         helperSha256: helper,
         commitHasLevers: hasLevers,
+        commitHasLanes: hasLevers,
         ...extra
       });
     // No O1: only the registered 0.85, and no dry run.
@@ -298,7 +302,8 @@ describe("initRun", () => {
         commit,
         helperSha256: "short",
         floorThreshold: 0.85,
-        commitHasLevers: hasLevers
+        commitHasLevers: hasLevers,
+        commitHasLanes: hasLevers
       })
     ).rejects.toThrow();
   });
@@ -311,95 +316,128 @@ describe("initRun", () => {
     );
   });
 
-  it("reads the real repository: the merged build holds the levers file, an older commit does not", async () => {
+  it("refuses a build commit whose tree lacks the golden record's lanes: a run never starts before that patch", async () => {
+    await expect(
+      initRun({
+        root,
+        run: "v",
+        commit,
+        helperSha256: helper,
+        commitHasLevers: hasLevers,
+        commitHasLanes: async () => false
+      })
+    ).rejects.toThrow(
+      /does not hold goldenRecordLanes in apps\/desktop\/src\/main\/services\/topics-e2e\/record-retry\.ts/
+    );
+  });
+
+  it("reads the real repository: the merged build holds the levers file and the lanes, an older commit does not", async () => {
     const worktree = new URL("../..", import.meta.url).pathname;
     expect(await gitCommitHasLevers(worktree, "HEAD")).toBe(true);
-    // The first commit of the T182 branch (the base of refactoring before T183) has no such file.
+    expect(await gitCommitHasLanes(worktree, "HEAD")).toBe(true);
+    // The base of refactoring before T183 and before the lanes patch has neither.
     expect(await gitCommitHasLevers(worktree, "237691b0")).toBe(false);
+    expect(await gitCommitHasLanes(worktree, "237691b0")).toBe(false);
   });
 });
 
 describe("the pipeline on synthetic arms: filed arms, panel pages, judges, report", () => {
-  it("reaches green: A1, A2 and B1 valid, the panel judged, E2 met", async () => {
-    await init();
-    await fileArm("A1");
-    await fileArm("A2");
-    await fileArm("B1", lever());
+  it(
+    "reaches green: A1, A2 and B1 valid, the panel judged, E2 met",
+    { timeout: slow },
+    async () => {
+      await init();
+      await fileArm("A1");
+      await fileArm("A2");
+      await fileArm("B1", lever());
 
-    // Before the panel: the report asks for it and decides nothing.
-    const pending = await writeFinalReport(root, run);
-    expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
-    expect(pending.report.decision.status).toBe("pending");
+      // Before the panel: the report asks for it and decides nothing.
+      const pending = await writeFinalReport(root, run);
+      expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
+      expect(pending.report.decision.status).toBe("pending");
 
-    // The blind pages: one per item and arm, in files that name no arm; the key is apart.
-    const pages = await writePanelRound(root, run, parseRound("B1:A2"));
-    expect(pages).toMatchObject({ pages: 60, skipped: 0, unpaired: 0, seed: commit });
-    const folder = join(abFolder(root, run), "panel", "B1-A2");
-    expect((await readdir(join(folder, "pages"))).length).toBe(60);
-    const page = await readFile(join(folder, "pages", "001.txt"), "utf8");
-    expect(page).toMatch(/^You are one of three independent judges\./);
-    // The invented texts name their arm; with them out, the page holds the frozen prompt and nothing else.
-    expect(page.replace(/(A1|A2|B1) summary of \S+/g, "")).not.toMatch(
-      /\b(B1|A2|ab-pipeline|panel)\b/
-    );
-    expect(existsSync(join(folder, "key.json"))).toBe(true);
-    await expect(writePanelRound(root, run, parseRound("B1:A2"))).rejects.toThrow(
-      /never drawn again/
-    );
+      // The blind pages: one per item and arm, in files that name no arm; the key is apart.
+      const pages = await writePanelRound(root, run, parseRound("B1:A2"));
+      expect(pages).toMatchObject({ pages: 60, skipped: 0, unpaired: 0, seed: commit });
+      const folder = join(abFolder(root, run), "panel", "B1-A2");
+      expect((await readdir(join(folder, "pages"))).length).toBe(60);
+      const page = await readFile(join(folder, "pages", "001.txt"), "utf8");
+      expect(page).toMatch(/^You are one of three independent judges\./);
+      // The invented texts name their arm; with them out, the page holds the frozen prompt and nothing else.
+      expect(page.replace(/(A1|A2|B1) summary of \S+/g, "")).not.toMatch(
+        /\b(B1|A2|ab-pipeline|panel)\b/
+      );
+      expect(existsSync(join(folder, "key.json"))).toBe(true);
+      await expect(writePanelRound(root, run, parseRound("B1:A2"))).rejects.toThrow(
+        /never drawn again/
+      );
 
-    // Three judges that call every candidate the same as the reference: m = 0, a pass.
-    const files = await answerFiles("B1-A2", () => "same");
-    const round = await writePanelVerdict(root, run, parseRound("B1:A2"), files);
-    expect(round.items).toHaveLength(30);
-    expect(await readPanelRounds(root, run)).toHaveLength(1);
+      // Three judges that call every candidate the same as the reference: m = 0, a pass.
+      const files = await answerFiles("B1-A2", () => "same");
+      const round = await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+      expect(round.items).toHaveLength(30);
+      expect(await readPanelRounds(root, run)).toHaveLength(1);
 
-    const final = await writeFinalReport(root, run);
-    expect(final.markdown.split("\n").slice(0, 2)).toEqual([
-      "VERDICT: green",
-      expect.stringMatching(/^E2: E2 met: R30 \d+\.\d+ at B1/)
-    ]);
-    expect(final.report.decision).toMatchObject({ status: "final", verdict: "green", e3: "holds" });
-    expect(final.report.arms.map((arm) => arm.arm)).toEqual(["A1", "A2", "B1"]);
-    expect(final.markdown).toContain("### B1 against A2: pass");
-    expect(final.markdown).toContain("| A1 | 1 | yes |");
-    expect(JSON.parse(await readFile(join(abFolder(root, run), "report.json"), "utf8")).run).toBe(
-      run
-    );
-  });
+      const final = await writeFinalReport(root, run);
+      expect(final.markdown.split("\n").slice(0, 2)).toEqual([
+        "VERDICT: green",
+        expect.stringMatching(/^E2: E2 met: R30 \d+\.\d+ at B1/)
+      ]);
+      expect(final.report.decision).toMatchObject({
+        status: "final",
+        verdict: "green",
+        e3: "holds"
+      });
+      expect(final.report.arms.map((arm) => arm.arm)).toEqual(["A1", "A2", "B1"]);
+      expect(final.markdown).toContain("### B1 against A2: pass");
+      expect(final.markdown).toContain("| A1 | 1 | yes |");
+      expect(JSON.parse(await readFile(join(abFolder(root, run), "report.json"), "utf8")).run).toBe(
+        run
+      );
+    }
+  );
 
-  it("turns red when the judges find B1's summaries worse than A2's, and asks for L2a", async () => {
-    await init();
-    await fileArm("A1");
-    await fileArm("A2");
-    await fileArm("B1", lever());
-    await writePanelRound(root, run, parseRound("B1:A2"));
-    const files = await answerFiles("B1-A2", (arm) => (arm === "B1" ? "worse" : "same"));
-    await writePanelVerdict(root, run, parseRound("B1:A2"), files);
-    const final = await writeFinalReport(root, run);
-    expect(final.markdown.split("\n")[0]).toBe("PENDING: run L2a");
-    expect(final.report.decision.comparisons[0]).toMatchObject({ outcome: "fail" });
-    expect(final.markdown).toContain("the summary panel failed");
-  });
+  it(
+    "turns red when the judges find B1's summaries worse than A2's, and asks for L2a",
+    { timeout: slow },
+    async () => {
+      await init();
+      await fileArm("A1");
+      await fileArm("A2");
+      await fileArm("B1", lever());
+      await writePanelRound(root, run, parseRound("B1:A2"));
+      const files = await answerFiles("B1-A2", (arm) => (arm === "B1" ? "worse" : "same"));
+      await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+      const final = await writeFinalReport(root, run);
+      expect(final.markdown.split("\n")[0]).toBe("PENDING: run L2a");
+      expect(final.report.decision.comparisons[0]).toMatchObject({ outcome: "fail" });
+      expect(final.markdown).toContain("the summary panel failed");
+    }
+  );
 
-  it("counts a repair and salvage share from the cassette against the arm's call rows", async () => {
-    await init();
-    await fileArm("A1");
-    await fileArm("A2");
-    // B1's cassette has 30 of its 75 first answers kept only by salvage: 40 per cent, far above A1's 0.
-    await fileArm("B1", lever({ salvageKept: 30 }));
-    await writePanelRound(root, run, parseRound("B1:A2"));
-    await writePanelVerdict(
-      root,
-      run,
-      parseRound("B1:A2"),
-      await answerFiles("B1-A2", () => "same")
-    );
-    const final = await writeFinalReport(root, run);
-    const comparison = final.report.decision.comparisons[0]!;
-    expect(comparison.salvage).toMatchObject({ holds: false });
-    expect(comparison.salvage.lever).toBeCloseTo(30 / 77);
-    expect(comparison.e3.reasons.join(" ")).toMatch(/repair and salvage share/);
-  });
+  it(
+    "counts a repair and salvage share from the cassette against the arm's call rows",
+    { timeout: slow },
+    async () => {
+      await init();
+      await fileArm("A1");
+      await fileArm("A2");
+      // B1's cassette has 30 of its 75 first answers kept only by salvage: 40 per cent, far above A1's 0.
+      await fileArm("B1", lever({ salvageKept: 30 }));
+      await writePanelRound(root, run, parseRound("B1:A2"));
+      await writePanelVerdict(
+        root,
+        run,
+        parseRound("B1:A2"),
+        await answerFiles("B1-A2", () => "same")
+      );
+      const final = await writeFinalReport(root, run);
+      const comparison = final.report.decision.comparisons[0]!;
+      expect(comparison.salvage).toMatchObject({ holds: false });
+      expect(comparison.salvage.lever).toBeCloseTo(30 / 77);
+      expect(comparison.e3.reasons.join(" ")).toMatch(/repair and salvage share/);
+    }
+  );
 });
 
 describe("an arm report", () => {
@@ -452,6 +490,14 @@ describe("an arm report", () => {
     expect(final.report.flags).toEqual([
       expect.stringContaining("B1 retried 4 graph calls against A2's 1")
     ]);
+    // A void attempt is not read: the flag follows the valid attempt only.
+    expect(
+      retryFlags(
+        final.report.arms.map((item) =>
+          item.arm === "B1" ? { ...item, validity: { ...item.validity, valid: false } } : item
+        )
+      )
+    ).toEqual([]);
     // A lever that retried no more than its control raises no flag.
     expect(
       retryFlags(
@@ -552,6 +598,131 @@ async function fileNoSummary(arm: ArmName, attempt: 1 | 2 = 1) {
   await rm(join(folder, "export.json"));
   return folder;
 }
+
+interface Json {
+  cassette?: Record<string, unknown>;
+  tree?: unknown[];
+  [key: string]: unknown;
+}
+/** Rewrites one JSON file of a filed arm. */
+async function patchFiled(folder: string, file: string, patch: (value: Json) => unknown) {
+  const path = join(folder, file);
+  await writeFile(path, JSON.stringify(patch(JSON.parse(await readFile(path, "utf8")))));
+}
+
+describe("the paid Decisions route is a hard stop of the whole A/B (round 3, item 1, D53 R8)", () => {
+  it("an export row on the Decisions route files paid-route.json (names and counts only), exit 6, and no validity", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2", {
+      extraCalls: [
+        { id: "p1", provider: "openai-decisions", lane: "remote:openai-decisions" },
+        { id: "p2", provider: "openai-decisions", lane: "remote:openai-decisions" }
+      ] as never
+    });
+    const error = await writeArmReport(root, run, "A2", 1).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ArmRunnerError);
+    expect((error as ArmRunnerError).exitCode).toBe(6);
+    expect((error as ArmRunnerError).message).toMatch(/HARD STOP of the whole A\/B \(D53 R8\)/);
+    const filed = JSON.parse(await readFile(join(abFolder(root, run), "paid-route.json"), "utf8"));
+    expect(filed).toMatchObject({
+      format: "memora-ab-paid-route",
+      arm: "A2",
+      attempt: 1,
+      rows: 2,
+      tokens: 0
+    });
+    expect(JSON.stringify(filed)).not.toMatch(/key|sk-|secret/iu);
+    expect(existsSync(join(abFolder(root, run), "A2", "validity.json"))).toBe(false);
+  });
+
+  it("a summary that counts Decisions tokens is the same stop, with the tokens in the file", async () => {
+    await init();
+    await fileArm("A1");
+    const folder = await fileArm("A2");
+    await patchFiled(folder, "golden-summary.json", (summary) => ({
+      ...summary,
+      cassette: { ...summary.cassette, liveDecisionsTokens: 12_345 }
+    }));
+    await expect(writeArmReport(root, run, "A2", 1)).rejects.toMatchObject({ exitCode: 6 });
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, run), "paid-route.json"), "utf8")).tokens
+    ).toBe(12_345);
+  });
+});
+
+describe("configuration refusals are named hard stops, not voids (round 3, item 2)", () => {
+  it("a replay, a missing lanes line or a cap that is not the registered one file no validity and no rerun is offered", async () => {
+    await init();
+    await fileArm("A1");
+    for (const [label, patch, reason] of [
+      [
+        "replay",
+        (s: Json) => ({ ...s, cassette: { ...s.cassette, mode: "replay" } }),
+        /not a record/
+      ],
+      ["lanes", (s: Json) => ({ ...s, lanes: undefined }), /lanes none stated/],
+      [
+        "cap",
+        (s: Json) => ({ ...s, cassette: { ...s.cassette, maxLiveTokens: 1 } }),
+        /ran under a cap of 1/
+      ]
+    ] as const) {
+      const folder = join(abFolder(root, run), "A2");
+      await rm(folder, { recursive: true, force: true });
+      const filed = await fileArm("A2");
+      await patchFiled(filed, "golden-summary.json", patch);
+      await expect(writeArmReport(root, run, "A2", 1), label).rejects.toThrow(reason);
+      expect(existsSync(join(filed, "validity.json")), label).toBe(false);
+    }
+  });
+});
+
+describe("a property of the base is a named void the verdict reads as inconclusive (round 3, item 3)", () => {
+  it("files refused_base, reads inconclusive naming it, and offers no rerun", async () => {
+    await init();
+    const folder = await fileArm("A1");
+    // A tree that is not golden-small's: one source item fewer (R30InputError, not an ArmInputError).
+    await patchFiled(folder, "export.json", (exported) => ({
+      ...exported,
+      tree: (exported.tree ?? []).slice(0, -1)
+    }));
+    const { report } = await writeArmReport(root, run, "A1", 1);
+    expect(report.validity.valid).toBe(false);
+    expect(report.validity.reasons).toEqual([
+      expect.objectContaining({
+        kind: "refused_base",
+        detail: expect.stringMatching(/not the registered subject/)
+      })
+    ]);
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8")).valid).toBe(false);
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).toBe("VERDICT: inconclusive");
+    expect(final.report.decision.log.join(" ")).toMatch(
+      /A1 attempt 1 is void because the base is not the registered subject.*a rerun cannot fix it/
+    );
+  });
+});
+
+describe("a placeholder states the real spend (round 3, item 4)", () => {
+  it("carries the summary's live tokens when the summary exists and a guard refused the record", async () => {
+    await init();
+    await fileArm("A1");
+    const folder = await fileArm("A2");
+    await patchFiled(folder, "golden-summary.json", (summary) => ({
+      ...summary,
+      status: "failed",
+      error: "the golden run failed"
+    }));
+    const final = await writeFinalReport(root, run);
+    const row = final.report.arms.find((item) => item.arm === "A2")!;
+    expect(row.validity.reasons[0]).toMatchObject({ kind: "refused_input" });
+    expect(row.liveTokens).toBe(600_000);
+    expect(final.markdown).toMatch(
+      /\| A2 \| 1 \| VOID: [^|]*\| n\/a \(n\/a\) \| n\/a \| n\/a \| 600000 \|/
+    );
+  });
+});
 
 describe("a void attempt keeps its place in the slot (review round 2, items 1, 2 and 6)", () => {
   it("an attempt with no summary and a valid rerun decide normally: the slot reads attempts 1 and 2", async () => {

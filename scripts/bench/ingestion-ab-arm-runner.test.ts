@@ -1,6 +1,16 @@
 import { existsSync } from "node:fs";
 import { EventEmitter } from "node:events";
-import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -23,8 +33,10 @@ import {
   cassetteSpent,
   childEnvironment,
   cumulativeTokens,
+  assertNoPaidRoute,
   finishArm,
   findGoldenSummary,
+  findPaidRoute,
   planArm,
   superviseChild,
   readRunRecord,
@@ -1203,9 +1215,13 @@ describe("--arm-finish: an arm whose runner died (review S2)", () => {
       lockFile,
       alive: () => false
     };
-    await expect(finishArm({ ...base, groupAlive: () => true })).rejects.toThrow(
-      /process group 5151\) is still running and spending/
-    );
+    await expect(
+      finishArm({
+        ...base,
+        groupAlive: () => true,
+        leaderCommand: () => "npm run dev -w @app/desktop"
+      })
+    ).rejects.toThrow(/process group 5151, leader .* is still running and spending/);
     expect(JSON.parse(await readFile(armPath, "utf8")).finishedAt).toBeNull();
     const seen: number[] = [];
     await finishArm({
@@ -1273,5 +1289,241 @@ describe("--arm-finish: an arm whose runner died (review S2)", () => {
       noSummary: true
     });
     expect((await readFile(lockFile, "utf8")).trim()).toBe("T245 pid 1");
+  });
+});
+
+describe("the paid Decisions route stops every arm of the run (round 3, item 1, D53 R8)", () => {
+  const refusesPaid = async (arm: ArmName, extra: Partial<ArmRequest> = {}) => {
+    const error = await planArm(requestFor(arm, extra)).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ArmRunnerError);
+    expect((error as ArmRunnerError).exitCode).toBe(armExitCodes.paidRoute);
+    expect((error as ArmRunnerError).message).toMatch(
+      /HARD STOP of the whole A\/B \(D53 R8\).*no flag clears it/
+    );
+    return (error as ArmRunnerError).message;
+  };
+
+  it("a paid-route.json refuses A1 and every other arm, with no flag that clears it", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    await makeScratch("B1");
+    await fileA1(true);
+    await writeFile(join(abFolder(root, run), "paid-route.json"), "{}");
+    expect(await refusesPaid("A1")).toContain("paid-route.json is filed");
+    expect(await refusesPaid("B1")).toContain("by hand only after that");
+    // The stop is the file's presence: it is moved aside by hand, and then the plan reads on.
+    await rename(join(abFolder(root, run), "paid-route.json"), join(root, "looked-at.json"));
+    await expect(planArm(requestFor("B1"))).resolves.toBeDefined();
+  });
+
+  it("a filed summary that counts Decisions tokens blocks a different arm", async () => {
+    await writeRun();
+    await fileA1(true);
+    await makeScratch("A2");
+    await writeFile(
+      join(abFolder(root, run), "A1", "golden-summary.json"),
+      JSON.stringify({ status: "completed", cassette: { liveTokens: 1, liveDecisionsTokens: 77 } })
+    );
+    expect(await refusesPaid("A2")).toContain("A1's golden summary counts 77 Decisions tokens");
+  });
+
+  it("a cassette that recorded Decisions tokens, and an export row on the Decisions route, block as well", async () => {
+    await writeRun();
+    await fileA1(true);
+    await makeScratch("A2");
+    const dir = join(abFolder(root, run), "A1");
+    await mkdir(join(dir, "cassette", "entries", "00"), { recursive: true });
+    await writeFile(
+      join(dir, "cassette", "entries", "00", "k.json"),
+      JSON.stringify({
+        responses: [
+          {
+            runtime: "remote",
+            providerId: defaultDecisionsLimits.providerId,
+            inputTokens: 40,
+            outputTokens: 0,
+            recordedAt: "2026-11-23T21:00:00.000Z"
+          }
+        ]
+      })
+    );
+    expect(await refusesPaid("A2")).toContain("A1's cassette recorded 40 Decisions tokens");
+    await rm(join(dir, "cassette", "entries", "00", "k.json"));
+    const exported = armExportFixture("A1");
+    await writeFile(
+      join(dir, "export.json"),
+      JSON.stringify({
+        ...exported,
+        calls: [{ ...exported.calls[0]!, provider: defaultDecisionsLimits.providerId }]
+      })
+    );
+    expect(await findPaidRoute(root, run)).toContain(
+      "A1's export holds 1 rows on the Decisions route"
+    );
+    await expect(assertNoPaidRoute(root, run)).rejects.toMatchObject({ exitCode: 6 });
+  });
+
+  it("a run whose app left a summary with Decisions tokens exits 6 and files paid-route.json", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const result = await runArm(requestFor("A1"), {
+      now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+      pid: () => 4242,
+      startApp: async ({ env, logPath }) => {
+        await writeFile(logPath, "log\n");
+        const directory = join(env.MEMORA_WORKSPACE_ROOT!, ".cache", "golden", "runs", "r");
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          join(directory, "summary.json"),
+          JSON.stringify({
+            startedAt: "2026-11-23T23:00:05.000Z",
+            status: "completed",
+            cassette: { liveTokens: 10, liveDecisionsTokens: 500 }
+          })
+        );
+        return { exitCode: 0 };
+      }
+    });
+    expect(result.exitCode).toBe(armExitCodes.paidRoute);
+    expect(result.message).toMatch(/HARD STOP of the whole A\/B/);
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, run), "paid-route.json"), "utf8"))
+    ).toMatchObject({ arm: "A1", attempt: 1, tokens: 500 });
+    // And the next plan, of any arm, is refused with the same code.
+    await makeScratch("A2");
+    await refusesPaid("A2");
+  });
+});
+
+describe("a rerun is not offered for a property of the base (round 3, item 3)", () => {
+  it("refuses attempt 2 of an arm void with refused_base", async () => {
+    await writeRun();
+    await fileA1(true);
+    const folder = join(abFolder(root, run), "A2");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "arm.json"), JSON.stringify(await fakeRecord("A2", 1, folder)));
+    await writeFile(
+      join(folder, "validity.json"),
+      JSON.stringify({
+        valid: false,
+        reasons: [{ kind: "refused_base", detail: "the export is not the registered subject" }]
+      })
+    );
+    await writeFile(
+      join(folder, "golden-summary.json"),
+      JSON.stringify({ status: "completed", cassette: { liveTokens: 1 } })
+    );
+    await mkdir(scratchFolder(root, run, "A2", 2), { recursive: true });
+    await expect(
+      planArm(requestFor("A2", { profile: scratchFolder(root, run, "A2", 2) }))
+    ).rejects.toThrow(/base is not the registered subject.*a rerun cannot fix it/);
+  });
+});
+
+describe("--arm-finish after a reboot or with a reused group id (round 3, item 5)", () => {
+  async function filed(extra: Record<string, unknown>) {
+    await writeRun();
+    const folder = join(abFolder(root, run), "A1");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "arm.json"),
+      JSON.stringify({
+        ...(await planArmUnchecked("A1", 1)),
+        cassette: ".cache/f6/ab/ab-fixture/A1/cassette",
+        startedAt: "2026-11-23T20:00:00.000Z",
+        finishedAt: null,
+        exitCode: null,
+        summary: null,
+        pgid: 5151,
+        bootTime: 1_763_000_000,
+        ...extra
+      })
+    );
+    return folder;
+  }
+  const base = () => ({
+    root,
+    run,
+    arm: "A1" as const,
+    attempt: 1 as const,
+    lockFile,
+    alive: () => false,
+    otherJobs: () => []
+  });
+
+  it("a group id filed under an earlier boot counts as gone, whatever the number is now", async () => {
+    await filed({});
+    const probed: number[] = [];
+    await finishArm({
+      ...base(),
+      bootTime: () => 1_763_999_999,
+      groupAlive: (pgid) => {
+        probed.push(pgid);
+        return true;
+      }
+    });
+    expect(probed).toEqual([]);
+  });
+
+  it("in the same boot a live group whose leader is the arm's own is refused with the stop command", async () => {
+    await filed({});
+    await expect(
+      finishArm({
+        ...base(),
+        bootTime: () => 1_763_000_000,
+        groupAlive: () => true,
+        leaderCommand: () => "npm run dev -w @app/desktop"
+      })
+    ).rejects.toThrow(
+      /leader "npm run dev -w @app\/desktop"\) is still running and spending: stop it \(kill -TERM -5151\)/
+    );
+  });
+
+  it("a live group whose leader is gone is refused with no stop command at all, only what was found", async () => {
+    await filed({});
+    const error = await finishArm({
+      ...base(),
+      bootTime: () => 1_763_000_000,
+      groupAlive: () => true,
+      leaderCommand: () => null
+    }).catch((caught: unknown) => caught);
+    expect((error as Error).message).toMatch(
+      /still has a live member and its leader is gone.*ps -g 5151/
+    );
+    expect((error as Error).message).not.toMatch(/kill/);
+  });
+
+  it("a group id that another process now leads is not the app's: the arm is finished, nothing is killed", async () => {
+    await filed({});
+    await expect(
+      finishArm({
+        ...base(),
+        bootTime: () => 1_763_000_000,
+        groupAlive: () => true,
+        leaderCommand: () => "/Applications/Safari.app/Contents/MacOS/Safari"
+      })
+    ).resolves.toMatchObject({ summary: false });
+  });
+});
+
+describe("the group id's write is finished before the final record (round 3, notes)", () => {
+  it("awaits a slow onSpawn write before the outcome is returned", async () => {
+    let written = false;
+    const outcome = await superviseChild({
+      file: process.execPath,
+      args: ["-e", "process.exit(0)"],
+      cwd: root,
+      env: { PATH: process.env.PATH ?? "" },
+      logPath: join(root, "spawn.log"),
+      maxWallMs: 60_000,
+      pollMs: 40,
+      summaryReady: async () => false,
+      onSpawn: async () => {
+        await new Promise((done) => setTimeout(done, 300));
+        written = true;
+      }
+    });
+    expect(outcome.stoppedBy).toBe("exit");
+    expect(written).toBe(true);
   });
 });

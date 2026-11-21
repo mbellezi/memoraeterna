@@ -59,13 +59,18 @@ export class ArmRunnerError extends Error {
   }
 }
 
-/** Exit codes of `--arm`: 0 the arm ran and its record is filed; 1 refused; 3 the cumulative stop; 4 the run failed; 5 the lock. */
+/**
+ * Exit codes of `--arm` (and of every mode that meets the same stop): 0 the arm ran and its record is filed; 1 refused
+ * (a named reason, no state changed); 3 the cumulative stop; 4 the run failed (no summary); 5 the machine lock or another
+ * local-model process; 6 the paid Decisions route was used: a hard stop of the whole A/B (D53 R8), nothing clears it by a flag.
+ */
 export const armExitCodes = {
   ok: 0,
   refused: 1,
   cumulativeStop: 3,
   appFailed: 4,
-  lockHeld: 5
+  lockHeld: 5,
+  paidRoute: 6
 } as const;
 
 export const runRecordSchema = z.object({
@@ -114,6 +119,8 @@ export const armRecordSchema = z.object({
   stoppedBy: z.string().nullable().optional(),
   /** The app's process group (the child is its own group leader), filed at launch: --arm-finish refuses while it lives. */
   pgid: z.number().int().positive().nullable().optional(),
+  /** The machine's boot time (seconds, `sysctl kern.boottime`) when the group was filed: a pgid of an earlier boot is gone. */
+  bootTime: z.number().int().positive().nullable().optional(),
   cumulativeBefore: z.number().int().nonnegative(),
   cumulativeStopTokens: z.number().int().positive(),
   startedAt: z.string(),
@@ -440,11 +447,81 @@ async function headOf(root: string): Promise<string> {
   return output;
 }
 
+export const paidRouteFileName = "paid-route.json";
+
+/**
+ * The paid Decisions route was used (D53 R8): the report files this (names, counts and tokens only, never a key) and every
+ * arm of the run refuses while it exists. Nothing clears it by a flag; the orchestrator moves it aside by hand after looking.
+ */
+export async function writePaidRoute(
+  root: string,
+  run: string,
+  input: { arm: ArmName; attempt: 1 | 2; rows: number; tokens: number }
+): Promise<string> {
+  const path = join(abFolder(root, run), paidRouteFileName);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(
+    path,
+    `${JSON.stringify({ format: "memora-ab-paid-route", version: 1, ...input, filedAt: new Date().toISOString() }, null, 2)}\n`,
+    { flag: "wx" }
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  return path;
+}
+
+/** What shows that the paid route was used under a run, or null: the file, a summary, a cassette or an export. */
+export async function findPaidRoute(root: string, run: string): Promise<string | null> {
+  const file = join(abFolder(root, run), paidRouteFileName);
+  if (existsSync(file)) return `${paidRouteFileName} is filed (${file})`;
+  for (const arm of armNames)
+    for (const attempt of await readArmAttempts(root, run, arm)) {
+      const name = basename(attempt.dir);
+      if (attempt.decisionsTokens > 0)
+        return `${name}'s golden summary counts ${attempt.decisionsTokens} Decisions tokens`;
+      const recorded = await cassetteSpent(
+        join(resolve(root), attempt.record.cassette),
+        new Date(attempt.record.startedAt || 0)
+      );
+      if (recorded.decisions > 0)
+        return `${name}'s cassette recorded ${recorded.decisions} Decisions tokens`;
+      const exportPath = join(attempt.dir, "export.json");
+      if (existsSync(exportPath)) {
+        let calls: Array<{ provider?: unknown; lane?: unknown }> = [];
+        try {
+          calls =
+            (JSON.parse(await readFile(exportPath, "utf8")) as { calls?: typeof calls }).calls ??
+            [];
+        } catch {
+          // An export that does not parse is the export mode's to refuse, not this stop's.
+        }
+        const rows = calls.filter(
+          (call) =>
+            call.provider === defaultDecisionsLimits.providerId ||
+            call.lane === `remote:${defaultDecisionsLimits.providerId}`
+        ).length;
+        if (rows > 0) return `${name}'s export holds ${rows} rows on the Decisions route`;
+      }
+    }
+  return null;
+}
+
+/** Refuses, exit 6, every arm of a run that used the paid route: a hard stop with no flag that clears it. */
+export async function assertNoPaidRoute(root: string, run: string): Promise<void> {
+  const found = await findPaidRoute(root, run);
+  if (found)
+    throw new ArmRunnerError(
+      `the paid Decisions route was used under run ${run} (${found}): this is a HARD STOP of the whole A/B (D53 R8). No arm runs and no flag clears it: the orchestrator must look at how it was switched on (a knob, a stored opt-in); the file ${paidRouteFileName} is moved aside by hand only after that`,
+      armExitCodes.paidRoute
+    );
+}
+
 /** Plans an arm: every precondition, the env lines, the cassette (a dry run of the strip) and the command. Writes nothing. */
 export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   const checks: string[] = [];
   const root = resolve(request.root);
   const run = await readRunRecord(root, request.run);
+  await assertNoPaidRoute(root, request.run);
   const spec = armSpecs[request.arm];
 
   if (!hex64.test(request.helperSha256))
@@ -515,6 +592,11 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     };
     if (validity.valid !== false)
       throw new ArmRunnerError(`${request.arm}'s first attempt is valid: it does not run again`);
+    const base = (validity.reasons ?? []).find((reason) => reason.kind === "refused_base");
+    if (base)
+      throw new ArmRunnerError(
+        `${request.arm}'s first attempt is void because the base is not the registered subject (${(base as { detail?: string }).detail ?? "refused_base"}): a rerun cannot fix it`
+      );
     attempt = 2;
     capDoubled = (validity.reasons ?? []).some((reason) => reason.kind === "token_limit");
   }
@@ -777,8 +859,11 @@ export async function superviseChild(options: SuperviseOptions): Promise<AppOutc
         detached: true,
         stdio: ["ignore", log, log]
       });
-      if (child.pid !== undefined)
-        void Promise.resolve(options.onSpawn?.(child.pid)).catch(() => undefined);
+      // The record of the group id is awaited before the outcome is returned, so the final record never races it.
+      const spawnWrite: Promise<void> =
+        child.pid !== undefined
+          ? Promise.resolve(options.onSpawn?.(child.pid)).catch(() => undefined)
+          : Promise.resolve();
       let stoppedBy: string | null = null;
       let killTimer: NodeJS.Timeout | null = null;
       let doneSince: number | null = null;
@@ -829,7 +914,9 @@ export async function superviseChild(options: SuperviseOptions): Promise<AppOutc
       });
       child.on("close", (code) => {
         finish();
-        resolveOutcome({ exitCode: code, stoppedBy: stoppedBy ?? "exit" });
+        void spawnWrite.then(() =>
+          resolveOutcome({ exitCode: code, stoppedBy: stoppedBy ?? "exit" })
+        );
       });
     });
   } finally {
@@ -1009,6 +1096,8 @@ export async function runArm(
     const logPath = join(plan.folder, "app.log");
     let outcome: AppOutcome;
     let pgid: number | null = null;
+    let spawnWrite: Promise<void> = Promise.resolve();
+    const bootTime = machineBootTime();
     try {
       outcome = await deps.startApp({
         cwd: root,
@@ -1017,12 +1106,13 @@ export async function runArm(
         maxWallMs: (plan.record.maxWallMinutes ?? defaultMaxWallMinutes) * 60_000,
         summaryReady: async () => (await findGoldenSummary(root, startedAt)) !== null,
         // The group id is filed the moment the app exists, so --arm-finish can tell a live app from a dead one.
-        onSpawn: async (pid) => {
+        onSpawn: (pid) => {
           pgid = pid;
-          await writeFile(
+          spawnWrite = writeFile(
             join(plan.folder, "arm.json"),
-            `${JSON.stringify({ ...record, pgid: pid }, null, 2)}\n`
+            `${JSON.stringify({ ...record, pgid: pid, bootTime }, null, 2)}\n`
           );
+          return spawnWrite;
         }
       });
     } catch (error) {
@@ -1031,6 +1121,8 @@ export async function runArm(
         stoppedBy: `error:${error instanceof Error ? error.message : String(error)}`
       };
     }
+    // The group id's write is finished before the final record is written over it.
+    await spawnWrite.catch(() => undefined);
     const stoppedBy = outcome.stoppedBy ?? "exit";
     const summaryPath = await findGoldenSummary(root, startedAt);
     let copied: string | null = null;
@@ -1041,8 +1133,33 @@ export async function runArm(
     }
     await writeFile(
       join(plan.folder, "arm.json"),
-      `${JSON.stringify({ ...record, pgid, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
+      `${JSON.stringify({ ...record, pgid, bootTime, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
     );
+    // The paid route is a hard stop of the whole A/B (D53 R8): filed and exit 6, before anything else is said of the arm.
+    if (copied) {
+      const summaryFacts = JSON.parse(await readFile(join(plan.folder, copied), "utf8")) as {
+        cassette?: { liveDecisionsTokens?: number };
+      };
+      const recorded = await cassetteSpent(plan.cassetteAbsolute, startedAt);
+      const tokens = Math.max(
+        Number(summaryFacts.cassette?.liveDecisionsTokens ?? 0),
+        recorded.decisions
+      );
+      if (tokens > 0) {
+        const file = await writePaidRoute(root, request.run, {
+          arm: request.arm,
+          attempt: plan.record.attempt,
+          rows: 0,
+          tokens
+        });
+        return {
+          plan,
+          exitCode: armExitCodes.paidRoute,
+          summaryPath: join(plan.folder, copied),
+          message: `${request.arm}: the paid Decisions route was used (${tokens} tokens): HARD STOP of the whole A/B (D53 R8), filed as ${file}; no arm runs and no flag clears it, the orchestrator must look`
+        };
+      }
+    }
     if (!copied) {
       await fileNoSummary(plan.folder, `the app ended by ${stoppedBy} (exit ${outcome.exitCode})`);
       return {
@@ -1076,7 +1193,37 @@ export interface FinishRequest {
   groupAlive?: ((pgid: number) => boolean) | undefined;
   /** Other Memora apps and local-model jobs, for a record without a group id (tests replace it). */
   otherJobs?: (() => string[]) | undefined;
+  /** The machine's boot time in seconds (tests replace it). */
+  bootTime?: (() => number | null) | undefined;
+  /** The command of a process group's leader, or null when it is gone (tests replace it). */
+  leaderCommand?: ((pgid: number) => string | null) | undefined;
 }
+
+/** The machine's boot time in seconds (`sysctl -n kern.boottime`), or null when it cannot be read. */
+export function machineBootTime(): number | null {
+  try {
+    const text = execFileSync("sysctl", ["-n", "kern.boottime"], { encoding: "utf8" });
+    const seconds = /sec = (\d+)/u.exec(text)?.[1];
+    return seconds ? Number(seconds) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The command line of a process group's leader (the leader's pid is the group id), or null when it is gone. */
+export function groupLeaderCommand(pgid: number): string | null {
+  try {
+    const text = execFileSync("ps", ["-o", "command=", "-p", String(pgid)], {
+      encoding: "utf8"
+    }).trim();
+    return text === "" ? null : text;
+  } catch {
+    return null;
+  }
+}
+
+/** What the leader of this runner's app group looks like: `npm run dev -w @app/desktop`. */
+export const ownAppLeader = /\brun dev\b.*@app\/desktop/u;
 
 /** True while the process group has a member (signal 0 to the negative id). */
 export function groupAlive(pgid: number): boolean {
@@ -1123,10 +1270,21 @@ export async function finishArm(
   // The runner's death does not stop the app: refuse while its process group still has a member (a filed void arm that
   // keeps spending would be the worst case), or, for a record without a group id, while another Memora app runs.
   if (record.pgid) {
-    if ((request.groupAlive ?? groupAlive)(record.pgid))
-      throw new ArmRunnerError(
-        `${request.arm}'s app (process group ${record.pgid}) is still running and spending: stop it (kill -TERM -${record.pgid}) before finishing the arm`
-      );
+    // A group id filed under an earlier boot is gone: the number may belong to anything now.
+    const boot = (request.bootTime ?? machineBootTime)();
+    const sameBoot = record.bootTime == null || boot === null || record.bootTime === boot;
+    if (sameBoot && (request.groupAlive ?? groupAlive)(record.pgid)) {
+      const leader = (request.leaderCommand ?? groupLeaderCommand)(record.pgid);
+      if (leader === null)
+        throw new ArmRunnerError(
+          `${request.arm}'s process group ${record.pgid} still has a live member and its leader is gone, so nothing says whose it is: look at it (ps -g ${record.pgid}) before finishing the arm; no stop command is offered`
+        );
+      if (ownAppLeader.test(leader))
+        throw new ArmRunnerError(
+          `${request.arm}'s app (process group ${record.pgid}, leader "${leader.slice(0, 120)}") is still running and spending: stop it (kill -TERM -${record.pgid}) before finishing the arm`
+        );
+      // A leader that is not this app's: the number was reused by another process, and the app is gone.
+    }
   } else {
     const others = (request.otherJobs ?? realOtherModelJobs)();
     if (others.length > 0)

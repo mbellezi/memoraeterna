@@ -154,12 +154,22 @@ describe("the registration's numbers", () => {
     // D53 (2026-11-21, before A1) carries the seven rulings the amended sentences cite.
     const rulings = decisionsText.replace(/\s+/gu, " ");
     expect(rulings).toContain("| D53 |");
-    for (const ruling of ["**R1**", "**R2**", "**R3**", "**R4**", "**R5**", "**R6**", "**R7**"])
+    for (const ruling of [
+      "**R1**",
+      "**R2**",
+      "**R3**",
+      "**R4**",
+      "**R5**",
+      "**R6**",
+      "**R7**",
+      "**R8**"
+    ])
       expect(rulings).toContain(ruling);
     expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R1)");
     expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R2)");
     expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R3)");
     expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R4)");
+    expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R8)");
     // R6 and R7 are dated amendment lines of section 10 ("Ingestion A/B rulings added before A1").
     const kpi = readFileSync(
       fileURLToPath(new URL("../../docs/kpi-f6.md", import.meta.url)),

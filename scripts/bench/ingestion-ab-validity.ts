@@ -41,6 +41,32 @@ export class ArmInputError extends Error {
 }
 
 /**
+ * The paid Decisions route was used (D53 R8): a HARD STOP of the whole A/B, never a rerun, because a second attempt
+ * would spend on the paid API again. No validity is filed; the report writes `paid-route.json` and every arm refuses.
+ */
+export class PaidRouteError extends ArmInputError {
+  public readonly rows: number;
+  public readonly tokens: number;
+  public constructor(message: string, rows: number, tokens: number) {
+    super(message);
+    this.name = "PaidRouteError";
+    this.rows = rows;
+    this.tokens = tokens;
+  }
+}
+
+/**
+ * A record that is not what the launch or the build promised (a replay instead of a record, no record lanes, a cap that
+ * is not the registered one): it would repeat on a rerun, so it is a named hard stop for the arm, not a void.
+ */
+export class ArmConfigurationError extends ArmInputError {
+  public constructor(message: string) {
+    super(message);
+    this.name = "ArmConfigurationError";
+  }
+}
+
+/**
  * A note or embedding call with no monitoring row: whether the cassette served it is unknown, so the arm is neither
  * void nor valid. The tools refuse to read it (the monitoring gap is looked at, not rerun away).
  */
@@ -210,7 +236,10 @@ export type VoidReason =
 
 /** Reasons that are not about the arm's calls: it left no summary, or an input guard refused to read it. */
 export type InputVoidReason =
-  { kind: "no_golden_summary"; detail: string } | { kind: "refused_input"; detail: string };
+  | { kind: "no_golden_summary"; detail: string }
+  | { kind: "refused_input"; detail: string }
+  /** A property of the base (subject shape, duplicate source ids): a rerun cannot fix it. */
+  | { kind: "refused_base"; detail: string };
 
 export type FailedRows = Array<{ task: string; lane: string; calls: number }>;
 
@@ -222,6 +251,8 @@ export function describeVoid(reason: VoidReason): string {
       return `no golden summary: ${reason.detail}`;
     case "refused_input":
       return `an input guard refused the arm (it runs again once, as any void): ${reason.detail}`;
+    case "refused_base":
+      return `the base is not the registered subject (a rerun cannot fix it): ${reason.detail}`;
     case "token_limit":
       return "stopped on its per-arm token cap (token_limit)";
     case "live_note_layer_call":
@@ -365,6 +396,15 @@ export function voidValidity(
   };
 }
 
+/** The same classification, void because the base is not the registered subject (a rerun cannot fix it). */
+export function withBase(validity: ArmValidity, detail: string): ArmValidity {
+  return {
+    ...validity,
+    valid: false,
+    reasons: [...validity.reasons, { kind: "refused_base", detail }]
+  };
+}
+
 /** The same classification, void because an input guard refused to read the arm (D53-era round 2: a refusal is a void). */
 export function withRefusal(validity: ArmValidity, detail: string): ArmValidity {
   return {
@@ -392,25 +432,25 @@ export function requireArmRecord(facts: ArmFacts): void {
       `${facts.arm}: a record run cannot diverge; this summary is not an arm's`
     );
   if (summary.cassette.mode !== "record")
-    throw new ArmInputError(
+    throw new ArmConfigurationError(
       `${facts.arm}: the run was a ${summary.cassette.mode}, not a record (MEMORA_AI_CASSETTE=record)`
     );
   if (summary.lanes !== goldenRecordLanesName)
-    throw new ArmInputError(
+    throw new ArmConfigurationError(
       `${facts.arm}: the record ran under lanes ${summary.lanes ?? "none stated"}, not ${goldenRecordLanesName}: the build lacks the golden record's lanes, so one retried stall could open the product's breaker and void the arm`
     );
   const allowed = facts.capDoubled ? spec.maxLiveTokens * 2 : spec.maxLiveTokens;
   if (facts.capDoubled && facts.attempt !== 2)
-    throw new ArmInputError(
+    throw new ArmConfigurationError(
       `${facts.arm}: only a rerun after a token_limit runs with the cap doubled`
     );
   if (facts.cap !== allowed)
-    throw new ArmInputError(
+    throw new ArmConfigurationError(
       `${facts.arm}: the cap ${facts.cap} is not the registered ${allowed}` +
         `${facts.capDoubled ? " (doubled after a token_limit)" : ""}`
     );
   if (summary.cassette.maxLiveTokens !== facts.cap)
-    throw new ArmInputError(
+    throw new ArmConfigurationError(
       `${facts.arm}: the run's summary says it ran under a cap of ${summary.cassette.maxLiveTokens}, not ${facts.cap}`
     );
   if (facts.arm !== "A1" && !facts.reference)
@@ -423,8 +463,10 @@ export function requireArmRecord(facts: ArmFacts): void {
     (call) => call.provider === defaultDecisionsLimits.providerId || call.lane === decisionsLane
   ).length;
   if ((summary.cassette.liveDecisionsTokens ?? 0) > 0 || paidRows > 0)
-    throw new ArmInputError(
-      `${facts.arm}: the paid Decisions route was used (${summary.cassette.liveDecisionsTokens ?? 0} tokens, ${paidRows} calls): F6 has $0 for it, and neither cap counts it; find the knob or the stored opt-in that switched it on`
+    throw new PaidRouteError(
+      `${facts.arm}: the paid Decisions route was used (${summary.cassette.liveDecisionsTokens ?? 0} tokens, ${paidRows} calls): F6 has $0 for it and neither cap counts it. This is a HARD STOP of the whole A/B (D53 R8): the orchestrator must look at how it was switched on (a knob, a stored opt-in) before anything else runs`,
+      paidRows,
+      summary.cassette.liveDecisionsTokens ?? 0
     );
   const unrecordedNote = facts.export.calls.filter(
     (call) =>

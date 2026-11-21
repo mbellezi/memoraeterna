@@ -45,7 +45,7 @@ import {
   writePanelRound,
   writePanelVerdict
 } from "./ingestion-ab-run.ts";
-import { parseGoldenSummary } from "./ingestion-ab-validity.ts";
+import { PaidRouteError, parseGoldenSummary } from "./ingestion-ab-validity.ts";
 
 export const ingestionAbUsage = `Usage: npm run ab:ingestion -- <mode> [options]
 
@@ -67,14 +67,16 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
         Writes run.json before the first arm: the build commit, the helper, the floor threshold, the dry run. The
         threshold and the no-lever dry run come from O1's report (the threshold is checked against the registered formula);
         without a report only the registered 0.85 is accepted and there is no dry run. The commit's tree must hold
-        apps/desktop/src/main/config/ingestion-levers.ts naming MEMORA_GRAPH_WINDOW (a build with T183).
+        apps/desktop/src/main/config/ingestion-levers.ts naming MEMORA_GRAPH_WINDOW (a build with T183) and
+        apps/desktop/src/main/services/topics-e2e/record-retry.ts holding goldenRecordLanes (the record's breaker).
 
   --arm <A1|A2|B1|B2|A3|L2a> --run <id> --profile <clone> --helper-sha256 <64 hex>
        --ranker-validated --credential-synced [--launch] [--cumulative-stop <n>] [--lock-file <path>]
        [--max-wall-minutes <n>]
         Plans the arm (default: starts and writes nothing) or, with --launch, runs it. Exit 0 filed, 1 refused,
         3 the cumulative stop is reached, 4 the app left no summary, 5 the machine lock is held or another local-model
-        process or Memora app runs. The app gets an allowlisted environment (PATH, HOME, USER, LOGNAME, SHELL, TMPDIR,
+        process or Memora app runs, 6 the paid Decisions route was used (a hard stop of the whole A/B, D53 R8: every arm
+        refuses while <run>/paid-route.json exists or a filed attempt shows the spend; no flag clears it). The app gets an allowlisted environment (PATH, HOME, USER, LOGNAME, SHELL, TMPDIR,
         TMP, TEMP, TERM, LANG, LANGUAGE, LC_*, __CF_USER_TEXT_ENCODING) plus the arm's own lines; a shell holding a
         MEMORA_*, OPENAI* or OPENAPI* name the arm does not set refuses the plan. The clone must be a real folder with no
         symbolic link on the way. The app runs in its own process group: SIGINT, SIGTERM and SIGHUP to this command stop
@@ -119,6 +121,7 @@ export interface IngestionAbIo {
   env?: Readonly<Record<string, string | undefined>>;
   /** Whether a build commit holds T183's levers, for --init-run (tests replace it). */
   commitHasLevers?: (root: string, commit: string) => Promise<boolean>;
+  commitHasLanes?: (root: string, commit: string) => Promise<boolean>;
   /** Whether a process lives, for --arm-finish (tests replace it). */
   alive?: (pid: number) => boolean;
   /** Whether the app's process group lives, and other Memora apps, for --arm-finish (tests replace them). */
@@ -301,6 +304,7 @@ export async function runIngestionAb(
         helperSha256: need(values["helper-sha256"], "--helper-sha256"),
         floorThreshold: positive(values["floor-threshold"], "--floor-threshold"),
         commitHasLevers: io.commitHasLevers,
+        commitHasLanes: io.commitHasLanes,
         o1: o1 as never,
         ...(io.now ? { now: io.now } : {})
       });
@@ -373,7 +377,12 @@ export async function runIngestionAb(
         exitCode: 2
       };
     const message = error instanceof Error ? error.message : String(error);
-    const exitCode = error instanceof ArmRunnerError ? error.exitCode : 1;
+    const exitCode =
+      error instanceof ArmRunnerError
+        ? error.exitCode
+        : error instanceof PaidRouteError
+          ? armExitCodes.paidRoute
+          : 1;
     return {
       stdout: "",
       stderr: `[ab:ingestion] refused: ${message.replace(/postgres(ql)?:\/\/\S+/giu, "postgres://***")}\n`,

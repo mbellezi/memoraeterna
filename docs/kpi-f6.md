@@ -725,6 +725,11 @@ Registered at `9207f945`. Deadline: before O-AB's first arm (the night of Mon 11
   retries on `graph_source_chunks` exceed its control's is flagged (information, no gate). D53, R5: A1's replayable rule
   stays (any failed row voids) and the arm report lists failed rows by task and lane beside the void reason.* A1 records with the first-run record retry ported to the
   golden runner (T182), so a transient remote failure is retried in the record, not left as a gap in CA1.
+  *Amended 2026-11-21 before A1 (D53, R8): a row on the paid Decisions route (an export row on provider
+  `openai-decisions`, a summary or a cassette that counts Decisions tokens) is a hard stop of the whole A/B, never a
+  rerun: the report files `paid-route.json` (arm, attempt, rows, tokens; no key), every arm refuses with exit code 6
+  while it exists or any filed attempt shows the spend, and no flag clears it; the orchestrator looks at how the route
+  was switched on and moves the file aside by hand.*
 - **Per-arm cap:** the golden runner refuses a record without `MEMORA_GOLDEN_MAX_TOKENS` and stops at it with
   `token_limit` (`golden-runner.ts:544-546,1593-1596`, verified): 1,200,000 for A1 and 900,000 for A2, B1, B2, A3 and
   L2a (about 1.5× each arm's forecast), written in the report before the arm. The cumulative stop (3.5M) is checked by

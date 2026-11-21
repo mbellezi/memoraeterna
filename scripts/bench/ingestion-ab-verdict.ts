@@ -81,6 +81,8 @@ export interface VoidPlaceholder {
   placeholder: true;
   facts: { arm: ArmName; attempt: 1 | 2 };
   validity: ArmValidity;
+  /** The live tokens the attempt spent, from its summary or its cassette, so the final table states the real spend. */
+  liveTokens?: number;
 }
 
 /** What a slot holds: a read attempt (valid or void) or a placeholder void. */
@@ -738,6 +740,24 @@ const emptyDecision = (): AbDecision => ({
 export function decideAb(ev: AbEvidence): AbDecision {
   const decision = emptyDecision();
   const log = decision.log;
+
+  // 0. A property of the base that no rerun can fix (round 3, item 3): the comparison is inconclusive and names it.
+  for (const [name, attempts] of Object.entries(ev.slots))
+    for (const attempt of attempts ?? []) {
+      const base = attempt.validity.reasons.find((reason) => reason.kind === "refused_base");
+      if (base)
+        return {
+          ...decision,
+          status: "final",
+          verdict: "inconclusive",
+          e3: "unresolved",
+          ownerTold: true,
+          log: [
+            ...log,
+            `${name} attempt ${attempt.facts.attempt} is void because the base is not the registered subject (${(base as { detail: string }).detail}): the comparison is inconclusive and the orchestrator must look at the base; a rerun cannot fix it`
+          ]
+        };
+    }
 
   // 1. The control that records CA1.
   const a1Slot = resolveSlot("A1", ev.slots.A1);

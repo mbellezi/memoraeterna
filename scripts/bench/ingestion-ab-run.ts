@@ -8,13 +8,16 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { measureGraphShare, windowedPromptIds } from "../golden/graph-salvage-share.ts";
-import type { R30Result } from "../golden/r30.ts";
+import { R30InputError, type R30Result } from "../golden/r30.ts";
 import {
   ArmRunnerError,
   abFolder,
+  armExitCodes,
   armFolderName,
   armRecordSchema,
+  cassetteSpent,
   readRunRecord,
+  writePaidRoute,
   runRecordSchema,
   type ArmRecord,
   type RunRecord
@@ -42,8 +45,11 @@ import {
   classifyArm,
   describeVoid,
   parseGoldenSummary,
+  ArmConfigurationError,
+  PaidRouteError,
   UnrecordedCallsError,
   voidValidity,
+  withBase,
   withRefusal,
   type ArmFacts,
   type ArmValidity,
@@ -82,6 +88,8 @@ export interface InitRunInput {
     | undefined;
   /** Whether the build commit's tree holds T183's levers; the command reads the repository, tests replace it. */
   commitHasLevers?: ((root: string, commit: string) => Promise<boolean>) | undefined;
+  /** Whether the build commit's tree holds `goldenRecordLanes`; the command reads the repository, tests replace it. */
+  commitHasLanes?: ((root: string, commit: string) => Promise<boolean>) | undefined;
   now?: () => Date;
 }
 
@@ -89,13 +97,29 @@ export const leversFile = "apps/desktop/src/main/config/ingestion-levers.ts";
 
 /** True when `commit`'s tree holds the levers file naming `MEMORA_GRAPH_WINDOW` (T183's merge is in the build). */
 export async function gitCommitHasLevers(root: string, commit: string): Promise<boolean> {
+  return gitCommitHolds(root, commit, leversFile, "MEMORA_GRAPH_WINDOW");
+}
+
+export const lanesFile = "apps/desktop/src/main/services/topics-e2e/record-retry.ts";
+
+/** True when `commit`'s tree holds the golden record's lanes decision (`goldenRecordLanes`, the breaker patch). */
+export async function gitCommitHasLanes(root: string, commit: string): Promise<boolean> {
+  return gitCommitHolds(root, commit, lanesFile, "goldenRecordLanes");
+}
+
+async function gitCommitHolds(
+  root: string,
+  commit: string,
+  file: string,
+  needle: string
+): Promise<boolean> {
   const { execFile } = await import("node:child_process");
   return new Promise<boolean>((resolveHas) => {
     execFile(
       "git",
-      ["show", `${commit}:${leversFile}`],
-      { cwd: root, maxBuffer: 1_000_000 },
-      (error, stdout) => resolveHas(!error && stdout.includes("MEMORA_GRAPH_WINDOW"))
+      ["show", `${commit}:${file}`],
+      { cwd: root, maxBuffer: 2_000_000 },
+      (error, stdout) => resolveHas(!error && stdout.includes(needle))
     );
   });
 }
@@ -112,6 +136,10 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
   if (!(await (input.commitHasLevers ?? gitCommitHasLevers)(input.root, input.commit)))
     throw new ArmRunnerError(
       `the build commit ${input.commit.slice(0, 8)} does not hold ${leversFile} naming MEMORA_GRAPH_WINDOW: it is a build before T183's merge, on which every lever arm would run as a control`
+    );
+  if (!(await (input.commitHasLanes ?? gitCommitHasLanes)(input.root, input.commit)))
+    throw new ArmRunnerError(
+      `the build commit ${input.commit.slice(0, 8)} does not hold goldenRecordLanes in ${lanesFile}: it is a build before the golden record's lanes patch, on which one retried stall could open the product's breaker and every arm's record would be refused`
     );
   let floorThreshold: number;
   let floorSource: string;
@@ -170,10 +198,16 @@ export interface LoadedAttempt {
   attempt: SlotAttempt;
 }
 
-const placeholderOf = (arm: ArmName, attempt: 1 | 2, reason: InputVoidReason): SlotAttempt => ({
+const placeholderOf = (
+  arm: ArmName,
+  attempt: 1 | 2,
+  reason: InputVoidReason,
+  liveTokens = 0
+): SlotAttempt => ({
   placeholder: true,
   facts: { arm, attempt },
-  validity: voidValidity(arm, attempt, [reason])
+  validity: voidValidity(arm, attempt, [reason]),
+  liveTokens
 });
 
 /** The attempt behind a loaded one when it was read and is valid; null for a void or a placeholder. */
@@ -206,10 +240,17 @@ export async function loadAttempt(
     return {
       dir,
       record,
-      attempt: placeholderOf(arm, attempt, {
-        kind: "no_golden_summary",
-        detail: `the app ended by ${record.stoppedBy ?? "an unknown stop"} (exit ${record.exitCode ?? "none"}) and left none`
-      })
+      attempt: placeholderOf(
+        arm,
+        attempt,
+        {
+          kind: "no_golden_summary",
+          detail: `the app ended by ${record.stoppedBy ?? "an unknown stop"} (exit ${record.exitCode ?? "none"}) and left none`
+        },
+        // No summary: what the attempt's cassette recorded since it started is the spend that is known.
+        (await cassetteSpent(join(resolve(root), record.cassette), new Date(record.startedAt || 0)))
+          .live
+      )
     };
   const summary = parseGoldenSummary(
     await readJson(
@@ -239,12 +280,24 @@ export async function loadAttempt(
   try {
     validity = classifyArm(facts);
   } catch (error) {
-    // A record that is not an arm's (a replay, a cap that is not the registered one): void, and it runs again once.
-    if (!(error instanceof ArmInputError) || error instanceof UnrecordedCallsError) throw error;
+    // The refusals that a rerun cannot cure stay refusals: the paid route (a hard stop of the whole A/B, D53 R8), a
+    // configuration the build or the launch got wrong, and a monitoring gap. Any other input problem files a void.
+    if (
+      !(error instanceof ArmInputError) ||
+      error instanceof UnrecordedCallsError ||
+      error instanceof PaidRouteError ||
+      error instanceof ArmConfigurationError
+    )
+      throw error;
     return {
       dir,
       record,
-      attempt: placeholderOf(arm, attempt, { kind: "refused_input", detail: error.message })
+      attempt: placeholderOf(
+        arm,
+        attempt,
+        { kind: "refused_input", detail: error.message },
+        summary.cassette.liveTokens
+      )
     };
   }
   const cassette = join(resolve(root), record.cassette);
@@ -271,8 +324,11 @@ export async function loadAttempt(
     try {
       metricsOf(read);
     } catch (error) {
-      if (!(error instanceof ArmInputError)) throw error;
-      read.validity = withRefusal(validity, error.message);
+      // The base's own shape (subject, duplicate ids) is not the arm's: no rerun fixes it, so it is a named void the
+      // verdict reads as inconclusive (round 3, item 3).
+      if (error instanceof R30InputError) read.validity = withBase(validity, error.message);
+      else if (error instanceof ArmInputError) read.validity = withRefusal(validity, error.message);
+      else throw error;
     }
   }
   return { dir, record, attempt: read };
@@ -575,7 +631,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
   if (isPlaceholder(read))
     return {
       ...base,
-      liveTokens: 0,
+      liveTokens: read.liveTokens ?? 0,
       r30: null,
       notesDigest: null,
       entities: null,
@@ -652,7 +708,9 @@ export function retryFlags(arms: readonly ArmReport[]): string[] {
   ];
   const graphRetries = (arm: ArmReport | undefined) =>
     Number(arm?.recordRetries?.byTask?.["knowledge-graph-generation"] ?? 0);
-  const last = (name: ArmName) => arms.filter((arm) => arm.arm === name).at(-1);
+  // The valid attempt only: a void attempt's retries say nothing of the arm the verdict reads.
+  const last = (name: ArmName) =>
+    arms.filter((arm) => arm.arm === name && arm.validity.valid).at(-1);
   return pairs.flatMap(([lever, control]) =>
     last(lever) && last(control) && graphRetries(last(lever)) > graphRetries(last(control))
       ? [
@@ -726,7 +784,22 @@ export async function writeArmReport(
         `${arm} attempt ${attempt} never finished: file it with --arm-finish ${arm} --run ${run} first`
       );
   }
-  const loaded = await loadSingleAttempt(root, run, arm, attempt);
+  let loaded: LoadedAttempt | null;
+  try {
+    loaded = await loadSingleAttempt(root, run, arm, attempt);
+  } catch (error) {
+    // The paid route is a hard stop of the whole A/B (D53 R8): filed for every arm to see, exit 6, no validity filed.
+    if (error instanceof PaidRouteError) {
+      const file = await writePaidRoute(root, run, {
+        arm,
+        attempt,
+        rows: error.rows,
+        tokens: error.tokens
+      });
+      throw new ArmRunnerError(`${error.message}; filed as ${file}`, armExitCodes.paidRoute);
+    }
+    throw error;
+  }
   if (!loaded) throw new ArmInputError(`${arm} attempt ${attempt} is not filed under ${run}`);
   // The classification already holds the input guards (loadAttempt runs them): an arm they refuse is filed void with a
   // refused_input reason, so it runs again once, as any void, and no later arm is planned on it.

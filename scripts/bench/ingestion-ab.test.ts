@@ -25,6 +25,7 @@ const cli = (args: string[], io: IngestionAbIo = {}) =>
   runIngestionAb(["--root", root, ...args], {
     env: { PATH: "/usr/bin" },
     commitHasLevers: async () => true,
+    commitHasLanes: async () => true,
     ...io
   });
 
