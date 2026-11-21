@@ -2,21 +2,21 @@ import { noteRelationStateSql } from "@app/db";
 
 import {
   aggregateAi,
-  aggregateAutomation,
   aggregateJobs,
   aggregateMatching,
   aggregateRuns,
   aggregateStages,
-  aggregateWiki,
   matchingOperationSpans,
   type AiRunRow,
-  type AutomationRunRow,
   type JobRow,
   type OperationSpan,
   type RunRow,
-  type StageRow,
-  type WikiPageRow
+  type StageRow
 } from "./aggregate.js";
+import type { Db } from "./db.js";
+import { SchemaInfo } from "./db.js";
+import type { KpiLine } from "./lines.js";
+import { inboxCountLines, stuckJobsLine, treeLines } from "./reads-db.js";
 import type {
   DatabaseInfo,
   JobsSection,
@@ -33,46 +33,7 @@ import type {
  * cannot be measured is listed in `gaps` instead of failing the run.
  */
 
-export interface Db {
-  query<T = Record<string, unknown>>(
-    text: string,
-    values?: readonly unknown[]
-  ): Promise<{ rows: T[] }>;
-}
-
-export class SchemaInfo {
-  public constructor(private readonly columns: ReadonlyMap<string, ReadonlySet<string>>) {}
-
-  public static async load(db: Db): Promise<SchemaInfo> {
-    const { rows } = await db.query<{ table_name: string; column_name: string }>(
-      `select table_name, column_name from information_schema.columns where table_schema = 'public'`
-    );
-    const columns = new Map<string, Set<string>>();
-    for (const row of rows) {
-      const set = columns.get(row.table_name);
-      if (set) set.add(row.column_name);
-      else columns.set(row.table_name, new Set([row.column_name]));
-    }
-    return new SchemaInfo(columns);
-  }
-
-  public hasTable(table: string): boolean {
-    return this.columns.has(table);
-  }
-
-  public hasColumns(table: string, ...columns: string[]): boolean {
-    const present = this.columns.get(table);
-    return !!present && columns.every((column) => present.has(column));
-  }
-
-  /** Describes what is missing, or null when the table has all the columns. */
-  public missing(table: string, ...columns: string[]): string | null {
-    const present = this.columns.get(table);
-    if (!present) return `missing table ${table}`;
-    const absent = columns.filter((column) => !present.has(column));
-    return absent.length > 0 ? `${table} lacks ${absent.join(", ")}` : null;
-  }
-}
+export { SchemaInfo, type Db } from "./db.js";
 
 export interface CollectOptions {
   /** Instant that "now" means for stuck-job detection; null derives it from recorded activity. */
@@ -86,6 +47,21 @@ export interface CollectOptions {
     readonly provenance: DatabaseInfo["provenance"];
   };
   readonly now?: () => Date;
+  /** Reads KPI lines from this database into `kpis` (`reads-db.ts`); omitted, `kpis` is empty. */
+  readonly kpis?: KpiReadOptions;
+}
+
+export interface KpiReadOptions {
+  /** The step of `plan.json` that leaves the database. */
+  readonly step: string;
+  /** The profile (`env-c`, `env-g`, `env-f`, `soak-style`, `fr2`, `base-j`). */
+  readonly profile: string;
+  /** Shape and Unsorted gate on this database (only the soak-style end, per `soakStyleShapeGating`). */
+  readonly shapeGating?: boolean;
+  /** Also read the jobs left stuck at the end state (the soak-style database). */
+  readonly stuckJobs?: boolean;
+  /** Also time the Inbox count (ENV-C, Q38); the number is the timed reads. */
+  readonly inboxCount?: boolean | { readonly repeats: number };
 }
 
 type Requirement = readonly [table: string, ...columns: string[]];
@@ -498,94 +474,6 @@ class Collector {
     });
   }
 
-  // --- Wiki structure ------------------------------------------------------------------------
-
-  public wiki() {
-    return this.section("wiki", [["wiki_pages", "parent_id", "archived", "kind"]], async () => {
-      const hasManagement = this.schema.hasColumns("wiki_pages", "management");
-      const hasRole = this.schema.hasColumns("wiki_pages", "role");
-      const pages = (
-        await this.rows<{
-          id: string;
-          parent_id: string | null;
-          archived: boolean;
-          management: string | null;
-          role: string | null;
-          kind: string;
-        }>(
-          `select id::text as id, parent_id::text as parent_id, archived,
-                  ${hasManagement ? "management" : "null::text"} as management,
-                  ${hasRole ? "role" : "null::text"} as role, kind
-           from wiki_pages`
-        )
-      ).map((row): WikiPageRow => ({
-        id: row.id,
-        parentId: row.parent_id,
-        archived: row.archived,
-        management: row.management,
-        role: row.role,
-        kind: row.kind
-      }));
-      if (!hasManagement)
-        this.gaps.push(
-          "wiki: wiki_pages lacks management, so AI orphan roots cannot be told apart"
-        );
-
-      const notes = await this.part(
-        "wiki.noteReachability",
-        [
-          ["atomic_notes", "status"],
-          ["wiki_memberships", "page_id", "target_kind", "target_id"]
-        ],
-        async () => {
-          const current = this.schema.hasColumns("atomic_notes", "supersession_status")
-            ? "n.supersession_status = 'current' and n.status not in ('rejected', 'archived')"
-            : "n.status not in ('rejected', 'archived')";
-          const [row] = await this.rows<{ current: number; in_membership: number }>(
-            `select count(*) filter (where ${current})::int as current,
-                    count(*) filter (where ${current} and exists (
-                      select 1 from wiki_memberships m join wiki_pages p on p.id = m.page_id
-                      where not p.archived and m.target_kind = 'atomic_note' and m.target_id = n.id
-                    ))::int as in_membership
-             from atomic_notes n`
-          );
-          return { current: row?.current ?? 0, inMembership: row?.in_membership ?? 0 };
-        }
-      );
-
-      const sources = await this.part(
-        "wiki.sourceToc",
-        [["source_items"], ["wiki_pages", "toc_owner_kind", "toc_owner_id"]],
-        async () => {
-          const [row] = await this.rows<{ total: number; with_toc: number }>(
-            `select count(*)::int as total,
-                    count(*) filter (where exists (
-                      select 1 from wiki_pages p
-                      where not p.archived and p.toc_owner_kind = 'source' and p.toc_owner_id = s.id
-                    ))::int as with_toc
-             from source_items s`
-          );
-          return { total: row?.total ?? 0, withToc: row?.with_toc ?? 0 };
-        }
-      );
-      return aggregateWiki(pages, notes, sources);
-    });
-  }
-
-  // --- Maintenance and organization ----------------------------------------------------------
-
-  public automation(table: "organization_runs" | "maintenance_runs") {
-    return this.section(table, [[table, "status", "checkpoint"]], async () =>
-      aggregateAutomation(
-        (
-          await this.rows<{ status: string; reason: string | null }>(
-            `select status, nullif(checkpoint ->> 'error', '') as reason from ${table}`
-          )
-        ).map((row): AutomationRunRow => row)
-      )
-    );
-  }
-
   // --- Jobs ----------------------------------------------------------------------------------
 
   public jobs(asOf: Date, stuckMinutes: number): Promise<Section<JobsSection>> {
@@ -749,15 +637,14 @@ export async function collectKpi(db: Db, options: CollectOptions): Promise<KpiRe
   const ai = await collector.ai();
   const matching = await collector.matching();
   const topics = await collector.topics(asOf.date ?? now);
-  const wiki = await collector.wiki();
-  const organization = await collector.automation("organization_runs");
-  const maintenance = await collector.automation("maintenance_runs");
   const jobs = asOf.date
     ? await collector.jobs(asOf.date, options.stuckMinutes)
     : await collector.jobs(now, options.stuckMinutes);
 
+  const kpis = await readKpis(db, options.kpis, { topics, jobs });
+
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now.toISOString(),
     asOf: { value: asOf.date?.toISOString() ?? null, basis: asOf.basis },
     database,
@@ -766,10 +653,30 @@ export async function collectKpi(db: Db, options: CollectOptions): Promise<KpiRe
     ai,
     matching,
     topics,
-    wiki,
-    organization,
-    maintenance,
     jobs,
+    kpis,
     gaps: [...new Set(collector.gaps)]
   };
+}
+
+async function readKpis(
+  db: Db,
+  options: KpiReadOptions | undefined,
+  sections: { topics: Section<TopicsKpi>; jobs: Section<JobsSection> }
+): Promise<KpiLine[]> {
+  if (!options) return [];
+  const where = { step: options.step, profile: options.profile };
+  return [
+    ...treeLines(sections.topics, {
+      ...where,
+      ...(options.shapeGating === undefined ? {} : { shapeGating: options.shapeGating })
+    }),
+    ...(options.stuckJobs ? [stuckJobsLine(sections.jobs, where)] : []),
+    ...(options.inboxCount
+      ? await inboxCountLines(db, {
+          ...where,
+          ...(typeof options.inboxCount === "object" ? { repeats: options.inboxCount.repeats } : {})
+        })
+      : [])
+  ];
 }

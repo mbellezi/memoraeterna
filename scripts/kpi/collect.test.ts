@@ -48,7 +48,6 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
   let manager: PostgresSidecarManager;
   let pool: PgPool;
   let report: KpiReport;
-  let current: KpiReport;
   let connectionString = "";
 
   beforeAll(async () => {
@@ -68,11 +67,6 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
     await runMigrations(pool, join(root, "packages/db/drizzle"), {
       seedFolder: join(root, "packages/db/seed")
     });
-    // The current schema has no legacy wiki or run tables (migration 0063).
-    current = await collectKpi(pool, options());
-    // Then the tables of a profile restored from a backup taken before the drop, reduced to the
-    // columns the collector reads, so its wiki and run sections keep a test.
-    await createLegacyTables(pool);
     await seed(pool);
     await seedTopicTree(pool);
     report = await collectKpi(pool, options());
@@ -205,44 +199,6 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
     expect(markdown).toContain("fail: reachability, itemsWithoutPrimary, hardViolations");
   });
 
-  it("reports the dropped wiki and run sections as unavailable on the current schema", () => {
-    expect(current.wiki).toEqual({ available: false, reason: "missing table wiki_pages" });
-    expect(current.organization).toEqual({
-      available: false,
-      reason: "missing table organization_runs"
-    });
-    expect(current.maintenance).toEqual({
-      available: false,
-      reason: "missing table maintenance_runs"
-    });
-    expect(current.gaps).toEqual(expect.arrayContaining(["wiki: missing table wiki_pages"]));
-  });
-
-  it("measures the wiki tree, note reachability and source TOCs of a pre-drop backup", () => {
-    const wiki = data(report.wiki);
-    expect(wiki).toMatchObject({ pages: 6, archivedPages: 1, aiOrphanRoots: 1, humanRoots: 2 });
-    expect(wiki.shape).toMatchObject({
-      roots: 3,
-      maxDepth: 2,
-      byDepth: { 0: 3, 1: 2, 2: 1 },
-      internalNodes: 2,
-      leaves: 4
-    });
-    expect(wiki.shape.fanOut).toMatchObject({ n: 2, max: 2 });
-    // n1 and n2 sit in a live page; n3 is rejected and n5's only membership is on an archived page.
-    expect(wiki.notes).toEqual({ current: 3, inMembership: 2, share: 2 / 3 });
-    expect(wiki.sources).toEqual({ total: 3, withToc: 1, share: 1 / 3 });
-  });
-
-  it("counts the runs of a pre-drop backup by status and blocked reason", () => {
-    const organization = data(report.organization);
-    expect(organization.byStatus).toEqual({ applied: 1, failed: 1, awaiting_review: 1 });
-    expect(organization.blockedReasons).toEqual({ "organization.errors.context": 1 });
-    expect(organization.awaitingReview).toBe(1);
-    const maintenance = data(report.maintenance);
-    expect(maintenance.byStatus).toEqual({ no_change: 1 });
-  });
-
   it("finds stuck jobs relative to the as-of time and hides free-text errors", () => {
     const jobs = data(report.jobs);
     expect(jobs.stuck).toMatchObject({
@@ -262,6 +218,67 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
       (row) => row.type === "ingestion" && row.status === "succeeded"
     );
     expect(succeeded?.latencySeconds).toMatchObject({ n: 1, p50: 20 });
+  });
+
+  it("reads no KPI line unless asked, and says it is a version 2 report", () => {
+    expect(report.schemaVersion).toBe(2);
+    expect(report.kpis).toEqual([]);
+    expect(report).not.toHaveProperty("wiki");
+    expect(report).not.toHaveProperty("organization");
+    expect(report).not.toHaveProperty("maintenance");
+  });
+
+  it("reads the KPI lines of the tree, the stuck jobs and the Inbox count of this database", async () => {
+    const read = await collectKpi(
+      pool,
+      options({
+        kpis: {
+          step: "envc-reads",
+          profile: "env-c",
+          stuckJobs: true,
+          inboxCount: { repeats: 2 }
+        }
+      })
+    );
+    const lines = new Map(read.kpis.map((line) => [line.id, line]));
+    // Current items 5, one without a placement: 4 of 5 reach the root.
+    expect(lines.get("reachability.tree")).toMatchObject({
+      status: "measured",
+      value: 80,
+      within: false,
+      gating: true,
+      step: "envc-reads",
+      profile: "env-c",
+      detail: { expected: 5, reachable: 4, itemsWithoutPrimary: 1 }
+    });
+    expect(lines.get("topicsOnPath.tree")).toMatchObject({ value: 0, within: true });
+    // Five items are under the 50 the Unsorted target needs; the leaves have no children.
+    expect(lines.get("unsorted.tree")).toMatchObject({ status: "missing", value: null });
+    expect(lines.get("shape.tree.meanDepth")).toMatchObject({ status: "measured", value: 1 });
+    expect(lines.get("shape.tree.fanOutInTarget")).toMatchObject({ status: "missing" });
+    expect(lines.get("shape.tree.singleChildChains")).toMatchObject({ value: 0 });
+    // Four automatic change-sets in the window, one undone.
+    expect(lines.get("undo.tree.rate")).toMatchObject({
+      value: 25,
+      detail: { automatic: 4, undone: 1 }
+    });
+    // One running job past 15 minutes and one queued job overdue.
+    expect(lines.get("jobs.stuck")).toMatchObject({
+      value: 2,
+      within: false,
+      gating: true,
+      detail: { source: "database", stuckRunning: 1, queuedOverdue: 1 }
+    });
+    expect(lines.get("inbox.countMs")).toMatchObject({
+      status: "measured",
+      gating: false,
+      detail: { repeats: 2 }
+    });
+    expect(JSON.stringify(read.kpis)).not.toContain("SECRET");
+    expect(renderMarkdown(read)).toContain(
+      "| reachability.tree | env-c | envc-reads | 80 % | percent | =100% | yes | out of bar |"
+    );
+    expect(renderMarkdown(read)).toContain("MISSING (the tree has 5 items");
   });
 
   it("derives the as-of time from the latest activity unless told otherwise", async () => {
@@ -287,7 +304,6 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
       expect(markdown).not.toContain(secret);
       expect(json).not.toContain(secret);
     }
-    expect(markdown).toContain("## Wiki structure");
     expect(markdown).toContain("Nothing missing");
   });
 
@@ -299,7 +315,12 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
         return pool.query(text, values as unknown[]) as never;
       }
     };
-    await collectKpi(spy, options());
+    await collectKpi(
+      spy,
+      options({
+        kpis: { step: "envc-reads", profile: "env-c", stuckJobs: true, inboxCount: { repeats: 1 } }
+      })
+    );
     expect(statements.length).toBeGreaterThan(10);
     for (const text of statements) expect(text.trimStart()).toMatch(/^select\b/iu);
   });
@@ -320,7 +341,13 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
         insert into ai_task_runs (task_type, provider, model_id, runtime, duration_ms, status, finished_at)
           values ('reranking', 'p', 'm', 'remote', 5000, 'succeeded', now());
         insert into jobs (type, status, finished_at) values ('ingestion', 'succeeded', now());`);
-      const old = await collectKpi(oldPool, options({ asOf: null }));
+      const old = await collectKpi(
+        oldPool,
+        options({
+          asOf: null,
+          kpis: { step: "soak-style", profile: "soak-style", stuckJobs: true, inboxCount: true }
+        })
+      );
 
       expect(old.database.instrumentation).toEqual({
         stageAttempts: false,
@@ -340,21 +367,31 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
         available: false,
         reason: "missing table ingestion_run_stages"
       });
-      expect(old.wiki.available).toBe(false);
       expect(old.topics).toEqual({ available: false, reason: "missing table topic_trees" });
-      expect(old.organization.available).toBe(false);
       const jobs = data(old.jobs);
       expect(jobs.stuck).toBeNull();
       expect(old.gaps).toEqual(
         expect.arrayContaining([
           "processing: missing table ingestion_run_stages",
-          "wiki: missing table wiki_pages",
           "topics: missing table topic_trees",
           "jobs.stuck: jobs lacks locked_at, updated_at, run_after"
         ])
       );
+      // Every KPI the old database cannot answer is a missing line with its step, never a value.
+      expect(old.kpis.length).toBeGreaterThan(8);
+      for (const line of old.kpis)
+        expect(line, line.id).toMatchObject({
+          status: "missing",
+          value: null,
+          within: null,
+          step: "soak-style"
+        });
+      expect(old.kpis.find((line) => line.id === "reachability.tree")?.reason).toBe(
+        "missing table topic_trees"
+      );
+      expect(old.kpis.find((line) => line.id === "jobs.stuck")?.reason).toContain("cannot tell");
+      expect(old.kpis.find((line) => line.id === "inbox.countMs")?.reason).toContain("Inbox count");
       expect(() => renderMarkdown(old)).not.toThrow();
-      expect(renderMarkdown(old)).toContain("_Not available: missing table wiki_pages._");
       expect(renderMarkdown(old)).toContain("_Not available: missing table topic_trees._");
     } finally {
       await closePgPool(oldPool);
@@ -416,7 +453,7 @@ describe("collectKpi failure handling", () => {
     const schema = new SchemaInfo(new Map([["jobs", new Set(["type"])]]));
     expect(schema.missing("jobs", "type")).toBeNull();
     expect(schema.missing("jobs", "type", "status", "error")).toBe("jobs lacks status, error");
-    expect(schema.missing("wiki_pages")).toBe("missing table wiki_pages");
+    expect(schema.missing("topics")).toBe("missing table topics");
     expect(schema.hasTable("jobs")).toBe(true);
     expect(schema.hasColumns("jobs", "type", "status")).toBe(false);
   });
@@ -479,20 +516,6 @@ async function seedTopicTree(pool: PgPool): Promise<void> {
   }
 }
 
-/** The legacy tables the collector reads, with only the columns it reads, as an older backup has them. */
-async function createLegacyTables(pool: PgPool): Promise<void> {
-  await pool.query(`
-    create table wiki_pages (id uuid primary key, title text not null, kind text not null,
-      management text not null default 'human_managed', role text, parent_id uuid,
-      archived boolean not null default false, toc_owner_kind text, toc_owner_id uuid);
-    create table wiki_memberships (id uuid primary key, page_id uuid not null,
-      target_kind text not null, target_id uuid not null);
-    create table organization_runs (id uuid primary key default gen_random_uuid(),
-      status text not null, checkpoint jsonb not null);
-    create table maintenance_runs (id uuid primary key default gen_random_uuid(),
-      status text not null, checkpoint jsonb not null);`);
-}
-
 async function seed(pool: PgPool): Promise<void> {
   const q = (text: string, values: unknown[] = []) => pool.query(text, values);
 
@@ -516,7 +539,7 @@ async function seed(pool: PgPool): Promise<void> {
     [uid(91), uid(90), uid(1)]
   );
 
-  // Notes: two current members, a rejected one, a superseded one and a current one outside the wiki.
+  // Notes: two current ones, a rejected one, a superseded one and a third current one.
   for (const [n, status, supersession] of [
     [11, "active", "current"],
     [12, "approved", "current"],
@@ -533,45 +556,7 @@ async function seed(pool: PgPool): Promise<void> {
     );
   }
 
-  // Wiki: a designed root, an AI tree of four pages, an archived AI root and a source TOC page.
-  const pages: Array<[number, string, string | null, string, boolean]> = [
-    [21, "human_managed", null, "collection", false],
-    [22, "ai_managed", null, "topic", false],
-    [23, "ai_managed", uid(22), "topic", false],
-    [24, "ai_managed", uid(22), "topic", false],
-    [25, "ai_managed", uid(23), "topic", false],
-    [26, "ai_managed", null, "topic", true],
-    [27, "human_managed", null, "collection", false]
-  ];
-  for (const [n, management, parent, kind, archived] of pages) {
-    await q(
-      `insert into wiki_pages (id, title, kind, management, parent_id, archived, toc_owner_kind, toc_owner_id)
-       values ($1, 'SECRET-TITLE page', $2, $3, $4, $5, $6, $7)`,
-      [
-        uid(n),
-        kind,
-        management,
-        parent,
-        archived,
-        n === 27 ? "source" : null,
-        n === 27 ? uid(1) : null
-      ]
-    );
-  }
-  for (const [n, page, note] of [
-    [41, 23, 11],
-    [42, 23, 12],
-    [43, 24, 13],
-    [44, 26, 15]
-  ] as const) {
-    await q(
-      `insert into wiki_memberships (id, page_id, target_kind, target_id)
-       values ($1, $2, 'atomic_note', $3)`,
-      [uid(n), uid(page), uid(note)]
-    );
-  }
-
-  // Jobs: finished, stuck running, overdue queued, future queued, two failures, two maintenance carriers.
+  // Jobs: finished, stuck running, overdue queued, future queued, two failures, two maintenance jobs.
   const jobRows: Array<
     [number, string, string | null, Date, Date | null, Date | null, Date | null]
   > = [
@@ -772,12 +757,4 @@ async function seed(pool: PgPool): Promise<void> {
     `insert into monitoring_operations (kind, operation, stage, status, duration_ms, started_at, finished_at)
      values ('operation', 'atomic-note-matching', 'atomic-note-matching', 'succeeded', 30000, now(), now())`
   );
-
-  // Organization and maintenance runs.
-  await q(
-    `insert into organization_runs (status, checkpoint) values
-       ('applied', '{}'::jsonb), ('failed', '{"error": "organization.errors.context"}'::jsonb),
-       ('awaiting_review', '{}'::jsonb)`
-  );
-  await q(`insert into maintenance_runs (status, checkpoint) values ('no_change', '{}'::jsonb)`);
 }

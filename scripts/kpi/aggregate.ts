@@ -1,5 +1,4 @@
-import { share, sumReported, summarize, tally, toSeconds, type Distribution } from "./stats.js";
-import { treeShape, type TreeShape } from "./tree.js";
+import { sumReported, summarize, tally, toSeconds, type Distribution } from "./stats.js";
 
 /**
  * Pure aggregation of raw database rows into KPI figures. Nothing here touches the database or
@@ -409,79 +408,7 @@ export function aggregateMatching(
   };
 }
 
-// --- Wiki structure --------------------------------------------------------------------------
-
-export interface WikiPageRow {
-  readonly id: string;
-  readonly parentId: string | null;
-  readonly archived: boolean;
-  /** `ai_managed` or `human_managed`; null on databases that predate the column. */
-  readonly management: string | null;
-  readonly role: string | null;
-  readonly kind: string;
-}
-
-export interface WikiKpi {
-  readonly pages: number;
-  readonly archivedPages: number;
-  readonly byRole: ReadonlyArray<{
-    readonly management: string;
-    readonly role: string;
-    readonly count: number;
-  }>;
-  /** Non-archived AI-managed pages without a parent. */
-  readonly aiOrphanRoots: number;
-  /** Non-archived human-managed pages without a parent (designed roots). */
-  readonly humanRoots: number;
-  readonly shape: TreeShape;
-  /** Current notes and how many appear in a membership of a non-archived page. */
-  readonly notes: {
-    readonly current: number;
-    readonly inMembership: number;
-    readonly share: number | null;
-  } | null;
-  /** Sources and how many own a source TOC page. */
-  readonly sources: {
-    readonly total: number;
-    readonly withToc: number;
-    readonly share: number | null;
-  } | null;
-}
-
-export function aggregateWiki(
-  pages: readonly WikiPageRow[],
-  notes: { current: number; inMembership: number } | null,
-  sources: { total: number; withToc: number } | null
-): WikiKpi {
-  const live = pages.filter((page) => !page.archived);
-  const roleCounts = new Map<string, { management: string; role: string; count: number }>();
-  for (const page of live) {
-    const management = page.management ?? "unknown";
-    const role = page.role ?? page.kind;
-    const key = `${management}\u0000${role}`;
-    const entry = roleCounts.get(key);
-    if (entry) entry.count += 1;
-    else roleCounts.set(key, { management, role, count: 1 });
-  }
-  const isRoot = (page: WikiPageRow) => page.parentId === null;
-  return {
-    pages: live.length,
-    archivedPages: pages.length - live.length,
-    byRole: [...roleCounts.values()].sort(
-      (a, b) =>
-        b.count - a.count ||
-        a.management.localeCompare(b.management) ||
-        a.role.localeCompare(b.role)
-    ),
-    aiOrphanRoots: live.filter((page) => isRoot(page) && page.management === "ai_managed").length,
-    humanRoots: live.filter((page) => isRoot(page) && page.management === "human_managed").length,
-    shape: treeShape(live.map((page) => ({ id: page.id, parentId: page.parentId }))),
-    notes: notes ? { ...notes, share: share(notes.inMembership, notes.current) } : null,
-    sources: sources ? { ...sources, share: share(sources.withToc, sources.total) } : null
-  };
-}
-
-// --- Maintenance, organization and jobs -------------------------------------------------------
+// --- Jobs -------------------------------------------------------
 
 const reasonPattern = /^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/;
 
@@ -490,29 +417,6 @@ export function errorReason(error: string | null | undefined): string {
   const text = error?.trim();
   if (!text) return "unknown";
   return reasonPattern.test(text) ? text : "other";
-}
-
-export interface AutomationRunRow {
-  readonly status: string;
-  readonly reason: string | null;
-}
-
-export interface AutomationKpi {
-  readonly total: number;
-  readonly byStatus: Record<string, number>;
-  /** Reasons of runs that ended failed or canceled, as machine-readable codes. */
-  readonly blockedReasons: Record<string, number>;
-  readonly awaitingReview: number;
-}
-
-export function aggregateAutomation(rows: readonly AutomationRunRow[]): AutomationKpi {
-  const blocked = rows.filter((row) => row.status === "failed" || row.status === "canceled");
-  return {
-    total: rows.length,
-    byStatus: tally(rows, (row) => row.status),
-    blockedReasons: tally(blocked, (row) => errorReason(row.reason)),
-    awaitingReview: rows.filter((row) => row.status === "awaiting_review").length
-  };
 }
 
 export interface JobRow {

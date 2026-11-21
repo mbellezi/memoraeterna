@@ -1,4 +1,5 @@
 import type { AiGroup, MatchingGroup, StageKpi } from "./aggregate.js";
+import type { KpiLine } from "./lines.js";
 import type { KpiReport, Section, TopicsKpi } from "./report.js";
 import type { Distribution } from "./stats.js";
 
@@ -51,6 +52,36 @@ const counts = (record: Record<string, number>): string =>
     .sort(([, a], [, b]) => b - a)
     .map(([name, count]) => `${name} ${fmtInt(count)}`)
     .join(", ") || "none";
+
+/** One row per KPI line: a missing one says MISSING and why, never a value. */
+export function renderKpiLines(lines: readonly KpiLine[]): string {
+  if (lines.length === 0) return "_No KPI lines were asked for._\n";
+  const value = (line: KpiLine): string =>
+    line.status === "missing"
+      ? `MISSING (${line.reason})`
+      : `${String(line.value)}${line.unit === "percent" ? " %" : ""}`;
+  const verdict = (line: KpiLine): string =>
+    line.status === "missing"
+      ? "missing"
+      : line.within === null
+        ? "reported"
+        : line.within
+          ? "in bar"
+          : "out of bar";
+  return table(
+    ["KPI", "Profile", "Step", "Value", "Unit", "Bar", "Gating", "Verdict"],
+    lines.map((line) => [
+      line.id,
+      line.profile ?? "-",
+      line.step,
+      value(line),
+      line.unit,
+      line.bar,
+      line.gating ? "yes" : "no",
+      verdict(line)
+    ])
+  );
+}
 
 function unavailable(section: Extract<Section<unknown>, { available: false }>): string {
   return `_Not available: ${section.reason}._\n`;
@@ -434,80 +465,8 @@ export function renderMarkdown(report: KpiReport): string {
   out.push("## Topic tree", "");
   out.push(when(report.topics, renderTopicsKpi));
 
-  out.push("## Wiki structure", "");
-  out.push(
-    when(report.wiki, (wiki) =>
-      [
-        table(
-          ["Measure", "Value"],
-          [
-            ["Pages (archived)", `${fmtInt(wiki.pages)} (${fmtInt(wiki.archivedPages)})`],
-            ["AI-managed pages without a parent (orphan roots)", fmtInt(wiki.aiOrphanRoots)],
-            ["Human-managed roots", fmtInt(wiki.humanRoots)],
-            ["Pages whose parent is outside the live set", fmtInt(wiki.shape.danglingParents)],
-            ["Pages unreachable from a root (parent loops)", fmtInt(wiki.shape.unreachable)],
-            [
-              "Depth (0 = root)",
-              wiki.shape.depth
-                ? `max ${wiki.shape.maxDepth}, p50 ${wiki.shape.depth.p50.toFixed(1)}, p95 ${wiki.shape.depth.p95.toFixed(1)}; pages per depth: ${Object.entries(
-                    wiki.shape.byDepth
-                  )
-                    .map(([depth, count]) => `${depth}:${count}`)
-                    .join(" ")}`
-                : "n/a"
-            ],
-            [
-              "Fan-out (children per internal page)",
-              wiki.shape.fanOut
-                ? `${fmtInt(wiki.shape.internalNodes)} internal, ${fmtInt(wiki.shape.leaves)} leaves; p50 ${wiki.shape.fanOut.p50.toFixed(1)}, p95 ${wiki.shape.fanOut.p95.toFixed(1)}, max ${fmtInt(wiki.shape.fanOut.max)}`
-                : "no internal pages"
-            ],
-            [
-              "Current notes in a membership of a live page",
-              wiki.notes
-                ? `${fmtInt(wiki.notes.inMembership)} of ${fmtInt(wiki.notes.current)} (${fmtPercent(wiki.notes.share)})`
-                : "n/a"
-            ],
-            [
-              "Sources with a source TOC page",
-              wiki.sources
-                ? `${fmtInt(wiki.sources.withToc)} of ${fmtInt(wiki.sources.total)} (${fmtPercent(wiki.sources.share)})`
-                : "n/a"
-            ]
-          ]
-        ),
-        "Live pages by management and role (kind when the role is empty):",
-        "",
-        table(
-          ["Management", "Role", "Pages"],
-          wiki.byRole.map((entry) => [entry.management, entry.role, fmtInt(entry.count)])
-        )
-      ].join("\n")
-    )
-  );
-
-  for (const [title, section] of [
-    ["Organization runs", report.organization],
-    ["Maintenance runs", report.maintenance]
-  ] as const) {
-    out.push(`## ${title}`, "");
-    out.push(
-      when(section, (runs) =>
-        [
-          `Runs: ${fmtInt(runs.total)} (${counts(runs.byStatus)}). Waiting for review: ${fmtInt(runs.awaitingReview)}.`,
-          "",
-          "Reasons of failed or canceled runs:",
-          "",
-          table(
-            ["Reason", "Runs"],
-            Object.entries(runs.blockedReasons)
-              .sort(([, a], [, b]) => b - a)
-              .map(([reason, count]) => [reason, fmtInt(count)])
-          )
-        ].join("\n")
-      )
-    );
-  }
+  out.push("## KPI lines", "");
+  out.push(renderKpiLines(report.kpis));
 
   out.push("## Jobs", "");
   out.push(
