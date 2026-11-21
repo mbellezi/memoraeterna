@@ -23,6 +23,8 @@ import { ChartFrame, type ChartState, type ChartView } from "./chart-frame";
 import { SvgFocusRing } from "./focus-ring";
 import {
   baselineOf,
+  otherBranchArrow,
+  withArrowSlot,
   tableMeasure,
   useVizMeasureState,
   vizTextStyle,
@@ -137,24 +139,11 @@ export const stanceOf: Readonly<Record<FixtureKind, RelationKind>> = {
   con: "contradicts"
 };
 
-/** A meta line that names another branch starts with this; the sheet draws it as a glyph. */
-const otherBranchMark = "↗ ";
-
 /**
- * The measure with the arrow's slot fixed: "↗ " is drawn as a path, never as a character, so its
- * slot is the table's (the class advance of "↗" and a space) on every machine, and the words
- * around it take `measure` (round 5, A1: no text the sample lays out reaches the canvas).
+ * A meta line that names another branch starts with this; the sheet draws the arrow as a path in
+ * the slot `withArrowSlot` gives it (a primitive, so no wrap candidate reaches the canvas).
  */
-export function withArrowSlot(measure: MeasureText): MeasureText {
-  return (text, font) => {
-    if (!text.includes(otherBranchMark)) return measure(text, font);
-    const parts = text.split(otherBranchMark);
-    return (
-      parts.reduce((sum, part) => sum + (part ? measure(part, font) : 0), 0) +
-      (parts.length - 1) * tableMeasure(otherBranchMark, font)
-    );
-  };
-}
+const otherBranchMark = `${otherBranchArrow} `;
 
 const english = (locale: string) => locale !== "pt-BR";
 const titleIn = (locale: string, title: string) =>
@@ -997,8 +986,9 @@ function ReadoutSkeleton() {
 }
 
 /**
- * The reading panel's bare rows behind its empty or failed line (round 5, C1): five list rows in the
- * skeleton's fill, still (it is not loading), hidden from assistive technology.
+ * The reading panel's bare rows behind its empty or failed line (round 5, C1): five list rows drawn
+ * as 1 px `--border-subtle` outlines, not in the skeleton's fill, so a still image does not read as
+ * loading (round 6), hidden from assistive technology.
  */
 function ListBackdrop() {
   return (
@@ -1008,7 +998,8 @@ function ListBackdrop() {
       data-viz-list-backdrop=""
     >
       {[0, 1, 2, 3, 4].map((row) => (
-        <div key={row} className="h-14 rounded-md bg-soft" />
+        // Outlines only: filled rows read as the loading skeleton (round 6).
+        <div key={row} className="h-14 rounded-md border border-border" />
       ))}
     </div>
   );

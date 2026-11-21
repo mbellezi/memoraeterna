@@ -276,6 +276,35 @@ export function layoutMeasure(canvas: MeasureText | null): MeasureText {
     canvas && !isBundledText(text, font) ? canvas(text, font) : tableMeasure(text, font);
 }
 
+/** The other-branch arrow (U+2197): a chart draws it as an SVG path, never as a character. */
+export const otherBranchArrow = "↗";
+
+/**
+ * A measure that gives the other-branch arrow its fixed slot (T200 review round 6): a text whose
+ * only characters the bundled faces lack are arrows is measured by the table, the arrow taking the
+ * table's class advance (1.3 em) wherever it stands (start, middle, end, alone, as a wrap's
+ * candidate lines leave it), so the canvas never measures a glyph that is drawn as a path. Any
+ * other text goes to `measure`. The dial, the sample and every chart that draws the arrow lay out
+ * with it.
+ */
+export function withArrowSlot(measure: MeasureText): MeasureText {
+  // Summed as the round-5 sample did (the words between "↗ " slots, then the slots), so its
+  // layouts stay byte-identical; a bare arrow (a wrap's last word) takes the same advance.
+  const split = (text: string, by: string, font: VizFont, part: (text: string) => number) => {
+    const parts = text.split(by);
+    return (
+      parts.reduce((sum, each) => sum + (each ? part(each) : 0), 0) +
+      (parts.length - 1) * tableMeasure(by, font)
+    );
+  };
+  return (text, font) =>
+    text.includes(otherBranchArrow) && isBundledText(text.split(otherBranchArrow).join(""), font)
+      ? split(text, `${otherBranchArrow} `, font, (part) =>
+          split(part, otherBranchArrow, font, (words) => tableMeasure(words, font))
+        )
+      : measure(text, font);
+}
+
 /**
  * One character of every `unicode-range` the stylesheet declares for the bundled faces (Inter and
  * Source Serif 4 from `@fontsource-variable`: latin, latin-ext, cyrillic-ext, cyrillic, greek,

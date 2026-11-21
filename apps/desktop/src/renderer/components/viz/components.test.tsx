@@ -674,6 +674,11 @@ describe("round 5 of the review: the table decides, one live region, states that
       for (const item of fullSample.neighbours40)
         warm(item.title, { family: "ui", size: 12, weight: 400 });
       expect(layoutsWith(layoutMeasure(warm), translator)).toEqual(table);
+      // Not one string of the sample reaches the canvas, the arrow's wrap candidates included.
+      const refuse: MeasureText = (text) => {
+        throw new Error(`the canvas measured "${text}"`);
+      };
+      expect(layoutsWith(layoutMeasure(refuse), translator)).toEqual(table);
       // The same neighbours in another input order give the same placed labels (the fixture's ids
       // carry the input index, so a label is compared by what it draws and where).
       const placed = (list: readonly (typeof fullSample.neighbours11)[number][]) =>

@@ -12,6 +12,8 @@ import {
   isBundledText,
   layoutMeasure,
   measureMargin,
+  otherBranchArrow,
+  withArrowSlot,
   preloadText,
   tableMeasure,
   vizFontWeights,
@@ -19,6 +21,7 @@ import {
   type MeasureText,
   type VizFont
 } from "./font-metrics";
+import { wrapTextBalanced } from "./label-board";
 
 const ui13: VizFont = { family: "ui", size: 13, weight: 400 };
 
@@ -140,6 +143,42 @@ describe("the canvas measure", () => {
     expect(fallbackAdvanceEmFor(0xfe0f)).toBe(0);
     expect(fallbackAdvanceEmFor("↗".codePointAt(0)!)).toBe(1.3);
     expect(fallbackAdvanceEmFor("⌘".codePointAt(0)!)).toBe(fallbackAdvanceEm);
+  });
+});
+
+describe("the other-branch arrow's slot (round 6)", () => {
+  const meta: VizFont = { family: "ui", size: 12, weight: 400 };
+  /** A canvas that must never be asked. */
+  const refuse: MeasureText = (text) => {
+    throw new Error(`the canvas measured "${text}"`);
+  };
+  const measure = withArrowSlot(layoutMeasure(refuse));
+
+  it("measures the arrow by the table wherever it stands, never on the canvas", () => {
+    const arrow = tableMeasure(otherBranchArrow, meta);
+    expect(arrow).toBeCloseTo(1.3 * 12, 9);
+    expect(measure("↗", meta)).toBe(arrow);
+    expect(measure("sugerida · ↗", meta)).toBeCloseTo(tableMeasure("sugerida · ", meta) + arrow, 9);
+    expect(measure("↗ Ciência aberta", meta)).toBeCloseTo(
+      tableMeasure("↗ ", meta) + tableMeasure("Ciência aberta", meta),
+      9
+    );
+    expect(measure("a ↗ b ↗", meta)).toBeCloseTo(tableMeasure("a ↗ b ↗", meta), 9);
+  });
+
+  it("wraps a meta line with the arrow without asking the canvas", () => {
+    const wrapped = wrapTextBalanced("sugerida · ↗ Ciência aberta e Dados FAIR", 70, {
+      measure,
+      font: meta,
+      locale: "pt-BR",
+      maxLines: 3
+    });
+    expect(wrapped.lines.length).toBeGreaterThan(1);
+    expect(wrapped.lines.join(" ")).toContain("↗");
+  });
+
+  it("leaves a text with another unbundled character to the measure it wraps", () => {
+    expect(() => measure("↗ 会议", meta)).toThrow(/canvas measured/u);
   });
 });
 

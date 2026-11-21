@@ -302,7 +302,7 @@ export function SwatchArc({ tokens }: { tokens: readonly [string, string] }) {
 
 /**
  * The confidence key (design §4.6, round 4): ONE strip of three joined cells in the dial's own
- * fills (`bandFills`: the alta band, the média band, the sheet), outlined in `--border-strong` with
+ * fills (`bandFills`: the alta band, the média band, the sheet), outlined in `--border-subtle` (a legend swatch, not a control; round 6) with
  * `--thread` dividers. With `words` each cell holds its word ("alta | média | baixa", in
  * `--text-secondary`, ≥6:1 on every fill), so the strip sits on the key's one baseline and the
  * row keeps one height (T200 review round 5, C2); the fills are 1.10-1.17:1 apart, so the words
@@ -316,7 +316,7 @@ export function BandStrip({ words }: { words?: readonly [string, string, string]
         <span
           key={value}
           className={cn(
-            "block border-y border-border-strong",
+            "block border-y border-border",
             words ? "px-1.5 leading-[1.125rem] text-secondary-foreground" : "h-2.5 w-7",
             index === 0 && "rounded-l-sm border-l",
             index === 2 && "rounded-r-sm border-r"
