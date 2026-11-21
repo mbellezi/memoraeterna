@@ -298,7 +298,6 @@ export const ipcChannels = {
   aiProfileTasksList: "app:ai:profiles:tasks:list",
   aiProfileTaskSet: "app:ai:profiles:task:set",
   aiTaskRoutesList: "app:ai:task-routes:list",
-  aiTaskRouteSet: "app:ai:task-routes:set",
   aiClassRoutes: "app:ai:class-routes",
   aiApplyPreset: "app:ai:class-routes:apply-preset",
   aiTestClassRoute: "app:ai:class-routes:test",
@@ -1943,7 +1942,6 @@ export interface DesktopApi {
     listProfileTasks: (profileId?: string) => Promise<AiProfileTask[]>;
     setProfileTask: (input: AiProfileTaskInput) => Promise<void>;
     listTaskRoutes: () => Promise<AiTaskRoute[]>;
-    setTaskRoute: (input: AiTaskRoute) => Promise<void>;
     classRoutes: () => Promise<AiClassRoutes>;
     applyPreset: (input: AiApplyPresetInput) => Promise<AiApplyPresetResult>;
     testClassRoute: (route: AiClassRouteTarget) => Promise<AiClassRoutes>;

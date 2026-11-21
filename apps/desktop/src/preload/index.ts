@@ -124,7 +124,6 @@ import type {
   AiProfileCreate,
   AiProfileUpdate,
   AiProfileTaskInput,
-  AiTaskRoute,
   AiApplyPresetInput,
   AiClassRouteTarget,
   AiSetClassRouteInput,
@@ -989,9 +988,6 @@ const api: DesktopApi = {
       return aiTaskRouteSchema
         .array()
         .parse(await ipcRenderer.invoke(ipcChannels.aiTaskRoutesList));
-    },
-    async setTaskRoute(input: AiTaskRoute) {
-      await ipcRenderer.invoke(ipcChannels.aiTaskRouteSet, aiTaskRouteSchema.parse(input));
     },
     async classRoutes() {
       return aiClassRoutesSchema.parse(await ipcRenderer.invoke(ipcChannels.aiClassRoutes));

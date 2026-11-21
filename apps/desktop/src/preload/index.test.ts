@@ -276,9 +276,10 @@ describe("the members the legacy sweep removed (F6 T207)", () => {
   // Each was a preload member with no caller in the renderer, e2e or scripts; `monitoring.detail`
   // is not one of them (kept, D30).
   const removed: ReadonlyArray<readonly [area: string, member: string]> = [
-    ["changes", "pendingCounts"]
+    ["changes", "pendingCounts"],
+    ["ai", "setTaskRoute"]
   ];
-  const removedChannels = ["changesPendingCounts"];
+  const removedChannels = ["changesPendingCounts", "aiTaskRouteSet"];
 
   it("are absent from the exposed app", async () => {
     await import("./index.js");
