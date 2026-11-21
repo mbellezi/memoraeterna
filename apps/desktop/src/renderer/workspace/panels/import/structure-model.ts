@@ -9,8 +9,14 @@ import type { DocumentStructureView } from "../../../../shared/ipc";
 /**
  * The structure editor as data (frames 3a and 3b): the rows the tree shows, the edits a row takes
  * (rename, split at a boundary, join with the one before, move, skip or include, the cut-off
- * level) and the problems that block the import. Each edit returns a new list with positions
- * renumbered; the editor keeps the history for undo and redo.
+ * level, the fix a problem proposes) and the problems that block the import. Each edit returns a
+ * new list with positions renumbered; the editor keeps the history for undo and redo.
+ *
+ * The detector's shape (packages/conversion/src/structure-detection.ts): every division, parts
+ * included, carries the text range that spans its children, and a parent (a part, a section's
+ * chapter in a paper) is `isProcessable: false`. Main makes one source of every processable,
+ * non-rejected division whatever its kind (hierarchicalIngestionRepository), so a parent is a
+ * heading, never "pulado", and the count is exactly what main creates.
  */
 
 export type Division = DocumentDivisionCandidate;
@@ -27,16 +33,62 @@ export function toCandidate(division: Division): Division {
 const renumber = (divisions: Division[]): Division[] =>
   divisions.map((division, index) => ({ ...division, position: index }));
 
-export const isSkipped = (division: Division): boolean =>
-  division.reviewStatus === "rejected" || !division.isProcessable;
+/** Whether main makes a source of this division. */
+export const isImported = (division: Division): boolean =>
+  division.isProcessable && division.reviewStatus !== "rejected";
 
-/** The sources an import makes: every division that is not skipped and not a part heading. */
+export const hasChildren = (divisions: readonly Division[], division: Division): boolean =>
+  divisions.some((item) => item.parentId === division.id);
+
+function ancestors(divisions: readonly Division[], division: Division): Division[] {
+  const byId = new Map(divisions.map((item) => [item.id, item]));
+  const found: Division[] = [];
+  let parent = division.parentId ? byId.get(division.parentId) : undefined;
+  while (parent && found.length < 16 && !found.includes(parent)) {
+    found.push(parent);
+    parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+  }
+  return found;
+}
+
+function descendants(divisions: readonly Division[], division: Division): Division[] {
+  const found: Division[] = [];
+  const queue = [division.id];
+  while (queue.length > 0 && found.length < divisions.length) {
+    const id = queue.shift()!;
+    for (const item of divisions)
+      if (item.parentId === id && !found.includes(item)) {
+        found.push(item);
+        queue.push(item.id);
+      }
+  }
+  return found;
+}
+
+/**
+ * What a row is: a source main makes ("unit"), a heading over its children ("heading"), text that
+ * goes with an imported parent ("inside": a section in a chapter), or left out ("skipped").
+ */
+export type RowRole = "unit" | "heading" | "inside" | "skipped";
+
+export function roleOf(divisions: readonly Division[], division: Division): RowRole {
+  if (isImported(division)) return "unit";
+  if (division.reviewStatus === "rejected") return "skipped";
+  if (hasChildren(divisions, division)) return "heading";
+  if (ancestors(divisions, division).some(isImported)) return "inside";
+  return "skipped";
+}
+
+export const isSkipped = (divisions: readonly Division[], division: Division): boolean =>
+  roleOf(divisions, division) === "skipped";
+
+/** The sources an import makes: every processable, non-rejected division of any kind. */
 export function importedCount(divisions: readonly Division[]): number {
-  return divisions.filter((division) => !isSkipped(division) && division.kind !== "part").length;
+  return divisions.filter(isImported).length;
 }
 
 export function skippedCount(divisions: readonly Division[]): number {
-  return divisions.filter((division) => isSkipped(division)).length;
+  return divisions.filter((division) => isSkipped(divisions, division)).length;
 }
 
 /** Low confidence is the only one shown (adjustment 6): below one half. */
@@ -45,22 +97,18 @@ export const lowConfidence = (division: Division): boolean => division.confidenc
 export interface StructureRow {
   division: Division;
   depth: number;
-  /** A part with divisions under it: it folds and unfolds. */
+  role: RowRole;
+  /** A row with divisions under it: it folds and unfolds. */
   hasChildren: boolean;
-  /** For a part: how many chapters it holds and its first and last page. */
+  /** For a parent: how many of its children are imported. */
   childCount: number;
 }
 
-/** The rows the tree shows: parts fold, their children hidden while folded. */
+/** The rows the tree shows: parents fold, their children hidden while folded. */
 export function visibleRows(
   divisions: readonly Division[],
   folded: ReadonlySet<string>
 ): StructureRow[] {
-  const childrenOf = new Map<string, Division[]>();
-  for (const division of divisions) {
-    if (division.parentId)
-      childrenOf.set(division.parentId, [...(childrenOf.get(division.parentId) ?? []), division]);
-  }
   const ids = new Set(divisions.map((division) => division.id));
   const rows: StructureRow[] = [];
   const hiddenUnder = new Set<string>();
@@ -72,21 +120,43 @@ export function visibleRows(
       hiddenUnder.add(division.id);
       continue;
     }
-    let depth = 0;
-    let parent = division.parentId;
-    while (parent && ids.has(parent) && depth < 6) {
-      depth += 1;
-      parent = divisions.find((item) => item.id === parent)?.parentId ?? null;
-    }
-    const children = childrenOf.get(division.id) ?? [];
+    const lineage = ancestors(divisions, division).filter((item) => ids.has(item.id));
+    const children = divisions.filter((item) => item.parentId === division.id);
     rows.push({
       division,
-      depth,
+      depth: Math.min(lineage.length, 6),
+      role: roleOf(divisions, division),
       hasChildren: children.length > 0,
-      childCount: children.filter((child) => !isSkipped(child)).length
+      childCount: children.filter(isImported).length
     });
   }
   return rows;
+}
+
+/**
+ * The parents folded when the editor opens (3a): every parent that holds neither the chosen row
+ * nor a row with a problem, so the problem is on screen with its fix.
+ */
+export function initialFolded(
+  divisions: readonly Division[],
+  keepOpen: readonly string[]
+): Set<string> {
+  const open = new Set<string>();
+  for (const id of keepOpen) {
+    const division = divisions.find((item) => item.id === id);
+    if (division) for (const parent of ancestors(divisions, division)) open.add(parent.id);
+  }
+  return new Set(
+    divisions
+      .filter((division) => hasChildren(divisions, division) && !open.has(division.id))
+      .map((division) => division.id)
+  );
+}
+
+/** The parents to unfold so a row shows. */
+export function ancestorIds(divisions: readonly Division[], id: string): string[] {
+  const division = divisions.find((item) => item.id === id);
+  return division ? ancestors(divisions, division).map((item) => item.id) : [];
 }
 
 export function rename(divisions: Division[], id: string, title: string): Division[] {
@@ -97,46 +167,121 @@ export function rename(divisions: Division[], id: string, title: string): Divisi
   );
 }
 
+/** "Pular" and "Incluir" act on a row that is not a heading (a heading's children are its own). */
+export const canSkip = (divisions: readonly Division[], division: Division): boolean =>
+  roleOf(divisions, division) !== "heading";
+
+/**
+ * Skips a row, or includes it again. An included row is processable only when no imported row
+ * above or below holds its text, so including never makes an overlap.
+ */
 export function setSkipped(divisions: Division[], id: string, skipped: boolean): Division[] {
+  const target = divisions.find((division) => division.id === id);
+  if (!target || !canSkip(divisions, target)) return divisions;
+  const holds =
+    ancestors(divisions, target).some(isImported) ||
+    descendants(divisions, target).some(isImported);
   return divisions.map((division) =>
     division.id === id
       ? {
           ...division,
-          isProcessable: !skipped,
+          isProcessable: skipped ? false : !holds,
           reviewStatus: skipped ? ("rejected" as const) : ("accepted" as const)
         }
       : division
   );
 }
 
-/** Moves a row one place up or down among the whole list (⌘↑ / ⌘↓). */
-export function move(divisions: Division[], id: string, offset: -1 | 1): Division[] {
-  const index = divisions.findIndex((division) => division.id === id);
-  const destination = index + offset;
-  if (index < 0 || destination < 0 || destination >= divisions.length) return divisions;
-  const next = [...divisions];
-  [next[index], next[destination]] = [next[destination]!, next[index]!];
-  return renumber(next);
+/** A row and the rows under it, as one block of the list (the detector lists them together). */
+function blockOf(divisions: readonly Division[], index: number): [number, number] {
+  const division = divisions[index]!;
+  const inside = new Set(descendants(divisions, division).map((item) => item.id));
+  let end = index + 1;
+  while (end < divisions.length && inside.has(divisions[end]!.id)) end += 1;
+  return [index, end];
 }
 
-/** "Unir ao anterior": the row's range is added to the one before it, which keeps its title. */
-export function mergeWithPrevious(divisions: Division[], id: string): Division[] {
+/** Moves a row (with its children) one place among its siblings (⌘↑ / ⌘↓). */
+export function move(divisions: Division[], id: string, offset: -1 | 1): Division[] {
   const index = divisions.findIndex((division) => division.id === id);
-  if (index <= 0) return divisions;
-  const previous = divisions[index - 1]!;
-  const selected = divisions[index]!;
+  if (index < 0) return divisions;
+  const parentId = divisions[index]!.parentId;
+  const siblings = divisions
+    .map((division, at) => ({ division, at }))
+    .filter((item) => item.division.parentId === parentId);
+  const place = siblings.findIndex((item) => item.at === index);
+  const other = siblings[place + offset];
+  if (!other) return divisions;
+  const [first, second] = offset === -1 ? [other.at, index] : [index, other.at];
+  const [aStart, aEnd] = blockOf(divisions, first);
+  const [bStart, bEnd] = blockOf(divisions, second);
+  if (aEnd > bStart) return divisions;
+  return renumber([
+    ...divisions.slice(0, aStart),
+    ...divisions.slice(bStart, bEnd),
+    ...divisions.slice(aEnd, bStart),
+    ...divisions.slice(aStart, aEnd),
+    ...divisions.slice(bEnd)
+  ]);
+}
+
+/**
+ * The row "Unir ao anterior" joins: the nearest sibling before it that is not skipped, when the
+ * text between them runs on without a gap (skipped rows in between are taken in). Null when there
+ * is none, so the action is off and says why.
+ */
+export function mergeTarget(divisions: readonly Division[], id: string): Division | null {
+  const index = divisions.findIndex((division) => division.id === id);
+  const selected = divisions[index];
+  if (!selected) return null;
+  const before = divisions
+    .slice(0, index)
+    .filter((division) => division.parentId === selected.parentId)
+    .reverse();
+  const between: Division[] = [];
+  for (const candidate of before) {
+    if (isSkipped(divisions, candidate)) {
+      between.unshift(candidate);
+      continue;
+    }
+    let cursor = candidate.markdownEnd;
+    for (const row of [...between, selected]) {
+      if (cursor !== undefined && row.markdownStart !== undefined && row.markdownStart !== cursor)
+        return null;
+      cursor = row.markdownEnd ?? cursor;
+    }
+    return candidate;
+  }
+  return null;
+}
+
+/** "Unir ao anterior": the row's range is added to the target, which keeps its title. */
+export function mergeWithPrevious(divisions: Division[], id: string): Division[] {
+  const target = mergeTarget(divisions, id);
+  const selected = divisions.find((division) => division.id === id);
+  if (!target || !selected) return divisions;
   const merged: Division = {
-    ...previous,
+    ...target,
     endSelector: selected.endSelector,
     ...(selected.endPage === undefined ? {} : { endPage: selected.endPage }),
     ...(selected.markdownEnd === undefined ? {} : { markdownEnd: selected.markdownEnd }),
     evidence: [
-      ...previous.evidence,
+      ...target.evidence,
       { kind: "manual-merge", source: "user", score: 1, metadata: { mergedDivisionId: id } }
     ],
     reviewStatus: "edited"
   };
-  return renumber([...divisions.slice(0, index - 1), merged, ...divisions.slice(index + 1)]);
+  return renumber(
+    divisions
+      .filter((division) => division.id !== id)
+      .map((division) =>
+        division.id === target.id
+          ? merged
+          : division.parentId === id
+            ? { ...division, parentId: target.id }
+            : division
+      )
+  );
 }
 
 /** The boundaries detected inside a row's range: where "Dividir" can cut. */
@@ -176,7 +321,7 @@ export function splitAt(
     markdownEnd: boundary.offset,
     endSelector: { ...selected.endSelector, offset: boundary.offset },
     ...(boundary.page !== undefined && selected.startPage !== undefined
-      ? { endPage: Math.max(selected.startPage, boundary.page) }
+      ? { endPage: Math.max(selected.startPage, boundary.page - 1) }
       : {}),
     reviewStatus: "edited"
   };
@@ -204,19 +349,16 @@ export function splitAt(
   };
 }
 
-/** "Uma fonte por …": every division at or above the level is imported, the deeper ones skipped. */
+/**
+ * "Uma fonte por …": the divisions at the level are imported, and so is a shallower division with
+ * nothing under it; a shallower parent stays a heading and a deeper division goes with its
+ * imported parent. A row the person skipped stays skipped.
+ */
 export function applyCutoff(divisions: Division[], level: number): Division[] {
   return divisions.map((division) => {
-    const included = division.level <= level;
-    return {
-      ...division,
-      isProcessable: included,
-      reviewStatus: included
-        ? division.reviewStatus === "rejected"
-          ? "accepted"
-          : division.reviewStatus
-        : "rejected"
-    };
+    const included =
+      division.level === level || (division.level < level && !hasChildren(divisions, division));
+    return { ...division, isProcessable: included };
   });
 }
 
@@ -234,22 +376,163 @@ export function cutoffLevels(
   });
 }
 
-/** The deepest level still imported (what "Uma fonte por" shows). */
+/** The deepest level imported (what "Uma fonte por" shows). */
 export function currentCutoff(divisions: readonly Division[]): number {
-  return Math.max(
-    0,
-    ...divisions.filter((division) => !isSkipped(division)).map((division) => division.level)
-  );
+  return Math.max(0, ...divisions.filter(isImported).map((division) => division.level));
 }
+
+/** One row's blocking problem, with what it names and the fix it proposes. */
+export type RowProblem =
+  | {
+      code: "overlap";
+      id: string;
+      /** The row whose text this one starts in: the outermost one still holding the start. */
+      inside: Division;
+      /** Where the fix starts the row: right after `inside`; null when that leaves no text. */
+      fix: { markdownStart: number; startPage?: number } | null;
+    }
+  | { code: "missing_parent" | "cycle"; id: string }
+  | { code: "duplicate_position"; id: string };
 
 /** The problems that block an import (an empty range does not: the root keeps that text). */
 export function blockingProblems(divisions: readonly Division[]) {
   return validateDivisionTree([...divisions]).filter((issue) => issue.code !== "empty_range");
 }
 
-/** The ids of rows a blocking problem names. */
-export function problemRowIds(divisions: readonly Division[]): Set<string> {
-  return new Set(blockingProblems(divisions).flatMap((issue) => issue.divisionIds));
+/** Each blocking problem on the one row that carries it (the later row of an overlap). */
+export function rowProblems(divisions: readonly Division[]): Map<string, RowProblem> {
+  const byId = new Map(divisions.map((division) => [division.id, division]));
+  const found = new Map<string, RowProblem>();
+  for (const issue of blockingProblems(divisions)) {
+    if (issue.code === "overlap") {
+      const [previousId, currentId] = issue.divisionIds;
+      const previous = previousId ? byId.get(previousId) : undefined;
+      const current = currentId ? byId.get(currentId) : undefined;
+      if (!previous || !current || found.has(current.id)) continue;
+      const own = new Set(ancestors(divisions, current).map((item) => item.id));
+      const start = current.markdownStart ?? 0;
+      const holding = [previous, ...ancestors(divisions, previous)].filter(
+        (item) =>
+          !own.has(item.id) &&
+          item.markdownStart !== undefined &&
+          item.markdownEnd !== undefined &&
+          item.markdownStart <= start &&
+          start < item.markdownEnd
+      );
+      const inside = holding.at(-1) ?? previous;
+      const fixStart = Math.max(inside.markdownEnd ?? 0, previous.markdownEnd ?? 0);
+      const fix =
+        current.markdownEnd !== undefined && fixStart < current.markdownEnd
+          ? {
+              markdownStart: fixStart,
+              ...(inside.endPage !== undefined ? { startPage: inside.endPage + 1 } : {})
+            }
+          : null;
+      found.set(current.id, { code: "overlap", id: current.id, inside, fix });
+    } else if (issue.code === "missing_parent" || issue.code === "cycle") {
+      const id = issue.divisionIds[0];
+      if (id && !found.has(id)) found.set(id, { code: issue.code, id });
+    } else if (issue.code === "duplicate_position") {
+      const id = issue.divisionIds[1];
+      if (id && !found.has(id)) found.set(id, { code: "duplicate_position", id });
+    }
+  }
+  return found;
+}
+
+/** Applies the fix a row's problem proposes ("Começar na p. 598", "Mover para o nível principal"). */
+export function fixProblem(divisions: Division[], problem: RowProblem): Division[] {
+  if (problem.code === "duplicate_position") return renumber(divisions);
+  if (problem.code === "overlap" && !problem.fix) return divisions;
+  const fix = problem.code === "overlap" ? problem.fix : null;
+  return divisions.map((division) => {
+    if (division.id !== problem.id) return division;
+    if (fix)
+      return {
+        ...division,
+        markdownStart: fix.markdownStart,
+        startSelector: { ...division.startSelector, offset: fix.markdownStart },
+        ...(fix.startPage !== undefined ? { startPage: fix.startPage } : {}),
+        reviewStatus: "edited"
+      };
+    return { ...division, parentId: null, level: 0, reviewStatus: "edited" };
+  });
+}
+
+const romanSteps: ReadonlyArray<[number, string]> = [
+  [1000, "M"],
+  [900, "CM"],
+  [500, "D"],
+  [400, "CD"],
+  [100, "C"],
+  [90, "XC"],
+  [50, "L"],
+  [40, "XL"],
+  [10, "X"],
+  [9, "IX"],
+  [5, "V"],
+  [4, "IV"],
+  [1, "I"]
+];
+
+export function roman(value: number): string {
+  let rest = Math.max(0, Math.floor(value));
+  let text = "";
+  for (const [step, letters] of romanSteps)
+    while (rest >= step) {
+      text += letters;
+      rest -= step;
+    }
+  return text;
+}
+
+function fromRoman(text: string): number {
+  let total = 0;
+  let rest = text.toUpperCase();
+  for (const [step, letters] of romanSteps)
+    while (rest.startsWith(letters)) {
+      total += step;
+      rest = rest.slice(letters.length);
+    }
+  return rest ? 0 : total;
+}
+
+const numberedKinds: ReadonlySet<DocumentDivisionKind> = new Set([
+  "chapter",
+  "article",
+  "section",
+  "subsection",
+  "appendix"
+]);
+
+/**
+ * The ordinal column of 3a: chapters counted in roman numerals within their parent ("I", "II"),
+ * a row titled with two numerals spanning both ("Capítulos IV e V" → "IV–V"), "—" for a skipped
+ * row or a front or back division, nothing for a heading or a row inside an imported one.
+ */
+export function ordinals(divisions: readonly Division[]): Map<string, string> {
+  const counters = new Map<string, number>();
+  const found = new Map<string, string>();
+  for (const division of divisions) {
+    const role = roleOf(divisions, division);
+    if (role === "heading" || role === "inside") continue;
+    if (role === "skipped" || !numberedKinds.has(division.kind)) {
+      found.set(division.id, "—");
+      continue;
+    }
+    const group = division.parentId ?? "root";
+    const count = (counters.get(group) ?? 0) + 1;
+    const pair = /\b([IVXLC]+)\s+(?:e|and|y|et|a|to|-|–)\s+([IVXLC]+)\b/.exec(division.title);
+    const last = pair ? fromRoman(pair[2]!) : 0;
+    if (pair && fromRoman(pair[1]!) === count && last > count) {
+      found.set(division.id, `${pair[1]}–${pair[2]}`);
+      counters.set(group, last);
+    } else {
+      found.set(division.id, roman(count));
+      counters.set(group, count);
+    }
+  }
+  return found;
 }
 
 /** A page range as the row prints it ("11–24", "58"), or null when the division has no pages. */

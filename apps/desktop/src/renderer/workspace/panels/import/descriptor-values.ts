@@ -158,77 +158,109 @@ export function buildDescriptor(
     ...(optional("description") ? { description: optional("description") } : {}),
     ...(coverAssetId ? { cover: { assetId: coverAssetId } } : {})
   };
-  const specific: Record<string, unknown> =
-    type === "PersonalNote"
-      ? { context: optional("context") }
-      : type === "DailyNote"
-        ? { noteDate: optional("noteDate") }
-        : type === "WebArticle"
-          ? { url: optional("url"), siteName: optional("siteName"), imageUrl: optional("imageUrl") }
-          : type === "Book"
+  const specific = specificFields(type, optional, number, list, pages);
+  return SourceDescriptorSchema.safeParse(removeUndefined({ ...base, ...specific }));
+}
+
+/** The keys of a kind's own fields the form writes, each from the form's values. */
+function specificFields(
+  type: SourceItemType,
+  optional: (key: string) => string | undefined,
+  number: (key: string) => number | undefined,
+  list: (key: string) => string[],
+  pages: unknown
+): Record<string, unknown> {
+  return type === "PersonalNote"
+    ? { context: optional("context") }
+    : type === "DailyNote"
+      ? { noteDate: optional("noteDate") }
+      : type === "WebArticle"
+        ? { url: optional("url"), siteName: optional("siteName"), imageUrl: optional("imageUrl") }
+        : type === "Book"
+          ? {
+              edition: optional("edition"),
+              publisher: optional("publisher"),
+              isbn10: optional("isbn10"),
+              isbn13: optional("isbn13"),
+              series: optional("series"),
+              volume: optional("volume"),
+              pageCount: number("pageCount"),
+              subjects: list("subjects")
+            }
+          : type === "BookChapter"
             ? {
-                edition: optional("edition"),
-                publisher: optional("publisher"),
-                isbn10: optional("isbn10"),
-                isbn13: optional("isbn13"),
-                series: optional("series"),
-                volume: optional("volume"),
-                pageCount: number("pageCount"),
-                subjects: list("subjects")
+                parentSourceItemId: optional("parentSourceItemId"),
+                chapterNumber: optional("chapterNumber"),
+                pages
               }
-            : type === "BookChapter"
+            : type === "PeriodicalIssue"
               ? {
-                  parentSourceItemId: optional("parentSourceItemId"),
-                  chapterNumber: optional("chapterNumber"),
-                  pages
+                  publicationTitle: optional("publicationTitle"),
+                  issn: optional("issn"),
+                  volume: optional("volume"),
+                  issue: optional("issue"),
+                  publisher: optional("publisher"),
+                  pageCount: number("pageCount")
                 }
-              : type === "PeriodicalIssue"
+              : type === "AcademicPaper"
                 ? {
-                    publicationTitle: optional("publicationTitle"),
-                    issn: optional("issn"),
-                    volume: optional("volume"),
-                    issue: optional("issue"),
-                    publisher: optional("publisher"),
-                    pageCount: number("pageCount")
+                    doi: optional("doi"),
+                    venue: optional("venue"),
+                    year: number("year"),
+                    abstract: optional("abstract"),
+                    keywords: list("keywords"),
+                    pages
                   }
-                : type === "AcademicPaper"
+                : type === "DocumentSection"
                   ? {
-                      doi: optional("doi"),
-                      venue: optional("venue"),
-                      year: number("year"),
-                      abstract: optional("abstract"),
-                      keywords: list("keywords"),
+                      parentSourceItemId: optional("parentSourceItemId"),
+                      sectionNumber: optional("sectionNumber"),
                       pages
                     }
-                  : type === "DocumentSection"
+                  : type === "StandaloneArticle"
                     ? {
                         parentSourceItemId: optional("parentSourceItemId"),
-                        sectionNumber: optional("sectionNumber"),
+                        doi: optional("doi"),
+                        periodicalTitle: optional("periodicalTitle"),
+                        volume: optional("volume"),
+                        issue: optional("issue"),
                         pages
                       }
-                    : type === "StandaloneArticle"
+                    : type === "Video"
                       ? {
-                          parentSourceItemId: optional("parentSourceItemId"),
-                          doi: optional("doi"),
-                          periodicalTitle: optional("periodicalTitle"),
-                          volume: optional("volume"),
-                          issue: optional("issue"),
-                          pages
+                          url: optional("url"),
+                          channel: optional("channel"),
+                          durationSeconds: number("durationSeconds"),
+                          platform: optional("platform"),
+                          videoId: optional("videoId"),
+                          thumbnailUrl: optional("thumbnailUrl")
                         }
-                      : type === "Video"
-                        ? {
-                            url: optional("url"),
-                            channel: optional("channel"),
-                            durationSeconds: number("durationSeconds"),
-                            platform: optional("platform"),
-                            videoId: optional("videoId"),
-                            thumbnailUrl: optional("thumbnailUrl")
-                          }
-                        : {
-                            creationDate: optional("creationDate"),
-                            mimeType: optional("mimeType")
-                          };
-  return SourceDescriptorSchema.safeParse(removeUndefined({ ...base, ...specific }));
+                      : {
+                          creationDate: optional("creationDate"),
+                          mimeType: optional("mimeType")
+                        };
+}
+
+const commonKeys = [
+  "type",
+  "title",
+  "language",
+  "creators",
+  "tags",
+  "provenance",
+  "subtitle",
+  "publicationDate",
+  "description",
+  "cover"
+];
+
+/** Every descriptor key the form writes for a kind (a cleared field is one of them, and stays cleared). */
+export function formOwnedKeys(type: SourceItemType): ReadonlySet<string> {
+  const none = () => undefined;
+  return new Set([
+    ...commonKeys,
+    ...Object.keys(specificFields(type, none, none, () => [], undefined))
+  ]);
 }
 
 /** A descriptor (or a file's or the catalogue's draft values) read back as form values. */
@@ -294,17 +326,76 @@ export function filledFields(before: FormValues, after: FormValues): string[] {
   );
 }
 
-/** Structured creator details the field does not show (identifiers) are kept when it is unchanged. */
+/** The stored creators' details the line does not show (sort name, identifiers), matched by name and role. */
+function keepCreatorDetails(
+  creators: SourceDescriptor["creators"],
+  stored: unknown
+): SourceDescriptor["creators"] {
+  if (!Array.isArray(stored)) return creators;
+  return creators.map((creator) => {
+    const match = stored.find(
+      (item): item is Record<string, unknown> =>
+        isRecord(item) && item.name === creator.name && (item.role ?? "author") === creator.role
+    );
+    if (!match) return creator;
+    return {
+      ...creator,
+      ...(typeof match.sortName === "string" ? { sortName: match.sortName } : {}),
+      ...(isRecord(match.externalIds)
+        ? { externalIds: match.externalIds as Record<string, string> }
+        : {})
+    };
+  });
+}
+
+/**
+ * The descriptor a save writes: the form's fields over the stored descriptor (main replaces the
+ * stored one whole). What the form never shows stays as it was: a contents plan (T238), a parent,
+ * the cover's own details (a URL-only cover, its MIME type) and their provenance, the creators'
+ * sort names and identifiers. A field the form shows and the person cleared stays cleared. A
+ * stored descriptor the schema no longer accepts gives way to the form's own.
+ */
 export function preserveDescriptorDetails(
   descriptor: SourceDescriptor,
   original: Record<string, unknown>,
   values: FormValues
 ): SourceDescriptor {
+  const owned = formOwnedKeys(descriptor.type);
+  const carried = Object.fromEntries(Object.entries(original).filter(([key]) => !owned.has(key)));
+  const storedCover = isRecord(original.cover) ? original.cover : null;
+  const cover = storedCover ? { ...storedCover, ...(descriptor.cover ?? {}) } : descriptor.cover;
+  const storedProvenance = isRecord(original.provenance) ? original.provenance : {};
+  // The stored provenance of what is carried wins; the form's own covers only what it writes.
+  const provenance = {
+    ...Object.fromEntries(
+      Object.entries(descriptor.provenance).filter(([key]) => !(key in carried))
+    ),
+    ...Object.fromEntries(
+      Object.entries(storedProvenance).filter(
+        ([key]) => key in carried || (key === "cover" && storedCover && !descriptor.cover)
+      )
+    )
+  };
   const previousValues = draftToValues(original);
-  if (values.creators !== previousValues.creators || !original.creators) return descriptor;
-  // A stored list the schema no longer accepts (an older shape) gives way to the form's own.
-  const kept = SourceDescriptorSchema.safeParse({ ...descriptor, creators: original.creators });
-  return kept.success ? kept.data : descriptor;
+  const creators =
+    values.creators === previousValues.creators && original.creators
+      ? original.creators
+      : keepCreatorDetails(descriptor.creators, original.creators);
+  const merged = SourceDescriptorSchema.safeParse({
+    ...descriptor,
+    ...carried,
+    ...(cover ? { cover } : {}),
+    provenance,
+    creators
+  });
+  if (merged.success) return merged.data;
+  const withoutCreators = SourceDescriptorSchema.safeParse({
+    ...descriptor,
+    ...carried,
+    ...(cover ? { cover } : {}),
+    provenance
+  });
+  return withoutCreators.success ? withoutCreators.data : descriptor;
 }
 
 /** The message key an IPC error carries, or the plain unknown one. */

@@ -29,8 +29,13 @@ const agreed: readonly MessageKey[] = [
   "import.firstStep.agreed.nothingToSet"
 ];
 
-/** Why the default mode was chosen, in the help under "Como importar". */
-function modeReason(mode: ImportMode, writerReady: boolean | null): MessageKey {
+/**
+ * Why the mode is the one shown, in the help under "Como importar". While the writer's readiness
+ * loads nothing is claimed; "Escolha sua" only follows a choice the person made.
+ */
+function modeReason(mode: ImportMode, writerReady: boolean | null, chosen: boolean): MessageKey {
+  if (writerReady === null && !chosen) return "import.firstStep.reasonLoading";
+  if (chosen) return "import.firstStep.reasonOther";
   if (mode === "secondBrain") return "import.firstStep.reasonSecondBrain";
   if (writerReady === false && mode === "searchable") return "import.firstStep.reasonNoWriter";
   return "import.firstStep.reasonOther";
@@ -62,7 +67,8 @@ export function FirstImportStep({
   onReadState?: (state: "ready" | "empty" | "error") => void;
 }) {
   const writerReady = useWriterRouteReady(active);
-  const { options, plan, chooseMode } = useImportOptions(writerReady);
+  const { options, chooseMode, settledPlan } = useImportOptions(writerReady);
+  const unsettled = writerReady === null && !options.modeChosen;
   const readiness =
     writerReady === null
       ? ({ status: "loading" } as const)
@@ -117,7 +123,7 @@ export function FirstImportStep({
         fileToken: file.fileToken,
         descriptor: descriptorFromFile(file),
         duplicatePolicy: "ignore",
-        processingPlan: plan
+        processingPlan: await settledPlan()
       });
       if (result) onSaved(result.sourceItemId, savedStatus(result));
       else setProgress(null);
@@ -204,7 +210,9 @@ export function FirstImportStep({
             <AlertTriangle aria-hidden="true" />
             <span>
               <strong className="font-semibold">{t("import.readError.lead")}</strong>{" "}
-              {t(readErrorKeys[failure])} {t("import.firstStep.tryAgain")}
+              <span className="[text-wrap:pretty]">
+                {t(readErrorKeys[failure])} {t("import.firstStep.tryAgain")}
+              </span>
             </span>
           </p>
         ) : null}
@@ -212,10 +220,14 @@ export function FirstImportStep({
 
       <section aria-labelledby="first-mode" className="grid gap-2.5">
         <SectionLabel id="first-mode">{t("import.firstStep.howTitle")}</SectionLabel>
-        <ToggleGroup
+        <ToggleGroup<ImportMode | "">
           label={t("import.firstStep.howTitle")}
-          value={options.mode}
-          onValueChange={(mode) => chooseMode(mode)}
+          // No segment is pressed while the readiness loads: the mode is not known yet.
+          value={unsettled ? "" : options.mode}
+          aria-busy={unsettled || undefined}
+          onValueChange={(mode) => {
+            if (mode !== "") chooseMode(mode);
+          }}
           className="flex-wrap"
         >
           {importModes.map((mode) => (
@@ -224,8 +236,11 @@ export function FirstImportStep({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <p className="m-0 max-w-[37.5rem] text-sm leading-6 text-secondary-foreground">
-          {t(modeReason(options.mode, writerReady))}
+        <p
+          aria-live="polite"
+          className="m-0 max-w-[37.5rem] text-sm leading-6 text-secondary-foreground"
+        >
+          {t(modeReason(options.mode, writerReady, options.modeChosen))}
         </p>
         <p className="m-0 max-w-[37.5rem] text-sm leading-6 text-secondary-foreground">
           {t("import.firstStep.landing")}

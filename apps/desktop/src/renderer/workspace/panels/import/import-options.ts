@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { addModeStorageKey } from "../../add/add-flow";
 import { effectiveMode, isImportMode, planOfMode, type ImportMode } from "../../add/add-model";
@@ -65,10 +65,35 @@ export function useImportOptions(writerRouteReady: boolean | null) {
     write(reviewStructureStorageKey, String(next));
     setReview(next);
   }, []);
+  const plan = planOfMode(mode);
   return {
     options: { mode, modeChosen: chosen !== null, reviewStructure } satisfies ImportOptions,
-    plan: planOfMode(mode),
+    plan,
     chooseMode,
-    setReviewStructure
+    setReviewStructure,
+    settledPlan: useSettledPlan(plan, writerRouteReady)
   };
+}
+
+/**
+ * The plan as it is when an import starts, not when the render that offered the button ran: a
+ * choice made before the writer's readiness is known waits for it (as AddFlow does), so a file
+ * chosen on mount is not processed in the mode the loading state happened to show.
+ */
+export function useSettledPlan(
+  plan: ReturnType<typeof planOfMode>,
+  writerRouteReady: boolean | null
+) {
+  const planNow = useRef(plan);
+  const known = useRef(writerRouteReady !== null);
+  const waiters = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    planNow.current = plan;
+    known.current = writerRouteReady !== null;
+    if (known.current) for (const resolve of waiters.current.splice(0)) resolve();
+  }, [plan, writerRouteReady]);
+  return useCallback(async () => {
+    if (!known.current) await new Promise<void>((resolve) => waiters.current.push(resolve));
+    return planNow.current;
+  }, []);
 }

@@ -1,12 +1,18 @@
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleHelp } from "lucide-react";
 import type { SourceDescriptor } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { DuplicateCandidate, DuplicatePolicy } from "../../../../shared/ipc";
+import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
-import { Kbd } from "../../../components/ui/kbd";
-import { isSubmitKey } from "./import-model";
-import { ImportFooter, ImportPageFrame, MetaLine, PageTitle, PlaceLine } from "./page-parts";
+import {
+  FooterPrimary,
+  ImportFooter,
+  ImportPageFrame,
+  MetaLine,
+  PageTitle,
+  PlaceLine
+} from "./page-parts";
 import { RadioGroup, RadioGroupItem } from "./primitives";
 
 /** The duplicate choices, the new source first and preselected (D46: `ignore` never sent unasked). */
@@ -18,9 +24,14 @@ const choiceKeys: Readonly<Record<DuplicatePolicy, MessageKey>> = {
   ignore: "import.confirm.duplicateKeep"
 };
 
+const noteLine =
+  "m-0 mt-4 flex items-start gap-2 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
+
 /**
  * The confirmation before a save (T202 keeps the panel's step until T236 lands D46's direct save):
  * what will be made, the duplicate found with its three choices, and the mode it is processed in.
+ * A duplicate check that failed says so instead of claiming there is none; the save then makes a
+ * new source, which never loses anything.
  */
 export function ConfirmStep({
   t,
@@ -28,6 +39,7 @@ export function ConfirmStep({
   words,
   duplicate,
   checking,
+  checkFailed = false,
   policy,
   onPolicy,
   modeName,
@@ -41,6 +53,7 @@ export function ConfirmStep({
   words: number;
   duplicate: DuplicateCandidate | null;
   checking: boolean;
+  checkFailed?: boolean;
   policy: DuplicatePolicy;
   onPolicy: (policy: DuplicatePolicy) => void;
   modeName: string;
@@ -49,9 +62,13 @@ export function ConfirmStep({
   onBack: () => void;
   onSave: () => void;
 }) {
+  const ready = !busy && !checking;
   return (
     <ImportPageFrame
       surface="import-confirm"
+      onSubmit={() => {
+        if (ready) onSave();
+      }}
       footer={
         <ImportFooter
           {...(failure ? { status: failure, statusTone: "warning" as const } : {})}
@@ -63,27 +80,18 @@ export function ConfirmStep({
           }
           actions={
             <>
-              <Button variant="secondary" disabled={busy} onClick={onBack}>
+              <Button variant="ghost" disabled={busy} onClick={onBack}>
                 {t("import.flow.back")}
               </Button>
-              <Button variant="primary" disabled={busy || checking} autoFocus onClick={onSave}>
+              <FooterPrimary disabled={!ready} onClick={onSave} autoFocus>
                 {t(busy ? "import.confirm.saving" : "import.confirm.save")}
-                <Kbd tone="on-solid">⌘↵</Kbd>
-              </Button>
+              </FooterPrimary>
             </>
           }
         />
       }
     >
-      <div
-        className="grid max-w-[37.5rem] gap-3"
-        onKeyDown={(event) => {
-          if (isSubmitKey(event.nativeEvent)) {
-            event.preventDefault();
-            if (!busy && !checking) onSave();
-          }
-        }}
-      >
+      <div className="grid max-w-[37.5rem] gap-3">
         <PlaceLine>{t("import.confirm.place")}</PlaceLine>
         <PageTitle>{descriptor.title}</PageTitle>
         <MetaLine>
@@ -98,13 +106,13 @@ export function ConfirmStep({
           ) : null}
         </MetaLine>
         {checking ? (
-          <p role="status" className="m-0 mt-4 text-sm text-secondary-foreground">
+          <p role="status" className={noteLine}>
             {t("import.confirm.checking")}
           </p>
         ) : duplicate ? (
           <section
             aria-labelledby="confirm-duplicate"
-            className="mt-4 grid gap-3 border-l-2 border-warning bg-warning-soft px-4 py-3"
+            className="mt-4 grid gap-3 rounded-lg border border-border border-l-2 border-l-warning bg-surface px-4 py-3"
           >
             <p
               id="confirm-duplicate"
@@ -117,7 +125,7 @@ export function ConfirmStep({
               aria-labelledby="confirm-duplicate"
               value={policy}
               onValueChange={(value) => onPolicy(value as DuplicatePolicy)}
-              className="gap-1.5"
+              className="gap-1.5 pl-6"
             >
               {duplicateChoices.map((choice) => (
                 <div key={choice} className="flex items-center gap-2.5">
@@ -132,8 +140,13 @@ export function ConfirmStep({
               ))}
             </RadioGroup>
           </section>
+        ) : checkFailed ? (
+          <p role="status" className={noteLine}>
+            <CircleHelp aria-hidden="true" />
+            {t("import.confirm.checkFailed")}
+          </p>
         ) : (
-          <p className="m-0 mt-4 flex items-center gap-2 text-sm text-secondary-foreground [&>svg]:size-4 [&>svg]:text-success">
+          <p className={cn(noteLine, "[&>svg]:text-success")}>
             <CheckCircle2 aria-hidden="true" />
             {t("import.confirm.noDuplicate")}
           </p>

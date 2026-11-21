@@ -5,12 +5,11 @@ import type { Translator } from "@app/i18n";
 import type { SourceDetail } from "../../../../shared/ipc";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
-import { ErrorState } from "../../../components/ui/error-state";
 import { LoadingState } from "../../../components/ui/skeleton";
 import type { PanelLoadState } from "../../PanelFrame";
 import { parseViewAddress } from "../../route";
 import { ImportPanelNext } from "./ImportPanelNext";
-import { ImportPageSkeleton } from "./page-parts";
+import { EditFormSkeleton, ImportErrorPage, ImportPageSkeleton } from "./page-parts";
 import { SourceEditForm, type EditBlock } from "./SourceEditForm";
 
 /** The source an import address edits (`memora://import?source=<id>`), or null for a new import. */
@@ -122,21 +121,26 @@ export function ImportHost({
     [onDirtyChange, onOpen]
   );
   const openSettings = useCallback(() => onOpen("memora://settings/integrations"), [onOpen]);
+  // A recent import's row opens its source; the start page has nothing to keep.
+  const openSource = useCallback(
+    (id: string) => onOpen(formatObjectAddress({ kind: "source", id })),
+    [onOpen]
+  );
 
   if (data.status === "loading")
     return (
-      <LoadingState t={t}>
-        <ImportPageSkeleton />
-      </LoadingState>
+      <LoadingState t={t}>{sourceId ? <EditFormSkeleton /> : <ImportPageSkeleton />}</LoadingState>
     );
   if (data.status === "error")
     return (
-      <ErrorState
+      <ImportErrorPage
         t={t}
-        message={t(sourceId ? "addFlow.importPanel.errors.open" : "import.flow.openFailed")}
-        kept={t("addFlow.importPanel.errors.kept")}
-        retryLabel={t("shell.actions.retry")}
+        surface={sourceId ? "import-edit" : "import"}
+        place={t(sourceId ? "addFlow.importPanel.editTitle" : "import.flow.panelTitle")}
+        title={t(sourceId ? "import.edit.openFailedTitle" : "import.flow.openFailedTitle")}
+        reason={t(sourceId ? "addFlow.importPanel.errors.open" : "import.flow.openFailed")}
         onRetry={retry}
+        {...(onCancel ? { onClose: onCancel } : {})}
       />
     );
   if (data.status === "gone")
@@ -172,6 +176,7 @@ export function ImportHost({
       metadataEnrichmentEnabled={data.metadataEnrichmentEnabled}
       onSaved={land}
       onOpenSettings={openSettings}
+      onOpenSource={openSource}
       portal={portal}
       onReadState={setReadState}
       autoChooseFile={autoChooseFile ?? false}

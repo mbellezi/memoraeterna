@@ -1496,12 +1496,29 @@
       "error": "The catalogue did not answer.",
       "none": "No record found",
       "noneHint": "Handouts, lecture notes and small editions are rarely in catalogues. If there is one, type the ISBN from the credits page, or go on without the catalogue.",
-      "filled": "Filled from {provider}: only the empty fields.",
       "undo": "Undo",
       "use": "Use this record",
-      "hint": "Type a title, ISBN, DOI or link; an ISBN or DOI changes the kind on its own.",
-      "legend": "Catalogue lookup",
-      "fromCatalogue": "from the catalogue"
+      "hint": "Type a title, ISBN, DOI or link. Only that goes to the catalogue (Open Library, Google Books or Crossref); an ISBN or DOI changes the kind by itself.",
+      "fromCatalogue": "from the catalogue",
+      "entryPlaceholder": "Type or paste…",
+      "sendingIsbn": "Sends to the catalogue (Open Library and Google Books): ISBN {value}",
+      "sendingDoi": "Sends to the catalogue (Crossref): DOI {value}",
+      "sendingTitle": "Sends to the catalogue (Open Library and Google Books): the title “{value}”",
+      "appliedBy": {
+        "openLibrary": "Data applied from Open Library.",
+        "googleBooks": "Data applied from Google Books.",
+        "crossref": "Data applied from Crossref."
+      },
+      "appliedByOther": "Data applied from {provider}.",
+      "coverBy": {
+        "openLibrary": "Cover from Open Library",
+        "googleBooks": "Cover from Google Books",
+        "crossref": "Cover from Crossref"
+      },
+      "coverByOther": "The file’s cover",
+      "skip": "Go on without the catalogue",
+      "next": "Next: choose a record — or go on without the catalogue and fill in by hand.",
+      "nextNone": "Next: go on without the catalogue and fill in by hand."
     },
     "composer": {
       "groupNotes": "Notes",
@@ -1512,7 +1529,7 @@
       "missing": "To save, fill in: {fields}.",
       "partsIncomplete": "Every part needs a title and text.",
       "textRequired": "Saving is possible once there is text.",
-      "detailsScope": "optional; the same fields the source page shows later",
+      "detailsScope": "optional",
       "modeLine": "On save, processed as",
       "panelTitle": "New note",
       "panelTitleBook": "New book",
@@ -1560,7 +1577,26 @@
         "chapters": "Add chapter {number}",
         "articles": "Add article {number}",
         "sections": "Add section {number}"
-      }
+      },
+      "titlePlaceholderSource": "Title",
+      "textPlaceholder": {
+        "chapters": "Paste the book’s text here…",
+        "articles": "Paste the issue’s text here…",
+        "sections": "Paste the paper’s text here…"
+      },
+      "noTextOk": {
+        "chapters": "With no text, the book is saved with its record and cover; the chapters can come later, one at a time.",
+        "articles": "With no text, the issue is saved with its record and cover; the articles can come later, one at a time.",
+        "sections": "With no text, the paper is saved with its record; the sections can come later, one at a time."
+      },
+      "partRemoved": {
+        "chapters": "Chapter {number} removed.",
+        "articles": "Article {number} removed.",
+        "sections": "Section {number} removed."
+      },
+      "partsLabel": "Parts",
+      "detailsCatalogue": "from the catalogue, all editable",
+      "detailsFootnote": "The same fields the source page shows later."
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1572,7 +1608,8 @@
       "saving": "Saving…",
       "save": "Save source",
       "place": "Check before saving",
-      "noDuplicate": "No similar source in the Library."
+      "noDuplicate": "No similar source in the Library.",
+      "checkFailed": "Could not look for a similar source in the Library."
     },
     "edit": {
       "changedField": "Changed",
@@ -1598,7 +1635,9 @@
       "unsavedOne": "{count} unsaved change: {fields}",
       "updated": "updated {date}",
       "words": "{count} words",
-      "wordsOne": "{count} word"
+      "wordsOne": "{count} word",
+      "textOverNewer": "When you save, your text replaces the newer version’s text.",
+      "openFailedTitle": "Source not opened"
     },
     "firstStep": {
       "title": "Ready for the first source",
@@ -1606,7 +1645,7 @@
       "dropHere": "Drop files here, or choose how to start",
       "later": "Later, ⌘N does the same from any screen",
       "reading": "Reading the file…",
-      "tryAgain": "· choose another file when you like.",
+      "tryAgain": "Choose another file when you like.",
       "howTitle": "How to import",
       "reasonSecondBrain": "Chosen because a model is ready to write. Searchable and organized writes no notes; Just keep it uses no AI.",
       "reasonNoWriter": "Chosen because no model is ready to write yet. Second brain writes notes once one is; Just keep it uses no AI.",
@@ -1624,7 +1663,8 @@
         "local": "The files stay on your Mac; only passages leave it, and only when a task needs them.",
         "undo": "Everything can be undone.",
         "nothingToSet": "Nothing to set up."
-      }
+      },
+      "reasonLoading": "Checking whether a model is ready to write…"
     },
     "flow": {
       "back": "Back",
@@ -1632,7 +1672,6 @@
       "continue": "Continue",
       "dropHere": "Drop a file here",
       "dropRelease": "Release to add the file",
-      "formats": "PDF, EPUB, Word, Markdown and text · read here on the Mac",
       "importing": "Importing {count} {unit}…",
       "localOnly": "Everything is read here on the Mac; nothing is sent unless you ask",
       "moreOptions": "More options",
@@ -1656,7 +1695,34 @@
       "readingTitle": "Reading the file…",
       "reviewStructure": "Review structure",
       "startNext": "Next: choose a file — the import starts at once, as",
-      "title": "New source"
+      "title": "New source",
+      "nothingChanged": "Nothing was changed.",
+      "formatsList": "PDF, EPUB, Word, Markdown and text",
+      "formatsWhere": "read here on the Mac",
+      "startNextReviewBefore": "Next: choose a file — it is read here and you",
+      "startNextReviewStrong": "review the structure",
+      "startNextReviewAfter": "before importing.",
+      "recentTitle": "Added today and yesterday",
+      "recentNow": "now",
+      "recentYesterday": "yesterday",
+      "recentGenerating": "writing notes · {done} of {total}",
+      "recentGeneratingNoCount": "writing notes",
+      "recentFailed": "did not finish",
+      "recentWaiting": "waits for you",
+      "recentNotes": "{count} notes",
+      "recentNotesOne": "{count} note",
+      "pagesCount": "{count} pages",
+      "titleFromPdf": "from the PDF’s metadata",
+      "titleFromFile": "from the file’s metadata",
+      "titleFromName": "from the file name",
+      "creatingStage": "Creating the source…",
+      "creatingBefore": "Creating",
+      "creatingAfter": "and processing it as",
+      "closeContinues": "Close (the import goes on)",
+      "readingHere": "reading here on the Mac",
+      "importFailedLead": "This file could not be imported.",
+      "importFailedNote": "The original file did not change; the source may already be in the Library.",
+      "openFailedTitle": "Import not opened"
     },
     "form": {
       "datePlaceholder": "YYYY-MM-DD",
@@ -1668,7 +1734,6 @@
       "customPlanName": "Custom plan",
       "customize": "Customise stages",
       "destinationTitle": "Destination",
-      "destinationNew": "New source in the Library — the place in the tree comes from the notes",
       "footnote": "The mode and the review stay saved for the next imports; the mode is the same as in the Add menu. The destination is for this one only.",
       "keptForNext": "· stays for the next ones",
       "modeTitle": "On import",
@@ -1683,7 +1748,6 @@
       "reviewStructureHint": "For books and magazines: you check the chapters before the sources are created",
       "savePlan": "Save plan",
       "savedPlans": "Saved plans",
-      "stageCount": "· {count} stages in this plan",
       "structureTitle": "Structure",
       "thisImportOnly": "· this import only",
       "stages": {
@@ -1694,14 +1758,19 @@
         "knowledgeGraph": "Knowledge graph",
         "atomicNoteMatching": "Connections between notes",
         "sourceMatching": "Relations between sources"
-      }
+      },
+      "recommended": "recommended",
+      "needsModel": "needs a model",
+      "destinationNewName": "New source in the Library",
+      "destinationNewHint": "its place in the tree comes from the notes",
+      "stagesInPlan": "{count} stages in this plan"
     },
     "readError": {
       "lead": "This file could not be read.",
-      "damaged": "Damaged file: export it again from the app that made it",
-      "unsupported": "Format not accepted: PDF, EPUB, Word, Markdown and text",
-      "noText": "No readable text: a PDF made only of images has nothing to read",
-      "tooLarge": "File too large: split it into smaller parts",
+      "damaged": "Damaged file: export it again from the app that made it.",
+      "unsupported": "Format not accepted: PDF, EPUB, Word, Markdown and text.",
+      "noText": "No readable text: a PDF made only of images has nothing to read.",
+      "tooLarge": "File too large: split it into smaller parts.",
       "chooseAnother": "Choose another file…",
       "nothingLeft": "nothing left the Mac",
       "nothingMade": "Nothing was created and the original file did not change.",
@@ -1749,7 +1818,6 @@
       "splitDoneNoPage": "Split at the boundary.",
       "problems": "Fix {count} problems in the structure before importing.",
       "problemsOne": "Fix {count} problem in the structure before importing.",
-      "next": "Next: create {count} {unit} in {title} and process them as {mode}",
       "import": "Import {count} {unit}",
       "noneTitle": "No structure to review",
       "noneBody": "This file has no chapters to check: it goes in as one document, and you can split it later from the source page.",
@@ -1762,7 +1830,32 @@
         "sectionOne": "section",
         "part": "parts",
         "partOne": "part"
-      }
+      },
+      "problem": {
+        "overlap": "Starts on p. {start}, inside “{parent}” ({range}).",
+        "overlapNoPage": "Starts inside “{parent}”.",
+        "overlapFix": "Start on p. {page}",
+        "overlapFixNoPage": "Start after “{parent}”",
+        "overlapTag": "overlaps “{parent}”",
+        "duplicate": "Two rows take the same place in the list.",
+        "renumber": "Fix the order",
+        "missingParent": "“{title}” belongs to a part that is no longer in the list.",
+        "cycle": "“{title}” sits inside itself in the tree.",
+        "toTop": "Move to the main level",
+        "fixedOverlap": "“{title}” now starts on p. {page}.",
+        "fixedOther": "“{title}” is fixed."
+      },
+      "fixedTag": "fixed",
+      "mergeOff": "Joins only a row on the same level right before it, with no gap between them.",
+      "skipOff": "A part counts through its chapters: skip those, or choose another level in “One source per”.",
+      "showProblem": "Show",
+      "later": "Finish later",
+      "pages": "p. {range}",
+      "nextBefore": "Next: create",
+      "nextAfter": "in {title} and process them as {mode}",
+      "noneNext": "Next: import as a single document and process it as",
+      "noneImport": "Import as a single document",
+      "openFailedTitle": "Structure not loaded"
     }
   },
   "processing": {
@@ -4173,7 +4266,8 @@
       "modeNote": "{hint}. Change it in the Add menu.",
       "noFiles": "Drop a file to add it",
       "titleMany": "Drop to add {count} files",
-      "titleOne": "Drop to add 1 file"
+      "titleOne": "Drop to add 1 file",
+      "modeNoteMenu": "{hint}. Change it in the Add menu."
     },
     "failure": {
       "close": "Close",

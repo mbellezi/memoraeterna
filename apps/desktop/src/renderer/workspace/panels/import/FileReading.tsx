@@ -1,13 +1,22 @@
+import type { ReactNode } from "react";
 import { AlertTriangle, FileText, Laptop, ListTree } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import type { FileImportProgress } from "../../../../shared/ipc";
+import type { FileImportProgress, FileMetadataExtractionResult } from "../../../../shared/ipc";
+import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
-import { Skeleton } from "../../../components/ui/skeleton";
+import { creatorsToField, draftToValues } from "./descriptor-values";
 import { readErrorKeys, type ReadError } from "./import-model";
-import { ImportFooter, ImportPageFrame, PageTitle, PlaceLine } from "./page-parts";
-import { cn } from "../../../lib/cn";
+import {
+  FooterPrimary,
+  ImportFooter,
+  ImportPageFrame,
+  MetaLine,
+  PageTitle,
+  PlaceLine,
+  QuietTag
+} from "./page-parts";
 
 const stageKeys = {
   selecting_file: "import.progress.stages.selectingFile",
@@ -21,39 +30,81 @@ const stageKeys = {
   completed: "import.progress.stages.completed"
 } satisfies Record<FileImportProgress["stage"], MessageKey>;
 
+/** What a read file says about itself: the title the import uses, where it came from, the facts. */
+export function fileFacts(t: Translator, file: FileMetadataExtractionResult) {
+  const values = draftToValues(file.draft.values);
+  const fromMetadata =
+    Boolean(values.title?.trim()) && file.draft.provenance.title?.source !== "manual";
+  const title = values.title?.trim() || file.fileName.replace(/\.[^.]+$/, "");
+  const pages = Number(values.pageCount ?? file.draft.values.pageCount ?? 0);
+  const meta = [
+    creatorsToField(values.creators ?? "")
+      .split("; ")
+      .filter(Boolean)
+      .join(", "),
+    pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
+  ].filter(Boolean);
+  const tag = fromMetadata
+    ? t(
+        file.mimeType === "application/pdf"
+          ? "import.flow.titleFromPdf"
+          : "import.flow.titleFromFile"
+      )
+    : t("import.flow.titleFromName");
+  return { title, tag, meta };
+}
+
 /**
  * The file being read (frames 2a, 2c): the import already started on the choice and does not stop
- * (D20). The page says what is read and how far; the footer says what will happen when the reading
- * ends; "Revisar estrutura" is a quiet action that, pressed while reading, opens the structure
- * editor instead of importing at once.
+ * (D20). The page says what is read and how far; once the file's metadata is in, it names the
+ * title the import uses, where that title came from, the authorship and the pages, and the footer
+ * says what will be made. "Revisar estrutura" is a quiet action that, pressed while the file is
+ * read, opens the structure editor instead of importing at once; once the import is under way it
+ * leaves. There is no cancel in main yet: "Fechar" closes the page and the import goes on.
  */
 export function FileReading({
   t,
   progress,
   modeName,
+  file = null,
+  committed = false,
   reviewRequested,
-  onReview
+  onReview,
+  onClose
 }: {
   t: Translator;
   progress: FileImportProgress | null;
   modeName: string;
+  file?: FileMetadataExtractionResult | null;
+  committed?: boolean;
   reviewRequested: boolean;
   onReview: () => void;
+  onClose?: () => void;
 }) {
-  const percent = Math.round((progress?.progress ?? 0) * 100);
+  const percent = committed ? 100 : Math.round((progress?.progress ?? 0) * 100);
   const pages =
-    progress?.totalPages !== undefined && progress.completedPages !== undefined
+    !committed && progress?.totalPages !== undefined && progress.completedPages !== undefined
       ? t("import.flow.readingPages", {
           values: { completed: progress.completedPages, total: progress.totalPages }
         })
       : null;
+  const facts = file ? fileFacts(t, file) : null;
+  const stage = committed
+    ? t("import.flow.creatingStage")
+    : t(progress ? stageKeys[progress.stage] : "import.progress.stages.selectingFile");
   return (
     <ImportPageFrame
       surface="import-reading"
       footer={
         <ImportFooter
           note={
-            reviewRequested ? (
+            committed && facts ? (
+              <span>
+                {t("import.flow.creatingBefore")} <strong>{facts.title}</strong>{" "}
+                {t("import.flow.creatingAfter")} <strong>{modeName}</strong>.{" "}
+                {t("import.flow.nothingToDo")}
+              </span>
+            ) : reviewRequested ? (
               t("import.flow.readingThenReview")
             ) : (
               <span>
@@ -63,23 +114,50 @@ export function FileReading({
             )
           }
           actions={
-            <Button variant="ghost" aria-pressed={reviewRequested} onClick={onReview}>
-              <ListTree aria-hidden="true" />
-              {t("import.flow.reviewStructure")}
-            </Button>
+            <>
+              {committed ? null : (
+                <Button variant="ghost" aria-pressed={reviewRequested} onClick={onReview}>
+                  <ListTree aria-hidden="true" />
+                  {t("import.flow.reviewStructure")}
+                </Button>
+              )}
+              {onClose ? (
+                <Button variant="ghost" onClick={onClose}>
+                  {t("import.flow.closeContinues")}
+                </Button>
+              ) : null}
+            </>
           }
         />
       }
     >
       <div className="grid max-w-[37.5rem] gap-3">
-        <PlaceLine icon={<Laptop aria-hidden="true" />}>{t("import.flow.readHere")}</PlaceLine>
-        <PageTitle>{t("import.flow.readingTitle")}</PageTitle>
+        <PlaceLine icon={file ? <FileText aria-hidden="true" /> : <Laptop aria-hidden="true" />}>
+          {file ? (
+            <>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{file.fileName}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
+          <span>{t("import.flow.readingHere")}</span>
+        </PlaceLine>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <PageTitle>{facts ? facts.title : t("import.flow.readingTitle")}</PageTitle>
+          {facts ? <QuietTag>{facts.tag}</QuietTag> : null}
+        </div>
+        {facts && facts.meta.length > 0 ? (
+          <MetaLine>
+            <span>{facts.meta.join(" · ")}</span>
+          </MetaLine>
+        ) : null}
         <div className="mt-3 grid gap-2">
-          <p className="m-0 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+          <p
+            role="status"
+            aria-live="polite"
+            className="m-0 flex flex-wrap items-baseline justify-between gap-2 text-sm"
+          >
             <span className="text-foreground">
-              <strong className="font-semibold">
-                {t(progress ? stageKeys[progress.stage] : "import.progress.stages.selectingFile")}
-              </strong>
+              <strong className="font-semibold">{stage}</strong>
               {pages ? <span className="text-secondary-foreground"> {pages}</span> : null}
             </span>
             <span className="tabular-nums text-secondary-foreground">
@@ -101,20 +179,23 @@ export function FileReading({
             />
           </div>
         </div>
-        <div className="mt-6 grid gap-0 border-t border-border" aria-hidden="true">
-          {[0.6, 0.45, 0.5].map((width, index) => (
-            <div key={index} className="flex items-center gap-4 border-b border-border py-3.5">
-              <Skeleton className="h-3 w-6" />
-              <Skeleton className="h-3" style={{ width: `${width * 100}%` }} />
-              <Skeleton className="ml-auto h-3 w-10" />
-            </div>
-          ))}
-        </div>
-        <p className="m-0 mt-2 text-sm text-secondary-foreground">
-          {t("import.progress.keepOpen")}
-        </p>
       </div>
     </ImportPageFrame>
+  );
+}
+
+function ErrorBox({ children, role }: { children: ReactNode; role: "status" | "alert" }) {
+  return (
+    <p
+      role={role}
+      className={cn(
+        "m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2",
+        "border-l-danger bg-surface px-4 py-3 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+      )}
+    >
+      <AlertTriangle aria-hidden="true" />
+      <span>{children}</span>
+    </p>
   );
 }
 
@@ -149,10 +230,9 @@ export function FileReadError({
                   <Kbd>Esc</Kbd>
                 </Button>
               ) : null}
-              <Button variant="primary" autoFocus onClick={onChooseAgain}>
+              <FooterPrimary shortcut="⌘N" onClick={onChooseAgain} autoFocus>
                 {t("import.readError.chooseAnother")}
-                <Kbd tone="on-solid">⌘N</Kbd>
-              </Button>
+              </FooterPrimary>
             </>
           }
         />
@@ -165,19 +245,64 @@ export function FileReadError({
           <span>{t("import.readError.nothingLeft")}</span>
         </PlaceLine>
         <PageTitle>{fileName ?? t("import.readError.title")}</PageTitle>
-        <p
-          role={reason === "noText" ? "status" : "alert"}
-          className={cn(
-            "m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2",
-            "border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
-          )}
-        >
-          <AlertTriangle aria-hidden="true" />
-          <span>
-            <strong className="font-semibold">{t("import.readError.lead")}</strong>{" "}
-            {t(readErrorKeys[reason])}
-          </span>
-        </p>
+        <ErrorBox role={reason === "noText" ? "status" : "alert"}>
+          <strong className="font-semibold">{t("import.readError.lead")}</strong>{" "}
+          {t(readErrorKeys[reason])}
+        </ErrorBox>
+      </div>
+    </ImportPageFrame>
+  );
+}
+
+/**
+ * The file was read but its import failed (a queue that did not start, a store that refused): the
+ * page names the file and the failure in its own words and never says nothing was made, since main
+ * may have stored the source before the failure.
+ */
+export function FileImportFailed({
+  t,
+  message,
+  file,
+  onChooseAgain,
+  onClose
+}: {
+  t: Translator;
+  message: MessageKey;
+  file: FileMetadataExtractionResult;
+  onChooseAgain: () => void;
+  onClose?: () => void;
+}) {
+  const facts = fileFacts(t, file);
+  return (
+    <ImportPageFrame
+      surface="import-failed"
+      footer={
+        <ImportFooter
+          note={t("import.flow.importFailedNote")}
+          actions={
+            <>
+              {onClose ? (
+                <Button variant="ghost" onClick={onClose}>
+                  {t("shell.actions.close")}
+                </Button>
+              ) : null}
+              <FooterPrimary shortcut="⌘N" onClick={onChooseAgain} autoFocus>
+                {t("import.readError.chooseAnother")}
+              </FooterPrimary>
+            </>
+          }
+        />
+      }
+    >
+      <div className="grid max-w-[37.5rem] gap-3">
+        <PlaceLine icon={<FileText aria-hidden="true" />}>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{file.fileName}</span>
+        </PlaceLine>
+        <PageTitle>{facts.title}</PageTitle>
+        <ErrorBox role="alert">
+          <strong className="font-semibold">{t("import.flow.importFailedLead")}</strong>{" "}
+          {t(message)}
+        </ErrorBox>
       </div>
     </ImportPageFrame>
   );

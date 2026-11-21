@@ -1,15 +1,9 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   BookOpen,
   ChevronDown,
-  ChevronRight,
-  CircleSlash,
-  Combine,
   ListTree,
-  PencilLine,
   Redo2,
   RotateCcw,
   Split,
@@ -24,6 +18,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import {
+  FooterPrimary,
   ImportFooter,
   ImportPageFrame,
   MetaLine,
@@ -32,21 +27,25 @@ import {
   QuietTag,
   SideSheet
 } from "./page-parts";
-import { Select } from "./primitives";
+import { StructureTreeRow } from "./StructureRow";
 import {
+  ancestorIds,
   applyCutoff,
-  blockingProblems,
   boundariesInside,
+  canSkip,
   currentCutoff,
   cutoffLevels,
+  fixProblem,
   importedCount,
+  initialFolded,
   isSkipped,
-  lowConfidence,
+  mergeTarget,
   mergeWithPrevious,
   move,
+  ordinals,
   pageRange,
-  problemRowIds,
   rename,
+  rowProblems,
   setSkipped,
   skippedCount,
   splitAt,
@@ -58,7 +57,7 @@ import {
 /** The word a count of imported divisions takes, by the kind the cut-off names. */
 export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
   const unit =
-    kind === "chapter" || kind === "part"
+    kind === "chapter"
       ? "chapter"
       : kind === "article"
         ? "article"
@@ -68,15 +67,17 @@ export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
   return `import.structureEditor.units.${unit}${count === 1 ? "One" : ""}` as MessageKey;
 }
 
-const excerptLength = 420;
+const isTextField = (target: EventTarget | null) =>
+  target instanceof HTMLElement && Boolean(target.closest("input, textarea, select"));
 
 /**
- * "Revisar estrutura" (frames 3a, 3b): the detected structure as one tree. Parts nest and fold;
- * the chosen row shows its actions with their keys; confidence is shown only when low; a problem
- * that blocks the import is named on its row and in the status, and the primary waits until it is
- * solved. The "Trecho" sheet shows the real text at the chosen row's first possible boundary, with
- * "Dividir aqui". Keys on a row (never in a text field): ↑ ↓ choose, ← → fold and unfold a part,
- * ⌘↑ ⌘↓ move the row, ↵ renames, Espaço skips or includes, ⌘Z and ⌘⇧Z undo and redo.
+ * "Revisar estrutura" (frames 3a, 3b): the detected structure as one tree. Parts nest and fold
+ * (the ones that hold neither the chosen row nor a problem start folded); the chosen row shows its
+ * actions with their keys; confidence is shown only when low; a problem that blocks the import is
+ * named on its row with the fix it proposes, and the status shows it. The "Trecho" sheet shows the
+ * chosen row's text and its first possible boundary, with "Dividir aqui". Keys on a row: ↑ ↓
+ * choose, ← → fold and unfold, ↵ renames, Espaço skips or includes; anywhere in the editor outside
+ * a text field: ⌘↑ ⌘↓ move the chosen row, ⌘Z and ⌘⇧Z undo and redo, ⌘↵ imports.
  */
 export function StructureEditor({
   t,
@@ -85,10 +86,13 @@ export function StructureEditor({
   initialSelectedId,
   sourceTitle,
   fileName,
+  byline = [],
   modeName,
   busy = false,
   onImport,
   onBack,
+  onLater,
+  onEdited,
   failure
 }: {
   t: Translator;
@@ -98,30 +102,44 @@ export function StructureEditor({
   initialSelectedId?: string;
   sourceTitle: string;
   fileName?: string;
+  /** What the place line says after the title: authorship, page count. */
+  byline?: readonly string[];
   /** The import mode's name, for the footer's sentence. */
   modeName: string;
   busy?: boolean;
   onImport: (divisions: Division[]) => void;
   onBack?: () => void;
+  /** "Continuar depois": the structure waits on the source for review. */
+  onLater?: (divisions: Division[]) => void;
+  /** Whether the person changed the detected structure (the host's leave guard reads it). */
+  onEdited?: (edited: boolean) => void;
   failure?: string | null;
 }) {
   const original = useMemo(() => structure.divisions.map(toCandidate), [structure]);
-  const [history, setHistory] = useState<Division[][]>(() => [initialDivisions ?? original]);
+  const start = initialDivisions ?? original;
+  const [history, setHistory] = useState<Division[][]>(() => [start]);
   const [index, setIndex] = useState(0);
   const divisions = history[index] ?? original;
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => initialSelectedId ?? (initialDivisions ?? original)[0]?.id ?? null
+    () => initialSelectedId ?? start[0]?.id ?? null
   );
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const [folded, setFolded] = useState<Set<string>>(() =>
+    initialFolded(start, [
+      ...(initialSelectedId ? [initialSelectedId] : []),
+      ...rowProblems(start).keys()
+    ])
+  );
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [fixed, setFixed] = useState<ReadonlySet<string>>(() => new Set());
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
   const rows = visibleRows(divisions, folded);
+  const numbers = ordinals(divisions);
   const selected = divisions.find((division) => division.id === selectedId) ?? null;
-  const problems = blockingProblems(divisions);
-  const problemIds = problemRowIds(divisions);
+  const problems = rowProblems(divisions);
+  const firstProblem = divisions.find((division) => problems.has(division.id)) ?? null;
   const count = importedCount(divisions);
   const skipped = skippedCount(divisions);
   const levels = cutoffLevels(divisions);
@@ -129,9 +147,14 @@ export function StructureEditor({
   const unitKind = levels.find((level) => level.level === cutoff)?.kind ?? "chapter";
   const unit = t(unitKey(unitKind, count));
   const boundaries = selected ? boundariesInside(structure, selected) : [];
-  const canImport = !busy && problems.length === 0;
+  const canImport = !busy && problems.size === 0;
+
+  useEffect(() => {
+    onEdited?.(index > 0);
+  }, [index, onEdited]);
 
   function commit(next: Division[], message?: string) {
+    if (next === divisions) return;
     setHistory((current) => [...current.slice(0, index + 1), next]);
     setIndex((current) => current + 1);
     setNotice(message ?? null);
@@ -141,7 +164,14 @@ export function StructureEditor({
 
   function focusRow(id: string) {
     setSelectedId(id);
-    window.requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
+    const parents = ancestorIds(divisions, id);
+    if (parents.some((parent) => folded.has(parent)))
+      setFolded(new Set([...folded].filter((item) => !parents.includes(item))));
+    window.requestAnimationFrame(() => {
+      const node = rowRefs.current.get(id);
+      node?.scrollIntoView({ block: "nearest" });
+      node?.focus();
+    });
   }
 
   function splitHere() {
@@ -157,24 +187,52 @@ export function StructureEditor({
     focusRow(result.newId);
   }
 
-  function onRowKey(event: KeyboardEvent<HTMLDivElement>, id: string) {
-    if (renaming) return;
-    const at = rows.findIndex((row) => row.division.id === id);
+  function fix(id: string) {
+    const problem = problems.get(id);
+    const division = divisions.find((item) => item.id === id);
+    if (!problem || !division) return;
+    const next = fixProblem(divisions, problem);
+    const page =
+      problem.code === "overlap" && problem.fix?.startPage !== undefined
+        ? problem.fix.startPage
+        : null;
+    commit(
+      next,
+      page !== null
+        ? t("import.structureEditor.problem.fixedOverlap", {
+            values: { title: division.title, page }
+          })
+        : t("import.structureEditor.problem.fixedOther", { values: { title: division.title } })
+    );
+    setFixed(new Set([...fixed, id]));
+    focusRow(id);
+  }
+
+  function moveSelected(id: string, offset: -1 | 1) {
+    commit(move(divisions, id, offset));
+    focusRow(id);
+  }
+
+  function onEditorKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (renaming || isTextField(event.target)) return;
     const command = event.metaKey || event.ctrlKey;
-    const row = rows[at];
-    if (command && event.key === "ArrowUp") {
-      event.preventDefault();
-      commit(move(divisions, id, -1));
-      focusRow(id);
-    } else if (command && event.key === "ArrowDown") {
-      event.preventDefault();
-      commit(move(divisions, id, 1));
-      focusRow(id);
-    } else if (command && event.key.toLowerCase() === "z") {
+    if (!command) return;
+    const key = event.key.toLowerCase();
+    if (key === "z") {
       event.preventDefault();
       if (event.shiftKey) redo();
       else undo();
-    } else if (event.key === "ArrowUp" && at > 0) {
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && selectedId) {
+      event.preventDefault();
+      moveSelected(selectedId, event.key === "ArrowUp" ? -1 : 1);
+    }
+  }
+
+  function onRowKey(event: KeyboardEvent<HTMLDivElement>, id: string) {
+    if (renaming || event.metaKey || event.ctrlKey) return;
+    const at = rows.findIndex((row) => row.division.id === id);
+    const row = rows[at];
+    if (event.key === "ArrowUp" && at > 0) {
       event.preventDefault();
       focusRow(rows[at - 1]!.division.id);
     } else if (event.key === "ArrowDown" && at < rows.length - 1) {
@@ -192,36 +250,81 @@ export function StructureEditor({
     } else if (event.key === "End" && rows.length) {
       event.preventDefault();
       focusRow(rows[rows.length - 1]!.division.id);
-    } else if (event.key === "Enter" && !command) {
+    } else if (event.key === "Enter") {
       event.preventDefault();
       setRenaming(id);
     } else if (event.key === " ") {
       event.preventDefault();
       const division = divisions.find((item) => item.id === id);
-      if (division) commit(setSkipped(divisions, id, !isSkipped(division)));
+      if (division && canSkip(divisions, division))
+        commit(setSkipped(divisions, id, !isSkipped(divisions, division)));
     }
   }
 
-  const status =
-    failure ??
-    (problems.length > 0
-      ? t(
-          problems.length === 1
+  if (divisions.length === 0 && original.length === 0)
+    return (
+      <EmptyStructure
+        t={t}
+        sourceTitle={sourceTitle}
+        fileName={fileName}
+        modeName={modeName}
+        busy={busy}
+        onImport={() => onImport([])}
+        onBack={onBack}
+      />
+    );
+
+  const status = failure ? (
+    <>
+      <AlertTriangle aria-hidden="true" />
+      <span>{failure}</span>
+    </>
+  ) : firstProblem ? (
+    <>
+      <AlertTriangle aria-hidden="true" />
+      <span>
+        {t(
+          problems.size === 1
             ? "import.structureEditor.problemsOne"
             : "import.structureEditor.problems",
-          { values: { count: problems.length } }
-        )
-      : notice);
+          { values: { count: problems.size } }
+        )}
+      </span>
+      <Button
+        variant="link"
+        size="sm"
+        className="min-h-0 px-1 py-0"
+        onClick={() => focusRow(firstProblem.id)}
+      >
+        {t("import.structureEditor.showProblem")}
+      </Button>
+    </>
+  ) : notice ? (
+    <>
+      <span>{notice}</span>
+      <Button variant="link" size="sm" className="min-h-0 px-1 py-0" onClick={undo}>
+        {t("import.structureEditor.undo")}
+        <Kbd>⌘Z</Kbd>
+      </Button>
+    </>
+  ) : null;
 
   return (
     <ImportPageFrame
       surface="import-structure"
+      onSubmit={() => canImport && onImport(divisions)}
       sheet={
-        selected && sheetOpen && boundaries.length > 0 ? (
+        selected && sheetOpen && selected.markdownStart !== undefined ? (
           <SideSheet
             t={t}
             title={t("import.structureEditor.excerpt")}
-            detail={[selected.title, pageRange(selected)].filter(Boolean).join(" · ")}
+            detail={[
+              selected.title,
+              pageRange(selected) &&
+                t("import.structureEditor.pages", { values: { range: pageRange(selected)! } })
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             labelledBy="structure-excerpt"
             onClose={() => setSheetOpen(false)}
           >
@@ -229,7 +332,7 @@ export function StructureEditor({
               t={t}
               text={structure.rootMarkdown}
               division={selected}
-              boundary={boundaries[0]!}
+              boundary={boundaries[0] ?? null}
               onSplit={splitHere}
             />
           </SideSheet>
@@ -239,68 +342,52 @@ export function StructureEditor({
         <ImportFooter
           {...(status
             ? {
-                status: (
-                  <>
-                    {problems.length > 0 || failure ? <AlertTriangle aria-hidden="true" /> : null}
-                    <span>{status}</span>
-                    {notice && problems.length === 0 && !failure ? (
-                      <Button variant="link" size="sm" onClick={undo}>
-                        {t("import.structureEditor.undo")}
-                        <Kbd>⌘Z</Kbd>
-                      </Button>
-                    ) : null}
-                  </>
-                ),
-                statusTone:
-                  problems.length > 0 || failure ? ("warning" as const) : ("neutral" as const)
+                status,
+                statusTone: firstProblem || failure ? ("warning" as const) : ("neutral" as const)
               }
             : {})}
           note={
             <span>
-              {t("import.structureEditor.next", {
-                values: { count, unit, title: sourceTitle, mode: modeName }
+              {t("import.structureEditor.nextBefore")}{" "}
+              <strong>
+                {count} {unit}
+              </strong>{" "}
+              {t("import.structureEditor.nextAfter", {
+                values: { title: sourceTitle, mode: modeName }
               })}
             </span>
           }
           actions={
             <>
               {onBack ? (
-                <Button variant="secondary" disabled={busy} onClick={onBack}>
+                <Button variant="ghost" disabled={busy} onClick={onBack}>
                   {t("import.flow.back")}
                 </Button>
               ) : null}
-              <Button variant="primary" disabled={!canImport} onClick={() => onImport(divisions)}>
+              {onLater ? (
+                <Button variant="secondary" disabled={busy} onClick={() => onLater(divisions)}>
+                  {t("import.structureEditor.later")}
+                </Button>
+              ) : null}
+              <FooterPrimary disabled={!canImport} onClick={() => onImport(divisions)}>
                 {t(busy ? "import.flow.importing" : "import.structureEditor.import", {
                   values: { count, unit }
                 })}
-                <Kbd tone="on-solid">⌘↵</Kbd>
-              </Button>
+              </FooterPrimary>
             </>
           }
         />
       }
     >
-      <div
-        className="max-w-[37.5rem]"
-        onKeyDown={(event) => {
-          if (
-            event.key === "Enter" &&
-            (event.metaKey || event.ctrlKey) &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault();
-            if (canImport) onImport(divisions);
-          }
-        }}
-      >
+      <div className="max-w-[37.5rem]" onKeyDown={onEditorKey}>
         <PlaceLine icon={<BookOpen aria-hidden="true" />}>
-          <span>
-            {[sourceTitle, fileName, t("import.structureEditor.detected")]
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {[sourceTitle, ...byline, fileName, t("import.structureEditor.detected")]
               .filter(Boolean)
               .join(" · ")}
           </span>
         </PlaceLine>
-        <div className="mt-2 flex flex-wrap items-baseline gap-3">
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <PageTitle>{t("import.structureEditor.title")}</PageTitle>
           <QuietTag>
             {t("import.structureEditor.summary", { values: { count, unit } })}
@@ -316,19 +403,29 @@ export function StructureEditor({
         </div>
         <div className="mt-4">
           <MetaLine>
-            <label className="inline-flex items-center gap-2 text-sm text-secondary-foreground">
+            <label
+              className={cn(
+                "relative inline-flex h-8 items-center gap-2 rounded-md border border-border-strong bg-surface pl-3 pr-8 text-sm",
+                "text-secondary-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
+              )}
+            >
               {t("import.structureEditor.onePer")}
-              <Select
+              <select
                 value={cutoff}
                 disabled={busy}
                 onChange={(event) => commit(applyCutoff(divisions, Number(event.target.value)))}
+                className="appearance-none border-0 bg-transparent font-medium text-foreground outline-none"
               >
                 {levels.map((level) => (
                   <option key={level.level} value={level.level}>
                     {t(`structure.kinds.${level.kind}` as MessageKey)}
                   </option>
                 ))}
-              </Select>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 size-3.5 text-secondary-foreground"
+              />
             </label>
             <Tooltip label={t("import.structureEditor.undo")} shortcut="⌘Z">
               <Button
@@ -338,6 +435,7 @@ export function StructureEditor({
                 onClick={undo}
               >
                 <Undo2 aria-hidden="true" />
+                <Kbd>⌘Z</Kbd>
               </Button>
             </Tooltip>
             <Tooltip label={t("import.structureEditor.redo")} shortcut="⌘⇧Z">
@@ -348,6 +446,7 @@ export function StructureEditor({
                 onClick={redo}
               >
                 <Redo2 aria-hidden="true" />
+                <Kbd>⌘⇧Z</Kbd>
               </Button>
             </Tooltip>
             <Button
@@ -369,219 +468,58 @@ export function StructureEditor({
           aria-label={t("import.structureEditor.title")}
           className="mt-4 border-t border-border"
         >
-          {rows.map(({ division, depth, hasChildren, childCount }) => {
+          {rows.map((row) => {
+            const { division } = row;
             const active = division.id === selectedId;
-            const skip = isSkipped(division);
-            const problem = problemIds.has(division.id);
-            const part = division.kind === "part" && hasChildren;
-            const range = pageRange(division);
             return (
-              <div key={division.id} role="none">
-                <div
-                  ref={(node) => {
-                    if (node) rowRefs.current.set(division.id, node);
-                    else rowRefs.current.delete(division.id);
-                  }}
-                  role="treeitem"
-                  aria-level={depth + 1}
-                  aria-selected={active}
-                  {...(hasChildren ? { "aria-expanded": !folded.has(division.id) } : {})}
-                  tabIndex={active || (!selectedId && division === rows[0]?.division) ? 0 : -1}
-                  onClick={() => setSelectedId(division.id)}
-                  onKeyDown={(event) => onRowKey(event, division.id)}
-                  className={cn(
-                    "relative grid min-h-10 cursor-default grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-2 outline-none",
-                    "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-                    active &&
-                      !problem &&
-                      "bg-surface-selected before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent",
-                    problem &&
-                      "bg-warning-soft before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-warning"
-                  )}
-                  style={{ paddingLeft: `${0.5 + depth * 1.5}rem` }}
-                >
-                  <span className="flex items-center justify-center text-secondary-foreground">
-                    {hasChildren ? (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label={t(
-                          folded.has(division.id)
-                            ? "import.structureEditor.unfold"
-                            : "import.structureEditor.fold"
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setFolded((current) => {
-                            const next = new Set(current);
-                            if (next.has(division.id)) next.delete(division.id);
-                            else next.add(division.id);
-                            return next;
-                          });
-                        }}
-                        className="inline-flex size-6 items-center justify-center rounded hover:bg-surface-hover [&>svg]:size-3.5"
-                      >
-                        {folded.has(division.id) ? (
-                          <ChevronRight aria-hidden="true" />
-                        ) : (
-                          <ChevronDown aria-hidden="true" />
-                        )}
-                      </button>
-                    ) : problem ? (
-                      <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
-                    ) : null}
-                  </span>
-                  <span className="flex min-w-0 flex-wrap items-center gap-2">
-                    {renaming === division.id ? (
-                      <input
-                        autoFocus
-                        defaultValue={division.title}
-                        aria-label={t("import.structureEditor.renameLabel")}
-                        onKeyDown={(event) => {
-                          event.stopPropagation();
-                          if (event.key === "Enter") {
-                            commit(rename(divisions, division.id, event.currentTarget.value));
-                            setRenaming(null);
-                            focusRow(division.id);
-                          } else if (event.key === "Escape") {
-                            setRenaming(null);
-                            focusRow(division.id);
-                          }
-                        }}
-                        onBlur={(event) => {
-                          if (renaming === division.id) {
-                            commit(rename(divisions, division.id, event.currentTarget.value));
-                            setRenaming(null);
-                          }
-                        }}
-                        className="h-8 min-w-0 flex-1 rounded-md border border-accent bg-surface px-2 font-reading text-base text-foreground outline-none"
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          "min-w-0 font-reading text-base [overflow-wrap:anywhere]",
-                          part ? "font-semibold" : "",
-                          skip
-                            ? "text-secondary-foreground line-through decoration-1"
-                            : "text-foreground"
-                        )}
-                      >
-                        {division.title}
-                      </span>
-                    )}
-                    {skip ? (
-                      <QuietTag>
-                        <CircleSlash aria-hidden="true" className="size-3" />
-                        {t("import.structureEditor.skippedTag")}
-                      </QuietTag>
-                    ) : null}
-                    {!skip && lowConfidence(division) ? (
-                      <QuietTag tone="warning">
-                        {t("import.structureEditor.lowConfidence")}
-                      </QuietTag>
-                    ) : null}
-                  </span>
-                  <span className="flex items-center gap-3 whitespace-nowrap text-xs tabular-nums text-secondary-foreground">
-                    {part
-                      ? [`${childCount} ${t(unitKey("chapter", childCount))}`, range]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : range}
-                    {skip ? (
-                      <Button
-                        variant="link"
-                        size="sm"
-                        tabIndex={-1}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          commit(setSkipped(divisions, division.id, false));
-                        }}
-                      >
-                        {t("import.structureEditor.include")}
-                      </Button>
-                    ) : null}
-                  </span>
-                </div>
-                {active && renaming !== division.id ? (
-                  <div
-                    role="group"
-                    aria-label={t("import.structureEditor.rowActions")}
-                    className={cn(
-                      "relative flex flex-wrap items-center gap-0 border-b border-border",
-                      "bg-surface-selected py-1 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
-                    )}
-                    style={{ paddingLeft: `${2.25 + depth * 1.5}rem` }}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="px-2"
-                      onClick={() => setRenaming(division.id)}
-                    >
-                      <PencilLine aria-hidden="true" />
-                      {t("import.structureEditor.rename")}
-                      <Kbd>↵</Kbd>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="px-2"
-                      disabled={boundaries.length === 0}
-                      onClick={splitHere}
-                    >
-                      <Split aria-hidden="true" />
-                      {t("import.structureEditor.split")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="px-2"
-                      disabled={divisions[0]?.id === division.id}
-                      onClick={() => {
-                        const before = divisions.findIndex((item) => item.id === division.id) - 1;
-                        commit(mergeWithPrevious(divisions, division.id));
-                        const previous = divisions[before];
-                        if (previous) focusRow(previous.id);
-                      }}
-                    >
-                      <Combine aria-hidden="true" />
-                      {t("import.structureEditor.merge")}
-                    </Button>
-                    <Tooltip label={t("import.structureEditor.moveUp")} shortcut="⌘↑">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="px-1.5"
-                        aria-label={t("import.structureEditor.moveUp")}
-                        onClick={() => commit(move(divisions, division.id, -1))}
-                      >
-                        <ArrowUp aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
-                    <Tooltip label={t("import.structureEditor.moveDown")} shortcut="⌘↓">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="px-1.5"
-                        aria-label={t("import.structureEditor.moveDown")}
-                        onClick={() => commit(move(divisions, division.id, 1))}
-                      >
-                        <ArrowDown aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="px-2"
-                      onClick={() => commit(setSkipped(divisions, division.id, !skip))}
-                    >
-                      <CircleSlash aria-hidden="true" />
-                      {t(skip ? "import.structureEditor.include" : "import.structureEditor.skip")}
-                      <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
+              <StructureTreeRow
+                key={division.id}
+                t={t}
+                row={row}
+                ordinal={numbers.get(division.id) ?? ""}
+                active={active}
+                tabbable={active || (!selectedId && division === rows[0]?.division)}
+                folded={folded.has(division.id)}
+                fixed={fixed.has(division.id)}
+                problem={problems.get(division.id)}
+                renaming={renaming === division.id}
+                canSplit={boundaries.length > 0}
+                canMerge={mergeTarget(divisions, division.id) !== null}
+                canSkip={canSkip(divisions, division)}
+                rowRef={(node) => {
+                  if (node) rowRefs.current.set(division.id, node);
+                  else rowRefs.current.delete(division.id);
+                }}
+                onSelect={() => setSelectedId(division.id)}
+                onKeyDown={(event) => onRowKey(event, division.id)}
+                onToggleFold={() =>
+                  setFolded((current) => {
+                    const next = new Set(current);
+                    if (next.has(division.id)) next.delete(division.id);
+                    else next.add(division.id);
+                    return next;
+                  })
+                }
+                onRenameStart={() => setRenaming(division.id)}
+                onRename={(title) => {
+                  commit(rename(divisions, division.id, title));
+                  setRenaming(null);
+                  focusRow(division.id);
+                }}
+                onRenameCancel={() => {
+                  setRenaming(null);
+                  focusRow(division.id);
+                }}
+                onSplit={splitHere}
+                onMerge={() => {
+                  const target = mergeTarget(divisions, division.id);
+                  commit(mergeWithPrevious(divisions, division.id));
+                  if (target) focusRow(target.id);
+                }}
+                onMove={(offset) => moveSelected(division.id, offset)}
+                onSkip={(skip) => commit(setSkipped(divisions, division.id, skip))}
+                onFix={() => fix(division.id)}
+              />
             );
           })}
         </div>
@@ -610,7 +548,7 @@ export function StructureEditor({
             {t("import.structureEditor.keysSkip")}
           </span>
         </p>
-        {!sheetOpen && boundaries.length > 0 ? (
+        {!sheetOpen && selected?.markdownStart !== undefined ? (
           <Button variant="link" className="mt-2 px-0" onClick={() => setSheetOpen(true)}>
             <ListTree aria-hidden="true" />
             {t("import.structureEditor.showExcerpt")}
@@ -621,7 +559,22 @@ export function StructureEditor({
   );
 }
 
-/** The "Trecho" sheet's body: the start of the row's text, the boundary, and the text after it. */
+const headLength = 240;
+const tailLength = 320;
+
+/** Cuts text to about `length` characters at the last word boundary, with "…" when it cut. */
+function cutAtWord(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const cut = text.slice(0, length);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > length * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The "Trecho" sheet's body: the row's first lines and, when the text before its first possible
+ * boundary is long, the lines right before the boundary; then the boundary, the text after it,
+ * "Dividir aqui" and what it does. A row with no boundary shows its first lines only (3b).
+ */
 function Excerpt({
   t,
   text,
@@ -632,12 +585,19 @@ function Excerpt({
   t: Translator;
   text: string;
   division: Division;
-  boundary: { offset: number; page?: number | undefined; label: string };
+  boundary: { offset: number; page?: number | undefined; label: string } | null;
   onSplit: () => void;
 }) {
   const start = division.markdownStart ?? 0;
-  const head = text.slice(start, Math.min(boundary.offset, start + excerptLength)).trim();
-  const tail = text.slice(boundary.offset, boundary.offset + excerptLength).trim();
+  const end = boundary?.offset ?? division.markdownEnd ?? start + headLength;
+  const before = text.slice(start, end).trim();
+  const head =
+    before.length <= headLength * 2
+      ? cutAtWord(before, headLength * 2)
+      : `${cutAtWord(before, headLength)} […] ${before.slice(before.length - headLength).replace(/^\S*\s/, "")}`;
+  const tail = boundary
+    ? cutAtWord(text.slice(boundary.offset, boundary.offset + tailLength * 2).trim(), tailLength)
+    : "";
   return (
     <div className="grid gap-4">
       <p className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-secondary-foreground">
@@ -645,27 +605,94 @@ function Excerpt({
           ? t("import.structureEditor.excerptStartPage", { values: { page: division.startPage } })
           : t("import.structureEditor.excerptStart")}
       </p>
-      <p className="m-0 line-clamp-6 font-reading text-base leading-7 text-foreground">{head}</p>
-      <p
-        className={cn(
-          "m-0 flex items-center gap-2 text-xs text-accent before:h-px before:flex-1",
-          "before:border-t before:border-dashed before:border-border-strong after:h-px after:flex-1 after:border-t after:border-dashed after:border-border-strong"
-        )}
-      >
-        {boundary.page !== undefined
-          ? t("import.structureEditor.boundaryPage", { values: { page: boundary.page } })
-          : t("import.structureEditor.boundary")}
+      <p className="m-0 font-reading text-base leading-7 text-foreground [overflow-wrap:anywhere]">
+        {head}
       </p>
-      <p className="m-0 line-clamp-6 font-reading text-base leading-7 text-foreground">{tail}</p>
-      <div>
-        <Button variant="secondary" onClick={onSplit}>
-          <Split aria-hidden="true" />
-          {t("import.structureEditor.splitHere")}
-        </Button>
-      </div>
-      <p className="m-0 text-sm leading-6 text-secondary-foreground">
-        {t("import.structureEditor.splitHint", { values: { label: boundary.label } })}
-      </p>
+      {boundary ? (
+        <>
+          <p
+            className={cn(
+              "m-0 flex items-center gap-2 text-xs text-accent before:h-px before:flex-1",
+              "before:border-t before:border-dashed before:border-border-strong after:h-px after:flex-1 after:border-t after:border-dashed after:border-border-strong"
+            )}
+          >
+            {boundary.page !== undefined
+              ? t("import.structureEditor.boundaryPage", { values: { page: boundary.page } })
+              : t("import.structureEditor.boundary")}
+          </p>
+          <p className="m-0 line-clamp-3 font-reading text-base leading-7 text-foreground @min-[57rem]/import:line-clamp-6">
+            {tail}
+          </p>
+          <div>
+            <Button variant="secondary" onClick={onSplit}>
+              <Split aria-hidden="true" />
+              {t("import.structureEditor.splitHere")}
+            </Button>
+          </div>
+          <p className="m-0 text-sm leading-6 text-secondary-foreground">
+            {t("import.structureEditor.splitHint", { values: { label: boundary.label } })}
+          </p>
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** A file with nothing to divide: it goes in as one document, with the footer that does that. */
+function EmptyStructure({
+  t,
+  sourceTitle,
+  fileName,
+  modeName,
+  busy,
+  onImport,
+  onBack
+}: {
+  t: Translator;
+  sourceTitle: string;
+  fileName: string | undefined;
+  modeName: string;
+  busy: boolean;
+  onImport: () => void;
+  onBack: (() => void) | undefined;
+}) {
+  return (
+    <ImportPageFrame
+      surface="import-structure"
+      onSubmit={onImport}
+      footer={
+        <ImportFooter
+          note={
+            <span>
+              {t("import.structureEditor.noneNext")} <strong>{modeName}</strong>
+            </span>
+          }
+          actions={
+            <>
+              {onBack ? (
+                <Button variant="ghost" disabled={busy} onClick={onBack}>
+                  {t("import.flow.back")}
+                </Button>
+              ) : null}
+              <FooterPrimary disabled={busy} onClick={onImport}>
+                {t("import.structureEditor.noneImport")}
+              </FooterPrimary>
+            </>
+          }
+        />
+      }
+    >
+      <div className="grid max-w-[37.5rem] gap-3">
+        <PlaceLine icon={<BookOpen aria-hidden="true" />}>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {[sourceTitle, fileName].filter(Boolean).join(" · ")}
+          </span>
+        </PlaceLine>
+        <PageTitle>{t("import.structureEditor.noneTitle")}</PageTitle>
+        <p className="m-0 max-w-(--measure) text-base leading-7 text-secondary-foreground">
+          {t("import.structureEditor.noneBody")}
+        </p>
+      </div>
+    </ImportPageFrame>
   );
 }

@@ -22,6 +22,8 @@ export interface FieldSpec {
   readonly control: FieldControl;
   readonly width: FieldWidth;
   readonly carry?: true;
+  /** A long value (a link, a DOI, a journal's name): its label goes above and the control takes the row. */
+  readonly wide?: true;
 }
 
 const spec = (
@@ -30,6 +32,13 @@ const spec = (
   width: FieldWidth = "full",
   carry?: true
 ): FieldSpec => (carry ? { name, control, width, carry } : { name, control, width });
+
+const wideSpec = (name: string, width: FieldWidth = "full"): FieldSpec => ({
+  name,
+  control: "text",
+  width,
+  wide: true
+});
 
 /** Every field a form can show, by name. */
 export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntries(
@@ -42,10 +51,10 @@ export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntrie
     spec("tags", "tags", "full", true),
     spec("context", "multiline", "full", true),
     spec("noteDate", "date", "short"),
-    spec("url"),
+    wideSpec("url"),
     spec("siteName", "text", "full", true),
     spec("publicationDate", "date", "short"),
-    spec("imageUrl"),
+    wideSpec("imageUrl"),
     spec("edition"),
     spec("publisher", "text", "full", true),
     spec("isbn10", "text", "identifier"),
@@ -57,21 +66,21 @@ export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntrie
     spec("chapterNumber", "text", "number"),
     spec("pageStart", "text", "short"),
     spec("pageEnd", "text", "short"),
-    spec("publicationTitle"),
+    wideSpec("publicationTitle"),
     spec("issn", "text", "identifier"),
     spec("issue", "text", "number"),
-    spec("doi", "text", "identifier"),
-    spec("venue"),
+    wideSpec("doi", "identifier"),
+    wideSpec("venue"),
     spec("year", "text", "short"),
     spec("abstract", "multiline"),
     spec("keywords"),
     spec("sectionNumber", "text", "number"),
-    spec("periodicalTitle"),
+    wideSpec("periodicalTitle"),
     spec("channel"),
     spec("durationSeconds", "text", "number"),
     spec("platform"),
     spec("videoId", "text", "identifier"),
-    spec("thumbnailUrl"),
+    wideSpec("thumbnailUrl"),
     spec("creationDate", "date", "short"),
     spec("mimeType")
   ].map((field) => [field.name, field])
@@ -139,8 +148,9 @@ export interface KindField extends FieldSpec {
 
 /**
  * The fields of a kind's "Detalhes", title excluded (the title is the page's `h1` or its own field):
- * subtitle, authorship and language, then the kind's own fields, then description, tags and the
- * note's context last.
+ * subtitle, then the fields a series shares and a person edits most (authorship, language, tags;
+ * frames 5d and 9a), then the kind's own fields, then the long texts (description, the note's
+ * context) last.
  */
 export function detailFields(type: SourceItemType): KindField[] {
   const own = kindFields[type].filter((name) => name !== "context");
@@ -148,9 +158,9 @@ export function detailFields(type: SourceItemType): KindField[] {
     "subtitle",
     "creators",
     "language",
+    "tags",
     ...own,
     "description",
-    "tags",
     ...(type === "PersonalNote" ? ["context"] : [])
   ];
   const required = requiredFields[type] ?? [];

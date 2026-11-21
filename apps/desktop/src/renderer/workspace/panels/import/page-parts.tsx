@@ -1,30 +1,45 @@
-import type { ReactNode, Ref } from "react";
-import { X } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type Ref
+} from "react";
+import { AlertTriangle, X } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
+import { Button } from "../../../components/ui/button";
+import { Kbd } from "../../../components/ui/kbd";
 import { ScrollArea } from "../../../components/ui/scroll-area";
 import { Skeleton } from "../../../components/ui/skeleton";
+import { isSubmitKey } from "./import-model";
 
 /**
  * The parts every rebuilt import page shares (design `final/notes.md`, "Direction"): the Source
  * page's anatomy (place line, serif `h1`, meta line, body) in the object pages' grid (600 of text,
- * a 48 gap, a 264 margin, left anchored, so the text column never moves), a raised sheet over the
- * right gutter that becomes a drawer from the bottom edge in a narrow panel, and a two-row footer
- * on the panel's bottom edge (status over actions).
+ * a 48 gap, a 300 margin as frame 9a draws it, left anchored, so the text column never moves), a
+ * raised sheet over the right gutter that becomes a drawer from the bottom edge in a narrow panel,
+ * and a two-row footer on the panel's bottom edge (status over actions).
  */
 
 /**
  * The page in its panel: the body scrolls on its own, the sheet floats over the gutter and the
  * footer sits on the panel's bottom edge. The frame's body pads its sides and ends; this box takes
  * that padding back, so the scroll bar is at the panel's edge and nothing renders below the footer.
+ * While a drawer covers the bottom of a narrow panel, the body gets room under it and the row
+ * marked `data-reveal` scrolls above it. ⌘↵ anywhere in the page (the footer included) calls
+ * `onSubmit`.
  */
 export function ImportPageFrame({
   children,
   footer,
   sheet,
   viewportRef,
-  surface = "import"
+  surface = "import",
+  onSubmit
 }: {
   children: ReactNode;
   footer?: ReactNode;
@@ -32,20 +47,56 @@ export function ImportPageFrame({
   sheet?: ReactNode;
   viewportRef?: Ref<HTMLDivElement>;
   surface?: string;
+  onSubmit?: () => void;
 }) {
+  const sheetSlot = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [drawer, setDrawer] = useState(0);
+  const open = Boolean(sheet);
+  useLayoutEffect(() => {
+    const element = sheetSlot.current?.lastElementChild;
+    if (!open || !(element instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const height = element.offsetLeft <= 0 ? element.offsetHeight : 0;
+      setDrawer(height);
+      if (height > 0)
+        window.requestAnimationFrame(() =>
+          root.current
+            ?.querySelector<HTMLElement>("[data-reveal='true']")
+            ?.scrollIntoView({ block: "nearest" })
+        );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+  const room = open ? drawer : 0;
   return (
     <div
+      ref={root}
       data-import-page={surface}
+      style={{ "--import-drawer": `${room}px` } as CSSProperties}
+      onKeyDown={
+        onSubmit
+          ? (event) => {
+              if (isSubmitKey(event.nativeEvent) && !event.defaultPrevented) {
+                event.preventDefault();
+                onSubmit();
+              }
+            }
+          : undefined
+      }
       className="@container/import relative -mx-(--top-pl) -mb-12 -mt-5 flex h-[calc(100%+4.25rem)] min-h-0 flex-col"
     >
       {/* The sheet sits over the page and ends at the footer, however tall the footer grows. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={sheetSlot} className="relative flex min-h-0 flex-1 flex-col">
         <ScrollArea
           className="min-h-0 flex-1"
           viewportClassName="[&>div]:block!"
           {...(viewportRef ? { viewportRef } : {})}
         >
-          <div className="px-(--top-pl) pb-8 pt-6">{children}</div>
+          <div className="px-(--top-pl) pt-6" style={{ paddingBottom: `calc(2rem + ${room}px)` }}>
+            {children}
+          </div>
         </ScrollArea>
         {sheet}
       </div>
@@ -54,10 +105,13 @@ export function ImportPageFrame({
   );
 }
 
-/** Text column and margin: side by side when the panel holds both, the margin under it otherwise. */
+/**
+ * Text column and margin: side by side when the panel holds both (600 + 48 + 300, frame 9a), the
+ * margin under the text otherwise. The text column never shrinks below its 600 to make room.
+ */
 export function PageGrid({ main, margin }: { main: ReactNode; margin?: ReactNode }) {
   return (
-    <div className="grid min-w-0 gap-10 @min-[57rem]/import:grid-cols-[minmax(0,37.5rem)_16.5rem] @min-[57rem]/import:gap-12">
+    <div className="grid min-w-0 gap-10 @min-[60rem]/import:grid-cols-[minmax(0,37.5rem)_18.75rem] @min-[60rem]/import:gap-12">
       <div className="min-w-0 max-w-[37.5rem]">{main}</div>
       {margin ? <aside className="min-w-0 max-w-[37.5rem]">{margin}</aside> : null}
     </div>
@@ -79,7 +133,7 @@ export function PageTitle({ children, id }: { children: ReactNode; id?: string }
   return (
     <h1
       id={id}
-      className="m-0 font-reading text-2xl font-semibold leading-snug text-foreground [text-wrap:balance]"
+      className="m-0 font-reading text-2xl font-semibold leading-snug text-foreground [overflow-wrap:anywhere] [text-wrap:balance]"
     >
       {children}
     </h1>
@@ -130,6 +184,45 @@ export function QuietTag({
 }
 
 /**
+ * The footer's primary. Enabled, the accent button with its on-solid keycap; disabled, a neutral
+ * outline in the secondary ink (frame 3a), never a faded accent that reads as a weak live button.
+ */
+export function FooterPrimary({
+  children,
+  shortcut = "⌘↵",
+  disabled = false,
+  onClick,
+  autoFocus
+}: {
+  children: ReactNode;
+  shortcut?: string | null;
+  disabled?: boolean;
+  onClick: () => void;
+  autoFocus?: boolean;
+}) {
+  if (disabled)
+    return (
+      <button
+        type="button"
+        disabled
+        className={cn(
+          "inline-flex min-h-[34px] cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border",
+          "bg-transparent px-3 py-1.5 text-xs font-medium leading-5 text-secondary-foreground [&>svg]:size-3.5"
+        )}
+      >
+        {children}
+        {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+      </button>
+    );
+  return (
+    <Button variant="primary" onClick={onClick} {...(autoFocus ? { autoFocus } : {})}>
+      {children}
+      {shortcut ? <Kbd tone="on-solid">{shortcut}</Kbd> : null}
+    </Button>
+  );
+}
+
+/**
  * The footer on the panel's bottom edge: an optional status row (what happened, or why the primary
  * waits) over the actions row (a quiet note or hint on the left, the buttons on the right).
  */
@@ -150,7 +243,7 @@ export function ImportFooter({
         <p
           role="status"
           className={cn(
-            "m-0 flex min-w-0 items-center gap-2 border-b border-border px-(--top-pl) py-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0",
+            "m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-(--top-pl) py-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0",
             statusTone === "warning"
               ? "bg-warning-soft text-foreground [&_svg]:text-warning"
               : "text-secondary-foreground"
@@ -160,7 +253,7 @@ export function ImportFooter({
         </p>
       ) : null}
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5">
-        <div className="min-w-0 flex-1 text-sm text-secondary-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
+        <div className="min-w-0 flex-1 text-sm text-secondary-foreground [text-wrap:pretty] [&_strong]:font-semibold [&_strong]:text-foreground">
           {note}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
@@ -172,7 +265,8 @@ export function ImportFooter({
 /**
  * A sheet over the right gutter (1440: raised, with its edge and shadow; the text column keeps its
  * x) or a drawer from the bottom edge in a narrow panel. Non-modal: the page stays usable, Esc and
- * the close button shut it.
+ * the close button shut it. Opened by a person (`takeFocus`), it moves the focus to its heading;
+ * closed, it gives the focus back to what had it.
  */
 export function SideSheet({
   t,
@@ -180,7 +274,9 @@ export function SideSheet({
   detail,
   onClose,
   children,
-  labelledBy
+  labelledBy,
+  takeFocus = false,
+  footnote
 }: {
   t: Translator;
   title: ReactNode;
@@ -188,13 +284,30 @@ export function SideSheet({
   onClose: () => void;
   children: ReactNode;
   labelledBy: string;
+  takeFocus?: boolean;
+  /** A quiet line under the body ("Os mesmos campos que a página da fonte mostra depois."). */
+  footnote?: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (takeFocus) heading.current?.focus();
+    const sheet = heading.current?.closest("section");
+    return () => {
+      const active = document.activeElement;
+      const lost = !active || active === document.body || Boolean(sheet?.contains(active));
+      if (lost && opener?.isConnected) opener.focus();
+    };
+    // Where the sheet opens and closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <section
       role="region"
       aria-labelledby={labelledBy}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
+          event.preventDefault();
           event.stopPropagation();
           onClose();
         }
@@ -206,11 +319,19 @@ export function SideSheet({
       )}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-5 py-3">
-        <h2 id={labelledBy} className="m-0 text-sm font-semibold text-foreground">
+        <h2
+          ref={heading}
+          id={labelledBy}
+          tabIndex={-1}
+          className="m-0 shrink-0 text-sm font-semibold text-foreground outline-none"
+        >
           {title}
         </h2>
         {detail ? (
-          <span className="min-w-0 flex-1 text-sm text-secondary-foreground">· {detail}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-secondary-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
+            <span aria-hidden="true">·</span>
+            {detail}
+          </span>
         ) : (
           <span className="flex-1" />
         )}
@@ -219,15 +340,96 @@ export function SideSheet({
           aria-label={t("ui.close")}
           onClick={onClose}
           className={cn(
-            "inline-flex size-7 items-center justify-center rounded-md text-secondary-foreground",
+            "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-secondary-foreground",
             "hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&>svg]:size-4"
           )}
         >
           <X aria-hidden="true" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto px-5 py-4">{children}</div>
+      <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+        {children}
+        {footnote ? (
+          <p className="m-0 mt-4 text-sm leading-6 text-secondary-foreground">{footnote}</p>
+        ) : null}
+      </div>
     </section>
+  );
+}
+
+/**
+ * A part of the import that could not open (the structure, the edit form), in the page's anatomy:
+ * place line, serif title, the reason in the same bordered box as a read error, and a footer with
+ * "Fechar Esc" and "Tentar de novo".
+ */
+export function ImportErrorPage({
+  t,
+  surface,
+  place,
+  title,
+  reason,
+  onRetry,
+  onClose
+}: {
+  t: Translator;
+  surface: string;
+  /** Where the page sits ("Editar fonte", "Revisar estrutura"). */
+  place: string;
+  title: string;
+  reason: string;
+  onRetry: () => void;
+  onClose?: () => void;
+}) {
+  // The footer prints "Esc", so Esc closes, unless a dialog or menu above took it first.
+  useEffect(() => {
+    if (!onClose) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <ImportPageFrame
+      surface={surface}
+      footer={
+        <ImportFooter
+          note={t("import.flow.nothingChanged")}
+          actions={
+            <>
+              {onClose ? (
+                <Button variant="ghost" onClick={onClose}>
+                  {t("shell.actions.close")}
+                  <Kbd>Esc</Kbd>
+                </Button>
+              ) : null}
+              <FooterPrimary shortcut={null} onClick={onRetry} autoFocus>
+                {t("shell.actions.retry")}
+              </FooterPrimary>
+            </>
+          }
+        />
+      }
+    >
+      <div className="grid max-w-[37.5rem] gap-3">
+        <PlaceLine>
+          <span>{place}</span>
+        </PlaceLine>
+        <PageTitle>{title}</PageTitle>
+        <p
+          role="alert"
+          className={cn(
+            "m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger",
+            "bg-surface px-4 py-3 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+          )}
+        >
+          <AlertTriangle aria-hidden="true" />
+          <span>{reason}</span>
+        </p>
+      </div>
+    </ImportPageFrame>
   );
 }
 
@@ -243,6 +445,35 @@ export function ImportPageSkeleton() {
         <Skeleton className="h-20 rounded-lg" />
         <Skeleton className="h-20 rounded-lg" />
         <Skeleton className="h-20 rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
+/** "Editar fonte" while the source is read: the title, the chip line, the editor and the margin. */
+export function EditFormSkeleton() {
+  return (
+    <div
+      className="grid min-w-0 gap-10 @min-[60rem]/import:grid-cols-[minmax(0,37.5rem)_18.75rem] @min-[60rem]/import:gap-12"
+      aria-hidden="true"
+    >
+      <div className="grid max-w-[37.5rem] content-start gap-4">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-8 w-3/5" />
+        <div className="flex gap-3">
+          <Skeleton className="h-8 w-32 rounded-full" />
+          <Skeleton className="h-8 w-24" />
+        </div>
+        <Skeleton className="mt-2 h-80 rounded-lg" />
+      </div>
+      <div className="grid content-start gap-2.5">
+        <Skeleton className="h-3 w-20" />
+        {[0.7, 0.9, 0.5, 0.8, 0.6, 0.75].map((width, index) => (
+          <div key={index} className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3">
+            <Skeleton className="h-3" style={{ width: `${width * 100}%` }} />
+            <Skeleton className="h-9" />
+          </div>
+        ))}
       </div>
     </div>
   );

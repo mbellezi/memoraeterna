@@ -1496,12 +1496,29 @@
       "error": "Le catalogue n’a pas répondu.",
       "none": "Aucune notice trouvée",
       "noneHint": "Polycopiés, notes de cours et petites éditions figurent rarement dans les catalogues. S’il y en a un, tapez l’ISBN de la page de crédits, ou continuez sans catalogue.",
-      "filled": "Rempli avec les données de {provider} : seulement les champs vides.",
       "undo": "Annuler",
       "use": "Utiliser ces données",
-      "hint": "Tapez un titre, un ISBN, un DOI ou un lien ; un ISBN ou un DOI change le type tout seul.",
-      "legend": "Recherche au catalogue",
-      "fromCatalogue": "du catalogue"
+      "hint": "Saisissez un titre, un ISBN, un DOI ou un lien. Seul cela part au catalogue (Open Library, Google Books ou Crossref) ; un ISBN ou un DOI change le type tout seul.",
+      "fromCatalogue": "du catalogue",
+      "entryPlaceholder": "Saisissez ou collez…",
+      "sendingIsbn": "Envoie au catalogue (Open Library et Google Books) : ISBN {value}",
+      "sendingDoi": "Envoie au catalogue (Crossref) : DOI {value}",
+      "sendingTitle": "Envoie au catalogue (Open Library et Google Books) : le titre « {value} »",
+      "appliedBy": {
+        "openLibrary": "Données appliquées depuis Open Library.",
+        "googleBooks": "Données appliquées depuis Google Books.",
+        "crossref": "Données appliquées depuis Crossref."
+      },
+      "appliedByOther": "Données appliquées depuis {provider}.",
+      "coverBy": {
+        "openLibrary": "Couverture d’Open Library",
+        "googleBooks": "Couverture de Google Books",
+        "crossref": "Couverture de Crossref"
+      },
+      "coverByOther": "Couverture du fichier",
+      "skip": "Continuer sans catalogue",
+      "next": "Ensuite : choisissez une fiche — ou continuez sans catalogue et remplissez à la main.",
+      "nextNone": "Ensuite : continuez sans catalogue et remplissez à la main."
     },
     "composer": {
       "groupNotes": "Vos notes",
@@ -1512,7 +1529,7 @@
       "missing": "Pour enregistrer, il manque : {fields}.",
       "partsIncomplete": "Chaque partie a besoin d’un titre et d’un texte.",
       "textRequired": "L’enregistrement sera possible dès qu’il y aura du texte.",
-      "detailsScope": "facultatifs ; les mêmes champs que la page de la source affiche ensuite",
+      "detailsScope": "facultatifs",
       "modeLine": "À l’enregistrement, traité en",
       "panelTitle": "Nouvelle note",
       "panelTitleBook": "Nouveau livre",
@@ -1560,7 +1577,26 @@
         "chapters": "Ajouter le chapitre {number}",
         "articles": "Ajouter l’article {number}",
         "sections": "Ajouter la section {number}"
-      }
+      },
+      "titlePlaceholderSource": "Titre",
+      "textPlaceholder": {
+        "chapters": "Collez ici le texte du livre…",
+        "articles": "Collez ici le texte du numéro…",
+        "sections": "Collez ici le texte de l’article…"
+      },
+      "noTextOk": {
+        "chapters": "Sans texte, le livre est enregistré avec sa fiche et sa couverture ; les chapitres peuvent venir plus tard, un à un.",
+        "articles": "Sans texte, le numéro est enregistré avec sa fiche et sa couverture ; les articles peuvent venir plus tard, un à un.",
+        "sections": "Sans texte, l’article est enregistré avec sa fiche ; les sections peuvent venir plus tard, une à une."
+      },
+      "partRemoved": {
+        "chapters": "Chapitre {number} retiré.",
+        "articles": "Article {number} retiré.",
+        "sections": "Section {number} retirée."
+      },
+      "partsLabel": "Parties",
+      "detailsCatalogue": "du catalogue, tout modifiable",
+      "detailsFootnote": "Les mêmes champs que la page de la source affiche ensuite."
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1572,7 +1608,8 @@
       "saving": "Enregistrement…",
       "save": "Enregistrer la source",
       "place": "Vérifiez avant d’enregistrer",
-      "noDuplicate": "Aucune source semblable dans la Bibliothèque."
+      "noDuplicate": "Aucune source semblable dans la Bibliothèque.",
+      "checkFailed": "Impossible de chercher une source semblable dans la Bibliothèque."
     },
     "edit": {
       "changedField": "Modifié",
@@ -1598,7 +1635,9 @@
       "unsavedOne": "{count} modification non enregistrée : {fields}",
       "updated": "mise à jour le {date}",
       "words": "{count} mots",
-      "wordsOne": "{count} mot"
+      "wordsOne": "{count} mot",
+      "textOverNewer": "À l’enregistrement, votre texte remplace celui de la version plus récente.",
+      "openFailedTitle": "Source non ouverte"
     },
     "firstStep": {
       "title": "Prêt pour la première source",
@@ -1606,7 +1645,7 @@
       "dropHere": "Déposez des fichiers ici, ou choisissez comment commencer",
       "later": "Ensuite, ⌘N fait de même depuis n’importe quel écran",
       "reading": "Lecture du fichier…",
-      "tryAgain": "· choisissez un autre fichier quand vous voulez.",
+      "tryAgain": "Choisissez un autre fichier quand vous voulez.",
       "howTitle": "Comment importer",
       "reasonSecondBrain": "Choisi parce qu’un modèle est prêt à écrire. Consultable et organisé n’écrit pas de notes ; Simplement conserver n’utilise pas d’IA.",
       "reasonNoWriter": "Choisi parce qu’aucun modèle n’est encore prêt à écrire. Second cerveau écrit des notes dès qu’il y en a un ; Simplement conserver n’utilise pas d’IA.",
@@ -1624,7 +1663,8 @@
         "local": "Les fichiers restent sur votre Mac ; seuls des passages en sortent, et seulement quand la tâche le demande.",
         "undo": "Tout peut être annulé.",
         "nothingToSet": "Rien à configurer."
-      }
+      },
+      "reasonLoading": "Vérification d’un modèle prêt à écrire…"
     },
     "flow": {
       "back": "Retour",
@@ -1632,7 +1672,6 @@
       "continue": "Continuer",
       "dropHere": "Déposez un fichier ici",
       "dropRelease": "Relâchez pour ajouter le fichier",
-      "formats": "PDF, EPUB, Word, Markdown et texte · lu ici sur le Mac",
       "importing": "Importation de {count} {unit}…",
       "localOnly": "Tout est lu ici sur le Mac ; rien n’est envoyé sans votre demande",
       "moreOptions": "Plus d’options",
@@ -1656,7 +1695,34 @@
       "readingTitle": "Lecture du fichier…",
       "reviewStructure": "Réviser la structure",
       "startNext": "Ensuite : choisissez un fichier — l’importation commence aussitôt, en",
-      "title": "Nouvelle source"
+      "title": "Nouvelle source",
+      "nothingChanged": "Rien n’a été modifié.",
+      "formatsList": "PDF, EPUB, Word, Markdown et texte",
+      "formatsWhere": "lu ici sur le Mac",
+      "startNextReviewBefore": "Ensuite : choisissez un fichier — il est lu ici et vous",
+      "startNextReviewStrong": "vérifiez la structure",
+      "startNextReviewAfter": "avant d’importer.",
+      "recentTitle": "Ajoutées aujourd’hui et hier",
+      "recentNow": "à l’instant",
+      "recentYesterday": "hier",
+      "recentGenerating": "notes en cours · {done} sur {total}",
+      "recentGeneratingNoCount": "notes en cours",
+      "recentFailed": "inachevée",
+      "recentWaiting": "vous attend",
+      "recentNotes": "{count} notes",
+      "recentNotesOne": "{count} note",
+      "pagesCount": "{count} pages",
+      "titleFromPdf": "des métadonnées du PDF",
+      "titleFromFile": "des métadonnées du fichier",
+      "titleFromName": "du nom du fichier",
+      "creatingStage": "Création de la source…",
+      "creatingBefore": "Création de",
+      "creatingAfter": "et traitement comme",
+      "closeContinues": "Fermer (l’importation continue)",
+      "readingHere": "lecture ici sur le Mac",
+      "importFailedLead": "Ce fichier n’a pas pu être importé.",
+      "importFailedNote": "Le fichier d’origine n’a pas changé ; la source est peut-être déjà dans la Bibliothèque.",
+      "openFailedTitle": "Importation non ouverte"
     },
     "form": {
       "datePlaceholder": "AAAA-MM-JJ",
@@ -1668,7 +1734,6 @@
       "customPlanName": "Plan personnalisé",
       "customize": "Personnaliser les étapes",
       "destinationTitle": "Emplacement",
-      "destinationNew": "Nouvelle source dans la Bibliothèque — la place dans l’arbre vient des notes",
       "footnote": "Le mode et la révision restent enregistrés pour les prochaines importations ; le mode est le même que dans le menu Ajouter. L’emplacement ne vaut que pour celle-ci.",
       "keptForNext": "· reste pour les suivantes",
       "modeTitle": "À l’import",
@@ -1683,7 +1748,6 @@
       "reviewStructureHint": "Pour les livres et revues : vous vérifiez les chapitres avant la création des sources",
       "savePlan": "Enregistrer le plan",
       "savedPlans": "Plans enregistrés",
-      "stageCount": "· {count} étapes dans ce plan",
       "structureTitle": "Découpage",
       "thisImportOnly": "· cette importation seulement",
       "stages": {
@@ -1694,14 +1758,19 @@
         "knowledgeGraph": "Graphe de connaissances",
         "atomicNoteMatching": "Connexions entre notes",
         "sourceMatching": "Relations entre sources"
-      }
+      },
+      "recommended": "recommandé",
+      "needsModel": "demande un modèle",
+      "destinationNewName": "Nouvelle source dans la Bibliothèque",
+      "destinationNewHint": "sa place dans l’arbre vient des notes",
+      "stagesInPlan": "{count} étapes dans ce plan"
     },
     "readError": {
       "lead": "Ce fichier n’a pas pu être lu.",
-      "damaged": "Fichier endommagé : exportez-le à nouveau depuis le programme d’origine",
-      "unsupported": "Format non accepté : PDF, EPUB, Word, Markdown et texte",
-      "noText": "Pas de texte lisible : un PDF fait seulement d’images n’a rien à lire",
-      "tooLarge": "Fichier trop volumineux : découpez-le en parties plus petites",
+      "damaged": "Fichier endommagé : exportez-le à nouveau depuis le programme d’origine.",
+      "unsupported": "Format non accepté : PDF, EPUB, Word, Markdown et texte.",
+      "noText": "Pas de texte lisible : un PDF fait seulement d’images n’a rien à lire.",
+      "tooLarge": "Fichier trop volumineux : découpez-le en parties plus petites.",
       "chooseAnother": "Choisir un autre fichier…",
       "nothingLeft": "rien n’a quitté le Mac",
       "nothingMade": "Rien n’a été créé et le fichier d’origine n’a pas changé.",
@@ -1749,7 +1818,6 @@
       "splitDoneNoPage": "Divisé à la frontière.",
       "problems": "Corrigez {count} problèmes dans la structure avant d’importer.",
       "problemsOne": "Corrigez {count} problème dans la structure avant d’importer.",
-      "next": "Ensuite : créer {count} {unit} dans {title} et les traiter en {mode}",
       "import": "Importer {count} {unit}",
       "noneTitle": "Aucune structure à réviser",
       "noneBody": "Ce fichier n’a pas de chapitres à vérifier : il entre comme document unique, et vous pourrez le découper plus tard depuis la page de la source.",
@@ -1762,7 +1830,32 @@
         "sectionOne": "section",
         "part": "parties",
         "partOne": "partie"
-      }
+      },
+      "problem": {
+        "overlap": "Commence p. {start}, à l’intérieur de « {parent} » ({range}).",
+        "overlapNoPage": "Commence à l’intérieur de « {parent} ».",
+        "overlapFix": "Commencer p. {page}",
+        "overlapFixNoPage": "Commencer après « {parent} »",
+        "overlapTag": "chevauche « {parent} »",
+        "duplicate": "Deux lignes occupent la même place dans la liste.",
+        "renumber": "Corriger l’ordre",
+        "missingParent": "« {title} » appartient à une partie qui n’est plus dans la liste.",
+        "cycle": "« {title} » se trouve à l’intérieur d’elle-même dans l’arbre.",
+        "toTop": "Placer au niveau principal",
+        "fixedOverlap": "« {title} » commence maintenant p. {page}.",
+        "fixedOther": "« {title} » est corrigée."
+      },
+      "fixedTag": "corrigé",
+      "mergeOff": "Ne joint qu’une ligne du même niveau juste avant, sans écart entre elles.",
+      "skipOff": "Une partie compte par ses chapitres : ignorez-les ou choisissez un autre niveau dans « Une source par ».",
+      "showProblem": "Afficher",
+      "later": "Terminer plus tard",
+      "pages": "p. {range}",
+      "nextBefore": "Ensuite : créer",
+      "nextAfter": "dans {title} et les traiter comme {mode}",
+      "noneNext": "Ensuite : importer comme document unique et le traiter comme",
+      "noneImport": "Importer comme document unique",
+      "openFailedTitle": "Structure non chargée"
     }
   },
   "processing": {
@@ -4173,7 +4266,8 @@
       "modeNote": "{hint}. Changez-le dans le menu Ajouter.",
       "noFiles": "Déposez un fichier pour l'ajouter",
       "titleMany": "Déposez pour ajouter {count} fichiers",
-      "titleOne": "Déposez pour ajouter 1 fichier"
+      "titleOne": "Déposez pour ajouter 1 fichier",
+      "modeNoteMenu": "{hint}. Changez-le dans le menu Ajouter."
     },
     "failure": {
       "close": "Fermer",

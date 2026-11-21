@@ -1,40 +1,33 @@
-import { createElement, useEffect, useMemo, useRef, useState } from "react";
-import {
-  BookOpen,
-  ChevronDown,
-  FileText,
-  Film,
-  Globe2,
-  Laptop,
-  Link2,
-  NotebookPen,
-  Plus,
-  StickyNote,
-  Trash2,
-  type LucideIcon
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, FileText, Globe2, Info, Laptop, Link2 } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { FileMetadataExtractionResult } from "../../../../shared/ipc";
+import { loadCoverDataUrl } from "../../../lib/cover-cache";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
-import { MarkdownEditor } from "../../../components/reading/MarkdownEditor";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from "../../../components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
-import { CatalogueBlock, type CatalogueFill } from "./CatalogueBlock";
+import {
+  CatalogueBlock,
+  emptyFieldsFilled,
+  providerKeys,
+  type CatalogueRecord,
+  type LookupState
+} from "./CatalogueBlock";
+import {
+  compileParts,
+  newPart,
+  PartsEditor,
+  partsReady,
+  type ManualPart,
+  type PartUnit
+} from "./ComposerParts";
 import {
   buildDescriptor,
+  creatorsToField,
   draftToValues,
   errorMessageKey,
   expandProvenance,
@@ -53,8 +46,11 @@ import {
   missingRequired,
   requiredDetailFields
 } from "./field-registry";
-import { isSubmitKey } from "./import-model";
+import type { CatalogueEntry } from "./import-model";
+import { ImportTextEditor } from "./ImportTextEditor";
+import { fileKinds, KindChip } from "./KindChip";
 import {
+  FooterPrimary,
   ImportFooter,
   ImportPageFrame,
   MetaLine,
@@ -63,28 +59,8 @@ import {
   SideSheet
 } from "./page-parts";
 
-/** A part written by hand under a container ("Capítulos"): its title and its text. */
-export interface ManualPart {
-  id: string;
-  title: string;
-  content: string;
-}
-
-export const newPart = (): ManualPart => ({ id: crypto.randomUUID(), title: "", content: "" });
-
-/** The parts as one text, each under its own heading (the import splits it back by heading). */
-export function compileParts(parts: readonly ManualPart[]): string {
-  return parts
-    .filter((part) => part.title.trim() || part.content.trim())
-    .map((part) => `# ${part.title.trim()}\n\n${part.content.trim()}`.trim())
-    .join("\n\n");
-}
-
-/** A part started needs both its title and its text; no part at all is allowed. */
-export function partsReady(parts: readonly ManualPart[]): boolean {
-  const started = parts.filter((part) => part.title.trim() || part.content.trim());
-  return started.every((part) => part.title.trim() && part.content.trim());
-}
+export { compileParts, newPart, partsReady, type ManualPart } from "./ComposerParts";
+export { fileKinds, kindIcon, KindChip } from "./KindChip";
 
 /** What the composer hands on when the person continues: the descriptor's inputs and the text. */
 export interface ComposerDraft {
@@ -94,128 +70,50 @@ export interface ComposerDraft {
   coverAssetId: string | null;
   /** The text (or the parts as one text); empty for a container saved without text. */
   content: string;
+  /** The fields the catalogue filled (their globe marks), kept when the person comes back. */
+  fromCatalogue?: readonly string[];
 }
 
-const kindGroups: ReadonlyArray<{
-  label: MessageKey;
-  kinds: ReadonlyArray<{ kind: SourceItemType; icon: LucideIcon }>;
-}> = [
-  {
-    label: "import.composer.groupNotes",
-    kinds: [
-      { kind: "PersonalNote", icon: StickyNote },
-      { kind: "DailyNote", icon: NotebookPen }
-    ]
-  },
-  {
-    label: "import.composer.groupPublications",
-    kinds: [
-      { kind: "Book", icon: BookOpen },
-      { kind: "PeriodicalIssue", icon: BookOpen },
-      { kind: "AcademicPaper", icon: FileText },
-      { kind: "StandaloneArticle", icon: FileText }
-    ]
-  },
-  {
-    label: "import.composer.groupWeb",
-    kinds: [
-      { kind: "WebArticle", icon: Globe2 },
-      { kind: "Video", icon: Film },
-      { kind: "GenericDocument", icon: FileText }
-    ]
-  }
-];
+/** A record applied: which fields it wrote and with what, so "Desfazer" clears only those. */
+interface Applied {
+  provider: string;
+  written: Readonly<Record<string, string>>;
+  coverBefore: string | null;
+  provenanceBefore: FieldProvenance;
+}
 
-/** The kinds a chosen file can be: a document, or a container whose structure can be reviewed. */
-export const fileKinds: readonly SourceItemType[] = [
-  "GenericDocument",
-  "Book",
-  "AcademicPaper",
-  "PeriodicalIssue"
-];
+const fileCover = (file: FileMetadataExtractionResult | null): string | null => {
+  const cover = file?.draft.values.cover;
+  return cover &&
+    typeof cover === "object" &&
+    "assetId" in cover &&
+    typeof cover.assetId === "string"
+    ? cover.assetId
+    : null;
+};
 
-export const kindIcon = (kind: SourceItemType): LucideIcon =>
-  kindGroups.flatMap((group) => group.kinds).find((item) => item.kind === kind)?.icon ?? FileText;
-
-/** The kind chip (D46): the current kind checked, the kinds grouped with a line each; parts absent. */
-export function KindChip({
-  t,
-  kind,
-  onKind,
-  kinds,
-  disabled
-}: {
-  t: Translator;
-  kind: SourceItemType;
-  onKind: (kind: SourceItemType) => void;
-  /** Only these kinds are offered (a file's). Absent: every kind that needs no parent. */
-  kinds?: readonly SourceItemType[];
-  disabled?: boolean;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          aria-label={t("import.composer.kindLabel", {
-            values: { kind: t(`import.sourceTypes.${kind}` as MessageKey) }
-          })}
-          className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 text-sm",
-            "font-medium text-foreground hover:bg-surface-hover [&>svg]:size-3.5 [&>svg]:shrink-0",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            "disabled:cursor-not-allowed disabled:bg-soft disabled:text-secondary-foreground"
-          )}
-        >
-          {createElement(kindIcon(kind), { "aria-hidden": true })}
-          {t(`import.sourceTypes.${kind}` as MessageKey)}
-          <ChevronDown aria-hidden="true" className="text-secondary-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
-        <DropdownMenuRadioGroup
-          value={kind}
-          onValueChange={(value) => onKind(value as SourceItemType)}
-        >
-          {kindGroups.map((group, index) => {
-            const offered = group.kinds.filter((item) => !kinds || kinds.includes(item.kind));
-            if (offered.length === 0) return null;
-            return (
-              <div key={group.label}>
-                {index > 0 ? <DropdownMenuSeparator /> : null}
-                <DropdownMenuLabel>{t(group.label)}</DropdownMenuLabel>
-                {offered.map((item) => (
-                  <DropdownMenuRadioItem
-                    key={item.kind}
-                    value={item.kind}
-                    description={t(`import.composer.kindHints.${item.kind}` as MessageKey)}
-                  >
-                    {t(`import.sourceTypes.${item.kind}` as MessageKey)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </div>
-            );
-          })}
-        </DropdownMenuRadioGroup>
-        {kinds ? null : (
-          <p className="m-0 border-t border-border px-2 pb-1 pt-2 text-xs leading-5 text-secondary-foreground">
-            {t("import.composer.partsAbsent")}
-          </p>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+/** The meta line's catalogue facts (4b): the authors, then the publisher with the year. */
+function catalogueFacts(values: FormValues): string[] {
+  const authors = creatorsToField(values.creators ?? "")
+    .split("; ")
+    .filter(Boolean)
+    .join(", ");
+  const year = (values.publicationDate ?? values.year ?? "").slice(0, 4);
+  const imprint = [values.publisher?.trim(), year].filter(Boolean).join(", ");
+  return [authors, imprint].filter(Boolean);
 }
 
 /**
- * The composer (T202's manual-entry list, D20; frames 5a-5d, 7a, 8a-8b): the Source page's
+ * The composer (T202's manual-entry list, D20; frames 4a-4b, 5a-5d, 7a, 8a-8b): the Source page's
  * anatomy with the text first. The title is the page's `h1` field, suggested from the first line
  * when the focus leaves the editor; the kind is a chip (the kinds that need a parent are absent),
  * the kind's required fields sit beside it, the rest is in a collapsed "Detalhes" that opens as a
  * sheet over the gutter. A container writes one text or its parts one by one; a link is fetched
- * when the lookup is on; a book, a paper or an article looks itself up in the catalogue. A chosen
- * file shows its first text in place of the editor. "Continuar ⌘↵" goes to the confirmation step,
- * which T236 replaces with D46's direct save.
+ * when the lookup is on. Opened on the catalogue ("Livro, revista ou artigo"), the page starts as
+ * the catalogue's entry (4a); a record, or "Seguir sem catálogo", turns it into the composer (4b),
+ * with the filled fields marked in the open "Detalhes". A chosen file shows its first text in
+ * place of the editor. "Continuar ⌘↵" goes to the confirmation step, which T236 replaces with
+ * D46's direct save.
  */
 export function Composer({
   t,
@@ -234,7 +132,8 @@ export function Composer({
   initialContent = "",
   initialValues: startValues,
   initialDetailsOpen = false,
-  initialCatalogueEntry
+  initialCatalogueEntry,
+  draft
 }: {
   t: Translator;
   initialKind?: SourceItemType;
@@ -242,7 +141,7 @@ export function Composer({
   enrichmentEnabled: boolean;
   /** The import mode's name, for the footer's sentence ("Ao salvar: Segundo cérebro"). */
   modeName: string;
-  /** The primary's words: "Continuar", or "Revisar estrutura" for a container file. */
+  /** The primary's words: "Continuar" by default ("Revisar estrutura" for a container file). */
   continueLabel?: string;
   busy?: boolean;
   failure?: MessageKey | null;
@@ -256,35 +155,65 @@ export function Composer({
   initialDetailsOpen?: boolean;
   /** What the catalogue entry starts with (a screen's ISBN). */
   initialCatalogueEntry?: string;
+  /** What the person had entered before going on (Voltar from the structure or the confirmation). */
+  draft?: ComposerDraft | null;
 }) {
   const fileValues = useMemo(() => (file ? draftToValues(file.draft.values) : {}), [file]);
-  const [kind, setKind] = useState<SourceItemType>(initialKind);
-  const [values, setValues] = useState<FormValues>(() => ({
-    ...initialValues(initialKind),
-    ...fileValues,
-    ...startValues
-  }));
-  const [provenance, setProvenance] = useState<FieldProvenance>(() =>
-    file ? expandProvenance(file.draft.provenance) : {}
+  const firstKind = draft?.kind ?? initialKind;
+  const [kind, setKind] = useState<SourceItemType>(firstKind);
+  const [values, setValues] = useState<FormValues>(
+    () =>
+      draft?.values ?? {
+        ...initialValues(firstKind),
+        ...fileValues,
+        ...startValues
+      }
   );
-  const [fromCatalogue, setFromCatalogue] = useState<Set<string>>(() => new Set());
-  const [coverAssetId, setCoverAssetId] = useState<string | null>(() => {
-    const cover = file?.draft.values.cover;
-    return cover &&
-      typeof cover === "object" &&
-      "assetId" in cover &&
-      typeof cover.assetId === "string"
-      ? cover.assetId
-      : null;
-  });
-  const [content, setContent] = useState(initialContent);
+  const valuesRef = useRef(values);
+  const [provenance, setProvenance] = useState<FieldProvenance>(
+    () => draft?.provenance ?? (file ? expandProvenance(file.draft.provenance) : {})
+  );
+  const [fromCatalogue, setFromCatalogue] = useState<Set<string>>(
+    () => new Set(draft?.fromCatalogue ?? [])
+  );
+  const [coverAssetId, setCoverAssetId] = useState<string | null>(
+    () => draft?.coverAssetId ?? fileCover(file)
+  );
+  const [cover, setCover] = useState<string | null>(null);
+  const [content, setContent] = useState(draft?.content ?? initialContent);
   const [mode, setMode] = useState<"document" | "parts">("document");
   const [parts, setParts] = useState<ManualPart[]>(() => [newPart()]);
-  const [detailsOpen, setDetailsOpen] = useState(initialDetailsOpen);
+  const [detailsOpen, setDetailsOpen] = useState(
+    initialDetailsOpen || Boolean(draft?.fromCatalogue?.length)
+  );
   const [linkState, setLinkState] = useState<"idle" | "loading" | "fetched" | "error">("idle");
   const [linkError, setLinkError] = useState<MessageKey | null>(null);
   const [attempted, setAttempted] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const [applied, setApplied] = useState<Applied | null>(null);
+  // Opened on the catalogue, the page is the catalogue's entry until a record or "Seguir sem catálogo".
+  const [onCatalogue, setOnCatalogue] = useState(
+    initialFocus === "catalogue" && !file && !draft && supportsEnrichment(firstKind)
+  );
+  const [lookup, setLookup] = useState<{ state: LookupState; entry: CatalogueEntry }>({
+    state: "idle",
+    entry: { kind: "empty" }
+  });
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+
+  useEffect(() => {
+    let live = true;
+    if (coverAssetId)
+      void loadCoverDataUrl(coverAssetId).then((url) => {
+        if (live) setCover(url);
+      });
+    return () => {
+      live = false;
+    };
+  }, [coverAssetId]);
 
   const isFile = file !== null;
   const container = isContainerType(kind);
@@ -301,15 +230,23 @@ export function Composer({
     [kind, values, coverAssetId, provenance]
   );
   const ready = !busy && missing.length === 0 && textReady && descriptor.success;
+  const baseline = useMemo(
+    () => ({ ...initialValues(firstKind), ...fileValues, ...startValues }),
+    [firstKind, fileValues, startValues]
+  );
   const dirty =
+    Boolean(draft) ||
     content !== initialContent ||
     parts.some((part) => part.title || part.content) ||
     Object.entries(values).some(
-      ([key, value]) =>
-        (value ?? "").trim() !==
-        (startValues?.[key] ?? fileValues[key] ?? initialValues(initialKind)[key] ?? "").trim()
+      ([key, value]) => (value ?? "").trim() !== (baseline[key] ?? "").trim()
     );
-  const filledCount = details.filter((field) => values[field.name]?.trim()).length;
+  // A default nobody chose (the language) is not "filled" (D46's summary).
+  const filledCount = details.filter(
+    (field) =>
+      values[field.name]?.trim() &&
+      !(field.name === "language" && values.language === baseline.language)
+  ).length;
 
   useEffect(() => {
     onDirtyChange?.(dirty || isFile);
@@ -346,19 +283,67 @@ export function Composer({
     if (!isContainerType(next)) setMode("document");
   }
 
-  function fill(result: CatalogueFill) {
-    setValues((current) => ({ ...current, ...result.values }));
-    setProvenance((current) => ({ ...current, ...result.provenance }));
-    setFromCatalogue((current) => new Set([...current, ...result.filled]));
-    if (result.coverAssetId) setCoverAssetId(result.coverAssetId);
-  }
+  /** The sheet opens on a fill only where it sits beside the text (it would cover it as a drawer). */
+  const sheetBesideText = () => {
+    const page = root.current?.closest<HTMLElement>("[data-import-page]");
+    return Boolean(page && page.clientWidth >= 57 * 16);
+  };
 
-  function undoFill(names: string[]) {
+  /** Applies a record against what the form holds now: only the fields still empty (D47). */
+  function applyRecord(record: CatalogueRecord) {
+    const names = emptyFieldsFilled(record.values, valuesRef.current);
+    const written = Object.fromEntries(names.map((name) => [name, record.values[name]!]));
     setValues((current) => ({
       ...current,
-      ...Object.fromEntries(names.map((name) => [name, ""]))
+      ...Object.fromEntries(
+        Object.entries(written).filter(([name]) => !(current[name] ?? "").trim())
+      )
     }));
+    setProvenance((current) => ({
+      ...current,
+      ...Object.fromEntries(names.map((name) => [name, record.provenance[name]!]))
+    }));
+    setFromCatalogue((current) => new Set([...current, ...names]));
+    setApplied({
+      provider: record.provider,
+      written,
+      coverBefore: coverAssetId,
+      provenanceBefore: provenance
+    });
+    if (record.coverAssetId) {
+      setCoverAssetId(record.coverAssetId);
+      setProvenance((current) => ({
+        ...current,
+        cover: { source: "enriched", provider: record.provider }
+      }));
+    }
+    setOnCatalogue(false);
+    if (names.length > 0 && sheetBesideText()) setDetailsOpen(true);
+  }
+
+  /** "Desfazer": clears what the record wrote and the person has not changed since; the cover too. */
+  function undoRecord() {
+    if (!applied) return;
+    const untouched = Object.entries(applied.written)
+      .filter(([name, value]) => valuesRef.current[name] === value)
+      .map(([name]) => name);
+    setValues((current) => ({
+      ...current,
+      ...Object.fromEntries(untouched.map((name) => [name, ""]))
+    }));
+    setProvenance(applied.provenanceBefore);
     setFromCatalogue(new Set());
+    setCoverAssetId(applied.coverBefore);
+    if (!applied.coverBefore) setCover(null);
+    setApplied(null);
+    if (!valuesRef.current.title?.trim() || untouched.includes("title")) setOnCatalogue(true);
+  }
+
+  function skipCatalogue() {
+    const entry = lookup.entry;
+    if (entry.kind === "title" && !values.title?.trim()) set("title", entry.value);
+    setOnCatalogue(false);
+    window.requestAnimationFrame(() => document.getElementById("compose-text")?.focus());
   }
 
   async function fetchLink() {
@@ -380,93 +365,163 @@ export function Composer({
   }
 
   function proceed() {
+    if (onCatalogue) {
+      skipCatalogue();
+      return;
+    }
     setAttempted(true);
     if (!ready) return;
-    onContinue({ kind, values, provenance, coverAssetId, content: isFile ? "" : text });
+    onContinue({
+      kind,
+      values,
+      provenance,
+      coverAssetId,
+      content: isFile ? "" : text,
+      fromCatalogue: [...fromCatalogue]
+    });
   }
 
+  const providerKey = applied ? providerKeys[applied.provider] : undefined;
   const status = failure
-    ? t(failure)
+    ? { text: t(failure), tone: "warning" as const }
     : linkError
-      ? t(linkError)
+      ? { text: t(linkError), tone: "warning" as const }
       : attempted && !ready
-        ? missing.length > 0
-          ? t("import.composer.missing", {
-              values: {
-                fields: missing
-                  .map((name) => t(fieldLabelKey(name)).toLocaleLowerCase(t.locale))
-                  .join(t("import.edit.listJoin"))
-              }
-            })
-          : t(partsMode ? "import.composer.partsIncomplete" : "import.composer.textRequired")
+        ? {
+            text:
+              missing.length > 0
+                ? t("import.composer.missing", {
+                    values: {
+                      fields: missing
+                        .map((name) => t(fieldLabelKey(name)).toLocaleLowerCase(t.locale))
+                        .join(t("import.edit.listJoin"))
+                    }
+                  })
+                : t(partsMode ? "import.composer.partsIncomplete" : "import.composer.textRequired"),
+            tone: "warning" as const
+          }
         : null;
 
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const unitLabel =
+  const unitLabel: PartUnit =
     kind === "PeriodicalIssue" ? "articles" : kind === "AcademicPaper" ? "sections" : "chapters";
+  const facts = catalogueFacts(values);
+  const primaryLabel =
+    continueLabel ??
+    (isFile && container ? t("import.flow.reviewStructure") : t("import.flow.continue"));
+
+  const footer = onCatalogue ? (
+    <ImportFooter
+      note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
+      actions={
+        <>
+          {onCancel ? (
+            <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              {t("shell.actions.cancel")}
+            </Button>
+          ) : null}
+          {lookup.state === "results" ? (
+            <Button variant="secondary" onClick={skipCatalogue}>
+              {t("import.catalogue.skip")}
+            </Button>
+          ) : (
+            <FooterPrimary onClick={skipCatalogue}>{t("import.catalogue.skip")}</FooterPrimary>
+          )}
+        </>
+      }
+    />
+  ) : (
+    <ImportFooter
+      {...(status
+        ? { status: status.text, statusTone: status.tone }
+        : applied
+          ? {
+              status: (
+                <>
+                  <CheckCircle2 aria-hidden="true" className="text-accent" />
+                  <span>
+                    {providerKey
+                      ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
+                      : t("import.catalogue.appliedByOther", {
+                          values: { provider: applied.provider }
+                        })}
+                  </span>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="min-h-0 px-0 py-0"
+                    onClick={undoRecord}
+                  >
+                    {t("import.catalogue.undo")}
+                  </Button>
+                </>
+              )
+            }
+          : {})}
+      note={
+        <span>
+          {t("import.composer.modeLine")} <strong>{modeName}</strong>
+        </span>
+      }
+      actions={
+        <>
+          {onCancel ? (
+            <Button variant="secondary" disabled={busy} onClick={onCancel}>
+              {t("shell.actions.cancel")}
+            </Button>
+          ) : null}
+          <FooterPrimary disabled={busy} onClick={proceed}>
+            {primaryLabel}
+          </FooterPrimary>
+        </>
+      }
+    />
+  );
+
+  const sheet =
+    detailsOpen && !onCatalogue ? (
+      <SideSheet
+        t={t}
+        title={t("import.form.details")}
+        detail={
+          fromCatalogue.size > 0 ? (
+            <>
+              <Globe2 aria-hidden="true" />
+              {t("import.composer.detailsCatalogue")}
+            </>
+          ) : (
+            t("import.composer.detailsScope")
+          )
+        }
+        labelledBy="compose-details"
+        onClose={() => setDetailsOpen(false)}
+        footnote={t("import.composer.detailsFootnote")}
+      >
+        {coverAssetId && cover ? (
+          <figure className="m-0 mb-4 flex items-end gap-3">
+            <img src={cover} alt="" className="h-28 w-20 rounded-sm object-cover shadow-sm" />
+            <figcaption className="text-sm text-secondary-foreground">
+              {applied && providerKey
+                ? t(`import.catalogue.coverBy.${providerKey}` as MessageKey)
+                : t("import.catalogue.coverByOther")}
+            </figcaption>
+          </figure>
+        ) : null}
+        <FieldGrid
+          t={t}
+          idPrefix="compose"
+          fields={details}
+          values={values}
+          onChange={set}
+          fromCatalogue={fromCatalogue}
+          disabled={busy}
+        />
+      </SideSheet>
+    ) : null;
 
   return (
-    <ImportPageFrame
-      surface="import-compose"
-      sheet={
-        detailsOpen ? (
-          <SideSheet
-            t={t}
-            title={t("import.form.details")}
-            detail={t("import.composer.detailsScope")}
-            labelledBy="compose-details"
-            onClose={() => setDetailsOpen(false)}
-          >
-            <FieldGrid
-              t={t}
-              idPrefix="compose"
-              fields={details}
-              values={values}
-              onChange={set}
-              fromCatalogue={fromCatalogue}
-              disabled={busy}
-            />
-            {fromCatalogue.size > 0 ? (
-              <p className="m-0 mt-4 flex items-center gap-2 text-sm text-secondary-foreground [&>svg]:size-3.5">
-                <Globe2 aria-hidden="true" />
-                {t("import.catalogue.legend")}
-              </p>
-            ) : null}
-          </SideSheet>
-        ) : null
-      }
-      footer={
-        <ImportFooter
-          {...(status ? { status, statusTone: "warning" as const } : {})}
-          note={
-            <span>
-              {t("import.composer.modeLine")} <strong>{modeName}</strong>
-            </span>
-          }
-          actions={
-            <>
-              {onCancel ? (
-                <Button variant="secondary" disabled={busy} onClick={onCancel}>
-                  {t("shell.actions.cancel")}
-                </Button>
-              ) : null}
-              <Button variant="primary" disabled={busy} onClick={proceed}>
-                {continueLabel ?? t("import.flow.continue")}
-                <Kbd tone="on-solid">⌘↵</Kbd>
-              </Button>
-            </>
-          }
-        />
-      }
-    >
-      <div
-        onKeyDown={(event) => {
-          if (isSubmitKey(event.nativeEvent)) {
-            event.preventDefault();
-            proceed();
-          }
-        }}
-      >
+    <ImportPageFrame surface="import-compose" sheet={sheet} footer={footer} onSubmit={proceed}>
+      <div ref={root}>
         <PageGrid
           main={
             <div className="grid gap-3">
@@ -489,87 +544,115 @@ export function Composer({
                   </span>
                 )}
               </PlaceLine>
-              <label htmlFor="compose-title" className="sr-only">
-                {t("import.metadataFields.title")}
-              </label>
-              <input
-                ref={titleRef}
-                id="compose-title"
-                value={values.title ?? ""}
-                required
-                placeholder={t("import.composer.titlePlaceholder")}
-                aria-invalid={(attempted && !values.title?.trim()) || undefined}
-                onChange={(event) => set("title", event.target.value)}
-                className={cn(
-                  "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
-                  "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
-                )}
-              />
-              <MetaLine>
-                <KindChip
+              {onCatalogue ? (
+                <CatalogueBlock
                   t={t}
-                  kind={kind}
+                  asPage
+                  enabled={enrichmentEnabled}
+                  sourceType={kind}
                   onKind={chooseKind}
-                  disabled={busy}
-                  {...(isFile ? { kinds: fileKinds } : {})}
+                  onRecord={applyRecord}
+                  onState={(state, entry) => setLookup({ state, entry })}
+                  {...(onOpenSettings ? { onOpenSettings } : {})}
+                  {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />
-                {required.map((name) => {
-                  const field = detailFields(kind).find((item) => item.name === name)!;
-                  return (
-                    <span key={name} className="inline-flex items-center gap-2">
-                      <label
-                        htmlFor={`compose-${name}`}
-                        className="text-sm text-secondary-foreground"
-                      >
-                        {t(fieldLabelKey(name))}
-                      </label>
-                      <FieldControl
-                        t={t}
-                        field={field}
-                        id={`compose-${name}`}
-                        value={values[name] ?? ""}
-                        onChange={(value) => set(name, value)}
-                        disabled={busy}
-                      />
-                    </span>
-                  );
-                })}
-                {!isFile ? (
-                  <span className="tabular-nums">
-                    {t(words === 1 ? "import.edit.wordsOne" : "import.edit.words", {
-                      values: { count: words }
-                    })}
-                  </span>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  aria-expanded={detailsOpen}
-                  className={cn("text-sm", detailsOpen && "bg-accent-soft text-accent")}
-                  onClick={() => setDetailsOpen(!detailsOpen)}
-                >
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn("transition-transform", !detailsOpen && "-rotate-90")}
+              ) : (
+                <>
+                  <label htmlFor="compose-title" className="sr-only">
+                    {t("import.metadataFields.title")}
+                  </label>
+                  <input
+                    id="compose-title"
+                    value={values.title ?? ""}
+                    required
+                    placeholder={t(
+                      container && !isFile
+                        ? "import.composer.titlePlaceholderSource"
+                        : "import.composer.titlePlaceholder"
+                    )}
+                    aria-invalid={(attempted && !values.title?.trim()) || undefined}
+                    onChange={(event) => set("title", event.target.value)}
+                    className={cn(
+                      "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
+                      "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
+                    )}
                   />
-                  {t("import.form.details")}
-                  <span
-                    className={filledCount > 0 ? "text-foreground" : "text-secondary-foreground"}
-                  >
-                    {filledCount > 0
-                      ? t(
-                          filledCount === 1
-                            ? "import.composer.filledOne"
-                            : "import.composer.filled",
-                          {
-                            values: { count: filledCount }
+                  <MetaLine>
+                    <KindChip
+                      t={t}
+                      kind={kind}
+                      onKind={chooseKind}
+                      disabled={busy}
+                      {...(isFile ? { kinds: fileKinds } : {})}
+                    />
+                    {required.map((name) => {
+                      const field = detailFields(kind).find((item) => item.name === name)!;
+                      return (
+                        <span key={name} className="inline-flex items-center gap-2">
+                          <label
+                            htmlFor={`compose-${name}`}
+                            className="text-sm text-secondary-foreground"
+                          >
+                            {t(fieldLabelKey(name))}
+                          </label>
+                          <FieldControl
+                            t={t}
+                            field={field}
+                            id={`compose-${name}`}
+                            value={values[name] ?? ""}
+                            onChange={(value) => set(name, value)}
+                            disabled={busy}
+                          />
+                        </span>
+                      );
+                    })}
+                    {!isFile && !text.trim() && fromCatalogue.size > 0 && facts.length > 0 ? (
+                      facts.map((fact, index) => (
+                        <span key={fact} className="inline-flex items-center gap-3">
+                          {index > 0 ? <span aria-hidden="true">·</span> : null}
+                          <span>{fact}</span>
+                        </span>
+                      ))
+                    ) : !isFile ? (
+                      <span className="tabular-nums">
+                        {t(words === 1 ? "import.edit.wordsOne" : "import.edit.words", {
+                          values: { count: words }
+                        })}
+                      </span>
+                    ) : null}
+                    <Button
+                      variant="ghost"
+                      aria-expanded={detailsOpen}
+                      className={cn("text-sm", detailsOpen && "bg-accent-soft text-accent")}
+                      onClick={() => setDetailsOpen(!detailsOpen)}
+                    >
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn("transition-transform", !detailsOpen && "-rotate-90")}
+                      />
+                      {t("import.form.details")}
+                      {detailsOpen ? null : (
+                        <span
+                          className={
+                            filledCount > 0 ? "text-foreground" : "text-secondary-foreground"
                           }
-                        )
-                      : t("import.composer.detailsHint")}
-                  </span>
-                </Button>
-              </MetaLine>
+                        >
+                          {filledCount > 0
+                            ? t(
+                                filledCount === 1
+                                  ? "import.composer.filledOne"
+                                  : "import.composer.filled",
+                                { values: { count: filledCount } }
+                              )
+                            : t("import.composer.detailsHint")}
+                        </span>
+                      )}
+                    </Button>
+                  </MetaLine>
+                </>
+              )}
 
-              {link ? (
+              {!onCatalogue && link ? (
                 <div className="grid gap-1.5">
                   <label htmlFor="compose-url" className="text-sm text-secondary-foreground">
                     {t("import.composer.link")}
@@ -622,21 +705,23 @@ export function Composer({
                 </div>
               ) : null}
 
-              {supportsEnrichment(kind) ? (
+              {!onCatalogue &&
+              !applied &&
+              !isFile &&
+              supportsEnrichment(kind) &&
+              initialFocus !== "catalogue" ? (
                 <CatalogueBlock
                   t={t}
                   enabled={enrichmentEnabled}
                   sourceType={kind}
-                  values={values}
                   onKind={chooseKind}
-                  onFill={fill}
-                  onUndo={undoFill}
+                  onRecord={applyRecord}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />
               ) : null}
 
-              {isFile ? (
+              {onCatalogue ? null : isFile ? (
                 <section aria-labelledby="compose-preview" className="mt-2 grid gap-2">
                   <h2
                     id="compose-preview"
@@ -674,22 +759,35 @@ export function Composer({
                           set("title", suggestSourceTitle(content));
                       }}
                     >
-                      <MarkdownEditor
+                      <ImportTextEditor
                         id="compose-text"
                         t={t}
                         label={t(container ? "import.composer.wholeText" : "import.composer.text")}
                         value={content}
                         onChange={setContent}
                         required={!container}
-                        minHeightClass="min-h-96"
+                        {...(container
+                          ? {
+                              placeholder: t(
+                                `import.composer.textPlaceholder.${unitLabel}` as MessageKey
+                              )
+                            }
+                          : {})}
+                        after={
+                          container && !content.trim() ? (
+                            <p className="m-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
+                              <Info aria-hidden="true" />
+                              {t(`import.composer.noTextOk.${unitLabel}` as MessageKey)}
+                            </p>
+                          ) : container ? (
+                            <p className="m-0 text-xs text-secondary-foreground">
+                              {t("import.composer.containerHint")}
+                            </p>
+                          ) : null
+                        }
                       />
                     </div>
                   )}
-                  {container && !partsMode ? (
-                    <p className="m-0 text-xs text-secondary-foreground">
-                      {t("import.composer.containerHint")}
-                    </p>
-                  ) : null}
                 </>
               )}
             </div>
@@ -697,84 +795,5 @@ export function Composer({
         />
       </div>
     </ImportPageFrame>
-  );
-}
-
-/** "Capítulos": the parts one by one, each with its title and its text. */
-function PartsEditor({
-  t,
-  parts,
-  onParts,
-  unit
-}: {
-  t: Translator;
-  parts: ManualPart[];
-  onParts: (parts: ManualPart[]) => void;
-  unit: "chapters" | "articles" | "sections";
-}) {
-  const [openId, setOpenId] = useState(parts[0]?.id ?? null);
-  const update = (id: string, patch: Partial<ManualPart>) =>
-    onParts(parts.map((part) => (part.id === id ? { ...part, ...patch } : part)));
-  return (
-    <div className="grid gap-2">
-      <ol className="m-0 grid list-none gap-0 border-t border-border p-0">
-        {parts.map((part, index) => (
-          <li key={part.id} className="border-b border-border py-2">
-            <div className="flex items-center gap-2">
-              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-secondary-foreground">
-                {index + 1}
-              </span>
-              <Input
-                aria-label={t(`import.composer.partTitle.${unit}` as MessageKey, {
-                  values: { number: index + 1 }
-                })}
-                value={part.title}
-                placeholder={t(`import.composer.partTitle.${unit}` as MessageKey, {
-                  values: { number: index + 1 }
-                })}
-                className="h-9 font-reading text-base"
-                onFocus={() => setOpenId(part.id)}
-                onChange={(event) => update(part.id, { title: event.target.value })}
-              />
-              <Button
-                variant="ghost"
-                aria-label={t("import.composer.removePart", { values: { number: index + 1 } })}
-                disabled={parts.length === 1}
-                onClick={() => onParts(parts.filter((item) => item.id !== part.id))}
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
-            </div>
-            {openId === part.id ? (
-              <div className="mt-2 pl-8">
-                <MarkdownEditor
-                  id={`compose-part-${part.id}`}
-                  t={t}
-                  label={t("import.composer.partText")}
-                  value={part.content}
-                  onChange={(value) => update(part.id, { content: value })}
-                  minHeightClass="min-h-48"
-                />
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      <div>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            const part = newPart();
-            onParts([...parts, part]);
-            setOpenId(part.id);
-          }}
-        >
-          <Plus aria-hidden="true" />
-          {t(`import.composer.addPart.${unit}` as MessageKey, {
-            values: { number: parts.length + 1 }
-          })}
-        </Button>
-      </div>
-    </div>
   );
 }

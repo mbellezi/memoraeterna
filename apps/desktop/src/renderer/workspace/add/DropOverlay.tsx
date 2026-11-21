@@ -101,7 +101,7 @@ export function DropOverlay({
             {t("addFlow.drop.modeLabel")}{" "}
             <strong className="font-semibold text-foreground">{t(copy.name)}</strong>
             {": "}
-            {t("addFlow.drop.modeNote", { values: { hint: t(modeHintKey(mode)) } })}
+            {t("addFlow.drop.modeNoteMenu", { values: { hint: t(modeHintKey(mode)) } })}
           </p>
         )}
         <p className="m-0 max-w-prose text-xs text-muted-foreground [text-wrap:balance]">

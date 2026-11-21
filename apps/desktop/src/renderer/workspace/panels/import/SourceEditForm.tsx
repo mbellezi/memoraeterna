@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Copy, Info, Lock, PencilLine, RefreshCw } from "lucide-react";
+import { AlertTriangle, Copy, Info, Lock, Network, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
-import { MarkdownEditor } from "../../../components/reading/MarkdownEditor";
 import {
   buildDescriptor,
   draftToValues,
@@ -19,8 +18,18 @@ import {
 } from "./descriptor-values";
 import { FieldGrid } from "./FieldGrid";
 import { detailFields, fieldLabelKey } from "./field-registry";
-import { changedFields, isSubmitKey } from "./import-model";
-import { ImportFooter, ImportPageFrame, MetaLine, PageGrid, SectionLabel } from "./page-parts";
+import { changedFields } from "./import-model";
+import { ImportTextEditor } from "./ImportTextEditor";
+import { LockedKindChip } from "./KindChip";
+import {
+  FooterPrimary,
+  ImportFooter,
+  ImportPageFrame,
+  MetaLine,
+  PageGrid,
+  PlaceLine,
+  SectionLabel
+} from "./page-parts";
 
 /**
  * "Editar fonte" (D20, D47; frames 9a-9d): one form with the Source page's anatomy, built from the
@@ -54,6 +63,33 @@ function startValues(source: SourceDetail): FormValues {
     ...draftToValues(descriptor),
     title: source.title,
     ...(source.parentSourceItemId ? { parentSourceItemId: source.parentSourceItemId } : {})
+  };
+}
+
+/**
+ * "Recarregar e manter minhas alterações" (spec, the form's conflict): the newer version is the
+ * base, and only what the person changed goes back over it; the text stays theirs only when they
+ * changed it. `textOverNewer` says when both sides changed the text, so the page can say the
+ * person's text will replace the newer one.
+ */
+export function rebaseOnReload(input: {
+  base: FormValues;
+  values: FormValues;
+  order: readonly string[];
+  content: string;
+  baseContent: string;
+  fresh: FormValues;
+  freshContent: string;
+}): { values: FormValues; content: string; textOverNewer: boolean } {
+  const mine = changedFields(input.base, input.values, input.order);
+  const textChanged = input.content !== input.baseContent;
+  return {
+    values: {
+      ...input.fresh,
+      ...Object.fromEntries(mine.map((key) => [key, input.values[key] ?? ""]))
+    },
+    content: textChanged ? input.content : input.freshContent,
+    textOverNewer: textChanged && input.freshContent !== input.baseContent
   };
 }
 
@@ -94,6 +130,8 @@ export function SourceEditForm({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [copied, setCopied] = useState(false);
+  const [textOverNewer, setTextOverNewer] = useState(false);
+  const [place, setPlace] = useState<string[]>([]);
   const fields = detailFields(source.type);
   const order = ["title", ...fields.map((field) => field.name)];
   const changed = changedFields(initial, values, order);
@@ -114,6 +152,25 @@ export function SourceEditForm({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+
+  // The source's place in the tree (9a's place line), read once; a source not placed yet has none.
+  useEffect(() => {
+    let live = true;
+    window.app.objects
+      .locate({ address: `memora://source/${opened.id}` })
+      .then((located) => {
+        if (!live || !located) return;
+        setPlace(
+          located.primaryPath
+            .filter((item) => item.kind === "topic" && item.title.trim())
+            .map((item) => item.title)
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [opened.id]);
 
   const set = (name: string, value: string) => {
     setValues((current) => ({ ...current, [name]: value }));
@@ -153,12 +210,27 @@ export function SourceEditForm({
         setFailure("addFlow.importPanel.gone.title");
         return;
       }
-      setSource(fresh);
-      if (!keep) {
+      const freshContent = fresh.documents[0]?.canonicalMarkdown ?? "";
+      if (keep) {
+        const rebased = rebaseOnReload({
+          base: initial,
+          values,
+          order,
+          content,
+          baseContent: originalContent,
+          fresh: startValues(fresh),
+          freshContent
+        });
+        setValues(rebased.values);
+        setContent(rebased.content);
+        setTextOverNewer(rebased.textOverNewer);
+      } else {
         setValues(startValues(fresh));
-        setContent(fresh.documents[0]?.canonicalMarkdown ?? "");
+        setContent(freshContent);
         setTouched({});
+        setTextOverNewer(false);
       }
+      setSource(fresh);
       setBlock(null);
     } catch {
       setFailure("errors.common.unknown");
@@ -186,11 +258,14 @@ export function SourceEditForm({
         ? t(failure)
         : titleMissing
           ? t("import.edit.titleRequired")
-          : null;
+          : textOverNewer && contentChanged
+            ? t("import.edit.textOverNewer")
+            : null;
 
   return (
     <ImportPageFrame
       surface="import-edit"
+      onSubmit={() => void save()}
       footer={
         <>
           {block === "conflict" ? (
@@ -233,10 +308,9 @@ export function SourceEditForm({
                       <Kbd>Esc</Kbd>
                     </Button>
                   ) : null}
-                  <Button variant="primary" disabled={!canSave} onClick={() => void save()}>
+                  <FooterPrimary disabled={!canSave} onClick={() => void save()}>
                     {t(saving ? "import.edit.saving" : "import.edit.save")}
-                    <Kbd tone="on-solid">⌘↵</Kbd>
-                  </Button>
+                  </FooterPrimary>
                 </>
               )
             }
@@ -246,12 +320,7 @@ export function SourceEditForm({
     >
       <div
         onKeyDown={(event) => {
-          if (isSubmitKey(event.nativeEvent)) {
-            event.preventDefault();
-            void save();
-          } else if (event.key === "Escape" && onCancel && !event.defaultPrevented) {
-            onCancel();
-          }
+          if (event.key === "Escape" && onCancel && !event.defaultPrevented) onCancel();
         }}
       >
         {block === "processing" ? (
@@ -272,7 +341,12 @@ export function SourceEditForm({
         <PageGrid
           main={
             <div className="grid gap-3">
-              <label htmlFor="edit-title" className="flex items-center gap-1.5">
+              {place.length > 0 ? (
+                <PlaceLine icon={<Network aria-hidden="true" />}>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{place.join(" › ")}</span>
+                </PlaceLine>
+              ) : null}
+              <label htmlFor="edit-title" className="-mb-1 flex items-center gap-1.5">
                 <SectionLabel>{t("import.metadataFields.title")}</SectionLabel>
                 {changed.includes("title") ? (
                   <span
@@ -294,11 +368,7 @@ export function SourceEditForm({
                 )}
               />
               <MetaLine>
-                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong px-3 text-sm text-foreground [&>svg]:size-3.5">
-                  <PencilLine aria-hidden="true" />
-                  {t(`import.sourceTypes.${source.type}` as MessageKey)}
-                  <Lock aria-label={t("import.edit.kindLocked")} />
-                </span>
+                <LockedKindChip t={t} kind={source.type} />
                 <span className="tabular-nums">
                   {t(words === 1 ? "import.edit.wordsOne" : "import.edit.words", {
                     values: { count: words }
@@ -311,14 +381,15 @@ export function SourceEditForm({
                   })}
                 </span>
               </MetaLine>
-              <div className={cn("mt-4 grid gap-2", readOnly && "pointer-events-none")}>
-                <MarkdownEditor
+              <div className="mt-4">
+                <ImportTextEditor
                   id="edit-content"
                   t={t}
                   label={t("import.edit.content")}
+                  showLabel
                   value={content}
-                  onChange={readOnly ? () => undefined : setContent}
-                  minHeightClass="min-h-96"
+                  readOnly={readOnly}
+                  onChange={setContent}
                 />
               </div>
             </div>

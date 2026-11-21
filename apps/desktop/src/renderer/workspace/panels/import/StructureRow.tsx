@@ -1,0 +1,362 @@
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  CircleSlash,
+  Combine,
+  PencilLine,
+  Split
+} from "lucide-react";
+import type { MessageKey, Translator } from "@app/i18n";
+
+import { cn } from "../../../lib/cn";
+import { Button } from "../../../components/ui/button";
+import { Kbd } from "../../../components/ui/kbd";
+import { Tooltip } from "../../../components/ui/tooltip";
+import { QuietTag } from "./page-parts";
+import {
+  lowConfidence,
+  pageRange,
+  type Division,
+  type RowProblem,
+  type StructureRow as Row
+} from "./structure-model";
+
+/** What a problem says on its row, and the words of its fix (frame 3a, P19). */
+export function problemCopy(
+  t: Translator,
+  division: Division,
+  problem: RowProblem
+): { sentence: string; tag: string | null; fix: string | null } {
+  if (problem.code === "overlap") {
+    const parent = problem.inside.title;
+    const range = pageRange(problem.inside);
+    const sentence =
+      division.startPage !== undefined && range
+        ? t("import.structureEditor.problem.overlap", {
+            values: { start: division.startPage, parent, range }
+          })
+        : t("import.structureEditor.problem.overlapNoPage", { values: { parent } });
+    const fix = problem.fix
+      ? problem.fix.startPage !== undefined
+        ? t("import.structureEditor.problem.overlapFix", {
+            values: { page: problem.fix.startPage }
+          })
+        : t("import.structureEditor.problem.overlapFixNoPage", { values: { parent } })
+      : null;
+    return {
+      sentence,
+      tag: t("import.structureEditor.problem.overlapTag", { values: { parent } }),
+      fix
+    };
+  }
+  if (problem.code === "duplicate_position")
+    return {
+      sentence: t("import.structureEditor.problem.duplicate"),
+      tag: null,
+      fix: t("import.structureEditor.problem.renumber")
+    };
+  return {
+    sentence: t(
+      problem.code === "cycle"
+        ? "import.structureEditor.problem.cycle"
+        : "import.structureEditor.problem.missingParent",
+      { values: { title: division.title } }
+    ),
+    tag: null,
+    fix: t("import.structureEditor.problem.toTop")
+  };
+}
+
+/** One row of the structure tree, with its actions when chosen and its problem's line under it. */
+export function StructureTreeRow({
+  t,
+  row,
+  ordinal,
+  active,
+  tabbable,
+  folded,
+  fixed,
+  problem,
+  renaming,
+  canSplit,
+  canMerge,
+  canSkip,
+  rowRef,
+  onSelect,
+  onKeyDown,
+  onToggleFold,
+  onRenameStart,
+  onRename,
+  onRenameCancel,
+  onSplit,
+  onMerge,
+  onMove,
+  onSkip,
+  onFix
+}: {
+  t: Translator;
+  row: Row;
+  ordinal: string;
+  active: boolean;
+  tabbable: boolean;
+  folded: boolean;
+  fixed: boolean;
+  problem: RowProblem | undefined;
+  renaming: boolean;
+  canSplit: boolean;
+  canMerge: boolean;
+  canSkip: boolean;
+  rowRef: (node: HTMLDivElement | null) => void;
+  onSelect: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onToggleFold: () => void;
+  onRenameStart: () => void;
+  onRename: (title: string) => void;
+  onRenameCancel: () => void;
+  onSplit: () => void;
+  onMerge: () => void;
+  onMove: (offset: -1 | 1) => void;
+  onSkip: (skipped: boolean) => void;
+  onFix: () => void;
+}) {
+  const { division, depth, role, hasChildren, childCount } = row;
+  const skip = role === "skipped";
+  const heading = role === "heading";
+  const range = pageRange(division);
+  const copy = problem ? problemCopy(t, division, problem) : null;
+  const sentenceId = `structure-problem-${division.id}`;
+  const indent = { paddingLeft: `${depth * 1.125}rem` };
+  const done = useRef<"save" | "cancel" | null>(null);
+  const unitWord = t(
+    `import.structureEditor.units.chapter${childCount === 1 ? "One" : ""}` as MessageKey
+  );
+  const tint = problem
+    ? "bg-warning-soft before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-warning"
+    : active
+      ? "bg-surface-selected before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+      : "";
+
+  return (
+    <div role="none">
+      <div
+        ref={rowRef}
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-selected={active}
+        {...(copy ? { "aria-describedby": sentenceId } : {})}
+        {...(hasChildren ? { "aria-expanded": !folded } : {})}
+        data-reveal={active ? "true" : undefined}
+        tabIndex={tabbable ? 0 : -1}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+        className={cn(
+          "relative grid min-h-9 scroll-mb-(--import-drawer) cursor-default grid-cols-[1.75rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-border pr-2 outline-none",
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+          tint
+        )}
+      >
+        <span className="flex items-center justify-center text-secondary-foreground">
+          {hasChildren ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={t(
+                folded ? "import.structureEditor.unfold" : "import.structureEditor.fold"
+              )}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleFold();
+              }}
+              className="inline-flex size-6 items-center justify-center rounded hover:bg-surface-hover [&>svg]:size-3.5"
+            >
+              {folded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+            </button>
+          ) : null}
+        </span>
+        <span className="flex justify-end whitespace-nowrap font-reading text-xs tabular-nums text-secondary-foreground">
+          {problem ? (
+            <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+          ) : (
+            ordinal
+          )}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" style={indent}>
+          {renaming ? (
+            <input
+              autoFocus
+              defaultValue={division.title}
+              aria-label={t("import.structureEditor.renameLabel")}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Enter") {
+                  done.current = "save";
+                  onRename(event.currentTarget.value);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  done.current = "cancel";
+                  onRenameCancel();
+                }
+              }}
+              onBlur={(event) => {
+                // Esc and ↵ already decided; a blur from the input leaving the page must not undo that.
+                if (done.current) return;
+                onRename(event.currentTarget.value);
+              }}
+              className="h-8 min-w-0 flex-1 rounded-md border border-accent bg-surface px-2 font-reading text-base text-foreground outline-none"
+            />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 font-reading text-base [overflow-wrap:anywhere]",
+                heading && "font-semibold",
+                skip ? "text-secondary-foreground" : "text-foreground"
+              )}
+            >
+              {division.title}
+            </span>
+          )}
+          {skip ? (
+            <QuietTag>
+              <CircleSlash aria-hidden="true" className="size-3" />
+              {t("import.structureEditor.skippedTag")}
+            </QuietTag>
+          ) : null}
+          {!skip && !heading && lowConfidence(division) ? (
+            <QuietTag tone="warning">{t("import.structureEditor.lowConfidence")}</QuietTag>
+          ) : null}
+          {copy?.tag ? <QuietTag tone="warning">{copy.tag}</QuietTag> : null}
+          {fixed && !problem ? <QuietTag>{t("import.structureEditor.fixedTag")}</QuietTag> : null}
+        </span>
+        <span className="flex items-center whitespace-nowrap text-xs tabular-nums text-secondary-foreground">
+          <span>
+            {heading ? [`${childCount} ${unitWord}`, range].filter(Boolean).join(" · ") : range}
+          </span>
+          {skip && canSkip ? (
+            <Button
+              variant="link"
+              size="sm"
+              tabIndex={-1}
+              className="ml-1.5 min-h-0 px-0 py-0 underline"
+              onClick={(event) => {
+                event.stopPropagation();
+                onSkip(false);
+              }}
+            >
+              {t("import.structureEditor.include")}
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      {copy ? (
+        <div
+          className={cn(
+            "relative grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-border py-1.5 pr-2",
+            "bg-warning-soft before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-warning"
+          )}
+        >
+          <span />
+          <p
+            id={sentenceId}
+            className="m-0 text-sm text-foreground [text-wrap:pretty]"
+            style={indent}
+          >
+            {copy.sentence}
+          </p>
+          {copy.fix ? (
+            <Button variant="secondary" size="sm" onClick={onFix}>
+              {copy.fix}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {active && !renaming ? (
+        <RowActions t={t} depth={depth}>
+          <Button variant="ghost" size="sm" className="px-2" onClick={onRenameStart}>
+            <PencilLine aria-hidden="true" />
+            {t("import.structureEditor.rename")}
+            <Kbd>↵</Kbd>
+          </Button>
+          <Button variant="ghost" size="sm" className="px-2" disabled={!canSplit} onClick={onSplit}>
+            <Split aria-hidden="true" />
+            {t("import.structureEditor.split")}
+          </Button>
+          <Tooltip
+            label={t(canMerge ? "import.structureEditor.merge" : "import.structureEditor.mergeOff")}
+          >
+            <span className="inline-flex">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="px-2"
+                disabled={!canMerge}
+                onClick={onMerge}
+              >
+                <Combine aria-hidden="true" />
+                {t("import.structureEditor.merge")}
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip label={t("import.structureEditor.moveUp")} shortcut="⌘↑">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="px-1.5"
+              aria-label={t("import.structureEditor.moveUp")}
+              onClick={() => onMove(-1)}
+            >
+              <ArrowUp aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Tooltip label={t("import.structureEditor.moveDown")} shortcut="⌘↓">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="px-1.5"
+              aria-label={t("import.structureEditor.moveDown")}
+              onClick={() => onMove(1)}
+            >
+              <ArrowDown aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Tooltip
+            label={t(canSkip ? "import.structureEditor.skip" : "import.structureEditor.skipOff")}
+          >
+            <span className="inline-flex">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="px-2"
+                disabled={!canSkip}
+                onClick={() => onSkip(!skip)}
+              >
+                <CircleSlash aria-hidden="true" />
+                {t(skip ? "import.structureEditor.include" : "import.structureEditor.skip")}
+                <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>
+              </Button>
+            </span>
+          </Tooltip>
+        </RowActions>
+      ) : null}
+    </div>
+  );
+}
+
+function RowActions({ t, depth, children }: { t: Translator; depth: number; children: ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={t("import.structureEditor.rowActions")}
+      className={cn(
+        "relative flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-border bg-surface-selected py-1 pr-2",
+        "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+      )}
+      style={{ paddingLeft: `${4.5 + depth * 1.125}rem` }}
+    >
+      {children}
+    </div>
+  );
+}

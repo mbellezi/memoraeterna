@@ -1,50 +1,131 @@
 import { describe, expect, it } from "vitest";
 
-import { sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
+import { sertoesMissingParent, sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
 import {
   applyCutoff,
   blockingProblems,
   boundariesInside,
+  canSkip,
   currentCutoff,
+  fixProblem,
   importedCount,
+  initialFolded,
   isSkipped,
+  mergeTarget,
   mergeWithPrevious,
   move,
   pageRange,
-  problemRowIds,
   rename,
+  roleOf,
+  rowProblems,
   setSkipped,
   skippedCount,
   splitAt,
   toCandidate,
-  visibleRows
+  visibleRows,
+  type Division
 } from "./structure-model";
 
 const divisions = sertoesStructure.divisions.map(toCandidate);
-const byTitle = (list: typeof divisions, title: string) =>
+const byTitle = (list: readonly Division[], title: string) =>
   list.find((division) => division.title === title)!;
 const terra = byTitle(divisions, "A terra");
+const luta = byTitle(divisions, "A luta");
 
-describe("the structure editor's model", () => {
-  it("counts what is imported and what is skipped (the figure starts skipped)", () => {
-    expect(importedCount(divisions)).toBe(10);
+/** Main's rule (hierarchicalIngestionRepository): a source per processable, non-rejected division. */
+const madeByMain = (list: readonly Division[]) =>
+  list.filter((division) => division.isProcessable && division.reviewStatus !== "rejected").length;
+
+/** A paper as the heading detector gives it: chapters processable, their sections not. */
+const paper: Division[] = [
+  ["Introdução", null, 0, 0, 100, true],
+  ["Método", null, 0, 100, 300, true],
+  ["Amostra", "Método", 1, 120, 200, false],
+  ["Medidas", "Método", 1, 200, 300, false],
+  ["Resultados", null, 0, 300, 400, true]
+].map(([title, parent, level, start, end, processable], position) => ({
+  id: `p-${String(title)}`,
+  parentId: parent ? `p-${String(parent)}` : null,
+  title: String(title),
+  kind: level === 0 ? "chapter" : "section",
+  level: Number(level),
+  position,
+  startSelector: {},
+  endSelector: {},
+  markdownStart: Number(start),
+  markdownEnd: Number(end),
+  confidence: 0.9,
+  evidence: [],
+  reviewStatus: "proposed",
+  isProcessable: Boolean(processable),
+  metadata: {}
+}));
+
+describe("the structure editor's model, on the detector's shape", () => {
+  it("never shows a part as skipped and counts exactly what main makes", () => {
+    for (const part of [terra, luta]) {
+      expect(isSkipped(divisions, part)).toBe(false);
+      expect(roleOf(divisions, part)).toBe("heading");
+      expect(canSkip(divisions, part)).toBe(false);
+    }
     expect(skippedCount(divisions)).toBe(1);
-    expect(isSkipped(byTitle(divisions, "Fig. 3 — Esboço geológico do sertão"))).toBe(true);
+    expect(isSkipped(divisions, byTitle(divisions, "Fig. 3 — Esboço geológico do sertão"))).toBe(
+      true
+    );
+    expect(importedCount(divisions)).toBe(madeByMain(divisions));
+    expect(importedCount(divisions)).toBe(10);
+    expect(blockingProblems(divisions)).toEqual([]);
   });
 
-  it("nests chapters under their part and hides them when the part folds", () => {
+  it("gives every level of the cut-off a tree without overlaps, and the count main makes", () => {
+    for (const level of [0, 1]) {
+      const cut = applyCutoff(divisions, level);
+      expect(blockingProblems(cut)).toEqual([]);
+      expect(importedCount(cut)).toBe(madeByMain(cut));
+      expect(currentCutoff(cut)).toBe(level);
+    }
+    const parts = applyCutoff(divisions, 0);
+    expect(roleOf(parts, byTitle(parts, "Preliminares"))).toBe("inside");
+    expect(isSkipped(parts, byTitle(parts, "Preliminares"))).toBe(false);
+    // Three parts plus the two front and back divisions with nothing under them.
+    expect(importedCount(parts)).toBe(5);
+    const back = applyCutoff(parts, 1);
+    expect(roleOf(back, terra)).toBe("heading");
+    expect(importedCount(back)).toBe(10);
+  });
+
+  it("keeps a section inside its imported chapter, never skipped, and including it adds no overlap", () => {
+    const amostra = byTitle(paper, "Amostra");
+    expect(roleOf(paper, amostra)).toBe("inside");
+    expect(skippedCount(paper)).toBe(0);
+    expect(importedCount(paper)).toBe(3);
+    const skipped = setSkipped(paper, amostra.id, true);
+    expect(isSkipped(skipped, byTitle(skipped, "Amostra"))).toBe(true);
+    const included = setSkipped(skipped, amostra.id, false);
+    expect(blockingProblems(included)).toEqual([]);
+    expect(roleOf(included, byTitle(included, "Amostra"))).toBe("inside");
+    const sections = applyCutoff(paper, 1);
+    expect(blockingProblems(sections)).toEqual([]);
+    expect(roleOf(sections, byTitle(sections, "Método"))).toBe("heading");
+    expect(importedCount(sections)).toBe(4);
+  });
+
+  it("nests chapters under their part and folds the parts that hold nothing to show (3a)", () => {
     const open = visibleRows(divisions, new Set());
     const part = open.find((row) => row.division.id === terra.id)!;
     expect(part.hasChildren).toBe(true);
-    // Five children, the skipped figure not counted.
+    expect(part.role).toBe("heading");
     expect(part.childCount).toBe(4);
     expect(open.find((row) => row.division.title === "Preliminares")!.depth).toBe(1);
-    const folded = visibleRows(divisions, new Set([terra.id]));
-    expect(folded.map((row) => row.division.title)).not.toContain("Preliminares");
-    expect(folded).toHaveLength(open.length - 5);
+    const pair = byTitle(divisions, "Capítulos IV e V");
+    const folded = initialFolded(divisions, [pair.id]);
+    expect([...folded].sort()).toEqual([byTitle(divisions, "O homem").id, luta.id].sort());
+    expect(visibleRows(divisions, folded).map((row) => row.division.title)).toContain(
+      "Notas à 2ª edição"
+    );
   });
 
-  it("moves a row one place and renumbers the positions (⌘↑ / ⌘↓)", () => {
+  it("moves a row among its siblings only, and a part with its chapters (⌘↑ / ⌘↓)", () => {
     const capII = byTitle(divisions, "Capítulo II");
     const moved = move(divisions, capII.id, -1);
     expect(moved.map((division) => division.title).slice(2, 4)).toEqual([
@@ -52,29 +133,41 @@ describe("the structure editor's model", () => {
       "Preliminares"
     ]);
     expect(moved.map((division) => division.position)).toEqual(moved.map((_, index) => index));
-    expect(move(divisions, divisions[0]!.id, -1)).toBe(divisions);
+    // The first chapter of a part does not leave it.
+    expect(move(divisions, byTitle(divisions, "Preliminares").id, -1)).toBe(divisions);
+    const parts = move(divisions, byTitle(divisions, "O homem").id, -1);
+    const titles = parts.map((division) => division.title);
+    expect(titles.indexOf("O homem")).toBeLessThan(titles.indexOf("A terra"));
+    expect(titles.indexOf("Antônio Conselheiro")).toBe(titles.indexOf("O homem") + 2);
+    expect(blockingProblems(parts)).toEqual([]);
   });
 
   it("skips and includes a row (Espaço) and renames one in place (↵)", () => {
     const capIII = byTitle(divisions, "Capítulo III");
     const skipped = setSkipped(divisions, capIII.id, true);
-    expect(isSkipped(byTitle(skipped, "Capítulo III"))).toBe(true);
-    expect(isSkipped(byTitle(setSkipped(skipped, capIII.id, false), "Capítulo III"))).toBe(false);
+    expect(isSkipped(skipped, byTitle(skipped, "Capítulo III"))).toBe(true);
+    const back = setSkipped(skipped, capIII.id, false);
+    expect(isSkipped(back, byTitle(back, "Capítulo III"))).toBe(false);
+    expect(setSkipped(divisions, terra.id, true)).toBe(divisions);
     const renamed = rename(divisions, capIII.id, "  III. O clima  ");
     expect(renamed.find((division) => division.id === capIII.id)!.title).toBe("III. O clima");
     expect(rename(divisions, capIII.id, "   ")).toBe(divisions);
   });
 
-  it("merges a row into the one before it, which keeps its title and takes its end", () => {
+  it("merges a row into the sibling before it, across a skipped figure, never into its part", () => {
     const capIII = byTitle(divisions, "Capítulo III");
     const merged = mergeWithPrevious(divisions, capIII.id);
     const capII = byTitle(merged, "Capítulo II");
     expect(merged).toHaveLength(divisions.length - 1);
     expect(capII.endPage).toBe(60);
     expect(capII.markdownEnd).toBe(capIII.markdownEnd);
+    const pair = byTitle(divisions, "Capítulos IV e V");
+    expect(mergeTarget(divisions, pair.id)?.title).toBe("Capítulo III");
+    expect(mergeTarget(divisions, byTitle(divisions, "Preliminares").id)).toBeNull();
+    expect(mergeWithPrevious(divisions, byTitle(divisions, "Canudos").id)).toBe(divisions);
   });
 
-  it("splits the low-confidence pair at the boundary inside it ('Dividir aqui')", () => {
+  it("splits the low-confidence pair at the boundary inside it ('Dividir aqui', 3b)", () => {
     const pair = byTitle(divisions, "Capítulos IV e V");
     const [boundary] = boundariesInside(sertoesStructure, pair);
     expect(boundary?.label).toBe("V. A seca");
@@ -84,25 +177,35 @@ describe("the structure editor's model", () => {
     expect(first.markdownEnd).toBe(boundary!.offset);
     expect(second.markdownStart).toBe(boundary!.offset);
     expect(second.title).toBe("V. A seca");
-    expect(second.startPage).toBe(79);
-    expect(pageRange(first)).toBe("61–79");
+    expect(pageRange(first)).toBe("61–78");
+    expect(pageRange(second)).toBe("79–96");
     expect(blockingProblems(result.divisions)).toEqual([]);
+    expect(importedCount(result.divisions)).toBe(11);
   });
 
-  it("imports one source per level with the cut-off", () => {
-    const parts = applyCutoff(divisions, 0);
-    expect(currentCutoff(parts)).toBe(0);
-    expect(isSkipped(byTitle(parts, "Preliminares"))).toBe(true);
-    const chapters = applyCutoff(parts, 1);
-    expect(currentCutoff(chapters)).toBe(1);
-    expect(isSkipped(byTitle(chapters, "Preliminares"))).toBe(false);
-  });
-
-  it("blocks the import on a row whose parent is missing, and names that row", () => {
+  it("names frame 3a's overlap on its row and fixes it by starting after the part", () => {
     const withProblem = sertoesWithProblem.divisions.map(toCandidate);
-    expect(blockingProblems(divisions)).toEqual([]);
-    expect(blockingProblems(withProblem).length).toBeGreaterThan(0);
-    expect([...problemRowIds(withProblem)]).toContain(byTitle(withProblem, "Notas à 2ª edição").id);
+    const notas = byTitle(withProblem, "Notas à 2ª edição");
+    const problems = rowProblems(withProblem);
+    expect([...problems.keys()]).toEqual([notas.id]);
+    const problem = problems.get(notas.id)!;
+    expect(problem.code).toBe("overlap");
+    if (problem.code !== "overlap") return;
+    expect(problem.inside.title).toBe("A luta");
+    expect(problem.fix?.startPage).toBe(598);
+    const fixed = fixProblem(withProblem, problem);
+    expect(blockingProblems(fixed)).toEqual([]);
+    expect(byTitle(fixed, "Notas à 2ª edição").startPage).toBe(598);
+  });
+
+  it("moves a row whose part is gone to the main level", () => {
+    const orphaned = sertoesMissingParent.divisions.map(toCandidate);
+    const problems = rowProblems(orphaned);
+    const notas = byTitle(orphaned, "Notas à 2ª edição");
+    expect(problems.get(notas.id)?.code).toBe("missing_parent");
+    const fixed = fixProblem(orphaned, problems.get(notas.id)!);
+    expect(blockingProblems(fixed)).toEqual([]);
+    expect(byTitle(fixed, "Notas à 2ª edição").parentId).toBeNull();
   });
 
   it("drops the ids an earlier confirm stored on a division", () => {

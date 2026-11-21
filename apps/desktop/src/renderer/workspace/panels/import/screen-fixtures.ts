@@ -74,9 +74,12 @@ const division = (
 const terra = id(150);
 const homem = id(151);
 const luta = id(152);
-/** A part heads its chapters: it has pages but no text range of its own, so it never overlaps them. */
 
-/** "Os sertões" with no outline: parts with chapters, a figure skipped, a low-confidence pair. */
+/**
+ * "Os sertões" in the detector's shape (structure-detection.ts): each part carries the range that
+ * spans its chapters and is not processable, the chapters are; a figure skipped, a low-confidence
+ * pair with a boundary inside it.
+ */
 export const sertoesStructure: FileStructurePreview = {
   rootMarkdown: sertoesMarkdown,
   boundaries: [
@@ -101,7 +104,10 @@ export const sertoesStructure: FileStructurePreview = {
       title: "A terra",
       kind: "part",
       startPage: 11,
-      endPage: 96
+      endPage: 96,
+      markdownStart: starts[1],
+      markdownEnd: starts[6],
+      isProcessable: false
     }),
     division(2, {
       title: "Preliminares",
@@ -156,7 +162,16 @@ export const sertoesStructure: FileStructurePreview = {
       markdownStart: starts[5],
       markdownEnd: starts[6]
     }),
-    division(7, { id: homem, title: "O homem", kind: "part", startPage: 97, endPage: 232 }),
+    division(7, {
+      id: homem,
+      title: "O homem",
+      kind: "part",
+      startPage: 97,
+      endPage: 232,
+      markdownStart: starts[6],
+      markdownEnd: starts[7],
+      isProcessable: false
+    }),
     division(10, {
       title: "O sertanejo",
       kind: "chapter",
@@ -177,7 +192,16 @@ export const sertoesStructure: FileStructurePreview = {
       markdownStart: starts[6]! + "O homem. ".length * 20,
       markdownEnd: starts[7]
     }),
-    division(8, { id: luta, title: "A luta", kind: "part", startPage: 233, endPage: 597 }),
+    division(8, {
+      id: luta,
+      title: "A luta",
+      kind: "part",
+      startPage: 233,
+      endPage: 597,
+      markdownStart: starts[7],
+      markdownEnd: starts[8],
+      isProcessable: false
+    }),
     division(12, {
       title: "Canudos",
       kind: "chapter",
@@ -209,8 +233,21 @@ export const sertoesStructure: FileStructurePreview = {
   ]
 };
 
-/** The same structure with a blocking problem: a division whose parent is not in the list. */
+/**
+ * Frame 3a's blocking problem: "Notas à 2ª edição" starts on p. 590, inside "A luta" (233–597),
+ * so its text overlaps the last chapter's; the fix starts it on p. 598.
+ */
 export const sertoesWithProblem: FileStructurePreview = {
+  ...sertoesStructure,
+  divisions: sertoesStructure.divisions.map((item) =>
+    item.title === "Notas à 2ª edição"
+      ? { ...item, markdownStart: starts[8]! - "A luta. ".length * 3 }
+      : item
+  )
+};
+
+/** A division whose parent is not in the list (a merge gone wrong): "Mover para o nível principal". */
+export const sertoesMissingParent: FileStructurePreview = {
   ...sertoesStructure,
   divisions: sertoesStructure.divisions.map((item) =>
     item.title === "Notas à 2ª edição" ? { ...item, parentId: id(999), level: 1 } : item

@@ -6,6 +6,7 @@ import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { ImportFooter, ImportPageFrame, PageTitle, PlaceLine, SectionLabel } from "./page-parts";
+import { RecentImports, type RecentImport } from "./RecentImports";
 
 export type StartOrigin = "note" | "link" | "catalogue";
 
@@ -48,10 +49,13 @@ export function DropZone({
         className={cn("size-6 shrink-0", over ? "text-accent" : "text-secondary-foreground")}
       />
       <div className="grid min-w-0 flex-1 basis-64 gap-1">
-        <p className="m-0 font-reading text-xl font-semibold text-foreground">
+        <p className="m-0 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
           {over ? t("import.flow.dropRelease") : (headline ?? t("import.flow.dropHere"))}
         </p>
-        <p className="m-0 text-sm text-secondary-foreground">{t("import.flow.formats")}</p>
+        <p className="m-0 text-xs text-secondary-foreground">
+          {t("import.flow.formatsList")}{" "}
+          <span className="whitespace-nowrap">· {t("import.flow.formatsWhere")}</span>
+        </p>
         {after ? <p className="m-0 text-sm text-secondary-foreground">{after}</p> : null}
       </div>
       <Button variant="primary" disabled={busy} onClick={onChooseFile}>
@@ -105,9 +109,12 @@ export function ImportStart({
   modeName,
   optionsDetail,
   optionsOpen,
+  reviewStructure = false,
+  recents = [],
   onToggleOptions,
   onChooseFile,
   onOrigin,
+  onOpenSource,
   onCancel,
   sheet,
   busy
@@ -117,9 +124,14 @@ export function ImportStart({
   /** "Segundo cérebro · fonte nova", after the disclosure. */
   optionsDetail: string;
   optionsOpen: boolean;
+  /** "Revisar a estrutura antes de importar" is ticked: the footer says the file waits (1d). */
+  reviewStructure?: boolean;
+  /** "Adicionadas hoje e ontem": null while read, empty to leave the section out. */
+  recents?: readonly RecentImport[] | null;
   onToggleOptions: () => void;
   onChooseFile: () => void;
   onOrigin: (origin: StartOrigin) => void;
+  onOpenSource?: (sourceId: string) => void;
   onCancel?: () => void;
   sheet?: ReactNode;
   busy?: boolean;
@@ -131,9 +143,17 @@ export function ImportStart({
       footer={
         <ImportFooter
           note={
-            <span>
-              {t("import.flow.startNext")} <strong>{modeName}</strong>.
-            </span>
+            reviewStructure ? (
+              <span>
+                {t("import.flow.startNextReviewBefore")}{" "}
+                <strong>{t("import.flow.startNextReviewStrong")}</strong>{" "}
+                {t("import.flow.startNextReviewAfter")}
+              </span>
+            ) : (
+              <span>
+                {t("import.flow.startNext")} <strong>{modeName}</strong>.
+              </span>
+            )
           }
           actions={
             onCancel ? (
@@ -193,6 +213,11 @@ export function ImportStart({
             />
           </div>
         </section>
+        <RecentImports
+          t={t}
+          recents={recents}
+          {...(onOpenSource ? { onOpen: onOpenSource } : {})}
+        />
       </div>
     </ImportPageFrame>
   );

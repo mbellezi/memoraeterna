@@ -1496,12 +1496,29 @@
       "error": "El catálogo no respondió.",
       "none": "No se encontró ningún registro",
       "noneHint": "Apuntes, notas de clase y ediciones pequeñas rara vez están en los catálogos. Si lo hay, escribe el ISBN de la página de créditos, o sigue sin catálogo.",
-      "filled": "Rellenado con datos de {provider}: solo los campos vacíos.",
       "undo": "Deshacer",
       "use": "Usar estos datos",
-      "hint": "Escribe un título, ISBN, DOI o enlace; un ISBN o DOI cambia el tipo solo.",
-      "legend": "Búsqueda en el catálogo",
-      "fromCatalogue": "del catálogo"
+      "hint": "Escribe un título, ISBN, DOI o enlace. Solo eso va al catálogo (Open Library, Google Books o Crossref); un ISBN o DOI cambia el tipo solo.",
+      "fromCatalogue": "del catálogo",
+      "entryPlaceholder": "Escribe o pega…",
+      "sendingIsbn": "Envía al catálogo (Open Library y Google Books): ISBN {value}",
+      "sendingDoi": "Envía al catálogo (Crossref): DOI {value}",
+      "sendingTitle": "Envía al catálogo (Open Library y Google Books): el título «{value}»",
+      "appliedBy": {
+        "openLibrary": "Datos aplicados de Open Library.",
+        "googleBooks": "Datos aplicados de Google Books.",
+        "crossref": "Datos aplicados de Crossref."
+      },
+      "appliedByOther": "Datos aplicados de {provider}.",
+      "coverBy": {
+        "openLibrary": "Portada de Open Library",
+        "googleBooks": "Portada de Google Books",
+        "crossref": "Portada de Crossref"
+      },
+      "coverByOther": "Portada del archivo",
+      "skip": "Seguir sin catálogo",
+      "next": "Siguiente: elige un registro — o sigue sin catálogo y rellena a mano.",
+      "nextNone": "Siguiente: sigue sin catálogo y rellena a mano."
     },
     "composer": {
       "groupNotes": "Notas",
@@ -1512,7 +1529,7 @@
       "missing": "Para guardar, falta: {fields}.",
       "partsIncomplete": "Cada parte necesita título y texto.",
       "textRequired": "Guardar estará disponible cuando haya texto.",
-      "detailsScope": "opcionales; los mismos campos que la página de la fuente muestra después",
+      "detailsScope": "opcionales",
       "modeLine": "Al guardar, se procesa como",
       "panelTitle": "Nueva nota",
       "panelTitleBook": "Nuevo libro",
@@ -1560,7 +1577,26 @@
         "chapters": "Añadir capítulo {number}",
         "articles": "Añadir artículo {number}",
         "sections": "Añadir sección {number}"
-      }
+      },
+      "titlePlaceholderSource": "Título",
+      "textPlaceholder": {
+        "chapters": "Pega aquí el texto del libro…",
+        "articles": "Pega aquí el texto del número…",
+        "sections": "Pega aquí el texto del artículo…"
+      },
+      "noTextOk": {
+        "chapters": "Sin texto, el libro se guarda con su ficha y su portada; los capítulos pueden venir después, uno a uno.",
+        "articles": "Sin texto, el número se guarda con su ficha y su portada; los artículos pueden venir después, uno a uno.",
+        "sections": "Sin texto, el artículo se guarda con su ficha; las secciones pueden venir después, una a una."
+      },
+      "partRemoved": {
+        "chapters": "Capítulo {number} quitado.",
+        "articles": "Artículo {number} quitado.",
+        "sections": "Sección {number} quitada."
+      },
+      "partsLabel": "Partes",
+      "detailsCatalogue": "del catálogo, todo editable",
+      "detailsFootnote": "Los mismos campos que la página de la fuente muestra después."
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1572,7 +1608,8 @@
       "saving": "Guardando…",
       "save": "Guardar fuente",
       "place": "Revisa antes de guardar",
-      "noDuplicate": "Ninguna fuente parecida en la Biblioteca."
+      "noDuplicate": "Ninguna fuente parecida en la Biblioteca.",
+      "checkFailed": "No se pudo buscar una fuente parecida en la Biblioteca."
     },
     "edit": {
       "changedField": "Modificado",
@@ -1598,7 +1635,9 @@
       "unsavedOne": "{count} cambio sin guardar: {fields}",
       "updated": "actualizada el {date}",
       "words": "{count} palabras",
-      "wordsOne": "{count} palabra"
+      "wordsOne": "{count} palabra",
+      "textOverNewer": "Al guardar, tu texto sustituye al de la versión más nueva.",
+      "openFailedTitle": "Fuente no abierta"
     },
     "firstStep": {
       "title": "Listo para la primera fuente",
@@ -1606,7 +1645,7 @@
       "dropHere": "Suelta archivos aquí, o elige cómo empezar",
       "later": "Después, ⌘N hace lo mismo desde cualquier pantalla",
       "reading": "Leyendo el archivo…",
-      "tryAgain": "· elige otro archivo cuando quieras.",
+      "tryAgain": "Elige otro archivo cuando quieras.",
       "howTitle": "Cómo importar",
       "reasonSecondBrain": "Elegido porque hay un modelo listo para escribir. Buscable y organizado no escribe notas; Solo guardar no usa IA.",
       "reasonNoWriter": "Elegido porque aún no hay un modelo listo para escribir. Segundo cerebro escribe notas cuando lo haya; Solo guardar no usa IA.",
@@ -1624,7 +1663,8 @@
         "local": "Los archivos se quedan en tu Mac; solo salen fragmentos, y solo cuando la tarea lo pide.",
         "undo": "Todo se puede deshacer.",
         "nothingToSet": "Sin configurar nada."
-      }
+      },
+      "reasonLoading": "Comprobando si hay un modelo listo para escribir…"
     },
     "flow": {
       "back": "Volver",
@@ -1632,7 +1672,6 @@
       "continue": "Continuar",
       "dropHere": "Suelta un archivo aquí",
       "dropRelease": "Suelta para añadir el archivo",
-      "formats": "PDF, EPUB, Word, Markdown y texto · se lee aquí en el Mac",
       "importing": "Importando {count} {unit}…",
       "localOnly": "Todo se lee aquí en el Mac; no se envía nada sin que lo pidas",
       "moreOptions": "Más opciones",
@@ -1656,7 +1695,34 @@
       "readingTitle": "Leyendo el archivo…",
       "reviewStructure": "Revisar estructura",
       "startNext": "Siguiente: elige un archivo — la importación empieza al momento, como",
-      "title": "Nueva fuente"
+      "title": "Nueva fuente",
+      "nothingChanged": "No se cambió nada.",
+      "formatsList": "PDF, EPUB, Word, Markdown y texto",
+      "formatsWhere": "se lee aquí en el Mac",
+      "startNextReviewBefore": "Siguiente: elige un archivo — se lee aquí y",
+      "startNextReviewStrong": "revisas la estructura",
+      "startNextReviewAfter": "antes de importar.",
+      "recentTitle": "Añadidas hoy y ayer",
+      "recentNow": "ahora",
+      "recentYesterday": "ayer",
+      "recentGenerating": "generando notas · {done} de {total}",
+      "recentGeneratingNoCount": "generando notas",
+      "recentFailed": "no terminó",
+      "recentWaiting": "te espera",
+      "recentNotes": "{count} notas",
+      "recentNotesOne": "{count} nota",
+      "pagesCount": "{count} páginas",
+      "titleFromPdf": "de los metadatos del PDF",
+      "titleFromFile": "de los metadatos del archivo",
+      "titleFromName": "del nombre del archivo",
+      "creatingStage": "Creando la fuente…",
+      "creatingBefore": "Creando",
+      "creatingAfter": "y procesándola como",
+      "closeContinues": "Cerrar (la importación sigue)",
+      "readingHere": "leyendo aquí en el Mac",
+      "importFailedLead": "No se pudo importar este archivo.",
+      "importFailedNote": "El archivo original no cambió; la fuente puede estar ya en la Biblioteca.",
+      "openFailedTitle": "Importación no abierta"
     },
     "form": {
       "datePlaceholder": "AAAA-MM-DD",
@@ -1668,7 +1734,6 @@
       "customPlanName": "Plan personalizado",
       "customize": "Personalizar etapas",
       "destinationTitle": "Destino",
-      "destinationNew": "Fuente nueva en la Biblioteca — el lugar en el árbol viene de las notas",
       "footnote": "El modo y la revisión quedan guardados para las próximas importaciones; el modo es el mismo del menú Añadir. El destino vale solo para esta.",
       "keptForNext": "· queda para las próximas",
       "modeTitle": "Al importar",
@@ -1683,7 +1748,6 @@
       "reviewStructureHint": "Para libros y revistas: compruebas los capítulos antes de que se creen las fuentes",
       "savePlan": "Guardar plan",
       "savedPlans": "Planes guardados",
-      "stageCount": "· {count} etapas en este plan",
       "structureTitle": "Estructura",
       "thisImportOnly": "· solo esta importación",
       "stages": {
@@ -1694,14 +1758,19 @@
         "knowledgeGraph": "Grafo de conocimiento",
         "atomicNoteMatching": "Conexiones entre notas",
         "sourceMatching": "Relaciones entre fuentes"
-      }
+      },
+      "recommended": "recomendado",
+      "needsModel": "necesita un modelo",
+      "destinationNewName": "Fuente nueva en la Biblioteca",
+      "destinationNewHint": "su lugar en el árbol viene de las notas",
+      "stagesInPlan": "{count} etapas en este plan"
     },
     "readError": {
       "lead": "No se pudo leer este archivo.",
-      "damaged": "Archivo dañado: expórtalo de nuevo desde el programa de origen",
-      "unsupported": "Formato no aceptado: PDF, EPUB, Word, Markdown y texto",
-      "noText": "Sin texto legible: un PDF solo de imágenes no tiene nada que leer",
-      "tooLarge": "Archivo demasiado grande: divídelo en partes más pequeñas",
+      "damaged": "Archivo dañado: expórtalo de nuevo desde el programa de origen.",
+      "unsupported": "Formato no aceptado: PDF, EPUB, Word, Markdown y texto.",
+      "noText": "Sin texto legible: un PDF solo de imágenes no tiene nada que leer.",
+      "tooLarge": "Archivo demasiado grande: divídelo en partes más pequeñas.",
       "chooseAnother": "Elegir otro archivo…",
       "nothingLeft": "nada salió del Mac",
       "nothingMade": "No se creó nada y el archivo original no cambió.",
@@ -1749,7 +1818,6 @@
       "splitDoneNoPage": "Dividido en la frontera.",
       "problems": "Resuelve {count} problemas en la estructura antes de importar.",
       "problemsOne": "Resuelve {count} problema en la estructura antes de importar.",
-      "next": "Siguiente: crear {count} {unit} en {title} y procesarlos como {mode}",
       "import": "Importar {count} {unit}",
       "noneTitle": "Ninguna estructura que revisar",
       "noneBody": "Este archivo no tiene capítulos que revisar: entra como documento único, y se puede dividir después desde la página de la fuente.",
@@ -1762,7 +1830,32 @@
         "sectionOne": "sección",
         "part": "partes",
         "partOne": "parte"
-      }
+      },
+      "problem": {
+        "overlap": "Empieza en la p. {start}, dentro de «{parent}» ({range}).",
+        "overlapNoPage": "Empieza dentro de «{parent}».",
+        "overlapFix": "Empezar en la p. {page}",
+        "overlapFixNoPage": "Empezar después de «{parent}»",
+        "overlapTag": "se superpone a «{parent}»",
+        "duplicate": "Dos filas ocupan el mismo lugar en la lista.",
+        "renumber": "Corregir el orden",
+        "missingParent": "«{title}» pertenece a una parte que ya no está en la lista.",
+        "cycle": "«{title}» está dentro de sí misma en el árbol.",
+        "toTop": "Mover al nivel principal",
+        "fixedOverlap": "«{title}» ahora empieza en la p. {page}.",
+        "fixedOther": "«{title}» quedó corregida."
+      },
+      "fixedTag": "corregido",
+      "mergeOff": "Solo une con una fila del mismo nivel justo antes, sin hueco entre ellas.",
+      "skipOff": "Una parte vale por sus capítulos: sáltalos o elige otro nivel en «Una fuente por».",
+      "showProblem": "Mostrar",
+      "later": "Seguir después",
+      "pages": "p. {range}",
+      "nextBefore": "Siguiente: crear",
+      "nextAfter": "en {title} y procesarlos como {mode}",
+      "noneNext": "Siguiente: importar como documento único y procesarlo como",
+      "noneImport": "Importar como documento único",
+      "openFailedTitle": "Estructura no cargada"
     }
   },
   "processing": {
@@ -4173,7 +4266,8 @@
       "modeNote": "{hint}. Cámbialo en el menú de Añadir.",
       "noFiles": "Suelta un archivo para añadirlo",
       "titleMany": "Suelta para añadir {count} archivos",
-      "titleOne": "Suelta para añadir 1 archivo"
+      "titleOne": "Suelta para añadir 1 archivo",
+      "modeNoteMenu": "{hint}. Cámbialo en el menú Añadir."
     },
     "failure": {
       "close": "Cerrar",

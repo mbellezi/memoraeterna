@@ -22,12 +22,13 @@ import {
   isContainerType,
   suggestedFileType
 } from "./descriptor-values";
-import { FileReadError, FileReading } from "./FileReading";
-import { useImportOptions } from "./import-options";
+import { FileImportFailed, FileReadError, FileReading } from "./FileReading";
+import { useImportOptions, useSettledPlan } from "./import-options";
 import { readErrorOf, type ReadError } from "./import-model";
 import { ImportStart, type StartOrigin } from "./ImportStart";
 import { MoreOptions } from "./MoreOptions";
 import { SideSheet } from "./page-parts";
+import { useRecentImports } from "./RecentImports";
 import { StructureEditor } from "./StructureEditor";
 import { toCandidate, type Division } from "./structure-model";
 
@@ -49,19 +50,29 @@ export function confirmedStatus(
     : "import.status.savedChildren";
 }
 
+type StructureOrigin =
+  | { kind: "file"; file: FileMetadataExtractionResult }
+  | { kind: "stored"; structureId: string; rootId: string };
+
 type Phase =
   | { name: "start" }
-  | { name: "reading"; progress: FileImportProgress | null }
+  | {
+      name: "reading";
+      progress: FileImportProgress | null;
+      /** The file's metadata once read: the page names what it creates. */
+      file?: FileMetadataExtractionResult;
+      /** The import is under way: "Revisar estrutura" can no longer change what happens. */
+      committed?: boolean;
+    }
   | { name: "readError"; reason: ReadError }
-  | { name: "fileDetails"; file: FileMetadataExtractionResult }
+  | { name: "importFailed"; message: MessageKey; file: FileMetadataExtractionResult }
+  | { name: "fileDetails"; file: FileMetadataExtractionResult; draft?: ComposerDraft }
   | {
       name: "structure";
       structure: FileStructurePreview;
       draft: ComposerDraft;
       /** A file's preview (imported on confirm) or a stored structure (confirmed by id). */
-      origin:
-        | { kind: "file"; file: FileMetadataExtractionResult }
-        | { kind: "stored"; structureId: string; rootId: string };
+      origin: StructureOrigin;
     }
   | { name: "compose" }
   | { name: "confirm"; draft: ComposerDraft };
@@ -78,6 +89,8 @@ export interface ImportPanelNextProps {
   initialKind?: SourceItemType;
   onSaved: (sourceItemId: string, status?: MessageKey) => void;
   onCancel?: () => void;
+  /** A row of "Adicionadas hoje e ontem" opens its source. */
+  onOpenSource?: (sourceItemId: string) => void;
   /** Whether leaving now would lose what was entered (the host's leave guard reads it). */
   onDirtyChange?: (dirty: boolean) => void;
   onOpenSettings?: () => void;
@@ -106,6 +119,7 @@ export function ImportPanelNext({
   initialKind,
   onSaved,
   onCancel,
+  onOpenSource,
   onDirtyChange,
   onOpenSettings,
   portal = true,
@@ -146,12 +160,26 @@ export function ImportPanelNext({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [composerDirty, setComposerDirty] = useState(false);
+  const [structureEdited, setStructureEdited] = useState(false);
   const [duplicate, setDuplicate] = useState<DuplicateCandidate | null>(null);
   const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [policy, setPolicy] = useState<DuplicatePolicy>("version");
   const reviewRequested = useRef(false);
   const [reviewPressed, setReviewPressed] = useState(false);
   const runId = useRef<string | null>(null);
+  const mounted = useRef(true);
+  const recents = useRecentImports(active && phase.name === "start");
+
+  // The plan (a custom one included) as it is when a file is chosen (F10).
+  const settledPlan = useSettledPlan(plan, writerRouteReady);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(
     () =>
@@ -163,7 +191,7 @@ export function ImportPanelNext({
           setPhase((current) =>
             current.name === "reading"
               ? {
-                  name: "reading",
+                  ...current,
                   progress: {
                     requestId: runId.current ?? "",
                     stage: event.stage ?? current.progress?.stage ?? "inspecting_file",
@@ -180,11 +208,13 @@ export function ImportPanelNext({
     [active]
   );
 
+  // Reading is not dirty: the import already started on the choice and closing discards nothing
+  // (it goes on, and the activity pill reports it). A stored structure is dirty only once edited:
+  // its source exists.
   const dirty =
     phase.name === "fileDetails" ||
-    phase.name === "structure" ||
+    (phase.name === "structure" && (phase.origin.kind === "file" || structureEdited)) ||
     phase.name === "confirm" ||
-    phase.name === "reading" ||
     (composeKind !== null && composerDirty);
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -201,8 +231,24 @@ export function ImportPanelNext({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Esc on the start page and on a read error closes the panel, as their footers print; a sheet
+  // or a dialog that took the key first keeps it.
+  const escapeCloses = (phase.name === "start" || phase.name === "readError") && !optionsOpen;
+  useEffect(() => {
+    if (!active || !onCancel || !escapeCloses) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onCancel();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [active, onCancel, escapeCloses]);
+
   const saved = useCallback(
     (sourceItemId: string, status?: MessageKey) => {
+      // A person who closed the panel is not pulled back to the source: the pill reports it.
+      if (!mounted.current) return;
       onDirtyChange?.(false);
       onSaved(sourceItemId, status);
     },
@@ -212,6 +258,7 @@ export function ImportPanelNext({
   async function chooseFile() {
     const requestId = window.crypto.randomUUID();
     runId.current = requestId;
+    savedResult.current = null;
     reviewRequested.current = options.reviewStructure;
     setReviewPressed(options.reviewStructure);
     setFailure(null);
@@ -224,34 +271,46 @@ export function ImportPanelNext({
       });
     } catch (error) {
       runId.current = null;
-      setPhase({ name: "readError", reason: readErrorOf(error) });
+      if (mounted.current) setPhase({ name: "readError", reason: readErrorOf(error) });
       return;
     }
     runId.current = null;
     if (!file) {
-      setPhase({ name: "start" });
+      if (mounted.current) setPhase({ name: "start" });
       return;
     }
     if (reviewRequested.current) {
-      setPhase({ name: "fileDetails", file });
+      if (mounted.current) setPhase({ name: "fileDetails", file });
       return;
     }
-    // The default path (D20): the import starts on the choice and does not stop.
+    // The default path (D20): the import starts on the choice and does not stop. From here the
+    // review can no longer be asked for, and the page names what it creates.
+    setPhase({
+      name: "reading",
+      progress: { requestId, stage: "storing_cover", progress: 1 },
+      file,
+      committed: true
+    });
     try {
+      const processingPlan = await settledPlan();
       const result = await window.app.ingestion.importFile({
         fileToken: file.fileToken,
         descriptor: descriptorFromFile(file),
         duplicatePolicy: "ignore",
-        processingPlan: plan
+        processingPlan
       });
       if (result) saved(result.sourceItemId, savedStatus(result));
-      else setPhase({ name: "start" });
+      else if (mounted.current) setPhase({ name: "start" });
     } catch (error) {
-      setPhase({ name: "readError", reason: readErrorOf(error) });
+      // The file was read: a failure now is the import's, with its own words (main may have
+      // stored the source before it failed, so the page never says nothing was made).
+      if (mounted.current)
+        setPhase({ name: "importFailed", message: errorMessageKey(error), file });
     }
   }
 
   function openComposer(origin: StartOrigin) {
+    savedResult.current = null;
     setComposeKind(
       origin === "note"
         ? { kind: "PersonalNote", focus: "text" }
@@ -262,14 +321,31 @@ export function ImportPanelNext({
     setPhase({ name: "compose" });
   }
 
+  const descriptorOf = (draft: ComposerDraft) =>
+    buildDescriptor(draft.kind, draft.values, draft.coverAssetId, draft.provenance);
+
   async function continueFile(file: FileMetadataExtractionResult, draft: ComposerDraft) {
     if (!isContainerType(draft.kind)) {
       void toConfirm(draft, file);
       return;
     }
+    const descriptor = descriptorOf(draft);
+    if (!descriptor.success) {
+      setFailure("errors.common.validationFailed");
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
+      // A file already in the Library goes to the confirmation's duplicate choice first: the
+      // review never confirms another source's structure.
+      const existing = await window.app.ingestion
+        .findDuplicate({ descriptor: descriptor.data, fileToken: file.fileToken })
+        .catch(() => null);
+      if (existing) {
+        void toConfirm(draft, file);
+        return;
+      }
       const structure = await window.app.ingestion.previewFileStructure({
         fileToken: file.fileToken,
         sourceType: draft.kind
@@ -279,6 +355,7 @@ export function ImportPanelNext({
         void toConfirm(draft, file);
         return;
       }
+      setStructureEdited(false);
       setPhase({ name: "structure", structure, draft, origin: { kind: "file", file } });
     } catch (error) {
       setFailure(errorMessageKey(error));
@@ -288,13 +365,11 @@ export function ImportPanelNext({
   }
 
   const fileOfConfirm = useRef<FileMetadataExtractionResult | null>(null);
+  /** A save that came back: a retry re-reads its structure and never creates again. */
+  const savedResult = useRef<IngestionResult | null>(null);
+
   async function toConfirm(draft: ComposerDraft, file: FileMetadataExtractionResult | null = null) {
-    const descriptor = buildDescriptor(
-      draft.kind,
-      draft.values,
-      draft.coverAssetId,
-      draft.provenance
-    );
+    const descriptor = descriptorOf(draft);
     if (!descriptor.success) {
       setFailure("errors.common.validationFailed");
       return;
@@ -302,6 +377,7 @@ export function ImportPanelNext({
     fileOfConfirm.current = file;
     setFailure(null);
     setDuplicate(null);
+    setCheckFailed(false);
     setPolicy("version");
     setChecking(true);
     setPhase({ name: "confirm", draft });
@@ -314,55 +390,59 @@ export function ImportPanelNext({
       );
     } catch {
       setDuplicate(null);
+      setCheckFailed(true);
     } finally {
       setChecking(false);
     }
   }
 
+  async function openStoredStructure(result: IngestionResult, draft: ComposerDraft) {
+    const stored = await window.app.ingestion.getStructure(result.structureId!);
+    if (!stored) throw new Error("errors.common.unknown");
+    setStructureEdited(false);
+    setPhase({
+      name: "structure",
+      structure: { ...stored, divisions: stored.divisions.map(toCandidate) },
+      draft,
+      origin: { kind: "stored", structureId: result.structureId!, rootId: result.sourceItemId }
+    });
+  }
+
   async function save(draft: ComposerDraft) {
-    const descriptor = buildDescriptor(
-      draft.kind,
-      draft.values,
-      draft.coverAssetId,
-      draft.provenance
-    );
+    const descriptor = descriptorOf(draft);
     if (!descriptor.success) return;
     const duplicatePolicy: DuplicatePolicy = duplicate ? policy : "version";
     const file = fileOfConfirm.current;
     setBusy(true);
     setFailure(null);
     try {
-      const result = file
-        ? await window.app.ingestion.importFile({
-            fileToken: file.fileToken,
-            descriptor: descriptor.data,
-            duplicatePolicy,
-            processingPlan: plan
-          })
-        : isContainerType(draft.kind) && !draft.content.trim()
-          ? await window.app.ingestion.createContainerSource({
+      const result =
+        savedResult.current ??
+        (file
+          ? await window.app.ingestion.importFile({
+              fileToken: file.fileToken,
               descriptor: descriptor.data,
-              duplicatePolicy
-            })
-          : await window.app.ingestion.createManual({
-              descriptor: descriptor.data,
-              content: draft.content,
               duplicatePolicy,
-              processingPlan: plan
-            });
+              processingPlan: await settledPlan()
+            })
+          : isContainerType(draft.kind) && !draft.content.trim()
+            ? await window.app.ingestion.createContainerSource({
+                descriptor: descriptor.data,
+                duplicatePolicy
+              })
+            : await window.app.ingestion.createManual({
+                descriptor: descriptor.data,
+                content: draft.content,
+                duplicatePolicy,
+                processingPlan: await settledPlan()
+              }));
       if (!result) {
         setPhase({ name: "start" });
         return;
       }
-      if (result.requiresStructureReview && result.structureId) {
-        const stored = await window.app.ingestion.getStructure(result.structureId);
-        if (!stored) throw new Error("errors.common.unknown");
-        setPhase({
-          name: "structure",
-          structure: { ...stored, divisions: stored.divisions.map(toCandidate) },
-          draft,
-          origin: { kind: "stored", structureId: result.structureId, rootId: result.sourceItemId }
-        });
+      savedResult.current = result;
+      if (result.requiresStructureReview && result.structureId && !result.duplicate) {
+        await openStoredStructure(result, draft);
         return;
       }
       saved(result.sourceItemId, savedStatus(result));
@@ -373,49 +453,75 @@ export function ImportPanelNext({
     }
   }
 
+  /**
+   * The file's import before its structure is confirmed or kept for later. A duplicate is never
+   * confirmed over: the panel lands on the existing source, which keeps its own review.
+   */
+  async function importForStructure(
+    current: Extract<Phase, { name: "structure" }>
+  ): Promise<{ structureId: string; rootId: string } | null> {
+    if (current.origin.kind === "stored")
+      return { structureId: current.origin.structureId, rootId: current.origin.rootId };
+    const descriptor = descriptorOf(current.draft);
+    if (!descriptor.success) throw new Error("errors.common.validationFailed");
+    const result =
+      savedResult.current ??
+      (await window.app.ingestion.importFile({
+        fileToken: current.origin.file.fileToken,
+        descriptor: descriptor.data,
+        duplicatePolicy: "ignore",
+        processingPlan: await settledPlan()
+      }));
+    if (!result) {
+      setPhase({ name: "start" });
+      return null;
+    }
+    savedResult.current = result;
+    if (result.duplicate || !result.requiresStructureReview || !result.structureId) {
+      saved(result.sourceItemId, savedStatus(result));
+      return null;
+    }
+    return { structureId: result.structureId, rootId: result.sourceItemId };
+  }
+
   async function importStructure(
+    current: Extract<Phase, { name: "structure" }>,
+    divisions: Division[]
+  ) {
+    if (divisions.length === 0 && current.origin.kind === "file") {
+      void toConfirm(current.draft, current.origin.file);
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      const target = await importForStructure(current);
+      if (!target) return;
+      const confirmed = await window.app.ingestion.confirmStructure({
+        structureId: target.structureId,
+        divisions,
+        plan: await settledPlan()
+      });
+      saved(target.rootId, confirmedStatus(confirmed.queued));
+    } catch (error) {
+      setFailure(errorMessageKey(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** "Continuar depois": the structure waits on its source, in review, as the person left it. */
+  async function keepStructure(
     current: Extract<Phase, { name: "structure" }>,
     divisions: Division[]
   ) {
     setBusy(true);
     setFailure(null);
     try {
-      let structureId: string;
-      let rootId: string;
-      if (current.origin.kind === "stored") {
-        structureId = current.origin.structureId;
-        rootId = current.origin.rootId;
-      } else {
-        const descriptor = buildDescriptor(
-          current.draft.kind,
-          current.draft.values,
-          current.draft.coverAssetId,
-          current.draft.provenance
-        );
-        if (!descriptor.success) throw new Error("errors.common.validationFailed");
-        const result = await window.app.ingestion.importFile({
-          fileToken: current.origin.file.fileToken,
-          descriptor: descriptor.data,
-          duplicatePolicy: "ignore",
-          processingPlan: plan
-        });
-        if (!result) {
-          setPhase({ name: "start" });
-          return;
-        }
-        if (!result.requiresStructureReview || !result.structureId) {
-          saved(result.sourceItemId, savedStatus(result));
-          return;
-        }
-        structureId = result.structureId;
-        rootId = result.sourceItemId;
-      }
-      const confirmed = await window.app.ingestion.confirmStructure({
-        structureId,
-        divisions,
-        plan
-      });
-      saved(rootId, confirmedStatus(confirmed.queued));
+      const target = await importForStructure(current);
+      if (!target) return;
+      await window.app.ingestion.saveStructure({ structureId: target.structureId, divisions });
+      saved(target.rootId, "import.status.reviewStructure");
     } catch (error) {
       setFailure(errorMessageKey(error));
     } finally {
@@ -428,6 +534,7 @@ export function ImportPanelNext({
       t={t}
       title={t("import.options.title")}
       labelledBy="import-options"
+      takeFocus
       onClose={() => setOptionsOpen(false)}
     >
       <MoreOptions
@@ -476,9 +583,12 @@ export function ImportPanelNext({
           modeName={modeName}
           optionsDetail={t("import.flow.optionsDetail", { values: { mode: modeName } })}
           optionsOpen={optionsOpen}
+          reviewStructure={options.reviewStructure}
+          recents={recents}
           onToggleOptions={() => setOptionsOpen(!optionsOpen)}
           onChooseFile={() => void chooseFile()}
           onOrigin={openComposer}
+          {...(onOpenSource ? { onOpenSource } : {})}
           {...(onCancel ? { onCancel } : {})}
           sheet={optionsSheet}
         />
@@ -489,11 +599,15 @@ export function ImportPanelNext({
           t={t}
           progress={phase.progress}
           modeName={modeName}
+          file={phase.file ?? null}
+          committed={phase.committed ?? false}
           reviewRequested={reviewPressed}
           onReview={() => {
+            if (phase.committed) return;
             reviewRequested.current = !reviewRequested.current;
             setReviewPressed(reviewRequested.current);
           }}
+          {...(onCancel ? { onClose: onCancel } : {})}
         />
       );
     case "readError":
@@ -506,52 +620,60 @@ export function ImportPanelNext({
           {...(onCancel ? { onClose: onCancel } : {})}
         />
       );
+    case "importFailed":
+      return (
+        <FileImportFailed
+          t={t}
+          message={phase.message}
+          file={phase.file}
+          onChooseAgain={() => void chooseFile()}
+          {...(onCancel ? { onClose: onCancel } : {})}
+        />
+      );
     case "fileDetails":
       return (
         <Composer
+          key={phase.file.fileToken}
           t={t}
           file={phase.file}
           initialKind={suggestedFileType(phase.file)}
+          draft={phase.draft ?? null}
           enrichmentEnabled={metadataEnrichmentEnabled}
           modeName={modeName}
           busy={busy}
           failure={failure}
-          continueLabel={t("import.flow.continue")}
           onContinue={(draft) => void continueFile(phase.file, draft)}
           onCancel={() => setPhase({ name: "start" })}
           {...(onOpenSettings ? { onOpenSettings } : {})}
         />
       );
-    case "structure":
+    case "structure": {
+      const origin = phase.origin;
       return (
         <StructureEditor
           t={t}
           structure={phase.structure}
           sourceTitle={phase.draft.values.title ?? ""}
-          {...(phase.origin.kind === "file" ? { fileName: phase.origin.file.fileName } : {})}
+          {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
           modeName={modeName}
           busy={busy}
           failure={failure ? t(failure) : null}
           onImport={(divisions) => void importStructure(phase, divisions)}
-          {...(phase.origin.kind === "file"
+          onLater={(divisions) => void keepStructure(phase, divisions)}
+          onEdited={setStructureEdited}
+          {...(origin.kind === "file"
             ? {
-                onBack: () =>
-                  setPhase({
-                    name: "fileDetails",
-                    file: (phase.origin as { kind: "file"; file: FileMetadataExtractionResult })
-                      .file
-                  })
+                onBack: () => {
+                  setFailure(null);
+                  setPhase({ name: "fileDetails", file: origin.file, draft: phase.draft });
+                }
               }
             : {})}
         />
       );
+    }
     case "confirm": {
-      const descriptor = buildDescriptor(
-        phase.draft.kind,
-        phase.draft.values,
-        phase.draft.coverAssetId,
-        phase.draft.provenance
-      );
+      const descriptor = descriptorOf(phase.draft);
       const text = phase.draft.content.trim();
       return (
         <>
@@ -563,6 +685,7 @@ export function ImportPanelNext({
               words={text ? text.split(/\s+/).length : 0}
               duplicate={duplicate}
               checking={checking}
+              checkFailed={checkFailed}
               policy={policy}
               onPolicy={setPolicy}
               modeName={modeName}
@@ -571,7 +694,11 @@ export function ImportPanelNext({
               onBack={() => {
                 setFailure(null);
                 if (fileOfConfirm.current)
-                  setPhase({ name: "fileDetails", file: fileOfConfirm.current });
+                  setPhase({
+                    name: "fileDetails",
+                    file: fileOfConfirm.current,
+                    draft: phase.draft
+                  });
                 else setPhase({ name: "compose" });
               }}
               onSave={() => void save(phase.draft)}
