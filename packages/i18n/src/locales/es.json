@@ -5385,10 +5385,10 @@
       "areasOther": "{count} áreas",
       "band": {
         "back": "Volver a {name} · Esc",
-        "hoistBusy": "Abierto en {name}, el área con más notas nuevas · Esc: árbol entero",
-        "hoistHere": "Abierto en {name}, donde estabas · Esc: árbol entero",
-        "narrowBusy": "El árbol entero no cabe en este ancho: abierto en {name}, el área con más notas nuevas · Esc: árbol entero",
-        "narrowHere": "El árbol entero no cabe en este ancho: abierto en {name}, donde estabas · Esc: árbol entero",
+        "hoistBusy": "El árbol tiene {count} temas y subtemas; abrimos en {name}, el área con más notas nuevas. Esc muestra el árbol entero.",
+        "hoistHere": "El árbol tiene {count} temas y subtemas; abrimos en {name}, donde estabas. Esc muestra el árbol entero.",
+        "narrowBusy": "El árbol no cabe en este ancho; abrimos en {name}, el área con más notas nuevas. Esc muestra el árbol entero.",
+        "narrowHere": "El árbol no cabe en este ancho; abrimos en {name}, donde estabas. Esc muestra el árbol entero.",
         "showWhole": "Ver el árbol entero"
       },
       "chartLabel": "Árbol: la altura son notas, la profundidad va de izquierda a derecha, el color es la parte que llegó en 7 días. Las flechas mueven, Intro abre una rama.",
@@ -5413,7 +5413,7 @@
         "openOnlyHere": "subtemas solo en {name}, donde estabas (↵ abre otra área)",
         "quiet": "menos de {share}",
         "rolled": "Las partes pequeñas aparecen juntas en una línea, por tamaño ({counts})",
-        "strip": "franja = subtemas, por tamaño",
+        "strip": "franja = subtemas: ancho = notas, color = % nueva",
         "warn": "aviso"
       },
       "kicker": {

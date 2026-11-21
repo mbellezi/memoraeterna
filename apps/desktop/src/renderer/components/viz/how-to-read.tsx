@@ -54,7 +54,11 @@ export function HowToRead({
           {items.map((item) => (
             <span
               key={item.id}
-              className="relative inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap pl-4"
+              // A sentence with no mark wraps in the box rather than run past its edge (round 5).
+              className={cn(
+                "relative inline-flex min-h-6 items-center gap-1.5 pl-4",
+                item.mark ? "whitespace-nowrap" : "max-w-full min-w-0 [text-wrap:pretty]"
+              )}
               data-viz-how-to-read-item=""
             >
               <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">

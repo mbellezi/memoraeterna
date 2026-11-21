@@ -17,10 +17,13 @@ import {
   type VizFont
 } from "../../../../components/viz";
 import {
-  arvorePad,
   arvorePillFont,
   arvoreMove,
-  cellStepOf,
+  arvoreStripBottom,
+  arvoreStripHeight,
+  stripSegments,
+  tipSideOf,
+  type TipSide,
   type ArvInk,
   type ArvLayout,
   type ArvLine,
@@ -183,54 +186,44 @@ interface PartAria {
 }
 
 /**
- * On a folded row 24 px or taller, a 6 px strip at its bottom split by its subtopics' notes, each
- * segment filled with its own step and 1 px apart; the segment of where the person was is outlined
- * in `--accent` (round 3, §2). The row's words keep the 8 px it needs (`arvStripRoom`), and a
- * row whose name would be cut above it draws none (`part.strip`).
+ * On a folded row 24 px or taller, a strip of its subtopics (round 5, §1): one filled segment per
+ * subtopic, its width by its notes, its fill by its own step (`--viz-cell-1/2`; a subtopic with no
+ * growth `--viz-cell-0`, or `--thread` on a row that is itself `--viz-cell-0`, so it still shows), 2 px
+ * apart on the row's own fill, 6 px high, 8 px inside the row's sides and 4 px above its bottom. No
+ * track, no outline, no ticks. Segments narrower than 4 px merge into one tail segment; the origin's
+ * segment is never merged (at least 4 px, filled in `--accent`). The row's words keep the room it needs
+ * (`arvStripRoom`), and a row whose name would be cut above it draws none (`part.strip`).
  */
 function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string | null }) {
-  const node = part.node;
-  if (!node || !part.strip) return null;
-  const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
-  if (kids.length === 0) return null;
-  // 6 px at the row's bottom (round 4, §2): a track in the tertiary ink, and on it one segment per
-  // subtopic by its notes, 1 px apart and 1 px inside the track, each filled by its own step (the
-  // key's three fills), so every segment shows on any block; the origin's is marked in the accent.
-  const y = part.y + part.h - 8;
-  const x0 = part.x + arvorePad;
-  const width = part.w - 2 * arvorePad;
-  const total = kids.reduce((sum, child) => sum + child.notes, 0);
-  const starts = kids.map(
-    (_, index) =>
-      x0 + (kids.slice(0, index).reduce((sum, child) => sum + child.notes, 0) / total) * width
-  );
+  const segments = stripSegments(part, originKey);
+  if (segments.length === 0) return null;
+  const y = part.y + part.h - arvoreStripBottom - arvoreStripHeight;
+  // A subtopic with no growth on a row with none: `--thread` (the blocks' edge), or it would vanish.
+  const quiet = part.step === 0 ? "var(--thread)" : `var(${cell(0)})`;
   return (
     <g aria-hidden="true" data-mark="strip">
-      <rect
-        x={round1(x0)}
-        y={round1(y)}
-        width={round1(width)}
-        height={6}
-        rx={1}
-        style={{ fill: "var(--text-tertiary)" }}
-      />
-      {kids.map((child, index) => {
-        const w = (child.notes / total) * width;
-        const x = starts[index]!;
-        if (w < 2) return null;
-        const origin = child.key === originKey;
-        const step = cellStepOf(child.grow, child.notes);
+      {segments.map((segment) => {
+        if (segment.w < 0.5) return null;
+        // A grown subtopic of the row's own step would vanish into it: the same fill, edged in
+        // `--surface-canvas`, cut into the row (the only edge the strip draws).
+        const same = !segment.origin && segment.step !== 0 && segment.step === part.step;
         return (
           <rect
-            key={child.key}
-            x={round1(x + 1)}
-            y={round1(y + 1)}
-            width={round1(Math.max(0.5, w - 1))}
-            height={4}
-            data-step={step}
-            {...(origin ? { "data-origin": "" } : {})}
+            key={segment.key}
+            x={round1(segment.x + (same ? 0.5 : 0))}
+            y={round1(y + (same ? 0.5 : 0))}
+            width={round1(Math.max(0.5, segment.w - (same ? 1 : 0)))}
+            height={arvoreStripHeight - (same ? 1 : 0)}
+            rx={1}
+            data-step={segment.step}
+            {...(segment.origin ? { "data-origin": "" } : {})}
             style={{
-              fill: origin ? "var(--accent)" : `var(${cell(step)})`
+              fill: segment.origin
+                ? "var(--accent)"
+                : segment.step === 0
+                  ? quiet
+                  : `var(${cell(segment.step)})`,
+              ...(same ? { stroke: "var(--surface-canvas)", strokeWidth: 1 } : {})
             }}
           />
         );
@@ -265,7 +258,7 @@ function Part({
   /** A roll's tooltip words; shown while the pointer is on it. */
   tip: readonly string[] | null;
   /** Where the tooltip opens: below the roll, else above, never over a protected cell. */
-  tipSide: "top" | "bottom" | "right";
+  tipSide: { side: TipSide; fixed: boolean };
   hovered: boolean;
 }) {
   const direct = part.kind === "direct";
@@ -382,34 +375,16 @@ function Part({
           ))}
         </span>
       }
-      side={tipSide}
+      side={tipSide.side}
       align="start"
+      // A side chosen inside the drawing stays there: a flip could land on a protected cell.
+      avoidCollisions={!tipSide.fixed}
       tone="raised"
       open={hovered}
     >
       {block}
     </Tooltip>
   );
-}
-
-/**
- * A roll's tooltip side (round 4, §4): below it when no protected cell (the selection, the origin, the
- * way to it) lies under the tooltip's height there, else above, else to its right.
- */
-function tipSideOf(layout: ArvLayout, roll: ArvPart, lines: number): "top" | "bottom" | "right" {
-  const height = lines * 18 + 24;
-  const guarded = layout.parts.filter((part) => part.selected || part.path || part.here);
-  const clear = (top: number, bottom: number) =>
-    !guarded.some(
-      (part) =>
-        part.y < bottom &&
-        part.y + part.h > top &&
-        part.x < roll.x + roll.w &&
-        part.x + part.w > roll.x
-    );
-  if (clear(roll.y + roll.h, roll.y + roll.h + height)) return "bottom";
-  if (clear(roll.y - height, roll.y)) return "top";
-  return "right";
 }
 
 /** Whether the focus is the keyboard's (a page without the selector says no). */
@@ -655,7 +630,9 @@ export function MapChart({
             originKey={originKey}
             tip={part.kind === "roll" ? rollTip(part) : null}
             tipSide={
-              part.kind === "roll" ? tipSideOf(layout, part, rollTip(part).length) : "bottom"
+              part.kind === "roll"
+                ? tipSideOf(layout, part, rollTip(part).length)
+                : { side: "bottom", fixed: false }
             }
             hovered={part.id === hoverId}
           />

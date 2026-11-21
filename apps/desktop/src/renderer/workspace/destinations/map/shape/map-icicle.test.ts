@@ -11,6 +11,8 @@ import {
   cellStepOf,
   layoutArvore,
   planSiblings,
+  stripSegments,
+  tipSideOf,
   topicKey,
   type ArvLayout,
   type ArvNode
@@ -368,7 +370,7 @@ describe("planSiblings", () => {
     expect(heights(plan)).toEqual([40, 23]);
   });
 
-  it("lifts a protected cell to 16 px from its own siblings' roll, nowhere else", () => {
+  it("lifts a protected cell to 16 px, every other part paying in proportion to its notes (round 5, B)", () => {
     const kids = [node("a", 40), node("b", 15), node("d", 11), node("c", 10)];
     const plan = planSiblings(
       kids,
@@ -376,20 +378,33 @@ describe("planSiblings", () => {
       rules((each) => each.key === "c")
     );
     expect(order(plan)).toEqual(["a", "c", "roll:b"]);
-    // c is lifted from 10 to 18 px; the roll (b, d: 26 px) gives the 8 px; a keeps its 40.
-    expect(heights(plan)).toEqual([40, 18, 18]);
-    expect(heights(plan).reduce((sum, h) => sum + h, 0)).toBe(76);
+    // c is lifted from 10 to 18 px; a (40) and the roll (b, d: 26) give the 8 px at one ratio.
+    const [a, c, roll] = heights(plan) as [number, number, number];
+    expect(c).toBe(18);
+    expect(a / 40).toBeCloseTo(roll / 26, 6);
+    expect(a + c + roll).toBeCloseTo(76, 6);
   });
 
-  it("fails when even every unprotected sibling cannot pay the protected floors", () => {
-    const kids = [node("a", 8), node("b", 6)];
+  it("does not open a deeper list whose floors cost more than 15 %, and keeps the origin in any first column", () => {
+    const strong = (each: ArvNode) => each.key === "o";
+    // Every child protected and the floors over the room: a deeper list does not open.
     expect(
       planSiblings(
-        kids,
+        [node("a", 8), node("b", 6)],
         1,
         rules(() => true)
       ).ok
     ).toBe(false);
+    // The first column always draws, its origin never rolled, even when the floors cannot be paid
+    // with every protection (the weaker ones go first).
+    const first = planSiblings([node("big", 300), node("o", 9), node("p", 8), node("q", 4)], 1, {
+      ...rules((each) => each.key === "o" || each.key === "big" || each.key === "p"),
+      strong,
+      forced: true
+    });
+    expect(first.ok).toBe(true);
+    expect(rolled(first)).not.toContain("o");
+    expect(order(first)).toContain("o");
   });
 
   it("rolls small direct notes with the small topics, and names the parts with no notes", () => {
@@ -408,6 +423,114 @@ describe("planSiblings", () => {
   it("names every child in the parent when all of them roll", () => {
     const plan = planSiblings([node("a", 6), node("b", 5)], 1, rules());
     expect(plan.whole).toBe(true);
+  });
+});
+
+describe("the subtopic strip (round 5, §1)", () => {
+  // The verifier's input (`p4.probe.ts`): 60 subtopics in one folded row, even and skewed.
+  const words = arvWords(createTranslator("pt-BR"));
+  let serial = 0;
+  const node = (name: string, notes: number, children: ArvNode[] = [], grow = 0, depth = 1) => {
+    serial += 1;
+    const id = `s${serial}`;
+    const fix = (each: ArvNode, at: number): ArvNode => ({
+      ...each,
+      depth: at,
+      children: each.children.map((child) => fix(child, at + 1))
+    });
+    return {
+      key: topicKey(id),
+      kind: "topic",
+      topicId: id,
+      name,
+      notes,
+      grow,
+      health: "good",
+      subtopics: children.length,
+      children: children.map((child) => fix(child, depth + 1)),
+      depth,
+      complete: true
+    } satisfies ArvNode;
+  };
+  for (const skew of [false, true])
+    it(`merges segments under 4 px into one tail and never drops the origin's (${skew ? "skewed" : "even"})`, () => {
+      const subs = Array.from({ length: 60 }, (_, index) =>
+        node(`s${index}`, skew ? (index === 0 ? 941 : 1) : 20, [], index % 3, 3)
+      );
+      const total = subs.reduce((sum, each) => sum + each.notes, 0);
+      const topic = node("Tópico", total, subs, 0, 2);
+      const area = node("Área", total, [topic]);
+      const origin = subs[5]!.key;
+      const layout = layoutArvore({
+        roots: [area, node("Outra", Math.round(total * 0.1))],
+        width: 1100,
+        height: 360,
+        open: () => true,
+        selectedKey: null,
+        originKey: origin,
+        pathKeys: new Set([area.key, topic.key, origin]),
+        measure: tableMeasure,
+        words,
+        maxLevels: 2
+      });
+      const part = layout.byId.get(topic.key)!;
+      expect(part.strip).toBe(true);
+      const segments = stripSegments(part, origin);
+      // Every segment 4 px or wider (the tail too, here), 2 px apart, inside the row's 8 px insets.
+      for (const segment of segments) expect(segment.w).toBeGreaterThanOrEqual(4 - 0.01);
+      for (let at = 1; at < segments.length; at += 1)
+        expect(segments[at]!.x - (segments[at - 1]!.x + segments[at - 1]!.w)).toBeCloseTo(2, 5);
+      expect(segments[0]!.x).toBeCloseTo(part.x + 8, 5);
+      const last = segments.at(-1)!;
+      expect(last.x + last.w).toBeCloseTo(part.x + part.w - 8, 5);
+      expect(segments.filter((segment) => segment.origin)).toHaveLength(1);
+      expect(segments.filter((segment) => segment.key.startsWith("tail:")).length).toBe(
+        skew ? 1 : 0
+      );
+    });
+});
+
+describe("a roll's tooltip side (round 5, D)", () => {
+  // A roll spanning to the chart's right edge, protected cells right above and below it.
+  const at = (id: string, x: number, y: number, w: number, h: number, extra = {}) =>
+    ({
+      id,
+      x,
+      y,
+      w,
+      h,
+      selected: false,
+      path: false,
+      here: false,
+      ...extra
+    }) as ArvLayout["parts"][number];
+  const roll = at("roll", 300, 200, 500, 30);
+  const layoutWith = (parts: ArvLayout["parts"]) =>
+    ({ parts, x1: 800, y1: 560 }) as unknown as ArvLayout;
+  it("never opens past the chart's edge, and moves off the protected cells", () => {
+    const guarded = layoutWith([
+      roll,
+      at("below", 300, 232, 500, 120, { selected: true }),
+      at("above", 300, 60, 500, 138, { path: true })
+    ]);
+    // Below and above cover a protected cell, right leaves the chart: left is clear and inside.
+    expect(tipSideOf(guarded, roll, 3)).toEqual({ side: "left", fixed: true });
+    // Nothing protected: below, held there (no flip).
+    expect(tipSideOf(layoutWith([roll]), roll, 3)).toEqual({ side: "bottom", fixed: true });
+  });
+  it("covers the least of them when no side inside the chart is clear", () => {
+    const wide = at("roll", 0, 200, 800, 30);
+    const choice = tipSideOf(
+      layoutWith([
+        wide,
+        at("below", 0, 232, 800, 300, { selected: true }),
+        at("above", 0, 150, 800, 48, { here: true })
+      ]),
+      wide,
+      3
+    );
+    expect(choice.fixed).toBe(true);
+    expect(choice.side).toBe("top");
   });
 });
 

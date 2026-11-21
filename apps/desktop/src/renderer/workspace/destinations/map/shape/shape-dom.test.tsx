@@ -6,7 +6,7 @@ import { createTranslator } from "@app/i18n";
 import { topicCellKey } from "./icicle-layout";
 import type { ShapeSnapshot } from "./shape-controller";
 import { sample, sampleNodes, sampleShape, shapeId } from "./shape-fixtures";
-import { ShapeView, type ShapeDisplay } from "./ShapeView";
+import { ShapeView, useChartTop, type ShapeDisplay } from "./ShapeView";
 
 /**
  * The Árvore in a real DOM (round 3, §5): keys, focus and pointer events, which static markup cannot
@@ -219,5 +219,69 @@ describe("the Árvore in a DOM", () => {
     await click(button!);
     await settle();
     expect($("[data-arvore]")!.contains(dom.document.activeElement)).toBe(false);
+  });
+});
+
+describe("the chart's top (round 5, C)", () => {
+  /** A stand-in header whose height flips with the chart's: the measured top only grows per view. */
+  function TopProbe({ view }: { view: string }) {
+    const [top, ref] = useChartTop(view);
+    return (
+      <figure>
+        <div ref={ref} data-top={top ?? ""} />
+      </figure>
+    );
+  }
+
+  it("latches per view, so a headline that follows the chart's height cannot swing it", async () => {
+    let at = 100;
+    const observers: (() => void)[] = [];
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      value: class {
+        constructor(run: () => void) {
+          observers.push(run);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+      configurable: true,
+      writable: true
+    });
+    Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
+      value: () => ({
+        x: 0,
+        y: at,
+        top: at,
+        left: 0,
+        right: 900,
+        bottom: at,
+        width: 900,
+        height: 0
+      }),
+      configurable: true,
+      writable: true
+    });
+    const top = () => $("[data-top]")!.getAttribute("data-top");
+    const flip = async (next: number) => {
+      at = next;
+      await dom.act(() => {
+        for (const run of observers) run();
+      });
+    };
+    await dom.render(<TopProbe view="a" />);
+    expect(top()).toBe("100");
+    // The headline gains its second clause: the drawing starts lower.
+    await flip(122);
+    expect(top()).toBe("122");
+    // The shorter chart drops the clause again: the top keeps its place, no loop.
+    await flip(100);
+    expect(top()).toBe("122");
+    await flip(122);
+    expect(top()).toBe("122");
+    // A new view (root or width) measures afresh.
+    await dom.render(<TopProbe view="b" />);
+    await flip(100);
+    expect(top()).toBe("100");
   });
 });

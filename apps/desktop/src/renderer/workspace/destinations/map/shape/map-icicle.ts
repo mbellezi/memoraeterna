@@ -18,12 +18,14 @@ import {
  * (px per note) and the ruler's ticks are evenly spaced, so a part with more notes is never drawn
  * shorter than a sibling with fewer. A child is its own block when it reaches 16 px at that scale;
  * the smaller siblings share one roll that names them in size order ("A 12 · B 9 · e mais 3 · notas
- * diretas 9"). The only distortion is local: a protected cell (the origin, the selection, the
- * headline's subject and the cells on the way to them) is lifted to 16 px (the origin and the
- * selection to their whole name's lines), an area row to 20 px and direct notes to 18 px, and the
- * roll beside it gives the same pixels, inside the one parent. A roll that would fall under 16 px
- * takes its smallest siblings at their own heights; a part that cannot pay its protected children's
- * floors does not open (its row names or counts them). Parts with no notes are named in their roll,
+ * diretas 9"). The only distortion is local (round 5, B): a protected cell (the origin, the
+ * selection, the headline's subject and the cells on the way to them) is lifted to 16 px (the origin
+ * and the selection to their whole name's lines, two at most when the list cannot pay more), an area
+ * row to 20 px, direct notes and a roll to 16-18 px, and every other part of the same parent gives
+ * the pixels in proportion to its notes, so order is kept and no unprotected block loses more than
+ * 15 % of its height. A list that cannot keep that does not open (its row names or counts its
+ * parts), except that the first column always draws and a list with a protected cell opens down to
+ * 70 %. The origin and the selection are never rolled. Parts with no notes are named in their roll,
  * or listed under the chart.
  */
 
@@ -342,6 +344,10 @@ export interface ArvLayoutStats {
   sharedTopics: number;
   /** Rows a roll or a list names. */
   rolls: number;
+  /** Origins or selections whose floor paid two lines only (their names wrap in what they have). */
+  cappedNames: number;
+  /** Two-line rolls whose second member is cut at a word to stay named (whole in the tooltip). */
+  cutRollNames: number;
   /** Sum checks that failed (data): "+N" or notes of a row's parts against the row. */
   sumErrors: string[];
 }
@@ -410,6 +416,8 @@ interface Placed {
   node: ArvNode;
   /** The drawn span in px (gap included). */
   h: number;
+  /** Drawn taller than its share of the list (a floor): it never opens. */
+  lifted: boolean;
 }
 type PlanItem = { roll: false; p: Placed } | { roll: true; run: ArvNode[]; h: number };
 interface Plan {
@@ -419,108 +427,271 @@ interface Plan {
   whole: boolean;
   /** Children with no notes and no roll to name them in (the chart lists them under it). */
   unnamed: ArvNode[];
+  /** The origin or the selection drawn under its whole name's lines (it wraps in what it has). */
+  capped: ArvNode[];
 }
 
 /** A roll's and a block's least span (16 px drawn, plus the gap). */
 const blockSpan = arvoreRowMin + arvoreGap;
+/** The origin's or the selection's floor when its list cannot pay more: two lines (36 px drawn). */
+const cappedSpan = 2 * arvoreRowMin + 4 + arvoreGap;
+/** The least share of its true height an unprotected block keeps before the list falls back. */
+export const arvoreLeastShare = 0.85;
+/** The same for a deeper list that holds the origin, the selection or a cell on the way to them. */
+export const arvoreProtectedShare = 0.7;
+
+/**
+ * How much of its name a floor pays for: 0 every line of the origin's and the selection's names,
+ * 1 at most two lines (36 px), 2 none (the base floor of its kind).
+ */
+export type FloorLevel = 0 | 1 | 2;
 
 export interface PlanRules {
   /** Protected: never rolled, lifted to its floor (the origin, the selection, the headline's
    * subject and the cells on the way to them). */
   protect: (node: ArvNode) => boolean;
-  /** A block's least span; a block under it is lifted to it, from its own siblings' roll. */
-  floor: (node: ArvNode) => number;
-  /**
-   * The first column, which has no parent to name its parts: a roll too short to read borrows from
-   * the largest block rather than take a large one into it (an area is never rolled with a tiny one).
-   */
+  /** The origin and the selection: never rolled, in any fallback (the weaker protections may go). */
+  strong?: (node: ArvNode) => boolean;
+  /** A block's least span; a block under it is lifted to it, its siblings paying in proportion. */
+  floor: (node: ArvNode, level?: FloorLevel) => number;
+  /** The first column, which has no parent to name its parts: it always draws. */
   forced?: boolean;
-  /** Pixels the list's parent lent its own roll: the list gives them back the same way. */
-  extra?: number;
+  /** The span the list fills (its parent's drawn span); the sum of its true spans by default. */
+  room?: number;
+}
+
+interface Payer {
+  node: ArvNode | null;
+  t: number;
+  f: number;
+  prot: boolean;
 }
 
 /**
- * The blocks and the roll of a list of siblings at the frame's one scale `k` px per note (round 4,
- * §1). A child is its own block when it reaches 16 px at the true scale, or when it is protected; the
- * other children roll beside it. A block under its floor (a protected cell under 16 px, an area under
- * 20 px, direct notes under 18 px) is lifted to it, and the roll beside it gives the same pixels, so
- * the distortion stays inside this one parent. Where the roll would fall under 16 px (or a deficit
- * has no roll to come from), blocks near the threshold (under 36 px) join it at their own heights;
- * past that, in the first column or beside a protected cell, the largest block lends the missing
- * pixels (`lender`); elsewhere the list does not open (`ok` false) and its parent names or counts it.
+ * Spans for blocks and a roll filling `room`: one shrink factor for every payer, the ones that would
+ * fall under their floor fixed at it (and an unprotected block never shorter than a smaller one fixed
+ * before it), so heights keep the notes' order. Null when the floors alone overflow the room.
+ */
+function fillRoom(payers: Payer[], room: number): { spans: Map<Payer, number>; s: number } | null {
+  const fixed = new Map<Payer, number>();
+  const ascending = [...payers].sort((a, b) => a.t - b.t);
+  const plain = (payer: Payer) => payer.node !== null && !payer.prot;
+  let s: number;
+  for (;;) {
+    const free = payers.filter((payer) => !fixed.has(payer));
+    const fixedSum = [...fixed.values()].reduce((sum, h) => sum + h, 0);
+    const freeTrue = free.reduce((sum, payer) => sum + payer.t, 0);
+    if (fixedSum > room + 1e-6) return null;
+    s = freeTrue > 0 ? (room - fixedSum) / freeTrue : 1;
+    let changed = false;
+    let least = 0;
+    for (const payer of ascending) {
+      const at = fixed.get(payer);
+      if (at !== undefined) {
+        if (plain(payer)) least = Math.max(least, at);
+        continue;
+      }
+      const need = plain(payer) ? Math.max(payer.f, least) : payer.f;
+      if (payer.t * s < need - 1e-9) {
+        fixed.set(payer, need);
+        if (plain(payer)) least = Math.max(least, need);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const spans = new Map<Payer, number>();
+  const free = payers.filter((payer) => !fixed.has(payer));
+  if (free.length > 0) for (const payer of free) spans.set(payer, payer.t * s);
+  for (const [payer, h] of fixed) spans.set(payer, h);
+  if (free.length === 0) {
+    // Every payer at its floor and room to spare: the spare goes in proportion to the notes.
+    const fixedSum = [...fixed.values()].reduce((sum, h) => sum + h, 0);
+    const allTrue = payers.reduce((sum, payer) => sum + payer.t, 0);
+    const spare = room - fixedSum;
+    if (spare < -1e-6) return null;
+    for (const payer of payers) spans.set(payer, spans.get(payer)! + (spare * payer.t) / allTrue);
+    s = Math.min(1, ...payers.filter(plain).map((payer) => spans.get(payer)! / payer.t));
+  }
+  return { spans, s };
+}
+
+/**
+ * The blocks and the roll of a list of siblings (round 5, B). A child is its own block when it
+ * reaches 16 px at the list's scale, or when it is protected; the other children roll beside it. A
+ * block under its floor (a protected cell under 16 px or its name's lines, an area under 20 px,
+ * direct notes under 18 px, the roll under 16 px) is lifted to it, and every other part of the list
+ * gives the pixels in proportion to its notes, so a part with more notes is never drawn shorter than
+ * an unprotected sibling with fewer. Where that would shrink a block under 85 % of its true height,
+ * the smallest lifted blocks join the roll, then the origin's and the selection's names pay for two
+ * lines at most (they wrap in what they have, and are cut last); a deeper list that still cannot keep
+ * 85 % does not open (`ok` false: its parent names or counts it), or 70 % with a protected cell. The
+ * first column always draws: its weaker protections go before the origin and the selection, which
+ * are never rolled.
  */
 export function planSiblings(nodes: readonly ArvNode[], k: number, rules: PlanRules): Plan {
-  const { protect, floor } = rules;
   const drawn = nodes.filter((node) => node.notes > 0);
   const empty = nodes.filter((node) => node.notes <= 0);
-  const trueSpan = (node: ArvNode) => node.notes * k;
-  const rolled = new Set<ArvNode>(
-    drawn.filter((node) => !protect(node) && trueSpan(node) < blockSpan - 1e-9)
-  );
-  const extra = rules.extra ?? 0;
-  const deficitOf = () =>
-    extra +
-    drawn
-      .filter((node) => !rolled.has(node))
-      .reduce((sum, node) => sum + Math.max(0, floor(node) - trueSpan(node)), 0);
-  let borrow = 0;
-  let lender: ArvNode | null = null;
-  // Borrowing distorts one block, so only where the alternative is worse: the first column (nothing
-  // above it can name its parts) and a list with a protected cell (it must stay drawn).
-  const mayBorrow = rules.forced === true || extra > 0 || drawn.some(protect);
-  for (;;) {
-    const deficit = deficitOf();
-    const rollSpan = [...rolled].reduce((sum, node) => sum + trueSpan(node), 0);
-    if (rolled.size === 0 && deficit <= 1e-9) break;
-    if (rolled.size > 0 && rollSpan - deficit >= blockSpan - 1e-9) break;
-    const open = drawn.filter((node) => !rolled.has(node) && !protect(node));
-    const next = [...open].sort((a, b) => a.notes - b.notes || (a.key < b.key ? 1 : -1))[0];
-    // Every child in the roll and no floor to pay: the parent names them all.
-    if (!next && rolled.size === drawn.length && deficit <= 1e-9) break;
-    // A block near the threshold joins the roll at its own height.
-    if (next && trueSpan(next) < 2 * blockSpan) {
+  const notes = drawn.reduce((sum, node) => sum + node.notes, 0);
+  const room = rules.room ?? notes * k;
+  const kl = notes > 0 ? room / notes : k;
+  const trueSpan = (node: ArvNode) => node.notes * kl;
+  const strong = rules.strong ?? (() => false);
+  const forced = rules.forced === true;
+
+  interface Fit {
+    rolled: Set<ArvNode>;
+    spans: Map<ArvNode | "roll", number>;
+    s: number;
+    level: FloorLevel;
+  }
+  // Against the frame's scale `k`: a list inside a shrunk parent has that much less to give.
+  const keeps = (result: Fit) => result.s * Math.min(1, kl / k) >= arvoreLeastShare - 1e-9;
+  const fit = (protect: (node: ArvNode) => boolean, level: FloorLevel): Fit | null => {
+    const floorOf = (node: ArvNode) => rules.floor(node, strong(node) ? level : 0);
+    const rolled = new Set<ArvNode>(
+      drawn.filter((node) => !protect(node) && trueSpan(node) < blockSpan - 1e-9)
+    );
+    let last: Fit | null = null;
+    for (;;) {
+      const blocks = drawn.filter((node) => !rolled.has(node));
+      const rollTrue = [...rolled].reduce((sum, node) => sum + trueSpan(node), 0);
+      const payers: Payer[] = blocks.map((node) => ({
+        node,
+        t: trueSpan(node),
+        f: floorOf(node),
+        prot: protect(node)
+      }));
+      if (rolled.size > 0 && blocks.length > 0)
+        payers.push({ node: null, t: rollTrue, f: blockSpan, prot: false });
+      const filled =
+        blocks.length > 0 ? fillRoom(payers, room) : { spans: new Map<Payer, number>(), s: 1 };
+      const result: Fit | null = filled
+        ? {
+            rolled: new Set(rolled),
+            spans: new Map(
+              [...filled.spans].map(([payer, h]) => [payer.node ?? ("roll" as const), h])
+            ),
+            s: filled.s,
+            level
+          }
+        : null;
+      if (result && keeps(result)) return result;
+      if (result) last = result;
+      // The smallest lifted unprotected block joins the roll; with none lifted, a lifted roll (or a
+      // list its floors overflow) takes the smallest unprotected block.
+      const liftedPayer = (payer: Payer) =>
+        filled !== null && filled.spans.get(payer)! > payer.t * filled.s + 1e-6;
+      const open = blocks
+        .filter((node) => !protect(node))
+        .filter((node) => forced || trueSpan(node) < 2 * blockSpan)
+        .sort((a, b) => a.notes - b.notes || (a.key < b.key ? 1 : -1));
+      const lifted = open.filter((node) =>
+        liftedPayer(payers.find((payer) => payer.node === node)!)
+      );
+      const rollPayer = payers.find((payer) => payer.node === null);
+      const next =
+        lifted[0] ??
+        (filled === null || (rollPayer !== undefined && liftedPayer(rollPayer))
+          ? open[0]
+          : undefined);
+      if (!next) return last;
       rolled.add(next);
-      continue;
     }
-    // Else the largest block lends the missing pixels, where that is allowed.
-    const largest = [...open].sort((a, b) => b.notes - a.notes)[0];
-    const short = (rolled.size > 0 ? blockSpan : 0) - (rollSpan - deficit);
-    if (mayBorrow && largest && trueSpan(largest) - short >= floor(largest) + blockSpan) {
-      borrow = short;
-      lender = largest;
+  };
+
+  const hasProtected = drawn.some(rules.protect);
+  const tries: Array<[(node: ArvNode) => boolean, FloorLevel]> = [
+    [rules.protect, 0],
+    [rules.protect, 1]
+  ];
+  if (forced) tries.push([strong, 1], [strong, 2]);
+  let chosen: Fit | null = null;
+  let fallback: Fit | null = null;
+  for (const [protect, level] of tries) {
+    const result = fit(protect, level);
+    if (!result) continue;
+    if (keeps(result)) {
+      chosen = result;
       break;
     }
-    // The first column takes its next block into the roll; a deeper list does not open.
-    if (next && rules.forced) {
-      rolled.add(next);
-      continue;
-    }
-    return { ok: false, out: [], whole: false, unnamed: [] };
+    // Below 85 %: the fit that keeps the most of the scale, should nothing reach it.
+    if (!fallback || result.s > fallback.s + 1e-9) fallback = result;
   }
-  const deficit = deficitOf();
+  // A deeper list with a protected cell opens down to 70 % of its scale; past that it does not open and
+  // its row carries the cell ("aqui", "entre eles …"). The first column always draws.
+  if (
+    !chosen &&
+    fallback &&
+    (forced || (hasProtected && fallback.s * Math.min(1, kl / k) >= arvoreProtectedShare - 1e-9))
+  )
+    chosen = fallback;
+  if (!chosen && forced) {
+    // The last resort: the origin and the selection at their base floors, everything else rolled.
+    const keep = drawn.filter(strong);
+    const rest = drawn.filter((node) => !strong(node));
+    const payers: Payer[] = keep.map((node) => ({
+      node,
+      t: trueSpan(node),
+      f: rules.floor(node, 2),
+      prot: true
+    }));
+    if (rest.length > 0 && keep.length > 0)
+      payers.push({
+        node: null,
+        t: rest.reduce((sum, node) => sum + trueSpan(node), 0),
+        f: blockSpan,
+        prot: false
+      });
+    const filled = keep.length > 0 ? fillRoom(payers, room) : null;
+    chosen = {
+      rolled: new Set(filled ? rest : drawn),
+      spans: filled
+        ? new Map([...filled.spans].map(([payer, h]) => [payer.node ?? ("roll" as const), h]))
+        : new Map(),
+      s: filled?.s ?? 1,
+      level: 2
+    };
+  }
+  if (!chosen) return { ok: false, out: [], whole: false, unnamed: [], capped: [] };
+
+  const { rolled, spans } = chosen;
   const whole = drawn.length > 0 && rolled.size === drawn.length;
   const run = [
     ...drawn.filter((node) => rolled.has(node) && node.kind === "topic"),
     ...drawn.filter((node) => rolled.has(node) && node.kind === "direct")
   ];
-  const rollSpan = run.reduce((sum, node) => sum + trueSpan(node), 0) - deficit + borrow;
-  const one = (node: ArvNode): PlanItem => ({
-    roll: false,
-    p: { node, h: Math.max(trueSpan(node), floor(node)) - (node === lender ? borrow : 0) }
-  });
+  const rollSpan = whole ? room : (spans.get("roll") ?? 0);
+  const one = (node: ArvNode): PlanItem => {
+    const h = spans.get(node)!;
+    return { roll: false, p: { node, h, lifted: h > trueSpan(node) + 0.5 } };
+  };
   const out: PlanItem[] = drawn
     .filter((node) => !rolled.has(node) && node.kind === "topic")
     .map(one);
   // One member and nothing else to name: drawn as itself (a row or direct notes), not a roll of one.
   if (run.length === 1 && empty.length === 0)
-    out.push({ roll: false, p: { node: run[0]!, h: rollSpan } });
+    out.push({
+      roll: false,
+      p: { node: run[0]!, h: rollSpan, lifted: rollSpan > trueSpan(run[0]!) + 0.5 }
+    });
   else if (run.length > 0) out.push({ roll: true, run: [...run, ...empty], h: rollSpan });
   out.push(...drawn.filter((node) => !rolled.has(node) && node.kind === "direct").map(one));
-  return { ok: true, out, whole, unnamed: run.length > 0 ? [] : empty };
+  const capped =
+    chosen.level === 0
+      ? []
+      : drawn.filter(
+          (node) =>
+            strong(node) &&
+            !rolled.has(node) &&
+            rules.floor(node, chosen.level) < rules.floor(node, 0) - 0.5 &&
+            spans.get(node)! < rules.floor(node, 0) - 0.5
+        );
+  return { ok: true, out, whole, unnamed: run.length > 0 ? [] : empty, capped };
 }
 
 /** The room before inline direct notes where the drawing puts their dashed mini-swatch. */
-export const directSwatchRoom = "\u00a0\u00a0\u00a0\u00a0\u00a0";
+export const directSwatchRoom = "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0";
 
 /** A run list's width, no margin. */
 const runsWidth = (runs: readonly ArvRun[], measure: MeasureText) =>
@@ -734,6 +905,53 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
     if (lay && lay.shown >= Math.min(1, lay.total) && (!chosen || lay.shown > chosen.lay.shown))
       chosen = { lay, plus: option };
   }
+  // A roll of two lines or more names at least two members (round 5): the first whole on line 1, the
+  // next on line 2 (cut at a word if it must be) with "e mais N" and "+N no grupo" at its right.
+  const named = part.members.filter((member) => member.kind === "topic" && member.notes > 0);
+  if (
+    lineCount >= 2 &&
+    named.length >= 2 &&
+    !part.members.some((member) => member.kind === "direct") &&
+    (!chosen || chosen.lay.shown < 2)
+  ) {
+    const [a, b] = named as [ArvNode, ArvNode];
+    const headRuns: ArvRun[] = [
+      { text: a.name, font: metaFont, ink: "primary" },
+      { text: ` ${words.number(a.notes)}`, font: metaFont, ink }
+    ];
+    const more = part.members.filter((member) => member.kind === "topic").length - 2;
+    const tail = ` ${words.number(b.notes)}${more > 0 ? `${separator}${words.andMore(more)}` : ""}`;
+    const second = wrapTextBalanced(
+      b.name,
+      (room - widthOf(group)) / measureMargin - measure(tail, metaFont),
+      { measure, font: metaFont, locale: words.locale, maxLines: 1 }
+    );
+    const secondName = second.lines[0] ?? "";
+    if (fitsRoom(runsWidth(headRuns, measure), room) && secondName !== "" && secondName !== "…") {
+      const top = part.y + Math.max(0, Math.min(4, (part.h - 2 * lh) / 2));
+      part.lines = [
+        line(part.x + arvorePad, top, lh, headRuns, measure),
+        line(
+          part.x + arvorePad,
+          top + lh,
+          lh,
+          [
+            { text: secondName, font: metaFont, ink: "primary" },
+            { text: tail, font: metaFont, ink }
+          ],
+          measure
+        )
+      ];
+      part.named = 2;
+      part.cut = second.cut;
+      part.labelled = true;
+      if (part.grow > 0) {
+        part.plus = plusLine(part, top + lh + (lh - 16) / 2, group, measure);
+        part.printed = part.grow;
+      }
+      return;
+    }
+  }
   if (!chosen) {
     // The last resort: the first member's name cut at a word, so the roll still names one.
     const first = part.members.find((member) => member.kind === "topic") ?? part.members[0]!;
@@ -826,11 +1044,91 @@ function pathChildOf(part: ArvPart, pathKeys: ReadonlySet<string>): ArvNode | nu
 }
 
 /** The strip under a folded row 24 px or taller (its subtopics' notes, round 3, §2): 8 px kept. */
-export const arvoreStripMin = 24;
+export const arvoreStripMin = 26;
+/** The strip's geometry (round 5, §1): 6 px high, 4 px above the row's bottom, 8 px inside its sides,
+ * segments 2 px apart and at least 4 px wide (narrower ones merge into one tail segment). */
+export const arvoreStripHeight = 6;
+export const arvoreStripBottom = 4;
+export const arvoreStripInset = 8;
+export const arvoreStripGap = 2;
+export const arvoreStripLeast = 4;
+/** The room a folded row keeps at its bottom for its strip (a row that names its subtopics in words
+ * draws none: `labelRow`). */
 export function arvStripRoom(part: ArvPart): number {
   const node = part.node;
   if (part.kind !== "row" || !node || !part.leaf || part.h < arvoreStripMin) return 0;
-  return node.children.some((child) => child.kind === "topic" && child.notes > 0) ? 8 : 0;
+  return node.children.some((child) => child.kind === "topic" && child.notes > 0)
+    ? arvoreStripHeight + arvoreStripBottom
+    : 0;
+}
+
+/** The strip's segments for a part (see `SubtopicStrip` in `MapChart.tsx`). */
+export function stripSegments(
+  part: ArvPart,
+  originKey: string | null
+): { key: string; x: number; w: number; step: CellStep; origin: boolean }[] {
+  const node = part.node;
+  if (!node || !part.strip) return [];
+  const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
+  if (kids.length === 0) return [];
+  const x0 = part.x + arvoreStripInset;
+  const width = part.w - 2 * arvoreStripInset;
+  const total = kids.reduce((sum, child) => sum + child.notes, 0);
+  const gaps = (count: number) => Math.max(0, count - 1) * arvoreStripGap;
+  // Which subtopics stand alone: 4 px or wider at the strip's scale, or the origin.
+  const share = (notes: number, count: number) => (notes / total) * (width - gaps(count));
+  let alone = kids;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const count = alone.length + (alone.length < kids.length ? 1 : 0);
+    const next = kids.filter(
+      (child) => child.key === originKey || share(child.notes, count) >= arvoreStripLeast
+    );
+    if (next.length === alone.length) break;
+    alone = next;
+  }
+  const rest = kids.filter((child) => !alone.includes(child));
+  const items = [
+    ...alone.map((child) => ({
+      key: child.key,
+      notes: child.notes,
+      grow: child.grow,
+      origin: child.key === originKey
+    })),
+    ...(rest.length > 0
+      ? [
+          {
+            key: "tail:" + node.key,
+            notes: rest.reduce((sum, child) => sum + child.notes, 0),
+            grow: rest.reduce((sum, child) => sum + child.grow, 0),
+            origin: false
+          }
+        ]
+      : [])
+  ];
+  const free = width - gaps(items.length);
+  // The origin keeps at least 4 px; the others share what is left by their notes.
+  const originItem = items.find((item) => item.origin);
+  const originW = originItem ? Math.max(arvoreStripLeast, (originItem.notes / total) * free) : 0;
+  const othersNotes = items
+    .filter((item) => !item.origin)
+    .reduce((sum, item) => sum + item.notes, 0);
+  let x = x0;
+  return items.map((item) => {
+    const w = item.origin
+      ? originW
+      : othersNotes > 0
+        ? (item.notes / othersNotes) * (free - originW)
+        : 0;
+    const segment = {
+      key: item.key,
+      x,
+      w,
+      step: cellStepOf(item.grow, item.notes),
+      origin: item.origin
+    };
+    x += w + arvoreStripGap;
+    return segment;
+  });
 }
 
 /**
@@ -865,14 +1163,29 @@ function labelRow(
   stats: ArvLayoutStats,
   whole = false
 ): void {
+  const counted = stats.inlineCounted;
+  const reset = () => {
+    Object.assign(part, { lines: [], marks: [], plus: null, printed: 0, named: 0, cut: false });
+    stats.inlineCounted = counted;
+  };
+  // A row shows its subtopics' names or their strip, not both (round 5, §1): names first where
+  // they fit.
+  if (part.inline && arvStripRoom(part) > 0) {
+    labelRowIn(part, measure, words, pathKeys, stats, false, whole);
+    if (part.named > 0) return;
+    reset();
+  }
   // The strip is drawn only where the words keep whole above it; a name never yields to it.
   if (arvStripRoom(part) > 0) {
     labelRowIn(part, measure, words, pathKeys, stats, true, whole);
-    if (!part.cut) {
+    // ...and only where the row keeps its count beside its name.
+    const count = ` ${words.number(part.node!.notes)}`;
+    const keepsCount = part.lines.some((each) => each.runs.some((run) => run.text === count));
+    if (!part.cut && part.named === 0 && keepsCount) {
       part.strip = true;
       return;
     }
-    Object.assign(part, { lines: [], marks: [], plus: null, printed: 0, named: 0, cut: false });
+    reset();
   }
   labelRowIn(part, measure, words, pathKeys, stats, false, whole);
 }
@@ -1055,6 +1368,23 @@ function labelRowIn(
     }
     return;
   }
+  // Nothing whole fits in two lines or more: the name fills every line, cut last (round 5, B).
+  if (aloneLines >= 2 && alone.lines.length > 0) {
+    const top = part.y + Math.max(0, (rowH - alone.lines.length * 16) / 2);
+    part.lines = alone.lines.map((text, index) =>
+      line(part.x + arvorePad, top + index * 16, 16, [{ text, font, ink: "primary" }], measure)
+    );
+    const shown = part.lines.at(-1)!;
+    part.marks = marksAfter(part, shown.x + shown.width + 6, shown.top, 16, words, measure);
+    part.labelled = true;
+    part.cut = true;
+    if (part.inline) stats.inlineCounted += 1;
+    if (part.grow > 0) {
+      part.plus = plusLine(part, top, plusText(part.grow, words), measure);
+      part.printed = part.grow;
+    }
+    return;
+  }
   // Nothing whole fits: one line, the name cut at a word, the count and the fold kept.
   const tail = tailRuns(false, false, false);
   const cut = wrapTextBalanced(node.name, room / measureMargin - runsWidth(tail, measure), {
@@ -1163,8 +1493,16 @@ function labelArea(
       measure
     );
     part.lines.push(countLine);
-    // An area's ⚠ sits right after its "N notas" (round 3, §4).
-    part.marks = marksAfter(part, countLine.x + countLine.width + 6, countTop, 16, words, measure);
+    // An area's ⚠ sits right after its name (round 5, §2), on the name's last line.
+    const lastName = part.lines[fit.lines.length - 1]!;
+    part.marks = marksAfter(
+      part,
+      lastName.x + lastName.width + 6,
+      lastName.top,
+      fit.lh,
+      words,
+      measure
+    );
     if (part.grow > 0) {
       part.plus = plusLine(part, countTop, plusText(part.grow, words), measure);
       part.printed = part.grow;
@@ -1173,15 +1511,17 @@ function labelArea(
     return true;
   }
   const lh = fit.lh;
-  // Every area row has one form, the serif name and "N notas" (round 3, §4); its marks follow the
-  // count, with room kept before a list on the same line.
+  // Every area row has one form, the serif name and "N notas" (round 3, §4); its marks sit right
+  // after the name (round 5, §2: "Fermentação ⚠ 27 notas: …"), in room the words keep for them.
   const marksW = marksWidth(part, words, measure);
   const spacer =
-    marksW > 0 ? "\u00a0".repeat(Math.ceil(marksW / Math.max(1, measure("\u00a0", metaFont)))) : "";
+    marksW > 0
+      ? "\u00a0".repeat(Math.ceil((marksW + 2) / Math.max(1, measure("\u00a0", metaFont))))
+      : "";
   const head = (colon: boolean): ArvRun[] => [
     { text: node.name, font, ink: "primary" },
-    { text: `  ${count}${colon ? ":" : ""}`, font: metaFont, ink },
-    ...(colon && spacer ? [{ text: spacer, font: metaFont, ink }] : [])
+    ...(spacer ? [{ text: `\u00a0${spacer}`, font: metaFont, ink }] : []),
+    { text: `${spacer ? "" : "  "}${count}${colon ? ":" : ""}`, font: metaFont, ink }
   ];
   const plusW = plusWidth(part.grow, words, measure);
   let list: ListLayout | null = null;
@@ -1218,8 +1558,8 @@ function labelArea(
       : head(false);
   const first = line(part.x + arvorePad, top, lh, runs, measure);
   part.lines = [first];
-  const countEnd = first.x + runsWidth(head(false), measure);
-  part.marks = marksAfter(part, countEnd + 6, top, lh, words, measure);
+  const nameEnd = first.x + measure(node.name, font);
+  part.marks = marksAfter(part, nameEnd + measure("\u00a0", metaFont) + 2, top, lh, words, measure);
   if (below && list)
     for (const [index, members] of list.lines.entries())
       part.lines.push(
@@ -1281,6 +1621,8 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     rowTopics: 0,
     sharedTopics: 0,
     rolls: 0,
+    cappedNames: 0,
+    cutRollNames: 0,
     sumErrors: []
   };
   const empty: ArvLayout = {
@@ -1339,7 +1681,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
    */
   const floorIn = (column: number) => {
     const width = columnX[column + 1]! - columnX[column]! - arvoreGap;
-    return (node: ArvNode): number => {
+    return (node: ArvNode, level: FloorLevel = 0): number => {
       const base =
         node.kind === "direct"
           ? arvoreDirectMin + arvoreGap
@@ -1349,7 +1691,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       // Only the origin and the selection take their name's lines: a lifted row cannot open, and the
       // cells on the way must open toward them.
       const own = node.key === input.originKey || node.key === input.selectedKey;
-      if (!own || node.kind === "direct") return base;
+      if (!own || node.kind === "direct" || level === 2) return base;
       const room = Math.max(
         1,
         width -
@@ -1373,10 +1715,18 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       // As `labelRow` sets it (the sans-serif name alone), and an area's serif form with its count.
       const sans = linesOf(ui(12, column === 0 || node.depth <= 2 ? 550 : 500)) * 16 + 2;
       const serif = node.depth === 1 ? linesOf(areaFont(13)) * areaLineHeight[13] + 16 + 2 : 0;
-      return Math.min(y1 - y0, Math.max(base, Math.max(sans, serif) + arvoreGap));
+      const lines = Math.max(base, Math.max(sans, serif) + arvoreGap);
+      // When the list cannot pay more: two lines' worth (36 px), the name wraps in what it has.
+      return Math.min(y1 - y0, level === 1 ? Math.min(lines, cappedSpan) : lines);
     };
   };
-  const rulesIn = (column: number): PlanRules => ({ protect: keep, floor: floorIn(column) });
+  const strong = (node: ArvNode) => node.key === input.originKey || node.key === input.selectedKey;
+  const rulesIn = (column: number, room: number): PlanRules => ({
+    protect: keep,
+    strong,
+    floor: floorIn(column),
+    room
+  });
 
   const parts: ArvPart[] = [];
   /** Parts with no notes that no roll names: the chart lists them under it. */
@@ -1452,10 +1802,9 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         continue;
       }
       const kids = node.children;
-      // A row lifted to its floor never opens (its children would leave the frame's scale); a row
-      // that lent its roll some pixels opens with its own children lending them in turn.
-      const lifted = span > node.notes * k + 0.5;
-      const lent = Math.max(0, node.notes * k - span);
+      // A row lifted to its floor never opens (its children would leave the list's scale); a row
+      // that gave pixels opens into exactly its drawn span.
+      const lifted = item.p.lifted;
       const canOpen =
         kids.some((child) => child.kind === "topic") &&
         node.complete &&
@@ -1463,9 +1812,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         !lifted &&
         span - arvoreGap >= arvoreOpenMin &&
         (input.open(node, column) || keep(node));
-      let sub: Plan | null = canOpen
-        ? planSiblings(kids, k, { ...rulesIn(column + 1), extra: lent })
-        : null;
+      let sub: Plan | null = canOpen ? planSiblings(kids, k, rulesIn(column + 1, span)) : null;
       if (sub && !sub.ok) sub = null;
       const inline = sub?.whole ? kids : null;
       if (inline) sub = null;
@@ -1491,19 +1838,19 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       if (small(part.h)) stats.aloneSmall += 1;
       if (sub) {
         unnamed.push(...sub.unnamed);
+        stats.cappedNames += sub.capped.length;
         place(sub.out, column + 1, at, part.id);
       }
     }
   };
   let areaSize: 17 | 15 | 13 = 13;
   let hereId: string | null = null;
-  // The first column always draws: without the protected floors when they cannot be paid, and as
-  // one roll when nothing else fits.
-  let first = planSiblings(roots, k, { ...rulesIn(0), forced: true });
-  if (!first.ok)
-    first = planSiblings(roots, k, { ...rulesIn(0), forced: true, protect: () => false });
+  // The first column always draws: its weaker protections go before the origin and the selection's,
+  // and it is one roll when nothing else fits.
+  const first = planSiblings(roots, k, { ...rulesIn(0, y1 - y0), forced: true });
   if (first.ok) {
     unnamed.push(...first.unnamed);
+    stats.cappedNames += first.capped.length;
     place(first.out, 0, y0, null);
   } else place([{ roll: true, run: [...roots], h: y1 - y0 }], 0, y0, null);
   const label = () => {
@@ -1537,7 +1884,8 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         if (!labelArea(part, areaSize, measure, words, stats, whole))
           labelRow(part, measure, words, input.pathKeys, stats, whole);
       } else labelRow(part, measure, words, input.pathKeys, stats, whole);
-      if (part.cut) stats.cutNames += 1;
+      if (part.cut && part.kind === "roll" && part.named >= 2) stats.cutRollNames += 1;
+      else if (part.cut) stats.cutNames += 1;
     }
     for (const part of parts) if (!part.labelled) stats.unlabelled += 1;
   };
@@ -1631,4 +1979,52 @@ export function arvoreMove(layout: ArvLayout, from: string, key: string): string
     default:
       return null;
   }
+}
+
+export type TipSide = "top" | "bottom" | "right" | "left";
+/** A roll's tooltip box at most: `max-w-[17.5rem]` and its offset. */
+const tipWidth = 280 + 6;
+
+/**
+ * A roll's tooltip side (round 5, D): the first of below, above, right and left whose box stays inside
+ * the drawing (no part of it past the chart's edges) and covers no protected cell (the selection, the
+ * origin, the way to it); else, of the sides inside the drawing, the one that covers the least of them.
+ * `fixed` says the side was chosen inside the drawing, so the tooltip does not flip away from it.
+ */
+export function tipSideOf(
+  layout: ArvLayout,
+  roll: ArvPart,
+  lines: number
+): { side: TipSide; fixed: boolean } {
+  const height = lines * 18 + 24 + 6;
+  const frameBottom = Math.ceil(layout.y1 + 2);
+  const guarded = layout.parts.filter((part) => part.selected || part.path || part.here);
+  const boxes: Record<TipSide, { x0: number; x1: number; y0: number; y1: number }> = {
+    bottom: {
+      x0: roll.x,
+      x1: roll.x + tipWidth,
+      y0: roll.y + roll.h,
+      y1: roll.y + roll.h + height
+    },
+    top: { x0: roll.x, x1: roll.x + tipWidth, y0: roll.y - height, y1: roll.y },
+    right: { x0: roll.x + roll.w, x1: roll.x + roll.w + tipWidth, y0: roll.y, y1: roll.y + height },
+    left: { x0: roll.x - tipWidth, x1: roll.x, y0: roll.y, y1: roll.y + height }
+  };
+  const inside = (box: (typeof boxes)[TipSide]) =>
+    box.x0 >= 0 && box.x1 <= layout.x1 + 0.5 && box.y0 >= 0 && box.y1 <= frameBottom + 0.5;
+  const covered = (box: (typeof boxes)[TipSide]) =>
+    guarded.reduce((sum, part) => {
+      const w = Math.min(box.x1, part.x + part.w) - Math.max(box.x0, part.x);
+      const h = Math.min(box.y1, part.y + part.h) - Math.max(box.y0, part.y);
+      return sum + (w > 0 && h > 0 ? w * h : 0);
+    }, 0);
+  const order: TipSide[] = ["bottom", "top", "right", "left"];
+  const fits = order.filter((side) => inside(boxes[side]));
+  const clear = fits.find((side) => covered(boxes[side]) === 0);
+  if (clear) return { side: clear, fixed: true };
+  if (fits.length > 0) {
+    const least = [...fits].sort((a, b) => covered(boxes[a]) - covered(boxes[b]))[0]!;
+    return { side: least, fixed: true };
+  }
+  return { side: "bottom", fixed: false };
 }

@@ -137,6 +137,8 @@ export const chartReserve = 320;
  * margin (16).
  */
 export const chartTail = 73;
+/** Below the drawing's top down to the key: the column heads (24) and the gap to the key (12). */
+const chartKeyHead = 36;
 /** The key's first line before it is measured: one line of the key's type. */
 const keyLineDefault = 20;
 
@@ -345,12 +347,14 @@ function useElementWidth(): [number | null, (node: HTMLDivElement | null) => voi
 
 /**
  * Where the drawing starts in the page, at the page's top (null before the first measure): the
- * header above it is one or two headline lines and the band when shown (round 4, §3). Read after
- * every render; the drawing's own height never moves it.
+ * header above it is one or two headline lines and the band when shown (round 4, §3). Latched per
+ * view (`view`: its root and width), as the key line is (round 5, C): it only grows within one view,
+ * since the headline's words follow the layout and so the chart's height, and a top that followed
+ * them both ways could swing the drawing between two heights.
  */
-function useChartTop(): [number | null, (node: HTMLDivElement | null) => void] {
+export function useChartTop(view: string): [number | null, (node: HTMLDivElement | null) => void] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [top, setTop] = useState<number | null>(null);
+  const [seen, setSeen] = useState<{ view: string; top: number } | null>(null);
   useLayoutEffect(() => {
     if (!node) return undefined;
     let scroller: HTMLElement | null = node.parentElement;
@@ -365,7 +369,13 @@ function useChartTop(): [number | null, (node: HTMLDivElement | null) => void] {
       const next = Math.round(node.getBoundingClientRect().top + scrolled);
       // A move of a pixel is noise (a rounding of the header's lines): only a real one lays out again.
       if (next > 0)
-        setTop((before) => (before === null || Math.abs(next - before) > 1 ? next : before));
+        setSeen((before) =>
+          before === null || before.view !== view
+            ? { view, top: next }
+            : next > before.top + 1
+              ? { view, top: next }
+              : before
+        );
     };
     read();
     // The header above the drawing wraps with the frame's width: follow the frame's size.
@@ -374,8 +384,8 @@ function useChartTop(): [number | null, (node: HTMLDivElement | null) => void] {
     const observer = new ResizeObserver(read);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [node]);
-  return [top, setNode];
+  }, [node, view]);
+  return [seen !== null && seen.view === view ? seen.top : null, setNode];
 }
 
 /**
@@ -553,9 +563,11 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     () => new Set((openArea?.children ?? []).map((node) => node.key)),
     [openArea]
   );
-  const [chartTop, chartTopRef] = useChartTop();
-  const [keyLine, keyLineRef] = useKeyLineHeight(`${viewKey ?? ""}:${chartWidth ?? 0}:${hoist}`);
-  const chartHeight = arvoreChartHeight(viewportHeight, chartTop, keyLine);
+  const viewOf = `${viewKey ?? ""}:${chartWidth ?? 0}:${hoist}`;
+  const [chartTop, chartTopRef] = useChartTop(viewOf);
+  const [keyLine, keyLineRef] = useKeyLineHeight(viewOf);
+  const [keyAll, keyAllRef] = useKeyLineHeight(viewOf);
+  const chartHeight = arvoreChartHeight(viewportHeight, chartTop, keyLine, keyAll);
 
   const headlineKeys = useMemo(
     () => (viewRoot ? arvHeadlineKeys(viewRoot) : new Set<string>()),
@@ -822,15 +834,16 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         text: t("map.shape.key.loud", { values: share })
       }
     );
-    // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too).
+    // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too). The
+    // first line holds what the drawing needs most (round 5, §3): height, fills, strip, direct notes.
+    if (layout.parts.some((part) => part.strip))
+      keyItems.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
     if (
       layout.parts.some(
         (part) => part.kind === "direct" || part.lines.some((line) => line.swatches?.length)
       )
     )
       keyItems.push({ id: "direct", mark: <DashedSwatch />, text: t("map.shape.key.direct") });
-    if (layout.parts.some((part) => part.strip))
-      keyItems.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
     if (layout.parts.some((part) => part.path))
       keyMore.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
     if (layout.parts.some((part) => part.marks.some((mark) => mark.kind === "warn")))
@@ -866,7 +879,15 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         {layout.unnamed.length > 0 ? (
           <p className="m-0 mt-1 text-xs text-muted-foreground" data-arvore-unnamed="">
             {t("map.shape.unnamed", {
-              values: { names: layout.unnamed.map((node) => node.name).join(", ") }
+              // Six names at most, then "e mais N" (round 5, D).
+              values: {
+                names: [
+                  ...layout.unnamed.slice(0, 6).map((node) => node.name),
+                  ...(layout.unnamed.length > 6
+                    ? [arvWords(t).andMore(layout.unnamed.length - 6)]
+                    : [])
+                ].join(", ")
+              }
             })}
           </p>
         ) : null}
@@ -906,7 +927,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                 switchLink={false}
                 howToRead={
                   keyItems.length > 0 ? (
-                    <div className="grid min-w-0 gap-0.5" data-arvore-key="">
+                    <div ref={keyAllRef} className="grid min-w-0 gap-0.5" data-arvore-key="">
                       <div ref={keyLineRef} className="min-w-0">
                         <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
                       </div>
@@ -1085,12 +1106,11 @@ function DashedSwatch() {
 /** The subtopic strip in the key: its track and three segments by size, one per fill. */
 function StripSwatch() {
   return (
-    <svg width={20} height={10} viewBox="0 0 20 10" className="block">
-      <rect x={0} y={0} width={20} height={10} rx={2} style={{ fill: "var(--viz-cell-0)" }} />
-      <rect x={1} y={4} width={18} height={6} rx={1} style={{ fill: "var(--text-tertiary)" }} />
-      <rect x={2} y={5} width={8} height={4} style={{ fill: "var(--viz-cell-2)" }} />
-      <rect x={11} y={5} width={4} height={4} style={{ fill: "var(--viz-cell-1)" }} />
-      <rect x={16} y={5} width={2} height={4} style={{ fill: "var(--viz-cell-0)" }} />
+    // As drawn (round 5, §1): filled segments 2 px apart on a row's fill, widths by notes.
+    <svg width={22} height={12} viewBox="0 0 22 12" className="block">
+      <rect x={0} y={0} width={22} height={12} rx={2} style={{ fill: "var(--viz-cell-1)" }} />
+      <rect x={2} y={4} width={10} height={6} rx={1} style={{ fill: "var(--viz-cell-2)" }} />
+      <rect x={14} y={4} width={6} height={6} rx={1} style={{ fill: "var(--viz-cell-0)" }} />
     </svg>
   );
 }
@@ -1335,19 +1355,26 @@ function ArvReadout({
 }
 
 /**
- * The drawing's height: the window less the page above the drawing (measured) and the tail below it
- * down to the key's first line; before a measure, the window less the fixed reserve. Within bounds.
+ * The drawing's height (round 5, §3): the window less the page above the drawing (measured) and the
+ * tail below it down to the whole key (`keyAll`, both lines) when the drawing keeps its least height
+ * so; else down to the key's first line only, with the second line pushed wholly past the window's
+ * edge, so the cut falls between the lines, never through one. Before a measure, the window less the
+ * fixed reserve. Within bounds.
  */
 export function arvoreChartHeight(
   viewportHeight: number,
   chartTop: number | null = null,
-  keyLine = keyLineDefault
+  keyLine = keyLineDefault,
+  keyAll = keyLine
 ): number {
-  const room =
-    chartTop === null
-      ? viewportHeight - chartReserve
-      : viewportHeight - chartTop - chartTail - keyLine;
-  return Math.round(Math.min(chartHeightMax, Math.max(chartHeightMin, room)));
+  const bound = (room: number) =>
+    Math.round(Math.min(chartHeightMax, Math.max(chartHeightMin, room)));
+  if (chartTop === null) return bound(viewportHeight - chartReserve);
+  const whole = viewportHeight - chartTop - chartTail - Math.max(keyLine, keyAll);
+  if (whole >= chartHeightMin || keyAll <= keyLine + 0.5) return bound(whole);
+  // Line 1 ends at the window's edge and line 2 starts past it: the heads, the gap to the key, line 1
+  // and the 2 px between the key's lines below the drawing.
+  return bound(viewportHeight - chartTop - chartKeyHead - keyLine - 2);
 }
 
 /** A roll's tooltip (round 4, §4): one member a line, its count and its own "+N". */

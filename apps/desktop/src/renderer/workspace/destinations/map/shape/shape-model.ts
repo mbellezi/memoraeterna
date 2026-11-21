@@ -793,8 +793,8 @@ export interface ArvMeter {
   value: number;
   max: number;
   limit: number;
-  /** The healthy band drawn on the scale (2-12 children, 7-16 areas: round 4, §4). */
-  band: { min: number; max: number };
+  /** The healthy band drawn on the scale (2-12 children, 7-16 areas: round 4, §4), its ends labelled. */
+  band: { min: number; max: number; labels: readonly [string, string] };
   valueText: string;
 }
 
@@ -814,7 +814,10 @@ function fanMeter(
     label,
     value,
     limit,
-    band,
+    band: {
+      ...band,
+      labels: [formatCount(t.locale, band.min), formatCount(t.locale, band.max)] as const
+    },
     max: Math.max(band.max + 2, limit, value + 1),
     valueText: t(low ? "map.shape.readout.meterValueLow" : "map.shape.readout.meterValue", {
       values: { count: formatCount(t.locale, value), limit: formatCount(t.locale, limit) }

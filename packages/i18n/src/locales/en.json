@@ -5385,10 +5385,10 @@
       "areasOther": "{count} areas",
       "band": {
         "back": "Back to {name} · Esc",
-        "hoistBusy": "Opened at {name}, the area with the most new notes · Esc: whole tree",
-        "hoistHere": "Opened at {name}, where you were · Esc: whole tree",
-        "narrowBusy": "The whole tree does not fit this width: opened at {name}, the area with the most new notes · Esc: whole tree",
-        "narrowHere": "The whole tree does not fit this width: opened at {name}, where you were · Esc: whole tree",
+        "hoistBusy": "The tree has {count} topics and subtopics; we opened at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "hoistHere": "The tree has {count} topics and subtopics; we opened at {name}, where you were. Esc shows the whole tree.",
+        "narrowBusy": "The tree does not fit this width; we opened at {name}, the area with the most new notes. Esc shows the whole tree.",
+        "narrowHere": "The tree does not fit this width; we opened at {name}, where you were. Esc shows the whole tree.",
         "showWhole": "Show the whole tree"
       },
       "chartLabel": "Tree: height is notes, depth runs left to right, colour is the share that arrived in 7 days. Arrows move, Enter opens a branch.",
@@ -5413,7 +5413,7 @@
         "openOnlyHere": "subtopics only in {name}, where you were (↵ opens another area)",
         "quiet": "under {share}",
         "rolled": "Small parts appear together on one line, in size order ({counts})",
-        "strip": "strip = subtopics, by size",
+        "strip": "strip = subtopics: width = notes, colour = % new",
         "warn": "warning"
       },
       "kicker": {

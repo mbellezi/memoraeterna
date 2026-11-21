@@ -16,6 +16,7 @@ export function Tooltip({
   side = "bottom",
   align = "center",
   collisionBoundary,
+  avoidCollisions = true,
   tone = "inverse",
   portal = true,
   className,
@@ -29,6 +30,8 @@ export function Tooltip({
   align?: ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>["align"];
   /** The element the tooltip stays inside (it flips to the side that fits); the viewport by default. */
   collisionBoundary?: Element | null;
+  /** False keeps the tooltip on `side` even where it would collide (the caller chose a side that fits). */
+  avoidCollisions?: boolean;
   /**
    * "inverse" (default): the dark-on-light chip for a control's name. "raised": the app's raised
    * surface with its border, for a longer text that belongs to the content (a chart's cut label).
@@ -43,6 +46,7 @@ export function Tooltip({
       align={align}
       sideOffset={6}
       collisionPadding={8}
+      avoidCollisions={avoidCollisions}
       {...(collisionBoundary ? { collisionBoundary } : {})}
       className={cn(
         "z-50 flex items-center gap-2 rounded-md text-xs font-medium shadow-[var(--shadow-pop)]",

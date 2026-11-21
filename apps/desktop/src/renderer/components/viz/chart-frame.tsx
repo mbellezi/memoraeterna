@@ -204,7 +204,9 @@ export function ChartFrame({
         </header>
         {zoomOut && ready ? (
           <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
-            <span className="min-w-0 flex-1">{zoomOut.text}</span>
+            {/* A sentence keeps 26 rem before it shares its line: in a narrow frame the button goes
+                under it, so the sentence takes two lines rather than three (T213 round 5). */}
+            <span className="min-w-0 flex-1 basis-[26rem] [text-wrap:pretty]">{zoomOut.text}</span>
             <Button variant="secondary" size="sm" onClick={zoomOut.onAction}>
               {zoomOut.action}
             </Button>

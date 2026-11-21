@@ -5385,10 +5385,10 @@
       "areasOther": "{count} domaines",
       "band": {
         "back": "Revenir à {name} · Échap",
-        "hoistBusy": "Ouvert sur {name}, le domaine qui a le plus de nouvelles notes · Échap : arbre entier",
-        "hoistHere": "Ouvert sur {name}, où vous étiez · Échap : arbre entier",
-        "narrowBusy": "L’arbre entier ne tient pas dans cette largeur : ouvert sur {name}, le domaine qui a le plus de nouvelles notes · Échap : arbre entier",
-        "narrowHere": "L’arbre entier ne tient pas dans cette largeur : ouvert sur {name}, où vous étiez · Échap : arbre entier",
+        "hoistBusy": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
+        "hoistHere": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
+        "narrowBusy": "L’arbre ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
+        "narrowHere": "L’arbre ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
         "showWhole": "Voir l’arbre entier"
       },
       "chartLabel": "Arbre : la hauteur est le nombre de notes, la profondeur va de gauche à droite, la couleur est la part arrivée en 7 jours. Les flèches déplacent, Entrée ouvre une branche.",
@@ -5413,7 +5413,7 @@
         "openOnlyHere": "sous-sujets seulement dans {name}, où vous étiez (↵ ouvre un autre domaine)",
         "quiet": "moins de {share}",
         "rolled": "Les petites parties apparaissent ensemble sur une ligne, par taille ({counts})",
-        "strip": "bande = sous-sujets, par taille",
+        "strip": "bande = sous-sujets : largeur = notes, couleur = % nouvelle",
         "warn": "avertissement"
       },
       "kicker": {

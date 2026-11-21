@@ -714,7 +714,11 @@ function TopicConnections(props: ContextTabProps) {
           onOpen={onOpen}
           // The path runs root first, the topic last: an area sits right under the root.
           {...(read.status === "ready" && read.value
-            ? { level: read.value.path.length <= 2 ? ("area" as const) : ("topic" as const) }
+            ? {
+                level: read.value.path.length <= 2 ? ("area" as const) : ("topic" as const),
+                // The loading rows are as many as will load (round 5).
+                childCount: Math.max(1, read.value.counts.subtopics)
+              }
             : {})}
         />
       }

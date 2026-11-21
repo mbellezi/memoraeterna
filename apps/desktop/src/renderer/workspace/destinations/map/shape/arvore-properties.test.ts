@@ -299,19 +299,21 @@ function checkRects(
 }
 
 /**
- * The frame's one linear scale, read from the rectangles (round 4, §1): every unprotected block of a
- * column is drawn at (height + gap) / notes = the frame's px per note within 1 px, but for the floors
- * (an area under 20 px, direct notes under 18 px) and at most one lender per list (the largest block,
- * beside a roll, giving it at most 18 px); within a column no unprotected block is taller than one with
- * more notes; the ruler's ticks are evenly spaced. `protectedKeys` are the cells on the way to the
- * origin, the selection and the headline's subjects, computed here from the tree.
+ * The frame's one linear scale, read from the rectangles (round 5, B): within a list of siblings, an
+ * unprotected block with more notes is never shorter than one with fewer (no exemption), and every
+ * unprotected block is drawn within 15 % of its notes at the frame's px per note, but for the floors
+ * (an area under 20 px, direct notes under 18 px, a row under 16 px, drawn at the floor); the ruler's
+ * ticks are evenly spaced. `keys` are the origin, the selection and the headline's subjects; the cells
+ * on the way to them are protected, computed here from the tree. Returns the worst error.
  */
 function checkScale(
   layout: ArvLayout,
   roots: readonly ArvNode[],
   keys: readonly (string | null)[],
-  label: string
-) {
+  label: string,
+  bound = 0.15,
+  protectedBound = 0.5
+): number {
   const k = (layout.y1 - layout.y0) / layout.total;
   const protectedKeys = new Set<string>();
   for (const key of keys)
@@ -322,62 +324,50 @@ function checkScale(
   );
   const floorOf = (part: ArvPart) =>
     part.kind === "direct" ? 20 : part.node!.depth === 1 ? 22 : 18;
-  const groups = new Map<string, ArvPart[]>();
-  for (const part of layout.parts) {
-    const id = part.parentId ?? "root";
-    groups.set(id, [...(groups.get(id) ?? []), part]);
-  }
-  const lenders = new Set<string>();
-  const lent = new Map<string, number>();
+  // A list that holds a protected cell (or sits under one that did) pays its floor whatever it costs:
+  // the origin and the selection stay drawn, so its bound is the looser one.
+  const paysProtected = (part: ArvPart): boolean => {
+    for (let at: ArvPart | undefined = part; at;) {
+      const parentId: string | null = at.parentId;
+      if (
+        layout.parts.some(
+          (each) =>
+            each.parentId === parentId && each.node !== null && protectedKeys.has(each.node.key)
+        )
+      )
+        return true;
+      at = parentId ? layout.byId.get(parentId) : undefined;
+    }
+    return false;
+  };
+  let worst = 0;
   for (const part of blocks) {
     const drawn = part.h + arvoreGap;
     const honest = part.notes * k;
-    if (Math.abs(drawn - honest) <= 1) continue;
-    if (honest < floorOf(part) && Math.abs(drawn - floorOf(part)) <= 1) continue;
-    // A lender: shorter by at most 18 px, the largest unprotected block of a list with a roll.
-    const siblings = groups.get(part.parentId ?? "root")!;
-    const largest = siblings
-      .filter((each) => each.kind !== "roll" && each.node && !protectedKeys.has(each.node.key))
-      .sort((a, b) => b.notes - a.notes)[0];
-    const lifted = siblings
-      .filter((each) => each.kind !== "roll" && each.node && each.id !== part.id)
-      .reduce((sum, each) => sum + Math.max(0, each.h + arvoreGap - each.notes * k), 0);
-    // A lender's own largest child lends its parent's pixels in turn (one chain).
-    const parent = part.parentId ? layout.byId.get(part.parentId) : undefined;
-    const passed = parent ? Math.max(0, parent.notes * k - (parent.h + arvoreGap)) : 0;
+    // At a floor: lifted to its kind's least span (or an ordering tie with one).
+    if (drawn > honest && honest < floorOf(part) + 2) continue;
+    const error = Math.abs(drawn - honest) / honest;
+    const free = !paysProtected(part);
+    if (free) worst = Math.max(worst, error);
     expect(
-      // The largest block lending, or a roll of one drawn as its member (no roll in the list).
-      ((part.id === largest?.id && drawn < honest) ||
-        !siblings.some((each) => each.kind === "roll")) &&
-        Math.abs(honest - drawn) <= 18 + lifted + passed + 0.5,
+      error,
       `${label} ${part.node!.name}: ${drawn.toFixed(1)} px for ${part.notes} notes (${honest.toFixed(1)})`
-    ).toBe(true);
-    // At most the lender and the roll of one it pays, per list.
-    const group = part.parentId ?? "root";
-    lent.set(group, (lent.get(group) ?? 0) + 1);
-    expect(lent.get(group)!, `${label} three off the scale`).toBeLessThanOrEqual(2);
-    lenders.add(part.parentId ?? "root");
+    ).toBeLessThanOrEqual((free ? bound : protectedBound) + 0.005);
   }
-  // Within a column, more notes is never shorter (lenders and floors aside).
-  const byColumn = new Map<number, ArvPart[]>();
-  for (const part of blocks)
-    byColumn.set(part.column, [...(byColumn.get(part.column) ?? []), part]);
-  for (const [column, list] of byColumn) {
-    const honest = list
-      .filter(
-        (part) =>
-          !lenders.has(part.parentId ?? "root") || part.notes * k - (part.h + arvoreGap) <= 1
-      )
-      .sort((a, b) => a.notes - b.notes);
-    for (let at = 1; at < honest.length; at += 1)
-      if (honest[at]!.notes > honest[at - 1]!.notes)
-        expect(
-          honest[at]!.h + 1,
-          `${label} c${column} ${honest[at]!.id} vs ${honest[at - 1]!.id}`
-        ).toBeGreaterThanOrEqual(
-          Math.min(honest[at - 1]!.h, honest[at - 1]!.notes * k - arvoreGap)
-        );
+  // Within a list, more notes is never shorter.
+  const groups = new Map<string, ArvPart[]>();
+  for (const part of blocks) {
+    const id = part.parentId ?? "root";
+    groups.set(id, [...(groups.get(id) ?? []), part]);
   }
+  for (const list of groups.values())
+    for (const a of list)
+      for (const b of list)
+        if (a.notes > b.notes)
+          expect(
+            a.h + 0.5,
+            `${label} ${a.id} (${a.notes}) vs ${b.id} (${b.notes})`
+          ).toBeGreaterThanOrEqual(b.h);
   // Evenly spaced ticks: one step in px for every tick but the closing one.
   const ys = layout.ticks.slice(0, -1).map((tick) => tick.y);
   for (let at = 2; at < ys.length; at += 1)
@@ -385,6 +375,10 @@ function checkScale(
       Math.abs(ys[at]! - ys[at - 1]! - (ys[1]! - ys[0]!)),
       `${label} tick ${at}`
     ).toBeLessThanOrEqual(0.15);
+  // A row names its subtopics or draws their strip, not both (round 5, §1).
+  for (const part of layout.parts)
+    expect(part.strip && part.named > 0, `${label} ${part.id} strip and names`).toBe(false);
+  return worst;
 }
 
 /** The record's trees (`scripts/screens/fixtures/tree.ts`), read at run time as the screens do. */
@@ -441,10 +435,12 @@ describe("layoutArvore over generated trees", () => {
         const here = layout.hereId ? layout.byId.get(layout.hereId) : undefined;
         expect(here?.kind, `seed ${seed} (${tree.shape}) ${width}`).toBe("row");
         expect(here!.h, `seed ${seed}`).toBeGreaterThanOrEqual(16 - 0.05);
-        // S2 (round 4, §5): the origin wraps to its block's lines before any cut.
+        // S2 (round 4, §5): the origin wraps to its block's lines before any cut; where its list
+        // could pay two lines only (round 5, B), it fills both and is cut last.
         const origin = layout.byId.get(tree.originKey);
-        if (origin)
+        if (origin && layout.stats.cappedNames === 0)
           expect(origin.cut, `seed ${seed} ${width}: ${text(layout, origin.id)}`).toBe(false);
+        if (origin?.cut) expect(origin.lines.length, `seed ${seed} ${width}`).toBeGreaterThan(1);
         // Never in a roll: drawn, or under the deepest drawn cell on its way.
         expect(
           layout.parts.some((part) => part.members.some((m) => m.key === tree.originKey)),
@@ -507,7 +503,7 @@ describe("the review's cases (B3, S1, S2)", () => {
     ).toBe(false);
   });
 
-  it("never rolls a large sibling with a tiny one (B3): the first column lends, a deeper list names", () => {
+  it("never rolls a large sibling with a tiny one (B3): the others pay its floor in proportion", () => {
     const three = lay([
       node("A", 400, [node("a1", 250), node("a2", 150)]),
       node("B", 300, [node("b1", 200), node("b2", 100)]),
@@ -521,13 +517,113 @@ describe("the review's cases (B3, S1, S2)", () => {
         node("z", 2)
       ])
     ]);
-    // z (1.5 px) cannot be read and y is far past the threshold: the area lists its topics itself.
-    const area = deeper.parts.find((part) => part.node?.name === "Área")!;
-    expect(area.leaf).toBe(true);
-    expect(area.inline?.map((each) => each.name)).toBeUndefined();
+    // z (1.5 px) is drawn at 16 px; x and y give the pixels in proportion, so neither is rolled
+    // and the larger stays the taller.
+    const at = (name: string) => deeper.parts.find((part) => part.node?.name === name)!;
+    expect(at("Área").leaf).toBe(false);
     expect(
       deeper.parts.some((part) => part.kind === "roll" && part.members.some((m) => m.name === "y"))
     ).toBe(false);
+    expect(at("z").h).toBeCloseTo(16, 0);
+    expect((at("x").h + arvoreGap) / 400).toBeCloseTo((at("y").h + arvoreGap) / 300, 3);
+    checkScale(
+      deeper,
+      deeper.parts.filter((p) => p.column === 0).map((p) => p.node!),
+      [],
+      "B3"
+    );
+  });
+
+  // The verifier's inputs (round 5, A and B): `scratchpad/probe/p4.probe.ts` and its fuzz.
+  it("keeps the origin out of the first column's roll when every block that could pay is protected (A)", () => {
+    const memoria = node("Memória", 300, [node("a1", 200, [], 0, 2), node("a2", 100, [], 0, 2)]);
+    const origin = node("Licenças", 9);
+    const roots = [memoria, origin, node("Poesia", 8), node("Intervalos", 4), node("Métodos", 2)];
+    const layout = lay(roots, {
+      width: 900,
+      height: 577,
+      originKey: origin.key,
+      pathKeys: new Set([origin.key]),
+      alsoKeep: new Set([memoria.key])
+    });
+    expect(layout.byId.get(origin.key)?.kind).toBe("row");
+    expect(layout.parts.some((part) => part.members.some((m) => m.key === origin.key))).toBe(false);
+    checkScale(layout, roots, [origin.key, memoria.key], "A");
+    // Two areas, the selection the large one and the origin the small one.
+    const big = node("Memória", 155);
+    const small = node("Licenças", 5);
+    const two = lay([big, small], {
+      width: 701,
+      height: 843,
+      selectedKey: big.key,
+      originKey: small.key,
+      pathKeys: new Set([small.key])
+    });
+    expect(two.byId.get(small.key)?.kind).toBe("row");
+    expect(two.byId.get(big.key)?.kind).toBe("row");
+  });
+
+  it("never draws a block shorter than a sibling with fewer notes, lenders included (B)", () => {
+    const cases: [
+      string,
+      ArvNode[],
+      { origin?: string; sel?: string; also?: string },
+      number,
+      number
+    ][] = [];
+    {
+      const a = node("Memória", 941, [node("a", 941, [], 0, 2)]);
+      const o = node("Procedimentos experimentais de memória de longo prazo", 50);
+      const s = node("Sílabas", 30);
+      cases.push([
+        "b",
+        [a, node("Ciência aberta", 377), node("Curva", 232), o, s],
+        { origin: o.key, sel: s.key },
+        751,
+        412
+      ]);
+    }
+    {
+      const o = node("Licenças", 5);
+      const s = node("Procedimentos experimentais de memória de longo prazo", 1);
+      cases.push([
+        "b2",
+        [node("Ciência aberta", 258), node("Medida", 45), node("Árabe", 35), o, s],
+        { origin: o.key, sel: s.key },
+        733,
+        381
+      ]);
+    }
+    {
+      const a = node("Ciência aberta", 399);
+      const s = node("Licenças", 1);
+      cases.push([
+        "c",
+        [a, node("Procedimentos", 104), node("Árabe", 61), s],
+        { sel: s.key, also: a.key },
+        1005,
+        392
+      ]);
+    }
+    {
+      // The fuzz's 369 notes at 131 px above 364 at 179 px: twelve areas, two protected.
+      const notes = [369, 364, 305, 218, 173, 125, 99, 78, 6, 5];
+      const roots = notes.map((n, index) => node(`Área ${index}`, n));
+      cases.push(["fuzz17", roots, { sel: roots[3]!.key, origin: roots[9]!.key }, 540, 865]);
+    }
+    for (const [label, roots, keys, width, height] of cases) {
+      const layout = lay(roots, {
+        width,
+        height,
+        selectedKey: keys.sel ?? null,
+        originKey: keys.origin ?? null,
+        pathKeys: new Set(keys.origin ? [keys.origin] : []),
+        ...(keys.also ? { alsoKeep: new Set([keys.also]) } : {})
+      });
+      for (const key of [keys.origin, keys.sel])
+        if (key) expect(layout.byId.get(key)?.kind, `${label} ${key}`).toBe("row");
+      checkScale(layout, roots, [keys.origin ?? null, keys.sel ?? null, keys.also ?? null], label);
+    }
   });
 
   it("keeps an origin with a long name whole in a narrow first column (the verifier's case, §5)", () => {
@@ -589,7 +685,7 @@ describe("the review's cases (B3, S1, S2)", () => {
       if (h < 40) expect(said).not.toMatch(/subtópicos/u);
       if (drawn.strip) {
         const bottom = Math.max(...drawn.lines.map((line) => line.top + line.lh));
-        expect(bottom).toBeLessThanOrEqual(drawn.y + drawn.h - 8 + 0.5);
+        expect(bottom).toBeLessThanOrEqual(drawn.y + drawn.h - 10 + 0.5);
       }
       for (const line of drawn.lines)
         expect(line.x + line.width).toBeLessThanOrEqual(drawn.x + drawn.w + 0.5);

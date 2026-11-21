@@ -5385,10 +5385,10 @@
       "areasOther": "{count} áreas",
       "band": {
         "back": "Voltar a {name} · Esc",
-        "hoistBusy": "Abrimos em {name}, a área com mais notas novas · Esc: árvore inteira",
-        "hoistHere": "Abrimos em {name}, onde você estava · Esc: árvore inteira",
-        "narrowBusy": "A árvore inteira não cabe nesta largura: abrimos em {name}, a área com mais notas novas · Esc: árvore inteira",
-        "narrowHere": "A árvore inteira não cabe nesta largura: abrimos em {name}, onde você estava · Esc: árvore inteira",
+        "hoistBusy": "A árvore tem {count} tópicos e subtópicos; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
+        "hoistHere": "A árvore tem {count} tópicos e subtópicos; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
+        "narrowBusy": "A árvore não cabe nesta largura; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
+        "narrowHere": "A árvore não cabe nesta largura; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
         "showWhole": "Ver a árvore inteira"
       },
       "chartLabel": "Árvore: altura é notas, a profundidade vai da esquerda para a direita, a cor é a parte que chegou em 7 dias. Setas movem, Enter abre um ramo.",
@@ -5413,7 +5413,7 @@
         "openOnlyHere": "subtópicos só em {name}, onde você estava (↵ abre outra área)",
         "quiet": "menos de {share}",
         "rolled": "Partes pequenas aparecem juntas numa linha, em ordem de tamanho ({counts})",
-        "strip": "faixa = subtópicos, por tamanho",
+        "strip": "faixa = subtópicos: largura = notas, cor = % nova",
         "warn": "aviso"
       },
       "kicker": {

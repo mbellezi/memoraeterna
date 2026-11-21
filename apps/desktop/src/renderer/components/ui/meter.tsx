@@ -21,9 +21,11 @@ export interface MeterProps {
   /**
    * A healthy band on the scale (a measure with a least and a most, "2-12 tópicos"): the track is
    * drawn darker between them and the band's start gets a tick too, so a value below it reads as
-   * short and one past the limit as over.
+   * short and one past the limit as over. `labels`, when given, are the band's two ends in the
+   * person's language ("2", "12"), set under the track at their places (the value words say it all
+   * for assistive technology, so they are hidden from it).
    */
-  band?: { min: number; max: number };
+  band?: { min: number; max: number; labels?: readonly [string, string] };
   /**
    * The value in text, always ("7 · limite 6", "42 %", "3 de 12"). The caller writes it in the
    * person's language; it is also the accessible value text. A bar never stands alone.
@@ -207,6 +209,19 @@ export function Meter({
           />
         ) : null}
       </div>
+      {band?.labels && known ? (
+        <div aria-hidden="true" data-part="band-labels" className="relative h-4 min-w-0">
+          {([band.min, band.max] as const).map((at, index) => (
+            <span
+              key={index}
+              className="absolute top-0 -translate-x-1/2 text-xs leading-4 text-muted-foreground tabular-nums"
+              style={{ left: `${share(at, min, max)}%` }}
+            >
+              {band.labels![index]}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
