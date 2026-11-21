@@ -12,7 +12,7 @@ import type { Translator } from "@app/i18n";
 import { closePanelPriority, subscribeClosePanel } from "../../lib/close-panel";
 import { navigationForAddress } from "../../lib/object-navigation";
 import type { PanelLoadState } from "../../workspace/PanelFrame";
-import { useObjectOpener, type OpenableNavigation } from "../WhereIsThis";
+import { useObjectOpener, type OpenableNavigation } from "../reading/WhereIsThis";
 import { InboxController } from "./inbox-controller";
 import { inboxCommand, reclaimsFocus } from "./inbox-keys";
 import { previousPanelTarget } from "./inbox-model";

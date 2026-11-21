@@ -3,9 +3,9 @@ import { ExternalLink, FileText, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
-import { StanceGlyph } from "../../../components/glyphs";
-import { MarkdownPreview, markdownHasText } from "../../../components/MarkdownEditor";
-import { SourceRelationsList } from "../../../components/SourceRelationsList";
+import { StanceGlyph } from "../../../components/ui/glyphs";
+import { MarkdownPreview, markdownHasText } from "../../../components/reading/MarkdownEditor";
+import { SourceRelationsList } from "../../../components/relations/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { TagBadges } from "../../../components/ui/tag-input";

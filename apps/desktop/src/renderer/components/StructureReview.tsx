@@ -24,7 +24,7 @@ import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { SourceMetadataPreview } from "./SourceMetadataPreview";
 import { CreatorFields } from "./CreatorFields";
-import { MarkdownPreview } from "./MarkdownEditor";
+import { MarkdownPreview } from "./reading/MarkdownEditor";
 
 export function StructureReview({
   structure,

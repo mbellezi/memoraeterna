@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { NotePageNote } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { MarkdownPreview } from "../MarkdownEditor";
+import { MarkdownPreview } from "../reading/MarkdownEditor";
 
 /** The note's text, read-only, when it says more than the idea statement. */
 export function NoteBodyText({

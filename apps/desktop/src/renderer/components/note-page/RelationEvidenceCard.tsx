@@ -5,7 +5,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
-import { StanceGlyph } from "../glyphs";
+import { StanceGlyph } from "../ui/glyphs";
 import { Button } from "../ui/button";
 import { NoteRefText } from "./NoteRefText";
 import {

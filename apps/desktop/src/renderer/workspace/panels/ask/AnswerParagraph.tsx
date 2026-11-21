@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph } from "../../../components/glyphs";
+import { ObjectKindGlyph } from "../../../components/ui/glyphs";
 import { cn } from "../../../lib/cn";
 import { ObjectLink, useObjectLinkContext } from "../../ObjectLink";
 import { parseMarkdownObjectLink } from "../../ObjectLinkModel";

@@ -11,7 +11,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
-import { RelationStanceLabel } from "../../../../components/RelationStanceLabel";
+import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import type { BranchCursorItem, BranchModel } from "./branch-model";

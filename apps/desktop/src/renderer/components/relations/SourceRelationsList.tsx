@@ -12,7 +12,7 @@ import {
   explanationAfter,
   explanationErrorKind,
   type ExplanationState
-} from "./note-page/note-page-model";
+} from "../note-page/note-page-model";
 import { SourceRelationExplanation } from "./SourceRelationExplanation";
 import {
   asksForSourceExplanation,

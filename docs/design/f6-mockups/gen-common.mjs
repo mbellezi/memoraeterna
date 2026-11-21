@@ -1,5 +1,5 @@
 // Shared shell for the final mockups: tokens (dark default, light under data-theme="light"), embedded fonts,
-// glyph symbols (paths of apps/desktop/src/renderer/components/glyphs.tsx), rail, top bar, Map header.
+// glyph symbols (paths of apps/desktop/src/renderer/components/ui/glyphs.tsx), rail, top bar, Map header.
 import { fontData, htmlText, textWidth, esc, r1 } from "./gen-lib.mjs";
 
 export const tokens = {

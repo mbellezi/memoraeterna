@@ -10,7 +10,7 @@ import { useRelationsPulse } from "../../lib/relations-pulse";
 import { useTopicsPulse } from "../../lib/topics-pulse";
 import { recordView, viewsToRecord, type OpenedObject } from "../../lib/view-history";
 import { dispatchWindowNavigation, subscribeWindowNavigation } from "../../lib/window-navigation";
-import { useObjectOpener, type OpenableNavigation } from "../WhereIsThis";
+import { useObjectOpener, type OpenableNavigation } from "../reading/WhereIsThis";
 import type { NoteEditing } from "./NoteHeader";
 import { NoteLeaveDialog } from "./NoteLeaveDialog";
 import { NotePageView, type NotePageLoad } from "./NotePageView";

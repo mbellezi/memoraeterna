@@ -12,7 +12,7 @@ import {
   followEditorialConflicts,
   followLayout,
   followWikiStatus
-} from "../../../components/obsidian-followers";
+} from "./obsidian/obsidian-followers";
 import { readOnEvents, settingsTouch, watchObsidianSync } from "../../../lib/status-followers";
 import { useSettings } from "../../settings-context";
 

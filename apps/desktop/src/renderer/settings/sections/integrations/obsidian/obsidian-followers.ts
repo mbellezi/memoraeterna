@@ -1,7 +1,7 @@
 import type { ObsidianLayoutConfig, ObsidianLayoutStatus } from "@app/integration-contracts";
-import type { AppSettings, DesktopApi, StorageSettings } from "../../shared/ipc";
-import type { AppEventApi } from "../lib/app-events";
-import { obsidianSyncEnded, readOnEvents, settingsTouch } from "../lib/status-followers";
+import type { AppSettings, DesktopApi, StorageSettings } from "../../../../../shared/ipc";
+import type { AppEventApi } from "../../../../lib/app-events";
+import { obsidianSyncEnded, readOnEvents, settingsTouch } from "../../../../lib/status-followers";
 
 /**
  * What the Obsidian cards follow on the bus (F5 D16): one initial read and one read after each

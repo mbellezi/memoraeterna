@@ -8,7 +8,7 @@ import { useAppEvent } from "../../../../lib/app-events";
 import { cn } from "../../../../lib/cn";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { relationTypeView, stanceTextClass } from "../../../../lib/relation-stance";
-import { ObjectKindGlyph, StanceGlyph } from "../../../../components/glyphs";
+import { ObjectKindGlyph, StanceGlyph } from "../../../../components/ui/glyphs";
 import { LineSample } from "../../../../components/graph/LineSamples";
 import { isWebGLAvailable } from "../../../../components/graph/webgl";
 import { Button } from "../../../../components/ui/button";

@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { MarkdownPreview } from "./MarkdownEditor";
+import { MarkdownPreview } from "./reading/MarkdownEditor";
 
 describe("reading surfaces use the serif reading token", () => {
   it("renders Markdown previews (source reader, wiki pages, answers) in the reading face", () => {

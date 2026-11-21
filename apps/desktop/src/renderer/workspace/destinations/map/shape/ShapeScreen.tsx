@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Translator } from "@app/i18n";
 
-import type { OpenableNavigation } from "../../../../components/WhereIsThis";
+import type { OpenableNavigation } from "../../../../components/reading/WhereIsThis";
 import type { PanelLoadState } from "../../../PanelFrame";
 import { ShapeController, type ShapeSnapshot } from "./shape-controller";
 import { ShapeView, type ShapeDisplay, type ShapeOrigin } from "./ShapeView";

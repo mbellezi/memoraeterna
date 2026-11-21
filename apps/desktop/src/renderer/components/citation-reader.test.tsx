@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { MarkdownPreview } from "./MarkdownEditor";
+import { MarkdownPreview } from "./reading/MarkdownEditor";
 
 describe("Markdown highlight", () => {
   const render = (value: string, highlight?: { start: number; end: number; id: string }) =>

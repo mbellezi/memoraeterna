@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 import type { ObjectResolved } from "@app/domain";
 
-import { MarkdownPreview } from "../components/MarkdownEditor";
+import { MarkdownPreview } from "../components/reading/MarkdownEditor";
 import { hoverCardOpenDelayMs } from "../components/ui/hover-card";
 import { ObjectCard, ObjectLink, ObjectLinkProvider, PlaceText } from "./ObjectLink";
 import {
