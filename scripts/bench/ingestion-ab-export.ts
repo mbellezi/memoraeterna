@@ -29,9 +29,15 @@ export interface Db {
 const exportCallSchema = callRowSchema.extend({
   status: z.string(),
   isRepair: z.boolean(),
-  /** Answered from the cassette (`monitoring_operations.token_usage ? 'cassette.replayed'`). */
-  replayed: z.boolean(),
+  /**
+   * Answered from the cassette (`monitoring_operations.token_usage ? 'cassette.replayed'`); null when the call has no
+   * monitoring row, which the tools never read as live (T182 review N6).
+   */
+  replayed: z.boolean().nullable(),
   lane: z.string().nullable(),
+  /** The call's route (`ai_task_runs.provider`, `model_id`): the arms must have run on one writer (review S6). */
+  provider: z.string().nullable(),
+  modelId: z.string().nullable(),
   deadlineOutcome: z.string().nullable(),
   durationMs: z.number().nonnegative(),
   inputTokens: z.number().nullable(),
@@ -82,7 +88,30 @@ export const armExportSchema = z.object({
   /** The distinct `knowledgeGraph` prompt fingerprints of the batch's ingestion runs (O1's pair rule). */
   graphPromptFingerprints: z.array(z.string()),
   /** Note relations of the run's sources (0 where A1 has some voids an arm). */
-  noteRelations: z.number().int().nonnegative()
+  noteRelations: z.number().int().nonnegative(),
+  /**
+   * T183's receipt of each source's graph generation (`knowledge_generations.metadata.window`): the proof that a lever
+   * arm ran windowed, at which size, and that a control did not (review S6). Empty on a build without the levers.
+   */
+  windowReceipts: z
+    .array(
+      z.object({
+        path: z.string(),
+        maxInputCharacters: z.number().nullable(),
+        promptVersion: z.string().nullable()
+      })
+    )
+    .default([]),
+  /** The sum of T183's `graph_window_coverage` operations (windows, passages, coverage repairs, unaccounted). */
+  windowCoverage: z
+    .object({
+      operations: z.number().int().nonnegative(),
+      windows: z.number().nonnegative(),
+      passages: z.number().nonnegative(),
+      coverageRepairs: z.number().nonnegative(),
+      unaccountedPassages: z.number().nonnegative()
+    })
+    .default({ operations: 0, windows: 0, passages: 0, coverageRepairs: 0, unaccountedPassages: 0 })
 });
 export type ArmExport = z.infer<typeof armExportSchema>;
 
@@ -138,14 +167,15 @@ export const exportQueries = {
             r.deadline_outcome as "deadlineOutcome", r.duration_ms as "durationMs",
             r.input_tokens as "inputTokens", r.output_tokens as "outputTokens", r.error,
             r.job_id as "jobId", r.started_at as "startedAt",
-            m.operation, m.sources, coalesce(m.replayed, false) as replayed
+            r.provider, r.model_id as "modelId",
+            m.operation, m.sources, m.replayed as replayed
      from ai_task_runs r
      left join lateral (select operation, sources, (token_usage ? 'cassette.replayed') as replayed
                         from monitoring_operations where ai_task_run_id = r.id
                         order by started_at limit 1) m on true
      where r.started_at >= $1
      order by r.started_at, r.id`,
-  jobs: `select j.id as "jobId",
+  jobs: `select distinct j.id as "jobId",
             coalesce(j.payload->>'sourceItemId', ir.source_item_id::text) as "sourceItemId"
      from jobs j
      left join ingestion_runs ir on ir.job_id = j.id or ir.id::text = j.payload->>'ingestionRunId'
@@ -176,6 +206,17 @@ export const exportQueries = {
      from ingestion_runs r where r.source_item_id = any($1::uuid[])
        and r.input_hashes->'promptFingerprints'->>'knowledgeGraph' is not null
      order by 1`,
+  windowReceipts: `select g.source_item_id as "sourceItemId", g.metadata->'window'->>'maxInputCharacters' as "maxInputCharacters",
+            g.metadata->'window'->>'promptVersion' as "promptVersion"
+     from knowledge_generations g
+     where g.source_item_id = any($1::uuid[]) and g.metadata ? 'window'
+     order by g.source_item_id, g.created_at`,
+  windowCoverage: `select count(*)::int as operations,
+            coalesce(sum((m.details->>'windows')::numeric), 0)::float8 as windows,
+            coalesce(sum((m.details->>'passages')::numeric), 0)::float8 as passages,
+            coalesce(sum((m.details->>'coverage_repairs')::numeric), 0)::float8 as "coverageRepairs",
+            coalesce(sum((m.details->>'unaccounted_passages')::numeric), 0)::float8 as "unaccountedPassages"
+     from monitoring_operations m where m.operation = 'graph_window_coverage' and m.started_at >= $1`,
   noteRelations: `select count(*)::int as count
      from atomic_note_relations r
      join atomic_notes sn on sn.id = r.source_atomic_note_id
@@ -256,7 +297,9 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
       startedAt: Date | string;
       operation: string | null;
       sources: Array<{ id: string }> | null;
-      replayed: boolean;
+      replayed: boolean | null;
+      provider: string | null;
+      modelId: string | null;
     }>(exportQueries.calls, [input.startedAt])
   ).rows;
   const jobIds = [
@@ -270,8 +313,15 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
   if (jobIds.length > 0)
     for (const row of (
       await db.query<{ jobId: string; sourceItemId: string | null }>(exportQueries.jobs, [jobIds])
-    ).rows)
-      if (row.sourceItemId) jobSource.set(row.jobId, row.sourceItemId);
+    ).rows) {
+      if (!row.sourceItemId) continue;
+      const known = jobSource.get(row.jobId);
+      if (known !== undefined && known !== row.sourceItemId)
+        throw new ArmExportError(
+          `the job ${row.jobId} belongs to two source items: a call could not be attributed`
+        );
+      jobSource.set(row.jobId, row.sourceItemId);
+    }
   const calls: ExportCall[] = callRows.map((row) => {
     const sources = (row.sources ?? []).map((source) => source.id);
     const base = {
@@ -289,7 +339,9 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
       ranker: base.ranker,
       status: row.status,
       isRepair: row.isRepair,
-      replayed: row.replayed === true,
+      replayed: row.replayed === null || row.replayed === undefined ? null : row.replayed,
+      provider: row.provider ?? null,
+      modelId: row.modelId ?? null,
       lane: row.lane,
       deadlineOutcome: row.deadlineOutcome,
       durationMs: Number(row.durationMs),
@@ -366,6 +418,33 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
   const noteRelations = Number(
     (await db.query<{ count: number }>(exportQueries.noteRelations, [treeIds])).rows[0]?.count ?? 0
   );
+  const windowReceipts = (
+    await db.query<{
+      sourceItemId: string;
+      maxInputCharacters: string | null;
+      promptVersion: string | null;
+    }>(exportQueries.windowReceipts, [treeIds])
+  ).rows.map((row) => ({
+    path: known(row.sourceItemId, "a window receipt"),
+    maxInputCharacters: row.maxInputCharacters === null ? null : Number(row.maxInputCharacters),
+    promptVersion: row.promptVersion
+  }));
+  const coverage = (
+    await db.query<{
+      operations: number;
+      windows: number;
+      passages: number;
+      coverageRepairs: number;
+      unaccountedPassages: number;
+    }>(exportQueries.windowCoverage, [input.startedAt])
+  ).rows[0];
+  const windowCoverage = {
+    operations: Number(coverage?.operations ?? 0),
+    windows: Number(coverage?.windows ?? 0),
+    passages: Number(coverage?.passages ?? 0),
+    coverageRepairs: Number(coverage?.coverageRepairs ?? 0),
+    unaccountedPassages: Number(coverage?.unaccountedPassages ?? 0)
+  };
 
   return {
     format: "memora-ab-arm-export",
@@ -381,6 +460,8 @@ export async function readArmExport(db: Db, input: ExportInput): Promise<ArmExpo
     summaries,
     stages,
     graphPromptFingerprints: fingerprints,
-    noteRelations
+    noteRelations,
+    windowReceipts,
+    windowCoverage
   };
 }

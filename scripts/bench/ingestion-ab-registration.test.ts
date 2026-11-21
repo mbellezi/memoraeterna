@@ -10,6 +10,7 @@ import {
   goldenArmEnvironment,
   graphExtractionOperation,
   graphRepairOperation,
+  noteLayerEmbeddingOperations,
   noteLayerOperations,
   panelPromptCandidateTag,
   panelPromptReferenceTag,
@@ -142,9 +143,23 @@ describe("the registration's numbers", () => {
       "hierarchy_summary"
     ]);
     expect(flat).toContain(
-      "A live call of `atomic_note_generation`, `atomic_note_repair` or an embedding voids the arm"
+      "A live call of `atomic_note_generation`, `atomic_note_repair` or a note-layer embedding (operation `note_creation_embedding`, `note_embedding` or `note_matching_embedding`) voids the arm"
     );
     expect(noteLayerOperations).toEqual(["atomic_note_generation", "atomic_note_repair"]);
+    expect(noteLayerEmbeddingOperations).toEqual([
+      "note_creation_embedding",
+      "note_embedding",
+      "note_matching_embedding"
+    ]);
+    // D53 (2026-11-21, before A1) carries the five rulings the amended sentences cite.
+    const rulings = decisionsText.replace(/\s+/gu, " ");
+    expect(rulings).toContain("| D53 |");
+    for (const ruling of ["**R1**", "**R2**", "**R3**", "**R4**", "**R5**"])
+      expect(rulings).toContain(ruling);
+    expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R1)");
+    expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R2)");
+    expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R3)");
+    expect(flat).toContain("Amended 2026-11-21 before A1 (D53, R4)");
     expect(decisionsText).toContain("operation name kept");
     expect(graphExtractionOperation).toBe("graph_source_chunks");
     expect(graphRepairOperation).toBe("graph_source_chunks_repair");

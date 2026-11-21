@@ -36,6 +36,8 @@ function fakeDb(overrides: Partial<Record<keyof typeof exportQueries, unknown[]>
         startedAt: "2026-11-21T00:00:01.000Z",
         operation: "graph_source_chunks",
         sources: [{ id: "a1", title: "One" }],
+        provider: "openai-codex",
+        modelId: "gpt-test",
         replayed: false
       },
       {
@@ -107,6 +109,16 @@ function fakeDb(overrides: Partial<Record<keyof typeof exportQueries, unknown[]>
     ],
     fingerprints: [{ fingerprint: "fp-1" }],
     noteRelations: [{ count: 4 }],
+    windowReceipts: [
+      {
+        sourceItemId: "a1",
+        maxInputCharacters: "10500",
+        promptVersion: "knowledge-graph-window-v1"
+      }
+    ],
+    windowCoverage: [
+      { operations: 2, windows: 5, passages: 9, coverageRepairs: 1, unaccountedPassages: 0 }
+    ],
     ...overrides
   };
   const db: Db = {
@@ -155,6 +167,8 @@ describe("the arm export", () => {
       sources: ["a1"],
       replayed: false,
       isRepair: false,
+      provider: "openai-codex",
+      modelId: "gpt-test",
       lane: "remote:codex",
       deadlineOutcome: "met"
     });
@@ -170,7 +184,8 @@ describe("the arm export", () => {
     expect(failed).toMatchObject({
       operation: null,
       sources: [],
-      replayed: false,
+      // No monitoring row: it is not known whether the call was served, and the tools never read it as live.
+      replayed: null,
       status: "failed",
       isRepair: true
     });
@@ -209,6 +224,16 @@ describe("the arm export", () => {
     ]);
     expect(exported.graphPromptFingerprints).toEqual(["fp-1"]);
     expect(exported.noteRelations).toBe(4);
+    expect(exported.windowReceipts).toEqual([
+      { path: "root-a/One", maxInputCharacters: 10500, promptVersion: "knowledge-graph-window-v1" }
+    ]);
+    expect(exported.windowCoverage).toEqual({
+      operations: 2,
+      windows: 5,
+      passages: 9,
+      coverageRepairs: 1,
+      unaccountedPassages: 0
+    });
     expect(exported.startedAt).toBe("2026-11-21T00:00:00.000Z");
     expect(exported.exportedAt).toBe("2026-11-21T01:00:00.000Z");
   });

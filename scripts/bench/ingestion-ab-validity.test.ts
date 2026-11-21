@@ -166,12 +166,13 @@ describe("a clean deadline failure", () => {
 });
 
 describe("the note layer must be A1's", () => {
-  it("voids a stripped arm on a live note generation, a note repair or an embedding", () => {
+  it("voids a stripped arm on a live note generation, a note repair or a note-layer embedding (D53 R1)", () => {
     for (const [operation, taskType] of [
       ["atomic_note_generation", "atomic-note-generation"],
       ["atomic_note_repair", "atomic-note-generation"],
+      ["note_creation_embedding", "embedding"],
       ["note_embedding", "embedding"],
-      ["topic_embedding", "embedding"]
+      ["note_matching_embedding", "embedding"]
     ] as const) {
       const verdict = classifyArm(
         armFactsFixture("A2", {
@@ -183,6 +184,72 @@ describe("the note layer must be A1's", () => {
       );
       expect(verdict.valid).toBe(false);
     }
+  });
+
+  it("expects the live identity and topic-label embeddings of re-asked extraction: valid, counted per operation (R1)", () => {
+    const rows = [
+      ["entity_identity_resolution", 12],
+      ["relation_type_resolution", 7],
+      ["topic_label_embedding", 2]
+    ] as const;
+    const extraCalls = rows.flatMap(([operation, count]) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `${operation}-${index}`,
+        operation,
+        taskType: "embedding",
+        lane: "local",
+        replayed: false
+      }))
+    );
+    for (const arm of ["A2", "B1", "L2a"] as const) {
+      const verdict = classifyArm(armFactsFixture(arm, { extraCalls: extraCalls as never }));
+      expect(verdict.valid, arm).toBe(true);
+      expect(verdict.liveOtherEmbeddings).toEqual({
+        entity_identity_resolution: 12,
+        relation_type_resolution: 7,
+        topic_label_embedding: 2
+      });
+      // They are in the live table too, with their timings.
+      expect(verdict.live.calls.entity_identity_resolution).toBe(12);
+    }
+    // And a served note embedding beside them changes nothing.
+    expect(classifyArm(armFactsFixture("A1")).liveOtherEmbeddings).toEqual({});
+  });
+
+  it("refuses, rather than voids, note or embedding calls with no monitoring row: whether they were served is unknown", () => {
+    const facts = armFactsFixture("B1", {
+      extraCalls: [
+        { id: "u", operation: null, taskType: "embedding", replayed: null, lane: "local" }
+      ] as never
+    });
+    expect(() => classifyArm(facts)).toThrow(/no monitoring row/);
+    // A graph call with no monitoring row is only reported.
+    const graph = classifyArm(
+      armFactsFixture("B1", {
+        extraCalls: [{ id: "g", operation: null, replayed: null }] as never
+      })
+    );
+    expect(graph.valid).toBe(true);
+    expect(graph.unrecordedCalls).toBe(1);
+    expect(graph.live.calls).not.toHaveProperty("knowledge-graph-generation");
+  });
+
+  it("refuses an arm that used the paid Decisions route, by its tokens or by a call row", () => {
+    const withTokens = armFactsFixture("A2");
+    withTokens.summary.cassette.liveDecisionsTokens = 1_200;
+    expect(() => classifyArm(withTokens)).toThrow(/paid Decisions route was used \(1200 tokens/);
+    expect(() =>
+      classifyArm(
+        armFactsFixture("A2", {
+          extraCalls: [
+            { id: "d", provider: "openai-decisions", lane: "remote:openai-decisions" }
+          ] as never
+        })
+      )
+    ).toThrow(/paid Decisions route/);
+    const none = armFactsFixture("A2");
+    none.summary.cassette.liveDecisionsTokens = 0;
+    expect(classifyArm(none).valid).toBe(true);
   });
 
   it("allows live ranker decides and relation typing, counted and reported", () => {
@@ -266,14 +333,45 @@ describe("A1 must be replayable", () => {
     expect(a1.valid).toBe(false);
     expect(a1.replayable).toBe(false);
     expect(a1.reasons).toEqual([
-      { kind: "not_replayable", failedCalls: { "knowledge-graph-generation": 1 } }
+      {
+        kind: "not_replayable",
+        failedCalls: { "knowledge-graph-generation": 1 },
+        failedRows: [{ task: "knowledge-graph-generation", lane: "remote:codex", calls: 1 }]
+      }
     ]);
     expect(describeVoid(a1.reasons[0]!)).toBe(
-      "not replayable: failed AI calls 1 knowledge-graph-generation"
+      "not replayable: failed AI calls 1 knowledge-graph-generation (by task and lane: 1 knowledge-graph-generation on remote:codex)"
     );
     const a2 = classifyArm(armFactsFixture("A2", { extraCalls: row as never }));
     expect(a2.valid).toBe(true);
     expect(a2.failedCalls).toEqual({ "knowledge-graph-generation": 1 });
+    // D53 R5: a local ranker problem is told from a remote gap by its lane.
+    const ranker = classifyArm(
+      armFactsFixture("A1", {
+        extraCalls: [
+          {
+            id: "k1",
+            status: "failed",
+            taskType: "reranking",
+            lane: "local",
+            error: "ranker not validated"
+          },
+          {
+            id: "k2",
+            status: "failed",
+            taskType: "reranking",
+            lane: "local",
+            error: "ranker not validated"
+          }
+        ] as never
+      })
+    );
+    expect(ranker.failedRows).toEqual([{ task: "reranking", lane: "local", calls: 2 }]);
+    expect(describeVoid(ranker.reasons[0]!)).toContain("2 reranking on local");
+  });
+
+  it("names the writer route of an arm: the distinct remote providers and models", () => {
+    expect(classifyArm(armFactsFixture("A1")).remoteRoutes).toEqual(["openai-codex/gpt-test"]);
   });
 });
 

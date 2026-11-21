@@ -119,10 +119,25 @@ export const summaryOperations: readonly string[] = [
   "hierarchy_summary"
 ];
 
-/** A live call of one of these (or of an embedding) voids an arm that is not A1: the note layer must be A1's. */
+/**
+ * A live call of one of these, or of a note-layer embedding below, voids an arm that is not A1: the note layer must be
+ * A1's (`docs/kpi-f6.md` "Validity", amended by D53 R1).
+ */
 export const noteLayerOperations: readonly string[] = [
   "atomic_note_generation",
   "atomic_note_repair"
+];
+
+/**
+ * The operations that embed a note's text (`knowledge-service.ts` `note_creation_embedding` and `note_embedding`,
+ * `ai-task-parameters.ts` `note_matching_embedding`). D53 R1: only these embeddings void an arm; every other live
+ * embedding (entity and relation-type identity, topic labels) is expected in a stripped arm, because re-asked extraction
+ * names things differently, and is counted per operation in the arm report.
+ */
+export const noteLayerEmbeddingOperations: readonly string[] = [
+  "note_creation_embedding",
+  "note_embedding",
+  "note_matching_embedding"
 ];
 
 /** The operations whose calls the extraction guard counts (the operation name stays under the windowed prompts). */

@@ -35,6 +35,14 @@ export interface ArmShape {
   withoutSummary?: readonly string[];
   /** Drop one kept entity from each of the first N chapters (a recall a little under the reference's). */
   dropTotal?: number;
+  /** T183's window receipts: leave a windowed arm without them, name another size, or give a control some. */
+  noWindowReceipts?: boolean;
+  windowSize?: number;
+  windowReceipts?: Array<{
+    path: string;
+    maxInputCharacters: number | null;
+    promptVersion: string | null;
+  }>;
   /** The run's start, in milliseconds after the fixture's (O1 picks the most recent recordings). */
   startOffsetMs?: number;
   /** The extraction pin of the run (the fixture's default is `off`) and its graph prompt fingerprint. */
@@ -53,6 +61,8 @@ function call(
   extra: Partial<ExportCall> = {}
 ): ExportCall {
   tick += 1;
+  const lane = extra.lane ?? "remote:codex";
+  const remote = lane.startsWith("remote:");
   return {
     id,
     operation,
@@ -62,6 +72,8 @@ function call(
     isRepair: operation.endsWith("_repair"),
     replayed: false,
     lane: "remote:codex",
+    provider: remote ? "openai-codex" : "local-gguf",
+    modelId: remote ? "gpt-test" : "embed-test",
     deadlineOutcome: "met",
     durationMs: 1_000,
     inputTokens: 100,
@@ -184,7 +196,20 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
     summaries,
     stages,
     graphPromptFingerprints: [shape.fingerprint ?? "graph-fingerprint-1"],
-    noteRelations: shape.noteRelations ?? 30
+    noteRelations: shape.noteRelations ?? 30,
+    // T183's receipts: a windowed arm shows its window on every source's graph generation, a control shows none.
+    windowReceipts:
+      armSpecs[arm].graphWindow === "off" || shape.noWindowReceipts
+        ? (shape.windowReceipts ?? [])
+        : fixture.chapters.map((id) => ({
+            path: byId.get(id)!.path,
+            maxInputCharacters: shape.windowSize ?? Number(armSpecs[arm].graphWindow),
+            promptVersion: "knowledge-graph-window-v1"
+          })),
+    windowCoverage:
+      armSpecs[arm].graphWindow === "off"
+        ? { operations: 0, windows: 0, passages: 0, coverageRepairs: 0, unaccountedPassages: 0 }
+        : { operations: 28, windows: 75, passages: 197, coverageRepairs: 0, unaccountedPassages: 0 }
   };
 }
 

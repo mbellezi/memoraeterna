@@ -19,11 +19,17 @@
  * instead of a record, a cap that is not the registered one (or its double after a `token_limit`), a cap the run did
  * not run under, or a summary without the digests the guards read.
  */
+import { defaultDecisionsLimits } from "@app/ai";
 import { waitingForDeciderSkipReason } from "@app/domain";
 import { z } from "zod";
 
 import type { ArmExport, ExportCall } from "./ingestion-ab-export.ts";
-import { armSpecs, noteLayerOperations, type ArmName } from "./ingestion-ab-registration.ts";
+import {
+  armSpecs,
+  noteLayerEmbeddingOperations,
+  noteLayerOperations,
+  type ArmName
+} from "./ingestion-ab-registration.ts";
 
 export class ArmInputError extends Error {
   public constructor(message: string) {
@@ -55,6 +61,8 @@ export const goldenSummaryFactsSchema = z
         served: z.number(),
         misses: z.number(),
         liveTokens: z.number(),
+        /** The paid Decisions route's tokens, which neither cap counts: any above 0 refuses the arm. */
+        liveDecisionsTokens: z.number().optional(),
         maxLiveTokens: z.number().nullable()
       })
       .passthrough(),
@@ -174,7 +182,14 @@ export type VoidReason =
   | { kind: "live_note_layer_call"; operation: string; calls: number }
   | { kind: "matching_skipped"; stage: string; skipReason: string; count: number }
   | { kind: "no_note_relations"; reference: number }
-  | { kind: "not_replayable"; failedCalls: Record<string, number> };
+  | {
+      kind: "not_replayable";
+      failedCalls: Record<string, number>;
+      /** The same rows by task and lane: a local ranker problem is told from a remote gap (D53 R5). */
+      failedRows: FailedRows;
+    };
+
+export type FailedRows = Array<{ task: string; lane: string; calls: number }>;
 
 export function describeVoid(reason: VoidReason): string {
   switch (reason.kind) {
@@ -191,7 +206,9 @@ export function describeVoid(reason: VoidReason): string {
     case "not_replayable":
       return `not replayable: failed AI calls ${Object.entries(reason.failedCalls)
         .map(([task, count]) => `${count} ${task}`)
-        .join(", ")}`;
+        .join(", ")} (by task and lane: ${reason.failedRows
+        .map((row) => `${row.calls} ${row.task} on ${row.lane}`)
+        .join(", ")})`;
   }
 }
 
@@ -229,7 +246,7 @@ export function liveCallsByOperation(calls: readonly ExportCall[]): {
   timings: Record<string, Timing>;
   wallMs: number | null;
 } {
-  const live = calls.filter((call) => !call.replayed);
+  const live = calls.filter((call) => call.replayed === false);
   const byOperation = new Map<string, number[]>();
   for (const call of live)
     byOperation.set(operationOf(call), [
@@ -276,6 +293,14 @@ export interface ArmValidity {
   recordRetries: GoldenSummaryFacts["recordRetries"] | null;
   /** AI calls whose row is `failed`, by task type (A1's `replayable` check reads it). */
   failedCalls: Record<string, number>;
+  /** The same rows by task and lane, listed beside a void reason (D53 R5). */
+  failedRows: FailedRows;
+  /** Live embeddings that are not the note layer's: expected in a stripped arm, counted per operation (D53 R1). */
+  liveOtherEmbeddings: Record<string, number>;
+  /** Calls with no monitoring row: never read as live. */
+  unrecordedCalls: number;
+  /** The distinct providers and models of the remote generative calls (an arm's writer, review S6). */
+  remoteRoutes: string[];
   replayable: boolean;
   live: ReturnType<typeof liveCallsByOperation>;
   /** Remote deadline failures with no provider incident to explain them (the guard). */
@@ -323,6 +348,42 @@ export function requireArmRecord(facts: ArmFacts): void {
     throw new ArmInputError(
       `${facts.arm}: A1's record is needed (its note relations, its notes digest)`
     );
+  // The paid Decisions route is $0 in F6 (docs/kpi-f6.md): neither cap counts its tokens, so any use refuses the arm.
+  const decisionsLane = `remote:${defaultDecisionsLimits.providerId}`;
+  const paidRows = facts.export.calls.filter(
+    (call) => call.provider === defaultDecisionsLimits.providerId || call.lane === decisionsLane
+  ).length;
+  if ((summary.cassette.liveDecisionsTokens ?? 0) > 0 || paidRows > 0)
+    throw new ArmInputError(
+      `${facts.arm}: the paid Decisions route was used (${summary.cassette.liveDecisionsTokens ?? 0} tokens, ${paidRows} calls): F6 has $0 for it, and neither cap counts it; find the knob or the stored opt-in that switched it on`
+    );
+  const unrecordedNote = facts.export.calls.filter(
+    (call) =>
+      call.replayed === null &&
+      (call.taskType === "embedding" || call.taskType === "atomic-note-generation")
+  ).length;
+  if (unrecordedNote > 0)
+    throw new ArmInputError(
+      `${facts.arm}: ${unrecordedNote} note or embedding calls have no monitoring row, so whether the cassette served them is unknown`
+    );
+}
+
+/** The failed rows by task and lane. */
+export function failedRowsOf(
+  calls: readonly Pick<ExportCall, "status" | "taskType" | "lane">[]
+): FailedRows {
+  const counts = new Map<string, { task: string; lane: string; calls: number }>();
+  for (const call of calls) {
+    if (call.status !== "failed") continue;
+    const lane = call.lane ?? "unknown";
+    const key = `${call.taskType}|${lane}`;
+    const known = counts.get(key) ?? { task: call.taskType, lane, calls: 0 };
+    known.calls += 1;
+    counts.set(key, known);
+  }
+  return [...counts.values()].sort((a, b) =>
+    `${a.task}|${a.lane}` < `${b.task}|${b.lane}` ? -1 : 1
+  );
 }
 
 export function classifyArm(facts: ArmFacts): ArmValidity {
@@ -350,15 +411,24 @@ export function classifyArm(facts: ArmFacts): ArmValidity {
     if (call.status === "failed")
       failedCalls[call.taskType] = (failedCalls[call.taskType] ?? 0) + 1;
   const replayable = Object.keys(failedCalls).length === 0;
-  if (arm === "A1" && !replayable) reasons.push({ kind: "not_replayable", failedCalls });
+  const failedRows = failedRowsOf(calls);
+  if (arm === "A1" && !replayable)
+    reasons.push({ kind: "not_replayable", failedCalls, failedRows });
 
+  // D53 R1: only a note-layer embedding (or a note operation) voids a stripped arm; identity and topic-label embeddings
+  // are expected there (re-asked extraction names things differently) and are reported per operation.
+  const liveOtherEmbeddings: Record<string, number> = {};
   if (arm !== "A1") {
     const liveNote = new Map<string, number>();
     for (const call of calls) {
-      if (call.replayed) continue;
+      if (call.replayed !== false) continue;
       const operation = operationOf(call);
-      if (call.taskType === "embedding" || noteLayerOperations.includes(operation))
-        liveNote.set(operation, (liveNote.get(operation) ?? 0) + 1);
+      const noteLayer =
+        noteLayerOperations.includes(operation) ||
+        (call.taskType === "embedding" && noteLayerEmbeddingOperations.includes(operation));
+      if (noteLayer) liveNote.set(operation, (liveNote.get(operation) ?? 0) + 1);
+      else if (call.taskType === "embedding")
+        liveOtherEmbeddings[operation] = (liveOtherEmbeddings[operation] ?? 0) + 1;
     }
     for (const [operation, count] of [...liveNote].sort(([a], [b]) => (a < b ? -1 : 1)))
       reasons.push({ kind: "live_note_layer_call", operation, calls: count });
@@ -420,6 +490,16 @@ export function classifyArm(facts: ArmFacts): ArmValidity {
     incidents,
     recordRetries: summary.recordRetries ?? null,
     failedCalls,
+    failedRows,
+    liveOtherEmbeddings,
+    unrecordedCalls: calls.filter((call) => call.replayed === null).length,
+    remoteRoutes: [
+      ...new Set(
+        calls
+          .filter((call) => (call.lane ?? "").startsWith("remote:") && call.status === "succeeded")
+          .map((call) => `${call.provider ?? "unknown"}/${call.modelId ?? "unknown"}`)
+      )
+    ].sort(),
     replayable,
     live: liveCallsByOperation(calls),
     deadlineFailuresWithoutIncident: cleanDeadlineFailures(calls).length,
