@@ -410,7 +410,6 @@ export class KnowledgeService {
       { parts: true }
     );
     const summaries = await createSourceSummaryRepository(pool).listBySourceItem(sourceItemId);
-    const graph = await createKnowledgeGraphRepository(pool).listSourceElements(sourceItemId);
     return {
       history: (await createDocumentRepository(pool).listHistory(source.id)).map((item) => ({
         ...item,
@@ -446,7 +445,6 @@ export class KnowledgeService {
         generatedAt: summary.generatedAt.toISOString()
       })),
       atomicNotes: notes.map(serializeNote),
-      graph,
       // The relations the Note pages show (D9): withdrawn and removed ones stay out.
       relations: relations
         .filter((relation) => relation.shown)

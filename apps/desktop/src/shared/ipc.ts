@@ -126,7 +126,6 @@ import {
   AiReasoningLevelSchema,
   DocumentDivisionCandidateSchema,
   EnrichmentCandidateSchema,
-  GraphEntityTypeSchema,
   MetadataEnrichmentQuerySchema,
   ProcessingPlanRequestSchema,
   SourceDescriptorDraftSchema,
@@ -1075,50 +1074,6 @@ export const sourceDetailSchema = z
         .strict()
     ),
     atomicNotes: z.array(atomicNoteViewSchema),
-    graph: z
-      .object({
-        entities: z.array(
-          z
-            .object({
-              id: z.string().uuid(),
-              type: GraphEntityTypeSchema,
-              name: z.string().min(1),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        ),
-        relations: z.array(
-          z
-            .object({
-              id: z.string().uuid(),
-              subjectEntityId: z.string().uuid().optional(),
-              objectEntityId: z.string().uuid().optional(),
-              subject: z.string().min(1),
-              predicate: z.string().min(1),
-              displayLabel: z.string().max(300).optional(),
-              object: z.string().min(1),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        ),
-        sourceConnections: z.array(
-          z
-            .object({
-              sourceItemId: z.string().uuid(),
-              sourceTitle: z.string().min(1),
-              entityId: z.string().uuid().optional(),
-              relatedEntityId: z.string().uuid().optional(),
-              entityName: z.string().min(1),
-              relatedEntityName: z.string().min(1),
-              predicate: z.string().min(1),
-              displayLabel: z.string().max(300).optional(),
-              confidence: z.number().min(0).max(1)
-            })
-            .strict()
-        )
-      })
-      .strict()
-      .default({ entities: [], relations: [], sourceConnections: [] }),
     relations: z.array(
       z
         .object({
