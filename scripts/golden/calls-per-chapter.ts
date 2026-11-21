@@ -236,8 +236,11 @@ export function renderCallsPerChapterMarkdown(
 
 // --- Command line --------------------------------------------------------------------------------
 
-export const callsPerChapterUsage = `Usage: npx tsx scripts/golden/calls-per-chapter.ts (--summary <summary.json> | --operations <file.json> --chunks <n>) [options]
+export const callsPerChapterUsage = `Usage: npx tsx scripts/golden/calls-per-chapter.ts (--summary <summary.json> | --operations <file.json> --chunks <n> | --r30 <export.json>) [options]
 
+  --r30 <file>         An A/B arm export (scripts/bench/ingestion-ab-export.ts): X7N beside R30, the per-source fit
+                       with per-root amortization by chunk share, the Transinformacao check and E2's reading.
+                       Refuses an export that is not the registered subject (golden-small).
   --summary <file>     A golden run's summary.json: calls by AI task and the run's chunk count.
   --operations <file>  Calls by operation: a list of {operation, task, calls, replayed?} or
                        {chunks, operations}.
@@ -254,6 +257,7 @@ export async function runCallsPerChapter(argv: readonly string[]): Promise<strin
     options: {
       summary: { type: "string" },
       operations: { type: "string" },
+      r30: { type: "string" },
       chunks: { type: "string" },
       chapter: { type: "string" },
       label: { type: "string" },
@@ -265,8 +269,26 @@ export async function runCallsPerChapter(argv: readonly string[]): Promise<strin
     allowPositionals: false
   });
   if (values.help) return callsPerChapterUsage;
-  if (Boolean(values.summary) === Boolean(values.operations))
-    throw new Error("Give exactly one of --summary and --operations.");
+  if ([values.summary, values.operations, values.r30].filter(Boolean).length !== 1)
+    throw new Error("Give exactly one of --summary, --operations and --r30.");
+  const write = async (path: string, content: string) => {
+    const target = resolve(path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, content);
+  };
+  if (values.r30) {
+    // R30 beside X7N (T182): the same normalization today's X7N reads, and the registered per-source fit.
+    const { buildTree, computeR30, parseR30Input, renderR30Markdown } = await import("./r30.ts");
+    const input = parseR30Input(JSON.parse(await readFile(values.r30, "utf8")), values.r30);
+    const result = computeR30(buildTree(input.tree), input.calls);
+    const markdown = `${renderR30Markdown(result, values.label ?? null)}\n${renderCallsPerChapterMarkdown(result.x7n, { label: values.label ?? null })}`;
+    if (values.json) await write(values.json, `${JSON.stringify(result, null, 2)}\n`);
+    if (values.out) {
+      await write(values.out, markdown);
+      return null;
+    }
+    return markdown;
+  }
   const positive = (name: string, value: string | undefined): number | undefined => {
     if (value === undefined) return undefined;
     const parsed = Number(value);
@@ -283,11 +305,6 @@ export async function runCallsPerChapter(argv: readonly string[]): Promise<strin
   if (chunks === null) throw new Error("--chunks is required with --operations.");
   const summary = summarizeCallsPerChapter(read.counts, chunks, chapter);
   const markdown = renderCallsPerChapterMarkdown(summary, { label: values.label ?? null });
-  const write = async (path: string, content: string) => {
-    const target = resolve(path);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
-  };
   if (values.json) await write(values.json, `${JSON.stringify(summary, null, 2)}\n`);
   if (values.out) {
     await write(values.out, markdown);

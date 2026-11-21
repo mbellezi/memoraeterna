@@ -15,10 +15,12 @@ import type { AiTaskRequest, AiTaskResult } from "@app/ai";
 import { promptDefinition, promptDefinitions } from "@app/domain";
 
 import {
+  EXTRACTION_RULES,
   MATCHING_RULES,
   NonRegressionError,
   classifyCassetteEntry,
   createNonRegressionCassette,
+  extractionRuleVersion,
   nonRegressionFileName,
   nonRegressionRuleVersion,
   promptBody,
@@ -650,5 +652,244 @@ describe("a replay on the copy", () => {
       // The base cassette never learned what the copy's replay did.
       expect(existsSync(join(recorded, "misses"))).toBe(false);
     }
+  });
+});
+
+describe("the extraction strip mode (A/B arms, F6 T182)", () => {
+  const body = (id: string) =>
+    promptDefinition(id).fields.find((field) => field.id === "body")!.template;
+  /** The prompt a call of that id sends: the input-kind label rendered as `knowledge-processing.ts` renders it. */
+  const rendered = (id: string) =>
+    body(id).replaceAll(
+      "%input_kind%",
+      id.includes("source_chunks")
+        ? "source excerpts"
+        : id.includes("catalog_metadata")
+          ? "source catalog metadata"
+          : "atomic notes"
+    );
+  const classifyId = (id: string) =>
+    classifyCassetteEntry(
+      { taskType: promptDefinition(id).task, request: { input: generative(rendered(id)) } },
+      "extraction"
+    );
+
+  it("loses exactly the six operations, pinned to the shipped prompt catalog", () => {
+    expect(
+      promptDefinitions
+        .filter((definition) => classifyId(definition.id).matching)
+        .map((definition) => `${definition.id} ${classifyId(definition.id).kind}`)
+        .sort()
+    ).toEqual(
+      [
+        "graph.source_chunks graph_source_chunks",
+        "graph.source_chunks.repair graph_source_chunks_repair",
+        "summary.aggregate hierarchy_summary",
+        "summary.partial summary_map",
+        "summary.reduce summary_reduce",
+        "summary.short summary"
+      ].sort()
+    );
+    expect(EXTRACTION_RULES.map((rule) => rule.kind)).toEqual([
+      "summary",
+      "summary_map",
+      "summary_reduce",
+      "hierarchy_summary",
+      "graph_source_chunks",
+      "graph_source_chunks_repair"
+    ]);
+  });
+
+  it("keeps the note layer, embeddings, identity and every matching entry, all recognised", () => {
+    for (const id of [
+      "notes.extract",
+      "notes.repair",
+      "graph.atomic_notes",
+      "graph.atomic_notes.repair",
+      "graph.catalog_metadata",
+      "graph.entity_identity",
+      "graph.relation_identity",
+      "notes.match",
+      "relations.type",
+      "sources.decide",
+      "topic.name"
+    ])
+      expect(classifyId(id), id).toMatchObject({ matching: false, recognized: true });
+    const kinds = Object.fromEntries(
+      library.map((entry) => {
+        const { kind, matching } = classifyCassetteEntry(
+          { taskType: entry.taskType, request: { input: entry.input } },
+          "extraction"
+        );
+        return [entry.label, `${matching ? "strip" : "keep"} ${kind}`];
+      })
+    );
+    // The matching entries stay: typing and ranker calls are served when their request recurs.
+    expect(kinds["note-decide-codex"]).toBe("keep note-decide");
+    expect(kinds["note-decide-ranker"]).toBe("keep note-decide-ranker");
+    expect(kinds["source-judge"]).toBe("keep source-judge");
+    expect(kinds["relation-typing"]).toBe("keep relation-typing");
+    expect(kinds.embedding).toBe("keep embedding");
+    expect(kinds.notes).toBe("keep atomic-note-generation");
+  });
+
+  it("changes nothing in the default mode", () => {
+    for (const entry of library) {
+      const input = { taskType: entry.taskType, request: { input: entry.input } };
+      expect(classifyCassetteEntry(input)).toEqual(classifyCassetteEntry(input, "matching"));
+    }
+    expect(
+      classifyCassetteEntry({
+        taskType: "summarization",
+        request: { input: generative(rendered("summary.short")) }
+      })
+    ).toMatchObject({ matching: false, kind: "summarization" });
+  });
+
+  const extractionLibrary: SyntheticEntry[] = [
+    ...library,
+    ...[
+      "summary.short",
+      "summary.partial",
+      "summary.reduce",
+      "summary.aggregate",
+      "graph.source_chunks",
+      "graph.source_chunks.repair",
+      "notes.extract",
+      "notes.repair",
+      "graph.entity_identity"
+    ].map((id) => ({
+      label: `extraction-${id}`,
+      taskType: promptDefinition(id).task,
+      input: generative(rendered(id))
+    }))
+  ];
+
+  it("copies a base without the six operations, keeps the rest and names the rule", async () => {
+    await writeCassette(base, extractionLibrary, { "e2e-route.json": "{}\n" });
+    const before = await snapshot(base);
+    const report = await createNonRegressionCassette({
+      base,
+      out,
+      workspaceRoot: workspace,
+      strict: true,
+      mode: "extraction",
+      now: () => new Date("2026-11-21T10:00:00.000Z")
+    });
+    expect(report.rule).toBe(extractionRuleVersion);
+    expect(report.stripped).toEqual({
+      graph_source_chunks: 1,
+      graph_source_chunks_repair: 1,
+      hierarchy_summary: 1,
+      summary: 1,
+      summary_map: 1,
+      summary_reduce: 1
+    });
+    expect(report.entries).toEqual({
+      base: extractionLibrary.length,
+      kept: extractionLibrary.length - 6,
+      stripped: 6
+    });
+    // The notes, the embeddings and the matching entries are all still there.
+    expect(report.kept["atomic-note-generation"]).toBeGreaterThanOrEqual(2);
+    expect(report.kept.embedding).toBe(1);
+    expect(report.kept["note-decide"]).toBe(3);
+    expect(report.kept["relation-typing"]).toBe(2);
+    expect(report.unrecognized).toEqual({});
+    expect(JSON.parse(await readFile(join(out, nonRegressionFileName), "utf8")).rule).toBe(
+      extractionRuleVersion
+    );
+    // The base is untouched.
+    expect(await snapshot(base)).toEqual(before);
+  });
+
+  it("refuses an unknown mode on the command line and reports a dry run without writing", async () => {
+    await writeCassette(base, extractionLibrary);
+    await expect(
+      runCassetteNonRegression(["--base", base, "--out", out, "--mode", "bogus"])
+    ).rejects.toThrow(/--mode must be matching or extraction/);
+    const text = await runCassetteNonRegression([
+      "--base",
+      base,
+      "--out",
+      out,
+      "--mode",
+      "extraction",
+      "--dry-run",
+      "--workspace-root",
+      workspace,
+      "--json"
+    ]);
+    expect(JSON.parse(text).rule).toBe(extractionRuleVersion);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("makes a record-mode arm run live exactly the stripped operations and serve the rest", async () => {
+    const descriptor: AiModelDescriptor = {
+      providerId: "openai-codex",
+      modelId: "m",
+      runtime: "remote",
+      capabilities: ["reranking", "embedding"],
+      parameterCapabilities: {},
+      limits: {},
+      requirements: {}
+    };
+    class Fake implements AiModelAdapter {
+      public calls: string[] = [];
+      public describe() {
+        return descriptor;
+      }
+      public canHandle() {
+        return true;
+      }
+      public async run(request: AiTaskRequest): Promise<AiTaskResult> {
+        this.calls.push(request.taskType);
+        return {
+          taskType: request.taskType,
+          output: request.taskType === "embedding" ? [0.5, 0.25] : "answer",
+          providerId: descriptor.providerId,
+          modelId: "m",
+          runtime: "remote",
+          durationMs: 3
+        };
+      }
+    }
+    const request = (taskType: AiTaskRequest["taskType"], input: string): AiTaskRequest => ({
+      taskType,
+      input,
+      modelId: "m",
+      requiredCapabilities: [],
+      parameters: {},
+      metadata: {}
+    });
+    const calls = [
+      request("embedding", "Concept: AIC"),
+      request("summarization", generative(rendered("summary.short"))),
+      request("atomic-note-generation", generative(rendered("notes.extract"))),
+      request("knowledge-graph-generation", generative(rendered("graph.source_chunks")))
+    ];
+    const recorded = join(workspace, ".cache", "cassettes", "ca1");
+    const first = new AiCassette({ mode: "record", directory: recorded });
+    const live = new Fake();
+    for (const call of calls) await first.wrap(live).run(call);
+    expect(live.calls).toHaveLength(4);
+    const before = await snapshot(recorded);
+
+    const arm = join(workspace, ".cache", "cassettes", "arm-a2");
+    await createNonRegressionCassette({
+      base: recorded,
+      out: arm,
+      workspaceRoot: workspace,
+      strict: true,
+      mode: "extraction"
+    });
+    const second = new AiCassette({ mode: "record", directory: arm });
+    const fresh = new Fake();
+    for (const call of calls) await second.wrap(fresh).run(call);
+    // Embeddings and notes were served; the summary and the graph extraction ran live and were recorded.
+    expect(fresh.calls.sort()).toEqual(["knowledge-graph-generation", "summarization"]);
+    expect(second.stats()).toMatchObject({ served: 2, recorded: 2, misses: 0 });
+    // CA1 itself never moved.
+    expect(await snapshot(recorded)).toEqual(before);
   });
 });

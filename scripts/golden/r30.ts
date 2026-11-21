@@ -18,6 +18,8 @@
  * (one document of 32 chunks) is counted directly and scaled by 30/32 as the check: outside 2.0 calls the larger of the
  * two is E2's reading. X7N is today's normalization (generative calls over chunks, times 30), beside it.
  */
+import { z } from "zod";
+
 import {
   classify,
   summarizeCallsPerChapter,
@@ -42,10 +44,10 @@ export interface SourceNode {
   path: string;
   title: string;
   /** The manifest key of a root (null for a child), which is how Transinformacao is found. */
-  key?: string | null;
+  key?: string | null | undefined;
   chunks: number;
   /** Characters of each chunk, in order (O1's forecast); absent when the export did not carry them. */
-  chunkChars?: readonly number[];
+  chunkChars?: readonly number[] | undefined;
 }
 
 /** One call: an `ai_task_runs` row with its `monitoring_operations` operation and sources. */
@@ -54,11 +56,11 @@ export interface CallRow {
   operation: string | null;
   taskType: string;
   /** A dedicated ranker served the call (it writes no text). */
-  ranker?: boolean;
+  ranker?: boolean | undefined;
   /** `monitoring_operations.sources[].id`. */
   sources: readonly string[];
   /** The source item of the call's job (`ai_task_runs.job_id`), when the exporter resolved one. */
-  jobSourceItemId?: string | null;
+  jobSourceItemId?: string | null | undefined;
 }
 
 export interface SubjectShape {
@@ -165,6 +167,9 @@ export interface Attribution {
   viaJobRows: number;
   /** Rows that named chapters and roots together (attributed to the chapters they name). */
   mixedRows: number;
+  /** Rows kept on the chapters they name, and rows that named only roots (amortized by chunk share). */
+  chapterRows: number;
+  rootRows: number;
   /** Generative rows with no monitoring operation (classified by task type). */
   rowsWithoutOperation: number;
   /** Everything generative, including unresolved rows: X7N's numerator. */
@@ -192,6 +197,8 @@ export function attributeCalls(tree: Tree, rows: readonly CallRow[]): Attributio
     unresolved: [],
     viaJobRows: 0,
     mixedRows: 0,
+    chapterRows: 0,
+    rootRows: 0,
     rowsWithoutOperation: 0,
     generativeRows: 0
   };
@@ -258,6 +265,8 @@ export function attributeCalls(tree: Tree, rows: readonly CallRow[]): Attributio
     for (const [leaf, share] of shares) give(leaf, share, operation);
     result.attributedRows += 1;
     result.attributedCalls += 1;
+    if (chapters.length > 0) result.chapterRows += 1;
+    else result.rootRows += 1;
     if (viaJob) result.viaJobRows += 1;
   }
   return result;
@@ -403,6 +412,8 @@ export function computeR30(
       unresolved: attribution.unresolved,
       viaJobRows: attribution.viaJobRows,
       mixedRows: attribution.mixedRows,
+      chapterRows: attribution.chapterRows,
+      rootRows: attribution.rootRows,
       rowsWithoutOperation: attribution.rowsWithoutOperation,
       generativeRows: attribution.generativeRows
     },
@@ -504,4 +515,78 @@ export function checkSummaryIndependence(
 export function meanR30(results: readonly R30Result[]): number {
   if (results.length === 0) throw new R30InputError("no arm to average");
   return results.reduce((sum, result) => sum + result.e2Reading.value, 0) / results.length;
+}
+
+// --- The input of the R30 tools --------------------------------------------------------------------------------------
+
+export const sourceNodeSchema = z.object({
+  id: z.string().min(1),
+  parentId: z.string().min(1).nullable(),
+  path: z.string().min(1),
+  title: z.string(),
+  key: z.string().nullable().optional(),
+  chunks: z.number().int().nonnegative(),
+  chunkChars: z.array(z.number().nonnegative()).optional()
+});
+
+export const callRowSchema = z.object({
+  id: z.string().min(1),
+  operation: z.string().nullable(),
+  taskType: z.string().min(1),
+  ranker: z.boolean().optional(),
+  sources: z.array(z.string()),
+  jobSourceItemId: z.string().nullable().optional()
+});
+
+/** What the R30 tools read of an arm export (`scripts/bench/ingestion-ab-export.ts` writes more beside it). */
+export const r30InputSchema = z.object({
+  tree: z.array(sourceNodeSchema).min(1),
+  calls: z.array(callRowSchema)
+});
+export type R30Input = z.infer<typeof r30InputSchema>;
+
+/** Validates an export's tree and calls; a missing or differently shaped file is a named refusal. */
+export function parseR30Input(value: unknown, label = "the export"): R30Input {
+  const parsed = r30InputSchema.safeParse(value);
+  if (!parsed.success)
+    throw new R30InputError(
+      `${label} is not an R30 input (tree and calls): ${parsed.error.issues
+        .slice(0, 3)
+        .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+        .join("; ")}`
+    );
+  return parsed.data;
+}
+
+const fixed = (value: number, digits = 2) => value.toFixed(digits);
+
+/** The R30 report beside X7N, as Markdown. */
+export function renderR30Markdown(result: R30Result, label: string | null = null): string {
+  const { attribution: a } = result;
+  const lines = [
+    `# R30${label ? `: ${label}` : ""}`,
+    "",
+    `Fit over ${result.fit.points} sources: calls = ${fixed(result.fit.intercept)} + ${fixed(result.fit.slope, 3)} x chunks` +
+      `${result.fit.r2 === null ? "" : ` (r2 ${fixed(result.fit.r2, 3)})`}.`,
+    "",
+    `- **R30 (fit at ${subject.referenceChapterChunks} chunks): ${fixed(result.r30)}**`,
+    `- Direct, ${result.direct.key}: ${fixed(result.direct.calls)} calls over ${result.direct.chunks} chunks, ` +
+      `${fixed(result.direct.scaledTo30)} scaled to ${subject.referenceChapterChunks}`,
+    `- Check: |fit - direct| = ${fixed(result.check.difference)} against ${fixed(result.check.toleranceCalls, 1)}: ` +
+      `${result.check.within ? "within" : "OUTSIDE"}`,
+    `- **E2 reads ${fixed(result.e2Reading.value)}** (${result.e2Reading.basis === "fit" ? "the fit" : "the larger of the two: the check failed"})`,
+    `- X7N (generative calls over ${result.x7n.chunks ?? "unknown"} chunks, per ${result.x7n.chapterChunks}): ` +
+      `${result.x7n.generative.perChapter === null ? "unknown" : fixed(result.x7n.generative.perChapter, 1)}`,
+    "",
+    `Rows: ${a.generativeRows} generative; ${a.chapterRows} kept on their chapters, ${a.rootRows} amortized by chunk share over their roots` +
+      `, ${a.viaJobRows} resolved through their job, ${a.mixedRows} mixed (chapters and roots).`,
+    `Unresolved and kept out of the fit: ${a.unresolved.length}` +
+      `${a.unresolved.length > 0 ? ` (${[...new Set(a.unresolved.map((item) => item.reason))].join(", ")})` : ""}.`,
+    "",
+    "| Source | Chunks | Calls |",
+    "| --- | ---: | ---: |",
+    ...result.perSource.map((row) => `| ${row.path} | ${row.chunks} | ${fixed(row.calls)} |`),
+    ""
+  ];
+  return lines.join("\n");
 }

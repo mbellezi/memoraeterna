@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { subject } from "../bench/ingestion-ab-registration.ts";
+import { callRow, goldenSmallCalls, goldenSmallNodes } from "./r30-fixtures.ts";
 import {
   R30InputError,
   attributeCalls,
@@ -13,25 +14,10 @@ import {
   meanR30,
   readFit,
   requireSubjectShape,
-  type CallRow,
   type SourceNode
 } from "./r30.ts";
 
-let sequence = 0;
-const row = (
-  operation: string | null,
-  sources: string[],
-  extra: Partial<CallRow> = {}
-): CallRow => ({
-  id: `row-${(sequence += 1)}`,
-  operation,
-  taskType:
-    operation?.startsWith("summary") || operation === "hierarchy_summary"
-      ? "summarization"
-      : "knowledge-graph-generation",
-  sources,
-  ...extra
-});
+const row = callRow;
 
 /** A two-chapter root of 10 chunks (4 + 6) and a single-document root of 5 chunks. */
 const small: SourceNode[] = [
@@ -210,51 +196,13 @@ describe("the per-source fit", () => {
   });
 });
 
-/**
- * A synthetic golden-small: 10 roots, 30 chapters, 197 chunks, Transinformacao the single 32-chunk document. Known
- * calls: each chapter costs `a + chunks` rows (2 summary rows and one graph row per chunk), so a = 2 and b = 1.
- */
+/** A synthetic golden-small (`r30-fixtures.ts`): each chapter costs `chunks` graph rows and 2 summary rows, so a = 2, b = 1. */
 function goldenSmall(extra: { perChapter?: (chunks: number) => number } = {}) {
-  const nodes: SourceNode[] = [
-    {
-      id: "transinformacao",
-      parentId: null,
-      path: subject.transinformacao.key,
-      title: "Transinformacao",
-      key: subject.transinformacao.key,
-      chunks: subject.transinformacao.chunks
-    }
-  ];
-  const sizes = [
-    2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 3, 4, 5, 6, 7, 8, 9, 3, 4, 5
-  ];
-  const remaining = 165 - sizes.reduce((sum, value) => sum + value, 0);
-  sizes[sizes.length - 1]! += remaining;
-  let at = 0;
-  for (let rootIndex = 0; rootIndex < 9; rootIndex += 1) {
-    const id = `root-${rootIndex}`;
-    nodes.push({ id, parentId: null, path: id, title: id, key: id, chunks: 0 });
-    const count = rootIndex < 7 ? 3 : 4;
-    for (let child = 0; child < count; child += 1) {
-      nodes.push({
-        id: `${id}-c${child}`,
-        parentId: id,
-        path: `${id}/c${child}`,
-        title: `c${child}`,
-        chunks: sizes[at]!
-      });
-      at += 1;
-    }
-  }
-  const rows: CallRow[] = [];
-  for (const node of nodes.filter(
-    (item) => item.parentId !== null || item.id === "transinformacao"
-  )) {
-    const calls = extra.perChapter ? extra.perChapter(node.chunks) : node.chunks;
-    for (let i = 0; i < calls; i += 1) rows.push(row("graph_source_chunks", [node.id]));
-    for (let i = 0; i < 2; i += 1) rows.push(row("summary", [node.id]));
-  }
-  return { nodes, rows };
+  const fixture = goldenSmallNodes();
+  return {
+    nodes: fixture.nodes,
+    rows: goldenSmallCalls(fixture, extra.perChapter ? { graph: extra.perChapter } : {})
+  };
 }
 
 describe("R30 on a synthetic golden-small", () => {
@@ -325,18 +273,11 @@ describe("R30 on a synthetic golden-small", () => {
 
 describe("L1 alone and the summary independence check", () => {
   const arm = (summaryCalls: number, otherCalls: number) => {
-    const { nodes, rows } = goldenSmall({ perChapter: () => otherCalls });
-    const tree = buildTree(nodes);
-    // Replace the two summary rows per chapter by `summaryCalls` rows.
-    const kept = rows.filter((item) => item.operation !== "summary");
-    for (const node of nodes.filter(
-      (item) => item.parentId !== null || item.id === "transinformacao"
-    ))
-      for (let i = 0; i < summaryCalls; i += 1) kept.push(row("summary", [node.id]));
-    return computeR30(tree, kept, {
-      skipShapeCheck: true,
-      transinformacao: subject.transinformacao
-    });
+    const fixture = goldenSmallNodes();
+    return computeR30(
+      buildTree(fixture.nodes),
+      goldenSmallCalls(fixture, { graph: () => otherCalls, summaryCalls })
+    );
   };
 
   it("takes A2's calls outside the summary operations plus B1's summary calls", () => {

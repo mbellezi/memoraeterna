@@ -12,6 +12,7 @@ import {
   runCallsPerChapter,
   summarizeCallsPerChapter
 } from "./calls-per-chapter.ts";
+import { goldenSmallCalls, goldenSmallNodes } from "./r30-fixtures.ts";
 import { cacheRoot } from "./test-world.ts";
 
 /** The golden F1a run (decision R9's baseline): 495 generative calls over 197 chunks. */
@@ -149,7 +150,7 @@ describe("calls per chapter", () => {
 
   it("asks for exactly one input and a chunk count", async () => {
     await expect(runCallsPerChapter([])).rejects.toThrow(
-      "exactly one of --summary and --operations"
+      "exactly one of --summary, --operations and --r30"
     );
     const operations = join(directory, "list.json");
     await writeFile(operations, JSON.stringify([{ task: "summarization", calls: 2 }]));
@@ -163,5 +164,55 @@ describe("calls per chapter", () => {
       "positive integer"
     );
     expect(await runCallsPerChapter(["--help"])).toContain("Usage:");
+    await expect(
+      runCallsPerChapter(["--summary", summaryFile, "--r30", summaryFile])
+    ).rejects.toThrow("exactly one of");
+  });
+
+  describe("--r30: R30 beside X7N", () => {
+    const exportOf = () => {
+      const fixture = goldenSmallNodes();
+      return { tree: fixture.nodes, calls: goldenSmallCalls(fixture) };
+    };
+
+    it("prints R30, the Transinformacao check, E2's reading and X7N from one export", async () => {
+      const file = join(directory, "arm-export.json");
+      const input = exportOf();
+      await writeFile(file, JSON.stringify(input));
+      const json = join(directory, "r30.json");
+      const markdown = (await runCallsPerChapter([
+        "--r30",
+        file,
+        "--json",
+        json,
+        "--label",
+        "fixture"
+      ]))!;
+      expect(markdown).toContain("# R30: fixture");
+      expect(markdown).toContain("**R30 (fit at 30 chunks): 32.00**");
+      expect(markdown).toContain("**E2 reads 32.00** (the fit)");
+      expect(markdown).toContain("within");
+      // X7N beside it: generative calls over the library's 197 chunks, per 30.
+      expect(markdown).toContain(
+        `| **Generative total** | | ${input.calls.length} | | ${(input.calls.length / 197).toFixed(2)} | ${((input.calls.length / 197) * 30).toFixed(1)} |`
+      );
+      const result = JSON.parse(await readFile(json, "utf8"));
+      expect(result.r30).toBeCloseTo(32);
+      expect(result.x7n.generative.calls).toBe(input.calls.length);
+    });
+
+    it("refuses an export that is not the registered subject or not an export at all", async () => {
+      const file = join(directory, "small-export.json");
+      await writeFile(
+        file,
+        JSON.stringify({
+          tree: [{ id: "a", parentId: null, path: "a", title: "a", chunks: 3 }],
+          calls: []
+        })
+      );
+      await expect(runCallsPerChapter(["--r30", file])).rejects.toThrow(/registered subject/);
+      await writeFile(file, JSON.stringify({ calls: [] }));
+      await expect(runCallsPerChapter(["--r30", file])).rejects.toThrow(/not an R30 input/);
+    });
   });
 });
