@@ -222,6 +222,7 @@ describe("the setup", () => {
     expect(html).toContain("In progress");
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-valuenow="50"');
+    expect(html).toContain('aria-valuetext="50%"');
     expect(html).toContain("300 MB of 600 MB · 2 min left");
     expect(html).toContain("Setting up the AI");
   });

@@ -470,6 +470,9 @@ describe("the Activity drawer", () => {
     const html = drawer(answered({ status: ready(runningStatus) }));
     expect(html).toContain("Notes placed in topics");
     expect(html).toContain("92%");
+    // Each task is a progressbar with its own value, never a bare bar.
+    expect(html).toContain('aria-valuenow="92"');
+    expect(html).toContain('aria-valuetext="92%"');
     expect(html).toContain("Connections checked");
     expect(html).toContain("80%");
     expect(html).toContain("Topic overviews up to date");
@@ -642,6 +645,22 @@ describe("the Activity drawer", () => {
     // The limit reached is also a thing that needs the person.
     expect(html).toContain("spending limit for background AI work is reached");
     expect(html).toContain(">Raise the limit<");
+  });
+
+  it("draws each spending limit as a meter with its tick, the value in words", () => {
+    const html = drawer(
+      answered({
+        budget: ready(
+          budgetSnapshot({ state: "open", spentUsd: 4 }, { usedCalls: 50, reservedCalls: 0 })
+        )
+      })
+    );
+    // A measure against a limit: role meter, scale past the limit, tick at the limit.
+    expect(html.match(/role="meter"/gu)).toHaveLength(2);
+    expect(html).toContain('aria-valuemax="125"');
+    expect(html.match(/data-part="limit"/gu)).toHaveLength(2);
+    expect(html).toContain('aria-valuenow="80"');
+    expect(html).toContain('aria-valuetext="80%"');
   });
 
   it("shows no subscription line before a background call was made", () => {

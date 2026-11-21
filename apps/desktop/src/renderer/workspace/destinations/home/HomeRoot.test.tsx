@@ -262,6 +262,12 @@ describe("the parts of the day's page", () => {
     expect(words).toContain("Não dá para desfazer agora");
     expect(words).toContain("gerando notas");
     expect(words).toContain("7 de ~18");
+    // The arrival's progress is the one Meter: a progressbar named for the work, with its value in words.
+    const bar = view(pt, ready(data()));
+    expect(bar).toContain('role="progressbar"');
+    expect(bar).toContain('aria-valuenow="7"');
+    expect(bar).toContain('aria-valuemax="18"');
+    expect(bar).toMatch(/aria-valuetext="7\s+de\s+~18"/u);
     expect(words).toContain("Teoria musical › Ritmo");
     expect(words).toContain("… › Fermentação › Fermentação lática");
   });
