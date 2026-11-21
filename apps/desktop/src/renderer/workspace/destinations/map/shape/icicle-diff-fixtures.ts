@@ -35,6 +35,9 @@ export function diffNode(
     titleAfter: null,
     itemsIn: 0,
     itemsOut: 0,
+    itemsBefore: 0,
+    itemsAfter: 0,
+    pathChanged: 0,
     ...extra
   };
 }
@@ -105,7 +108,7 @@ export function sampleTopicDiff(
   nodes: TopicDiffNode[] = sampleDiffNodes(),
   hidden = 0
 ): Extract<ChangesDiff, { kind: "topic" }> {
-  return { kind: "topic", summary: diffSummary, nodes, hidden };
+  return { kind: "topic", summary: diffSummary, nodes, hidden, flows: [], flowsHidden: 0 };
 }
 
 /**

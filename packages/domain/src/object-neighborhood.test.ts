@@ -11,16 +11,28 @@ import {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 describe("objects.neighborhood input (R30)", () => {
-  it("defaults to the notes of depth 1 and the bound of 40 nodes", () => {
+  it("defaults to the notes of depth 1 and the bound of 41 nodes: the focus and 40 neighbours", () => {
+    expect(objectNeighborhoodLimits.nodes).toBe(41);
     expect(ObjectNeighborhoodInputSchema.parse({ objectId: id(1) })).toEqual({
       objectId: id(1),
       objectTypes: ["note"],
       depth: 1,
-      limit: 40
+      limit: 41
     });
   });
 
-  it("is restricted to notes, depth 1 or 2 and at most 40 nodes", () => {
+  it("is additive: every input an older caller sent still parses to the same request", () => {
+    // The pre-F6 maximum (40) stays valid; only the ceiling moved, and no field was added.
+    for (const limit of [1, 12, 40])
+      expect(ObjectNeighborhoodInputSchema.parse({ objectId: id(1), depth: 2, limit })).toEqual({
+        objectId: id(1),
+        objectTypes: ["note"],
+        depth: 2,
+        limit
+      });
+  });
+
+  it("is restricted to notes, depth 1 or 2 and at most 41 nodes", () => {
     const base = { objectId: id(1) };
     expect(() =>
       ObjectNeighborhoodInputSchema.parse({ ...base, objectTypes: ["source"] })
@@ -28,7 +40,8 @@ describe("objects.neighborhood input (R30)", () => {
     expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, objectTypes: [] })).toThrow();
     expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, depth: 3 })).toThrow();
     expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, depth: 0 })).toThrow();
-    expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, limit: 41 })).toThrow();
+    expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, limit: 42 })).toThrow();
+    expect(ObjectNeighborhoodInputSchema.parse({ ...base, limit: 41 }).limit).toBe(41);
     expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, limit: 0 })).toThrow();
     expect(() => ObjectNeighborhoodInputSchema.parse({ ...base, extra: true })).toThrow();
     expect(() => ObjectNeighborhoodInputSchema.parse({ objectId: "nope" })).toThrow();
@@ -46,7 +59,8 @@ describe("objects.neighborhood answer", () => {
     title: `Note ${n}`,
     ideaStatement: `Idea ${n}.`,
     language: null,
-    depth
+    depth,
+    place: null
   });
   const answer = {
     focus: id(1),
@@ -60,7 +74,8 @@ describe("objects.neighborhood answer", () => {
         direction: "lo_to_hi" as const,
         type: "supports",
         state: "suggested" as const,
-        band: "suggest" as const
+        band: "suggest" as const,
+        confidence: "medium" as const
       }
     ],
     neighbourTotal: 1,
@@ -75,6 +90,66 @@ describe("objects.neighborhood answer", () => {
         edges: [{ ...answer.edges[0], finalScore: 0.9 }]
       })
     ).toThrow();
+  });
+
+  it("carries the confidence word and the primary place, and refuses a probability", () => {
+    const placed = {
+      topicId: id(20),
+      topicTitle: "Sleep",
+      areaId: id(21),
+      areaTitle: "Health",
+      pathIds: [id(21), id(20)]
+    };
+    const withPlace = {
+      ...answer,
+      nodes: [
+        { ...answer.nodes[0]!, place: placed },
+        { ...answer.nodes[1]!, place: null }
+      ]
+    };
+    expect(ObjectNeighborhoodSchema.parse(withPlace).nodes[0]?.place).toEqual(placed);
+    // An unnamed topic has no title yet: null, never a made-up one.
+    expect(
+      ObjectNeighborhoodSchema.parse({
+        ...answer,
+        nodes: [{ ...answer.nodes[0]!, place: { ...placed, topicTitle: null, areaTitle: null } }]
+      }).nodes[0]?.place?.topicTitle
+    ).toBeNull();
+    for (const confidence of ["high", "medium", "low", "unknown"])
+      expect(
+        ObjectNeighborhoodSchema.parse({ ...answer, edges: [{ ...answer.edges[0], confidence }] })
+          .edges[0]?.confidence
+      ).toBe(confidence);
+    expect(() =>
+      ObjectNeighborhoodSchema.parse({
+        ...answer,
+        edges: [{ ...answer.edges[0], confidence: "sure" }]
+      })
+    ).toThrow();
+    expect(() =>
+      ObjectNeighborhoodSchema.parse({
+        ...answer,
+        edges: [{ ...answer.edges[0], probability: 0.7 }]
+      })
+    ).toThrow();
+    // The chain is at most as long as the tree is deep (the root left out), and never empty.
+    const chain = (length: number) => Array.from({ length }, (_, n) => id(30 + n));
+    expect(() =>
+      ObjectNeighborhoodSchema.parse({
+        ...answer,
+        nodes: [{ ...answer.nodes[0]!, place: { ...placed, pathIds: chain(8) } }]
+      })
+    ).toThrow();
+    expect(() =>
+      ObjectNeighborhoodSchema.parse({
+        ...answer,
+        nodes: [{ ...answer.nodes[0]!, place: { ...placed, pathIds: [] } }]
+      })
+    ).toThrow();
+    // `place` is always answered: the producer never leaves it out.
+    const unplaced: Partial<(typeof answer.nodes)[number]> = { ...answer.nodes[0]! };
+    delete unplaced.place;
+    expect(() => ObjectNeighborhoodSchema.parse({ ...answer, nodes: [unplaced] })).toThrow();
   });
 
   it("refuses withdrawn and removed relations, and more nodes than the bound", () => {

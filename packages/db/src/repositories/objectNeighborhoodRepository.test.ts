@@ -31,9 +31,23 @@ const edge = (n: number, lo: number, hi: number, overrides: Record<string, unkno
   type: "supports",
   direction: "lo_to_hi",
   band: "suggest",
+  probability: 0.7,
   state: "suggested",
   ...overrides
 });
+/** The edge as the contract draws it: the stored probability becomes its confidence word. */
+const drawn = (row: ReturnType<typeof edge>) => {
+  const { probability, ...rest } = row;
+  const confidence =
+    probability === null || probability === undefined
+      ? "unknown"
+      : Number(probability) >= 0.85
+        ? "high"
+        : Number(probability) >= 0.6
+          ? "medium"
+          : "low";
+  return { ...rest, confidence };
+};
 
 interface Answers {
   neighbours?: QueryResultRow;
@@ -88,7 +102,11 @@ describe("the neighbourhood repository", () => {
   it("reads depth 1 in one read-only repeatable-read transaction: the focus, its ranked notes and their edges", async () => {
     const { repository, statements, release } = setup({
       neighbours: { focus: facts(1), total: "2", neighbours: [facts(2), facts(3)] },
-      edges: [edge(1, 1, 2), edge(2, 1, 3, { band: null, state: "applied" }), edge(3, 2, 3)]
+      edges: [
+        edge(1, 1, 2),
+        edge(2, 1, 3, { band: null, state: "applied", probability: null }),
+        edge(3, 2, 3, { probability: 0.9 })
+      ]
     });
     const answer = await repository.read({ objectId: id(1), depth: 1, limit: 40 });
     expect(names(statements)).toEqual([
@@ -110,7 +128,8 @@ describe("the neighbourhood repository", () => {
           title: "Note 1",
           ideaStatement: "Idea 1.",
           language: null,
-          depth: 0
+          depth: 0,
+          place: null
         },
         {
           id: id(2),
@@ -118,7 +137,8 @@ describe("the neighbourhood repository", () => {
           title: "Note 2",
           ideaStatement: "Idea 2.",
           language: "en",
-          depth: 1
+          depth: 1,
+          place: null
         },
         {
           id: id(3),
@@ -126,10 +146,15 @@ describe("the neighbourhood repository", () => {
           title: "Note 3",
           ideaStatement: "Idea 3.",
           language: null,
-          depth: 1
+          depth: 1,
+          place: null
         }
       ],
-      edges: [edge(1, 1, 2), edge(2, 1, 3, { band: null, state: "applied" }), edge(3, 2, 3)],
+      edges: [
+        edge(1, 1, 2),
+        edge(2, 1, 3, { band: null, state: "applied", probability: null }),
+        edge(3, 2, 3, { probability: 0.9 })
+      ].map(drawn),
       neighbourTotal: 2,
       truncated: false
     });

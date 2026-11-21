@@ -5,12 +5,15 @@ import { supportedLanguageCodes, translate, type MessageKey } from "@app/i18n";
 import {
   ChangeSetConfigSchema,
   ChangeSetSummarySchema,
+  ChangesDiffInputSchema,
   ChangesDiffSchema,
   ChangesListInputSchema,
+  ChangesUndoInputSchema,
   ChangesReviewResultSchema,
   changeSetBlockerCodes,
   changeSetConfig,
   changeSetErrorKeys,
+  changeSetReadLimits,
   overviewChangeOrigins,
   relationChangeSetKinds,
   relationRunTitleKey
@@ -98,10 +101,15 @@ describe("the changes.* contracts", () => {
             titleBefore: "Naps",
             titleAfter: "Naps",
             itemsIn: 0,
-            itemsOut: 0
+            itemsOut: 0,
+            itemsBefore: 4,
+            itemsAfter: 4,
+            pathChanged: 4
           }
         ],
-        hidden: 0
+        hidden: 0,
+        flows: [{ from: id(5), to: null, items: 2 }],
+        flowsHidden: 0
       }).kind
     ).toBe("topic");
     expect(
@@ -117,6 +125,93 @@ describe("the changes.* contracts", () => {
         }
       }).kind
     ).toBe("overview");
+  });
+});
+
+describe("changes.diff topic flows (T185)", () => {
+  const summary = {
+    kind: "topic",
+    id: id(1),
+    titleKey: "changes.titles.topicMoved",
+    titleParams: {},
+    risk: "low",
+    status: "pending_review",
+    origin: "gate",
+    subjectId: null,
+    jobId: null,
+    at: "2026-10-23T12:00:00.123456Z",
+    undoneAt: null,
+    undo: "unavailable"
+  };
+  const node = {
+    id: id(4),
+    change: "items",
+    existedBefore: true,
+    existsAfter: true,
+    parentBefore: null,
+    parentAfter: null,
+    titleBefore: null,
+    titleAfter: null,
+    itemsIn: 0,
+    itemsOut: 0,
+    itemsBefore: 0,
+    itemsAfter: 0,
+    pathChanged: 0
+  };
+  const diff = { kind: "topic", summary, nodes: [node], hidden: 0, flows: [], flowsHidden: 0 };
+
+  it("bounds the flow list at 400 pairs, of at least one item each, from or to nothing", () => {
+    expect(changeSetReadLimits.diffFlowsMax).toBe(400);
+    const flow = (n: number) => ({ from: id(n + 100), to: id(n + 600), items: 1 });
+    expect(
+      ChangesDiffSchema.parse({ ...diff, flows: Array.from({ length: 400 }, (_, n) => flow(n)) })
+    ).toBeTruthy();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: Array.from({ length: 401 }, (_, n) => flow(n)) })
+    ).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: id(1), to: id(2), items: 0 }] })
+    ).toThrow();
+    expect(
+      ChangesDiffSchema.parse({
+        ...diff,
+        flows: [{ from: null, to: id(2), items: 3 }],
+        flowsHidden: 5
+      })
+    ).toMatchObject({ flowsHidden: 5 });
+    expect(() => ChangesDiffSchema.parse({ ...diff, flowsHidden: -1 })).toThrow();
+    expect(() => ChangesDiffSchema.parse({ ...diff, flows: undefined })).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: null, to: null, items: 1, x: 1 }] })
+    ).toThrow();
+  });
+
+  it("gains before and after counts and the changed-path count on every node", () => {
+    const withoutBefore: Partial<typeof node> = { ...node };
+    delete withoutBefore.itemsBefore;
+    expect(() => ChangesDiffSchema.parse({ ...diff, nodes: [withoutBefore] })).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, nodes: [{ ...node, pathChanged: -1 }] })
+    ).toThrow();
+    expect(
+      ChangesDiffSchema.parse({ ...diff, nodes: [{ ...node, change: "context" }] })
+    ).toBeTruthy();
+  });
+
+  it("is additive for callers: the plain reference still parses, includeSiblings is optional", () => {
+    const ref = { kind: "topic", id: id(1) };
+    expect(ChangesDiffInputSchema.parse(ref)).toEqual(ref);
+    expect(ChangesDiffInputSchema.parse({ ...ref, includeSiblings: true })).toEqual({
+      ...ref,
+      includeSiblings: true
+    });
+    expect(ChangesDiffInputSchema.parse({ ...ref, includeSiblings: false }).includeSiblings).toBe(
+      false
+    );
+    expect(() => ChangesDiffInputSchema.parse({ ...ref, includeSiblings: "yes" })).toThrow();
+    expect(() => ChangesDiffInputSchema.parse({ ...ref, extra: 1 })).toThrow();
+    // Undo keeps the plain reference: the new flag is the diff's alone.
+    expect(() => ChangesUndoInputSchema.parse({ ...ref, includeSiblings: true })).toThrow();
   });
 });
 

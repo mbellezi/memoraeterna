@@ -2,6 +2,7 @@ import type { QueryResultRow } from "pg";
 
 import {
   chooseSecondRing,
+  confidenceBand,
   objectNeighborhoodLimits,
   type NeighbourCandidate,
   type NoteRelationBand,
@@ -68,6 +69,7 @@ interface EdgeRow extends QueryResultRow {
   type: string;
   direction: NoteRelationDirection;
   band: NoteRelationBand | null;
+  probability: number | null;
   state: string;
 }
 
@@ -155,7 +157,7 @@ select seed.ord::int as "seedRank", c.probability, c.final_score as "finalScore"
 /** $1 the chosen nodes. Every shown relation between two of them, by the unique pair index. */
 const edgesSql = `
 select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
-       coalesce(r.relation_type, 'related') as type, ${noteRelationDirectionSql("r")} as direction, r.band,
+       coalesce(r.relation_type, 'related') as type, ${noteRelationDirectionSql("r")} as direction, r.band, r.probability,
        ${noteRelationStateLabelSql("r")} as state
   from (select a.id as lo, b.id as hi
           from unnest($1::uuid[]) a(id) join unnest($1::uuid[]) b(id) on a.id < b.id) p
@@ -188,7 +190,8 @@ const node = (facts: NoteFacts, depth: 0 | 1 | 2): ObjectNeighborhoodNode => ({
   title: facts.title,
   ideaStatement: facts.ideaStatement,
   language: facts.language,
-  depth
+  depth,
+  place: null
 });
 
 /** Slots a depth-2 answer keeps for the second ring, as a quarter of the nodes it may hold. */
@@ -206,7 +209,8 @@ function mapEdge(row: EdgeRow): ObjectNeighborhoodEdge | null {
     direction: row.direction,
     type: row.type,
     state: row.state,
-    band: row.band
+    band: row.band,
+    confidence: confidenceBand(row.probability == null ? null : Number(row.probability))
   };
 }
 

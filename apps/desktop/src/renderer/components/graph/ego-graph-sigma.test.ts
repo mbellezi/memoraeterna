@@ -24,7 +24,8 @@ const node = (n: number, depth: 0 | 1 | 2) => ({
   title: `Note ${n}`,
   ideaStatement: `Idea ${n}.`,
   language: null,
-  depth
+  depth,
+  place: null
 });
 const answer: ObjectNeighborhood = {
   focus: id(1),
@@ -38,7 +39,8 @@ const answer: ObjectNeighborhood = {
       direction: "lo_to_hi",
       type: "supports",
       state: "kept",
-      band: null
+      band: null,
+      confidence: "unknown"
     },
     {
       id: id(102),
@@ -47,7 +49,8 @@ const answer: ObjectNeighborhood = {
       direction: "lo_to_hi",
       type: "extends",
       state: "suggested",
-      band: "suggest"
+      band: "suggest",
+      confidence: "unknown"
     },
     {
       id: id(103),
@@ -56,7 +59,8 @@ const answer: ObjectNeighborhood = {
       direction: "symmetric",
       type: "contradicts",
       state: "applied",
-      band: null
+      band: null,
+      confidence: "unknown"
     }
   ],
   neighbourTotal: 2,

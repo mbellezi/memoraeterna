@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 import { NoteRelationBandSchema, NoteRelationDirectionSchema } from "./knowledge.js";
+import { withinCharacters } from "./note-page.js";
+import { relationConfidenceWords } from "./relation-confidence.js";
+import { topicLimits, topicReadLimits } from "./topics.js";
 
 /**
  * `objects.neighborhood` (docs/plan.md 4.5, F3 D43 and R30): the bounded local graph around one
@@ -15,8 +18,8 @@ import { NoteRelationBandSchema, NoteRelationDirectionSchema } from "./knowledge
  * the answer, and the probability only ranks.
  */
 export const objectNeighborhoodLimits = {
-  /** Nodes in an answer, the focus included. */
-  nodes: 40,
+  /** Nodes in an answer, the focus included: the focus plus 40 neighbours (F6 D7, the dial names all 40). */
+  nodes: 41,
   /** Depth 2 expands the neighbours of this many strongest depth-1 nodes. */
   seeds: 12,
   /** Neighbours read for each seed before the strongest are chosen. */
@@ -47,6 +50,30 @@ export const ObjectNeighborhoodInputSchema = z
 export type ObjectNeighborhoodInput = z.input<typeof ObjectNeighborhoodInputSchema>;
 export type ObjectNeighborhoodRequest = z.infer<typeof ObjectNeighborhoodInputSchema>;
 
+const topicTitle = z
+  .string()
+  .min(1)
+  .refine((value) => withinCharacters(value, topicLimits.titleMaxLength));
+
+/**
+ * Where a note sits in the topic tree: the topic of its primary placement (`topic_placements` rank
+ * 0 of the active tree), the area above it and the chain between, for the dial's sectors and the
+ * branch lens's row lookup. `pathIds` runs from the area (depth 1) down to the topic itself, the
+ * root left out, so it holds at most `topicReadLimits.shapeDepthMax` ids; the area is its first id
+ * and the topic its last. A title is null while the topic is still unnamed (the interface writes
+ * "Unnamed topic"; never a made-up name).
+ */
+export const ObjectNeighborhoodPlaceSchema = z
+  .object({
+    topicId: z.string().uuid(),
+    topicTitle: topicTitle.nullable(),
+    areaId: z.string().uuid(),
+    areaTitle: topicTitle.nullable(),
+    pathIds: z.array(z.string().uuid()).min(1).max(topicReadLimits.shapeDepthMax)
+  })
+  .strict();
+export type ObjectNeighborhoodPlace = z.infer<typeof ObjectNeighborhoodPlaceSchema>;
+
 export const ObjectNeighborhoodNodeSchema = z
   .object({
     id: z.string().uuid(),
@@ -56,7 +83,9 @@ export const ObjectNeighborhoodNodeSchema = z
     /** Content language; null when it was stored as unknown. */
     language: z.string().min(1).nullable(),
     /** 0 is the focus, 1 a note related to it, 2 a note related to one of those. */
-    depth: z.union([z.literal(0), z.literal(1), z.literal(2)])
+    depth: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    /** The note's primary place in the topic tree; null for a note without one ("sem lugar"). */
+    place: ObjectNeighborhoodPlaceSchema.nullable()
   })
   .strict();
 export type ObjectNeighborhoodNode = z.infer<typeof ObjectNeighborhoodNodeSchema>;
@@ -83,7 +112,13 @@ export const ObjectNeighborhoodEdgeSchema = z
     type: z.string().min(1).max(40),
     state: ObjectNeighborhoodEdgeStateSchema,
     /** Automation's band; null on a legacy row. */
-    band: NoteRelationBandSchema.nullable()
+    band: NoteRelationBandSchema.nullable(),
+    /**
+     * `confidenceBand(probability)` (`relation-confidence.ts`), so the renderer and the Inbox share
+     * one rule; `unknown` when no probability is stored (every legacy row). The probability itself
+     * stays out of the answer: it only ranks.
+     */
+    confidence: z.enum(relationConfidenceWords)
   })
   .strict();
 export type ObjectNeighborhoodEdge = z.infer<typeof ObjectNeighborhoodEdgeSchema>;

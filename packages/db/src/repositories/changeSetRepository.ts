@@ -11,6 +11,7 @@ import {
   type OverviewDivergence,
   type RelationDiffItem,
   type TopicDiffChange,
+  type TopicDiffFlow,
   type TopicDiffNode,
   type TopicMessageParams,
   type TopicUndoAvailability
@@ -49,7 +50,14 @@ export interface ChangeSetPage {
 }
 
 export type ChangeSetDiff =
-  | { kind: "topic"; summary: ChangeSetSummary; nodes: TopicDiffNode[]; hidden: number }
+  | {
+      kind: "topic";
+      summary: ChangeSetSummary;
+      nodes: TopicDiffNode[];
+      hidden: number;
+      flows: TopicDiffFlow[];
+      flowsHidden: number;
+    }
   | { kind: "relation"; summary: ChangeSetSummary; relations: RelationDiffItem[]; hidden: number }
   | {
       kind: "overview";
@@ -418,7 +426,10 @@ export function topicDiffNodes(
         titleBefore: row?.title ?? null,
         titleAfter: row?.title ?? null,
         itemsIn: items.get(id)?.in ?? 0,
-        itemsOut: items.get(id)?.out ?? 0
+        itemsOut: items.get(id)?.out ?? 0,
+        itemsBefore: 0,
+        itemsAfter: 0,
+        pathChanged: 0
       };
       nodes.set(id, entry);
     }
@@ -807,7 +818,7 @@ export function createChangeSetRepository(pool: PgPool) {
               ).rows
             : [];
           const { nodes, hidden } = topicDiffNodes(events, current, items);
-          return { kind: "topic", summary, nodes, hidden };
+          return { kind: "topic", summary, nodes, hidden, flows: [], flowsHidden: 0 };
         }
         if (row.kind === "relation") {
           const events = (

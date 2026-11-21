@@ -13,7 +13,8 @@ const node = (n: number, depth: 0 | 1 | 2) => ({
   title: `Note ${n}`,
   ideaStatement: `Idea ${n}.`,
   language: null,
-  depth
+  depth,
+  place: null
 });
 const edge = (
   n: number,
@@ -28,6 +29,7 @@ const edge = (
   type: "supports",
   state: "kept",
   band: null,
+  confidence: "unknown",
   ...overrides
 });
 const answer = (overrides: Partial<ObjectNeighborhood> = {}): ObjectNeighborhood => ({

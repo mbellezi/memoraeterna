@@ -133,6 +133,8 @@ export const changeSetReadLimits = {
   blockersMax: 20,
   /** Topics a structural diff lists (deeper levels are summarized), and relations a pass diff lists. */
   diffNodesMax: 200,
+  /** (from, to) pairs of moved items a structural diff lists; the rest is counted in `flowsHidden`. */
+  diffFlowsMax: 400,
   diffRelationsMax: 200,
   diffEventsPerRelationMax: 12,
   /** Paragraphs and divergences of an overview diff side. */
@@ -281,7 +283,8 @@ const itemTitle = boundedText(topicReadLimits.itemTitleMax);
  * One topic of a structural diff. `parentBefore`/`parentAfter` and the titles give the two trees;
  * a topic the change-set created has no `before` side and one it retired no `after` side.
  * `changed`: its description or management changed; `items`: only placements moved in or out.
- * `context` topics are ancestors shown so the affected subtree hangs from the root.
+ * `context` topics are the ancestors that hang the affected subtree from the root and, when a read
+ * asks `includeSiblings`, the unchanged siblings of each changed topic (`itemsBefore = itemsAfter`).
  */
 export const topicDiffChanges = [
   "added",
@@ -305,7 +308,13 @@ export const TopicDiffNodeSchema = z
     titleAfter: topicTitle.nullable(),
     /** Primary placements the change-set moved into and out of the topic. */
     itemsIn: count,
-    itemsOut: count
+    itemsOut: count,
+    /** Primary (rank 0) placements directly in the topic, not its subtree, before the change-set. */
+    itemsBefore: count,
+    /** The same after it: `itemsBefore` plus what flowed in, minus what flowed out. */
+    itemsAfter: count,
+    /** Notes in the topic's subtree whose path changes (renamed and moved ancestors included). */
+    pathChanged: count
   })
   .strict();
 export type TopicDiffNode = z.infer<typeof TopicDiffNodeSchema>;
@@ -361,7 +370,24 @@ const overviewSide = z
   .strict();
 export type OverviewDiffSide = z.infer<typeof overviewSide>;
 
-export const ChangesDiffInputSchema = ChangeSetRefSchema;
+/**
+ * One primary item that moved between topics: every item whose primary topic differs before and
+ * after the change-set contributes one flow (`from` null: it had no primary placement; `to` null: it
+ * left the tree), the several events of one item collapsed to its first "before" and last "after".
+ */
+export const TopicDiffFlowSchema = z
+  .object({ from: uuid.nullable(), to: uuid.nullable(), items: count.min(1) })
+  .strict();
+export type TopicDiffFlow = z.infer<typeof TopicDiffFlowSchema>;
+
+/**
+ * `includeSiblings` (optional, default false) adds the unchanged siblings of each changed topic to a
+ * topic diff as `context` nodes; only the alluvial asks for it, so every other reader gets the diff
+ * it always had. Undo and review keep the plain reference.
+ */
+export const ChangesDiffInputSchema = ChangeSetRefSchema.extend({
+  includeSiblings: z.boolean().optional()
+}).strict();
 export type ChangesDiffInput = z.input<typeof ChangesDiffInputSchema>;
 
 export const ChangesDiffSchema = z.discriminatedUnion("kind", [
@@ -371,7 +397,15 @@ export const ChangesDiffSchema = z.discriminatedUnion("kind", [
       summary: ChangeSetSummarySchema,
       nodes: z.array(TopicDiffNodeSchema).max(changeSetReadLimits.diffNodesMax),
       /** Topics the change-set touched beyond the ones listed (deeper levels summarized). */
-      hidden: count
+      hidden: count,
+      /**
+       * The moved items by (from, to) pair, most items first, then `from`, then `to` (null first).
+       * For every listed topic, the items flowing in minus those flowing out equal
+       * `itemsAfter - itemsBefore`.
+       */
+      flows: z.array(TopicDiffFlowSchema).max(changeSetReadLimits.diffFlowsMax),
+      /** Moved items in the pairs beyond the cap. */
+      flowsHidden: count
     })
     .strict(),
   z
