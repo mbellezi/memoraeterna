@@ -121,6 +121,35 @@ describe("hierarchical processing scope", () => {
     expect(chunk.content).toBe(markdown);
   });
 
+  it("returns the same catalog text for a Book with and without a contents plan", () => {
+    const book = (descriptor: Record<string, unknown>) => ({
+      type: "Book",
+      title: "The Book",
+      subtitle: null,
+      sourceUri: null,
+      language: "en",
+      summary: null,
+      metadata: {
+        descriptor: {
+          type: "Book",
+          title: "The Book",
+          creators: [{ name: "Ada Author", role: "author" }],
+          isbn13: "9780000000000",
+          publisher: "Example Press",
+          ...descriptor
+        }
+      }
+    });
+    const plan = [
+      { number: "1", title: "A planned chapter title", pages: { start: "1", end: "20" } },
+      { title: "Another planned chapter" }
+    ];
+    const withPlan = buildCatalogMetadataMarkdown(book({ tableOfContents: plan }));
+    expect(withPlan).toBe(buildCatalogMetadataMarkdown(book({})));
+    expect(withPlan).not.toContain("tableOfContents");
+    expect(withPlan).not.toContain("A planned chapter title");
+  });
+
   it("combines metadata and segmented content into one normalized source embedding", () => {
     const embedding = aggregateSourceEmbedding(
       [[1, 0]],
