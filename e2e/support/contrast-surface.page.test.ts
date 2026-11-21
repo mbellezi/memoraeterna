@@ -89,6 +89,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <button tabindex="-1" class="f3">Not a tab stop</button>
   <button disabled class="f3">Disabled</button>
   <span class="wrap"><input aria-label="Wrapped field" style="border:0"></span>
+  <span class="wrap"><input id="focused-already" aria-label="Focused already" style="border:0"></span>
   <span class="wrap" style="display:inline-flex;align-items:center;gap:8px;padding:2px 10px"><svg width="14" height="14" aria-hidden="true"></svg><input aria-label="Field beside an icon" style="border:0"></span>
 </section>
 </body></html>`;
@@ -99,18 +100,27 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
   let samples: ContrastSample[];
   let plain: ContrastSample[];
   let again: ContrastSample[];
+  let activeAfter: string;
 
   beforeAll(async () => {
     const options = { layers: true, controls: true, focus: true };
-    [samples, plain, again] = (await runInPage(
+    // A surface may focus a field on mount: its ring must not hide that the field draws one.
+    const focusFirst = {
+      source:
+        "(() => { document.getElementById('focused-already').focus({ focusVisible: true }); return true; })()"
+    };
+    const results = (await runInPage(
       fixture,
       [
+        focusFirst,
         call(collectInPage, 4000, options),
         call(collectInPage, 4000),
-        call(collectInPage, 4000, options)
+        call(collectInPage, 4000, options),
+        { source: "document.activeElement && document.activeElement.id" }
       ],
       { emulateFocus: true, height: 1800, timeoutMs: 90_000 }
-    )) as ContrastSample[][] as [ContrastSample[], ContrastSample[], ContrastSample[]];
+    )) as [boolean, ContrastSample[], ContrastSample[], ContrastSample[], string];
+    [, samples, plain, again, activeAfter] = results;
   }, 120_000);
 
   /** The verdict of the one sample of `kind` that names `name`. */
@@ -328,6 +338,11 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
 
     it("finds the ring a wrapper draws for the field it holds", () => {
       expect(only("Wrapped field", "focus").failures).toEqual([]);
+    });
+
+    it("reads a field the surface already had focused as unfocused first, then puts the focus back", () => {
+      expect(only("Focused already", "focus").failures).toEqual([]);
+      expect(activeAfter).toBe("focused-already");
     });
 
     it("finds the ring of a box that also holds an icon beside the field", () => {

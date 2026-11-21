@@ -1262,6 +1262,12 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
       style.textContent = "*,*::before,*::after{transition:none!important}";
       document.head.append(style);
       const previous = document.activeElement as HTMLElement | null;
+      // What is focused already (a search field the surface focuses on mount) would carry its ring into
+      // the "before" reading: every tab stop is read from a page with nothing focused.
+      if (previous && previous !== document.body) previous.blur();
+      // What is focused already (a search field the surface focuses on mount) would carry its ring into
+      // the "before" reading: every tab stop is read from a page with nothing focused.
+      if (previous && previous !== document.body) previous.blur();
       const signature = (element: Element): FocusSignature => {
         const computed = getComputedStyle(element);
         const sides = ["top", "right", "bottom", "left"];
