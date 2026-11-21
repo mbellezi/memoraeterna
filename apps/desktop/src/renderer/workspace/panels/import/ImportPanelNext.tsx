@@ -647,12 +647,7 @@ export function ImportPanelNext({
   /** "Abrir" on the source a save left in the Library. */
   const openSaved =
     savedSource && onOpenSource ? (
-      <Button
-        variant="link"
-        size="sm"
-        className="min-h-0 px-1 py-0"
-        onClick={() => onOpenSource(savedSource.sourceItemId)}
-      >
+      <Button variant="link" size="sm" onClick={() => onOpenSource(savedSource.sourceItemId)}>
         {t("import.flow.open")}
       </Button>
     ) : null;

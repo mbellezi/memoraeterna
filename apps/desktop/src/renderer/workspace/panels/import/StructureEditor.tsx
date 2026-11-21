@@ -323,19 +323,14 @@ export function StructureEditor({
           { values: { count: problems.size } }
         )}
       </span>
-      <Button
-        variant="link"
-        size="sm"
-        className="min-h-0 px-1 py-0"
-        onClick={() => focusRow(firstProblem.id)}
-      >
+      <Button variant="link" size="sm" onClick={() => focusRow(firstProblem.id)}>
         {t("import.structureEditor.showProblem")}
       </Button>
     </>
   ) : notice ? (
     <>
       <span>{notice}</span>
-      <Button variant="link" size="sm" className="min-h-0 px-1 py-0" onClick={undo}>
+      <Button variant="link" size="sm" onClick={undo}>
         {t("import.structureEditor.undo")}
         <Kbd>⌘Z</Kbd>
       </Button>
@@ -583,7 +578,7 @@ export function StructureEditor({
           </span>
         </p>
         {!sheetOpen && selected?.markdownStart !== undefined ? (
-          <Button variant="link" className="mt-2 px-0" onClick={() => setSheetOpen(true)}>
+          <Button variant="link" className="mt-2" onClick={() => setSheetOpen(true)}>
             <ListTree aria-hidden="true" />
             {t("import.structureEditor.showExcerpt")}
           </Button>

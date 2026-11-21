@@ -76,12 +76,7 @@ export function ConfirmStep({
   const ready = !busy && !checking;
   const openLink = (id: string) =>
     onOpenSource ? (
-      <Button
-        variant="link"
-        size="sm"
-        className="min-h-0 shrink-0 px-1 py-0"
-        onClick={() => onOpenSource(id)}
-      >
+      <Button variant="link" size="sm" className="shrink-0" onClick={() => onOpenSource(id)}>
         {t("import.flow.open")}
       </Button>
     ) : null;

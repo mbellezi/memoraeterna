@@ -254,7 +254,7 @@ export function StructureTreeRow({
               variant="link"
               size="sm"
               tabIndex={-1}
-              className="ml-1.5 min-h-0 px-0 py-0 underline"
+              className="ml-1.5 underline"
               onClick={(event) => {
                 event.stopPropagation();
                 onSkip(false);
@@ -289,12 +289,12 @@ export function StructureTreeRow({
       ) : null}
       {active && !renaming ? (
         <RowActions t={t} depth={depth}>
-          <Button variant="ghost" size="sm" className="px-2" onClick={onRenameStart}>
+          <Button variant="ghost" size="sm" onClick={onRenameStart}>
             <PencilLine aria-hidden="true" />
             {t("import.structureEditor.rename")}
             <Kbd>↵</Kbd>
           </Button>
-          <Button variant="ghost" size="sm" className="px-2" disabled={!canSplit} onClick={onSplit}>
+          <Button variant="ghost" size="sm" disabled={!canSplit} onClick={onSplit}>
             <Split aria-hidden="true" />
             {t("import.structureEditor.split")}
           </Button>
@@ -305,7 +305,7 @@ export function StructureTreeRow({
               <Button
                 variant="ghost"
                 size="sm"
-                className="px-2"
+
                 disabled={!canMerge}
                 onClick={onMerge}
               >
@@ -317,8 +317,7 @@ export function StructureTreeRow({
           <Tooltip label={t("import.structureEditor.moveUp")} shortcut="⌘↑">
             <Button
               variant="ghost"
-              size="sm"
-              className="px-1.5"
+              size="iconSm"
               aria-label={t("import.structureEditor.moveUp")}
               onClick={() => onMove(-1)}
             >
@@ -328,8 +327,7 @@ export function StructureTreeRow({
           <Tooltip label={t("import.structureEditor.moveDown")} shortcut="⌘↓">
             <Button
               variant="ghost"
-              size="sm"
-              className="px-1.5"
+              size="iconSm"
               aria-label={t("import.structureEditor.moveDown")}
               onClick={() => onMove(1)}
             >
@@ -343,7 +341,7 @@ export function StructureTreeRow({
               <Button
                 variant="ghost"
                 size="sm"
-                className="px-2"
+
                 disabled={!canSkip}
                 onClick={() => onSkip(!skip)}
               >
