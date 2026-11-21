@@ -55,6 +55,7 @@ export function FirstImportStep({
   onLink,
   onNote,
   autoChooseFile = false,
+  initialProgress = null,
   onReadState
 }: {
   t: Translator;
@@ -64,6 +65,8 @@ export function FirstImportStep({
   onNote?: () => void;
   /** Screens only: start by choosing a file. */
   autoChooseFile?: boolean;
+  /** Screens only: the import is under way, at this progress. */
+  initialProgress?: FileImportProgress | null;
   onReadState?: (state: "ready" | "empty" | "error") => void;
 }) {
   const writerReady = useWriterRouteReady(active);
@@ -73,7 +76,7 @@ export function FirstImportStep({
     writerReady === null
       ? ({ status: "loading" } as const)
       : ({ status: "ready", writer: writerReady } as const);
-  const [progress, setProgress] = useState<FileImportProgress | null>(null);
+  const [progress, setProgress] = useState<FileImportProgress | null>(initialProgress);
   const [failure, setFailure] = useState<ReadError | null>(null);
   const runId = useRef<string | null>(null);
 
@@ -225,6 +228,8 @@ export function FirstImportStep({
           // No segment is pressed while the readiness loads: the mode is not known yet.
           value={unsettled ? "" : options.mode}
           aria-busy={unsettled || undefined}
+          // The import under way has its plan: a mode chosen now would change nothing.
+          disabled={progress !== null}
           onValueChange={(mode) => {
             if (mode !== "") chooseMode(mode);
           }}

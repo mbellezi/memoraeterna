@@ -1,10 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { presetCatalogIds } from "@app/domain";
+import { createTranslator } from "@app/i18n";
 
 import { defaultAppSettings } from "../../../shared/ipc";
+import { writerFixtures } from "../../workspace/add/add-screen-fixtures";
+import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
+import { screenVariant } from "../../workspace/panels/import/screen-variant";
 import type { ScreenModule } from "../../workspace/surfaces";
-import { catalogRows } from "./onboarding-fixtures";
+import { catalogRows, recordedApi, settle } from "./onboarding-fixtures";
 import { screenLocale } from "../../workspace/screen-locale";
+import { OnboardingController } from "./onboarding-controller";
+import { OnboardingView } from "./OnboardingView";
 import { useFirstRun } from "./use-first-run";
 
 export const surface = "onboarding";
@@ -80,14 +86,29 @@ const failing = () => {
   throw new Error("fake window.app: the call fails");
 };
 
+/**
+ * The variants this module draws in its success mode (see `import/screen-variant.ts`): the first
+ * run's later frames, which the four modes never reach (they stop on step 2):
+ * - "done": the set-up finished, "Tudo pronto" (step 2 checked, no way to skip);
+ * - "source": step 3, the drop zone with "Escolher arquivo" (F5 `#empty`);
+ * - "importing": step 3 with the chosen file being read.
+ * The first run is driven through the real controller over the onboarding tests' recording stand-in.
+ */
+const later =
+  screenVariant === "done" || screenVariant === "source" || screenVariant === "importing"
+    ? screenVariant
+    : null;
+
 export const fixtures: ScreenModule["fixtures"] = {
-  success: {
-    "onboarding.state": due,
-    "settings.updateApp": saved,
-    "hardware.profile": macReading(48 * gib),
-    "localModels.list": catalogRows,
-    "localModels.download": null
-  },
+  success: later
+    ? { ...writerFixtures(true), "settings.getApp": { metadataEnrichmentEnabled: true } }
+    : {
+        "onboarding.state": due,
+        "settings.updateApp": saved,
+        "hardware.profile": macReading(48 * gib),
+        "localModels.list": catalogRows,
+        "localModels.download": null
+      },
   empty: {
     "onboarding.state": due,
     "settings.updateApp": saved,
@@ -119,7 +140,6 @@ function FirstRun() {
     language: screenLocale(),
     contentLanguage: screenLocale(),
     dark: false,
-    metadataEnrichmentEnabled: false,
     onSettings: () => undefined,
     onFirstSource: () => undefined
   });
@@ -144,6 +164,74 @@ function FirstRun() {
   );
 }
 
+/**
+ * A later frame of the first run (the variants above): the real controller over the recording
+ * stand-in goes through the languages and the Hybrid set-up with its writer signed in, then stops
+ * on "Tudo pronto" or goes on to step 3, whose body is the step `use-first-run` mounts.
+ */
+function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" }) {
+  const [controller] = useState(() => {
+    const recorded = recordedApi({ installs: "instant" });
+    return new OnboardingController({
+      api: () => recorded.api,
+      initial: () => ({ language: screenLocale(), contentLanguage: screenLocale() }),
+      names: () => {
+        const t = createTranslator(screenLocale());
+        return {
+          profile: t("onboarding.setup.steps.writer"),
+          codexProvider: t("settings.ai.openAiCodex")
+        };
+      }
+    });
+  });
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      await controller.start();
+      await controller.submitLanguages();
+      await settle();
+      await controller.signInCodex();
+      controller.startSetup();
+      await settle();
+      if (live && step !== "done") controller.continueToSource();
+    })();
+    return () => {
+      live = false;
+    };
+  }, [controller, step]);
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot
+  );
+  const t = createTranslator(snapshot.languages.language);
+  return (
+    <OnboardingView
+      t={t}
+      snapshot={snapshot}
+      actions={controller}
+      dark={false}
+      source={
+        <FirstImportStep
+          t={t}
+          onSaved={() => undefined}
+          {...(step === "importing"
+            ? {
+                initialProgress: {
+                  requestId: "00000000-0000-4000-8000-000000000001",
+                  stage: "processing_pages" as const,
+                  progress: 0.42,
+                  completedPages: 21,
+                  totalPages: 50
+                }
+              }
+            : {})}
+        />
+      }
+    />
+  );
+}
+
 export function render() {
-  return <FirstRun />;
+  return later ? <DrivenFirstRun step={later} /> : <FirstRun />;
 }

@@ -295,6 +295,8 @@ describe("the setup", () => {
     expect(html).toContain("Add your first source");
     expect(html).toContain("the import form");
     expect(html).toContain("Step 3 of 3: first source");
+    // The step carries its own lead (the rebuilt import's): the view adds no second one above it.
+    expect(html).not.toContain("Add a file, paste text or a link");
   });
 });
 

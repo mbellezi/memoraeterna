@@ -158,6 +158,8 @@ describe("onboarding's step 3: the first source in two gestures", () => {
       })
     );
     expect(text()).toContain("37%");
+    // The import under way has its plan: the mode cannot be changed meanwhile.
+    expect(button(en("addFlow.modes.storeOnly.name"))?.disabled).toBe(true);
     await dom.act(() =>
       events.emit({
         type: "import.progress",
