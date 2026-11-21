@@ -5,6 +5,7 @@
  * from. The Meter is `ui/meter` (T198).
  */
 export * from "./announcer";
+export * from "./backdrop";
 export * from "./chart-cursor";
 export * from "./chart-frame";
 export * from "./focus-ring";

@@ -1,4 +1,16 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+
+/**
+ * Whether a live region is already mounted above (T200 review round 5, B5): `ChartFrame` provides
+ * true for everything it holds, so a `Readout` inside a frame never mounts a second region and a
+ * sentence is never spoken twice by a caller's slip. The frame's region is the only one.
+ */
+export const VizLiveRegionContext = createContext(false);
+
+/** True inside a `ChartFrame` (or any provider): the chart's live region is already there. */
+export function useHasVizLiveRegion(): boolean {
+  return useContext(VizLiveRegionContext);
+}
 
 /**
  * What a chart's live region says (A11): on focus and selection only, never on pointer moves. The

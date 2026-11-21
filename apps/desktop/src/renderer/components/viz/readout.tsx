@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
-import { VizAnnouncer, type VizAnnouncement } from "./announcer";
+import { useHasVizLiveRegion, VizAnnouncer, type VizAnnouncement } from "./announcer";
 
 /**
  * The readout (F6 T200, D17; design §4.3 and §4.6): the inspector block of a chart, one per view.
@@ -18,18 +18,7 @@ export interface ReadoutFact {
   value: string;
 }
 
-export function Readout({
-  label,
-  kicker,
-  title,
-  path,
-  lines,
-  facts,
-  actions,
-  announcement,
-  children,
-  className
-}: {
+export interface ReadoutProps {
   /** The region's accessible name ("Leitura do gráfico"). */
   label: string;
   /** A small line over the title ("área", "nota selecionada"). */
@@ -44,14 +33,29 @@ export function Readout({
   actions?: ReactNode;
   /**
    * What the live region says now (focus and selection only): a sentence, or `{id, text}` so the
-   * same sentence for a new event is spoken again. A chart inside a `ChartFrame` should pass it to
-   * the frame, whose region is mounted in every state; this one speaks on mount too.
+   * same sentence for a new event is spoken again. Inside a `ChartFrame` the readout mounts no
+   * region of its own (`VizLiveRegionContext`): pass the sentence to the frame, whose region is
+   * mounted in every state. Outside a frame the readout's region speaks it.
    */
   announcement?: VizAnnouncement | string | null;
   /** Sections: the list twin, bars, a meter. */
   children?: ReactNode;
   className?: string;
-}) {
+}
+
+export function Readout({
+  label,
+  kicker,
+  title,
+  path,
+  lines,
+  facts,
+  actions,
+  announcement,
+  children,
+  className
+}: ReadoutProps) {
+  const framed = useHasVizLiveRegion();
   return (
     <section
       aria-label={label}
@@ -94,7 +98,7 @@ export function Readout({
       ) : null}
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       {children}
-      {announcement === undefined ? null : <VizAnnouncer announcement={announcement} />}
+      {announcement === undefined || framed ? null : <VizAnnouncer announcement={announcement} />}
     </section>
   );
 }

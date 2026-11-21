@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
 import { StanceGlyph } from "../ui/glyphs";
-import { kind as kindScale, type RelationKind } from "./scales";
+import { bandFills, confidenceBands, kind as kindScale, type RelationKind } from "./scales";
 
 /**
  * "Como ler" (F6 T200, D17; design §4.6 round 3-4): the one-line legend under a chart that draws
@@ -17,6 +17,11 @@ export interface HowToReadItem {
   id: string;
   /** The drawn mark (a swatch below, or the chart's own mark in SVG); decorative. */
   mark?: ReactNode;
+  /**
+   * What a drawn mark says in words of its own (the band strip's "alta, média, baixa"): read by a
+   * screen reader before `text`, since the mark itself is hidden from it (round 5, B6).
+   */
+  markText?: string;
   /** The words after the mark. */
   text: string;
 }
@@ -33,6 +38,8 @@ export function HowToRead({
 }) {
   // The items sit 16 px to the left of a clipping box; each draws its " · " in the 16 px before
   // it, so the separator of an item that starts a line falls outside the box and is not seen.
+  // Every item and the label are 24 px rows with their words centred, so "Como ler", the item
+  // words and the band strip's words share one baseline (round 5, C2).
   return (
     <p
       data-viz-how-to-read=""
@@ -41,13 +48,13 @@ export function HowToRead({
         className
       )}
     >
-      <span className="shrink-0 py-0.5 font-semibold text-secondary-foreground">{label}</span>
+      <span className="shrink-0 font-semibold leading-6 text-secondary-foreground">{label}</span>
       <span className="min-w-0 flex-1 overflow-hidden">
         <span className="-ml-4 flex flex-wrap items-center gap-y-1">
           {items.map((item) => (
             <span
               key={item.id}
-              className="relative inline-flex items-center gap-1.5 whitespace-nowrap py-0.5 pl-4"
+              className="relative inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap pl-4"
               data-viz-how-to-read-item=""
             >
               <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
@@ -58,6 +65,7 @@ export function HowToRead({
                   {item.mark}
                 </span>
               ) : null}
+              {item.markText ? <span className="sr-only">{`${item.markText}: `}</span> : null}
               <span>{item.text}</span>
             </span>
           ))}
@@ -292,39 +300,33 @@ export function SwatchArc({ tokens }: { tokens: readonly [string, string] }) {
   );
 }
 
-/** The dial's three confidence fills, centre outward: the alta band, the média band, the sheet. */
-export const bandFills = ["--viz-band-1", "--viz-band-2", "--surface-raised"] as const;
-
 /**
  * The confidence key (design §4.6, round 4): ONE strip of three joined cells in the dial's own
- * fills (the alta band, the média band, the sheet), outlined in `--border-strong` with `--thread`
- * dividers, and the three confidence words under their cells ("alta · média · baixa"). The fills
- * are 1.10-1.17:1 apart, so the words carry what the fills cannot (T200 review round 4, item 2).
- * Without `words` it is the strip alone.
+ * fills (`bandFills`: the alta band, the média band, the sheet), outlined in `--border-strong` with
+ * `--thread` dividers. With `words` each cell holds its word ("alta | média | baixa", in
+ * `--text-secondary`, ≥6:1 on every fill), so the strip sits on the key's one baseline and the
+ * row keeps one height (T200 review round 5, C2); the fills are 1.10-1.17:1 apart, so the words
+ * carry what the fills cannot. Without `words` it is a 10 px strip alone. The strip is drawn for
+ * the eye: the key item names the words for a screen reader (`HowToReadItem.markText`).
  */
 export function BandStrip({ words }: { words?: readonly [string, string, string] }) {
   return (
-    <span
-      className="inline-grid grid-cols-[repeat(3,minmax(1.75rem,auto))] gap-y-0.5"
-      data-viz-band-strip=""
-    >
-      {bandFills.map((token, index) => (
+    <span className="inline-flex items-stretch" data-viz-band-strip="">
+      {confidenceBands.map((value, index) => (
         <span
-          key={token}
+          key={value}
           className={cn(
-            "block h-2.5 border-y border-border-strong",
+            "block border-y border-border-strong",
+            words ? "px-1.5 leading-[1.125rem] text-secondary-foreground" : "h-2.5 w-7",
             index === 0 && "rounded-l-sm border-l",
             index === 2 && "rounded-r-sm border-r"
           )}
           style={{
-            background: `var(${token})`,
+            background: `var(${bandFills[value]})`,
             ...(index > 0 ? { borderLeft: "1px solid var(--thread)" } : {})
           }}
-        />
-      ))}
-      {words?.map((word) => (
-        <span key={word} className="px-1 text-center leading-none text-secondary-foreground">
-          {word}
+        >
+          {words?.[index]}
         </span>
       ))}
     </span>

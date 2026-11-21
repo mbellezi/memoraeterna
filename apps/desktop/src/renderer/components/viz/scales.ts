@@ -3,6 +3,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { isSingular } from "../../lib/plural";
 import { stances, type Stance } from "../../lib/relation-stance";
 import { relationKindTokenName } from "../graph/graph-tokens";
+import { formatCount } from "./headline";
 
 /**
  * The scales every chart encodes with (F6 T200, D17; design §3.6 and §4.6). Hue means the relation
@@ -104,7 +105,7 @@ export function kindPhrase(
   const part = form === "header" ? "Header" : "Chip";
   const number = isSingular(t.locale, count) ? "One" : "Other";
   return t(`viz.kinds.${stem}${part}${number}` as MessageKey, {
-    values: { count: new Intl.NumberFormat(t.locale).format(count).replace(/\u202f/gu, "\u00a0") }
+    values: { count: formatCount(t.locale, count) }
   });
 }
 
@@ -114,6 +115,45 @@ export type BandStep = 1 | 2;
 /** A confidence band's fill (`--viz-band-1`, `--viz-band-2`); outside the bands is the sheet. */
 export function band(step: BandStep): string {
   return `--viz-band-${step}`;
+}
+
+/** A confidence band by its word: high (inside, `--viz-band-1`), medium, low (on the sheet). */
+export type ConfidenceBand = "high" | "medium" | "low";
+
+/** The confidence bands from the centre outward. */
+export const confidenceBands: readonly ConfidenceBand[] = ["high", "medium", "low"];
+
+/** Each band's fill, centre outward: the two quiet bands, then the sheet (`--surface-raised`). */
+export const bandFills: Readonly<Record<ConfidenceBand, string>> = {
+  high: "--viz-band-1",
+  medium: "--viz-band-2",
+  low: "--surface-raised"
+};
+
+const bandWordKeys: Readonly<Record<ConfidenceBand, MessageKey>> = {
+  high: "viz.bands.high",
+  medium: "viz.bands.medium",
+  low: "viz.bands.low"
+};
+
+/** A band's word in the translator's language ("alta", "m\u00e9dia", "baixa"; design D-V6). */
+export function bandWord(t: Translator, value: ConfidenceBand): string {
+  return t(bandWordKeys[value]);
+}
+
+/** The band words centre outward: the key's strip and the dial's rings say the same three. */
+export function bandWords(t: Translator): readonly [string, string, string] {
+  return [bandWord(t, "high"), bandWord(t, "medium"), bandWord(t, "low")];
+}
+
+/** A band as a phrase about confidence ("confian\u00e7a baixa"): the outer ring's word, the readout's. */
+export function bandPhrase(t: Translator, value: ConfidenceBand): string {
+  return t("viz.bands.confidence", { values: { band: bandWord(t, value) } });
+}
+
+/** The axis's own word ("confian\u00e7a"), over the disc when the rings carry the band words alone. */
+export function confidenceWord(t: Translator): string {
+  return t("viz.bands.confidenceWord");
 }
 
 /** The leader between a label and its mark where the leader is the only tie (D21: 2:1 on the bands). */
@@ -169,7 +209,7 @@ export function delta(n: number, options: { locale: string; pxPerUnit?: number }
   const locale = options.locale;
   const pxPerUnit = options.pxPerUnit ?? 4;
   const sign = n > 0 ? 1 : n < 0 ? -1 : 0;
-  const magnitude = new Intl.NumberFormat(locale).format(Math.abs(n));
+  const magnitude = formatCount(locale, Math.abs(n));
   return {
     sign,
     text: sign > 0 ? `+${magnitude}` : sign < 0 ? `−${magnitude}` : magnitude,

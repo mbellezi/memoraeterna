@@ -69,18 +69,25 @@ export interface ChartCursor {
 /**
  * The cursor over a chart's marks. The first mark is the tab stop until another one is reached;
  * moving focuses the mark (so the focus ring and the readout follow), `onFocus` writes the readout
- * and the live region, `onSelect` selects, `onClear` clears.
+ * and the live region, `onSelect` selects, `onClear` clears. A key steps from the mark that has the
+ * focus (the one whose handler runs), not from a stale cursor. Escape is the chart's only when it
+ * has something to clear (`canClear` and an `onClear`); otherwise it is left to bubble, so the
+ * panel or the zoomed-out band above can take it (T200 review round 5, B4).
  */
 export function useChartCursor({
   ids,
   onSelect,
   onClear,
-  onFocus
+  onFocus,
+  canClear = true
 }: {
+  /** The marks in reading order (the dial's `sweepOrder`, the tree's rows, the lens's ranks). */
   ids: readonly string[];
   onSelect: (id: string) => void;
   onClear?: () => void;
   onFocus?: (id: string) => void;
+  /** Whether there is a selection for Escape to clear. Default true. */
+  canClear?: boolean;
 }): ChartCursor {
   const [activeId, setActiveId] = useState<string | null>(null);
   const elements = useRef(new Map<string, Element>());
@@ -94,14 +101,15 @@ export function useChartCursor({
     tabIndex: id === stop ? 0 : -1,
     ...(id === activeId ? { "data-cursor": "" as const } : {}),
     onKeyDown: (event) => {
-      const action = cursorStep(ids, activeId ?? id, event.key);
+      const action = cursorStep(ids, id, event.key);
       if (action.kind === "none") return;
+      if (action.kind === "clear" && !(canClear && onClear)) return;
       event.preventDefault();
       if (action.kind === "move") {
         setActiveId(action.id);
         focus(action.id);
       } else if (action.kind === "select") onSelect(action.id);
-      else onClear?.();
+      else onClear!();
     },
     onFocus: () => {
       setActiveId(id);

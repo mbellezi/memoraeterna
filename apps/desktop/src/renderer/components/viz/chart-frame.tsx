@@ -6,7 +6,7 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";
 import { LoadingState, Skeleton } from "../ui/skeleton";
-import { VizAnnouncer, type VizAnnouncement } from "./announcer";
+import { VizAnnouncer, VizLiveRegionContext, type VizAnnouncement } from "./announcer";
 
 /**
  * The chart frame (F6 T200, D17; design §1, §4.2 and §4.5): every chart is a figure on the sheet.
@@ -81,6 +81,13 @@ export interface ChartFrameProps {
    * top left, a ready chart may centre itself in it (`flex-1`). None by default.
    */
   reservedHeight?: number;
+  /**
+   * The chart's bare shape (the dial's band discs and rings, no data), drawn faintly behind the
+   * empty and error states, `aria-hidden` (T200 review round 5, C1): with a reserved height the
+   * state's block then sits centred over the drawing it stands for, on a plate of the sheet, instead
+   * of at the top of an empty card. Without it the block sits at the body's left, as before.
+   */
+  backdrop?: ReactNode;
   className?: string;
 }
 
@@ -112,10 +119,31 @@ export function ChartFrame({
   footer,
   announcement,
   reservedHeight,
+  backdrop,
   className
 }: ChartFrameProps) {
   const bodyId = useId();
   const ready = state.status === "ready";
+  const stateBlock =
+    state.status === "empty" ? (
+      <EmptyState
+        headline={state.headline}
+        action={state.action}
+        {...(backdrop ? { className: "bg-surface" } : {})}
+      >
+        {state.body}
+      </EmptyState>
+    ) : state.status === "error" ? (
+      <ErrorState
+        t={t}
+        message={state.message}
+        kept={state.kept}
+        onRetry={state.onRetry}
+        retryLabel={t("shell.actions.retry")}
+        {...(backdrop ? { className: "rounded-lg border border-border bg-surface p-4" } : {})}
+        {...(state.details === undefined ? {} : { details: state.details })}
+      />
+    ) : null;
   const showsTable = ready && view === "table";
   const switchText = showsTable
     ? t("viz.chart.showChart")
@@ -129,78 +157,84 @@ export function ChartFrame({
       className={cn("m-0 grid min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4", className)}
       {...(reservedHeight === undefined ? {} : { style: { minHeight: reservedHeight } })}
     >
-      <header className="grid min-w-0 gap-2">
-        {kicker ? (
-          <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
-            {kicker.toLocaleUpperCase(t.locale)}
-          </p>
-        ) : null}
-        {headline ? (
-          <h2 className="m-0 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
-            {headline}
-          </h2>
-        ) : null}
-        {standfirst ? (
-          <p className="m-0 text-base text-secondary-foreground [text-wrap:pretty]">{standfirst}</p>
-        ) : null}
-      </header>
-      {zoomOut && ready ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
-          <span className="min-w-0 flex-1">{zoomOut.text}</span>
-          <Button variant="secondary" size="sm" onClick={zoomOut.onAction}>
-            {zoomOut.action}
-          </Button>
-        </div>
-      ) : (
-        <div aria-hidden="true" />
-      )}
-      <div id={bodyId} className="flex min-h-0 min-w-0 flex-col" data-viz-frame-body="">
-        {state.status === "loading" ? (
-          <LoadingState t={t}>
-            {kicker || headline ? null : <HeaderSkeleton />}
-            {skeleton ?? <Skeleton className="h-48 w-full" />}
-          </LoadingState>
-        ) : state.status === "empty" ? (
-          <EmptyState headline={state.headline} action={state.action}>
-            {state.body}
-          </EmptyState>
-        ) : state.status === "error" ? (
-          <ErrorState
-            t={t}
-            message={state.message}
-            kept={state.kept}
-            onRetry={state.onRetry}
-            retryLabel={t("shell.actions.retry")}
-            {...(state.details === undefined ? {} : { details: state.details })}
-          />
-        ) : showsTable ? (
-          table
-        ) : (
-          chart
-        )}
-      </div>
-      {ready ? (
-        <footer className="grid min-w-0 gap-2">
-          {howToRead && !showsTable ? howToRead : null}
-          {truncation ? (
-            <p className="m-0 text-xs text-secondary-foreground">{truncation}</p>
+      {/* The frame's live region is the chart's only one: a Readout inside mounts none (B5). */}
+      <VizLiveRegionContext.Provider value={true}>
+        <header className="grid min-w-0 gap-2">
+          {kicker ? (
+            <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground">
+              {kicker.toLocaleUpperCase(t.locale)}
+            </p>
           ) : null}
-          <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-            {footer ? <span>{`${footer} ·`}</span> : null}
-            <Button
-              variant="link"
-              size="sm"
-              className="px-1"
-              aria-controls={bodyId}
-              onClick={() => onViewChange(showsTable ? "chart" : "table")}
-            >
-              {switchText}
+          {headline ? (
+            <h2 className="m-0 font-reading text-xl font-semibold text-foreground [text-wrap:balance]">
+              {headline}
+            </h2>
+          ) : null}
+          {standfirst ? (
+            <p className="m-0 text-base text-secondary-foreground [text-wrap:pretty]">
+              {standfirst}
+            </p>
+          ) : null}
+        </header>
+        {zoomOut && ready ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-soft px-3 py-2 text-sm text-secondary-foreground">
+            <span className="min-w-0 flex-1">{zoomOut.text}</span>
+            <Button variant="secondary" size="sm" onClick={zoomOut.onAction}>
+              {zoomOut.action}
             </Button>
-          </p>
-        </footer>
-      ) : (
-        <div aria-hidden="true" />
-      )}
+          </div>
+        ) : (
+          <div aria-hidden="true" />
+        )}
+        <div id={bodyId} className="flex min-h-0 min-w-0 flex-col" data-viz-frame-body="">
+          {state.status === "loading" ? (
+            <LoadingState t={t}>
+              {kicker || headline ? null : <HeaderSkeleton />}
+              {skeleton ?? <Skeleton className="h-48 w-full" />}
+            </LoadingState>
+          ) : stateBlock && backdrop ? (
+            // Centred over the bare drawing it stands for (round 5, C1).
+            <div className="relative grid min-h-0 flex-1 place-items-center" data-viz-state-body="">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden"
+                data-viz-backdrop=""
+              >
+                {backdrop}
+              </div>
+              <div className="relative w-full max-w-[32rem]">{stateBlock}</div>
+            </div>
+          ) : stateBlock ? (
+            stateBlock
+          ) : showsTable ? (
+            table
+          ) : (
+            chart
+          )}
+        </div>
+        {ready ? (
+          <footer className="grid min-w-0 gap-2">
+            {howToRead && !showsTable ? howToRead : null}
+            {truncation ? (
+              <p className="m-0 text-xs text-secondary-foreground">{truncation}</p>
+            ) : null}
+            <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+              {footer ? <span>{`${footer} ·`}</span> : null}
+              <Button
+                variant="link"
+                size="sm"
+                className="px-1"
+                aria-controls={bodyId}
+                onClick={() => onViewChange(showsTable ? "chart" : "table")}
+              >
+                {switchText}
+              </Button>
+            </p>
+          </footer>
+        ) : (
+          <div aria-hidden="true" />
+        )}
+      </VizLiveRegionContext.Provider>
       <VizAnnouncer announcement={announcement} />
     </figure>
   );
