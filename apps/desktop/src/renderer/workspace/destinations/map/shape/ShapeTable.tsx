@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
-import { ObjectKindGlyph } from "../../../../components/glyphs";
+import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { Button } from "../../../../components/ui/button";
 import { HealthMark } from "./health-marks";
 import { tablePageSize, type TableRow } from "./shape-model";

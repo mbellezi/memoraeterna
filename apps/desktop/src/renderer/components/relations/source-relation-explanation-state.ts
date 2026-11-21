@@ -1,6 +1,6 @@
 import type { SourceRelationView } from "@app/domain";
 
-import { notePageTiming, type ExplanationState } from "./note-page/note-page-model";
+import { notePageTiming, type ExplanationState } from "../note-page/note-page-model";
 
 /**
  * A source relation's evidence opens one row at a time. The explanation is asked for only once the

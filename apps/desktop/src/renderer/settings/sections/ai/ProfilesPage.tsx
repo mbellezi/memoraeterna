@@ -11,7 +11,7 @@ import type {
   AiProviderConfig,
   LocalModelView
 } from "../../../../shared/ipc";
-import { AiParameterFields } from "../../../components/AiParameterFields";
+import { AiParameterFields } from "./AiParameterFields";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/cn";
 import { InlineAction } from "../../InlineAction";

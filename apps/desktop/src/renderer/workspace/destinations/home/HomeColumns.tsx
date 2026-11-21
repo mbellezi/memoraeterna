@@ -4,7 +4,7 @@ import type { ChangeSetSummary, InboxItem, InboxKind } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { ChangeSetTitle } from "../../../components/activity/ChangeSetTitle";
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { connectionPair, PairWords } from "../../../components/inbox/InboxList";
 import {
   itemTitle,

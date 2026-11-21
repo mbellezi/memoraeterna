@@ -4,8 +4,8 @@ import type { MessageKey } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
-import { ObsidianEditorialCard } from "../../../components/ObsidianEditorialCard";
-import { ObsidianRetiredReport } from "../../../components/ObsidianRetiredReport";
+import { ObsidianEditorialCard } from "./obsidian/ObsidianEditorialCard";
+import { ObsidianRetiredReport } from "./obsidian/ObsidianRetiredReport";
 import {
   DeliveryProgress,
   ObsidianFailedFiles,

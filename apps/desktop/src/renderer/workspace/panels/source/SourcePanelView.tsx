@@ -4,7 +4,7 @@ import { parseObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Kbd } from "../../../components/ui/kbd";

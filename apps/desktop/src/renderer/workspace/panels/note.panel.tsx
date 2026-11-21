@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { formatObjectAddress, parseObjectAddress, type ObjectSummary } from "@app/domain";
 
 import { NotePage } from "../../components/note-page/NotePage";
-import type { OpenableNavigation } from "../../components/WhereIsThis";
+import type { OpenableNavigation } from "../../components/reading/WhereIsThis";
 import type { PassageAnchor } from "../../lib/object-navigation";
 import { useContextDocked } from "../context-dock";
 import type { PanelProps } from "../PanelStack";

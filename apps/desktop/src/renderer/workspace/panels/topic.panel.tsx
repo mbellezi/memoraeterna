@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { formatObjectAddress, parseObjectAddress, type ObjectSummary } from "@app/domain";
 
 import { TopicPage } from "../../components/topic-page/TopicPage";
-import type { OpenableNavigation } from "../../components/WhereIsThis";
+import type { OpenableNavigation } from "../../components/reading/WhereIsThis";
 import type { PanelProps } from "../PanelStack";
 import { useWorkspaceBridge } from "../workspace-bridge";
 import { addressForNavigation, frameState } from "./object-open";

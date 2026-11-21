@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { AiParameterFields } from "./AiParameterFields";
+import { AiParameterFields } from "../settings/sections/ai/AiParameterFields";
 import { FileImportProgressCard, ImportView, wizardStepAvailability } from "./ImportView";
 
 const t = createTranslator("en");

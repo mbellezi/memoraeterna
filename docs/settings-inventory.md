@@ -246,7 +246,7 @@ Entities, not settings: `ai_provider_configs` (+ `default_parameters`), `ai_prof
 ## 8. Per-profile parameters, profile fields and prompts
 
 **Parameters** (`AiModelParametersSchema`, `packages/domain/src/ai.ts:70-82`), stored in `ai_provider_configs`,
-`local_models` and per task in `ai_profile_tasks.parameters`; edited in `R/components/AiParameterFields.tsx`; each field
+`local_models` and per task in `ai_profile_tasks.parameters`; edited in `R/settings/sections/ai/AiParameterFields.tsx`; each field
 is shown only if the model's capabilities offer it (`packages/ai/src/parameter-capabilities.ts`). Every one has a reader.
 
 | Parameter | Reader(s) | Offered by |

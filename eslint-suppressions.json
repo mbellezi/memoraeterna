@@ -201,28 +201,8 @@
       "count": 5
     }
   },
-  "apps/desktop/src/renderer/components/MarkdownEditor.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/components/ObsidianEditorialCard.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/components/ObsidianWikiCard.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/PromptsSettingsView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/SourceRelationsList.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -231,8 +211,28 @@
       "count": 2
     }
   },
+  "apps/desktop/src/renderer/components/reading/MarkdownEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/components/relations/SourceRelationsList.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/renderer/components/ui/cover-image.tsx": {
     "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/settings/sections/ai/PromptsSettingsView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/settings/sections/integrations/obsidian/ObsidianEditorialCard.tsx": {
+    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },

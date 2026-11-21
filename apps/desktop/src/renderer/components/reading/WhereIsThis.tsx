@@ -2,16 +2,16 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, MapPin, RefreshCw } from "lucide-react";
 import type { ObjectLocateResult, ObjectRef } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
-import { isSilentRefresh, showsLoadError, type LoadOutcome } from "../lib/hidden-view";
-import { useTopicsPulse } from "../lib/topics-pulse";
+import { isSilentRefresh, showsLoadError, type LoadOutcome } from "../../lib/hidden-view";
+import { useTopicsPulse } from "../../lib/topics-pulse";
 import {
   navigationForLocated,
   navigationForPathSegment,
   navigationForPlacement,
   type ObjectNavigation
-} from "../lib/object-navigation";
-import { ObjectKindGlyph, objectKindTextClass } from "./glyphs";
-import { Button } from "./ui/button";
+} from "../../lib/object-navigation";
+import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
+import { Button } from "../ui/button";
 
 /** A navigation the owner of the view can carry out; the panel resolves the rest by locating. */
 export type OpenableNavigation = Exclude<ObjectNavigation, { type: "none" | "resolve" }>;

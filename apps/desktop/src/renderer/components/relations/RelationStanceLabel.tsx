@@ -1,8 +1,12 @@
 import type { Translator } from "@app/i18n";
 
-import { cn } from "../lib/cn";
-import { relationTypeView, stanceTextClass, type RelationTypeView } from "../lib/relation-stance";
-import { StanceGlyph } from "./glyphs";
+import { cn } from "../../lib/cn";
+import {
+  relationTypeView,
+  stanceTextClass,
+  type RelationTypeView
+} from "../../lib/relation-stance";
+import { StanceGlyph } from "../ui/glyphs";
 
 /**
  * An undirected relation of a directed type as a whole phrase: "uma estende a outra" (gate U2,

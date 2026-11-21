@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } fro
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { ErrorState } from "../../../components/ui/error-state";

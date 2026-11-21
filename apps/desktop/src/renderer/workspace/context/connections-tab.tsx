@@ -9,7 +9,7 @@ import {
 import type { Translator } from "@app/i18n";
 
 import { refreshRelationLimit, relationSentence } from "../../components/note-page/note-page-model";
-import { StanceGlyph } from "../../components/glyphs";
+import { StanceGlyph } from "../../components/ui/glyphs";
 import { Button } from "../../components/ui/button";
 import { Kbd } from "../../components/ui/kbd";
 import { cn } from "../../lib/cn";

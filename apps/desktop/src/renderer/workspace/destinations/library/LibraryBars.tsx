@@ -2,7 +2,7 @@ import { useId, type KeyboardEvent, type Ref } from "react";
 import { Circle, Search, X } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Kbd } from "../../../components/ui/kbd";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";

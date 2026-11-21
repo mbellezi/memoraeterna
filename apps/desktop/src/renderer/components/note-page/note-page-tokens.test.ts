@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import glyphs from "../glyphs.tsx?raw";
-import stanceLabel from "../RelationStanceLabel.tsx?raw";
+import glyphs from "../ui/glyphs.tsx?raw";
+import stanceLabel from "../relations/RelationStanceLabel.tsx?raw";
 
 const pageSources = import.meta.glob<string>(["./*.tsx", "!./*.test.tsx"], {
   query: "?raw",
@@ -10,8 +10,8 @@ const pageSources = import.meta.glob<string>(["./*.tsx", "!./*.test.tsx"], {
 });
 const files: Record<string, string> = {
   ...pageSources,
-  "../glyphs.tsx": glyphs,
-  "../RelationStanceLabel.tsx": stanceLabel
+  "../ui/glyphs.tsx": glyphs,
+  "../relations/RelationStanceLabel.tsx": stanceLabel
 };
 
 describe("Note page styles", () => {
