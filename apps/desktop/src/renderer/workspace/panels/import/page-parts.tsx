@@ -463,6 +463,36 @@ export function ImportPageSkeleton() {
   );
 }
 
+/** The structure editor while its structure is read: the place line, the title, the tools, rows. */
+export function StructureSkeleton() {
+  return (
+    <div className="grid max-w-[37.5rem] gap-3" aria-hidden="true">
+      <Skeleton className="h-4 w-3/5" />
+      <div className="flex items-baseline gap-3">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-5 w-36 rounded-full" />
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Skeleton className="h-8 w-44" />
+        <Skeleton className="h-8 w-16" />
+        <Skeleton className="h-8 w-16" />
+      </div>
+      <div className="mt-2 grid gap-0 border-t border-border">
+        {["w-2/5", "w-1/3", "w-1/2", "w-2/5", "w-3/5", "w-1/2", "w-1/3", "w-2/5"].map(
+          (width, index) => (
+            <div key={index} className="flex h-9 items-center gap-3 border-b border-border">
+              <Skeleton className="h-3 w-6" />
+              <Skeleton className={cn("h-4", width)} />
+              <span className="flex-1" />
+              <Skeleton className="h-3 w-12" />
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** "Editar fonte" while the source is read: the title, the chip line, the editor and the margin. */
 export function EditFormSkeleton() {
   return (

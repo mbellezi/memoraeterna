@@ -551,7 +551,18 @@ export function ordinals(divisions: readonly Division[]): Map<string, string> {
     }
     const group = division.parentId ?? "root";
     const count = (counters.get(group) ?? 0) + 1;
-    const pair = /\b([IVXLC]+)\s+(?:e|and|y|et|a|to|-|–)\s+([IVXLC]+)\b/.exec(division.title);
+    // A row split by the person counts once, even when its title still names a pair (3b: the
+    // halves of "Capítulos IV e V" are IV and V).
+    const split = divisions.some(
+      (other) =>
+        other.parentId === division.parentId &&
+        other.markdownStart !== undefined &&
+        other.markdownStart === division.markdownEnd &&
+        other.evidence.some((item) => item.kind === "manual-split")
+    );
+    const pair = split
+      ? null
+      : /\b([IVXLC]+)\s+(?:e|and|y|et|a|to|-|–)\s+([IVXLC]+)\b/.exec(division.title);
     const last = pair ? fromRoman(pair[2]!) : 0;
     if (pair && fromRoman(pair[1]!) === count && last > count) {
       found.set(division.id, `${pair[1]}–${pair[2]}`);

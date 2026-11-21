@@ -194,7 +194,11 @@ export function Composer({
   const [applied, setApplied] = useState<Applied | null>(null);
   // Opened on the catalogue, the page is the catalogue's entry until a record or "Seguir sem catálogo".
   const [onCatalogue, setOnCatalogue] = useState(
-    initialFocus === "catalogue" && !file && !draft && supportsEnrichment(firstKind)
+    initialFocus === "catalogue" &&
+      !file &&
+      !draft &&
+      supportsEnrichment(firstKind) &&
+      enrichmentEnabled
   );
   const [lookup, setLookup] = useState<{ state: LookupState; entry: CatalogueEntry }>({
     state: "idle",
@@ -755,7 +759,7 @@ export function Composer({
               !applied &&
               !isFile &&
               supportsEnrichment(kind) &&
-              initialFocus !== "catalogue" ? (
+              (initialFocus !== "catalogue" || !enrichmentEnabled) ? (
                 <CatalogueBlock
                   t={t}
                   enabled={enrichmentEnabled}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, Lock, Search } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Lock, Search } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -7,6 +7,7 @@ import type { EnrichmentCandidate } from "../../../../shared/ipc";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { Kbd } from "../../../components/ui/kbd";
 import {
   draftToValues,
   expandProvenance,
@@ -14,6 +15,10 @@ import {
   type FormValues
 } from "./descriptor-values";
 import { kindOfEntry, recogniseCatalogueEntry, type CatalogueEntry } from "./import-model";
+
+/** A status line under the entry: a glyph and a sentence that never leaves its last word alone. */
+const statusLine =
+  "m-0 flex items-start gap-2 text-sm text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
 
 /** How long a typed title waits before it is looked up (an identifier goes at once). */
 export const titleLookupDelayMs = 900;
@@ -131,6 +136,34 @@ export function CatalogueBlock({
   const candidates = answered?.candidates ?? [];
   const identifierKind = kindOfEntry(entry);
   const current = useRef(lookupKey);
+  // This ISBN's records first, then the same work's other editions (4a); a title lists them all.
+  const isbnDigits = entry.kind === "isbn" ? isbnKey(entry.value) : null;
+  const sameIsbn = (candidate: EnrichmentCandidate) =>
+    [candidate.values.isbn13, candidate.values.isbn10].some(
+      (value) => isbnKey(value) === isbnDigits
+    );
+  const own = isbnDigits ? candidates.filter(sameIsbn) : candidates;
+  const others = isbnDigits ? candidates.filter((candidate) => !sameIsbn(candidate)) : [];
+  const ordered = [...own, ...others];
+  // The chosen row (↑ ↓, a click), for this lookup only: a new one starts on its first record.
+  const [choice, setChoice] = useState<{ key: string | null; index: number }>({
+    key: null,
+    index: 0
+  });
+  const chosen = choice.key === lookupKey ? Math.min(choice.index, ordered.length - 1) : 0;
+  const choose = (index: number) => setChoice({ key: lookupKey, index });
+  /** ↑ ↓ choose a record and ↵ uses it, from the entry itself. */
+  const onEntryKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (state !== "results" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      choose(Math.max(0, Math.min(ordered.length - 1, chosen + step)));
+    } else if (event.key === "Enter" && ordered[chosen]) {
+      event.preventDefault();
+      void apply(ordered[chosen], null);
+    }
+  };
 
   useEffect(() => {
     current.current = lookupKey;
@@ -224,12 +257,13 @@ export function CatalogueBlock({
           autoComplete="off"
           placeholder={t("import.catalogue.entryPlaceholder")}
           onChange={(event) => setText(event.target.value)}
+          onKeyDown={onEntryKey}
           className={cn(
             "w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
             "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-accent"
           )}
         />
-      ) : (
+      ) : !enabled ? null : (
         <div className="relative">
           <Search
             aria-hidden="true"
@@ -241,18 +275,22 @@ export function CatalogueBlock({
             placeholder={t("import.catalogue.entryLabel")}
             className="h-10 pl-9 text-sm"
             onChange={(event) => setText(event.target.value)}
+            onKeyDown={onEntryKey}
           />
         </div>
       )}
 
       {identifierKind && (entry.kind === "isbn" || entry.kind === "doi") ? (
-        <p className="m-0 text-sm text-secondary-foreground">
-          {t(
-            entry.kind === "isbn"
-              ? "import.catalogue.isbnRecognised"
-              : "import.catalogue.doiRecognised",
-            { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
-          )}
+        <p className={cn(statusLine, "[&>svg]:text-success")}>
+          <CheckCircle2 aria-hidden="true" />
+          <span>
+            {t(
+              entry.kind === "isbn"
+                ? "import.catalogue.isbnRecognised"
+                : "import.catalogue.doiRecognised",
+              { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
+            )}
+          </span>
         </p>
       ) : null}
 
@@ -261,78 +299,208 @@ export function CatalogueBlock({
           <Lock aria-hidden="true" />
           <span>{t("import.catalogue.off")}</span>
           {onOpenSettings ? (
-            <Button variant="link" size="sm" className="px-0" onClick={onOpenSettings}>
+            <Button variant="link" size="sm" className="min-h-0 px-0 py-0" onClick={onOpenSettings}>
               {t("import.catalogue.offLink")}
             </Button>
           ) : null}
         </p>
       ) : state === "loading" ? (
-        <div role="status" className="grid gap-2 text-sm text-secondary-foreground">
-          <p className="m-0">{sentLabel(entry, "sending")}</p>
-          <p className="m-0">{t("import.catalogue.looking")}</p>
+        <div role="status" className="grid gap-1.5">
+          <p className={statusLine}>
+            <Globe2 aria-hidden="true" />
+            <span>{sentLabel(entry, "sending")}</span>
+          </p>
+          <p className="m-0 text-sm text-secondary-foreground">{t("import.catalogue.looking")}</p>
         </div>
       ) : state === "error" ? (
         <p
           role="alert"
-          className="m-0 flex flex-wrap items-center gap-2 border-l-2 border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
+          className="m-0 flex flex-wrap items-center gap-2 rounded-lg border border-border border-l-2 border-l-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
         >
           <AlertTriangle aria-hidden="true" />
-          <span>{t("import.catalogue.error")}</span>
-          <Button variant="link" size="sm" className="px-0" onClick={() => setAttempt(attempt + 1)}>
+          <span className="min-w-0 flex-1">{t("import.catalogue.error")}</span>
+          <Button variant="secondary" size="sm" onClick={() => setAttempt(attempt + 1)}>
             {t("shell.actions.retry")}
           </Button>
         </p>
       ) : state === "empty" ? (
-        <div role="status" className="grid gap-2 text-sm">
-          <p className="m-0 text-secondary-foreground">{sentLabel(sent.current, "sent")}</p>
-          <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
-          <p className="m-0 text-secondary-foreground">{t("import.catalogue.noneHint")}</p>
+        <div role="status" className="grid gap-3">
+          <p className={statusLine}>
+            <Globe2 aria-hidden="true" />
+            <span>{sentLabel(sent.current, "sent")}</span>
+          </p>
+          <div className="grid gap-1.5 rounded-lg border border-border px-4 py-3 text-sm">
+            <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
+            <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
+              {t("import.catalogue.noneHint")}
+            </p>
+          </div>
         </div>
       ) : state === "results" ? (
-        <div className="grid gap-2">
-          <p className="m-0 text-sm text-secondary-foreground">{sentLabel(sent.current, "sent")}</p>
-          <ul className="m-0 grid list-none gap-0 border-t border-border p-0">
-            {candidates.map((candidate) => (
-              <li
-                key={`${candidate.provider}-${candidate.id}`}
-                className="flex items-center gap-3 border-b border-border py-2.5"
-              >
-                {candidate.coverPreviewDataUrl ? (
-                  <img
-                    src={candidate.coverPreviewDataUrl}
-                    alt=""
-                    className="h-14 w-10 shrink-0 rounded-sm object-cover"
-                  />
-                ) : (
-                  <span className="grid h-14 w-10 shrink-0 place-items-center rounded-sm bg-soft text-secondary-foreground [&>svg]:size-4">
-                    <BookOpen aria-hidden="true" />
-                  </span>
-                )}
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="font-reading text-base text-foreground [overflow-wrap:anywhere]">
-                    {candidate.title}
-                  </span>
-                  <span className="text-xs text-secondary-foreground">
-                    {[
-                      candidate.creators.map((creator) => creator.name).join(", "),
-                      candidate.year,
-                      candidate.edition,
-                      providerNames[candidate.provider] ?? candidate.provider
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </span>
-                <Button variant="secondary" onClick={() => void apply(candidate, null)}>
-                  {t("import.catalogue.use")}
-                </Button>
-              </li>
-            ))}
-          </ul>
+        <div className="grid gap-3">
+          <p className={statusLine}>
+            <Globe2 aria-hidden="true" />
+            <span>{sentLabel(sent.current, "sent")}</span>
+          </p>
+          <RecordGroup
+            t={t}
+            heading={
+              isbnDigits
+                ? t(
+                    own.length === 1
+                      ? "import.catalogue.inCatalogueIsbnOne"
+                      : "import.catalogue.inCatalogueIsbn",
+                    { values: { count: own.length } }
+                  )
+                : t(
+                    own.length === 1
+                      ? "import.catalogue.inCatalogueOne"
+                      : "import.catalogue.inCatalogue",
+                    { values: { count: own.length } }
+                  )
+            }
+            keys
+            records={own}
+            offset={0}
+            chosen={chosen}
+            onChoose={choose}
+            onUse={(candidate) => void apply(candidate, null)}
+          />
+          {others.length > 0 ? (
+            <RecordGroup
+              t={t}
+              heading={t("import.catalogue.otherEditions")}
+              records={others}
+              offset={own.length}
+              chosen={chosen}
+              onChoose={choose}
+              onUse={(candidate) => void apply(candidate, null)}
+            />
+          ) : null}
         </div>
       ) : (
-        <p className="m-0 text-sm text-secondary-foreground">{t("import.catalogue.hint")}</p>
+        <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
+          {t("import.catalogue.hint")}
+        </p>
       )}
+    </section>
+  );
+}
+
+/** The digits of an ISBN, to tell this ISBN's records from other editions'. */
+const isbnKey = (value: unknown) =>
+  typeof value === "string" ? value.replace(/[^0-9X]/gi, "").toUpperCase() : "";
+
+/** One group of records (4a): its label, then a row per record; the chosen one carries "Usar". */
+function RecordGroup({
+  t,
+  heading,
+  keys = false,
+  records,
+  offset,
+  chosen,
+  onChoose,
+  onUse
+}: {
+  t: Translator;
+  heading: string;
+  /** The first group says which keys choose (↑ ↓). */
+  keys?: boolean;
+  records: readonly EnrichmentCandidate[];
+  offset: number;
+  chosen: number;
+  onChoose: (index: number) => void;
+  onUse: (candidate: EnrichmentCandidate) => void;
+}) {
+  return (
+    <section className="grid gap-1.5">
+      <h3 className="m-0 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-secondary-foreground">
+        <span className="min-w-0 flex-1">{heading}</span>
+        {keys ? (
+          <span className="inline-flex items-center gap-1 font-normal normal-case tracking-normal">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+            {t("import.catalogue.choose")}
+          </span>
+        ) : null}
+      </h3>
+      <ul role="listbox" aria-label={heading} className="m-0 grid list-none gap-1 p-0">
+        {records.map((candidate, at) => {
+          const index = offset + at;
+          const selected = index === chosen;
+          const values = candidate.values;
+          const pages = Number(values.pageCount ?? 0);
+          const publisher = typeof values.publisher === "string" ? values.publisher : "";
+          const isbn = isbnKey(values.isbn13) || isbnKey(values.isbn10);
+          return (
+            <li
+              key={`${candidate.provider}-${candidate.id}`}
+              role="option"
+              aria-selected={selected}
+              onClick={() => onChoose(index)}
+              onDoubleClick={() => onUse(candidate)}
+              className={cn(
+                "flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5",
+                selected ? "border-accent bg-accent-soft" : "border-transparent hover:bg-soft"
+              )}
+            >
+              {candidate.coverPreviewDataUrl ? (
+                <img
+                  src={candidate.coverPreviewDataUrl}
+                  alt=""
+                  className="h-14 w-10 shrink-0 rounded-sm object-cover"
+                />
+              ) : (
+                <span className="grid h-14 w-10 shrink-0 place-items-center rounded-sm border border-border text-secondary-foreground [&>svg]:size-4">
+                  <BookOpen aria-hidden="true" />
+                </span>
+              )}
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="font-reading text-base font-semibold text-foreground [overflow-wrap:anywhere]">
+                  {candidate.title}
+                </span>
+                <span className="text-sm text-secondary-foreground [text-wrap:pretty]">
+                  {[
+                    candidate.creators.map((creator) => creator.name).join(", "),
+                    // This edition's year (its publication date), not the work's first year.
+                    [
+                      publisher || candidate.edition,
+                      typeof values.publicationDate === "string"
+                        ? values.publicationDate.slice(0, 4)
+                        : candidate.year
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
+                    pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <span className="text-xs text-secondary-foreground">
+                  {[
+                    isbn ? `ISBN ${isbn}` : t("import.catalogue.noIsbn"),
+                    providerNames[candidate.provider] ?? candidate.provider
+                  ].join(" · ")}
+                </span>
+              </span>
+              {selected ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onUse(candidate);
+                  }}
+                >
+                  {t("import.catalogue.use")}
+                  <Kbd>↵</Kbd>
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -336,16 +336,18 @@ export function MoreOptions({
           title={t("import.options.destinationTitle")}
           scope={t("import.options.thisImportOnly")}
         />
-        {/* One destination until the "Dentro de um livro…" picker lands (notes.md: D47, T237-T241). */}
-        <RadioCards labelledBy="options-destination" value="new" onValueChange={() => {}}>
-          <OptionCard
-            id="options-destination-new"
-            value="new"
-            selected
-            name={t("import.options.destinationNewName")}
-            hint={t("import.options.destinationNewHint")}
-          />
-        </RadioCards>
+        {/*
+          One destination until the "Dentro de um livro, revista ou artigo…" picker lands (notes.md,
+          "Not drawn": D47, T237-T241): plain text, since a lone pre-selected radio reads as a choice.
+        */}
+        <p className="m-0 grid gap-0.5 text-sm">
+          <span className="font-medium text-foreground">
+            {t("import.options.destinationNewName")}
+          </span>
+          <span className="text-secondary-foreground">
+            {t("import.options.destinationNewHint")}
+          </span>
+        </p>
       </section>
 
       <p className="m-0 text-xs leading-5 text-secondary-foreground">

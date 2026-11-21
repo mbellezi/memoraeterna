@@ -33,6 +33,7 @@ export function DropZone({
   const [over, setOver] = useState(false);
   return (
     <div
+      data-drop-zone=""
       onDragOver={(event) => {
         event.preventDefault();
         if (!over) setOver(true);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import type { ScreenModule } from "../../surfaces";
-import { ImportErrorPage } from "./page-parts";
+import { ImportErrorPage, StructureSkeleton } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
 import { sertoesMissingParent, sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
@@ -15,7 +15,8 @@ const noop = () => undefined;
 
 /**
  * The variants this module draws in its success mode (see `screen-variant.ts`):
- * - "3b": the chosen pair split at "V. A seca" with "Dividir aqui", as a person would press it;
+ * - "3b": frame 3a's problem fixed ("Começar na p. 598") and the chosen pair split at "V. A seca"
+ *   ("Dividir"), pressed as a person would; the new row opens for renaming;
  * - "stored": a structure kept on its source (a saved book, or "Continuar depois"): no file, the
  *   authorship on the place line, "Continuar depois" beside the import;
  * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal".
@@ -23,7 +24,7 @@ const noop = () => undefined;
 const variant = screenVariant;
 
 const preview =
-  variant === "3b" || variant === "stored"
+  variant === "stored"
     ? sertoesStructure
     : variant === "missingParent"
       ? sertoesMissingParent
@@ -43,20 +44,40 @@ export const fixtures: ScreenModule["fixtures"] = {
   }
 };
 
-/** Frame 3b: "Dividir aqui" pressed once the page is there, as the person would. */
+/**
+ * Frame 3b: the problem's fix pressed, the pair chosen again and "Dividir" pressed, once the page
+ * is there, as the person would (each step waits for the one before to render).
+ */
 function useSplitOnce(host: RefObject<HTMLDivElement | null>) {
-  const done = useRef(false);
+  const step = useRef(0);
   useEffect(() => {
     const element = host.current;
     if (variant !== "3b" || !element) return undefined;
-    const press = () => {
-      if (done.current) return;
-      const button = [...element.querySelectorAll("button")].find(
-        (candidate) => candidate.textContent?.trim() === t("import.structureEditor.splitHere")
+    const buttonNamed = (name: string) =>
+      [...element.querySelectorAll("button")].find(
+        (candidate) => candidate.textContent?.trim().startsWith(name) ?? false
       );
-      if (!button) return;
-      done.current = true;
-      button.click();
+    const press = () => {
+      if (step.current === 0) {
+        const fix = buttonNamed(
+          t("import.structureEditor.problem.overlapFix", { values: { page: 598 } })
+        );
+        if (!fix) return;
+        step.current = 1;
+        fix.click();
+      } else if (step.current === 1) {
+        const row = [...element.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+          (candidate) => candidate.textContent?.includes("Capítulos IV e V")
+        );
+        if (!row) return;
+        step.current = 2;
+        row.click();
+      } else if (step.current === 2) {
+        const split = buttonNamed(t("import.structureEditor.split"));
+        if (!split || split.disabled) return;
+        step.current = 3;
+        split.click();
+      }
     };
     press();
     const observer = new MutationObserver(press);
@@ -83,6 +104,7 @@ function StructureScreen() {
               window.app.ingestion.previewFileStructure({ fileToken, sourceType: "Book" })
             }
             stateOf={(structure) => (structure.divisions.length === 0 ? "empty" : "success")}
+            skeleton={<StructureSkeleton />}
             render={(structure) => (
               <StructureEditor
                 t={t}
@@ -92,8 +114,9 @@ function StructureScreen() {
                   : {})}
                 sourceTitle="Os sertões"
                 {...(stored
-                  ? { byline: ["Euclides da Cunha", "1902"], onLater: noop }
+                  ? { byline: ["Euclides da Cunha", "1902"] }
                   : { fileName: "os-sertoes.pdf" })}
+                onLater={noop}
                 modeName={t("addFlow.modes.secondBrain.name")}
                 onImport={noop}
                 onBack={noop}

@@ -1518,8 +1518,15 @@
       },
       "coverByOther": "Copertina del file",
       "skip": "Prosegui senza catalogo",
-      "next": "Poi: scegli una scheda — o prosegui senza catalogo e compila a mano.",
-      "nextNone": "Poi: prosegui senza catalogo e compila a mano."
+      "next": "Poi: scegli una scheda con ↵ — o prosegui senza catalogo e compila a mano.",
+      "nextNone": "Poi: prosegui senza catalogo e compila a mano.",
+      "inCatalogue": "Nel catalogo · {count} schede",
+      "inCatalogueOne": "Nel catalogo · 1 scheda",
+      "inCatalogueIsbn": "Nel catalogo · {count} schede di questo ISBN",
+      "inCatalogueIsbnOne": "Nel catalogo · 1 scheda di questo ISBN",
+      "otherEditions": "La stessa opera, altre edizioni",
+      "choose": "sceglie",
+      "noIsbn": "senza ISBN nella scheda"
     },
     "composer": {
       "groupNotes": "Note",

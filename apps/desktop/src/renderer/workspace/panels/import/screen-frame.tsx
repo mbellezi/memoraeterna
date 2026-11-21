@@ -74,7 +74,8 @@ export function ScreenGate<T>({
   report,
   render,
   renderError,
-  stateOf = () => "success"
+  stateOf = () => "success",
+  skeleton
 }: {
   probe: () => Promise<T>;
   report: (state: PanelLoadState) => void;
@@ -82,6 +83,8 @@ export function ScreenGate<T>({
   /** The part's own error, when it has one (a file that could not be read). */
   renderError?: (retry: () => void) => ReactNode;
   stateOf?: (value: T) => PanelLoadState;
+  /** The part's own skeleton while it loads (the structure's rows); the page's by default. */
+  skeleton?: ReactNode;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [answered, setAnswered] = useState<{
@@ -104,11 +107,7 @@ export function ScreenGate<T>({
     answer === null ? "loading" : answer === "error" ? "error" : stateOf(answer.value);
   useEffect(() => report(state), [report, state]);
   if (answer === null)
-    return (
-      <LoadingState t={t}>
-        <ImportPageSkeleton />
-      </LoadingState>
-    );
+    return <LoadingState t={t}>{skeleton ?? <ImportPageSkeleton />}</LoadingState>;
   if (answer === "error" && renderError) return renderError(() => setAttempt(attempt + 1));
   if (answer === "error")
     return (

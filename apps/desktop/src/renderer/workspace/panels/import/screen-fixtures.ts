@@ -15,11 +15,18 @@ import type {
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const intro =
-  "Grandes rios, de fato, que ali nasceram, correm para o sul e para o norte, e os sertões descem em degraus " +
-  "para o vale do São Francisco. O clima regula tudo: a terra é feita pelo céu que a castiga. ";
-const drought =
-  "V. A seca. As secas aparecem num ciclo que os sertanejos sabem de cor; vêm, demoram e vão, deixando a caatinga como um cemitério de árvores. ";
+/** Chapters IV and V of the sample, each in its own sentences (the excerpt never repeats itself). */
+const fourth = [
+  "Grandes rios, de fato, que ali nasceram, correm para o sul e para o norte, e os sertões descem em degraus ",
+  "para o vale do São Francisco. O clima regula tudo: a terra é feita pelo céu que a castiga. ",
+  "Ao norte, a terra se ergue em chapadas largas, cortadas por rios que secam metade do ano. ",
+  "Quem atravessa a região aprende cedo a ler o céu antes de seguir caminho. "
+].join("");
+const fifth = [
+  "V. A seca. As secas aparecem num ciclo que os sertanejos sabem de cor; vêm, demoram e vão, ",
+  "deixando a caatinga como um cemitério de árvores. ",
+  "Quando a chuva volta, tudo renasce em poucos dias, e o sertão parece outro. "
+].join("");
 
 /** The root text: each division's range is a slice of it; the boundary at "V. A seca" is a split. */
 export const sertoesMarkdown = [
@@ -28,8 +35,8 @@ export const sertoesMarkdown = [
   "Capítulo II. ".repeat(40),
   "Capítulo III. ".repeat(40),
   "Fig. 3. ".repeat(10),
-  intro.repeat(3),
-  drought.repeat(3),
+  fourth,
+  fifth,
   "O homem. ".repeat(40),
   "A luta. ".repeat(40),
   "Notas à 2ª edição. ".repeat(20)
@@ -42,7 +49,7 @@ function ranges(): number[] {
     "Capítulo II. ".length * 40,
     "Capítulo III. ".length * 40,
     "Fig. 3. ".length * 10,
-    intro.length * 3 + drought.length * 3,
+    fourth.length + fifth.length,
     "O homem. ".length * 40,
     "A luta. ".length * 40,
     "Notas à 2ª edição. ".length * 20
@@ -84,7 +91,7 @@ export const sertoesStructure: FileStructurePreview = {
   rootMarkdown: sertoesMarkdown,
   boundaries: [
     {
-      offset: starts[5]! + intro.length * 3,
+      offset: starts[5]! + fourth.length,
       label: "V. A seca",
       kind: "heading",
       page: 79
@@ -225,7 +232,7 @@ export const sertoesStructure: FileStructurePreview = {
     division(9, {
       title: "Notas à 2ª edição",
       kind: "backmatter",
-      startPage: 590,
+      startPage: 598,
       endPage: 612,
       markdownStart: starts[8],
       markdownEnd: starts[9]
@@ -235,13 +242,14 @@ export const sertoesStructure: FileStructurePreview = {
 
 /**
  * Frame 3a's blocking problem: "Notas à 2ª edição" starts on p. 590, inside "A luta" (233–597),
- * so its text overlaps the last chapter's; the fix starts it on p. 598.
+ * so its text overlaps the last chapter's; the fix starts it on p. 598 (where the clean sample has
+ * it).
  */
 export const sertoesWithProblem: FileStructurePreview = {
   ...sertoesStructure,
   divisions: sertoesStructure.divisions.map((item) =>
     item.title === "Notas à 2ª edição"
-      ? { ...item, markdownStart: starts[8]! - "A luta. ".length * 3 }
+      ? { ...item, startPage: 590, markdownStart: starts[8]! - "A luta. ".length * 3 }
       : item
   )
 };
@@ -376,14 +384,47 @@ export const brasCubasRecord: EnrichmentCandidate = {
   provenance: {}
 };
 
-/** A second edition of the same book, so a title search has rows to choose from (frame 4a). */
+/** The same ISBN's record at the other provider, without a cover (frame 4a's second row). */
+export const brasCubasGoogle: EnrichmentCandidate = {
+  id: "gb-8582850350",
+  provider: "google-books",
+  title: brasCubasRecord.title,
+  creators: brasCubasRecord.creators,
+  year: 2014,
+  edition: "Penguin-Companhia",
+  values: { ...brasCubasRecord.values },
+  provenance: {}
+};
+
+/** Another edition of the same work (frame 4a's "outras edições"). */
 export const brasCubasOther: EnrichmentCandidate = {
   ...brasCubasRecord,
   id: "OL24229110M",
   provider: "google-books",
   year: 1997,
   edition: "Ática",
-  values: { ...brasCubasRecord.values, publisher: "Ática", publicationDate: "1997" }
+  values: {
+    ...brasCubasRecord.values,
+    publisher: "Ática",
+    publicationDate: "1997",
+    isbn13: "9788508045388",
+    pageCount: 208
+  }
+};
+
+/** A third edition, with no ISBN in its record. */
+export const brasCubasAntofagica: EnrichmentCandidate = {
+  ...brasCubasRecord,
+  id: "OL31800212M",
+  year: 2019,
+  edition: "Antofágica",
+  values: {
+    ...brasCubasRecord.values,
+    publisher: "Antofágica",
+    publicationDate: "2019",
+    isbn13: undefined,
+    pageCount: 320
+  }
 };
 
 /**

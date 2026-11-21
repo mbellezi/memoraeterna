@@ -1518,8 +1518,15 @@
       },
       "coverByOther": "The file’s cover",
       "skip": "Go on without the catalogue",
-      "next": "Next: choose a record — or go on without the catalogue and fill in by hand.",
-      "nextNone": "Next: go on without the catalogue and fill in by hand."
+      "next": "Next: choose a record with ↵ — or go on without the catalogue and fill it in by hand.",
+      "nextNone": "Next: go on without the catalogue and fill in by hand.",
+      "inCatalogue": "In the catalogue · {count} records",
+      "inCatalogueOne": "In the catalogue · 1 record",
+      "inCatalogueIsbn": "In the catalogue · {count} records of this ISBN",
+      "inCatalogueIsbnOne": "In the catalogue · 1 record of this ISBN",
+      "otherEditions": "The same work, other editions",
+      "choose": "choose",
+      "noIsbn": "no ISBN in the record"
     },
     "composer": {
       "groupNotes": "Notes",

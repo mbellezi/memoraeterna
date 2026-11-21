@@ -16,6 +16,7 @@ import {
   mergeTarget,
   mergeWithPrevious,
   move,
+  ordinals,
   pageRange,
   rename,
   roleOf,
@@ -239,6 +240,26 @@ describe("the structure editor's model, on the detector's shape", () => {
     expect(roleOf(headed, byTitle(headed, "Método"))).toBe("heading");
     expect(mergeTarget(headed, "p-Método")).toBeNull();
     expect(mergeTarget(headed, "p-Resultados")).toBeNull();
+  });
+});
+
+describe("frame 3b as the model reaches it (review r3 C5)", () => {
+  const withProblem = sertoesWithProblem.divisions.map(toCandidate);
+  const pair = byTitle(withProblem, "Capítulos IV e V");
+  const boundary = sertoesWithProblem.boundaries[0]!;
+
+  it("numbers a split pair's halves IV and V, and keeps the overlap blocking until it is fixed", () => {
+    const split = splitAt(withProblem, pair.id, boundary, "00000000-0000-4000-8000-0000000000fe");
+    const numbers = ordinals(split.divisions);
+    expect(numbers.get(pair.id)).toBe("IV");
+    expect(numbers.get(split.newId)).toBe("V");
+    // The overlap is still there: its row and the blocked import with it.
+    expect(rowProblems(split.divisions).size).toBe(1);
+    const problem = [...rowProblems(split.divisions).values()][0]!;
+    const fixed = fixProblem(split.divisions, problem);
+    expect(blockingProblems(fixed)).toEqual([]);
+    expect(byTitle(fixed, "Notas à 2ª edição").startPage).toBe(598);
+    expect(importedCount(fixed)).toBe(11);
   });
 });
 

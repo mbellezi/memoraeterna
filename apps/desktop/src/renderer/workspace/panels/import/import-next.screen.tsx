@@ -20,7 +20,8 @@ const noText = () => {
 /**
  * The variants this module draws in its success mode (see `screen-variant.ts`):
  * - "review": the start page with "Revisar a estrutura antes de importar" kept on (its footer);
- * - "fileDetails": that review asked, a file read: its details before the structure (frame 2b).
+ * - "fileDetails": that review asked, a file read: its details before the structure (frame 2b);
+ * - "dragOver": a file dragged over the page, the zone lit (frame 1c).
  */
 const variant = screenVariant;
 const reviewOn = variant === "review" || variant === "fileDetails";
@@ -67,7 +68,25 @@ export const fixtures: ScreenModule["fixtures"] = {
  * first, as ⌘N would, and show the panel's own states (gate U2's eighth reading: never the edit
  * form's).
  */
+/** Frame 1c: a file held over the drop zone once the page is there, as a drag would. */
+function useDragOver() {
+  useEffect(() => {
+    if (variant !== "dragOver") return undefined;
+    const over = () => {
+      const zone = document.querySelector("[data-drop-zone]");
+      if (!zone) return false;
+      zone.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
+      return true;
+    };
+    if (over()) return undefined;
+    const observer = new MutationObserver(() => over() && observer.disconnect());
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+}
+
 function ImportNextScreen() {
+  useDragOver();
   const [choose, setChoose] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;

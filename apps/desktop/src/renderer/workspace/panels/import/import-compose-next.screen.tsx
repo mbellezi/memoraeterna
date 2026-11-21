@@ -75,6 +75,7 @@ function Confirm() {
       failure={null}
       onBack={noop}
       onSave={noop}
+      onOpenSource={noop}
     />
   );
 }

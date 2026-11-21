@@ -5,7 +5,13 @@ import type { ScreenModule } from "../../surfaces";
 import "./CatalogueBlock";
 import { Composer } from "./Composer";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { brasCubasOther, brasCubasRecord, coverDataUrl } from "./screen-fixtures";
+import {
+  brasCubasAntofagica,
+  brasCubasGoogle,
+  brasCubasOther,
+  brasCubasRecord,
+  coverDataUrl
+} from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 
 export const surface = "import-catalogue-next";
@@ -16,11 +22,12 @@ const noop = () => undefined;
 
 /**
  * The variants this module draws in its success mode (see `screen-variant.ts`):
- * - "staged": "Livro, revista ou artigo" just opened: the entry is the page (frame 4a's start);
- * - "rows": a title with two records to choose from (frame 4a);
- * - "off": the lookup is off in Ajustes, so nothing goes out and the fields are filled by hand
- *   (frame 4c).
+ * - "staged": "Livro, revista ou artigo" just opened: the entry is the page, nothing typed yet;
+ * - "rows": an ISBN with two records of its own and two other editions to choose from (4a);
+ * - "off": the lookup is off in Ajustes: the composer, nothing goes out, "Ligar em Ajustes ›
+ *   Integrações" (frame 4c).
  * Null: an ISBN with one record, applied, "Detalhes" open with the globe marks (frame 4b).
+ * Every variant opens on the one entry, "Título, ISBN, DOI ou link" (the lookup off has none).
  */
 const variant = screenVariant;
 const lookupOn = variant !== "off";
@@ -29,7 +36,9 @@ export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "settings.getApp": { metadataEnrichmentEnabled: lookupOn },
     "ingestion.enrichMetadata":
-      variant === "rows" ? [brasCubasRecord, brasCubasOther] : [brasCubasRecord],
+      variant === "rows"
+        ? [brasCubasRecord, brasCubasGoogle, brasCubasAntofagica, brasCubasOther]
+        : [brasCubasRecord],
     "ingestion.applyEnrichmentCover": {
       assetId: "00000000-0000-4000-8000-000000000501",
       mimeType: "image/jpeg"
@@ -84,12 +93,7 @@ const wrap = (report: (state: PanelLoadState) => void, node: ReactNode) =>
   variant === "rows" ? <ReportWhenListed report={report}>{node}</ReportWhenListed> : node;
 
 function CatalogueScreen() {
-  const entry =
-    variant === "staged" || variant === "off"
-      ? undefined
-      : variant === "rows"
-        ? "Memórias póstumas de Brás Cubas"
-        : isbn;
+  const entry = variant === "staged" || variant === "off" ? undefined : isbn;
   return (
     <FramedImportNext
       surface={surface}
@@ -122,7 +126,8 @@ function CatalogueScreen() {
                 initialKind="Book"
                 enrichmentEnabled={lookupOn}
                 modeName={t("addFlow.modes.secondBrain.name")}
-                {...(variant === "staged" ? { initialFocus: "catalogue" as const } : {})}
+                initialFocus="catalogue"
+                onOpenSettings={noop}
                 {...(entry ? { initialCatalogueEntry: entry } : {})}
                 onContinue={noop}
                 onCancel={noop}

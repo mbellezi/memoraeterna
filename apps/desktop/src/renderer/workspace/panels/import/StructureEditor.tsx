@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode
+} from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -132,7 +140,17 @@ export function StructureEditor({
   );
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
+  // What the last edits did, said together (3b: "Dividido na p. 79; … agora começa na p. 598."):
+  // the two latest, until an edit says nothing or an undo.
+  const [notices, setNotices] = useState<string[]>([]);
+  const notice = notices.join(" ");
+  const pageRef = useRef<HTMLDivElement>(null);
+  // Below 57rem the "Trecho" sheet is a drawer over the list's bottom half: it opens when asked
+  // for ("Mostrar trecho", "Dividir"), so the rows and the problem to fix stay in view.
+  useLayoutEffect(() => {
+    const frame = pageRef.current?.closest<HTMLElement>("[data-import-page]");
+    if (frame && frame.clientWidth > 0 && frame.clientWidth < 57 * 16) setSheetOpen(false);
+  }, []);
   const [fixed, setFixed] = useState<ReadonlySet<string>>(() => new Set());
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
@@ -158,10 +176,10 @@ export function StructureEditor({
     if (next === divisions) return;
     setHistory((current) => [...current.slice(0, index + 1), next]);
     setIndex((current) => current + 1);
-    setNotice(message ?? null);
+    setNotices((current) => (message ? [...current, message].slice(-2) : []));
   }
-  const undo = () => index > 0 && (setIndex(index - 1), setNotice(null));
-  const redo = () => index < history.length - 1 && (setIndex(index + 1), setNotice(null));
+  const undo = () => index > 0 && (setIndex(index - 1), setNotices([]));
+  const redo = () => index < history.length - 1 && (setIndex(index + 1), setNotices([]));
 
   function focusRow(id: string) {
     setSelectedId(id);
@@ -186,6 +204,8 @@ export function StructureEditor({
         : t("import.structureEditor.splitDoneNoPage")
     );
     focusRow(result.newId);
+    // The new row is named by the boundary's label: it opens for renaming in place (3b).
+    if (result.newId !== selected.id) setRenaming(result.newId);
   }
 
   function fix(id: string) {
@@ -386,7 +406,7 @@ export function StructureEditor({
         />
       }
     >
-      <div className="max-w-[37.5rem]">
+      <div ref={pageRef} className="max-w-[37.5rem]">
         <PlaceLine icon={<BookOpen aria-hidden="true" />}>
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {[sourceTitle, ...byline, fileName, t("import.structureEditor.detected")]

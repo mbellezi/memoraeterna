@@ -1518,8 +1518,15 @@
       },
       "coverByOther": "Portada del archivo",
       "skip": "Seguir sin catálogo",
-      "next": "Siguiente: elige un registro — o sigue sin catálogo y rellena a mano.",
-      "nextNone": "Siguiente: sigue sin catálogo y rellena a mano."
+      "next": "Siguiente: elige un registro con ↵ — o sigue sin catálogo y rellénalo a mano.",
+      "nextNone": "Siguiente: sigue sin catálogo y rellena a mano.",
+      "inCatalogue": "En el catálogo · {count} registros",
+      "inCatalogueOne": "En el catálogo · 1 registro",
+      "inCatalogueIsbn": "En el catálogo · {count} registros de este ISBN",
+      "inCatalogueIsbnOne": "En el catálogo · 1 registro de este ISBN",
+      "otherEditions": "La misma obra, otras ediciones",
+      "choose": "elige",
+      "noIsbn": "sin ISBN en el registro"
     },
     "composer": {
       "groupNotes": "Notas",

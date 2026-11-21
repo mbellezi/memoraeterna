@@ -1518,8 +1518,15 @@
       },
       "coverByOther": "Couverture du fichier",
       "skip": "Continuer sans catalogue",
-      "next": "Ensuite : choisissez une fiche — ou continuez sans catalogue et remplissez à la main.",
-      "nextNone": "Ensuite : continuez sans catalogue et remplissez à la main."
+      "next": "Ensuite : choisissez une notice avec ↵ — ou continuez sans catalogue et remplissez à la main.",
+      "nextNone": "Ensuite : continuez sans catalogue et remplissez à la main.",
+      "inCatalogue": "Au catalogue · {count} notices",
+      "inCatalogueOne": "Au catalogue · 1 notice",
+      "inCatalogueIsbn": "Au catalogue · {count} notices de cet ISBN",
+      "inCatalogueIsbnOne": "Au catalogue · 1 notice de cet ISBN",
+      "otherEditions": "La même œuvre, autres éditions",
+      "choose": "choisit",
+      "noIsbn": "sans ISBN dans la notice"
     },
     "composer": {
       "groupNotes": "Vos notes",
