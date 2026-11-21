@@ -187,7 +187,8 @@ const failedStage = (stage: { stage: string; status: string }) =>
 
 /**
  * Proof that a lever arm ran windowed, at its registered size, and that a control did not (review S6): T183's receipts on
- * the graph generations, its coverage operation and the windowed prompt's answers in the cassette. Without it a build
+ * the graph generations, the coverage block each of them carries (summed windows equal the windowed prompt's answers
+ * in the cassette; every receipt carries one) and those answers. Without it a build
  * that ignores MEMORA_GRAPH_WINDOW would make B1 a second A2 and the ladder would re-base E2 for nothing.
  */
 /** T183's prompt version on every window receipt (merged at 39a8c823). */
@@ -223,9 +224,20 @@ export function proveWindow(attempt: ArmAttempt): void {
     throw new ArmInputError(
       `${arm} ran windows of ${sizes.join(", ")} characters, not the registered ${registered}`
     );
-  if (exported.windowCoverage.operations === 0)
+  // The coverage contract's own record is the coverage block on each window receipt (the monitoring operation exists
+  // only while the profile's debug mode is on, which an A/B profile leaves off).
+  const coverage = exported.windowCoverage;
+  if (coverage.receiptsWithoutCoverage > 0)
     throw new ArmInputError(
-      `${arm} left no graph_window_coverage operation: the coverage contract did not run`
+      `${arm} has ${coverage.receiptsWithoutCoverage} of ${receipts.length} window receipts without a coverage block: the coverage contract left no record on them`
+    );
+  if (coverage.windows === 0)
+    throw new ArmInputError(
+      `${arm}'s window receipts sum to 0 windows in their coverage blocks: the coverage contract did not run (or the export predates reading the coverage from the receipts: export the arm again with --replace)`
+    );
+  if (coverage.windows !== attempt.share.windowAnswers)
+    throw new ArmInputError(
+      `${arm}'s window receipts sum to ${coverage.windows} windows but its cassette holds ${attempt.share.windowAnswers} window answers: the coverage and the extraction disagree`
     );
 }
 

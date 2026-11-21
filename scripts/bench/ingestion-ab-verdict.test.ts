@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { parseArmExport } from "./ingestion-ab-export.ts";
 import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import type { PanelRound } from "./ingestion-ab-panel.ts";
 import { armSpecs, type ArmName } from "./ingestion-ab-registration.ts";
@@ -9,6 +10,7 @@ import {
   entitiesByPath,
   metricsOf,
   panelPairs,
+  proveWindow,
   requireSameWriterRoute,
   resolveSlot,
   verdictOf,
@@ -953,6 +955,54 @@ describe("each arm proves its window: lever arms windowed at their size, control
     expect(() => metricsOf(arm("B1", lever({ windowSize: 7000 })))).toThrow(
       /B1 ran windows of 7000 characters, not the registered 10500/
     );
+  });
+
+  it("reads the coverage from the receipts: summed windows equal the window answers, every receipt carries a block", () => {
+    // The fixture's receipts carry a coverage block each and sum to the first graph answers: valid, with no
+    // monitoring operation anywhere (the export has no field for one).
+    const valid = arm("B1", lever());
+    expect(valid.facts.export.windowCoverage.receiptsWithoutCoverage).toBe(0);
+    expect(valid.facts.export.windowCoverage.operations).toBe(
+      valid.facts.export.windowReceipts.length
+    );
+    expect(() => metricsOf(valid)).not.toThrow();
+  });
+
+  it("voids a lever arm with a window receipt that carries no coverage block", () => {
+    expect(() => metricsOf(arm("B1", lever({ receiptsWithoutCoverage: 1 })))).toThrow(
+      /B1 has 1 of 28 window receipts without a coverage block/
+    );
+  });
+
+  it("voids a lever arm whose receipts sum to no windows, saying how an old export is repaired", () => {
+    expect(() => metricsOf(arm("B1", lever({ coverageWindows: 0 })))).toThrow(
+      /sum to 0 windows in their coverage blocks.*export the arm again with --replace/
+    );
+  });
+
+  it("voids a lever arm whose summed windows are not its window answers", () => {
+    const answers = arm("B1", lever()).share.windowAnswers;
+    expect(() => metricsOf(arm("B1", lever({ coverageWindows: answers + 1 })))).toThrow(
+      new RegExp(`sum to ${answers + 1} windows but its cassette holds ${answers} window answers`)
+    );
+    expect(() => metricsOf(arm("B1", lever({ windowAnswers: answers + 3 })))).toThrow(
+      new RegExp(`sum to ${answers} windows but its cassette holds ${answers + 3} window answers`)
+    );
+  });
+
+  it("still reads an export filed by the earlier tool: a window-off arm with no receipts and no coverage is valid", () => {
+    for (const name of ["A1", "A2"] as const) {
+      const filed = armFactsFixture(name).export;
+      // The earlier tool's file: no per-receipt field, no tool commit, coverage counted from monitoring (none).
+      const old = JSON.parse(JSON.stringify(filed)) as { windowCoverage: Record<string, unknown> };
+      delete old.windowCoverage.receiptsWithoutCoverage;
+      expect(old.windowCoverage).toMatchObject({ operations: 0, windows: 0 });
+      const parsed = parseArmExport(old);
+      expect(parsed.windowCoverage.receiptsWithoutCoverage).toBe(0);
+      const attempt = { ...arm(name), facts: { ...arm(name).facts, export: parsed } };
+      expect(() => proveWindow(attempt)).not.toThrow();
+      expect(() => metricsOf(attempt)).not.toThrow();
+    }
   });
 
   it("refuses a control that shows windowed extraction, by receipts or by window answers", () => {

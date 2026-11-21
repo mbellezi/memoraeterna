@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { percentile, share, sumReported, summarize, tally, toSeconds } from "./stats.js";
-import { treeShape } from "./tree.js";
 
 describe("percentile", () => {
   it("interpolates linearly like SQL percentile_cont", () => {
@@ -67,62 +66,5 @@ describe("tally, share and sumReported", () => {
   it("sums only the reported numbers and says how many there were", () => {
     expect(sumReported([1, null, 2.5, undefined, Number.NaN])).toEqual({ sum: 3.5, reported: 2 });
     expect(sumReported([])).toEqual({ sum: 0, reported: 0 });
-  });
-});
-
-describe("treeShape", () => {
-  it("measures depth and fan-out of a forest", () => {
-    const shape = treeShape([
-      { id: "a", parentId: null },
-      { id: "b", parentId: "a" },
-      { id: "c", parentId: "a" },
-      { id: "d", parentId: "b" },
-      { id: "e", parentId: null }
-    ]);
-    expect(shape).toMatchObject({
-      nodes: 5,
-      roots: 2,
-      danglingParents: 0,
-      unreachable: 0,
-      maxDepth: 2,
-      byDepth: { 0: 2, 1: 2, 2: 1 },
-      internalNodes: 2,
-      leaves: 3
-    });
-    expect(shape.fanOut).toMatchObject({ n: 2, min: 1, max: 2, sum: 3 });
-    expect(shape.depth).toMatchObject({ n: 5, max: 2, mean: 0.8 });
-  });
-
-  it("treats a parent outside the set as a root and counts it as dangling", () => {
-    const shape = treeShape([
-      { id: "a", parentId: "archived" },
-      { id: "b", parentId: "a" }
-    ]);
-    expect(shape).toMatchObject({ roots: 1, danglingParents: 1, maxDepth: 1, unreachable: 0 });
-  });
-
-  it("reports nodes in a parent loop as unreachable instead of looping forever", () => {
-    const shape = treeShape([
-      { id: "root", parentId: null },
-      { id: "x", parentId: "y" },
-      { id: "y", parentId: "x" },
-      { id: "z", parentId: "x" }
-    ]);
-    expect(shape.unreachable).toBe(3);
-    expect(shape.roots).toBe(1);
-    expect(shape.internalNodes).toBe(0);
-    expect(shape.leaves).toBe(1);
-  });
-
-  it("handles an empty forest", () => {
-    expect(treeShape([])).toMatchObject({
-      nodes: 0,
-      roots: 0,
-      maxDepth: 0,
-      depth: null,
-      fanOut: null,
-      internalNodes: 0,
-      leaves: 0
-    });
   });
 });

@@ -1,0 +1,472 @@
+{
+  "format": "memora-golden-matching-evaluation",
+  "version": 1,
+  "statuses": ["accepted", "pending_review"],
+  "resolution": {
+    "roots": {
+      "total": 60,
+      "resolved": 60,
+      "missing": [],
+      "ambiguous": []
+    },
+    "notes": 138,
+    "notesOutsideFixture": 0,
+    "warnings": []
+  },
+  "partitions": {
+    "tuning": {
+      "roots": {
+        "total": 40,
+        "resolved": 40
+      },
+      "notes": 111,
+      "layers": {
+        "notes": {
+          "relations": 48,
+          "rootPairs": 22,
+          "expected": {
+            "total": 26,
+            "evaluable": 26,
+            "hit": 21,
+            "hitPairs": [
+              "P01/P02",
+              "P06/P07",
+              "P08/P09",
+              "Q1/Q2",
+              "Q1/Q3",
+              "W1/W2",
+              "W1/W3",
+              "W2/W3",
+              "F1/F2",
+              "F1/F3",
+              "F2/F3",
+              "L1/L2",
+              "L1/L3",
+              "L2/L3",
+              "A1/A2",
+              "A1/A3",
+              "R1/R2",
+              "R1/R3",
+              "R2/R3",
+              "M1/M2",
+              "M1/M3"
+            ],
+            "missPairs": ["P01/P03", "P02/P03", "Q2/Q3", "A2/A3", "M2/M3"]
+          },
+          "forbidden": {
+            "total": 25,
+            "evaluable": 25,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 1,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 1
+        },
+        "sources": {
+          "relations": 55,
+          "rootPairs": 36,
+          "expected": {
+            "total": 26,
+            "evaluable": 26,
+            "hit": 26,
+            "hitPairs": [
+              "P01/P02",
+              "P01/P03",
+              "P02/P03",
+              "P06/P07",
+              "P08/P09",
+              "Q1/Q2",
+              "Q1/Q3",
+              "Q2/Q3",
+              "W1/W2",
+              "W1/W3",
+              "W2/W3",
+              "F1/F2",
+              "F1/F3",
+              "F2/F3",
+              "L1/L2",
+              "L1/L3",
+              "L2/L3",
+              "A1/A2",
+              "A1/A3",
+              "A2/A3",
+              "R1/R2",
+              "R1/R3",
+              "R2/R3",
+              "M1/M2",
+              "M1/M3",
+              "M2/M3"
+            ],
+            "missPairs": []
+          },
+          "forbidden": {
+            "total": 25,
+            "evaluable": 25,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 10,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 0
+        },
+        "either": {
+          "relations": 103,
+          "rootPairs": 37,
+          "expected": {
+            "total": 26,
+            "evaluable": 26,
+            "hit": 26,
+            "hitPairs": [
+              "P01/P02",
+              "P01/P03",
+              "P02/P03",
+              "P06/P07",
+              "P08/P09",
+              "Q1/Q2",
+              "Q1/Q3",
+              "Q2/Q3",
+              "W1/W2",
+              "W1/W3",
+              "W2/W3",
+              "F1/F2",
+              "F1/F3",
+              "F2/F3",
+              "L1/L2",
+              "L1/L3",
+              "L2/L3",
+              "A1/A2",
+              "A1/A3",
+              "A2/A3",
+              "R1/R2",
+              "R1/R3",
+              "R2/R3",
+              "M1/M2",
+              "M1/M3",
+              "M2/M3"
+            ],
+            "missPairs": []
+          },
+          "forbidden": {
+            "total": 25,
+            "evaluable": 25,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 11,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 1
+        }
+      }
+    },
+    "holdout": {
+      "roots": {
+        "total": 20,
+        "resolved": 20
+      },
+      "notes": 27,
+      "layers": {
+        "notes": {
+          "relations": 46,
+          "rootPairs": 22,
+          "expected": {
+            "total": 28,
+            "evaluable": 28,
+            "hit": 22,
+            "hitPairs": [
+              "Q1/Q5",
+              "Q2/Q5",
+              "W1/W5",
+              "F1/F5",
+              "F2/F5",
+              "L1/L5",
+              "L3/L5",
+              "A1/A5",
+              "A2/A5",
+              "A3/A5",
+              "R1/R5",
+              "R2/R5",
+              "R3/R5",
+              "M1/M5",
+              "M2/M5",
+              "P01/V01",
+              "P02/V01",
+              "P03/V01",
+              "P06/V02",
+              "P07/V02",
+              "P08/V03",
+              "P09/V03"
+            ],
+            "missPairs": ["Q3/Q5", "W2/W5", "W3/W5", "F3/F5", "L2/L5", "M3/M5"]
+          },
+          "forbidden": {
+            "total": 35,
+            "evaluable": 35,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 0,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 0
+        },
+        "sources": {
+          "relations": 44,
+          "rootPairs": 34,
+          "expected": {
+            "total": 28,
+            "evaluable": 28,
+            "hit": 27,
+            "hitPairs": [
+              "Q1/Q5",
+              "Q2/Q5",
+              "W1/W5",
+              "W2/W5",
+              "W3/W5",
+              "F1/F5",
+              "F2/F5",
+              "F3/F5",
+              "L1/L5",
+              "L2/L5",
+              "L3/L5",
+              "A1/A5",
+              "A2/A5",
+              "A3/A5",
+              "R1/R5",
+              "R2/R5",
+              "R3/R5",
+              "M1/M5",
+              "M2/M5",
+              "M3/M5",
+              "P01/V01",
+              "P02/V01",
+              "P03/V01",
+              "P06/V02",
+              "P07/V02",
+              "P08/V03",
+              "P09/V03"
+            ],
+            "missPairs": ["Q3/Q5"]
+          },
+          "forbidden": {
+            "total": 35,
+            "evaluable": 35,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 7,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 0
+        },
+        "either": {
+          "relations": 90,
+          "rootPairs": 34,
+          "expected": {
+            "total": 28,
+            "evaluable": 28,
+            "hit": 27,
+            "hitPairs": [
+              "Q1/Q5",
+              "Q2/Q5",
+              "W1/W5",
+              "W2/W5",
+              "W3/W5",
+              "F1/F5",
+              "F2/F5",
+              "F3/F5",
+              "L1/L5",
+              "L2/L5",
+              "L3/L5",
+              "A1/A5",
+              "A2/A5",
+              "A3/A5",
+              "R1/R5",
+              "R2/R5",
+              "R3/R5",
+              "M1/M5",
+              "M2/M5",
+              "M3/M5",
+              "P01/V01",
+              "P02/V01",
+              "P03/V01",
+              "P06/V02",
+              "P07/V02",
+              "P08/V03",
+              "P09/V03"
+            ],
+            "missPairs": ["Q3/Q5"]
+          },
+          "forbidden": {
+            "total": 35,
+            "evaluable": 35,
+            "hit": 0,
+            "hitPairs": [],
+            "missPairs": []
+          },
+          "unlabelledPairs": 7,
+          "ambiguousPairs": [],
+          "nonconceptualPairs": 0
+        }
+      }
+    }
+  },
+  "cost": {
+    "tasks": ["reranking"],
+    "noteMatching": {
+      "group": {
+        "calls": 116,
+        "failed": 0,
+        "replayed": 0,
+        "seconds": {
+          "sum": 408.31599999999986,
+          "measured": 116,
+          "p50": 3.3905000000000003,
+          "p95": 5.524
+        },
+        "inputTokens": {
+          "sum": 82155,
+          "reported": 116,
+          "perCall": 708.2327586206897
+        },
+        "outputTokens": {
+          "sum": 38244,
+          "reported": 116,
+          "perCall": 329.6896551724138
+        },
+        "reasoningTokens": {
+          "sum": 14347,
+          "reported": 116,
+          "perCall": 123.68103448275862
+        }
+      },
+      "notes": 138,
+      "callsPerNote": 0.8405797101449275,
+      "secondsPerNote": 2.9588115942028974,
+      "unattributedCalls": 0,
+      "promptVersions": {
+        "atomic-note-matching-v8": 116
+      },
+      "perPartition": {
+        "tuning": {
+          "notes": 111,
+          "calls": 90,
+          "callsPerNote": 0.8108108108108109,
+          "secondsPerNote": 2.7756936936936936,
+          "inputTokensPerCall": 696.9666666666667,
+          "outputTokensPerCall": 319.34444444444443,
+          "reasoningTokensPerCall": 122.35555555555555
+        },
+        "holdout": {
+          "notes": 27,
+          "calls": 26,
+          "callsPerNote": 0.9629629629629629,
+          "secondsPerNote": 3.7116296296296296,
+          "inputTokensPerCall": 747.2307692307693,
+          "outputTokensPerCall": 365.5,
+          "reasoningTokensPerCall": 128.26923076923077
+        }
+      }
+    },
+    "sourceMatching": {
+      "group": {
+        "calls": 371,
+        "failed": 0,
+        "replayed": 296,
+        "seconds": {
+          "sum": 335.98800000000006,
+          "measured": 371,
+          "p50": 0,
+          "p95": 5.4990000000000006
+        },
+        "inputTokens": {
+          "sum": 563865,
+          "reported": 371,
+          "perCall": 1519.8517520215632
+        },
+        "outputTokens": {
+          "sum": 87123,
+          "reported": 371,
+          "perCall": 234.83288409703505
+        },
+        "reasoningTokens": {
+          "sum": 47989,
+          "reported": 371,
+          "perCall": 129.35040431266847
+        }
+      },
+      "roots": 60,
+      "callsPerRoot": 6.183333333333334,
+      "secondsPerRoot": 5.599800000000001
+    },
+    "unclassified": {
+      "calls": 0,
+      "failed": 0,
+      "replayed": 0,
+      "seconds": {
+        "sum": 0,
+        "measured": 0,
+        "p50": null,
+        "p95": null
+      },
+      "inputTokens": {
+        "sum": 0,
+        "reported": 0,
+        "perCall": null
+      },
+      "outputTokens": {
+        "sum": 0,
+        "reported": 0,
+        "perCall": null
+      },
+      "reasoningTokens": {
+        "sum": 0,
+        "reported": 0,
+        "perCall": null
+      }
+    }
+  },
+  "exit": {
+    "layer": "notes",
+    "expected": {
+      "found": 22,
+      "total": 28,
+      "evaluable": 28,
+      "minimum": 27,
+      "pass": false
+    },
+    "forbidden": {
+      "accepted": 0,
+      "total": 35,
+      "evaluable": 35,
+      "maximum": 0,
+      "pass": true
+    },
+    "secondsPerNote": {
+      "value": 2.9588115942028974,
+      "baseline": 10.4,
+      "limit": 3.466666666666667,
+      "pass": true
+    },
+    "pass": false
+  },
+  "context": {
+    "label": "F1a final: v8 + embed-at-birth + one judgment per pair, pinned notes",
+    "database": "127.0.0.1:63850/memora_app",
+    "fixture": {
+      "path": "scripts/fixtures/matching-benchmark.json",
+      "version": "matching-benchmark-v1",
+      "sha256": "90e77f8bdf507a2ba84f9851b043fea238c8ce0d8f68721af1d5ccaf46a8839d"
+    },
+    "manifest": {
+      "name": "golden-matching-fixture",
+      "path": ".cache/golden/matching-fixture/manifest.json"
+    },
+    "idsFile": null,
+    "window": {},
+    "generatedAt": "2026-10-15T00:46:55.042Z"
+  }
+}

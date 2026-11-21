@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
 import { fakeRemoteKnob } from "@app/ai";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import {
   type SoakPaths
 } from "./soak-data-root.js";
 import { soakF4Schema } from "./soak-plan-f4.js";
+import { soakEndStateSchema } from "./soak-plan-style.js";
 import {
   decisionsAdmitKnobName,
   decisionsKnobsSet,
@@ -106,6 +107,25 @@ const latencySchema = z
 export const soakProfileSchema = z
   .object({
     description: z.string().default(""),
+    /**
+     * The folder name inside the data root's `profiles/` this plan starts from (F6: the soak-style
+     * run's `env-g-local-m2b`). The knob refuses a profile folder of another name.
+     */
+    base: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u)
+      .optional(),
+    /**
+     * The local writer the run reads, as a folder inside the profile (F6 FU-17: the copy in the
+     * base's `local-models/`, read only). The knob refuses the run when the folder is missing, or
+     * when `MEMORA_LOCAL_MODEL_SEED_DIR` could put another copy in its place.
+     */
+    localWriter: z
+      .object({
+        folder: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/u)
+      })
+      .strict()
+      .optional(),
     /** Seed of every random draw: the faults, the latencies, the order of articles and questions. */
     seed: z.number().int(),
     durationHours: z.number().positive(),
@@ -159,6 +179,11 @@ export const soakProfileSchema = z
           })
           .strict()
           .optional(),
+        /**
+         * The exact-undo drill (F6 T195, plan section 8): one human operation applied to the active
+         * topic tree and undone at once, the stored records compared before and after.
+         */
+        undoDrill: every.optional(),
         /** An explanation opened this long after an outage of the Codex-wire fake ends (the probe that closes its breaker). */
         postOutageProbeSeconds: z.number().int().positive().default(35)
       })
@@ -177,8 +202,10 @@ export const soakProfileSchema = z
       })
       .strict()
       .optional(),
-    /** The folder family the run writes to: `f3/soak/<run>` or F4's `f4/soak/<run>`. */
-    runFolder: z.enum(["f3", "f4"]).default("f3"),
+    /** The folder family the run writes to: `f3/soak/<run>`, F4's `f4/soak/<run>` or F6's `f6/soak/<run>`. */
+    runFolder: z.enum(["f3", "f4", "f6"]).default("f3"),
+    /** The end-state reads of a soak-style run (F6 T195); absent on every other profile. */
+    endState: soakEndStateSchema.optional(),
     /** The real Codex writer's part of the plan (T89); a profile with it needs `MEMORA_SOAK_REAL_WRITER`. */
     f4: soakF4Schema.optional(),
     local: z
@@ -219,6 +246,12 @@ export const soakProfileSchema = z
   .strict()
   .superRefine((profile, context) => {
     const end = profile.durationHours * 60;
+    if (profile.driver.undoDrill && !profile.endState)
+      context.addIssue({
+        code: "custom",
+        path: ["driver", "undoDrill"],
+        message: "the undo drill is a soak-style step: the profile needs an endState section"
+      });
     (profile.local.mlxKill.atMinutes ?? []).forEach((at, index) => {
       if (at >= end)
         context.addIssue({
@@ -291,6 +324,14 @@ export interface SoakKnobSettings {
   realWriter: RealWriterSettings | null;
   /** The admitted Decisions configuration (decision 32's remote check), when the dormant knob admits it. */
   decisions: DecisionsAdmission | null;
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** Reads and validates a plan file; the profile must exist in it. */
@@ -377,6 +418,25 @@ export function readSoakKnob(
     );
   const profileName = env[soakProfileKnobName]?.trim() || defaultSoakProfile;
   const { profile } = readSoakPlan(planPath, profileName);
+  // A plan that names its base runs on that folder only (the runner clones it as `profiles/<base>`).
+  if (profile.base && basename(options.userDataPath) !== profile.base)
+    throw new SoakKnobRefusal(
+      "wrongBase",
+      `The plan profile ${profileName} starts from the base ${profile.base}: the profile folder is ${basename(options.userDataPath)}`
+    );
+  if (profile.localWriter) {
+    // The copy inside the base, never a seed folder's (FU-17): `.cache/models` no longer holds one.
+    if (env.MEMORA_LOCAL_MODEL_SEED_DIR?.trim())
+      throw new SoakKnobRefusal(
+        "conflictingKnob",
+        `${name} is refused with MEMORA_LOCAL_MODEL_SEED_DIR: the plan profile ${profileName} reads the local writer inside its base`
+      );
+    if (!isDirectory(join(options.userDataPath, profile.localWriter.folder)))
+      throw new SoakKnobRefusal(
+        "localWriter",
+        `The plan profile ${profileName} reads the local writer in ${profile.localWriter.folder} of its base, and that folder is missing`
+      );
+  }
   const decisions = readDecisionsAdmission(env, {
     isPackaged: options.isPackaged,
     realWriter,

@@ -617,6 +617,64 @@ describe("reports and the command line", () => {
     expect(await main(["weekly", ...base, "--gate", "sometimes"])).toBe(2);
   });
 
+  it("writes the simulated naming of each week only with --naming, and leaves the tree alone", async () => {
+    const base = ["--dataset", "synthetic", "--vectors-dir", vectors, "--seed", "9"];
+    const plain = join(dir, "plain");
+    const named = join(dir, "named");
+    expect(await main(["weekly", ...base, "--out", plain, "--max-churn", "1"])).toBe(0);
+    expect(await main(["weekly", ...base, "--out", named, "--max-churn", "1", "--naming"])).toBe(0);
+    const file = "weekly-replay-synthetic-9-chronological.json";
+    const without = await readReport(join(plain, file));
+    const withNaming = await readReport(join(named, file));
+    if (without.kind !== "weekly-replay" || withNaming.kind !== "weekly-replay")
+      throw new Error("expected weekly reports");
+    expect(without.weeks.some((week) => week.naming !== undefined)).toBe(false);
+    expect(withNaming.weeks.every((week) => week.naming !== undefined)).toBe(true);
+    const threshold = String(defaultTopicTreeConfig.naming.renameDrift);
+    expect(Object.keys(withNaming.weeks[0]?.naming?.renamed ?? {})).toEqual([threshold]);
+    // Naming is simulated after the tree's changes: the churn and the end tree are the same.
+    expect(withNaming.weeks.map((week) => week.churn)).toEqual(
+      without.weeks.map((week) => week.churn)
+    );
+    expect(withNaming.final).toEqual(without.final);
+    // It belongs to the weekly command.
+    expect(await main(["parity", ...base, "--out", named, "--naming"])).toBe(2);
+  });
+
+  it("keeps the reported replay out of the default folder when it holds the gating replay's reports", async () => {
+    const cache = join(dir, "cache");
+    const previous = process.env.MEMORA_TOPICS_CACHE;
+    process.env.MEMORA_TOPICS_CACHE = cache;
+    try {
+      const base = [
+        "--dataset",
+        "synthetic",
+        "--vectors-dir",
+        vectors,
+        "--seed",
+        "9",
+        "--max-churn",
+        "1"
+      ];
+      // The gating replay (no flag) takes the default folder.
+      expect(await main(["weekly", ...base])).toBe(0);
+      const reports = join(cache, "topics", "reports");
+      const file = join(reports, "weekly-replay-synthetic-9-chronological.json");
+      expect((await readdir(reports)).some((name) => name.startsWith("weekly-replay-"))).toBe(true);
+      expect(await main(["weekly", ...base, "--naming", "--undo-check"])).toBe(2);
+      expect(await main(["weekly", ...base, "--undo-check"])).toBe(2);
+      // With its own folder it runs, and the gating replay's file is untouched.
+      const before = await readFile(file, "utf8");
+      expect(
+        await main(["weekly", ...base, "--naming", "--undo-check", "--out", join(dir, "own")])
+      ).toBe(0);
+      expect(await readFile(file, "utf8")).toBe(before);
+    } finally {
+      if (previous === undefined) delete process.env.MEMORA_TOPICS_CACHE;
+      else process.env.MEMORA_TOPICS_CACHE = previous;
+    }
+  });
+
   it("calibrates on calibration seeds only and applies the registered rule", async () => {
     const out = join(dir, "calibration");
     const base = ["--dataset", "synthetic", "--vectors-dir", vectors, "--out", out];
