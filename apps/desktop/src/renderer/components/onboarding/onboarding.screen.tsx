@@ -8,6 +8,11 @@ import { screenLocale } from "../../workspace/screen-locale";
 import { useFirstRun } from "./use-first-run";
 
 export const surface = "onboarding";
+/**
+ * The first run takes the whole window in the app (`h-screen`), so it is captured edge to edge: on
+ * the padded stand its full height overflowed the page and two scrollbars ran side by side.
+ */
+export const fullWindow = true;
 
 const gib = 1024 ** 3;
 

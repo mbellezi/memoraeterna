@@ -2,7 +2,7 @@ import type { ProcessingPlanRequest, ProcessingPreset } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
 import type { DroppedRefusal } from "../../../shared/ipc-drop.js";
-import { defaultProcessingPlan } from "../../components/ProcessingPlanPicker";
+import { defaultProcessingPlan } from "./plan-options";
 
 /**
  * What Adicionar does, as data (design record 5.2, D32 as amended by A7). The main part and Cmd-N

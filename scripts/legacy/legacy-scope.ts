@@ -67,7 +67,7 @@ export const legacyScope: LegacyScope = {
     },
     {
       path: `${R}/components/ProcessingPlanPicker.tsx`,
-      lines: 392,
+      lines: 305,
       removedBy: "T208",
       reason:
         "ImportView's plan picker; `defaultProcessingPlan` is re-pointed for `add-model.ts` and `source-controller.ts`"
@@ -99,12 +99,6 @@ export const legacyScope: LegacyScope = {
     {
       path: `${R}/components/StructureReview.test.tsx`,
       lines: 85,
-      removedBy: "T208",
-      reason: "the own test of a deleted module"
-    },
-    {
-      path: `${R}/components/processing-plan-picker.test.ts`,
-      lines: 37,
       removedBy: "T208",
       reason: "the own test of a deleted module"
     },
@@ -275,17 +269,6 @@ export const legacyScope: LegacyScope = {
     "processing.title",
     "processing.writerRouteMissing",
     "shell.states.ready",
-    "sourceWorkspace.addChild",
-    "sourceWorkspace.editHint",
-    "sourceWorkspace.enrichmentEmpty",
-    "sourceWorkspace.enrichmentError",
-    "sourceWorkspace.fetchUrl",
-    "sourceWorkspace.moreMetadata",
-    "sourceWorkspace.presetName",
-    "sourceWorkspace.removePreset",
-    "sourceWorkspace.save",
-    "sourceWorkspace.savePreset",
-    "sourceWorkspace.savedPresets",
     "structure.actions.confirmCount",
     "structure.actions.mergePrevious",
     "structure.actions.moveDown",
@@ -419,6 +402,17 @@ export const legacyScope: LegacyScope = {
       reachedBy: "screens",
       reason:
         "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
+    },
+    {
+      pattern: `${R}/workspace/panels/import/{CatalogueBlock,Composer,ComposerParts,ConfirmStep,FieldGrid,FileReading,FirstImportStep,ImportHost,ImportPanelNext,ImportStart,ImportTextEditor,KindChip,MoreOptions,RecentImports,SourceEditForm,StructureEditor,StructureRow,page-parts}.tsx`,
+      reachedBy: "screens",
+      reason:
+        "T202's rebuilt import, drawn by its `*-next` screens; the app reaches it when T208 switches the import panel (the entry then matches nothing and goes)"
+    },
+    {
+      pattern: `${R}/workspace/panels/import/{descriptor-values,field-registry,import-model,import-options,screen-variant,structure-model}.ts`,
+      reachedBy: "screens",
+      reason: "the rebuilt import's models and page parts (T202), reached with it at T208"
     },
     {
       pattern: `${R}/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx`,

@@ -1,0 +1,861 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { SourceItemType } from "@app/domain";
+import type { MessageKey, Translator } from "@app/i18n";
+
+import type {
+  DuplicateCandidate,
+  DuplicatePolicy,
+  FileImportProgress,
+  FileMetadataExtractionResult,
+  FileStructurePreview,
+  IngestionResult
+} from "../../../../shared/ipc";
+import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
+import { watchImportProgress } from "../../../lib/bus-followers";
+import { useWriterRouteReady } from "../../../lib/writer-route";
+import { descriptorFromFile } from "../../add/add-descriptor";
+import { modeCopy } from "../../add/add-model";
+import { Composer, type ComposerDraft } from "./Composer";
+import { ConfirmStep } from "./ConfirmStep";
+import {
+  buildDescriptor,
+  errorMessageKey,
+  isContainerType,
+  suggestedFileType
+} from "./descriptor-values";
+import { FileImportFailed, FileReadError, FileReading } from "./FileReading";
+import { useImportOptions, useSettledPlan } from "./import-options";
+import { readErrorOf, type ReadError } from "./import-model";
+import { ImportStart, type StartOrigin } from "./ImportStart";
+import { MoreOptions } from "./MoreOptions";
+import { SideSheet } from "./page-parts";
+import { useRecentImports } from "./RecentImports";
+import { StructureEditor } from "./StructureEditor";
+import { toCandidate, type Division } from "./structure-model";
+
+/** What a save says to the host that lands on the source. */
+export function savedStatus(result: Pick<IngestionResult, "duplicate" | "jobId">): MessageKey {
+  return result.duplicate
+    ? "import.status.duplicateHandled"
+    : result.jobId
+      ? "import.status.queued"
+      : "import.status.saved";
+}
+
+/** Outcome of confirming a structure: queued when any part started a job. */
+export function confirmedStatus(
+  queued: ReadonlyArray<{ jobId?: string | null | undefined }>
+): MessageKey {
+  return queued.some((item) => item.jobId)
+    ? "import.status.queuedChildren"
+    : "import.status.savedChildren";
+}
+
+type StructureOrigin =
+  | { kind: "file"; file: FileMetadataExtractionResult }
+  | { kind: "stored"; structureId: string; rootId: string };
+
+type Phase =
+  | { name: "start" }
+  | {
+      name: "reading";
+      progress: FileImportProgress | null;
+      /** The file's metadata once read: the page names what it creates. */
+      file?: FileMetadataExtractionResult;
+      /** The import is under way: "Revisar estrutura" can no longer change what happens. */
+      committed?: boolean;
+    }
+  | { name: "readError"; reason: ReadError }
+  | {
+      name: "importFailed";
+      message: MessageKey;
+      file: FileMetadataExtractionResult;
+      /** What the Library holds for the file after the failure (main may have stored it). */
+      stored: { id: string; title: string } | null;
+      /** The import's last stage main reported before it failed; null when it reported none. */
+      stage: FileImportProgress["stage"] | null;
+    }
+  | { name: "fileDetails"; file: FileMetadataExtractionResult; draft?: ComposerDraft }
+  | {
+      name: "structure";
+      structure: FileStructurePreview;
+      draft: ComposerDraft;
+      /** A file's preview (imported on confirm) or a stored structure (confirmed by id). */
+      origin: StructureOrigin;
+    }
+  | { name: "compose" }
+  | { name: "confirm"; draft: ComposerDraft };
+
+export interface ImportPanelNextProps {
+  t: Translator;
+  /** Embedded in a view that stays mounted while hidden: a hidden import asks for nothing. */
+  active?: boolean;
+  metadataEnrichmentEnabled: boolean;
+  /**
+   * Opens the composer on this kind instead of the start page (T236 wires it from Add's "Colar
+   * link" and "Escrever uma nota", ⌘⇧N and Cmd-K, D46).
+   */
+  initialKind?: SourceItemType;
+  onSaved: (sourceItemId: string, status?: MessageKey) => void;
+  onCancel?: () => void;
+  /** A row of "Adicionadas hoje e ontem" opens its source. */
+  onOpenSource?: (sourceItemId: string) => void;
+  /** Whether leaving now would lose what was entered (the host's leave guard reads it). */
+  onDirtyChange?: (dirty: boolean) => void;
+  onOpenSettings?: () => void;
+  /** Tests and the screens tool render dialogs in place. */
+  portal?: boolean;
+  /**
+   * The panel's own state for its frame: a chosen file with nothing to read is empty, one that
+   * could not be read is an error (both retryable with "Escolher outro arquivo…").
+   */
+  onReadState?: (state: "ready" | "empty" | "error") => void;
+  /** Screens only: start by choosing a file, as ⌘N would. */
+  autoChooseFile?: boolean;
+}
+
+/**
+ * The rebuilt import (D20, T202): a file import that starts on the choice with "Mais opções"
+ * behind it, the structure editor, the catalogue with its cover, manual entry and container
+ * sources, all on the design system. It never edits a source (that is `SourceEditForm`). The host
+ * (T208 swaps the panel and the first run to it) keeps its leave guard: this panel reports
+ * whether it is dirty and never asks after a save.
+ */
+export function ImportPanelNext({
+  t,
+  active = true,
+  metadataEnrichmentEnabled,
+  initialKind,
+  onSaved,
+  onCancel,
+  onOpenSource,
+  onDirtyChange,
+  onOpenSettings,
+  portal = true,
+  onReadState,
+  autoChooseFile = false
+}: ImportPanelNextProps) {
+  const writerRouteReady = useWriterRouteReady(active);
+  const {
+    options,
+    plan: modePlan,
+    chooseMode,
+    setReviewStructure
+  } = useImportOptions(writerRouteReady);
+  const [customPlan, setCustomPlan] =
+    useState<Parameters<typeof MoreOptions>[0]["customPlan"]>(null);
+  const plan = customPlan ?? modePlan;
+  const readiness =
+    writerRouteReady === null
+      ? ({ status: "loading" } as const)
+      : ({ status: "ready", writer: writerRouteReady } as const);
+  const modeName = customPlan
+    ? t("import.options.customPlanName")
+    : t(modeCopy(options.mode, readiness).name);
+
+  const [phase, setPhase] = useState<Phase>(initialKind ? { name: "compose" } : { name: "start" });
+  const [composeKind, setComposeKind] = useState<{
+    kind: SourceItemType;
+    focus: "text" | "link" | "catalogue";
+  } | null>(
+    initialKind
+      ? {
+          kind: initialKind,
+          focus: initialKind === "WebArticle" || initialKind === "Video" ? "link" : "text"
+        }
+      : null
+  );
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<MessageKey | null>(null);
+  const [composerDirty, setComposerDirty] = useState(false);
+  const [structureEdited, setStructureEdited] = useState(false);
+  const [duplicate, setDuplicate] = useState<DuplicateCandidate | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [policy, setPolicy] = useState<DuplicatePolicy>("version");
+  const reviewRequested = useRef(false);
+  const [reviewPressed, setReviewPressed] = useState(false);
+  const runId = useRef<string | null>(null);
+  const mounted = useRef(true);
+  /** A save that came back: a retry re-reads what it made and never creates again. */
+  const savedResult = useRef<IngestionResult | null>(null);
+  const [savedSource, setSavedSource] = useState<IngestionResult | null>(null);
+  const remember = (result: IngestionResult | null) => {
+    savedResult.current = result;
+    setSavedSource(result);
+  };
+  /** The newest duplicate check; an older answer that lands later is dropped. */
+  const confirmToken = useRef(0);
+  /** A discard waiting for "Descartar e sair" (the panel's own leave question, frame 9b). */
+  const [leaveTo, setLeaveTo] = useState<{ run: () => void } | null>(null);
+  /** The stage main last reported for the import under way (the failed page names it). */
+  const importStage = useRef<FileImportProgress["stage"] | null>(null);
+  /** Whether a read file's details were changed (its Cancel asks only then). */
+  const [fileDirty, setFileDirty] = useState(false);
+  const recents = useRecentImports(active && phase.name === "start");
+
+  // The plan (a custom one included) as it is when a file is chosen (F10).
+  const settledPlan = useSettledPlan(plan, writerRouteReady);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(
+    () =>
+      watchImportProgress(
+        () => window.app,
+        active,
+        () => runId.current,
+        (event) => {
+          if (event.stage) importStage.current = event.stage;
+          setPhase((current) =>
+            current.name === "reading"
+              ? {
+                  ...current,
+                  progress: {
+                    requestId: runId.current ?? "",
+                    stage: event.stage ?? current.progress?.stage ?? "inspecting_file",
+                    progress: event.fraction,
+                    ...(event.completedPages === undefined
+                      ? {}
+                      : { completedPages: event.completedPages }),
+                    ...(event.totalPages === undefined ? {} : { totalPages: event.totalPages })
+                  }
+                }
+              : current
+          );
+        }
+      ),
+    [active]
+  );
+
+  // Reading is not dirty: the import already started on the choice and closing discards nothing
+  // (it goes on, and the activity pill reports it). A stored structure is dirty only once edited:
+  // its source exists.
+  const dirty =
+    phase.name === "fileDetails" ||
+    (phase.name === "structure" && (phase.origin.kind === "file" || structureEdited)) ||
+    phase.name === "confirm" ||
+    (composeKind !== null && composerDirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  const readState =
+    phase.name === "readError" ? (phase.reason === "noText" ? "empty" : "error") : "ready";
+  useEffect(() => {
+    onReadState?.(readState);
+  }, [readState, onReadState]);
+  useEffect(() => {
+    if (autoChooseFile) void chooseFile();
+    // Once, where the screen starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Esc on the start page and on a read error closes the panel, as their footers print; a sheet
+  // or a dialog that took the key first keeps it.
+  const escapeCloses =
+    (phase.name === "start" || phase.name === "readError" || phase.name === "importFailed") &&
+    !optionsOpen;
+  useEffect(() => {
+    if (!active || !onCancel || !escapeCloses) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onCancel();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [active, onCancel, escapeCloses]);
+
+  const saved = useCallback(
+    (sourceItemId: string, status?: MessageKey) => {
+      // A person who closed the panel is not pulled back to the source: the pill reports it.
+      if (!mounted.current) return;
+      onDirtyChange?.(false);
+      onSaved(sourceItemId, status);
+    },
+    [onDirtyChange, onSaved]
+  );
+
+  async function chooseFile() {
+    const requestId = window.crypto.randomUUID();
+    runId.current = requestId;
+    remember(null);
+    reviewRequested.current = options.reviewStructure;
+    setReviewPressed(options.reviewStructure);
+    setFailure(null);
+    setPhase({ name: "reading", progress: { requestId, stage: "selecting_file", progress: 0.01 } });
+    let file: FileMetadataExtractionResult | null;
+    try {
+      file = await window.app.ingestion.extractFileMetadata({
+        sourceType: "GenericDocument",
+        requestId
+      });
+    } catch (error) {
+      runId.current = null;
+      if (mounted.current) setPhase({ name: "readError", reason: readErrorOf(error) });
+      return;
+    }
+    runId.current = null;
+    if (!file) {
+      if (mounted.current) setPhase({ name: "start" });
+      return;
+    }
+    if (reviewRequested.current) {
+      if (mounted.current) setPhase({ name: "fileDetails", file });
+      return;
+    }
+    // The default path (D20): the import starts on the choice and does not stop. From here the
+    // review can no longer be asked for, and the page names what it creates.
+    importStage.current = null;
+    setPhase({
+      name: "reading",
+      progress: { requestId, stage: "storing_cover", progress: 1 },
+      file,
+      committed: true
+    });
+    try {
+      const processingPlan = await settledPlan();
+      const result = await window.app.ingestion.importFile({
+        fileToken: file.fileToken,
+        descriptor: descriptorFromFile(file),
+        duplicatePolicy: "ignore",
+        processingPlan
+      });
+      if (result) saved(result.sourceItemId, savedStatus(result));
+      else if (mounted.current) setPhase({ name: "start" });
+    } catch (error) {
+      // The file was read: a failure now is the import's, with its own words. Main may have
+      // stored the source before it failed, so the Library is asked: the page then says either
+      // where the source is or that nothing was made.
+      const message = errorMessageKey(error);
+      const stored = await window.app.ingestion
+        .findDuplicate({ descriptor: descriptorFromFile(file), fileToken: file.fileToken })
+        .catch(() => null);
+      if (mounted.current)
+        setPhase({
+          name: "importFailed",
+          message,
+          file,
+          stored: stored ? { id: stored.id, title: stored.title } : null,
+          stage: importStage.current
+        });
+    }
+  }
+
+  /**
+   * "Tentar de novo" on a failed import whose source stayed in the Library: the source page's own
+   * action (`ingestion.process`, the stages it lacks) on that source, never a second import of the
+   * file. A failure again shows the same page with its new cause.
+   */
+  async function retryStored(failed: Extract<Phase, { name: "importFailed" }>) {
+    if (!failed.stored || busy) return;
+    const sourceItemId = failed.stored.id;
+    setBusy(true);
+    try {
+      const plan = await settledPlan();
+      const result = await window.app.ingestion.process({
+        plan: { ...plan, targetSourceItemIds: [sourceItemId], scope: "source_only" },
+        runKind: "missing_stages",
+        trigger: "interactive_import"
+      });
+      saved(sourceItemId, confirmedStatus(result.queued));
+    } catch (error) {
+      if (mounted.current) setPhase({ ...failed, message: errorMessageKey(error), stage: null });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  function openComposer(origin: StartOrigin) {
+    remember(null);
+    setComposeKind(
+      origin === "note"
+        ? { kind: "PersonalNote", focus: "text" }
+        : origin === "link"
+          ? { kind: "WebArticle", focus: "link" }
+          : { kind: "Book", focus: "catalogue" }
+    );
+    setPhase({ name: "compose" });
+  }
+
+  const descriptorOf = (draft: ComposerDraft) =>
+    buildDescriptor(draft.kind, draft.values, draft.coverAssetId, draft.provenance);
+
+  async function continueFile(file: FileMetadataExtractionResult, draft: ComposerDraft) {
+    if (!isContainerType(draft.kind)) {
+      void toConfirm(draft, file);
+      return;
+    }
+    const descriptor = descriptorOf(draft);
+    if (!descriptor.success) {
+      setFailure("errors.common.validationFailed");
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      // A file already in the Library goes to the confirmation's duplicate choice first: the
+      // review never confirms another source's structure.
+      const existing = await window.app.ingestion
+        .findDuplicate({ descriptor: descriptor.data, fileToken: file.fileToken })
+        .catch(() => null);
+      if (existing) {
+        void toConfirm(draft, file);
+        return;
+      }
+      const structure = await window.app.ingestion.previewFileStructure({
+        fileToken: file.fileToken,
+        sourceType: draft.kind
+      });
+      if (structure.divisions.length === 0) {
+        // Nothing to divide: the file goes in as one document, after the confirmation.
+        void toConfirm(draft, file);
+        return;
+      }
+      setStructureEdited(false);
+      setPhase({ name: "structure", structure, draft, origin: { kind: "file", file } });
+    } catch (error) {
+      setFailure(errorMessageKey(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fileOfConfirm = useRef<FileMetadataExtractionResult | null>(null);
+
+  async function toConfirm(draft: ComposerDraft, file: FileMetadataExtractionResult | null = null) {
+    const descriptor = descriptorOf(draft);
+    if (!descriptor.success) {
+      setFailure("errors.common.validationFailed");
+      return;
+    }
+    fileOfConfirm.current = file;
+    const token = ++confirmToken.current;
+    setFailure(null);
+    setDuplicate(null);
+    setCheckFailed(false);
+    setPolicy("version");
+    setChecking(true);
+    setPhase({ name: "confirm", draft });
+    try {
+      const found = await window.app.ingestion.findDuplicate({
+        descriptor: descriptor.data,
+        ...(file ? { fileToken: file.fileToken } : { content: draft.content })
+      });
+      if (token !== confirmToken.current || !mounted.current) return;
+      setDuplicate(found);
+    } catch {
+      if (token !== confirmToken.current || !mounted.current) return;
+      setDuplicate(null);
+      setCheckFailed(true);
+    } finally {
+      if (token === confirmToken.current && mounted.current) setChecking(false);
+    }
+  }
+
+  async function openStoredStructure(result: IngestionResult, draft: ComposerDraft) {
+    const stored = await window.app.ingestion.getStructure(result.structureId!);
+    if (!stored) throw new Error("errors.common.unknown");
+    setStructureEdited(false);
+    setPhase({
+      name: "structure",
+      structure: { ...stored, divisions: stored.divisions.map(toCandidate) },
+      draft,
+      origin: { kind: "stored", structureId: result.structureId!, rootId: result.sourceItemId }
+    });
+  }
+
+  async function save(draft: ComposerDraft) {
+    const descriptor = descriptorOf(draft);
+    if (!descriptor.success) return;
+    const duplicatePolicy: DuplicatePolicy = duplicate ? policy : "version";
+    const file = fileOfConfirm.current;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const result =
+        savedResult.current ??
+        (file
+          ? await window.app.ingestion.importFile({
+              fileToken: file.fileToken,
+              descriptor: descriptor.data,
+              duplicatePolicy,
+              processingPlan: await settledPlan()
+            })
+          : isContainerType(draft.kind) && !draft.content.trim()
+            ? await window.app.ingestion.createContainerSource({
+                descriptor: descriptor.data,
+                duplicatePolicy
+              })
+            : await window.app.ingestion.createManual({
+                descriptor: descriptor.data,
+                content: draft.content,
+                duplicatePolicy,
+                processingPlan: await settledPlan()
+              }));
+      if (!result) {
+        setPhase({ name: "start" });
+        return;
+      }
+      remember(result);
+      if (result.requiresStructureReview && result.structureId && !result.duplicate) {
+        await openStoredStructure(result, draft);
+        return;
+      }
+      saved(result.sourceItemId, savedStatus(result));
+    } catch (error) {
+      setFailure(errorMessageKey(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * The file's import before its structure is confirmed or kept for later. A duplicate is never
+   * confirmed over: the panel lands on the existing source, which keeps its own review.
+   */
+  async function importForStructure(
+    current: Extract<Phase, { name: "structure" }>
+  ): Promise<{ structureId: string; rootId: string } | null> {
+    if (current.origin.kind === "stored")
+      return { structureId: current.origin.structureId, rootId: current.origin.rootId };
+    const descriptor = descriptorOf(current.draft);
+    if (!descriptor.success) throw new Error("errors.common.validationFailed");
+    const result =
+      savedResult.current ??
+      (await window.app.ingestion.importFile({
+        fileToken: current.origin.file.fileToken,
+        descriptor: descriptor.data,
+        duplicatePolicy: "ignore",
+        processingPlan: await settledPlan()
+      }));
+    if (!result) {
+      setPhase({ name: "start" });
+      return null;
+    }
+    remember(result);
+    if (result.duplicate || !result.requiresStructureReview || !result.structureId) {
+      saved(result.sourceItemId, savedStatus(result));
+      return null;
+    }
+    return { structureId: result.structureId, rootId: result.sourceItemId };
+  }
+
+  async function importStructure(
+    current: Extract<Phase, { name: "structure" }>,
+    divisions: Division[]
+  ) {
+    if (divisions.length === 0 && current.origin.kind === "file") {
+      void toConfirm(current.draft, current.origin.file);
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      const target = await importForStructure(current);
+      if (!target) return;
+      const confirmed = await window.app.ingestion.confirmStructure({
+        structureId: target.structureId,
+        divisions,
+        plan: await settledPlan()
+      });
+      saved(target.rootId, confirmedStatus(confirmed.queued));
+    } catch (error) {
+      setFailure(errorMessageKey(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** "Continuar depois": the structure waits on its source, in review, as the person left it. */
+  async function keepStructure(
+    current: Extract<Phase, { name: "structure" }>,
+    divisions: Division[]
+  ) {
+    setBusy(true);
+    setFailure(null);
+    try {
+      const target = await importForStructure(current);
+      if (!target) return;
+      await window.app.ingestion.saveStructure({ structureId: target.structureId, divisions });
+      saved(target.rootId, "import.status.reviewStructure");
+    } catch (error) {
+      setFailure(errorMessageKey(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const optionsSheet = optionsOpen ? (
+    <SideSheet
+      t={t}
+      title={t("import.options.title")}
+      labelledBy="import-options"
+      takeFocus
+      onClose={() => setOptionsOpen(false)}
+    >
+      <MoreOptions
+        t={t}
+        mode={options.mode}
+        writerRouteReady={writerRouteReady}
+        onMode={chooseMode}
+        reviewStructure={options.reviewStructure}
+        onReviewStructure={setReviewStructure}
+        customPlan={customPlan}
+        onCustomPlan={setCustomPlan}
+        portal={portal}
+      />
+    </SideSheet>
+  ) : null;
+
+  const composer = composeKind ? (
+    <div className={phase.name === "compose" ? "contents" : "hidden"}>
+      <Composer
+        t={t}
+        initialKind={composeKind.kind}
+        initialFocus={composeKind.focus}
+        enrichmentEnabled={metadataEnrichmentEnabled}
+        modeName={modeName}
+        busy={busy}
+        failure={phase.name === "compose" ? failure : null}
+        onContinue={(draft) => void toConfirm(draft)}
+        onCancel={() => {
+          const discard = () => {
+            if (initialKind) onCancel?.();
+            else {
+              setComposeKind(null);
+              setPhase({ name: "start" });
+            }
+          };
+          if (composerDirty) setLeaveTo({ run: discard });
+          else discard();
+        }}
+        onDirtyChange={setComposerDirty}
+        {...(onOpenSettings ? { onOpenSettings } : {})}
+      />
+    </div>
+  ) : null;
+
+  /** "Abrir" on the source a save left in the Library. */
+  const openSaved =
+    savedSource && onOpenSource ? (
+      <Button
+        variant="link"
+        size="sm"
+        className="min-h-0 px-1 py-0"
+        onClick={() => onOpenSource(savedSource.sourceItemId)}
+      >
+        {t("import.flow.open")}
+      </Button>
+    ) : null;
+
+  const leaveDialog = (
+    <ConfirmDialog
+      t={t}
+      open={leaveTo !== null}
+      onOpenChange={(open) => !open && setLeaveTo(null)}
+      title={t("import.leave.title")}
+      description={t("import.leave.draftBody")}
+      confirmLabel={t("import.leave.confirm")}
+      danger
+      portal={portal}
+      onConfirm={() => {
+        // The host's guard hears the panel is clean first, so it does not ask a second time.
+        onDirtyChange?.(false);
+        leaveTo?.run();
+        return null;
+      }}
+    />
+  );
+
+  const page = ((): ReactNode => {
+    switch (phase.name) {
+      case "start":
+        return (
+          <ImportStart
+            t={t}
+            modeName={modeName}
+            optionsDetail={t("import.flow.optionsDetail", { values: { mode: modeName } })}
+            optionsOpen={optionsOpen}
+            reviewStructure={options.reviewStructure}
+            recents={recents}
+            onToggleOptions={() => setOptionsOpen(!optionsOpen)}
+            onChooseFile={() => void chooseFile()}
+            onOrigin={openComposer}
+            {...(onOpenSource ? { onOpenSource } : {})}
+            {...(onCancel ? { onCancel } : {})}
+            sheet={optionsSheet}
+          />
+        );
+      case "reading":
+        return (
+          <FileReading
+            t={t}
+            progress={phase.progress}
+            modeName={modeName}
+            file={phase.file ?? null}
+            committed={phase.committed ?? false}
+            reviewRequested={reviewPressed}
+            onReview={() => {
+              if (phase.committed) return;
+              reviewRequested.current = !reviewRequested.current;
+              setReviewPressed(reviewRequested.current);
+            }}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "readError":
+        return (
+          <FileReadError
+            t={t}
+            reason={phase.reason}
+            fileName={null}
+            onChooseAgain={() => void chooseFile()}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "importFailed":
+        return (
+          <FileImportFailed
+            t={t}
+            message={phase.message}
+            file={phase.file}
+            stored={phase.stored}
+            stage={phase.stage}
+            retrying={busy}
+            onRetry={() => void retryStored(phase)}
+            onChooseAgain={() => void chooseFile()}
+            {...(onOpenSource ? { onOpenSource } : {})}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "fileDetails":
+        return (
+          <Composer
+            key={phase.file.fileToken}
+            t={t}
+            file={phase.file}
+            initialKind={suggestedFileType(phase.file)}
+            draft={phase.draft ?? null}
+            enrichmentEnabled={metadataEnrichmentEnabled}
+            modeName={modeName}
+            busy={busy}
+            failure={failure}
+            onContinue={(draft) => void continueFile(phase.file, draft)}
+            onCancel={() => {
+              const back = () => setPhase({ name: "start" });
+              if (fileDirty) setLeaveTo({ run: back });
+              else back();
+            }}
+            onDirtyChange={setFileDirty}
+            {...(onOpenSettings ? { onOpenSettings } : {})}
+          />
+        );
+      case "structure": {
+        const origin = phase.origin;
+        return (
+          <StructureEditor
+            t={t}
+            structure={phase.structure}
+            sourceTitle={phase.draft.values.title ?? ""}
+            {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
+            modeName={modeName}
+            busy={busy}
+            failure={
+              failure ? (
+                savedSource ? (
+                  <>
+                    {t(failure)}{" "}
+                    {t("import.confirm.savedWhere", {
+                      values: { title: phase.draft.values.title ?? "" }
+                    })}
+                    {openSaved}
+                  </>
+                ) : (
+                  t(failure)
+                )
+              ) : null
+            }
+            onImport={(divisions) => void importStructure(phase, divisions)}
+            onLater={(divisions) => void keepStructure(phase, divisions)}
+            onEdited={setStructureEdited}
+            {...(origin.kind === "file" && !savedSource
+              ? {
+                  onBack: () => {
+                    setFailure(null);
+                    setPhase({ name: "fileDetails", file: origin.file, draft: phase.draft });
+                  }
+                }
+              : {})}
+          />
+        );
+      }
+      case "confirm": {
+        const descriptor = descriptorOf(phase.draft);
+        const text = phase.draft.content.trim();
+        return (
+          <>
+            {composer}
+            {descriptor.success ? (
+              <ConfirmStep
+                t={t}
+                descriptor={descriptor.data}
+                words={text ? text.split(/\s+/).length : 0}
+                duplicate={duplicate}
+                checking={checking}
+                checkFailed={checkFailed}
+                policy={policy}
+                onPolicy={setPolicy}
+                modeName={modeName}
+                busy={busy}
+                failure={failure ? t(failure) : null}
+                saved={
+                  savedSource
+                    ? { title: descriptor.data.title, sourceItemId: savedSource.sourceItemId }
+                    : null
+                }
+                {...(onOpenSource ? { onOpenSource } : {})}
+                onBack={() => {
+                  confirmToken.current += 1;
+                  setFailure(null);
+                  if (fileOfConfirm.current)
+                    setPhase({
+                      name: "fileDetails",
+                      file: fileOfConfirm.current,
+                      draft: phase.draft
+                    });
+                  else setPhase({ name: "compose" });
+                }}
+                onSave={() => void save(phase.draft)}
+              />
+            ) : null}
+          </>
+        );
+      }
+      case "compose":
+        // The same shape as the confirmation's (the composer first): "Voltar" from the
+        // confirmation finds the composer still mounted, with what was typed.
+        return (
+          <>
+            {composer}
+            {null}
+          </>
+        );
+    }
+  })();
+
+  return (
+    <>
+      {page}
+      {leaveDialog}
+    </>
+  );
+}

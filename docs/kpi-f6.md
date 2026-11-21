@@ -948,19 +948,18 @@ orchestrator at O-TAG.
 
 Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 
-**Modules** (14 files, 5294 lines):
+**Modules** (13 files, 5170 lines):
 
 | Path | Lines | Removed by | Reason |
 | --- | --- | --- | --- |
 | `apps/desktop/src/renderer/components/ImportView.tsx` | 2470 | T208 | the old import screen (F5 D32), replaced by T202's rebuild |
 | `apps/desktop/src/renderer/components/StructureReview.tsx` | 796 | T208 | ImportView's structure step |
-| `apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx` | 392 | T208 | ImportView's plan picker; `defaultProcessingPlan` is re-pointed for `add-model.ts` and `source-controller.ts` |
+| `apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx` | 305 | T208 | ImportView's plan picker; `defaultProcessingPlan` is re-pointed for `add-model.ts` and `source-controller.ts` |
 | `apps/desktop/src/renderer/components/ManualContentComposer.tsx` | 278 | T208 | ImportView's manual text composer |
 | `apps/desktop/src/renderer/components/SourceMetadataPreview.tsx` | 127 | T208 | ImportView's and StructureReview's metadata preview |
 | `apps/desktop/src/renderer/components/CreatorFields.tsx` | 126 | T208 | ImportView's and StructureReview's creator fields |
 | `apps/desktop/src/renderer/components/ManualContentComposer.test.tsx` | 74 | T208 | the own test of a deleted module |
 | `apps/desktop/src/renderer/components/StructureReview.test.tsx` | 85 | T208 | the own test of a deleted module |
-| `apps/desktop/src/renderer/components/processing-plan-picker.test.ts` | 37 | T208 | the own test of a deleted module |
 | `apps/desktop/src/renderer/components/inbox/use-inbox-total.ts` | 14 | T206 | dead: no importer (reachability) |
 | `apps/desktop/src/renderer/components/inbox/inbox-badge.ts` | 60 | T206 | dead: imported only by `use-inbox-total.ts` and its own test (reachability) |
 | `apps/desktop/src/renderer/components/inbox/inbox-badge.test.ts` | 94 | T206 | the own test of a deleted module |
@@ -998,17 +997,16 @@ Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
 | --- | --- | --- |
 | `sourceDetailSchema.graph` | T207 | no renderer reads it since F5's T157 (`S/ipc.ts:1074`) |
 
-**i18n keys** (101, listed key by key in `scripts/legacy/legacy-scope.ts`; removed by T209), by namespace:
+**i18n keys** (90, listed key by key in `scripts/legacy/legacy-scope.ts`; removed by T209), by namespace:
 
 | Namespace | Keys |
 | --- | --- |
 | `intake.*` | 50 |
 | `processing.*` | 9 |
 | `shell.*` | 1 |
-| `sourceWorkspace.*` | 11 |
 | `structure.*` | 30 |
 
-sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f15123a7b224bb2dae85f12ef5a066`.
+sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42c2223c9d1f46be84b01299ba9a`.
 
 **i18n prefixes:** none.
 
@@ -1033,7 +1031,7 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (28; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (30; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1048,6 +1046,8 @@ sha256 of the sorted keys, one per line: `3badc686ef1e4211bf20a1c0accb0d8a08f151
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
 | `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
 | `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/workspace/panels/import/{CatalogueBlock,Composer,ComposerParts,ConfirmStep,FieldGrid,FileReading,FirstImportStep,ImportHost,ImportPanelNext,ImportStart,ImportTextEditor,KindChip,MoreOptions,RecentImports,SourceEditForm,StructureEditor,StructureRow,page-parts}.tsx` | screens | T202's rebuilt import, drawn by its `*-next` screens; the app reaches it when T208 switches the import panel (the entry then matches nothing and goes) |
+| `apps/desktop/src/renderer/workspace/panels/import/{descriptor-values,field-registry,import-model,import-options,screen-variant,structure-model}.ts` | screens | the rebuilt import's models and page parts (T202), reached with it at T208 |
 | `apps/desktop/src/renderer/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx` | screens | T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216) |
 | `apps/desktop/src/renderer/components/viz/{font-metrics,headline,label-board,scales}.ts` | screens | the measure, wording, label placement and scales the sheet lays out with (T200) |
 | `apps/desktop/src/renderer/components/viz/__fixtures__/round3-dial.ts` | screens | the sheet's sample data, the design record's round-3 dial (T200) |

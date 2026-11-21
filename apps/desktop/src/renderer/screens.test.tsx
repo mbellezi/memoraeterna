@@ -57,8 +57,9 @@ describe("the surface list", () => {
     ]);
   });
 
-  it("builds the six hosted screens that exist today", () => {
+  it("builds the seven hosted screens that exist today", () => {
     expect(built.filter((entry) => entry.kind === "hosted").map((entry) => entry.id)).toEqual([
+      "first-import-step",
       "inbox",
       "shape",
       "activity",
