@@ -45,12 +45,25 @@ describe("radio group markup", () => {
     expect(html).toContain("border-danger");
   });
 
-  it("disables one choice (half strength, words included) or the whole group", () => {
+  it("disables one choice or the whole group: quieter labels, readable reasons, no opacity", () => {
+    const described: RadioOption<Mode>[] = options.map((option) =>
+      option.value === "local"
+        ? { ...option, description: "Instale um modelo local primeiro." }
+        : option
+    );
     const one = renderToStaticMarkup(
-      <RadioGroup label="Processamento" value="full" onValueChange={noop} options={options} />
+      <RadioGroup label="Processamento" value="full" onValueChange={noop} options={described} />
     );
     expect(one.match(/<button[^>]*\sdisabled=""/gu)).toHaveLength(1);
-    expect(one.match(/opacity-50/gu)).toHaveLength(1);
+    expect(one).not.toContain("opacity-");
+    // Only the disabled choice's label steps down; its reason keeps the description's own ink.
+    expect(one.match(/<label[^>]*text-secondary-foreground/gu)).toHaveLength(1);
+    expect(one).toMatch(/<label[^>]*text-secondary-foreground[^>]*>Neste Mac<\/label>/u);
+    expect(one).toMatch(
+      /class="[^"]*text-secondary-foreground[^"]*">Instale um modelo local primeiro\.<\/span>/u
+    );
+    expect(one).toContain("disabled:bg-soft");
+    expect(one).toContain("group-disabled:bg-border-strong");
     const all = renderToStaticMarkup(
       <RadioGroup
         label="Processamento"
@@ -61,7 +74,21 @@ describe("radio group markup", () => {
       />
     );
     expect(all.match(/<button[^>]*\sdisabled=""/gu)).toHaveLength(4);
-    expect(all.match(/opacity-50/gu)).toHaveLength(1);
+    expect(all).not.toContain("opacity-");
+    expect(all.match(/<label[^>]*text-secondary-foreground/gu)).toHaveLength(4);
+  });
+
+  it("keeps each label on top of its description when a horizontal row stretches the choices", () => {
+    const html = renderToStaticMarkup(
+      <RadioGroup
+        label="Processamento"
+        orientation="horizontal"
+        value="full"
+        onValueChange={noop}
+        options={options}
+      />
+    );
+    expect(html.match(/class="inline-grid[^"]*\bcontent-start\b/gu)).toHaveLength(4);
   });
 
   it("passes the caller's error id to the group, and keeps danger on a chosen ring", () => {

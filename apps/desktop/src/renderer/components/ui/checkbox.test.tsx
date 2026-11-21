@@ -46,18 +46,44 @@ describe("checkbox markup", () => {
     expect(html).not.toContain("border-border-strong");
   });
 
-  it("rests a disabled row at half strength once, words included", () => {
+  it("draws a disabled box in the soft well with a neutral fill, quiets the label, keeps the reason", () => {
     const html = renderToStaticMarkup(
-      <Checkbox checked disabled onCheckedChange={noop} label="Transcrever o áudio" />
+      <Checkbox
+        id="audio"
+        checked
+        disabled
+        onCheckedChange={noop}
+        label="Transcrever o áudio"
+        description="Sem áudio no arquivo."
+      />
     );
     expect(html).toContain('disabled=""');
-    expect(html.match(/opacity-50/gu)).toHaveLength(1);
-    expect(html).toMatch(/^<span class="[^"]*opacity-50/u);
+    // No opacity anywhere: the words never fade under AA, the reason least of all.
+    expect(html).not.toContain("opacity-");
+    expect(html).toContain("disabled:bg-soft");
+    expect(html).toContain("disabled:data-[state=checked]:bg-border-strong");
+    expect(html).toContain("disabled:data-[state=checked]:border-border-strong");
+    expect(html).toMatch(/<label for="audio" class="[^"]*text-secondary-foreground[^"]*"/u);
+    expect(html).toMatch(/id="audio-description" class="[^"]*text-secondary-foreground[^"]*"/u);
+    expect(html).toMatch(/^<span class="[^"]*cursor-not-allowed/u);
     const alone = renderToStaticMarkup(
       <Checkbox checked disabled onCheckedChange={noop} aria-label="Transcrever o áudio" />
     );
-    expect(alone.match(/opacity-50/gu)).toHaveLength(1);
-    expect(alone).toMatch(/^<span class="[^"]*opacity-50/u);
+    expect(alone).not.toContain("opacity-");
+    expect(alone).toMatch(/^<span class="[^"]*cursor-not-allowed/u);
+  });
+
+  it("keeps its label and description together at the top when a row stretches it", () => {
+    const html = renderToStaticMarkup(
+      <Checkbox
+        checked
+        onCheckedChange={noop}
+        label="Transcrever o áudio"
+        description="Sem áudio."
+      />
+    );
+    // Without `content-start` a taller neighbour's row would share its height out between the two lines.
+    expect(html).toMatch(/^<span class="inline-grid[^"]*\bcontent-start\b/u);
   });
 
   it("keeps a caller's description ids first, then its own description", () => {

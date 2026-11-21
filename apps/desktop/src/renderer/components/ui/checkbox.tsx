@@ -27,8 +27,12 @@ export type CheckboxProps = Omit<
  * The checkbox (D17), on Radix's vendored primitive (F5 D2): role `checkbox` with `aria-checked`
  * true, false or mixed; Space toggles it and Enter does not (WAI-ARIA); the label is a `<label>`, so a
  * click on the words toggles it too. A 16 px box on `--border-strong`; checked and mixed fill with
- * `--accent` and draw the mark in `--text-on-solid`; invalid rings it in `--state-danger`; disabled
- * rests at half strength once, words included. The 2 px accent ring sits outside the box (+2).
+ * `--accent` and draw the mark in `--text-on-solid`; invalid rings it in `--state-danger`. Disabled
+ * speaks the form primitives' one disabled language, with no opacity: the box keeps its strong
+ * boundary on the soft fill (as a locked Select or Textarea does), a checked or mixed box fills with
+ * the neutral `--border-strong` instead of the accent, the label steps down to secondary ink, and the
+ * description keeps its own, as it is often the reason the box is off. The 2 px accent ring sits
+ * outside the box (+2). In a grid or flex row the label and description stay together at the top.
  * `ref`, `id`, `name` and `aria-*` reach the box; a caller's `aria-describedby` (its error sentence)
  * is kept and read before the description.
  */
@@ -63,11 +67,16 @@ export function Checkbox({
         "transition-colors",
         "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent",
         "data-[state=checked]:bg-accent data-[state=indeterminate]:bg-accent",
-        "disabled:cursor-not-allowed",
+        // Disabled: the soft well, and a neutral fill and mark in place of the accent.
+        "disabled:cursor-not-allowed disabled:bg-soft disabled:text-surface",
+        "disabled:data-[state=checked]:bg-border-strong disabled:data-[state=indeterminate]:bg-border-strong",
         // The state variants weigh more than a plain class, so invalid names them too.
         invalid
           ? "border-danger data-[state=checked]:border-danger data-[state=indeterminate]:border-danger"
-          : "border-border-strong enabled:hover:border-accent data-[state=checked]:border-accent data-[state=indeterminate]:border-accent"
+          : cn(
+              "border-border-strong enabled:hover:border-accent data-[state=checked]:border-accent data-[state=indeterminate]:border-accent",
+              "disabled:data-[state=checked]:border-border-strong disabled:data-[state=indeterminate]:border-border-strong"
+            )
       )}
     >
       <CheckboxPrimitive.Indicator>
@@ -79,15 +88,15 @@ export function Checkbox({
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );
-  // The whole control rests at half strength once (box and words), on its outermost element.
-  const off = disabled ? "cursor-not-allowed opacity-50" : null;
+  // No opacity: the box and the label carry the disabled look, and the description stays readable.
+  const off = disabled ? "cursor-not-allowed" : null;
   // The box sits on the first line's centre: 20 px line, 16 px box.
   if (label === undefined)
     return <span className={cn("inline-flex h-5 items-center", off, className)}>{box}</span>;
   return (
     <span
       className={cn(
-        "inline-grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2",
+        "inline-grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-start gap-x-2",
         off,
         className
       )}
@@ -96,8 +105,10 @@ export function Checkbox({
       <label
         htmlFor={boxId}
         className={cn(
-          "min-w-0 text-sm text-foreground [text-wrap:pretty]",
-          disabled ? "cursor-not-allowed" : "cursor-pointer"
+          "min-w-0 text-sm [text-wrap:pretty]",
+          disabled
+            ? "cursor-not-allowed text-secondary-foreground"
+            : "cursor-pointer text-foreground"
         )}
       >
         {label}

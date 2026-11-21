@@ -41,17 +41,18 @@ export function RadioGroupItem({
     <RadioGroupPrimitive.Item
       {...props}
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface transition-colors",
+        "group inline-flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface transition-colors",
         // Offset 1, not 2: around the chosen ring and its dot a wider gap read as a target symbol.
         "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent",
-        "disabled:cursor-not-allowed",
+        // Disabled: the soft well, and a neutral ring and dot in place of the accent.
+        "disabled:cursor-not-allowed disabled:bg-soft",
         invalid
           ? "border-danger data-[state=checked]:border-danger"
-          : "border-border-strong enabled:hover:border-accent data-[state=checked]:border-accent",
+          : "border-border-strong enabled:hover:border-accent data-[state=checked]:border-accent disabled:data-[state=checked]:border-border-strong",
         className
       )}
     >
-      <RadioGroupPrimitive.Indicator className="size-2 rounded-full bg-accent" />
+      <RadioGroupPrimitive.Indicator className="size-2 rounded-full bg-accent group-disabled:bg-border-strong" />
     </RadioGroupPrimitive.Item>
   );
 }
@@ -60,9 +61,12 @@ export function RadioGroupItem({
  * The radio group (D17), on Radix's vendored primitive (F5 D2): role `radiogroup` named by its
  * label, each choice a `radio` with its own `<label>`. One tab stop: Tab lands on the chosen choice
  * (or the first), the arrows move and choose, Space chooses. A disabled choice is skipped by the
- * arrows and rests at half strength, words included; a disabled group rests whole. Rings are
- * `--border-strong`, the chosen ring and dot `--accent`; the 2 px accent focus ring sits outside, 1 px off
- * the ring (the record's +2 drawn around a chosen dot read as a target).
+ * arrows; a disabled group disables every choice. Disabled speaks the checkbox's language, with no
+ * opacity: the ring keeps its strong boundary on the soft fill, a chosen ring and dot turn neutral
+ * (`--border-strong`), the label steps down to secondary ink and the description keeps its own (often
+ * the reason the choice is off). Rings are `--border-strong`, the chosen ring and dot `--accent`; the
+ * 2 px accent focus ring sits outside, 1 px off the ring (the record's +2 drawn around a chosen dot
+ * read as a target). In a horizontal group each label stays on top of its description.
  */
 export function RadioGroup<T extends string = string>({
   label,
@@ -79,7 +83,7 @@ export function RadioGroup<T extends string = string>({
   const groupId = useId();
   const labelId = `${groupId}-label`;
   return (
-    <div className={cn("grid min-w-0 gap-2", disabled ? "opacity-50" : null, className)}>
+    <div className={cn("grid min-w-0 gap-2", className)}>
       <span
         id={labelId}
         className={hideLabel ? "sr-only" : "text-xs font-medium text-secondary-foreground"}
@@ -106,10 +110,7 @@ export function RadioGroup<T extends string = string>({
           return (
             <span
               key={option.value}
-              className={cn(
-                "inline-grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2",
-                option.disabled && !disabled ? "opacity-50" : null
-              )}
+              className="inline-grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-start gap-x-2"
             >
               <span className="flex h-5 items-center">
                 <RadioGroupItem
@@ -123,8 +124,10 @@ export function RadioGroup<T extends string = string>({
               <label
                 htmlFor={itemId}
                 className={cn(
-                  "min-w-0 text-sm text-foreground [text-wrap:pretty]",
-                  off ? "cursor-not-allowed" : "cursor-pointer"
+                  "min-w-0 text-sm [text-wrap:pretty]",
+                  off
+                    ? "cursor-not-allowed text-secondary-foreground"
+                    : "cursor-pointer text-foreground"
                 )}
               >
                 {option.label}
