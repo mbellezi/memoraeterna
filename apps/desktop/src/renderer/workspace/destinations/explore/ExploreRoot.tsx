@@ -12,6 +12,7 @@ import { cn } from "../../../lib/cn";
 import { destinationRoots } from "../../destinations";
 import { navigatorIsEmpty } from "../../NavigatorHost";
 import type { PanelProps } from "../../PanelStack";
+import { formatView, libraryNoPlace } from "../../route";
 import type { NavigatorTree } from "../../shell-stores";
 import { useNavigatorTree } from "../../use-shell-data";
 import { useAddSource } from "../../workspace-bridge";
@@ -189,13 +190,26 @@ export function Areas({
         })}
       </ul>
       {tree.unsorted > 0 ? (
-        <p className="m-0 text-xs text-muted-foreground">
-          {t(
-            tree.unsorted === 1
-              ? "workspace.navigator.unsortedOne"
-              : "workspace.navigator.unsortedMany",
-            { values: { count: count(t, tree.unsorted) } }
-          )}
+        <p className="m-0 text-xs">
+          {/* "Sem lugar · N" opens the Library on the sources with no place (`topic=none`, ND4). */}
+          <button
+            type="button"
+            title={t("explore.root.unsortedOpen")}
+            onClick={() =>
+              onOpen(formatView({ view: "library", query: { topic: libraryNoPlace } }))
+            }
+            className={cn(
+              "rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline",
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            )}
+          >
+            {t(
+              tree.unsorted === 1
+                ? "workspace.navigator.unsortedOne"
+                : "workspace.navigator.unsortedMany",
+              { values: { count: count(t, tree.unsorted) } }
+            )}
+          </button>
         </p>
       ) : null}
     </section>

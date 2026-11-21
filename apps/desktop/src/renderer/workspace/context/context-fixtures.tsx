@@ -87,6 +87,8 @@ const relation = (
     state: "applied" | "suggested" | "kept";
     probability: number | null;
     decided?: boolean;
+    /** When the verdict was given: a time of day some days before the render, null for none (ND1). */
+    decidedAt?: [daysAgo: number, hour: number, minute: number] | null;
   }
 ) => ({
   id: uuid(200 + n),
@@ -101,6 +103,7 @@ const relation = (
   decidedBy: fields.decided === false ? null : { model: "local", kind: "local" },
   typedBy: null,
   explainedBy: null,
+  decidedAt: fields.decidedAt ? daysAgoAt(...fields.decidedAt) : null,
   explanation: null,
   other: {
     id: uuid(other.n),
@@ -116,25 +119,39 @@ const relation = (
   }
 });
 
+/**
+ * A time on a day counted back from the render ("ontem, 23:14"), so a capture reads the same
+ * whenever it is taken: the meta line words the day against the clock.
+ */
+function daysAgoAt(daysAgo: number, hour: number, minute: number): string {
+  const at = new Date();
+  at.setDate(at.getDate() - daysAgo);
+  at.setHours(hour, minute, 0, 0);
+  return at.toISOString();
+}
+
 /** Five shown connections and one suggestion that the Inbox also holds (below the "alta" band). */
 export const relations = [
   relation(1, others.salt!, {
     type: "supports",
     direction: "incoming",
     state: "applied",
-    probability: 0.91
+    probability: 0.91,
+    decidedAt: [1, 23, 14]
   }),
   relation(2, others.yoghurt!, {
     type: "supports",
     direction: "incoming",
     state: "kept",
-    probability: null
+    probability: null,
+    decidedAt: [0, 9, 5]
   }),
   relation(3, others.temperature!, {
     type: "extends",
     direction: "outgoing",
     state: "applied",
-    probability: 0.88
+    probability: 0.88,
+    decidedAt: [4, 18, 30]
   }),
   relation(4, others.tolerate!, {
     type: "depends_on",
@@ -152,7 +169,8 @@ export const relations = [
     type: "supports",
     direction: "incoming",
     state: "suggested",
-    probability: 0.64
+    probability: 0.64,
+    decidedAt: [1, 23, 40]
   })
 ];
 

@@ -112,6 +112,25 @@ describe("what a query asks of library.rows", () => {
     });
   });
 
+  it("sends the route's topic=none as the unplaced filter, never as a topic ID (ND4)", () => {
+    expect(rowsInput({ topic: "none" }, { limit: 50, facets: true })).toEqual({
+      sort: "added",
+      dir: "desc",
+      filter: { place: "none" },
+      limit: 50,
+      facets: true
+    });
+    expect(
+      rowsInput({ topic: "none", status: "ready", text: "ana" }, { limit: 50, facets: false })
+        .filter
+    ).toEqual({ status: "ready", place: "none", query: "ana" });
+    // A change to or from "none" starts the table over and asks for the counts again.
+    expect(queryKey({ topic: "none" })).not.toBe(queryKey({}));
+    expect(queryKey({ topic: "none" })).not.toBe(queryKey({ topic: id(2) }));
+    expect(facetKey({ topic: "none" })).not.toBe(facetKey({}));
+    expect(isFiltered({ topic: "none" })).toBe(true);
+  });
+
   it("sends no empty text, and no more than the API takes", () => {
     expect(rowsInput({ text: "   " }, { limit: 50, facets: false }).filter).toBeUndefined();
     const long = rowsInput({ text: "x".repeat(500) }, { limit: 50, facets: false });
