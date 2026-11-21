@@ -4,7 +4,7 @@ import type { Translator } from "@app/i18n";
 
 import { SourceRelationReferenceText } from "./SourceRelationReferenceText";
 import type { SourceRelationExplanationView } from "./source-relation-explanation-state";
-import { Button } from "./ui/button";
+import { Button } from "../ui/button";
 
 /**
  * A source relation's explanation: the prose an older relation stored, the one written when the

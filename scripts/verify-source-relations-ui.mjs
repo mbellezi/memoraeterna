@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 
 const temporary = mkdtempSync(join(tmpdir(), "memora-source-relations-ui-"));
 app.setPath("userData", join(temporary, "profile"));
-const component = resolve("apps/desktop/src/renderer/components/SourceRelationsList.tsx");
+const component = resolve("apps/desktop/src/renderer/components/relations/SourceRelationsList.tsx");
 const styles = resolve("apps/desktop/src/renderer/styles.css");
 const fixture = `
 import React from "react";

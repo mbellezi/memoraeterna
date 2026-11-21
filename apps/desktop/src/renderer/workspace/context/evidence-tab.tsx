@@ -9,7 +9,7 @@ import {
 } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph } from "../../components/glyphs";
+import { ObjectKindGlyph } from "../../components/ui/glyphs";
 import {
   evidenceLinkState,
   evidenceQuote,

@@ -16,7 +16,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { relationTypeView } from "../../lib/relation-stance";
 import { useStableCallback } from "../../lib/stable-callback";
-import { RelationStanceLabel } from "../RelationStanceLabel";
+import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 import { Button } from "../ui/button";
 import { buildRenderer, createDisposer } from "./disposal";
 import {

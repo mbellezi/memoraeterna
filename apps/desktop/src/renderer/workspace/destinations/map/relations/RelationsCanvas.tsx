@@ -5,7 +5,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { useStableCallback } from "../../../../lib/stable-callback";
-import { RelationStanceLabel } from "../../../../components/RelationStanceLabel";
+import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";

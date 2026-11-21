@@ -19,9 +19,9 @@ import {
 } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { cn } from "../lib/cn";
-import { ObjectLink, useObjectLinkContext } from "../workspace/ObjectLink";
-import { markdownObjectLinkSource, parseMarkdownObjectLink } from "../workspace/ObjectLinkModel";
+import { cn } from "../../lib/cn";
+import { ObjectLink, useObjectLinkContext } from "../../workspace/ObjectLink";
+import { markdownObjectLinkSource, parseMarkdownObjectLink } from "../../workspace/ObjectLinkModel";
 
 export type MarkdownEditorMode = "write" | "preview" | "split";
 

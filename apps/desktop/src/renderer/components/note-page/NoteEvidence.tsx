@@ -4,7 +4,7 @@ import type { NotePage, NotePageEvidence } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { citationTarget, type PassageAnchor } from "../../lib/object-navigation";
-import { ObjectKindGlyph } from "../glyphs";
+import { ObjectKindGlyph } from "../ui/glyphs";
 import {
   evidenceLinkState,
   evidenceLocatorParts,

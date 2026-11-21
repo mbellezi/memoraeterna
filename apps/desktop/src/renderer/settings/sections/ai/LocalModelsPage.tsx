@@ -3,7 +3,7 @@ import { FileInput } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { AiModelParameters, LocalModelView } from "../../../../shared/ipc";
-import { AiParameterFields } from "../../../components/AiParameterFields";
+import { AiParameterFields } from "./AiParameterFields";
 import { Button } from "../../../components/ui/button";
 import { ErrorState } from "../../../components/ui/error-state";
 import { LoadingState, SkeletonRows } from "../../../components/ui/skeleton";

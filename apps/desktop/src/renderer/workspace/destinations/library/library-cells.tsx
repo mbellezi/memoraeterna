@@ -3,7 +3,7 @@ import { Circle } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { RunningRing, SolidCheck, SolidTriangle } from "../../../components/ui/solid-glyphs";
-import { ObjectKindGlyph, objectKindTextClass } from "../../../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { cn } from "../../../lib/cn";
 import { isSingular } from "../../../lib/plural";

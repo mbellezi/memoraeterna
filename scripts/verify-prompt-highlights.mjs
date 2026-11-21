@@ -7,7 +7,7 @@ app.setPath("userData", mkdtempSync(join(tmpdir(), "memora-prompt-layout-")));
 const root = resolve(import.meta.dirname, "..");
 const fixture = String.raw`
 import React from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
-import {PromptField} from ${JSON.stringify(join(root, "apps/desktop/src/renderer/components/PromptsSettingsView.tsx"))};
+import {PromptField} from ${JSON.stringify(join(root, "apps/desktop/src/renderer/settings/sections/ai/PromptsSettingsView.tsx"))};
 import {promptDefinition} from '@app/domain';import {createTranslator} from '@app/i18n';
 export async function verify(){
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host),d=promptDefinition('consultation.knowledge');const results=[];

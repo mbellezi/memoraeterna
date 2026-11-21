@@ -13,7 +13,7 @@ import { ArrowRight } from "lucide-react";
 import { parseObjectAddress, type ObjectKind } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, objectKindTextClass } from "../components/glyphs";
+import { ObjectKindGlyph, objectKindTextClass } from "../components/ui/glyphs";
 import { ErrorState } from "../components/ui/error-state";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../components/ui/hover-card";
 import { Kbd } from "../components/ui/kbd";

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { FileWarning, X } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
-import { ReadProblem } from "../settings/SettingControls";
-import { Button } from "./ui/button";
-import { MarkdownEditor } from "./MarkdownEditor";
+import { ReadProblem } from "../../../SettingControls";
+import { Button } from "../../../../components/ui/button";
+import { MarkdownEditor } from "../../../../components/reading/MarkdownEditor";
 import { followEditorialConflicts } from "./obsidian-followers";
 type Conflict = Awaited<ReturnType<typeof window.app.obsidian.editorialConflicts>>[number];
 /** Rows a parent already follows (Settings › Integrations counts them while the card is closed). */

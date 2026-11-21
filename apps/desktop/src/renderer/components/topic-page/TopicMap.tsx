@@ -4,7 +4,7 @@ import type { TopicNoteLeaf, TopicPage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
-import { ObjectKindGlyph } from "../glyphs";
+import { ObjectKindGlyph } from "../ui/glyphs";
 import { Button } from "../ui/button";
 import type { NotesListState } from "./topic-page-controller";
 import {

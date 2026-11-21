@@ -12,7 +12,7 @@ import { ChevronDown, PanelRight } from "lucide-react";
 import type { ObjectLocateResult } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { ObjectKindGlyph } from "../components/glyphs";
+import { ObjectKindGlyph } from "../components/ui/glyphs";
 import { EmptyState } from "../components/ui/empty-state";
 import {
   DropdownMenu,

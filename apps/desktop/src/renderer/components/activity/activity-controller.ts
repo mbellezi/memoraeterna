@@ -9,7 +9,7 @@ import type { MessageKey } from "@app/i18n";
 
 import type { AppEventHandler, AppEventType } from "../../../shared/app-events";
 import type { DesktopApi } from "../../../shared/ipc";
-import { topicErrorMessage } from "../topic-shape/shape-controller";
+import { topicErrorMessage } from "../../workspace/destinations/map/shape/shape-controller";
 import {
   actionEffects,
   doneListLimit,

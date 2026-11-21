@@ -3,7 +3,7 @@ import { Undo2, X } from "lucide-react";
 import { formatObjectAddress, type InboxItem, type InboxObject, type InboxVerb } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, StanceGlyph } from "../glyphs";
+import { ObjectKindGlyph, StanceGlyph } from "../ui/glyphs";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { InboxDiff } from "./InboxDiff";

@@ -5,7 +5,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { dispatchClosePanel } from "../../lib/close-panel";
-import { ObjectKindGlyph } from "../glyphs";
+import { ObjectKindGlyph } from "../ui/glyphs";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";
