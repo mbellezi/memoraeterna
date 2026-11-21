@@ -1642,8 +1642,12 @@ export function sweepDialLabels(input: SweepInput): SweepLayout {
       const headWidth = measure(group.header, s.header) * measureMargin + s.headerGlyph;
       const headLines =
         headWidth > minWidth
-          ? wrapTextBalanced(group.header, room(minWidth - s.headerGlyph), wrapOptions(s.header, 2))
-              .lines
+          ? // The count stays with the phrase it ends ("nota · 13"): no line starts with "·".
+            wrapTextBalanced(
+              group.header.replace(/ · /gu, " · "),
+              room(minWidth - s.headerGlyph),
+              wrapOptions(s.header, 2)
+            ).lines
           : [group.header];
       blocks.push({
         ...blank(group, "head", side),
