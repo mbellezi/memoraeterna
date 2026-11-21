@@ -16,6 +16,9 @@
 -- the rule the source deletion already applies to the entities a deleted source leaves behind. The
 -- rows that reference them leave through their ON DELETE CASCADE foreign keys (identity keys and
 -- identity embeddings; `claim_entity_links`, dropped next). This delete reads `entities` once.
+-- Their AGE `Entity` vertices, if any, leave at the next start with every vertex whose row is gone
+-- (`removeOrphanEntityNodes`, after the `Claim` vertices): the related-note paths walk `Entity`
+-- vertices without joining back to `entities`, so a stale one could still score a path.
 ALTER TABLE "atomic_note_source_links" DROP CONSTRAINT "atomic_note_source_links_claim_id_claims_id_fk";--> statement-breakpoint
 ALTER TABLE "atomic_note_source_links" DROP COLUMN "claim_id";--> statement-breakpoint
 DELETE FROM "entities" e WHERE EXISTS (SELECT 1 FROM "claim_entity_links" l WHERE l.entity_id = e.id) AND NOT EXISTS (SELECT 1 FROM "entity_mentions" m WHERE m.entity_id = e.id) AND NOT EXISTS (SELECT 1 FROM "atomic_note_entity_links" n WHERE n.entity_id = e.id) AND NOT EXISTS (SELECT 1 FROM "entity_relations" r WHERE r.subject_entity_id = e.id OR r.object_entity_id = e.id);--> statement-breakpoint
