@@ -18,11 +18,14 @@ import {
   groupNodeKey,
   landscapeTurn,
   midpointOf,
+  placeGroupDiscs,
   placeGroupNodes,
   relationOf,
   showsGroups,
   superNodeRatio,
   stanceGlyphPaths,
+  spreadCentres,
+  branchGroupSpread,
   superEdgeThickness,
   turnPositions
 } from "./branch-sigma";
@@ -309,5 +312,82 @@ describe("a Grafo built again for the same branch", () => {
       expect(ratio(quiet, canvas)).toBeGreaterThanOrEqual(4.5);
       expect(ratio(edge, canvas)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("the discs of the groups' view", () => {
+  const apart = (points: Map<string, { x: number; y: number }>) => {
+    const list = [...points.values()];
+    let least = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < list.length; i += 1)
+      for (let j = i + 1; j < list.length; j += 1)
+        least = Math.min(least, Math.hypot(list[i]!.x - list[j]!.x, list[i]!.y - list[j]!.y));
+    return least;
+  };
+
+  it("keeps centres that are apart where they are, and separates those that coincide or crowd", () => {
+    const far = [
+      { id: "a", x: 0, y: 0 },
+      { id: "b", x: 100, y: 0 }
+    ];
+    expect(spreadCentres(far, 40)).toEqual(
+      new Map([
+        ["a", { x: 0, y: 0 }],
+        ["b", { x: 100, y: 0 }]
+      ])
+    );
+    const crowd = Array.from({ length: 8 }, (_, index) => ({ id: `g${index}`, x: 5, y: 5 }));
+    const spread = spreadCentres(crowd, 50);
+    expect(apart(spread)).toBeGreaterThanOrEqual(50 - 1e-3);
+    // The mean holds: the discs spread around where their notes were.
+    const mean = (axis: "x" | "y") => [...spread.values()].reduce((sum, p) => sum + p[axis], 0) / 8;
+    expect(mean("x")).toBeCloseTo(5, 3);
+    expect(mean("y")).toBeCloseTo(5, 3);
+  });
+
+  it("holds for any crowd: every pair a distance apart, the same answer twice, whatever the order", () => {
+    let seed = 5;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let round = 0; round < 120; round += 1) {
+      const count = 2 + Math.floor(next() * 11);
+      const centres = Array.from({ length: count }, (_, index) => ({
+        id: `g${String(index).padStart(2, "0")}`,
+        x: next() * 30,
+        y: next() * 30
+      }));
+      const distance = 20 + next() * 40;
+      const first = spreadCentres(centres, distance);
+      expect(apart(first), `round ${round}`).toBeGreaterThanOrEqual(distance - 1e-3);
+      expect(JSON.stringify([...spreadCentres([...centres].reverse(), distance)])).toBe(
+        JSON.stringify([...first])
+      );
+    }
+  });
+
+  it("puts the discs of a graph's groups apart by the layout's share, the notes where they were", () => {
+    const graph = buildBranchSigmaGraph(model, palette);
+    const notes = graph.filterNodes((_key, attributes) => attributes.kind === "note");
+    for (const id of notes) graph.mergeNodeAttributes(id, { x: 1, y: 1 });
+    const before = new Map(notes.map((id) => [id, graph.getNodeAttribute(id, "x")]));
+    placeGroupNodes(graph);
+    const centroid = [...graph.nodes()]
+      .filter((key) => graph.getNodeAttribute(key, "kind") === "group")
+      .map((key) => graph.getNodeAttribute(key, "x"));
+    expect(new Set(centroid).size).toBe(1);
+    placeGroupDiscs(graph, 200);
+    const discs = new Map(
+      graph
+        .nodes()
+        .filter((key) => graph.getNodeAttribute(key, "kind") === "group")
+        .map((key) => [
+          key,
+          { x: graph.getNodeAttribute(key, "x"), y: graph.getNodeAttribute(key, "y") }
+        ])
+    );
+    expect(apart(discs)).toBeGreaterThanOrEqual(200 * branchGroupSpread - 1e-3);
+    for (const id of notes) expect(graph.getNodeAttribute(id, "x")).toBe(before.get(id));
   });
 });

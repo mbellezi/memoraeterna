@@ -57,7 +57,7 @@ import {
   groupNodeKey,
   landscapeTurn,
   nodeEmphasis,
-  placeGroupNodes,
+  placeGroupDiscs,
   relationOf,
   showsGroups,
   superNodeRatio,
@@ -623,7 +623,7 @@ export function RelationsCanvas({
               y: positions[position * 2 + 1]!
             });
           });
-          placeGroupNodes(graph);
+          placeGroupDiscs(graph, radius);
           scheduleFit();
         },
         () => {

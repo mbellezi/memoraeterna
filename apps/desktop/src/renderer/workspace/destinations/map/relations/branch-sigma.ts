@@ -248,6 +248,63 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
   return graph;
 }
 
+/**
+ * How far apart the discs of the groups' view stand, as a share of the layout's radius: about 80 px
+ * on a 440 px frame at the zoom where the groups take over, so a disc and its name never sit on
+ * another's (the notes of two topics that relate to each other settle together, and their centres
+ * would coincide).
+ */
+export const branchGroupSpread = 0.36;
+
+/**
+ * Moves the centres apart until none is nearer to another than `distance`: each close pair is
+ * pushed apart along the line between them, half each, so the mean of the centres holds; two
+ * centres at one point separate along a fixed direction of their order. Deterministic, never
+ * random: the same centres give the same result. Centres already `distance` apart do not move.
+ */
+export function spreadCentres(
+  centres: readonly { id: string; x: number; y: number }[],
+  distance: number
+): Map<string, { x: number; y: number }> {
+  const ordered = [...centres].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const at = ordered.map((centre) => ({ x: centre.x, y: centre.y }));
+  for (let round = 0; round < 400; round += 1) {
+    let moved = false;
+    for (let i = 0; i < at.length; i += 1)
+      for (let j = i + 1; j < at.length; j += 1) {
+        const dx = at[j]!.x - at[i]!.x;
+        const dy = at[j]!.y - at[i]!.y;
+        const length = Math.hypot(dx, dy);
+        if (length >= distance - 1e-9) continue;
+        // A coincident pair leaves along a direction its place in the order fixes.
+        const angle = length === 0 ? i + j * 2.399963229728653 : Math.atan2(dy, dx);
+        const push = (distance - length) / 2 + 1e-6;
+        at[i]!.x -= Math.cos(angle) * push;
+        at[i]!.y -= Math.sin(angle) * push;
+        at[j]!.x += Math.cos(angle) * push;
+        at[j]!.y += Math.sin(angle) * push;
+        moved = true;
+      }
+    if (!moved) break;
+  }
+  return new Map(ordered.map((centre, index) => [centre.id, at[index]!]));
+}
+
+/**
+ * Puts each group's disc at the centre of its notes and keeps the discs apart (`spreadCentres`):
+ * the groups' view is the topics' own graph, so its discs need not stand where the notes' centres
+ * do. `radius` is the layout's half side (the custom bounding box's).
+ */
+export function placeGroupDiscs(graph: BranchGraph, radius: number): void {
+  placeGroupNodes(graph);
+  const centres: { id: string; x: number; y: number }[] = [];
+  graph.forEachNode((key, attributes) => {
+    if (attributes.kind === "group") centres.push({ id: key, x: attributes.x, y: attributes.y });
+  });
+  for (const [key, point] of spreadCentres(centres, radius * branchGroupSpread))
+    graph.mergeNodeAttributes(key, point);
+}
+
 /** Moves each super-node to the centre of its group's notes (after each layout step). */
 export function placeGroupNodes(graph: BranchGraph): void {
   const sums = new Map<string, { x: number; y: number; count: number }>();

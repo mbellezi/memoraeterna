@@ -584,6 +584,9 @@ function BranchLens({
           // The Árvore's card, class for class: one sheet for the lenses (round 3b).
           className={`relative min-w-0 rounded-lg border border-border p-5 @3xl:min-h-0 ${
             canvasShown ? "@3xl:overflow-hidden" : "@3xl:overflow-y-auto"
+          } ${
+            // An empty or failed branch has no drawing to give the card its height: it hugs its words.
+            frameState.status === "empty" || frameState.status === "error" ? "@3xl:self-start" : ""
           }`}
         >
           <ChartFrame
@@ -692,7 +695,7 @@ function RelationsSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="grid h-[clamp(20rem,52vh,34rem)] min-h-0 flex-1 content-start gap-3 overflow-hidden rounded-lg border border-border p-4 @3xl:h-auto"
+      className="grid h-[clamp(20rem,52vh,34rem)] content-start gap-3 overflow-hidden rounded-lg border border-border p-4"
     >
       <Skeleton className="h-4 w-2/5" />
       <Skeleton className="h-4 w-3/5" />
