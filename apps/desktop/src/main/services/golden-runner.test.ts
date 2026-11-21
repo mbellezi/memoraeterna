@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,6 +48,7 @@ import {
   type GoldenRunOptions
 } from "./golden-runner.js";
 import { isExtractionPinned, setExtractionPin } from "./extraction-pin.js";
+import { createLiveTokenCap } from "./golden-token-cap.js";
 import { relationLinkRuntime, resetRelationLinkRuntime } from "./relations/link-runtime.js";
 import { createTopicTreeServices } from "./topic-tree/index.js";
 
@@ -2689,5 +2691,295 @@ describe("the run summary's skipped stages and its decider check (F6 T182, FU-20
       }
     );
     expect(summary.status).toBe("token_limit");
+  });
+});
+
+describe("the live-token cap raised while the run is alive (F6 D54, TCAP)", () => {
+  /** A batch wait whose cassette spends `step` live tokens a poll; `raiseAt` writes the cap file at that poll. */
+  function growingRun(input: {
+    start: number;
+    step: number;
+    raiseAt?: { poll: number; to: string };
+    file?: boolean;
+    mode?: "record" | "replay";
+  }) {
+    const capFile = join(workspace, "cap");
+    const events: Array<[string, Record<string, unknown>]> = [];
+    const canceled: string[] = [];
+    let poll = 0;
+    const log = (event: string, data: Record<string, unknown> = {}) => events.push([event, data]);
+    const options = {
+      environment: { manifestPath: "m", maxLiveTokens: input.start },
+      tokenCap: createLiveTokenCap({
+        start: input.start,
+        filePath: input.file === false ? null : capFile,
+        log
+      }),
+      pool: {
+        query: async (sql: string) => {
+          if (!sql.includes("as active")) return { rows: [] };
+          poll += 1;
+          if (input.raiseAt && poll === input.raiseAt.poll)
+            writeFileSync(capFile, input.raiseAt.to);
+          return { rows: [{ active: 1 }] };
+        }
+      },
+      cassette: {
+        stats: () => stats(input.mode ?? "record", 0, poll * input.step)
+      },
+      jobs: {
+        wake: () => undefined,
+        cancelBatch: async (id: string) => {
+          canceled.push(id);
+          return null;
+        }
+      },
+      log,
+      sleep: async () => undefined,
+      pollIntervalMs: 1
+    } as unknown as GoldenRunOptions;
+    return { options, events, canceled, polls: () => poll };
+  }
+
+  const stopOf = (events: Array<[string, Record<string, unknown>]>) =>
+    events.find(([event]) => event === "token_limit")?.[1];
+
+  it("without a cap file stops at the start cap and logs only what it always logged", async () => {
+    const { options, events, canceled } = growingRun({ start: 1000, step: 300, file: false });
+    await mkdir(join(workspace, "run"));
+    expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("token_limit");
+    expect(stopOf(events)).toMatchObject({ limit: 1000, liveTokens: 1200 });
+    expect(canceled).toEqual(["batch"]);
+    expect(new Set(events.map(([event]) => event))).toEqual(new Set(["progress", "token_limit"]));
+  });
+
+  it("with a cap file that never appears stops at the start cap too", async () => {
+    const { options, events } = growingRun({ start: 1000, step: 300 });
+    await mkdir(join(workspace, "run"));
+    expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("token_limit");
+    expect(stopOf(events)).toMatchObject({ limit: 1000, liveTokens: 1200 });
+  });
+
+  it("goes on past the old cap after a raise and stops at the new one", async () => {
+    const { options, events, canceled } = growingRun({
+      start: 1000,
+      step: 300,
+      raiseAt: { poll: 2, to: "2000\n" }
+    });
+    await mkdir(join(workspace, "run"));
+    expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("token_limit");
+    // 1200 and 1500 passed the old cap of 1000; 2100 stopped at the new 2000.
+    expect(stopOf(events)).toMatchObject({ limit: 2000, liveTokens: 2100 });
+    expect(canceled).toEqual(["batch"]);
+    expect(events.filter(([event]) => event === "token_limit_raised")).toEqual([
+      ["token_limit_raised", { from: 1000, to: 2000, liveTokens: 600 }]
+    ]);
+    expect(
+      events.filter(([event]) => event === "token_limit_near").map(([, data]) => data)
+    ).toEqual([
+      { percent: 80, cap: 2000, liveTokens: 1800 },
+      { percent: 90, cap: 2000, liveTokens: 1800 }
+    ]);
+    expect(options.tokenCap!.record()).toMatchObject({
+      start: 1000,
+      final: 2000,
+      capRaises: [{ from: 1000, to: 2000, liveTokens: 600 }]
+    });
+  });
+
+  it("keeps a stop already taken: a raise after it resumes nothing", async () => {
+    const { options, canceled, polls } = growingRun({ start: 1000, step: 600 });
+    await mkdir(join(workspace, "run"));
+    expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("token_limit");
+    const stoppedAt = polls();
+    writeFileSync(join(workspace, "cap"), "5000");
+    // The batch was canceled and the wait returned; the raise only changes the cap in force.
+    expect(options.tokenCap!.current(1200)).toBe(5000);
+    expect(canceled).toEqual(["batch"]);
+    expect(polls()).toBe(stoppedAt);
+  });
+
+  it("the topic lane wait follows the raise the same way", async () => {
+    const { options, events } = growingRun({
+      start: 1000,
+      step: 300,
+      raiseAt: { poll: 1, to: "3000" }
+    });
+    expect(await waitForTopicLane(options)).toMatchObject({ outcome: "token_limit", polls: 11 });
+    expect(stopOf(events)).toMatchObject({ limit: 3000, liveTokens: 3000 });
+  });
+
+  it("a replay never reads the cap: it does not stop on live tokens", async () => {
+    const { options } = growingRun({ start: 1000, step: 3000, mode: "replay" });
+    let polled = 0;
+    (options.pool as { query: unknown }).query = async (sql: string) =>
+      sql.includes("as active") ? { rows: [{ active: polled++ < 3 ? 1 : 0 }] } : { rows: [] };
+    await mkdir(join(workspace, "run"));
+    expect(await waitForBatch(options, "batch", join(workspace, "run"))).toBe("settled");
+  });
+
+  it("the record's retry stops at the cap in force, not at the start cap", async () => {
+    let cap = 10;
+    const retry = installGoldenRecordRetry(
+      { stats: () => ({ ...stats("record"), liveTokens: 50 }), wrap: (adapter) => adapter },
+      () => cap,
+      () => undefined,
+      { delaysMs: [1], sleep: async () => undefined }
+    );
+    const failing: AiModelAdapter = {
+      describe: () => ({
+        providerId: "openai-codex",
+        modelId: "gpt-test",
+        runtime: "remote",
+        capabilities: ["knowledge-graph-generation"],
+        parameterCapabilities: {},
+        limits: {},
+        requirements: { network: true }
+      }),
+      canHandle: () => true,
+      run: async () => {
+        throw new AiProviderError("AI provider stream stalled for 20000 ms.", {
+          kind: "stalled",
+          transient: true
+        });
+      }
+    };
+    const request = {
+      taskType: "knowledge-graph-generation",
+      input: "x",
+      modelId: "gpt-test",
+      requiredCapabilities: ["knowledge-graph-generation"],
+      parameters: {},
+      metadata: {}
+    } satisfies AiTaskRequest;
+    await expect(new AiModelRegistry().register(failing).run(request)).rejects.toThrow("stalled");
+    expect(retry.stats()).toMatchObject({ retries: 0 });
+    cap = 100;
+    await expect(new AiModelRegistry().register(failing).run(request)).rejects.toThrow("stalled");
+    expect(retry.stats()).toMatchObject({ retries: 1 });
+  });
+
+  it("a recording's preparation arms the cassette with a reader of the file and names it", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const services = fakeServices();
+    const events: Array<[string, Record<string, unknown>]> = [];
+    await prepareGoldenRun(
+      prepareInput(manifestPath, services, {
+        env: {
+          MEMORA_GOLDEN_RUN: manifestPath,
+          MEMORA_GOLDEN_MAX_TOKENS: "1000",
+          MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap"
+        },
+        log: (event, data) => events.push([event, data ?? {}])
+      })
+    );
+    const armed = services.limits.at(-1) as unknown;
+    expect(typeof armed).toBe("function");
+    const reader = armed as (liveTokens: number) => number | null;
+    expect(reader(0)).toBe(1000);
+    writeFileSync(join(workspace, "cap"), "4000");
+    expect(reader(10)).toBe(4000);
+    expect(events.find(([event]) => event === "prepared")?.[1]).toMatchObject({
+      capFile: join(workspace, "cap")
+    });
+    expect(events.map(([event]) => event)).toContain("token_limit_raised");
+  });
+
+  it("a replay's preparation ignores the file and arms nothing", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const services = fakeServices();
+    services.cassette.stats = () => stats("replay");
+    const events: Array<[string, Record<string, unknown>]> = [];
+    await prepareGoldenRun(
+      prepareInput(manifestPath, services, {
+        env: {
+          MEMORA_GOLDEN_RUN: manifestPath,
+          MEMORA_GOLDEN_MAX_TOKENS: "1000",
+          MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap"
+        },
+        log: (event, data) => events.push([event, data ?? {}])
+      })
+    );
+    expect(services.limits).toEqual([]);
+    expect(events.find(([event]) => event === "prepared")?.[1]).not.toHaveProperty("capFile");
+  });
+
+  it("reads the knob only in a golden run and refuses it in packaged builds", () => {
+    const options = { isPackaged: false, workspaceRoot: "/repo" };
+    expect(
+      readGoldenRunEnvironment(
+        { MEMORA_GOLDEN_RUN: "m.json", MEMORA_GOLDEN_MAX_TOKENS: "10" },
+        options
+      )
+    ).not.toHaveProperty("maxLiveTokensFile");
+    expect(
+      readGoldenRunEnvironment(
+        {
+          MEMORA_GOLDEN_RUN: "m.json",
+          MEMORA_GOLDEN_MAX_TOKENS: "10",
+          MEMORA_GOLDEN_MAX_TOKENS_FILE: ".cache/cap"
+        },
+        options
+      )
+    ).toMatchObject({ maxLiveTokens: 10, maxLiveTokensFile: "/repo/.cache/cap" });
+    expect(() =>
+      readGoldenRunEnvironment(
+        { MEMORA_GOLDEN_RUN: "m.json", MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" },
+        options
+      )
+    ).toThrow("only applies with MEMORA_GOLDEN_MAX_TOKENS");
+    // Not requested without a golden run, but never honored in a packaged build either.
+    expect(readGoldenRunEnvironment({ MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" }, options)).toBeNull();
+    expect(() =>
+      readGoldenRunEnvironment(
+        { MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" },
+        { ...options, isPackaged: true }
+      )
+    ).toThrow("MEMORA_GOLDEN_MAX_TOKENS_FILE is refused in packaged builds");
+  });
+
+  it("a summary carries the cap record only when a cap file was given", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const probeEnv = {
+      MEMORA_GOLDEN_RUN: manifestPath,
+      MEMORA_GOLDEN_MAX_TOKENS: "50000",
+      MEMORA_GOLDEN_SCHEMA_PROBE: "1"
+    };
+    const answer = {
+      output: '{"verdict":"same","reason":"They match."}',
+      schemaMode: "strict",
+      inputTokens: 90,
+      outputTokens: 9
+    };
+    const plain = await prepareGoldenRun(
+      prepareInput(manifestPath, fakeServices(), {
+        env: probeEnv,
+        ai: { runDefaultTask: vi.fn(async () => answer as never) }
+      })
+    );
+    expect(await plain.start()).not.toHaveProperty("tokenCap");
+
+    const services = fakeServices();
+    const withFile = await prepareGoldenRun(
+      prepareInput(manifestPath, services, {
+        env: { ...probeEnv, MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap" },
+        ai: {
+          runDefaultTask: vi.fn(async () => {
+            writeFileSync(join(workspace, "cap"), "90000");
+            // A real cassette reads its guard before the call: the fake reads the reader the run armed it with.
+            (services.limits.at(-1) as unknown as (liveTokens: number) => number)(10);
+            return answer as never;
+          })
+        }
+      })
+    );
+    expect(await withFile.start()).toMatchObject({
+      tokenCap: {
+        file: join(workspace, "cap"),
+        start: 50000,
+        final: 90000,
+        capRaises: [{ from: 50000, to: 90000, liveTokens: 10 }]
+      }
+    });
   });
 });

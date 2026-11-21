@@ -396,7 +396,10 @@ export class AiCassette {
   private readonly occurrences = new Map<string, number>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly wrapped = new WeakSet<AiModelAdapter>();
-  private maxLiveTokens: number | null = null;
+  /** The live-token cap in force, read before every live call (F6 D54: a reader lets the run raise it). */
+  private liveTokenCap: (liveTokens: number) => number | null = () => null;
+  /** The last valid cap the reader gave; a reader that answers anything else keeps it. */
+  private lastLiveTokenCap: number | null = null;
   private readonly counters: Omit<AiCassetteStats, "mode" | "directory" | "maxLiveTokens"> = {
     served: 0,
     recorded: 0,
@@ -481,22 +484,38 @@ export class AiCassette {
   /**
    * Caps the tokens of live remote calls: once the live calls made through this cassette reached the
    * cap, every further live call fails before it reaches the provider. Calls already running finish,
-   * so the total can exceed the cap by what the in-flight calls consume. Null removes the cap.
+   * so the total can exceed the cap by what the in-flight calls consume. Null removes the cap. A function is read before
+   * every live call and by `stats()`, with the live tokens so far (F6 D54: a golden run's cap can be raised while it
+   * runs); it answers a positive integer or null, and any other answer keeps the last valid cap. The cap never enters a
+   * request key.
    */
-  public limitLiveTokens(max: number | null): void {
+  public limitLiveTokens(max: number | null | ((liveTokens: number) => number | null)): void {
+    if (typeof max === "function") {
+      this.lastLiveTokenCap = null;
+      this.liveTokenCap = max;
+      return;
+    }
     if (max !== null && (!Number.isSafeInteger(max) || max <= 0))
       throw new AiCassetteError(
         "unsupported_value",
         "The live token cap must be a positive integer"
       );
-    this.maxLiveTokens = max;
+    this.lastLiveTokenCap = max;
+    this.liveTokenCap = () => max;
+  }
+
+  /** The live-token cap in force now. */
+  private capInForce(): number | null {
+    const cap = this.liveTokenCap(this.counters.liveTokens);
+    if (cap === null || (Number.isSafeInteger(cap) && cap > 0)) this.lastLiveTokenCap = cap;
+    return this.lastLiveTokenCap;
   }
 
   public stats(): AiCassetteStats {
     return structuredClone({
       mode: this.mode,
       directory: this.directory,
-      maxLiveTokens: this.maxLiveTokens,
+      maxLiveTokens: this.capInForce(),
       ...(this.timing === "recorded"
         ? { timing: "recorded" as const, waitedMs: this.waitedMs }
         : {}),
@@ -548,10 +567,11 @@ export class AiCassette {
           requestPath
         });
       }
-      if (this.maxLiveTokens !== null && this.counters.liveTokens >= this.maxLiveTokens)
+      const cap = this.capInForce();
+      if (cap !== null && this.counters.liveTokens >= cap)
         throw new AiCassetteError(
           "token_limit",
-          `AI cassette live token cap reached (${this.counters.liveTokens} of ${this.maxLiveTokens}); the provider was not called`
+          `AI cassette live token cap reached (${this.counters.liveTokens} of ${cap}); the provider was not called`
         );
       const result = await live();
       if (result.runtime === "remote") {
@@ -668,10 +688,11 @@ export class AiCassette {
           this.count("embedding", "liveLocalMisses");
       let live: AiEmbedManyResult | undefined;
       if (missing.length > 0) {
-        if (this.maxLiveTokens !== null && this.counters.liveTokens >= this.maxLiveTokens)
+        const cap = this.capInForce();
+        if (cap !== null && this.counters.liveTokens >= cap)
           throw new AiCassetteError(
             "token_limit",
-            `AI cassette live token cap reached (${this.counters.liveTokens} of ${this.maxLiveTokens}); the provider was not called`
+            `AI cassette live token cap reached (${this.counters.liveTokens} of ${cap}); the provider was not called`
           );
         live = await adapter.embedMany!(
           missing.map((index) => texts[index]!),

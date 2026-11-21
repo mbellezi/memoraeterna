@@ -25,6 +25,7 @@ import {
   type NotePairsFile,
   type NotePairsFileContent
 } from "./golden-note-pairs.js";
+import { createLiveTokenCap } from "./golden-token-cap.js";
 import { KnowledgeService } from "./knowledge-service.js";
 
 // The product's note matching (KnowledgeService -> RelationMatcher, F3 T51) is run with its
@@ -429,6 +430,69 @@ describe("the verdicts", () => {
     expect(limited.pairs.map((pair) => pair.status)).toEqual(["decided", "skipped"]);
   });
 
+  it("go on past the start cap when the cap file raised it, and report the raise (F6 D54)", async () => {
+    const capFile = join(directory, "cap");
+    const run = async (raise: boolean) => {
+      const capped = fakeAi([
+        { results: [item(1, 50)] },
+        { results: [item(1, 50)] },
+        { results: [item(1, 50)] }
+      ]);
+      const events: Array<[string, Record<string, unknown>]> = [];
+      const tokenCap = createLiveTokenCap({
+        start: 100_000,
+        filePath: capFile,
+        log: (event, data) => events.push([event, data])
+      });
+      const ai = {
+        runDefaultTask: async (...args: Parameters<typeof capped.ai.runDefaultTask>) => {
+          // The operator raises the cap while the second call runs.
+          if (raise && capped.calls.length === 1) await writeFile(capFile, "200000\n");
+          return capped.ai.runDefaultTask(...args);
+        }
+      } as typeof capped.ai;
+      const report = await runNotePairVerdicts({
+        ...baseInput(
+          content([
+            ["s1", "a"],
+            ["s2", "a"],
+            ["s3", "a"]
+          ]),
+          ai
+        ),
+        cassette: { stats: () => stats({ liveTokens: capped.calls.length * 60_000 }) },
+        tokenCap
+      });
+      await rm(capFile, { force: true });
+      return { report, calls: capped.calls.length, events };
+    };
+
+    const stopped = await run(false);
+    expect(stopped.report.status).toBe("token_limit");
+    expect(stopped.calls).toBe(2);
+    expect(stopped.report.tokenCap).toMatchObject({
+      start: 100_000,
+      final: 100_000,
+      capRaises: []
+    });
+
+    const raised = await run(true);
+    expect(raised.report.status).toBe("completed");
+    expect(raised.calls).toBe(3);
+    expect(raised.report.tokenCap).toMatchObject({
+      start: 100_000,
+      final: 200_000,
+      capRaises: [{ from: 100_000, to: 200_000, liveTokens: 120_000 }]
+    });
+    expect(raised.events.map(([event]) => event)).toContain("token_limit_raised");
+
+    // Without a resolver the report has no cap record, as before.
+    const plain = await runNotePairVerdicts(
+      baseInput(content([["s1", "a"]]), fakeAi([{ results: [item(1, 50)] }]).ai)
+    );
+    expect(plain).not.toHaveProperty("tokenCap");
+  });
+
   it("report the fields the bake-off merge (scripts/relations/bakeoff-v9.ts) reads", async () => {
     const { ai } = fakeAi([{ results: [item(1, 85, "extends")] }]);
     const report = await runNotePairVerdicts(baseInput(content([["s", "a"]]), ai));
@@ -750,6 +814,41 @@ describe("the knob", () => {
     expect(written.sort()).toEqual(
       [".cache/golden/runs/2026-10-17T12-30-45-123Z/note-pair-verdicts.json", "pairs.json"].sort()
     );
+  });
+
+  it("arms a recording with a reader of the cap file, and a replay ignores the file (F6 D54)", async () => {
+    const env = {
+      MEMORA_GOLDEN_NOTE_PAIRS: "pairs.json",
+      MEMORA_GOLDEN_MAX_TOKENS: "50000",
+      MEMORA_GOLDEN_MAX_TOKENS_FILE: "cap"
+    };
+    expect(readGoldenNotePairsEnvironment(env, options)).toEqual({
+      pairsPath: "/workspace/pairs.json",
+      maxLiveTokens: 50_000,
+      maxLiveTokensFile: "/workspace/cap",
+      exitWhenDone: false
+    });
+    expect(() =>
+      readGoldenNotePairsEnvironment(env, { isPackaged: true, workspaceRoot: "/w" })
+    ).toThrow("refused in packaged builds");
+
+    const recording = await prepare({ env });
+    const reader = recording.limitLiveTokens.mock.calls[0]![0] as (live: number) => number | null;
+    expect(typeof reader).toBe("function");
+    expect(reader(0)).toBe(50_000);
+    await writeFile(join(directory, "cap"), "70000");
+    expect(reader(10)).toBe(70_000);
+    expect(recording.events).toEqual(["prepared", "token_limit_raised"]);
+    const report = await recording.run.start();
+    expect(report?.tokenCap).toMatchObject({ start: 50_000, final: 70_000 });
+
+    const replayLimit = vi.fn();
+    const replay = await prepare({
+      env,
+      cassette: { stats: () => stats({ mode: "replay" }), limitLiveTokens: replayLimit }
+    });
+    expect(replayLimit).not.toHaveBeenCalled();
+    expect((await replay.run.start())?.tokenCap).toBeUndefined();
   });
 
   it("quits when it is done if the exit switch is on, also when the run fails", async () => {

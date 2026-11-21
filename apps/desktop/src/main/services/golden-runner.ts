@@ -50,6 +50,13 @@ import {
 } from "./relations/link-runtime.js";
 import { readSchemaProbeCalls, runSchemaProbe } from "./schema-probe.js";
 import {
+  createLiveTokenCap,
+  liveTokenCapFileKnob,
+  readLiveTokenCapFile,
+  type LiveTokenCap,
+  type LiveTokenLimit
+} from "./golden-token-cap.js";
+import {
   readStrictProbePlan,
   strictProbeKnob,
   strictProbePairsKnob,
@@ -339,6 +346,11 @@ export interface GoldenRunEnvironment {
   exitWhenDone: boolean;
   /** Cap on live remote tokens: required when recording, where it also stops new provider calls. */
   maxLiveTokens: number | null;
+  /**
+   * MEMORA_GOLDEN_MAX_TOKENS_FILE (F6 D54): a file whose positive integer raises the cap while a recording runs, re-read
+   * at every check (`golden-token-cap.ts`). Absent when not set; a replay ignores it.
+   */
+  maxLiveTokensFile?: string;
   /** Top-level source keys to run (a dry run on a subset), or null for the whole manifest. */
   only: string[] | null;
   /**
@@ -381,6 +393,8 @@ export function readGoldenRunEnvironment(
     if (options.isPackaged && rawSourcePairs)
       throw new Error("MEMORA_GOLDEN_SOURCE_PAIRS is refused in packaged builds");
     if (rawSourcePairs) throw new Error("MEMORA_GOLDEN_SOURCE_PAIRS needs MEMORA_GOLDEN_RUN");
+    if (options.isPackaged && env[liveTokenCapFileKnob]?.trim())
+      throw new Error(`${liveTokenCapFileKnob} is refused in packaged builds`);
     return null;
   }
   if (options.isPackaged) throw new Error("MEMORA_GOLDEN_RUN is refused in packaged builds");
@@ -388,6 +402,7 @@ export function readGoldenRunEnvironment(
   const limit = rawLimit ? Number(rawLimit) : null;
   if (limit !== null && (!Number.isSafeInteger(limit) || limit <= 0))
     throw new Error("MEMORA_GOLDEN_MAX_TOKENS must be a positive integer");
+  const capFile = readLiveTokenCapFile(env, options);
   const only = (env.MEMORA_GOLDEN_ONLY ?? "")
     .split(",")
     .map((key) => key.trim())
@@ -418,6 +433,7 @@ export function readGoldenRunEnvironment(
     resetAlsoManifestPaths: resetAlso.map((path) => resolve(options.workspaceRoot, path)),
     exitWhenDone: env.MEMORA_GOLDEN_EXIT === "1",
     maxLiveTokens: limit,
+    ...(capFile ? { maxLiveTokensFile: capFile } : {}),
     only: only.length ? only : null,
     sourcePairsPath: rawSourcePairs ? resolve(options.workspaceRoot, rawSourcePairs) : null,
     topics: readGoldenTopicsConfig(env, { isPackaged: false }),
@@ -490,6 +506,11 @@ export interface GoldenRunOptions {
   readRoutes?: (pool: Query) => Promise<unknown[]>;
   /** The record's retry of transient remote failures; set by prepareGoldenRun in record mode only. */
   recordRetry?: RecordRetry;
+  /**
+   * The live-token cap in force (F6 D54), set by prepareGoldenRun: every stop check reads it. Without it (tests that build
+   * options by hand) the checks read `environment.maxLiveTokens`.
+   */
+  tokenCap?: LiveTokenCap;
 }
 
 export interface GoldenRun {
@@ -554,6 +575,13 @@ export async function prepareGoldenRun(
       "Recording spends the configured remote route: set MEMORA_GOLDEN_MAX_TOKENS to a positive " +
         "cap on live tokens (a recording resumes from the cassette, so a cap that was too low can be raised)"
     );
+  // A recording re-reads its cap file at every check; a replay spends nothing, has no cap and ignores the file (D54).
+  options.tokenCap = createLiveTokenCap({
+    start: environment.maxLiveTokens,
+    filePath: cassette.mode === "record" ? (environment.maxLiveTokensFile ?? null) : null,
+    log: (event, data) => log(options, event, data),
+    ...(options.now ? { now: options.now } : {})
+  });
   const descriptor = z
     .object({ developmentOnly: z.literal(true) })
     .safeParse(
@@ -650,10 +678,10 @@ export async function prepareGoldenRun(
   backup ??= await backUpBeforeWriting(options);
   // A recording may spend the remote route: past the cap the cassette makes no further provider call.
   if (cassette.mode === "record") {
-    options.cassette.limitLiveTokens(environment.maxLiveTokens);
+    options.cassette.limitLiveTokens(options.tokenCap.limit());
     options.recordRetry = installGoldenRecordRetry(
       options.cassette,
-      environment.maxLiveTokens,
+      options.tokenCap.limit(),
       (event, data) => log(options, event, data)
     );
   }
@@ -661,6 +689,7 @@ export async function prepareGoldenRun(
     manifest: manifest.name,
     files: goldenManifestFiles(manifest).length,
     cassette: cassette.mode,
+    ...(options.tokenCap.filePath ? { capFile: options.tokenCap.filePath } : {}),
     library,
     pendingJobs,
     backup: backup.path,
@@ -719,14 +748,19 @@ export async function prepareGoldenRun(
  */
 export function installGoldenRecordRetry(
   cassette: Pick<AiCassette, "stats" | "wrap">,
-  maxLiveTokens: number | null,
+  /** The cap, or a reader of the cap in force (D54: the retry stops at the raised cap, not at the start one). */
+  maxLiveTokens: LiveTokenLimit,
   onEvent: (event: string, data: Record<string, unknown>) => void,
   /** Waits and clock a test replaces; the run uses the harness's delays. */
   timing: Pick<RecordRetryOptions, "delaysMs" | "sleep" | "now"> = {}
 ): RecordRetry {
   const retry = new RecordRetry({
     ...timing,
-    allow: () => maxLiveTokens === null || cassette.stats().liveTokens < maxLiveTokens,
+    allow: () => {
+      const { liveTokens } = cassette.stats();
+      const cap = typeof maxLiveTokens === "function" ? maxLiveTokens(liveTokens) : maxLiveTokens;
+      return cap === null || liveTokens < cap;
+    },
     onRetry: (event) => onEvent("record_retry", { ...event })
   });
   setAiAdapterDecorator((adapter) => cassette.wrap(retry.wrap(adapter)));
@@ -752,7 +786,7 @@ async function prepareSchemaProbeRun(options: GoldenRunOptions, calls: number): 
     JSON.parse(await readFile(environment.manifestPath, "utf8"))
   );
   const cassette = options.cassette!;
-  if (cassette.stats().mode === "record") cassette.limitLiveTokens(environment.maxLiveTokens);
+  if (cassette.stats().mode === "record") cassette.limitLiveTokens(capLimit(options));
   const now = options.now ?? (() => new Date());
   log(options, "schema_probe", { calls });
   return {
@@ -788,6 +822,7 @@ async function prepareSchemaProbeRun(options: GoldenRunOptions, calls: number): 
           cassette: cassette.stats()
         };
       }
+      recordTokenCap(options, summary);
       try {
         const directory = join(
           options.workspaceRoot,
@@ -838,7 +873,7 @@ async function prepareStrictProbeRun(
       )
     : null;
   const cassette = options.cassette!;
-  if (cassette.stats().mode === "record") cassette.limitLiveTokens(environment.maxLiveTokens);
+  if (cassette.stats().mode === "record") cassette.limitLiveTokens(capLimit(options));
   const now = options.now ?? (() => new Date());
   const planned = Object.values(probe.plan).reduce((total, part) => total + part, 0);
   log(options, "strict_probe", { ...probe.plan, pairsFile: probe.pairsPath });
@@ -892,6 +927,7 @@ async function prepareStrictProbeRun(
           cassette: cassette.stats()
         };
       }
+      recordTokenCap(options, summary);
       try {
         const directory = join(
           options.workspaceRoot,
@@ -1345,6 +1381,8 @@ async function runGolden(
   // A golden run pins its extraction and replays a recording: the catalog-header refresh is off in
   // it (T53h), and the summary says so and counts the refresh jobs the app run queued (none).
   // A recording's retries of transient remote failures: an exhausted call is a provider incident (4.3 validity).
+  // A recording with a cap file: the start cap, the cap in force and every raise (D54).
+  recordTokenCap(options, summary);
   if (options.recordRetry) {
     summary.recordRetries = options.recordRetry.stats();
     // The lanes the record ran under (index.ts `goldenRecordLanes`): the product's, with the breaker at its top.
@@ -1635,7 +1673,7 @@ async function stopReason(options: GoldenRunOptions): Promise<BatchOutcome | nul
     log(options, "diverged", { misses: cassette.missDetails });
     return "diverged";
   }
-  const limit = options.environment.maxLiveTokens;
+  const limit = cassette?.mode === "record" ? capInForce(options, cassette.liveTokens) : null;
   if (cassette?.mode === "record" && limit !== null && cassette.liveTokens >= limit) {
     log(options, "token_limit", { limit, liveTokens: cassette.liveTokens });
     return "token_limit";
@@ -1768,6 +1806,7 @@ async function runSourcePairs(
     settings: SourceRelationSettingsSchema.parse(app.sourceRelationSettings ?? {}),
     contentLanguage: app.contentLanguage ?? "en",
     cassette: options.cassette,
+    ...(options.tokenCap ? { tokenCap: options.tokenCap } : {}),
     ...(options.now ? { now: options.now } : {}),
     onUpdate: async (current) => {
       await pairs.writeSourcePairVerdicts(runDirectory, current);
@@ -2018,7 +2057,7 @@ export async function waitForBatch(
       await options.jobs.cancelBatch(batchId);
       return "diverged";
     }
-    const limit = options.environment.maxLiveTokens;
+    const limit = cassette?.mode === "record" ? capInForce(options, usage.liveTokens) : null;
     if (cassette?.mode === "record" && limit !== null && usage.liveTokens >= limit) {
       log(options, "token_limit", { limit, ...usage });
       await options.jobs.cancelBatch(batchId);
@@ -2381,6 +2420,27 @@ async function contentDigests(pool: Query, ids: string[]) {
         where m.source_item_id = any($1::uuid[])`)
     )
   };
+}
+
+/** What the cassette's guard and the record's retry are armed with: the resolver's limit, or the start cap. */
+function capLimit(options: Pick<GoldenRunOptions, "tokenCap" | "environment">): LiveTokenLimit {
+  return options.tokenCap ? options.tokenCap.limit() : options.environment.maxLiveTokens;
+}
+
+/** The cap a stop check compares with (D54): the cap in force, re-read from the cap file when there is one. */
+function capInForce(
+  options: Pick<GoldenRunOptions, "tokenCap" | "environment">,
+  liveTokens: number
+): number | null {
+  return options.tokenCap
+    ? options.tokenCap.current(liveTokens)
+    : options.environment.maxLiveTokens;
+}
+
+/** Adds the cap file's record (start, cap in force, raises) to a summary; nothing without a cap file. */
+function recordTokenCap(options: Pick<GoldenRunOptions, "tokenCap">, summary: GoldenRunSummary) {
+  const record = options.tokenCap?.record();
+  if (record) summary.tokenCap = record;
 }
 
 function log(
