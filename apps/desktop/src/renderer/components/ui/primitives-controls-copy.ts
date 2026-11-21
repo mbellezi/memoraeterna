@@ -302,34 +302,36 @@ export const portuguese: ControlsGalleryCopy = {
 };
 
 /** The table's records, named in the language of `copy`. */
-export const recordsFor = (copy: ControlsGalleryCopy): readonly TableRecord[] =>
-  ([] = [
+export const recordsFor = (copy: ControlsGalleryCopy): readonly TableRecord[] => {
+  const pt = copy.locale === "pt-BR";
+  return [
     {
       id: "r1",
-      name: copy.locale === "pt-BR" ? "Conservação de alimentos" : "Food preservation",
-      kind: copy.locale === "pt-BR" ? "Área" : "Area",
+      name: pt ? "Conservação de alimentos" : "Food preservation",
+      kind: pt ? "Área" : "Area",
       notes: 32,
-      updated: copy.locale === "pt-BR" ? "hoje" : "today"
+      updated: pt ? "hoje" : "today"
     },
     {
       id: "r2",
-      name: copy.locale === "pt-BR" ? "Fermentação lática" : "Lactic fermentation",
-      kind: copy.locale === "pt-BR" ? "Tópico" : "Topic",
+      name: pt ? "Fermentação lática" : "Lactic fermentation",
+      kind: pt ? "Tópico" : "Topic",
       notes: 18,
-      updated: copy.locale === "pt-BR" ? "ontem" : "yesterday"
+      updated: pt ? "ontem" : "yesterday"
     },
     {
       id: "r3",
-      name: copy.locale === "pt-BR" ? "Salmoura e concentração" : "Brine and concentration",
-      kind: copy.locale === "pt-BR" ? "Subtópico" : "Subtopic",
+      name: pt ? "Salmoura e concentração" : "Brine and concentration",
+      kind: pt ? "Subtópico" : "Subtopic",
       notes: 9,
-      updated: copy.locale === "pt-BR" ? "3 dias" : "3 days"
+      updated: pt ? "3 dias" : "3 days"
     },
     {
       id: "r4",
-      name: copy.locale === "pt-BR" ? "Microbiologia dos alimentos" : "Microbiology of foods",
-      kind: copy.locale === "pt-BR" ? "Tópico" : "Topic",
+      name: pt ? "Microbiologia dos alimentos" : "Microbiology of foods",
+      kind: pt ? "Tópico" : "Topic",
       notes: 6,
-      updated: copy.locale === "pt-BR" ? "1 semana" : "1 week"
+      updated: pt ? "1 semana" : "1 week"
     }
-  ]);
+  ];
+};

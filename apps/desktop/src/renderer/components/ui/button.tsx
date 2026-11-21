@@ -72,11 +72,11 @@ export function Button({
   size = "default",
   unavailable = false,
   busy = false,
-  disabled,
   onClick,
   ...props
 }: ButtonProps) {
-  const off = (disabled === true || unavailable) && !busy;
+  // `disabled` stays in `props`, where the caller wrote it: the markup keeps its attribute order.
+  const off = (props.disabled === true || unavailable) && !busy;
   return (
     <button
       type={type}
@@ -99,7 +99,6 @@ export function Button({
         className
       )}
       {...props}
-      {...(disabled === undefined ? {} : { disabled })}
       {...(unavailable || busy ? { "aria-disabled": true } : {})}
       {...(busy ? { "data-busy": "true" } : {})}
     />
