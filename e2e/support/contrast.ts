@@ -152,6 +152,8 @@ export interface ShapePaint {
   strokeOpacity: number;
   opacity: number;
   area: number;
+  /** The shape's box has no width or no height: a straight stroke, which has no interior to fill. */
+  flat?: boolean;
 }
 
 /** The box facts of one element that could hide what it holds (see `isClippedAway`). */
@@ -319,6 +321,17 @@ export interface ControlFacts {
   }[];
   /** The computed `box-shadow`, parsed by the judge. */
   boxShadow: string;
+  /** For a field: the boxes that hug it and draw an edge (depth 1 is its parent), which count as its edge. */
+  wrappers?: {
+    depth: number;
+    borders: {
+      side: "top" | "right" | "bottom" | "left";
+      width: number;
+      style: string;
+      color: string;
+    }[];
+    boxShadow: string;
+  }[];
 }
 
 export interface ContrastFinding {
@@ -382,10 +395,14 @@ export function glyphForeground(
 ): Rgba | null {
   const largest = (candidates: readonly ShapePaint[]) =>
     candidates.reduce((best, shape) => (shape.area > best.area ? shape : best));
-  // A line has no interior: its computed `fill` is the default black and nothing is drawn with it.
+  // A line, or a path that is a straight stroke, has no interior: its computed `fill` is the default
+  // black and nothing is drawn with it (the "!" of a warning triangle).
   const filled = (shapes ?? []).filter(
     (shape) =>
-      shape.tag !== "line" && !unpainted(shape.fill) && shape.fillOpacity * shape.opacity > 0
+      shape.tag !== "line" &&
+      shape.flat !== true &&
+      !unpainted(shape.fill) &&
+      shape.fillOpacity * shape.opacity > 0
   );
   const stroked = (shapes ?? []).filter(
     (shape) => !unpainted(shape.stroke) && shape.strokeOpacity * shape.opacity > 0
@@ -482,6 +499,7 @@ export type UnverifiableCode =
   | "unresolved-ground"
   | "offscreen"
   | "clipped"
+  | "drawing"
   | "native-focus-ring"
   | "focus-lost";
 
@@ -880,6 +898,21 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
     }
     return places;
   };
+  /**
+   * Whether `node` is the box of the control whose box is `rect`, as a field's frame is: it holds the
+   * control and is no more than a line taller and a glyph and some padding wider (an icon beside the input).
+   */
+  const boxesIt = (node: Element, rect: DOMRect) => {
+    const box = node.getBoundingClientRect();
+    return (
+      rect.left >= box.left - 1 &&
+      rect.top >= box.top - 1 &&
+      rect.right <= box.right + 1 &&
+      rect.bottom <= box.bottom + 1 &&
+      box.height <= rect.height + 24 &&
+      box.width <= rect.width + 160
+    );
+  };
   const skipped = new Map<string, { count: number; examples: string[] }>();
   const skip = (reason: string, example: string) => {
     const entry = skipped.get(reason) ?? { count: 0, examples: [] };
@@ -1037,6 +1070,11 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
       if (icon.parentElement?.closest("svg")) continue;
       const rect = icon.getBoundingClientRect();
       if (rect.width < 8 || rect.height < 8 || !visible(icon) || exempt(icon)) continue;
+      // An svg larger than an icon is a drawing (a chart): its marks are judged where the design tags them.
+      if (layered && (rect.width > 32 || rect.height > 32)) {
+        skip("drawing", `${pathOf(icon)}: ${nameOf(icon) || "svg"}`);
+        continue;
+      }
       const style = getComputedStyle(icon);
       const stroke = style.stroke;
       const color = stroke && stroke !== "none" && stroke !== "transparent" ? stroke : style.fill;
@@ -1046,10 +1084,12 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
       )) {
         const paint = getComputedStyle(shape);
         let area = 0;
+        let flat = false;
         try {
           const box = (shape as SVGGraphicsElement).getBBox();
           // A line has no area; one pixel of height keeps it comparable with the shapes beside it.
           area = Math.max(box.width, 1) * Math.max(box.height, 1);
+          flat = box.width < 0.01 || box.height < 0.01;
         } catch {
           // A shape that is not rendered has no box and nothing to judge.
         }
@@ -1060,7 +1100,8 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
           fillOpacity: Number(paint.fillOpacity),
           strokeOpacity: Number(paint.strokeOpacity),
           opacity: Number(paint.opacity),
-          area
+          area,
+          ...(flat ? { flat } : {})
         });
       }
       const drawn = (paint: string) => paint !== "" && paint !== "none";
@@ -1090,22 +1131,49 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
         if (rect.width < 8 || rect.height < 8) continue;
         const style = getComputedStyle(control);
         const field = control.matches(fieldSelector);
-        const borders = (["top", "right", "bottom", "left"] as const)
-          .map((side) => ({
-            side,
-            width: Number.parseFloat(style.getPropertyValue(`border-${side}-width`)),
-            style: style.getPropertyValue(`border-${side}-style`),
-            color: style.getPropertyValue(`border-${side}-color`)
-          }))
-          .filter(
-            (border) => border.width > 0 && border.style !== "none" && border.style !== "hidden"
-          );
-        // A button that draws no edge of its own has no boundary to judge (D21: its border is its only one).
-        if (!field && borders.length === 0 && style.boxShadow === "none") continue;
+        /** The borders an element really draws: a width, a style and a colour that is not transparent. */
+        const bordersOf = (node: Element) => {
+          const own = getComputedStyle(node);
+          return (["top", "right", "bottom", "left"] as const)
+            .map((side) => ({
+              side,
+              width: Number.parseFloat(own.getPropertyValue(`border-${side}-width`)),
+              style: own.getPropertyValue(`border-${side}-style`),
+              color: own.getPropertyValue(`border-${side}-color`)
+            }))
+            .filter(
+              (border) =>
+                border.width > 0 &&
+                border.style !== "none" &&
+                border.style !== "hidden" &&
+                !clear(border.color)
+            );
+        };
+        const borders = bordersOf(control);
+        // A field is often a bare input inside a box that draws its edge: the boxes around it count.
+        const wrappers: NonNullable<ControlFacts["wrappers"]> = [];
+        if (field) {
+          let node = control.parentElement;
+          for (let depth = 1; node && depth <= 3; depth += 1, node = node.parentElement) {
+            if (!boxesIt(node, rect)) break;
+            const edges = bordersOf(node);
+            const shadow = getComputedStyle(node).boxShadow;
+            if (edges.length > 0 || shadow !== "none")
+              wrappers.push({ depth, borders: edges, boxShadow: shadow });
+          }
+        }
+        // A control that draws no border or ring of its own (or, for a field, through a box that hugs it)
+        // has no boundary to judge: D21 holds a border that is its only boundary to 3:1.
+        if (
+          borders.length === 0 &&
+          style.boxShadow === "none" &&
+          wrappers.every((wrapper) => wrapper.borders.length === 0 && wrapper.boxShadow === "none")
+        )
+          continue;
         const sample = add(control, "boundary", nameOf(control), style.color, [
           new DOMRect(rect.left + 0.25 * rect.width, rect.top, 0.5 * rect.width, rect.height)
         ]);
-        sample.control = { field, borders, boxShadow: style.boxShadow };
+        sample.control = { field, borders, boxShadow: style.boxShadow, wrappers };
         controls += 1;
       }
       for (const mark of Array.from(document.querySelectorAll("[data-contrast-mark]"))) {
@@ -1247,16 +1315,8 @@ export function collectInPage(limit: number, options?: CollectOptions): Contrast
         if (took) {
           const rect = element.getBoundingClientRect();
           chain.forEach((node, depth) => {
-            // A wrapper draws the ring for a field it holds only when it hugs the field.
-            const box = node.getBoundingClientRect();
-            if (
-              depth > 0 &&
-              (rect.left - box.left > 24 ||
-                box.right - rect.right > 24 ||
-                rect.top - box.top > 24 ||
-                box.bottom - rect.bottom > 24)
-            )
-              return;
+            // A box around the control draws the ring for it (`:focus-within`) only when it is the control's own box.
+            if (depth > 0 && !boxesIt(node, rect)) return;
             const was = (before.get(element) ?? [])[depth] as FocusSignature;
             const now = signature(node);
             if (JSON.stringify(was) !== JSON.stringify(now))

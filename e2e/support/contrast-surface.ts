@@ -109,6 +109,14 @@ export interface ContrastVerdict {
   ok: boolean;
 }
 
+/** What a counted-only skip says about itself. */
+const skippedReasons: Partial<Record<UnverifiableCode, string>> = {
+  clipped: "cut away completely by a scroller or an overflow clip: not in the capture",
+  offscreen: "drawn outside the capture's viewport",
+  drawing:
+    "an svg larger than an icon: a drawing whose marks are judged only where the design tags them (data-contrast-mark)"
+};
+
 /** The most unverifiable samples a capture lists one by one. */
 export const unverifiableListLimit = 40;
 
@@ -266,7 +274,7 @@ function atPlaces(
 }
 
 type Outcome =
-  | { status: "pass" | "hidden" }
+  | { status: "pass" | "hidden" | "skip" }
   | { status: "fail"; failure: ContrastFailure }
   | { status: "unverifiable"; entry: Unverifiable };
 
@@ -393,58 +401,86 @@ function judgeMark(sample: ContrastSample): Outcome & { ratio?: number } {
   return judgeAgainst(sample, "mark", bar, reading);
 }
 
-/** One way a control draws its edge, with the colour it shows on the ground. */
+/** One way a control, or a box that hugs a field, draws its edge. */
 interface Edge {
   label: string;
-  /** Painted over the ground (a border over the control's fill; a ring over the host), or the fill itself. */
+  /** A border (over the fill of its element), a ring (over the host), or the fill itself. */
   paint: Rgba | "fill";
-  /** Painted over the control (`0`) or over its host (`1`). */
-  over: 0 | 1;
+  kind: "fill" | "border" | "ring";
+  /** The chain element that draws it: 0 the control, 1 its parent. Its host is the chain from the next one up. */
+  level: number;
 }
 
 function judgeBoundary(sample: ContrastSample): Outcome & { ratio?: number } {
   const bar = barFor(sample, glyphMinimum, "non-text boundary, 3:1 (WCAG 1.4.11)");
   const control = sample.control;
-  if (!control) return { status: "hidden" };
-  const edges: Edge[] = [{ label: "fill", paint: "fill", over: 0 }];
-  for (const border of control.borders) {
-    const colour = parseCssColor(border.color);
-    if (colour) edges.push({ label: `${border.side} border`, paint: colour, over: 0 });
-  }
-  for (const shadow of parseShadows(control.boxShadow))
-    if (isRing(shadow)) edges.push({ label: "ring", paint: shadow.colour, over: 1 });
+  if (!control) return { status: "skip" };
+  // Every way the control, or a box that hugs a field, draws its edge. Only a border or a ring makes
+  // a control a subject (D21: a border that is its only boundary); a fill can satisfy it.
+  const edges: Edge[] = [];
+  let drawsAnEdge = false;
+  const addEdges = (
+    level: number,
+    borders: { side: string; color: string }[],
+    boxShadow: string,
+    where: string
+  ) => {
+    edges.push({ label: `${where}fill`, paint: "fill", kind: "fill", level });
+    for (const border of borders) {
+      const colour = parseCssColor(border.color);
+      if (colour) {
+        edges.push({
+          label: `${where}${border.side} border`,
+          paint: colour,
+          kind: "border",
+          level
+        });
+        drawsAnEdge = true;
+      }
+    }
+    for (const shadow of parseShadows(boxShadow))
+      if (isRing(shadow)) {
+        edges.push({ label: `${where}ring`, paint: shadow.colour, kind: "ring", level });
+        drawsAnEdge = true;
+      }
+  };
+  addEdges(0, control.borders, control.boxShadow, "");
+  for (const wrapper of control.wrappers ?? [])
+    addEdges(wrapper.depth, wrapper.borders, wrapper.boxShadow, "the box around it: ");
+  if (!drawsAnEdge) return { status: "skip" };
   const reading = atPlaces(sample, (point) => {
-    const host = groundAt(sample, { from: 1, ...(point ? { point } : {}) });
-    if ("code" in host) return { unverifiable: host };
-    let best: { ratio: number; painted: Rgb; label: string } | null = null;
+    const place = point ? { point } : {};
+    let best: { ratio: number; painted: Rgb; ground: Rgb; label: string } | null = null;
     for (const edge of edges) {
+      // The ground beside the box that draws the edge: what lies behind it, from the next element up.
+      const host = groundAt(sample, { from: edge.level + 1, ...place });
+      if ("code" in host) return { unverifiable: host };
       let painted: Rgb;
       if (edge.paint === "fill") {
-        const fill = groundAt(sample, { from: 0, ...(point ? { point } : {}) });
+        const fill = groundAt(sample, { from: edge.level, ...place });
         if ("code" in fill) return { unverifiable: fill };
         painted = fill.background;
       } else {
+        // A border is painted over its element's own fill; a ring outside it, over the host.
         const found = groundAt(sample, {
-          from: edge.over === 0 ? 0 : 1,
-          ...(point ? { point } : {}),
+          from: edge.kind === "ring" ? edge.level + 1 : edge.level,
+          ...place,
           paint: edge.paint
         });
         if ("code" in found) return { unverifiable: found };
         painted = found.painted as Rgb;
       }
       const ratio = contrastRatio(painted, host.background);
-      if (best === null || ratio > best.ratio) best = { ratio, painted, label: edge.label };
+      if (best === null || ratio > best.ratio)
+        best = { ratio, painted, ground: host.background, label: edge.label };
     }
     if (best === null) return null;
-    const drawn = edges.length > 1;
     return {
       value: {
         ratio: best.ratio,
         foreground: best.painted,
-        background: host.background,
-        note: drawn
-          ? `best edge: ${best.label}${control.field ? " (a field)" : ""}`
-          : "draws no border or ring, so its fill is its only edge"
+        background: best.ground,
+        note: `best edge: ${best.label}${control.field ? " (a field)" : ""}`
       }
     };
   });
@@ -649,19 +685,24 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
       const count = sample.count ?? examples.length;
       verdict.unverifiable.total += count;
       verdict.unverifiable.byReason[code] = (verdict.unverifiable.byReason[code] ?? 0) + count;
+      let listed = 0;
       for (const example of examples) {
         if (verdict.unverifiable.listed.length >= unverifiableListLimit) break;
+        // The page writes an example as `<short path>: <text or name>`; a path never holds ": ".
+        const split = example.indexOf(": ");
         verdict.unverifiable.listed.push({
           code,
           kind: "skipped",
-          reason:
-            code === "clipped"
-              ? "cut away completely by a scroller or an overflow clip: not in the capture"
-              : "drawn outside the capture's viewport",
-          element: { role: "", name: example, path: "" }
+          reason: skippedReasons[code] ?? "not read",
+          element: {
+            role: "",
+            name: split === -1 ? example : example.slice(split + 2),
+            path: split === -1 ? "" : example.slice(0, split)
+          }
         });
+        listed += 1;
       }
-      verdict.unverifiable.truncated += Math.max(0, count - examples.length);
+      verdict.unverifiable.truncated += Math.max(0, count - listed);
       continue;
     }
     if (sample.kind === "canvas") {
@@ -687,6 +728,8 @@ export function judgeSurface(samples: readonly ContrastSample[]): ContrastVerdic
           : kind === "mark"
             ? judgeMark(sample)
             : judgeFocus(sample);
+    // A control that draws no edge of its own is not a subject of the boundary rule: nothing to count.
+    if (outcome.status === "skip") continue;
     if (outcome.status === "hidden") {
       verdict.hidden += 1;
       continue;

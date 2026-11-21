@@ -26,6 +26,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   .f3, .f3:focus-visible { outline: none; }
   .f4:focus-visible { outline: none; box-shadow: 0 0 0 2px #5b8def; }
   .wrap { display: inline-block; padding: 2px; }
+  .box { display: inline-block; padding: 2px; }
   .wrap:focus-within { box-shadow: 0 0 0 2px #5b8def; }
   .wrap input { outline: none; }
   @keyframes pulse { from { color: #e4eaf2; } to { color: #e4eaf3; } }
@@ -55,13 +56,21 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <input aria-label="Field pass" style="border:1px solid #7a899f">
   <input aria-label="Field fail" style="border:1px solid #2a3544">
   <input aria-label="Field bare">
-  <input aria-label="Field filled" style="background:#5b8def">
-  <input aria-label="Field weak fill" style="background:#3a4a63">
+  <input aria-label="Field transparent border" style="border:1px solid transparent">
+  <input aria-label="Field filled" style="background:#5b8def;border:1px solid #2a3544">
+  <input aria-label="Field weak fill" style="background:#3a4a63;border:1px solid #2a3544">
+  <span class="box" style="border:1px solid #7a899f"><input aria-label="Boxed field pass"></span>
+  <span class="box" style="border:1px solid #2a3544"><input aria-label="Boxed field fail"></span>
+  <span class="box"><input aria-label="Boxed field bare"></span>
   <button style="border:1px solid #7a899f">Button pass</button>
   <button style="background:#171e28;border:1px solid #2a3544">Button fail</button>
   <button style="background:#5b8def;border:1px solid #2a3544;color:#10151d">Button solid</button>
   <button style="box-shadow:0 0 0 1px #7a899f">Button ring</button>
   <button>Ghost button</button>
+  <button style="border:1px solid transparent">Transparent border button</button>
+  <svg aria-label="Large drawing" width="120" height="40"><rect width="120" height="40" fill="#193233"/></svg>
+  <svg aria-label="Warning triangle" width="16" height="16" viewBox="0 0 24 24"><path d="M12 3 2 21h20z" fill="none" stroke="#e8b05a"/><path d="M12 9v4" stroke="#e8b05a"/></svg>
+  <svg aria-label="Small icon" width="16" height="16" fill="none" stroke="#9daabd"><rect x="2" y="2" width="12" height="12"/></svg>
 </section>
 <section id="marks"><svg width="200" height="150" style="display:block">
   <rect width="200" height="150" fill="#1f2833"/>
@@ -80,6 +89,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <button tabindex="-1" class="f3">Not a tab stop</button>
   <button disabled class="f3">Disabled</button>
   <span class="wrap"><input aria-label="Wrapped field" style="border:0"></span>
+  <span class="wrap" style="display:inline-flex;align-items:center;gap:8px;padding:2px 10px"><svg width="14" height="14" aria-hidden="true"></svg><input aria-label="Field beside an icon" style="border:0"></span>
 </section>
 </body></html>`;
 
@@ -147,7 +157,8 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       expect(verdict.failures[0]).toMatchObject({ background: "rgb(244, 244, 244)", ratio: 1.1 });
       // Without the layers the ancestors say dark section: the same text would have passed.
       const sample = samples.find((entry) => entry.name === "Under light fail") as ContrastSample;
-      const { points: _points, ...ancestorsOnly } = sample;
+      const ancestorsOnly: ContrastSample = { ...sample };
+      delete ancestorsOnly.points;
       expect(judgeSurface([ancestorsOnly]).failures).toEqual([]);
     });
 
@@ -193,12 +204,25 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       });
     });
 
+    it("lists an svg larger than an icon as a drawing, and still judges an icon", () => {
+      const verdict = judgeSurface(samples.filter((sample) => sample.kind === "skipped"));
+      expect(verdict.unverifiable.byReason.drawing).toBe(2);
+      expect(
+        samples.some((sample) => sample.kind === "glyph" && sample.name === "Small icon")
+      ).toBe(true);
+      expect(
+        samples.some((sample) => sample.kind === "glyph" && sample.name === "Large drawing")
+      ).toBe(false);
+    });
+
     it("counts the text outside the capture and the text a clip cuts away", () => {
       const verdict = judgeSurface(samples.filter((sample) => sample.kind === "skipped"));
       expect(verdict.unverifiable.byReason).toMatchObject({ offscreen: 1, clipped: 1 });
-      expect(verdict.unverifiable.listed.map((entry) => entry.element.name)).toEqual([
-        expect.stringContaining("Clipped text"),
-        expect.stringContaining("Offscreen text")
+      expect(verdict.unverifiable.listed.map((entry) => entry.code)).toEqual([
+        "clipped",
+        "drawing",
+        "drawing",
+        "offscreen"
       ]);
     });
   });
@@ -213,10 +237,18 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       });
     });
 
-    it("always asks a field for an edge, so a bare field fails", () => {
-      const [failure] = only("Field bare", "boundary").failures;
-      expect(failure).toMatchObject({ ratio: 1 });
-      expect(failure?.detail).toContain("no border or ring");
+    it("leaves a control that draws no border or ring alone: its border is not its only boundary", () => {
+      const names = samples
+        .filter((sample) => sample.kind === "boundary")
+        .map((sample) => sample.name);
+      for (const name of [
+        "Field bare",
+        "Field transparent border",
+        "Ghost button",
+        "Transparent border button",
+        "Boxed field bare"
+      ])
+        expect(names, name).not.toContain(name);
     });
 
     it("accepts a fill that stands out as the edge, and rejects one that does not", () => {
@@ -224,17 +256,18 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       expect(only("Field weak fill", "boundary").failures[0]).toMatchObject({ ratio: 1.87 });
     });
 
+    it("counts the box that hugs a bare field as the field's edge", () => {
+      expect(only("Boxed field pass", "boundary").failures).toEqual([]);
+      const [failure] = only("Boxed field fail", "boundary").failures;
+      expect(failure).toMatchObject({ ratio: 1.35 });
+      expect(failure?.detail).toContain("the box around it");
+    });
+
     it("judges a bordered button by its border and by its fill, and a ring like a border", () => {
       expect(only("Button pass", "boundary").failures).toEqual([]);
       expect(only("Button fail", "boundary").failures[0]).toMatchObject({ ratio: 1.35 });
       expect(only("Button solid", "boundary").failures).toEqual([]);
       expect(only("Button ring", "boundary").failures).toEqual([]);
-    });
-
-    it("leaves a button that draws no edge of its own alone: its border is not its only boundary", () => {
-      expect(
-        samples.some((sample) => sample.kind === "boundary" && sample.name === "Ghost button")
-      ).toBe(false);
     });
   });
 
@@ -295,6 +328,10 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
 
     it("finds the ring a wrapper draws for the field it holds", () => {
       expect(only("Wrapped field", "focus").failures).toEqual([]);
+    });
+
+    it("finds the ring of a box that also holds an icon beside the field", () => {
+      expect(only("Field beside an icon", "focus").failures).toEqual([]);
     });
 
     it("lists the browser's own ring as unverifiable, never as a pass", () => {
