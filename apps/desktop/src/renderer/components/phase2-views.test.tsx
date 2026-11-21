@@ -3,72 +3,10 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { AiParameterFields } from "../settings/sections/ai/AiParameterFields";
-import { FileImportProgressCard, ImportView, wizardStepAvailability } from "./ImportView";
 
 const t = createTranslator("en");
 
 describe("phase 2 renderer views", () => {
-  it("asks for the origin before showing source types", () => {
-    const html = renderToString(<ImportView t={t} />);
-    expect(html).toContain("How would you like to start?");
-    expect(html).toContain("Manual content");
-    expect(html).toContain("Local file");
-    expect(html).not.toContain('id="source-type"');
-    expect(html).toContain('aria-current="step"');
-  });
-
-  it("allows writing before metadata but gates confirmation", () => {
-    expect(
-      wizardStepAvailability({
-        busy: false,
-        canChooseOrigin: true,
-        studioReady: true,
-        descriptorReady: false,
-        contentReady: false
-      })
-    ).toEqual({ origin: true, file: true, content: true, confirm: false, structure: false });
-    expect(
-      wizardStepAvailability({
-        busy: false,
-        canChooseOrigin: false,
-        studioReady: true,
-        descriptorReady: true,
-        contentReady: true
-      })
-    ).toEqual({ origin: false, file: false, content: true, confirm: true, structure: false });
-    expect(
-      wizardStepAvailability({
-        busy: true,
-        canChooseOrigin: true,
-        studioReady: true,
-        descriptorReady: true,
-        contentReady: true,
-        structureReady: true
-      })
-    ).toEqual({ origin: false, file: false, content: false, confirm: false, structure: false });
-  });
-
-  it("renders real file page progress with the time the run started", () => {
-    const html = renderToString(
-      <FileImportProgressCard
-        progress={{
-          requestId: "00000000-0000-4000-8000-000000000001",
-          stage: "processing_pages",
-          progress: 0.37,
-          completedPages: 37,
-          totalPages: 100
-        }}
-        startedAt={new Date(2026, 10, 11, 9, 5, 30).getTime()}
-        t={t}
-      />
-    );
-    expect(html).toContain("37 of 100 pages processed");
-    expect(html).toContain("37%");
-    expect(html).toContain("Started at 09:05");
-    expect(html).not.toContain("Elapsed");
-    expect(html).toContain('role="progressbar"');
-  });
-
   it.each(["en", "pt-BR", "es", "fr", "it"] as const)(
     "labels inherited context independently of OS number formatting in %s",
     (locale) => {

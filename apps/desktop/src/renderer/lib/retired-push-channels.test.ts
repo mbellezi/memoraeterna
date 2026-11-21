@@ -41,7 +41,8 @@ describe("the renderer's push subscriptions", () => {
       "../components/topic-page/topic-page-controller.ts": ["onTreeChanged"],
       "../workspace/destinations/map/shape/shape-controller.ts": ["onTreeChanged"],
       "../components/activity/activity-controller.ts": ['"model.loading"'],
-      "../components/ImportView.tsx": ["watchImportProgress("],
+      "../workspace/panels/import/ImportPanelNext.tsx": ["watchImportProgress("],
+      "../workspace/panels/import/FirstImportStep.tsx": ["watchImportProgress("],
       "./topics-pulse.ts": ['"tree.changed"'],
       "./relations-pulse.ts": ['"relation.created"', '"object.changed"']
     };

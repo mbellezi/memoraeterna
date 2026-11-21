@@ -237,9 +237,9 @@ export function ImportPanelNext({
 
   // Reading is not dirty: the import already started on the choice and closing discards nothing
   // (it goes on, and the activity pill reports it). A stored structure is dirty only once edited:
-  // its source exists.
+  // its source exists. A file's details page is dirty once a field changed, as its own Cancel asks.
   const dirty =
-    phase.name === "fileDetails" ||
+    (phase.name === "fileDetails" && fileDirty) ||
     (phase.name === "structure" && (phase.origin.kind === "file" || structureEdited)) ||
     phase.name === "confirm" ||
     (composeKind !== null && composerDirty);

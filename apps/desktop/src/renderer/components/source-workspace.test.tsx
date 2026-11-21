@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { SourceDescriptorSchema } from "@app/domain";
 import { createTranslator } from "@app/i18n";
-import { childSourceType, ImportView, preserveDescriptorDetails } from "./ImportView";
+import { preserveDescriptorDetails } from "../workspace/panels/import/descriptor-values";
+import { SourceEditForm } from "../workspace/panels/import/SourceEditForm";
 import {
   savedProcessingPresetSchema,
   sourceDetailSchema,
@@ -39,20 +40,6 @@ describe("source workspace", () => {
     ).toEqual({ orcid: "test" });
   });
 
-  it("opens a contextual chapter form with inherited language and a fixed parent", () => {
-    const html = renderToString(
-      <ImportView
-        t={createTranslator("pt-BR")}
-        parent={{ id, type: "Book", title: "Parent book", language: "pt-BR" }}
-      />
-    );
-    expect(html).toContain("Parent book");
-    expect(html).toContain('value="pt-BR" selected');
-    expect(html).not.toContain('id="parent-source"');
-    expect(childSourceType("Book")).toBe("BookChapter");
-    expect(childSourceType("Video")).toBeNull();
-  });
-
   it("opens the editor from a catalog container without requiring a document", () => {
     const detail = sourceDetailSchema.parse({
       id,
@@ -70,8 +57,9 @@ describe("source workspace", () => {
       atomicNotes: [],
       relations: []
     });
-    const html = renderToString(<ImportView t={createTranslator("en")} editing={detail} />);
+    const html = renderToString(
+      <SourceEditForm t={createTranslator("en")} source={detail} onSaved={() => undefined} />
+    );
     expect(html).toContain("Catalog book");
-    expect(html).toContain("Saving preserves earlier content");
   });
 });
