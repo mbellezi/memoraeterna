@@ -183,8 +183,8 @@ describe("what a harness run writes", () => {
     const out = writeHarnessOutputs(given);
     expect(out.sheets).toHaveLength(1);
     expect(out.sheets[0]).toMatchObject({
-      html: join(given.outDirectory, "dial/contact-sheet.html"),
-      png: join(given.outDirectory, "dial/contact-sheet.png"),
+      html: join(given.outDirectory, "dial/contact-sheet.pt-BR.html"),
+      png: join(given.outDirectory, "dial/contact-sheet.pt-BR.png"),
       width: 2200
     });
     const html = readFileSync(out.sheets[0]!.html, "utf8");
@@ -192,12 +192,12 @@ describe("what a harness run writes", () => {
     expect(html).toContain("../docs/design/f6-mockups/mock-relations.dark.png");
     expect(writeHarnessOutputs(input()).sheets).toEqual([]);
     // A rerun leaves no page of an older, longer sheet behind.
-    const stale = join(given.outDirectory, "dial/contact-sheet-4.html");
+    const stale = join(given.outDirectory, "dial/contact-sheet.pt-BR.4.html");
     writeFileSync(stale, "old");
-    writeFileSync(join(given.outDirectory, "dial/contact-sheet-4.png"), "old");
+    writeFileSync(join(given.outDirectory, "dial/contact-sheet.pt-BR.4.png"), "old");
     writeHarnessOutputs(given);
     expect(existsSync(stale)).toBe(false);
-    expect(existsSync(join(given.outDirectory, "dial/contact-sheet-4.png"))).toBe(false);
-    expect(existsSync(join(given.outDirectory, "dial/contact-sheet.html"))).toBe(true);
+    expect(existsSync(join(given.outDirectory, "dial/contact-sheet.pt-BR.4.png"))).toBe(false);
+    expect(existsSync(join(given.outDirectory, "dial/contact-sheet.pt-BR.html"))).toBe(true);
   });
 });

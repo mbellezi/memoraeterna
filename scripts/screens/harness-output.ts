@@ -163,20 +163,21 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
         }
         return null;
       };
-      // A rerun into the same folder must not leave pages of an older, longer sheet behind.
+      // A rerun in the same language must not leave pages of an older, longer sheet behind; another language's sheets stay.
       if (existsSync(folder))
         for (const name of readdirSync(folder))
-          if (/^contact-sheet(-\d+)?\.(html|png)$/u.test(name)) rmSync(join(folder, name));
+          if (name.startsWith(`contact-sheet.${input.locale}`) && /\.(html|png)$/u.test(name))
+            rmSync(join(folder, name));
       const pages = paginate(sheetRows(entries, recordPath));
       pages.forEach((rows, index) => {
-        const suffix = index === 0 ? "" : `-${index + 1}`;
-        const html = join(folder, `contact-sheet${suffix}.html`);
+        const stem = `contact-sheet.${input.locale}${index === 0 ? "" : `.${index + 1}`}`;
+        const html = join(folder, `${stem}.html`);
         mkdirSync(folder, { recursive: true });
         writeFileSync(
           html,
           contactSheetHtml({ surface, run: input.run, page: index + 1, pages: pages.length, rows })
         );
-        sheets.push({ html, png: join(folder, `contact-sheet${suffix}.png`), width: sheetWidth });
+        sheets.push({ html, png: join(folder, `${stem}.png`), width: sheetWidth });
       });
     }
   }

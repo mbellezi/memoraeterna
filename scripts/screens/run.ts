@@ -32,7 +32,7 @@
  *                                  key:<Key>[+…], wait:<ms>; repeatable
  *   --determinism                  render every capture twice from scratch, compare the DOM and the pixels,
  *                                  and fail naming the first place they differ
- *   --contact-sheet                one contact sheet PNG per surface (beside the record's frame where it has one)
+ *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
  *   --list-variants                print the variant names and exit
  * Every harness capture also logs its timing (`<surface>/timing.jsonl`: time to the state and to the

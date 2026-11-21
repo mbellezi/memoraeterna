@@ -74,7 +74,7 @@ describe("the harness file names state every dimension that was rendered", () =>
     expect(parseHarnessShotName("success-dark-1440-focus.png")).toBeNull();
     expect(parseHarnessShotName("success-dark-1440.xx.png")).toBeNull();
     expect(parseHarnessShotName("success-dark-1440.pt-BR.json")).toBeNull();
-    expect(parseHarnessShotName("contact-sheet.png")).toBeNull();
+    expect(parseHarnessShotName("contact-sheet.pt-BR.png")).toBeNull();
   });
 });
 
