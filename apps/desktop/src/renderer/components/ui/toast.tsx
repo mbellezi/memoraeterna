@@ -60,6 +60,43 @@ const toneGlyphs: Record<ToastTone, ReactNode> = {
   info: <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
 };
 
+/** One toast, in the flow (the viewport stacks these; the gallery draws one per tone). */
+export function ToastCard({
+  toast,
+  dismissLabel,
+  onDismiss,
+  announce = true
+}: {
+  toast: ToastItem;
+  dismissLabel: string;
+  onDismiss: (id: number) => void;
+  /** A live toast is announced (`alert` for an error, `status` otherwise); a drawn sample is not. */
+  announce?: boolean;
+}) {
+  return (
+    <div
+      {...(announce ? { role: toast.tone === "error" ? "alert" : "status" } : {})}
+      className="motion-toast-in pointer-events-auto flex items-start gap-3 rounded-xl border border-border-strong bg-surface p-3 text-foreground [box-shadow:var(--shadow-pop)]"
+    >
+      {toneGlyphs[toast.tone]}
+      <p className="min-w-0 flex-1 text-sm leading-5 [text-wrap:pretty]">{toast.text}</p>
+      <button
+        type="button"
+        className={cn(
+          "grid size-6 shrink-0 place-items-center rounded-md text-secondary-foreground transition-colors",
+          "hover:bg-surface-hover hover:text-foreground",
+          "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent"
+        )}
+        aria-label={dismissLabel}
+        title={dismissLabel}
+        onClick={() => onDismiss(toast.id)}
+      >
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function ToastViewport({
   toasts,
   dismissLabel,
@@ -76,27 +113,7 @@ export function ToastViewport({
       className="pointer-events-none fixed bottom-4 right-4 z-[60] grid w-80 gap-2"
     >
       {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          role={toast.tone === "error" ? "alert" : "status"}
-          className="motion-toast-in pointer-events-auto flex items-start gap-3 rounded-xl border border-border-strong bg-surface p-3 text-foreground [box-shadow:var(--shadow-pop)]"
-        >
-          {toneGlyphs[toast.tone]}
-          <p className="min-w-0 flex-1 text-sm leading-5 [text-wrap:pretty]">{toast.text}</p>
-          <button
-            type="button"
-            className={cn(
-              "grid size-6 shrink-0 place-items-center rounded-md text-secondary-foreground transition-colors",
-              "hover:bg-surface-hover hover:text-foreground",
-              "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent"
-            )}
-            aria-label={dismissLabel}
-            title={dismissLabel}
-            onClick={() => onDismiss(toast.id)}
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <ToastCard key={toast.id} toast={toast} dismissLabel={dismissLabel} onDismiss={onDismiss} />
       ))}
     </div>
   );

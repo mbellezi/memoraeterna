@@ -22,6 +22,7 @@ import { ErrorState } from "./error-state";
 import { HoverCard, HoverCardContent, HoverCardTrigger, hoverCardOpenDelayMs } from "./hover-card";
 import { Kbd } from "./kbd";
 import { PrimitivesSheet } from "./primitives-sheet";
+import { english, portuguese } from "./primitives-sheet-copy";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { ScrollArea } from "./scroll-area";
 import { Sheet, SheetContent } from "./sheet";
@@ -448,7 +449,7 @@ describe("tokens only", () => {
 
 describe("primitives sheet", () => {
   const html = renderToStaticMarkup(
-    <PrimitivesSheet t={t} load={() => new Promise(() => undefined)} />
+    <PrimitivesSheet t={t} copy={english} load={() => new Promise(() => undefined)} />
   );
 
   it("separates the quick-look hints by a gap, so no wrapped line starts or ends with a dot", () => {
@@ -463,5 +464,27 @@ describe("primitives sheet", () => {
 
   it("shows an open tooltip sample", () => {
     expect(html).toContain('role="tooltip"');
+  });
+
+  it("takes every word from its copy, so a pt-BR run is not half English", () => {
+    const pt = renderToStaticMarkup(
+      <PrimitivesSheet
+        t={createTranslator("pt-BR")}
+        copy={portuguese}
+        load={() => new Promise(() => undefined)}
+      />
+    );
+    expect(pt).toContain("Espiando");
+    expect(pt).toContain("Fermentação lática");
+    for (const word of [
+      "Peeking",
+      "Lactic fermentation",
+      "Right-click",
+      "Best match",
+      "Primitives"
+    ])
+      expect(pt, word).not.toContain(word);
+    expect(html).toContain("Peeking");
+    expect(html).not.toContain("Espiando");
   });
 });

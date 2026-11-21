@@ -77,7 +77,7 @@ export function meterGeometry({
 
 /**
  * The one meter (D17), for progress and for a measure against a limit: a 6 px `--surface-soft` track,
- * a solid `--accent` fill (8.4:1 on the track in dark, 5.1:1 in light), an optional limit tick in
+ * a hairline of `--border-subtle` so an empty track still shows its length, a solid `--accent` fill (8.4:1 on the track in dark, 5.1:1 in light), an optional limit tick in
  * `--text-primary` that stands 3 px above and below the track, and the value always in words
  * on the label's line, with the state as a word. Role `progressbar` without a limit and `meter` with
  * one (or `kind`); `aria-valuenow`, the range and `aria-valuetext` (the value words, then the state
@@ -147,7 +147,7 @@ export function Meter({
           aria-valuetext={spoken}
           {...(describedBy ? { "aria-describedby": describedBy } : {})}
           data-over={geometry.isOver ? "true" : undefined}
-          className="relative h-full overflow-hidden rounded-full bg-soft"
+          className="relative h-full overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-subtle)]"
         >
           <span
             data-part="fill"

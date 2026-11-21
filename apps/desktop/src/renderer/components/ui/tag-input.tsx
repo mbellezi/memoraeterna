@@ -136,7 +136,7 @@ export function TagInput({
           onKeyDown={onKeyDown}
           onBlur={commit}
           aria-describedby={[`${id}-hint`, callerDescribedBy].filter(Boolean).join(" ")}
-          placeholder={t("tagInput.placeholder")}
+          {...(disabled ? {} : { placeholder: t("tagInput.placeholder") })}
           className="min-w-0 flex-[1_1_8rem] bg-transparent px-1 py-0.5 text-sm text-foreground outline-none disabled:cursor-not-allowed"
         />
       </div>
