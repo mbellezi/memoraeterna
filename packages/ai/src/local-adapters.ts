@@ -497,7 +497,10 @@ export class MlxAdapter implements AiModelAdapter {
     };
   }
 
-  /** The task result; a schema left out for thinking is recorded as refused, the answer as `none`. */
+  /**
+   * The task result; a schema left out for thinking is recorded as refused, the answer as `none`.
+   * A reasoning block is stripped only as the request asked for one (F5 R6).
+   */
   private taskResult(
     input: AiTaskRequest,
     execution: MlxExecutionInput,
@@ -509,10 +512,14 @@ export class MlxAdapter implements AiModelAdapter {
           requestOptions: { grammar: { refusal: execution.schemaRefusal } }
         }
       : {};
+    const thinking = mlxGenerationParameters(input.parameters).enableThinking === true;
     return taskResult(input, "local-mlx", this.options.modelId, {
       ...result,
       ...refused,
-      output: typeof result.output === "string" ? stripThinkingOutput(result.output) : result.output
+      output:
+        typeof result.output === "string"
+          ? stripThinkingOutput(result.output, thinking)
+          : result.output
     });
   }
 
@@ -566,11 +573,14 @@ function mlxGenerationFailure(error: unknown, deadlineMs: number, stallMs: numbe
 }
 
 /**
- * The answer part of a streamed MLX generation, read the way {@link stripThinkingOutput} reads the
- * whole output: text up to a closing `</think>` is reasoning and is never streamed (F3 D22). With
- * thinking on, everything waits for the closing tag (the chat template may open the block in the
- * prompt); with thinking off, only text that starts with `<think>` waits for it. The answer's
- * leading whitespace is dropped. Without a closing tag the whole output is the answer, sent at the end.
+ * The answer part of a streamed MLX generation, by the same rule as {@link stripThinkingOutput}
+ * reads the whole output, whatever the chunking: text up to a closing `</think>` is reasoning and is
+ * never streamed (F3 D22). With thinking on, everything waits for the closing tag (the chat template
+ * may open the block in the prompt). With thinking off, only an answer that starts with `<think>`
+ * waits for it, and a stray `</think>` that starts the answer is dropped; a `</think>` later in the
+ * answer is text (F5 R6). Text is held only while its head may still become one of the two tags. The
+ * answer's leading whitespace is dropped. Without a closing tag the whole output is the answer, sent
+ * at the end.
  */
 export function mlxAnswerStream(thinking: boolean): {
   push: (chunk: string) => string;
@@ -578,6 +588,9 @@ export function mlxAnswerStream(thinking: boolean): {
 } {
   const open = "<think>";
   const close = "</think>";
+  /** The head starts with the tag, or is still a beginning of it. */
+  const opensWith = (head: string, tag: string) =>
+    head.length < tag.length ? tag.startsWith(head) : head.startsWith(tag);
   let held = "";
   let answering = false;
   let started = false;
@@ -591,17 +604,16 @@ export function mlxAnswerStream(thinking: boolean): {
     push(chunk) {
       if (answering) return answer(chunk);
       held += chunk;
+      const head = held.trimStart();
       const closing = held.indexOf(close);
-      if (closing >= 0) {
+      if (closing >= 0 && (thinking || head.startsWith(open) || head.startsWith(close))) {
         answering = true;
         const rest = held.slice(closing + close.length);
         held = "";
         return answer(rest);
       }
       if (thinking) return "";
-      const head = held.trimStart();
-      const mayBeReasoning =
-        head.length < open.length ? open.startsWith(head) : head.startsWith(open);
+      const mayBeReasoning = opensWith(head, open) || opensWith(head, close);
       if (mayBeReasoning) return "";
       answering = true;
       const text = held;
@@ -669,8 +681,19 @@ function mlxGenerationParameters(parameters: Record<string, unknown>): MlxGenera
   };
 }
 
-export function stripThinkingOutput(output: string): string {
+/**
+ * The answer of a whole MLX output, by the rule {@link mlxAnswerStream} streams it. With thinking on,
+ * the text after the first `</think>` (the chat template opens the block in the prompt). With
+ * thinking off, the output is the answer unless it starts with `<think>` (the text after the first
+ * `</think>`) or with a stray `</think>` (dropped with the whitespace after it); a `</think>` later in
+ * the answer, as inside a JSON string, stays (F5 R6). Without a closing tag the whole output is the
+ * answer. Whitespace at both ends is trimmed.
+ */
+export function stripThinkingOutput(output: string, thinking: boolean): string {
   const closingTag = "</think>";
+  const head = output.trimStart();
+  if (!thinking && !head.startsWith("<think>") && !head.startsWith(closingTag))
+    return output.trim();
   const closingIndex = output.indexOf(closingTag);
   return (closingIndex >= 0 ? output.slice(closingIndex + closingTag.length) : output).trim();
 }
