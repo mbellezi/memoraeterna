@@ -95,6 +95,8 @@ const propsOf = (element: Element) => {
     key ?? ""
   ]!;
 };
+/** A field's value as React holds it (linkedom does not set `.value` on a textarea that mounts with one). */
+const valueOf = (element: Element) => (propsOf(element) as unknown as { value?: string }).value;
 const type = (input: Element, value: string) =>
   dom.act(() => propsOf(input).onChange?.({ target: { value }, currentTarget: { value } }));
 const called = (path: string) => calls.filter((call) => call.path === path);
@@ -244,6 +246,40 @@ describe("the structure editor's keys", () => {
     dom.key(rowNamed("Capítulo III"), "Enter");
     await settle();
     expect(dom.document.querySelector('input[aria-label="Row title"]')).toBeTruthy();
+  });
+
+  it("keeps a second rename of the same row when the field is left by a click (review r3 A1)", async () => {
+    const onImport = await renderEditor();
+    const field = () =>
+      dom.document.querySelector('input[aria-label="Row title"]') as HTMLInputElement | null;
+    const keys = { stopPropagation: () => {}, preventDefault: () => {} };
+    dom.key(rowNamed("Capítulo III"), "Enter");
+    await settle();
+    await dom.act(() =>
+      propsOf(field()!).onKeyDown?.({ ...keys, key: "Enter", currentTarget: { value: "Cap. 3" } })
+    );
+    await settle();
+    expect(field(), "Enter closed the first rename").toBeNull();
+    dom.key(rowNamed("Cap. 3"), "Enter");
+    await settle();
+    // The second rename is left by a click elsewhere (the import button): the blur commits it.
+    await dom.act(() => propsOf(field()!).onBlur?.({ currentTarget: { value: "Capítulo três" } }));
+    await settle();
+    expect(field(), "the blur closed the second rename").toBeNull();
+    dom.key(rowNamed("Capítulo três"), "Enter", { metaKey: true });
+    expect(onImport).toHaveBeenCalledTimes(1);
+    const sent = onImport.mock.calls[0]![0] as Array<{ title: string }>;
+    expect(sent.map((item) => item.title)).toContain("Capítulo três");
+  });
+
+  it("undoes with ⌘Z from the footer too, outside the tree (review r3 B6)", async () => {
+    await renderEditor();
+    dom.key(rowNamed("Capítulo III"), " ");
+    await settle();
+    expect(text()).toContain("9 chapters to create · 2 skipped");
+    dom.key(button("Import 9")!, "z", { metaKey: true });
+    await settle();
+    expect(text()).toContain("10 chapters to create · 1 skipped");
   });
 
   it("walks the rows with the arrows and folds a part with ←", async () => {
@@ -585,7 +621,12 @@ describe("the riskiest paths (review F15)", () => {
     await settle(4);
     expect(createManual).toHaveBeenCalledTimes(1);
     expect(structureReads).toBe(1);
-    await click(button("Save source")!);
+    // The source is in the Library now (review r3 A4): no way back to an editable draft of it,
+    // only a retry that reads it again, and where it is.
+    expect(button("Back"), "Back is gone once a save came back").toBeUndefined();
+    expect(text()).toContain("“Os sertões” is already in the Library.");
+    expect(button("Save source"), "the primary is the retry").toBeUndefined();
+    await click(button("Retry")!);
     await settle(4);
     expect(
       createManual,
@@ -748,6 +789,42 @@ describe("the composer's catalogue and parts", () => {
     expect(field("publicationDate").value).toBe("2014");
   });
 
+  it("keeps a title and text typed while a link loads; the preview fills only what is empty (review r3 A2)", async () => {
+    const answer = deferred<unknown>();
+    installApp({ "ingestion.previewUrl": () => answer.promise });
+    await dom.render(
+      <Composer
+        t={en}
+        initialKind="WebArticle"
+        enrichmentEnabled
+        modeName="Second brain"
+        onContinue={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    await settle();
+    const field = (name: string) =>
+      dom.document.getElementById(`compose-${name}`) as HTMLInputElement;
+    await type(field("url"), "https://example.org/a");
+    await dom.act(() =>
+      propsOf(field("url")).onKeyDown?.({ key: "Enter", preventDefault: () => {} })
+    );
+    await type(field("title"), "My own title");
+    await type(field("text"), "My own words.");
+    await dom.act(async () => {
+      answer.resolve({
+        draft: {
+          values: { title: "The page's title", description: "From the page." },
+          provenance: {}
+        },
+        markdown: "The page's text."
+      });
+    });
+    await settle();
+    expect(field("title").value).toBe("My own title");
+    expect(field("text").value).toBe("My own words.");
+  });
+
   it("restores a removed part with Undo or ⌘Z", async () => {
     function Parts() {
       const [parts, setParts] = useState<ManualPart[]>([
@@ -773,5 +850,316 @@ describe("the composer's catalogue and parts", () => {
     await click(button("Undo")!);
     await settle();
     expect(titlesNow()).toEqual(["One", "Two"]);
+  });
+});
+
+describe("review round 3", () => {
+  beforeEach(installStorage);
+  const book = {
+    ...alienistaFile,
+    draft: {
+      ...alienistaFile.draft,
+      values: { ...alienistaFile.draft.values, isbn13: "9788582850350" }
+    }
+  };
+  const renderPanel = (props: Partial<Parameters<typeof ImportPanelNext>[0]> = {}) =>
+    dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        {...props}
+      />
+    );
+
+  it("keeps the structure editor on its saved source after a failed confirm: no Back, a retry (A4)", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    const importFile = vi.fn(() => stored({ sourceItemId: "s-1" }));
+    let confirms = 0;
+    const confirmStructure = vi.fn(() => {
+      confirms += 1;
+      if (confirms === 1) throw new Error("errors.common.unknown");
+      return { queued: [{ jobId: "j-1" }] };
+    });
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": book,
+      "ingestion.findDuplicate": null,
+      "ingestion.previewFileStructure": sertoesStructure,
+      "ingestion.importFile": importFile,
+      "ingestion.confirmStructure": confirmStructure
+    });
+    const onSaved = vi.fn();
+    await renderPanel({ onSaved, onOpenSource: vi.fn(), autoChooseFile: true });
+    await settle(6);
+    await click(button("Review structure")!);
+    await settle(5);
+    expect(button("Back"), "Back exists before the save").toBeTruthy();
+    await click(button("Import 10")!);
+    await settle(5);
+    expect(importFile).toHaveBeenCalledTimes(1);
+    expect(button("Back"), "no way back to a draft of a saved source").toBeUndefined();
+    expect(text()).toContain("is already in the Library.");
+    expect(button("Open")).toBeTruthy();
+    await click(button("Import 10")!);
+    await settle(5);
+    expect(importFile, "the retry never imports again").toHaveBeenCalledTimes(1);
+    expect(confirmStructure).toHaveBeenCalledTimes(2);
+    expect(onSaved).toHaveBeenCalledWith("s-1", "import.status.queuedChildren");
+  });
+
+  it("keeps the draft on Back from the confirmation, and Back waits for the duplicate check (B3)", async () => {
+    const check = deferred<unknown>();
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.findDuplicate": () => check.promise
+    });
+    await renderPanel({ initialKind: "PersonalNote" });
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Aula 6");
+    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
+    await click(button("Continue")!);
+    await settle();
+    expect(button("Back")!.disabled, "Back waits while the check runs").toBe(true);
+    await dom.act(async () => check.resolve(null));
+    await settle();
+    expect(button("Back")!.disabled).toBe(false);
+    await click(button("Back")!);
+    await settle();
+    expect(valueOf(dom.document.getElementById("compose-title")!)).toBe("Aula 6");
+    expect(valueOf(dom.document.getElementById("compose-text")!)).toBe("A recuperação ativa.");
+  });
+
+  it("checks for a duplicate before a reviewed file's structure, and confirms nothing over it (F11)", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    const previewFileStructure = vi.fn(() => sertoesStructure);
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": book,
+      "ingestion.findDuplicate": {
+        id: "00000000-0000-4000-8000-000000000901",
+        title: "O Alienista",
+        type: "Book"
+      },
+      "ingestion.previewFileStructure": previewFileStructure
+    });
+    await renderPanel({ onOpenSource: vi.fn(), autoChooseFile: true });
+    await settle(6);
+    await click(button("Review structure")!);
+    await settle(5);
+    expect(previewFileStructure).not.toHaveBeenCalled();
+    expect(text()).toContain("A similar source already exists: “O Alienista”");
+    expect(button("Open"), "the duplicate offers Open").toBeTruthy();
+  });
+
+  it("reports nothing after the panel is gone (F13)", async () => {
+    const answer = deferred<unknown>();
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": alienistaFile,
+      "ingestion.importFile": () => answer.promise
+    });
+    const onSaved = vi.fn();
+    await renderPanel({ onSaved, autoChooseFile: true });
+    await settle(4);
+    await dom.render(<div />);
+    await dom.act(async () => answer.resolve(stored({ sourceItemId: "s-9" })));
+    await settle();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("asks before Cancel discards a note with text (B5)", async () => {
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
+    });
+    const onCancel = vi.fn();
+    await renderPanel({ initialKind: "PersonalNote", onCancel });
+    await settle();
+    await type(dom.document.getElementById("compose-text")!, "Uma ideia.");
+    await click(button("Cancel")!);
+    await settle();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(text()).toContain("Leave without saving?");
+    await click(button("Discard and leave")!);
+    await settle();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("rests the primary of an empty note and says why (C6), then saves the tag being typed on ⌘↵ (B1)", async () => {
+    installApp({});
+    const onContinue = vi.fn();
+    await dom.render(
+      <Composer
+        t={en}
+        initialKind="PersonalNote"
+        enrichmentEnabled={false}
+        modeName="Second brain"
+        initialDetailsOpen
+        onContinue={onContinue}
+        onCancel={vi.fn()}
+      />
+    );
+    await settle();
+    expect(button("Continue")!.disabled).toBe(true);
+    expect(text()).toContain("Saving is possible once there is text.");
+    await type(dom.document.getElementById("compose-text")!, "Uma ideia.");
+    await type(dom.document.getElementById("compose-title")!, "Ideia");
+    expect(button("Continue")!.disabled).toBe(false);
+    const tags = dom.document.getElementById("compose-tags")!;
+    await type(tags, "lecture");
+    dom.key(tags, "Enter", { metaKey: true });
+    await settle();
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    const draft = onContinue.mock.calls[0]![0] as { values: Record<string, string> };
+    expect(draft.values.tags).toBe("lecture");
+  });
+
+  it("keeps the parts as text when a book goes back to one document (B5)", async () => {
+    installApp({});
+    const onContinue = vi.fn();
+    await dom.render(
+      <Composer
+        t={en}
+        initialKind="Book"
+        enrichmentEnabled={false}
+        modeName="Second brain"
+        onContinue={onContinue}
+        onCancel={vi.fn()}
+      />
+    );
+    await settle();
+    const group = dom.document.querySelector('[role="group"], [role="radiogroup"]');
+    const chapters = [...dom.document.querySelectorAll("button")].find(
+      (item) => item.textContent === "Chapters"
+    );
+    expect(group && chapters, "the book offers chapters").toBeTruthy();
+    await click(chapters!);
+    await settle();
+    await type(dom.document.querySelector('input[aria-label="Chapter 1"]')!, "A terra");
+    const partText = dom.document.querySelector('textarea[id^="compose-part-"]')!;
+    await type(partText, "O planalto central.");
+    const one = [...dom.document.querySelectorAll("button")].find(
+      (item) => item.textContent === "One document"
+    );
+    await click(one!);
+    await settle();
+    expect(valueOf(dom.document.getElementById("compose-text")!)).toBe(
+      "# A terra\n\nO planalto central."
+    );
+  });
+
+  it("restores two removed parts in turn (B6)", async () => {
+    function Parts() {
+      const [parts, setParts] = useState<ManualPart[]>([
+        { id: "a", title: "One", content: "First." },
+        { id: "b", title: "Two", content: "Second." },
+        { id: "c", title: "Three", content: "Third." }
+      ]);
+      return <PartsEditor t={en} parts={parts} onParts={setParts} unit="chapters" />;
+    }
+    await dom.render(<Parts />);
+    const titlesNow = () =>
+      [...dom.document.querySelectorAll('input[aria-label^="Chapter"]')].map(
+        (input) => (input as HTMLInputElement).value
+      );
+    await click(dom.document.querySelector('button[aria-label="Remove part 1"]')!);
+    await settle();
+    await click(dom.document.querySelector('button[aria-label="Remove part 1"]')!);
+    await settle();
+    expect(titlesNow()).toEqual(["Three"]);
+    await click(button("Undo")!);
+    await settle();
+    await click(button("Undo")!);
+    await settle();
+    expect(titlesNow()).toEqual(["One", "Two", "Three"]);
+  });
+});
+
+describe("the source edit form, round 3", () => {
+  const source = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
+  const content = () => dom.document.getElementById("edit-content")!;
+
+  it("says the person's text replaces the newer one when both changed it, and saves theirs", async () => {
+    const fresh = {
+      ...source,
+      updatedAt: "2026-11-20T12:30:00.000Z",
+      documents: [{ ...source.documents[0]!, canonicalMarkdown: "Their newer text." }]
+    };
+    let first = true;
+    const editSource = vi.fn(() => {
+      if (first) {
+        first = false;
+        throw new Error("sourceWorkspace.conflict");
+      }
+      return { sourceItemId: source.id };
+    });
+    installApp({
+      "ingestion.editSource": editSource,
+      "knowledge.getSourceDetail": fresh,
+      "objects.locate": null
+    });
+    await dom.render(<SourceEditForm t={en} source={source} onSaved={vi.fn()} portal={false} />);
+    await settle();
+    await type(content(), "My own text.");
+    await click(button("Save changes")!);
+    await settle();
+    await click(button("Reload and keep my changes")!);
+    await settle();
+    expect(text()).toContain("When you save, your text replaces the newer version’s text.");
+    expect((content() as HTMLTextAreaElement).value).toBe("My own text.");
+    await click(button("Save changes")!);
+    await settle();
+    const request = (editSource.mock.calls[1] as unknown as [Record<string, unknown>])[0];
+    expect((request.content as { markdown: string }).markdown).toBe("My own text.");
+    expect(request.expectedUpdatedAt).toBe("2026-11-20T12:30:00.000Z");
+  });
+
+  it("asks before Esc leaves unsaved changes (B5), and refuses an empty text with its reason (B6)", async () => {
+    installApp({ "objects.locate": null });
+    const onCancel = vi.fn();
+    await dom.render(
+      <SourceEditForm t={en} source={source} onSaved={vi.fn()} onCancel={onCancel} portal={false} />
+    );
+    await settle();
+    await type(content(), "");
+    expect(text()).toContain("The text cannot be empty");
+    expect(button("Save changes")!.disabled).toBe(true);
+    dom.key(dom.document.getElementById("edit-title")!, "Escape");
+    await settle();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(text()).toContain("Leave without saving?");
+    await click(button("Discard and leave")!);
+    await settle();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("is locked whole while the source generates notes: one read-only look, no toolbar (C2)", async () => {
+    installApp({ "objects.locate": null });
+    await dom.render(
+      <SourceEditForm
+        t={en}
+        source={source}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        initialBlock="processing"
+        portal={false}
+      />
+    );
+    await settle();
+    expect(text()).toContain("Available to edit when the notes are done.");
+    expect(button("Save changes")!.disabled).toBe(true);
+    expect(button("Close")).toBeTruthy();
+    expect(dom.document.querySelector('[aria-label^="Remove"]'), "no remove x").toBeNull();
+    expect(dom.document.querySelectorAll('[aria-readonly="true"]').length).toBeGreaterThan(3);
+    expect(
+      dom.document.querySelector('button[aria-label="Bold"]')?.closest("[hidden]")
+    ).toBeTruthy();
   });
 });

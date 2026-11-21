@@ -34,7 +34,6 @@ import {
   expandProvenance,
   initialValues,
   isContainerType,
-  mergeDraftValues,
   suggestSourceTitle,
   supportsEnrichment,
   type FieldProvenance,
@@ -61,6 +60,8 @@ import {
 } from "./page-parts";
 
 export { compileParts, newPart, partsReady, type ManualPart } from "./ComposerParts";
+
+const partFilled = (part: ManualPart) => Boolean(part.title.trim() || part.content.trim());
 export { fileKinds, kindIcon, KindChip } from "./KindChip";
 
 /** What the composer hands on when the person continues: the descriptor's inputs and the text. */
@@ -200,6 +201,8 @@ export function Composer({
     entry: { kind: "empty" }
   });
   const root = useRef<HTMLDivElement>(null);
+  /** The newest link preview asked for; an older answer is dropped. */
+  const linkToken = useRef(0);
 
   useEffect(() => {
     valuesRef.current = values;
@@ -238,7 +241,7 @@ export function Composer({
   const dirty =
     Boolean(draft) ||
     content !== initialContent ||
-    parts.some((part) => part.title || part.content) ||
+    parts.some(partFilled) ||
     Object.entries(values).some(
       ([key, value]) => (value ?? "").trim() !== (baseline[key] ?? "").trim()
     );
@@ -330,7 +333,8 @@ export function Composer({
       .map(([name]) => name);
     setValues((current) => ({
       ...current,
-      ...Object.fromEntries(untouched.map((name) => [name, ""]))
+      // A field goes back to unset: the language to "und" (its select has no empty choice).
+      ...Object.fromEntries(untouched.map((name) => [name, name === "language" ? "und" : ""]))
     }));
     setProvenance(applied.provenanceBefore);
     setFromCatalogue(new Set());
@@ -349,17 +353,37 @@ export function Composer({
 
   async function fetchLink() {
     if (!enrichmentEnabled || !values.url?.trim() || !link) return;
+    const token = ++linkToken.current;
     setLinkState("loading");
     setLinkError(null);
     try {
       const preview = await window.app.ingestion.previewUrl({ type: kind, url: values.url.trim() });
-      setValues((current) =>
-        mergeDraftValues(current, draftToValues(preview.draft.values), provenance)
-      );
-      setProvenance((current) => ({ ...expandProvenance(preview.draft.provenance), ...current }));
-      if (!content.trim()) setContent(preview.markdown);
+      if (token !== linkToken.current) return;
+      // Applied against what the form holds when the answer lands, like a catalogue record: only
+      // the fields (and the text) still empty then, so what was typed meanwhile stays.
+      const incoming = draftToValues(preview.draft.values);
+      const filled = Object.keys(incoming).filter((name) => isUnset(name, valuesRef.current[name]));
+      setValues((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          filled
+            .filter((name) => isUnset(name, current[name]))
+            .map((name) => [name, incoming[name]!])
+        )
+      }));
+      const incomingProvenance = expandProvenance(preview.draft.provenance);
+      setProvenance((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          filled
+            .filter((name) => incomingProvenance[name])
+            .map((name) => [name, incomingProvenance[name]!])
+        )
+      }));
+      setContent((current) => (current.trim() ? current : preview.markdown));
       setLinkState("fetched");
     } catch (error) {
+      if (token !== linkToken.current) return;
       setLinkError(errorMessageKey(error));
       setLinkState("error");
     }
@@ -412,6 +436,8 @@ export function Composer({
     facts[0] ?? "",
     pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
   ].filter(Boolean);
+  /** A note (not a file, not a container) is saved only with text: until then the primary rests. */
+  const needsText = !isFile && !container && !content.trim();
   const primaryLabel =
     continueLabel ??
     (isFile && container ? t("import.flow.reviewStructure") : t("import.flow.continue"));
@@ -465,9 +491,20 @@ export function Composer({
             }
           : {})}
       note={
-        <span>
-          {t("import.composer.modeLine")} <strong>{modeName}</strong>
-        </span>
+        // What the primary does next, never a promise it does not keep: a note waits for its text,
+        // a file goes to its structure or its confirmation first, and a book without text is saved
+        // with its record only (nothing is processed until there is text).
+        needsText ? (
+          t("import.composer.textRequired")
+        ) : isFile ? (
+          t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
+        ) : container && !text.trim() ? (
+          t("import.composer.containerNoText")
+        ) : (
+          <span>
+            {t("import.composer.modeLine")} <strong>{modeName}</strong>
+          </span>
+        )
       }
       actions={
         <>
@@ -476,7 +513,7 @@ export function Composer({
               {t("shell.actions.cancel")}
             </Button>
           ) : null}
-          <FooterPrimary disabled={busy} onClick={proceed}>
+          <FooterPrimary disabled={busy || needsText} onClick={proceed}>
             {primaryLabel}
           </FooterPrimary>
         </>
@@ -748,7 +785,18 @@ export function Composer({
                     <ToggleGroup
                       label={t("import.composer.containerMode")}
                       value={mode}
-                      onValueChange={setMode}
+                      onValueChange={(next) => {
+                        // "Um documento" keeps what the parts hold: they move into the text (each
+                        // part's title as a heading), so a save never drops them unasked.
+                        if (next === "document" && mode === "parts" && parts.some(partFilled)) {
+                          const moved = compileParts(parts);
+                          setContent((current) =>
+                            current.trim() ? `${current.trimEnd()}\n\n${moved}` : moved
+                          );
+                          setParts([newPart()]);
+                        }
+                        setMode(next);
+                      }}
                       className="mt-1"
                     >
                       <ToggleGroupItem value="document">

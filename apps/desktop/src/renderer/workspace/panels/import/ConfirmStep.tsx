@@ -45,8 +45,10 @@ export function ConfirmStep({
   modeName,
   busy,
   failure,
+  saved = null,
   onBack,
-  onSave
+  onSave,
+  onOpenSource
 }: {
   t: Translator;
   descriptor: SourceDescriptor;
@@ -59,10 +61,30 @@ export function ConfirmStep({
   modeName: string;
   busy: boolean;
   failure: string | null;
-  onBack: () => void;
+  /**
+   * The save already came back and what followed it failed (its structure did not open): the source
+   * is in the Library, so the page offers only a retry that reads it again, never a way back to an
+   * editable draft of it.
+   */
+  saved?: { title: string; sourceItemId: string } | null;
+  /** Hidden while the duplicate check runs (its answer would land on another draft) and after a save. */
+  onBack?: () => void;
   onSave: () => void;
+  /** "Abrir" on the duplicate found, and on the source a save left in the Library. */
+  onOpenSource?: (sourceItemId: string) => void;
 }) {
   const ready = !busy && !checking;
+  const openLink = (id: string) =>
+    onOpenSource ? (
+      <Button
+        variant="link"
+        size="sm"
+        className="min-h-0 shrink-0 px-1 py-0"
+        onClick={() => onOpenSource(id)}
+      >
+        {t("import.flow.open")}
+      </Button>
+    ) : null;
   return (
     <ImportPageFrame
       surface="import-confirm"
@@ -71,7 +93,21 @@ export function ConfirmStep({
       }}
       footer={
         <ImportFooter
-          {...(failure ? { status: failure, statusTone: "warning" as const } : {})}
+          {...(failure
+            ? {
+                status: saved ? (
+                  <>
+                    <span>
+                      {failure} {t("import.confirm.savedWhere", { values: { title: saved.title } })}
+                    </span>
+                    {openLink(saved.sourceItemId)}
+                  </>
+                ) : (
+                  failure
+                ),
+                statusTone: "warning" as const
+              }
+            : {})}
           note={
             <span>
               {t("import.confirm.nextAs", { values: { title: descriptor.title } })}{" "}
@@ -80,11 +116,19 @@ export function ConfirmStep({
           }
           actions={
             <>
-              <Button variant="ghost" disabled={busy} onClick={onBack}>
-                {t("import.flow.back")}
-              </Button>
+              {onBack && !saved ? (
+                <Button variant="ghost" disabled={busy || checking} onClick={onBack}>
+                  {t("import.flow.back")}
+                </Button>
+              ) : null}
               <FooterPrimary disabled={!ready} onClick={onSave} autoFocus>
-                {t(busy ? "import.confirm.saving" : "import.confirm.save")}
+                {t(
+                  busy
+                    ? "import.confirm.saving"
+                    : saved
+                      ? "shell.actions.retry"
+                      : "import.confirm.save"
+                )}
               </FooterPrimary>
             </>
           }
@@ -119,7 +163,10 @@ export function ConfirmStep({
               className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
             >
               <AlertTriangle aria-hidden="true" />
-              {t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
+              <span className="min-w-0 flex-1">
+                {t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
+              </span>
+              {openLink(duplicate.id)}
             </p>
             <RadioGroup<DuplicatePolicy>
               label={t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}

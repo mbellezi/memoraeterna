@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -113,7 +113,8 @@ export function StructureEditor({
   onLater?: (divisions: Division[]) => void;
   /** Whether the person changed the detected structure (the host's leave guard reads it). */
   onEdited?: (edited: boolean) => void;
-  failure?: string | null;
+  /** What failed, said in the footer; it may carry an action ("Abrir" on a source already saved). */
+  failure?: ReactNode;
 }) {
   const original = useMemo(() => structure.divisions.map(toCandidate), [structure]);
   const start = initialDivisions ?? original;
@@ -192,17 +193,22 @@ export function StructureEditor({
     const division = divisions.find((item) => item.id === id);
     if (!problem || !division) return;
     const next = fixProblem(divisions, problem);
+    const overlap = problem.code === "overlap" ? problem : null;
     const page =
-      problem.code === "overlap" && problem.fix?.startPage !== undefined
-        ? problem.fix.startPage
+      overlap?.fix.kind === "start" && overlap.fix.startPage !== undefined
+        ? overlap.fix.startPage
         : null;
     commit(
       next,
-      page !== null
-        ? t("import.structureEditor.problem.fixedOverlap", {
-            values: { title: division.title, page }
+      overlap?.fix.kind === "skip"
+        ? t("import.structureEditor.problem.fixedSkip", {
+            values: { title: division.title, parent: overlap.inside.title }
           })
-        : t("import.structureEditor.problem.fixedOther", { values: { title: division.title } })
+        : page !== null
+          ? t("import.structureEditor.problem.fixedOverlap", {
+              values: { title: division.title, page }
+            })
+          : t("import.structureEditor.problem.fixedOther", { values: { title: division.title } })
     );
     setFixed(new Set([...fixed, id]));
     focusRow(id);
@@ -313,6 +319,7 @@ export function StructureEditor({
     <ImportPageFrame
       surface="import-structure"
       onSubmit={() => canImport && onImport(divisions)}
+      onKeyDown={onEditorKey}
       sheet={
         selected && sheetOpen && selected.markdownStart !== undefined ? (
           <SideSheet
@@ -379,7 +386,7 @@ export function StructureEditor({
         />
       }
     >
-      <div className="max-w-[37.5rem]" onKeyDown={onEditorKey}>
+      <div className="max-w-[37.5rem]">
         <PlaceLine icon={<BookOpen aria-hidden="true" />}>
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {[sourceTitle, ...byline, fileName, t("import.structureEditor.detected")]
@@ -659,7 +666,7 @@ function EmptyStructure({
   return (
     <ImportPageFrame
       surface="import-structure"
-      onSubmit={onImport}
+      onSubmit={() => !busy && onImport()}
       footer={
         <ImportFooter
           note={

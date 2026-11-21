@@ -139,7 +139,7 @@ export function FileReading({
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          <span>{t("import.flow.readingHere")}</span>
+          <span>{t(committed ? "import.flow.readHere" : "import.flow.readingHere")}</span>
         </PlaceLine>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <PageTitle>{facts ? facts.title : t("import.flow.readingTitle")}</PageTitle>
@@ -256,34 +256,61 @@ export function FileReadError({
 
 /**
  * The file was read but its import failed (a queue that did not start, a store that refused): the
- * page names the file and the failure in its own words and never says nothing was made, since main
- * may have stored the source before the failure.
+ * cause and the next step in one line, as the read errors say them, and a definite footer. Main
+ * may have stored the source before the failure, so the panel asks the Library afterwards
+ * (`stored`): either the source is there, with "Abrir", or nothing was made.
  */
 export function FileImportFailed({
   t,
   message,
   file,
+  stored = null,
   onChooseAgain,
+  onOpenSource,
   onClose
 }: {
   t: Translator;
   message: MessageKey;
   file: FileMetadataExtractionResult;
+  /** The source the Library holds for this file after the failure; null when there is none. */
+  stored?: { id: string; title: string } | null;
   onChooseAgain: () => void;
+  onOpenSource?: (sourceItemId: string) => void;
   onClose?: () => void;
 }) {
   const facts = fileFacts(t, file);
+  const cause =
+    message === "errors.common.unknown" ? t("import.flow.importFailedUnknown") : t(message);
   return (
     <ImportPageFrame
       surface="import-failed"
       footer={
         <ImportFooter
-          note={t("import.flow.importFailedNote")}
+          note={
+            stored ? (
+              <span className="inline-flex flex-wrap items-center gap-x-2">
+                {t("import.flow.importFailedStored", { values: { title: stored.title } })}
+                {onOpenSource ? (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="min-h-0 px-0 py-0"
+                    onClick={() => onOpenSource(stored.id)}
+                  >
+                    {t("import.flow.open")}
+                  </Button>
+                ) : null}
+              </span>
+            ) : (
+              t("import.readError.nothingMade")
+            )
+          }
           actions={
             <>
               {onClose ? (
                 <Button variant="ghost" onClick={onClose}>
                   {t("shell.actions.close")}
+                  <Kbd>Esc</Kbd>
                 </Button>
               ) : null}
               <FooterPrimary shortcut="⌘N" onClick={onChooseAgain} autoFocus>
@@ -300,8 +327,8 @@ export function FileImportFailed({
         </PlaceLine>
         <PageTitle>{facts.title}</PageTitle>
         <ErrorBox role="alert">
-          <strong className="font-semibold">{t("import.flow.importFailedLead")}</strong>{" "}
-          {t(message)}
+          <strong className="font-semibold">{t("import.flow.importFailedLead")}</strong> {cause}{" "}
+          {t("import.flow.importFailedNext")}
         </ErrorBox>
       </div>
     </ImportPageFrame>

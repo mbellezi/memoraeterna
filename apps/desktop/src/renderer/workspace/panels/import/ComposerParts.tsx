@@ -37,8 +37,10 @@ const isTextField = (target: EventTarget | null) =>
 
 /**
  * "Capítulos" (frame 8a): the parts one by one, each with its title and its text. The trash keeps
- * the removed part in a one-step buffer: "Capítulo 2 removido. Desfazer ⌘Z" puts it back where it
- * was (⌘Z on the list, outside a text field, where the text's own undo stays).
+ * removed parts in a stack: "Capítulo 2 removido. Desfazer ⌘Z" puts the last one back where it
+ * was, then the one before (⌘Z on the list, outside a text field, where the text's own undo
+ * stays). A removal never replaces an undo; an edit or a new part ends the stack, and the line
+ * that offered it goes with it.
  */
 export function PartsEditor({
   t,
@@ -52,17 +54,18 @@ export function PartsEditor({
   unit: PartUnit;
 }) {
   const [openId, setOpenId] = useState(parts[0]?.id ?? null);
-  const [removed, setRemoved] = useState<{ part: ManualPart; index: number } | null>(null);
+  const [stack, setStack] = useState<Array<{ part: ManualPart; index: number }>>([]);
+  const removed = stack.at(-1) ?? null;
   const list = useRef<HTMLOListElement>(null);
   const update = (id: string, patch: Partial<ManualPart>) => {
-    setRemoved(null);
+    setStack([]);
     onParts(parts.map((part) => (part.id === id ? { ...part, ...patch } : part)));
   };
 
   function remove(index: number) {
     const part = parts[index];
     if (!part) return;
-    setRemoved({ part, index });
+    setStack((current) => [...current, { part, index }]);
     const rest = parts.filter((item) => item.id !== part.id);
     onParts(rest);
     if (openId === part.id) setOpenId(rest[Math.min(index, rest.length - 1)]?.id ?? null);
@@ -74,7 +77,7 @@ export function PartsEditor({
     if (!removed) return;
     onParts(parts.toSpliced(removed.index, 0, removed.part));
     setOpenId(removed.part.id);
-    setRemoved(null);
+    setStack((current) => current.slice(0, -1));
   }
 
   return (
@@ -156,7 +159,7 @@ export function PartsEditor({
           variant="secondary"
           onClick={() => {
             const part = newPart();
-            setRemoved(null);
+            setStack([]);
             onParts([...parts, part]);
             setOpenId(part.id);
           }}

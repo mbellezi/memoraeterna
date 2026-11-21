@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref
 } from "react";
@@ -31,7 +32,8 @@ import { isSubmitKey } from "./import-model";
  * that padding back, so the scroll bar is at the panel's edge and nothing renders below the footer.
  * While a drawer covers the bottom of a narrow panel, the body gets room under it and the row
  * marked `data-reveal` scrolls above it. ⌘↵ anywhere in the page (the footer included) calls
- * `onSubmit`.
+ * `onSubmit`, after the render the key caused: a field that commits what is typed on that key (a
+ * tag being written) is saved with it, never left behind.
  */
 export function ImportPageFrame({
   children,
@@ -39,7 +41,8 @@ export function ImportPageFrame({
   sheet,
   viewportRef,
   surface = "import",
-  onSubmit
+  onSubmit,
+  onKeyDown
 }: {
   children: ReactNode;
   footer?: ReactNode;
@@ -48,11 +51,24 @@ export function ImportPageFrame({
   viewportRef?: Ref<HTMLDivElement>;
   surface?: string;
   onSubmit?: () => void;
+  /**
+   * The page's own keys, anywhere in it (the footer and a sheet included), before ⌘↵: the
+   * structure editor's ⌘Z and ⌘⇧Z. A key it handles (`preventDefault`) does not submit.
+   */
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 }) {
   const sheetSlot = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState(0);
   const open = Boolean(sheet);
+  const submit = useRef(onSubmit);
+  const [submits, setSubmits] = useState(0);
+  useLayoutEffect(() => {
+    submit.current = onSubmit;
+  });
+  useEffect(() => {
+    if (submits > 0) submit.current?.();
+  }, [submits]);
   useLayoutEffect(() => {
     const element = sheetSlot.current?.lastElementChild;
     if (!open || !(element instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
@@ -75,16 +91,13 @@ export function ImportPageFrame({
       ref={root}
       data-import-page={surface}
       style={{ "--import-drawer": `${room}px` } as CSSProperties}
-      onKeyDown={
-        onSubmit
-          ? (event) => {
-              if (isSubmitKey(event.nativeEvent) && !event.defaultPrevented) {
-                event.preventDefault();
-                onSubmit();
-              }
-            }
-          : undefined
-      }
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (onSubmit && isSubmitKey(event.nativeEvent) && !event.defaultPrevented) {
+          event.preventDefault();
+          setSubmits((count) => count + 1);
+        }
+      }}
       className="@container/import relative -mx-(--top-pl) -mb-12 -mt-5 flex h-[calc(100%+4.25rem)] min-h-0 flex-col"
     >
       {/* The sheet sits over the page and ends at the footer, however tall the footer grows. */}

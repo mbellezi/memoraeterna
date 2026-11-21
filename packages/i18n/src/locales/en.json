@@ -1597,7 +1597,10 @@
       },
       "partsLabel": "Parts",
       "detailsCatalogue": "from the catalogue, all editable",
-      "detailsFootnote": "The same fields the source page shows later."
+      "detailsFootnote": "The same fields the source page shows later.",
+      "nextStructure": "Next: review the structure. Nothing is created before that.",
+      "nextConfirm": "Next: check before saving. Nothing is created before that.",
+      "containerNoText": "Without text, the record and the cover are saved; nothing is processed until there is text."
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1609,8 +1612,9 @@
       "save": "Save source",
       "place": "Check before saving",
       "noDuplicate": "No similar source in the Library.",
-      "checkFailed": "Could not look for a similar source in the Library.",
-      "nextAs": "Next: save “{title}” and process it as"
+      "checkFailed": "Could not look for a similar source; saving makes a new source and changes no other.",
+      "nextAs": "Next: save “{title}” and process it as",
+      "savedWhere": "“{title}” is already in the Library."
     },
     "edit": {
       "changedField": "Changed",
@@ -1638,7 +1642,10 @@
       "words": "{count} words",
       "wordsOne": "{count} word",
       "textOverNewer": "When you save, your text replaces the newer version’s text.",
-      "openFailedTitle": "Source not opened"
+      "openFailedTitle": "Source not opened",
+      "textEmpty": "The text cannot be empty: without text, the source has nothing to make notes from.",
+      "lockedFooter": "Available to edit when the notes are done.",
+      "showChanged": "Show"
     },
     "firstStep": {
       "title": "Ready for the first source",
@@ -1671,7 +1678,7 @@
       "back": "Back",
       "chooseFile": "Choose file…",
       "continue": "Continue",
-      "dropHere": "Drop a file here",
+      "dropHere": "Drop files here",
       "dropRelease": "Release to add the file",
       "importing": "Importing {count} {unit}…",
       "localOnly": "Everything is read here on the Mac; nothing is sent unless you ask",
@@ -1722,8 +1729,11 @@
       "closeContinues": "Close (the import goes on)",
       "readingHere": "reading here on the Mac",
       "importFailedLead": "This file could not be imported.",
-      "importFailedNote": "The original file did not change; the source may already be in the Library.",
-      "openFailedTitle": "Import not opened"
+      "openFailedTitle": "Import not opened",
+      "open": "Open",
+      "importFailedUnknown": "The import stopped after the file was read.",
+      "importFailedNext": "Choose the file again to try once more.",
+      "importFailedStored": "The source “{title}” stayed in the Library."
     },
     "form": {
       "datePlaceholder": "YYYY-MM-DD",
@@ -1770,7 +1780,7 @@
       "lead": "This file could not be read.",
       "damaged": "Damaged file: export it again from the app that made it.",
       "unsupported": "Format not accepted: PDF, EPUB, Word, Markdown and text.",
-      "noText": "No readable text: a PDF made only of images has nothing to read.",
+      "noText": "No readable text: a PDF made only of images has nothing to read. Run it through OCR and choose the copy with text.",
       "tooLarge": "File too large: split it into smaller parts.",
       "chooseAnother": "Choose another file…",
       "nothingLeft": "nothing left the Mac",
@@ -1844,7 +1854,9 @@
         "cycle": "“{title}” sits inside itself in the tree.",
         "toTop": "Move to the main level",
         "fixedOverlap": "“{title}” now starts on p. {page}.",
-        "fixedOther": "“{title}” is fixed."
+        "fixedOther": "“{title}” is fixed.",
+        "overlapFixSkip": "Skip this row",
+        "fixedSkip": "“{title}” is skipped; its text stays in “{parent}”."
       },
       "fixedTag": "fixed",
       "mergeOff": "Joins only a row on the same level right before it, with no gap between them.",
@@ -1857,6 +1869,12 @@
       "noneNext": "Next: import as a single document and process it as",
       "noneImport": "Import as a single document",
       "openFailedTitle": "Structure not loaded"
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "editBody": "You changed this source and did not save. Cancel to keep working here, or discard the changes and leave.",
+      "draftBody": "Nothing is saved yet: what you wrote and chose here is lost.",
+      "confirm": "Discard and leave"
     }
   },
   "processing": {
@@ -4277,7 +4295,6 @@
       "label": "Drop files to add them",
       "modeError": "The import mode could not be read, so the files are saved as Searchable and organized.",
       "modeLabel": "Mode",
-      "modeNote": "{hint}. Change it in the Add menu.",
       "noFiles": "Drop a file to add it",
       "titleMany": "Drop to add {count} files",
       "titleOne": "Drop to add 1 file",

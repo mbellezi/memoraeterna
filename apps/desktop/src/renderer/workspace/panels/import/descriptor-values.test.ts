@@ -52,6 +52,26 @@ describe("an edit keeps what the form does not show (code F2)", () => {
     expect(saved.creators[0]).toEqual(storedBook.creators[0]);
   });
 
+  it("keeps a stored list entry that holds a comma when only the title changes (review r3 B2)", () => {
+    const withCommas = {
+      ...storedBook,
+      tags: ["brasil, sertão"],
+      subjects: ["Canudos, Guerra de (1896-1897)"]
+    };
+    const values = { ...draftToValues(withCommas), title: "Os sertões (2ª ed.)" };
+    const built = buildDescriptor("Book", values, null, {});
+    if (!built.success) throw new Error(built.error.message);
+    const saved = preserveDescriptorDetails(built.data, withCommas, values);
+    expect(saved.tags).toEqual(["brasil, sertão"]);
+    expect((saved as { subjects?: string[] }).subjects).toEqual(["Canudos, Guerra de (1896-1897)"]);
+    // A list the person edited is read from the field again.
+    const edited = { ...values, subjects: "Canudos, Euclides" };
+    const rebuilt = buildDescriptor("Book", edited, null, {});
+    if (!rebuilt.success) throw new Error(rebuilt.error.message);
+    const resaved = preserveDescriptorDetails(rebuilt.data, withCommas, edited);
+    expect((resaved as { subjects?: string[] }).subjects).toEqual(["Canudos", "Euclides"]);
+  });
+
   it("keeps a cleared field cleared", () => {
     const saved = save({ ...start, subtitle: "" });
     expect(saved.subtitle).toBeUndefined();

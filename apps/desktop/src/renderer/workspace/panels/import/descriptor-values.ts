@@ -241,6 +241,9 @@ function specificFields(
                         };
 }
 
+/** The form fields that hold a list, joined with commas while edited. */
+const listKeys = ["tags", "subjects", "keywords"] as const;
+
 const commonKeys = [
   "type",
   "title",
@@ -303,29 +306,6 @@ export function expandProvenance(provenance: FieldProvenance): FieldProvenance {
   };
 }
 
-/** Values merged in from a draft (the file's, a page's, the catalogue's): a typed value is never replaced. */
-export function mergeDraftValues(
-  current: FormValues,
-  incoming: FormValues,
-  provenance: FieldProvenance
-): FormValues {
-  return {
-    ...current,
-    ...Object.fromEntries(
-      Object.entries(incoming).filter(
-        ([key]) => !current[key]?.trim() || provenance[key]?.source !== "manual"
-      )
-    )
-  };
-}
-
-/** The fields the merge filled: what "Desfazer" empties again. */
-export function filledFields(before: FormValues, after: FormValues): string[] {
-  return Object.keys(after).filter(
-    (key) => (before[key] ?? "").trim() === "" && (after[key] ?? "").trim() !== ""
-  );
-}
-
 /** The stored creators' details the line does not show (sort name, identifiers), matched by name and role. */
 function keepCreatorDetails(
   creators: SourceDescriptor["creators"],
@@ -381,9 +361,20 @@ export function preserveDescriptorDetails(
     values.creators === previousValues.creators && original.creators
       ? original.creators
       : keepCreatorDetails(descriptor.creators, original.creators);
+  // A list field the person did not touch keeps its stored entries as they were: the field joins
+  // them with commas, so splitting it again would cut an entry that holds a comma in two.
+  const lists = Object.fromEntries(
+    listKeys
+      .filter(
+        (key) =>
+          key in descriptor && Array.isArray(original[key]) && values[key] === previousValues[key]
+      )
+      .map((key) => [key, original[key]])
+  );
   const merged = SourceDescriptorSchema.safeParse({
     ...descriptor,
     ...carried,
+    ...lists,
     ...(cover ? { cover } : {}),
     provenance,
     creators

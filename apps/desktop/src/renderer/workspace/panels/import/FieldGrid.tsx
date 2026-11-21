@@ -7,7 +7,8 @@ import { Input } from "../../../components/ui/input";
 import { normalizeTags } from "../../../components/ui/tag-input";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { creatorsFromField, creatorsToField, type FormValues } from "./descriptor-values";
-import { fieldLabelKey, widthClass, type KindField } from "./field-registry";
+import { isSubmitKey } from "./import-model";
+import { fieldLabelKey, type KindField } from "./field-registry";
 import { Select } from "../../../components/ui/select";
 import { Textarea } from "../../../components/ui/textarea";
 
@@ -42,7 +43,9 @@ function TagField({
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey && draft.trim())) {
+    // ⌘↵ saves the page: the tag being typed goes in with it (the page submits after this render).
+    if (isSubmitKey(event.nativeEvent)) commit();
+    else if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey && draft.trim())) {
       event.preventDefault();
       commit();
     } else if (event.key === "Backspace" && !draft && tags.length > 0) {
@@ -122,7 +125,6 @@ export function FieldControl({
   disabled?: boolean | undefined;
   fromCatalogue?: boolean;
 }) {
-  const width = cn(widthClass[field.width], "max-w-full");
   const placeholder = field.required ? undefined : t("import.form.optional");
   const required = field.required || undefined;
   const mark = fromCatalogue ? <CatalogueMark t={t} /> : null;
@@ -142,7 +144,7 @@ export function FieldControl({
     case "language": {
       const options = languages.includes(value || "und") ? languages : [value, ...languages];
       return (
-        <span className={cn("relative block", width)}>
+        <span className="relative block w-full">
           <Select
             id={id}
             disabled={disabled}
@@ -192,7 +194,7 @@ export function FieldControl({
     case "date":
     case "text":
       return (
-        <span className={cn("relative block", width)}>
+        <span className="relative block w-full">
           <Input
             id={id}
             disabled={disabled}
@@ -210,10 +212,57 @@ export function FieldControl({
 }
 
 /**
+ * A field's value as a locked form shows it (9d): filled, no edge, nothing to add or remove; the
+ * same look for every kind of field, so none reads as usable and none as broken.
+ */
+function LockedValue({
+  t,
+  field,
+  id,
+  value
+}: {
+  t: Translator;
+  field: KindField;
+  id: string;
+  value: string;
+}) {
+  const tags = field.control === "tags" ? normalizeTags(value.split(/[,\n]/)) : [];
+  const shown =
+    field.control === "language"
+      ? getLanguageDisplayName(t.locale, value || "und")
+      : field.control === "creators"
+        ? creatorsToField(value)
+        : value;
+  return (
+    <div
+      id={id}
+      role="textbox"
+      aria-readonly="true"
+      aria-label={t(fieldLabelKey(field.name))}
+      className={cn(
+        "flex w-full flex-wrap items-center gap-1 rounded-md bg-soft px-3 py-1.5 text-sm text-foreground",
+        field.control === "multiline" ? "min-h-16 items-start whitespace-pre-wrap" : "min-h-9"
+      )}
+    >
+      {field.control === "tags"
+        ? tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center rounded-full border border-border-strong px-2 py-px text-xs"
+            >
+              {tag}
+            </span>
+          ))
+        : shown}
+    </div>
+  );
+}
+
+/**
  * Label and control rows for a list of registry fields (the edit form's margin, the composer's
- * "Detalhes" sheet): the label in the secondary tone on the left (96 px, as 9a draws it), a dot
- * after it when the field changed, a globe inside the control when the catalogue filled it. A
- * long value (a link, a DOI, a journal) puts its label above and takes the whole row.
+ * "Detalhes" sheet): one label column in the secondary tone, as wide as its longest label on one
+ * line (9a), a dot after a label when the field changed, a globe inside the control when the
+ * catalogue filled it; every control takes the one width left.
  */
 export function FieldGrid({
   t,
@@ -224,6 +273,7 @@ export function FieldGrid({
   changed,
   fromCatalogue,
   disabled,
+  locked = false,
   className
 }: {
   t: Translator;
@@ -234,22 +284,24 @@ export function FieldGrid({
   changed?: ReadonlySet<string>;
   fromCatalogue?: ReadonlySet<string>;
   disabled?: boolean;
+  /** Locked for a while (a source generating notes, 9d): every field in the one read-only look. */
+  locked?: boolean;
   className?: string;
 }) {
   return (
     <div
-      className={cn("grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5", className)}
+      className={cn(
+        "grid grid-cols-[minmax(5rem,max-content)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5",
+        className
+      )}
     >
       {fields.map((field) => {
         const id = `${idPrefix}-${field.name}`;
         return (
-          <div key={field.name} className={field.wide ? "col-span-2 grid gap-1" : "contents"}>
+          <div key={field.name} className="contents">
             <label
               htmlFor={id}
-              className={cn(
-                "flex items-center gap-1.5 text-sm text-secondary-foreground",
-                field.wide ? "min-h-0" : "min-h-9 [overflow-wrap:anywhere]"
-              )}
+              className="flex min-h-9 items-center gap-1.5 whitespace-nowrap text-sm text-secondary-foreground"
             >
               <span>{t(fieldLabelKey(field.name))}</span>
               {field.required ? (
@@ -265,15 +317,19 @@ export function FieldGrid({
               ) : null}
             </label>
             <div className="min-w-0">
-              <FieldControl
-                t={t}
-                field={field}
-                id={id}
-                value={values[field.name] ?? ""}
-                onChange={(value) => onChange(field.name, value)}
-                disabled={disabled}
-                fromCatalogue={fromCatalogue?.has(field.name) ?? false}
-              />
+              {locked ? (
+                <LockedValue t={t} field={field} id={id} value={values[field.name] ?? ""} />
+              ) : (
+                <FieldControl
+                  t={t}
+                  field={field}
+                  id={id}
+                  value={values[field.name] ?? ""}
+                  onChange={(value) => onChange(field.name, value)}
+                  disabled={disabled}
+                  fromCatalogue={fromCatalogue?.has(field.name) ?? false}
+                />
+              )}
             </div>
           </div>
         );

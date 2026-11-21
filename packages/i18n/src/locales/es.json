@@ -1597,7 +1597,10 @@
       },
       "partsLabel": "Partes",
       "detailsCatalogue": "del catálogo, todo editable",
-      "detailsFootnote": "Los mismos campos que la página de la fuente muestra después."
+      "detailsFootnote": "Los mismos campos que la página de la fuente muestra después.",
+      "nextStructure": "Siguiente: revisar la estructura. No se crea nada antes.",
+      "nextConfirm": "Siguiente: revisar antes de guardar. No se crea nada antes.",
+      "containerNoText": "Sin texto, se guardan la ficha y la portada; nada se procesa hasta que haya texto."
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1609,8 +1612,9 @@
       "save": "Guardar fuente",
       "place": "Revisa antes de guardar",
       "noDuplicate": "Ninguna fuente parecida en la Biblioteca.",
-      "checkFailed": "No se pudo buscar una fuente parecida en la Biblioteca.",
-      "nextAs": "Siguiente: guardar «{title}» y procesarla como"
+      "checkFailed": "No se pudo buscar una fuente parecida; guardar crea una fuente nueva y no cambia ninguna otra.",
+      "nextAs": "Siguiente: guardar «{title}» y procesarla como",
+      "savedWhere": "«{title}» ya está en la Biblioteca."
     },
     "edit": {
       "changedField": "Modificado",
@@ -1638,7 +1642,10 @@
       "words": "{count} palabras",
       "wordsOne": "{count} palabra",
       "textOverNewer": "Al guardar, tu texto sustituye al de la versión más nueva.",
-      "openFailedTitle": "Fuente no abierta"
+      "openFailedTitle": "Fuente no abierta",
+      "textEmpty": "El texto no puede quedar vacío: sin texto, la fuente no tiene de dónde generar notas.",
+      "lockedFooter": "Disponible para editar cuando terminen las notas.",
+      "showChanged": "Mostrar"
     },
     "firstStep": {
       "title": "Listo para la primera fuente",
@@ -1671,7 +1678,7 @@
       "back": "Volver",
       "chooseFile": "Elegir archivo…",
       "continue": "Continuar",
-      "dropHere": "Suelta un archivo aquí",
+      "dropHere": "Suelta archivos aquí",
       "dropRelease": "Suelta para añadir el archivo",
       "importing": "Importando {count} {unit}…",
       "localOnly": "Todo se lee aquí en el Mac; no se envía nada sin que lo pidas",
@@ -1722,8 +1729,11 @@
       "closeContinues": "Cerrar (la importación sigue)",
       "readingHere": "leyendo aquí en el Mac",
       "importFailedLead": "No se pudo importar este archivo.",
-      "importFailedNote": "El archivo original no cambió; la fuente puede estar ya en la Biblioteca.",
-      "openFailedTitle": "Importación no abierta"
+      "openFailedTitle": "Importación no abierta",
+      "open": "Abrir",
+      "importFailedUnknown": "La importación se detuvo después de leer el archivo.",
+      "importFailedNext": "Elige el archivo de nuevo para intentarlo otra vez.",
+      "importFailedStored": "La fuente «{title}» quedó en la Biblioteca."
     },
     "form": {
       "datePlaceholder": "AAAA-MM-DD",
@@ -1770,7 +1780,7 @@
       "lead": "No se pudo leer este archivo.",
       "damaged": "Archivo dañado: expórtalo de nuevo desde el programa de origen.",
       "unsupported": "Formato no aceptado: PDF, EPUB, Word, Markdown y texto.",
-      "noText": "Sin texto legible: un PDF solo de imágenes no tiene nada que leer.",
+      "noText": "Sin texto legible: un PDF solo de imágenes no tiene nada que leer. Pásalo por un OCR y elige la copia con texto.",
       "tooLarge": "Archivo demasiado grande: divídelo en partes más pequeñas.",
       "chooseAnother": "Elegir otro archivo…",
       "nothingLeft": "nada salió del Mac",
@@ -1844,7 +1854,9 @@
         "cycle": "«{title}» está dentro de sí misma en el árbol.",
         "toTop": "Mover al nivel principal",
         "fixedOverlap": "«{title}» ahora empieza en la p. {page}.",
-        "fixedOther": "«{title}» quedó corregida."
+        "fixedOther": "«{title}» quedó corregida.",
+        "overlapFixSkip": "Omitir esta fila",
+        "fixedSkip": "«{title}» quedó omitida; su texto queda en «{parent}»."
       },
       "fixedTag": "corregido",
       "mergeOff": "Solo une con una fila del mismo nivel justo antes, sin hueco entre ellas.",
@@ -1857,6 +1869,12 @@
       "noneNext": "Siguiente: importar como documento único y procesarlo como",
       "noneImport": "Importar como documento único",
       "openFailedTitle": "Estructura no cargada"
+    },
+    "leave": {
+      "title": "¿Salir sin guardar?",
+      "editBody": "Cambiaste esta fuente y no guardaste. Cancela para seguir aquí, o descarta los cambios y sal.",
+      "draftBody": "Aún no se guardó nada: lo que escribiste y elegiste aquí se pierde.",
+      "confirm": "Descartar y salir"
     }
   },
   "processing": {
@@ -4277,7 +4295,6 @@
       "label": "Suelta archivos para añadirlos",
       "modeError": "No se pudo ver el modo de importación, así que los archivos entran como Buscable y organizado.",
       "modeLabel": "Modo",
-      "modeNote": "{hint}. Cámbialo en el menú de Añadir.",
       "noFiles": "Suelta un archivo para añadirlo",
       "titleMany": "Suelta para añadir {count} archivos",
       "titleOne": "Suelta para añadir 1 archivo",

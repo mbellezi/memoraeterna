@@ -163,6 +163,7 @@ export function ImportHost({
         t={t}
         source={data.source}
         onSaved={land}
+        portal={portal}
         {...(onCancel ? { onCancel } : {})}
         {...(onDirtyChange ? { onDirtyChange } : {})}
         {...(editBlock ? { initialBlock: editBlock } : {})}

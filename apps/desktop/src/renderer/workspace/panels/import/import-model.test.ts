@@ -32,7 +32,7 @@ describe("why a chosen file was not read (frame 2d)", () => {
       "Formato não aceito: PDF, EPUB, Word, Markdown e texto."
     );
     expect(pt(readErrorKeys.noText)).toBe(
-      "Sem texto legível: um PDF só de imagens não tem o que ler."
+      "Sem texto legível: um PDF só de imagens não tem o que ler. Passe-o por um OCR e escolha a cópia com texto."
     );
     expect(en(readErrorKeys.damaged)).toBe(
       "Damaged file: export it again from the app that made it."

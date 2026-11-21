@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -40,13 +40,14 @@ export function problemCopy(
             values: { start: division.startPage, parent, range }
           })
         : t("import.structureEditor.problem.overlapNoPage", { values: { parent } });
-    const fix = problem.fix
-      ? problem.fix.startPage !== undefined
-        ? t("import.structureEditor.problem.overlapFix", {
-            values: { page: problem.fix.startPage }
-          })
-        : t("import.structureEditor.problem.overlapFixNoPage", { values: { parent } })
-      : null;
+    const fix =
+      problem.fix.kind === "skip"
+        ? t("import.structureEditor.problem.overlapFixSkip")
+        : problem.fix.startPage !== undefined
+          ? t("import.structureEditor.problem.overlapFix", {
+              values: { page: problem.fix.startPage }
+            })
+          : t("import.structureEditor.problem.overlapFixNoPage", { values: { parent } });
     return {
       sentence,
       tag: t("import.structureEditor.problem.overlapTag", { values: { parent } }),
@@ -130,7 +131,12 @@ export function StructureTreeRow({
   const copy = problem ? problemCopy(t, division, problem) : null;
   const sentenceId = `structure-problem-${division.id}`;
   const indent = { paddingLeft: `${depth * 1.125}rem` };
+  // How the open rename ended (↵ or Esc), so the blur that follows does not decide it again; each
+  // new rename starts undecided.
   const done = useRef<"save" | "cancel" | null>(null);
+  useEffect(() => {
+    if (renaming) done.current = null;
+  }, [renaming]);
   const unitWord = t(
     `import.structureEditor.units.chapter${childCount === 1 ? "One" : ""}` as MessageKey
   );

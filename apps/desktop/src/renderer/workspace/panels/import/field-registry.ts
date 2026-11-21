@@ -8,8 +8,10 @@ import type { MessageKey } from "@app/i18n";
  * place on the Source page all mount from it, so a field has one name everywhere: the label of
  * `import.metadataFields.<name>`.
  *
- * Widths (D47): short fields are sized to their content: a number about 96 px, pages, a year or a
- * date about 160 px, an identifier (ISBN, ISSN, DOI) about 240 px; the rest take the column.
+ * Widths: every control takes the details column's one width, beside one label column (frames 9a
+ * and 4b; the round-3 review chose one width over D47's content-sized fields, which left three
+ * widths in a column of nine). `width` still says what a value is (a number opens the numeric
+ * keyboard).
  * `carry` marks a field that describes a series rather than one source (authorship, tags,
  * language, context, the publisher or site name); T236's "Repetir da anterior" copies only those.
  */
@@ -22,8 +24,6 @@ export interface FieldSpec {
   readonly control: FieldControl;
   readonly width: FieldWidth;
   readonly carry?: true;
-  /** A long value (a link, a DOI, a journal's name): its label goes above and the control takes the row. */
-  readonly wide?: true;
 }
 
 const spec = (
@@ -32,13 +32,6 @@ const spec = (
   width: FieldWidth = "full",
   carry?: true
 ): FieldSpec => (carry ? { name, control, width, carry } : { name, control, width });
-
-const wideSpec = (name: string, width: FieldWidth = "full"): FieldSpec => ({
-  name,
-  control: "text",
-  width,
-  wide: true
-});
 
 /** Every field a form can show, by name. */
 export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntries(
@@ -51,10 +44,10 @@ export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntrie
     spec("tags", "tags", "full", true),
     spec("context", "multiline", "full", true),
     spec("noteDate", "date", "short"),
-    wideSpec("url"),
+    spec("url"),
     spec("siteName", "text", "full", true),
     spec("publicationDate", "date", "short"),
-    wideSpec("imageUrl"),
+    spec("imageUrl"),
     spec("edition"),
     spec("publisher", "text", "full", true),
     spec("isbn10", "text", "identifier"),
@@ -66,21 +59,21 @@ export const fieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntrie
     spec("chapterNumber", "text", "number"),
     spec("pageStart", "text", "short"),
     spec("pageEnd", "text", "short"),
-    wideSpec("publicationTitle"),
+    spec("publicationTitle"),
     spec("issn", "text", "identifier"),
     spec("issue", "text", "number"),
-    wideSpec("doi", "identifier"),
-    wideSpec("venue"),
+    spec("doi", "text", "identifier"),
+    spec("venue"),
     spec("year", "text", "short"),
     spec("abstract", "multiline"),
     spec("keywords"),
     spec("sectionNumber", "text", "number"),
-    wideSpec("periodicalTitle"),
+    spec("periodicalTitle"),
     spec("channel"),
     spec("durationSeconds", "text", "number"),
     spec("platform"),
     spec("videoId", "text", "identifier"),
-    wideSpec("thumbnailUrl"),
+    spec("thumbnailUrl"),
     spec("creationDate", "date", "short"),
     spec("mimeType")
   ].map((field) => [field.name, field])
@@ -178,14 +171,6 @@ export function carryFields(type: SourceItemType): string[] {
     .filter((field) => field.carry)
     .map((field) => field.name);
 }
-
-/** The width class of a field's control (tokens of the spacing scale, never a raw pixel value). */
-export const widthClass: Readonly<Record<FieldWidth, string>> = {
-  number: "w-24",
-  short: "w-40",
-  identifier: "w-60",
-  full: "w-full"
-};
 
 export const fieldLabelKey = (name: string): MessageKey =>
   `import.metadataFields.${name}` as MessageKey;

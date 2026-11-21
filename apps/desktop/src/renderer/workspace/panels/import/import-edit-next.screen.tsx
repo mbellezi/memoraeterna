@@ -20,11 +20,16 @@ const sourceId = sourceFixtureAddress.replace("memora://source/", "");
 /** The Source panel's "Editar fonte" opens this address. */
 const address = `memora://import?source=${sourceId}`;
 const noop = () => undefined;
-/** Two fields changed, as the design draws it: the dots and the footer count agree. */
-const changes: NonNullable<SourceEditFormProps["initialChanges"]> = {
-  subtitle: "Notas da aula",
-  tags: "memória, testagem"
-};
+/**
+ * Two fields changed, as the design draws it: the dots and the footer count agree; in the run's
+ * language. A source generating notes is locked before any typing (9d), so it has none.
+ */
+const changes: NonNullable<SourceEditFormProps["initialChanges"]> | null =
+  block === "processing"
+    ? null
+    : t.locale === "pt-BR"
+      ? { subtitle: "Notas da aula", tags: "memória, testagem" }
+      : { subtitle: "Lecture notes", tags: "memory, testing" };
 
 export const fixtures: ScreenModule["fixtures"] = {
   // "Editar fonte" (frame 9a) with two fields changed: the dots and the footer count agree.
@@ -58,7 +63,7 @@ function ImportEditNextScreen() {
           onOpen={noop}
           onCancel={noop}
           portal={false}
-          editChanges={changes}
+          {...(changes ? { editChanges: changes } : {})}
           {...(block ? { editBlock: block } : {})}
         />
       )}

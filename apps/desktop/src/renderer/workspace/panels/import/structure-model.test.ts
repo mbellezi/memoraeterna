@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { structureSaveInputSchema } from "../../../../shared/ipc";
+
 import { sertoesMissingParent, sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
 import {
   applyCutoff,
@@ -192,7 +194,7 @@ describe("the structure editor's model, on the detector's shape", () => {
     expect(problem.code).toBe("overlap");
     if (problem.code !== "overlap") return;
     expect(problem.inside.title).toBe("A luta");
-    expect(problem.fix?.startPage).toBe(598);
+    expect(problem.fix).toMatchObject({ kind: "start", startPage: 598 });
     const fixed = fixProblem(withProblem, problem);
     expect(blockingProblems(fixed)).toEqual([]);
     expect(byTitle(fixed, "Notas à 2ª edição").startPage).toBe(598);
@@ -211,5 +213,108 @@ describe("the structure editor's model, on the detector's shape", () => {
   it("drops the ids an earlier confirm stored on a division", () => {
     const stored = { ...divisions[0]!, childSourceItemId: "a", childDocumentId: "b" };
     expect(toCandidate(stored)).toEqual(divisions[0]);
+  });
+
+  it("skips an overlapping row whose pages end before the part does, never a reversed range (review r3 A3)", () => {
+    const withProblem = sertoesWithProblem.divisions.map(toCandidate);
+    const notas = byTitle(withProblem, "Notas à 2ª edição");
+    // The row ends on p. 595, before "A luta" ends (597): starting it on p. 598 would reverse it.
+    const short = withProblem.map((division) =>
+      division.id === notas.id ? { ...division, endPage: 595 } : division
+    );
+    const problem = rowProblems(short).get(notas.id)!;
+    expect(problem.code === "overlap" && problem.fix).toEqual({ kind: "skip" });
+    const fixed = fixProblem(short, problem);
+    expect(blockingProblems(fixed)).toEqual([]);
+    expect(isSkipped(fixed, byTitle(fixed, "Notas à 2ª edição"))).toBe(true);
+    expect(() => parses(fixed)).not.toThrow();
+  });
+
+  it("joins only rows of the same role (review r3 B4)", () => {
+    // "Introdução" is a source; "Método" is a source too: they join. A source never joins a heading.
+    expect(mergeTarget(paper, "p-Método")?.id).toBe("p-Introdução");
+    const headed = paper.map((division) =>
+      division.id === "p-Método" ? { ...division, isProcessable: false } : division
+    );
+    expect(roleOf(headed, byTitle(headed, "Método"))).toBe("heading");
+    expect(mergeTarget(headed, "p-Método")).toBeNull();
+    expect(mergeTarget(headed, "p-Resultados")).toBeNull();
+  });
+});
+
+/** What the editor sends to `saveStructure` and `confirmStructure`, parsed by the IPC schema. */
+function parses(list: readonly Division[]) {
+  structureSaveInputSchema.parse({
+    structureId: "00000000-0000-4000-8000-000000000001",
+    divisions: list
+  });
+}
+
+/** Every single action the editor offers on a list, as the editor would call it. */
+function everyAction(
+  list: Division[],
+  boundaries: Parameters<typeof boundariesInside>[0]
+): Array<[string, Division[]]> {
+  const results: Array<[string, Division[]]> = [];
+  for (const division of list) {
+    const name = division.title;
+    results.push([`rename ${name}`, rename(list, division.id, `${name} (2)`)]);
+    if (canSkip(list, division)) {
+      results.push([`skip ${name}`, setSkipped(list, division.id, true)]);
+      results.push([`include ${name}`, setSkipped(list, division.id, false)]);
+    }
+    results.push([`up ${name}`, move(list, division.id, -1)]);
+    results.push([`down ${name}`, move(list, division.id, 1)]);
+    results.push([`merge ${name}`, mergeWithPrevious(list, division.id)]);
+    for (const boundary of boundariesInside(boundaries, division))
+      results.push([
+        `split ${name} at ${boundary.offset}`,
+        splitAt(list, division.id, boundary, "00000000-0000-4000-8000-0000000000ff").divisions
+      ]);
+  }
+  for (const level of new Set(list.map((division) => division.level)))
+    results.push([`cut-off ${level}`, applyCutoff(list, level)]);
+  for (const problem of rowProblems(list).values())
+    results.push([`fix ${problem.id}`, fixProblem(list, problem)]);
+  return results;
+}
+
+describe("every structure the editor can send parses with the IPC schema (review r3 A3)", () => {
+  const withProblem = sertoesWithProblem.divisions.map(toCandidate);
+  const notas = byTitle(withProblem, "Notas à 2ª edição");
+  const fixtures: Array<[string, Division[], Parameters<typeof boundariesInside>[0]]> = [
+    ["Os sertões", divisions, sertoesStructure],
+    ["the overlap", withProblem, sertoesWithProblem],
+    [
+      "the overlap ending early",
+      withProblem.map((division) =>
+        division.id === notas.id ? { ...division, endPage: 595 } : division
+      ),
+      sertoesWithProblem
+    ],
+    ["the missing parent", sertoesMissingParent.divisions.map(toCandidate), sertoesMissingParent],
+    [
+      "a paper",
+      // The ids as main makes them (ASCII): the fixture's readable ids carry accents.
+      paper.map((division) => ({
+        ...division,
+        id: `paper-${division.position}`,
+        parentId: division.parentId
+          ? `paper-${paper.findIndex((item) => item.id === division.parentId)}`
+          : null
+      })),
+      { boundaries: [] }
+    ]
+  ];
+
+  it.each(fixtures)("%s, after any single action and after any two", (_, list, boundaries) => {
+    expect(() => parses(list)).not.toThrow();
+    for (const [action, next] of everyAction(list, boundaries)) {
+      expect(() => parses(next), action).not.toThrow();
+      // A fix or a split opens new actions: one more step from each must still parse.
+      if (action.startsWith("fix") || action.startsWith("split"))
+        for (const [second, after] of everyAction(next, boundaries))
+          expect(() => parses(after), `${action}, then ${second}`).not.toThrow();
+    }
   });
 });

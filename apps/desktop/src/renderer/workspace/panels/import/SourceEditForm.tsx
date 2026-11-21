@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Copy, Info, Lock, Network, RefreshCw } from "lucide-react";
+import { AlertTriangle, Clock, Copy, Info, Lock, Network, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Kbd } from "../../../components/ui/kbd";
 import {
   buildDescriptor,
@@ -54,6 +55,8 @@ export interface SourceEditFormProps {
   initialBlock?: EditBlock;
   /** A screen or a test starts with these values changed (the frames' "2 alterações"). */
   initialChanges?: FormValues;
+  /** Tests and the screens tool render the leave question in place. */
+  portal?: boolean;
 }
 
 function startValues(source: SourceDetail): FormValues {
@@ -105,7 +108,8 @@ export function SourceEditForm({
   onCancel,
   onDirtyChange,
   initialBlock = null,
-  initialChanges
+  initialChanges,
+  portal = true
 }: SourceEditFormProps) {
   const [source, setSource] = useState(opened);
   const initial = useMemo(() => startValues(source), [source]);
@@ -132,12 +136,14 @@ export function SourceEditForm({
   const [copied, setCopied] = useState(false);
   const [textOverNewer, setTextOverNewer] = useState(false);
   const [place, setPlace] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState(false);
   const fields = detailFields(source.type);
   const order = ["title", ...fields.map((field) => field.name)];
   const changed = changedFields(initial, values, order);
   const contentChanged = content !== originalContent;
   const dirty = changed.length > 0 || contentChanged;
-  const readOnly = block === "processing" || saving;
+  const locked = block === "processing";
+  const readOnly = locked || saving;
   const coverAssetId =
     isRecord(descriptorRecord.cover) && typeof descriptorRecord.cover.assetId === "string"
       ? descriptorRecord.cover.assetId
@@ -147,7 +153,22 @@ export function SourceEditForm({
     [source.type, values, coverAssetId, provenance, touched]
   );
   const titleMissing = !values.title?.trim();
-  const canSave = dirty && !block && !saving && descriptor.success && !titleMissing;
+  // A source keeps text: clearing all of it is a field error with its reason, never a save that
+  // main refuses with an unknown error.
+  const textEmpty = contentChanged && !content.trim();
+  const canSave = dirty && !block && !saving && descriptor.success && !titleMissing && !textEmpty;
+  /** Leaving with changes asks first (frame 9b); with none, or after a save, it just closes. */
+  const leave = () => {
+    if (!onCancel) return;
+    if (dirty && !locked) setLeaving(true);
+    else onCancel();
+  };
+  const firstChanged = changed.find((name) => name !== "title");
+  const showChanged = () => {
+    const field = document.getElementById(`edit-${firstChanged}`);
+    field?.scrollIntoView?.({ block: "center" });
+    field?.focus();
+  };
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -258,9 +279,11 @@ export function SourceEditForm({
         ? t(failure)
         : titleMissing
           ? t("import.edit.titleRequired")
-          : textOverNewer && contentChanged
-            ? t("import.edit.textOverNewer")
-            : null;
+          : textEmpty
+            ? t("import.edit.textEmpty")
+            : textOverNewer && contentChanged
+              ? t("import.edit.textOverNewer")
+              : null;
 
   return (
     <ImportPageFrame
@@ -281,8 +304,13 @@ export function SourceEditForm({
           <ImportFooter
             {...(statusLine ? { status: statusLine } : {})}
             note={
-              block === "processing" ? null : dirty ? (
-                <span className="inline-flex items-center gap-2">
+              locked ? (
+                <span className="inline-flex items-center gap-2 [&>svg]:size-4 [&>svg]:shrink-0">
+                  <Clock aria-hidden="true" />
+                  {t("import.edit.lockedFooter")}
+                </span>
+              ) : dirty ? (
+                <span className="inline-flex flex-wrap items-center gap-x-2">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
                   {t(changedNames.length === 1 ? "import.edit.unsavedOne" : "import.edit.unsaved", {
                     values: {
@@ -290,37 +318,59 @@ export function SourceEditForm({
                       fields: changedNames.join(t("import.edit.listJoin"))
                     }
                   })}
+                  {firstChanged ? (
+                    // Below 60rem the details sit under the text: this reaches the changed field.
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="min-h-0 px-0 py-0 @min-[60rem]/import:hidden"
+                      onClick={showChanged}
+                    >
+                      {t("import.edit.showChanged")}
+                    </Button>
+                  ) : null}
                 </span>
               ) : (
                 t("import.edit.noChanges")
               )
             }
             actions={
-              block === "processing" ? (
-                <Button variant="secondary" onClick={onCancel}>
-                  {t("shell.actions.close")}
-                </Button>
-              ) : (
-                <>
-                  {onCancel ? (
-                    <Button variant="secondary" disabled={saving} onClick={onCancel}>
-                      {t("shell.actions.cancel")}
-                      <Kbd>Esc</Kbd>
-                    </Button>
-                  ) : null}
-                  <FooterPrimary disabled={!canSave} onClick={() => void save()}>
-                    {t(saving ? "import.edit.saving" : "import.edit.save")}
-                  </FooterPrimary>
-                </>
-              )
+              <>
+                {onCancel ? (
+                  <Button variant="secondary" disabled={saving} onClick={leave}>
+                    {t(locked ? "shell.actions.close" : "shell.actions.cancel")}
+                    <Kbd>Esc</Kbd>
+                  </Button>
+                ) : null}
+                <FooterPrimary disabled={!canSave} onClick={() => void save()}>
+                  {t(saving ? "import.edit.saving" : "import.edit.save")}
+                </FooterPrimary>
+              </>
             }
+          />
+          <ConfirmDialog
+            t={t}
+            open={leaving}
+            onOpenChange={setLeaving}
+            title={t("import.leave.title")}
+            description={t("import.leave.editBody")}
+            confirmLabel={t("import.leave.confirm")}
+            danger
+            portal={portal}
+            onConfirm={() => {
+              onCancel?.();
+              return null;
+            }}
           />
         </>
       }
     >
       <div
         onKeyDown={(event) => {
-          if (event.key === "Escape" && onCancel && !event.defaultPrevented) onCancel();
+          if (event.key === "Escape" && onCancel && !event.defaultPrevented) {
+            event.preventDefault();
+            leave();
+          }
         }}
       >
         {block === "processing" ? (
@@ -348,7 +398,7 @@ export function SourceEditForm({
               ) : null}
               <label htmlFor="edit-title" className="-mb-1 flex items-center gap-1.5">
                 <SectionLabel>{t("import.metadataFields.title")}</SectionLabel>
-                {changed.includes("title") ? (
+                {changed.includes("title") && !locked ? (
                   <span
                     aria-label={t("import.edit.changedField")}
                     className="size-1.5 rounded-full bg-accent"
@@ -364,7 +414,8 @@ export function SourceEditForm({
                 onChange={(event) => set("title", event.target.value)}
                 className={cn(
                   "-mt-1 w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug text-foreground",
-                  "outline-none focus-visible:border-accent read-only:border-border"
+                  "outline-none focus-visible:border-accent read-only:border-border",
+                  locked && "border-transparent read-only:border-transparent"
                 )}
               />
               <MetaLine>
@@ -389,6 +440,7 @@ export function SourceEditForm({
                   showLabel
                   value={content}
                   readOnly={readOnly}
+                  locked={locked}
                   onChange={setContent}
                 />
               </div>
@@ -403,8 +455,9 @@ export function SourceEditForm({
                 fields={fields}
                 values={values}
                 onChange={set}
-                changed={new Set(changed)}
+                changed={new Set(locked ? [] : changed)}
                 disabled={readOnly}
+                locked={locked}
               />
               <p className="m-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
                 <Info aria-hidden="true" />

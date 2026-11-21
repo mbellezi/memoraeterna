@@ -109,6 +109,7 @@ export function ImportTextEditor({
   onChange,
   required = false,
   readOnly = false,
+  locked = false,
   minRows = 12,
   placeholder,
   after
@@ -122,6 +123,8 @@ export function ImportTextEditor({
   onChange: (value: string) => void;
   required?: boolean;
   readOnly?: boolean;
+  /** Locked for a while (a source generating notes, 9d): the text reads as a page, no toolbar. */
+  locked?: boolean;
   minRows?: number;
   placeholder?: string;
   /** A quiet line under the text ("Sem texto, o livro é salvo com a ficha e a capa…"). */
@@ -190,7 +193,10 @@ export function ImportTextEditor({
         {label}
         {required && showLabel ? " *" : ""}
       </label>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border pb-2">
+      <div
+        hidden={locked}
+        className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border pb-2"
+      >
         {tools(t).map(({ key, icon: Icon, divider, run }) => (
           <Fragment key={key}>
             {divider ? <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" /> : null}
@@ -240,7 +246,7 @@ export function ImportTextEditor({
           ref={area}
           id={id}
           value={value}
-          readOnly={readOnly}
+          readOnly={readOnly || locked}
           required={required}
           rows={minRows}
           spellCheck

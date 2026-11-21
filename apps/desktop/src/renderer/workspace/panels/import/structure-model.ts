@@ -226,9 +226,10 @@ export function move(divisions: Division[], id: string, offset: -1 | 1): Divisio
 }
 
 /**
- * The row "Unir ao anterior" joins: the nearest sibling before it that is not skipped, when the
- * text between them runs on without a gap (skipped rows in between are taken in). Null when there
- * is none, so the action is off and says why.
+ * The row "Unir ao anterior" joins: the nearest sibling before it that is not skipped, when it has
+ * the same role (a source with a source, a heading with a heading) and the text between them runs
+ * on without a gap (skipped rows in between are taken in). Null when there is none, so the action
+ * is off and says why.
  */
 export function mergeTarget(divisions: readonly Division[], id: string): Division | null {
   const index = divisions.findIndex((division) => division.id === id);
@@ -244,6 +245,7 @@ export function mergeTarget(divisions: readonly Division[], id: string): Divisio
       between.unshift(candidate);
       continue;
     }
+    if (roleOf(divisions, candidate) !== roleOf(divisions, selected)) return null;
     let cursor = candidate.markdownEnd;
     for (const row of [...between, selected]) {
       if (cursor !== undefined && row.markdownStart !== undefined && row.markdownStart !== cursor)
@@ -263,7 +265,9 @@ export function mergeWithPrevious(divisions: Division[], id: string): Division[]
   const merged: Division = {
     ...target,
     endSelector: selected.endSelector,
-    ...(selected.endPage === undefined ? {} : { endPage: selected.endPage }),
+    ...(selected.endPage === undefined
+      ? {}
+      : { endPage: Math.max(selected.endPage, target.startPage ?? selected.endPage) }),
     ...(selected.markdownEnd === undefined ? {} : { markdownEnd: selected.markdownEnd }),
     evidence: [
       ...target.evidence,
@@ -316,12 +320,20 @@ export function splitAt(
     boundary.offset >= selected.markdownEnd
   )
     return { divisions, newId: id };
+  // The boundary's page, kept inside the row's own pages so neither half has a reversed range.
+  const page =
+    boundary.page === undefined
+      ? undefined
+      : Math.min(
+          Math.max(boundary.page, selected.startPage ?? boundary.page),
+          selected.endPage ?? boundary.page
+        );
   const first: Division = {
     ...selected,
     markdownEnd: boundary.offset,
     endSelector: { ...selected.endSelector, offset: boundary.offset },
-    ...(boundary.page !== undefined && selected.startPage !== undefined
-      ? { endPage: Math.max(selected.startPage, boundary.page - 1) }
+    ...(page !== undefined && selected.startPage !== undefined
+      ? { endPage: Math.max(selected.startPage, page - 1) }
       : {}),
     // The person placed this boundary: neither side is a guess any more.
     confidence: 1,
@@ -333,7 +345,7 @@ export function splitAt(
     title: boundary.label.trim() || selected.title,
     markdownStart: boundary.offset,
     startSelector: { ...selected.startSelector, offset: boundary.offset },
-    ...(boundary.page !== undefined ? { startPage: boundary.page } : {}),
+    ...(page !== undefined ? { startPage: page } : {}),
     evidence: [
       ...selected.evidence,
       { kind: "manual-split", source: "user", score: 1, metadata: {} }
@@ -391,8 +403,12 @@ export type RowProblem =
       id: string;
       /** The row whose text this one starts in: the outermost one still holding the start. */
       inside: Division;
-      /** Where the fix starts the row: right after `inside`; null when that leaves no text. */
-      fix: { markdownStart: number; startPage?: number } | null;
+      /**
+       * The fix: start the row right after `inside`, or, when that leaves no text or no valid page
+       * range (the row ends before the page after `inside`), skip the row (its text stays in
+       * `inside`). Never a range the IPC schema refuses.
+       */
+      fix: { kind: "start"; markdownStart: number; startPage?: number } | { kind: "skip" };
     }
   | { code: "missing_parent" | "cycle"; id: string }
   | { code: "duplicate_position"; id: string };
@@ -424,13 +440,18 @@ export function rowProblems(divisions: readonly Division[]): Map<string, RowProb
       );
       const inside = holding.at(-1) ?? previous;
       const fixStart = Math.max(inside.markdownEnd ?? 0, previous.markdownEnd ?? 0);
-      const fix =
-        current.markdownEnd !== undefined && fixStart < current.markdownEnd
+      const startPage = inside.endPage !== undefined ? inside.endPage + 1 : undefined;
+      const textLeft = current.markdownEnd !== undefined && fixStart < current.markdownEnd;
+      const pagesValid =
+        startPage === undefined || current.endPage === undefined || startPage <= current.endPage;
+      const fix: Extract<RowProblem, { code: "overlap" }>["fix"] =
+        textLeft && pagesValid
           ? {
+              kind: "start",
               markdownStart: fixStart,
-              ...(inside.endPage !== undefined ? { startPage: inside.endPage + 1 } : {})
+              ...(startPage !== undefined ? { startPage } : {})
             }
-          : null;
+          : { kind: "skip" };
       found.set(current.id, { code: "overlap", id: current.id, inside, fix });
     } else if (issue.code === "missing_parent" || issue.code === "cycle") {
       const id = issue.divisionIds[0];
@@ -446,8 +467,13 @@ export function rowProblems(divisions: readonly Division[]): Map<string, RowProb
 /** Applies the fix a row's problem proposes ("Começar na p. 598", "Mover para o nível principal"). */
 export function fixProblem(divisions: Division[], problem: RowProblem): Division[] {
   if (problem.code === "duplicate_position") return renumber(divisions);
-  if (problem.code === "overlap" && !problem.fix) return divisions;
-  const fix = problem.code === "overlap" ? problem.fix : null;
+  if (problem.code === "overlap" && problem.fix.kind === "skip")
+    return divisions.map((division) =>
+      division.id === problem.id
+        ? { ...division, isProcessable: false, reviewStatus: "rejected" as const }
+        : division
+    );
+  const fix = problem.code === "overlap" && problem.fix.kind === "start" ? problem.fix : null;
   return divisions.map((division) => {
     if (division.id !== problem.id) return division;
     if (fix)

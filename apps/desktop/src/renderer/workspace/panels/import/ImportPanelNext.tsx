@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -10,6 +10,8 @@ import type {
   FileStructurePreview,
   IngestionResult
 } from "../../../../shared/ipc";
+import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { watchImportProgress } from "../../../lib/bus-followers";
 import { useWriterRouteReady } from "../../../lib/writer-route";
 import { descriptorFromFile } from "../../add/add-descriptor";
@@ -65,7 +67,13 @@ type Phase =
       committed?: boolean;
     }
   | { name: "readError"; reason: ReadError }
-  | { name: "importFailed"; message: MessageKey; file: FileMetadataExtractionResult }
+  | {
+      name: "importFailed";
+      message: MessageKey;
+      file: FileMetadataExtractionResult;
+      /** What the Library holds for the file after the failure (main may have stored it). */
+      stored: { id: string; title: string } | null;
+    }
   | { name: "fileDetails"; file: FileMetadataExtractionResult; draft?: ComposerDraft }
   | {
       name: "structure";
@@ -169,6 +177,17 @@ export function ImportPanelNext({
   const [reviewPressed, setReviewPressed] = useState(false);
   const runId = useRef<string | null>(null);
   const mounted = useRef(true);
+  /** A save that came back: a retry re-reads what it made and never creates again. */
+  const savedResult = useRef<IngestionResult | null>(null);
+  const [savedSource, setSavedSource] = useState<IngestionResult | null>(null);
+  const remember = (result: IngestionResult | null) => {
+    savedResult.current = result;
+    setSavedSource(result);
+  };
+  /** The newest duplicate check; an older answer that lands later is dropped. */
+  const confirmToken = useRef(0);
+  /** A discard waiting for "Descartar e sair" (the panel's own leave question, frame 9b). */
+  const [leaveTo, setLeaveTo] = useState<{ run: () => void } | null>(null);
   const recents = useRecentImports(active && phase.name === "start");
 
   // The plan (a custom one included) as it is when a file is chosen (F10).
@@ -233,7 +252,9 @@ export function ImportPanelNext({
 
   // Esc on the start page and on a read error closes the panel, as their footers print; a sheet
   // or a dialog that took the key first keeps it.
-  const escapeCloses = (phase.name === "start" || phase.name === "readError") && !optionsOpen;
+  const escapeCloses =
+    (phase.name === "start" || phase.name === "readError" || phase.name === "importFailed") &&
+    !optionsOpen;
   useEffect(() => {
     if (!active || !onCancel || !escapeCloses) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -258,7 +279,7 @@ export function ImportPanelNext({
   async function chooseFile() {
     const requestId = window.crypto.randomUUID();
     runId.current = requestId;
-    savedResult.current = null;
+    remember(null);
     reviewRequested.current = options.reviewStructure;
     setReviewPressed(options.reviewStructure);
     setFailure(null);
@@ -302,15 +323,25 @@ export function ImportPanelNext({
       if (result) saved(result.sourceItemId, savedStatus(result));
       else if (mounted.current) setPhase({ name: "start" });
     } catch (error) {
-      // The file was read: a failure now is the import's, with its own words (main may have
-      // stored the source before it failed, so the page never says nothing was made).
+      // The file was read: a failure now is the import's, with its own words. Main may have
+      // stored the source before it failed, so the Library is asked: the page then says either
+      // where the source is or that nothing was made.
+      const message = errorMessageKey(error);
+      const stored = await window.app.ingestion
+        .findDuplicate({ descriptor: descriptorFromFile(file), fileToken: file.fileToken })
+        .catch(() => null);
       if (mounted.current)
-        setPhase({ name: "importFailed", message: errorMessageKey(error), file });
+        setPhase({
+          name: "importFailed",
+          message,
+          file,
+          stored: stored ? { id: stored.id, title: stored.title } : null
+        });
     }
   }
 
   function openComposer(origin: StartOrigin) {
-    savedResult.current = null;
+    remember(null);
     setComposeKind(
       origin === "note"
         ? { kind: "PersonalNote", focus: "text" }
@@ -365,8 +396,6 @@ export function ImportPanelNext({
   }
 
   const fileOfConfirm = useRef<FileMetadataExtractionResult | null>(null);
-  /** A save that came back: a retry re-reads its structure and never creates again. */
-  const savedResult = useRef<IngestionResult | null>(null);
 
   async function toConfirm(draft: ComposerDraft, file: FileMetadataExtractionResult | null = null) {
     const descriptor = descriptorOf(draft);
@@ -375,6 +404,7 @@ export function ImportPanelNext({
       return;
     }
     fileOfConfirm.current = file;
+    const token = ++confirmToken.current;
     setFailure(null);
     setDuplicate(null);
     setCheckFailed(false);
@@ -382,17 +412,18 @@ export function ImportPanelNext({
     setChecking(true);
     setPhase({ name: "confirm", draft });
     try {
-      setDuplicate(
-        await window.app.ingestion.findDuplicate({
-          descriptor: descriptor.data,
-          ...(file ? { fileToken: file.fileToken } : { content: draft.content })
-        })
-      );
+      const found = await window.app.ingestion.findDuplicate({
+        descriptor: descriptor.data,
+        ...(file ? { fileToken: file.fileToken } : { content: draft.content })
+      });
+      if (token !== confirmToken.current || !mounted.current) return;
+      setDuplicate(found);
     } catch {
+      if (token !== confirmToken.current || !mounted.current) return;
       setDuplicate(null);
       setCheckFailed(true);
     } finally {
-      setChecking(false);
+      if (token === confirmToken.current && mounted.current) setChecking(false);
     }
   }
 
@@ -440,7 +471,7 @@ export function ImportPanelNext({
         setPhase({ name: "start" });
         return;
       }
-      savedResult.current = result;
+      remember(result);
       if (result.requiresStructureReview && result.structureId && !result.duplicate) {
         await openStoredStructure(result, draft);
         return;
@@ -476,7 +507,7 @@ export function ImportPanelNext({
       setPhase({ name: "start" });
       return null;
     }
-    savedResult.current = result;
+    remember(result);
     if (result.duplicate || !result.requiresStructureReview || !result.structureId) {
       saved(result.sourceItemId, savedStatus(result));
       return null;
@@ -563,11 +594,15 @@ export function ImportPanelNext({
         failure={phase.name === "compose" ? failure : null}
         onContinue={(draft) => void toConfirm(draft)}
         onCancel={() => {
-          if (initialKind) onCancel?.();
-          else {
-            setComposeKind(null);
-            setPhase({ name: "start" });
-          }
+          const discard = () => {
+            if (initialKind) onCancel?.();
+            else {
+              setComposeKind(null);
+              setPhase({ name: "start" });
+            }
+          };
+          if (composerDirty) setLeaveTo({ run: discard });
+          else discard();
         }}
         onDirtyChange={setComposerDirty}
         {...(onOpenSettings ? { onOpenSettings } : {})}
@@ -575,139 +610,208 @@ export function ImportPanelNext({
     </div>
   ) : null;
 
-  switch (phase.name) {
-    case "start":
-      return (
-        <ImportStart
-          t={t}
-          modeName={modeName}
-          optionsDetail={t("import.flow.optionsDetail", { values: { mode: modeName } })}
-          optionsOpen={optionsOpen}
-          reviewStructure={options.reviewStructure}
-          recents={recents}
-          onToggleOptions={() => setOptionsOpen(!optionsOpen)}
-          onChooseFile={() => void chooseFile()}
-          onOrigin={openComposer}
-          {...(onOpenSource ? { onOpenSource } : {})}
-          {...(onCancel ? { onCancel } : {})}
-          sheet={optionsSheet}
-        />
-      );
-    case "reading":
-      return (
-        <FileReading
-          t={t}
-          progress={phase.progress}
-          modeName={modeName}
-          file={phase.file ?? null}
-          committed={phase.committed ?? false}
-          reviewRequested={reviewPressed}
-          onReview={() => {
-            if (phase.committed) return;
-            reviewRequested.current = !reviewRequested.current;
-            setReviewPressed(reviewRequested.current);
-          }}
-          {...(onCancel ? { onClose: onCancel } : {})}
-        />
-      );
-    case "readError":
-      return (
-        <FileReadError
-          t={t}
-          reason={phase.reason}
-          fileName={null}
-          onChooseAgain={() => void chooseFile()}
-          {...(onCancel ? { onClose: onCancel } : {})}
-        />
-      );
-    case "importFailed":
-      return (
-        <FileImportFailed
-          t={t}
-          message={phase.message}
-          file={phase.file}
-          onChooseAgain={() => void chooseFile()}
-          {...(onCancel ? { onClose: onCancel } : {})}
-        />
-      );
-    case "fileDetails":
-      return (
-        <Composer
-          key={phase.file.fileToken}
-          t={t}
-          file={phase.file}
-          initialKind={suggestedFileType(phase.file)}
-          draft={phase.draft ?? null}
-          enrichmentEnabled={metadataEnrichmentEnabled}
-          modeName={modeName}
-          busy={busy}
-          failure={failure}
-          onContinue={(draft) => void continueFile(phase.file, draft)}
-          onCancel={() => setPhase({ name: "start" })}
-          {...(onOpenSettings ? { onOpenSettings } : {})}
-        />
-      );
-    case "structure": {
-      const origin = phase.origin;
-      return (
-        <StructureEditor
-          t={t}
-          structure={phase.structure}
-          sourceTitle={phase.draft.values.title ?? ""}
-          {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
-          modeName={modeName}
-          busy={busy}
-          failure={failure ? t(failure) : null}
-          onImport={(divisions) => void importStructure(phase, divisions)}
-          onLater={(divisions) => void keepStructure(phase, divisions)}
-          onEdited={setStructureEdited}
-          {...(origin.kind === "file"
-            ? {
-                onBack: () => {
-                  setFailure(null);
-                  setPhase({ name: "fileDetails", file: origin.file, draft: phase.draft });
+  /** "Abrir" on the source a save left in the Library. */
+  const openSaved =
+    savedSource && onOpenSource ? (
+      <Button
+        variant="link"
+        size="sm"
+        className="min-h-0 px-1 py-0"
+        onClick={() => onOpenSource(savedSource.sourceItemId)}
+      >
+        {t("import.flow.open")}
+      </Button>
+    ) : null;
+
+  const leaveDialog = (
+    <ConfirmDialog
+      t={t}
+      open={leaveTo !== null}
+      onOpenChange={(open) => !open && setLeaveTo(null)}
+      title={t("import.leave.title")}
+      description={t("import.leave.draftBody")}
+      confirmLabel={t("import.leave.confirm")}
+      danger
+      portal={portal}
+      onConfirm={() => {
+        leaveTo?.run();
+        return null;
+      }}
+    />
+  );
+
+  const page = ((): ReactNode => {
+    switch (phase.name) {
+      case "start":
+        return (
+          <ImportStart
+            t={t}
+            modeName={modeName}
+            optionsDetail={t("import.flow.optionsDetail", { values: { mode: modeName } })}
+            optionsOpen={optionsOpen}
+            reviewStructure={options.reviewStructure}
+            recents={recents}
+            onToggleOptions={() => setOptionsOpen(!optionsOpen)}
+            onChooseFile={() => void chooseFile()}
+            onOrigin={openComposer}
+            {...(onOpenSource ? { onOpenSource } : {})}
+            {...(onCancel ? { onCancel } : {})}
+            sheet={optionsSheet}
+          />
+        );
+      case "reading":
+        return (
+          <FileReading
+            t={t}
+            progress={phase.progress}
+            modeName={modeName}
+            file={phase.file ?? null}
+            committed={phase.committed ?? false}
+            reviewRequested={reviewPressed}
+            onReview={() => {
+              if (phase.committed) return;
+              reviewRequested.current = !reviewRequested.current;
+              setReviewPressed(reviewRequested.current);
+            }}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "readError":
+        return (
+          <FileReadError
+            t={t}
+            reason={phase.reason}
+            fileName={null}
+            onChooseAgain={() => void chooseFile()}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "importFailed":
+        return (
+          <FileImportFailed
+            t={t}
+            message={phase.message}
+            file={phase.file}
+            stored={phase.stored}
+            onChooseAgain={() => void chooseFile()}
+            {...(onOpenSource ? { onOpenSource } : {})}
+            {...(onCancel ? { onClose: onCancel } : {})}
+          />
+        );
+      case "fileDetails":
+        return (
+          <Composer
+            key={phase.file.fileToken}
+            t={t}
+            file={phase.file}
+            initialKind={suggestedFileType(phase.file)}
+            draft={phase.draft ?? null}
+            enrichmentEnabled={metadataEnrichmentEnabled}
+            modeName={modeName}
+            busy={busy}
+            failure={failure}
+            onContinue={(draft) => void continueFile(phase.file, draft)}
+            onCancel={() => setLeaveTo({ run: () => setPhase({ name: "start" }) })}
+            {...(onOpenSettings ? { onOpenSettings } : {})}
+          />
+        );
+      case "structure": {
+        const origin = phase.origin;
+        return (
+          <StructureEditor
+            t={t}
+            structure={phase.structure}
+            sourceTitle={phase.draft.values.title ?? ""}
+            {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
+            modeName={modeName}
+            busy={busy}
+            failure={
+              failure ? (
+                savedSource ? (
+                  <>
+                    {t(failure)}{" "}
+                    {t("import.confirm.savedWhere", {
+                      values: { title: phase.draft.values.title ?? "" }
+                    })}
+                    {openSaved}
+                  </>
+                ) : (
+                  t(failure)
+                )
+              ) : null
+            }
+            onImport={(divisions) => void importStructure(phase, divisions)}
+            onLater={(divisions) => void keepStructure(phase, divisions)}
+            onEdited={setStructureEdited}
+            {...(origin.kind === "file" && !savedSource
+              ? {
+                  onBack: () => {
+                    setFailure(null);
+                    setPhase({ name: "fileDetails", file: origin.file, draft: phase.draft });
+                  }
                 }
-              }
-            : {})}
-        />
-      );
+              : {})}
+          />
+        );
+      }
+      case "confirm": {
+        const descriptor = descriptorOf(phase.draft);
+        const text = phase.draft.content.trim();
+        return (
+          <>
+            {composer}
+            {descriptor.success ? (
+              <ConfirmStep
+                t={t}
+                descriptor={descriptor.data}
+                words={text ? text.split(/\s+/).length : 0}
+                duplicate={duplicate}
+                checking={checking}
+                checkFailed={checkFailed}
+                policy={policy}
+                onPolicy={setPolicy}
+                modeName={modeName}
+                busy={busy}
+                failure={failure ? t(failure) : null}
+                saved={
+                  savedSource
+                    ? { title: descriptor.data.title, sourceItemId: savedSource.sourceItemId }
+                    : null
+                }
+                {...(onOpenSource ? { onOpenSource } : {})}
+                onBack={() => {
+                  confirmToken.current += 1;
+                  setFailure(null);
+                  if (fileOfConfirm.current)
+                    setPhase({
+                      name: "fileDetails",
+                      file: fileOfConfirm.current,
+                      draft: phase.draft
+                    });
+                  else setPhase({ name: "compose" });
+                }}
+                onSave={() => void save(phase.draft)}
+              />
+            ) : null}
+          </>
+        );
+      }
+      case "compose":
+        // The same shape as the confirmation's (the composer first): "Voltar" from the
+        // confirmation finds the composer still mounted, with what was typed.
+        return (
+          <>
+            {composer}
+            {null}
+          </>
+        );
     }
-    case "confirm": {
-      const descriptor = descriptorOf(phase.draft);
-      const text = phase.draft.content.trim();
-      return (
-        <>
-          {composer}
-          {descriptor.success ? (
-            <ConfirmStep
-              t={t}
-              descriptor={descriptor.data}
-              words={text ? text.split(/\s+/).length : 0}
-              duplicate={duplicate}
-              checking={checking}
-              checkFailed={checkFailed}
-              policy={policy}
-              onPolicy={setPolicy}
-              modeName={modeName}
-              busy={busy}
-              failure={failure ? t(failure) : null}
-              onBack={() => {
-                setFailure(null);
-                if (fileOfConfirm.current)
-                  setPhase({
-                    name: "fileDetails",
-                    file: fileOfConfirm.current,
-                    draft: phase.draft
-                  });
-                else setPhase({ name: "compose" });
-              }}
-              onSave={() => void save(phase.draft)}
-            />
-          ) : null}
-        </>
-      );
-    }
-    case "compose":
-      return composer;
-  }
+  })();
+
+  return (
+    <>
+      {page}
+      {leaveDialog}
+    </>
+  );
 }
