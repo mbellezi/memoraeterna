@@ -127,11 +127,18 @@ export const arvoreTwoLevelWidth = 640;
 const chartHeightMin = 320;
 const chartHeightMax = 900;
 /**
- * The page around the drawing (the Map's header, the frame's kicker and headline, the key's two
- * lines): one fixed reserve, so the drawing's height, and so its blocks, never depend on the words of
- * a language (round 3, §1). 1440×900 draws 580 px.
+ * The page around the drawing before it is measured (a server render, a test): the Map's header, the
+ * frame's kicker and headline, the key's first line. 1440×900 draws 580 px.
  */
 export const chartReserve = 320;
+/**
+ * Below the drawing's top, besides its height and the key's first line (measured, round 4, §3): the
+ * column heads (24), the gap to the key (12), the frame's padding and border (21) and the page's
+ * margin (16).
+ */
+export const chartTail = 73;
+/** The key's first line before it is measured: one line of the key's type. */
+const keyLineDefault = 20;
 
 /**
  * The Map lens "Árvore" (F6 D9, design §5.2): the topic tree as an icicle (depth left to right, one
@@ -336,6 +343,74 @@ function useElementWidth(): [number | null, (node: HTMLDivElement | null) => voi
   return [width, setNode];
 }
 
+/**
+ * Where the drawing starts in the page, at the page's top (null before the first measure): the
+ * header above it is one or two headline lines and the band when shown (round 4, §3). Read after
+ * every render; the drawing's own height never moves it.
+ */
+function useChartTop(): [number | null, (node: HTMLDivElement | null) => void] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!node) return undefined;
+    let scroller: HTMLElement | null = node.parentElement;
+    while (scroller && scroller !== document.body) {
+      const overflow = getComputedStyle(scroller).overflowY;
+      if (overflow === "auto" || overflow === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    const read = () => {
+      const scrolled =
+        scroller && scroller !== document.body ? scroller.scrollTop : (window.scrollY ?? 0);
+      const next = Math.round(node.getBoundingClientRect().top + scrolled);
+      // A move of a pixel is noise (a rounding of the header's lines): only a real one lays out again.
+      if (next > 0)
+        setTop((before) => (before === null || Math.abs(next - before) > 1 ? next : before));
+    };
+    read();
+    // The header above the drawing wraps with the frame's width: follow the frame's size.
+    const frame = node.closest("figure") ?? node.parentElement;
+    if (typeof ResizeObserver === "undefined" || !frame) return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [node]);
+  return [top, setNode];
+}
+
+/**
+ * The key's first line's height, for one view (`view`: its root and width). It only grows within a
+ * view: the key lists the marks drawn, so a shorter drawing could drop an item and the line again,
+ * and the drawing must not swing between two heights.
+ */
+function useKeyLineHeight(view: string): [number, (node: HTMLDivElement | null) => void] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [seen, setSeen] = useState<{ view: string; height: number }>({
+    view,
+    height: keyLineDefault
+  });
+  useLayoutEffect(() => {
+    if (!node) return undefined;
+    const read = () => {
+      const height = Math.ceil(node.getBoundingClientRect().height);
+      if (height > 0)
+        setSeen((before) =>
+          before.view !== view
+            ? { view, height }
+            : height > before.height
+              ? { view, height }
+              : before
+        );
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node, view]);
+  return [seen.view === view ? seen.height : keyLineDefault, setNode];
+}
+
 function useViewportHeight(): number {
   const [height, setHeight] = useState(() =>
     typeof window === "undefined" ? 900 : window.innerHeight
@@ -478,23 +553,14 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     () => new Set((openArea?.children ?? []).map((node) => node.key)),
     [openArea]
   );
-  const chartHeight = arvoreChartHeight(viewportHeight);
+  const [chartTop, chartTopRef] = useChartTop();
+  const [keyLine, keyLineRef] = useKeyLineHeight(`${viewKey ?? ""}:${chartWidth ?? 0}:${hoist}`);
+  const chartHeight = arvoreChartHeight(viewportHeight, chartTop, keyLine);
 
   const headlineKeys = useMemo(
     () => (viewRoot ? arvHeadlineKeys(viewRoot) : new Set<string>()),
     [viewRoot]
   );
-  // The areas the headline names and where the person was open into topic blocks (round 3, §1).
-  const blockKeys = useMemo(() => {
-    const keys = new Set<string>();
-    if (!viewRoot) return keys;
-    const areas = viewRoot.children.filter(
-      (child) => headlineKeys.has(child.key) || pathKeys.has(child.key)
-    );
-    for (const each of areas)
-      for (const child of each.children) if (child.kind === "topic") keys.add(child.key);
-    return keys;
-  }, [viewRoot, headlineKeys, pathKeys]);
   const layoutInput = useMemo(
     () =>
       viewRoot && measure && chartWidth !== null
@@ -507,7 +573,6 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             originKey,
             pathKeys,
             alsoKeep: headlineKeys,
-            blocks: blockKeys,
             measure,
             words: arvWords(t),
             maxLevels: chartWidth < arvoreTwoLevelWidth ? 2 : 3
@@ -523,7 +588,6 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       originKey,
       pathKeys,
       headlineKeys,
-      blockKeys,
       t
     ]
   );
@@ -558,14 +622,15 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     const text = part ? arvPartLabel(t, part) : node?.name;
     if (text) setAnnouncement({ id: `select:${id}`, text });
   };
-  const open = (id: string) => {
+  /** Opens a part; only an open from the chart's keyboard moves the focus into the chart (§5). */
+  const open = (id: string, keyboard = false) => {
     const part = layout?.byId.get(id);
     if (part?.kind === "roll" && tree) {
       // S10: Enter on a roll opens the part that holds its members, where they get rows of their own;
       // a roll of the first column (its holder is the view) opens the table at its first member.
       const member = part.members.find((each) => each.kind === "topic") ?? part.members[0];
       const holder = member ? arvPath(tree, member.key).at(-2) : undefined;
-      if (holder && holder !== viewRoot && holder.kind === "topic") open(holder.key);
+      if (holder && holder !== viewRoot && holder.kind === "topic") open(holder.key, keyboard);
       else if (member) {
         props.onSelect(member.key);
         props.onDisplay("table");
@@ -576,7 +641,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     const node = tree ? findArvNode(tree, id) : null;
     if (!node || node.kind !== "topic" || !node.children.some((child) => child.kind === "topic"))
       return;
-    focusIntent.current = true;
+    focusIntent.current = keyboard;
     if (node.complete) {
       setViewKey(node.key);
       // S3: the selection stays when it is inside the opened part, else its first row is selected.
@@ -648,9 +713,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const whole = atRoot && (data?.whole ?? true);
   // The view's own warning: ⚠ right after its name in the kicker (round 3, §2).
   const kicker = viewRoot
-    ? !atRoot && viewRoot.health !== "good"
-      ? arvKicker(t, viewRoot, whole).replace(viewRoot.name, `${viewRoot.name} \u26a0\ufe0e`)
-      : arvKicker(t, viewRoot, whole)
+    ? arvKicker(t, viewRoot, whole, !atRoot && viewRoot.health !== "good")
     : t("map.shape.kicker.tree");
   const headline = viewRoot && layout ? arvHeadline(t, viewRoot, layout) : "";
   const parentName = (() => {
@@ -766,6 +829,8 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       )
     )
       keyItems.push({ id: "direct", mark: <DashedSwatch />, text: t("map.shape.key.direct") });
+    if (layout.parts.some((part) => part.strip))
+      keyItems.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
     if (layout.parts.some((part) => part.path))
       keyMore.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
     if (layout.parts.some((part) => part.marks.some((mark) => mark.kind === "warn")))
@@ -782,7 +847,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
 
   const chart =
     layout && viewRoot ? (
-      <div className="min-w-0">
+      <div className="min-w-0" ref={chartTopRef}>
         <MapChart
           layout={layout}
           label={t("map.shape.chartLabel")}
@@ -793,11 +858,18 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           partTitle={(part) => part.node?.name ?? arvPartLabel(t, part)}
           selectedId={selectedKey}
           onSelect={select}
-          onOpen={open}
+          onOpen={(id) => open(id, true)}
           rollTip={(part) => arvRollTip(t, part)}
           originKey={originKey}
           takeFocus={takeFocus}
         />
+        {layout.unnamed.length > 0 ? (
+          <p className="m-0 mt-1 text-xs text-muted-foreground" data-arvore-unnamed="">
+            {t("map.shape.unnamed", {
+              values: { names: layout.unnamed.map((node) => node.name).join(", ") }
+            })}
+          </p>
+        ) : null}
       </div>
     ) : null;
 
@@ -835,7 +907,9 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                 howToRead={
                   keyItems.length > 0 ? (
                     <div className="grid min-w-0 gap-0.5" data-arvore-key="">
-                      <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+                      <div ref={keyLineRef} className="min-w-0">
+                        <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+                      </div>
                       {keyMore.length > 0 ? (
                         <HowToRead
                           label={t("viz.howToRead.label")}
@@ -867,7 +941,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
               viewKey={viewRoot?.key ?? null}
               originKey={originKey}
               onOpenTopic={props.onOpenTopic}
-              onOpen={open}
+              onOpen={(id) => open(id)}
               onOpenInbox={warnings.length > 0 ? props.onOpenInbox : undefined}
               onSelect={select}
               changes={
@@ -1008,6 +1082,19 @@ function DashedSwatch() {
   );
 }
 
+/** The subtopic strip in the key: its track and three segments by size, one per fill. */
+function StripSwatch() {
+  return (
+    <svg width={20} height={10} viewBox="0 0 20 10" className="block">
+      <rect x={0} y={0} width={20} height={10} rx={2} style={{ fill: "var(--viz-cell-0)" }} />
+      <rect x={1} y={4} width={18} height={6} rx={1} style={{ fill: "var(--text-tertiary)" }} />
+      <rect x={2} y={5} width={8} height={4} style={{ fill: "var(--viz-cell-2)" }} />
+      <rect x={11} y={5} width={4} height={4} style={{ fill: "var(--viz-cell-1)" }} />
+      <rect x={16} y={5} width={2} height={4} style={{ fill: "var(--viz-cell-0)" }} />
+    </svg>
+  );
+}
+
 function PathSwatch() {
   return (
     <svg width={14} height={10} viewBox="0 0 14 10" className="block">
@@ -1081,7 +1168,20 @@ function ArvReadout({
         title={readout.title}
         facts={readout.facts}
         className={factsRow}
+        nowrapLabels
       >
+        {readout.meter ? (
+          <Meter
+            label={readout.meter.label}
+            value={readout.meter.value}
+            min={0}
+            max={readout.meter.max}
+            limit={readout.meter.limit}
+            band={readout.meter.band}
+            valueText={readout.meter.valueText}
+            kind="measure"
+          />
+        ) : null}
         {readout.bars.length > 0 ? (
           <ReadoutSection title={title}>
             <table className="w-full border-collapse text-sm" aria-label={title}>
@@ -1141,6 +1241,7 @@ function ArvReadout({
                 lead: <WarnSwatch />
               }))}
               onSelect={onSelect}
+              chevron
             />
             {onOpenInbox ? (
               <Button type="button" variant="link" className="justify-start" onClick={onOpenInbox}>
@@ -1166,6 +1267,7 @@ function ArvReadout({
       lines={[readout.line]}
       facts={readout.facts}
       className={factsRow}
+      nowrapLabels
     >
       {/* The order: the warning, its Meter, the next step, then the buttons (round 3, §4). */}
       {readout.warning ? (
@@ -1186,6 +1288,7 @@ function ArvReadout({
           min={0}
           max={readout.meter.max}
           limit={readout.meter.limit}
+          band={readout.meter.band}
           valueText={readout.meter.valueText}
           kind="measure"
         />
@@ -1225,28 +1328,37 @@ function ArvReadout({
           </div>
         </ReadoutSection>
       ) : null}
+      {/* The day's changes and their Undo, whatever is selected (round 4, §5). */}
+      {changes}
     </Readout>
   );
 }
 
-/** The drawing's height for a window's height: the window less the fixed reserve, within bounds. */
-export function arvoreChartHeight(viewportHeight: number): number {
-  return Math.round(
-    Math.min(chartHeightMax, Math.max(chartHeightMin, viewportHeight - chartReserve))
-  );
+/**
+ * The drawing's height: the window less the page above the drawing (measured) and the tail below it
+ * down to the key's first line; before a measure, the window less the fixed reserve. Within bounds.
+ */
+export function arvoreChartHeight(
+  viewportHeight: number,
+  chartTop: number | null = null,
+  keyLine = keyLineDefault
+): number {
+  const room =
+    chartTop === null
+      ? viewportHeight - chartReserve
+      : viewportHeight - chartTop - chartTail - keyLine;
+  return Math.round(Math.min(chartHeightMax, Math.max(chartHeightMin, room)));
 }
 
-/** A roll's tooltip: "Dom Casmurro 19 · A Cartomante 14 +2" (its members, then its "+N"). */
-export function arvRollTip(t: Translator, part: ArvLayout["parts"][number]): string {
-  const members = part.members
-    .filter((member) => member.notes > 0 || member.kind === "topic")
-    .map((member) =>
+/** A roll's tooltip (round 4, §4): one member a line, its count and its own "+N". */
+export function arvRollTip(t: Translator, part: ArvLayout["parts"][number]): string[] {
+  return part.members.map((member) => {
+    const said =
       member.kind === "direct"
         ? arvWords(t).direct(member.notes)
-        : `${member.name} ${formatCount(t.locale, member.notes)}`
-    )
-    .join(" · ");
-  return part.grow > 0 ? `${members} +${formatCount(t.locale, part.grow)}` : members;
+        : `${member.name} ${formatCount(t.locale, member.notes)}`;
+    return member.grow > 0 ? `${said} +${formatCount(t.locale, member.grow)}` : said;
+  });
 }
 
 /** "aqui" after the origin's own name in a list (round 3, §3). */

@@ -111,14 +111,21 @@ export function TopicShapeBlock({
           className="m-0 flex flex-wrap items-center gap-2 text-sm text-secondary-foreground"
           role="alert"
         >
-          {t("map.shape.panel.error")}
+          {t(level === "area" ? "map.shape.panel.errorArea" : "map.shape.panel.error")}
           <BlockLink onClick={retry}>{t("shell.actions.retry")}</BlockLink>
         </p>
       ) : tree ? (
-        <ShapeRows t={t} tree={tree} label={heading} />
+        <ShapeRows t={t} tree={tree} label={heading} level={level} />
       ) : null}
       {/* The Map opens in this window: no "↗" (that mark means another window). */}
-      <p className="m-0 flex flex-wrap gap-x-4 px-2 text-xs">
+      {/* Under the rows the links start where the rows' words do; under a sentence, where it does. */}
+      <p
+        className={
+          state === "success"
+            ? "m-0 flex flex-wrap gap-x-4 px-2 text-xs"
+            : "m-0 flex flex-wrap gap-x-4 text-xs"
+        }
+      >
         <BlockLink onClick={() => onOpen(treeAddress)}>{t("map.shape.panel.openTree")}</BlockLink>
         {branchAddress ? (
           <BlockLink onClick={() => onOpen(branchAddress)}>
@@ -144,16 +151,30 @@ export function TopicShapeBlock({
  * step of new notes; the direct notes last, in the dashed outline. Past `blockRows` the smallest
  * subtopics are counted on one row ("e mais 3"); the direct row is never counted as a subtopic.
  */
-function ShapeRows({ t, tree, label }: { t: Translator; tree: ArvNode; label: string }) {
+function ShapeRows({
+  t,
+  tree,
+  label,
+  level
+}: {
+  t: Translator;
+  tree: ArvNode;
+  label: string;
+  level: "area" | "topic";
+}) {
   const topics = tree.children.filter((child) => child.kind === "topic");
   const direct = tree.children.find((child) => child.kind === "direct") ?? null;
   if (topics.length === 0)
     return (
       <p className="m-0 text-sm text-secondary-foreground">
         {t(
-          isSingular(t.locale, tree.notes)
-            ? "map.shape.panel.emptyOne"
-            : "map.shape.panel.emptyOther",
+          level === "area"
+            ? isSingular(t.locale, tree.notes)
+              ? "map.shape.panel.emptyAreaOne"
+              : "map.shape.panel.emptyAreaOther"
+            : isSingular(t.locale, tree.notes)
+              ? "map.shape.panel.emptyOne"
+              : "map.shape.panel.emptyOther",
           {
             values: { notes: countPhrase(t, "notes", tree.notes) }
           }

@@ -9,7 +9,6 @@ import {
   arvPath,
   buildArvTree,
   cellStepOf,
-  flattenSpans,
   layoutArvore,
   planSiblings,
   topicKey,
@@ -204,9 +203,9 @@ describe("layoutArvore on the record's trees", () => {
     expect(here.node!.name).toBe("Medida de savings");
     expect(here.marks.some((mark) => mark.kind === "aqui")).toBe(true);
     expect(text(layout, here.id)).toBe("Medida de savings 14");
-    // The origin is its own block, two lines tall (S2), at the record's frame.
+    // The origin is its own block (a protected cell, 16 px at least: round 4, §1).
     expect(here.kind).toBe("row");
-    expect(here.h).toBeGreaterThanOrEqual(32);
+    expect(here.h).toBeGreaterThanOrEqual(16 - 0.05);
     // S1: a two-line roll names one whole member and "e mais N" before any cut; its "+N no grupo"
     // ends the last line, never beside a single member's count.
     const roll = layout.parts.find(
@@ -240,14 +239,18 @@ describe("layoutArvore on the record's trees", () => {
     );
   });
 
-  it("draws the origin subtopic at 300 as its own block, with its pill", async () => {
-    const { layout, fx } = await build("topics-300");
+  it("draws the way to the origin at 300 as far as the true scale allows, with its pill", async () => {
+    const { layout, fx, tree } = await build("topics-300");
     const here = layout.byId.get(layout.hereId!)!;
-    expect(here.id).toBe(topicKey(fx.originId!));
+    // The origin's topic (120 notes, 22 px) cannot hold a 16 px origin and a 16 px roll: it stays a
+    // row that names the subtopic where the person was.
+    const path = arvPath(tree, topicKey(fx.originId!));
+    expect(path.map((each) => each.key)).toContain(here.id);
     expect(here.kind).toBe("row");
     expect(here.marks.some((mark) => mark.kind === "aqui")).toBe(true);
-    expect(text(layout, here.id)).toContain("Medida de savings");
-    // The headline's area opens into topic blocks: its growing topic is a row of its own.
+    expect(text(layout, here.id)).toContain(here.node!.name.split(" ")[0]!);
+    expect(here.cut).toBe(false);
+    // The headline's grower is a protected cell: a row of its own.
     expect(named(layout, "Métodos bayesianos")?.kind).toBe("row");
   });
 
@@ -273,13 +276,6 @@ describe("layoutArvore on the record's trees", () => {
     const areaKids = new Set((path[1]?.children ?? []).map((node) => node.key));
     const pathKeys = new Set(path.map((node) => node.key));
     const headline = arvHeadlineKeys(root);
-    // As ShapeView: the topics of the headline's area and of the origin's area are blocks.
-    const blocks = new Set(
-      root.children
-        .filter((child) => headline.has(child.key) || pathKeys.has(child.key))
-        .flatMap((area) => area.children.filter((child) => child.kind === "topic"))
-        .map((child) => child.key)
-    );
     return layoutArvore({
       roots: root.children,
       width,
@@ -289,7 +285,6 @@ describe("layoutArvore on the record's trees", () => {
       originKey,
       pathKeys,
       alsoKeep: headline,
-      blocks,
       measure: tableMeasure,
       words: arvWords(t),
       maxLevels: width < 640 ? 2 : 3
@@ -315,7 +310,7 @@ describe("layoutArvore on the record's trees", () => {
       const origin = layout.byId.get(layout.hereId!)!;
       expect(origin.node!.name, `${height}`).toBe("Medida de savings");
       expect(origin.kind).toBe("row");
-      expect(origin.h, `${height}`).toBeGreaterThanOrEqual(32);
+      expect(origin.h, `${height}`).toBeGreaterThanOrEqual(16 - 0.05);
     }
   });
 
@@ -327,28 +322,6 @@ describe("layoutArvore on the record's trees", () => {
       expect(headline).toMatch(/9/u);
       expect(headline).not.toMatch(/\{|\}/u);
     }
-  });
-});
-
-describe("flattenSpans", () => {
-  it("keeps an inner span's need and gives its outer span's remainder to the rest, evenly", () => {
-    const flat = flattenSpans([
-      { a: 0, b: 10, need: 50 },
-      { a: 2, b: 4, need: 34 },
-      { a: 20, b: 22, need: 16 }
-    ]);
-    expect(flat).toEqual([
-      { a: 0, b: 2, need: 4 },
-      { a: 2, b: 4, need: 34 },
-      { a: 4, b: 10, need: 12 },
-      { a: 20, b: 22, need: 16 }
-    ]);
-    // An inner need above its outer's: the outer grows to hold it.
-    const grown = flattenSpans([
-      { a: 0, b: 4, need: 16 },
-      { a: 0, b: 4, need: 34 }
-    ]);
-    expect(grown.reduce((sum, span) => sum + span.need, 0)).toBe(34);
   });
 });
 
@@ -366,55 +339,75 @@ describe("planSiblings", () => {
     depth: 2,
     complete: true
   });
-
+  const rules = (protect: (node: ArvNode) => boolean = () => false) => ({
+    protect,
+    floor: (each: ArvNode) => (each.kind === "direct" ? 20 : 18)
+  });
   const rolled = (plan: ReturnType<typeof planSiblings>) => {
     const roll = plan.out.find((item) => item.roll);
-    return roll && roll.roll ? roll.run.map((p) => p.node.key) : [];
+    return roll && roll.roll ? roll.run.map((each) => each.key) : [];
   };
   const order = (plan: ReturnType<typeof planSiblings>) =>
-    plan.out.map((item) => (item.roll ? `roll:${item.run[0]!.node.key}` : item.p.node.key));
+    plan.out.map((item) => (item.roll ? `roll:${item.run[0]!.key}` : item.p.node.key));
+  const heights = (plan: ReturnType<typeof planSiblings>) =>
+    plan.out.map((item) => (item.roll ? item.h : item.p.h));
 
-  it("rolls only the small siblings, never absorbing a sibling that stands alone (round 3)", () => {
-    // At 1 px a note: d (3 px) cannot stand alone; c (18 px, 16 drawn) can, so it stays a block.
-    const kids = [node("a", 40), node("b", 20), node("c", 18), node("d", 3), node("e", 2)];
-    const plan = planSiblings(kids, 1, () => false);
+  it("draws every block at the one scale and rolls the parts under 16 px (round 4, §1)", () => {
+    // At 1 px a note: c (18 px, 16 drawn) stands alone; d and e (3 + 15 px) share one roll.
+    const kids = [node("a", 40), node("b", 20), node("c", 18), node("d", 15), node("e", 3)];
+    const plan = planSiblings(kids, 1, rules());
     expect(plan.ok).toBe(true);
     expect(rolled(plan)).toEqual(["d", "e"]);
-    // One small sibling alone is a row of its own (the layout gives it 16 px), never a roll of one.
-    expect(rolled(planSiblings(kids.slice(0, 4), 1, () => false))).toEqual([]);
-    // A deeper list that may not keep a short roll folds instead.
-    expect(planSiblings(kids, 1, () => false, false, false).ok).toBe(false);
-    // The first column always has a plan.
-    expect(planSiblings(kids, 1, () => false, true, false).ok).toBe(true);
+    expect(heights(plan)).toEqual([40, 20, 18, 18]);
   });
 
-  it("moves a kept small part to the front of the small tail and never rolls it", () => {
-    const kids = [node("a", 40), node("b", 6), node("c", 5), node("d", 4)];
-    const plan = planSiblings(kids, 1, (each) => each.key === "c");
-    expect(rolled(plan)).toEqual(["b", "d"]);
-    expect(order(plan)).toEqual(["a", "c", "roll:b"]);
+  it("takes the smallest block into a roll that would be under 16 px, at its own height", () => {
+    const kids = [node("a", 40), node("b", 20), node("c", 3)];
+    const plan = planSiblings(kids, 1, rules());
+    expect(rolled(plan)).toEqual(["b", "c"]);
+    expect(heights(plan)).toEqual([40, 23]);
   });
 
-  it("joins small direct notes into the roll, but never rolls the direct notes alone", () => {
-    const withTopic = planSiblings(
-      [node("a", 40), node("b", 6), node("direct:x", 3, "direct")],
+  it("lifts a protected cell to 16 px from its own siblings' roll, nowhere else", () => {
+    const kids = [node("a", 40), node("b", 15), node("d", 11), node("c", 10)];
+    const plan = planSiblings(
+      kids,
       1,
-      () => false
+      rules((each) => each.key === "c")
     );
-    expect(rolled(withTopic)).toEqual(["b", "direct:x"]);
-    const alone = planSiblings([node("a", 40), node("direct:x", 3, "direct")], 1, () => false);
-    expect(rolled(alone)).toEqual([]);
-    expect(order(alone)).toEqual(["a", "direct:x"]);
+    expect(order(plan)).toEqual(["a", "c", "roll:b"]);
+    // c is lifted from 10 to 18 px; the roll (b, d: 26 px) gives the 8 px; a keeps its 40.
+    expect(heights(plan)).toEqual([40, 18, 18]);
+    expect(heights(plan).reduce((sum, h) => sum + h, 0)).toBe(76);
   });
 
-  it("gives parts with no notes no height: they are named in the roll", () => {
-    const plan = planSiblings([node("a", 40), node("b", 5), node("z", 0)], 1, () => false);
-    const roll = plan.out.find((item) => item.roll);
-    expect(roll && roll.roll ? roll.run.map((p) => [p.node.key, p.h]) : []).toEqual([
-      ["b", 5],
-      ["z", 0]
-    ]);
-    expect(plan.out.every((item) => (item.roll ? item.h : item.p.h) > 0)).toBe(true);
+  it("fails when even every unprotected sibling cannot pay the protected floors", () => {
+    const kids = [node("a", 8), node("b", 6)];
+    expect(
+      planSiblings(
+        kids,
+        1,
+        rules(() => true)
+      ).ok
+    ).toBe(false);
+  });
+
+  it("rolls small direct notes with the small topics, and names the parts with no notes", () => {
+    const plan = planSiblings(
+      [node("a", 40), node("b", 9), node("z", 0), node("direct:x", 12, "direct")],
+      1,
+      rules()
+    );
+    expect(rolled(plan)).toEqual(["b", "direct:x", "z"]);
+    expect(plan.unnamed).toEqual([]);
+    const none = planSiblings([node("a", 40), node("z", 0)], 1, rules());
+    expect(rolled(none)).toEqual([]);
+    expect(none.unnamed.map((each) => each.key)).toEqual(["z"]);
+  });
+
+  it("names every child in the parent when all of them roll", () => {
+    const plan = planSiblings([node("a", 6), node("b", 5)], 1, rules());
+    expect(plan.whole).toBe(true);
   });
 });
 

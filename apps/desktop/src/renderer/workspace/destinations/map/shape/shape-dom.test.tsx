@@ -5,7 +5,7 @@ import { createTranslator } from "@app/i18n";
 
 import { topicCellKey } from "./icicle-layout";
 import type { ShapeSnapshot } from "./shape-controller";
-import { sample, sampleShape, shapeId } from "./shape-fixtures";
+import { sample, sampleNodes, sampleShape, shapeId } from "./shape-fixtures";
 import { ShapeView, type ShapeDisplay } from "./ShapeView";
 
 /**
@@ -16,9 +16,15 @@ import { ShapeView, type ShapeDisplay } from "./ShapeView";
 const t = createTranslator("en");
 const noop = () => undefined;
 
-function snapshot(selectedKey: string | null): ShapeSnapshot {
+/** The sample, or a refresh of it without "Irony and sacrifice" (a part the chart then drops). */
+const fresh = sampleShape();
+const refreshed = sampleShape({
+  nodes: sampleNodes().filter((node) => node.id !== shapeId(sample.irony))
+});
+
+function snapshot(selectedKey: string | null, shape = fresh): ShapeSnapshot {
   return {
-    load: { status: "ready", shape: sampleShape() },
+    load: { status: "ready", shape },
     growth: { status: "ready", byTopic: new Map(), own: new Map(), daily: new Map() },
     zoom: [{ id: null, title: null, depth: 0 }],
     selectedKey,
@@ -29,13 +35,19 @@ function snapshot(selectedKey: string | null): ShapeSnapshot {
   };
 }
 
-function Harness({ initial = null }: { initial?: string | null }) {
+function Harness({
+  initial = null,
+  shape = fresh
+}: {
+  initial?: string | null;
+  shape?: ReturnType<typeof sampleShape>;
+}) {
   const [selected, setSelected] = useState<string | null>(initial);
   const [display, setDisplay] = useState<ShapeDisplay>("chart");
   return (
     <ShapeView
       t={t}
-      snapshot={snapshot(selected)}
+      snapshot={snapshot(selected, shape)}
       display={display}
       onDisplay={setDisplay}
       onRetry={noop}
@@ -55,6 +67,9 @@ enableFocus();
 let dom: TestDom;
 const forgetting = topicCellKey(shapeId(sample.forgetting));
 const memory = topicCellKey(shapeId(sample.memory));
+const irony = topicCellKey(shapeId(sample.irony));
+const drawnParts = () =>
+  [...dom.document.querySelectorAll("[data-part]")].map((each) => each.getAttribute("data-part"));
 
 beforeEach(() => {
   dom = createTestDom();
@@ -171,13 +186,38 @@ describe("the Árvore in a DOM", () => {
     await dom.act(() => {
       (dom.document.activeElement as HTMLElement).blur();
     });
-    // A selection elsewhere lays the tree out again (a refresh in the background does the same).
-    await click(part(memory)!);
-    await dom.act(() => {
-      (dom.document.activeElement as HTMLElement).blur();
-    });
+    expect(drawnParts()).toContain(irony);
+    // The refresh arrives: a new read, a new layout (a part is gone).
+    await dom.render(<Harness initial={forgetting} shape={refreshed} />);
+    await settle();
+    expect(drawnParts()).not.toContain(irony);
+    expect(dom.document.activeElement).toBe(dom.document.body);
+  });
+
+  it("keeps the focus in the chart when its part unmounts under a new read (a server zoom)", async () => {
+    await dom.render(<Harness />);
+    await settle();
+    dom.focus(part(irony)!);
+    expect(dom.document.activeElement?.getAttribute("data-part")).toBe(irony);
+    // The new read drops the focused part: its element is detached, the focus is found lost.
+    await dom.render(<Harness shape={refreshed} />);
+    await settle();
+    expect(drawnParts()).not.toContain(irony);
+    const svg = $("[data-arvore]")!;
+    expect(svg.contains(dom.document.activeElement)).toBe(true);
+    expect(dom.document.activeElement?.getAttribute("data-part")).not.toBeNull();
+  });
+
+  it("moves the focus into the chart only for the keyboard: the readout's Open leaves it", async () => {
     await dom.render(<Harness initial={memory} />);
     await settle();
-    expect(dom.document.activeElement).toBe(dom.document.body);
+    const button = [...dom.document.querySelectorAll("[data-viz-readout] button")].find((each) =>
+      each.textContent?.includes("Open area")
+    ) as HTMLButtonElement | undefined;
+    expect(button).toBeDefined();
+    dom.focus(button!);
+    await click(button!);
+    await settle();
+    expect($("[data-arvore]")!.contains(dom.document.activeElement)).toBe(false);
   });
 });

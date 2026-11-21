@@ -57,8 +57,8 @@ export interface MapChartProps {
   onSelect: (id: string) => void;
   /** Enter on a row with children: open it alone. */
   onOpen: (id: string) => void;
-  /** A roll's tooltip: its members and their "+N" ("Dom Casmurro 19 · A Cartomante 14 +2"). */
-  rollTip: (part: ArvPart) => string;
+  /** A roll's tooltip: one member a line, its count and "+N" ("Replicações de Ebbinghaus 11 +2"). */
+  rollTip: (part: ArvPart) => readonly string[];
   /** Where the person was: its segment of a subtopic strip is outlined. */
   originKey: string | null;
   /**
@@ -193,7 +193,10 @@ function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string |
   if (!node || !part.strip) return null;
   const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
   if (kids.length === 0) return null;
-  const y = part.y + part.h - 7;
+  // 6 px at the row's bottom (round 4, §2): a track in the tertiary ink, and on it one segment per
+  // subtopic by its notes, 1 px apart and 1 px inside the track, each filled by its own step (the
+  // key's three fills), so every segment shows on any block; the origin's is marked in the accent.
+  const y = part.y + part.h - 8;
   const x0 = part.x + arvorePad;
   const width = part.w - 2 * arvorePad;
   const total = kids.reduce((sum, child) => sum + child.notes, 0);
@@ -203,24 +206,31 @@ function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string |
   );
   return (
     <g aria-hidden="true" data-mark="strip">
+      <rect
+        x={round1(x0)}
+        y={round1(y)}
+        width={round1(width)}
+        height={6}
+        rx={1}
+        style={{ fill: "var(--text-tertiary)" }}
+      />
       {kids.map((child, index) => {
         const w = (child.notes / total) * width;
         const x = starts[index]!;
         if (w < 2) return null;
         const origin = child.key === originKey;
+        const step = cellStepOf(child.grow, child.notes);
         return (
           <rect
             key={child.key}
-            x={round1(x + 0.5)}
-            y={round1(y + 0.5)}
-            width={round1(Math.max(1, w - 2))}
-            height={5}
+            x={round1(x + 1)}
+            y={round1(y + 1)}
+            width={round1(Math.max(0.5, w - 1))}
+            height={4}
+            data-step={step}
             {...(origin ? { "data-origin": "" } : {})}
             style={{
-              fill: `var(${cell(cellStepOf(child.grow, child.notes))})`,
-              // Outlined: a no-growth segment has the block's own fill, so its edge is what shows.
-              stroke: origin ? "var(--accent)" : "var(--border-strong)",
-              strokeWidth: origin ? 1.5 : 1
+              fill: origin ? "var(--accent)" : `var(${cell(step)})`
             }}
           />
         );
@@ -240,6 +250,7 @@ function Part({
   selected,
   originKey,
   tip,
+  tipSide,
   hovered
 }: {
   part: ArvPart;
@@ -252,7 +263,9 @@ function Part({
   selected: boolean;
   originKey: string | null;
   /** A roll's tooltip words; shown while the pointer is on it. */
-  tip: string | null;
+  tip: readonly string[] | null;
+  /** Where the tooltip opens: below the roll, else above, never over a protected cell. */
+  tipSide: "top" | "bottom" | "right";
   hovered: boolean;
 }) {
   const direct = part.kind === "direct";
@@ -359,10 +372,44 @@ function Part({
   // The app's tooltip, opened by the pointer on the roll (never by the keyboard's focus: the
   // part's label says the same).
   return (
-    <Tooltip label={tip} side="top" open={hovered}>
+    <Tooltip
+      label={
+        <span className="grid gap-0.5" data-roll-tip="">
+          {tip.map((each, index) => (
+            <span key={index} className="tabular-nums">
+              {each}
+            </span>
+          ))}
+        </span>
+      }
+      side={tipSide}
+      align="start"
+      tone="raised"
+      open={hovered}
+    >
       {block}
     </Tooltip>
   );
+}
+
+/**
+ * A roll's tooltip side (round 4, §4): below it when no protected cell (the selection, the origin, the
+ * way to it) lies under the tooltip's height there, else above, else to its right.
+ */
+function tipSideOf(layout: ArvLayout, roll: ArvPart, lines: number): "top" | "bottom" | "right" {
+  const height = lines * 18 + 24;
+  const guarded = layout.parts.filter((part) => part.selected || part.path || part.here);
+  const clear = (top: number, bottom: number) =>
+    !guarded.some(
+      (part) =>
+        part.y < bottom &&
+        part.y + part.h > top &&
+        part.x < roll.x + roll.w &&
+        part.x + part.w > roll.x
+    );
+  if (clear(roll.y + roll.h, roll.y + roll.h + height)) return "bottom";
+  if (clear(roll.y - height, roll.y)) return "top";
+  return "right";
 }
 
 /** Whether the focus is the keyboard's (a page without the selector says no). */
@@ -607,6 +654,9 @@ export function MapChart({
             selected={part.id === selectedId}
             originKey={originKey}
             tip={part.kind === "roll" ? rollTip(part) : null}
+            tipSide={
+              part.kind === "roll" ? tipSideOf(layout, part, rollTip(part).length) : "bottom"
+            }
             hovered={part.id === hoverId}
           />
         ))}
@@ -621,6 +671,7 @@ export function MapChart({
             height: focusedPart.h,
             rx: 3
           }}
+          token="--text-primary"
         />
       ) : null}
     </svg>

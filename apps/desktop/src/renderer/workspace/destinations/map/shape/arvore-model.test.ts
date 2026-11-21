@@ -9,6 +9,7 @@ import {
   arvNodeReadout,
   arvWholeReadout,
   arvWords,
+  areaLimits,
   fanOutLimits,
   nodeName
 } from "./shape-model";
@@ -27,6 +28,11 @@ describe("the fan-out band the renderer mirrors (S5)", () => {
   it("is the topic-tree configuration's own", () => {
     const { min, max, hardMax } = defaultTopicTreeConfig.fanOut;
     expect(fanOutLimits).toEqual({ min, max, hardMax });
+  });
+
+  it("mirrors the areas band (the root's fan-out) from the same configuration", () => {
+    const { min, max } = defaultTopicTreeConfig.areas;
+    expect(areaLimits).toEqual({ min, max });
   });
 });
 
@@ -181,5 +187,29 @@ describe("the Árvore's words", () => {
     expect(whole.title).toBe("Árvore inteira");
     expect(whole.bars[0]).toMatchObject({ grow: 36, step: 2 });
     expect(whole.warnings).toEqual([]);
+    expect(whole.meter).toBeNull();
+  });
+
+  it("measures the root's fan-out on the areas band, in the plural forms, and only fan-out codes (round 4, §5)", () => {
+    const fan = {
+      topicId: null,
+      code: "fan-out-outside-range",
+      params: { value: 1, severity: "soft" },
+      changeSetId: null,
+      pendingReview: false
+    } as const;
+    const one = arvWholeReadout(pt, tree(), true, [fan]);
+    expect(one.warnings[0]!.measure).toBe("1 área; o mínimo é 7.");
+    expect(one.meter).toMatchObject({ value: 1, limit: 7, band: { min: 7, max: 16 } });
+    const many = arvWholeReadout(pt, tree(), true, [
+      { ...fan, params: { value: 3, severity: "soft" } }
+    ]);
+    expect(many.warnings[0]!.measure).toBe("3 áreas; o mínimo é 7.");
+    // Another code on the root says its own reason, never the fan-out sentence.
+    const other = arvWholeReadout(pt, tree(), true, [
+      { ...fan, code: "single-child", params: { invariant: "I6", severity: "soft" } }
+    ]);
+    expect(other.warnings[0]!.measure).not.toMatch(/mínimo|limite/u);
+    expect(other.meter).toBeNull();
   });
 });

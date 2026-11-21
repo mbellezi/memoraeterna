@@ -565,7 +565,8 @@ function levelCounts(root: ArvNode): { areas: number; topics: number; subtopics:
 }
 
 /** "Árvore · 412 notas · 5 áreas, 17 tópicos, 8 subtópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
-export function arvKicker(t: Translator, root: ArvNode, whole: boolean): string {
+/** `warn`: the view's own ⚠ right after its name (round 3, §2), built in, never patched in. */
+export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = false): string {
   const { areas, topics, subtopics } = levelCounts(root);
   const split: string[] = [];
   if (areas > 0)
@@ -578,7 +579,9 @@ export function arvKicker(t: Translator, root: ArvNode, whole: boolean): string 
   if (subtopics > 0 || split.length > 0) split.push(countPhrase(t, "subtopics", subtopics));
   const lead = whole
     ? t("map.shape.kicker.tree")
-    : t("map.shape.kicker.branch", { values: { name: root.name } });
+    : t("map.shape.kicker.branch", {
+        values: { name: warn ? `${root.name} \u26a0\ufe0e` : root.name }
+      });
   return [
     lead,
     countPhrase(t, "notes", root.notes),
@@ -790,7 +793,33 @@ export interface ArvMeter {
   value: number;
   max: number;
   limit: number;
+  /** The healthy band drawn on the scale (2-12 children, 7-16 areas: round 4, §4). */
+  band: { min: number; max: number };
   valueText: string;
+}
+
+const isFanOut = (warning: TopicShapeWarning) =>
+  warning.code === "fan-out-outside-range" || warning.code === "fan-out-above-hard-max";
+
+/** A fan-out Meter: "Tópicos diretos · 15 · limite 12" on the band's scale. */
+function fanMeter(
+  t: Translator,
+  label: string,
+  value: number,
+  band: { min: number; max: number },
+  limit: number
+): ArvMeter {
+  const low = value < band.min;
+  return {
+    label,
+    value,
+    limit,
+    band,
+    max: Math.max(band.max + 2, limit, value + 1),
+    valueText: t(low ? "map.shape.readout.meterValueLow" : "map.shape.readout.meterValue", {
+      values: { count: formatCount(t.locale, value), limit: formatCount(t.locale, limit) }
+    })
+  };
 }
 
 export interface ArvSpark {
@@ -829,11 +858,7 @@ export const fanOutLimits = { min: 2, max: 12, hardMax: 16 } as const;
 export const areaLimits = { min: 7, max: 16 } as const;
 
 function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
-  const warning = warnings.find(
-    (each) =>
-      each.topicId === topicId &&
-      (each.code === "fan-out-outside-range" || each.code === "fan-out-above-hard-max")
-  );
+  const warning = warnings.find((each) => each.topicId === topicId && isFanOut(each));
   if (!warning) return null;
   const value = warning.params.value;
   // S5: the invariant reports the value only; its limit is the topic-tree configuration's own
@@ -946,16 +971,15 @@ export function arvNodeReadout(
           }
         })
       };
-      // The Meter in both forms: "Tópicos diretos · 15 · limite 12", "1 · mínimo 2" (round 3, §4).
-      meter = {
-        label: sentenceCase(directChildrenLabel(t, 2, childDepth), t.locale),
-        value: shown,
-        limit: fan.limit,
-        max: Math.max(fan.limit + 2, shown + 1),
-        valueText: t(fan.low ? "map.shape.readout.meterValueLow" : "map.shape.readout.meterValue", {
-          values: { count: formatCount(t.locale, shown), limit: formatCount(t.locale, fan.limit) }
-        })
-      };
+      // The Meter in both forms: "Tópicos diretos · 15 · limite 12", "1 · mínimo 2" (round 3, §4),
+      // on the 2-12 band's scale (round 4, §4).
+      meter = fanMeter(
+        t,
+        sentenceCase(directChildrenLabel(t, 2, childDepth), t.locale),
+        shown,
+        { min: fanOutLimits.min, max: fanOutLimits.max },
+        fan.limit
+      );
       const values = {
         name: node.name,
         children: childrenPhrase(shown),
@@ -1045,6 +1069,8 @@ export interface ArvWholeReadout {
   title: string;
   facts: ArvFact[];
   warnings: ArvWarningRow[];
+  /** The shown part's own fan-out on its band (the root: the areas band), when it carries one. */
+  meter: ArvMeter | null;
   bars: ArvBar[];
   /** Areas (the whole tree) or topics (a branch). */
   barsByArea: boolean;
@@ -1073,27 +1099,48 @@ export function arvWholeReadout(
     growthFact(t, root.grow, root.notes)
   ];
   const rows: ArvWarningRow[] = [];
+  let meter: ArvMeter | null = null;
   warnings.forEach((warning, index) => {
-    // The root's own fan-out (topicId null) is measured against the areas band.
     const isRoot = warning.topicId === null || warning.topicId === root.topicId;
     if (isRoot && root.depth === 0) {
+      // The root's own fan-out is measured against the areas band; any other code says its reason.
       const value = warning.params.value;
       const areas = typeof value === "number" ? value : topicsOf(root).length;
       const low = areas < areaLimits.min;
+      const limit = low ? areaLimits.min : areaLimits.max;
+      if (isFanOut(warning))
+        meter = fanMeter(t, t("map.chart.columns.areas"), areas, areaLimits, limit);
       rows.push({
         key: `root:${warning.code}:${index}`,
         cellKey: root.key,
         name: t("map.selected.wholeTree"),
         where: t("map.chart.columns.areas"),
-        measure: t(low ? "map.shape.readout.fanOutLow" : "map.shape.readout.fanOut", {
-          values: {
-            count: `${formatCount(t.locale, areas)} ${t("map.chart.columns.areas").toLocaleLowerCase(t.locale)}`,
-            limit: formatCount(t.locale, low ? areaLimits.min : areaLimits.max)
-          }
-        }),
+        measure: isFanOut(warning)
+          ? t(low ? "map.shape.readout.fanOutLow" : "map.shape.readout.fanOut", {
+              values: {
+                count: t(
+                  isSingular(t.locale, areas) ? "map.shape.areasOne" : "map.shape.areasOther",
+                  { values: { count: formatCount(t.locale, areas) } }
+                ),
+                limit: formatCount(t.locale, limit)
+              }
+            })
+          : reasonText(t, warning),
         tone: warning.params.severity === "hard" ? "danger" : "warning"
       });
       return;
+    }
+    // A branch shown alone (the hoisted default): its own fan-out gets the Meter (round 4, §4).
+    if (isRoot && warning.topicId !== null && isFanOut(warning) && meter === null) {
+      const fan = fanOutOf([warning], warning.topicId);
+      if (fan)
+        meter = fanMeter(
+          t,
+          sentenceCase(directChildrenLabel(t, 2, root.depth + 1), t.locale),
+          fan.value ?? topicsOf(root).length,
+          { min: fanOutLimits.min, max: fanOutLimits.max },
+          fan.limit
+        );
     }
     if (warning.topicId === null) return;
     const path = arvPath(root, topicKey(warning.topicId));
@@ -1132,6 +1179,7 @@ export function arvWholeReadout(
     title: whole ? t("map.selected.wholeTree") : root.name,
     facts,
     warnings: rows,
+    meter,
     bars,
     barsByArea: root.depth === 0
   };

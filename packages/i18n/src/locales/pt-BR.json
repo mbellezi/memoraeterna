@@ -5385,10 +5385,10 @@
       "areasOther": "{count} áreas",
       "band": {
         "back": "Voltar a {name} · Esc",
-        "hoistBusy": "A árvore tem {count} tópicos e subtópicos; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
-        "hoistHere": "A árvore tem {count} tópicos e subtópicos; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
-        "narrowBusy": "A árvore inteira não cabe nesta largura; abrimos em {name}, a área com mais notas novas. Esc mostra a árvore inteira.",
-        "narrowHere": "A árvore inteira não cabe nesta largura; abrimos em {name}, onde você estava. Esc mostra a árvore inteira.",
+        "hoistBusy": "Abrimos em {name}, a área com mais notas novas · Esc: árvore inteira",
+        "hoistHere": "Abrimos em {name}, onde você estava · Esc: árvore inteira",
+        "narrowBusy": "A árvore inteira não cabe nesta largura: abrimos em {name}, a área com mais notas novas · Esc: árvore inteira",
+        "narrowHere": "A árvore inteira não cabe nesta largura: abrimos em {name}, onde você estava · Esc: árvore inteira",
         "showWhole": "Ver a árvore inteira"
       },
       "chartLabel": "Árvore: altura é notas, a profundidade vai da esquerda para a direita, a cor é a parte que chegou em 7 dias. Setas movem, Enter abre um ramo.",
@@ -5406,13 +5406,14 @@
       "key": {
         "direct": "notas diretas",
         "here": "onde você estava, e o caminho até lá",
-        "lead": "altura = notas · cor = % das notas que chegaram em 7 dias:",
+        "lead": "altura = notas · cor = % nova em 7 dias:",
         "loud": "{share} ou mais",
         "none": "nenhuma (sem +N)",
         "openOnly": "subtópicos só em {name} (↵ abre outra área)",
         "openOnlyHere": "subtópicos só em {name}, onde você estava (↵ abre outra área)",
         "quiet": "menos de {share}",
         "rolled": "Partes pequenas aparecem juntas numa linha, em ordem de tamanho ({counts})",
+        "strip": "faixa = subtópicos, por tamanho",
         "warn": "aviso"
       },
       "kicker": {
@@ -5425,9 +5426,12 @@
         "topic": "tópico"
       },
       "panel": {
+        "emptyAreaOne": "Ainda sem tópicos: a {notes} é nota direta.",
+        "emptyAreaOther": "Ainda sem tópicos: as {notes} são notas diretas.",
         "emptyOne": "Ainda sem subtópicos: a {notes} é nota direta.",
         "emptyOther": "Ainda sem subtópicos: as {notes} são notas diretas.",
         "error": "Não foi possível ler os subtópicos deste tópico.",
+        "errorArea": "Não foi possível ler os tópicos desta área.",
         "openBranch": "Abrir no Ramo",
         "openTree": "Abrir na Árvore",
         "title": "Dentro deste tópico",
@@ -5494,6 +5498,7 @@
         "name": "Área, tópico ou subtópico",
         "notes": "Notas"
       },
+      "unnamed": "Sem notas: {names}",
       "unsorted": "sem lugar {count}",
       "zoom": {
         "text": "Você está vendo {name}. Esc volta para {parent}.",

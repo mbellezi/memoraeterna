@@ -5385,10 +5385,10 @@
       "areasOther": "{count} aree",
       "band": {
         "back": "Torna a {name} · Esc",
-        "hoistBusy": "L’albero ha {count} argomenti e sottoargomenti; lo abbiamo aperto su {name}, l’area con più note nuove. Esc mostra l’albero intero.",
-        "hoistHere": "L’albero ha {count} argomenti e sottoargomenti; lo abbiamo aperto su {name}, dove eri. Esc mostra l’albero intero.",
-        "narrowBusy": "L’albero intero non entra in questa larghezza; lo abbiamo aperto su {name}, l’area con più note nuove. Esc mostra l’albero intero.",
-        "narrowHere": "L’albero intero non entra in questa larghezza; lo abbiamo aperto su {name}, dove eri. Esc mostra l’albero intero.",
+        "hoistBusy": "Aperto su {name}, l’area con più note nuove · Esc: albero intero",
+        "hoistHere": "Aperto su {name}, dove eri · Esc: albero intero",
+        "narrowBusy": "L’albero intero non entra in questa larghezza: aperto su {name}, l’area con più note nuove · Esc: albero intero",
+        "narrowHere": "L’albero intero non entra in questa larghezza: aperto su {name}, dove eri · Esc: albero intero",
         "showWhole": "Vedi l’albero intero"
       },
       "chartLabel": "Albero: l’altezza sono le note, la profondità va da sinistra a destra, il colore è la parte arrivata in 7 giorni. Le frecce spostano, Invio apre un ramo.",
@@ -5406,13 +5406,14 @@
       "key": {
         "direct": "note dirette",
         "here": "dove eri, e la strada fin lì",
-        "lead": "altezza = note · colore = % delle note arrivate in 7 giorni:",
+        "lead": "altezza = note · colore = % nuova in 7 giorni:",
         "loud": "{share} o più",
         "none": "nessuna (niente +N)",
         "openOnly": "sottoargomenti solo in {name} (↵ apre un’altra area)",
         "openOnlyHere": "sottoargomenti solo in {name}, dove eri (↵ apre un’altra area)",
         "quiet": "meno di {share}",
         "rolled": "Le parti piccole appaiono insieme su una riga, per dimensione ({counts})",
+        "strip": "fascia = sottoargomenti, per dimensione",
         "warn": "avviso"
       },
       "kicker": {
@@ -5425,9 +5426,12 @@
         "topic": "argomento"
       },
       "panel": {
+        "emptyAreaOne": "Ancora nessun argomento: la sua {notes} è una nota diretta.",
+        "emptyAreaOther": "Ancora nessun argomento: le sue {notes} sono note dirette.",
         "emptyOne": "Ancora nessun sottoargomento: la sua {notes} è una nota diretta.",
         "emptyOther": "Ancora nessun sottoargomento: le sue {notes} sono note dirette.",
         "error": "Impossibile leggere i sottoargomenti di questo argomento.",
+        "errorArea": "Impossibile leggere gli argomenti di quest’area.",
         "openBranch": "Apri in Ramo",
         "openTree": "Apri in Albero",
         "title": "Dentro di questo argomento",
@@ -5494,6 +5498,7 @@
         "name": "Area, argomento o sottoargomento",
         "notes": "Note"
       },
+      "unnamed": "Senza note: {names}",
       "unsorted": "senza posto {count}",
       "zoom": {
         "text": "Stai vedendo {name}. Esc torna a {parent}.",

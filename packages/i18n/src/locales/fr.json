@@ -5385,10 +5385,10 @@
       "areasOther": "{count} domaines",
       "band": {
         "back": "Revenir à {name} · Échap",
-        "hoistBusy": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
-        "hoistHere": "L’arbre compte {count} sujets et sous-sujets ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
-        "narrowBusy": "L’arbre entier ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, le domaine qui a le plus de nouvelles notes. Échap montre l’arbre entier.",
-        "narrowHere": "L’arbre entier ne tient pas dans cette largeur ; nous l’avons ouvert sur {name}, où vous étiez. Échap montre l’arbre entier.",
+        "hoistBusy": "Ouvert sur {name}, le domaine qui a le plus de nouvelles notes · Échap : arbre entier",
+        "hoistHere": "Ouvert sur {name}, où vous étiez · Échap : arbre entier",
+        "narrowBusy": "L’arbre entier ne tient pas dans cette largeur : ouvert sur {name}, le domaine qui a le plus de nouvelles notes · Échap : arbre entier",
+        "narrowHere": "L’arbre entier ne tient pas dans cette largeur : ouvert sur {name}, où vous étiez · Échap : arbre entier",
         "showWhole": "Voir l’arbre entier"
       },
       "chartLabel": "Arbre : la hauteur est le nombre de notes, la profondeur va de gauche à droite, la couleur est la part arrivée en 7 jours. Les flèches déplacent, Entrée ouvre une branche.",
@@ -5406,13 +5406,14 @@
       "key": {
         "direct": "notes directes",
         "here": "où vous étiez, et le chemin jusque-là",
-        "lead": "hauteur = notes · couleur = % des notes arrivées en 7 jours :",
+        "lead": "hauteur = notes · couleur = % nouvelle en 7 jours :",
         "loud": "{share} ou plus",
         "none": "aucune (pas de +N)",
         "openOnly": "sous-sujets seulement dans {name} (↵ ouvre un autre domaine)",
         "openOnlyHere": "sous-sujets seulement dans {name}, où vous étiez (↵ ouvre un autre domaine)",
         "quiet": "moins de {share}",
         "rolled": "Les petites parties apparaissent ensemble sur une ligne, par taille ({counts})",
+        "strip": "bande = sous-sujets, par taille",
         "warn": "avertissement"
       },
       "kicker": {
@@ -5425,9 +5426,12 @@
         "topic": "sujet"
       },
       "panel": {
+        "emptyAreaOne": "Pas encore de sujets : sa {notes} est une note directe.",
+        "emptyAreaOther": "Pas encore de sujets : ses {notes} sont des notes directes.",
         "emptyOne": "Pas encore de sous-sujets : sa {notes} est une note directe.",
         "emptyOther": "Pas encore de sous-sujets : ses {notes} sont des notes directes.",
         "error": "Impossible de lire les sous-sujets de ce sujet.",
+        "errorArea": "Impossible de lire les sujets de ce domaine.",
         "openBranch": "Ouvrir dans Branche",
         "openTree": "Ouvrir dans Arbre",
         "title": "Dans ce sujet",
@@ -5494,6 +5498,7 @@
         "name": "Domaine, sujet ou sous-sujet",
         "notes": "Notes"
       },
+      "unnamed": "Sans notes : {names}",
       "unsorted": "sans place {count}",
       "zoom": {
         "text": "Vous voyez {name}. Échap revient à {parent}.",

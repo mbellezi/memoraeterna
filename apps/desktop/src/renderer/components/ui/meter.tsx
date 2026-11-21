@@ -19,6 +19,12 @@ export interface MeterProps {
    */
   limit?: number;
   /**
+   * A healthy band on the scale (a measure with a least and a most, "2-12 tópicos"): the track is
+   * drawn darker between them and the band's start gets a tick too, so a value below it reads as
+   * short and one past the limit as over.
+   */
+  band?: { min: number; max: number };
+  /**
    * The value in text, always ("7 · limite 6", "42 %", "3 de 12"). The caller writes it in the
    * person's language; it is also the accessible value text. A bar never stands alone.
    */
@@ -94,6 +100,7 @@ export function Meter({
   min = 0,
   max = 100,
   limit,
+  band,
   valueText,
   stateWord,
   done = false,
@@ -158,6 +165,16 @@ export function Meter({
           data-over={geometry.isOver ? "true" : undefined}
           className="relative h-full overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-subtle)]"
         >
+          {band && known ? (
+            <span
+              data-part="band"
+              className="absolute inset-y-0 bg-border-strong"
+              style={{
+                left: `${share(band.min, min, max)}%`,
+                width: `${Math.max(0, share(band.max, min, max) - share(band.min, min, max))}%`
+              }}
+            />
+          ) : null}
           <span
             data-part="fill"
             className="absolute inset-y-0 left-0 bg-accent"
@@ -171,6 +188,16 @@ export function Meter({
             />
           ) : null}
         </div>
+        {band && known && band.min > min ? (
+          <span
+            aria-hidden="true"
+            data-part="band-start"
+            className="absolute -top-0.75 h-3 w-0.5 rounded-full bg-foreground"
+            style={{
+              left: `clamp(0px, calc(${share(band.min, min, max)}% - 1px), calc(100% - 2px))`
+            }}
+          />
+        ) : null}
         {geometry.tick !== null ? (
           <span
             aria-hidden="true"

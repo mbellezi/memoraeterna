@@ -5385,10 +5385,10 @@
       "areasOther": "{count} areas",
       "band": {
         "back": "Back to {name} · Esc",
-        "hoistBusy": "The tree has {count} topics and subtopics; we opened it at {name}, the area with the most new notes. Esc shows the whole tree.",
-        "hoistHere": "The tree has {count} topics and subtopics; we opened it at {name}, where you were. Esc shows the whole tree.",
-        "narrowBusy": "The whole tree does not fit this width; we opened it at {name}, the area with the most new notes. Esc shows the whole tree.",
-        "narrowHere": "The whole tree does not fit this width; we opened it at {name}, where you were. Esc shows the whole tree.",
+        "hoistBusy": "Opened at {name}, the area with the most new notes · Esc: whole tree",
+        "hoistHere": "Opened at {name}, where you were · Esc: whole tree",
+        "narrowBusy": "The whole tree does not fit this width: opened at {name}, the area with the most new notes · Esc: whole tree",
+        "narrowHere": "The whole tree does not fit this width: opened at {name}, where you were · Esc: whole tree",
         "showWhole": "Show the whole tree"
       },
       "chartLabel": "Tree: height is notes, depth runs left to right, colour is the share that arrived in 7 days. Arrows move, Enter opens a branch.",
@@ -5406,13 +5406,14 @@
       "key": {
         "direct": "direct notes",
         "here": "where you were, and the way there",
-        "lead": "height = notes · colour = % of the notes that arrived in 7 days:",
+        "lead": "height = notes · colour = % new in 7 days:",
         "loud": "{share} or more",
         "none": "none (no +N)",
         "openOnly": "subtopics only in {name} (↵ opens another area)",
         "openOnlyHere": "subtopics only in {name}, where you were (↵ opens another area)",
         "quiet": "under {share}",
         "rolled": "Small parts appear together on one line, in size order ({counts})",
+        "strip": "strip = subtopics, by size",
         "warn": "warning"
       },
       "kicker": {
@@ -5425,9 +5426,12 @@
         "topic": "topic"
       },
       "panel": {
+        "emptyAreaOne": "No topics yet: its {notes} is a direct note.",
+        "emptyAreaOther": "No topics yet: its {notes} are direct notes.",
         "emptyOne": "No subtopics yet: its {notes} is a direct note.",
         "emptyOther": "No subtopics yet: its {notes} are direct notes.",
         "error": "Could not read this topic’s subtopics.",
+        "errorArea": "Could not read this area’s topics.",
         "openBranch": "Open in Branch",
         "openTree": "Open in Tree",
         "title": "Inside this topic",
@@ -5494,6 +5498,7 @@
         "name": "Area, topic or subtopic",
         "notes": "Notes"
       },
+      "unnamed": "No notes: {names}",
       "unsorted": "unsorted {count}",
       "zoom": {
         "text": "You are seeing {name}. Esc goes back to {parent}.",
