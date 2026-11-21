@@ -1,10 +1,11 @@
 // Builders shared by the nightly runner's tests and negative controls (T194a). Synthetic only.
-import { measured, missing, type KpiLine } from "../kpi/lines.ts";
+import { measured, missing, tableRow, type KpiLine } from "../kpi/lines.ts";
 import type { Progress } from "./runlog.ts";
 import {
   shapeGatedIds,
   type MeasuredTally,
   type PlanJson,
+  type PlanKpi,
   type RunObservations,
   type UnitObservation
 } from "./verdict.ts";
@@ -90,8 +91,25 @@ export function ran(units: UnitObservation[], overrides: Partial<Ran> = {}): Ran
   };
 }
 
-/** A small registered plan with the collector's KPI ids. */
+/** A plan KPI with the table's bar and gating written out (N2), plus `extra`. */
+export function planKpi(id: string, profile: string | null, extra: Partial<PlanKpi> = {}): PlanKpi {
+  const row = tableRow(id);
+  return { id, profile, bar: row.bar, gating: row.gating, ...extra };
+}
+
+/** A small registered plan with the collector's KPI ids, every KPI's bar and gating written out. */
 export function planFixture(overrides: Partial<PlanJson> = {}): PlanJson {
+  const plan = basePlan(overrides);
+  return {
+    ...plan,
+    steps: plan.steps.map((step) => ({
+      ...step,
+      kpis: step.kpis.map((kpi) => planKpi(kpi.id, kpi.profile, kpi))
+    }))
+  };
+}
+
+function basePlan(overrides: Partial<PlanJson>): PlanJson {
   return {
     schema: "memora-nightly-plan/v1",
     hardEndOverrunFactor: 1.5,

@@ -47,9 +47,15 @@ export type HostEventKind = (typeof hostEventKinds)[number];
  * runner worktree are red (3.3 row 1); every other refusal is inconclusive (row 2). `C1-leftover`
  * is a process running worktree code whose readable start lies inside a logged run's window (F2);
  * `C1-worktree` is any other process running worktree code at the lock instant (an editor's
- * language server, an unread start): it refuses, inconclusive, never red.
+ * language server, an unread start): it refuses, inconclusive, never red. Before the machine lock
+ * (N3, `startRefusals` in `runlog.ts`): `log-lock` (a live `runs.jsonl.lock`), `live-run` (a run
+ * folder without its line whose runner is live) and `unrecovered-run` (one whose runner is dead:
+ * run `recover`), all inconclusive.
  */
 export const refusalConditions = [
+  "log-lock",
+  "live-run",
+  "unrecovered-run",
   "C1-holder",
   "C1-electron",
   "C1-leftover",
@@ -673,9 +679,9 @@ export interface PlanKpi {
   profile: string | null;
   /** The gating unit it belongs to; may be left out when its step has one unit. */
   gatingUnit?: string;
-  /** Optional; if present it must be the table's bar. */
+  /** Required by `readPlan` (N2): the table's bar, so gate X (g) compares it. */
   bar?: string;
-  /** Optional; if present it must be the table's flag, or `"soakStyleShapeGating"` for a shape id. */
+  /** Required by `readPlan` (N2): the table's flag, or `"soakStyleShapeGating"` for a shape id. */
   gating?: boolean | "soakStyleShapeGating";
 }
 
@@ -784,11 +790,17 @@ export function readPlan(value: unknown, where = "plan"): PlanJson {
       const label = keyLabel({ id: kpiId, profile: kpi.profile as string | null, step: id });
       if (keys.has(label)) fail(`${where}: KPI ${label} appears twice`);
       keys.add(label);
-      if (kpi.bar !== undefined && kpi.bar !== row.bar)
+      // N2: the plan writes each KPI's bar and gating, so gate X (g) compares them; both must be
+      // the table's of the commit being read (a shape or Unsorted id may gate by the flag).
+      if (kpi.bar === undefined)
+        fail(`${where} kpi ${label}: no bar (the plan writes the table's)`);
+      if (kpi.bar !== row.bar)
         fail(
           `${where} kpi ${label}: bar ${JSON.stringify(kpi.bar)} is not the table's ${JSON.stringify(row.bar)}`
         );
-      if (kpi.gating !== undefined) {
+      if (kpi.gating === undefined)
+        fail(`${where} kpi ${label}: no gating (the plan writes the table's)`);
+      {
         const symbolic = kpi.gating === "soakStyleShapeGating";
         if (symbolic && !shapeGatedIds.has(kpiId))
           fail(`${where} kpi ${label}: only a shape or Unsorted id gates by soakStyleShapeGating`);

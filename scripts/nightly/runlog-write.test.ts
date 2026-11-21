@@ -1,5 +1,6 @@
 // The run log's single write (exit-runs.md 4): one O_APPEND open, one write of the whole line, an
-// fsync, nothing else written to the log; the log lock (S12) is taken with `wx` and removed after.
+// fsync, nothing else written to the log; the log lock (S12, N4) is a private `wx` file holding the
+// pid, linked to the lock name, and removed after.
 // node:fs is wrapped (not replaced) so every call is counted.
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -84,9 +85,18 @@ describe("appendRunLine", () => {
     expect(written.indexOf("\n")).toBe(written.length - 1);
     expect(calls.fsync).toContain(fd);
 
-    const lockOpens = calls.open.filter((open) => open.path === `${logPath}${logLockSuffix}`);
-    expect(lockOpens.map((open) => open.flags)).toEqual(["wx"]);
-    expect(lockOpens[0]!.at).toBeLessThan(at);
+    // N4: the lock is taken by linking a private file that already holds the pid: the lock name
+    // itself is never opened, so it never exists empty.
+    expect(calls.open.filter((open) => open.path === `${logPath}${logLockSuffix}`)).toEqual([]);
+    const takes = calls.open.filter((open) =>
+      String(open.path).startsWith(`${logPath}${logLockSuffix}.take-`)
+    );
+    expect(takes.map((open) => open.flags)).toEqual(["wx"]);
+    expect(takes[0]!.at).toBeLessThan(at);
+    expect(
+      calls.write.filter((write) => write.args[0] === takes[0]!.fd && write.at > takes[0]!.at)[0]
+        ?.args[1]
+    ).toMatch(/^pid \d+ /u);
     expect(await readdir(logDir)).toEqual([runLogName]);
   });
 });

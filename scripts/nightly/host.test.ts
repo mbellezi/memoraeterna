@@ -293,10 +293,36 @@ describe("C1's processes", () => {
     const table: [string, string, boolean][] = [
       ["tsx cli", `node ${tree}/node_modules/.bin/tsx scripts/nightly/run.ts`, true],
       [
-        "tsx child: relative script after --require/--import values",
+        "N5: the real tsx child: a relative script, its --require/--import values in the worktree",
         `${nodeBin} --require ${tree}/node_modules/tsx/dist/preflight.cjs --import file://${tree}/node_modules/tsx/dist/loader.mjs scripts/x.ts`,
+        true
+      ],
+      ["N5: --import=file:// form", `node --import=file://${tree}/loader.mjs scripts/x.ts`, true],
+      [
+        "N5: an encoded file:// value",
+        `node --loader file://${tree.replace("/m/", "/%6D/")}/l.mjs x.ts`,
+        true
+      ],
+      [
+        "--require of another tree, relative script",
+        `node --require /other/pre.cjs scripts/x.ts`,
         false
       ],
+      ["env -u NAME", `/usr/bin/env -u FOO node ${tree}/scripts/x.mjs`, true],
+      ["env -S", `/usr/bin/env -S node --no-warnings ${tree}/scripts/x.mjs`, true],
+      [
+        "a known value option followed by a path",
+        `node --cpu-prof-dir /tmp/prof ${tree}/scripts/x.mjs`,
+        true
+      ],
+      [
+        "an unknown value option followed by a path",
+        `node --some-dir /tmp/d ${tree}/scripts/x.mjs`,
+        true
+      ],
+      ["bun run", `bun run ${tree}/scripts/x.ts`, true],
+      ["deno run with options", `deno run --allow-read ${tree}/scripts/x.ts`, true],
+      ["node --enable-source-maps", `node --enable-source-maps ${tree}/scripts/x.mjs`, true],
       [
         "--import <url> then an absolute script",
         `${nodeBin} --import file://${tree}/loader.mjs ${tree}/scripts/x.ts`,

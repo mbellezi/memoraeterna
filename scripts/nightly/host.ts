@@ -7,9 +7,10 @@
 //
 // Worktree code (B3, F2): a process runs code of the runner worktree when its executable lies in
 // it, or when it is an interpreter (node, python, a shell, deno, bun; `/usr/bin/env` is looked
-// through) whose script, its first argument that is neither an option nor an option's value, is an
-// ABSOLUTE path in it. A relative script (`node scripts/x.ts`) cannot be resolved without the
-// process's cwd, which `ps` does not print: it is not a candidate. So the runner worktree must hold
+// through) whose script, its first argument that is neither an option nor an option's value, or
+// whose preloaded code (`--require`, `--import file://…`, `--loader`: the real tsx child) is an
+// ABSOLUTE path in it. A relative script with no such preload (`node scripts/x.ts`) cannot be
+// resolved without the process's cwd, which `ps` does not print: it is not a candidate. So the runner worktree must hold
 // its own `node_modules`, `vendor/` and helper binary (real folders or APFS clones, never symlinks
 // into the main checkout): an Electron, PostgreSQL or helper whose executable lies under the main
 // checkout is invisible to `recover` and to C1's leftover rule (`provision.ts` checks it, T194b).
@@ -308,55 +309,112 @@ const valueOptions = new Set([
   "-C",
   "--title",
   "--inspect-port",
+  "--cpu-prof-dir",
+  "--heap-prof-dir",
+  "--diagnostic-dir",
+  "--report-directory",
+  "--redirect-warnings",
   "-W",
   "-X"
 ]);
+/** Options whose value is code loaded before the script (N5): a value in the worktree makes it worktree code. */
+const preloadOptions = new Set([
+  "--import",
+  "--require",
+  "-r",
+  "--loader",
+  "--experimental-loader"
+]);
 /** Options after which there is no script: the code is inline, or a module is named. */
 const inlineOptions = new Set(["-e", "--eval", "-p", "--print", "-c", "-m"]);
+/** `env` options whose value is the next argument. */
+const envValueOptions = new Set(["-u", "--unset", "-C", "--chdir", "-P"]);
+/** `bun` and `deno` subcommands followed by a script. */
+const runnerSubcommands = new Set(["run", "test"]);
 const looksLikeScript = (arg: string) =>
   arg.includes("/") || /\.(?:[cm]?[jt]s|tsx?|py|sh)$/u.test(arg);
 
-/** The script an interpreter's argv runs, or null (inline code, a module, no script). */
-function scriptOf(args: readonly string[]): string | null {
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index] as string;
-    if (arg === "--") return args[index + 1] ?? null;
-    if (!arg.startsWith("-")) return arg;
-    if (inlineOptions.has(arg)) return null;
-    if (arg.includes("=")) continue;
-    const next = args[index + 1];
-    // A known value option, or `--opt value` whose value is not a path or script.
-    if (
-      valueOptions.has(arg) ||
-      (next !== undefined && !next.startsWith("-") && !looksLikeScript(next))
-    )
-      index += 1;
+/** A `file://` URL as a path (`--import file:///…/loader.mjs`); any other value unchanged. */
+function pathOfValue(value: string): string {
+  if (!value.startsWith("file://")) return value;
+  try {
+    return decodeURIComponent(value.slice("file://".length));
+  } catch {
+    return value;
   }
-  return null;
 }
 
 /**
- * Whether a process runs code of the worktree (B3; header): its executable (argv[0]) lies inside
- * it, or it is an interpreter whose script is an absolute path inside it. `/usr/bin/env` is looked
- * through. An editor, a pager, `tail -f`, `git -C`, `sh -c …` or `node <relative script>` is not.
+ * What an interpreter's argv runs: its preloaded code (`--require`, `--import`, `--loader` values)
+ * and the scripts it may run. An option the table does not know, written `--opt <path>`, is read
+ * both ways (the path as its value, then the next argument as the script; or the path as the
+ * script). Inline code and modules have no script.
+ */
+function codeOf(args: readonly string[]): { preloads: string[]; scripts: string[] } {
+  const preloads: string[] = [];
+  const scripts: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (arg === "--") {
+      if (args[index + 1] !== undefined) scripts.push(args[index + 1] as string);
+      break;
+    }
+    if (!arg.startsWith("-")) {
+      scripts.push(arg);
+      break;
+    }
+    if (inlineOptions.has(arg)) break;
+    const equals = arg.indexOf("=");
+    if (equals > 0) {
+      if (preloadOptions.has(arg.slice(0, equals)))
+        preloads.push(pathOfValue(arg.slice(equals + 1)));
+      continue;
+    }
+    const next = args[index + 1];
+    if (next === undefined) break;
+    if (valueOptions.has(arg)) {
+      if (preloadOptions.has(arg)) preloads.push(pathOfValue(next));
+      index += 1;
+    } else if (!next.startsWith("-") && !looksLikeScript(next)) index += 1;
+    else if (arg.startsWith("--") && next.startsWith("/") && args[index + 2] !== undefined) {
+      // An unknown `--opt <path>`: the path may be its value; the argument after it the script.
+      const after = args[index + 2] as string;
+      if (!after.startsWith("-")) scripts.push(after);
+    }
+  }
+  return { preloads, scripts };
+}
+
+/**
+ * Whether a process runs code of the worktree (B3, N5; header): its executable (argv[0]) lies
+ * inside it, or it is an interpreter whose script, or whose preloaded code (`--require`,
+ * `--import file://…`, `--loader`), is an absolute path inside it. `/usr/bin/env` (with `-i`,
+ * `-u NAME`, `-S`, `NAME=value`) and `bun run` / `deno run` are looked through. An editor, a pager,
+ * `tail -f`, `git -C`, `sh -c …` or a bare `node <relative script>` is not.
  */
 export function runsFromWorktree(command: string, worktree: string): boolean {
   const root = `${worktree.replace(/\/+$/u, "")}/`;
   let argv = command.trim().split(/\s+/u);
   const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
   if (baseOf(argv[0] ?? "") === "env") {
-    // `env [-i] [NAME=value …] program args`.
-    const rest = argv.slice(1);
-    const at = rest.findIndex(
-      (arg) => !arg.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/u.test(arg)
-    );
-    argv = at < 0 ? [] : rest.slice(at);
+    let index = 1;
+    while (index < argv.length) {
+      const arg = argv[index] as string;
+      if (envValueOptions.has(arg)) index += 2;
+      else if (arg.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/u.test(arg)) index += 1;
+      else break;
+    }
+    argv = argv.slice(index);
   }
   const executable = argv[0] ?? "";
   if (executable.startsWith(root)) return true;
-  if (!interpreters.has(baseOf(executable))) return false;
-  const script = scriptOf(argv.slice(1));
-  return script !== null && script.startsWith(root);
+  const base = baseOf(executable);
+  if (!interpreters.has(base)) return false;
+  let args = argv.slice(1);
+  if ((base === "bun" || base === "deno") && runnerSubcommands.has(args[0] ?? ""))
+    args = args.slice(1);
+  const { preloads, scripts } = codeOf(args);
+  return [...preloads, ...scripts].some((path) => path.startsWith(root));
 }
 
 /** `<pid> started <iso> <command…>` (cut to 200 characters): a process's identity at a sighting. */
@@ -374,11 +432,16 @@ export interface C1ProcessFindings {
   worktreeProcesses: string[];
 }
 
-/** A run of the log: its line's `[startedAt, endedAt]`, or a folder's progress (start to last heartbeat). */
+/**
+ * A run of the log: its line's `[startedAt, endedAt]`, a recovered run's stored window, or a
+ * line-less folder's progress (start to a heartbeat after its last). `foreign` are the processes
+ * `recover --assume-foreign` left alone (N1): never leftovers of this run.
+ */
 export interface RunWindow {
   runId: string;
   startMs: number;
   endMs: number;
+  foreign?: readonly { pid: number; startedAtMs: number | null }[];
 }
 
 export interface C1ProcessInput {
@@ -392,16 +455,19 @@ export interface C1ProcessInput {
 }
 
 /** The logged run whose window holds a readable start (1 s resolution), or null. */
-export function windowOf(
-  startedAtMs: number | null,
-  windows: readonly RunWindow[]
-): RunWindow | null {
+export function windowOf(row: HostProcess, windows: readonly RunWindow[]): RunWindow | null {
+  const startedAtMs = row.startedAtMs;
   if (startedAtMs === null) return null;
   return (
     windows.find(
       (window) =>
         startedAtMs >= window.startMs - startResolutionMs &&
-        startedAtMs <= window.endMs + startResolutionMs
+        startedAtMs <= window.endMs + startResolutionMs &&
+        !(window.foreign ?? []).some(
+          (foreign) =>
+            foreign.pid === row.pid &&
+            (foreign.startedAtMs === null || foreign.startedAtMs === startedAtMs)
+        )
     ) ?? null
   );
 }
@@ -419,7 +485,7 @@ export function c1Processes(input: C1ProcessInput): C1ProcessFindings {
   for (const row of input.rows) {
     if (own.has(row.pid)) continue;
     if (runsFromWorktree(row.command, input.runnerWorktree)) {
-      const window = windowOf(row.startedAtMs, input.runWindows);
+      const window = windowOf(row, input.runWindows);
       if (window !== null) leftovers.push(`${identity(row)} (inside ${window.runId})`);
       else
         worktreeProcesses.push(

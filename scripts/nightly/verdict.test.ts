@@ -21,6 +21,7 @@ import {
   notStartedUnit,
   passUnit,
   planFixture,
+  planKpi,
   ran,
   recordFixture,
   t0,
@@ -1105,10 +1106,10 @@ describe("the record as the verdict reads it (B5: the collector's schema, table 
 
   it("P26: a KPI id on two steps (two keys) is accepted; the same key twice is not", () => {
     const plan = planFixture();
-    (plan.steps[2]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "base-j" });
-    (plan.steps[4]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "soak-style" });
+    (plan.steps[2]!.kpis as unknown[]).push(planKpi("reachability.tree", "base-j"));
+    (plan.steps[4]!.kpis as unknown[]).push(planKpi("reachability.tree", "soak-style"));
     expect(() => readPlan(plan)).not.toThrow();
-    (plan.steps[4]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "soak-style" });
+    (plan.steps[4]!.kpis as unknown[]).push(planKpi("reachability.tree", "soak-style"));
     throwsInput(() => readPlan(plan));
   });
 
@@ -1119,7 +1120,7 @@ describe("the record as the verdict reads it (B5: the collector's schema, table 
 
   it("P28: a not-applicable line (missing, not gating) for an expected KPI is no problem", () => {
     const plan = planFixture();
-    (plan.steps[2]!.kpis as unknown[]).push({ id: "reachability.tree", profile: "base-j" });
+    (plan.steps[2]!.kpis as unknown[]).push(planKpi("reachability.tree", "base-j"));
     const record = recordFixture({
       runId: "X-01",
       commit: commitA,
@@ -1356,7 +1357,7 @@ describe("readPlan (P39, P40)", () => {
 
   it("P40: refuses a table-gating KPI under a non-gating step, or with no unit in a step of several", () => {
     const reported = planFixture();
-    (reported.steps[3]!.kpis as unknown[]).push({ id: "import.gestures", profile: "base-j" });
+    (reported.steps[3]!.kpis as unknown[]).push(planKpi("import.gestures", "base-j"));
     expect(() => readPlan(reported)).toThrow(/non-gating step cmdk/u);
     const unitless = planFixture();
     delete (unitless.steps[1]!.kpis[0] as { gatingUnit?: string }).gatingUnit;
@@ -1365,7 +1366,7 @@ describe("readPlan (P39, P40)", () => {
 
   it("a shape KPI under a non-gating step is refused only while the flag makes it gate", () => {
     const plan = planFixture({ soakStyleShapeGating: false });
-    (plan.steps[3]!.kpis as unknown[]).push({ id: "unsorted.tree", profile: "base-j" });
+    (plan.steps[3]!.kpis as unknown[]).push(planKpi("unsorted.tree", "base-j"));
     expect(() => readPlan(plan)).not.toThrow();
     throwsInput(() => readPlan({ ...plan, soakStyleShapeGating: true }));
   });
@@ -1387,5 +1388,98 @@ describe("readPlan (P39, P40)", () => {
       }
     });
     expect(recomputeRecord(reported).verdict).toBe("green");
+  });
+});
+
+describe("N2: the plan writes every KPI's bar and gating", () => {
+  it("refuses a KPI with no bar or no gating, and one whose bar is not this commit's table's", () => {
+    const noBar = planFixture();
+    delete (noBar.steps[2]!.kpis[0] as { bar?: string }).bar;
+    expect(() => readPlan(noBar)).toThrow(/import\.gestures \/ base-j \/ j1: no bar/u);
+    const noGating = planFixture();
+    delete (noGating.steps[2]!.kpis[0] as { gating?: unknown }).gating;
+    expect(() => readPlan(noGating)).toThrow(/no gating/u);
+    // A rehearsal's plan written under an older table (bar <=11) read under this one.
+    const older = planFixture();
+    (older.steps[1]!.kpis[1] as { bar?: string }).bar = "<=11";
+    expect(() => readPlan(older, "I-01 plan")).toThrow(
+      /I-01 plan kpi firstrun\.replay2\.minutes \/ fr2 \/ firstrun: bar "<=11" is not the table's "<=10"/u
+    );
+  });
+});
+
+describe("the latest stopping event cannot soften a real red (probe 6, F1a-F1d)", () => {
+  const replay1 = (overrides: Partial<UnitObservation> = {}) =>
+    interrupted("replay1", 9, {
+      kpis: [],
+      endedAtMs: hardEnd + 500,
+      stepEndedAtMs: hardEnd + 500,
+      longestInformationalMs: 10 * minute,
+      ...overrides
+    });
+  const replay2 = notStartedUnit("replay2", { stepEndedAtMs: hardEnd + 500 });
+  const event = (kind: "hard-end" | "slot-conflict", late: number): HostEvent => ({
+    kind,
+    atMs: hardEnd + late,
+    evidence: kind
+  });
+
+  it.each<[string, UnitObservation[], HostEvent[]]>([
+    [
+      "F1a: a crash 5 s before the hard end, then a hard end and a later slot conflict",
+      [
+        passUnit({
+          id: "j1",
+          state: "crashed",
+          exitCode: null,
+          startedAtMs: hardEnd - minute,
+          endedAtMs: hardEnd - 5000,
+          runningMs: 55_000,
+          stepEndedAtMs: hardEnd - 5000
+        }),
+        replay1(),
+        replay2
+      ],
+      [event("hard-end", 800), event("slot-conflict", 20_000)]
+    ],
+    [
+      "F1b: a failure stamped 0.1 s after the hard end, before the event's stamp",
+      [
+        passUnit({
+          id: "j1",
+          state: "failed",
+          exitCode: 1,
+          startedAtMs: hardEnd - minute,
+          endedAtMs: hardEnd + 100,
+          runningMs: 60_100,
+          stepEndedAtMs: hardEnd + 100
+        }),
+        replay1(),
+        replay2
+      ],
+      [event("hard-end", 800)]
+    ],
+    [
+      "F1c: an interrupted unit with a fatal job first seen 2 s before the hard end",
+      [replay1({ fatalJobs: 1, firstFailureAtMs: hardEnd - 2000 }), replay2],
+      [event("hard-end", 800), event("slot-conflict", 25_000)]
+    ],
+    [
+      "F1d: a step that crashed hours before, with a sibling never started",
+      [
+        passUnit({
+          id: "a",
+          state: "crashed",
+          exitCode: null,
+          endedAtMs: at(60),
+          stepEndedAtMs: at(60)
+        }),
+        notStartedUnit("b", { stepEndedAtMs: at(60) }),
+        replay1({ id: "c" })
+      ],
+      [event("hard-end", 800)]
+    ]
+  ])("%s: red, rule 3", (_name, units, hostEvents) => {
+    expect(v(ran(units, { hostEvents }))).toMatchObject({ verdict: "red", rule: 3 });
   });
 });
