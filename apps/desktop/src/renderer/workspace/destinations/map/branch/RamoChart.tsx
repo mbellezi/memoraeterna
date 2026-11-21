@@ -33,13 +33,16 @@ import {
 /**
  * Ramo's drawing (F6 T216, design §5.3 and the accepted 40-topic frame): the sticky heads (the
  * crumb line, the column names and the rule), then the branch in an SVG that scrolls inside the
- * sheet, the stuck parents above it, the 24 px fade bands and their counts, and a 4 px thumb. Every
- * position is the layout's (`layoutRamo`); the scroll only decides which parents stick and which
- * ends the bands name (`ramoView`).
+ * sheet, the stuck parents above it, the 24 px fade bands, and a 4 px thumb (a mark of where the
+ * view is, not a control). When the branch scrolls, the edge bands' counts own a strip above and
+ * below the rows (opaque, right-aligned under "Conexões"): nothing is printed over a faded row
+ * (round 2 item 3). Every position is the layout's (`layoutRamo`); the scroll only decides which
+ * parents stick and which ends the bands name (`ramoView`).
  *
  * One tab stop (`role="tree"`, design §4.3): ↑↓ the previous and next row, → opens a closed topic
  * or goes to its first child, ← closes an open topic or goes to the parent, Home and End; Enter
- * opens the note or the topic beside; Space picks the note, or opens and closes the topic.
+ * opens the note or the topic beside; Space picks the note, or opens and closes the topic; Esc goes
+ * to the parent row, and from the first level up one level or back to the tree (`onEscape`).
  */
 
 export interface RamoCrumb {
@@ -75,7 +78,15 @@ export interface RamoChartProps {
   /** The view changed (which ends are out of view), for the readout's ↑ / ↓. */
   onView?: (view: RamoView) => void;
   onFocusRow?: (key: string) => void;
+  /** Esc on a row of the first level: up one level, or back to where the person was. */
+  onEscape?: () => void;
+  /** A re-read is under way: the picture stays, with a quiet mark (round 2 item C). */
+  busy?: boolean;
+  busyLabel?: string;
 }
+
+/** The edge bands' strip above and below the rows, when the branch scrolls. */
+export const ramoBandStrip = 20;
 
 const toneToken: Readonly<Record<Exclude<RamoTone, "kind">, string>> = {
   primary: "--text-primary",
@@ -250,6 +261,9 @@ function RowMarks({ entry, arcX }: { entry: RamoLayoutRow; arcX: number }) {
           {phrase.glyph && phrase.kind !== "mixed" ? (
             <KindGlyph kind={phrase.kind} x={phrase.glyph.x} y={phrase.glyph.y} />
           ) : null}
+          {phrase.lead.map((line, index) => (
+            <TextLine key={index} line={line} kind={phrase.kind} />
+          ))}
           <TextLine line={phrase.line} kind={phrase.kind} />
           {phrase.suggested ? <TextLine line={phrase.suggested} /> : null}
           <line
@@ -319,7 +333,10 @@ export function ramoMove(
 
 export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
   function RamoChart(props, ref) {
-    const { layout, height, selectedKey } = props;
+    const { layout, selectedKey } = props;
+    // The bands' strips take their room from the viewport only when the branch scrolls.
+    const strips = layout.height > props.height;
+    const height = strips ? Math.max(120, props.height - 2 * ramoBandStrip) : props.height;
     const scroller = useRef<HTMLDivElement | null>(null);
     const svgRef = useRef<SVGSVGElement | null>(null);
     const [scrollTop, setScrollTop] = useState(0);
@@ -417,6 +434,20 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
         activate(current, event.key === "Enter" ? "enter" : "space");
         return;
       }
+      if (event.key === "Escape") {
+        const parentKey = layout.byKey.get(current)?.row.parentKey ?? null;
+        if (parentKey !== null && layout.byKey.has(parentKey)) {
+          event.preventDefault();
+          setCursor(parentKey);
+          setRing(true);
+          focusRow(parentKey);
+          props.onFocusRow?.(parentKey);
+        } else if (props.onEscape) {
+          event.preventDefault();
+          props.onEscape();
+        }
+        return;
+      }
       const step = ramoMove(layout, current, event.key);
       if (step === null) return;
       event.preventDefault();
@@ -496,6 +527,15 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               ) : null}
             </span>
           ))}
+          {props.busy ? (
+            <span
+              role="status"
+              className="ml-auto shrink-0 text-muted-foreground"
+              data-ramo-busy=""
+            >
+              {props.busyLabel}
+            </span>
+          ) : null}
         </nav>
         <svg
           aria-hidden="true"
@@ -524,7 +564,29 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             style={{ stroke: "var(--border-subtle)", strokeWidth: 1 }}
           />
         </svg>
-        <div className="relative min-w-0" style={{ height }}>
+        {strips ? (
+          <div
+            className="relative bg-surface-raised"
+            style={{ height: ramoBandStrip }}
+            data-band-strip="top"
+          >
+            {bands.top ? (
+              <button
+                type="button"
+                className="absolute right-2.5 bottom-0 text-xs leading-5 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                data-edge="top"
+                onClick={() => props.onBand("top", view)}
+              >
+                {bands.top}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <div
+          className="relative min-w-0"
+          style={{ height }}
+          {...(props.busy ? { "aria-busy": true, "data-busy": "" } : {})}
+        >
           <div
             ref={scroller}
             className="h-full overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -643,24 +705,53 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                         strokeDasharray: arc.dashed ? "4 3" : "none"
                       }}
                     />
+                    {/* A merged trunk ticks into each other member's end dot, over a sheet halo. */}
+                    {arc.ticks.map((y) => (
+                      <g key={y} data-mark="tick">
+                        <path
+                          d={`M${round1(layout.arcX + 2)} ${y}H${round1(layout.arcX + arc.bulge)}`}
+                          style={{ stroke: "var(--surface-raised)", strokeWidth: 4.5 }}
+                        />
+                        <path
+                          d={`M${round1(layout.arcX)} ${y}H${round1(layout.arcX + arc.bulge)}`}
+                          style={{
+                            stroke: kindColour(arc.kind),
+                            strokeWidth: 1.75,
+                            strokeDasharray: arc.dashed ? "4 3" : "none"
+                          }}
+                        />
+                      </g>
+                    ))}
                   </g>
                 ))}
-                {/* Counts above every arc, each on a plate of the sheet. */}
+                {/* "⊕ ×12": the kind glyph and the connections, on a 1.5 px halo of the sheet. */}
                 {layout.arcs.map((arc) =>
                   arc.count ? (
                     <g key={`count:${arc.key}`} data-arc-count={arc.kind}>
-                      <rect
-                        x={round1(arc.count.x - 2)}
-                        y={round1(arc.count.y - 8)}
-                        width={round1(arc.count.w)}
-                        height={16}
-                        rx={3}
-                        style={{ fill: "var(--surface-raised)" }}
-                      />
+                      {arc.kind !== "mixed" ? (
+                        <>
+                          <circle
+                            cx={round1(arc.count.x + 6)}
+                            cy={arc.count.y}
+                            r={7.5}
+                            style={{ fill: "var(--surface-raised)" }}
+                          />
+                          <KindGlyph kind={arc.kind} x={arc.count.x} y={round1(arc.count.y - 6)} />
+                        </>
+                      ) : null}
                       <text
-                        x={arc.count.x}
+                        x={round1(arc.count.x + 15)}
                         y={round1(baselineOf(arc.count.y - 8, 16, countFont))}
-                        style={{ ...vizTextStyle(countFont), fill: kindColour(arc.kind) }}
+                        style={{
+                          ...vizTextStyle(countFont),
+                          // A mixed trunk's line is neutral; its count reads in the secondary ink.
+                          fill:
+                            arc.kind === "mixed" ? "var(--text-secondary)" : kindColour(arc.kind),
+                          stroke: "var(--surface-raised)",
+                          strokeWidth: 3,
+                          strokeLinejoin: "round",
+                          paintOrder: "stroke"
+                        }}
                       >
                         {arc.count.text}
                       </text>
@@ -685,7 +776,6 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                     height: focused.hit.h,
                     rx: 4
                   }}
-                  token="--text-primary"
                 />
               ) : null}
             </svg>
@@ -699,11 +789,11 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               className="pointer-events-none absolute top-0 left-0 block"
               data-ramo-stuck=""
             >
-              {view.stuck.map(({ key, top: at }) => {
+              {view.stuck.map(({ key, top: at, height: plate }) => {
                 const entry = layout.byKey.get(key)!;
                 const dy = at - (entry.y - top);
                 const right = Math.max(...entry.lines.map((line) => line.x + line.width)) + 8;
-                const plateH = Math.min(entry.h, height - at) + 4;
+                const plateH = Math.min(plate, height - at);
                 return (
                   <g key={key} transform={`translate(0 ${round1(dy - top)})`}>
                     <rect
@@ -741,28 +831,6 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               data-fade="bottom"
             />
           ) : null}
-          {bands.top ? (
-            <button
-              type="button"
-              className="absolute top-0 rounded-sm bg-surface-raised pl-1.5 text-xs leading-4 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-              style={{ right: layout.width - layout.wordRight }}
-              data-edge="top"
-              onClick={() => props.onBand("top", view)}
-            >
-              {bands.top}
-            </button>
-          ) : null}
-          {bands.bottom ? (
-            <button
-              type="button"
-              className="absolute bottom-0 rounded-sm bg-surface-raised pt-0.5 pl-1.5 text-xs leading-4 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-              style={{ right: layout.width - layout.wordRight }}
-              data-edge="bottom"
-              onClick={() => props.onBand("bottom", view)}
-            >
-              {bands.bottom}
-            </button>
-          ) : null}
           {thumb ? (
             <div
               aria-hidden="true"
@@ -772,6 +840,24 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             />
           ) : null}
         </div>
+        {strips ? (
+          <div
+            className="relative bg-surface-raised"
+            style={{ height: ramoBandStrip }}
+            data-band-strip="bottom"
+          >
+            {bands.bottom ? (
+              <button
+                type="button"
+                className="absolute right-2.5 top-0 text-xs leading-5 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                data-edge="bottom"
+                onClick={() => props.onBand("bottom", view)}
+              >
+                {bands.bottom}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     );
   }

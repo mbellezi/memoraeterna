@@ -5376,6 +5376,7 @@
       "announce": {
         "selected": "Nota elegida: {title}"
       },
+      "busy": "Actualizando…",
       "chart": {
         "help": "Las flechas recorren la rama; Intro abre; Espacio elige la nota o abre y cierra el tema.",
         "label": "Rama de {root}"
@@ -5404,8 +5405,8 @@
         "selectedBelowOther": "↓ [esta nota] y {count} conexiones abajo"
       },
       "headline": {
-        "collapsedOne": "{count} con un tema plegado",
-        "collapsedOther": "{count} con temas plegados",
+        "collapsedOne": "{count} con una nota en un tema plegado",
+        "collapsedOther": "{count} con notas en temas plegados",
         "fullOne": "Esta nota tiene {count} conexión: {parts}",
         "fullOther": "Esta nota tiene {count} conexiones: {parts}",
         "listedOne": "{count} con una nota listada",
@@ -5418,11 +5419,15 @@
         "shortOther": "{count} conexiones: {parts}"
       },
       "key": {
+        "bands": "↑↓ N = fuera de la vista",
         "collapsed": "plegado",
-        "connection": "conexión · discontinua = sugerida",
+        "connection": "discontinua = sugerida · color = tipo (ver la etiqueta)",
         "direct": "notas directas",
-        "merged": "×N: conexiones del mismo tipo en un solo arco",
+        "line": "línea = conexión; punto = donde llega",
+        "merged": "×N = del mismo tipo",
+        "more": "+N notas › = no listadas",
         "open": "abierto",
+        "origin": "origen de las conexiones",
         "path": "camino hasta la raíz"
       },
       "kicker": "Rama · {notes} en {topics}",
@@ -5520,12 +5525,8 @@
         "suggestionsOther": "{count} sugeridas"
       },
       "rows": {
-        "directAreaOne": "{count} nota directa en el área",
-        "directAreaOther": "{count} notas directas en el área",
-        "directMoreOne": "+{count} nota directa",
-        "directMoreOther": "+{count} notas directas",
-        "directTopicOne": "{count} nota directa en el tema",
-        "directTopicOther": "{count} notas directas en el tema",
+        "deeperOne": "+{count} nota en subtemas ›",
+        "deeperOther": "+{count} notas en subtemas ›",
         "moreOne": "+{count} nota ›",
         "moreOther": "+{count} notas ›"
       },
@@ -5536,7 +5537,8 @@
         "emptyBody": "Cuando las notas tengan temas, la Rama los mostrará aquí.",
         "noPlace": "Esta nota todavía no tiene lugar en el árbol",
         "noPlaceBody": "La Rama muestra una nota en su rama. Las conexiones de esta nota están en el Grafo.",
-        "truncation": "Las {count} conexiones más fuertes de {total}; las demás están en el Grafo."
+        "treeCut": "Esta rama es demasiado grande para leerla entera: algunos temas no aparecen.",
+        "truncation": "Las {count} conexiones más fuertes de {total}; las demás están en el Grafo."
       },
       "suggested": "sugerida",
       "table": {

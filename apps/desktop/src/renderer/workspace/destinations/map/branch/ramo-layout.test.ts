@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator, type Translator } from "@app/i18n";
 
-import { tableMeasure } from "../../../../components/viz";
+import { boxesOverlap, labelClearance, tableMeasure } from "../../../../components/viz";
+import { ramoBandStrip } from "./RamoChart";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads } from "./__fixtures__/ramo-fixtures";
 import {
   arcPoint,
   countGap,
+  gutterOf,
   layoutArcs,
   layoutRamo,
   ramoFade,
@@ -47,6 +49,9 @@ function boxes(layout: RamoLayout): Box[] {
     if (entry.tag) out.push(lineBox(entry.tag, `${entry.key} tag`));
     if (entry.phrase) {
       out.push(lineBox(entry.phrase.line, `${entry.key} phrase`));
+      entry.phrase.lead.forEach((line, index) =>
+        out.push(lineBox(line, `${entry.key} phrase lead ${index}`))
+      );
       if (entry.phrase.suggested)
         out.push(lineBox(entry.phrase.suggested, `${entry.key} sugerida`));
       if (entry.phrase.glyph)
@@ -136,18 +141,46 @@ function defects(layout: RamoLayout, model: RamoModel): string[] {
     const sameLine = Math.abs(b.anchor - a.anchor) <= 2 && b.x > a.x;
     if (!sameLine && b.y < a.y + 4 - 0.01) found.push(`row ${keys[i]} not after ${keys[i - 1]}`);
   }
-  // The selected note: drawn, whole, with its tag.
+  // The anchor (the selected note, or the closed topic of its way): drawn, with its tag; the
+  // selected note itself whole.
   if (model.selectedKey) {
     const own = layout.byKey.get(model.selectedKey);
     if (!own) found.push("selected not drawn");
-    else if (own.cut) found.push("selected cut");
+    else if (own.row.kind === "note" && own.cut) found.push("selected cut");
     else if (!own.tag) found.push("selected without its tag");
   }
-  // Arcs never cross; bulges on one side at least 5 px apart.
+  // No named row without a line, no line without a named row; every member ticked.
+  const onArcs = new Set(layout.arcs.flatMap((arc) => arc.rows));
+  for (const entry of layout.rows)
+    if (entry.phrase && !onArcs.has(entry.key)) found.push(`phrase without an arc ${entry.key}`);
+  for (const arc of layout.arcs) {
+    if (arc.ticks.length !== arc.rows.length - 1) found.push(`ticks missing ${arc.key}`);
+    for (const key of arc.rows.slice(0, -1)) {
+      const y = layout.byKey.get(key)?.phrase?.y;
+      if (y === undefined || !arc.ticks.some((tick) => Math.abs(tick - y) < 0.06))
+        found.push(`member without a tick ${key}`);
+    }
+  }
+  // A port never lies beyond its target (the line runs from the anchor towards its rows).
+  const anchorY = layout.ports?.y ?? 0;
+  for (const arc of layout.arcs)
+    if ((arc.to - anchorY) * (arc.to - arc.port) < 0) found.push(`port beyond target ${arc.key}`);
+  // Arcs never cross (each trunk as its three straight runs: sparse samples of two close trunks
+  // would cut their corners and cross falsely); bulges on one side at least 5 px apart.
+  const runs = (index: number) => {
+    const arc = layout.arcs[index]!;
+    const lane = layout.arcX + arc.bulge;
+    return [
+      { x: layout.arcX, y: arc.port },
+      { x: lane, y: arc.port },
+      { x: lane, y: arc.to },
+      { x: layout.arcX, y: arc.to }
+    ];
+  };
   for (let i = 0; i < layout.arcs.length; i += 1)
     for (let j = i + 1; j < layout.arcs.length; j += 1) {
-      const a = samples(layout, i);
-      const b = samples(layout, j);
+      const a = runs(i);
+      const b = runs(j);
       let crossing = false;
       for (let p = 1; p < a.length && !crossing; p += 1)
         for (let q = 1; q < b.length && !crossing; q += 1)
@@ -178,7 +211,18 @@ function defects(layout: RamoLayout, model: RamoModel): string[] {
 
 describe("Ramo's layout properties over generated branches", () => {
   const seeds = Array.from({ length: 80 }, (_, index) => index + 1);
-  const tally = { layouts: 0, rows: 0, arcs: 0, merged: 0, compact: 0, hoisted: 0 };
+  const tally = {
+    layouts: 0,
+    rows: 0,
+    arcs: 0,
+    merged: 0,
+    compact: 0,
+    hoisted: 0,
+    anchorTopic: 0,
+    heavy: 0,
+    secondary: 0,
+    ticks: 0
+  };
   for (const [name, width] of Object.entries(figureWidths))
     it(`keeps every rule at ${name} (${width} px) on 80 seeded branches`, () => {
       for (const seed of seeds) {
@@ -192,6 +236,11 @@ describe("Ramo's layout properties over generated branches", () => {
         tally.merged += layout.arcs.filter((arc) => arc.count).length;
         if (layout.mode === "compact") tally.compact += 1;
         if (model.drawnRootId !== model.rootId) tally.hoisted += 1;
+        if (model.selectedKey && layout.byKey.get(model.selectedKey)?.row.kind === "topic")
+          tally.anchorTopic += 1;
+        if (branch.traits.heavy) tally.heavy += 1;
+        if (branch.traits.secondary > 0) tally.secondary += 1;
+        tally.ticks += layout.arcs.reduce((sum, arc) => sum + arc.ticks.length, 0);
       }
     });
   it("covered wide and compact layouts, merged arcs and hoists", () => {
@@ -200,6 +249,12 @@ describe("Ramo's layout properties over generated branches", () => {
     expect(tally.layouts - tally.compact).toBeGreaterThan(40);
     expect(tally.merged).toBeGreaterThan(10);
     expect(tally.hoisted).toBeGreaterThan(20);
+    // Round 2's widened generator: closed ways (a topic anchors), heavy branches, secondary
+    // placements and merged trunks ticking into their members.
+    expect(tally.anchorTopic).toBeGreaterThan(10);
+    expect(tally.heavy).toBeGreaterThan(30);
+    expect(tally.secondary).toBeGreaterThan(40);
+    expect(tally.ticks).toBeGreaterThan(100);
   });
 
   it("is a pure function: the same input lays out the same picture", () => {
@@ -232,7 +287,8 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(c2! - c1!).toBe(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
-    expect(wide.arcX).toBe(893 - ramoGeometry.arcRight);
+    // The gutter holds the lanes (never squeezed): at least the 58 px minimum.
+    expect(893 - wide.arcX).toBeGreaterThanOrEqual(ramoGeometry.arcRight);
     expect(wide.heads.map((head) => head.text)).toEqual([
       "Tópicos",
       "Subtópicos",
@@ -322,13 +378,18 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     expect(arcs.length).toBeLessThanOrEqual(6);
     expect(arcs.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(12);
     for (const arc of arcs)
-      if (arc.rows.length > 1) expect(arc.count?.text).toBe(`×${arc.rows.length}`);
+      if (arc.rows.length > 1) expect(arc.count?.text).toBe(`×${arc.count!.connections}`);
       else expect(arc.count).toBeNull();
-    // Each merged arc ends at its group's nearest row.
+    // A merged trunk runs to its group's farthest row and ticks into every other one.
     for (const arc of arcs) {
       const ys = arc.rows.map((key) => ends.find((end) => end.key === key)!.y);
-      const nearest = ys.reduce((best, y) => (Math.abs(y - 200) < Math.abs(best - 200) ? y : best));
-      expect(arc.to).toBe(nearest);
+      const farthest = ys.reduce((best, y) =>
+        Math.abs(y - 200) > Math.abs(best - 200) ? y : best
+      );
+      expect(arc.to).toBe(farthest);
+      expect([...arc.ticks].sort((a, b) => a - b)).toEqual(
+        ys.filter((y) => y !== farthest).sort((a, b) => a - b)
+      );
     }
     // A merged arc is dashed only when every row is a suggestion.
     expect(arcs.some((arc) => arc.dashed)).toBe(false);
@@ -340,10 +401,45 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     expect(eight.every((arc) => arc.rows.length === 1)).toBe(true);
   });
 
-  it("writes the elbow of a single arc as one cubic from the gutter and back", () => {
+  it("writes a trunk as a rounded lane: out of its port, along its lane, back to its row", () => {
     const [one] = layoutArcs([{ key: "a", kind: "supports", dashed: false, y: 300 }], 100, 835);
-    expect(one!.d).toBe(`M835 100C${835 + one!.bulge} 100 ${835 + one!.bulge} 300 835 300`);
-    expect(one!.bulge).toBe(34);
+    expect(one!.bulge).toBe(8);
+    expect(one!.d).toBe("M835 100H839A4 4 0 0 1 843 104V296A4 4 0 0 1 839 300H835");
+  });
+
+  it("counts connections, not rows, on a merged trunk; the gutter widens for the counts", () => {
+    const heavy = ends.map((end, index) => ({ ...end, weight: index + 1 }));
+    const arcs = layoutArcs(heavy, 200, 835, "pt-BR");
+    for (const arc of arcs)
+      if (arc.count)
+        expect(arc.count.connections).toBe(
+          arc.rows.reduce((sum, key) => sum + heavy.find((end) => end.key === key)!.weight, 0)
+        );
+    expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(8 + 7 * 5 + 6 + 60 + 6);
+    expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(ramoGeometry.arcRight);
+  });
+
+  it("(f) keeps every port between the anchor and its target with 14 groups and more", () => {
+    const kinds = [
+      "supports",
+      "contradicts",
+      "extends",
+      "depends_on",
+      "example_of",
+      "related"
+    ] as const;
+    const many: ArcEnd[] = [];
+    kinds.forEach((kind, j) => {
+      many.push({ key: `a${j}`, kind, dashed: false, y: 500 - 24 - 40 * j });
+      many.push({ key: `b${j}`, kind, dashed: false, y: 500 + 24 + 40 * j });
+    });
+    many.push({ key: "m-a", kind: "mixed", dashed: false, y: 200 });
+    many.push({ key: "m-b", kind: "mixed", dashed: false, y: 800 });
+    for (let j = 0; j < 4; j += 1)
+      many.push({ key: `x${j}`, kind: "supports", dashed: false, y: 100 - j });
+    const arcs = layoutArcs(many, 500, 835);
+    for (const arc of arcs) expect((arc.to - 500) * (arc.to - arc.port)).toBeGreaterThanOrEqual(0);
+    expect(arcs.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(many.length);
   });
 });
 
@@ -356,8 +452,13 @@ describe("the view at a scroll position", () => {
     expect(top.fadeBottom).toBe(wide.height > height);
     expect(top.selected).toBe("in");
     expect(top.above).toBe(0);
-    expect(top.above + top.below + [...top.where.values()].filter((w) => w === "in").length).toBe(
-      8
+    // The bands count connections: what is in view, above and below adds up to the branch's.
+    const weight = (key: string) => wide.byKey.get(key)!.row.target!.members.length;
+    const inView = [...top.where.entries()]
+      .filter(([, where]) => where === "in")
+      .reduce((sum, [key]) => sum + weight(key), 0);
+    expect(top.above + top.below + inView).toBe(
+      frameModel.counts.listed + frameModel.counts.collapsed
     );
     const end = ramoView(wide, wide.height - height, height, frameModel.selectedKey);
     expect(end.fadeBottom).toBe(false);
@@ -405,5 +506,61 @@ describe("the compact width (960)", () => {
     expect(depends.phrase!.line.runs.map((run) => run.text).join("")).toBe(
       "this one depends on it"
     );
+  });
+});
+
+describe("the edge bands own their strip (round 2 item 3)", () => {
+  it("never meets a row's words: the band box is outside the scrolling rows at every scroll", () => {
+    const viewportH = 420;
+    for (const [model, layout] of [
+      [frameModel, wide],
+      [frameModel, lay(frameModel, figureWidths[960])],
+      ...[5, 17, 42, 61].map((seed) => {
+        const branch = generatedBranch(seed);
+        const each = ramoModelOf(branch.reads, pt);
+        return [each, lay(each, figureWidths[1440])] as const;
+      })
+    ] as const) {
+      if (layout.height <= viewportH) continue;
+      const scrollH = viewportH - 2 * ramoBandStrip;
+      const max = layout.height - scrollH;
+      for (let step = 0; step <= 8; step += 1) {
+        const scrollTop = (max * step) / 8;
+        const view = ramoView(layout, scrollTop, scrollH, model.selectedKey);
+        const texts = [
+          view.above > 0
+            ? pt("map.ramo.edge.aboveOther", { values: { count: String(view.above) } })
+            : "",
+          view.below > 0
+            ? pt("map.ramo.edge.belowOther", { values: { count: String(view.below) } })
+            : ""
+        ];
+        const bandBoxes = texts.flatMap((text, index) => {
+          if (text === "") return [];
+          const w = tableMeasure(text, ramoFonts.meta);
+          const top = index === 0 ? 0 : ramoBandStrip + scrollH;
+          return [{ x0: layout.width - 10 - w, y0: top + 2, x1: layout.width - 10, y1: top + 18 }];
+        });
+        // Every row word in frame coordinates (the scroll area starts under the top strip),
+        // clipped to the scroll area.
+        const rowBoxes = boxes(layout)
+          .map((box) => ({
+            x0: box.x1,
+            x1: box.x2,
+            y0: Math.max(ramoBandStrip, box.y1 - scrollTop + ramoBandStrip),
+            y1: Math.min(ramoBandStrip + scrollH, box.y2 - scrollTop + ramoBandStrip),
+            what: box.what
+          }))
+          .filter((box) => box.y1 > box.y0);
+        expect(rowBoxes.length).toBeGreaterThan(0);
+        for (const band of bandBoxes) {
+          expect(band.y1 <= ramoBandStrip || band.y0 >= ramoBandStrip + scrollH).toBe(true);
+          for (const row of rowBoxes)
+            expect(boxesOverlap(band, row, labelClearance), `${row.what} at ${scrollTop}`).toBe(
+              false
+            );
+        }
+      }
+    }
   });
 });

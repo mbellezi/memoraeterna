@@ -5376,6 +5376,7 @@
       "announce": {
         "selected": "Note choisie : {title}"
       },
+      "busy": "Mise à jour…",
       "chart": {
         "help": "Les flèches parcourent la branche ; Entrée ouvre ; Espace choisit la note ou ouvre et ferme le sujet.",
         "label": "Branche de {root}"
@@ -5404,8 +5405,8 @@
         "selectedBelowOther": "↓ [cette note] et {count} connexions en dessous"
       },
       "headline": {
-        "collapsedOne": "{count} avec un sujet replié",
-        "collapsedOther": "{count} avec des sujets repliés",
+        "collapsedOne": "{count} avec une note dans un sujet replié",
+        "collapsedOther": "{count} avec des notes dans des sujets repliés",
         "fullOne": "Cette note a {count} connexion : {parts}",
         "fullOther": "Cette note a {count} connexions : {parts}",
         "listedOne": "{count} avec une note listée",
@@ -5418,11 +5419,15 @@
         "shortOther": "{count} connexions : {parts}"
       },
       "key": {
+        "bands": "↑↓ N = hors de la vue",
         "collapsed": "replié",
-        "connection": "connexion · pointillée = suggérée",
+        "connection": "pointillée = suggérée · couleur = type (voir l’étiquette)",
         "direct": "notes directes",
-        "merged": "×N : connexions d’un même type en un seul arc",
+        "line": "ligne = connexion ; point = où elle arrive",
+        "merged": "×N = d’un même type",
+        "more": "+N notes › = non listées",
         "open": "ouvert",
+        "origin": "départ des connexions",
         "path": "chemin jusqu’à la racine"
       },
       "kicker": "Branche · {notes} dans {topics}",
@@ -5520,12 +5525,8 @@
         "suggestionsOther": "{count} suggérées"
       },
       "rows": {
-        "directAreaOne": "{count} note directe dans le domaine",
-        "directAreaOther": "{count} notes directes dans le domaine",
-        "directMoreOne": "+{count} note directe",
-        "directMoreOther": "+{count} notes directes",
-        "directTopicOne": "{count} note directe dans le sujet",
-        "directTopicOther": "{count} notes directes dans le sujet",
+        "deeperOne": "+{count} note dans les sous-sujets ›",
+        "deeperOther": "+{count} notes dans les sous-sujets ›",
         "moreOne": "+{count} note ›",
         "moreOther": "+{count} notes ›"
       },
@@ -5536,7 +5537,8 @@
         "emptyBody": "Quand les notes auront des sujets, la Branche les montrera ici.",
         "noPlace": "Cette note n’a pas encore de place dans l’arbre",
         "noPlaceBody": "La Branche montre une note dans sa branche. Les connexions de cette note sont dans le Graphe.",
-        "truncation": "Les {count} connexions les plus fortes sur {total} ; les autres sont dans le Graphe."
+        "treeCut": "Cette branche est trop grande pour être lue en entier : certains sujets n’apparaissent pas.",
+        "truncation": "Les {count} connexions les plus fortes sur {total} ; les autres sont dans le Graphe."
       },
       "suggested": "suggérée",
       "table": {

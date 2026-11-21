@@ -32,7 +32,48 @@ import {
  *   A relation on a collapsed topic with a count k is k neighbours placed on that topic.
  * - Directions follow the dial's fixtures (`neighbourEdge`): the neighbour is the subject except
  *   for "depende de" (the selected note depends on it); suggestions carry the decider's direction.
+ * - Counts add up (round 2 item 9): a topic's notes are derived from the tree, its subtopics' notes
+ *   plus its own, so a subtopic never holds more than its parent and the root's count is the sum;
+ *   the fixture's declared counts stand only for a topic without subtopics.
+ * - Titles read as written (`tidyTitle`): pt-BR contractions ("depende de as" → "depende das"), no
+ *   title ends on a function word left by a cut ("conclusões em", "conditions when"), one spelling
+ *   of "Forgetting curve", and a title repeated among the notes takes a number ("Mel", "Mel 2").
+ *   T201's generator (`scripts/screens/fixtures/titles.ts`, `ramo.ts`) is shared and stays as it
+ *   is; the same fixes belong there (contract "de"/"em" with the article, cut before a function
+ *   word, "Forgetting curve models", draw short titles without repeats).
  */
+
+const trailing: Readonly<Record<"pt-BR" | "en", ReadonlySet<string>>> = {
+  "pt-BR": new Set(
+    "a o as os de da do das dos em na no nas nos e com quando mesmo sem segundo por para que".split(
+      " "
+    )
+  ),
+  en: new Set(
+    "a an the of to in on at for and when even without according with by from that is".split(" ")
+  )
+};
+
+/** A fixture title as a person would write it (see the module's rules). */
+export function tidyTitle(title: string, language: "pt-BR" | "en"): string {
+  let text = title.replace(/Forgetting-curve/gu, "Forgetting curve");
+  if (language === "pt-BR")
+    text = text
+      .replace(/\bde (o|a|os|as)\b/gu, (_, article: string) => `d${article}`)
+      .replace(/\bem (o|a|os|as)\b/gu, (_, article: string) => `n${article}`);
+  for (;;) {
+    const words = text
+      .trimEnd()
+      .replace(/[,;:·]+$/u, "")
+      .split(" ");
+    if (words.length <= 1 || !trailing[language].has(words.at(-1)!.toLowerCase())) {
+      text = words.join(" ");
+      break;
+    }
+    text = words.slice(0, -1).join(" ");
+  }
+  return text;
+}
 export type RamoFixtureNodeType = "root" | "topic" | "subtopic" | "note" | "more" | "direct";
 
 export interface RamoFixtureNode {
@@ -47,6 +88,8 @@ export interface RamoFixtureNode {
   more: number | null;
   where: "topic" | "area" | null;
   children: readonly RamoFixtureNode[];
+  /** A note listed here as a secondary placement (it lives, and counts, elsewhere). */
+  secondary?: true;
 }
 
 export interface RamoFixtureInput {
@@ -123,11 +166,15 @@ function shapeNode(
   };
 }
 
-const noteLeaf = (id: string, title: string): TopicItemLeaf => ({
+const noteLeaf = (
+  id: string,
+  title: string,
+  role: "primary" | "secondary" = "primary"
+): TopicItemLeaf => ({
   kind: "note",
   id,
   title,
-  role: "primary",
+  role,
   unsorted: false,
   sourceTitle: null,
   provenance: "ai"
@@ -147,8 +194,41 @@ export function toRamoReads(
   }[] = [];
   let selected: { id: string; title: string; place: ObjectNeighborhoodPlace } | null = null;
   let hidden = 0;
+  const tidy = (title: string) => tidyTitle(title, language);
+  // A title repeated among the notes takes a number: "Mel", "Mel 2".
+  const seenTitles = new Map<string, number>();
+  const noteTitle = (title: string) => {
+    const base = tidy(title);
+    const times = (seenTitles.get(base) ?? 0) + 1;
+    seenTitles.set(base, times);
+    return times === 1 ? base : `${base} ${times}`;
+  };
+  // Counts from the tree: a topic's notes are its subtopics' plus its own.
+  const counts = new Map<RamoFixtureNode, { items: number; direct: number }>();
+  const countOf = (node: RamoFixtureNode): { items: number; direct: number } => {
+    const known = counts.get(node);
+    if (known) return known;
+    const topics = node.children.filter((kid) => kid.type === "topic" || kid.type === "subtopic");
+    const noteKids = node.children.filter((kid) => kid.type === "note" && !kid.secondary).length;
+    const direct = node.children.find((kid) => kid.type === "direct")?.notes ?? 0;
+    const more = node.children.find((kid) => kid.type === "more")?.more ?? 0;
+    let value: { items: number; direct: number };
+    if (topics.length > 0 || node.type === "root") {
+      const own = direct + noteKids + more;
+      value = {
+        items: topics.reduce((sum, kid) => sum + countOf(kid).items, 0) + own,
+        direct: own
+      };
+    } else {
+      const hiddenOnes = node.relation && !node.open ? node.relation.count : 0;
+      const own = Math.max(node.notes ?? 0, noteKids + more, hiddenOnes);
+      value = { items: own, direct: own };
+    }
+    counts.set(node, value);
+    return value;
+  };
   const areaId = fixture.root.id;
-  const areaTitle = fixture.root.name;
+  const areaTitle = tidy(fixture.root.name);
 
   const placeOf = (ids: readonly string[], titles: readonly string[]): ObjectNeighborhoodPlace => ({
     topicId: ids.at(-1)!,
@@ -186,23 +266,23 @@ export function toRamoReads(
   ) => {
     const topics = node.children.filter((kid) => kid.type === "topic" || kid.type === "subtopic");
     const noteKids = node.children.filter((kid) => kid.type === "note");
-    const direct = node.children.find((kid) => kid.type === "direct");
     const ownIds = [...ids, node.id];
-    const ownTitles = [...titles, node.name];
-    const directItems =
-      topics.length > 0 || node.type === "root"
-        ? (direct?.notes ?? 0) + noteKids.length
-        : (node.notes ?? 0);
-    nodes.push(
-      shapeNode(node.id, parentId, depth, node.name, node.notes ?? 0, directItems, topics.length)
-    );
+    const name = tidy(node.name);
+    const ownTitles = [...titles, name];
+    const { items, direct: directItems } = countOf(node);
+    nodes.push(shapeNode(node.id, parentId, depth, name, items, directItems, topics.length));
     if (node.open && node.type !== "root") open.push(node.id);
     const page: TopicItemLeaf[] = [];
     for (const kid of noteKids) {
-      page.push(noteLeaf(kid.id, kid.name));
+      if (kid.secondary) {
+        page.push(noteLeaf(kid.id, kid.name, "secondary"));
+        continue;
+      }
+      const title = kid.name.trim() === "" ? kid.name : noteTitle(kid.name);
+      page.push(noteLeaf(kid.id, title));
       const place = placeOf(ownIds, ownTitles);
-      if (kid.selected) selected = { id: kid.id, title: kid.name, place };
-      else if (kid.relation) neighbour(kid.id, kid.name, place, kid.relation);
+      if (kid.selected) selected = { id: kid.id, title, place };
+      else if (kid.relation) neighbour(kid.id, title, place, kid.relation);
     }
     if (page.length > 0) notes.set(node.id, page);
     // A collapsed topic's connections: notes placed on it that no row lists.
@@ -221,7 +301,8 @@ export function toRamoReads(
     for (const kid of topics) walk(kid, node.id, depth + 1, ownIds, ownTitles);
   };
 
-  nodes.push(shapeNode(ramoLibraryRoot, null, 0, null, fixture.root.notes ?? 0, 0, 1));
+  const total = countOf(fixture.root).items;
+  nodes.push(shapeNode(ramoLibraryRoot, null, 0, null, total, 0, 1));
   walk(fixture.root, ramoLibraryRoot, 1, [], []);
   if (selected === null) throw new Error(`${fixture.variant}: no selected note`);
   const focus = selected as { id: string; title: string; place: ObjectNeighborhoodPlace };
@@ -231,11 +312,11 @@ export function toRamoReads(
       node: {
         id: item.id,
         kind: "note",
-        title: item.title,
-        ideaStatement: `${item.title}.`,
+        title: tidy(item.title),
+        ideaStatement: `${tidy(item.title)}.`,
         language,
         depth: 1,
-        place: placeOfPath(item.path)
+        place: placeOfPath(item.path.map(tidy))
       },
       kind: item.kind,
       suggested: false
@@ -279,7 +360,7 @@ export function toRamoReads(
   const shape: TopicShape = {
     generation: 1,
     summary: {
-      items: fixture.root.notes ?? 0,
+      items: total,
       topics: nodes.length - 1,
       meanDepth: 2.4,
       reachable: 1,

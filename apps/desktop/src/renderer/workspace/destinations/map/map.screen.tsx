@@ -1,9 +1,16 @@
 import { screenTranslator } from "../../screen-locale";
-import { screenVariant } from "../../screen-variant";
+import { anyScreenVariant, screenVariant } from "../../screen-variant";
 import { formatView } from "../../route";
 import type { ScreenModule } from "../../surfaces";
 import { AddSourceContext } from "../../workspace-bridge";
 import { MapRoot } from "./MapRoot";
+import {
+  ramoNeighbourhood,
+  ramoNotesPage,
+  toRamoReads,
+  type RamoFixtureInput,
+  type RamoReads
+} from "./branch/__fixtures__/ramo-fixtures";
 import {
   fixtureHistory,
   toArvoreFixture,
@@ -40,6 +47,26 @@ export function arvoreVariant(): ArvoreFixture | null {
   return fixture;
 }
 
+/**
+ * A `ramo-*` run (`--variant ramo-19|40topics|300rows`, F6 T216) draws the Map with Ramo chosen
+ * on the variant's selected note: the destination's title, its three lenses in order and Ramo in
+ * the page. Any other run draws the Árvore as before.
+ */
+const ramoBuilt = new Map<string, RamoReads>();
+function ramoVariant(): RamoReads | null {
+  if (anyScreenVariant()?.family !== "ramo") return null;
+  const variant = screenVariant<RamoFixtureInput>("ramo");
+  if (!variant) return null;
+  const key = `${variant.name}:${variant.language}`;
+  let reads = ramoBuilt.get(key);
+  if (!reads) {
+    reads = toRamoReads(variant.data, variant.language);
+    ramoBuilt.set(key, reads);
+  }
+  return reads;
+}
+const treeVariant = () => (ramoVariant() ? null : arvoreVariant());
+
 /** The Map opened from a note's path: the topic it came from is the origin ("aqui"). */
 const sampleOrigin = { kind: "topic", id: shapeId(sample.forgetting) } as const;
 
@@ -60,13 +87,21 @@ const emptyShape = sampleShape({
 });
 
 const history = (input: { topicIds: readonly string[]; days: number }) => {
-  const fixture = arvoreVariant();
+  const fixture = treeVariant();
   return fixture ? fixtureHistory(fixture.daily, input) : sampleHistory(input);
 };
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "topics.shape": () => arvoreVariant()?.shape ?? sampleShape(),
+    "topics.shape": () => ramoVariant()?.shape ?? treeVariant()?.shape ?? sampleShape(),
+    "topics.notes": (input: { id: string; limit?: number }) => {
+      const reads = ramoVariant();
+      return reads ? ramoNotesPage(reads, input) : { items: [], nextCursor: null };
+    },
+    "objects.neighborhood": (input: { objectId: string }) => {
+      const reads = ramoVariant();
+      return reads ? ramoNeighbourhood(reads, input) : null;
+    },
     "topics.changeSet": sampleChangeSet(),
     "topics.review": null,
     "topics.undo": { status: "undone" },
@@ -78,7 +113,7 @@ export const fixtures: ScreenModule["fixtures"] = {
           {
             address: entry,
             kind: "topic",
-            title: arvoreVariant()?.originTitle ?? "Forgetting curve",
+            title: treeVariant()?.originTitle ?? "Forgetting curve",
             status: "live",
             preview: "",
             updatedAt: "2026-10-15T13:41:00.000Z"
@@ -96,16 +131,19 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 export function render() {
-  const variant = arvoreVariant();
+  const ramo = ramoVariant();
+  const variant = treeVariant();
   const origin =
     variant === null
       ? sampleOrigin
       : variant.originId === null
         ? null
         : ({ kind: "topic", id: variant.originId } as const);
-  const address = formatView(
-    origin ? { view: "map", lens: "shape", scope: origin } : { view: "map", lens: "shape" }
-  );
+  const address = ramo
+    ? formatView({ view: "map", lens: "branch", scope: { kind: "note", id: ramo.selectedId } })
+    : formatView(
+        origin ? { view: "map", lens: "shape", scope: origin } : { view: "map", lens: "shape" }
+      );
   return (
     <AddSourceContext.Provider value={noop}>
       <div className="h-full min-h-[640px] bg-background">

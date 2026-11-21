@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, type TestDom } from "../../../test-dom";
+import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -145,5 +145,116 @@ describe("Ramo's outline is one tree", () => {
     expect(text).toContain(pt("map.ramo.readout.inBranch"));
     expect(text).toContain("Machado de Assis");
     expect(text).toContain("sugerida");
+  });
+});
+
+describe("Ramo keeps its picture through re-reads (round 2 item C)", () => {
+  /** The app with the second neighbourhood read and the page reads held until released. */
+  const hold = (what: { hood?: boolean; notes?: boolean }) => {
+    const held: (() => void)[] = [];
+    const calls: string[] = [];
+    let first = true;
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: {
+        shape: () => {
+          calls.push("shape");
+          return Promise.resolve(reads.shape);
+        },
+        notes: (input: { id: string; limit?: number }) => {
+          calls.push("notes");
+          const value = ramoNotesPage(reads, input);
+          return what.notes && !first
+            ? new Promise((resolve) => held.push(() => resolve(value)))
+            : Promise.resolve(value);
+        }
+      },
+      objects: {
+        neighborhood: (input: { objectId: string }) => {
+          calls.push("hood");
+          const value = ramoNeighbourhood(reads, input);
+          if (what.hood && !first) return new Promise((resolve) => held.push(() => resolve(value)));
+          return Promise.resolve(value);
+        }
+      },
+      onAppEvent: () => () => undefined
+    };
+    return {
+      held,
+      calls,
+      ready: () => {
+        first = false;
+      }
+    };
+  };
+  const label = () => dom.document.activeElement?.getAttribute("aria-label") ?? "BODY";
+
+  it("picks a note with Space without unmounting the tree; the focus stays on the row", async () => {
+    enableFocus();
+    const app = hold({ hood: true });
+    await dom.render(lens());
+    await settle();
+    app.ready();
+    const drawn = tree();
+    (current() as SVGGElement).focus();
+    await key("ArrowDown");
+    expect(label()).toMatch(/^Ebbinghaus reaprendeu/u);
+    await key(" ");
+    // While the new neighbourhood is read, the old picture stays, marked busy.
+    expect(tree()).toBe(drawn);
+    expect(dom.document.querySelector("[data-ramo-busy]")).toBeTruthy();
+    expect(label()).toMatch(/^Ebbinghaus reaprendeu/u);
+    for (const release of app.held.splice(0)) release();
+    await settle();
+    expect(tree()).toBe(drawn);
+    expect(dom.document.querySelector("[data-ramo-busy]")).toBeNull();
+    expect(label()).toMatch(/^Ebbinghaus reaprendeu/u);
+    expect(current()?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens a topic that needs its page without unmounting the tree", async () => {
+    enableFocus();
+    const app = hold({ notes: true });
+    await dom.render(lens());
+    await settle();
+    app.ready();
+    const drawn = tree();
+    const motor = item("Savings no reaprendizado motor")!;
+    motor.focus();
+    await dom.act(() => Promise.resolve());
+    await key("ArrowRight");
+    await settle();
+    expect(label()).toMatch(/^Savings no reaprendizado motor/u);
+    // Its page is asked and held: the tree stays, the row keeps the focus.
+    expect(app.held.length).toBeGreaterThan(0);
+    expect(tree()).toBe(drawn);
+    expect(label()).toMatch(/^Savings no reaprendizado motor/u);
+    for (const release of app.held.splice(0)) release();
+    await settle();
+    expect(tree()).toBe(drawn);
+    expect(item("Savings no reaprendizado motor")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("reads the whole tree once per mount", async () => {
+    const app = hold({});
+    await dom.render(lens());
+    await settle();
+    expect(app.calls.filter((call) => call === "shape")).toHaveLength(1);
+  });
+});
+
+describe("Esc in the outline (design §4.3)", () => {
+  it("goes to the parent row, and from the first level back to the tree", async () => {
+    let backToTree = 0;
+    await dom.render(lens({ onShowTree: () => void (backToTree += 1) }));
+    await settle();
+    expect(current()?.getAttribute("aria-label")).toMatch(/^A medida de savings/u);
+    await key("Escape");
+    expect(current()?.getAttribute("aria-label")).toMatch(/^Savings em listas de sílabas/u);
+    await key("Escape");
+    await key("Escape");
+    expect(current()?.getAttribute("aria-label")).toMatch(/^Modelos da curva/u);
+    expect(backToTree).toBe(0);
+    await key("Escape");
+    expect(backToTree).toBe(1);
   });
 });

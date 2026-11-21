@@ -27,10 +27,17 @@ import { isSingular } from "../../../../lib/plural";
  * - **Listed notes** (`listedNotes`): an open topic lists the selected note when it is placed
  *   there, every connected note placed there, and, while fewer than `ramoMinListed` are listed,
  *   the first notes of its own page; the rest is one row ("+k notas ›" for a topic without
- *   subtopics, the dashed "notas diretas" box for one with them).
+ *   subtopics, the dashed "notas diretas k" box for one with them). A topic of the last column
+ *   with subtopics adds "+N notas em subtópicos ›" for the notes below them.
+ * - **One row per note.** A note is listed once, under its primary placement (`home`), and counted
+ *   once; a page note placed elsewhere is skipped (secondary placements, round 2 item D).
  * - **Where a connection ends** (`targetKeyOf`): on the deepest drawn row of the neighbour's path:
- *   its own row when its topic is open, else the first collapsed topic on the way. A neighbour
- *   placed outside the drawn root, or nowhere, is "fora deste ramo".
+ *   its own row when its topic is open, else the first collapsed topic on the way, else the
+ *   "+N notas em subtópicos" row of the last drawn topic. A connection whose way is drawn is in
+ *   the branch; only a neighbour placed outside the drawn root, or nowhere, is "fora deste ramo".
+ * - **The anchor** (`selectedKey`): the selected note's row, or, its way closed, the collapsed
+ *   topic that holds it; the anchor carries "esta nota" and the arcs' ports.
+ * - **Blank titles** read as the placeholder (`untitled`), the selected note's too.
  * - **One arc per row.** A row's connections are one group: its kind (or "mixed" when several
  *   kinds end there), the one direction every member shares (else none), and "suggested" only
  *   when every member is a suggestion.
@@ -112,7 +119,7 @@ export interface RamoTarget {
 export type RamoRowKind = "topic" | "note" | "more" | "direct";
 
 export interface RamoRow {
-  /** Topic rows: the topic id; notes `note:<id>`; `more:<topic>`; `direct:<topic>`. */
+  /** Topic rows: the topic id; notes `note:<id>`; `more:<topic>`; `deep:<topic>`; `direct:<topic>`. */
   key: string;
   kind: RamoRowKind;
   /** The topic's or the note's id; for "more" and "direct", the topic they belong to. */
@@ -171,7 +178,10 @@ export interface RamoModel {
   outside: RamoOutside[];
   counts: RamoCounts;
   selected: RamoSelected | null;
-  /** The selected note's row key, or null (no selection, or not in the drawn branch). */
+  /**
+   * The anchor: the selected note's row key, or the collapsed topic of its way that holds it; null
+   * with no selection or a note outside the drawn branch.
+   */
   selectedKey: string | null;
   /** Notes and topics of the drawn branch, for the kicker. */
   branch: { notes: number; topics: number; subtopics: number };
@@ -311,7 +321,15 @@ export function targetOf(members: readonly DialNeighbour[]): RamoTarget {
 }
 
 export function buildRamoModel(input: RamoModelInput): RamoModel {
-  const { topics, rootId, selected, locale } = input;
+  const { topics, rootId, locale } = input;
+  // A blank title reads as the placeholder the dial uses, the focus's too (never an empty row).
+  const named = (title: string) => (title.trim() === "" ? input.untitled : title);
+  const selected: RamoSelected | null = input.selected
+    ? { ...input.selected, title: named(input.selected.title) }
+    : null;
+  const neighbours = input.neighbours.map((neighbour) =>
+    neighbour.title.trim() === "" ? { ...neighbour, title: input.untitled } : neighbour
+  );
   const drawnRootId = drawnRootOf(topics, rootId, selected);
   const drawnRoot = topics.get(drawnRootId);
   const open = input.open ?? defaultOpen(topics, drawnRootId, selected);
@@ -323,13 +341,17 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   // Neighbours by the topic they are placed on (in the drawn branch), and those outside it.
   const inBranch = new Map<string, { neighbour: DialNeighbour; path: string[] }>();
   const outside: RamoOutside[] = [];
-  for (const neighbour of input.neighbours) {
+  for (const neighbour of neighbours) {
     const path = placeBelow(topics, drawnRootId, neighbour.place);
     if (path === null) outside.push({ neighbour, placeTitle: neighbour.place?.topicTitle ?? null });
     else inBranch.set(neighbour.id, { neighbour, path });
   }
   const notesOn = new Map<string, RamoNoteLeaf[]>();
+  /** Where a note the model knows is placed (primary): it is listed there and nowhere else. */
+  const home = new Map<string, string>();
   const addNote = (topicId: string, note: RamoNoteLeaf) => {
+    if (home.has(note.id)) return;
+    home.set(note.id, topicId);
     const list = notesOn.get(topicId);
     if (list) list.push(note);
     else notesOn.set(topicId, [note]);
@@ -339,16 +361,19 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   for (const { neighbour, path } of inBranch.values())
     addNote(path.at(-1) ?? drawnRootId, { id: neighbour.id, title: neighbour.title });
 
-  // Rows: the drawn root's children, depth first.
+  // Rows: the drawn root's children, depth first. A note is one row: a page note placed (or
+  // already listed) elsewhere is skipped (a secondary placement lists nothing twice).
+  const listedIds = new Set<string>();
   const noteRows = (topicId: string, level: number, parentKey: string | null): RamoRow[] => {
     const topic = topics.get(topicId);
     if (!topic) return [];
-    const listed = listedNotes(
-      notesOn.get(topicId) ?? [],
-      input.pages.get(topicId),
-      topic.directItems,
-      locale
+    const page = (input.pages.get(topicId) ?? [])
+      .filter((note) => (home.get(note.id) ?? topicId) === topicId && !listedIds.has(note.id))
+      .map((note) => ({ id: note.id, title: named(note.title) }));
+    const listed = listedNotes(notesOn.get(topicId) ?? [], page, topic.directItems, locale).filter(
+      (note) => !listedIds.has(note.id)
     );
+    for (const note of listed) listedIds.add(note.id);
     const rows: RamoRow[] = listed.map((note) => ({
       key: `note:${note.id}`,
       kind: "note",
@@ -379,6 +404,26 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
         expandable: false,
         open: false,
         subtopics: 0,
+        onPath: false,
+        selected: false,
+        target: null,
+        children: []
+      });
+    // A topic of the last column with subtopics: the notes below them are one row, where the
+    // connections to those notes end (`targetKeyOf`).
+    const deeper = Math.max(0, topic.items - topic.directItems);
+    if (level > ramoLevels && topic.children.length > 0 && deeper > 0)
+      rows.push({
+        key: `deep:${topicId}`,
+        kind: "more",
+        id: topicId,
+        parentKey,
+        level,
+        title: "",
+        count: deeper,
+        expandable: false,
+        open: false,
+        subtopics: topic.children.length,
         onPath: false,
         selected: false,
         target: null,
@@ -474,7 +519,10 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   };
   count(drawnRootId, 1);
 
-  const selectedKey = selected && byKey.has(`note:${selected.id}`) ? `note:${selected.id}` : null;
+  // The row that stands for the selected note: its own, or (a topic of its way closed) the deepest
+  // drawn topic of its way, which then carries the "esta nota" tag and the arcs' ports.
+  const selectedKey =
+    selected && selectedPath !== null ? targetKeyOf(byKey, selectedPath, selected.id) : null;
   return {
     rootId,
     drawnRootId,
@@ -503,18 +551,32 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   };
 }
 
-/** The deepest drawn row of a neighbour placed at `path` below the drawn root (null: none drawn). */
+/**
+ * The deepest drawn row of a note placed at `path` below the drawn root: its own row when listed,
+ * else the first collapsed topic on its way; a topic below the last column has no row, so its
+ * notes end on the "+N notas em subtópicos" row of its drawn ancestor; a note of an open topic
+ * that is not listed ends on the topic's remainder row. Only when none of those is drawn does it
+ * end on the deepest drawn topic of its way; null only when nothing of the way is drawn.
+ */
 export function targetKeyOf(
   byKey: ReadonlyMap<string, RamoRow>,
   path: readonly string[],
   noteId: string
 ): string | null {
+  let deepest: string | null = null;
   for (const topicId of path) {
     const row = byKey.get(topicId);
-    if (!row) return null;
+    if (!row) {
+      if (deepest !== null && byKey.has(`deep:${deepest}`)) return `deep:${deepest}`;
+      return deepest;
+    }
     if (!row.open) return row.key;
+    deepest = row.key;
   }
-  return byKey.has(`note:${noteId}`) ? `note:${noteId}` : null;
+  if (byKey.has(`note:${noteId}`)) return `note:${noteId}`;
+  for (const prefix of ["more", "direct"])
+    if (deepest !== null && byKey.has(`${prefix}:${deepest}`)) return `${prefix}:${deepest}`;
+  return deepest;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -629,33 +691,15 @@ export function columnHead(t: Translator, depth: number): string {
   return t("map.ramo.columns.level", { values: { level: formatCount(t.locale, depth - 1) } });
 }
 
-/** "+12 notas ›", "9 notas diretas no tópico", "27 notas diretas na área". */
-export function restText(
-  t: Translator,
-  row: RamoRow,
-  model: Pick<RamoModel, "drawnRootId" | "rootDepth">,
-  listedBefore: boolean
-): string {
+/**
+ * "+12 notas ›", "+30 notas em subtópicos ›", and the dashed box's "notas diretas 9": one form
+ * with the Árvore's (`map.shape.direct`, design round 2 item 5).
+ */
+export function restText(t: Translator, row: RamoRow): string {
   const n = row.count;
+  if (row.key.startsWith("deep:"))
+    return pluralize(t, { one: "map.ramo.rows.deeperOne", other: "map.ramo.rows.deeperOther" }, n);
   if (row.kind === "more")
     return pluralize(t, { one: "map.ramo.rows.moreOne", other: "map.ramo.rows.moreOther" }, n);
-  if (listedBefore)
-    return pluralize(
-      t,
-      { one: "map.ramo.rows.directMoreOne", other: "map.ramo.rows.directMoreOther" },
-      n
-    );
-  const area = row.id === model.drawnRootId && model.rootDepth <= 1;
-  return pluralize(
-    t,
-    area
-      ? { one: "map.ramo.rows.directAreaOne", other: "map.ramo.rows.directAreaOther" }
-      : { one: "map.ramo.rows.directTopicOne", other: "map.ramo.rows.directTopicOther" },
-    n
-  );
-}
-
-/** Rows a parent lists before a remainder row (for "+9 notas diretas" against "9 notas diretas"). */
-export function listedBefore(rows: readonly RamoRow[], index: number): boolean {
-  return rows.slice(0, index).some((row) => row.kind === "note");
+  return t("map.shape.direct", { values: { count: formatCount(t.locale, n) } });
 }

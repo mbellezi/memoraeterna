@@ -5376,6 +5376,7 @@
       "announce": {
         "selected": "Note picked: {title}"
       },
+      "busy": "Updating…",
       "chart": {
         "help": "The arrows move through the branch; Enter opens; Space picks the note or opens and closes the topic.",
         "label": "Branch of {root}"
@@ -5404,8 +5405,8 @@
         "selectedBelowOther": "↓ [this note] and {count} connections below"
       },
       "headline": {
-        "collapsedOne": "{count} to a collapsed topic",
-        "collapsedOther": "{count} to collapsed topics",
+        "collapsedOne": "{count} to a note in a collapsed topic",
+        "collapsedOther": "{count} to notes in collapsed topics",
         "fullOne": "This note has {count} connection: {parts}",
         "fullOther": "This note has {count} connections: {parts}",
         "listedOne": "{count} to a listed note",
@@ -5418,11 +5419,15 @@
         "shortOther": "{count} connections: {parts}"
       },
       "key": {
+        "bands": "↑↓ N = out of view",
         "collapsed": "collapsed",
-        "connection": "connection · dashed = suggested",
+        "connection": "dashed = suggested · colour = kind (see the label)",
         "direct": "direct notes",
-        "merged": "×N: connections of one kind in one arc",
+        "line": "line = connection; dot = where it arrives",
+        "merged": "×N = of one kind",
+        "more": "+N notes › = not listed",
         "open": "open",
+        "origin": "where the connections leave",
         "path": "path to the root"
       },
       "kicker": "Branch · {notes} in {topics}",
@@ -5520,12 +5525,8 @@
         "suggestionsOther": "{count} suggested"
       },
       "rows": {
-        "directAreaOne": "{count} direct note in the area",
-        "directAreaOther": "{count} direct notes in the area",
-        "directMoreOne": "+{count} direct note",
-        "directMoreOther": "+{count} direct notes",
-        "directTopicOne": "{count} direct note in the topic",
-        "directTopicOther": "{count} direct notes in the topic",
+        "deeperOne": "+{count} note in subtopics ›",
+        "deeperOther": "+{count} notes in subtopics ›",
         "moreOne": "+{count} note ›",
         "moreOther": "+{count} notes ›"
       },
@@ -5536,7 +5537,8 @@
         "emptyBody": "When notes get topics, Branch shows them here.",
         "noPlace": "This note has no place in the tree yet",
         "noPlaceBody": "Branch shows a note in its branch. This note's connections are in the Graph.",
-        "truncation": "The {count} strongest connections of {total}; the others are in the Graph."
+        "treeCut": "This branch is too large to read whole: some topics are not shown.",
+        "truncation": "The {count} strongest connections of {total}; the others are in the Graph."
       },
       "suggested": "suggested",
       "table": {

@@ -5376,6 +5376,7 @@
       "announce": {
         "selected": "Nota escolhida: {title}"
       },
+      "busy": "Atualizando…",
       "chart": {
         "help": "As setas andam pelo ramo; Enter abre; Espaço escolhe a nota ou abre e fecha o tópico.",
         "label": "Ramo de {root}"
@@ -5404,8 +5405,8 @@
         "selectedBelowOther": "↓ [esta nota] e {count} conexões abaixo"
       },
       "headline": {
-        "collapsedOne": "{count} com tópico recolhido",
-        "collapsedOther": "{count} com tópicos recolhidos",
+        "collapsedOne": "{count} com nota em tópico recolhido",
+        "collapsedOther": "{count} com notas em tópicos recolhidos",
         "fullOne": "Esta nota tem {count} conexão: {parts}",
         "fullOther": "Esta nota tem {count} conexões: {parts}",
         "listedOne": "{count} com nota listada",
@@ -5418,11 +5419,15 @@
         "shortOther": "{count} conexões: {parts}"
       },
       "key": {
+        "bands": "↑↓ N = fora da vista",
         "collapsed": "recolhido",
-        "connection": "conexão · tracejada = sugerida",
+        "connection": "tracejada = sugerida · cor = tipo (veja o rótulo)",
         "direct": "notas diretas",
-        "merged": "×N: conexões do mesmo tipo num só arco",
+        "line": "linha = conexão; ponto = onde chega",
+        "merged": "×N = do mesmo tipo",
+        "more": "+N notas › = não listadas",
         "open": "aberto",
+        "origin": "origem das conexões",
         "path": "caminho até a raiz"
       },
       "kicker": "Ramo · {notes} em {topics}",
@@ -5520,12 +5525,8 @@
         "suggestionsOther": "{count} sugeridas"
       },
       "rows": {
-        "directAreaOne": "{count} nota direta na área",
-        "directAreaOther": "{count} notas diretas na área",
-        "directMoreOne": "+{count} nota direta",
-        "directMoreOther": "+{count} notas diretas",
-        "directTopicOne": "{count} nota direta no tópico",
-        "directTopicOther": "{count} notas diretas no tópico",
+        "deeperOne": "+{count} nota em subtópicos ›",
+        "deeperOther": "+{count} notas em subtópicos ›",
         "moreOne": "+{count} nota ›",
         "moreOther": "+{count} notas ›"
       },
@@ -5536,7 +5537,8 @@
         "emptyBody": "Quando as notas ganharem tópicos, o Ramo os mostra aqui.",
         "noPlace": "Esta nota ainda não tem lugar na árvore",
         "noPlaceBody": "O Ramo mostra uma nota no ramo dela. As conexões desta nota estão no Grafo.",
-        "truncation": "As {count} conexões mais fortes de {total}; as demais estão no Grafo."
+        "treeCut": "Este ramo é grande demais para ler inteiro: alguns tópicos não aparecem.",
+        "truncation": "As {count} conexões mais fortes de {total}; as demais estão no Grafo."
       },
       "suggested": "sugerida",
       "table": {

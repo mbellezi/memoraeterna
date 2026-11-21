@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { tableMeasure } from "../../../../components/viz";
 import type { DialNeighbour } from "../../../../components/viz/dial/dial-model";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads, type RamoFixtureInput } from "./__fixtures__/ramo-fixtures";
+import { layoutRamo, ramoView } from "./ramo-layout";
 import {
+  buildRamoModel,
   columnHead,
   defaultOpen,
   drawnRootOf,
@@ -16,7 +19,11 @@ import {
   ramoLevels,
   ramoPhrase,
   ramoTopicsOf,
-  targetOf
+  restText,
+  targetOf,
+  type RamoNoteLeaf,
+  type RamoSelected,
+  type RamoTopic
 } from "./ramo-model";
 
 const pt = createTranslator("pt-BR");
@@ -43,7 +50,7 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
   it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {
     expect(model.counts).toEqual({ listed: 3, collapsed: 11, outside: 1, total: 15, unread: 0 });
     expect(ramoHeadline(pt, model)).toBe(
-      "Esta nota tem 15 conexões: 3 com notas listadas, 11 com tópicos recolhidos e 1 fora deste ramo".replace(
+      "Esta nota tem 15 conexões: 3 com notas listadas, 11 com notas em tópicos recolhidos e 1 fora deste ramo".replace(
         /(\d+) /gu,
         "$1 "
       )
@@ -282,5 +289,259 @@ describe("the phrases", () => {
             const text = say(t, kind, direction, 3)(compact);
             expect(text, `${t.locale} ${kind} ${direction}`).not.toMatch(/\b3 /u);
           }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The verifier's cases (round 2, `t216-min.probe.ts` a-e), each as small as the defect.
+
+/** A tree from [id, parent, direct notes]; a topic's notes are its subtopics' plus its own. */
+function tree(spec: readonly (readonly [string, string | null, number])[]): Map<string, RamoTopic> {
+  const topics = new Map<string, RamoTopic>();
+  topics.set("lib", {
+    id: "lib",
+    parentId: null,
+    title: null,
+    depth: 0,
+    items: 0,
+    directItems: 0,
+    children: []
+  });
+  for (const [id, parent, direct] of spec) {
+    const above = topics.get(parent ?? "lib")!;
+    topics.set(id, {
+      id,
+      parentId: above.id,
+      title: `Tópico ${id}`,
+      depth: above.depth + 1,
+      items: 0,
+      directItems: direct,
+      children: []
+    });
+    above.children.push(id);
+  }
+  const fill = (id: string): number => {
+    const topic = topics.get(id)!;
+    topic.items = topic.directItems + topic.children.reduce((sum, kid) => sum + fill(kid), 0);
+    return topic.items;
+  };
+  fill("lib");
+  return topics;
+}
+function placeOf(topics: Map<string, RamoTopic>, id: string): NonNullable<RamoSelected["place"]> {
+  const pathIds: string[] = [];
+  for (
+    let at = topics.get(id);
+    at && at.depth >= 1;
+    at = at.parentId ? topics.get(at.parentId) : undefined
+  )
+    pathIds.unshift(at.id);
+  return {
+    topicId: id,
+    topicTitle: topics.get(id)!.title,
+    areaId: pathIds[0]!,
+    areaTitle: null,
+    pathIds
+  };
+}
+const neighbour = (
+  topics: Map<string, RamoTopic>,
+  id: string,
+  at: string,
+  kind: DialNeighbour["kind"] = "supports",
+  title = `Nota ${id}`
+) =>
+  ({
+    id,
+    edgeId: `e${id}`,
+    kind,
+    direction: "in",
+    band: "high",
+    suggested: false,
+    kept: false,
+    title,
+    place: placeOf(topics, at),
+    otherBranch: false,
+    sameTopic: false
+  }) as unknown as DialNeighbour;
+const build = (
+  topics: Map<string, RamoTopic>,
+  selected: RamoSelected | null,
+  neighbours: DialNeighbour[],
+  pages: ReadonlyMap<string, readonly RamoNoteLeaf[]> = new Map(),
+  open: ReadonlySet<string> | null = null
+) =>
+  buildRamoModel({
+    topics,
+    rootId: "A",
+    selected,
+    neighbours,
+    neighbourTotal: neighbours.length,
+    pages,
+    open,
+    untitled: pt("map.grafo.center.untitled"),
+    locale: "pt-BR"
+  });
+const layOut = (built: ReturnType<typeof build>, width = 893) =>
+  layoutRamo({
+    model: built,
+    width,
+    t: pt,
+    measure: tableMeasure,
+    head: (depth) => columnHead(pt, depth)
+  });
+
+describe("the verifier's cases (round 2)", () => {
+  it("(a) ends a connection below the last column on its drawn ancestor, in the branch", () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B1", "A", 0],
+      ["B2", "B1", 0],
+      ["C", "B2", 5],
+      ["D", "C", 3],
+      ["Z", null, 2]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "C") };
+    const built = build(topics, selected, [
+      neighbour(topics, "n1", "D"),
+      neighbour(topics, "n2", "B1", "extends")
+    ]);
+    expect(built.outside).toEqual([]);
+    expect(built.counts).toMatchObject({ outside: 0, total: 2 });
+    // The note in D (below the third column) ends on C's "+3 notas em subtópicos" row.
+    const deep = built.byKey.get("deep:C")!;
+    expect(deep.target?.members.map((each) => each.id)).toEqual(["n1"]);
+    expect(restText(pt, deep)).toBe(nb("+3 notas em subtópicos ›"));
+    expect(layOut(built).byKey.get("deep:C")!.phrase).not.toBeNull();
+  });
+
+  it("(b) lists a note once, under its primary place, and counts it once", () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B", "A", 3],
+      ["C", "A", 2]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "B") };
+    const pages = new Map([
+      [
+        "C",
+        [
+          { id: "s", title: "A nota escolhida" },
+          { id: "n1", title: "Nota n1" }
+        ]
+      ]
+    ]);
+    const built = build(
+      topics,
+      selected,
+      [neighbour(topics, "n1", "B")],
+      pages,
+      new Set(["B", "C"])
+    );
+    const keys = built.flat.map((row) => row.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(built.flat.filter((row) => row.selected)).toHaveLength(1);
+    expect(built.counts).toMatchObject({ listed: 1, total: 1 });
+    expect(layOut(built).rows.filter((entry) => entry.band)).toHaveLength(1);
+  });
+
+  it("(c) reads a blank title as the placeholder, the selected note's too, and lays it out", () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B", "A", 3]
+    ]);
+    const selected = { id: "s", title: "   ", place: placeOf(topics, "B") };
+    const built = build(topics, selected, [neighbour(topics, "n1", "B", "supports", " ")]);
+    expect(built.selected?.title).toBe(pt("map.grafo.center.untitled"));
+    expect(built.byKey.get("note:n1")?.title).toBe(pt("map.grafo.center.untitled"));
+    expect(() => layOut(built)).not.toThrow();
+    expect(() => layOut(built, 420)).not.toThrow();
+  });
+
+  it("(d) counts connections in the edge bands, not rows", () => {
+    const spec: [string, string | null, number][] = [
+      ["A", null, 0],
+      ["S", "A", 2]
+    ];
+    for (let k = 0; k < 40; k += 1) spec.push([`F${k}`, "A", 3]);
+    spec.push(["Q", "A", 0], ["Q1", "Q", 4]);
+    const topics = tree(spec);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "S") };
+    const built = build(topics, selected, [
+      neighbour(topics, "n1", "Q1"),
+      neighbour(topics, "n2", "Q1", "extends"),
+      neighbour(topics, "n3", "Q1", "contradicts")
+    ]);
+    const view = ramoView(layOut(built), 0, 300, built.selectedKey);
+    expect(view.below).toBe(3);
+  });
+
+  it("(e) keeps the arcs when the person closes a topic of the way: they start at that topic", () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B", "A", 0],
+      ["C", "B", 4],
+      ["E", "A", 3]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "C") };
+    const built = build(
+      topics,
+      selected,
+      [neighbour(topics, "n1", "E"), neighbour(topics, "n2", "E", "extends")],
+      new Map(),
+      new Set(["B", "E"])
+    );
+    expect(built.selectedKey).toBe("C");
+    const layout = layOut(built);
+    expect(layout.byKey.get("C")!.tag?.runs[0]!.text).toBe("esta nota");
+    expect(layout.arcs).toHaveLength(2);
+    expect(layout.rows.filter((entry) => entry.phrase)).toHaveLength(2);
+  });
+
+  it("says the remainder rows one way with the Árvore, and plurals at one", () => {
+    const row = (kind: "more" | "direct", count: number, key = `${kind}:x`) =>
+      ({ key, kind, count }) as Parameters<typeof restText>[1];
+    expect(restText(pt, row("direct", 9))).toBe(pt("map.shape.direct", { values: { count: "9" } }));
+    expect(restText(pt, row("more", 1))).toBe(nb("+1 nota ›"));
+    expect(restText(en, row("more", 1))).toBe(nb("+1 note ›"));
+    expect(restText(pt, row("more", 1, "deep:x"))).toBe(nb("+1 nota em subtópicos ›"));
+  });
+});
+
+describe("the widened generator", () => {
+  it("exercises closed ways, heavy branches, secondary placements, blank titles and long tokens", () => {
+    const seen = {
+      collapsedPath: 0,
+      heavy: 0,
+      secondary: 0,
+      selectedSecondary: 0,
+      blank: 0,
+      longToken: 0,
+      connections: 0
+    };
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const branch = generatedBranch(seed);
+      const built = ramoModelOf(branch.reads, pt, branch.useDefaultOpen ? null : undefined);
+      if (branch.traits.collapsedPath) seen.collapsedPath += 1;
+      if (branch.traits.heavy) seen.heavy += 1;
+      if (branch.traits.selectedSecondary) seen.selectedSecondary += 1;
+      seen.secondary += branch.traits.secondary;
+      seen.blank += branch.traits.blank;
+      seen.longToken += branch.traits.longToken;
+      seen.connections = Math.max(seen.connections, built.counts.total);
+      // One row per note, whatever the placements.
+      const keys = built.flat.map((row) => row.key);
+      expect(new Set(keys).size, `seed ${seed}`).toBe(keys.length);
+      expect(built.flat.filter((row) => row.selected).length, `seed ${seed}`).toBeLessThanOrEqual(
+        1
+      );
+    }
+    expect(seen.collapsedPath).toBeGreaterThan(10);
+    expect(seen.heavy).toBeGreaterThan(20);
+    expect(seen.secondary).toBeGreaterThan(40);
+    expect(seen.selectedSecondary).toBeGreaterThan(5);
+    expect(seen.blank).toBeGreaterThan(20);
+    expect(seen.longToken).toBeGreaterThan(20);
+    expect(seen.connections).toBeGreaterThan(150);
   });
 });
